@@ -970,6 +970,8 @@ def cmd_run(argv):
     for kv in opts["env"]:
         k, _, v = kv.partition("=")
         env[k] = v
+    if opts["cwd"]:
+        env["PWD"] = opts["cwd"]            # a shell trusts PWD when it names the directory
 
     show = opts["frames"] or opts["json"] is None
     sess = Session(cmd, rows, cols, env, opts["cwd"], opts["deadline"])

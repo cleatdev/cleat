@@ -14907,6 +14907,8 @@ _EG_PROMPT=""
 _EG_ACT=""
 _EG_FCUR=0
 _EGE_FRONT=0
+_EGE_GROUPED=0
+_EGE_GROUP=""
 _EGE_NOW=""
 _EGFM=""
 _EGFR=()
@@ -14945,6 +14947,9 @@ _egress_term_now() {
 # subshell: it runs before every frame.
 _egress_measure() {                      # [<packs to show>]
   local total="${1:-$_EGE_NPACK_ALL}" avail
+  # The grouped list has a few rows where the flat one has every pack. Its
+  # page is the rows it has, never padded out to the catalogue.
+  if [ "$_EGE_GROUPED" = 1 ] && [ -z "${1:-}" ]; then total="$_EGE_NPACK"; fi
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
   _EG_COLS="$_EG_RAWCOLS"
   [ "$_EG_COLS" -gt 200 ] && _EG_COLS=200
@@ -14962,6 +14967,14 @@ _egress_measure() {                      # [<packs to show>]
     [ $((avail - 1)) -lt "$_EGRESS_MIN_PAGE" ] && return 1
   fi
   [ "$avail" -lt "$_EGRESS_MIN_PAGE" ] && return 1
+  # The grouped list's few rows come before a second and a third host row,
+  # so a window of 24 rows shows every group.
+  if [ "$_EGE_GROUPED" = 1 ]; then
+    while [ "$avail" -lt "$total" ] && [ "$_EG_HV" -gt 1 ]; do
+      _EG_HV=$((_EG_HV - 1))
+      avail=$((avail + 1))
+    done
+  fi
   [ "$total" -lt 1 ] && total=1
   if [ "$total" -lt "$avail" ]; then _EG_PAGE="$total"; else _EG_PAGE="$avail"; fi
   return 0
@@ -15250,6 +15263,10 @@ _egress_editor_load() {                  # <box or empty>
   _EGE_ORIG_DENIES="$_EGE_DENIES"
   _EGE_UNTICKED=""
   _EGE_FILTER=""
+  # Every editor starts on the flat list. The front screen turns the
+  # grouped one on (_egress_front_open).
+  _EGE_GROUPED=0
+  _EGE_GROUP=""
   _EGE_SUGGEST=""
   _EGE_DETECTED=""
   _EGE_MSG=""
@@ -15789,7 +15806,8 @@ _egress_host_state() {                   # <host>
 }
 
 # The rows the cursor walks, into _EGR, with _EGRI the cache index of each
-# pack row: mode, find, the packs the filter admits, the host rows, add. The
+# pack row: mode, find, the packs the filter admits (in the grouped list the
+# groups, or one group's packs: _egress_group_rows), the host rows, add. The
 # host rows: this file's hosts, ticked or unticked this session, a box's
 # inherited hosts, the user's blocks and, for a box, every box's blocks.
 _egress_rows_build() {
@@ -15798,6 +15816,9 @@ _egress_rows_build() {
   _EGRI=(-1 -1)
   _EGE_NPACK=0
   j=0
+  # The grouped list has rows of its own where no filter is typed. A filter
+  # shows the packs it admits, flat, from every group.
+  if [ "$_EGE_GROUPED" = 1 ] && [ -z "$_EGE_FILTER" ]; then _egress_group_rows; j="${#_EGO[@]}"; fi
   while [ "$j" -lt "${#_EGO[@]}" ]; do
     ix="${_EGO[j]}"
     p="${_EGC_P[ix]}"
@@ -16128,9 +16149,12 @@ _egress_front_apply() {                  # <choice>
   return 0
 }
 
-# Opens the editor on the front screen, the saved row chosen.
+# Opens the editor on the front screen, the saved row chosen. The list behind
+# it is the grouped one. A box keeps the flat list: a group tick there has to
+# turn inherited packs off as one set, which _egress_group_toggle does not do.
 _egress_front_open() {
   _EGE_FRONT=1
+  if [ -z "$_EGE_BOX" ]; then _EGE_GROUPED=1; _egress_rows_build; fi
   _EG_SCREEN=front
   _egress_front_apply "${_EGFR[$_EG_FCUR]:-}"
   return 0
@@ -16159,6 +16183,133 @@ _egress_front_back() {
     _egress_front_apply custom
   fi
   return 0
+}
+
+# ── The grouped list: five rows over the same packs ──
+# Behind the front screen the list shows a row a group (_EGRESS_GROUPS) where
+# the flat list shows a row a pack. A group is only a way to tick its packs:
+# space adds or drops their names in the file's own list, right shows them as
+# the pack rows they always were, and a filter shows matching packs from
+# every group. Nothing records a group, so no file changes shape.
+
+# A group's ticks into _EGS: all when every pack of it that can be ticked is
+# on, none when none is, some otherwise. _EGN is how many are on and _EGM how
+# many can be. A pack with no default host never ticks as a pack, so it
+# counts in neither. It is picked host by host inside the group.
+_EGM=0
+_egress_group_state() {                  # <group index>
+  local rest="${_EGG_PACKS[$1]:-}" p n=0 m=0
+  while [ -n "$rest" ]; do
+    p="${rest%%$'\n'*}"
+    if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    _egress_ix_of "$p" || continue
+    [ "${_EGC_CNT[_EGX]}" = 0 ] && continue
+    m=$((m + 1))
+    if _egress_pack_on "$p"; then n=$((n + 1)); fi
+  done
+  _EGN="$n"
+  _EGM="$m"
+  if [ "$n" = 0 ]; then _EGS=none; elif [ "$n" = "$m" ]; then _EGS=all; else _EGS=some; fi
+  return 0
+}
+
+# The worst risk any pack of a group carries, into _EGK.
+_egress_group_risk() {                   # <group index>
+  local rest="${_EGG_PACKS[$1]:-}" p k=0
+  while [ -n "$rest" ]; do
+    p="${rest%%$'\n'*}"
+    if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    _egress_ix_of "$p" || continue
+    [ "${_EGC_RISK[_EGX]}" -gt "$k" ] && k="${_EGC_RISK[_EGX]}"
+  done
+  _EGK="$k"
+  return 0
+}
+
+# The pack region of the grouped list with no filter typed: a row a group,
+# or inside a group a row a pack, in the group's own order. _EGRI carries the
+# group's index for a group row and the cache index for a pack row.
+_egress_group_rows() {
+  local g=0 rest p
+  if [ -n "$_EGE_GROUP" ]; then
+    rest="${_EGG_PACKS[$_EGE_GROUP]:-}"
+    while [ -n "$rest" ]; do
+      p="${rest%%$'\n'*}"
+      if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+      _egress_ix_of "$p" || continue
+      _EGR+=("pack:$p"); _EGRI+=("$_EGX"); _EGE_NPACK=$((_EGE_NPACK + 1))
+    done
+    return 0
+  fi
+  while [ "$g" -lt "${#_EGG_ID[@]}" ]; do
+    _EGR+=("group:${_EGG_ID[g]}"); _EGRI+=("$g"); _EGE_NPACK=$((_EGE_NPACK + 1))
+    g=$((g + 1))
+  done
+  return 0
+}
+
+# Space on a group: every pack of it that can be ticked goes on when any is
+# off, and every pack of it goes off when all are on. One change and one
+# recount, whatever the group holds. The names go into the file's own list,
+# which is all the global editor has. A box turns an inherited pack off
+# through _EGE_OFFBOX, as a set, and nothing here does that: a box has no
+# group rows and this changes nothing for one.
+_egress_group_toggle() {                 # <group index>
+  local rest="${_EGG_PACKS[$1]:-}" p all=0
+  [ -n "$_EGE_BOX" ] && return 0
+  _egress_group_state "$1"
+  [ "$_EGS" = all ] && all=1
+  while [ -n "$rest" ]; do
+    p="${rest%%$'\n'*}"
+    if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    [ -n "$p" ] || continue
+    if [ "$all" = 1 ]; then
+      _egress_nl_drop _EGE_PACKS "$p"
+    elif _egress_ix_of "$p" && [ "${_EGC_CNT[_EGX]}" != 0 ]; then
+      _egress_nl_add _EGE_PACKS "$p"
+    fi
+  done
+  _egress_editor_changed
+  return 0
+}
+
+# Right on a group: its packs in place of the groups, the cursor on the
+# first. Then back to the groups, the cursor on the one that was open.
+_egress_group_open() {                   # <group index>
+  _EGE_GROUP="$1"
+  _EG_FIRST=0
+  _egress_rows_build
+  if [ "$_EGE_NPACK" -gt 0 ]; then _EG_CUR=2; else _EG_CUR=1; fi
+  return 0
+}
+_egress_group_close() {
+  local g="$_EGE_GROUP"
+  _EGE_GROUP=""
+  _EG_FIRST=0
+  _egress_rows_build
+  _egress_cursor_to "group:${_EGG_ID[$g]:-}" || _EG_CUR=1
+  return 0
+}
+
+# Esc or left in the grouped list, one step back at a time: out of a group to
+# the groups, and Esc with a filter typed drops the filter. rc 1 when there
+# is nothing to step out of, so the key means what it always meant. Left on
+# the mode row turns the ring wherever the list stands.
+_egress_group_back() {
+  case "$_KEY" in
+    ESC) ;;
+    LEFT) [ "${_EGR[$_EG_CUR]:-}" = mode ] && return 1 ;;
+    *) return 1 ;;
+  esac
+  if [ -n "$_EGE_GROUP" ]; then _egress_group_close; return 0; fi
+  if [ "$_KEY" = ESC ] && [ -n "$_EGE_FILTER" ]; then
+    _EGE_FILTER=""
+    _EG_FIRST=0
+    _egress_rows_build
+    _EG_CUR=1
+    return 0
+  fi
+  return 1
 }
 
 # ── Keys ──
@@ -16196,6 +16347,8 @@ _egress_tui_key() {
   _EG_ACT=""
   if [ "$_EG_SCREEN" = hosts ]; then _egress_hosts_key; return 0; fi
   if [ "$_EG_SCREEN" = front ]; then _egress_front_key; return 0; fi
+  # The grouped list steps out of a group or a filter first.
+  if [ "$_EGE_GROUPED" = 1 ] && _egress_group_back; then return 0; fi
   # A list entered from the front screen goes back to it on Esc. q cancels.
   if [ "$_EGE_FRONT" = 1 ] && [ "$_KEY" = ESC ]; then _egress_front_back; return 0; fi
   row="${_EGR[$_EG_CUR]}"
@@ -16208,6 +16361,7 @@ _egress_tui_key() {
       case "$row" in
         mode) _egress_mode_step 1 ;;
         pack:*) _egress_hosts_open "${_EGRI[$_EG_CUR]}" ;;
+        group:*) _egress_group_open "${_EGRI[$_EG_CUR]}" ;;
       esac ;;
     SPACE)
       case "$row" in
@@ -16222,6 +16376,7 @@ _egress_tui_key() {
             _egress_toggle "$row"
           fi ;;
         host:*) _egress_toggle "$row" ;;
+        group:*) _egress_group_toggle "${_EGRI[$_EG_CUR]}" ;;
       esac ;;
     ENTER) _EG_ACT=save ;;
     QUIT|ESC) _EG_ACT=cancel ;;
@@ -16345,7 +16500,7 @@ _egress_frame_build() {                  # <cursor index>
 }
 
 _egress_frame_list() {                   # <cursor index>
-  local cur="$1" w i n first hfirst npk nhs ix row h left right pad v t
+  local cur="$1" w i n first hfirst npk nhs ix row h left right pad v t find="Find a pack"
   w=$(( _EG_COLS - 1 ))
   npk="$_EGE_NPACK"
   nhs="$_EGE_NHOST"
@@ -16372,6 +16527,7 @@ _egress_frame_list() {                   # <cursor index>
   [ "$first" -gt $(( npk > _EG_PAGE ? npk - _EG_PAGE : 0 )) ] && first=$(( npk > _EG_PAGE ? npk - _EG_PAGE : 0 ))
   _EG_FIRST="$first"
   if [ -n "$_EGE_FILTER" ]; then left="Packs matching \"$_EGE_FILTER\" (space ticks)"; else left="Packs (space ticks)"; fi
+  if [ "$_EGE_GROUPED" = 1 ]; then _egress_group_head; left="$_EGT"; find="Find a service"; fi
   right=""
   if [ "$npk" -gt "$_EG_PAGE" ]; then
     right="$(( first + 1 ))-$(( first + _EG_PAGE )) of $npk"
@@ -16379,6 +16535,8 @@ _egress_frame_list() {                   # <cursor index>
     right="$npk of $_EGE_NPACK_ALL"
   fi
   pad=$(( w - 2 - ${#left} - ${#right} ))
+  # The grouped header's arrow is one column, however the locale counts it.
+  case "$left" in *"→"*) v="→"; pad=$(( pad + ${#v} - 1 )) ;; esac
   if [ -n "$right" ] && [ "$pad" -ge 2 ]; then
     printf -v t '%*s' "$pad" ""
     _egress_fl "  ${_EGX_D}${left}${t}${right}${_EGX_R}"
@@ -16387,7 +16545,7 @@ _egress_frame_list() {                   # <cursor index>
     _egress_fl "  ${_EGX_D}${_EGT}${_EGX_R}"
   fi
   # The find row, with the filter as a dim value.
-  if [ "$cur" -eq 1 ]; then t="  ${_EGX_C}▸${_EGX_R} [/] ${_EGX_B}Find a pack${_EGX_R}"; else t="    [/] Find a pack"; fi
+  if [ "$cur" -eq 1 ]; then t="  ${_EGX_C}▸${_EGX_R} [/] ${_EGX_B}${find}${_EGX_R}"; else t="    [/] ${find}"; fi
   if [ -n "$_EGE_FILTER" ]; then t="$t           ${_EGX_D}${_EGE_FILTER}${_EGX_R}"; fi
   _egress_fl "$t"
   n=0
@@ -16395,7 +16553,11 @@ _egress_frame_list() {                   # <cursor index>
     i=$(( first + n ))
     if [ "$i" -lt "$npk" ]; then
       ix="${_EGRI[$(( 2 + i ))]}"
-      if [ "$cur" -eq $(( 2 + i )) ]; then _egress_pack_line "$ix" 1; else _egress_pack_line "$ix" 0; fi
+      if [ "$cur" -eq $(( 2 + i )) ]; then v=1; else v=0; fi
+      case "${_EGR[$(( 2 + i ))]}" in
+        group:*) _egress_group_line "$ix" "$v" ;;
+        *) _egress_pack_line "$ix" "$v" ;;
+      esac
     else
       # A filter keeps the page's height, so the pane does not jump.
       _egress_fl ""
@@ -16486,6 +16648,47 @@ _egress_pack_tag() {                     # <cache index>
       esac ;;
     suggested) _EGT="suggested" ;;
   esac
+  return 0
+}
+
+# One group row: the cursor, the tick, the label, the words beside it (at 78
+# columns and more) and how many of its packs are on. The tick is ✔ when
+# every one is on, - when some are and · when none is. The count ends where
+# a pack row's tag ends, so the row fits wherever a pack row fits.
+_egress_group_line() {                   # <group index> <1 on the cursor row>
+  local g="$1" on="$2" tick label about="" count aw
+  _egress_group_state "$g"
+  count="$_EGN of $_EGM"
+  case "$_EGS" in
+    all) tick="[${_EGX_G}✔${_EGX_R}] " ;;
+    some) tick="[${_EGX_G}-${_EGX_R}] " ;;
+    *) tick="[${_EGX_D}·${_EGX_R}] " ;;
+  esac
+  printf -v label '%-20s' "${_EGG_LABEL[g]}"
+  if [ "$_EG_COLS" -ge 78 ]; then
+    aw=$(( _EG_COLS - 1 - 29 - ${#count} ))
+    [ "$aw" -gt 42 ] && aw=42
+    _egress_fit "${_EGG_ABOUT[g]}" "$aw"
+    printf -v about '%-*s ' "$aw" "$_EGT"
+  fi
+  if [ "$on" = 1 ]; then
+    _egress_fl "  ${_EGX_C}▸${_EGX_R} ${tick}${_EGX_B}${label}${_EGX_R}${about}${_EGX_D}${count}${_EGX_R}"
+  else
+    _egress_fl "    ${tick}${label}${_EGX_D}${about}${count}${_EGX_R}"
+  fi
+  return 0
+}
+
+# The words over the grouped list's rows, into _EGT: the groups, one group's
+# packs, or the packs a filter admits.
+_egress_group_head() {
+  if [ -n "$_EGE_FILTER" ]; then
+    _EGT="Services matching \"$_EGE_FILTER\" (space ticks)"
+  elif [ -n "$_EGE_GROUP" ]; then
+    _EGT="${_EGG_LABEL[$_EGE_GROUP]:-} (space ticks)"
+  else
+    _EGT="Services (space ticks, → opens)"
+  fi
   return 0
 }
 
@@ -16731,8 +16934,10 @@ _egress_legend_line() {                  # <row> <cache index>
       else
         t="↑/↓ move  space tick  → its hosts  ⏎ save  q cancel"
       fi ;;
+    group:*) t="↑/↓ move  space tick  → open  ⏎ save  q cancel" ;;
     *) t="↑/↓ move  space tick  ⏎ save  q cancel" ;;
   esac
+  if [ "$_EGE_GROUPED" = 1 ] && [ "$1" = "$_EGRESS_ROW_FILTER" ]; then t="↑/↓ move  space find a service  ⏎ save  q cancel"; fi
   # Entered from the front screen, Esc goes back to it: said where it fits.
   if [ "$_EGE_FRONT" = 1 ] && [ $(( ${#t} + 12 )) -lt "$_EG_COLS" ]; then t="${t%q cancel}esc back  q cancel"; fi
   _egress_legend_put "$t"
@@ -16767,7 +16972,8 @@ _egress_pane_set() {                     # <row> [<cache index>]
         _EGP[3]="Space changes it. An empty answer shows every pack."
       else
         _EGP[2]="Space asks for the text."
-      fi ;;
+      fi
+      if [ "$_EGE_GROUPED" = 1 ]; then _egress_group_find_pane; fi ;;
     "$_EGRESS_ROW_ADD")
       _EGP[0]="Add one host by its exact name."
       _EGP[1]="Like registry.example.com. HTTPS only, no wildcards."
@@ -16777,6 +16983,7 @@ _egress_pane_set() {                     # <row> [<cache index>]
       if [ "$ix" -lt 0 ]; then _egress_ix_of "${row#pack:}" || return 0; ix="$_EGX"; fi
       _egress_pack_pane "$ix" ;;
     host:*) _egress_host_pane "${row#host:}" ;;
+    group:*) _egress_group_pane "$ix" ;;
   esac
   return 0
 }
@@ -16936,6 +17143,64 @@ _egress_front_pane() {                   # <choice>
       if [ -z "${_EGP[i]}" ]; then _EGP[i]="$note"; break; fi
       i=$((i - 1))
     done
+  fi
+  return 0
+}
+
+# A group: what it holds, how many of its packs are on, then what a tick on
+# all of it lets through, in at most two lines. A group tick takes every
+# pack, the ones with a risk too, so the caution names the worst its packs
+# carry and is never quieter than the rows inside. A group with no words of
+# its own here gets them from that risk. No line is longer than 53
+# characters, so none is cut at 60 columns.
+_egress_group_pane() {                   # <group index>
+  local g="$1"
+  _egress_group_state "$g"
+  _EGP[0]="${_EGG_ABOUT[g]}."
+  _EGP[1]="$_EGN of $_EGM on. → picks them one by one."
+  case "${_EGG_ID[g]}" in
+    code)
+      _EGP[0]="GitHub, GitLab, Bitbucket and Azure DevOps."
+      _EGP[2]="! Anyone can publish there. A token in the box"
+      _EGP[3]="  can push your code out." ;;
+    packages)
+      _EGP[0]="npm, PyPI, Go, Rust, Ruby, Maven and .NET."
+      _EGP[2]="! Anyone can publish a package. Some of these"
+      _EGP[3]="  servers also answer for other sites." ;;
+    system)
+      _EGP[0]="apt for Debian and Ubuntu. Homebrew too."
+      _EGP[2]="! The Debian server also answers for other sites."
+      _EGP[3]="  Homebrew's hosts hold files anyone uploaded." ;;
+    cloud)
+      _EGP[0]="AWS, Google Cloud and the Azure CLI."
+      _EGP[2]="! S3 takes uploads from anyone with a link, no login."
+      _EGP[3]="  Google's server also answers for other sites." ;;
+    more)
+      _EGP[0]="Docker Hub, Hugging Face, Playwright and docs."
+      _EGP[2]="! Docker Hub, Hugging Face and the docs sites"
+      _EGP[3]="  hold files anyone uploaded." ;;
+    *)
+      _egress_group_risk "$g"
+      case "$_EGK" in
+        0) ;;
+        1) _EGP[2]="! Some of these servers also answer for other sites." ;;
+        2) _EGP[2]="! Some of these hold files anyone uploaded." ;;
+        *) _EGP[2]="! Cleat has not checked what some of these reach." ;;
+      esac ;;
+  esac
+  return 0
+}
+
+# The find row of the grouped list, where a row is a service.
+_egress_group_find_pane() {
+  _EGP[0]="Shows only services whose name contains some text."
+  _EGP[1]="Ticked services outside the match stay ticked."
+  if [ -n "$_EGE_FILTER" ]; then
+    _EGP[2]="Showing services with \"$_EGE_FILTER\" in the name."
+    _EGP[3]="Space changes it. An empty answer shows the groups."
+  else
+    _EGP[2]="Space asks for the text."
+    _EGP[3]=""
   fi
   return 0
 }
@@ -17322,12 +17587,19 @@ _egress_prompt_refusal() {               # <text>
 }
 
 _egress_filter_prompt() {
-  local in
+  local in label="Find a pack >"
   _EG_PP=("Shows only the packs whose name contains some text." "Ticked packs outside the match stay ticked." "An empty line shows every pack. Esc goes back." "")
-  _egress_prompt_line "Find a pack >" || return 0
+  if [ "$_EGE_GROUPED" = 1 ]; then
+    label="Find a service >"
+    _EG_PP=("Shows only services whose name contains some text." "Ticked services outside the match stay ticked." "An empty line shows the groups again. Esc goes back." "")
+  fi
+  _egress_prompt_line "$label" || return 0
   in="$(printf '%s' "$_EG_IN" | LC_ALL=C tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz' | LC_ALL=C tr -cd 'abcdefghijklmnopqrstuvwxyz0123456789-')"
   _EGE_FILTER="${in:0:16}"
   _EG_FIRST=0
+  # A filter shows packs from every group, so it leaves the group it was
+  # typed in.
+  if [ -n "$_EGE_FILTER" ]; then _EGE_GROUP=""; fi
   _egress_rows_build
   # The cursor onto the first match, or back on the find row.
   if [ "$_EGE_NPACK" -gt 0 ]; then _EG_CUR=2; else _EG_CUR=1; fi

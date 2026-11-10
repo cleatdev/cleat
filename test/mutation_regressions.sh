@@ -18314,6 +18314,102 @@ s@^_EGRESS_PRESET_DEV_PACKS="github github-raw @_EGRESS_PRESET_DEV_PACKS="aws gi
 SED
 try "vnext_egress_preset_no_aws" "every pack and host of the Development tools set is one the catalogue offers" "$CLI" "$EGRESS_UI_BATS"
 
+# ── The grouped list behind the front screen: a row a group ──
+# A group's tick. A pack with no default host counts in neither number.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_state()/,/^}$/{
+  /^    \[ "\${_EGC_CNT\[_EGX\]}" = 0 \] && continue$/d
+}
+SED
+try "vnext_egress_grp_state_tickable" "a group row is ticked when all its packs are on" "$CLI" "$EGRESS_UI_BATS"
+
+# Some on is never drawn as all on.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_state()/,/^}$/{
+  s@^  if \[ "\$n" = 0 \]; then _EGS=none; elif \[ "\$n" = "\$m" \]; then _EGS=all; else _EGS=some; fi$@  if [ "$n" = 0 ]; then _EGS=none; else _EGS=all; fi@
+}
+SED
+try "vnext_egress_grp_state_some" "a group row is ticked when all its packs are on" "$CLI" "$EGRESS_UI_BATS"
+
+# Space on a group with every pack on takes them all off.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle()/,/^}$/{
+  /^  \[ "\$_EGS" = all \] && all=1$/d
+}
+SED
+try "vnext_egress_grp_toggle_off" "space on a group ticks every pack that can be ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# A group tick never writes a pack line that brings no host.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle()/,/^}$/{
+  s@^    elif _egress_ix_of "\$p" && \[ "\${_EGC_CNT\[_EGX\]}" != 0 \]; then$@    elif _egress_ix_of "$p"; then@
+}
+SED
+try "vnext_egress_grp_toggle_tickable" "space on a group ticks every pack that can be ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# One recount after the whole group, so the status line is what a save writes.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle()/,/^}$/{
+  /^  _egress_editor_changed$/d
+}
+SED
+try "vnext_egress_grp_toggle_recount" "space on a group ticks every pack that can be ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# A box has no group tick until one turns inherited packs off as a set.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle()/,/^}$/{
+  /^  \[ -n "\$_EGE_BOX" \] && return 0$/d
+}
+SED
+try "vnext_egress_grp_toggle_box_seam" "a group tick changes nothing for a box" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_open()/,/^}$/{
+  s@^  if \[ -z "\$_EGE_BOX" \]; then _EGE_GROUPED=1; _egress_rows_build; fi$@  _EGE_GROUPED=1; _egress_rows_build@
+}
+SED
+try "vnext_egress_grp_box_flat_list" "the list behind the front screen has a row a group" "$CLI" "$EGRESS_UI_BATS"
+
+# The next editor in the same shell opens on the flat list again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_editor_load()/,/^}$/{
+  /^  _EGE_GROUPED=0$/d
+}
+SED
+try "vnext_egress_grp_flag_reset" "the list behind the front screen has a row a group" "$CLI" "$EGRESS_UI_BATS"
+
+# Left and Esc inside a group are the groups, not the choices or a cancel.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_back()/,/^}$/{
+  /^  if \[ -n "\$_EGE_GROUP" \]; then _egress_group_close; return 0; fi$/d
+}
+SED
+try "vnext_egress_grp_back" "right opens a group as its packs" "$CLI" "$EGRESS_UI_BATS"
+
+# A filter shows packs, flat, from every group.
+cat > "$SED_TMP" << 'SED'
+/^_egress_rows_build()/,/^}$/{
+  s@^  if \[ "\$_EGE_GROUPED" = 1 \] && \[ -z "\$_EGE_FILTER" \]; then _egress_group_rows@  if [ "$_EGE_GROUPED" = 1 ]; then _egress_group_rows@
+}
+SED
+try "vnext_egress_grp_find_flat" "find shows the matching packs of every group" "$CLI" "$EGRESS_UI_BATS"
+
+# The page is the rows the grouped list has, not the catalogue's 26.
+cat > "$SED_TMP" << 'SED'
+/^_egress_measure()/,/^}$/{
+  /^  if \[ "\$_EGE_GROUPED" = 1 \] && \[ -z "\${1:-}" \]; then total="\$_EGE_NPACK"; fi$/d
+}
+SED
+try "vnext_egress_grp_page" "the page is the rows the list has" "$CLI" "$EGRESS_UI_BATS"
+
+# The words beside a group's label are dropped below 78 columns.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@^  if \[ "\$_EG_COLS" -ge 78 \]; then$@  if [ "$_EG_COLS" -ge 60 ]; then@
+}
+SED
+try "vnext_egress_grp_narrow_width" "no line of the grouped list is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

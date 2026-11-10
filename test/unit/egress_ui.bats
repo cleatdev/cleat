@@ -103,7 +103,8 @@ _row_index() { _egress_editor_rows | grep -nxF -- "$1" | cut -d: -f1 | awk '{ pr
 _downs() { local i; for ((i = 0; i < $1; i++)); do printf 'DOWN '; done; }
 _ups() { local i; for ((i = 0; i < $1; i++)); do printf 'UP '; done; }
 # A frame as plain text: every escape out and each glyph one ASCII character,
-# because some awks count bytes.
+# because some awks count bytes. The tick of a group with some of its packs
+# on is an ASCII hyphen already, [-], so it passes through as it is.
 _plainw() {
   sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | sed 's/▸/>/g; s/✔/v/g; s/·/./g; s/‹/</g; s/›/>/g; s/…/~/g; s/✘/x/g; s/↑/^/g; s/↓/v/g; s/←/</g; s/→/>/g; s/⏎/E/g; s/●/o/g; s/○/o/g'
 }
@@ -452,7 +453,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   # the rest on 3.2. The stub's call log records docker.
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
-  local words box log="$TEST_TEMP/forks" me i n
+  local words box log="$TEST_TEMP/forks" me i j n
   words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
   me="${BASHPID:-}"
   : > "$log"
@@ -476,8 +477,14 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     if [ "$box" = front ]; then _egress_editor_load ""; else _egress_editor_load "$box"; fi
     K=(RIGHT RIGHT RIGHT RIGHT LEFT LEFT LEFT LEFT OTHER DOWN)
     # The third walk opens on the front screen, on Custom, which this file
-    # amounts to. Enter opens the list. The same walk runs there.
-    if [ "$box" = front ]; then K=(ENTER "${K[@]}"); fi
+    # amounts to. Enter opens the list, which is the grouped one there: the
+    # rows it will have are built here to key them. One more down puts the
+    # cursor on the first group, so each group's keys land on its own row.
+    if [ "$box" = front ]; then
+      K=(ENTER "${K[@]}" DOWN)
+      _EGE_GROUPED=1
+      _egress_rows_build
+    fi
     n="${#_EGR[@]}"
     # Every pack row is walked in the global editor. The box editor keys
     # every third, which still meets each kind of row (on, off, no default
@@ -491,18 +498,27 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
           else
             K+=(DOWN)
           fi ;;
+        group:*)
+          # A group is ticked whole and unticked whole, then opened: each of
+          # its packs is ticked twice and its hosts opened, keyed and left.
+          # Left from its last pack is the groups again. Opened once more,
+          # Esc is the groups too.
+          K+=(SPACE SPACE LEFT RIGHT)
+          _egress_nl_count "${_EGG_PACKS[${_EGRI[i]}]}"
+          for j in $(seq 1 "$_EGN"); do K+=(SPACE SPACE RIGHT DOWN SPACE SPACE UP LEFT DOWN); done
+          K+=(UP LEFT RIGHT DOWN ESC DOWN) ;;
         host:*) K+=(SPACE SPACE DOWN) ;;
       esac
       i=$((i + 1))
     done
     for i in $(seq 1 $(( n + 2 ))); do K+=(UP); done
     # Then Esc back to the choices: every row both ways, the keys that do
-    # nothing on No limits, the list from Development tools with a pack
-    # unticked and ticked again through its hosts, Esc from the hosts and
-    # from the list, the list from whichever row that leaves and from
-    # Custom. Back each time.
+    # nothing on No limits, the list from Development tools with its first
+    # group unticked and opened, a pack's hosts from inside it, then Esc
+    # three times: the group's packs, the groups, the choices. The list
+    # again from Custom by space and by enter. Back each time.
     if [ "$box" = front ]; then
-      K+=(ESC DOWN UP UP UP UP OTHER LEFT RIGHT SPACE DOWN RIGHT DOWN DOWN SPACE RIGHT DOWN SPACE ESC ESC)
+      K+=(ESC DOWN UP UP UP UP OTHER LEFT RIGHT SPACE DOWN RIGHT DOWN DOWN SPACE RIGHT DOWN SPACE ESC ESC ESC)
       K+=(UP UP DOWN DOWN SPACE ESC UP UP UP DOWN DOWN DOWN ENTER DOWN ESC OTHER)
     fi
     K+=(QUIT)
@@ -534,6 +550,10 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
       run _plainw < "$TEST_TEMP/frames"
       assert_output --partial "> o Development tools"
       assert_output --partial "esc back  q cancel"
+      # The list it keyed was the grouped one, drilled into and left.
+      assert_output --partial "> [-] Code hosting"
+      assert_output --partial "  Package registries (space ticks)"
+      assert_output --partial "> [.] github-objects"
       assert_equal "$KI" "${#K[@]}"
     fi
   done
@@ -2285,12 +2305,19 @@ pack = npm"
   assert_output --partial "host:nodejs.org"
   run _plain "$(_egress_draw)"
   assert_output --partial "esc back  q cancel"
-  # Esc from a pack's hosts is the list. Esc from the list is the choices.
+  # Esc goes back a step at a time: from a pack's hosts to its group's
+  # packs, from there to the groups, from the groups to the choices.
+  _egress_cursor_to group:code
+  _front_key RIGHT
   _egress_cursor_to pack:github
   _front_key RIGHT
   assert_equal "$_EG_SCREEN" hosts
   _front_key ESC
   assert_equal "$_EG_SCREEN" list
+  assert_equal "${_EGR[$_EG_CUR]}" pack:github
+  _front_key ESC
+  assert_equal "$_EG_SCREEN" list
+  assert_equal "${_EGR[$_EG_CUR]}" group:code
   _front_key ESC
   assert_equal "$_EG_SCREEN" front
   assert_equal "$_EG_ACT" ""
@@ -2567,6 +2594,495 @@ pack = npm"
   assert_equal "$_EGE_NOW" same
   _egress_front_pane same
   assert_equal "${_EGP[1]}" "Today that is: Development tools."
+}
+
+# ── The grouped list behind the front screen ────────────────────────────────
+# The list the front screen opens shows a row a group where the list opened
+# on its own shows a row a pack. A group is only a way to tick its packs, so
+# every test here ends at the lists a save writes, the file or the frame.
+
+# The grouped list as the front screen opens it: Custom, then enter.
+_grouped_list() {
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _egress_front_ix custom
+  _EG_FCUR="$_EGX"
+  _egress_front_apply custom
+  _front_key ENTER
+}
+# The row under the list's cursor. Then a list of names, sorted.
+_list_row() { printf '%s' "${_EGR[$_EG_CUR]}"; }
+_sorted() { printf '%s\n' "$1" | sort; }
+
+@test "egress groups: the list behind the front screen has a row a group and a list opened on its own a row a pack" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  assert_equal "$_EG_SCREEN" list
+  run _egress_editor_rows
+  assert_output "mode
++filter
+group:code
+group:packages
+group:system
+group:cloud
+group:more
++add"
+  _egress_cursor_to group:code
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Services (space ticks, → opens)"
+  assert_output --partial "    [/] Find a service"
+  assert_output --partial "↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  refute_output --partial "Packs (space ticks)"
+  _egress_cursor_to "$_EGRESS_ROW_FILTER"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "  ▸ [/] Find a service"
+  assert_output --partial "Shows only services whose name contains some text."
+  assert_output --partial "↑/↓ move  space find a service  ⏎ save  esc back  q cancel"
+  # The next editor in the same shell, opened on its list, is the flat one
+  # again: a row a pack, in the words it always had.
+  _egress_editor_load ""
+  run _egress_editor_rows
+  assert_output --partial "pack:github"
+  refute_output --partial "group:"
+  run _plain "$(_egress_draw 1)"
+  assert_output --partial "Packs (space ticks)"
+  assert_output --partial "  ▸ [/] Find a pack"
+  assert_output --partial "Shows only the packs whose name contains some text."
+  assert_output --partial "↑/↓ move  space find a pack  ⏎ save  q cancel"
+  refute_output --partial "Services"
+  refute_output --partial "service"
+  # A box keeps the flat list, whichever screen it opens on.
+  _egress_editor_load main
+  _egress_front_open
+  _front_key DOWN
+  _front_key ENTER
+  assert_equal "$_EG_SCREEN" list
+  run _egress_editor_rows
+  assert_output --partial "pack:github"
+  refute_output --partial "group:"
+}
+
+@test "egress groups: a group row is ticked when all its packs are on, dashed for some and dotted for none" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 80
+  printf '[egress]\nmode = strict\npack = github\npack = github-raw\npack = gitlab\npack = atlassian\npack = azure-devops\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  run _plain "$(_egress_draw)"
+  assert_output --partial "    [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_output --partial "    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8"
+  assert_output --partial "    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3"
+  # The code group has six packs. The one with no default host cannot be
+  # ticked as a pack, so five count and five on is all of them.
+  _egress_nl_count "${_EGG_PACKS[0]}"
+  assert_equal "$_EGN" 6
+  _egress_group_state 0
+  assert_equal "$_EGS $_EGN $_EGM" "all 5 5"
+  _egress_group_state 1
+  assert_equal "$_EGS $_EGN $_EGM" "some 1 8"
+  _egress_group_state 3
+  assert_equal "$_EGS $_EGN $_EGM" "none 0 3"
+  # One short of all is some.
+  _egress_toggle pack:gitlab
+  _egress_group_state 0
+  assert_equal "$_EGS $_EGN $_EGM" "some 4 5"
+  # A pack line for the pack that brings no host ticks nothing.
+  printf '[egress]\nmode = strict\npack = github-objects\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  _egress_group_state 0
+  assert_equal "$_EGS $_EGN $_EGM" "none 0 5"
+}
+
+@test "egress groups: space on a group ticks every pack that can be ticked and space again unticks them all" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  # From the choices to Custom, to the first group, space, enter, yes.
+  _keys DOWN DOWN DOWN ENTER DOWN DOWN SPACE ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = strict
+pack = atlassian
+pack = azure-devops
+pack = github
+pack = github-raw
+pack = gitlab"
+  # All on: space takes them all off and touches nothing else.
+  printf '[egress]\nmode = strict\npack = atlassian\npack = azure-devops\npack = github\npack = github-raw\npack = gitlab\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _keys ENTER DOWN DOWN SPACE ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = strict
+pack = npm
+deny = api.github.com
+allow = docs.rs"
+  # Some on: space ticks the rest. A second space unticks every one, the
+  # pack that was on before the first as well. The hosts and the block stay.
+  _grouped_list
+  _egress_cursor_to group:packages
+  _front_key SPACE
+  assert_equal "$_EG_ACT" ""
+  run _sorted "$_EGE_PACKS"
+  assert_output "astral
+dotnet
+go
+maven
+npm
+pypi
+ruby
+rust"
+  _front_key SPACE
+  assert_equal "$_EGE_PACKS" ""
+  assert_equal "$_EGE_HOSTS" "docs.rs"
+  assert_equal "$_EGE_DUSER" "api.github.com"
+  assert_equal "$_EGE_COUNT" 6
+  # Unticking a group takes a pack line that brings no host with it.
+  printf '[egress]\nmode = strict\npack = atlassian\npack = azure-devops\npack = github\npack = github-objects\npack = github-raw\npack = gitlab\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  _egress_cursor_to group:code
+  _front_key SPACE
+  assert_equal "$_EGE_PACKS" ""
+  # Ticking it never writes that line: the pack is picked host by host.
+  _front_key SPACE
+  run _egress_nl_has github-objects "$_EGE_PACKS"
+  assert_failure
+  run _egress_nl_has github "$_EGE_PACKS"
+  assert_success
+}
+
+@test "egress groups: a group tick changes nothing for a box, which has no group rows" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30
+  printf '[egress]\nmode = strict\npack = npm\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[egress]\npack = go\n' > "$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
+  _egress_editor_load main
+  local before g
+  before="$_EGE_PACKS|$_EGE_OFFBOX|$_EGE_DENIES|$_EGE_COUNT"
+  # A box turns an inherited pack off as a set of its own. Until a group
+  # tick does that, it does nothing there: never a half of it.
+  for g in 0 1 2 3 4; do
+    _egress_group_toggle "$g"
+    assert_equal "$_EGE_PACKS|$_EGE_OFFBOX|$_EGE_DENIES|$_EGE_COUNT" "$before"
+  done
+  assert_equal "$_EGE_PACKS" "go"
+}
+
+@test "egress groups: right opens a group as its packs and left or escape comes back to the group" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  _grouped_list
+  _egress_cursor_to group:packages
+  _front_key RIGHT
+  assert_equal "$_EG_SCREEN" list
+  run _egress_editor_rows
+  assert_output "mode
++filter
+pack:npm
+pack:pypi
+pack:go
+pack:rust
+pack:ruby
+pack:maven
+pack:dotnet
+pack:astral
++add"
+  run _list_row
+  assert_output "pack:npm"
+  # The pack rows the list always had, under the group's name.
+  run _plain "$(_egress_draw)"
+  assert_output --partial "  Package registries (space ticks)"
+  assert_output --partial "  ▸ [·] npm               npm, pnpm and yarn"
+  assert_output --partial "    [·] pypi              pip, uv and poetry            ! reaches other sites"
+  refute_output --partial "Code hosting"
+  # Space ticks the one pack. Right opens its hosts as it always did, and
+  # left from there is the group's packs again.
+  _front_key SPACE
+  assert_equal "$_EGE_PACKS" "npm"
+  _front_key RIGHT
+  assert_equal "$_EG_SCREEN" hosts
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN" list
+  run _list_row
+  assert_output "pack:npm"
+  # Left on the mode row turns the ring and stays in the group.
+  _EG_CUR=0
+  _front_key LEFT
+  assert_equal "$_EGE_MODE" off
+  _front_key RIGHT
+  assert_equal "$_EGE_MODE" strict
+  assert_equal "$_EGE_GROUP" 1
+  run _egress_editor_rows
+  assert_output --partial "pack:rust"
+  # Left from a pack row is the groups, the cursor on the one that was open.
+  _egress_cursor_to pack:rust
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EG_ACT" "list "
+  run _list_row
+  assert_output "group:packages"
+  run _egress_editor_rows
+  assert_output --partial "group:more"
+  refute_output --partial "pack:"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "  ▸ [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8"
+  # Esc does the same a step at a time: the groups first, then the choices.
+  _egress_cursor_to group:cloud
+  _front_key RIGHT
+  run _list_row
+  assert_output "pack:aws"
+  _front_key ESC
+  assert_equal "$_EG_SCREEN $_EG_ACT" "list "
+  run _list_row
+  assert_output "group:cloud"
+  _front_key ESC
+  assert_equal "$_EG_SCREEN" front
+  # Left with no group open does what it did off the mode row: nothing.
+  _front_key ENTER
+  _egress_cursor_to group:code
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EG_ACT" "list "
+  run _list_row
+  assert_output "group:code"
+}
+
+@test "egress groups: find shows the matching packs of every group and an empty answer brings the groups back" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  _grouped_list
+  # Typed inside a group, the filter still reaches every group.
+  _egress_cursor_to group:cloud
+  _front_key RIGHT
+  _egress_filter_prompt <<< "GIT" > "$TEST_TEMP/prompt"
+  run _egress_editor_rows
+  assert_output "mode
++filter
+pack:github
+pack:github-objects
+pack:github-raw
+pack:gitlab
++add"
+  run _list_row
+  assert_output "pack:github"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Services matching \"git\" (space ticks)"
+  assert_output --partial "4 of 26"
+  assert_output --partial "    [/] Find a service           git"
+  assert_output --partial "  ▸ [·] github            git, gh and tarballs"
+  run _plain "$(cat "$TEST_TEMP/prompt")"
+  assert_output --partial "Find a service >"
+  assert_output --partial "An empty line shows the groups again. Esc goes back."
+  refute_output --partial "pack"
+  # A pack ticked there shows on its group once the filter goes.
+  _front_key SPACE
+  _egress_filter_prompt <<< "" > /dev/null
+  run _egress_editor_rows
+  assert_output "mode
++filter
+group:code
+group:packages
+group:system
+group:cloud
+group:more
++add"
+  _egress_group_state 0
+  assert_equal "$_EGS $_EGN" "some 1"
+  # Esc with a filter typed drops the filter and stays on the list. The
+  # next Esc is the choices.
+  _egress_filter_prompt <<< "apt" > /dev/null
+  run _egress_editor_rows
+  assert_output --partial "pack:apt-ubuntu"
+  refute_output --partial "group:"
+  _front_key ESC
+  assert_equal "$_EG_SCREEN $_EG_ACT $_EGE_FILTER" "list  "
+  run _egress_editor_rows
+  assert_output --partial "group:system"
+  refute_output --partial "pack:"
+  _front_key ESC
+  assert_equal "$_EG_SCREEN" front
+}
+
+@test "egress groups: the page is the rows the list has, never padded to the catalogue" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 50 80
+  _grouped_list
+  _egress_measure
+  assert_equal "$_EG_PAGE" 5
+  _egress_frame_build
+  assert_equal "$_EG_FL" "$(( _EGRESS_CHROME_LINES - 1 + _EGRESS_PANE_LINES + 5 ))"
+  # Inside a group the page is its packs. Under a filter, the matches.
+  _egress_cursor_to group:packages
+  _front_key RIGHT
+  _egress_measure
+  assert_equal "$_EG_PAGE" 8
+  _egress_filter_prompt <<< "git" > /dev/null
+  _egress_measure
+  assert_equal "$_EG_PAGE" 4
+  _front_key ESC
+  _egress_measure
+  assert_equal "$_EG_PAGE" 5
+  # The list opened on its own still pages over every pack in that window.
+  _egress_editor_load ""
+  _egress_measure
+  assert_equal "$_EG_PAGE" 26
+  # A window of 24 rows shows every group and one row of the six hosts the
+  # Development tools set brings. The flat list splits the room three and
+  # three. One row less and a group gives way, never the last host row.
+  _dev_file
+  _rows_of 24 80
+  _grouped_list
+  _egress_measure
+  assert_equal "$_EG_PAGE $_EG_HV" "5 1"
+  _egress_frame_build
+  assert_equal "$_EG_FL" 23
+  _egress_editor_load ""
+  _egress_measure
+  assert_equal "$_EG_PAGE $_EG_HV" "3 3"
+  _rows_of 23 80
+  _grouped_list
+  _egress_measure
+  assert_equal "$_EG_PAGE $_EG_HV" "4 1"
+  # The smallest window that holds the editor holds every view of this list.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _rows_of 22 60
+  _grouped_list
+  run _egress_measure
+  assert_success
+  local g
+  for g in top 0 1 2 3 4; do
+    if [ "$g" != top ]; then _egress_group_open "$g"; fi
+    _egress_measure
+    _egress_frame_build
+    assert [ "$_EG_FL" -le 21 ]
+  done
+}
+
+@test "egress groups: a group's pane says what it holds, how many are on and the worst its packs carry" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 60
+  printf '[egress]\nmode = strict\npack = npm\npack = pypi\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  local g r p two one want out=""
+  g=0
+  while [ "$g" -lt "${#_EGG_ID[@]}" ]; do
+    _egress_pane_set "group:${_EGG_ID[g]}" "$g"
+    # No line is longer than the pane is wide at 60 columns, so none is cut.
+    for r in 0 1 2 3; do
+      assert [ "${#_EGP[r]}" -le 53 ]
+    done
+    _EGF=""
+    _egress_pane_lines
+    run _plain "$_EGF"
+    refute_output --partial "…"
+    out+="$output"$'\n'
+    # What each caution names is what the catalogue's flags say of the packs
+    # a group tick takes: the ones that hold anyone's files, then the ones
+    # whose server answers for other sites. A class that moves fails here,
+    # so the sentence gets read again.
+    two=""
+    one=""
+    while IFS= read -r p; do
+      _egress_ix_of "$p"
+      if [ "${_EGC_CNT[_EGX]}" = 0 ]; then continue; fi
+      case "${_EGC_RISK[_EGX]}" in 2) two+="$p " ;; 1) one+="$p " ;; esac
+    done <<< "${_EGG_PACKS[g]}"
+    case "${_EGG_ID[g]}" in
+      code) want="[github-raw ][]" ;;
+      packages) want="[][pypi rust ruby ]" ;;
+      system) want="[homebrew ][apt-debian ]" ;;
+      cloud) want="[aws ][gcp ]" ;;
+      more) want="[containers huggingface docs ][]" ;;
+    esac
+    assert_equal "${_EGG_ID[g]} [$two][$one]" "${_EGG_ID[g]} $want"
+    g=$((g + 1))
+  done
+  run printf '%s' "$out"
+  assert_output --partial "GitHub, GitLab, Bitbucket and Azure DevOps."
+  assert_output --partial "0 of 5 on. → picks them one by one."
+  assert_output --partial "! Anyone can publish there. A token in the box"
+  assert_output --partial "  can push your code out."
+  assert_output --partial "npm, PyPI, Go, Rust, Ruby, Maven and .NET."
+  assert_output --partial "2 of 8 on. → picks them one by one."
+  assert_output --partial "! Anyone can publish a package. Some of these"
+  assert_output --partial "  servers also answer for other sites."
+  assert_output --partial "apt for Debian and Ubuntu. Homebrew too."
+  assert_output --partial "! The Debian server also answers for other sites."
+  assert_output --partial "  Homebrew's hosts hold files anyone uploaded."
+  assert_output --partial "AWS, Google Cloud and the Azure CLI."
+  assert_output --partial "! S3 takes uploads from anyone with a link, no login."
+  assert_output --partial "  Google's server also answers for other sites."
+  assert_output --partial "Docker Hub, Hugging Face, Playwright and docs."
+  assert_output --partial "! Docker Hub, Hugging Face and the docs sites"
+  assert_output --partial "  hold files anyone uploaded."
+  # The class words stay out of the editor, here as on every other row.
+  refute_output --regexp "contained|open tenancy|single origin|unaudited|[^a-z]shared"
+  # A group with no words of its own takes its caution from the worst risk
+  # its packs carry, and one with nothing to warn of says nothing.
+  _EGRESS_GROUPS="a|Plain|Vendor downloads|playwright maven
+b|Edge|Other servers|maven pypi
+c|Files|Files of anyone|pypi aws maven"
+  _egress_editor_load ""
+  _egress_pane_set group:a 0
+  assert_equal "${_EGP[0]}|${_EGP[2]}" "Vendor downloads.|"
+  _egress_pane_set group:b 1
+  assert_equal "${_EGP[2]}" "! Some of these servers also answer for other sites."
+  _egress_pane_set group:c 2
+  assert_equal "${_EGP[2]}" "! Some of these hold files anyone uploaded."
+}
+
+@test "egress groups: no line of the grouped list is as wide as the window, on the groups, in a group and under a filter" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  local c g frames
+  _dev_file "allow = a-rather-long-host-name-for-the-host-column.example.com" "deny = api.github.com"
+  for c in 80 78 77 60; do
+    _rows_of 60 "$c"
+    _grouped_list
+    frames=""
+    for g in top 0 1 2 3 4 find; do
+      case "$g" in
+        top) ;;
+        find) _EGE_GROUP=""; _EGE_FILTER=a; _egress_rows_build ;;
+        *) _egress_group_open "$g" ;;
+      esac
+      _EG_CUR=0
+      while [ "$_EG_CUR" -lt "${#_EGR[@]}" ]; do
+        frames+="$(_egress_draw)"$'\n'
+        _EG_CUR=$((_EG_CUR + 1))
+      done
+    done
+    run _widest <<< "$frames"
+    assert [ "$output" -lt "$c" ]
+    # Every view was in it.
+    run _plain "$frames"
+    assert_output --partial "Services (space ticks, → opens)"
+    assert_output --partial "More tools (space ticks)"
+    assert_output --partial "Services matching \"a\" (space ticks)"
+  done
+  # The words beside a label are drawn at 78 columns and more, as a pack's
+  # purpose is. The count is drawn at every width.
+  _rows_of 60 78
+  _grouped_list
+  run _plain "$(_egress_draw)"
+  assert_output --partial "    [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_output --partial "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
+  _rows_of 60 77
+  _grouped_list
+  run _plain "$(_egress_draw)"
+  assert_output --partial "    [✔] Code hosting        5 of 5"
+  assert_output --partial "    [-] More tools          1 of 4"
+  refute_output --partial "Bitbucket, Azure DevOps"
 }
 
 # ── Pre-ticks in the editor (6.4) ────────────────────────────────────────────

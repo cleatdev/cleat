@@ -18272,20 +18272,20 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_front_open_row" "the editor opens on the row the saved file amounts to" "$CLI" "$EGRESS_UI_BATS"
 
-# The entry opens the global editor on the choices and a box on its list.
+# The entry opens the global editor and a box's editor on the choices.
 cat > "$SED_TMP" << 'SED'
 /^_egress_editor()/,/^}$/{
-  s@^    _egress_picker_tui "" "" front || rc=\$?$@    _egress_picker_tui "" || rc=$?@
+  s@^  _egress_picker_tui "\$box" "" front || rc=\$?$@  _egress_picker_tui "$box" || rc=$?@
 }
 SED
-try "vnext_egress_front_entry" "the global editor opens on the choices and a box on its list" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_front_entry" "the global editor and a box's editor both open on the choices" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_config_handoff()/,/^}$/{
   s@^      _egress_picker_tui "" "" front || true$@      _egress_picker_tui "" "" || true@
 }
 SED
-try "vnext_egress_front_config_door" "the global editor opens on the choices and a box on its list" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_front_config_door" "the global editor and a box's editor both open on the choices" "$CLI" "$EGRESS_UI_BATS"
 
 # Below 78 columns the words beside a label go, as a pack's purpose does.
 cat > "$SED_TMP" << 'SED'
@@ -18355,20 +18355,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_grp_toggle_recount" "space on a group ticks every pack that can be ticked" "$CLI" "$EGRESS_UI_BATS"
 
-# A box has no group tick until one turns inherited packs off as a set.
+# A box's group tick takes the box's own way: every box's pack is turned
+# off for it, never written as a name of its own.
 cat > "$SED_TMP" << 'SED'
 /^_egress_group_toggle()/,/^}$/{
-  /^  \[ -n "\$_EGE_BOX" \] && return 0$/d
+  /^  if \[ -n "\$_EGE_BOX" \]; then _egress_group_toggle_box "\$1"; return 0; fi$/d
 }
 SED
-try "vnext_egress_grp_toggle_box_seam" "a group tick changes nothing for a box" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_grp_toggle_box_seam" "space on a group for a box adds its own packs" "$CLI" "$EGRESS_UI_BATS"
 
+# A box has the grouped list behind its choices too.
 cat > "$SED_TMP" << 'SED'
 /^_egress_front_open()/,/^}$/{
-  s@^  if \[ -z "\$_EGE_BOX" \]; then _EGE_GROUPED=1; _egress_rows_build; fi$@  _EGE_GROUPED=1; _egress_rows_build@
+  s@^  _EGE_GROUPED=1; _egress_rows_build$@  if [ -z "$_EGE_BOX" ]; then _EGE_GROUPED=1; _egress_rows_build; fi@
 }
 SED
-try "vnext_egress_grp_box_flat_list" "the list behind the front screen has a row a group" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_grp_box_grouped" "the list behind the front screen has a row a group" "$CLI" "$EGRESS_UI_BATS"
 
 # The next editor in the same shell opens on the flat list again.
 cat > "$SED_TMP" << 'SED'
@@ -18409,6 +18411,142 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_grp_narrow_width" "no line of the grouped list is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
+
+# ── Box scope, the review's choice line and the typed choices ──
+
+# A box's group goes off as one set, never one tick after another: two packs
+# that share a host would leave the first on and its host reachable.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle()/,/^}$/{
+  s@^  if \[ -n "\$_EGE_BOX" \]; then _egress_group_toggle_box "\$1"; return 0; fi$@  if [ -n "$_EGE_BOX" ]; then for p in ${_EGG_PACKS[$1]}; do _egress_toggle "pack:$p"; done; return 0; fi@
+}
+SED
+try "vnext_egress_boxgrp_setwise" "a box's group untick turns its packs off as one set" "$CLI" "$EGRESS_UI_BATS"
+
+# An inherited pack of the group is turned off for the box.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  /^      if _egress_nl_has "\$p" "\$_EGE_G_PACKS"; then _egress_nl_add off "\$p"; fi$/d
+}
+SED
+try "vnext_egress_boxgrp_off" "after a box's group untick and a save" "$CLI" "$EGRESS_UI_BATS"
+
+# The box's own packs of the group are dropped by the untick.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  /^      _egress_nl_drop own "\$p"$/d
+}
+SED
+try "vnext_egress_boxgrp_own_dropped" "space on a group for a box adds its own packs" "$CLI" "$EGRESS_UI_BATS"
+
+# Ticking puts a turned-off pack back as every box's, not as a line of its own.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  s@^    elif _egress_nl_has "\$p" "\$off"; then$@    elif false; then@
+}
+SED
+try "vnext_egress_boxgrp_back_on" "space on a group for a box adds its own packs" "$CLI" "$EGRESS_UI_BATS"
+
+# A pack with no default host never becomes a pack line of a box's file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  s@^    elif ! _egress_pack_on "\$p" && _egress_ix_of "\$p" && \[ "\${_EGC_CNT\[_EGX\]}" != 0 \]; then$@    elif ! _egress_pack_on "$p" \&\& _egress_ix_of "$p"; then@
+}
+SED
+try "vnext_egress_boxgrp_tickable" "space on a group for a box adds its own packs" "$CLI" "$EGRESS_UI_BATS"
+
+# A pack that cannot be turned off is never shown off.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  /^    _egress_nl_minus off "\$stay"$/d
+}
+SED
+try "vnext_egress_boxgrp_stays_on" "a box's group untick turns its packs off as one set" "$CLI" "$EGRESS_UI_BATS"
+
+# One recount after the set, so the blocks are the ones the save writes.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  /^  _egress_editor_changed$/d
+}
+SED
+try "vnext_egress_boxgrp_recount" "space on a group for a box adds its own packs" "$CLI" "$EGRESS_UI_BATS"
+
+# The review names the choice, only for an editor opened on the choices.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  /^      echo -e "    Choice    \${_EGT}"$/d
+}
+SED
+try "vnext_egress_review_choice" "the first line names the choice" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  s@^  if \[ "\$_EGE_FRONT" = 1 \]; then$@  if true; then@
+}
+SED
+try "vnext_egress_review_choice_front_only" "the first line names the choice" "$CLI" "$EGRESS_UI_BATS"
+
+# Development tools counts what it adds where the names would not fit.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  s@^  if \[ "\$choice" = dev \] && \[ -n "\$added" \]; then$@  if false; then@
+}
+SED
+try "vnext_egress_review_added_short" "the first line names the choice" "$CLI" "$EGRESS_UI_BATS"
+
+# A typed number is the row it names and sets what that row sets.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^    id="\${_EGFR\[\$((in - 1))\]}"$@    id="${_EGFR[$((in))]}"@
+}
+SED
+try "vnext_egress_typed_choice_row" "a typed number saves the same bytes" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  /^    _egress_front_apply "\$id"$/d
+}
+SED
+try "vnext_egress_typed_choice_applied" "a typed number saves the same bytes" "$CLI" "$EGRESS_UI_BATS"
+
+# A number no row has chooses nothing.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^    if \[ "\$in" -lt 1 \] || \[ "\$in" -gt "\$n" \]; then$@    if [ "$in" -lt 1 ]; then@
+}
+SED
+try "vnext_egress_typed_choice_range" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
+
+# No limits typed with no policy on disk writes no file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^    if \[ "\$id" = nolimits \] && .*; then$@    if false; then@
+}
+SED
+try "vnext_egress_typed_nolimits_nothing" "a no at the review asks again" "$CLI" "$EGRESS_UI_BATS"
+
+# The typed picker asks the choices when the front screen was asked for,
+# and only then.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@^  if _egress_front_asks; then$@  if false; then@
+}
+SED
+try "vnext_egress_typed_choice_asked" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_asks()/,/^}$/{
+  /^  \[ "\$_EGE_FRONT" = 1 \] || return 1$/d
+}
+SED
+try "vnext_egress_typed_choice_flag" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_asks()/,/^}$/{
+  /^  if \[ "\$_EGE_GROUPED" = 1 \] && \[ "\$_EG_SCREEN" != front \]; then return 1; fi$/d
+}
+SED
+try "vnext_egress_typed_choice_in_list" "a no at the review asks again" "$CLI" "$EGRESS_UI_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

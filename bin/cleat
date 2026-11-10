@@ -16150,11 +16150,10 @@ _egress_front_apply() {                  # <choice>
 }
 
 # Opens the editor on the front screen, the saved row chosen. The list behind
-# it is the grouped one. A box keeps the flat list: a group tick there has to
-# turn inherited packs off as one set, which _egress_group_toggle does not do.
+# it is the grouped one, for every box and for one.
 _egress_front_open() {
   _EGE_FRONT=1
-  if [ -z "$_EGE_BOX" ]; then _EGE_GROUPED=1; _egress_rows_build; fi
+  _EGE_GROUPED=1; _egress_rows_build
   _EG_SCREEN=front
   _egress_front_apply "${_EGFR[$_EG_FCUR]:-}"
   return 0
@@ -16251,12 +16250,11 @@ _egress_group_rows() {
 # Space on a group: every pack of it that can be ticked goes on when any is
 # off, and every pack of it goes off when all are on. One change and one
 # recount, whatever the group holds. The names go into the file's own list,
-# which is all the global editor has. A box turns an inherited pack off
-# through _EGE_OFFBOX, as a set, and nothing here does that: a box has no
-# group rows and this changes nothing for one.
+# which is all the global editor has. A box has a way of its own
+# (_egress_group_toggle_box).
 _egress_group_toggle() {                 # <group index>
   local rest="${_EGG_PACKS[$1]:-}" p all=0
-  [ -n "$_EGE_BOX" ] && return 0
+  if [ -n "$_EGE_BOX" ]; then _egress_group_toggle_box "$1"; return 0; fi
   _egress_group_state "$1"
   [ "$_EGS" = all ] && all=1
   while [ -n "$rest" ]; do
@@ -16269,6 +16267,59 @@ _egress_group_toggle() {                 # <group index>
       _egress_nl_add _EGE_PACKS "$p"
     fi
   done
+  _egress_editor_changed
+  return 0
+}
+
+# Space on a group, for a box. A box turns a pack every box has off through
+# _EGE_OFFBOX. The hosts that blocks depend on what else is still on, so
+# the group's packs go off as one set, written whole, never one tick after
+# another: dotnet and azure-cli share a host. Unticked in turn, the first
+# would stay on and its host stay reachable. A pack of the box's own is
+# dropped from its list. Ticking puts back what the box turned off and adds
+# the rest as its own. A pack whose every host something still on reaches
+# cannot be turned off: it stays on and the status line says so. Taking such
+# a pack out of the set changes no other pack's blocks, since its hosts were
+# all reached without it.
+_egress_group_toggle_box() {             # <group index>
+  local rest="${_EGG_PACKS[$1]:-}" p all=0 off="$_EGE_OFFBOX" own="$_EGE_PACKS" stay="" one=""
+  _egress_group_state "$1"
+  [ "$_EGS" = all ] && all=1
+  while [ -n "$rest" ]; do
+    p="${rest%%$'\n'*}"
+    if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    [ -n "$p" ] || continue
+    if [ "$all" = 1 ]; then
+      _egress_nl_drop own "$p"
+      if _egress_nl_has "$p" "$_EGE_G_PACKS"; then _egress_nl_add off "$p"; fi
+    elif _egress_nl_has "$p" "$off"; then
+      _egress_nl_drop off "$p"
+    elif ! _egress_pack_on "$p" && _egress_ix_of "$p" && [ "${_EGC_CNT[_EGX]}" != 0 ]; then
+      _egress_nl_add own "$p"
+    fi
+  done
+  _EGE_PACKS="$own"
+  _EGE_OFFBOX="$off"
+  if [ "$all" = 1 ]; then
+    rest="${_EGG_PACKS[$1]:-}"
+    while [ -n "$rest" ]; do
+      p="${rest%%$'\n'*}"
+      if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+      _egress_nl_has "$p" "$_EGE_OFFBOX" || continue
+      _egress_pack_sole_hosts "$p"
+      if [ -z "$_EGD" ]; then _egress_nl_add stay "$p"; one="$p"; fi
+    done
+    _egress_nl_minus off "$stay"
+    _EGE_OFFBOX="$off"
+    _egress_nl_count "$stay"
+    if [ "$_EGN" = 1 ]; then
+      _EGE_MSG="Other ticks reach every $one host, so it stays on."
+      _EGE_MSGC="$_EGX_D"
+    elif [ "$_EGN" -gt 1 ]; then
+      _EGE_MSG="Other ticks reach every host of $_EGN of them, so they stay on."
+      _EGE_MSGC="$_EGX_D"
+    fi
+  fi
   _egress_editor_changed
   return 0
 }
@@ -17863,6 +17914,17 @@ _egress_save_diff() {
   _egress_nl_diff "$_EGE_ORIG_DUSER" "$_EGE_DUSER"; liftd="$_EGN_OUT"
   _EGS_NEWP="$addp"
   _EGS_NEWH="$addh"
+  local choice="" short="" cn cm
+  # The front screen's row this save amounts to, when the editor opened on
+  # the choices: said first, in the row's own words.
+  if [ "$_EGE_FRONT" = 1 ]; then
+    _egress_front_match
+    if _egress_front_ix "$_EGFM"; then
+      choice="$_EGFM"
+      _egress_front_label "$choice"
+      echo -e "    Choice    ${_EGT}"
+    fi
+  fi
   # The mode, and what it does.
   case "$_EGS_PLAN:$_EGE_MODE:$_EGS_MODE" in
     open:*) mw="open until box $_EGE_BOXS stops. The file keeps $_EGS_MODE." ;;
@@ -17888,6 +17950,24 @@ _egress_save_diff() {
     p="${t%%$'\n'*}"; if [ "$p" = "$t" ]; then t=""; else t="${t#*$'\n'}"; fi
     [ -n "$p" ] && _egress_nl_add removed "$p, off for this box only"
   done
+  # Development tools adds more names than a line holds. Counted then, with
+  # the set named. The risk lines below still name each pack.
+  if [ "$choice" = dev ] && [ -n "$added" ]; then
+    _egress_nl_prose "$added"
+    if [ $(( ${#_EGT} + 14 )) -ge "${_EG_COLS:-80}" ]; then
+      _egress_nl_count "$addp"; cn="$_EGN"
+      _egress_nl_count "$addh"; cm="$_EGN"
+      case "$cn" in 0) ;; 1) short="1 service" ;; *) short="$cn services" ;; esac
+      case "$cm" in 0) ;; 1) short="${short:+$short and }1 host" ;; *) short="${short:+$short and }$cm hosts" ;; esac
+      if _egress_nl_same "$addp" "$_EGE_PRE_PACKS" && _egress_nl_same "$addh" "$_EGE_PRE_HOSTS"; then
+        short+=" (the Development tools set)"
+      else
+        short+=" (the rest of the Development tools set)"
+      fi
+      echo -e "    Added     ${short}"
+      added=""
+    fi
+  fi
   if [ -n "$added" ]; then _egress_nl_prose "$added"; echo -e "    Added     $(_sessions_safe_str "$_EGT")"; fi
   if [ -n "$removed" ]; then _egress_nl_prose "$removed"; echo -e "    Removed   $(_sessions_safe_str "$_EGT")"; fi
   if [ -n "$newd" ]; then _egress_nl_prose "$newd"; echo -e "    Blocked   $(_sessions_safe_str "$_EGT")"; fi
@@ -18230,6 +18310,79 @@ _egress_editor_engine() {
   fi
 }
 
+# Whether the typed picker starts with the choices: the caller asked for the
+# front screen and the user is not inside the list already. A window that
+# shrank while the list was up carries on with the typed list.
+_egress_front_asks() {
+  [ "$_EGE_FRONT" = 1 ] || return 1
+  if [ "$_EGE_GROUPED" = 1 ] && [ "$_EG_SCREEN" != front ]; then return 1; fi
+  return 0
+}
+
+# The front screen, typed, for a window too small to draw it: the same rows
+# numbered and one question. A number is the row the cursor would sit on, so
+# it sets exactly what that row sets and goes to the same review and the same
+# save. Custom goes on into the typed picker (_EGFT=list). q and end of input
+# leave with nothing saved. A no at the review asks again. No limits with no
+# policy on disk has nothing to write, as on the full screen.
+_EGFT=""
+_egress_front_text() {
+  local in i n="${#_EGFR[@]}" id label again=0
+  _EGFT=done
+  echo ""
+  if [ -n "$_EGE_BOX" ]; then
+    echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(what box ${_EGE_BOXS} may reach)${RESET}"
+  else
+    echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(what every box may reach)${RESET}"
+  fi
+  while :; do
+    if [ "$again" = 1 ]; then echo ""; fi
+    again=1
+    i=0
+    while [ "$i" -lt "$n" ]; do
+      _egress_front_label "${_EGFR[i]}"
+      label="$_EGT"
+      _egress_front_about "${_EGFR[i]}"
+      # The description goes where the front screen drops it too.
+      if [ "${_EG_RAWCOLS:-80}" -ge 78 ]; then
+        printf '    %d  %-19s %s\n' "$((i + 1))" "$label" "$_EGT"
+      else
+        printf '    %d  %s\n' "$((i + 1))" "$label"
+      fi
+      i=$((i + 1))
+    done
+    if [ "$n" = 2 ]; then
+      printf '  Choose 1 or 2, or q to cancel: '
+    else
+      printf '  Choose 1 to %d, or q to cancel: ' "$n"
+    fi
+    IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }
+    in="${in#"${in%%[![:space:]]*}"}"
+    in="${in%"${in##*[![:space:]]}"}"
+    case "$in" in
+      q|quit) info "Nothing saved."; return 0 ;;
+      [1-9]) ;;
+      *) in=0 ;;
+    esac
+    if [ "$in" -lt 1 ] || [ "$in" -gt "$n" ]; then
+      echo -e "  ${DIM}Type the number of a row.${RESET}"
+      continue
+    fi
+    id="${_EGFR[$((in - 1))]}"
+    _egress_front_apply "$id"
+    if [ "$id" = custom ]; then _EGFT=list; return 0; fi
+    if [ "$id" = nolimits ] && [ "$_EGE_ORIG_MODE" = absent ] && [ -z "$_EGE_CANON" ]; then
+      info "Nothing saved."
+      return 0
+    fi
+    if _egress_save_screen 0; then return 0; fi
+    case "$_EGS_OUT" in
+      none) return 0 ;;
+      refused) return 1 ;;
+    esac
+  done
+}
+
 # The typed picker: for a window too small for the full screen, and for anyone
 # who prefers typing. A pack name ticks it, a host name adds it, -name drops
 # either, "mode <m>" sets the mode, "done" saves after the same review, "q"
@@ -18237,6 +18390,11 @@ _egress_editor_engine() {
 _egress_picker_text() {                  # <box or empty>
   local box="$1" in p h i ix
   [ -n "${_EGE_FILE:-}" ] || _egress_editor_load "$box"
+  # Asked for the front screen: its choices first, typed. Only Custom goes on.
+  if _egress_front_asks; then
+    _egress_front_text || return $?
+    [ "$_EGFT" = list ] || return 0
+  fi
   echo ""
   if [ -n "$_EGE_BOX" ]; then
     echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(typed, what box ${_EGE_BOXS} may reach)${RESET}"
@@ -18425,13 +18583,9 @@ _egress_editor() {                       # <box or empty>
   local box="$1" rc=0
   _EGE_FILE=""
   _egress_writer_interlock "$(_egress_entry_mode "$box")" || return 1
-  # What every box may reach opens on the front screen. A box opens on its
-  # list.
-  if [ -n "$box" ]; then
-    _egress_picker_tui "$box" || rc=$?
-  else
-    _egress_picker_tui "" "" front || rc=$?
-  fi
+  # Both open on the front screen: four choices for every box. For one box
+  # they are Same as every box and Custom.
+  _egress_picker_tui "$box" "" front || rc=$?
   _cursor_show
   return "$rc"
 }

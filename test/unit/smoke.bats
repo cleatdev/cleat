@@ -3382,7 +3382,8 @@ allow = x.example.com"
   # What cleat egress runs on a terminal, sourced under set -euo pipefail:
   # the entry, the front screen with every choice walked both ways, the list
   # behind a choice and back, then q. After it enter on the first row with
-  # nothing on disk, then a save of a choice. An unset variable or a failed test
+  # nothing on disk, then a save of a choice, a box from its two choices and
+  # the choices typed in a small window. An unset variable or a failed test
   # at the end of a function would end the shell before DONE.
   mkdir -p "$XDG_CONFIG_HOME/cleat" "$TEST_TEMP/project"
   cd "$TEST_TEMP/project"
@@ -3429,11 +3430,35 @@ allow = x.example.com"
       K=(DOWN DOWN ENTER)
       KI=0
       _egress_editor "" <<< "y"
+      # A box, from its two choices: the list behind Custom, a group ticked
+      # whole, unticked whole and ticked again, opened, a pack of it ticked
+      # twice, back to the groups, back to the choices, then q.
+      K=(DOWN UP DOWN ENTER DOWN DOWN SPACE SPACE SPACE RIGHT SPACE SPACE LEFT ESC UP DOWN QUIT)
+      KI=0
+      _egress_editor main < /dev/null
+      echo "BOX QUIT at key $KI of ${#K[@]}"
+      # The choices typed, in a window too small to draw them: q, Custom and
+      # on to q, end of input, a number no row has, then a box: its first
+      # row, which has nothing to save here, and Custom.
+      _term_rows() { echo 21; }
+      _egress_editor "" <<< "q"
+      _egress_editor "" <<< "4
+q"
+      _egress_editor "" < /dev/null
+      _egress_editor "" <<< "9
+q"
+      _egress_editor main <<< "1"
+      _egress_editor main <<< "2
+q"
       echo "DONE"
     '
   assert_success
   refute_output --partial "unbound variable"
   assert_output --partial "QUIT at key 25 of 25"
+  assert_output --partial "BOX QUIT at key 17 of 17"
+  assert_output --partial "Choose 1 to 4, or q to cancel:"
+  assert_output --partial "Choose 1 or 2, or q to cancel:"
+  assert_output --partial "(typed, what box main may reach)"
   assert_output --partial "DONE"
   run cat "$XDG_CONFIG_HOME/cleat/config"
   assert_output "[egress]

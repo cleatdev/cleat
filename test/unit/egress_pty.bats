@@ -71,7 +71,7 @@ teardown() {
   assert_line "    ○ No limits           any site, nothing blocked                       now"
   assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
   assert_line "      Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
-  assert_line "      other everyday registries over HTTPS. Nothing else."
+  assert_line "      other everyday tools over HTTPS. Nothing else."
   assert_line "      ! Not a wall for data: a token in the box can still"
   assert_line "        push through them. → shows every service."
   assert_line "  On save: 49 hosts allowed, was no control"
@@ -89,8 +89,8 @@ teardown() {
   assert_line "      Nothing picked yet."
   assert_line "  On save: 5 hosts allowed, was no control"
   assert_line "  ↑/↓ choose  ⏎ open  q cancel"
-  # The last row is the end: one more down moves nothing, and the mark of
-  # what is saved never left No limits.
+  # The last row is the end: one more down moves nothing. The mark of what
+  # is saved never left No limits.
   run pty_row bottom 8
   assert_output "  ▸ ● Custom              pick services and sites yourself"
   run pty_row bottom 5
@@ -165,6 +165,8 @@ teardown() {
   run pty_frame nolimits
   assert_line "  ▸ ● No limits           any site, nothing blocked"
   assert_line "    ○ Custom              pick services and sites yourself                now"
+  # No limits is not what is saved here, so its pane does not say as before.
+  assert_line "      Boxes reach any site on any port."
   assert_line "  On save: no control for new boxes"
   run pty_frame page
   assert_line "    Choice    No limits"
@@ -280,12 +282,13 @@ teardown() {
   assert_line "  Allowed:   18 hosts, port 443 only"
 }
 
-@test "egress pty: a box under a strict policy adds to what every box has" {
+@test "egress pty: a box under a strict policy adds to what every box has and Same as every box gives up what it turned off" {
   pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
   run pty_walk 24x80 egress main -- frame snap:same "press:<DOWN><ENTER>" snap:list "press:<DOWN><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
   assert_success
   run pty_frame same
   assert_line "  ▸ ● Same as every box   follow what every box may reach                 now"
+  assert_line "      Today that is: a list of 11 hosts."
   assert_line "  On save: 11 hosts allowed"
   run pty_frame list
   assert_line "    Mode    inherit    (same as every box: strict)"
@@ -298,6 +301,25 @@ teardown() {
   assert_output "$(printf '%s\n' "[egress]" "pack = astral" "pack = dotnet" "pack = go" "pack = maven" "pack = pypi" "pack = ruby" "pack = rust")"
   run pty_cleat egress status main
   assert_line "  Allowed:   28 hosts, port 443 only"
+  # A box that had turned npm off (the block of its one host) and blocked a
+  # host of its own: Same as every box turns npm back on and keeps the block.
+  pty_policy "$BOX_FILE" "deny = registry.npmjs.org" "deny = x.example.com"
+  run pty_walk 24x80 egress main -- frame snap:open "press:<UP>" snap:same "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame open
+  assert_line "  ▸ ● Custom              pick services and sites yourself                now"
+  assert_line "      1 host you blocked stays blocked."
+  assert_line "  On save: 10 hosts allowed"
+  run pty_frame same
+  assert_line "  ▸ ● Same as every box   follow what every box may reach"
+  assert_line "  On save: 11 hosts allowed, was 10"
+  run pty_frame review
+  assert_line "    Choice    Same as every box"
+  assert_line "    Added     npm, back on for this box"
+  run cat "$BOX_FILE"
+  assert_output "$(printf '%s\n' "[egress]" "deny = x.example.com")"
+  run pty_cleat egress status main
+  assert_line "  Allowed:   11 hosts, port 443 only"
 }
 
 # ── Custom: groups, services, hosts ─────────────────────────────────────────
@@ -416,8 +438,8 @@ teardown() {
   assert_line "  ▸ [✔] objects.githubusercontent.com           ! anyone can upload"
   assert_line "    [·] release-assets.githubusercontent.com    ! anyone can upload"
   assert_line "  On save: 6 hosts allowed, was no control"
-  # The left arrow comes back to the service, and the service and its group
-  # both read partly on with not one whole service ticked.
+  # The left arrow comes back to the service. The service and its group both
+  # read partly on with not one whole service ticked.
   run pty_frame back
   assert_line "  ▸ [-] github-objects    LFS and release downloads     ! anyone can upload"
   assert_line "      1 of 3 hosts on: right arrow."
@@ -563,7 +585,7 @@ teardown() {
   assert_output "$before"
 }
 
-@test "egress pty: review lines fold at word boundaries inside the window at 80 and 60 columns" {
+@test "egress pty: the review folds at word boundaries inside the window and counts the Development tools set only where it is the set" {
   run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
   assert_success
   run pty_fits review
@@ -591,6 +613,24 @@ teardown() {
   run pty_frame review
   assert_line "    Choice    Claude only"
   assert_line --partial "    Removed   17 services and 6 hosts"
+  # The set short of one service: the review names that service and does not
+  # count a set. Short of all but one host: it says the rest of the set.
+  pty_dev_lines | grep -v "pack = playwright" > "$GLOBAL"
+  run pty_walk 24x80 egress -- frame snap:open "press:<UP><UP>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
+  assert_success
+  run pty_frame open
+  assert_line "  ▸ ● Custom              pick services and sites yourself                now"
+  run pty_frame review
+  assert_line "    Choice    Development tools"
+  assert_line "    Added     playwright"
+  assert_line "    Allowed   49 hosts, HTTPS only. Was 47."
+  pty_policy "$GLOBAL" "mode = strict" "allow = nodejs.org"
+  run pty_walk 30x80 egress -- frame "press:<UP><UP>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
+  assert_success
+  run pty_frame review
+  assert_line "    Added     17 services and 5 hosts (the rest of the Development tools set)"
+  run pty_fits review
+  assert_output "fits"
 }
 
 @test "egress pty: the Development tools review does not blame a project file for npm" {
@@ -731,7 +771,7 @@ teardown() {
   run pty_home_sum
   assert_output "$before"
   # Ctrl-C with a line half typed: the cursor is showing and echo is off at
-  # that moment, and both are put right.
+  # that moment. Both are put right.
   run pty_walk 24x80 egress -- frame "press:<ENTER><UP>" "key:<SPACE>" "wait:Find a service >" key:git "wait:Find a service > git" "key:<CTRL-C>" exit
   assert_success
   run pty_verdict
@@ -801,7 +841,7 @@ teardown() {
   assert_success
   run pty_field ended
   assert_output "exited after the hangup"
-  # A no at the typed review asks the choices again, and q then leaves.
+  # A no at the typed review asks the choices again. q then leaves.
   run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:3<ENTER>" "wait:Save? [Y/n]" "key:n<ENTER>" "wait:Not saved." "key:q<ENTER>" exit
   assert_success
   run pty_verdict
@@ -826,7 +866,7 @@ teardown() {
     run pty_verdict
     assert_output "exit 0, terminal sane"
   done
-  # The last walk was 120 columns: nothing is cut, and the tall window shows
+  # The last walk was 120 columns: nothing is cut. The tall window shows
   # every group and three hosts.
   run pty_frame list
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
@@ -910,8 +950,8 @@ teardown() {
   assert_output "fits"
   run pty_verdict
   assert_output "exit 0, terminal sane"
-  # Inside a prompt the next key typed redraws the frame, and what was typed
-  # is still on the line. A resize while the review waits shows when it ends.
+  # Inside a prompt the next key typed redraws the frame with what was typed
+  # still on the line. A resize while the review waits shows when it ends.
   run pty_walk 24x80 egress -- frame "press:<DOWN><RIGHT><UP>" "key:<SPACE>" "wait:Find a service >" key:gi "wait:Find a service > gi" resize:23x60 key:t "wait:Find a service > git" snap:prompt "key:<ENTER>" frame "key:<ENTER>" "wait:Save? [Y/n]" resize:30x100 "key:n<ENTER>" frame snap:after key:q exit
   assert_success
   run pty_frame prompt
@@ -928,7 +968,7 @@ teardown() {
   assert_output "exit 0, terminal sane"
 }
 
-@test "egress pty: a shrink below the minimum drops to the typed choices, which save the same bytes" {
+@test "egress pty: a shrink below the minimum drops to the typed choices, which save the same bytes and repair a file with no mode" {
   # The full screen first, for the bytes to compare with.
   run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
@@ -957,6 +997,17 @@ teardown() {
   assert_success
   run cat "$GLOBAL"
   assert_output "$(pty_dev_lines)"
+  # Lists with no mode line are a file every launch refuses. No limits typed
+  # over it is a change to save: asked default no. A yes writes the mode.
+  pty_policy "$GLOBAL" "pack = npm"
+  run pty_walk 10x60 egress -- "wait:or q to cancel:" "key:1<ENTER>" "wait:Save anyway? [y/N]" snap:ask "key:y<ENTER>" exit
+  assert_success
+  run pty_frame ask
+  assert_line "    The 1 service ticked is not enforced."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = off" "pack = npm")"
 }
 
 @test "egress pty: the typed list carries the ticks of a shrunk Custom list and takes names typed from a small start" {
@@ -1021,7 +1072,7 @@ teardown() {
   run pty_frame csi
   assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
   # Page Down and Delete are sequences with a parameter. Neither is a key
-  # here, and neither is taken for Esc.
+  # here. Neither is taken for Esc.
   run pty_frame pgdn
   assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
   run pty_frame del

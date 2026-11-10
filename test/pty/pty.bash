@@ -2,9 +2,9 @@
 # Helpers for the tests that run the real bin/cleat in a real terminal.
 # Sourced by test/unit/egress_pty.bats after test/setup.bash. bash 3.2 safe.
 #
-# A walk is one run of the binary under a pty: ptydrive.py starts it with the
+# A walk is one run of the binary under a pty. ptydrive.py starts it with the
 # docker stub first in PATH and the isolated HOME of _common_setup, sends the
-# keys, and writes what the screen showed to $PTY_JSON. The pty_* readers
+# keys and writes what the screen showed to $PTY_JSON. The pty_* readers
 # print parts of that file, so a test asserts on the screen with run and
 # assert_*. See test/pty/README.md.
 
@@ -17,8 +17,8 @@ _pty_setup() {
   command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
   PTY_LOCALE="$(locale -a 2>/dev/null | grep -iE '\.(utf-?8)$' | head -1 || true)"
   [ -n "$PTY_LOCALE" ] || skip "no UTF-8 locale available on this host"
-  # An empty project of its own, by its physical path: the checkout's git
-  # remote would be evidence for a pack, and the box file is named after it.
+  # An empty project of its own, by its physical path. The checkout's git
+  # remote would be evidence for a pack. The box file is named after the path.
   mkdir -p "$TEST_TEMP/proj"
   PROJECT="$(cd "$TEST_TEMP/proj" && pwd -P)"
   PTY_JSON="$TEST_TEMP/walk.json"

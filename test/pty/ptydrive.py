@@ -362,8 +362,8 @@ class Emulator:
             self.cursor_hidden = not on
         elif n == 1049:
             if on and not self.on_alt:
-                # Saves the cursor and its style, as xterm does, and starts
-                # the alternate screen empty.
+                # Saves the cursor and its style, as xterm does. The
+                # alternate screen starts empty.
                 self.saved_style = self.style
                 self.alt = Grid(self.rows, self.cols)
                 self.grid = self.alt
@@ -557,8 +557,8 @@ class Session:
         if pid == 0:
             try:
                 # A terminal starts a program with every signal at its default
-                # and none blocked. bats ignores some, and bash can never trap
-                # a signal that was ignored when it started.
+                # and none blocked. bats ignores some. bash can never trap a
+                # signal that was ignored when it started.
                 for n in range(1, signal.NSIG):
                     try:
                         signal.signal(n, signal.SIG_DFL)
@@ -694,7 +694,7 @@ class Session:
             data = data[n:]
 
     def send_keys(self, tokens):
-        """Each lone ESC goes out on its own, and what follows it waits."""
+        """Each lone ESC goes out on its own. What follows it waits."""
         batch = b""
         for name, data in tokens:
             if name == "<ESC>":
@@ -819,6 +819,8 @@ def verdict_words(result):
         left = "terminal sane"
     elif result.get("sane") is None:
         left = "terminal not judged"
+        if result.get("termios_diff"):
+            left += " (%s)" % result["termios_diff"]
     else:
         why = []
         if not result["left_alt_screen"]:
@@ -844,7 +846,7 @@ def frame_text(fr):
 
 
 class Walk:
-    """The steps of one run, and the frames they kept."""
+    """The steps of one run and the frames they kept."""
 
     def __init__(self, sess, show):
         self.sess = sess

@@ -99,7 +99,7 @@ A resize is noticed by the editor when the next key comes, so a resize step is f
 - `pty_verdict` is one line: the exit status and how the terminal was left. `terminal sane` means off the alternate
   screen, cursor shown, no mouse or paste mode left on and the pty's termios equal to what it was before the
   program started. After a hangup there is no terminal to judge, so it reads `terminal not judged`.
-- Two frames are always there: `end`, the screen after the program ended, and `error` when a step failed.
+- The frame `end` is always there: the screen after the program ended. A failed step adds the frame `error`.
 - `pty_home_sum` prints a checksum of every file under `HOME`. Equal before and after means nothing was written.
 - `pty_cleat egress status` runs the real binary off the terminal, to read a saved policy back.
 - `$GLOBAL` and `$BOX_FILE` are the global policy file and the file of the project's `main` box.

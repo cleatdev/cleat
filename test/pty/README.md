@@ -34,6 +34,7 @@ daemon, where a saved global policy is pushed into every running caged box.
 
 ```bash
 test/pty/walk.sh -g 'mode = strict' -g 'pack = npm' 24x80 egress main -- frame key:q exit   # a policy on disk, box scope
+test/pty/walk.sh -g 'mode = strict' -b 'pack = go' 24x80 egress main -- frame key:q exit     # the box's own file too
 test/pty/walk.sh -k 24x80 egress -- frame 'press:<DOWN>' 'key:<ENTER>' 'wait:Save?' 'key:y<ENTER>' exit   # keep the saved file
 CLEAT_BIN=/path/to/other/cleat test/pty/walk.sh 24x80 egress -- frame key:q exit            # another binary
 PATH="$HOME/.local/opt/bash32-path:$PATH" test/pty/walk.sh 24x80 egress -- frame key:q exit # under bash 3.2
@@ -49,6 +50,7 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 | `frame` | Waits for a whole full-screen frame drawn after the last key. Cleat's editors end every frame with `ESC[J`, so this is exact |
 | `wait:TEXT` | Waits until `TEXT` is on a row of the screen |
 | `gone:TEXT` | Waits until `TEXT` is on no row |
+| `at:TEXT` | Waits until the cursor sits right after `TEXT` on its row: a typed prompt with everything above it printed |
 | `snap:NAME` | Keeps the screen as it is now under `NAME` |
 | `press:KEYS` | Sends the keys one at a time and waits for a frame after each |
 | `key:KEYS` | Sends the keys and waits for nothing |
@@ -68,6 +70,9 @@ Which step after which key:
 - A key that opens a prompt or the review draws no frame of its own to wait for. Use `key:`, then `wait:` for the
   prompt's label or the question (`wait:Find a service >`, `wait:Save? [Y/n]`).
 - Wait for a text that is new. A text that was already on the screen matches at once.
+- The typed choices and the typed list print their prompt last, below lines that were on the screen before. Use
+  `at:` with the end of the prompt (`at:or q to cancel:`, `at:>`). A key sent while the lines above the prompt are
+  still being printed is echoed by the terminal in the middle of them.
 - A key that ends the program is `key:q`, then `exit`.
 
 A lone Esc is handled by the driver. bash only takes `ESC` as the Esc key when nothing follows it for a second, so
@@ -143,10 +148,16 @@ ptydrive: the program wrote a CSI sequence: b'\x1b[6n'
 That is on purpose. When `bin/cleat` starts to print a new sequence, add it to `Emulator` in `ptydrive.py` with the
 meaning xterm gives it, then add a row to the table above. Do not make the emulator skip what it does not know.
 
-The emulator was checked against pyte, the screen emulator of the prototype this replaced. `ptydrive.py run --tape
-FILE` records every byte read, every resize and the place of every snap. `pyte_compare.py --pyte <dir> FILE...`
-feeds the same bytes to both and compares rows, cursor, screen and styles at each snap. pyte is not shipped here.
-Install it into a directory of your own to repeat the check after a change to the emulator.
+The emulator was checked against pyte, the screen emulator of the prototype this replaced. `walk.sh -t FILE` (or
+`ptydrive.py run --tape FILE`) records every byte read, every resize and the place of every snap.
+`pyte_compare.py --pyte <dir> FILE...` feeds the same bytes to both and compares rows, cursor, screen and styles at
+each snap. pyte is not shipped here. Install it into a directory of your own to repeat the check after a change to
+the emulator:
+
+```bash
+test/pty/walk.sh -t /tmp/walk.json 24x80 egress -- frame snap:front 'press:<DOWN><RIGHT>' snap:list key:q exit snap:after
+test/pty/pyte_compare.py --pyte /some/dir /tmp/walk.json
+```
 
 ## Mutation entries
 

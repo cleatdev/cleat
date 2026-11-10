@@ -209,8 +209,20 @@ teardown() {
   assert_line "  On save: 11 hosts allowed"
 }
 
-@test "egress pty: on a mode = open file Custom is a list in force and saving it ends open" {
+@test "egress pty: on a mode = open file enter on its own row keeps it, Custom is a list in force and saving it ends open" {
+  local before
   pty_policy "$GLOBAL" "mode = open" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  # The editor opens on the row for what is saved. Enter there has nothing
+  # to save and the file keeps its bytes.
+  run pty_walk 24x80 egress -- frame "key:<ENTER>" exit
+  assert_success
+  run pty_frame end
+  assert_output "  ▸ Nothing to save."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
   run pty_walk 24x80 egress -- frame snap:open "press:<DOWN><DOWN><DOWN>" snap:custom "press:<ENTER>" snap:list "press:<SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
   assert_success
   run pty_frame open
@@ -234,7 +246,7 @@ teardown() {
 
 # ── The front screen, one box ───────────────────────────────────────────────
 
-@test "egress pty: a box opens on Same as every box with two rows and their panes" {
+@test "egress pty: a box opens on Same as every box with two rows and their panes, or on Custom when its own file says off" {
   run pty_walk 24x80 egress main -- frame snap:same "press:<DOWN>" snap:custom "press:<DOWN>" snap:bottom key:q exit
   assert_success
   run pty_frame same
@@ -255,6 +267,18 @@ teardown() {
   assert_output "  ▸ ● Custom              pick services and sites yourself"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+  # A box whose own file turns the control off is neither a list nor what
+  # every box has. The mark of what is saved sits on Custom and the pane
+  # says the box has no limits.
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  pty_policy "$BOX_FILE" "mode = off"
+  run pty_walk 24x80 egress main -- frame snap:off key:q exit
+  assert_success
+  run pty_frame off
+  assert_line "    ○ Same as every box   follow what every box may reach"
+  assert_line "  ▸ ● Custom              pick services and sites yourself                now"
+  assert_line "      This box has no limits today: its mode is off."
+  assert_line "  On save: no control, any host"
 }
 
 @test "egress pty: Custom for a box under no limits saves a list in force for that box alone" {
@@ -815,7 +839,7 @@ teardown() {
   assert_output "$before"
 }
 
-@test "egress pty: q, Ctrl-D, Ctrl-C and a hangup leave the typed choices with nothing written" {
+@test "egress pty: q, Ctrl-D, Ctrl-C and a hangup leave the typed choices and the typed list with nothing written" {
   local before
   pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
   before="$(pty_home_sum)"
@@ -842,10 +866,30 @@ teardown() {
   run pty_field ended
   assert_output "exited after the hangup"
   # A no at the typed review asks the choices again. q then leaves.
-  run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:3<ENTER>" "wait:Save? [Y/n]" "key:n<ENTER>" "wait:Not saved." "key:q<ENTER>" exit
+  run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:3<ENTER>" "wait:Save? [Y/n]" "key:n<ENTER>" "wait:Not saved." "at:or q to cancel:" "key:q<ENTER>" exit
   assert_success
   run pty_verdict
   assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  # The typed list behind choice 4 with one more service ticked: q, Ctrl-C
+  # and a hangup leave it the same way.
+  run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:4<ENTER>" "wait:done saves. q leaves." "at:>" "key:pypi<ENTER>" "wait:[✔] pypi" "at:>" snap:list "key:q<ENTER>" exit
+  assert_success
+  run pty_screen list
+  assert_output "main 20x70"
+  run pty_frame end
+  assert_line "  ▸ Nothing saved."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:4<ENTER>" "wait:done saves. q leaves." "at:>" "key:pypi<ENTER>" "wait:[✔] pypi" "at:>" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:4<ENTER>" "wait:done saves. q leaves." "at:>" "key:pypi<ENTER>" "wait:[✔] pypi" "at:>" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
   run pty_home_sum
   assert_output "$before"
 }
@@ -924,10 +968,10 @@ teardown() {
   assert_output "$(pty_dev_lines)"
 }
 
-@test "egress pty: a resize redraws the front screen, the list, a service's hosts and a prompt at the new size" {
+@test "egress pty: a resize redraws the front screen, the list, a group, a service's hosts and a prompt at the new size" {
   # The window is measured again after the resize signal, when the next key
   # comes. Every assertion below is a row that only exists at the new size.
-  run pty_walk 24x80 egress -- frame snap:before resize:23x60 "press:<DOWN>" snap:narrow resize:40x120 "press:<RIGHT>" snap:tall resize:24x80 "press:<RIGHT><RIGHT>" snap:hosts resize:23x60 "press:<DOWN>" snap:hosts60 key:q frame key:q exit
+  run pty_walk 24x80 egress -- frame snap:before resize:23x60 "press:<DOWN>" snap:narrow resize:40x120 "press:<RIGHT>" snap:tall resize:30x100 "press:<RIGHT>" snap:group resize:24x80 "press:<RIGHT>" snap:hosts resize:23x60 "press:<DOWN>" snap:hosts60 key:q frame key:q exit
   assert_success
   run pty_frame before
   assert_line "  ▸ ● No limits           any site, nothing blocked                       now"
@@ -941,7 +985,15 @@ teardown() {
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
   assert_line "  Services (space ticks, → opens)"
   assert_line "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
+  run pty_screen group
+  assert_output "alt 30x100"
+  run pty_frame group
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
+  assert_line "  Hosts (space ticks)                                                                      1-3 of 6"
+  run pty_fits group
+  assert_output "fits"
   run pty_frame hosts
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not ident…"
   assert_line "  ▸ [✔] github.com                              comes with the service"
   run pty_frame hosts60
   assert_line "  ! A caged box will not start on this engine: an engine c…"
@@ -997,6 +1049,15 @@ teardown() {
   assert_success
   run cat "$GLOBAL"
   assert_output "$(pty_dev_lines)"
+  # Claude only typed in a window too small from the start writes what its
+  # row on the full screen writes.
+  rm "$GLOBAL"
+  run pty_walk 10x40 egress -- "wait:or q to cancel:" "key:3<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '[egress]\nmode = strict')"
   # Lists with no mode line are a file every launch refuses. No limits typed
   # over it is a change to save: asked default no. A yes writes the mode.
   pty_policy "$GLOBAL" "pack = npm"
@@ -1011,7 +1072,7 @@ teardown() {
 }
 
 @test "egress pty: the typed list carries the ticks of a shrunk Custom list and takes names typed from a small start" {
-  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><SPACE>" resize:12x50 "key:<DOWN>" "wait:done saves. q leaves." snap:typed "key:docs.rs<ENTER>" "wait:[✔] docs.rs" "key:done<ENTER>" exit
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><SPACE>" resize:12x50 "key:<DOWN>" "wait:done saves. q leaves." "at:>" snap:typed "key:docs.rs<ENTER>" "wait:[✔] docs.rs" "at:>" "key:done<ENTER>" exit
   assert_success
   run pty_screen typed
   assert_output "main 12x50"
@@ -1026,7 +1087,7 @@ teardown() {
   # A window too small from the start: the choices typed, Custom going on to
   # the typed list, one service named and saved.
   rm "$GLOBAL"
-  run pty_walk 15x70 egress -- "wait:or q to cancel:" snap:choices "key:4<ENTER>" "wait:done saves. q leaves." "key:npm<ENTER>" "wait:[✔] npm" snap:list "key:done<ENTER>" exit
+  run pty_walk 15x70 egress -- "wait:or q to cancel:" snap:choices "key:4<ENTER>" "wait:done saves. q leaves." "at:>" "key:npm<ENTER>" "wait:[✔] npm" "at:>" snap:list "key:done<ENTER>" exit
   assert_success
   run pty_screen choices
   assert_output "main 15x70"

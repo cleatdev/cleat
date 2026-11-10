@@ -38,6 +38,9 @@ STEPS (one argument each, run in order)
                  Cleat's editors end every frame with ESC[J, so this is exact.
   wait:TEXT      wait until TEXT is on a row of the screen
   gone:TEXT      wait until TEXT is on no row
+  at:TEXT        wait until the cursor sits right after TEXT on its row, as it
+                 does at a typed prompt once everything above it is printed.
+                 After a key it first waits for the program to write something.
   snap:NAME      keep the screen as it is now under NAME
   press:KEYS     send the keys one at a time and wait for a frame after each
   key:KEYS       send the keys and wait for nothing. A lone <ESC> is held
@@ -411,6 +414,12 @@ class Emulator:
     def has(self, text):
         return any(text in line for line in self.grid.lines())
 
+    def before_cursor(self):
+        """The cursor's row up to the cursor, without the blanks at its end."""
+        g = self.grid
+        end = g.c + 1 if g.wrap else g.c
+        return "".join(cell[0] for cell in g.cells[g.r][:end]).rstrip()
+
     def stray_modes(self):
         return [n for n in STRAY_MODES if self.modes.get(n)]
 
@@ -546,6 +555,7 @@ class Session:
         self.tape = []
         self.out_bytes = 0
         self.frames_at_send = 0
+        self.out_at_send = None
         self.esc_at = None
         self.esc_out = 0
 
@@ -697,6 +707,7 @@ class Session:
             self.drain()
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)
         self.frames_at_send = self.emu.frames
+        self.out_at_send = self.out_bytes
         while data:
             try:
                 n = os.write(self.master, data)
@@ -728,6 +739,15 @@ class Session:
     def wait_frame(self, why):
         mark = self.frames_at_send
         self.wait_until(lambda: self.emu.frames > mark, "whole frame %s" % why)
+
+    def wait_prompt(self, text):
+        """A typed prompt is the last thing a program prints before it reads.
+        What the screen held when the last key went out is not an answer to
+        that key, so bytes written since come first."""
+        mark = self.out_at_send
+        self.wait_until(
+            lambda: (mark is None or self.out_bytes > mark) and self.emu.before_cursor().endswith(text),
+            "%r right before the cursor" % text)
 
     def resize(self, rows, cols):
         if self.master is None:
@@ -902,6 +922,9 @@ class Walk:
             elif verb == "gone" and arg:
                 sess.wait_until(lambda: not sess.emu.has(arg), "screen without %r" % arg)
                 self.look(step, n)
+            elif verb == "at" and arg:
+                sess.wait_prompt(arg)
+                self.look(step, n)
             elif verb == "snap" and arg:
                 self.snap(arg, n, self.show)
             elif verb == "press" and arg:
@@ -929,7 +952,7 @@ class Walk:
                 raise Usage("unknown step %r" % step)
 
 
-STEP_RE = re.compile(r"(frame|hangup|exit)$|(wait|gone|snap|press|key|raw):.|pause:\d+$|resize:\d+x\d+$", re.S)
+STEP_RE = re.compile(r"(frame|hangup|exit)$|(wait|gone|at|snap|press|key|raw):.|pause:\d+$|resize:\d+x\d+$", re.S)
 
 
 def cmd_run(argv):

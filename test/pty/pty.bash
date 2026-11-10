@@ -10,12 +10,26 @@
 
 PTYDRIVE="$PROJECT_ROOT/test/pty/ptydrive.py"
 
+# A UTF-8 locale this host has. The plain ones first, so a walk reads the
+# same on every host: the first name locale -a prints on a Mac is Dutch.
+_pty_utf8_locale() {
+  local all pick
+  all="$(locale -a 2>/dev/null || true)"
+  for pick in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+    if printf '%s\n' "$all" | grep -x "$pick" >/dev/null; then
+      printf '%s' "$pick"
+      return 0
+    fi
+  done
+  printf '%s\n' "$all" | grep -iE '\.(utf-?8)$' | head -1 || true
+}
+
 # Skips the test when the host cannot run a walk. python3 is a tool the CI
 # legs install, so its wording is the one test.sh counts as a tool skip. A
 # host with no UTF-8 locale is an environment fact, as in hooks.bats.
 _pty_setup() {
   command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
-  PTY_LOCALE="$(locale -a 2>/dev/null | grep -iE '\.(utf-?8)$' | head -1 || true)"
+  PTY_LOCALE="$(_pty_utf8_locale)"
   [ -n "$PTY_LOCALE" ] || skip "no UTF-8 locale available on this host"
   # An empty project of its own, by its physical path. The checkout's git
   # remote would be evidence for a pack. The box file is named after the path.

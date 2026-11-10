@@ -81,6 +81,15 @@ after `<ESC>` the driver sends nothing more until that second is over and the pr
 
 A resize is noticed by the editor when the next key comes, so a resize step is followed by a key.
 
+A key is sent when the program asks for one. A person presses a key a long moment after the screen has settled. The
+driver is faster. In the instant between the last byte of a frame and the program's read two things differ. Ctrl-C
+is noted by bash and then waits for the next key. The terminal is in line mode, where it acts on Ctrl-D, Ctrl-U and
+Backspace itself and the program never sees them. So `press:` and `key:` first wait until the terminal
+reads a key at a time (bash `read -n1` in progress) or echoes what is typed (a typed line prompt). On Linux the
+program must also be asleep, which is what blocked in a read looks like. `raw:` does not wait. A program that never
+asks within the deadline fails the step with those words. This is what keeps the file green on a starved runner: it
+passes on a fifth of one core.
+
 ## Add a test
 
 ```bash

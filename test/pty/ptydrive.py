@@ -46,6 +46,8 @@ STEPS (one argument each, run in order)
   key:KEYS       send the keys and wait for nothing. A lone <ESC> is held
                  apart from the next key: bash only sees it after a second.
   raw:KEYS       send the bytes in one write, with no holding back
+                 press: and key: send nothing until the program asks for a
+                 key (see WHEN A KEY IS SENT below). raw: does not wait.
   pause:MS       read for MS milliseconds. Only for a test whose subject is
                  the gap itself (an escape sequence split across reads).
   resize:RxC     resize the window (TIOCSWINSZ, then SIGWINCH)
@@ -57,6 +59,22 @@ KEYS is text with named keys in angle brackets:
   <SS3-UP> <SS3-DOWN> <SS3-LEFT> <SS3-RIGHT>   ESC O A, B, C, D
   <ENTER> <ESC> <SPACE> <TAB> <BS> <DEL> <HOME> <END> <PGUP> <PGDN>
   <CTRL-C> <CTRL-D> <CTRL-U> <LT> (a literal <)
+
+WHEN A KEY IS SENT
+  A person presses a key a long moment after the screen has settled, when the
+  program sits in its read. A driver is faster than that. Two things differ
+  in the instant between the last byte of a frame and the read:
+    - Ctrl-C raises the signal at once, bash notes it and then starts a read
+      that nothing interrupts. The trap only runs after the next key.
+    - a program that reads one key at a time (bash read -n1) leaves the
+      terminal in line mode between two reads. There the terminal itself
+      acts on Ctrl-D, Ctrl-U and Backspace and the program never sees them.
+  So press: and key: wait until the terminal shows the program asking: it is
+  in key-at-a-time mode (ICANON off), or it echoes what is typed, which is a
+  typed line prompt. Line mode with echo off is a full-screen program between
+  two keys, and the driver waits. Where /proc tells (Linux) the program must
+  also be asleep, which is what blocked in a read looks like. A program that
+  never asks within the deadline fails the step with those words.
 
 RESULT
   frames: name, step, screen (main or alt), rows, cols, lines (one string per
@@ -699,10 +717,52 @@ class Session:
             self.pump(0.02)
         self.esc_at = None
 
-    def _write(self, data):
+    def _lflag(self):
+        """The terminal's local modes while the program runs, or None."""
+        for fd in (self.slave, self.master):
+            try:
+                return termios.tcgetattr(fd)[3]
+            except (termios.error, OSError, TypeError):
+                pass
+        return None
+
+    def _asleep(self):
+        """False when /proc says the program is running. True when it sleeps
+        and where nothing tells (macOS)."""
+        try:
+            with open("/proc/%d/stat" % self.pid) as f:
+                return f.read().rsplit(")", 1)[1].split()[0] == "S"
+        except (OSError, IndexError):
+            return True
+
+    def _asking(self):
+        """True when the terminal shows the program waiting for a key: see
+        WHEN A KEY IS SENT at the top of this file."""
+        lflag = self._lflag()
+        if lflag is None:
+            return True
+        if (lflag & termios.ICANON) and not (lflag & termios.ECHO):
+            return False
+        return self._asleep()
+
+    def _wait_asking(self):
+        end = time.monotonic() + self.deadline
+        while self.rc is None and not self._asking():
+            if time.monotonic() >= end:
+                lflag = self._lflag()
+                if lflag is not None and (lflag & termios.ICANON) and not (lflag & termios.ECHO):
+                    why = "the terminal stayed in line mode with echo off"
+                else:
+                    why = "it never stopped running"
+                raise WalkError("the program did not ask for a key within %g seconds: %s" % (self.deadline, why))
+            self.pump(0.005)
+
+    def _write(self, data, at_once=False):
         if self.master is None:
             raise WalkError("a key was sent after the terminal was hung up")
         self._hold_after_esc()
+        if not at_once:
+            self._wait_asking()
         if self.rc is not None:
             self.drain()
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)
@@ -733,7 +793,7 @@ class Session:
 
     def send_raw(self, tokens):
         self.esc_at = None
-        self._write(b"".join(data for _, data in tokens))
+        self._write(b"".join(data for _, data in tokens), at_once=True)
         self.esc_at = None
 
     def wait_frame(self, why):

@@ -9681,6 +9681,65 @@ _egress_unread_error() {                 # <file>
   echo -e "    ${DIM}Fix:${RESET}  ${_EG_UNREAD_FIX}"
 }
 
+# A near-miss of an [egress] section: a file that plainly tries to state a
+# policy in a spelling the reader skips, so it would resolve to off without a
+# word. Prints `<kind><TAB><line number><TAB><line>` for the first one, or
+# nothing. Three shapes and no other, so a file with no egress intent is
+# never touched:
+#   header  a line opening with [ that is the section header only once its
+#           case, its inner spaces, a missing ] or a trailing comment are
+#           taken away: [Egress], [ egress ], [egress] # mine, [egress
+#   line    a line inside the section that is not a comment and has no =
+#   key     a key inside the section that is mode, pack, allow or deny in
+#           anything but lower case
+# It reads to the end: an awk that exits early breaks the reader's pipe.
+_egress_near_miss() {                    # <file> <section>
+  _read_bounded "$1" "$_BOX_FILE_READ_MAX" | LC_ALL=C awk -v sec="$2" '
+    NR == 1 { sub(/^\357\273\277/, "") }
+    { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
+    found { next }
+    /^#/ || $0 == "" { next }
+    /^\[/ {
+      if ($0 == "[" sec "]") { in_s = 1; next }
+      h = $0
+      sub(/[ \t]*#.*$/, "", h)
+      gsub(/\[/, "", h); gsub(/\]/, "", h); gsub(/[ \t]/, "", h)
+      if (tolower(h) == sec) { found = "header\t" NR "\t" $0; next }
+      if ($0 ~ /\]$/) { in_s = 0; next }
+    }
+    !in_s { next }
+    $0 !~ /=/ { found = "line\t" NR "\t" $0; next }
+    {
+      k = $0; sub(/=.*$/, "", k); sub(/[ \t]+$/, "", k)
+      if (k == "mode" || k == "pack" || k == "allow" || k == "deny") next
+      lk = tolower(k)
+      if (lk == "mode" || lk == "pack" || lk == "allow" || lk == "deny") found = "key\t" NR "\t" $0
+    }
+    END { if (found) print found }
+  ' 2>/dev/null || true
+}
+
+# The refusal for a near-miss: the line as written, then the spelling read.
+_egress_near_miss_error() {              # <file> <section> <kind TAB number TAB line>
+  local _kind _no _line _rest
+  _kind="${3%%$'\t'*}"
+  _rest="${3#*$'\t'}"
+  _no="${_rest%%$'\t'*}"
+  _line="${_rest#*$'\t'}"
+  case "$_kind" in
+    header) error "Line ${_no} of ${1/#${HOME}/~} looks like the [$2] header and is not one cleat reads:" ;;
+    line) error "Line ${_no} of ${1/#${HOME}/~}, inside [$2], has no = sign:" ;;
+    *) error "Line ${_no} of ${1/#${HOME}/~}, inside [$2], has a key that is not in lower case:" ;;
+  esac
+  echo -e "      $(_sanitize_repo_str "$_line")"
+  case "$_kind" in
+    header) echo -e "    ${DIM}Cleat reads${RESET} ${BOLD}[$2]${RESET}${DIM}: lower case, no spaces inside the brackets, nothing after them.${RESET}" ;;
+    line) echo -e "    ${DIM}Cleat reads${RESET} ${BOLD}key = value${RESET}${DIM}, as in${RESET} ${BOLD}mode = strict${RESET}${DIM}. A comment starts its line with #.${RESET}" ;;
+    *) echo -e "    ${DIM}Cleat reads${RESET} ${BOLD}mode${RESET}${DIM},${RESET} ${BOLD}pack${RESET}${DIM},${RESET} ${BOLD}allow${RESET} ${DIM}and${RESET} ${BOLD}deny${RESET}${DIM}, in lower case.${RESET}" ;;
+  esac
+  echo -e "    ${DIM}As written the policy under it would not apply, so nothing starts or changes until the line is fixed.${RESET}"
+}
+
 # One policy file into four globals: _e_vals (allow), _p_vals (pack) and
 # _d_vals (deny), one value per line, and _m_mode, which is `absent` or the one
 # valid mode. Called at statement position in the caller's shell and nowhere
@@ -9691,11 +9750,22 @@ _egress_unread_error() {                 # <file>
 # that one read. A file that is there and cannot be read whole is a refusal.
 _egress_read_file() {                    # <file> <section>
   local _file="$1" _section="$2"
-  local _e_line _p_line _d_line _m_line _m_vals="" _m_n=0 _m_raw _d_n=0 _d_raw
+  local _e_line _p_line _d_line _m_line _m_vals="" _m_n=0 _m_raw _d_n=0 _d_raw _nm
   _e_vals="" _p_vals="" _d_vals=""
   if ! _egress_policy_take "$_file"; then
     _egress_unread_error "$_file"
     exit 1
+  fi
+  # A file that tries to state a policy in a spelling the parse below skips
+  # is a refusal, never a silent off.
+  if [ -n "$_READ_HELD" ]; then
+    _nm="$(_egress_near_miss "$_file" "$_section")"
+    if [ -n "$_nm" ]; then
+      _READ_HELD_FILE=""
+      _READ_HELD=""
+      _egress_near_miss_error "$_file" "$_section" "$_nm"
+      exit 1
+    fi
   fi
   while IFS= read -r _e_line; do
     [ -n "$_e_line" ] || continue

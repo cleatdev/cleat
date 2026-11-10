@@ -19709,6 +19709,58 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_contain_workspace_gone" "a push ran its containment check against a workspace this host cannot find"
 
+# A near-miss of an [egress] section refuses (FO-07), in three shapes and no
+# other.
+cat > "$SED_TMP" << 'SED'
+/^_egress_read_file()/,/^}$/{
+  s@^    if \[ -n "[$]_nm" \]; then$@    if false; then@
+}
+SED
+try "vnext_egress_near_miss_refuses" "an egress header in another spelling resolved to no policy without a word"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_read_file()/,/^}$/{
+  s@^    if \[ -n "[$]_nm" \]; then$@    if false; then@
+}
+SED
+try "vnext_egress_near_miss_perbox" "own file with a near-miss header is refused like the global one"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_near_miss()/,/^}$/{
+  s@tolower(h) == sec@0@
+}
+SED
+try "vnext_egress_near_miss_header" "an egress header in another spelling resolved to no policy without a word"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_near_miss()/,/^}$/{
+  s@^    [$]0 !~ /=/ { found = .*$@    $0 !~ /=/ { next }@
+}
+SED
+try "vnext_egress_near_miss_line" "a line with no equals sign inside the egress section resolved to no policy without a word"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_near_miss()/,/^}$/{
+  s@lk = tolower(k)@lk = k@
+}
+SED
+try "vnext_egress_near_miss_key" "a key in capitals inside the egress section was ignored with a warning and the box launched"
+
+# Narrow: a line outside the section is never judged.
+cat > "$SED_TMP" << 'SED'
+/^_egress_near_miss()/,/^}$/{
+  s@^    !in_s { next }$@@
+}
+SED
+try "vnext_egress_near_miss_narrow" "a config with no egress intent is never refused as a near-miss"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_near_miss()/,/^}$/{
+  s@gsub(/\[ \\t\]/, "", h)@gsub(/[ \\t-]/, "", h); sub(/egress.*/, "egress", h)@
+}
+SED
+try "vnext_egress_near_miss_header_exact" "a config with no egress intent is never refused as a near-miss"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

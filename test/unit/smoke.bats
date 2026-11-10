@@ -3308,6 +3308,20 @@ SH
   assert_output "0"
 }
 
+@test "smoke: a start refuses a near-miss of the egress header and asks Docker for no box" {
+  # FO-07. The file reads fine and resolved to off: the box came up uncaged.
+  local project="$TEST_TEMP/project"
+  mkdir -p "$project" "$XDG_CONFIG_HOME/cleat"
+  printf '[Egress]\nmode = strict\n' > "$XDG_CONFIG_HOME/cleat/config"
+  cd "$project"
+  run cleat_bin_timeout 30 start < /dev/null
+  assert_failure
+  assert_output --partial "looks like the [egress] header and is not one cleat reads:"
+  assert_output --partial "[Egress]"
+  run grep -cE "^docker (run|exec) " "$DOCKER_CALLS"
+  assert_output "0"
+}
+
 @test "smoke: cleat egress with no arguments does not hang on a non-TTY" {
   run cleat_bin_timeout 20 egress < /dev/null
   assert_success

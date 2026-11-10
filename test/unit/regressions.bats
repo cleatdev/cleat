@@ -12785,3 +12785,78 @@ _caged_box_from_elsewhere() {
   run _egress_cmd_reload "$CN"
   assert_failure
 }
+
+# ── A near-miss of an [egress] section (FO-07) ──
+
+# One near-miss file: the gate refuses it with the line and no docker call.
+_near_miss_refused() {                   # <file content> <words of the refusal>
+  printf '%b' "$1" > "$CLEAT_GLOBAL_CONFIG"
+  : > "$DOCKER_CALLS"
+  run _egress_require cleat-app-1234abcd start
+  assert_failure
+  local said="$output"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  # Left in $output for the caller's own assertions.
+  run _plain "$said"
+  assert_output --partial "$2"
+  assert_output --partial "nothing starts or changes until the line is fixed"
+}
+
+@test "regression vNEXT: an egress header in another spelling resolved to no policy without a word" {
+  # The file reads fine and plainly states a policy. The reader skipped the
+  # header, found no mode, and a new box was created with a normal network.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _near_miss_refused '[Egress]\nmode = strict\n' "Line 1 of"
+  assert_output --partial "looks like the [egress] header and is not one cleat reads:"
+  assert_output --partial "      [Egress]"
+  assert_output --partial "Cleat reads [egress]: lower case, no spaces inside the brackets, nothing after them."
+  _near_miss_refused '[caps]\nx = y\n\n[ egress ]\nmode = strict\n' "Line 4 of"
+  assert_output --partial "      [ egress ]"
+  _near_miss_refused '[egress] # mine\nmode = strict\n' "      [egress] # mine"
+  _near_miss_refused '[egress\nmode = strict\n' "      [egress"
+  _near_miss_refused '\357\273\277[EGRESS]\r\nmode = strict\r\n' "      [EGRESS]"
+}
+
+@test "regression vNEXT: a line with no equals sign inside the egress section resolved to no policy without a word" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _near_miss_refused '[egress]\nmode: strict\n' "Line 2 of"
+  assert_output --partial "inside [egress], has no = sign:"
+  assert_output --partial "      mode: strict"
+  assert_output --partial "Cleat reads key = value, as in mode = strict."
+  _near_miss_refused '[egress]\nmode strict\n' "      mode strict"
+}
+
+@test "regression vNEXT: a key in capitals inside the egress section was ignored with a warning and the box launched" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _near_miss_refused '[egress]\nMode = strict\n' "Line 2 of"
+  assert_output --partial "inside [egress], has a key that is not in lower case:"
+  assert_output --partial "      Mode = strict"
+  assert_output --partial "Cleat reads mode, pack, allow and deny, in lower case."
+  _near_miss_refused '[egress]\nmode = strict\nDENY = api.github.com\n' "      DENY = api.github.com"
+}
+
+@test "regression vNEXT: a box's own file with a near-miss header is refused like the global one" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[Egress]\ndeny = api.github.com\n' > "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "egress-boxes/cleat-app-1234abcd"
+  assert_output --partial "looks like the [egress] header"
+}
+
+@test "regression vNEXT: a config with no egress intent is never refused as a near-miss" {
+  # Other sections may hold anything: capitals, lines with no equals sign,
+  # headers that only resemble the word. A valid section reads as before.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nGit\nSSH = on\nloose line\n\n[egress-notes]\nMode strict\n\n[my egress]\nx\n\n[resources]\nmemory = 4g\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _egress_require cleat-app-1234abcd start
+  assert_success
+  assert_output ""
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  printf '# [Egress] is spelled wrong on purpose in this comment\n  [egress]  \n  # mode: strict\n  mode = strict  \nunknown = kept\n\n[caps]\nMode strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_resolve cleat-app-1234abcd 2>/dev/null
+  assert_equal "$_EG_MODE" strict
+}

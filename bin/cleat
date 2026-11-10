@@ -12532,8 +12532,10 @@ _egress_refuse_before_teardown() {       # <cname> [project]
 # on four paths and no other:
 #   1. No policy resolves, this config directory never rendered one for the
 #      box, and the launch's own inspect of the box did not see the egress
-#      label on it. The launch is the one a machine without the feature
-#      makes, and the gate costs no docker call.
+#      label on it: it saw none, it did not answer, or the verb makes no such
+#      inspect (shell, login and setup reach a running session and do not).
+#      The launch is the one a machine without the feature makes, and the
+#      gate costs no docker call.
 #   2. No policy resolves, and either one was rendered here once or the
 #      launch's inspect saw the label, and the box's labels read now carry no
 #      sh.cleat.egress-hash. It is an ordinary box.
@@ -13590,6 +13592,8 @@ _egress_gateway_policy_here() {          # <cname>
   [ "$_src" = "$(_egress_policy_dir "$1")" ] && return 0
   _real="$(cd -P "$CLEAT_CONFIG_DIR" 2>/dev/null && pwd)" || _real=""
   if [ -n "$_real" ] && [ "$_src" = "$_real/egress-rendered/$(_egress_box_hash "$1")" ]; then return 0; fi
+  # Any other spelling of the same folder: one device and one inode.
+  if [ -d "$_src" ] && [ "$_src" -ef "$(_egress_policy_dir "$1")" ]; then return 0; fi
   return 1
 }
 

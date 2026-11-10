@@ -19761,6 +19761,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_near_miss_header_exact" "a config with no egress intent is never refused as a near-miss"
 
+# The same folder under another spelling is this directory's (FO-02).
+cat > "$SED_TMP" << 'SED'
+/^_egress_gateway_policy_here()/,/^}$/{
+  s@^  if \[ -d "[$]_src" \] && \[ "[$]_src" -ef .*$@  :@
+}
+SED
+try "vnext_egress_gateway_here_same_folder" "names this directory's policy folder by another path is still this directory's"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_gateway_policy_here()/,/^}$/{
+  s@^  _src="[$]{_src#/host_mnt}"$@  :@
+}
+SED
+try "vnext_egress_gateway_here_host_mnt" "names this directory's policy folder by another path is still this directory's"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

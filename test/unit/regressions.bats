@@ -12860,3 +12860,22 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   _egress_resolve cleat-app-1234abcd 2>/dev/null
   assert_equal "$_EG_MODE" strict
 }
+
+@test "regression vNEXT: a gateway that names this directory's policy folder by another path is still this directory's" {
+  # Docker can report a bind source by a path that differs from the one this
+  # Cleat builds: through a link, or under a prefix it does not know. The same
+  # folder is the same box, and its write is not skipped as another's.
+  _caged_run_setup
+  ln -s "$CLEAT_CONFIG_DIR" "$TEST_TEMP/alias"
+  F_GWPOL="$TEST_TEMP/alias/egress-rendered/$BH" caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  assert_output --partial "Applied to $CN: its gateway reloaded."
+  # Under Docker Desktop's prefix too.
+  mock_docker_inspect_field "$GW" "$T_GWPOL" "/host_mnt$(_egress_policy_dir "$CN")"
+  run _egress_gateway_policy_here "$CN"
+  assert_success
+}

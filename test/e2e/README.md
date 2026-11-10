@@ -196,24 +196,23 @@ They all run before anything is created. Several run again before every cleat co
 
 ### Known gaps
 
-Seven cases test a property that the audit of 2026-11-10 or the harness itself found does not
-hold yet. Each is marked in
-the case table with its finding. A marked case that fails is reported as `known` and does not
+Four cases test a property that the audit of 2026-11-10 or the harness itself found does not
+hold yet. Each is marked in the case table with its finding. A marked case that fails is reported as `known` and does not
 fail the run. The day the property holds the line prints `ok` and tells you to drop the mark.
 Only the property itself is excused: if such a case cannot even set its test up, it fails.
 
 | Case | Property | Finding |
 |---|---|---|
-| E15 | Node `fetch` reaches a listed host with what the session sets | R06, F1c |
-| E16 | curl under sudo reaches a listed host | R14, F1e |
-| E18 | `cleat egress allow <pack>` says which of the pack's hosts stay off | R07, F1d |
 | E35 | A refused plain-http request leaves a denial row | R15 |
 | E47 | A tunnel opened before a deny is cut by the reload | R01, R09, R16 |
 | E48 | A flood of cheap denials cannot push a real row out of the log | R03 |
 | E80 | A launch right after Docker restarted a crashed gateway raises no relay alarm | H2 |
 
 A known gap that flips to `ok` while other cases fail is a symptom of the failure and not a fix.
-A box that was wrongly given a network resolves names, so E15 and E16 pass on it.
+
+Three more cases carried a mark until the fixes of 2026-11-10 landed: Node `fetch` with what the
+session sets (E15), curl under sudo (E16) and `cleat egress allow <pack>` naming the hosts it
+leaves off (E18). They are plain cases now and fail the run if the property is lost again.
 
 A marked case that could not reach the condition its gap needs prints `ok` with a remark and no
 `HOLDS now`. E80 does that when the relay's next heartbeat arrives before its read.
@@ -244,7 +243,7 @@ The last lines are the teardown report and the verdict:
 Teardown: by exact name. Daemon inventory against the start of the run:
   nothing of this run is left
 
-PASS: 73 ok, 0 failed, 7 known gaps still open. Cases run: 80, in 832s, on desktop-linux
+PASS: 76 ok, 0 failed, 4 known gaps still open. Cases run: 80, in 885s, on desktop-linux
 ```
 
 The exit status is 0 only when every case passed and nothing of the run was left behind. It is

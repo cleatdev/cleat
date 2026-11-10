@@ -46,10 +46,10 @@ E11|cage||session: git over https reaches github.com
 E12|cage||session: npm reaches its registry
 E13|cage||session: pip reaches PyPI
 E14|cage||session: apt-get update reaches deb.debian.org
-E15|cage|R06 F1c|session: node fetch reaches a listed host with what the session sets
-E16|cage|R14 F1e|session: curl under sudo reaches a listed host
+E15|cage||session: node fetch reaches a listed host with what the session sets
+E16|cage||session: curl under sudo reaches a listed host
 E17|cage||session: a dev server on localhost is reached directly, not through the proxy
-E18|cage|R07 F1d|allow of a pack says which of its hosts stay off
+E18|cage||allow of a pack says which of its hosts stay off
 E19|cage||session: the four caged settings, the agent note, sudo and the npm cache are in place
 E20|cage||an unlisted host is refused by name and the denial is logged
 E21|cage||cleat egress test agrees with what the box sees, for allow and for deny

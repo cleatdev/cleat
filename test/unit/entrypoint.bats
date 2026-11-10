@@ -20,7 +20,8 @@ teardown() {
 #
 # The egress branch's commands are stubbed for EVERY test, so a runner that is
 # root (the WSL2 leg) never writes the real /etc. mountpoint answers
-# $MOUNTPOINT_RC (default 1, an uncaged box) for /run/cleat-egress only. sed,
+# $MOUNTPOINT_RC (default 1, an uncaged box) for /run/cleat-egress only. chmod
+# is a stub too, so the sudoers file's mode is read from its log. sed,
 # chown and runuser also append to one ORDER_LOG, so a test can read their order.
 # With RUNUSER_HOLD set the runuser stub stays up like the real supervisor,
 # until that file exists or 3 s pass, then records `runuser end`.
@@ -32,6 +33,7 @@ _run_entrypoint() {
   TEE_LOG="$TEST_TEMP/tee.log"; : > "$TEE_LOG"; export TEE_LOG
   GIT_LOG="$TEST_TEMP/git.log"; : > "$GIT_LOG"; export GIT_LOG
   MKDIR_LOG="$TEST_TEMP/mkdir.log"; : > "$MKDIR_LOG"; export MKDIR_LOG
+  CHMOD_LOG="$TEST_TEMP/chmod.log"; : > "$CHMOD_LOG"; export CHMOD_LOG
   RUNUSER_LOG="$TEST_TEMP/runuser.log"; rm -f "$RUNUSER_LOG"; export RUNUSER_LOG
   ORDER_LOG="$TEST_TEMP/order.log"; : > "$ORDER_LOG"; export ORDER_LOG
   MOUNTPOINT_RC="${MOUNTPOINT_RC:-1}"; export MOUNTPOINT_RC
@@ -46,6 +48,7 @@ _run_entrypoint() {
   printf '#!/bin/sh\necho "== $*" >> "$TEE_LOG"\ncat >> "$TEE_LOG"\nexit 0\n' > "$stubs/tee"
   printf '#!/bin/sh\necho "$@" >> "$GIT_LOG"\nexit 0\n'   > "$stubs/git"
   printf '#!/bin/sh\necho "$@" >> "$MKDIR_LOG"\nexit 0\n' > "$stubs/mkdir"
+  printf '#!/bin/sh\necho "$@" >> "$CHMOD_LOG"\nexit 0\n' > "$stubs/chmod"
   printf '#!/bin/sh\nexit 0\n'                            > "$stubs/usermod"
   printf '#!/bin/sh\nexit 0\n'                            > "$stubs/groupadd"
   printf '#!/bin/sh\nexit 0\n'                            > "$stubs/getent"
@@ -183,7 +186,7 @@ _await_runuser() {
   _run_entrypoint
   assert_success
   # The proxy files are written in the foreground, so empty now is empty.
-  run cat "$TEE_LOG" "$GIT_LOG" "$MKDIR_LOG"
+  run cat "$TEE_LOG" "$GIT_LOG" "$MKDIR_LOG" "$CHMOD_LOG"
   assert_output ""
   # The launch is backgrounded: give a wrongly started one time to land.
   sleep 0.5
@@ -277,12 +280,39 @@ proxy = http://127.0.0.1:3128
 == /usr/local/etc/npmrc
 https-proxy=http://127.0.0.1:3128
 proxy=http://127.0.0.1:3128
+== /etc/sudoers.d/cleat-egress
+Defaults env_keep += \"HTTPS_PROXY https_proxy http_proxy NO_PROXY no_proxy NODE_USE_ENV_PROXY\"
 == -a /etc/hosts
 127.0.1.1	0f1e2d3c4b5a"
   run cat "$GIT_LOG"
   assert_output "config --system http.proxy http://127.0.0.1:3128"
   run cat "$MKDIR_LOG"
   assert_output "-p /etc/xdg/pip /usr/local/etc"
+}
+
+@test "entrypoint: a caged box keeps the relay's address under sudo" {
+  # sudo resets the environment, so curl, wget and any installer script run
+  # under it lost the relay's address and failed with "Could not resolve
+  # host", which reads as a broken box and leaves no log row. apt, pip, npm
+  # and git were fine: they read the files above. Measured on the real engine.
+  # The file is one Defaults line that keeps six variables. It names no user,
+  # no command and no path, so it widens nobody's rights.
+  MOUNTPOINT_RC=0 _run_entrypoint
+  assert_success
+  local want='Defaults env_keep += "HTTPS_PROXY https_proxy http_proxy NO_PROXY no_proxy NODE_USE_ENV_PROXY"'
+  run awk '/^== / { on = ($2 == "/etc/sudoers.d/cleat-egress"); next } on' "$TEE_LOG"
+  assert_output "$want"
+  # sudo refuses a sudoers file that group or others can write. 0440 is the
+  # mode it documents for one.
+  run cat "$CHMOD_LOG"
+  assert_output "0440 /etc/sudoers.d/cleat-egress"
+  # Where sudo is installed, its own parser reads the line. A file sudo
+  # cannot parse would break every sudo in the box.
+  awk '/^== / { on = ($2 == "/etc/sudoers.d/cleat-egress"); next } on' "$TEE_LOG" > "$TEST_TEMP/cleat-egress.sudoers"
+  if command -v visudo >/dev/null 2>&1; then
+    run visudo -cf "$TEST_TEMP/cleat-egress.sudoers"
+    assert_success
+  fi
 }
 
 @test "entrypoint: a caged box never rewrites the apt sources or sets NODE_OPTIONS" {

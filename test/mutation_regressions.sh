@@ -19304,6 +19304,33 @@ s@^  -e "http_proxy=[$]_EGRESS_PROXY_URL" -e "NO_PROXY=[$]_EGRESS_NO_PROXY" -e "
 SED
 try "vnext_egress_proxy_env_node" "Node's own fetch in a caged box never tried the relay"
 
+# sudo in a caged box keeps the relay's address (F1e). Without the file a
+# tool under sudo asks a resolver the box does not have.
+cat > "$SED_TMP" << 'SED'
+/^  printf 'Defaults env_keep += /,/^    | tee \/etc\/sudoers\.d\/cleat-egress /d
+SED
+try "vnext_egress_sudo_env_keep" "a caged box keeps the relay's address under sudo" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# Node under sudo needs its own switch kept too.
+cat > "$SED_TMP" << 'SED'
+s@^\(  printf 'Defaults env_keep += "HTTPS_PROXY https_proxy http_proxy NO_PROXY no_proxy\) NODE_USE_ENV_PROXY"@\1"@
+SED
+try "vnext_egress_sudo_env_keep_node" "a caged box keeps the relay's address under sudo" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The mode sudo documents for a sudoers file, never one others can write.
+cat > "$SED_TMP" << 'SED'
+s@^  chmod 0440 /etc/sudoers\.d/cleat-egress @  chmod 0666 /etc/sudoers.d/cleat-egress @
+SED
+try "vnext_egress_sudo_file_mode" "a caged box keeps the relay's address under sudo" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# Only a caged box gets the file: an uncaged box's sudo is as it was.
+cat > "$SED_TMP" << 'SED'
+/^  chmod 0440 \/etc\/sudoers\.d\/cleat-egress /d
+/^if mountpoint -q \/run\/cleat-egress/i\
+chmod 0440 /etc/sudoers.d/cleat-egress 2>/dev/null || true
+SED
+try "vnext_egress_sudo_caged_only" "starts no relay and writes no proxy file without the socket volume" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

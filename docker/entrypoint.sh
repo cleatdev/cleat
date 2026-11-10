@@ -44,6 +44,14 @@ if mountpoint -q /run/cleat-egress 2>/dev/null; then
   printf 'https-proxy=http://127.0.0.1:3128\nproxy=http://127.0.0.1:3128\n' \
     | tee /usr/local/etc/npmrc >/dev/null 2>&1 || true
   git config --system http.proxy http://127.0.0.1:3128 2>/dev/null || true
+  # sudo resets the environment, so curl, wget and an installer script under
+  # sudo lost the relay's address and failed on every host. This keeps the
+  # variables a caged session carries, and nothing else: one Defaults line
+  # that names no user, no command and no path. coder already has sudo for
+  # everything, so it grants nothing. 0440 is the mode sudo documents.
+  printf 'Defaults env_keep += "HTTPS_PROXY https_proxy http_proxy NO_PROXY no_proxy NODE_USE_ENV_PROXY"\n' \
+    | tee /etc/sudoers.d/cleat-egress >/dev/null 2>&1 || true
+  chmod 0440 /etc/sudoers.d/cleat-egress 2>/dev/null || true
   # With no network Docker writes no line for the box's own name, so sudo
   # warns "unable to resolve host" before every command, [setup] lines
   # included. The box's root could add the line itself: this only quiets it.

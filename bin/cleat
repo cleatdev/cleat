@@ -15990,6 +15990,23 @@ _egress_offbox_denies() {
   return 0
 }
 
+# A pack turned off for this box whose every host other ticks reach again
+# is not off: no block stands for it, so the file read again shows it on.
+# It is shown on now, so a group counts it before the save as it will
+# after. Its hosts were all reached without it, so no other pack's blocks
+# change and one pass is enough.
+_egress_offbox_settle() {
+  local rest="$_EGE_OFFBOX" p
+  while [ -n "$rest" ]; do
+    p="${rest%%$'\n'*}"
+    if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    [ -n "$p" ] || continue
+    _egress_pack_sole_hosts "$p"
+    if [ -z "$_EGD" ]; then _egress_nl_drop _EGE_OFFBOX "$p"; fi
+  done
+  return 0
+}
+
 # The order packs are listed in, fixed for the session: on when the editor
 # opened, then found in this project or suggested, then the catalogue order.
 # The core is never a row.
@@ -16120,6 +16137,7 @@ _egress_recount() {
 _egress_editor_changed() {
   _EGE_DOFF=""
   [ -n "$_EGE_BOX" ] && _egress_offbox_denies
+  [ -n "$_EGE_BOX" ] && _egress_offbox_settle
   _EGE_DENIES="$_EGE_DUSER"
   _egress_nl_union _EGE_DENIES "$_EGE_DOFF"
   _egress_rows_build
@@ -16435,7 +16453,7 @@ _egress_front_open() {
 
 # From a row to the list, with the working state as it stands. The cursor
 # starts on the first group, never on the mode row: the first key a new user
-# presses there is an arrow, and an arrow on the mode row changes the mode.
+# presses there is an arrow. An arrow on the mode row changes the mode.
 _egress_front_list() {
   _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0
   _EG_SCREEN=list
@@ -16478,8 +16496,8 @@ _egress_front_back() {
 # ── The grouped list: five rows over the same packs ──
 # Behind the front screen the list shows a row a group (_EGRESS_GROUPS) where
 # the flat list shows a row a pack. A group is only a way to tick its packs:
-# space adds or drops their names in the file's own list, right shows them as
-# the pack rows they always were, and a filter shows matching packs from
+# space adds or drops their names in the file's own list and right shows them
+# as the pack rows they always were. A filter shows matching packs from
 # every group. Nothing records a group, so no file changes shape.
 
 # A group's ticks into _EGS: all when every pack of it that can be ticked is
@@ -16493,8 +16511,8 @@ _EGGH=0
 _EGGO=""
 
 # The hosts a pack offers one by one that are allowed as things stand, into
-# _EGGO, and _EGN how many: the file's own, and for a box the ones every box
-# allows that it has not blocked.
+# _EGGO, with _EGN how many: the file's own, plus for a box the ones every
+# box allows that it has not blocked.
 _egress_pack_own_hosts() {               # <cache index>
   local hs="${_EGC_OPT[$1]:-}" h out="" n=0
   while [ -n "$hs" ]; do
@@ -16510,7 +16528,7 @@ _egress_pack_own_hosts() {               # <cache index>
 }
 
 # The same for every pack of a group: the group's own sites that are
-# allowed, into _EGGO, and _EGN how many.
+# allowed, into _EGGO, with _EGN how many.
 _egress_group_own_hosts() {              # <group index>
   local rest="${_EGG_PACKS[$1]:-}" p all="" n=0
   while [ -n "$rest" ]; do
@@ -16598,7 +16616,7 @@ _egress_group_rows() {
 }
 
 # Space on a group: every pack of it that can be ticked goes on when any is
-# off, and every pack of it goes off when all are on. One change and one
+# off. Every pack of it goes off when all are on. One change and one
 # recount, whatever the group holds. The names go into the file's own list,
 # which is all the global editor has. A box has a way of its own
 # (_egress_group_toggle_box).
@@ -16695,7 +16713,7 @@ _egress_group_close() {
 }
 
 # Esc or left in the grouped list, one step back at a time: out of a group to
-# the groups, and Esc with a filter typed drops the filter. rc 1 when there
+# the groups. Esc with a filter typed drops the filter. rc 1 when there
 # is nothing to step out of, so the key means what it always meant. In a
 # list the front screen opened, left is Esc on every row, the mode row too:
 # it is the way back from a right arrow and it never turns the ring. In a
@@ -17532,7 +17550,10 @@ _egress_front_pane() {                   # <choice>
   fi
   case "$1" in
     nolimits)
-      _EGP[0]="Boxes reach any site on any port, as before."
+      # "As before" only while that is what is saved: over a policy in
+      # force the row is about to end it.
+      _EGP[0]="Boxes reach any site on any port."
+      if [ "$_EGE_NOW" = nolimits ]; then _EGP[0]="Boxes reach any site on any port, as before."; fi
       _EGP[1]="Nothing is blocked and nothing is logged." ;;
     open)
       _EGP[0]="Every box may reach any site. Each one is logged."
@@ -17540,12 +17561,12 @@ _egress_front_pane() {                   # <choice>
       _EGP[2]="Saving keeps it. Saving another row ends it." ;;
     dev)
       if [ -n "$note" ]; then
-        _EGP[0]="GitHub, GitLab, npm, PyPI, apt and other registries."
+        _EGP[0]="GitHub, GitLab, npm, PyPI, apt and other dev tools."
         _EGP[1]="$note"
         note=""
       else
         _EGP[0]="Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
-        _EGP[1]="other everyday registries over HTTPS. Nothing else."
+        _EGP[1]="other everyday tools over HTTPS. Nothing else."
       fi
       _EGP[2]="! Not a wall for data: a token in the box can still"
       _EGP[3]="  push through them. → shows every service." ;;
@@ -17590,7 +17611,15 @@ _egress_front_pane() {                   # <choice>
         open) _egress_front_label open ;;
         *)
           _egress_front_lists "$_EGE_G_PACKS" "$_EGE_G_ALLOWS"
-          _egress_front_label "$_EGFM" ;;
+          _egress_front_label "$_EGFM"
+          # Custom tells a reader nothing about what the box reaches. How
+          # many hosts every box may reach does.
+          if [ "$_EGFM" = custom ]; then
+            t="$_EGE_G_HOSTS"
+            _egress_nl_union t "$_EGE_CORE"
+            _egress_nl_count "$t"
+            _EGT="a list of $_EGN hosts"
+          fi ;;
       esac
       _EGP[1]="Today that is: $_EGT." ;;
   esac
@@ -18610,7 +18639,7 @@ _egress_save_review() {                  # <assume_yes>
         return 1
       fi ;;
   esac
-  # Ticks that would be saved and not enforced: said, and asked default no.
+  # Ticks that would be saved and not enforced: said, then asked default no.
   _egress_save_loose
   if [ "$_EGS_LOOSE" = 1 ]; then text+=$'\n'"$(echo -e "$_EGT")"$'\n'; fi
   # A box limited while every other box is not: said.

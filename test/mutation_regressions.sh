@@ -18646,7 +18646,7 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_uir09_loose_needs_ticks" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
 
-# A site ticked alone counts, and is counted.
+# A site ticked alone is counted too.
 cat > "$SED_TMP" << 'SED'
 /^_egress_save_loose()/,/^}$/{
   s@^  _egress_nl_count "\$_EGE_HOSTS"; m="\$_EGN"$@  m=0@
@@ -18981,6 +18981,29 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_uir14_note_stays_elsewhere" "a service the chosen row brings is never said to come from files" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-07. Each pane line is true in every state its row can be in.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_pane()/,/^}$/{
+  s@^      if \[ "\$_EGE_NOW" = nolimits \]; then _EGP\[0\]=@      if true; then _EGP[0]=@
+}
+SED
+try "vnext_egress_uir07_as_before" "every line of a choice's pane is true in the state it is drawn in" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_pane()/,/^}$/{
+  s@^          if \[ "\$_EGFM" = custom \]; then$@          if false; then@
+}
+SED
+try "vnext_egress_uir07_same_counts" "every line of a choice's pane is true in the state it is drawn in" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-11. A box's turned-off service whose every host is reached again is on.
+cat > "$SED_TMP" << 'SED'
+/^_egress_editor_changed()/,/^}$/{
+  /^  \[ -n "\$_EGE_BOX" \] && _egress_offbox_settle$/d
+}
+SED
+try "vnext_egress_uir11_counts_settle" "a box's group counts are the same before a save and after it" "$CLI" "$EGRESS_UI_BATS"
 
 # ── Audit batch F1 (2026-11-10): the gate and the policy file ────────────────
 

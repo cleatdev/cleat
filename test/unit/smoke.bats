@@ -3439,7 +3439,7 @@ allow = x.example.com"
       echo "BOX QUIT at key $KI of ${#K[@]}"
       # The choices typed, in a window too small to draw them: q, Custom and
       # on to q, end of input, a number no row has, then a box: its first
-      # row, which has nothing to save here, and Custom.
+      # row, which has nothing to save here, then Custom.
       _term_rows() { echo 21; }
       _egress_editor "" <<< "q"
       _egress_editor "" <<< "4

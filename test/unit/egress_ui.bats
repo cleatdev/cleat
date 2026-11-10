@@ -1366,13 +1366,15 @@ pack = npm"
   run _sorted "$_EGE_DENIES"
   assert_output "dot.net
 packages.microsoft.com"
-  # dotnet back on brings packages.microsoft.com with it. azure-cli stays
-  # off for this box, as the user left it, with nothing of its own to block.
+  # dotnet back on brings packages.microsoft.com with it. No block stands
+  # for azure-cli any more, so it is on again, as the saved file would show
+  # it when read again.
   _egress_toggle pack:dotnet
   run printf '%s' "$_EGE_DENIES"
   assert_output ""
   run _egress_is_ticked azure-cli
-  assert_failure
+  assert_success
+  assert_equal "$_EGE_OFFBOX" ""
   assert_equal "$_EGE_COUNT" 7
   # A box whose file already blocks a pack's own hosts shows it off, and a
   # save it did not touch writes the blocks back as they were.
@@ -2605,7 +2607,7 @@ pack = npm"
   _egress_front_open
   _front_key UP
   run _plain "$(_egress_draw)"
-  assert_output --partial "other everyday registries over HTTPS. Nothing else."
+  assert_output --partial "other everyday tools over HTTPS. Nothing else."
   refute_output --partial "you blocked"
   _front_key DOWN
   _front_key DOWN
@@ -3009,8 +3011,8 @@ pack:astral
   assert_output --partial "  ▸ [·] npm               npm, pnpm and yarn"
   assert_output --partial "    [·] pypi              pip, uv and poetry            ! reaches other sites"
   refute_output --partial "Code hosting"
-  # Space ticks the one pack. Right opens its hosts as it always did, and
-  # left from there is the group's packs again.
+  # Space ticks the one pack. Right opens its hosts as it always did. Left
+  # from there is the group's packs again.
   _front_key SPACE
   assert_equal "$_EGE_PACKS" "npm"
   _front_key RIGHT
@@ -3241,7 +3243,7 @@ group:more
   # The class words stay out of the editor, here as on every other row.
   refute_output --regexp "contained|open tenancy|single origin|unaudited|[^a-z]shared"
   # A group with no words of its own takes its caution from the worst risk
-  # its packs carry, and one with nothing to warn of says nothing.
+  # its packs carry. One with nothing to warn of says nothing.
   _EGRESS_GROUPS="a|Plain|Vendor downloads|playwright maven
 b|Edge|Other servers|maven pypi
 c|Files|Files of anyone|pypi aws maven"
@@ -3317,7 +3319,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_output --partial "  ▸ ● Same as every box   follow what every box may reach"
   assert_output --partial "    ○ Custom              pick services and sites yourself"
   assert_output --partial "This box follows what every box may reach."
-  assert_output --partial "Today that is: Custom."
+  assert_output --partial "Today that is: a list of 6 hosts."
   assert_output --partial "↑/↓ choose  ⏎ save  q cancel"
   assert_line --regexp 'Same as every box .* now'
   refute_line --regexp 'Custom .* now'
@@ -3757,7 +3759,7 @@ deny = x.example.com"
   assert_equal "$_EG_SCREEN $_EGE_GROUP $_EGE_MODE" "list  strict"
   run _list_row
   assert_output "group:code"
-  # A box's list opens on its first group as well, and left goes back.
+  # A box's list opens on its first group as well. Left goes back.
   _egress_editor_load main
   _egress_measure
   _egress_front_open
@@ -3866,7 +3868,7 @@ deny = x.example.com"
   assert_success
   assert_output --partial "Save? [Y/n]"
   refute_output --partial "not enforced"
-  # One service, one site, and the count of each.
+  # One service, then one site as well: each is counted.
   _egress_toggle pack:npm
   run _egress_save_review 0 <<< ""
   assert_failure
@@ -4085,8 +4087,8 @@ pack = npm"
   assert_output --partial "Nothing to save."
   run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
   assert_success
-  # An edit made in a choice's list is what Custom holds from then on, and
-  # the mark goes: no row is the file any more.
+  # An edit made in a choice's list is what Custom holds from then on. The
+  # mark goes: no row is the file any more.
   _egress_editor_load ""
   _egress_measure
   _egress_front_open
@@ -4113,7 +4115,7 @@ pack = npm"
   assert_equal "$(_front_row)" custom
 }
 
-@test "egress box front: a box whose own file says off opens on Custom, marked now, and says it has no limits" {
+@test "egress box front: a box whose own file says off opens on Custom marked now and says it has no limits" {
   mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
   _validated
   _rows_of 30 80
@@ -4173,7 +4175,7 @@ pack = npm"
   run grep -c 'github' <<< "$_EG_HOSTS"
   assert_output "0"
   # No service of a group on and one of its sites allowed: a dash, never a
-  # dot, and the pane counts the site.
+  # dot. The pane counts the site.
   printf '[egress]\nmode = strict\nallow = nodejs.org\nallow = objects.githubusercontent.com\n' > "$CLEAT_GLOBAL_CONFIG"
   _grouped_list
   _egress_cursor_to group:packages
@@ -4236,7 +4238,7 @@ objects.githubusercontent.com"
   run _egress_pane_text pack:github-raw
   refute_output --partial "Cleat never ticks this for you."
   assert_output --partial "Cleat never ticks this from files in a project."
-  # The service picked site by site has all three on, and says so.
+  # The service picked site by site has all three on. It says so.
   run _egress_pane_text pack:github-objects
   assert_line --index 0 "3 of 3 hosts on: right arrow."
   refute_output --partial "No host is on"
@@ -4369,7 +4371,7 @@ objects.githubusercontent.com"
   run _plain "$output"
   assert_output --partial "    Choice    Claude only"
   assert_output --partial "    Removed   17 services and 6 hosts (the Development tools set)"
-  # A few names going stay names, and so does the set where it fits a row.
+  # A few names going stay names. So does the set where it fits a row.
   printf '[egress]\nmode = strict\npack = github\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
   _keys UP ENTER
   run _egress_picker_tui "" "" front <<< "n"
@@ -4451,8 +4453,8 @@ pack = npm"
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 40 80
-  # package.json ticks npm before any choice is made, and a trusted [setup]
-  # section the two apt services.
+  # package.json ticks npm before any choice is made. A trusted [setup]
+  # section ticks the two apt services.
   : > "$PROJECT/package.json"
   _trusted_setup_project
   _egress_editor_load ""
@@ -4468,13 +4470,99 @@ pack = npm"
   assert_output --partial "    Choice    Development tools"
   refute_output --partial "ticked from files in this project"
   refute_output --partial "ticked for your trusted [setup]"
-  # Under Custom the ticks are the project's, and the review says so.
+  # Under Custom the ticks are the project's. The review says so.
   _keys DOWN DOWN DOWN ENTER ENTER
   run _egress_picker_tui "" "" front <<< "n"
   run _plain "$output"
   assert_output --partial "    Choice    Custom"
   assert_output --partial "npm was ticked from files in this project too."
   assert_output --partial "were ticked for your trusted [setup]"
+}
+
+@test "egress front: every line of a choice's pane is true in the state it is drawn in" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  # No limits over a policy in force is about to end it. Nothing is as before.
+  printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _front_key UP
+  _front_key UP
+  _front_key UP
+  assert_equal "$(_front_row)" nolimits
+  run _plainw <<< "$(_egress_draw)"
+  assert_line "      Boxes reach any site on any port."
+  refute_output --partial "as before"
+  # With no limits saved, it is as before.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_front_open
+  run _plainw <<< "$(_egress_draw)"
+  assert_line "      Boxes reach any site on any port, as before."
+  # Development tools holds more than registries. It says tools.
+  _front_key DOWN
+  run _plainw <<< "$(_egress_draw)"
+  assert_line "      Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
+  assert_line "      other everyday tools over HTTPS. Nothing else."
+  refute_output --partial "registries over HTTPS"
+  # A box that follows a list of the user's own is told how much that is.
+  printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load main
+  _egress_front_open
+  run _plainw <<< "$(_egress_draw)"
+  assert_line "      Today that is: a list of 11 hosts."
+  assert_output --partial "On save: 11 hosts allowed"
+  refute_output --partial "Today that is: Custom."
+  # A choice with a name keeps its name.
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load main
+  _egress_front_open
+  run _plainw <<< "$(_egress_draw)"
+  assert_line "      Today that is: Claude only."
+}
+
+@test "egress groups: a box's group counts are the same before a save and after it" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  local bf before
+  bf="$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
+  # Every box has azure-cli. This box turned it off: the block on its one
+  # host of its own stands for that.
+  printf '[egress]\nmode = strict\npack = azure-cli\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[egress]\ndeny = packages.microsoft.com\n' > "$bf"
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  _front_key ENTER
+  assert_equal "$_EGE_OFFBOX" azure-cli
+  run _plainw <<< "$(_egress_draw)"
+  assert_line --regexp '^    \[\.\] Cloud .* 0 of 3$'
+  # Package registries ticked for the box brings dotnet, which reaches that
+  # host again. So azure-cli is on again. The row says so before the save.
+  _egress_cursor_to group:packages
+  _front_key SPACE
+  assert_equal "$_EGE_OFFBOX" ""
+  run _plainw <<< "$(_egress_draw)"
+  assert_line --regexp '^    \[-\] Cloud .* 1 of 3$'
+  before="$_EGE_COUNT"
+  _egress_save_plan
+  run _plain "$(_egress_save_head)"
+  assert_output --partial "azure-cli, back on for this box"
+  # Saved and opened again, the same rows and the same count.
+  _keys ENTER DOWN SPACE ENTER
+  run _egress_picker_tui main "" front <<< "y"
+  assert_success
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  _front_key ENTER
+  run _plainw <<< "$(_egress_draw)"
+  assert_line --regexp '^    \[-\] Cloud .* 1 of 3$'
+  assert_line --regexp '^    \[v\] Package registries .* 8 of 8$'
+  assert_equal "$_EGE_COUNT" "$before"
 }
 
 # ── Pre-ticks in the editor (6.4) ────────────────────────────────────────────

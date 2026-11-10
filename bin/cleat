@@ -16485,10 +16485,67 @@ _egress_front_back() {
 # A group's ticks into _EGS: all when every pack of it that can be ticked is
 # on, none when none is, some otherwise. _EGN is how many are on and _EGM how
 # many can be. A pack with no default host never ticks as a pack, so it
-# counts in neither. It is picked host by host inside the group.
+# counts in neither. It is picked host by host inside the group. _EGGH is how
+# many sites of the group's own are allowed (_egress_group_own_hosts): with
+# one allowed the group is never none, whatever its packs say.
 _EGM=0
+_EGGH=0
+_EGGO=""
+
+# The hosts a pack offers one by one that are allowed as things stand, into
+# _EGGO, and _EGN how many: the file's own, and for a box the ones every box
+# allows that it has not blocked.
+_egress_pack_own_hosts() {               # <cache index>
+  local hs="${_EGC_OPT[$1]:-}" h out="" n=0
+  while [ -n "$hs" ]; do
+    h="${hs%%$'\n'*}"
+    if [ "$h" = "$hs" ]; then hs=""; else hs="${hs#*$'\n'}"; fi
+    [ -n "$h" ] || continue
+    _egress_host_state "$h"
+    case "$_EGS" in own|every) out+="${out:+$'\n'}$h"; n=$((n + 1)) ;; esac
+  done
+  _EGGO="$out"
+  _EGN="$n"
+  return 0
+}
+
+# The same for every pack of a group: the group's own sites that are
+# allowed, into _EGGO, and _EGN how many.
+_egress_group_own_hosts() {              # <group index>
+  local rest="${_EGG_PACKS[$1]:-}" p all="" n=0
+  while [ -n "$rest" ]; do
+    p="${rest%%$'\n'*}"
+    if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    _egress_ix_of "$p" || continue
+    _egress_pack_own_hosts "$_EGX"
+    [ "$_EGN" -gt 0 ] || continue
+    all+="${all:+$'\n'}$_EGGO"
+    n=$((n + _EGN))
+  done
+  _EGGO="$all"
+  _EGN="$n"
+  return 0
+}
+
+# A group unticked whole takes its own sites with it: one the file allows is
+# unticked, one every box allows is blocked for this box. Left allowed they
+# would stay reachable behind a row that reads empty.
+_egress_group_drop_hosts() {             # <group index>
+  local rest h
+  _egress_group_own_hosts "$1"
+  rest="$_EGGO"
+  while [ -n "$rest" ]; do
+    h="${rest%%$'\n'*}"
+    if [ "$h" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    [ -n "$h" ] && _egress_host_toggle "$h"
+  done
+  return 0
+}
+
 _egress_group_state() {                  # <group index>
   local rest="${_EGG_PACKS[$1]:-}" p n=0 m=0
+  _egress_group_own_hosts "$1"
+  _EGGH="$_EGN"
   while [ -n "$rest" ]; do
     p="${rest%%$'\n'*}"
     if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
@@ -16500,6 +16557,8 @@ _egress_group_state() {                  # <group index>
   _EGN="$n"
   _EGM="$m"
   if [ "$n" = 0 ]; then _EGS=none; elif [ "$n" = "$m" ]; then _EGS=all; else _EGS=some; fi
+  # No pack on and a site of the group still allowed is not none.
+  if [ "$_EGS" = none ] && [ "$_EGGH" -gt 0 ]; then _EGS=some; fi
   return 0
 }
 
@@ -16558,6 +16617,7 @@ _egress_group_toggle() {                 # <group index>
       _egress_nl_add _EGE_PACKS "$p"
     fi
   done
+  if [ "$all" = 1 ]; then _egress_group_drop_hosts "$1"; fi
   _egress_editor_changed
   return 0
 }
@@ -16610,6 +16670,7 @@ _egress_group_toggle_box() {             # <group index>
       _EGE_MSG="Other ticks reach every host of $_EGN of them, so they stay on."
       _EGE_MSGC="$_EGX_D"
     fi
+    _egress_group_drop_hosts "$1"
   fi
   _egress_editor_changed
   return 0
@@ -16970,6 +17031,11 @@ _egress_pack_line() {                    # <cache index> <1 on the cursor row>
   _egress_fit "$_EGT" $(( w - col ))
   if [ "$on" = 1 ]; then mark="  ${_EGX_C}▸${_EGX_R} "; else mark="    "; fi
   case "$_EGS" in own|both|every) tick="[${_EGX_G}✔${_EGX_R}] " ;; *) tick="[${_EGX_D}·${_EGX_R}] " ;; esac
+  # A pack picked host by host reads a dash while any of its hosts is on.
+  if [ "${_EGC_CNT[ix]}" = 0 ]; then
+    _egress_pack_own_hosts "$ix"
+    if [ "$_EGN" -gt 0 ]; then tick="[${_EGX_G}-${_EGX_R}] "; fi
+  fi
   case "$_EGT" in "!"*) tagc="$_EGX_A" ;; *) tagc="$_EGX_D" ;; esac
   if [ "$on" = 1 ]; then
     name="${_EGX_B}${name}${_EGX_R}"
@@ -17103,7 +17169,8 @@ _egress_frame_hosts() {
     case "$row" in
       def:*)
         if _egress_pack_on "${_EGC_P[ix]}"; then tick="[${_EGX_G}✔${_EGX_R}] "; else tick="[${_EGX_D}·${_EGX_R}] "; fi
-        tag="comes with the pack" ;;
+        tag="comes with the pack"
+        if [ "$_EGE_GROUPED" = 1 ]; then tag="comes with the service"; fi ;;
       opt:*)
         _egress_host_state "$h"
         case "$_EGS" in
@@ -17548,6 +17615,12 @@ _egress_group_pane() {                   # <group index>
   _egress_group_state "$g"
   _EGP[0]="${_EGG_ABOUT[g]}."
   _EGP[1]="$_EGN of $_EGM on. → picks them one by one."
+  # A site of the group's own that is allowed is counted beside them.
+  case "$_EGGH" in
+    0) ;;
+    1) _EGP[1]="$_EGN of $_EGM on and 1 site. → picks them one by one." ;;
+    *) _EGP[1]="$_EGN of $_EGM on and $_EGGH sites. → picks them one by one." ;;
+  esac
   case "${_EGG_ID[g]}" in
     code)
       _EGP[0]="GitHub, GitLab, Bitbucket and Azure DevOps."
@@ -17605,6 +17678,14 @@ _egress_pack_pane() {                    # <cache index>
   # Line 1: the default hosts, as many as fit, then "and N more".
   if [ "$total" = 0 ]; then
     _EGP[0]="No host is on until you pick one: right arrow."
+    # A choice or an earlier pick may have turned some on already.
+    _egress_pack_own_hosts "$ix"
+    if [ "$_EGN" -gt 0 ]; then
+      n="$_EGN"
+      _egress_nl_count "${_EGC_OPT[ix]}"
+      _EGP[0]="$n of $_EGN hosts on: right arrow."
+      n=0
+    fi
   else
     rest="${_EGC_HOSTS[ix]}"
     while [ -n "$rest" ]; do
@@ -17670,7 +17751,15 @@ _egress_pack_pane() {                    # <cache index>
   case "$p" in
     apt-debian|apt-image-extras) [ -n "${_EGC_DATE[ix]}" ] && _EGN_NOTES+=("Checked ${_EGC_DATE[ix]}.") ;;
     *)
-      if [ "${_EGC_RISK[ix]}" -ge 1 ]; then _EGN_NOTES+=("Cleat never ticks this for you."); fi ;;
+      # Behind the front screen a choice or a group tick may have ticked
+      # it. What still holds there: no file in a project ever does.
+      if [ "${_EGC_RISK[ix]}" -ge 1 ]; then
+        if [ "$_EGE_FRONT" = 1 ]; then
+          _EGN_NOTES+=("Cleat never ticks this from files in a project.")
+        else
+          _EGN_NOTES+=("Cleat never ticks this for you.")
+        fi
+      fi ;;
   esac
   _EGP[2]="${_EGN_NOTES[0]:-}"
   if [ -z "$_EGE_BOX" ]; then
@@ -17709,6 +17798,7 @@ _egress_host_pane() {                    # <host>
         _EGP[2]="Blocked for this box only. Space allows it again."
       else
         _EGP[1]="Blocked by you, whatever any pack allows."
+        if [ "$_EGE_GROUPED" = 1 ]; then _EGP[1]="Blocked by you, whatever any service allows."; fi
         _EGP[2]="Space lifts the block when you save."
       fi ;;
     lifted) _EGP[2]="The block goes when you save. Space keeps it." ;;
@@ -17735,9 +17825,11 @@ _egress_host_pane() {                    # <host>
 
 # A row of a pack's hosts: what it is, its risk, how it is added, its date.
 _egress_hosts_pane() {                   # <hosts row>
-  local row="$1" h ix="$_EG_HPIX" why="" w
+  local row="$1" h ix="$_EG_HPIX" why="" w what=pack
   _EGP=("" "" "" "")
   [ -n "$row" ] || return 0
+  # Behind the front screen a row is a service. No screen there says pack.
+  if [ "$_EGE_GROUPED" = 1 ]; then what=service; fi
   h="${row#*:}"
   w=$(( _EG_COLS - 1 - 6 ))
   if _egress_host_ix "$h"; then why="${_EGK_W[_EGX]}"; else why="$h"; fi
@@ -17751,7 +17843,7 @@ _egress_hosts_pane() {                   # <hosts row>
     _egress_risk_line "$_EGK"
     _EGP[2]="$_EGT"
     case "$row" in
-      def:*) _EGP[3]="It comes with the pack." ;;
+      def:*) _EGP[3]="It comes with the $what." ;;
       opt:*) _EGP[3]="Added on its own, as a host of yours." ;;
       tpl:*) _EGP[3]="Space asks for the part in braces." ;;
     esac
@@ -17762,9 +17854,9 @@ _egress_hosts_pane() {                   # <hosts row>
   case "$row" in
     def:*)
       if [ "${_EGC_CNT[ix]}" = 1 ]; then
-        _EGP[2]="It is the one host that comes with the pack."
+        _EGP[2]="It is the one host that comes with the $what."
       else
-        _EGP[2]="It comes with the pack: one tick for all ${_EGC_CNT[ix]}."
+        _EGP[2]="It comes with the $what: one tick for all ${_EGC_CNT[ix]}."
       fi
       if _egress_host_ix "$h" && [ -n "${_EGK_D[_EGX]}" ]; then _EGP[3]="Checked ${_EGK_D[_EGX]}."; fi ;;
     opt:*)
@@ -18855,7 +18947,11 @@ _egress_picker_text() {                  # <box or empty>
       esac
       i=$((i + 1))
     done
-    echo -e "  ${DIM}A pack name ticks it. A host name adds it.${RESET}"
+    if [ "$_EGE_FRONT" = 1 ]; then
+      echo -e "  ${DIM}A service name ticks it. A host name adds it.${RESET}"
+    else
+      echo -e "  ${DIM}A pack name ticks it. A host name adds it.${RESET}"
+    fi
     if [ -n "$_EGE_BOX" ]; then
       echo -e "  ${DIM}-name drops either. mode strict, off or inherit sets it.${RESET}"
     else

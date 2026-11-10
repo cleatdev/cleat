@@ -18776,6 +18776,105 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_uir10_says_no_limits" "a box whose own file says off opens on Custom" "$CLI" "$EGRESS_UI_BATS"
 
+# UIR-01. A group with a site of its own still allowed never reads empty.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_state()/,/^}$/{
+  /^  if \[ "\$_EGS" = none \] && \[ "\$_EGGH" -gt 0 \]; then _EGS=some; fi$/d
+}
+SED
+try "vnext_egress_uir01_row_not_empty" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
+
+# Unticked whole, a group takes its own sites with it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle()/,/^}$/{
+  /^  if \[ "\$all" = 1 \]; then _egress_group_drop_hosts "\$1"; fi$/d
+}
+SED
+try "vnext_egress_uir01_untick_drops_sites" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
+
+# For a box too: its own are dropped and every box's are blocked for it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_toggle_box()/,/^}$/{
+  /^    _egress_group_drop_hosts "\$1"$/d
+}
+SED
+try "vnext_egress_uir01_box_untick_drops_sites" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_own_hosts()/,/^}$/{
+  s@^    case "\$_EGS" in own|every) @    case "$_EGS" in own) @
+}
+SED
+try "vnext_egress_uir01_box_blocks_inherited" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
+
+# The group's pane counts the site beside its services.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_pane()/,/^}$/{
+  /^    1) _EGP\[1\]="\$_EGN of \$_EGM on and 1 site\. /d
+}
+SED
+try "vnext_egress_uir01_pane_counts_site" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
+
+# The service picked site by site reads a dash while one of them is on.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_line()/,/^}$/{
+  /^    if \[ "\$_EGN" -gt 0 \]; then tick=/d
+}
+SED
+try "vnext_egress_uir01_pack_row_dash" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-05. Behind a choice no pane claims Cleat never ticked what it ticked.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_pane()/,/^}$/{
+  s@^        if \[ "\$_EGE_FRONT" = 1 \]; then$@        if false; then@
+}
+SED
+try "vnext_egress_uir05_never_ticks" "no pane behind a choice says Cleat never ticked what the choice ticked" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_pane()/,/^}$/{
+  /^      _EGP\[0\]="\$n of \$_EGN hosts on: right arrow\."$/d
+}
+SED
+try "vnext_egress_uir05_hosts_on" "no pane behind a choice says Cleat never ticked what the choice ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-08. The screens behind the choices say service, never pack.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@^        if \[ "\$_EGE_GROUPED" = 1 \]; then tag="comes with the service"; fi ;;$@        : ;;@
+}
+SED
+try "vnext_egress_uir08_hosts_tag" "the screens behind the choices say service" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_hosts_pane()/,/^}$/{
+  /^  if \[ "\$_EGE_GROUPED" = 1 \]; then what=service; fi$/d
+}
+SED
+try "vnext_egress_uir08_hosts_pane" "the screens behind the choices say service" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_pane()/,/^}$/{
+  /^        if \[ "\$_EGE_GROUPED" = 1 \]; then _EGP\[1\]="Blocked by you, whatever any service allows\."; fi$/d
+}
+SED
+try "vnext_egress_uir08_block_words" "the screens behind the choices say service" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@^    if \[ "\$_EGE_FRONT" = 1 \]; then$@    if false; then@
+}
+SED
+try "vnext_egress_uir08_typed" "the screens behind the choices say service" "$CLI" "$EGRESS_UI_BATS"
+
+# A list opened on its own keeps the word it always used.
+cat > "$SED_TMP" << 'SED'
+/^_egress_hosts_pane()/,/^}$/{
+  s@ w what=pack$@ w what=service@
+}
+SED
+try "vnext_egress_uir08_own_list_says_pack" "the screens behind the choices say service" "$CLI" "$EGRESS_UI_BATS"
+
 # ── Audit batch F1 (2026-11-10): the gate and the policy file ────────────────
 
 # A policy file that is there and cannot be read is a refusal (R08, R10). Each

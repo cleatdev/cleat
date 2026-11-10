@@ -4135,6 +4135,181 @@ pack = npm"
   assert_output --partial "This box has no limits today: its mode is off."
 }
 
+@test "egress groups: a group never reads empty while a site of its own is allowed and unticking it whole removes those sites" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  local h cn
+  cn="$(_egress_target_cname main)"
+  # The Development tools file: Code hosting is five services and three
+  # download sites that anyone can upload to.
+  _dev_file
+  _grouped_list
+  _egress_cursor_to group:code
+  _front_key SPACE
+  for h in objects.githubusercontent.com release-assets.githubusercontent.com github-releases.githubusercontent.com; do
+    run _egress_nl_has "$h" "$_EGE_HOSTS"
+    assert_failure
+  done
+  # The sites of another group stay.
+  run _egress_nl_has nodejs.org "$_EGE_HOSTS"
+  assert_success
+  run _plainw <<< "$(_egress_draw)"
+  assert_output --partial "> [.] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_output --partial "0 of 5 on. > picks them one by one."
+  # The review names the sites that go with the services.
+  _egress_save_plan
+  run _plain "$(_egress_save_head)"
+  assert_line --regexp '^    Removed   .*objects\.githubusercontent\.com'
+  assert_line --regexp '^    Removed   .*github-releases\.githubusercontent\.com'
+  # The walk of the review, saved: nothing of the group is left reachable.
+  _keys RIGHT SPACE ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run grep -c 'githubusercontent' "$CLEAT_GLOBAL_CONFIG"
+  assert_output "0"
+  _egress_resolve ""
+  run grep -c 'github' <<< "$_EG_HOSTS"
+  assert_output "0"
+  # No service of a group on and one of its sites allowed: a dash, never a
+  # dot, and the pane counts the site.
+  printf '[egress]\nmode = strict\nallow = nodejs.org\nallow = objects.githubusercontent.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  _egress_cursor_to group:packages
+  run _plainw <<< "$(_egress_draw)"
+  assert_output --partial "> [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8"
+  assert_output --partial "    [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_output --partial "    [.] Cloud "
+  assert_output --partial "0 of 8 on and 1 site. > picks them one by one."
+  # Space on a dash ticks the services. The site stays until the group goes.
+  _front_key SPACE
+  assert_equal "$_EGE_HOSTS" "nodejs.org
+objects.githubusercontent.com"
+  _front_key SPACE
+  assert_equal "$_EGE_PACKS $_EGE_HOSTS" " objects.githubusercontent.com"
+  # Inside its group the service picked site by site reads a dash as well.
+  _egress_cursor_to group:code
+  _front_key RIGHT
+  run _plainw <<< "$(_egress_draw)"
+  assert_line --regexp '^    \[-\] github-objects '
+  # A box: the sites every box allows are blocked for this box by the untick
+  # and its own are dropped. Nothing of the group is left for it.
+  printf '[egress]\nmode = strict\npack = github\npack = github-raw\npack = gitlab\npack = atlassian\npack = azure-devops\nallow = objects.githubusercontent.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[egress]\nallow = release-assets.githubusercontent.com\n' > "$_EGRESS_BOXES_DIR/$cn"
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  _front_key ENTER
+  _egress_cursor_to group:code
+  run _plainw <<< "$(_egress_draw)"
+  assert_output --partial "> [v] Code hosting "
+  _front_key SPACE
+  run _plainw <<< "$(_egress_draw)"
+  assert_output --partial "> [.] Code hosting "
+  assert_equal "$_EGE_DUSER $_EGE_HOSTS" "objects.githubusercontent.com "
+  _keys ENTER SPACE ENTER
+  run _egress_picker_tui main "" front <<< "y"
+  assert_success
+  run _plain "$output"
+  assert_line --regexp '^    Removed   .*release-assets\.githubusercontent\.com'
+  assert_line "    Blocked   objects.githubusercontent.com"
+  _egress_resolve "$cn"
+  run grep -c 'github\|gitlab\|atlassian\|bitbucket' <<< "$_EG_HOSTS"
+  assert_output "0"
+}
+
+@test "egress groups: no pane behind a choice says Cleat never ticked what the choice ticked" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 80
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _front_key DOWN
+  _front_key RIGHT
+  _front_key RIGHT
+  assert_equal "$_EGE_GROUP" 0
+  # github-raw is ticked by the choice. What is said is what still holds.
+  run _egress_is_ticked github-raw
+  assert_success
+  run _egress_pane_text pack:github-raw
+  refute_output --partial "Cleat never ticks this for you."
+  assert_output --partial "Cleat never ticks this from files in a project."
+  # The service picked site by site has all three on, and says so.
+  run _egress_pane_text pack:github-objects
+  assert_line --index 0 "3 of 3 hosts on: right arrow."
+  refute_output --partial "No host is on"
+  refute_output --partial "Cleat never ticks this for you."
+  _egress_host_toggle objects.githubusercontent.com
+  _egress_editor_changed
+  run _egress_pane_text pack:github-objects
+  assert_line --index 0 "2 of 3 hosts on: right arrow."
+  # With none on it says how one gets on.
+  _front_key ESC
+  _front_key ESC
+  _front_key UP
+  assert_equal "$(_front_row)" claude
+  _front_key RIGHT
+  run _egress_pane_text pack:github-objects
+  assert_line --index 0 "No host is on until you pick one: right arrow."
+  # A list opened on its own ticks nothing but what a project's files show,
+  # so there the old words are true and stay.
+  _egress_editor_load ""
+  run _egress_pane_text pack:github-raw
+  assert_output --partial "Cleat never ticks this for you."
+}
+
+@test "egress groups: the screens behind the choices say service where a list opened on its own says pack" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 100
+  local frames="" p
+  printf '[egress]\nmode = strict\npack = github\npack = npm\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _grouped_list
+  # Every row of the list, of two groups and of two services' hosts.
+  for p in "" github npm; do
+    if [ -n "$p" ]; then
+      _egress_ix_of "$p"
+      _egress_hosts_open "$_EGX"
+      while [ "$_EG_HCUR" -lt "${#_EGH[@]}" ]; do
+        frames+="$(_egress_draw)"$'\n'
+        _EG_HCUR=$((_EG_HCUR + 1))
+      done
+      _EG_SCREEN=list
+      continue
+    fi
+    _EG_CUR=0
+    while [ "$_EG_CUR" -lt "${#_EGR[@]}" ]; do
+      frames+="$(_egress_draw)"$'\n'
+      _EG_CUR=$((_EG_CUR + 1))
+    done
+  done
+  # The word alone, on any line: packages and Package registries are not it.
+  run bash -c 'grep -cE "(^|[^A-Za-z])[Pp]acks?([^a-z]|\$)" <<< "$1"' _ "$(_plainw <<< "$frames")"
+  assert_output "0"
+  run _plainw <<< "$frames"
+  assert_line --regexp '  comes with the service$'
+  assert_output --partial "It comes with the service: one tick for all "
+  assert_output --partial "It is the one host that comes with the service."
+  assert_output --partial "Blocked by you, whatever any service allows."
+  # The typed list behind the typed choices.
+  _rows_of 21 80
+  run _egress_picker_tui "" "" front <<< $'4\nq'
+  assert_output --partial "A service name ticks it. A host name adds it."
+  refute_output --partial "A pack name"
+  # A list opened on its own keeps the word it always used.
+  run _egress_picker_tui "" <<< "q"
+  assert_output --partial "A pack name ticks it. A host name adds it."
+  _rows_of 30 100
+  _egress_editor_load ""
+  _egress_measure
+  _egress_ix_of npm
+  _egress_hosts_open "$_EGX"
+  run _plainw <<< "$(_egress_draw)"
+  assert_output --partial "comes with the pack"
+  assert_output --partial "It is the one host that comes with the pack."
+}
+
 # ── Pre-ticks in the editor (6.4) ────────────────────────────────────────────
 
 @test "egress pretick: a setup section ticks apt-debian and names the exception" {

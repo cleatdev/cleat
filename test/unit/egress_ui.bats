@@ -105,7 +105,7 @@ _ups() { local i; for ((i = 0; i < $1; i++)); do printf 'UP '; done; }
 # A frame as plain text: every escape out and each glyph one ASCII character,
 # because some awks count bytes.
 _plainw() {
-  sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | sed 's/▸/>/g; s/✔/v/g; s/·/./g; s/‹/</g; s/›/>/g; s/…/~/g; s/✘/x/g; s/↑/^/g; s/↓/v/g; s/←/</g; s/→/>/g; s/⏎/E/g'
+  sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | sed 's/▸/>/g; s/✔/v/g; s/·/./g; s/‹/</g; s/›/>/g; s/…/~/g; s/✘/x/g; s/↑/^/g; s/↓/v/g; s/←/</g; s/→/>/g; s/⏎/E/g; s/●/o/g; s/○/o/g'
 }
 _widest() { _plainw | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'; }
 # The most lines any page of a paged review printed.
@@ -469,12 +469,15 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
   }
   _rows_of 30
-  for box in "" main; do
+  for box in "" main front; do
     # The keys: the ring both ways, then every row. A pack is ticked and
     # unticked and its hosts opened, keyed and left, a host row is ticked
     # twice. Find and Add are passed by, since a prompt may fork.
-    _egress_editor_load "$box"
+    if [ "$box" = front ]; then _egress_editor_load ""; else _egress_editor_load "$box"; fi
     K=(RIGHT RIGHT RIGHT RIGHT LEFT LEFT LEFT LEFT OTHER DOWN)
+    # The third walk opens on the front screen, on Custom, which this file
+    # amounts to. Enter opens the list. The same walk runs there.
+    if [ "$box" = front ]; then K=(ENTER "${K[@]}"); fi
     n="${#_EGR[@]}"
     # Every pack row is walked in the global editor. The box editor keys
     # every third, which still meets each kind of row (on, off, no default
@@ -493,6 +496,15 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
       i=$((i + 1))
     done
     for i in $(seq 1 $(( n + 2 ))); do K+=(UP); done
+    # Then Esc back to the choices: every row both ways, the keys that do
+    # nothing on No limits, the list from Development tools with a pack
+    # unticked and ticked again through its hosts, Esc from the hosts and
+    # from the list, the list from whichever row that leaves and from
+    # Custom. Back each time.
+    if [ "$box" = front ]; then
+      K+=(ESC DOWN UP UP UP UP OTHER LEFT RIGHT SPACE DOWN RIGHT DOWN DOWN SPACE RIGHT DOWN SPACE ESC ESC)
+      K+=(UP UP DOWN DOWN SPACE ESC UP UP UP DOWN DOWN DOWN ENTER DOWN ESC OTHER)
+    fi
     K+=(QUIT)
     KI=0
     _egress_key() {
@@ -505,7 +517,11 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
       KI=$((KI + 1))
     }
     # A prompt the walk lands on answers end of input.
-    _egress_picker_tui "$box" > "$TEST_TEMP/frames" < /dev/null
+    if [ "$box" = front ]; then
+      _egress_picker_tui "" "" front > "$TEST_TEMP/frames" < /dev/null
+    else
+      _egress_picker_tui "$box" > "$TEST_TEMP/frames" < /dev/null
+    fi
     trap - DEBUG
     set +T
     run cat "$log"
@@ -513,6 +529,13 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     run cat "$DOCKER_CALLS"
     assert_output ""
     assert [ "$KI" -gt 30 ]
+    # The third walk drew both screens, so its keys landed where they say.
+    if [ "$box" = front ]; then
+      run _plainw < "$TEST_TEMP/frames"
+      assert_output --partial "> o Development tools"
+      assert_output --partial "esc back  q cancel"
+      assert_equal "$KI" "${#K[@]}"
+    fi
   done
 }
 
@@ -1863,6 +1886,687 @@ pack = npm"
   assert_output --partial "Nothing to save."
   assert_output --partial "Egress control is on with the Claude Code hosts only."
   refute_output --partial "Cancelled."
+}
+
+# ── The front screen and the tables behind it ────────────────────────────────
+# cleat egress opens on a few plain choices. A choice only fills the mode and
+# the two lists a save writes, so every test here ends at the file, the
+# resolver or the frame, never at a variable alone.
+
+# The file the Development tools choice amounts to, from the two constants.
+_dev_file() {
+  {
+    printf '[egress]\nmode = strict\n'
+    printf 'pack = %s\n' $_EGRESS_PRESET_DEV_PACKS
+    printf 'allow = %s\n' $_EGRESS_PRESET_DEV_HOSTS
+    [ -z "${1:-}" ] || printf '%s\n' "$@"
+  } > "$CLEAT_GLOBAL_CONFIG"
+}
+# The front screen's row under the cursor. Then one key on it.
+_front_row() { printf '%s' "${_EGFR[$_EG_FCUR]}"; }
+_front_key() { _KEY="$1"; _egress_tui_key; }
+
+@test "egress front: every pack and host of the Development tools set is one the catalogue offers" {
+  _egress_editor_load ""
+  local p h i found n=0
+  for p in $_EGRESS_PRESET_DEV_PACKS; do
+    run _egress_ix_of "$p"
+    assert_success
+    _egress_ix_of "$p"
+    # A pack with no default host would be a line that allows nothing.
+    assert [ "${_EGC_CNT[_EGX]}" -gt 0 ]
+    n=$((n + 1))
+  done
+  assert_equal "$n" 17
+  run bash -c 'printf "%s\n" $1 | sort | uniq -d' _ "$_EGRESS_PRESET_DEV_PACKS $_EGRESS_PRESET_DEV_HOSTS"
+  assert_output ""
+  # Each host is one a pack offers on its own: never a default host, which a
+  # pack line brings. Never one with a part to type.
+  n=0
+  for h in $_EGRESS_PRESET_DEV_HOSTS; do
+    found=0
+    i=0
+    while [ "$i" -lt "${#_EGC_P[@]}" ]; do
+      if _egress_nl_has "$h" "${_EGC_OPT[i]}"; then found=1; fi
+      i=$((i + 1))
+    done
+    assert_equal "$h $found" "$h 1"
+    n=$((n + 1))
+  done
+  assert_equal "$n" 6
+  # Left out on purpose: S3 takes an upload from anyone with a link.
+  run _egress_nl_has aws "$_EGE_PRE_PACKS"
+  assert_failure
+  run _egress_nl_has gcp "$_EGE_PRE_PACKS"
+  assert_failure
+}
+
+@test "egress front: the Development tools count on the status line is what the resolver allows" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _front_key DOWN
+  run _front_row
+  assert_output "dev"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "On save: 49 hosts allowed, was no control"
+  _dev_file
+  _egress_resolve ""
+  run bash -c 'printf "%s\n" "$1" | grep -c .' _ "$_EG_HOSTS"
+  assert_output "49"
+}
+
+@test "egress front: every pack is in exactly one group and every group member is a pack" {
+  _egress_editor_load ""
+  local i g p n members=0
+  run printf '%s\n' "${_EGG_ID[@]}"
+  assert_output "code
+packages
+system
+cloud
+more"
+  run printf '%s\n' "${_EGG_LABEL[@]}"
+  assert_output "Code hosting
+Package registries
+System packages
+Cloud
+More tools"
+  i=0
+  while [ "$i" -lt "${#_EGC_P[@]}" ]; do
+    p="${_EGC_P[i]}"
+    n=0
+    g=0
+    while [ "$g" -lt "${#_EGG_ID[@]}" ]; do
+      if _egress_nl_has "$p" "${_EGG_PACKS[g]}"; then n=$((n + 1)); fi
+      g=$((g + 1))
+    done
+    # The core is always on and never a row, so no group lists it.
+    if [ "$p" = claude ]; then assert_equal "$p $n" "$p 0"; else assert_equal "$p $n" "$p 1"; fi
+    if [ "$p" != claude ]; then
+      run _egress_nl_has "$p" "${_EGG_PACKS[${_EGC_GRP[i]}]}"
+      assert_success
+    fi
+    i=$((i + 1))
+  done
+  assert_equal "${_EGC_GRP[0]}" ""
+  # No group names a pack the catalogue lacks. None names one twice.
+  g=0
+  while [ "$g" -lt "${#_EGG_ID[@]}" ]; do
+    while IFS= read -r p; do
+      run _egress_ix_of "$p"
+      assert_success
+      members=$((members + 1))
+    done <<< "${_EGG_PACKS[g]}"
+    assert [ -n "${_EGG_ABOUT[g]}" ]
+    g=$((g + 1))
+  done
+  assert_equal "$members" "$(( ${#_EGC_P[@]} - 1 ))"
+}
+
+@test "egress front: the editor opens on the row the saved file amounts to" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  local kind want
+  for kind in none off claude dev devblocked custom open; do
+    rm -f "$CLEAT_GLOBAL_CONFIG"
+    want="$kind"
+    case "$kind" in
+      none) want=nolimits ;;
+      off) want=nolimits; printf '[egress]\nmode = off\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG" ;;
+      claude) printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG" ;;
+      dev) _dev_file ;;
+      # A block only narrows, so the row still reads Development tools.
+      devblocked) want=dev; _dev_file "deny = api.github.com" ;;
+      custom) printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG" ;;
+      open) printf '[egress]\nmode = open\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG" ;;
+    esac
+    _egress_editor_load ""
+    assert_equal "$kind $_EGE_NOW" "$kind $want"
+    run _front_row
+    assert_output "$want"
+  done
+  # Any site, logged is a row only while the file says so, under No limits.
+  run printf '%s ' "${_EGFR[@]}"
+  assert_output "nolimits open dev claude custom "
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  run printf '%s ' "${_EGFR[@]}"
+  assert_output "nolimits dev claude custom "
+  # The real loop draws it: the dot on the saved row with "now" beside it.
+  _keys QUIT
+  run _egress_picker_tui "" "" front
+  assert_success
+  run _plain "$output"
+  assert_output --partial "  ▸ ● Custom              pick services and sites yourself                now"
+  assert_output --partial "    ○ No limits           any site, nothing blocked"
+  assert_output --partial "↑/↓ choose  ⏎ open  q cancel"
+  assert_output --partial "Nothing saved."
+}
+
+@test "egress front: the global editor opens on the choices and a box on its list" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _keys QUIT
+  run _egress_editor ""
+  assert_success
+  run _plain "$output"
+  assert_output --partial "▸ ● No limits"
+  refute_output --partial "Mode"
+  _keys QUIT
+  run _egress_editor main
+  assert_success
+  run _plain "$output"
+  assert_output --partial "▸ Mode  ‹ inherit ›"
+  refute_output --partial "No limits"
+  # The config row's on hands over to the choices, on the row it just wrote.
+  _egress_have_tty() { return 0; }
+  _keys QUIT
+  run _egress_config_handoff on
+  run _plain "$output"
+  assert_output --partial "▸ ● Claude only"
+  assert_output --partial "Cancelled. Egress control is on with the Claude Code hosts only."
+}
+
+@test "egress front: down then enter from a fresh state saves exactly the Development tools lines" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _keys DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = strict
+pack = apt-debian
+pack = apt-image-extras
+pack = apt-ubuntu
+pack = astral
+pack = atlassian
+pack = azure-devops
+pack = dotnet
+pack = github
+pack = github-raw
+pack = gitlab
+pack = go
+pack = maven
+pack = npm
+pack = playwright
+pack = pypi
+pack = ruby
+pack = rust
+allow = github-releases.githubusercontent.com
+allow = nodejs.org
+allow = objects.githubusercontent.com
+allow = registry.yarnpkg.com
+allow = release-assets.githubusercontent.com
+allow = sh.rustup.rs"
+}
+
+@test "egress front: Claude only saves the mode and nothing else, whatever was found in the project" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  # package.json arrives ticked in the list. The choice says nothing but
+  # Claude Code, so it clears that tick too.
+  : > "$PROJECT/package.json"
+  _keys DOWN DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = strict"
+  # The tick is still what Custom starts from.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _keys DOWN DOWN DOWN ENTER ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = strict
+pack = npm"
+}
+
+@test "egress front: a choice keeps every block the file holds" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _egress_caged_boxes() { :; }
+  _rows_of 30
+  local keys
+  for keys in "UP" "UP UP" "UP UP UP"; do
+    printf '[egress]\nmode = strict\npack = npm\nallow = docs.rs\ndeny = api.github.com\ndeny = x.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+    _keys $keys ENTER
+    run _egress_picker_tui "" "" front <<< "y"
+    assert_success
+    run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+    assert_output --partial "deny = api.github.com
+deny = x.example.com"
+    case "$keys" in
+      "UP") assert_output "mode = strict
+deny = api.github.com
+deny = x.example.com" ;;
+      "UP UP") assert_output --partial "pack = github-raw" ;;
+      # No limits keeps the lists the file holds, as cleat egress off does.
+      *) assert_output "mode = off
+pack = npm
+deny = api.github.com
+deny = x.example.com
+allow = docs.rs" ;;
+    esac
+  done
+}
+
+@test "egress front: No limits asks with no as the default and enter at the question writes nothing" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _egress_caged_boxes() { :; }
+  _rows_of 30
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  _keys UP UP UP ENTER
+  run _egress_picker_tui "" "" front <<< ""
+  assert_success
+  assert_output --partial "[y/N]"
+  run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  assert_success
+  # The no comes back to the choices, on the same row, with the note.
+  _keys UP UP UP ENTER
+  run _egress_picker_tui "" "" front <<< ""
+  run _plain "${output##*y/N}"
+  assert_output --partial "▸ ● No limits"
+  assert_output --partial "Not saved. Your changes are still here."
+  assert_output --partial "Nothing saved."
+}
+
+@test "egress front: enter on No limits with no policy on disk asks nothing and writes no file" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _keys ENTER DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  assert_output --partial "Nothing saved."
+  refute_output --partial "Save what every box may reach?"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
+  # A section that says something is a real save: lists with no mode stop
+  # every launch. No limits is how this screen repairs it.
+  printf '[egress]\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _keys ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = off
+pack = npm"
+}
+
+@test "egress front: one pack or one host more or fewer is never Development tools or Claude only" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _egress_editor_load ""
+  _egress_front_open
+  _egress_front_apply dev
+  _egress_front_match
+  assert_equal "$_EGFM" dev
+  # Order never counts: the file's own order is the sorted one.
+  _dev_file
+  _egress_editor_load ""
+  _egress_front_match
+  assert_equal "$_EGFM" dev
+  _egress_nl_add _EGE_PACKS aws
+  _egress_front_match
+  assert_equal "$_EGFM" custom
+  _egress_nl_drop _EGE_PACKS aws
+  _egress_nl_drop _EGE_PACKS playwright
+  _egress_front_match
+  assert_equal "$_EGFM" custom
+  _egress_nl_add _EGE_PACKS playwright
+  _egress_front_match
+  assert_equal "$_EGFM" dev
+  _egress_nl_add _EGE_HOSTS x.example.com
+  _egress_front_match
+  assert_equal "$_EGFM" custom
+  _egress_nl_drop _EGE_HOSTS x.example.com
+  _egress_nl_drop _EGE_HOSTS nodejs.org
+  _egress_front_match
+  assert_equal "$_EGFM" custom
+  # Claude only is nothing at all: one host, or one pack, is Custom.
+  _egress_front_apply claude
+  _egress_front_match
+  assert_equal "$_EGFM" claude
+  _egress_nl_add _EGE_HOSTS x.example.com
+  _egress_front_match
+  assert_equal "$_EGFM" custom
+  _EGE_HOSTS=""
+  _egress_nl_add _EGE_PACKS npm
+  _egress_front_match
+  assert_equal "$_EGFM" custom
+  # The mode decides first, whatever the lists hold.
+  _EGE_MODE=off
+  _egress_front_match
+  assert_equal "$_EGFM" nolimits
+  _EGE_MODE=open
+  _egress_front_match
+  assert_equal "$_EGFM" open
+}
+
+@test "egress front: a file with an entry that is no host name reads as Custom" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _dev_file "allow = not_a_host"
+  _egress_editor_load ""
+  assert_equal "$_EGE_NOW" custom
+  printf '[egress]\nmode = strict\ndeny = not_a_host\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  assert_equal "$_EGE_NOW" custom
+}
+
+@test "egress front: right on Development tools opens the list with the set ticked and escape comes back" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _front_key DOWN
+  _front_key RIGHT
+  assert_equal "$_EG_SCREEN" list
+  assert_equal "$_EG_ACT" ""
+  local p
+  for p in $_EGRESS_PRESET_DEV_PACKS; do
+    run _egress_is_ticked "$p"
+    assert_success
+  done
+  run _egress_is_ticked aws
+  assert_failure
+  run _egress_editor_rows
+  assert_output --partial "host:nodejs.org"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "esc back  q cancel"
+  # Esc from a pack's hosts is the list. Esc from the list is the choices.
+  _egress_cursor_to pack:github
+  _front_key RIGHT
+  assert_equal "$_EG_SCREEN" hosts
+  _front_key ESC
+  assert_equal "$_EG_SCREEN" list
+  _front_key ESC
+  assert_equal "$_EG_SCREEN" front
+  assert_equal "$_EG_ACT" ""
+  run _front_row
+  assert_output "dev"
+  # Space opens it too. q in the list still ends the whole editor.
+  _front_key SPACE
+  assert_equal "$_EG_SCREEN" list
+  _front_key QUIT
+  assert_equal "$_EG_ACT" cancel
+  _keys DOWN RIGHT DOWN ESC OTHER QUIT
+  run _egress_picker_tui "" "" front
+  assert_success
+  assert_output --partial "Nothing saved."
+  run cat "$TEST_TEMP/kp"
+  assert_output "6"
+  _keys DOWN RIGHT QUIT DOWN
+  run _egress_picker_tui "" "" front
+  run cat "$TEST_TEMP/kp"
+  assert_output "3"
+  # A list that is the first screen says nothing of going back.
+  _egress_editor_load ""
+  run _plain "$(_egress_draw)"
+  refute_output --partial "esc back"
+}
+
+@test "egress front: what was ticked under Custom is still there when the cursor returns" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  run _front_row
+  assert_output "custom"
+  _front_key ENTER
+  assert_equal "$_EG_SCREEN" list
+  _egress_toggle pack:aws
+  _egress_host_add docs.rs
+  _front_key ESC
+  assert_equal "$_EG_SCREEN" front
+  run _front_row
+  assert_output "custom"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Now: 2 services and 1 host of your own."
+  # Another row replaces the lists. Custom puts them back.
+  _front_key UP
+  run _front_row
+  assert_output "claude"
+  assert_equal "$_EGE_COUNT" 5
+  run _egress_is_ticked aws
+  assert_failure
+  _front_key DOWN
+  run _egress_is_ticked aws
+  assert_success
+  run _egress_is_ticked npm
+  assert_success
+  assert_equal "$_EGE_HOSTS" "docs.rs"
+  # A list left exactly as a choice reads as that choice.
+  _front_key ENTER
+  _egress_toggle pack:aws
+  _egress_toggle pack:npm
+  _egress_host_toggle docs.rs
+  _egress_editor_changed
+  _front_key ESC
+  run _front_row
+  assert_output "claude"
+  # The mode ring on off in the list is No limits here. Custom still means
+  # the list in force.
+  _front_key RIGHT
+  _egress_toggle pack:go
+  _EGE_MODE=off
+  _egress_recount
+  _front_key ESC
+  run _front_row
+  assert_output "nolimits"
+  assert_equal "$_EGE_MODE" off
+  _front_key DOWN
+  _front_key DOWN
+  _front_key DOWN
+  run _front_row
+  assert_output "custom"
+  assert_equal "$_EGE_MODE" strict
+  run _egress_is_ticked go
+  assert_success
+}
+
+@test "egress front: the cursor stops at both ends and a key with no meaning changes nothing" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  local k
+  run _front_row
+  assert_output "nolimits"
+  for k in UP LEFT OTHER RIGHT SPACE; do
+    _front_key "$k"
+    assert_equal "$k $_EG_SCREEN $_EG_FCUR $_EG_ACT" "$k front 0 "
+  done
+  assert_equal "$_EGE_MODE" off
+  for k in DOWN DOWN DOWN DOWN DOWN; do _front_key "$k"; done
+  run _front_row
+  assert_output "custom"
+  assert_equal "$_EG_FCUR" 3
+  _front_key ENTER
+  assert_equal "$_EG_SCREEN $_EG_ACT" "list "
+  _front_key ESC
+  _front_key UP
+  _front_key ENTER
+  assert_equal "$_EG_SCREEN $_EG_ACT" "front save"
+  _front_key ESC
+  assert_equal "$_EG_ACT" cancel
+  _front_key QUIT
+  assert_equal "$_EG_ACT" cancel
+}
+
+@test "egress front: no line of the front screen is as wide as the window and no pane line is cut" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  local c i file frames front max r
+  for file in none dev open; do
+    case "$file" in
+      none) rm -f "$CLEAT_GLOBAL_CONFIG" ;;
+      dev) _dev_file "deny = api.github.com" ;;
+      open) printf '[egress]\nmode = open\npack = npm\nallow = a-rather-long-host-name-for-the-host-column.example.com\ndeny = api.github.com\ndeny = x.example.com\n' > "$CLEAT_GLOBAL_CONFIG" ;;
+    esac
+    for c in 80 78 77 60; do
+      _rows_of 60 "$c"
+      _egress_editor_load ""
+      _egress_measure
+      _egress_front_open
+      frames=""
+      front=""
+      max=0
+      i=0
+      while [ "$i" -lt "${#_EGFR[@]}" ]; do
+        _EG_FCUR="$i"
+        _egress_front_apply "${_EGFR[i]}"
+        front+="$(_egress_draw)"$'\n'
+        _egress_front_pane "${_EGFR[i]}"
+        for r in 0 1 2 3; do
+          if [ "${#_EGP[r]}" -gt "$max" ]; then max="${#_EGP[r]}"; fi
+        done
+        # The list behind Development tools, every row, with its way back.
+        if [ "${_EGFR[i]}" = dev ]; then
+          _front_key RIGHT
+          while [ "$_EG_CUR" -lt $(( ${#_EGR[@]} - 1 )) ]; do
+            frames+="$(_egress_draw)"$'\n'
+            _EG_CUR=$((_EG_CUR + 1))
+          done
+          frames+="$(_egress_draw)"$'\n'
+          _front_key ESC
+        fi
+        i=$((i + 1))
+      done
+      run _widest <<< "$front$frames"
+      assert [ "$output" -lt "$c" ]
+      assert [ "$max" -le 53 ]
+      run _plain "$front"
+      refute_output --partial "…"
+    done
+  done
+  # The mark and the words beside a label, where there is room for them.
+  _dev_file
+  _rows_of 60 78
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  run _plain "$(_egress_draw)"
+  assert_output --partial "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries now"
+  _rows_of 60 77
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  run _plain "$(_egress_draw)"
+  assert_output --partial "  ▸ ● Development tools    now"
+  refute_output --partial "the usual registries"
+}
+
+@test "egress front: the frame is eleven lines and its rows and fits the smallest window that holds the list" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = open\n' > "$CLEAT_GLOBAL_CONFIG"
+  _rows_of 22 60
+  _validated
+  _egress_editor_load ""
+  run _egress_measure
+  assert_success
+  _egress_measure
+  _egress_front_open
+  assert_equal "${#_EGFR[@]}" 5
+  _egress_frame_build
+  assert_equal "$_EG_FL" 16
+  assert [ "$_EG_FL" -le $(( _EG_ROWS - 1 )) ]
+  assert_equal "${_EGF:0:3}" $'\033[H'
+  assert_equal "${_EGF: -3}" $'\033[J'
+  # With the warning line the list needs 23 rows. So does this.
+  _egress_editor_engine() { _EGE_ENGINE=down; }
+  _rows_of 23 60
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _egress_frame_build
+  assert_equal "$_EG_FL" 17
+  assert [ "$_EG_FL" -le $(( _EG_ROWS - 1 )) ]
+}
+
+@test "egress front: the words of each choice and the note that a block stays where a list is in force" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30
+  printf '[egress]\nmode = strict\npack = npm\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  local i out="" id
+  i=0
+  while [ "$i" -lt "${#_EGFR[@]}" ]; do
+    id="${_EGFR[i]}"
+    _EG_FCUR="$i"
+    _egress_front_apply "$id"
+    run _plain "$(_egress_draw)"
+    out+="$output"$'\n'
+    case "$id" in
+      nolimits)
+        assert_output --partial "Nothing is blocked and nothing is logged."
+        refute_output --partial "you blocked"
+        assert_output --partial "↑/↓ choose  ⏎ save  q cancel" ;;
+      dev)
+        assert_output --partial "! Not a wall for data: a token in the box can still"
+        assert_output --partial "1 host you blocked stays blocked."
+        assert_output --partial "On save: 48 hosts allowed, was 6"
+        assert_output --partial "↑/↓ choose  → customise  ⏎ save  q cancel" ;;
+      claude)
+        assert_output --partial "Web search still works. It runs on Anthropic's side."
+        assert_output --partial "1 host you blocked stays blocked."
+        assert_output --partial "On save: 5 hosts allowed, was 6" ;;
+      custom)
+        assert_output --partial "Now: 1 service and 0 hosts of your own."
+        assert_output --partial "1 host you blocked stays blocked." ;;
+    esac
+    i=$((i + 1))
+  done
+  # Hard rule of the screen: none of the list's words and no class word.
+  run printf '%s' "$out"
+  refute_output --regexp "strict|(^|[^a-z])packs?([^a-z]|$)|egress policy|pinned|contained|open tenancy|single origin|unaudited|[^a-z]shared"
+  # With no block the choice has its full two lines. Two blocks are plural.
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_front_open
+  _front_key UP
+  run _plain "$(_egress_draw)"
+  assert_output --partial "other everyday registries over HTTPS. Nothing else."
+  refute_output --partial "you blocked"
+  _front_key DOWN
+  _front_key DOWN
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Nothing picked yet."
+  printf '[egress]\nmode = strict\ndeny = a.example.com\ndeny = b.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_front_open
+  run _plain "$(_egress_draw)"
+  assert_output --partial "2 hosts you blocked stay blocked."
+  # A box follows every box. The row says which choice that is today.
+  _dev_file
+  _egress_editor_load main
+  run printf '%s ' "${_EGFR[@]}"
+  assert_output "same custom "
+  assert_equal "$_EGE_NOW" same
+  _egress_front_pane same
+  assert_equal "${_EGP[1]}" "Today that is: Development tools."
 }
 
 # ── Pre-ticks in the editor (6.4) ────────────────────────────────────────────

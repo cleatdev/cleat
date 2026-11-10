@@ -18126,6 +18126,194 @@ s@^  \[ "[$]{1:-}" = "[$]CLEAT_GLOBAL_CONFIG" \] || success "Saved to@  success 
 SED
 try "vnext_config_egress_one_saved_line" "printed two Saved lines"
 
+# ── The egress editor's front screen: the plain choices over the same lists ──
+# Which row a state reads as. One host more than the set is Custom.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_lists()/,/^}$/{
+  /^  _egress_nl_same "\$2" "\$_EGE_PRE_HOSTS" || return 0$/d
+}
+SED
+try "vnext_egress_front_match_hosts" "one pack or one host more or fewer is never Development tools or Claude only" "$CLI" "$EGRESS_UI_BATS"
+
+# One pack more or fewer is Custom too.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_lists()/,/^}$/{
+  /^  _egress_nl_same "\$1" "\$_EGE_PRE_PACKS" || return 0$/d
+}
+SED
+try "vnext_egress_front_match_packs" "one pack or one host more or fewer is never Development tools or Claude only" "$CLI" "$EGRESS_UI_BATS"
+
+# Claude only is no pack AND no host.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_lists()/,/^}$/{
+  s@^  if \[ -z "\$1\$2" \]; then _EGFM=claude; return 0; fi$@  if [ -z "$1" ]; then _EGFM=claude; return 0; fi@
+}
+SED
+try "vnext_egress_front_match_claude" "one pack or one host more or fewer is never Development tools or Claude only" "$CLI" "$EGRESS_UI_BATS"
+
+# An entry that is no host name is written back by the save, so it is Custom.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_match()/,/^}$/{
+  /^      \[ -n "\$_EGE_BAD_ALLOWS\$_EGE_BAD_DENIES" \] && return 0$/d
+}
+SED
+try "vnext_egress_front_match_bad_entries" "a file with an entry that is no host name reads as Custom" "$CLI" "$EGRESS_UI_BATS"
+
+# What a choice writes: the set's own hosts and its own packs.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  s@^      _EGE_HOSTS="\$_EGE_PRE_HOSTS" ;;$@      _EGE_HOSTS="" ;;@
+}
+SED
+try "vnext_egress_front_apply_hosts" "down then enter from a fresh state saves exactly the Development tools lines" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  s@^      _EGE_PACKS="\$_EGE_PRE_PACKS"$@      _EGE_PACKS="$_EGE_SNAP_PACKS"@
+}
+SED
+try "vnext_egress_front_apply_packs" "down then enter from a fresh state saves exactly the Development tools lines" "$CLI" "$EGRESS_UI_BATS"
+
+# Claude only clears what the project's files ticked.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  /^    claude)$/,/;;$/{
+    /^      _EGE_PACKS=""$/d
+  }
+}
+SED
+try "vnext_egress_front_claude_clears" "Claude only saves the mode and nothing else" "$CLI" "$EGRESS_UI_BATS"
+
+# A choice never touches a block.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  s@^  _egress_editor_changed$@  _EGE_DUSER=""; _egress_editor_changed@
+}
+SED
+try "vnext_egress_front_keeps_blocks" "a choice keeps every block the file holds" "$CLI" "$EGRESS_UI_BATS"
+
+# No limits is off, which never commits on a default answer.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  s@^      if \[ "\$1" = open \]; then _EGE_MODE=open; else _EGE_MODE=off; fi$@      if [ "$1" = open ]; then _EGE_MODE=open; else _EGE_MODE=strict; fi@
+}
+SED
+try "vnext_egress_front_nolimits_is_off" "No limits asks with no as the default" "$CLI" "$EGRESS_UI_BATS"
+
+# A choice is applied in the shell itself: a key may not fork.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  s@^      _EGE_PACKS="\$_EGE_PRE_PACKS"$@      _EGE_PACKS="$(printf '%s' "$_EGE_PRE_PACKS")"@
+}
+SED
+try "vnext_egress_front_apply_forks" "a keypress forks nothing and calls docker nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# The first screen is the caller's choice: two arguments open on the list.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s@^  if \[ "\${3:-}" = front \]; then _EGE_FRONT=1; fi$@  _EGE_FRONT=1@
+}
+SED
+try "vnext_egress_front_only_when_asked" "space ticks a pack and the save writes it" "$CLI" "$EGRESS_UI_BATS"
+
+# Esc goes back only from a list the front screen opened.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_key()/,/^}$/{
+  s@^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = ESC \]; then _egress_front_back; return 0; fi$@  if [ "$_KEY" = ESC ]; then _egress_front_back; return 0; fi@
+}
+SED
+try "vnext_egress_front_esc_list_first" "q and escape write nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# And from that list it does go back, not cancel.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_key()/,/^}$/{
+  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = ESC \]; then _egress_front_back; return 0; fi$/d
+}
+SED
+try "vnext_egress_front_esc_back" "right on Development tools opens the list with the set ticked and escape comes back" "$CLI" "$EGRESS_UI_BATS"
+
+# Leaving the list keeps what was ticked there for the Custom row.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_back()/,/^}$/{
+  /^  _egress_front_snap$/d
+}
+SED
+try "vnext_egress_front_custom_survives" "what was ticked under Custom is still there when the cursor returns" "$CLI" "$EGRESS_UI_BATS"
+
+# Custom means a list in force, whatever the mode ring was left on.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_snap()/,/^}$/{
+  s@^    case "\$_EGE_SNAP_MODE:\$_EGE_LOAD_MODE" in open:open) ;; \*) _EGE_SNAP_MODE=strict ;; esac$@    :@
+}
+SED
+try "vnext_egress_front_custom_in_force" "what was ticked under Custom is still there when the cursor returns" "$CLI" "$EGRESS_UI_BATS"
+
+# Enter on No limits with nothing on disk writes no file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_key()/,/^}$/{
+  s@^          if \[ "\$_EGE_ORIG_MODE" = absent \] && \[ -z "\$_EGE_CANON" \]; then _EG_ACT=cancel; else _EG_ACT=save; fi ;;$@          _EG_ACT=save ;;@
+}
+SED
+try "vnext_egress_front_fresh_enter" "enter on No limits with no policy on disk" "$CLI" "$EGRESS_UI_BATS"
+
+# The saved row: no section reads as No limits. The open row is there only
+# while the file says open.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_load()/,/^}$/{
+  s@if \[ -n "\$_EGE_BOX" \]; then mode=inherit; else mode=off; fi ;; esac$@mode=strict ;; esac@
+}
+SED
+try "vnext_egress_front_absent_is_nolimits" "the editor opens on the row the saved file amounts to" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_load()/,/^}$/{
+  /^    \[ "\$_EGE_ORIG_MODE" = open \] && _EGFR+=(open)$/d
+}
+SED
+try "vnext_egress_front_open_row" "the editor opens on the row the saved file amounts to" "$CLI" "$EGRESS_UI_BATS"
+
+# The entry opens the global editor on the choices and a box on its list.
+cat > "$SED_TMP" << 'SED'
+/^_egress_editor()/,/^}$/{
+  s@^    _egress_picker_tui "" "" front || rc=\$?$@    _egress_picker_tui "" || rc=$?@
+}
+SED
+try "vnext_egress_front_entry" "the global editor opens on the choices and a box on its list" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_config_handoff()/,/^}$/{
+  s@^      _egress_picker_tui "" "" front || true$@      _egress_picker_tui "" "" || true@
+}
+SED
+try "vnext_egress_front_config_door" "the global editor opens on the choices and a box on its list" "$CLI" "$EGRESS_UI_BATS"
+
+# Below 78 columns the words beside a label go, as a pack's purpose does.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@^    if \[ "\$_EG_COLS" -ge 78 \]; then$@    if [ "$_EG_COLS" -ge 60 ]; then@
+}
+SED
+try "vnext_egress_front_narrow_width" "no line of the front screen is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
+
+# A blocked host is said to stay blocked, only where a list is in force.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_pane()/,/^}$/{
+  s@^  if \[ "\$_EGN" -gt 0 \] && \[ "\$_EGE_EFF" = strict \]; then$@  if [ "$_EGN" -gt 0 ]; then@
+}
+SED
+try "vnext_egress_front_block_note" "the note that a block stays where a list is in force" "$CLI" "$EGRESS_UI_BATS"
+
+# The tables: a pack with no group. Then a risky pack slipped into the set.
+cat > "$SED_TMP" << 'SED'
+s@^cloud|Cloud|AWS, Google Cloud, Azure CLI|aws gcp azure-cli$@cloud|Cloud|AWS, Google Cloud, Azure CLI|aws gcp@
+SED
+try "vnext_egress_group_every_pack" "every pack is in exactly one group" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_EGRESS_PRESET_DEV_PACKS="github github-raw @_EGRESS_PRESET_DEV_PACKS="aws github github-raw @
+SED
+try "vnext_egress_preset_no_aws" "every pack and host of the Development tools set is one the catalogue offers" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

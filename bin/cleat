@@ -9946,6 +9946,26 @@ CATALOGUE
 # order and carry nothing else.
 _EGRESS_FLAG_TOKENS="core locked default sub-tick open-tenancy parameterised no-security deprecated"
 
+# The Development tools choice of the editor's front screen: the packs it
+# ticks and the hosts it allows by name, each one a host some pack offers on
+# its own. A choice is only a way to fill the four keys of the file, so no
+# file names it and nothing else reads these. Left out on purpose, each one
+# tick away under Custom: aws and gcp (S3 takes an upload from anyone with a
+# link, so the set would stop bounding where data can go), containers,
+# huggingface, homebrew, docs, azure-cli, debian-mirror and every typed host.
+# To change what the choice holds, change these two lines.
+_EGRESS_PRESET_DEV_PACKS="github github-raw gitlab atlassian azure-devops npm pypi go rust ruby maven dotnet astral apt-debian apt-image-extras apt-ubuntu playwright"
+_EGRESS_PRESET_DEV_HOSTS="objects.githubusercontent.com release-assets.githubusercontent.com github-releases.githubusercontent.com registry.yarnpkg.com nodejs.org sh.rustup.rs"
+
+# The groups the editor lists packs under, one a line: id, label, the words
+# beside it, then its packs. Every pack but the locked core is in exactly one
+# (test/unit/egress_ui.bats holds it), so a pack added later needs a group.
+_EGRESS_GROUPS="code|Code hosting|GitHub, GitLab, Bitbucket, Azure DevOps|github github-objects github-raw gitlab atlassian azure-devops
+packages|Package registries|npm, PyPI, Go, Rust, Ruby, Maven, .NET|npm pypi go rust ruby maven dotnet astral
+system|System packages|apt for Debian and Ubuntu, Homebrew|apt-debian apt-image-extras apt-ubuntu debian-mirror homebrew
+cloud|Cloud|AWS, Google Cloud, Azure CLI|aws gcp azure-cli
+more|More tools|Docker Hub, Hugging Face, Playwright, docs|containers huggingface playwright docs"
+
 # Every record, after the one check a reader must make: an unknown flag token
 # refuses the whole catalogue rather than being dropped, because a mistyped
 # open-tenancy that parses as nothing would leave an arbitrary-payload host
@@ -14885,6 +14905,11 @@ _EG_HFIRST=0
 _EG_SCREEN=list
 _EG_PROMPT=""
 _EG_ACT=""
+_EG_FCUR=0
+_EGE_FRONT=0
+_EGE_NOW=""
+_EGFM=""
+_EGFR=()
 _EGE_NPACK=0
 _EGE_NPACK_ALL=0
 _EGE_NHOST=0
@@ -14995,6 +15020,12 @@ _egress_nl_diff() {                      # <a> <b>
     if [ "$_nlf_l" = "$_nlf_rest" ]; then _nlf_rest=""; else _nlf_rest="${_nlf_rest#*$'\n'}"; fi
     if [ -n "$_nlf_l" ] && ! _egress_nl_has "$_nlf_l" "$2"; then _EGN_OUT="${_EGN_OUT:+$_EGN_OUT$'\n'}$_nlf_l"; fi
   done
+  return 0
+}
+# Whether two lists hold the same items. Order never counts.
+_egress_nl_same() {                      # <a> <b>
+  _egress_nl_diff "$1" "$2"; [ -n "$_EGN_OUT" ] && return 1
+  _egress_nl_diff "$2" "$1"; [ -n "$_EGN_OUT" ] && return 1
   return 0
 }
 _egress_nl_count() {                     # <list>  (sets _EGN)
@@ -15236,6 +15267,7 @@ _egress_editor_load() {                  # <box or empty>
   case "$_EGE_G_MODE" in absent) _EGE_G_EFF=off ;; *) _EGE_G_EFF="$_EGE_G_MODE" ;; esac
   _egress_colours
   _egress_editor_cache
+  _egress_groups_cache
   _EGE_CORE="${_EGC_HOSTS[0]:-}"
   _egress_ix_of claude && _EGE_CORE="${_EGC_ALL[_EGX]}"
   _egress_nl_count "$_EGE_CORE"
@@ -15301,6 +15333,7 @@ _egress_editor_load() {                  # <box or empty>
   fi
   _egress_editor_warning
   _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0; _EG_SCREEN=list; _EG_PROMPT=""
+  _egress_front_load
   _egress_term_now
   _egress_measure || true
   return 0
@@ -15543,6 +15576,40 @@ _egress_ix_of() {                        # <pack>
 _egress_cache_ix() {                     # <pack>
   _egress_ix_of "$1" || return 1
   printf '%s' "$_EGX"
+}
+
+# The groups of _EGRESS_GROUPS, once, beside the pack cache. Per group:
+# _EGG_ID, _EGG_LABEL, _EGG_ABOUT the words beside it and _EGG_PACKS its
+# packs as a list. Per pack: _EGC_GRP the index of its group, empty for the
+# core and for a pack no group names.
+_EGG_ID=()
+_EGG_LABEL=()
+_EGG_ABOUT=()
+_EGG_PACKS=()
+_EGC_GRP=()
+_egress_groups_cache() {
+  local rest="$_EGRESS_GROUPS" line members p g=0 i=0
+  _EGG_ID=(); _EGG_LABEL=(); _EGG_ABOUT=(); _EGG_PACKS=(); _EGC_GRP=()
+  while [ "$i" -lt "${#_EGC_P[@]}" ]; do
+    _EGC_GRP[i]=""
+    i=$((i + 1))
+  done
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    if [ "$line" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
+    [ -n "$line" ] || continue
+    _EGG_ID[g]="${line%%|*}"; line="${line#*|}"
+    _EGG_LABEL[g]="${line%%|*}"; line="${line#*|}"
+    _EGG_ABOUT[g]="${line%%|*}"; line="${line#*|}"
+    members=""
+    for p in $line; do
+      _egress_nl_add members "$p"
+      if _egress_ix_of "$p"; then _EGC_GRP[_EGX]="$g"; fi
+    done
+    _EGG_PACKS[g]="$members"
+    g=$((g + 1))
+  done
+  return 0
 }
 
 # A host's catalogue record into _EGX, rc 1 for a host the catalogue does
@@ -15898,6 +15965,202 @@ _egress_mode_step() {                    # <-1|1>
   _egress_recount
 }
 
+# ── The front screen: a few plain choices over the same state ──
+# The editor's first screen when the caller asks for it. Each row is a choice
+# and the cursor's row is the one chosen: moving onto a row sets the mode and
+# the lists a save would write, so the status line always says what enter
+# does. A choice fills _EGE_MODE, _EGE_PACKS and _EGE_HOSTS and nothing else.
+# It never touches a block. The review and the save are the list's own.
+# The list sits behind Custom. No row is stored: which one a file amounts to
+# is worked out from its lists (_egress_front_match).
+
+# A choice's label and the words beside it, into _EGT.
+_egress_front_label() {                  # <choice>
+  case "$1" in
+    nolimits) _EGT="No limits" ;;
+    open) _EGT="Any site, logged" ;;
+    dev) _EGT="Development tools" ;;
+    claude) _EGT="Claude only" ;;
+    custom) _EGT="Custom" ;;
+    same) _EGT="Same as every box" ;;
+    *) _EGT="" ;;
+  esac
+  return 0
+}
+_egress_front_about() {                  # <choice>
+  case "$1" in
+    nolimits) _EGT="any site, nothing blocked" ;;
+    open) _EGT="set by cleat egress open --always" ;;
+    dev) _EGT="GitHub, npm, PyPI, apt and the usual registries" ;;
+    claude) _EGT="nothing but Claude Code itself" ;;
+    custom) _EGT="pick services and sites yourself" ;;
+    same) _EGT="follow what every box may reach" ;;
+    *) _EGT="" ;;
+  esac
+  return 0
+}
+
+# A choice's row into _EGX, rc 1 when the screen has no such row.
+_egress_front_ix() {                     # <choice>
+  local i=0
+  while [ "$i" -lt "${#_EGFR[@]}" ]; do
+    if [ "${_EGFR[i]}" = "$1" ]; then _EGX="$i"; return 0; fi
+    i=$((i + 1))
+  done
+  _EGX=""
+  return 1
+}
+
+# What two lists amount to under a mode that enforces them, into _EGFM:
+# nothing at all is claude, exactly the Development tools set is dev, anything
+# else is custom. Both lists are compared as sets, so one pack or one host
+# more or fewer is custom. Blocks are left out on purpose: a blocked host
+# only narrows, so a row may read wider than what is in effect and never
+# narrower.
+_egress_front_lists() {                  # <packs> <hosts>
+  _EGFM=custom
+  if [ -z "$1$2" ]; then _EGFM=claude; return 0; fi
+  _egress_nl_same "$1" "$_EGE_PRE_PACKS" || return 0
+  _egress_nl_same "$2" "$_EGE_PRE_HOSTS" || return 0
+  _EGFM=dev
+  return 0
+}
+
+# The row a state corresponds to, into _EGFM. With no argument the working
+# state, which is what a save would write. A file with an entry that is no
+# host name is custom whatever else it holds: the save writes that entry
+# back. A box that lists hosts of its own reads as custom.
+_egress_front_match() {                  # [<mode> <packs> <hosts> <off for this box>]
+  local mode="${1:-$_EGE_MODE}" packs="$_EGE_PACKS" hosts="$_EGE_HOSTS" offbox="$_EGE_OFFBOX"
+  if [ "$#" -gt 0 ]; then packs="${2:-}"; hosts="${3:-}"; offbox="${4:-}"; fi
+  _EGFM=custom
+  case "$mode" in
+    off) _EGFM=nolimits ;;
+    open) _EGFM=open ;;
+    inherit) if [ -z "$packs$hosts$offbox" ]; then _EGFM=same; fi ;;
+    *)
+      [ -n "$_EGE_BOX" ] && return 0
+      [ -n "$_EGE_BAD_ALLOWS$_EGE_BAD_DENIES" ] && return 0
+      _egress_front_lists "$packs" "$hosts" ;;
+  esac
+  return 0
+}
+
+# What the Custom row puts back: the mode and the lists a choice overwrites,
+# as they stand. Taken when the editor opens and again whenever the list is
+# left for this screen, so what was ticked there is still there. In the
+# global editor Custom means a list in force, so its mode is strict. Only a
+# file that says open for every box keeps that, as the mode ring does.
+_egress_front_snap() {
+  _EGE_SNAP_MODE="$_EGE_MODE"
+  if [ -z "$_EGE_BOX" ]; then
+    case "$_EGE_SNAP_MODE:$_EGE_LOAD_MODE" in open:open) ;; *) _EGE_SNAP_MODE=strict ;; esac
+  fi
+  _EGE_SNAP_PACKS="$_EGE_PACKS"
+  _EGE_SNAP_HOSTS="$_EGE_HOSTS"
+  _EGE_SNAP_OFFBOX="$_EGE_OFFBOX"
+  return 0
+}
+
+# The front screen's state, when the editor loads: the Development tools set
+# as lists, the rows, _EGE_NOW the row the file on disk amounts to, the Custom
+# snapshot and the cursor on the saved row. With no section that is No
+# limits. Any site, logged is a row only while the file says so: cleat egress
+# open --always writes that mode and the editor never does. A box gets Same
+# as every box and Custom. Nothing is applied here.
+_egress_front_load() {
+  local w mode="$_EGE_ORIG_MODE"
+  _EGE_FRONT=0
+  _EGE_PRE_PACKS=""
+  _EGE_PRE_HOSTS=""
+  for w in $_EGRESS_PRESET_DEV_PACKS; do _egress_nl_add _EGE_PRE_PACKS "$w"; done
+  for w in $_EGRESS_PRESET_DEV_HOSTS; do _egress_nl_add _EGE_PRE_HOSTS "$w"; done
+  if [ -n "$_EGE_BOX" ]; then
+    _EGFR=(same custom)
+  else
+    _EGFR=(nolimits)
+    [ "$_EGE_ORIG_MODE" = open ] && _EGFR+=(open)
+    _EGFR+=(dev claude custom)
+  fi
+  case "$mode" in absent) if [ -n "$_EGE_BOX" ]; then mode=inherit; else mode=off; fi ;; esac
+  _egress_front_match "$mode" "$_EGE_ORIG_PACKS" "$_EGE_ORIG_HOSTS" "$_EGE_OFFBOX_ORIG"
+  _EGE_NOW="$_EGFM"
+  _egress_front_snap
+  _egress_front_ix "$_EGE_NOW" || _egress_front_ix custom || _EGX=0
+  _EG_FCUR="$_EGX"
+  return 0
+}
+
+# The cursor landed on a row: its mode and lists become the working state.
+# No limits and Any site, logged keep the lists the file holds. A box takes
+# Same as every box and Custom here and no other choice: one that set a
+# box's own lists alone could leave it reaching more than the row says.
+_egress_front_apply() {                  # <choice>
+  case "$1" in
+    nolimits|open)
+      if [ "$1" = open ]; then _EGE_MODE=open; else _EGE_MODE=off; fi
+      _EGE_PACKS="$_EGE_ORIG_PACKS"
+      _EGE_HOSTS="$_EGE_ORIG_HOSTS"
+      _EGE_OFFBOX="$_EGE_OFFBOX_ORIG" ;;
+    dev)
+      [ -n "$_EGE_BOX" ] && return 0
+      _EGE_MODE=strict
+      _EGE_PACKS="$_EGE_PRE_PACKS"
+      _EGE_HOSTS="$_EGE_PRE_HOSTS" ;;
+    claude)
+      [ -n "$_EGE_BOX" ] && return 0
+      _EGE_MODE=strict
+      _EGE_PACKS=""
+      _EGE_HOSTS="" ;;
+    custom)
+      _EGE_MODE="$_EGE_SNAP_MODE"
+      _EGE_PACKS="$_EGE_SNAP_PACKS"
+      _EGE_HOSTS="$_EGE_SNAP_HOSTS"
+      _EGE_OFFBOX="$_EGE_SNAP_OFFBOX" ;;
+    same)
+      _EGE_MODE=inherit
+      _EGE_PACKS=""
+      _EGE_HOSTS=""
+      _EGE_OFFBOX="" ;;
+    *) return 0 ;;
+  esac
+  _egress_editor_changed
+  return 0
+}
+
+# Opens the editor on the front screen, the saved row chosen.
+_egress_front_open() {
+  _EGE_FRONT=1
+  _EG_SCREEN=front
+  _egress_front_apply "${_EGFR[$_EG_FCUR]:-}"
+  return 0
+}
+
+# From a row to the list, with the working state as it stands.
+_egress_front_list() {
+  _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0
+  _EG_SCREEN=list
+  return 0
+}
+
+# From the list back to the front screen: what the list holds is now what
+# Custom puts back. The cursor sits on the row it amounts to. Nothing is
+# applied, so a save from here writes exactly what the list showed. A state
+# no row stands for lands on Custom, applied, so the row and the status line
+# still say the same thing.
+_egress_front_back() {
+  _egress_front_snap
+  _egress_front_match
+  _EG_SCREEN=front
+  if _egress_front_ix "$_EGFM"; then
+    _EG_FCUR="$_EGX"
+  elif _egress_front_ix custom; then
+    _EG_FCUR="$_EGX"
+    _egress_front_apply custom
+  fi
+  return 0
+}
+
 # ── Keys ──
 
 # The editor's key reader, in this shell: _KEY gets exactly the words
@@ -15932,6 +16195,9 @@ _egress_tui_key() {
   local row last
   _EG_ACT=""
   if [ "$_EG_SCREEN" = hosts ]; then _egress_hosts_key; return 0; fi
+  if [ "$_EG_SCREEN" = front ]; then _egress_front_key; return 0; fi
+  # A list entered from the front screen goes back to it on Esc. q cancels.
+  if [ "$_EGE_FRONT" = 1 ] && [ "$_KEY" = ESC ]; then _egress_front_back; return 0; fi
   row="${_EGR[$_EG_CUR]}"
   last=$(( ${#_EGR[@]} - 1 ))
   case "$_KEY" in
@@ -16009,6 +16275,40 @@ _egress_hosts_key() {
   return 0
 }
 
+# One key on the front screen. Up and down move and choose, with no wrap.
+# Right or space opens the list on a choice that has one to show, enter saves
+# the choice and on Custom opens the list, q and Esc cancel. Enter on No
+# limits with no policy on disk has nothing to write, so it leaves as a
+# cancel does and no file appears.
+_egress_front_key() {
+  local last id
+  last=$(( ${#_EGFR[@]} - 1 ))
+  id="${_EGFR[$_EG_FCUR]:-}"
+  case "$_KEY" in
+    UP)
+      if [ "$_EG_FCUR" -gt 0 ]; then
+        _EG_FCUR=$((_EG_FCUR - 1))
+        _egress_front_apply "${_EGFR[$_EG_FCUR]}"
+      fi ;;
+    DOWN)
+      if [ "$_EG_FCUR" -lt "$last" ]; then
+        _EG_FCUR=$((_EG_FCUR + 1))
+        _egress_front_apply "${_EGFR[$_EG_FCUR]}"
+      fi ;;
+    RIGHT|SPACE)
+      case "$id" in dev|claude|custom) _egress_front_list ;; esac ;;
+    ENTER)
+      case "$id" in
+        custom) _egress_front_list ;;
+        nolimits)
+          if [ "$_EGE_ORIG_MODE" = absent ] && [ -z "$_EGE_CANON" ]; then _EG_ACT=cancel; else _EG_ACT=save; fi ;;
+        *) _EG_ACT=save ;;
+      esac ;;
+    QUIT|ESC) _EG_ACT=cancel ;;
+  esac
+  return 0
+}
+
 # ── The frame ──
 
 # One frame line: cleared to the end, then a newline. _EG_FL counts them.
@@ -16035,7 +16335,11 @@ _egress_frame_build() {                  # <cursor index>
     _egress_fl "  ${_EGX_A}${_EGT}${_EGX_R}"
   fi
   _egress_fl ""
-  if [ "$_EG_SCREEN" = hosts ]; then _egress_frame_hosts; else _egress_frame_list "$cur"; fi
+  case "$_EG_SCREEN" in
+    front) _egress_frame_front ;;
+    hosts) _egress_frame_hosts ;;
+    *) _egress_frame_list "$cur" ;;
+  esac
   _EGF+=$'\033[J'
   return 0
 }
@@ -16281,6 +16585,55 @@ _egress_frame_hosts() {
   _egress_legend_put "$t"
 }
 
+# The front screen, in place of the list: one row a choice, a green dot on
+# the cursor's row, which is the one chosen. Eleven fixed lines besides the
+# rows: title, subtitle, blank, a blank under the rows, the pane's four,
+# blank, status and legend. At most five rows, so a window that holds the
+# list holds this (_egress_measure). The words beside a label are drawn at 78
+# columns and more, as a pack's purpose is. "now" marks the row the file on
+# disk amounts to.
+_egress_frame_front() {
+  local w i=0 id label about now pad t
+  w=$(( _EG_COLS - 1 ))
+  while [ "$i" -lt "${#_EGFR[@]}" ]; do
+    id="${_EGFR[i]}"
+    _egress_front_label "$id"
+    printf -v label '%-20s' "$_EGT"
+    about=""
+    if [ "$_EG_COLS" -ge 78 ]; then
+      _egress_front_about "$id"
+      _egress_fit "$_EGT" $(( w - 26 ))
+      about="$_EGT"
+    fi
+    now=""
+    if [ "$id" = "$_EGE_NOW" ]; then
+      # One column for every label and one for every description, so the
+      # mark lines up whichever row carries it.
+      if [ -n "$about" ]; then pad=$(( 48 - ${#about} )); else pad=1; fi
+      [ "$pad" -lt 1 ] && pad=1
+      printf -v now '%*snow' "$pad" ""
+    fi
+    if [ "$i" -eq "$_EG_FCUR" ]; then
+      _egress_fl "  ${_EGX_C}▸${_EGX_R} ${_EGX_G}●${_EGX_R} ${_EGX_B}${label}${_EGX_R}${about}${_EGX_D}${now}${_EGX_R}"
+    else
+      _egress_fl "    ${_EGX_D}○${_EGX_R} ${label}${_EGX_D}${about}${now}${_EGX_R}"
+    fi
+    i=$((i + 1))
+  done
+  _egress_fl ""
+  _egress_front_pane "${_EGFR[$_EG_FCUR]:-}"
+  _egress_pane_lines
+  _egress_fl ""
+  _egress_status_line
+  case "${_EGFR[$_EG_FCUR]:-}" in
+    dev|claude) t="↑/↓ choose  → customise  ⏎ save  q cancel" ;;
+    custom) t="↑/↓ choose  ⏎ open  q cancel" ;;
+    *) t="↑/↓ choose  ⏎ save  q cancel" ;;
+  esac
+  _egress_legend_put "$t"
+  return 0
+}
+
 # The pane's four lines, from _EGP: indented, dim, amber for a line that
 # starts with !, red for one that starts with ✘, each cut to the window.
 _egress_pane_lines() {
@@ -16380,6 +16733,8 @@ _egress_legend_line() {                  # <row> <cache index>
       fi ;;
     *) t="↑/↓ move  space tick  ⏎ save  q cancel" ;;
   esac
+  # Entered from the front screen, Esc goes back to it: said where it fits.
+  if [ "$_EGE_FRONT" = 1 ] && [ $(( ${#t} + 12 )) -lt "$_EG_COLS" ]; then t="${t%q cancel}esc back  q cancel"; fi
   _egress_legend_put "$t"
 }
 _egress_legend_put() {                   # <legend>
@@ -16515,6 +16870,73 @@ _egress_mode_pane() {
         _EGP[3]="Saving asks you to confirm."
       fi ;;
   esac
+  return 0
+}
+
+# A choice of the front screen, in plain words: what boxes reach under it
+# and, for the one that allows services, what it does not stop. No line is
+# longer than 53 characters, so none is cut at 60 columns. A choice never
+# touches a block, so a row whose list is in force says the blocks stay: on
+# the last free line. Development tools has none, so there it takes the
+# place of the second.
+_egress_front_pane() {                   # <choice>
+  local note="" n m i
+  _EGP=("" "" "" "")
+  _egress_nl_count "$_EGE_DUSER"
+  if [ "$_EGN" -gt 0 ] && [ "$_EGE_EFF" = strict ]; then
+    if [ "$_EGN" = 1 ]; then note="1 host you blocked stays blocked."; else note="$_EGN hosts you blocked stay blocked."; fi
+  fi
+  case "$1" in
+    nolimits)
+      _EGP[0]="Boxes reach any site on any port, as before."
+      _EGP[1]="Nothing is blocked and nothing is logged." ;;
+    open)
+      _EGP[0]="Every box may reach any site. Each one is logged."
+      _EGP[1]="cleat egress open --always set this."
+      _EGP[2]="Saving keeps it. Saving another row ends it." ;;
+    dev)
+      if [ -n "$note" ]; then
+        _EGP[0]="GitHub, GitLab, npm, PyPI, apt and other registries."
+        _EGP[1]="$note"
+        note=""
+      else
+        _EGP[0]="Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
+        _EGP[1]="other everyday registries over HTTPS. Nothing else."
+      fi
+      _EGP[2]="! Not a wall for data: a token in the box can still"
+      _EGP[3]="  push through them. → shows every service." ;;
+    claude)
+      _EGP[0]="Boxes reach Claude Code's own service and nothing"
+      _EGP[1]="else. No git push, no npm install, no downloads."
+      _EGP[2]="Web search still works. It runs on Anthropic's side." ;;
+    custom)
+      _EGP[0]="Pick services by group and add sites of your own."
+      _egress_nl_count "$_EGE_SNAP_PACKS"; n="$_EGN"
+      _egress_nl_count "$_EGE_SNAP_HOSTS"; m="$_EGN"
+      if [ $(( n + m )) = 0 ]; then
+        _EGP[1]="Nothing picked yet."
+      else
+        if [ "$n" = 1 ]; then _EGP[1]="Now: 1 service"; else _EGP[1]="Now: $n services"; fi
+        if [ "$m" = 1 ]; then _EGP[1]+=" and 1 host of your own."; else _EGP[1]+=" and $m hosts of your own."; fi
+      fi ;;
+    same)
+      _EGP[0]="This box follows what every box may reach."
+      case "$_EGE_G_EFF" in
+        off) _egress_front_label nolimits ;;
+        open) _egress_front_label open ;;
+        *)
+          _egress_front_lists "$_EGE_G_PACKS" "$_EGE_G_ALLOWS"
+          _egress_front_label "$_EGFM" ;;
+      esac
+      _EGP[1]="Today that is: $_EGT." ;;
+  esac
+  if [ -n "$note" ]; then
+    i=$(( _EGRESS_PANE_LINES - 1 ))
+    while [ "$i" -ge 0 ]; do
+      if [ -z "${_EGP[i]}" ]; then _EGP[i]="$note"; break; fi
+      i=$((i - 1))
+    done
+  fi
   return 0
 }
 
@@ -17022,7 +17444,7 @@ _egress_tui_review() {
 
 # The TUI. Returns 0 after a save or a cancel, and the save's own rc when the
 # write fails.
-_egress_picker_tui() {                   # <box or empty> [<starting mode>]
+_egress_picker_tui() {                   # <box or empty> [<starting mode>] [front]
   local box="$1" rc=0
   _egress_editor_load "$box"
   _EGE_SAVED=0
@@ -17031,10 +17453,15 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>]
     _EGE_MODE="$2"
     _egress_recount
   fi
+  # The caller chooses the first screen. Asked for front, the editor opens
+  # on the plain choices with the list behind Custom. Otherwise it opens on
+  # the list. Esc there cancels.
+  if [ "${3:-}" = front ]; then _EGE_FRONT=1; fi
   if ! _egress_measure; then
     _egress_picker_text "$box"
     return $?
   fi
+  if [ "$_EGE_FRONT" = 1 ]; then _egress_front_open; fi
   _egress_tui_enter
   while :; do
     if [ "$_EG_WINCH" = 1 ]; then
@@ -17726,7 +18153,13 @@ _egress_editor() {                       # <box or empty>
   local box="$1" rc=0
   _EGE_FILE=""
   _egress_writer_interlock "$(_egress_entry_mode "$box")" || return 1
-  _egress_picker_tui "$box" || rc=$?
+  # What every box may reach opens on the front screen. A box opens on its
+  # list.
+  if [ -n "$box" ]; then
+    _egress_picker_tui "$box" || rc=$?
+  else
+    _egress_picker_tui "" "" front || rc=$?
+  fi
   _cursor_show
   return "$rc"
 }
@@ -17840,7 +18273,7 @@ _egress_config_handoff() {               # <on|off|empty> [<saved file>]
       _egress_have_tty || return 0
       _EGE_SAVED=0
       _EGS_OUT=""
-      _egress_picker_tui "" "" || true
+      _egress_picker_tui "" "" front || true
       _cursor_show
       if [ "${_EGE_SAVED:-0}" != 1 ]; then
         # A save with nothing to change is not a cancel.

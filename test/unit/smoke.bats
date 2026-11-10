@@ -3378,6 +3378,68 @@ deny = api.github.com
 allow = x.example.com"
 }
 
+@test "smoke: cleat egress quits cleanly from the front screen under strict mode" {
+  # What cleat egress runs on a terminal, sourced under set -euo pipefail:
+  # the entry, the front screen with every choice walked both ways, the list
+  # behind a choice and back, then q. After it enter on the first row with
+  # nothing on disk, then a save of a choice. An unset variable or a failed test
+  # at the end of a function would end the shell before DONE.
+  mkdir -p "$XDG_CONFIG_HOME/cleat" "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  run env HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" CLI="$CLI" PATH="$MOCK_BIN:$PATH" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
+    bash -euo pipefail -c '
+      source "$CLI"
+      _term_rows() { echo 30; }
+      _term_cols() { echo 100; }
+      _egress_key() { _KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
+      # Every row the screen can have, drawn and keyed: a file that says open
+      # and holds a block has the fifth row. A box has its own two.
+      printf "[egress]\nmode = open\npack = npm\ndeny = a.example.com\n" > "$XDG_CONFIG_HOME/cleat/config"
+      drawn=0
+      for box in "" main; do
+        _egress_editor_load "$box"
+        _egress_measure
+        _egress_front_open
+        i=0
+        while [ "$i" -lt "${#_EGFR[@]}" ]; do
+          for k in OTHER RIGHT ESC SPACE ESC UP DOWN ENTER; do
+            _EG_SCREEN=front
+            _EG_FCUR="$i"
+            _egress_front_apply "${_EGFR[$i]}"
+            _KEY="$k"
+            _egress_tui_key
+            _egress_frame_build
+          done
+          drawn=$((drawn + 1))
+          i=$((i + 1))
+        done
+      done
+      [ "$drawn" = 7 ]
+      rm -f "$XDG_CONFIG_HOME/cleat/config"
+      K=(UP DOWN DOWN DOWN DOWN UP UP UP OTHER LEFT RIGHT SPACE DOWN RIGHT DOWN DOWN SPACE RIGHT ESC ESC DOWN DOWN ENTER ESC QUIT)
+      KI=0
+      _egress_editor "" < /dev/null
+      [ ! -e "$XDG_CONFIG_HOME/cleat/config" ]
+      echo "QUIT at key $KI of ${#K[@]}"
+      K=(ENTER)
+      KI=0
+      _egress_editor "" < /dev/null
+      [ ! -e "$XDG_CONFIG_HOME/cleat/config" ]
+      K=(DOWN DOWN ENTER)
+      KI=0
+      _egress_editor "" <<< "y"
+      echo "DONE"
+    '
+  assert_success
+  refute_output --partial "unbound variable"
+  assert_output --partial "QUIT at key 25 of 25"
+  assert_output --partial "DONE"
+  run cat "$XDG_CONFIG_HOME/cleat/config"
+  assert_output "[egress]
+mode = strict"
+}
+
 @test "smoke: cleat egress status on a machine with no policy says off" {
   run cleat_bin egress status < /dev/null
   assert_success

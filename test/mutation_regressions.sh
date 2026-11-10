@@ -18802,6 +18802,37 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_push_workspace_host_mnt" "the workspace a push checks is the box's own mount" "$CLI" "$EGRESS_GATEWAY_BATS"
 
+# The editor never opens on a pack id it has no row for (catalogue 8.3). The
+# check gone, on the full screen and on the typed path. Then the box's own
+# file left unread, and the check passing every id.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s@^  _egress_editor_packs_known "[$]box" || return 1$@  :@
+}
+SED
+try "vnext_egress_editor_unknown_pack_tui" "the full-screen egress editor opened on an unknown pack id"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s@^  _egress_editor_packs_known "[$]box" || return 1$@  :@
+}
+SED
+try "vnext_egress_editor_unknown_pack_typed" "the typed egress editor opened on an unknown pack id"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_editor_packs_known()/,/^}$/{
+  s@^  if \[ -n "[$]1" \]; then files+=@  if false; then files+=@
+}
+SED
+try "vnext_egress_editor_unknown_pack_box_file" "egress editor opened over an unknown pack id in its own file"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_editor_packs_known()/,/^}$/{
+  s@^      _egress_is_pack "[$]p" && continue$@      continue@
+}
+SED
+try "vnext_egress_editor_unknown_pack_check" "the typed egress editor opened on an unknown pack id"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

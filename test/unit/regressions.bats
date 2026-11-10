@@ -12089,3 +12089,76 @@ _policy_into_workspace() {
   run test -e "$_EGRESS_BOXES_DIR/$CN.session"
   assert_failure
 }
+
+# ── The editor never opens on a pack it has no row for (catalogue 8.3) ──
+
+# A saved file with one pack this Cleat does not know, the way a newer Cleat
+# leaves it, and an editor whose one key is s, the save.
+_unknown_pack_editor() {                 # <rows>
+  mkdir -p "$TEST_TEMP/proj" "$CLEAT_CONFIG_DIR"
+  cd "$TEST_TEMP/proj"
+  printf '[egress]\nmode = strict\npack = github\npack = slack\n' > "$CLEAT_GLOBAL_CONFIG"
+  eval "_term_rows() { echo $1; }"
+  _term_cols() { echo 100; }
+  _egress_key() { if [ -e "$TEST_TEMP/keyed" ]; then _KEY=QUIT; else : > "$TEST_TEMP/keyed"; _KEY=s; fi; }
+  _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }
+  _daemon_up() { return 1; }
+}
+
+@test "regression vNEXT: the full-screen egress editor opened on an unknown pack id, hid it and saved it back" {
+  # Every other surface refused the file. The editor drew no row for slack,
+  # counted the hosts without it and saved the id back, so the one screen
+  # that could not see the fault was the one that kept it.
+  _unknown_pack_editor 40
+  local before
+  before="$(cat "$CLEAT_GLOBAL_CONFIG")"
+  run _egress_editor "" <<< "y"
+  assert_failure
+  refute_output --partial $'\033[?1049h'
+  refute_output --partial "Saved to"
+  run _plain "$output"
+  assert_output --partial "Unknown egress pack in $CLEAT_GLOBAL_CONFIG: slack"
+  assert_output --partial "The packs are listed by cleat egress packs."
+  assert_output --partial "Take that pack line out of the file"
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "$before"
+}
+
+@test "regression vNEXT: the typed egress editor opened on an unknown pack id and saved it back" {
+  _unknown_pack_editor 15
+  run _egress_editor "" <<< $'4\ndone\ny'
+  assert_failure
+  refute_output --partial "Choose 1 to 4"
+  refute_output --partial "(typed,"
+  refute_output --partial "Saved to"
+  run _plain "$output"
+  assert_output --partial "Unknown egress pack in $CLEAT_GLOBAL_CONFIG: slack"
+}
+
+@test "regression vNEXT: a box's egress editor opened over an unknown pack id in its own file or the one it inherits" {
+  _unknown_pack_editor 40
+  # The inherited file is the one at fault: the error names it.
+  run _egress_editor main <<< "y"
+  assert_failure
+  refute_output --partial $'\033[?1049h'
+  run _plain "$output"
+  assert_output --partial "Unknown egress pack in $CLEAT_GLOBAL_CONFIG: slack"
+  # The box's own file.
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  local cn
+  cn="$(_egress_target_cname main)"
+  printf '[egress]\nmode = strict\npack = jira\n' > "$_EGRESS_BOXES_DIR/$cn"
+  run _egress_editor main <<< "y"
+  assert_failure
+  refute_output --partial $'\033[?1049h'
+  run _plain "$output"
+  assert_output --partial "Unknown egress pack in"
+  assert_output --partial ": jira"
+  # A file whose packs are all known opens as before.
+  rm -f "$_EGRESS_BOXES_DIR/$cn" "$TEST_TEMP/keyed"
+  _egress_key() { _KEY=QUIT; }
+  run _egress_editor main
+  assert_success
+  assert_output --partial $'\033[?1049h'
+}

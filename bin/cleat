@@ -10321,6 +10321,13 @@ _egress_warn_unknown_keys() {            # <file>
   return 0
 }
 
+# What the resolver says about a pack id this Cleat does not know. One
+# function, so the editor refuses a file in the resolver's own words.
+_egress_unknown_pack_error() {           # <file> <pack>
+  error "Unknown egress pack in ${1/#${HOME}/~}: $(_sanitize_repo_str "$2")"
+  echo -e "  ${DIM}The packs are listed by ${BOLD}cleat egress packs${RESET}${DIM}.${RESET}"
+}
+
 # One file's allow, pack and deny values, validated. Appends to the caller's
 # _r_hosts (allowed names, one per line) and _r_deny, and exits 1 on a
 # refusal: an invalid deny or an unknown pack. An invalid allow is dropped
@@ -10350,8 +10357,7 @@ EOF
   while IFS= read -r _p; do
     [ -n "$_p" ] || continue
     if ! _egress_is_pack "$_p"; then
-      error "Unknown egress pack in ${_f/#${HOME}/~}: $(_sanitize_repo_str "$_p")"
-      echo -e "  ${DIM}The packs are listed by ${BOLD}cleat egress packs${RESET}${DIM}.${RESET}"
+      _egress_unknown_pack_error "$_f" "$_p"
       exit 1
     fi
     _v="$(_egress_pack_hosts "$_p")"
@@ -17982,10 +17988,41 @@ _egress_tui_review() {
   return "$rc"
 }
 
+# Whether every pack id the editor would load is one this Cleat knows: the
+# file it edits, and for a box the global file it inherits. The editor has a
+# row for each pack of the catalogue and none for any other id, so it would
+# draw the file without it, count the hosts without it and write the id back
+# on a save. Every other surface refuses such a file (the resolver exits), so
+# the editor does too, in the resolver's words, before it draws or asks
+# anything. rc 1 after the refusal.
+_egress_editor_packs_known() {           # <box or empty>
+  local f p files
+  files="$CLEAT_GLOBAL_CONFIG"
+  if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")"; fi
+  while IFS= read -r f; do
+    [ -e "$f" ] || continue
+    _egress_file_state "$f"
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      _egress_is_pack "$p" && continue
+      _egress_unknown_pack_error "$f" "$p"
+      echo -e "  ${DIM}The editor has no row for it. Take that pack line out of the file, then run ${BOLD}cleat egress${RESET}${DIM} again.${RESET}"
+      return 1
+    done <<EOF
+$_f_packs
+EOF
+  done <<EOF
+$files
+EOF
+  return 0
+}
+
 # The TUI. Returns 0 after a save or a cancel, and the save's own rc when the
-# write fails.
+# write fails. rc 1 with nothing drawn when the file holds a pack id this
+# Cleat does not know.
 _egress_picker_tui() {                   # <box or empty> [<starting mode>] [front]
   local box="$1" rc=0
+  _egress_editor_packs_known "$box" || return 1
   _egress_editor_load "$box"
   _EGE_SAVED=0
   # The config row's off lands here with the ring on off.

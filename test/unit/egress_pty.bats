@@ -1,0 +1,602 @@
+#!/usr/bin/env bats
+# ─────────────────────────────────────────────────────────────────────────────
+# THE EGRESS EDITOR IN A REAL TERMINAL
+#
+# Every test here runs bin/cleat as a program (never sourced) inside a pty,
+# sends it real key bytes and asserts on the screen a person would see, then
+# on the bytes of the file it saved. The sourced tests in egress_ui.bats call
+# the editor's functions with canned keys. They cannot see the terminal: the
+# alternate screen, echo, the cursor, a resize signal, an escape sequence
+# that arrives in two reads, what is left behind after Ctrl-C.
+#
+# test/pty/ptydrive.py drives the pty and resolves the output into a screen
+# grid. A walk waits for a whole frame or for a text, never for a fixed time.
+# test/pty/pty.bash holds the helpers and test/pty/README.md the how-to.
+#
+# The docker stub answers no engine probe, so on every host the editor shows
+# its amber engine line and its smallest window is 23 rows. One test uses a
+# copy with the engine check passing to walk the true 22 row minimum.
+# ─────────────────────────────────────────────────────────────────────────────
+
+load "../setup"
+load "../pty/pty"
+
+setup() {
+  _common_setup
+  _pty_setup
+}
+
+teardown() {
+  _common_teardown
+}
+
+# ── The front screen, every box ─────────────────────────────────────────────
+
+@test "egress pty: the front screen opens on No limits with every row, its pane and the On save line" {
+  run pty_walk 24x80 egress -- frame snap:front key:q exit
+  assert_success
+  run pty_screen front
+  assert_output "alt 24x80"
+  run pty_cursor front
+  assert_output --partial "hidden"
+  run pty_frame front
+  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line --index 1 "  Claude Code's own 5 hosts are always allowed."
+  assert_line --index 2 --partial "  ! A caged box will not start on this engine:"
+  assert_line --index 3 "  ▸ ● No limits           any site, nothing blocked                       now"
+  assert_line --index 4 "    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  assert_line --index 5 "    ○ Claude only         nothing but Claude Code itself"
+  assert_line --index 6 "    ○ Custom              pick services and sites yourself"
+  assert_line --index 7 "      Boxes reach any site on any port, as before."
+  assert_line --index 8 "      Nothing is blocked and nothing is logged."
+  assert_line --index 9 "  On save: no control for new boxes"
+  assert_line --index 10 "  ↑/↓ choose  ⏎ save  q cancel"
+  # The chosen row's mark is green, the mark of what is saved is dim and the
+  # engine line is amber.
+  run pty_styles front 5
+  assert_line "r5 c5-5 [fg=green] ●"
+  assert_line "r5 c75-77 [dim] now"
+  run pty_styles front 3
+  assert_output --partial "[fg=214] ! A caged box"
+  run pty_frame end
+  assert_output "  ▸ Nothing saved."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: each row of the front screen shows its own pane, legend and On save line" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" snap:dev "press:<DOWN>" snap:claude "press:<DOWN>" snap:custom "press:<DOWN>" snap:bottom key:q exit
+  assert_success
+  run pty_frame dev
+  assert_line "    ○ No limits           any site, nothing blocked                       now"
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  assert_line "      Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
+  assert_line "      other everyday registries over HTTPS. Nothing else."
+  assert_line "      ! Not a wall for data: a token in the box can still"
+  assert_line "        push through them. → shows every service."
+  assert_line "  On save: 49 hosts allowed, was no control"
+  assert_line "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  run pty_frame claude
+  assert_line "  ▸ ● Claude only         nothing but Claude Code itself"
+  assert_line "      Boxes reach Claude Code's own service and nothing"
+  assert_line "      else. No git push, no npm install, no downloads."
+  assert_line "      Web search still works. It runs on Anthropic's side."
+  assert_line "  On save: 5 hosts allowed, was no control"
+  assert_line "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  run pty_frame custom
+  assert_line "  ▸ ● Custom              pick services and sites yourself"
+  assert_line "      Pick services by group and add sites of your own."
+  assert_line "      Nothing picked yet."
+  assert_line "  On save: 5 hosts allowed, was no control"
+  assert_line "  ↑/↓ choose  ⏎ open  q cancel"
+  # The last row is the end: one more down moves nothing, and the mark of
+  # what is saved never left No limits.
+  run pty_row bottom 8
+  assert_output "  ▸ ● Custom              pick services and sites yourself"
+  run pty_row bottom 5
+  assert_output "    ○ No limits           any site, nothing blocked                       now"
+}
+
+@test "egress pty: enter on Development tools saves the file the screen promised and status agrees" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" snap:dev "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame dev
+  assert_line "  On save: 49 hosts allowed, was no control"
+  run pty_frame review
+  assert_line "  Save what every box may reach?"
+  assert_line "    Choice    Development tools"
+  assert_line "    Mode      strict, only the hosts ticked"
+  assert_line "    Added     17 services and 6 hosts (the Development tools set)"
+  assert_line "    Allowed   49 hosts, HTTPS only. Was no control."
+  assert_line "    Save? [Y/n]"
+  # The question is typed at, so the cursor is back and sits after it.
+  run pty_cursor review
+  assert_output "15 17 shown"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_frame end
+  assert_line --index 0 "  ✔ Saved to $GLOBAL"
+  run cat "$GLOBAL"
+  assert_output "$(pty_dev_lines)"
+  run pty_cleat egress status
+  assert_success
+  assert_line --partial "Mode:      strict"
+  assert_line "  Allowed:   49 hosts, port 443 only"
+}
+
+@test "egress pty: enter on Claude only saves a bare strict policy and status agrees" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN>" snap:claude "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:y<ENTER>" exit
+  assert_success
+  run pty_frame claude
+  assert_line "  On save: 5 hosts allowed, was no control"
+  run pty_frame review
+  assert_line "    Choice    Claude only"
+  assert_line "    Allowed   5 hosts, HTTPS only. Was no control."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '[egress]\nmode = strict')"
+  run pty_cleat egress status
+  assert_line "  Allowed:   5 hosts, port 443 only"
+}
+
+@test "egress pty: enter on No limits with no policy on disk writes no file" {
+  local before
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "key:<ENTER>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_frame end
+  assert_output "  ▸ Nothing saved."
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: No limits over a strict policy is never one enter from saved" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  # Enter on the row, enter at the page break, enter at the question: the
+  # question is a default no, so three enters write nothing.
+  run pty_walk 24x80 egress -- frame "press:<UP><UP><UP>" snap:nolimits "key:<ENTER>" "wait:More below: any key goes on, q goes back." snap:page "key:<ENTER>" "wait:Turn egress control off for every new box? [y/N]" "key:<ENTER>" frame snap:back key:q exit
+  assert_success
+  run pty_frame nolimits
+  assert_line "  ▸ ● No limits           any site, nothing blocked"
+  assert_line "    ○ Custom              pick services and sites yourself                now"
+  assert_line "  On save: no control for new boxes"
+  run pty_frame page
+  assert_line "    Choice    No limits"
+  assert_line "  ! Nothing is limited with the mode off."
+  assert_line "    The 2 services and 1 site ticked are not enforced."
+  run pty_frame back
+  assert_line "  Not saved. Your changes are still here."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  # A typed yes is what turns it off. The lists stay in the file.
+  run pty_walk 40x120 egress -- frame "press:<UP><UP><UP>" "key:<ENTER>" "wait:Turn egress control off for every new box? [y/N]" "key:y<ENTER>" exit
+  assert_success
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = off" "pack = github" "pack = npm" "allow = docs.rs")"
+  run pty_cleat egress status
+  assert_line --partial "Mode:      off"
+}
+
+@test "egress pty: the editor opens on the row the saved file amounts to" {
+  pty_dev_lines > "$GLOBAL"
+  run pty_walk 24x80 egress -- frame snap:open key:q exit
+  assert_success
+  run pty_frame open
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries now"
+  assert_line "  On save: 49 hosts allowed"
+  pty_policy "$GLOBAL" "mode = strict"
+  run pty_walk 24x80 egress -- frame snap:open key:q exit
+  assert_success
+  run pty_frame open
+  assert_line "  ▸ ● Claude only         nothing but Claude Code itself                  now"
+  assert_line "  On save: 5 hosts allowed"
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  run pty_walk 24x80 egress -- frame snap:open key:q exit
+  assert_success
+  run pty_frame open
+  assert_line "  ▸ ● Custom              pick services and sites yourself                now"
+  assert_line "      Holds: 2 services and 1 site."
+  assert_line "  On save: 11 hosts allowed"
+}
+
+@test "egress pty: on a mode = open file Custom is a list in force and saving it ends open" {
+  pty_policy "$GLOBAL" "mode = open" "pack = npm" "allow = docs.rs"
+  run pty_walk 24x80 egress -- frame snap:open "press:<DOWN><DOWN><DOWN>" snap:custom "press:<ENTER>" snap:list "press:<SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame open
+  assert_line "  ▸ ● Any site, logged    set by cleat egress open --always               now"
+  assert_line "      Saving keeps it. Saving another row ends it."
+  assert_line "  On save: keeps open, any host for every box"
+  run pty_frame custom
+  assert_line "  ▸ ● Custom              pick services and sites yourself"
+  assert_line "  On save: 7 hosts allowed, was any host"
+  run pty_row list 5
+  assert_output "    Mode    strict     (only the hosts ticked below)"
+  run pty_frame review
+  assert_line "    Choice    Custom"
+  assert_line "    Mode      strict, only the hosts ticked"
+  assert_line "    Allowed   20 hosts, HTTPS only. Was any host, each one logged."
+  run cat "$GLOBAL"
+  assert_line --index 1 "mode = strict"
+  run pty_cleat egress status
+  assert_line "  Allowed:   20 hosts, port 443 only"
+}
+
+# ── The front screen, one box ───────────────────────────────────────────────
+
+@test "egress pty: a box opens on Same as every box with two rows and their panes" {
+  run pty_walk 24x80 egress main -- frame snap:same "press:<DOWN>" snap:custom "press:<DOWN>" snap:bottom key:q exit
+  assert_success
+  run pty_frame same
+  assert_line --index 0 "  Cleat egress (what box main may reach)"
+  assert_line --index 3 "  ▸ ● Same as every box   follow what every box may reach                 now"
+  assert_line --index 4 "    ○ Custom              pick services and sites yourself"
+  assert_line --index 5 "      This box follows what every box may reach."
+  assert_line --index 6 "      Today that is: No limits."
+  assert_line --index 7 "  On save: no control, every box is off"
+  assert_line --index 8 "  ↑/↓ choose  ⏎ save  q cancel"
+  run pty_frame custom
+  assert_line "  ▸ ● Custom              pick services and sites yourself"
+  assert_line "      Nothing picked yet."
+  assert_line "      A list here limits this box alone."
+  assert_line "      Every other box stays unlimited."
+  assert_line "  ↑/↓ choose  ⏎ open  q cancel"
+  run pty_row bottom 6
+  assert_output "  ▸ ● Custom              pick services and sites yourself"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: Custom for a box under no limits saves a list in force for that box alone" {
+  run pty_walk 24x80 egress main -- frame "press:<DOWN><ENTER>" snap:list "press:<SPACE>" snap:ticked "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_row list 5
+  assert_output "    Mode    strict     (only the hosts ticked below)"
+  run pty_frame ticked
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_line "  On save: 18 hosts allowed, was no control"
+  run pty_frame review
+  assert_line "  Save what box main may reach?"
+  assert_line "    Mode      strict, only the hosts ticked"
+  assert_line "    Allowed   18 hosts, HTTPS only. Was no control."
+  assert_line "  ! This box will be limited to its own list."
+  assert_line "    Every other box stays unlimited."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$BOX_FILE"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "pack = atlassian" "pack = azure-devops" "pack = github" "pack = github-raw" "pack = gitlab")"
+  run test -e "$GLOBAL"
+  assert_failure
+  run pty_cleat egress status main
+  assert_line --partial "Mode:      strict"
+  assert_line "  Allowed:   18 hosts, port 443 only"
+}
+
+@test "egress pty: a box under a strict policy adds to what every box has" {
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  run pty_walk 24x80 egress main -- frame snap:same "press:<DOWN><ENTER>" snap:list "press:<DOWN><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame same
+  assert_line "  ▸ ● Same as every box   follow what every box may reach                 now"
+  assert_line "  On save: 11 hosts allowed"
+  run pty_frame list
+  assert_line "    Mode    inherit    (same as every box: strict)"
+  assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
+  run pty_frame review
+  assert_line "    Mode      inherit, same as every box: strict"
+  assert_line "    Added     pypi, go, rust, ruby, maven, dotnet and astral"
+  assert_line "    Allowed   28 hosts, HTTPS only. Was 11."
+  run cat "$BOX_FILE"
+  assert_output "$(printf '%s\n' "[egress]" "pack = astral" "pack = dotnet" "pack = go" "pack = maven" "pack = pypi" "pack = ruby" "pack = rust")"
+  run pty_cleat egress status main
+  assert_line "  Allowed:   28 hosts, port 443 only"
+}
+
+# ── Custom: groups, services, hosts ─────────────────────────────────────────
+
+@test "egress pty: the Custom list opens on its first group and the left arrow goes back without turning the mode" {
+  # The review's high finding: right then left on Development tools used to
+  # land on the Mode row and turn it to off, one default yes from saved.
+  run pty_walk 24x80 egress -- frame "press:<DOWN><RIGHT>" snap:list "press:<LEFT>" snap:back "press:<RIGHT><UP><UP>" snap:moderow "press:<LEFT>" snap:back2 "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame list
+  assert_line "    Mode    strict     (only the hosts ticked below)"
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_line "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  run pty_frame back
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  assert_line "  On save: 49 hosts allowed, was no control"
+  # On the Mode row itself the left arrow still goes back and the ring has
+  # not moved: only the right arrow turns it.
+  run pty_frame moderow
+  assert_line "  ▸ Mode    strict ›   (only the hosts ticked below)"
+  assert_line "  ↑/↓ move  → change mode  ⏎ save  esc back  q cancel"
+  run pty_frame back2
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  assert_line "  On save: 49 hosts allowed, was no control"
+  run pty_frame review
+  assert_line "    Choice    Development tools"
+  assert_line "    Mode      strict, only the hosts ticked"
+  run cat "$GLOBAL"
+  assert_output "$(pty_dev_lines)"
+}
+
+@test "egress pty: space ticks a whole group on and off" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER>" snap:empty "press:<SPACE>" snap:on "press:<SPACE>" snap:off "press:<DOWN><SPACE>" snap:packages key:q exit
+  assert_success
+  run pty_frame empty
+  assert_line "  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_line "      0 of 5 on. → picks them one by one."
+  assert_line "  On save: 5 hosts allowed, was no control"
+  run pty_frame on
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_line "      5 of 5 on. → picks them one by one."
+  assert_line "      ! Anyone can publish there. A token in the box"
+  assert_line "  On save: 18 hosts allowed, was no control"
+  run pty_frame off
+  assert_line "  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_line "  On save: 5 hosts allowed, was no control"
+  run pty_frame packages
+  assert_line "    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_line "  ▸ [✔] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     8 of 8"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: a group opens by the arrow, one service unticked leaves it partly on and Esc comes back to it" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><SPACE><RIGHT>" snap:inside "press:<DOWN><DOWN><SPACE>" snap:unticked "press:<ESC>" snap:groups "press:<ESC>" snap:front "key:<ENTER>" frame "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
+  assert_success
+  run pty_frame inside
+  assert_line "  Package registries (space ticks)                                     1-5 of 8"
+  assert_line "  ▸ [✔] npm               npm, pnpm and yarn"
+  assert_line "  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel"
+  run pty_frame unticked
+  assert_line "    [✔] npm               npm, pnpm and yarn"
+  assert_line "  ▸ [·] go                go get and go mod"
+  assert_line "  On save: 20 hosts allowed, was no control"
+  # Esc steps out one level at a time: to the groups with the cursor on the
+  # group it left, then to the front screen with Custom holding the edit.
+  run pty_frame groups
+  assert_line "  ▸ [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     7 of 8"
+  assert_line "      7 of 8 on. → picks them one by one."
+  run pty_frame front
+  assert_line "  ▸ ● Custom              pick services and sites yourself"
+  assert_line "      Holds: 7 services. Not saved yet."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "pack = astral" "pack = dotnet" "pack = maven" "pack = npm" "pack = pypi" "pack = ruby" "pack = rust")"
+}
+
+@test "egress pty: unticking a group takes its own sites with it and status no longer lists them" {
+  # Development tools allows three GitHub download hosts by name. They belong
+  # to Code hosting, so they go when the group goes.
+  run pty_walk 34x80 egress -- frame "press:<DOWN><RIGHT>" snap:dev "press:<SPACE>" snap:off "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame dev
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_line "      5 of 5 on and 3 sites. → picks them one by one."
+  assert_line "    [✔] objects.githubusercontent.com                   ! anyone can upload"
+  run pty_frame off
+  assert_line "  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_line "      0 of 5 on. → picks them one by one."
+  assert_line "  On save: 33 hosts allowed, was no control"
+  refute_line --partial "[✔] objects.githubusercontent.com"
+  run pty_frame review
+  assert_line "    Allowed   33 hosts, HTTPS only. Was no control."
+  run cat "$GLOBAL"
+  refute_output --partial "githubusercontent.com"
+  assert_line "allow = nodejs.org"
+  run pty_cleat egress status
+  assert_line "  Allowed:   33 hosts, port 443 only"
+  refute_output --partial "objects.githubusercontent.com"
+}
+
+@test "egress pty: one site of a group ticked on its own shows the group partly on and is saved as an allow line" {
+  run pty_walk 34x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><RIGHT><DOWN>" snap:service "press:<RIGHT>" snap:hosts "press:<SPACE>" snap:ticked "press:<LEFT>" snap:back "press:<ESC>" snap:groups "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame service
+  assert_line "  ▸ [·] github-objects    LFS and release downloads     ! anyone can upload"
+  assert_line "      No host is on until you pick one: right arrow."
+  assert_line "  ↑/↓ move  → its hosts  ⏎ save  esc back  q cancel"
+  run pty_frame hosts
+  assert_line "  github-objects (LFS and release downloads)"
+  assert_line "  ▸ [·] objects.githubusercontent.com           ! anyone can upload"
+  assert_line "      ! Anyone can upload here. Data can leave through it."
+  assert_line "  ↑/↓ move  space tick  ← back  ⏎ save"
+  run pty_frame ticked
+  assert_line "  ▸ [✔] objects.githubusercontent.com           ! anyone can upload"
+  assert_line "    [·] release-assets.githubusercontent.com    ! anyone can upload"
+  assert_line "  On save: 6 hosts allowed, was no control"
+  # The left arrow comes back to the service, and the service and its group
+  # both read partly on with not one whole service ticked.
+  run pty_frame back
+  assert_line "  ▸ [-] github-objects    LFS and release downloads     ! anyone can upload"
+  assert_line "      1 of 3 hosts on: right arrow."
+  run pty_frame groups
+  assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_line "      0 of 5 on and 1 site. → picks them one by one."
+  run pty_frame review
+  assert_line "    Added     objects.githubusercontent.com"
+  assert_line "  ! Anyone can upload to objects.githubusercontent.com."
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "allow = objects.githubusercontent.com")"
+  run pty_cleat egress status
+  assert_line "  Allowed:   6 hosts, port 443 only"
+}
+
+@test "egress pty: find narrows the list to matching services and Esc brings the groups back" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" snap:row "key:<SPACE>" "wait:Find a service >" "key:git" "wait:Find a service > git" snap:typing "key:<ENTER>" frame snap:found "press:<SPACE>" snap:ticked "press:<ESC>" snap:groups key:q exit
+  assert_success
+  run pty_frame row
+  assert_line "  ▸ [/] Find a service"
+  assert_line "  ↑/↓ move  space find a service  ⏎ save  esc back  q cancel"
+  # What is typed shows on the last line of the frame, with the cursor after it.
+  run pty_frame typing
+  assert_line "      An empty line shows the groups again. Esc goes back."
+  assert_line "  Find a service > git"
+  run pty_cursor typing
+  assert_output "23 23 shown"
+  run pty_frame found
+  assert_line "  Services matching \"git\" (space ticks)                                 4 of 26"
+  assert_line "  ▸ [·] github            git, gh and tarballs"
+  assert_line "    [·] gitlab            git and the GitLab API"
+  refute_line --partial "Package registries"
+  run pty_frame ticked
+  assert_line "  ▸ [✔] github            git, gh and tarballs"
+  assert_line "  On save: 9 hosts allowed, was no control"
+  run pty_frame groups
+  assert_line "  Services (space ticks, → opens)"
+  assert_line "    [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: add a host refuses a bad name, takes a good one and saves it" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:row "key:<SPACE>" "wait:Add a host >" "key:not a host<ENTER>" "wait:✘" snap:refused "key:<CTRL-U>docs.rs" "wait:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_frame row
+  assert_line "  ▸ [+] Add a host"
+  assert_line "  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel"
+  run pty_frame refused
+  assert_line "      ✘ Letters, digits, dots and dashes only. No spaces."
+  run pty_frame added
+  assert_line "  ▸ [✔] docs.rs                                         ! not checked"
+  assert_line "  Added docs.rs. A name on a private address is always blocked."
+  run pty_frame review
+  assert_line "    Added     docs.rs"
+  assert_line "  ! Cleat has not checked docs.rs."
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "allow = docs.rs")"
+  run pty_cleat egress status
+  assert_line "  Allowed:   6 hosts, port 443 only"
+}
+
+@test "egress pty: a look at Development tools leaves the Custom row and its now mark alone" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<UP><UP><RIGHT>" snap:look "press:<ESC><DOWN><DOWN>" snap:custom "press:<ENTER>" snap:list "key:<ENTER>" exit
+  assert_success
+  run pty_frame look
+  assert_line "  On save: 49 hosts allowed, was 11"
+  run pty_frame custom
+  assert_line "  ▸ ● Custom              pick services and sites yourself                now"
+  assert_line "      Holds: 2 services and 1 site."
+  assert_line "  On save: 11 hosts allowed"
+  run pty_frame list
+  assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
+  assert_line "    [✔] docs.rs                                         ! not checked"
+  run pty_frame end
+  assert_output "  ▸ Nothing to save."
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: under Development tools no pane says Cleat never ticks what the choice ticked" {
+  run pty_walk 34x80 egress -- frame "press:<DOWN><RIGHT><RIGHT><DOWN>" snap:objects "press:<DOWN>" snap:raw "press:<UP><RIGHT>" snap:hosts key:q frame key:q exit
+  assert_success
+  run pty_frame objects
+  assert_line "  ▸ [-] github-objects    LFS and release downloads     ! anyone can upload"
+  assert_line "      3 of 3 hosts on: right arrow."
+  refute_line --partial "No host is on until you pick one"
+  refute_line --partial "Cleat never ticks this for you"
+  run pty_frame raw
+  assert_line "  ▸ [✔] github-raw        raw files from any repo       ! anyone can upload"
+  refute_line --partial "Cleat never ticks this for you"
+  run pty_frame hosts
+  assert_line "  ▸ [✔] objects.githubusercontent.com           ! anyone can upload"
+  assert_line "    [✔] release-assets.githubusercontent.com    ! anyone can upload"
+  assert_line "    [✔] github-releases.githubusercontent.com   ! anyone can upload"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+# ── The review ──────────────────────────────────────────────────────────────
+
+@test "egress pty: a no at the review comes back with the changes and a yes then saves them" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" key:n "wait:Save? [Y/n] n" snap:typed "key:<ENTER>" frame snap:back "key:<ENTER>" "wait:Save? [Y/n]" "key:y<ENTER>" exit
+  assert_success
+  # The answer is echoed as it is typed: the question runs with echo on.
+  run pty_frame typed
+  assert_line "    Save? [Y/n] n"
+  run pty_frame back
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_line "  Not saved. Your changes are still here."
+  run pty_cursor back
+  assert_output --partial "hidden"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "pack = atlassian" "pack = azure-devops" "pack = github" "pack = github-raw" "pack = gitlab")"
+}
+
+@test "egress pty: a save that leaves ticked services unenforced asks default no" {
+  local before
+  before="$(pty_home_sum)"
+  # No policy on disk, the Development tools set ticked, the mode turned to
+  # off: saving that used to be a plain default yes.
+  run pty_walk 30x80 egress -- frame "press:<DOWN><RIGHT><UP><UP><RIGHT><RIGHT>" snap:off "key:<ENTER>" "wait:Save anyway? [y/N]" snap:review "key:<ENTER>" frame snap:back key:q exit
+  assert_success
+  run pty_frame off
+  assert_line "  ▸ Mode    off ›      (no control for new boxes)"
+  assert_line "  On save: no control for new boxes"
+  run pty_frame review
+  assert_line "    Choice    No limits"
+  assert_line "  ! Nothing is limited with the mode off."
+  assert_line "    The 17 services and 6 sites ticked are not enforced."
+  assert_line "    Save anyway? [y/N]"
+  refute_line --partial "Save? [Y/n]"
+  run pty_frame back
+  assert_line "  Not saved. Your changes are still here."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: review lines fold at word boundaries inside the window at 80 and 60 columns" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
+  assert_success
+  run pty_fits review
+  assert_output "fits"
+  run pty_frame review
+  assert_line "  ! Anyone can upload to github-raw, objects.githubusercontent.com,"
+  assert_line "    release-assets.githubusercontent.com and"
+  assert_line "    github-releases.githubusercontent.com."
+  run pty_walk 24x60 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
+  assert_success
+  run pty_fits review
+  assert_output "fits"
+  run pty_frame review
+  assert_line "    Added     17 services and 6 hosts (the Development"
+  assert_line "              tools set)"
+  assert_line "  ! pypi, rust, ruby and apt-debian also reach other sites"
+  assert_line "    on the same server."
+  # Claude only over the saved Development tools set removes the whole set,
+  # and says so in one counted line.
+  pty_dev_lines > "$GLOBAL"
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
+  assert_success
+  run pty_fits review
+  assert_output "fits"
+  run pty_frame review
+  assert_line "    Choice    Claude only"
+  assert_line --partial "    Removed   17 services and 6 hosts"
+}
+
+@test "egress pty: the Development tools review does not blame a project file for npm" {
+  : > "$PROJECT/package.json"
+  run pty_walk 30x80 egress -- frame snap:front "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review key:n "key:<ENTER>" frame key:q exit
+  assert_success
+  run pty_frame review
+  assert_line "    Choice    Development tools"
+  refute_output --partial "ticked from files in this project"
+}

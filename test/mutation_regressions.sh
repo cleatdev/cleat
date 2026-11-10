@@ -19664,6 +19664,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_pin_broken_review" "review says a pin cannot be read instead of nothing is held" "$CLI" "$EGRESS_CATALOGUE_BATS"
 
+# Every writer of the global policy refuses an unknown pack id (FO-06).
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_open_always()/,/^}$/{
+  s@^  _egress_editor_packs_known "" "cleat egress open --always" || return 1$@  :@
+}
+SED
+try "vnext_egress_open_always_unknown_pack" "cleat egress open --always saved a wider mode over an unknown pack id"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_config_enable()/,/^}$/{
+  s@^  _egress_editor_packs_known "" "cleat config" || return 1$@  :@
+}
+SED
+try "vnext_egress_config_enable_unknown_pack" "the Egress row of cleat config turned egress on over an unknown pack id"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

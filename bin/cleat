@@ -13924,6 +13924,10 @@ cmd_egress_open() {                      # <cname> <yes>
 # global section, keeping every entry. Then every running caged box takes it.
 cmd_egress_open_always() {               # <yes>
   local yes="${1:-0}" canon ans
+  # This writes the file back with a wider mode. A pack id this Cleat does
+  # not know refuses first, as it does in the editor: the file would refuse
+  # every launch, and be open the day the line is taken out.
+  _egress_editor_packs_known "" "cleat egress open --always" || return 1
   if [ "$yes" != 1 ]; then
     if ! _egress_on_terminal; then
       error "cleat egress open --always opens every box, so it needs a terminal. On a pipe:  ${BOLD}cleat egress open --always --yes${RESET}"
@@ -18502,7 +18506,7 @@ _egress_tui_review() {
 # on a save. Every other surface refuses such a file (the resolver exits), so
 # the editor does too, in the resolver's words, before it draws or asks
 # anything. rc 1 after the refusal.
-_egress_editor_packs_known() {           # <box or empty>
+_egress_editor_packs_known() {           # <box or empty> [<command to run again>]
   local f p files
   files="$CLEAT_GLOBAL_CONFIG"
   if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")"; fi
@@ -18513,7 +18517,11 @@ _egress_editor_packs_known() {           # <box or empty>
       [ -n "$p" ] || continue
       _egress_is_pack "$p" && continue
       _egress_unknown_pack_error "$f" "$p"
-      echo -e "  ${DIM}The editor has no row for it. Take that pack line out of the file, then run ${BOLD}cleat egress${RESET}${DIM} again.${RESET}"
+      if [ -n "${2:-}" ]; then
+        echo -e "  ${DIM}Nothing was written. Take that pack line out of the file, then run ${BOLD}${2}${RESET}${DIM} again.${RESET}"
+      else
+        echo -e "  ${DIM}The editor has no row for it. Take that pack line out of the file, then run ${BOLD}cleat egress${RESET}${DIM} again.${RESET}"
+      fi
       return 1
     done <<EOF
 $_f_packs
@@ -19568,6 +19576,9 @@ _egress_project_ignored_note() {         # <project .cleat>
 # out when the caller already printed one for the global config ($1).
 _egress_config_enable() {                # [<file whose Saved line is shown>]
   local canon
+  # A pack id this Cleat does not know refuses before the write, as it does
+  # in the editor this row leads to.
+  _egress_editor_packs_known "" "cleat config" || return 1
   # The writer refuses what the next launch would, at the write (5.7, 16).
   _egress_writer_interlock strict || return 1
   _egress_file_state "$CLEAT_GLOBAL_CONFIG"

@@ -12670,3 +12670,43 @@ _caged_box_from_elsewhere() {
   run _egress_pin_file cleat-app-1234abcd
   assert_output "$_EGRESS_PINS_DIR/global"
 }
+
+# ── Every writer of the global policy refuses an unknown pack id (FO-06) ──
+
+@test "regression vNEXT: cleat egress open --always saved a wider mode over an unknown pack id" {
+  # The editor refused the file. This writer read it with the reader that
+  # does not validate and wrote it back open, with the unknown id kept: every
+  # launch still refused, and the day the line went the policy was open.
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\npack = npm\npack = futurepack\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  run cmd_egress_open_always 1
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "Unknown egress pack in"
+  assert_output --partial "futurepack"
+  assert_output --partial "Nothing was written. Take that pack line out of the file, then run cleat egress open --always again."
+  refute_output --partial "The global policy is open"
+  run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  assert_success
+}
+
+@test "regression vNEXT: the Egress row of cleat config turned egress on over an unknown pack id" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = off\npack = futurepack\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  run _egress_config_enable
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "Unknown egress pack in"
+  assert_output --partial "then run cleat config again."
+  refute_output --partial "Egress control is on"
+  run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  assert_success
+}

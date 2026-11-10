@@ -9578,6 +9578,9 @@ _egress_raw_key_count() {
 # link to nothing, something that is not a plain file, a file the user may not
 # read, one past the byte bound (its [egress] section could sit beyond what
 # is read) and a read that fails or outlives the time bound.
+# Absent has to be proved. A test for the file fails the same way when a
+# folder above it cannot be searched or is a link to nothing, and the file
+# may be there all the same (_egress_path_absent).
 _EG_UNREAD=""
 _EG_UNREAD_FIX=""
 _egress_policy_take() {                  # <file>
@@ -9586,7 +9589,10 @@ _egress_policy_take() {                  # <file>
   _EG_UNREAD_FIX=""
   _READ_HELD_FILE=""
   _READ_HELD=""
-  if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then return 0; fi
+  if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then
+    _egress_path_absent "$_f" || return 1
+    return 0
+  fi
   if [ ! -e "$_f" ]; then
     _EG_UNREAD="it is a link to a file that is not there"
     _EG_UNREAD_FIX="point the link at a real file, or remove the link"
@@ -9618,6 +9624,44 @@ _egress_policy_take() {                  # <file>
   fi
   _READ_HELD="${_READ_HELD%x}"
   _READ_HELD_FILE="$_f"
+  return 0
+}
+
+# rc 0 when <file>, which no test can see, is proved not to be there: the
+# nearest folder above it that can be seen is a real folder the user may
+# search, so the name under it is missing and not hidden. rc 1 otherwise, with
+# the reason in _EG_UNREAD and the remedy in _EG_UNREAD_FIX: that folder shuts
+# the user out (mode 000, or root's after one sudo run), is a link to nothing,
+# or is no folder at all. Only search permission is asked. A folder that can
+# be searched and not listed still answers for a name inside it. No fork: this
+# runs on every launch, policy or none.
+_egress_path_absent() {                  # <file>
+  local _p="$1"
+  _EG_UNREAD=""
+  _EG_UNREAD_FIX=""
+  while :; do
+    case "$_p" in
+      */*) _p="${_p%/*}"; [ -n "$_p" ] || _p="/" ;;
+      *) _p="." ;;
+    esac
+    if [ -e "$_p" ] || [ -L "$_p" ]; then break; fi
+    case "$_p" in /|.) return 0 ;; esac
+  done
+  if [ ! -e "$_p" ]; then
+    _EG_UNREAD="the folder ${_p/#${HOME}/~} above it is a link to a folder that is not there"
+    _EG_UNREAD_FIX="point the link at a real folder, or remove the link"
+    return 1
+  fi
+  if [ ! -d "$_p" ]; then
+    _EG_UNREAD="${_p/#${HOME}/~} above it is not a folder"
+    _EG_UNREAD_FIX="move it away, then re-run cleat"
+    return 1
+  fi
+  if [ ! -x "$_p" ]; then
+    _EG_UNREAD="the folder ${_p/#${HOME}/~} above it does not let you look inside"
+    _EG_UNREAD_FIX="${BOLD}chmod u+rx ${_p/#${HOME}/~}${RESET}"
+    return 1
+  fi
   return 0
 }
 
@@ -10456,6 +10500,13 @@ _egress_resolve() {                      # <cname>
     *) _EG_MODE="$_g_mode"; _EG_WHY=global ;;
   esac
   _perbox="$_EGRESS_BOXES_DIR/$_cname"
+  # A box's own file that no test can see is skipped only once it is proved
+  # not to be there: under an egress-boxes folder the user cannot search it
+  # may hold the only statement that puts this box under a policy.
+  if [ -n "$_cname" ] && [ -z "${_EG_NO_PERBOX:-}" ] && [ ! -e "$_perbox" ] && [ ! -L "$_perbox" ] && ! _egress_path_absent "$_perbox"; then
+    _egress_unread_error "$_perbox"
+    exit 1
+  fi
   if [ -n "$_cname" ] && [ -z "${_EG_NO_PERBOX:-}" ] && { [ -e "$_perbox" ] || [ -L "$_perbox" ]; }; then
     if ! _egress_path_is_writable_policy "$_perbox"; then exit 1; fi
     _egress_read_file "$_perbox" egress
@@ -10527,9 +10578,9 @@ EOF
 }
 
 # The pin that applies to a box: its own once it has its own file, else the
-# machine's.
+# machine's. A file that is not proved absent counts as there.
 _egress_pin_file() {                     # <cname>
-  if [ -n "$1" ] && [ -z "${_EG_NO_PERBOX:-}" ] && { [ -e "$_EGRESS_BOXES_DIR/$1" ] || [ -L "$_EGRESS_BOXES_DIR/$1" ]; }; then
+  if [ -n "$1" ] && [ -z "${_EG_NO_PERBOX:-}" ] && { [ -e "$_EGRESS_BOXES_DIR/$1" ] || [ -L "$_EGRESS_BOXES_DIR/$1" ] || ! _egress_path_absent "$_EGRESS_BOXES_DIR/$1"; }; then
     printf '%s/%s' "$_EGRESS_PINS_DIR" "$1"
   else
     printf '%s/global' "$_EGRESS_PINS_DIR"

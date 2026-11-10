@@ -12571,3 +12571,102 @@ _caged_box_from_elsewhere() {
   assert_success
   assert_output ""
 }
+
+# ── Absent has to be proved (FO-01) ──
+
+@test "regression vNEXT: a box's own policy under a folder that cannot be searched resolved to no policy" {
+  # The file is asked for by -e or -L, and both fail when egress-boxes shuts
+  # the user out: mode 000, or root's after one sudo run. The box's own file
+  # said strict, the launch made a box with a normal network and said nothing.
+  if [ "$(id -u)" -eq 0 ]; then skip "root searches through mode 000 (WSL2 CI runs as root)"; fi
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\nmode = strict\n' > "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  chmod 000 "$_EGRESS_BOXES_DIR"
+  run _egress_require cleat-app-1234abcd start
+  chmod 700 "$_EGRESS_BOXES_DIR"
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "egress-boxes/cleat-app-1234abcd"
+  assert_output --partial "above it does not let you look inside"
+  assert_output --partial "chmod u+rx"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "regression vNEXT: a box's deny lines under a folder that cannot be searched were dropped" {
+  if [ "$(id -u)" -eq 0 ]; then skip "root searches through mode 000 (WSL2 CI runs as root)"; fi
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\ndeny = api.github.com\n' > "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  chmod 000 "$_EGRESS_BOXES_DIR"
+  run _egress_resolve cleat-app-1234abcd
+  chmod 700 "$_EGRESS_BOXES_DIR"
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "above it does not let you look inside"
+}
+
+@test "regression vNEXT: a box's own policy behind a link to a folder that is not there resolved to no policy" {
+  ln -s "$TEST_TEMP/not-there" "$_EGRESS_BOXES_DIR"
+  run _egress_require cleat-app-1234abcd start
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "above it is a link to a folder that is not there"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "regression vNEXT: a global policy in a config directory that cannot be searched resolved to no policy" {
+  if [ "$(id -u)" -eq 0 ]; then skip "root searches through mode 000 (WSL2 CI runs as root)"; fi
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  chmod 000 "$CLEAT_CONFIG_DIR"
+  run _egress_require cleat-app-1234abcd start
+  chmod 700 "$CLEAT_CONFIG_DIR"
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "above it does not let you look inside"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "regression vNEXT: a policy path under something that is not a folder resolved to no policy" {
+  rm -rf "$_EGRESS_BOXES_DIR"
+  : > "$_EGRESS_BOXES_DIR"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "above it is not a folder"
+}
+
+@test "regression vNEXT: a policy file that is proved absent stays no policy at no cost" {
+  # The ordinary machine: no config, no egress-boxes, or a config directory
+  # that does not exist yet. Nothing is said and Docker is asked nothing.
+  rm -rf "$_EGRESS_BOXES_DIR" "$CLEAT_GLOBAL_CONFIG"
+  run _egress_require cleat-app-1234abcd start
+  assert_success
+  assert_output ""
+  rm -rf "$CLEAT_CONFIG_DIR"
+  run _egress_require cleat-app-1234abcd start
+  assert_success
+  assert_output ""
+  # A folder that can be searched and not listed still answers for a name.
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  chmod 300 "$_EGRESS_BOXES_DIR"
+  run _egress_require cleat-app-1234abcd start
+  chmod 700 "$_EGRESS_BOXES_DIR"
+  assert_success
+  assert_output ""
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "regression vNEXT: a box whose own file cannot be seen took the machine's pin as if it had no file" {
+  if [ "$(id -u)" -eq 0 ]; then skip "root searches through mode 000 (WSL2 CI runs as root)"; fi
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  chmod 000 "$_EGRESS_BOXES_DIR"
+  run _egress_pin_file cleat-app-1234abcd
+  chmod 700 "$_EGRESS_BOXES_DIR"
+  assert_output "$_EGRESS_PINS_DIR/cleat-app-1234abcd"
+  run _egress_pin_file cleat-app-1234abcd
+  assert_output "$_EGRESS_PINS_DIR/global"
+}

@@ -19560,6 +19560,66 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_box_absent_named" "an unread label before a teardown refuses unless Docker says no such box exists"
 
+# Absent has to be proved (FO-01): a file no test can see under a folder that
+# shuts the user out, or behind a link to nothing, is not no file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  s@^    _egress_path_absent "[$]_f" || return 1$@    :@
+}
+SED
+try "vnext_egress_absent_proved_global" "a global policy in a config directory that cannot be searched resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_resolve()/,/^}$/{
+  s@&& ! _egress_path_absent "[$]_perbox"; then$@\&\& false; then@
+}
+SED
+try "vnext_egress_absent_proved_perbox" "own policy under a folder that cannot be searched resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_resolve()/,/^}$/{
+  s@&& ! _egress_path_absent "[$]_perbox"; then$@\&\& false; then@
+}
+SED
+try "vnext_egress_absent_proved_perbox_deny" "deny lines under a folder that cannot be searched were dropped"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_path_absent()/,/^}$/{
+  /^  if \[ ! -x "[$]_p" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_absent_unsearchable" "own policy under a folder that cannot be searched resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_path_absent()/,/^}$/{
+  /^  if \[ ! -e "[$]_p" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_absent_dangling_folder" "own policy behind a link to a folder that is not there resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_path_absent()/,/^}$/{
+  /^  if \[ ! -d "[$]_p" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_absent_not_folder" "a policy path under something that is not a folder resolved to no policy"
+
+# Only search permission is asked: a folder that cannot be listed still
+# answers for a name inside it, and an ordinary machine hears nothing.
+cat > "$SED_TMP" << 'SED'
+/^_egress_path_absent()/,/^}$/{
+  s@^  if \[ ! -x "[$]_p" \]; then$@  if [ ! -x "$_p" ] || [ ! -r "$_p" ]; then@
+}
+SED
+try "vnext_egress_absent_search_only" "a policy file that is proved absent stays no policy at no cost"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pin_file()/,/^}$/{
+  s@ || ! _egress_path_absent "[$]_EGRESS_BOXES_DIR/[$]1"; }; then$@; }; then@
+}
+SED
+try "vnext_egress_absent_pin_file" "a box whose own file cannot be seen took the machine's pin as if it had no file"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -573,8 +573,19 @@ class Session:
                     os.close(os.open(os.ttyname(self.slave), os.O_RDWR))
                 for fd in (0, 1, 2):
                     os.dup2(self.slave, fd)
-                if self.slave > 2:
-                    os.close(self.slave)
+                # Nothing but the terminal: a descriptor of the caller's left
+                # open here would keep its pipe open for as long as the
+                # program runs.
+                try:
+                    extra = [int(n) for n in os.listdir("/dev/fd") if n.isdigit()]
+                except OSError:
+                    extra = list(range(3, 256))
+                for fd in extra:
+                    if fd > 2:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
                 if self.cwd:
                     os.chdir(self.cwd)
                 os.execvpe(self.cmd[0], self.cmd, self.env)

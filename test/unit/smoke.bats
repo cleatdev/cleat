@@ -3807,3 +3807,33 @@ SH
   assert_failure
   refute_output --partial "unbound variable"
 }
+
+@test "smoke: a config that cannot be read refuses the launch and the egress verbs under strict mode" {
+  mkdir -p "$TEST_TEMP/project" "$XDG_CONFIG_HOME/cleat"
+  ln -s "$TEST_TEMP/not-there" "$XDG_CONFIG_HOME/cleat/config"
+  local cname
+  cname="$(_compute_cname "$TEST_TEMP/project")"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 20 run < /dev/null
+  assert_equal "$status" 1
+  assert_output --partial "Cannot read"
+  assert_output --partial "it is a link to a file that is not there"
+  refute_output --partial "unbound variable"
+  # No box was made, with a network or without one.
+  run grep -F -- "--name $cname" "$DOCKER_CALLS"
+  assert_failure
+  run cleat_bin_timeout 20 egress status < /dev/null
+  assert_equal "$status" 1
+  assert_output --partial "Cannot read"
+  refute_output --partial "unbound variable"
+  run cleat_bin_timeout 20 egress allow npm < /dev/null
+  assert_equal "$status" 1
+  assert_output --partial "Cannot read"
+  refute_output --partial "unbound variable"
+  run cleat_bin_timeout 20 egress --list < /dev/null
+  assert_equal "$status" 1
+  assert_output --partial "Cannot read"
+}

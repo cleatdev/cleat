@@ -840,3 +840,83 @@ pack = npm"
   run _read_caps_from_file "$CONF"
   assert_output "gh"
 }
+
+# ── A policy file that cannot be read (audit R08, R10) ──────────────────────
+
+@test "egress config: a config with no egress section still resolves to off, and an absent one too" {
+  printf '[caps]\nenabled = gh\n' > "$CONF"
+  _egress_resolve cleat-app-1234abcd
+  assert_equal "$_EG_MODE $_EG_WHY" "off absent"
+  rm -f "$CONF"
+  _egress_resolve cleat-app-1234abcd
+  assert_equal "$_EG_MODE $_EG_WHY" "off absent"
+  # Nothing is left held for the next reader of the same path.
+  assert_equal "$_READ_HELD_FILE" ""
+}
+
+@test "egress config: a config linked to a real file reads through the link" {
+  printf '[egress]\nmode = strict\nallow = a.example\n' > "$TEST_TEMP/dotfiles-config"
+  ln -s "$TEST_TEMP/dotfiles-config" "$CONF"
+  _egress_resolve cleat-app-1234abcd
+  assert_equal "$_EG_MODE" strict
+  run _egress_in_list a.example "$_EG_HOSTS"
+  assert_success
+}
+
+@test "egress config: a write after a read sees the file, never the bytes the read held" {
+  printf '[egress]\nmode = strict\nallow = a.example\n' > "$CONF"
+  _egress_file_state "$CONF"
+  printf '[egress]\nmode = strict\nallow = b.example\n' > "$CONF"
+  run _egress_section_canon "$CONF"
+  assert_output "mode = strict
+allow = b.example"
+}
+
+@test "egress config: every verb that reads the policy refuses a config it cannot read" {
+  ln -s "$TEST_TEMP/not-there" "$CONF"
+  _daemon_up() { return 0; }
+  is_running() { return 0; }
+  mkdir -p "$TEST_TEMP/proj"
+  cd "$TEST_TEMP/proj"
+  local v
+  for v in "--list" "status" "allow npm" "deny a.example" "reload" "restart" "review" "open --yes" \
+    "open --always --yes" "off --yes" "log" "why a.example" "test a.example"; do
+    echo "verb: $v"
+    run cmd_egress $v
+    assert_failure
+    assert_output --partial "Cannot read"
+    assert_output --partial "it is a link to a file that is not there"
+  done
+  # The editor, behind its terminal check.
+  run _egress_editor ""
+  assert_failure
+  assert_output --partial "Cannot read"
+  # Nothing was written through the link.
+  run test -e "$TEST_TEMP/not-there"
+  assert_failure
+}
+
+@test "egress config: --inherit drops nothing while the global config cannot be read" {
+  local f="$CLEAT_CONFIG_DIR/egress-boxes/cleat-proj-1234abcd"
+  _egress_target_cname() { printf 'cleat-proj-1234abcd'; }
+  mkdir -p "$CLEAT_CONFIG_DIR/egress-boxes"
+  printf '[egress]\ndeny = api.github.com\n' > "$f"
+  ln -s "$TEST_TEMP/not-there" "$CONF"
+  run _egress_cmd_inherit main 1
+  assert_failure
+  assert_output --partial "Cannot read"
+  refute_output --partial "does not parse"
+  run test -f "$f"
+  assert_success
+}
+
+@test "egress config: the writer leaves a config it cannot read whole as it was" {
+  { printf '[caps]\nenabled = gh\n'; head -c 1048600 /dev/zero | tr '\0' '#'; printf '\n[resources]\nmemory = 4g\n'; } > "$CONF"
+  cp "$CONF" "$TEST_TEMP/before"
+  run _write_egress_to_file "$CONF" strict "" "" "a.example"
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "it is larger than the 1 MiB cleat reads"
+  run cmp "$CONF" "$TEST_TEMP/before"
+  assert_success
+}

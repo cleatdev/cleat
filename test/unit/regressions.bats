@@ -11769,3 +11769,147 @@ cleat-site-preview" "name=^${cn}(-[a-z0-9_.-]+)?$"
   run grep -c '^mode = strict' "$CLEAT_GLOBAL_CONFIG"
   assert_output "1"
 }
+
+# ── A policy file that is there and cannot be read (audit R08, R10) ──────────
+# Each shape resolved to off with no message: a launch made a box with a full
+# network, and a box's own file lost its deny lines.
+
+@test "regression vNEXT: a policy file the user may not read resolved to no policy" {
+  if [ "$(id -u)" -eq 0 ]; then skip "root reads through mode 000 (WSL2 CI runs as root)"; fi
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  chmod 000 "$CLEAT_GLOBAL_CONFIG"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "its permissions do not let you read it"
+  assert_output --partial "chmod u+r"
+  # A box's own file the same: its deny lines are not dropped in silence.
+  chmod 600 "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\ndeny = api.github.com\n' > "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  chmod 000 "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "egress-boxes/cleat-app-1234abcd"
+  assert_output --partial "its permissions do not let you read it"
+}
+
+@test "regression vNEXT: a policy file that is a link to nothing resolved to no policy" {
+  ln -s "$TEST_TEMP/not-there" "$CLEAT_GLOBAL_CONFIG"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "it is a link to a file that is not there"
+  # Once its target is there it reads like any linked config.
+  printf '[egress]\nmode = strict\n' > "$TEST_TEMP/not-there"
+  _egress_resolve cleat-app-1234abcd
+  assert_equal "$_EG_MODE" strict
+}
+
+@test "regression vNEXT: a box's own policy file that is a link to nothing was skipped" {
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  ln -s "$TEST_TEMP/not-there" "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "egress-boxes/cleat-app-1234abcd"
+  assert_output --partial "it is a link to a file that is not there"
+}
+
+@test "regression vNEXT: an egress section past the first MiB of the config resolved to no policy" {
+  { head -c 1048600 /dev/zero | tr '\0' '#'; printf '\n[egress]\nmode = strict\n'; } > "$CLEAT_GLOBAL_CONFIG"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "it is larger than the 1 MiB cleat reads"
+  # A box's own file the same.
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  { head -c 1048600 /dev/zero | tr '\0' '#'; printf '\n[egress]\ndeny = api.github.com\n'; } > "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "egress-boxes/cleat-app-1234abcd"
+}
+
+# A head that never answers for one path, the way a read from a stalled
+# network home or an on-demand folder does. It execs, so the bound's signal
+# ends the sleep itself and nothing outlives the test.
+_slow_head_for() {                       # <path>
+  mkdir -p "$TEST_TEMP/slowbin"
+  cat > "$TEST_TEMP/slowbin/head" <<SH
+#!/bin/sh
+case "\$*" in *"$1"*) exec sleep 20 ;; esac
+exec "$(command -v head)" "\$@"
+SH
+  chmod +x "$TEST_TEMP/slowbin/head"
+  PATH="$TEST_TEMP/slowbin:$PATH"
+}
+
+@test "regression vNEXT: a policy read that outlived its time bound resolved to no policy" {
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  _slow_head_for "$CLEAT_GLOBAL_CONFIG"
+  _BOX_FILE_READ_SECS=1
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "the read failed or took longer than 1 seconds"
+}
+
+@test "regression vNEXT: a box's own policy read that outlived its time bound dropped its deny lines" {
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\ndeny = api.github.com\n' > "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  _slow_head_for "$_EGRESS_BOXES_DIR/cleat-app-1234abcd"
+  _BOX_FILE_READ_SECS=1
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "egress-boxes/cleat-app-1234abcd"
+  assert_output --partial "the read failed or took longer than"
+}
+
+@test "regression vNEXT: a config path that is not a plain file resolved to no policy" {
+  mkdir -p "$CLEAT_GLOBAL_CONFIG"
+  run _egress_resolve cleat-app-1234abcd
+  assert_failure
+  assert_output --partial "Cannot read"
+  assert_output --partial "it is not a plain file"
+}
+
+@test "regression vNEXT: a policy read that failed after the first one dropped the lines it carried" {
+  # One read decides: the reads behind the first parse see its bytes. Here
+  # every read of the config after the first fails at once.
+  printf '[egress]\nmode = strict\npack = github\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$TEST_TEMP/oncebin"
+  cat > "$TEST_TEMP/oncebin/head" <<SH
+#!/bin/sh
+case "\$*" in
+  *"$CLEAT_GLOBAL_CONFIG"*)
+    n=\$(cat "$TEST_TEMP/reads" 2>/dev/null || echo 0)
+    echo \$((n + 1)) > "$TEST_TEMP/reads"
+    [ "\$n" -eq 0 ] || exit 1 ;;
+esac
+exec "$(command -v head)" "\$@"
+SH
+  chmod +x "$TEST_TEMP/oncebin/head"
+  PATH="$TEST_TEMP/oncebin:$PATH"
+  _egress_resolve cleat-app-1234abcd
+  assert_equal "$_EG_MODE" strict
+  run _egress_in_list github.com "$_EG_HOSTS"
+  assert_success
+  run _egress_in_list api.github.com "$_EG_HOSTS"
+  assert_failure
+}
+
+@test "regression vNEXT: a policy file removed in the middle of its read gave half a policy" {
+  # The shared reader tests the path before each read. The file goes after
+  # the allow read, so the deny read would find nothing.
+  printf '[egress]\nmode = strict\nallow = a.example\ndeny = a.example\n' > "$CLEAT_GLOBAL_CONFIG"
+  eval "$(declare -f _read_section_all_from_file | sed '1s/.*/_real_section_all()/')"
+  _read_section_all_from_file() {
+    _real_section_all "$@"
+    if [ "$3" = allow ]; then rm -f "$1"; fi
+  }
+  run _egress_read_file "$CLEAT_GLOBAL_CONFIG" egress
+  assert_failure
+  assert_output --partial "it changed while cleat was reading it"
+}

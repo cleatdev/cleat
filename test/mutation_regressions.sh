@@ -18548,6 +18548,114 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_typed_choice_in_list" "a no at the review asks again" "$CLI" "$EGRESS_UI_BATS"
 
+# ── Audit batch F1 (2026-11-10): the gate and the policy file ────────────────
+
+# A policy file that is there and cannot be read is a refusal (R08, R10). Each
+# arm of the checked reader, turned back into a pass, is the silent off the
+# audit found: the parse behind it reads nothing and the mode resolves absent.
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  /^  if \[ ! -r "[$]_f" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_unread_mode000" "a policy file the user may not read resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  /^  if \[ ! -e "[$]_f" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_unread_dangling" "a policy file that is a link to nothing resolved to no policy"
+
+# The resolver asks for a box's own file by -e or -L. By -e alone a link to
+# nothing is no file, and the box loses whatever its file denied.
+cat > "$SED_TMP" << 'SED'
+/^_egress_resolve()/,/^}$/{
+  s@{ \[ -e "[$]_perbox" \] || \[ -L "[$]_perbox" \]; }; then$@[ -e "$_perbox" ]; then@
+}
+SED
+try "vnext_egress_unread_dangling_perbox" "own policy file that is a link to nothing was skipped"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  /^  if \[ "[$](_path_size "[$]_f")" -gt "[$]_BOX_FILE_READ_MAX" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_unread_oversize" "an egress section past the first MiB of the config resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  /^  if \[ "[$]_rc" -ne 0 \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_unread_timeout" "a policy read that outlived its time bound resolved to no policy"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  /^  if \[ "[$]_rc" -ne 0 \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_unread_timeout_perbox" "own policy read that outlived its time bound dropped its deny lines"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_take()/,/^}$/{
+  /^  if \[ ! -f "[$]_f" \]; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_unread_not_plain" "a config path that is not a plain file resolved to no policy"
+
+# The reader refuses on the check's answer. Without the call nothing is checked.
+cat > "$SED_TMP" << 'SED'
+/^_egress_read_file()/,/^}$/{
+  s@^  if ! _egress_policy_take "[$]_file"; then$@  if false; then@
+}
+SED
+try "vnext_egress_unread_refused" "every verb that reads the policy refuses a config it cannot read" "$CLI" "$EGRESS_CONFIG_BATS"
+
+# One read decides. Without the held bytes each parse reads the file again,
+# and one that fails drops the mode and the deny lines the first read carried.
+cat > "$SED_TMP" << 'SED'
+/^_read_bounded()/,/^}$/{
+  s@^  if \[ -n "[$]_READ_HELD_FILE" \] && \[ "[$]f" = "[$]_READ_HELD_FILE" \] && \[ "[$]from" -le 1 \]; then$@  if false; then@
+}
+SED
+try "vnext_egress_unread_one_read" "a policy read that failed after the first one dropped the lines it carried"
+
+# The bytes are held for the parse and no longer. Left held, the writer's
+# lost-update compare reads the old bytes and never sees the file change.
+cat > "$SED_TMP" << 'SED'
+/^_egress_read_file()/,/^}$/{
+  /^  _READ_HELD_FILE=""$/d
+}
+SED
+try "vnext_egress_unread_hold_released" "a write after a read sees the file" "$CLI" "$EGRESS_CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_read_file()/,/^}$/{
+  s@^  if \[ -n "[$]_READ_HELD_FILE" \] && { \[ ! -f "[$]_file" \] || \[ ! -r "[$]_file" \]; }; then$@  if false; then@
+}
+SED
+try "vnext_egress_unread_removed_midway" "a policy file removed in the middle of its read gave half a policy"
+
+# --inherit reads what the drop widens to from the global section. Without
+# the check an unreadable global config reads as the box's own file failing
+# to parse, and --yes deletes that file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_inherit()/,/^}$/{
+  s@^  if ! _egress_policy_readable "[$]CLEAT_GLOBAL_CONFIG"; then$@  if false; then@
+}
+SED
+try "vnext_egress_unread_inherit_keeps_file" "inherit drops nothing while the global config cannot be read" "$CLI" "$EGRESS_CONFIG_BATS"
+
+# The writer keeps what it can read. Past the byte bound it read the first MiB
+# and wrote that back, so every section behind it was gone.
+cat > "$SED_TMP" << 'SED'
+/^_write_egress_to_file()/,/^}$/{
+  s@^  if ! _egress_policy_readable "[$]file"; then$@  if false; then@
+}
+SED
+try "vnext_egress_unread_writer_keeps_file" "the writer leaves a config it cannot read whole as it was" "$CLI" "$EGRESS_CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

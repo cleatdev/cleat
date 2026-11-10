@@ -8837,6 +8837,11 @@ _browser_claim_url() {
 _BOX_FILE_READ_MAX=1048576
 _BOX_FILE_READ_SECS=2
 
+# The one file _read_bounded answers from memory, and its bytes. Set and
+# cleared by _egress_read_file, empty everywhere else.
+_READ_HELD_FILE=""
+_READ_HELD=""
+
 # Print at most $2 bytes of the regular file $1, starting at byte $3 (1-based,
 # default 1), and never block doing it. For a name the box can write: a FIFO
 # there blocks open(2) until something writes to it, and a link to a device
@@ -8853,6 +8858,13 @@ _BOX_FILE_READ_SECS=2
 # must never mask the reader's answer or abort the caller.
 _read_bounded() {
   local f="$1" max="$2" from="${3:-1}"
+  # A policy file is read once, whole and checked (_egress_policy_take). While
+  # that reader parses it, every read of the same path gets those bytes, so
+  # no later read can come back short and drop a line the first one saw.
+  if [ -n "$_READ_HELD_FILE" ] && [ "$f" = "$_READ_HELD_FILE" ] && [ "$from" -le 1 ]; then
+    printf '%s' "$_READ_HELD"
+    return 0
+  fi
   [ -f "$f" ] || return 0
   if [ "$from" -le 1 ]; then
     _run_bounded "$_BOX_FILE_READ_SECS" head -c "$max" -- "$f" 2>/dev/null || true
@@ -9538,16 +9550,90 @@ _egress_raw_key_count() {
   ' 2>/dev/null || echo 0
 }
 
+# A policy file that is there and cannot be read is not an absent one. Absent
+# means no policy. Unreadable means nobody can say, and a reader that treats
+# the two alike resolves to off: a box with a full network and no message.
+# rc 0 when <file> is absent, or when its bytes were read whole inside the
+# byte and time bounds, which leaves them in _READ_HELD for the parse. rc 1
+# otherwise, with the reason in _EG_UNREAD and the remedy in _EG_UNREAD_FIX: a
+# link to nothing, something that is not a plain file, a file the user may not
+# read, one past the byte bound (its [egress] section could sit beyond what
+# is read) and a read that fails or outlives the time bound.
+_EG_UNREAD=""
+_EG_UNREAD_FIX=""
+_egress_policy_take() {                  # <file>
+  local _f="$1" _rc=0
+  _EG_UNREAD=""
+  _EG_UNREAD_FIX=""
+  _READ_HELD_FILE=""
+  _READ_HELD=""
+  if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then return 0; fi
+  if [ ! -e "$_f" ]; then
+    _EG_UNREAD="it is a link to a file that is not there"
+    _EG_UNREAD_FIX="point the link at a real file, or remove the link"
+    return 1
+  fi
+  if [ ! -f "$_f" ]; then
+    _EG_UNREAD="it is not a plain file"
+    _EG_UNREAD_FIX="move it away and put a plain file in its place"
+    return 1
+  fi
+  if [ ! -r "$_f" ]; then
+    _EG_UNREAD="its permissions do not let you read it"
+    _EG_UNREAD_FIX="${BOLD}chmod u+r ${_f/#${HOME}/~}${RESET}"
+    return 1
+  fi
+  if [ "$(_path_size "$_f")" -gt "$_BOX_FILE_READ_MAX" ]; then
+    _EG_UNREAD="it is larger than the $((_BOX_FILE_READ_MAX / 1048576)) MiB cleat reads of a config file"
+    _EG_UNREAD_FIX="cut the file down to what cleat needs"
+    return 1
+  fi
+  # The x keeps the trailing newlines $( ) would strip, and the status is the
+  # read's own: 124 or 142 when the bound fired, head's when the open failed.
+  { _READ_HELD="$(_run_bounded "$_BOX_FILE_READ_SECS" head -c "$_BOX_FILE_READ_MAX" -- "$_f" 2>/dev/null && _rc=0 || _rc=$?; printf x; exit "$_rc")" || _rc=$?; } 2>/dev/null
+  if [ "$_rc" -ne 0 ]; then
+    _READ_HELD=""
+    _EG_UNREAD="the read failed or took longer than ${_BOX_FILE_READ_SECS} seconds"
+    _EG_UNREAD_FIX="check the disk or the synced folder it lives on, then re-run cleat"
+    return 1
+  fi
+  _READ_HELD="${_READ_HELD%x}"
+  _READ_HELD_FILE="$_f"
+  return 0
+}
+
+# The same question from a caller that parses nothing: rc and reason only.
+_egress_policy_readable() {              # <file>
+  local _rc=0
+  _egress_policy_take "$1" || _rc=1
+  _READ_HELD_FILE=""
+  _READ_HELD=""
+  return "$_rc"
+}
+
+# The refusal for a policy file _egress_policy_take could not read.
+_egress_unread_error() {                 # <file>
+  error "Cannot read ${BOLD}${1/#${HOME}/~}${RESET}: ${_EG_UNREAD}."
+  echo -e "    ${DIM}It may hold an egress policy, so nothing starts or changes until it can be read.${RESET}"
+  echo -e "    ${DIM}Fix:${RESET}  ${_EG_UNREAD_FIX}"
+}
+
 # One policy file into four globals: _e_vals (allow), _p_vals (pack) and
 # _d_vals (deny), one value per line, and _m_mode, which is `absent` or the one
 # valid mode. Called at statement position in the caller's shell and nowhere
 # else (rule R1). A refusal prints and exits 1 here rather than returning 1,
 # because a return code is lost to a caller whose strict mode is stripped.
 # Host values are validated afterwards by section 4.3b. This reads and counts.
+# The file is read once, by _egress_policy_take, and every parse below sees
+# that one read. A file that is there and cannot be read whole is a refusal.
 _egress_read_file() {                    # <file> <section>
   local _file="$1" _section="$2"
   local _e_line _p_line _d_line _m_line _m_vals="" _m_n=0 _m_raw _d_n=0 _d_raw
   _e_vals="" _p_vals="" _d_vals=""
+  if ! _egress_policy_take "$_file"; then
+    _egress_unread_error "$_file"
+    exit 1
+  fi
   while IFS= read -r _e_line; do
     [ -n "$_e_line" ] || continue
     _e_vals="$_e_vals$_e_line
@@ -9569,6 +9655,16 @@ _egress_read_file() {                    # <file> <section>
     _m_vals="${_m_vals:+$_m_vals, }$_m_line"
     _m_n=$((_m_n + 1))
   done < <(_read_section_all_from_file "$_file" "$_section" mode)
+  # The shared reader tests the path before each of its reads, so a file that
+  # went away in the middle gave some keys and not the rest.
+  if [ -n "$_READ_HELD_FILE" ] && { [ ! -f "$_file" ] || [ ! -r "$_file" ]; }; then
+    _READ_HELD_FILE=""
+    _READ_HELD=""
+    _EG_UNREAD="it changed while cleat was reading it"
+    _EG_UNREAD_FIX="re-run cleat"
+    _egress_unread_error "$_file"
+    exit 1
+  fi
   _d_raw=$(_egress_raw_key_count "$_file" "$_section" deny)
   if [ "$_d_raw" -gt "$_d_n" ]; then
     error "Empty deny line in [$_section] of $(_sanitize_repo_str "$_file"). A deny with no host would widen the policy."
@@ -9584,6 +9680,8 @@ _egress_read_file() {                    # <file> <section>
     1:0) error "Empty mode line in [$_section] of $(_sanitize_repo_str "$_file")."; exit 1 ;;
     *) error "More than one mode line in [$_section] of $(_sanitize_repo_str "$_file"): $(_sanitize_repo_str "$_m_vals")"; exit 1 ;;
   esac
+  _READ_HELD_FILE=""
+  _READ_HELD=""
 }
 
 # Section 4.3b on the host side: prints the normalized name and returns 0, or
@@ -9703,6 +9801,12 @@ _write_egress_to_file() {
     *) error "Refusing to write an egress policy without a mode"; return 1 ;;
   esac
   if ! _egress_path_is_writable_policy "$file"; then return 1; fi
+  # The write keeps what it can read. A file it cannot read whole would come
+  # back holding its first part, or the [egress] section and nothing else.
+  if ! _egress_policy_readable "$file"; then
+    _egress_unread_error "$file"
+    return 1
+  fi
   mkdir -p "$(dirname "$file")" 2>/dev/null || true
   before="$(_egress_section_canon "$file")"
   # A sixth argument is the section as the caller read it before deciding
@@ -14790,6 +14894,13 @@ _egress_cmd_inherit() {                  # <box> <assume_yes>
   if [[ ! -e "$file" && ! -L "$file" ]]; then
     info "Box ${BOLD}${box}${RESET} has no egress file of its own. It already inherits the global policy."
     return 0
+  fi
+  # What the drop widens to is the global section. When that cannot be read
+  # nothing resolves, and the fault is not this box's file, so nothing is
+  # dropped on its account.
+  if ! _egress_policy_readable "$CLEAT_GLOBAL_CONFIG"; then
+    _egress_unread_error "$CLEAT_GLOBAL_CONFIG"
+    return 1
   fi
   # A file that does not parse refuses every launch of the box, and dropping
   # it is the way out, so its failure to resolve must not block the drop.

@@ -736,7 +736,7 @@ _create_and_v154_hash() {
   assert_failure
   run grep -E '^docker (image inspect|pull) .*cleat-gw' "$DOCKER_CALLS"
   assert_failure
-  run grep -Ei 'HTTPS_PROXY=|http_proxy=|NO_PROXY=' "$DOCKER_CALLS"
+  run grep -Ei 'HTTPS_PROXY=|http_proxy=|NO_PROXY=|NODE_USE_ENV_PROXY=' "$DOCKER_CALLS"
   assert_failure
   # Nor the settings 7.3 pairs with the excluded hosts: an uncaged Claude Code
   # keeps its telemetry, connectors and Artifact tool. The session exec ran,

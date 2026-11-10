@@ -105,11 +105,16 @@ _EGRESS_PULL_BOUND_S=300          # 8.0, the bound on the one gateway image pull
 _EGRESS_SHIM_STALE=90             # 8.6, three missed 30 second heartbeats
 # Where a caged box's tools find the relay (8.6), and what never goes through
 # it: a dev server in the box. Both cases of each name, because curl reads
-# http_proxy only in lower case and wget reads only lower case.
+# http_proxy only in lower case and wget reads only lower case. Node reads
+# none of them unless NODE_USE_ENV_PROXY=1 says so: without it fetch, https
+# and corepack ask a resolver the box does not have. It is its own variable
+# because exec_claude's heap flag owns NODE_OPTIONS. All of these ride each
+# exec. None is in the box's create line, so adding one recreates no box.
 _EGRESS_PROXY_URL="http://127.0.0.1:3128"
 _EGRESS_NO_PROXY="localhost,127.0.0.1,::1"
 _EGRESS_PROXY_ENV=(-e "HTTPS_PROXY=$_EGRESS_PROXY_URL" -e "https_proxy=$_EGRESS_PROXY_URL"
-  -e "http_proxy=$_EGRESS_PROXY_URL" -e "NO_PROXY=$_EGRESS_NO_PROXY" -e "no_proxy=$_EGRESS_NO_PROXY")
+  -e "http_proxy=$_EGRESS_PROXY_URL" -e "NO_PROXY=$_EGRESS_NO_PROXY" -e "no_proxy=$_EGRESS_NO_PROXY"
+  -e "NODE_USE_ENV_PROXY=1")
 # The settings spec 7.3 pairs with the hosts the core pack leaves out, so
 # Claude Code in a caged box never tries them and no session ends on a denial
 # nobody can act on: the usage and error intakes, claude.ai connectors and the

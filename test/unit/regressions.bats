@@ -12192,3 +12192,35 @@ _unknown_pack_editor() {                 # <rows>
   assert_success
   assert_output --partial "Applied to $CN: its gateway reloaded."
 }
+
+# ── Node reads the relay's address in a caged box (F1c) ──────────────────────
+
+@test "regression vNEXT: Node's own fetch in a caged box never tried the relay" {
+  # Node reads HTTPS_PROXY only with NODE_USE_ENV_PROXY=1 set. Without it
+  # fetch, https and corepack asked the box's missing resolver for the name
+  # and failed with EAI_AGAIN on every host, listed or not. The request never
+  # reached the gateway, so no log row said why. Measured on the real engine
+  # with Node 24 from the image. The session and the [setup] exec both carry
+  # the variable now. A box under no policy never does.
+  _caged_run_setup
+  caged_box
+  mock_docker_ps "$CN"
+  mock_docker_ps_a "$CN"
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  _is_interactive() { return 0; }
+  _wait_for_coder_remap() { true; }
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run assert_docker_exec_has "$CN" "-e NODE_USE_ENV_PROXY=1 "
+  assert_success
+  : > "$DOCKER_CALLS"
+  _SETUP_DECLARED=1; _SETUP_TRUSTED=1
+  _build_setup_payload() { printf 'corepack enable\n'; }
+  _setup_payload_hash() { printf 'h1'; }
+  _trust_lookup_setup() { printf 'h1'; }
+  run _maybe_run_setup "$CN" "$TEST_TEMP/project" main 1
+  assert_success
+  run grep "^docker exec .*-w /workspace $CN runuser -u coder -- bash -e " "$DOCKER_CALLS"
+  assert_success
+  assert_output --partial "-e NODE_USE_ENV_PROXY=1 "
+}

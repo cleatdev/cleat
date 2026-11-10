@@ -19297,6 +19297,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_apply_now_rendered_here" "a global policy write reached into a box another config directory caged"
 
+# Node reads the relay's address only with NODE_USE_ENV_PROXY=1 (F1c).
+cat > "$SED_TMP" << 'SED'
+s@^  -e "http_proxy=[$]_EGRESS_PROXY_URL" -e "NO_PROXY=[$]_EGRESS_NO_PROXY" -e "no_proxy=[$]_EGRESS_NO_PROXY"$@&)@
+/^  -e "NODE_USE_ENV_PROXY=1")$/d
+SED
+try "vnext_egress_proxy_env_node" "Node's own fetch in a caged box never tried the relay"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

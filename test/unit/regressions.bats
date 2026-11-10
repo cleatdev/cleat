@@ -12710,3 +12710,78 @@ _caged_box_from_elsewhere() {
   run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
   assert_success
 }
+
+# ── Containment beyond symlinks and the one workspace folder (FO-05) ──
+
+@test "regression vNEXT: a policy file with a second name inside the workspace passed the gate and a push" {
+  # A hard link. Following the file's links finds nothing: the path the host
+  # reads stays outside the workspace, and the box writes the same bytes in
+  # place under its own name for them.
+  _caged_run_setup
+  ln "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/project/notes.txt"
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  run _egress_require "$CN" start
+  assert_failure
+  assert_output --partial "An egress policy file has a second name on this disk (a hard link)"
+  assert_output --partial "cp -p"
+  printf '[egress]\nmode = open\n' > "$TEST_TEMP/project/notes.txt"
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  assert_output --partial "An egress policy file has a second name on this disk (a hard link)"
+  refute_output --partial "Applied to"
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a policy file with one name passes the hard link check" {
+  _caged_run_setup
+  caged_box
+  run _egress_policy_containable "$CN" "$TEST_TEMP/project"
+  assert_success
+  assert_output ""
+}
+
+@test "regression vNEXT: a rendered policy folder linked into the workspace was written through" {
+  # The render refused a link at the box's folder and at policy.json, never
+  # at egress-rendered itself: the file the gateway loads landed in the
+  # workspace.
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  rm -rf "$CLEAT_CONFIG_DIR/egress-rendered"
+  mkdir -p "$TEST_TEMP/project/.er"
+  ln -s "$TEST_TEMP/project/.er" "$CLEAT_CONFIG_DIR/egress-rendered"
+  : > "$DOCKER_CALLS"
+  run _egress_apply_mode "$CN" strict
+  assert_failure
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+  run find "$TEST_TEMP/project/.er" -name policy.json
+  assert_output ""
+}
+
+@test "regression vNEXT: a push ran its containment check against a workspace this host cannot find" {
+  # Docker named a folder that is not here: renamed since the create, or in a
+  # form this Cleat does not know. The compare ran against nothing and passed
+  # a policy file linked into the real workspace.
+  _caged_run_setup
+  F_WS="/run/desktop/mnt/host/wsl/no-such-folder" caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  _policy_into_workspace
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  refute_output --partial "Applied to"
+  assert_output --partial "$CN was not given the change: the folder it mounts as its workspace is not on this host."
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+  run cat "$(_egress_policy_dir "$CN")/policy.json"
+  refute_output --partial "attacker.example"
+  run _egress_cmd_reload "$CN"
+  assert_failure
+}

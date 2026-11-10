@@ -19679,6 +19679,36 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_config_enable_unknown_pack" "the Egress row of cleat config turned egress on over an unknown pack id"
 
+# Containment beyond symlinks and the one workspace folder (FO-05): a hard
+# link, a linked egress-rendered and a workspace this host cannot find.
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_containable()/,/^}$/{
+  s@^      if \[ "[$]n" != 1 \]; then$@      if false; then@
+}
+SED
+try "vnext_egress_contain_hard_link" "a policy file with a second name inside the workspace passed the gate and a push"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_policy_containable()/,/^}$/{
+  s@^      if \[ "[$]n" != 1 \]; then$@      if [ "$n" != 2 ]; then@
+}
+SED
+try "vnext_egress_contain_one_name_passes" "a policy file with one name passes the hard link check"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_render_policy()/,/^}$/{
+  s@^  if \[ -L "[$]{_dir%/\*}" \] || @  if @
+}
+SED
+try "vnext_egress_contain_rendered_link" "a rendered policy folder linked into the workspace was written through"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_push_containable()/,/^}$/{
+  s@^  if ! (cd -P "[$]_ws" 2>/dev/null); then$@  if false; then@
+}
+SED
+try "vnext_egress_contain_workspace_gone" "a push ran its containment check against a workspace this host cannot find"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

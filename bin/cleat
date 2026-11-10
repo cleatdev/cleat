@@ -9981,12 +9981,23 @@ _egress_real_dir_of() {                  # <file>
   (cd -P "$(dirname "$f")" 2>/dev/null && pwd)
 }
 
+# How many names a file has, following its own links: GNU stat, then BSD.
+# Empty when neither answers.
+_path_link_count() {                     # <file>
+  local n
+  n="$(stat -L -c %h "$1" 2>/dev/null || stat -L -f %l "$1" 2>/dev/null || echo "")"
+  case "$n" in ''|*[!0-9]*) n="" ;; esac
+  printf '%s' "$n"
+}
+
 # The containment check for one box: the config directory, then every file
 # its policy is read from, each followed through its links. A policy file
 # that resolves inside the workspace is one the agent can rewrite, whatever
-# path the host reads it by.
+# path the host reads it by. A hard link is a second name for the same bytes
+# that no path shows, and it can sit in any folder a box mounts, so a policy
+# file with more than one name is refused wherever the other one is.
 _egress_policy_containable() {           # <cname> <workspace>
-  local f rd rsrc
+  local f rd rsrc n
   _egress_config_is_containable "$2" || return 1
   [ -n "$2" ] || return 0
   rsrc="$(cd -P "$2" 2>/dev/null && pwd)" || return 0
@@ -10004,6 +10015,15 @@ _egress_policy_containable() {           # <cname> <workspace>
         echo -e "  ${DIM}It resolves under ${rsrc:-/}, so the agent it restricts could rewrite it. Move it out of the project.${RESET}"
         return 1 ;;
     esac
+    if [ -f "$f" ]; then
+      n="$(_path_link_count "$f")"
+      if [ "$n" != 1 ]; then
+        error "An egress policy file has a second name on this disk (a hard link): ${f/#${HOME}/~}"
+        echo -e "  ${DIM}Whoever can write the other name rewrites the policy, and a box may mount the folder it is in.${RESET}"
+        echo -e "  ${DIM}Fix:${RESET}  give it bytes of its own:  ${BOLD}cp -p ${f/#${HOME}/~} ${f/#${HOME}/~}.new && mv ${f/#${HOME}/~}.new ${f/#${HOME}/~}${RESET}"
+        return 1
+      fi
+    fi
   done
   return 0
 }
@@ -11807,7 +11827,10 @@ $3
 EOF
   _dir="$(_egress_policy_dir "$1")"
   _f="$_dir/policy.json"
-  if [ -L "$_dir" ] || [ -L "$_f" ]; then return 1; fi
+  # Never through a link, at the file, at the box's folder or at the folder
+  # of every box: a link there can lead into a workspace, and the gateway
+  # would load a policy the agent can write.
+  if [ -L "${_dir%/*}" ] || [ -L "$_dir" ] || [ -L "$_f" ]; then return 1; fi
   if ! _egress_path_is_writable_policy "$_f"; then return 1; fi
   mkdir -p "$_dir" 2>/dev/null && chmod 0755 "$_dir" 2>/dev/null || return 1
   _tmp="$(mktemp "$_dir/.policy.XXXXXX" 2>/dev/null)" || return 1
@@ -13254,12 +13277,22 @@ _egress_box_workspace() {                # <cname>
 # The containment check before a policy is pushed into a gateway (5.2): a
 # policy file inside the box's own workspace is one the agent can write, so it
 # is never rendered and never loaded, whichever verb asks. A workspace that
-# cannot be read is not a pass. Prints the refusal and leaves the reason in
-# _EG_APPLY_WHY.
+# cannot be read is not a pass, and neither is one Docker names that this
+# host cannot find (a folder renamed since the create, a source form this
+# Cleat does not know): the compare would run against nothing. Prints the
+# containment refusal and leaves the reason in _EG_APPLY_WHY, with the folder
+# Docker named in _EG_APPLY_WS.
+_EG_APPLY_WS=""
 _egress_push_containable() {             # <cname>
   local _ws
+  _EG_APPLY_WS=""
   if ! _ws="$(_egress_box_workspace "$1")"; then
     _EG_APPLY_WHY=workspace
+    return 1
+  fi
+  if ! (cd -P "$_ws" 2>/dev/null); then
+    _EG_APPLY_WHY=workspace_gone
+    _EG_APPLY_WS="$_ws"
     return 1
   fi
   if ! _egress_policy_containable "$1" "$_ws"; then
@@ -13279,8 +13312,8 @@ _egress_push_containable() {             # <cname>
 # not running returns 0: its gateway renders the policy again when it starts.
 # rc 1 with _EG_APPLY_WHY set when nothing was pushed for a reason that is
 # not the gateway's: label (the box's labels could not be read), uncaged (it
-# has no cage), pin (its pin could not be compared), workspace or contained
-# (_egress_push_containable).
+# has no cage), pin (its pin could not be compared), workspace, workspace_gone
+# or contained (_egress_push_containable).
 _EG_APPLY_WHY=""
 _egress_apply_mode() {                   # <cname> <mode>
   local cname="$1" mode="$2" _gw _got _want
@@ -13328,6 +13361,9 @@ _egress_apply_refusal() {                # <cname> <gateway reason> <gateway fix
     workspace)
       _egress_refuse box "cleat could not read which folder the box mounts, so it cannot tell whether the policy file is out of its reach." \
         "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
+    workspace_gone)
+      _egress_refuse box "the folder it mounts as its workspace is not on this host ($(_sanitize_repo_str "$_EG_APPLY_WS")), so cleat cannot tell whether the policy file is out of its reach." \
+        "start the box again from its project folder, then ${BOLD}cleat egress reload${RESET}" ;;
     contained) _EG_REFUSED=policy ;;
     pin) _egress_refuse policy "$_EG_PIN_BROKEN_WHY" "$_EG_PIN_BROKEN_FIX" ;;
     *) _egress_refuse gateway "$2" "$3" ;;
@@ -13569,6 +13605,8 @@ _egress_apply_now() {                    # <cname or empty>
           _egress_apply_missed_line "$n" "Docker did not answer about it" "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
         contained)
           echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file is within its own reach, as said above." ;;
+        workspace_gone)
+          _egress_apply_missed_line "$n" "the folder it mounts as its workspace is not on this host" "start the box again from its project folder, then ${BOLD}cleat egress reload${RESET}" ;;
         pin)
           _egress_apply_missed_line "$n" "its egress pin could not be read" "${BOLD}cleat egress reload${RESET} in its project says what is wrong with it" ;;
         *)

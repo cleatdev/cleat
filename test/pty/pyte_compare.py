@@ -17,6 +17,10 @@ Known and deliberate differences (reported, each with its reason):
   - pyte drops rows off the top when the window gets shorter. ptydrive cuts
     below the cursor first, as xterm does. Seen only when a walk shrinks the
     window while rows of the screen in use are filled.
+  - A character written over the right half of a wide one: pyte keeps the
+    wide character and shows both. ptydrive blanks the half that is left, as
+    xterm does. Cleat's screens print no wide character, so only a tape made
+    by hand shows it.
 """
 import base64
 import json

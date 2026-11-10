@@ -12174,7 +12174,7 @@ _unknown_pack_editor() {                 # <rows>
   # gateway mounts, asked that gateway to reload the file it already had and
   # printed a line about a box that is not this directory's.
   _caged_run_setup
-  caged_box
+  F_GWPOL="/elsewhere/cleat/egress-rendered/$BH" caged_box
   is_running() { return 0; }
   mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
   rm -rf "$(_egress_policy_dir "$CN")"
@@ -12186,11 +12186,145 @@ _unknown_pack_editor() {                 # <rows>
   assert_output "0"
   run test -e "$(_egress_policy_dir "$CN")"
   assert_failure
-  # The box this directory did cage still takes the write.
-  mkdir -p "$(_egress_policy_dir "$CN")"
+}
+
+# ── Every running caged box of this directory hears about a write (FO-02) ──
+
+# A running caged box of this config directory whose rendered directory is
+# gone: a config copied to a new XDG_CONFIG_HOME, a restored backup, a
+# hand-cleaned egress-rendered. The launch gate passes it on its label and its
+# live digest, and renders nothing while the digest matches.
+_caged_running_unrendered() {
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  rm -rf "$(_egress_policy_dir "$CN")"
+  : > "$DOCKER_CALLS"
+}
+
+@test "regression vNEXT: a global policy write skipped a running caged box whose rendered directory was gone" {
+  # The walk asked for a rendered directory before it would push, so a
+  # narrowing save printed Saved and the new policy in the present tense while
+  # the gateway kept the wider list, with no line about the box.
+  _caged_running_unrendered
   run _egress_apply_now ""
   assert_success
   assert_output --partial "Applied to $CN: its gateway reloaded."
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "regression vNEXT: a policy write to a named box skipped it for lacking a rendered directory" {
+  _caged_running_unrendered
+  run _egress_apply_now "$CN"
+  assert_success
+  assert_output --partial "Applied to $CN: its gateway reloaded."
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "regression vNEXT: a named box is pushed without asking whose policy its gateway mounts" {
+  # The caller named the box, so the walk's question is not asked: no inspect
+  # of the gateway's mounts, and a box file's write reaches its box.
+  _caged_run_setup
+  F_GWPOL="/elsewhere/cleat/egress-rendered/$BH" caged_box
+  is_running() { return 0; }
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now "$CN"
+  assert_success
+  assert_output --partial "Applied to $CN: its gateway reloaded."
+  run grep -c "/etc/cleat-egress" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a policy write said nothing of a running caged box whose label could not be read" {
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  _egress_label_read() { _EG_LABEL_SET=0; _EG_LABEL=""; return 1; }
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  refute_output --partial "Applied to"
+  assert_output --partial "$CN was not given the change: Docker did not answer about it."
+  assert_output --partial "cleat egress reload"
+  run grep -c "gw-admin" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a policy write said nothing of a running caged box whose own file does not resolve" {
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\npack = nosuchpack\n' > "$_EGRESS_BOXES_DIR/$CN"
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  refute_output --partial "Applied to"
+  assert_output --partial "$CN was not given the change: the policy files for it do not resolve."
+  assert_output --partial "cleat egress reload"
+  run grep -c "gw-admin" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a policy write said nothing of a running caged box whose gateway Docker would not describe" {
+  # Whose box it is cannot be told, so it is not skipped as another's.
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  rm -f "$DOCKER_MOCK_DIR/inspect/$GW"
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  refute_output --partial "Applied to"
+  assert_output --partial "$CN was not given the change: Docker did not answer about its gateway."
+  run grep -c "gw-admin" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a policy write said nothing when Docker did not answer" {
+  _caged_run_setup
+  caged_box
+  _daemon_up() { return 1; }
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  run _plain "$output"
+  assert_output "    Docker did not answer, so no running box was given the change. If one is running: cleat egress reload"
+  run grep -c . "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a policy write said nothing when the list of running caged boxes could not be read" {
+  _caged_run_setup
+  caged_box
+  _run_bounded() { shift; case "$*" in "docker ps --filter label=sh.cleat.egress-hash"*) return 1 ;; esac; "$@"; }
+  run _egress_apply_now ""
+  assert_success
+  run _plain "$output"
+  assert_output "    Docker did not answer, so no running box was given the change. If one is running: cleat egress reload"
+}
+
+@test "regression vNEXT: the editor's save said the next box takes a change a running box was told it missed" {
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  rm -f "$DOCKER_MOCK_DIR/inspect/$GW"
+  _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }
+  _egress_refusing_boxes_note() { :; }
+  _EGE_BOX=""
+  _EGE_MODE=strict
+  run _egress_save_consequence strict
+  assert_success
+  assert_output --partial "$CN was not given the change"
+  refute_output --partial "Applies to the next box you start."
+  refute_output --partial "Applies immediately."
 }
 
 # ── Node reads the relay's address in a caged box (F1c) ──────────────────────

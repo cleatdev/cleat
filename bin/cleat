@@ -13329,42 +13329,105 @@ _egress_cmd_reload() {                   # <cname>
   return 1
 }
 
+# Whose rendered policy a box's gateway mounts: the bind source behind
+# /etc/cleat-egress, compared with the directory this config directory renders
+# for the box. The gateway reads that one folder and nothing else, so this is
+# the fact that says whether a write here can reach the box. One bounded
+# inspect. rc 0 this directory's, 1 another's, 2 when Docker did not say.
+# Docker Desktop reports some sources under /host_mnt, and a source can come
+# back by its physical path (macOS /var is a link).
+_egress_gateway_policy_here() {          # <cname>
+  local _src _real
+  _src="$(_egress_box_field "$(_egress_gateway_name "$1")" '{{range .Mounts}}{{if eq .Destination "/etc/cleat-egress"}}{{.Source}}{{end}}{{end}}')" || return 2
+  [ -n "$_src" ] || return 2
+  _src="${_src#/host_mnt}"
+  _src="${_src%/}"
+  [ "$_src" = "$(_egress_policy_dir "$1")" ] && return 0
+  _real="$(cd -P "$CLEAT_CONFIG_DIR" 2>/dev/null && pwd)" || _real=""
+  if [ -n "$_real" ] && [ "$_src" = "$_real/egress-rendered/$(_egress_box_hash "$1")" ]; then return 0; fi
+  return 1
+}
+
+# One line for a running caged box a policy write did not reach.
+_egress_apply_missed_line() {            # <cname> <why> <fix>
+  echo -e "    ${AMBER}!${RESET} ${1} was not given the change: ${2}.  ${DIM}Fix:${RESET} ${3}"
+}
+
+# The one line of a write that could not ask Docker which boxes run. With
+# Docker stopped no box runs and nothing is behind. A daemon that is up and
+# silent may hold a box on the policy from before, so the write says so.
+_egress_apply_unasked_line() {
+  echo -e "    ${DIM}Docker did not answer, so no running box was given the change. If one is running:${RESET} ${BOLD}cleat egress reload${RESET}"
+}
+
 # After a policy write, once enforcement is live: every running caged box the
-# write reaches takes it now. A box's own write reaches that box. A global
-# write reaches every running box that carries the egress label and that this
-# config directory caged, and never recreates one: a crossing is confirmed,
-# and only by its own verb. A reload that fails never fails the write.
-# _EG_APPLIED counts the boxes that took it.
+# write reaches takes it now. A box's own write reaches that box, whatever
+# this config directory has rendered for it. A global write reaches every
+# running box that carries the egress label and whose gateway mounts the
+# policy this config directory renders. The daemon can hold boxes another
+# config directory caged (a second user, a sandbox with its own HOME): such a
+# gateway mounts that directory's policy, a write here cannot reach it, and it
+# is skipped without a word. A rendered directory that is missing here says
+# nothing about whose a box is: the launch gate passes such a box on its label
+# and its live digest, so the write must reach it too.
+# It never recreates a box: a crossing is confirmed, and only by its own verb.
+# A reload that fails never fails the write. Every running caged box of this
+# directory ends a write in one of two states: Applied to, or an amber line
+# that says it was not given the change. _EG_APPLIED counts the boxes that
+# took it and _EG_APPLY_MISSED the ones that were told they did not.
 _EG_APPLIED=0
+_EG_APPLY_MISSED=0
 _egress_apply_now() {                    # <cname or empty>
-  local list n ok=0
+  local list n ok=0 missed=0 named="$1" whose
   _EG_APPLIED=0
+  _EG_APPLY_MISSED=0
   [ "$_EGRESS_ENFORCING" = 1 ] || return 0
-  _daemon_up || return 0
-  if [ -n "$1" ]; then
-    list="$1"
-  else
-    list="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps --filter label=sh.cleat.egress-hash --format '{{.Names}}' 2>/dev/null)" || list=""
+  if ! _daemon_up; then
+    _egress_apply_unasked_line
+    return 0
+  fi
+  if [ -n "$named" ]; then
+    list="$named"
+  elif ! list="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps --filter label=sh.cleat.egress-hash --format '{{.Names}}' 2>/dev/null)"; then
+    _egress_apply_unasked_line
+    return 0
   fi
   while IFS= read -r n; do
     [ -n "$n" ] || continue
-    # The daemon can hold boxes another config directory caged: a second
-    # user, a sandbox with its own HOME. Such a box's gateway mounts the
-    # policy that directory rendered and reads nothing else, so a write here
-    # cannot reach it. Skipped without a word and before any docker call.
-    _egress_rendered_here "$n" || continue
+    if [ -z "$named" ]; then
+      whose=0
+      _egress_gateway_policy_here "$n" || whose=$?
+      case "$whose" in
+        0) ;;
+        1) continue ;;
+        *)
+          missed=$((missed + 1))
+          _egress_apply_missed_line "$n" "Docker did not answer about its gateway" "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}"
+          continue ;;
+      esac
+    fi
     is_running "$n" || continue
-    if ! _egress_label_read "$n" sh.cleat.egress-hash || [ "$_EG_LABEL_SET" != 1 ]; then continue; fi
-    ( _egress_resolve "$n" ) >/dev/null 2>&1 || continue
+    if ! _egress_label_read "$n" sh.cleat.egress-hash; then
+      missed=$((missed + 1))
+      _egress_apply_missed_line "$n" "Docker did not answer about it" "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}"
+      continue
+    fi
+    [ "$_EG_LABEL_SET" = 1 ] || continue
+    if ! ( _egress_resolve "$n" ) >/dev/null 2>&1; then
+      missed=$((missed + 1))
+      _egress_apply_missed_line "$n" "the policy files for it do not resolve" "${BOLD}cleat egress reload${RESET} in its project says which one"
+      continue
+    fi
     _egress_resolve "$n"
     case "$_EG_MODE" in strict|open) ;; *) continue ;; esac
     if _egress_apply_mode "$n" "$_EG_MODE"; then
       ok=$((ok + 1))
       echo -e "    ${DIM}Applied to ${n}: its gateway reloaded.${RESET}"
     else
+      missed=$((missed + 1))
       case "$_EG_APPLY_WHY" in
         label|workspace)
-          echo -e "    ${AMBER}!${RESET} ${n} was not given the change: Docker did not answer about it.  ${DIM}Fix:${RESET} check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
+          _egress_apply_missed_line "$n" "Docker did not answer about it" "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
         contained)
           echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file is within its own reach, as said above." ;;
         *)
@@ -13375,6 +13438,7 @@ _egress_apply_now() {                    # <cname or empty>
 $list
 EOF
   _EG_APPLIED="$ok"
+  _EG_APPLY_MISSED="$missed"
   return 0
 }
 
@@ -18982,7 +19046,11 @@ _egress_save_consequence() {             # <saved mode>
     _egress_refusing_boxes_note
     [ "$_EG_REFUSING" -gt 0 ] && return 0
   fi
-  if [ "$_EG_APPLIED" -gt 0 ]; then
+  # A box that was told it did not take the change has had its line. Neither
+  # sentence below is true of it.
+  if [ "$_EG_APPLY_MISSED" -gt 0 ]; then
+    return 0
+  elif [ "$_EG_APPLIED" -gt 0 ]; then
     echo -e "    Applies immediately. No restart, no rebuild."
   else
     echo -e "    Applies to the next box you start."

@@ -92,6 +92,9 @@ T_WS='{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{en
 T_VOL='{{index .Labels "sh.cleat.role"}} {{index .Labels "sh.cleat.gateway-for"}}'
 T_GW='{{.State.Running}}|{{index .Config.Labels "sh.cleat.role"}}|{{index .Config.Labels "sh.cleat.gateway-for"}}'
 T_HEALTH='{{.State.Health.Status}}'
+# The folder a gateway mounts as its policy, which a policy write compares
+# with the one this config directory renders for the box.
+T_GWPOL='{{range .Mounts}}{{if eq .Destination "/etc/cleat-egress"}}{{.Source}}{{end}}{{end}}'
 # The role read the stop-all and nuke loops make, and the combined inspect of
 # cmd_ps and cmd_status, which leads with the role.
 T_ROLE='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}LABEL={{$v}}{{end}}{{end}}'
@@ -126,6 +129,7 @@ caged_box() {
   mock_docker_inspect_field "$CN" "$T_WS" "${F_WS-$TEST_TEMP/project}"
   mock_docker_volume_inspect_field "$VOL" "$T_VOL" "${F_VOL-egress-sock $BH}"
   mock_docker_inspect_field "$GW" "$T_GW" "${F_GW-true|gateway|$BH}"
+  mock_docker_inspect_field "$GW" "$T_GWPOL" "${F_GWPOL-$(_egress_policy_dir "$CN")}"
   if [ -n "${F_HEALTH_SEQ:-}" ]; then
     local h
     for h in $F_HEALTH_SEQ; do mock_docker_inspect_field "$GW" "$T_HEALTH" "$h"; done

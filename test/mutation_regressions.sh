@@ -19289,13 +19289,88 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_editor_unknown_pack_check" "the typed egress editor opened on an unknown pack id"
 
-# A policy write reaches only the boxes this config directory caged (F1l).
+# A policy write reaches only the boxes this config directory caged (F1l),
+# told apart by the policy each gateway mounts.
 cat > "$SED_TMP" << 'SED'
 /^_egress_apply_now()/,/^}$/{
-  s@^    _egress_rendered_here "[$]n" || continue$@    :@
+  s@^        1) continue ;;$@        1) ;;@
 }
 SED
 try "vnext_egress_apply_now_rendered_here" "a global policy write reached into a box another config directory caged"
+
+# Every running caged box of this directory hears about a write (FO-02). The
+# rendered directory is no test of whose a box is, on the walk or for a box
+# the caller named.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^    is_running "[$]n" || continue$@    _egress_rendered_here "$n" || continue@
+}
+SED
+try "vnext_egress_apply_now_unrendered_walk" "a global policy write skipped a running caged box whose rendered directory was gone"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^    is_running "[$]n" || continue$@    _egress_rendered_here "$n" || continue@
+}
+SED
+try "vnext_egress_apply_now_unrendered_named" "a policy write to a named box skipped it for lacking a rendered directory"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^    if \[ -z "[$]named" \]; then$@    if true; then@
+}
+SED
+try "vnext_egress_apply_now_named_unasked" "a named box is pushed without asking whose policy its gateway mounts"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^      _egress_apply_missed_line "[$]n" "Docker did not answer about it" .*$@      :@
+}
+SED
+try "vnext_egress_apply_now_label_said" "a policy write said nothing of a running caged box whose label could not be read"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^      _egress_apply_missed_line "[$]n" "the policy files for it do not resolve" .*$@      :@
+}
+SED
+try "vnext_egress_apply_now_resolve_said" "a policy write said nothing of a running caged box whose own file does not resolve"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^          _egress_apply_missed_line "[$]n" "Docker did not answer about its gateway" .*$@          :@
+}
+SED
+try "vnext_egress_apply_now_gateway_said" "a policy write said nothing of a running caged box whose gateway Docker would not describe"
+
+# A gateway Docker would not describe is not another directory's.
+cat > "$SED_TMP" << 'SED'
+/^_egress_gateway_policy_here()/,/^}$/{
+  s@|| return 2$@|| return 1@
+}
+SED
+try "vnext_egress_apply_now_gateway_unknown" "a policy write said nothing of a running caged box whose gateway Docker would not describe"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  /^  if ! _daemon_up; then$/,/^  fi$/s@^    _egress_apply_unasked_line$@    :@
+}
+SED
+try "vnext_egress_apply_now_daemon_said" "a policy write said nothing when Docker did not answer"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  /^  elif ! list=/,/^  fi$/s@^    _egress_apply_unasked_line$@    :@
+}
+SED
+try "vnext_egress_apply_now_list_said" "a policy write said nothing when the list of running caged boxes could not be read"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_consequence()/,/^}$/{
+  s@^  if \[ "[$]_EG_APPLY_MISSED" -gt 0 \]; then$@  if false; then@
+}
+SED
+try "vnext_egress_save_consequence_missed" "the editor's save said the next box takes a change a running box was told it missed"
 
 # Node reads the relay's address only with NODE_USE_ENV_PROXY=1 (F1c).
 cat > "$SED_TMP" << 'SED'

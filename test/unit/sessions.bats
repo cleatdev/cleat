@@ -2079,7 +2079,9 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   resolve_project() { echo "$TEST_TEMP/proj"; }
   _sessions_key_dir() { echo "$SDIR"; }
   container_name_for() { echo "cleat-x"; }
-  _mk_trashed "$U1" 1789000000 "deleted thing"
+  # Stamped an hour ago, never a fixed date: the verb sweeps the trash first,
+  # so a fixed stamp ages out of the thirty days and the list comes up empty.
+  _mk_trashed "$U1" "$(( $(date +%s) - 3600 ))" "deleted thing"
   run cmd_sessions trash
   assert_success
   assert_output --partial "Trashed sessions"

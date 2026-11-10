@@ -36,6 +36,8 @@ resolver-adds-host|E05|E05|the resolver adds a host nobody listed
 box-on-a-network|E01,E30,E31|E01 E30 E31|the box is created with a network and the shape check of the CLI is blinded
 box-on-a-network-gate-intact|E01|setup|the box is created with a network, the shape check left as it ships
 denial-writes-no-row|E06,E20,E33|E06 E20 E33|the gateway refuses as before and writes no denial row
+held-host-let-through|E83|E83|a host the pin holds is named as held and let through all the same
+report-counts-old-rows|E24|E24|the session-end report counts what was denied before the session began
 '
 
 usage() {
@@ -177,9 +179,32 @@ make_break() {                           # <name>
           "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$GW_MUT_IMAGE" >> "$CLEAT_E2E_CREATED_LOG" 2>/dev/null || true
       fi
       break_line "$CLI" "$out" "_GATEWAY_IMAGE=\"$pinned\"" "_GATEWAY_IMAGE=\"$GW_MUT_IMAGE\"" ;;
+    held-host-let-through)
+      break_line "$CLI" "$out" \
+        '  if [ -n "$_EG_HELD" ]; then _EG_HOSTS="$(_egress_subtract "$_EG_HOSTS" "$_EG_HELD")"; fi' \
+        '  :' ;;
+    report-counts-old-rows)
+      break_line "$CLI" "$out" \
+        '  off="$(_egress_denials_window "$gw" "$mark_gen:$mark_off" "$copy")"' \
+        '  off=0' ;;
     *) die "no recipe for the break $1" ;;
   esac
   chmod 0755 "$out"
+}
+
+# egress-real.sh keeps the copy of the CLI it tested under its sandbox root.
+# After a run of this script that copy is a broken one. It goes, so nobody
+# picks it up by hand afterwards. Only under a root egress-real.sh marked.
+RAN_HARNESS=0
+drop_broken_copy() {
+  local root="${CLEAT_E2E_ROOT:-${HOME:-}/.cleat-e2e}" f
+  [ "$RAN_HARNESS" = 1 ] || return 0
+  root="${root%/}"
+  case "$root" in /*) ;; *) return 0 ;; esac
+  [ -f "$root/.cleat-e2e-root" ] && [ ! -L "$root" ] || return 0
+  for f in "$root"/cli/bin/cleat "$root"/cli/bin/cleat-*; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then rm -f "$f"; fi
+  done
 }
 
 on_exit() {
@@ -191,6 +216,7 @@ on_exit() {
     case "$f" in "$WORK"/*) rm -f "$f" ;; esac
   done
   rmdir "$WORK/gw" 2>/dev/null
+  drop_broken_copy
   exit "$rc"
 }
 trap on_exit EXIT
@@ -213,6 +239,7 @@ while [ "$i" -lt "${#NAMES[@]}" ]; do
   t0=$SECONDS
   make_break "$name"
   out="$WORK/$name.out"
+  RAN_HARNESS=1
   if [ "$OPT_FULL" = 1 ]; then
     # shellcheck disable=SC2086
     "$HARNESS" --cleat "$WORK/cleat-$name" $PASS > "$out" 2>&1

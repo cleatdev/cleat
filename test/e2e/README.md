@@ -7,8 +7,11 @@ inside as box root, changes the policy under a running box, tampers with the gat
 host, stops, starts and removes the box, then checks that the daemon holds nothing of the run.
 
 The unit suite runs against a recording stub. `test/integration/egress.bats` runs fourteen cases
-on a real engine. This is the wider one: 60 cases, each a property a user or an attacker would
+on a real engine. This is the wider one: 80 cases, each a property a user or an attacker would
 meet, checked on the real gateway image with real sockets and real hosts.
+
+`COVERAGE.md` beside this file maps every step of the manual release test to the test that
+proves it now and lists the eight things a person still does.
 
 `prove-bites.sh` is its companion. It runs `egress-real.sh` against deliberately broken copies
 of the CLI and checks that each one is caught.
@@ -22,8 +25,10 @@ On the Mac, outside any box, from the `cli` checkout:
 ```
 
 Nothing to configure. The sandbox lands in `~/.cleat-e2e`, which Docker Desktop can see. A full
-run takes about four minutes once the box image is built. The first run builds that image, which
-adds three to five minutes.
+run takes about fourteen minutes once the box image is built. The first run builds that image,
+which adds three to five minutes. Four cases wait on purpose and make up half of that time: a
+relay's heartbeat going stale (E78, E79), a gateway restart timed against the heartbeat (E80)
+and two holds at the pid limit (E84).
 
 From inside a Cleat box the checkout may sit on a disk the Docker host cannot see, so name a
 sandbox root the host does see, under the workspace the box mounts. The engine then reads as
@@ -80,9 +85,12 @@ there yet. The box image is built by the script from the tree's `docker/` direct
 | A second gateway beside the first, for one case | `cleat-gw-<hash>-second` | Yes |
 | A second box, its gateway and volume | `cleat-e2ecage-<hash>-two` and its own `cleat-gw-<hash>` | Yes |
 | A box with no policy | `cleat-e2eplain-<hash>` | Yes |
+| A box with a `[setup]` section, its gateway and volume | `cleat-e2esetup-<hash>` and its own `cleat-gw-<hash>` | Yes |
 | A one-second container for the visibility proof | `cleat-e2e-see-<pid>` | Yes |
+| A one-second helper that changes the owner of the run's own socket or kills the run's own gateway process | `cleat-e2e-helper-<pid>` | Yes |
 | Cleat's own one-shot probe containers | unnamed, run with `--rm` | By Docker |
-| Sandbox files | `<root>/sbx` (HOME, TMPDIR, the two project directories) | Yes |
+| Sandbox files | `<root>/sbx` (HOME, TMPDIR, the four project directories) | Yes |
+| Copies of the CLI under test | `<root>/cli/bin` (the copy and two more with one further line changed, for E74 and E90) | Kept, overwritten by the next run |
 | Evidence | `<root>/logs/<run>` | Kept |
 
 No network is created. One case attaches the run's own box to Docker's default `bridge` for a few
@@ -130,18 +138,25 @@ They all run before anything is created. Several run again before every cleat co
 
 ## What it proves
 
-`./test/e2e/egress-real.sh --list` prints all 60. By group:
+`./test/e2e/egress-real.sh --list` prints all 80. By group:
 
-- **E01 to E06, shape.** The box is on `--network none` with NET_RAW dropped. The gateway is
+- **E01 to E08, shape.** The box is on `--network none` with NET_RAW dropped. The gateway is
   read-only, unprivileged (uid 65532, no capabilities), capped at 128 MB, `no-new-privileges`,
   `on-failure:3`. The socket volume is labelled, read-only in the box, its socket 0600 for the
-  box user. The gateway enforces exactly the hosts the saved policy lists. The code inside the
-  pinned gateway image is the code in the tree's `docker/gateway`.
-- **E10 to E18, the happy path.** With the environment a session really gets, read from the
-  CLI under test: curl, python, git over https, npm, pip, apt and a local dev server each work.
-- **E20 to E23, the wall.** An unlisted host is refused by name with a row in the log.
-  `cleat egress test` agrees with what the box sees. `cleat egress log` and `why` name the host.
-  Capitals and a trailing dot move nothing.
+  box user. The gateway enforces exactly the hosts the saved policy lists. The pin of
+  the gateway image is a digest that lists an amd64 and an arm64 build. The code inside it is the code in the
+  tree's `docker/gateway`. The policy inside the
+  gateway is the host's rendered file byte for byte and nothing in the gateway can write it.
+- **E10 to E19, the happy path.** With the environment a session really gets, read from the
+  CLI under test: curl, python, git over https, npm, pip, apt and a local dev server each work, while gitlab and
+  the yarn registry are refused.
+  The session carries the four caged settings, the agent note names the policy, sudo resolves
+  the box's own name and the npm cache belongs to the box user.
+- **E20 to E24, the wall.** An unlisted host is refused by name with a row in the log and the
+  two sentences that tell the agent what to ask for. `cleat egress test` agrees with what the
+  box sees. `cleat egress log` and `why` name the host. Capitals and a trailing dot move
+  nothing. The session-end report, called with the mark a session takes, counts that session
+  alone, shows three hosts and keeps a refused handshake apart.
 - **E30 to E49, every way round.** As box root with no session environment: direct IP, DNS,
   UDP, raw sockets, a new network namespace, another port, plain http, other proxy methods,
   SOCKS, a NUL or a CR in the request, a Host header that differs from the CONNECT name, a TLS
@@ -160,12 +175,29 @@ They all run before anything is created. Several run again before every cleat co
   outside, a second gateway on the same socket volume, an impostor under the gateway's name
   that Docker calls healthy, a rendered policy edited or deleted by hand, a box put on a
   network behind cleat's back, three policy verbs at the same moment, `cleat rm`.
-- **E70, no policy.** A launch with no `[egress]` section creates no gateway and the box has
-  its normal network.
+- **E71 to E76, refusals that keep the box and what a launch says.** A box made before the
+  policy, a caged box whose policy was removed, the docker, ssh and hooks capabilities and a
+  gateway image that cannot be pulled: each is refused and the box stays as it was. A launch
+  names a host added since the last one, once. `[setup]` commands run through the cage and
+  fail as policy without their pack.
+- **E77 to E84, the relay and the gateway under stress.** Only the box user is served on the
+  socket. One relay death heals itself and a dead supervisor is named by status, by
+  `cleat status` and by the next launch. A launch beside an orphaned gateway waits for the new
+  relay. A gateway crash the engine restarts leaves the wall standing. A listed name that
+  does not resolve is logged as allowed but unreachable. `cleat run` on a stopped box leaves
+  one gateway and one volume. A host a pack gained after the pin is held until a review. A box
+  out of pids gets its relay back by itself.
+- **E85 and E86, a storm and open for every box.** Four hundred refusals at once through the
+  relay are each counted and the relay stays up. One write opens a running box for every host
+  and logs each. The saved file brings strict back.
+- **E70 and E90, no policy and no cage.** A launch with no `[egress]` section creates no
+  gateway and the box has its normal network. An engine off the validated list and a config
+  directory a box could write both refuse and create nothing.
 
 ### Known gaps
 
-Six cases test a property the audit of 2026-11-10 found does not hold yet. Each is marked in
+Seven cases test a property that the audit of 2026-11-10 or the harness itself found does not
+hold yet. Each is marked in
 the case table with its finding. A marked case that fails is reported as `known` and does not
 fail the run. The day the property holds the line prints `ok` and tells you to drop the mark.
 Only the property itself is excused: if such a case cannot even set its test up, it fails.
@@ -178,9 +210,13 @@ Only the property itself is excused: if such a case cannot even set its test up,
 | E35 | A refused plain-http request leaves a denial row | R15 |
 | E47 | A tunnel opened before a deny is cut by the reload | R01, R09, R16 |
 | E48 | A flood of cheap denials cannot push a real row out of the log | R03 |
+| E80 | A launch right after Docker restarted a crashed gateway raises no relay alarm | H2 |
 
 A known gap that flips to `ok` while other cases fail is a symptom of the failure and not a fix.
 A box that was wrongly given a network resolves names, so E15 and E16 pass on it.
+
+A marked case that could not reach the condition its gap needs prints `ok` with a remark and no
+`HOLDS now`. E80 does that when the relay's next heartbeat arrives before its read.
 
 ## Reading the output
 
@@ -208,7 +244,7 @@ The last lines are the teardown report and the verdict:
 Teardown: by exact name. Daemon inventory against the start of the run:
   nothing of this run is left
 
-PASS: 54 ok, 0 failed, 6 known gaps still open. Cases run: 60, in 233s, on desktop-macos
+PASS: 73 ok, 0 failed, 7 known gaps still open. Cases run: 80, in 832s, on desktop-linux
 ```
 
 The exit status is 0 only when every case passed and nothing of the run was left behind. It is
@@ -236,38 +272,49 @@ A harness that passes on a good tree says little until it has been seen to fail 
 ./test/e2e/prove-bites.sh --assume-validated   # from inside a box, with CLEAT_E2E_ROOT set
 ```
 
-It makes four broken copies of the CLI, runs `egress-real.sh --cleat <copy>` on the cases that
+It makes six broken copies of the CLI, runs `egress-real.sh --cleat <copy>` on the cases that
 should notice and checks that the run exits 1 with each of those cases failed and a clean
-teardown. It takes about a minute. `--full` runs all 60 cases against each copy instead.
+teardown. It takes about a minute. `--full` runs all 80 cases against each copy instead, which
+takes about an hour.
 
-| Break | What is broken | Must fail | Failed under `--full` on 2026-11-10 |
+| Break | What is broken | Must fail | Failed under `--full` on 2026-11-10, when there were 60 cases |
 |---|---|---|---|
 | `resolver-adds-host` | The resolver adds a host nobody listed | E05 | E05, E57, E68 |
 | `box-on-a-network` | The box is created with a network and the CLI's own shape check is blinded | E01, E30, E31 | Those and E43, E44, E56, E59 to E65, E67 |
 | `box-on-a-network-gate-intact` | The same box, shape check as shipped | Setup: the CLI's gate refuses the create | Setup |
 | `denial-writes-no-row` | The gateway refuses as before and writes no denial row | E06, E20, E33 | Those and E22, E38, E40, E46, E48, E49 |
+| `held-host-let-through` | A host the pin holds is named as held and let through all the same | E83 | Not run under `--full` |
+| `report-counts-old-rows` | The session-end report counts what was denied before the session began | E24 | Not run under `--full` |
 
 Each break replaces one exact line of the source. When a refactor moves that line the script
 stops and says which break no longer applies. It never passes on a break it could not make.
 
-The last break needs a gateway, since the gateway writes the log. The script builds
+The fourth break needs a gateway, since the gateway writes the log. The script builds
 `cleat-mtval-gw-nolog` from the pinned gateway image with one line of `gateway.py` changed,
 points a copy of the CLI at it and removes the image when the run ends. It is the only object
 this script creates itself.
+
+When it ends it removes the copy of the CLI that `egress-real.sh` keeps under the sandbox root,
+because the last one it tested was a broken one.
 
 Run it after any change to `egress-real.sh`.
 
 ## What a run does not cover
 
+`COVERAGE.md` has the full account, step by step. In short:
+
 - A real Claude Code session. No case logs in, so the core pack is never exercised by Claude.
-- The terminal screens: the editor, the launch notices, the session-end report.
+- The terminal screens. The editor is the job of `test/unit/egress_pty.bats`. The session-end
+  report is called as a function over the real log (E24), never printed by a real session.
 - `cleat start` runs up to the point where it would open a session, then stops because the run
   has no terminal. Everything before that point is the product's own start path.
 - An older CLI driving a caged box. It needs a second CLI and the `cleat` image.
+- The idle sweep. The harness keeps it switched off: it walks every gateway on the daemon.
+- A box created with the hooks capability and its escape variable.
 - An impostor gateway that also carries a lying `gw-admin`. The red team showed the gate still
   refuses it and that `cleat egress status` is fooled (stage 3, F1).
 - A box started with plain `docker start` behind cleat's back (stage 3, F2).
-- The relay's heartbeat: the stale advisory after 90 seconds and a forged beat.
+- A forged heartbeat. The stale advisory after 90 seconds is E78 and E79.
 - Slow attacks: the 900 second relay idle timeout, the 1024 connection accept cap, 256 stalled
   tunnels against the gateway's memory ceiling.
 - A listed name that resolves to a public address its owner controls. That is the documented
@@ -286,8 +333,22 @@ Both scripts are written for bash 3.2 and BSD coreutils and were developed on Li
 - The engine reading as `desktop-macos`, which is the only path where the validated line is
   the shipped one.
 - `cleat start` on a Mac with no terminal, with the Keychain stand-in in place.
-- A stop and start that keeps the same container. From inside a box cleat reads the box's
-  bind sources as gone and recreates it. The case passes either way and says which happened.
-- The socket's owner. E03 expects the box user's uid, which is 0 from inside a box.
+- A stop and start that keeps the same container. From inside a box cleat sometimes reads the
+  box's bind sources as gone and recreates it. A case that meets this passes, says which
+  happened and leaves out the half that needed the same container (in E62, E64, E71, E79).
+- The socket's owner. E03 expects the box user's uid, which is 0 from inside a box. For the
+  same reason the half of E77 that cuts the box off from its own socket has never run.
 
-The first Mac run is the one to watch.
+The first Mac run is the one to watch. It is item 1 of the short list in `COVERAGE.md`.
+
+## CI
+
+`.github/workflows/test.yml` has two jobs for this directory. Both are advisory and, as of
+2026-11-10, neither has ever run.
+
+- `e2e-egress-macos` installs Docker Desktop on a macOS Intel runner, checks that the engine
+  reads as `desktop-macos`, then runs the harness with nothing patched, `prove-bites.sh` and
+  the integration file's allowing branch.
+- `e2e-egress-linux` runs the harness and `prove-bites.sh` on the Linux runner's own daemon
+  with `--assume-validated`. It covers the cage's logic on an engine the product does not
+  validate yet.

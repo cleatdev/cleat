@@ -690,3 +690,177 @@ jobs:
         run: |
           rc=0; ./test/integration/run.sh > "$RUNNER_TEMP/integration-rootless.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/integration-rootless.log"; exit "$rc"
+
+  # ── The egress cage on a real engine: test/e2e/egress-real.sh ────────────────
+  # test/e2e/egress-real.sh creates a caged box and its gateway through a copy
+  # of bin/cleat, attacks the cage from inside, changes the policy under it and
+  # checks at the end that the daemon holds nothing of the run. It replaces most
+  # of the manual release test (test/e2e/COVERAGE.md has the map). Two legs:
+  #
+  #   e2e-egress-macos  Docker Desktop on a macOS Intel runner. The engine reads
+  #                     desktop-macos, the one engine the product validates, so
+  #                     the copy of the CLI carries the shipped validated line
+  #                     and nothing is patched. This is the leg that stands in
+  #                     for the maintainer's Mac. It also runs the integration
+  #                     file's allowing branch, which every other leg skips
+  #                     because every other leg reads an engine that refuses.
+  #   e2e-egress-linux  The Linux runner's own daemon, with --assume-validated.
+  #                     It covers the cage's LOGIC on an engine the product does
+  #                     not validate yet (engine-linux). A green run here says
+  #                     the gateway, the relay and the CLI agree with each
+  #                     other. It does not say the product may enforce on Linux.
+  #
+  # BOTH ARE ADVISORY AND NEITHER HAS EVER RUN. They were written on 2026-11-10
+  # in a session that pushed nothing, so the first push is their first run.
+  # Expect to fix the bring-up before trusting a red or a green. Promote the
+  # macOS leg to blocking once it has been green for a few weeks.
+  #
+  # Time: a full run of the harness took 14 minutes on 2026-11-10 against
+  # Docker Desktop on an Apple Silicon Mac, with the box image already built.
+  # Nobody has timed it on a runner. The step limits below leave room for a
+  # first image build and for a runner half as fast.
+  #
+  # What is measured and what is not (a probe of 2026-10-25, read from run
+  # 40164159830 of the public gh-workflow/setup-docker-desktop-macos action,
+  # whose steps are written out below so this file uses no action it has not
+  # used before):
+  #   measured  Docker Desktop build 244472 installs and starts on macos-15-intel
+  #             in about two minutes, by exactly the commands below (the DMG by
+  #             its build number, hdiutil attach, the app's own install with
+  #             --accept-license, open, then poll docker desktop status and
+  #             docker info). Its docker info carries every signal the engine
+  #             reader needs for desktop-macos.
+  #   inferred  That the reader then prints desktop-macos. The job checks it
+  #             before anything else and fails there if it does not.
+  #   owed      A sha256 pin for the DMG. None was recorded, so none is invented
+  #             here. The build number in the URL is the only pin today.
+  #   caveat    Docker Desktop does not start in a job that grants id-token:
+  #             write. This workflow grants contents: read only. Keep it so.
+  #   licence   The install passes --accept-license. Whether this project may
+  #             run Docker Desktop in CI under Docker's subscription terms is
+  #             the maintainer's decision, to be taken before the first push.
+  e2e-egress-macos:
+    name: egress e2e (macos intel, Docker Desktop, the validated engine)
+    runs-on: macos-15-intel
+    # The sum of the step limits below is past two hours. A healthy run should
+    # take well under one.
+    timeout-minutes: 150
+    needs: test-linux
+    continue-on-error: true       # advisory: never run, see the banner above
+    defaults:
+      run:
+        shell: /bin/bash --noprofile --norc -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Bash version (must be 3.2)
+        timeout-minutes: 2
+        run: |
+          /bin/bash -c 'echo "BASH_VERSION=$BASH_VERSION"' | grep -E '^BASH_VERSION=3\.2\.' \
+            || { echo "Expected /bin/bash to be 3.2.x"; exit 1; }
+      - name: Install Docker Desktop (build 244472, the one the plan measured)
+        timeout-minutes: 15
+        run: |
+          rc=0
+          {
+            set -x
+            curl -fsSL -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/amd64/244472/Docker.dmg"
+            sudo hdiutil attach "$RUNNER_TEMP/Docker.dmg"
+            sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
+            sudo hdiutil detach /Volumes/Docker || true
+          } > "$RUNNER_TEMP/dd-install.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/dd-install.log"; exit "$rc"
+      - name: Start Docker Desktop and wait for the engine
+        timeout-minutes: 12
+        run: |
+          open /Applications/Docker.app
+          n=0
+          until docker desktop status >/dev/null 2>&1 && docker info >/dev/null 2>&1; do
+            n=$((n + 1))
+            [ "$n" -lt 120 ] || { echo "Docker Desktop did not start in ten minutes"; docker desktop status || true; exit 1; }
+            sleep 5
+          done
+          docker version
+          docker info
+      - name: The engine must read as desktop-macos, with nothing patched
+        # The reader docs/egress-validation.md gives: source the checkout, call
+        # the measure. Any other word means this leg would need
+        # --assume-validated, which is exactly what it exists to avoid.
+        timeout-minutes: 3
+        run: |
+          kind="$(/bin/bash -c '. bin/cleat; _egress_engine_kind; echo' 2>/dev/null || true)"
+          echo "engine kind: ${kind:-nothing}"
+          [ "$kind" = desktop-macos ] || { echo "Expected desktop-macos. The run below would refuse to build a cage."; exit 1; }
+      - name: Run the egress harness (shipped validated line, /bin/bash 3.2)
+        # The first run builds the box image and lets cleat pull the gateway
+        # image, so most of this step's time is the build. The sandbox is
+        # ~/.cleat-e2e, under /Users, which Docker Desktop shares by default.
+        timeout-minutes: 60
+        run: |
+          rc=0; /bin/bash ./test/e2e/egress-real.sh > "$RUNNER_TEMP/e2e.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/e2e.log"; : > "$RUNNER_TEMP/e2e.printed"; exit "$rc"
+      - name: Harness log and the failed cases' evidence
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          [ -e "$RUNNER_TEMP/e2e.printed" ] || tail -n 400 "$RUNNER_TEMP/e2e.log" 2>/dev/null || echo "no harness log was written"
+          for f in "$HOME"/.cleat-e2e/logs/*/*.fail; do
+            [ -f "$f" ] || continue
+            echo "=== ${f%.fail}.log"; tail -n 120 "${f%.fail}.log" || true
+          done
+      - name: Prove the harness bites (six broken copies of the CLI)
+        timeout-minutes: 15
+        run: |
+          rc=0; /bin/bash ./test/e2e/prove-bites.sh > "$RUNNER_TEMP/bites.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/bites.log"; exit "$rc"
+      - name: Integration file, the allowing branch (egress.bats on the validated engine)
+        # The fourteen cases of test/integration/egress.bats take the caged
+        # launch only on a validated engine. This runner is throwaway, so the
+        # file may build its image under the name cleat, which it must never do
+        # on a developer's machine. The tests isolate HOME, which hides Docker
+        # Desktop's context, so the socket is named outright. It runs whether
+        # or not the harness above passed: the two are separate evidence.
+        if: success() || failure()
+        timeout-minutes: 30
+        env:
+          CLEAT_INT_EXPECT_ENGINE: desktop-macos
+        run: |
+          export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
+          rc=0; ./test/integration/run.sh egress.bats > "$RUNNER_TEMP/integration-b.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/integration-b.log"; exit "$rc"
+
+  e2e-egress-linux:
+    name: egress e2e (ubuntu, cage logic on an engine not yet validated)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    needs: test-linux
+    continue-on-error: true       # advisory: never run, see the banner above
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify docker available
+        timeout-minutes: 3
+        run: docker version
+      - name: Run the egress harness (--assume-validated adds engine-linux to the copy)
+        # The header of the run says which line of the copy was edited. The
+        # shipped CLI refuses this engine, and test-integration proves that.
+        # The runner's user is not root, so the half of case E77 that cuts a
+        # box off from a socket it does not own runs here for the first time.
+        timeout-minutes: 45
+        run: |
+          rc=0; ./test/e2e/egress-real.sh --assume-validated > "$RUNNER_TEMP/e2e.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/e2e.log"; : > "$RUNNER_TEMP/e2e.printed"; exit "$rc"
+      - name: Harness log and the failed cases' evidence
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          [ -e "$RUNNER_TEMP/e2e.printed" ] || tail -n 400 "$RUNNER_TEMP/e2e.log" 2>/dev/null || echo "no harness log was written"
+          for f in "$HOME"/.cleat-e2e/logs/*/*.fail; do
+            [ -f "$f" ] || continue
+            echo "=== ${f%.fail}.log"; tail -n 120 "${f%.fail}.log" || true
+          done
+      - name: Prove the harness bites (six broken copies of the CLI)
+        timeout-minutes: 15
+        run: |
+          rc=0; ./test/e2e/prove-bites.sh --assume-validated > "$RUNNER_TEMP/bites.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/bites.log"; exit "$rc"

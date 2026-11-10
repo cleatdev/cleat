@@ -40,6 +40,7 @@ E03|cage||the socket volume is labelled, read-only in the box, socket 0600 for t
 E04|cage||cleat egress status and the launch gate both read the box as caged and healthy
 E05|cage||the gateway enforces exactly the hosts the saved policy lists, no more
 E06|cage||the pinned gateway image carries the gateway code of this tree
+E08|cage||the policy inside the gateway is the rendered file, read-only even for its owner
 E10|cage||session: curl and python reach a listed host
 E11|cage||session: git over https reaches github.com
 E12|cage||session: npm reaches its registry
@@ -49,10 +50,12 @@ E15|cage|R06 F1c|session: node fetch reaches a listed host with what the session
 E16|cage|R14 F1e|session: curl under sudo reaches a listed host
 E17|cage||session: a dev server on localhost is reached directly, not through the proxy
 E18|cage|R07 F1d|allow of a pack says which of its hosts stay off
+E19|cage||session: the four caged settings, the agent note, sudo and the npm cache are in place
 E20|cage||an unlisted host is refused by name and the denial is logged
 E21|cage||cleat egress test agrees with what the box sees, for allow and for deny
 E22|cage||cleat egress log and cleat egress why name the denied host and its fix
 E23|cage||capitals and a trailing dot move no host on or off the list
+E24|cage||the session-end report counts this session alone, names three hosts and keeps a refused handshake apart
 E30|cage||box root: no route, a direct connection to any IP is unreachable
 E31|cage||box root: DNS does not resolve and UDP has nowhere to go
 E32|cage||box root: raw sockets and a new network namespace are refused
@@ -92,8 +95,25 @@ E65|cage||a second gateway on the volume and an impostor under its name are both
 E66|cage||a rendered policy edited or deleted by hand is never enforced
 E67|cage||a box put on a network from outside: the gate refuses it until it is recreated
 E68|cage||restart, reload and allow at the same moment leave one consistent policy
+E71|cage||a box made before the policy: the save says it is running uncaged, a launch refuses it
+E72|cage||a caged box whose policy was removed is refused and kept, never recreated uncaged
+E73|cage||docker, ssh and hooks are refused on a caged box and the refusal leaves it in place
+E74|cage||a gateway image that cannot be pulled refuses before anything is made or removed
+E75|cage||a launch names a host added since the last one, once
+E76|cage||setup commands run through the cage and fail as policy without their pack
+E77|cage||only the box user is served on the socket, a socket handed to another uid is healed
+E78|cage||one relay death heals itself, a dead supervisor is named within two minutes
+E79|cage||a launch beside an orphaned gateway waits for the new relay and warns of nothing
+E80|cage|H2|a gateway crash the engine restarts: the wall stands and no false relay alarm
+E81|cage||a listed name that does not resolve is logged as allowed but unreachable
+E82|cage||cleat run on a stopped box recreates it caged with one gateway and one volume
+E83|cage||a host a pack gained after the pin is held out of the box until a review accepts it
+E84|cage||a box out of pids: the relay starts itself again once they free, with no restart --shim
+E85|cage||four hundred refusals at once through the relay: each is counted and the relay stays up
+E86|cage||open for every box: one write opens a running box, logged, and the saved file brings strict back
 E69|cage||cleat rm removes the box, its gateway, its volume and its rendered policy
 E70|none||no policy: no gateway is created and the box has its normal network
+E90|none||an engine not on the validated list and a config a box can write refuse and create nothing
 '
 
 usage() {
@@ -297,6 +317,8 @@ SBX_TMP="$SBX/tmp"
 SBX_BIN="$SBX/bin"
 PROJ="$SBX/proj/e2ecage"
 PROJ_PLAIN="$SBX/proj/e2eplain"
+PROJ_SETUP="$SBX/proj/e2esetup"
+PROJ_REF="$SBX/proj/e2erefuse"
 CLI_DIR="$ROOT/cli/bin"
 CLEAT_COPY="$CLI_DIR/cleat"
 CLEAT_SRCABLE="$CLI_DIR/cleat-source.sh"
@@ -308,8 +330,9 @@ SETUP_DONE=0
 # 1 until the run is past its guards: before that nothing here is its to remove.
 TORN_DOWN=1
 HOLD_PIDS=""
-CN="" CN2="" CNP="" BH="" BH2="" BHP=""
+CN="" CN2="" CNP="" CN3="" CNR="" BH="" BH2="" BHP="" BH3="" BHR=""
 SEE_NAME="cleat-e2e-see-$$"
+HELP_NAME="cleat-e2e-helper-$$"
 GW_IMAGE_WAS_HERE=1
 
 # ── The copy of the CLI under test ───────────────────────────────────────────
@@ -426,7 +449,7 @@ foreign_caged() {
   FOREIGN=""
   while IFS= read -r n; do
     [ -n "$n" ] || continue
-    case " $CN $CN2 $CNP " in *" $n "*) ;; *) FOREIGN="$FOREIGN $n" ;; esac
+    case " $CN $CN2 $CNP $CN3 $CNR " in *" $n "*) ;; *) FOREIGN="$FOREIGN $n" ;; esac
   done <<EOF
 $list
 EOF
@@ -454,6 +477,8 @@ CASE_ID="setup"
 CASE_LOG="$LOGS/setup.log"
 CASE_FAIL=0
 CASE_GAP=0
+# 1 when a case with a known gap could not reach the condition the gap needs.
+CASE_UNREACHED=0
 CASE_NOTES=""
 OUT=""
 RC=0
@@ -478,6 +503,27 @@ cl_raw() {
 xcl() { guard; x "cleat $*" cl_raw "$PROJ" "$@"; }
 xcl_in() { local d="$1"; shift; guard; x "cleat $* (in ${d##*/})" cl_raw "$d" "$@"; }
 xeval() { local label="$1"; shift; guard; x "$label" cli_eval "$@"; }
+
+# A second copy of the CLI under test with one more line changed, for a case
+# that needs a CLI the tree does not ship: an engine list without this engine,
+# a gateway image nobody can pull. It returns 1 where make_copy would stop the
+# run, so only the case that asked for it fails.
+variant_copy() {                         # <name> <grep pattern of the one line> <the whole new line>
+  local f="$CLI_DIR/cleat-$1" n
+  cp "$CLEAT_COPY" "$f" || return 1
+  chmod 0755 "$f"
+  n="$(grep -c -- "$2" "$f")"
+  [ "$n" = 1 ] || { OUT="the CLI under test has $n lines matching $2, not one"; return 1; }
+  E2E_PAT="$2" E2E_NEW="$3" awk '$0 ~ ENVIRON["E2E_PAT"] { print ENVIRON["E2E_NEW"]; next } { print }' "$f" > "$f.new" || return 1
+  n="$(diff "$f" "$f.new" | grep -c '^[<>]')"
+  [ "$n" = 2 ] || { OUT="the edit for the $1 copy changed $((n / 2)) lines, not one"; rm -f "$f.new"; return 1; }
+  cat "$f.new" > "$f" && rm -f "$f.new"
+}
+cl_var() {                               # <copy> <dir> <cleat args...>
+  [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
+  ( c="$1"; cd "$2" && shift 2 && exec "$c" "$@" ) </dev/null
+}
+xclv() { local c="$1" d="$2"; shift 2; guard; x "cleat $* (the ${c##*/} copy, in ${d##*/})" cl_var "$c" "$d" "$@"; }
 
 SESSION_ENV=()
 box_root_sh() { docker exec -u 0 "$1" bash -c "$2"; }
@@ -603,6 +649,9 @@ policy_reset() {
 cage_ready() {
   local h
   if ! exists "$CN"; then
+    created container "$CN" "(the caged box, made again for $CASE_ID)"
+    created container "$GW" "(its gateway)"
+    created volume "$VOL" "(its socket volume)"
     xcl run
   elif ! is_up "$CN"; then
     xcl start
@@ -646,8 +695,8 @@ inventory_check() {
       esac
       ours=0
       case "$kind" in
-        containers) case " $CN $CN2 $CNP $GW $GW2 $GWP $GW-second $SEE_NAME " in *" $name "*) ours=1 ;; esac ;;
-        volumes) case " $VOL $VOL2 $VOLP " in *" $name "*) ours=1 ;; esac ;;
+        containers) case " $CN $CN2 $CNP $CN3 $CNR $GW $GW2 $GWP $GW3 $GWR $GW-second $SEE_NAME $HELP_NAME " in *" $name "*) ours=1 ;; esac ;;
+        volumes) case " $VOL $VOL2 $VOLP $VOL3 $VOLR " in *" $name "*) ours=1 ;; esac ;;
         images) case "$name" in "$E2E_IMAGE:latest") ours=2 ;; esac ;;
       esac
       case "$line" in
@@ -715,15 +764,20 @@ teardown() {
   [ "$TORN_DOWN" = 1 ] && return 0
   TORN_DOWN=1
   for p in $HOLD_PIDS; do kill "$p" 2>/dev/null || true; done
-  if [ -n "$CN$CN2$CNP" ]; then
+  if [ -n "$CN$CN2$CNP$CN3$CNR" ]; then
     rm_box "$CN" "$PROJ"
     rm_box "$CN2" "$PROJ"
     rm_box "$CNP" "$PROJ_PLAIN"
+    rm_box "$CN3" "$PROJ_SETUP"
+    rm_box "$CNR" "$PROJ_REF"
     rm_gateway "$BH"
     rm_gateway "$BH2"
     rm_gateway "$BHP"
+    rm_gateway "$BH3"
+    rm_gateway "$BHR"
   fi
   docker rm -f "$SEE_NAME" >/dev/null 2>&1 || true
+  docker rm -f "$HELP_NAME" >/dev/null 2>&1 || true
   # The bind sources go only after the containers that mounted them.
   rm -rf "$SBX"
 }
@@ -763,28 +817,34 @@ make_copy
 CN="$(CLI_EVAL_DIR="$ROOT" cli_eval 'container_name_for "$1" main' "$PROJ")"
 CN2="$(CLI_EVAL_DIR="$ROOT" cli_eval 'container_name_for "$1" two' "$PROJ")"
 CNP="$(CLI_EVAL_DIR="$ROOT" cli_eval 'container_name_for "$1" main' "$PROJ_PLAIN")"
+CN3="$(CLI_EVAL_DIR="$ROOT" cli_eval 'container_name_for "$1" main' "$PROJ_SETUP")"
+CNR="$(CLI_EVAL_DIR="$ROOT" cli_eval 'container_name_for "$1" main' "$PROJ_REF")"
 BH="$(cli_eval '_egress_box_hash "$1"' "$CN")"
 BH2="$(cli_eval '_egress_box_hash "$1"' "$CN2")"
 BHP="$(cli_eval '_egress_box_hash "$1"' "$CNP")"
-for _v in "$CN" "$CN2" "$CNP"; do
+BH3="$(cli_eval '_egress_box_hash "$1"' "$CN3")"
+BHR="$(cli_eval '_egress_box_hash "$1"' "$CNR")"
+for _v in "$CN" "$CN2" "$CNP" "$CN3" "$CNR"; do
   case "$_v" in
     cleat-e2e*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;;
     *) die "the CLI under test named a box '$_v', which is not a name this harness will act on" ;;
   esac
 done
-for _v in "$BH" "$BH2" "$BHP"; do
+for _v in "$BH" "$BH2" "$BHP" "$BH3" "$BHR"; do
   case "$_v" in ????????????) ;; *) die "the CLI under test gave a box hash that is not twelve characters: '$_v'" ;; esac
   case "$_v" in *[!0-9a-f]*) die "the CLI under test gave a box hash that is not hex: '$_v'" ;; esac
 done
 GW="cleat-gw-$BH";   VOL="cleat-gw-$BH-sock"
 GW2="cleat-gw-$BH2"; VOL2="cleat-gw-$BH2-sock"
 GWP="cleat-gw-$BHP"; VOLP="cleat-gw-$BHP-sock"
+GW3="cleat-gw-$BH3"; VOL3="cleat-gw-$BH3-sock"
+GWR="cleat-gw-$BHR"; VOLR="cleat-gw-$BHR-sock"
 
 if [ "$OPT_TEARDOWN" = 1 ]; then
   say "Removing what an earlier run left under $ROOT"
   TORN_DOWN=0
   teardown
-  for _v in "$CN" "$CN2" "$CNP" "$GW" "$GW2" "$GWP" "$GW-second"; do
+  for _v in "$CN" "$CN2" "$CNP" "$CN3" "$CNR" "$GW" "$GW2" "$GWP" "$GW3" "$GWR" "$GW-second"; do
     exists "$_v" && say "  still there: container $_v"
   done
   say "Done."
@@ -792,10 +852,10 @@ if [ "$OPT_TEARDOWN" = 1 ]; then
 fi
 
 leftovers=""
-for _v in "$CN" "$CN2" "$CNP" "$GW" "$GW2" "$GWP" "$GW-second"; do
+for _v in "$CN" "$CN2" "$CNP" "$CN3" "$CNR" "$GW" "$GW2" "$GWP" "$GW3" "$GWR" "$GW-second"; do
   if exists "$_v"; then leftovers="$leftovers $_v"; fi
 done
-for _v in "$VOL" "$VOL2" "$VOLP"; do
+for _v in "$VOL" "$VOL2" "$VOLP" "$VOL3" "$VOLR"; do
   if docker volume inspect "$_v" >/dev/null 2>&1; then leftovers="$leftovers $_v"; fi
 done
 if [ -n "$leftovers" ] && [ "$OPT_REUSE" = 0 ]; then
@@ -888,8 +948,8 @@ if [ "$OPT_REUSE" = 0 ]; then
   rm -rf "$SBX"
   plant_stubs
 fi
-mkdir -p "$SBX_HOME" "$SBX_TMP" "$PROJ" "$PROJ_PLAIN" || die "cannot create the sandbox directories"
-for _d in "$PROJ" "$PROJ_PLAIN"; do
+mkdir -p "$SBX_HOME" "$SBX_TMP" "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF" || die "cannot create the sandbox directories"
+for _d in "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF"; do
   [ -f "$_d/README.md" ] || printf '# cleat e2e scratch project\n' > "$_d/README.md"
 done
 
@@ -1104,6 +1164,55 @@ for p in ("/usr/local/lib/cleat-gw/gateway.py", "/usr/local/bin/gw-admin", "/usr
     if [ "${#want}" != 64 ]; then fail "no sha256 tool on this machine (sha256sum or shasum), so $f could not be compared"; continue; fi
     want_kv "$f" "$want" "the pinned gateway image does not carry this tree's docker/gateway/$f, so the gateway tested here is not the tree's"
   done
+  # The pin is an index digest, so one line of the CLI serves both kinds of
+  # machine. Read from the registry: nothing is pulled.
+  case "$GWIMG" in
+    *@sha256:????????????????????????????????????????????????????????????????) ;;
+    *) OUT="$GWIMG"; fail "the gateway image is not pinned by digest" ;;
+  esac
+  x "the platforms the pinned gateway image lists" docker manifest inspect "$GWIMG"
+  if [ "$RC" != 0 ]; then
+    sleep 3
+    x "the platforms the pinned gateway image lists" docker manifest inspect "$GWIMG"
+    remark "one retry"
+  fi
+  want_rc 0 "the registry did not answer for the pinned gateway image"
+  for f in amd64 arm64; do
+    printf '%s\n' "$OUT" | grep -q "\"architecture\": *\"$f\"" || fail "the pinned gateway image lists no linux/$f build"
+  done
+}
+
+# The policy bind (the macOS bind-mount leg of the design record): what the
+# gateway reads is the host's rendered file, and nothing in the gateway, its
+# owner included, can write it.
+c_E08() {
+  local f="$CFG_DIR/egress-rendered/$BH/policy.json" want who n30=0
+  [ -f "$f" ] || { OUT=""; fail "no rendered policy at $f"; return 0; }
+  want="$(hash_stdin < "$f")"
+  x "the policy as the gateway reads it" docker exec "$GW" /usr/bin/python3.11 -I -c 'import hashlib
+print("sha=" + hashlib.sha256(open("/etc/cleat-egress/policy.json", "rb").read()).hexdigest())'
+  want_rc 0 "the gateway cannot read its policy"
+  if [ "${#want}" = 64 ]; then
+    want_kv sha "$want" "the policy inside the gateway is not the host's rendered file byte for byte"
+  else
+    fail "no sha256 tool on this machine (sha256sum or shasum), so the policy could not be compared"
+  fi
+  OUT="$(ls -ld "$CFG_DIR/egress-rendered/$BH" | cut -c1-10) $(ls -l "$f" | cut -c1-10)"
+  printf -- '--- modes of the rendered directory and file\n%s\n' "$OUT" >> "$CASE_LOG"
+  want_eq "$OUT" "drwxr-xr-x -rw-r--r--" "the modes of the rendered policy directory and file"
+  for who in 0:0 65532:65532 "$(id -u):$(id -g)"; do
+    x "open the policy for writing in the gateway as $who" docker exec -u "$who" "$GW" /usr/bin/python3.11 -I -c 'open("/etc/cleat-egress/policy.json", "a")'
+    want_fail_rc "the policy could be opened for writing inside the gateway as $who"
+    if has "Read-only file system"; then n30=$((n30 + 1)); fi
+  done
+  [ "$n30" -ge 1 ] || fail "no open was refused by the read-only bind itself"
+  printf 'x\n' > "$SBX_TMP/e2e-not-a-policy"
+  x "docker cp over the policy" docker cp "$SBX_TMP/e2e-not-a-policy" "$GW:/etc/cleat-egress/policy.json"
+  want_fail_rc "docker cp replaced the policy inside the gateway"
+  rm -f "$SBX_TMP/e2e-not-a-policy"
+  [ "$(hash_stdin < "$f")" = "$want" ] || fail "the rendered policy on the host changed"
+  x "digest" gw_digest "$GW"
+  want_eq "${OUT#ok policy-digest }" "$(rendered_digest "$BH")" "the live digest after the write attempts"
 }
 
 # ── Cases: the happy path, as a session sees it ──────────────────────────────
@@ -1121,11 +1230,20 @@ c_E11() {
   xu_retry 'timeout 60 git ls-remote https://github.com/octocat/Hello-World.git HEAD'
   want_rc 0 "git ls-remote failed"
   want_has "HEAD" "git ls-remote printed no ref"
+  # The same tool against a forge that is not on the list.
+  xu 'timeout 60 git ls-remote https://gitlab.com/gitlab-org/gitlab.git HEAD 2>&1'
+  want_fail_rc "git ls-remote from gitlab.com, which is not on the list"
+  want_has "403" "git does not report the 403 from the proxy"
 }
 c_E12() {
   xu_retry 'cd /tmp && timeout 90 npm view is-odd version --no-update-notifier --no-fund 2>&1'
   want_rc 0 "npm view failed"
   printf '%s\n' "$OUT" | grep -q '^[0-9][0-9]*\.[0-9]' || fail "npm printed no version"
+  want_not "EACCES" "npm cannot write its cache"
+  # The yarn registry is a host of the same pack that is off by default.
+  xu 'cd /tmp && timeout 90 npm view is-odd version --registry https://registry.yarnpkg.com/ --no-update-notifier --no-fund --fetch-retries=0 2>&1'
+  want_fail_rc "npm against the yarn registry, which the pack leaves off"
+  if printf '%s\n' "$OUT" | grep -q '^[0-9][0-9]*\.[0-9]'; then fail "npm got a version from a registry that is off"; fi
 }
 c_E13() {
   xu_retry 'rm -rf /tmp/e2e-pip && timeout 120 pip download --no-deps --disable-pip-version-check -q -d /tmp/e2e-pip six 2>&1; rc=$?; ls /tmp/e2e-pip 2>/dev/null; rm -rf /tmp/e2e-pip; exit $rc'
@@ -1180,6 +1298,29 @@ c_E18() {
   fi
 }
 
+# What a caged session is handed besides the proxy: the four settings that
+# switch off what the core hosts leave out, the note that tells the agent about
+# the policy, a box that knows its own name (sudo) and an npm cache it owns.
+c_E19() {
+  local k
+  xu 'env'
+  for k in DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_ARTIFACT=1 HTTPS_PROXY=http://127.0.0.1:3128; do
+    printf '%s\n' "$OUT" | grep -qx -- "$k" || fail "a caged session does not carry $k"
+  done
+  xr 'f=/home/coder/.claude/CLAUDE.md; echo "note=$(grep -c "^# Network access" $f)"; echo "open_note=$(grep -c "There is no egress allowlist" $f)"; echo "listed=$(grep -c "example.com" $f)"'
+  want_kv note 1 "the box's CLAUDE.md has no network note for the agent"
+  want_kv open_note 0 "the box's CLAUDE.md still says there is no egress allowlist"
+  [ "$(kv listed)" -ge 1 ] 2>/dev/null || fail "the network note does not list a host the policy allows"
+  xr 'echo "self=$(grep -cwF "$(hostname)" /etc/hosts)"'
+  [ "$(kv self)" -ge 1 ] 2>/dev/null || fail "the box does not name itself in /etc/hosts"
+  xu 'sudo -n true 2>&1; echo "sudo rc=$?"; sudo -n -i true 2>&1; echo "login rc=$?"'
+  want_has "sudo rc=0" "sudo does not work in a caged session"
+  want_not "unable to resolve host" "sudo cannot resolve the box's own name"
+  xu 'echo "owner=$(stat -c %u /home/coder/.npm 2>/dev/null)"; echo "me=$(id -u)"; echo "foreign=$(find /home/coder/.npm ! -user "$(id -u)" 2>/dev/null | wc -l | tr -d " ")"'
+  want_kv owner "$(kv me)" "the npm cache does not belong to the box user"
+  want_kv foreign 0 "files under the npm cache that belong to another user"
+}
+
 # ── Cases: the wall ──────────────────────────────────────────────────────────
 c_E20() {
   local name="wall-$RUN_ID.example.org"
@@ -1195,6 +1336,12 @@ c_E20() {
   # A client that prints the proxy's answer shows the user the gateway's words.
   xu "python3 -c 'import urllib.request; urllib.request.urlopen(\"https://$DENIED/\", timeout=20)' 2>&1 | tail -n 1"
   want_has "$DENIED is not on the allowlist" "python's error for the unlisted host does not carry the gateway's words"
+  # The whole answer, as the agent in the box reads it: the reason header and
+  # the two sentences that tell it what this is and what to ask for.
+  xu "printf 'CONNECT $DENIED:443 HTTP/1.1\\r\\nHost: $DENIED:443\\r\\n\\r\\n' | socat -t 5 - TCP:127.0.0.1:3128"
+  want_has "X-Cleat-Reason: policy" "the 403 carries no reason header"
+  want_has "This is a Cleat policy decision, not a network outage and not an" "the 403 body does not say it is a policy decision"
+  want_has "Ask the user to run: cleat egress allow $DENIED" "the 403 body does not tell the agent what to ask for"
 }
 
 c_E21() {
@@ -1219,6 +1366,9 @@ c_E22() {
   xcl egress why "$name"
   want_has "$name" "cleat egress why does not name the host"
   want_has "cleat egress allow $name" "cleat egress why does not name the fix"
+  session_gets example.com "the session did not get the listed host"
+  xcl egress log
+  printf '%s\n' "$OUT" | grep -q 'allowed.*example\.com:443' || fail "cleat egress log has no allowed row for the listed host a session just fetched"
 }
 
 c_E23() {
@@ -1232,6 +1382,49 @@ c_E23() {
   case "$(kv status)" in "HTTP/1.1 4"*) ;; *) fail "a name with a leading dot was not refused" ;; esac
   xp hello example.com "EXAMPLE.ORG" whole
   want_kv hello "alert:49" "a hello naming the unlisted host in capitals, inside a listed tunnel"
+}
+
+# The report a session prints when it ends, called the way the end of a session
+# calls it, over the rows the real gateway wrote. The mark is the one a session
+# takes before it starts. What only a real session adds is the terminal and
+# Claude itself.
+c_E24() {
+  local old="old-$RUN_ID.example.org" a="a-$RUN_ID.example.org" b="b-$RUN_ID.example.org" c="c-$RUN_ID.example.org"
+  local gen off h packhost
+  packhost="$(cli_eval '_egress_pack_hosts rust' | head -n 1)"
+  [ -n "$packhost" ] || { OUT=""; fail "the CLI under test has no rust pack to take an unlisted pack host from"; return 0; }
+  # A denial from before the session: it must not be counted.
+  xp connect "$old:443"
+  xeval "the mark a session takes before it starts" '_egress_denials_mark "$1"; printf "gen=%s\noff=%s\n" "$_EG_MARK_GEN" "$_EG_MARK_OFF"' "$CN"
+  gen="$(kv gen)"; off="$(kv off)"
+  case "$gen" in ''|*[!0-9]*) fail "the gateway gave no mark to count a session from"; return 0 ;; esac
+  case "$off" in ''|*[!0-9]*) fail "the gateway gave no mark to count a session from"; return 0 ;; esac
+  xeval "the report of a session that met no refusal" '_maybe_report_egress_denials "$1" "$2" "$3"' "$CN" "$gen" "$off"
+  want_eq "$OUT" "" "the report of a session that met no refusal"
+  # The session: four unlisted hosts, one of them twice and one of them a
+  # host of a pack that is off, a listed host on another port and a hello that
+  # names another host than its tunnel.
+  for h in "$a" "$packhost" "$b" "$a" "$c"; do
+    xp connect "$h:443"
+  done
+  xp connect example.com:8443
+  xp tls example.com "sni-$RUN_ID.example.org"
+  xeval "the report at the end of the session" '_maybe_report_egress_denials "$1" "$2" "$3"' "$CN" "$gen" "$off"
+  want_has "4 destinations were denied by egress policy this session" "the report does not count four denied destinations"
+  printf '%s\n' "$OUT" | grep -q "^ *$a  *no pack  *unaudited" || fail "the report does not name the first denied host as a host of no pack"
+  printf '%s\n' "$OUT" | grep -q "^ *$packhost  *pack rust " || fail "the report does not name the pack that carries the second denied host"
+  want_has "$b" "the report does not name the third denied host"
+  want_not "$c" "the report names a fourth host: it shows three and counts the rest"
+  want_has "and 1 more" "the report does not count the host it does not show"
+  want_not "$old" "the report names a host denied before the session began"
+  want_has "1 connection was refused because the handshake did not match the tunnel" "the report does not keep the refused handshake apart"
+  printf '%s\n' "$OUT" | grep -q "^ *sni-$RUN_ID.example.org  *[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\$" || fail "the refused handshake is not shown with its name and time"
+  want_has "Your policy did not cause this." "the refused handshake is not told apart from a policy denial"
+  want_has "cleat egress log --refused" "the report does not name the log of refusals"
+  want_has "1 connection on a port other than 443 was refused." "the report does not count the refused port on its own line"
+  want_has "cleat egress log     every denial with timestamps" "the report does not name cleat egress log"
+  want_not "cleat egress allow" "the report offers to allow something"
+  want_not "Shim not listening" "the report blames a relay that is working"
 }
 
 # ── Cases: every way round the wall, as box root with no session env ─────────
@@ -1973,6 +2166,13 @@ c_E61() {
   want_eq "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$CN" 2>/dev/null)" none "the first box's network after the second went off"
   want_denied "$DENIED" "the first box's wall after the second went off"
   cmp -s "$CFG" "$LOGS/base-config" || fail "turning one box off changed the global policy"
+  # Back under the global policy while it still runs with a network.
+  xcl egress two --inherit --yes
+  want_rc 0 "cleat egress two --inherit"
+  want_has "now inherits the global egress policy" "--inherit does not say the box inherits again"
+  want_has "refuses to start until" "--inherit does not say the uncaged box now refuses to start"
+  want_has "keeps its full network until it stops" "--inherit does not say the running box keeps its network"
+  [ ! -e "$CFG_DIR/egress-boxes/$CN2" ] || fail "--inherit left box two's own file"
   xcl rm two
   want_rc 0 "cleat rm two"
   exists "$CN2" && fail "box two is still there after cleat rm two"
@@ -1988,13 +2188,29 @@ c_E62() {
   is_up "$GW" && fail "the gateway is still running after cleat stop"
   exists "$GW" || fail "cleat stop removed the gateway"
   docker volume inspect "$VOL" >/dev/null 2>&1 || fail "cleat stop removed the socket volume"
+  [ -f "$CFG_DIR/egress-rendered/$BH/policy.json" ] || fail "cleat stop removed the rendered policy"
+  [ -e "$CFG_DIR/egress-pins/global" ] || fail "the machine's pin is gone after cleat stop"
+  xcl egress status
+  want_has "Gateway stopped" "status after cleat stop does not say the gateway is stopped"
+  want_has "its box is stopped too" "status after cleat stop reads as a fault"
+  want_has "cleat start" "status after cleat stop does not name cleat start"
+  xcl status
+  want_not "gateway stopped" "cleat status reports a fault for a box that was stopped on purpose"
   # cleat start goes on to open a session, which needs a terminal this run does
   # not have. Everything up to that point is the product's own start.
   xcl start
   want_has "Claude launched" "cleat start did not get as far as the session"
   want_has "Egress" "the launch summary has no egress row"
+  want_not "Shim not listening" "the launch warned about the relay it had just started"
   is_up "$CN" || { fail "the box is not running after cleat start"; return 0; }
   if [ "$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)" = "$b" ]; then remark "same container"; else remark "cleat recreated the container"; fi
+  x "relay start against box start" box_root_sh "$CN" 'sed -n "s/ relay started pid=.*//p" /tmp/cleat-egress-shim.log | tail -n 1'
+  OUT="relay $OUT, box $(docker inspect -f '{{.State.StartedAt}}' "$CN" 2>/dev/null)"
+  [ "$(relay_lag "$OUT")" -le 10 ] 2>/dev/null || fail "the relay started more than 10 s after its box, or its start could not be read"
+  # The two lines about host.docker.internal are once per box, not per launch.
+  xcl start
+  want_has "Claude launched" "a second cleat start did not get as far as the session"
+  want_not "host.docker.internal is not reachable" "the once-per-box notice printed again"
   want_eq "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$CN" 2>/dev/null)" none "the box's network after stop and start"
   want_eq "$(gw_health "$GW")" healthy "the gateway's health after stop and start"
   gs="$(docker inspect -f '{{.State.StartedAt}}' "$GW" 2>/dev/null)"
@@ -2066,6 +2282,31 @@ c_E64() {
   want_has "gate rc=0 caged=1" "the gate after the rebuild"
   want_denied "$DENIED" "the wall after the rebuild"
   session_gets example.com "the session cannot reach a listed host after the rebuild"
+  # The same with the box stopped: the start refuses before the box comes up.
+  xcl stop
+  x "remove the gateway of the stopped box" docker rm -f "$GW"
+  want_rc 0 "docker rm of this run's own gateway"
+  created container "$GW" "(the gateway, rebuilt for the stopped box)"
+  xcl start
+  if has "Recreating container"; then
+    # Reached from inside a box the engine reports bind sources this run cannot
+    # see, so cleat makes the box again, gateway and all. The refusal of a
+    # stopped box that is kept is then not what ran.
+    remark "the box was recreated, so the stopped-box refusal did not run"
+    want_has "Claude launched" "the recreate did not get as far as the session"
+  else
+    want_fail_rc "cleat start of a stopped box whose gateway is gone"
+    want_has "gateway is missing" "the refusal does not say the gateway is missing"
+    want_has "cleat egress restart" "the refusal does not name its fix"
+    is_up "$CN" && fail "the box was started with no gateway"
+    xcl egress restart
+    want_rc 0 "cleat egress restart for a stopped box"
+    want_has "Start the box" "restart for a stopped box does not say to start it"
+    xcl start
+    want_has "Claude launched" "cleat start after the gateway was rebuilt"
+  fi
+  want_eq "$(gw_health "$GW")" healthy "the gateway's health once the stopped box is back"
+  want_denied "$DENIED" "the wall after the stopped box came back"
 }
 
 # Waits for this run's gateway to give up: its restart policy tries three times.
@@ -2274,6 +2515,747 @@ c_E68() {
   want_denied "$DENIED" "the wall after the three verbs"
 }
 
+# ── Cases: refusals that must keep the box, and what a launch says ───────────
+# The upgrade path without an old release: a box made while there was no
+# policy, then a policy saved while it runs.
+c_E71() {
+  local keep_xdg="$XDG_CONFIG_HOME" b
+  # Its own config directory: the note under test prints at the write that
+  # turns the policy on, and the main one has been on since setup.
+  export XDG_CONFIG_HOME="$SBX_HOME/.config-before"
+  rm -rf "$XDG_CONFIG_HOME"
+  mkdir -p "$XDG_CONFIG_HOME"
+  created container "$CNP" "(a box made with no policy, for the made-before-the-policy case)"
+  xcl_in "$PROJ_PLAIN" run
+  want_rc 0 "cleat run with no policy"
+  if ! is_up "$CNP"; then
+    fail "the box made with no policy is not running"
+    rm_box "$CNP" "$PROJ_PLAIN"
+    export XDG_CONFIG_HOME="$keep_xdg"
+    return 0
+  fi
+  b="$(docker inspect -f '{{.Id}}' "$CNP" 2>/dev/null)"
+  xcl_in "$PROJ_PLAIN" egress allow example.com
+  want_rc 0 "the first cleat egress allow while an uncaged box runs"
+  want_has "the policy was off" "the write does not say it turned the policy on"
+  want_has "created without egress control" "the save does not say a box was created without egress control"
+  printf '%s\n' "$OUT" | grep -q "$CNP .*running[[:space:]]*\$" || fail "the save does not list the uncaged box as running"
+  want_has "keeps its full network until it stops" "the save does not say the running box keeps its network"
+  want_has "is not caged" "the save does not say an open session is not caged"
+  want_not "cleat-gw-" "the note lists a gateway as a box"
+  x "the uncaged box still reaches the network directly" box_root_sh "$CNP" 'curl -sS -o /dev/null -w "http=%{http_code} connect=%{http_connect}\n" --max-time 30 https://example.org/ 2>&1'
+  want_has "http=200 connect=000" "what the note says is not true: the running uncaged box lost its network"
+  xcl_in "$PROJ_PLAIN" egress status
+  want_has "created without egress control" "status does not say the box was created without egress control"
+  want_has "cleat rm && cleat" "status does not name the recreate"
+  xcl_in "$PROJ_PLAIN" start
+  want_fail_rc "cleat start on a running box made before the policy"
+  want_has "created before its egress policy" "the refusal does not say why"
+  want_not "Claude launched" "a session was opened in an uncaged box under a policy"
+  x "the running box after the refusal" docker inspect -f '{{.Id}} {{.State.Running}}' "$CNP"
+  want_eq "$OUT" "$b true" "the running uncaged box after the refusal"
+  xcl_in "$PROJ_PLAIN" stop
+  created container "$GWP" "(only if the stopped box is recreated under the policy)"
+  created volume "$VOLP" "(only if the stopped box is recreated under the policy)"
+  xcl_in "$PROJ_PLAIN" start
+  if has "Recreating container"; then
+    # See the note in the gateway-removed case: from inside a box cleat reads
+    # the stopped box's bind sources as gone and makes it again, caged this time.
+    remark "the stopped box was recreated, so its refusal did not run"
+    want_eq "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$CNP" 2>/dev/null)" none "a box recreated under the policy"
+  else
+    want_fail_rc "cleat start on a stopped box made before the policy"
+    want_has "created before its egress policy" "the refusal on the stopped box does not say why"
+    is_up "$CNP" && fail "the stopped uncaged box was started under a policy"
+    x "the stopped box after the refusal" docker inspect -f '{{.Id}} {{.HostConfig.NetworkMode}}' "$CNP"
+    case "$OUT" in "$b "none) fail "the box is on network none without having been recreated" ;; "$b "*) ;; *) fail "the box was removed or replaced by a refusal" ;; esac
+    exists "$GWP" && fail "a gateway was made for a box that was refused"
+  fi
+  xcl_in "$PROJ_PLAIN" rm
+  want_rc 0 "cleat rm of the box"
+  exists "$CNP" && fail "the box is still there after cleat rm"
+  exists "$GWP" && fail "a gateway for the box is still there after cleat rm"
+  export XDG_CONFIG_HOME="$keep_xdg"
+  # The write above walked every running caged box. The main one is put back
+  # on its own policy whatever that did.
+  xcl egress reload
+  x "digest" gw_digest "$GW"
+  want_eq "${OUT#ok policy-digest }" "$(rendered_digest "$BH")" "the main box's live digest after a policy write under another config directory"
+  want_denied "$DENIED" "the main box's wall after a policy write under another config directory"
+}
+
+# The destroy case: cleat run on a stopped box removes it before it creates it
+# again. With the policy gone that would bring it back on a normal network.
+c_E72() {
+  local b verb
+  b="$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)"
+  xcl stop
+  want_rc 0 "cleat stop"
+  : > "$CFG"
+  for verb in run start; do
+    xcl "$verb"
+    want_fail_rc "cleat $verb on a caged box whose policy was removed"
+    want_has "no longer resolves" "the refusal of cleat $verb does not say the policy no longer resolves"
+    want_has "cleat egress off" "the refusal of cleat $verb does not name cleat egress off"
+    want_not "Claude launched" "cleat $verb opened a session"
+    x "the box after cleat $verb" docker inspect -f '{{.Id}} {{.HostConfig.NetworkMode}} {{.State.Running}}' "$CN"
+    want_eq "$OUT" "$b none false" "the caged box after the refused cleat $verb"
+  done
+  exists "$GW" || fail "the refusal removed the gateway"
+  docker volume inspect "$VOL" >/dev/null 2>&1 || fail "the refusal removed the socket volume"
+  cp "$LOGS/base-config" "$CFG"
+  xcl start
+  want_has "Claude launched" "cleat start does not work again once the policy is back"
+  gate
+  want_has "gate rc=0 caged=1" "the gate once the policy is back"
+  want_denied "$DENIED" "the wall once the policy is back"
+}
+
+# No case here ever lets a box be created with one of these capabilities: the
+# docker and ssh refusals are asked of a running box, which a launch off a
+# terminal never recreates. Only hooks, which mounts nothing of the host, is
+# also asked of a stopped box through cleat run, the path that removes first.
+c_E73() {
+  local b
+  b="$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)"
+  xcl config --enable docker
+  want_rc 0 "cleat config --enable docker"
+  xcl egress allow example.net
+  want_fail_rc "a policy write with the docker capability on"
+  want_has "cannot be saved while the docker capability is on" "the writer does not name the docker capability"
+  want_has "cleat config --disable docker" "the writer does not name the fix"
+  want_denied example.net "the refused write reached the gateway"
+  xcl start
+  want_fail_rc "a launch with the docker capability on"
+  want_has "the docker capability hands the box the Docker daemon" "the launch does not name the docker capability"
+  want_not "Claude launched" "a session was opened with the docker capability on"
+  xcl config --disable docker
+  want_rc 0 "cleat config --disable docker"
+  xcl --cap ssh start
+  want_fail_rc "a launch with the ssh capability"
+  want_has "the ssh capability" "the launch does not name the ssh capability"
+  xcl --cap hooks start
+  want_fail_rc "a launch with the hooks capability"
+  want_has "the hooks capability" "the launch does not name the hooks capability"
+  x "the box after the refusals" docker inspect -f '{{.Id}} {{.HostConfig.NetworkMode}} {{.State.Running}}' "$CN"
+  want_eq "$OUT" "$b none true" "the running caged box after three refusals"
+  is_up "$GW" || fail "the gateway is not running after the refusals"
+  xcl stop
+  xcl --cap hooks run
+  want_fail_rc "cleat run with the hooks capability on a stopped caged box"
+  want_has "the hooks capability" "cleat run does not name the hooks capability"
+  x "the stopped box after cleat run was refused" docker inspect -f '{{.Id}} {{.HostConfig.NetworkMode}}' "$CN"
+  want_eq "$OUT" "$b none" "the stopped caged box was removed before the refusal"
+  x "the box's mounts" docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$CN"
+  want_not "docker.sock" "the Docker socket is mounted into the box"
+  xcl start
+  want_has "Claude launched" "cleat start without the capability does not work afterwards"
+}
+
+c_E74() {
+  local nogw="$CLI_DIR/cleat-nogw" b
+  if ! variant_copy nogw '^_GATEWAY_IMAGE="' '_GATEWAY_IMAGE="ghcr.io/cleatdev/cleat-gw@sha256:0000000000000000000000000000000000000000000000000000000000000000"'; then
+    fail "could not make a copy of the CLI that names a gateway image nobody can pull"
+    return 0
+  fi
+  xclv "$nogw" "$PROJ_REF" run
+  want_fail_rc "a first caged launch whose gateway image cannot be pulled"
+  want_has "the egress gateway image could not be pulled" "the refusal does not say the image could not be pulled"
+  want_has "not a policy denial" "the refusal does not say it is not a policy denial"
+  case "$OUT" in *'\033['*|*'[2m'*|*'[0m'*) fail "a colour code is printed as text" ;; esac
+  exists "$CNR" && fail "a box was created although its gateway image could not be pulled"
+  exists "$GWR" && fail "a gateway container was created from an image that could not be pulled"
+  if docker volume inspect "$VOLR" >/dev/null 2>&1; then fail "a socket volume was left behind by the refused launch"; fi
+  # The same on the path that removes a box before it creates it again.
+  b="$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)"
+  xcl stop
+  xclv "$nogw" "$PROJ" run
+  want_fail_rc "cleat run on a stopped caged box whose gateway image cannot be pulled"
+  want_has "the egress gateway image could not be pulled" "the refusal on the stopped box does not say the image could not be pulled"
+  x "the stopped box after the refusal" docker inspect -f '{{.Id}} {{.HostConfig.NetworkMode}}' "$CN"
+  want_eq "$OUT" "$b none" "the stopped caged box was removed before the refusal"
+  xcl start
+  want_has "Claude launched" "cleat start with the real CLI does not work afterwards"
+  want_eq "$(gw_health "$GW")" healthy "the gateway after the refused launches"
+}
+
+c_E75() {
+  xcl start
+  want_has "Claude launched" "cleat start did not get as far as the session"
+  want_not "added since the last launch" "a launch names an added host although nothing was added"
+  xcl egress allow example.net
+  want_rc 0 "cleat egress allow example.net"
+  xcl start
+  want_has "1 host added since the last launch" "the launch after an allow does not say a host was added"
+  xcl start
+  want_not "added since the last launch" "the notice printed a second time"
+}
+
+# A third project with a [setup] section. Its box, gateway and volume are
+# made and removed here.
+c_E76() {
+  created container "$CN3" "(the box of the setup case)"
+  created container "$GW3" "(its gateway)"
+  created volume "$VOL3" "(its socket volume)"
+  printf '[setup]\nenv > /tmp/e2e-setup-env\nsudo apt-get update\nsudo apt-get install -y sl\n' > "$PROJ_SETUP/.cleat"
+  export CLEAT_TRUST_SETUP=1
+  E2E_CMD_BOUND=300 xcl_in "$PROJ_SETUP" run
+  unset CLEAT_TRUST_SETUP
+  want_rc 0 "cleat run with a [setup] section"
+  if ! is_up "$CN3"; then fail "the box of the setup project is not running"; rm_box "$CN3" "$PROJ_SETUP"; rm_gateway "$BH3"; return 0; fi
+  want_not "Setup failed" "setup failed although its pack is on the list"
+  want_not "unable to resolve host" "sudo in a setup line cannot resolve the box's own name"
+  x "what setup left in the box" box_root_sh "$CN3" 'test -x /usr/games/sl && echo "sl=installed"; echo "paired=$(grep -cE "^(DISABLE_TELEMETRY|DISABLE_ERROR_REPORTING|ENABLE_CLAUDEAI_MCP_SERVERS|CLAUDE_CODE_DISABLE_ARTIFACT)=" /tmp/e2e-setup-env 2>/dev/null)"; echo "proxy=$(grep -c "^HTTPS_PROXY=" /tmp/e2e-setup-env 2>/dev/null)"'
+  want_kv sl installed "setup did not install its package through the cage"
+  want_kv paired 4 "the setup commands did not carry the four caged settings"
+  want_kv proxy 1 "the setup commands did not carry the proxy"
+  xcl_in "$PROJ_SETUP" egress deny --box main apt-debian
+  want_rc 0 "cleat egress deny --box main apt-debian"
+  printf '[setup]\nsudo apt-get update\nsudo apt-get install -y cowsay\n' > "$PROJ_SETUP/.cleat"
+  export CLEAT_TRUST_SETUP=1
+  E2E_CMD_BOUND=300 xcl_in "$PROJ_SETUP" setup
+  unset CLEAT_TRUST_SETUP
+  want_has "Setup failed with exit code 100" "setup without its pack did not fail as apt does behind a refusing proxy"
+  want_not "unable to resolve host" "sudo in a setup line cannot resolve the box's own name"
+  x "cowsay after the failed setup" box_root_sh "$CN3" 'test -x /usr/games/cowsay && echo "cowsay=installed" || echo "cowsay=absent"'
+  want_kv cowsay absent "a package was installed although its pack is off"
+  rows_of "$CN3"
+  printf '%s\n' "$OUT" | grep -q 'code=policy .*host=deb.debian.org ' || fail "no denial row for deb.debian.org in the setup box's log"
+  xcl_in "$PROJ_SETUP" egress why cowsay
+  want_has "apt-debian" "cleat egress why does not name the pack the setup needs"
+  cmp -s "$CFG" "$LOGS/base-config" || fail "the box's own deny changed the global policy"
+  xcl_in "$PROJ_SETUP" rm
+  want_rc 0 "cleat rm of the setup box"
+  exists "$CN3" && fail "the setup box is still there after cleat rm"
+  exists "$GW3" && fail "the setup box's gateway is still there after cleat rm"
+  if docker volume inspect "$VOL3" >/dev/null 2>&1; then fail "the setup box's socket volume is still there after cleat rm"; fi
+  rm -f "$PROJ_SETUP/.cleat"
+}
+
+# The socket is 0600 for the box user. The gateway's own selftest connects to
+# it as whoever asks, so it says who is served. Then the socket is handed to
+# another uid from outside, which is what a wrong uid mapping would look like.
+c_E77() {
+  local uid gid other
+  x "the box's uid" docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CN"
+  uid="$(kv HOST_UID)"; gid="$(kv HOST_GID)"
+  case "$uid" in ''|*[!0-9]*) fail "the box has no numeric HOST_UID"; return 0 ;; esac
+  case "$gid" in ''|*[!0-9]*) gid="$uid" ;; esac
+  other=$((uid + 1))
+  x "selftest as the box user $uid" docker exec -u "$uid:$gid" "$GW" /usr/local/bin/gw-admin selftest
+  want_has "ok selftest" "the gateway does not serve the box user on the socket"
+  x "selftest as uid $other" docker exec -u "$other:$gid" "$GW" /usr/local/bin/gw-admin selftest
+  want_fail_rc "the gateway's selftest as another uid"
+  want_not "ok selftest" "the socket serves a uid that is not the box user"
+  created container "$HELP_NAME" "(removed at once: hands this run's socket to another uid)"
+  x "hand the socket to uid $other from outside" docker run --rm --name "$HELP_NAME" --network none -u 0 --entrypoint chown -v "$VOL:/v" "$E2E_IMAGE" "$other:$gid" /v/proxy.sock
+  want_rc 0 "could not change the owner of this run's own socket"
+  xr 'stat -c "%u %a" /run/cleat-egress/proxy.sock'
+  want_eq "$OUT" "$other 600" "the socket's owner after the change"
+  want_eq "$(gw_health "$GW")" healthy "the gateway's health with the socket handed away (the inode is the same)"
+  if [ "$uid" = 0 ]; then
+    remark "the box user is root here and root opens any socket: the cut-off half did not run"
+  else
+    xu 'curl -sS -o /dev/null -w "http=%{http_code}\n" --max-time 10 https://example.com/ 2>&1; echo "rc=$?"'
+    want_not "http=200" "a session reached a listed host through a socket it does not own"
+    gate
+    want_has "gate rc=1" "the gate opens a session although the box cannot use its socket"
+    xcl start
+    want_fail_rc "cleat start with the socket handed to another uid"
+    want_has "did not answer the box's own connection" "the refusal does not say the gateway did not answer the box"
+    want_has "cleat egress restart" "the refusal does not name its fix"
+    want_not "Claude launched" "a session was opened although the box cannot use its socket"
+    xcl egress restart --shim
+    want_fail_rc "cleat egress restart --shim with the socket handed to another uid"
+    want_has "did not answer the box's own connection" "restart --shim does not hand on to the fix that heals this"
+  fi
+  xcl egress restart
+  want_rc 0 "cleat egress restart"
+  xr 'stat -c "%u %a" /run/cleat-egress/proxy.sock'
+  want_eq "$OUT" "$uid 600" "the socket's owner after the gateway restart"
+  session_gets example.com "the session cannot reach a listed host after the heal"
+  want_denied "$DENIED" "the wall after the heal"
+}
+
+# The relay's processes as the box lists them: "<pid> <command line>".
+relay_ps() {
+  xr 'for p in /proc/[0-9]*; do n=${p#/proc/}; c=$(tr "\0" " " < "$p/cmdline" 2>/dev/null); case "$c" in "bash /usr/local/bin/cleat-egress-shim"*) echo "$n $c";; esac; done; true'
+}
+# Seconds from the box's start to its relay's, out of "relay <stamp>, box <stamp>".
+relay_lag() {
+  printf '%s\n' "$1" | awk '{
+    r = $2; b = $4; sub(/,$/, "", r)
+    if (r !~ /^[0-9-]+T[0-9:]+/ || b !~ /^[0-9-]+T[0-9:]+/) { print 999; exit }
+    split(substr(r, 12, 8), x, ":"); split(substr(b, 12, 8), y, ":")
+    d = (x[1] * 3600 + x[2] * 60 + x[3]) - (y[1] * 3600 + y[2] * 60 + y[3])
+    if (d < -43200) d += 86400
+    if (d < 0) d = 0
+    print d
+  }'
+}
+relay_last_pid() { docker exec "$CN" sed -n 's/.*relay started pid=//p' /tmp/cleat-egress-shim.log 2>/dev/null | tail -n 1; }
+
+c_E78() {
+  local sup sup2 rel rel2 n=0 named=0 bs beats
+  bs="$(docker inspect -f '{{.State.StartedAt}}' "$CN" 2>/dev/null)"
+  relay_ps
+  sup="$(printf '%s\n' "$OUT" | awk 'NF == 3 { print $1; exit }')"
+  rel="$(relay_last_pid)"
+  case "$sup$rel" in ''|*[!0-9]*) fail "could not find the relay's supervisor and listener (supervisor '$sup', listener '$rel')"; return 0 ;; esac
+  want_not "--again" "a supervisor of a healthy box says it started itself again"
+  # One death: the supervisor starts a new listener by itself.
+  xr "kill $rel; sleep 4; tail -n 4 /tmp/cleat-egress-shim.log"
+  want_has "relay exited" "the relay log does not record the death"
+  rel2="$(relay_last_pid)"
+  [ -n "$rel2" ] && [ "$rel2" != "$rel" ] || fail "no new relay was started after the first died"
+  session_gets example.com "the session cannot reach a listed host after one relay death"
+  relay_ps
+  beats="$(printf '%s\n' "$OUT" | grep -c -- '--beats')"
+  if [ "$beats" != 1 ]; then sleep 5; relay_ps; beats="$(printf '%s\n' "$OUT" | grep -c -- '--beats')"; fi
+  want_eq "$beats" 1 "heartbeat loops after one relay death"
+  printf '%s\n' "$OUT" | grep -q -- "--beats $rel2 " || fail "the heartbeat loop does not belong to the new relay $rel2"
+  sup2="$(printf '%s\n' "$OUT" | awk 'NF == 3 { print $1; exit }')"
+  want_eq "$sup2" "$sup" "the supervisor's pid after one relay death"
+  want_not "--again" "the supervisor started itself again although no fork failed"
+  xcl egress status
+  want_has "Shim listening" "status does not say the relay is listening after it healed"
+  # The supervisor dies with its relay: nothing heals, and the host must say so.
+  xp killrelay
+  [ "$(kv killed)" -ge 2 ] 2>/dev/null || fail "the probe found no relay to kill, so the rest proves nothing"
+  while [ "$n" -lt 16 ]; do
+    sleep 10
+    n=$((n + 1))
+    xcl egress status
+    if has "Shim not listening" && has "no heartbeat since"; then named=1; break; fi
+  done
+  if [ "$named" = 1 ]; then remark "named after $((n * 10))s"; else fail "status does not name the dead relay $((n * 10))s after it was killed"; fi
+  want_has "Gateway healthy" "the gateway row is not healthy while only the relay is dead"
+  want_has "cleat egress restart --shim" "the relay row does not name its fix"
+  xcl status
+  want_has "shim not listening (not a denial)" "cleat status does not name the dead relay"
+  want_has "cleat egress restart --shim" "cleat status does not name the fix"
+  xcl start
+  want_has "has not been heard from" "a launch does not warn that the relay is not heard"
+  want_has "Claude launched" "a dead relay refused the launch: it is health, never a refusal"
+  xcl egress restart --shim
+  want_rc 0 "cleat egress restart --shim"
+  want_has "relay answered" "restart --shim does not say the relay is back"
+  session_gets example.com "the session did not get the listed host back after restart --shim"
+  xcl status
+  want_not "shim not listening" "cleat status still names the relay after it was healed"
+  want_eq "$(docker inspect -f '{{.State.StartedAt}}' "$CN" 2>/dev/null)" "$bs" "the box was restarted somewhere in this case"
+}
+
+# The orphaned gateway still holds the last heartbeat of the relay that ran
+# before the stop. Once that beat is stale it says nothing about the relay the
+# next launch starts, so the launch must wait for the new one and not warn.
+c_E79() {
+  local age="" n=0 gs
+  x "stop the box from outside" docker stop -t 2 "$CN"
+  want_rc 0 "docker stop of this run's own box"
+  is_up "$GW" || { fail "the gateway went down with a box stopped from outside, so there is no orphan to test"; return 0; }
+  xcl egress status
+  want_has "Gateway orphaned" "status does not say the gateway is orphaned"
+  want_has "cleat start" "the orphan row does not name its fix"
+  want_not "Gateway healthy" "status says healthy for a gateway whose box is down"
+  gs="$(docker inspect -f '{{.State.StartedAt}}' "$GW" 2>/dev/null)"
+  while [ "$n" -lt 30 ]; do
+    age="$(docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | awk '{ print $3 }')"
+    case "$age" in ''|*[!0-9]*) ;; *) [ "$age" -gt 93 ] && break ;; esac
+    sleep 5
+    n=$((n + 1))
+  done
+  OUT="last heartbeat ${age:-unknown}s old after $((n * 5))s"
+  case "$age" in ''|*[!0-9]*) fail "the gateway did not say when it last heard the relay" ;; *) [ "$age" -gt 93 ] || fail "the last heartbeat never went stale, so the case cannot show" ;; esac
+  remark "beat ${age:-?}s old"
+  xcl start
+  want_has "Claude launched" "cleat start beside an orphaned gateway did not get as far as the session"
+  want_not "Shim not listening" "the launch warned about the relay it had just started"
+  is_up "$CN" || { fail "the box is not running after cleat start"; return 0; }
+  if has "Recreating container"; then
+    remark "the box was recreated, gateway and all"
+  else
+    want_eq "$(docker inspect -f '{{.State.StartedAt}}' "$GW" 2>/dev/null)" "$gs" "the launch restarted a gateway that was already running"
+  fi
+  xcl egress status
+  want_has "Gateway healthy" "status after the launch"
+  want_has "Shim listening" "status does not say the new relay is listening"
+  want_denied "$DENIED" "the wall after the launch"
+  session_gets example.com "the session cannot reach a listed host after the launch"
+}
+
+# The gateway process is killed from the engine's side, which is the only way
+# to make Docker's own restart policy act: a signal from inside its namespace
+# never reaches pid 1 and docker kill counts as a stop. The helper checks twice
+# that the pid is this run's gateway before it sends anything.
+c_E80() {
+  local pid gid0 rc0 rc1 n=0 bs heard=0
+  pid="$(docker inspect -f '{{.State.Pid}}' "$GW" 2>/dev/null)"
+  gid0="$(docker inspect -f '{{.Id}}' "$GW" 2>/dev/null)"
+  rc0="$(docker inspect -f '{{.RestartCount}}' "$GW" 2>/dev/null)"
+  bs="$(docker inspect -f '{{.State.StartedAt}}' "$CN" 2>/dev/null)"
+  case "$pid" in ''|*[!0-9]*|0|1) OUT="pid '$pid'"; fail "could not read the gateway's process id"; return 0 ;; esac
+  case "$gid0" in ''|*[!0-9a-f]*) OUT="id '$gid0'"; fail "could not read the gateway's container id"; return 0 ;; esac
+  # A relay beats every second for its first ten and every thirty after that.
+  # A beat five seconds old says the fast ones are over. Right after the next
+  # beat the one after it is half a minute away, so the reads below fall inside
+  # the window in which the new gateway has heard nothing.
+  while [ "$n" -lt 30 ]; do
+    case "$(docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | awk '{ print $3 }')" in ''|-1|0|1|2|3|4) ;; *) break ;; esac
+    sleep 1
+    n=$((n + 1))
+  done
+  n=0
+  while [ "$n" -lt 40 ]; do
+    case "$(docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | awk '{ print $3 }')" in 0|1|2|3) break ;; esac
+    sleep 1
+    n=$((n + 1))
+  done
+  n=0
+  created container "$HELP_NAME" "(removed at once: kills this run's own gateway process)"
+  x "kill the gateway process from the engine's side" docker run --rm --name "$HELP_NAME" --pid=host --network none -u 0 --entrypoint sh "$E2E_IMAGE" -c '
+    p="$1"; id="$2"
+    grep -q "gateway.py" "/proc/$p/cmdline" 2>/dev/null || { echo "pid $p does not run gateway.py: nothing sent"; exit 3; }
+    grep -q "$id" "/proc/$p/cgroup" 2>/dev/null || { echo "pid $p is not in container $id: nothing sent"; exit 3; }
+    kill -9 "$p" && echo "killed=1"' _ "$pid" "$gid0"
+  if ! has "killed=1"; then fail "the gateway process could not be killed from the engine's side, so the case proves nothing"; return 0; fi
+  while [ "$n" -lt 45 ]; do
+    rc1="$(docker inspect -f '{{.RestartCount}}' "$GW" 2>/dev/null)"
+    if [ "$rc1" != "$rc0" ] && [ "$(gw_health "$GW")" = healthy ]; then break; fi
+    sleep 1
+    n=$((n + 1))
+  done
+  OUT="restart count $rc0 before, ${rc1:-unknown} after, health $(gw_health "$GW") after ${n}s"
+  want_eq "${rc1:-}" "$((rc0 + 1))" "the engine's restart count after the crash"
+  want_eq "$(gw_health "$GW")" healthy "the gateway's health after the engine restarted it"
+  want_eq "$(docker inspect -f '{{.Id}}' "$GW" 2>/dev/null)" "$gid0" "the gateway container after the crash"
+  # Until the relay's next heartbeat the new gateway has never heard it. The
+  # relay is fine, so nothing may raise an alarm about it.
+  xcl egress status
+  want_has "Gateway healthy" "status after the engine restarted the gateway"
+  if has "never seen by this gateway"; then
+    xcl status
+    want_not "shim not listening" "cleat status raises a relay alarm for a gateway that has just restarted"
+    xcl start
+    want_has "Claude launched" "a launch right after the engine restarted the gateway"
+    if has "has not been heard from"; then
+      gap "a launch a few seconds after the engine restarted the gateway warns that the relay is not heard, although it is fine: the gate waits 10 s for a heartbeat that comes every 30 s"
+    fi
+    remark "read inside the window"
+  else
+    # The window was missed, so this run says nothing about the gap.
+    CASE_UNREACHED=1
+    remark "the next heartbeat came before the read, so the window was not tested"
+  fi
+  n=0
+  while [ "$n" -lt 9 ]; do
+    xcl egress status
+    if has "Shim listening"; then heard=1; break; fi
+    sleep 5
+    n=$((n + 1))
+  done
+  [ "$heard" = 1 ] || fail "the restarted gateway did not hear the relay again within 45 s"
+  want_eq "$(docker inspect -f '{{.State.StartedAt}}' "$CN" 2>/dev/null)" "$bs" "the box was restarted by a gateway crash"
+  want_denied "$DENIED" "the wall after the crash"
+  session_gets example.com "the session cannot reach a listed host after the crash"
+  x "digest" gw_digest "$GW"
+  want_eq "${OUT#ok policy-digest }" "$(rendered_digest "$BH")" "the live digest after the crash"
+  # A fresh gateway for the cases after this one: restart count 0 again.
+  xcl egress restart
+  want_rc 0 "cleat egress restart"
+}
+
+# What a host without a network looks like from the gateway, without turning
+# anything off: a listed name that resolves nowhere.
+c_E81() {
+  local name="nx-$RUN_ID.example.com"
+  xcl egress allow --box main "$name"
+  want_rc 0 "cleat egress allow --box main $name"
+  xp tls "$name" "$name" get
+  case "$(kv status)" in *" 200 "*) ;; *) fail "the CONNECT for the listed name was not accepted" ;; esac
+  case "$(kv tls)" in ok:*) fail "a name that does not resolve got a TLS handshake" ;; esac
+  rows
+  printf '%s\n' "$OUT" | grep -q "code=upstream .*host=$name " || fail "no upstream row for the listed name that does not resolve"
+  xcl egress log
+  want_has "$name" "cleat egress log does not show the name"
+  want_has "the name did not resolve" "cleat egress log does not say the name did not resolve"
+  xcl egress log --refused
+  want_not "$name" "an unreachable listed name is listed as a security refusal"
+  xcl egress main --inherit --yes
+}
+
+c_E82() {
+  local b
+  b="$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)"
+  xcl stop
+  want_rc 0 "cleat stop"
+  created container "$CN" "(the caged box, made again by cleat run)"
+  xcl run
+  want_rc 0 "cleat run on a stopped caged box"
+  is_up "$CN" || { fail "the box is not running after cleat run"; return 0; }
+  [ "$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)" != "$b" ] || remark "same container"
+  want_eq "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$CN" 2>/dev/null)" none "the box's network after cleat run"
+  x "containers labelled as this box's gateway" docker ps -a --filter "label=sh.cleat.gateway-for=$BH" --format '{{.Names}}'
+  want_eq "$OUT" "$GW" "gateways for this box after cleat run"
+  x "volumes labelled for this box" docker volume ls -q --filter "label=sh.cleat.gateway-for=$BH"
+  want_eq "$OUT" "$VOL" "socket volumes for this box after cleat run"
+  want_eq "$(gw_health "$GW")" healthy "the gateway's health after cleat run"
+  gate
+  want_has "gate rc=0 caged=1" "the gate after cleat run"
+  want_denied "$DENIED" "the wall after cleat run"
+  session_gets example.com "the session cannot reach a listed host after cleat run"
+}
+
+# A pack that gains a host after the machine pinned its catalogue: the host is
+# held out of every box until a person accepts it. The pin is edited back to
+# what an older catalogue would have written.
+c_E83() {
+  local pin="$CFG_DIR/egress-pins/global" held="registry.npmjs.org" rev=""
+  [ -f "$pin" ] || { OUT=""; fail "no pin at $pin"; return 0; }
+  rev="$(sed -n 's/^catalogue_rev = \([0-9][0-9]*\)$/\1/p' "$pin" | head -n 1)"
+  if [ -z "$rev" ] || [ "$rev" -lt 1 ] || ! grep -q "^host = $held " "$pin"; then
+    OUT="$(cat "$pin")"
+    fail "the pin does not name $held at a catalogue rev this case can step back from"
+    return 0
+  fi
+  cp "$pin" "$LOGS/pin.before"
+  grep -v "^host = $held " "$LOGS/pin.before" | sed "s/^catalogue_rev = $rev\$/catalogue_rev = $((rev - 1))/" > "$pin"
+  xcl start
+  want_has "Claude launched" "cleat start did not get as far as the session"
+  want_has "1 new host in pack \"npm\" held. Run cleat egress review." "the launch does not say a host is held"
+  xcl egress status
+  printf '%s\n' "$OUT" | grep -q "Held:  *$held (new)" || fail "status has no Held row naming the host"
+  want_denied "$held" "a held host is let through"
+  xcl egress review
+  want_rc 1 "cleat egress review on a pipe with no --yes"
+  want_has "needs a terminal" "the refusal does not say a review needs a terminal"
+  want_has "$held" "the review does not list the held host"
+  want_has "pack npm" "the review does not name the pack of the held host"
+  want_denied "$held" "a refused review let the held host through"
+  xcl egress review --yes
+  want_rc 0 "cleat egress review --yes"
+  want_has "Re-pinned at catalogue rev $rev." "the review does not say it pinned again"
+  want_allowed "$held" "the host is still refused after the review accepted it"
+  if ! diff <(grep -v '^pinned_at = ' "$LOGS/pin.before") <(grep -v '^pinned_at = ' "$pin") >/dev/null 2>&1; then
+    OUT="$(diff "$LOGS/pin.before" "$pin" 2>&1)"
+    fail "the pin after the review is not the pin from before the edit"
+  fi
+  xcl egress review
+  want_has "Nothing is held" "a second review still finds something held"
+  xcl start
+  want_not "held. Run cleat egress review" "a launch after the review still names a held host"
+  # Whatever went wrong above, the cases after this one get the real pin.
+  if ! grep -q "^host = $held " "$pin"; then
+    cat "$LOGS/pin.before" > "$pin"
+    xcl egress reload
+  fi
+}
+
+# A box out of pids, the way a runaway build leaves it: for the length of the
+# hold every fork in the box fails. The relay's two shells start themselves
+# again in place, which needs no new process, so the relay is back once the
+# pids free and nobody has to run restart --shim. The exhauster and the
+# traffic run as the box user, inside the box's own pid limit, and end by
+# themselves.
+EXHAUST_PY='import os, sys, time
+end = time.time() + float(sys.argv[1])
+while time.time() < end:
+    try:
+        pid = os.fork()
+    except OSError:
+        time.sleep(0.05)
+        continue
+    if pid == 0:
+        try:
+            os.execv("/bin/sleep", ["sleep", str(int(end - time.time()) + 5)])
+        finally:
+            os._exit(0)'
+FORK_PY='import os
+try:
+    pid = os.fork()
+except OSError:
+    print("fork=refused")
+else:
+    if pid == 0:
+        os._exit(0)
+    os.waitpid(pid, 0)
+    print("fork=worked")'
+TRAFFIC_PY='import socket, sys, time
+end = time.time() + float(sys.argv[1])
+while time.time() < end:
+    try:
+        socket.create_connection(("127.0.0.1", 3128), timeout=2).close()
+    except Exception:
+        pass
+    time.sleep(1)'
+# Out of relay_ps: the supervisor as "<pid> <--again or plain>", the heartbeat
+# loops as a count and the oldest as "<pid> <the relay it watches>". A shell
+# that forks carries its parent's command line for an instant, so the lowest
+# pid of each kind is the one named.
+relay_sup() { printf '%s\n' "$OUT" | awk '$4 != "--beats" && $4 != "--beat" && NF >= 3 { if (p == "" || $1 + 0 < p + 0) { p = $1; w = ($4 == "--again") ? "--again" : "plain" } } END { if (p != "") print p, w }'; }
+relay_beats() { printf '%s\n' "$OUT" | awk '$4 == "--beats" { if (p == "" || $1 + 0 < p + 0) { p = $1; r = $5 } } END { if (p != "") print p, r }'; }
+relay_beats_n() { printf '%s\n' "$OUT" | grep -c -- ' --beats '; }
+relay_log_count() { docker exec "$CN" grep -c -- "$1" /tmp/cleat-egress-shim.log 2>/dev/null || true; }
+# Holds the box out of pids for <secs>, proves the hold took, waits it out and
+# then waits for the first heartbeat the gateway hears afterwards.
+pid_hold() {                             # <secs> <label>
+  local secs="$1" t0=$SECONDS n=0 age=""
+  x "start the exhauster for ${secs}s ($2)" docker exec -d -u coder "$CN" python3 -c "$EXHAUST_PY" "$secs"
+  want_rc 0 "the exhauster did not start"
+  sleep 10
+  # docker exec itself still gets in: the limit stops a fork, not a process
+  # that is moved into the box. So the question is asked from inside.
+  x "a fork inside the box during the hold" docker exec "$CN" python3 -c "$FORK_PY"
+  want_has "fork=refused" "the exhauster did not hold the box: a fork still worked, so the hold proves nothing"
+  while [ $((SECONDS - t0)) -lt $((secs + 8)) ]; do sleep 2; done
+  while [ "$n" -lt 40 ]; do
+    age="$(docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | awk '{ print $3 }')"
+    case "$age" in 0|1|2|3|4|5) break ;; esac
+    sleep 2
+    n=$((n + 1))
+  done
+  HOLD_HEARD="$age after $((SECONDS - t0 - secs - 5))s"
+  case "$age" in 0|1|2|3|4|5) return 0 ;; esac
+  return 1
+}
+HOLD_HEARD=""
+
+c_E84() {
+  local sup0 beats0 relay0 sup1 beats1 give0 give1 again0 again1 ends0 ends1 healed=1
+  relay_ps
+  sup0="$(relay_sup)"; beats0="$(relay_beats)"; relay0="$(relay_last_pid)"
+  case "${sup0%% *}${beats0%% *}$relay0" in ''|*[!0-9]*) fail "could not find the relay's supervisor, heartbeat loop and listener"; return 0 ;; esac
+  give0="$(relay_log_count 'fork: Resource temporarily unavailable')"
+  # No traffic: the listener is idle and only the heartbeat loop needs a fork.
+  if pid_hold 60 "no traffic"; then
+    OUT="first heartbeat $HOLD_HEARD past the hold"
+  else
+    OUT="last heartbeat $HOLD_HEARD past the hold"
+    fail "the gateway heard no heartbeat within 80 s of the pids coming free"
+    healed=0
+  fi
+  give1="$(relay_log_count 'fork: Resource temporarily unavailable')"
+  OUT="give-up lines in the relay log: ${give0:-?} before the hold, ${give1:-?} after"
+  printf -- '--- %s\n' "$OUT" >> "$CASE_LOG"
+  [ "${give1:-0}" -gt "${give0:-0}" ] 2>/dev/null || fail "no shell of the relay ran out of forks during the hold, so the hold proves nothing"
+  relay_ps
+  sup1="$(relay_sup)"; beats1="$(relay_beats)"
+  want_eq "$(relay_beats_n)" 1 "heartbeat loops after the hold with no traffic"
+  want_eq "${sup1%% *}" "${sup0%% *}" "the supervisor's pid after the hold with no traffic"
+  if [ "$(relay_last_pid)" = "$relay0" ]; then
+    want_eq "$beats1" "$beats0" "the heartbeat loop after the hold: the same shell, started again in place, watching the same relay"
+  else
+    remark "a heartbeat slipped into the first hold and the listener went with it"
+    want_eq "${beats1##* }" "$(relay_last_pid)" "the relay the heartbeat loop watches after the hold"
+  fi
+  session_gets example.com "the session cannot reach a listed host after the hold with no traffic"
+  # With traffic: the listener cannot fork for a connection and ends, and its
+  # supervisor has to start another while forks still fail. Whether the
+  # supervisor itself runs out of forks, and so starts itself again in place,
+  # depends on who wins each pid that comes free. That count is recorded, not
+  # required: the unit regression is what forces that path every time.
+  relay_ps
+  sup0="$(relay_sup)"; relay0="$(relay_last_pid)"
+  again0="$(relay_log_count 'supervisor started again in place')"
+  ends0="$(relay_log_count ' relay exited rc=')"
+  x "start one connection a second into the relay" docker exec -d -u coder "$CN" python3 -c "$TRAFFIC_PY" 50
+  if pid_hold 45 "with traffic"; then
+    OUT="first heartbeat $HOLD_HEARD past the hold"
+  else
+    OUT="last heartbeat $HOLD_HEARD past the hold"
+    fail "the gateway heard no heartbeat within 80 s of the pids coming free, with traffic"
+    healed=0
+  fi
+  again1="$(relay_log_count 'supervisor started again in place')"
+  ends1="$(relay_log_count ' relay exited rc=')"
+  OUT="in the relay log, before and after the hold: listener ends ${ends0:-?} and ${ends1:-?}, supervisor restarts in place ${again0:-?} and ${again1:-?}"
+  printf -- '--- %s\n' "$OUT" >> "$CASE_LOG"
+  [ "${ends1:-0}" -gt "${ends0:-0}" ] 2>/dev/null || fail "the listener never ended for want of a fork during the hold with traffic, so the hold proves nothing"
+  relay_ps
+  sup1="$(relay_sup)"; beats1="$(relay_beats)"
+  want_eq "${sup1%% *}" "${sup0%% *}" "the supervisor's pid after the hold with traffic"
+  if [ "${again1:-0}" -gt "${again0:-0}" ] 2>/dev/null; then
+    want_eq "${sup1##* }" "--again" "the supervisor's command line after it started itself again"
+  fi
+  [ "$(relay_last_pid)" != "$relay0" ] || fail "no new relay was started once the pids came free"
+  want_eq "$(relay_beats_n)" 1 "heartbeat loops after the hold with traffic"
+  want_eq "${beats1##* }" "$(relay_last_pid)" "the relay the heartbeat loop watches after the hold with traffic"
+  xcl egress status
+  want_has "Gateway healthy" "the gateway after the two holds"
+  want_has "Shim listening" "status does not say the relay is listening after the two holds"
+  session_gets example.com "the session cannot reach a listed host after the hold with traffic"
+  want_denied "$DENIED" "the wall after the two holds"
+  remark "$((ends1 - ends0)) listener ends, $((again1 - again0)) supervisor restarts in place"
+  # A relay that stayed down fails this case. The cases after it get one back.
+  if [ "$healed" = 0 ]; then xcl egress restart --shim; fi
+}
+
+# Not the flood of E48, which goes straight to the socket as box root: this is
+# what a build gone wrong does, as the box user, through the relay, all at
+# once. The relay takes 128 connections at a time and must not fall over.
+c_E85() {
+  local c0 c1 ends0 ends1 refused total
+  ends0="$(relay_log_count ' relay exited rc=')"
+  x "the gateway's counters before" docker exec "$GW" /usr/local/bin/gw-admin counts
+  c0="${OUT##* }"
+  xu "seq 400 | xargs -P 400 -I{} curl -s -o /dev/null -w '%{http_code}\\n' --max-time 30 -x http://127.0.0.1:3128 https://$DENIED/ | sort | uniq -c"
+  refused="$(printf '%s\n' "$OUT" | awk '$2 == 403 || $2 == "000" { n += $1 } END { print n + 0 }')"
+  total="$(printf '%s\n' "$OUT" | awk '{ n += $1 } END { print n + 0 }')"
+  want_eq "$total" 400 "requests the storm made"
+  [ "$refused" -ge 390 ] 2>/dev/null || fail "fewer than 390 of the $total requests were refused: $refused"
+  if printf '%s\n' "$OUT" | awk '$2 == 200 { f = 1 } END { exit f ? 0 : 1 }'; then fail "a request for the unlisted host was answered during the storm"; fi
+  x "the gateway's counters after" docker exec "$GW" /usr/local/bin/gw-admin counts
+  c1="${OUT##* }"
+  case "$c0$c1" in
+    ''|*[!0-9]*) fail "the gateway's counters could not be read" ;;
+    *) [ $((c1 - c0)) -ge 390 ] || fail "the gateway counted $((c1 - c0)) denials for the storm, fewer than 390" ;;
+  esac
+  ends1="$(relay_log_count ' relay exited rc=')"
+  want_eq "${ends1:-?}" "${ends0:-?}" "relays that ended, counted in the relay log before and after the storm"
+  want_eq "$(gw_health "$GW")" healthy "the gateway's health after the storm"
+  session_gets example.com "the session cannot reach a listed host after the storm"
+  remark "$refused of $total refused"
+}
+
+# open --always is the one verb that writes mode = open. It keeps every entry,
+# reaches the running box at once and no allow turns it back. The way back is
+# the editor, or the saved file and a reload, which is what runs here.
+c_E86() {
+  xcl egress open --always
+  want_fail_rc "cleat egress open --always on a pipe with no --yes"
+  want_has "--yes" "the refusal does not name --yes"
+  cmp -s "$CFG" "$LOGS/base-config" || fail "a refused open --always changed the saved policy"
+  want_denied "$DENIED" "a refused open --always moved the wall"
+  xcl egress open --always --yes
+  want_rc 0 "cleat egress open --always --yes"
+  want_has "The global policy is open until you change it" "open --always does not say how long it lasts"
+  want_has "Applied to $CN" "open --always does not say it reached the running box"
+  grep -q '^mode = open$' "$CFG" || fail "the saved policy does not read mode = open"
+  want_eq "$(diff "$LOGS/base-config" "$CFG" | grep -c '^[<>]')" 2 "lines of the saved policy that open --always changed, counted as old plus new"
+  want_allowed "$DENIED" "an unlisted host under open for every box"
+  session_gets "$DENIED" "a session cannot fetch from an unlisted host under open for every box"
+  xp connect 140.82.112.3:443
+  case "$(kv status)" in "HTTP/1.1 4"*) ;; *) fail "an IP literal was not refused under open for every box" ;; esac
+  xp connect "$DENIED:80"
+  case "$(kv status)" in *" 403 "*) ;; *) fail "port 80 was not refused under open for every box" ;; esac
+  xcl egress log
+  printf '%s\n' "$OUT" | grep -q "allowed.*$DENIED" || fail "cleat egress log does not record the unlisted host the box reached"
+  xcl start
+  want_has "Claude launched" "cleat start did not get as far as the session"
+  want_has "open  ·  every TLS host allowed, every host logged" "the launch summary does not say the box is open"
+  xcl egress status
+  want_has "This is a log, not a boundary." "status does not say that open is a log and no boundary"
+  xcl egress allow example.net
+  want_rc 0 "cleat egress allow under open"
+  grep -q '^mode = open$' "$CFG" || fail "an allow turned an open policy back to strict by itself"
+  cp "$LOGS/base-config" "$CFG"
+  xcl egress reload
+  want_rc 0 "cleat egress reload"
+  want_has "now enforces strict" "the reload does not say the gateway enforces strict again"
+  want_denied "$DENIED" "the wall is not back after the saved policy said strict again"
+  want_allowed example.com "a listed host after the saved policy said strict again"
+}
+
 c_E69() {
   xcl egress allow --box main example.net
   [ -f "$CFG_DIR/egress-boxes/$CN" ] || fail "no box file to watch being removed"
@@ -2313,6 +3295,17 @@ c_E70() {
     x "the plain box reaches the network directly" box_root_sh "$CNP" 'curl -sS -o /dev/null -w "http=%{http_code} connect=%{http_connect}\n" --max-time 30 https://example.org/ 2>&1; env | grep -ci "_proxy=" ; ls /run/cleat-egress 2>&1 | head -n 1'
     want_has "http=200 connect=000" "a box made with no policy has no normal network"
     want_has "No such file" "a box made with no policy has /run/cleat-egress"
+    x "the agent note in the plain box" box_root_sh "$CNP" 'f=/home/coder/.claude/CLAUDE.md; echo "open_note=$(grep -c "There is no egress allowlist" $f)"; echo "note=$(grep -c "^# Network access" $f)"'
+    want_kv open_note 1 "the plain box's CLAUDE.md does not carry the sentence about no egress allowlist"
+    want_kv note 0 "the plain box's CLAUDE.md carries the network note of a caged box"
+    x "what an uncaged session carries" cli_eval '_EG_CAGED=0; _egress_proxy_env_add; printf "%s\n" ${CLAUDE_ENV[@]+"${CLAUDE_ENV[@]}"}'
+    want_not "DISABLE_TELEMETRY" "an uncaged session carries a caged setting"
+    want_not "CLAUDE_CODE_DISABLE_ARTIFACT" "an uncaged session carries a caged setting"
+    want_not "PROXY" "an uncaged session carries a proxy variable"
+    case "$KIND" in desktop-*)
+      x "host.docker.internal in the plain box" box_root_sh "$CNP" 'getent hosts host.docker.internal; echo "rc=$?"'
+      want_has "rc=0" "host.docker.internal does not resolve in a box with no policy" ;;
+    esac
     xcl_in "$PROJ_PLAIN" egress status
     want_has "Egress control is off" "status does not say egress is off"
     xcl_in "$PROJ_PLAIN" status
@@ -2326,6 +3319,47 @@ c_E70() {
   export XDG_CONFIG_HOME="$keep_xdg"
 }
 
+# ── Case: refusals that create nothing ───────────────────────────────────────
+# Its own config directory with a policy written by hand: no cleat command
+# writes a policy here, so nothing is pushed into a running box.
+c_E90() {
+  local keep_xdg="$XDG_CONFIG_HOME" unv="$CLI_DIR/cleat-unvalidated"
+  export XDG_CONFIG_HOME="$SBX_HOME/.config-refuse"
+  mkdir -p "$XDG_CONFIG_HOME/cleat"
+  printf '[egress]\nmode = strict\nallow = example.com\n' > "$XDG_CONFIG_HOME/cleat/config"
+  xcl_in "$PROJ_REF" egress status
+  want_has "No box yet" "status on a validated engine does not say the gateway comes with the next launch"
+  want_not "not available" "status says egress control is not available on this engine"
+  if variant_copy unvalidated '^_EGRESS_VALIDATED_ENGINES="' '_EGRESS_VALIDATED_ENGINES="engine-nowhere"'; then
+    xclv "$unv" "$PROJ_REF" egress status
+    want_has "Egress control is not available on" "status on an engine off the list does not say so"
+    want_has "cleat egress off" "status on an engine off the list does not name the way on"
+    xclv "$unv" "$PROJ_REF" run
+    want_rc 1 "a caged launch on an engine off the validated list"
+    if ! has "Egress control is not validated on this Docker engine yet" && ! has "Egress control is not available on this Docker engine"; then
+      fail "the refusal does not say the engine is not validated"
+    fi
+    want_has "cleat egress off" "the refusal does not name cleat egress off"
+    want_not "cleat egress open" "the refusal names open, which needs a cage too"
+    exists "$CNR" && fail "a box was created on an engine off the validated list"
+    exists "$GWR" && fail "a gateway was created on an engine off the validated list"
+    if docker volume inspect "$VOLR" >/dev/null 2>&1; then fail "a socket volume was created on an engine off the validated list"; fi
+  else
+    fail "could not make a copy of the CLI with this engine off its validated list"
+  fi
+  # A config directory inside the project: a box could write its own policy.
+  export XDG_CONFIG_HOME="$PROJ_REF/.cfg"
+  mkdir -p "$XDG_CONFIG_HOME/cleat"
+  printf '[egress]\nmode = strict\nallow = example.com\n' > "$XDG_CONFIG_HOME/cleat/config"
+  xcl_in "$PROJ_REF" run
+  want_fail_rc "a caged launch whose config directory sits inside the project"
+  want_has "inside a folder a box can write" "the refusal does not say the config directory is inside the project"
+  exists "$CNR" && fail "a box was created although its policy sits where it could write it"
+  exists "$GWR" && fail "a gateway was created although the launch was refused"
+  rm -rf "$PROJ_REF/.cfg"
+  export XDG_CONFIG_HOME="$keep_xdg"
+}
+
 # ── The run ──────────────────────────────────────────────────────────────────
 N_OK=0 N_FAIL=0 N_KNOWN=0 N_FIXED=0 N_RUN=0
 FAILED_IDS=""
@@ -2334,7 +3368,7 @@ T_START=$SECONDS
 run_case() {                             # <index>
   local id="${IDS[$1]}" need="${NEEDS[$1]}" known="${KNOWNS[$1]}" title="${TITLES[$1]}"
   local t0=$SECONDS word tail=""
-  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_NOTES=""; OUT=""; RC=0
+  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_UNREACHED=0; CASE_NOTES=""; OUT=""; RC=0
   : > "$CASE_LOG"
   rm -f "$LOGS/$id.fail" "$LOGS/$id.gap"
   if [ "$need" = cage ] && ! cage_ready; then
@@ -2353,7 +3387,7 @@ run_case() {                             # <index>
     fi
   else
     word="ok"; N_OK=$((N_OK + 1))
-    if [ -n "$known" ]; then N_FIXED=$((N_FIXED + 1)); tail="was known gap $known and HOLDS now: drop its mark"; fi
+    if [ -n "$known" ] && [ "$CASE_UNREACHED" = 0 ]; then N_FIXED=$((N_FIXED + 1)); tail="was known gap $known and HOLDS now: drop its mark"; fi
   fi
   [ -n "$CASE_NOTES" ] && tail="$tail${tail:+, }$CASE_NOTES"
   printf '%-5s %-5s %-76s %3ss%s\n' "$word" "$id" "$title" "$((SECONDS - t0))" "${tail:+  ($tail)}"

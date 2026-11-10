@@ -701,14 +701,109 @@ old_pin() {
 
 @test "egress pin: a pin that cannot be written refuses the launch" {
   pin_box
-  mkdir -p "$TEST_TEMP/victim" "$CLEAT_CONFIG_DIR/egress-pins"
-  ln -s "$TEST_TEMP/victim" "$GPIN"
   caged_box
+  _egress_write_pin() { return 1; }
   run _egress_require "$CN" claude
   assert_failure
   assert_output --partial "cleat could not write its egress pin"
+}
+
+# A pin at rev 1 that lacks uploads.github.com, under a release whose
+# catalogue moved to rev 2: the host is held for review while the pin reads.
+_held_pin_box() {
+  pin_box
+  printf '[egress]\nmode = strict\npack = github\n' > "$CLEAT_GLOBAL_CONFIG"
+  PIN_MISSING="uploads.github.com" old_pin
+  _EGRESS_CATALOGUE_REV=2
+  caged_box
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  cp "$GPIN" "$TEST_TEMP/pin-before"
+  : > "$DOCKER_CALLS"
+}
+
+# Nothing was released: no reload, no rendered policy that lists the held
+# host, and the pin as it was.
+_assert_pin_held() {
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+  run grep -c "uploads.github.com" "$(_egress_policy_dir "$CN")/policy.json"
+  refute_output "1"
+}
+
+@test "egress pin: a pin the user may not read refuses rather than releasing what it held" {
+  # It read as no pin: the held host was rendered and reloaded into the
+  # gateway and the launch wrote a fresh pin over the old one.
+  if [ "$(id -u)" -eq 0 ]; then skip "root reads through mode 000 (WSL2 CI runs as root)"; fi
+  _held_pin_box
+  chmod 000 "$GPIN"
+  run _egress_require "$CN" claude
+  chmod 600 "$GPIN"
+  assert_failure
+  assert_output --partial "cleat could not read its egress pin"
+  assert_output --partial "its permissions do not let you read it"
+  _assert_pin_held
+  run cmp "$GPIN" "$TEST_TEMP/pin-before"
+  assert_success
+}
+
+@test "egress pin: a pin whose rev is not a number refuses rather than releasing what it held" {
+  _held_pin_box
+  sed 's/^catalogue_rev = 1$/catalogue_rev = x1/' "$TEST_TEMP/pin-before" > "$GPIN"
+  cp "$GPIN" "$TEST_TEMP/pin-before"
+  run _egress_require "$CN" claude
+  assert_failure
+  assert_output --partial "holds a catalogue rev that is not a number"
+  _assert_pin_held
+  run cmp "$GPIN" "$TEST_TEMP/pin-before"
+  assert_success
+}
+
+@test "egress pin: a pin past the read bound refuses rather than releasing what it held" {
+  _held_pin_box
+  { head -c 1048600 /dev/zero | tr '\0' '#'; printf '\n'; cat "$TEST_TEMP/pin-before"; } > "$GPIN"
+  run _egress_require "$CN" claude
+  assert_failure
+  assert_output --partial "cleat could not read its egress pin"
+  assert_output --partial "it is larger than the 1 MiB cleat reads"
+  _assert_pin_held
+}
+
+@test "egress pin: a pin that is not a plain file refuses and nothing is written through it" {
+  _held_pin_box
+  rm -f "$GPIN"
+  mkdir -p "$TEST_TEMP/victim"
+  ln -s "$TEST_TEMP/victim" "$GPIN"
+  run _egress_require "$CN" claude
+  assert_failure
+  assert_output --partial "cleat could not read its egress pin"
+  assert_output --partial "it is not a plain file"
   run ls -A "$TEST_TEMP/victim"
   assert_output ""
+}
+
+@test "egress pin: a policy write does not push a resolution whose pin cannot be read" {
+  # The write's push resolves afresh. With the pin unread nothing was held, so
+  # the reload would have carried the held host into the running gateway.
+  _held_pin_box
+  sed 's/^catalogue_rev = 1$/catalogue_rev = x1/' "$TEST_TEMP/pin-before" > "$GPIN"
+  run _egress_apply_now ""
+  assert_success
+  refute_output --partial "Applied to"
+  assert_output --partial "$CN was not given the change: its egress pin could not be read."
+  _assert_pin_held
+  run _egress_cmd_reload "$CN"
+  assert_failure
+  assert_output --partial "holds a catalogue rev that is not a number"
+  _assert_pin_held
+}
+
+@test "egress pin: review says a pin cannot be read instead of nothing is held" {
+  _held_pin_box
+  sed 's/^catalogue_rev = 1$/catalogue_rev = x1/' "$TEST_TEMP/pin-before" > "$GPIN"
+  run _egress_cmd_review "$CN" 1
+  assert_failure
+  assert_output --partial "holds a catalogue rev that is not a number"
+  refute_output --partial "Nothing is held"
 }
 
 @test "egress pin: a comparison that cannot be made refuses rather than widening" {

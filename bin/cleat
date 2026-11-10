@@ -10538,22 +10538,45 @@ _egress_resolve() {                      # <cname>
 # diff less any addition the user allows by name, one computation for the
 # gate, the summary, status and review. _EG_HELD_CORE is 1 when a held
 # addition is a Claude host, which makes the pinned expansion unusable.
-# _EG_PIN_BROKEN is 1 when the comparison could not be made.
+# _EG_PIN_BROKEN is 1 when the comparison could not be made, and
+# _EG_PIN_BROKEN_WHY says why in the words of a refusal: the pin is there and
+# cannot be read whole (the checks a policy file gets), or its rev is not a
+# number. Either would read as no pin, which holds nothing: the hosts an
+# upgrade added would reach the gateway unreviewed and the launch would write
+# a fresh pin over the evidence. Only a pin proved absent is the first pin.
 _EG_HELD=""
 _EG_HELD_CORE=0
 _EG_PIN_DIFF=""
 _EG_PIN_BROKEN=0
+_EG_PIN_BROKEN_WHY=""
+_EG_PIN_BROKEN_FIX=""
 _egress_pin_hold() {                     # <cname> <user allows>
   local _pf _rev _tmp _diff _d _h _o _n
   _EG_HELD=""; _EG_HELD_CORE=0; _EG_PIN_DIFF=""; _EG_PIN_BROKEN=0
+  _EG_PIN_BROKEN_WHY=""; _EG_PIN_BROKEN_FIX=""
   case "$_EG_MODE" in strict|open) ;; *) return 0 ;; esac
   _pf="$(_egress_pin_source "$1")"
+  if ! _egress_policy_readable "$_pf"; then
+    _EG_PIN_BROKEN=1
+    _EG_PIN_BROKEN_WHY="cleat could not read its egress pin ${_pf/#${HOME}/~}: ${_EG_UNREAD}."
+    _EG_PIN_BROKEN_FIX="$_EG_UNREAD_FIX"
+    return 0
+  fi
   [ -f "$_pf" ] || return 0
   _rev="$(_read_section_from_file "$_pf" pin catalogue_rev)"
-  case "$_rev" in ""|*[!0-9]*) return 0 ;; esac
+  case "$_rev" in
+    "") return 0 ;;
+    *[!0-9]*)
+      _EG_PIN_BROKEN=1
+      _EG_PIN_BROKEN_WHY="its egress pin ${_pf/#${HOME}/~} holds a catalogue rev that is not a number."
+      _EG_PIN_BROKEN_FIX="restore the file, or remove it and run ${BOLD}cleat egress review${RESET} after the next launch pins again"
+      return 0 ;;
+  esac
   [ "$_rev" = "$_EGRESS_CATALOGUE_REV" ] && return 0
   if ! _tmp="$(mktemp "${TMPDIR:-/tmp}/cleat-pin.XXXXXX" 2>/dev/null)"; then
     _EG_PIN_BROKEN=1
+    _EG_PIN_BROKEN_WHY="cleat could not compare its egress pin with this release's packs."
+    _EG_PIN_BROKEN_FIX="check that ${BOLD}${TMPDIR:-/tmp}${RESET} is writable, then re-run cleat"
     return 0
   fi
   _egress_pin_lines "$_EG_PIN_NAMES" > "$_tmp"
@@ -10660,8 +10683,7 @@ _egress_pin_launch() {                   # <cname>
   fi
   if [ -n "$_EG_PIN_DIFF" ]; then _EG_PIN_LAUNCH_DIFF="$_EG_PIN_DIFF"; fi
   if [ "$_EG_PIN_BROKEN" = 1 ]; then
-    _egress_refuse policy "cleat could not compare its egress pin with this release's packs." \
-      "check that ${BOLD}${TMPDIR:-/tmp}${RESET} is writable, then re-run cleat"
+    _egress_refuse policy "$_EG_PIN_BROKEN_WHY" "$_EG_PIN_BROKEN_FIX"
     return 1
   fi
   if [ "$_EG_MODE" = strict ] && [ "$_EG_HELD_CORE" = 1 ]; then
@@ -13257,7 +13279,8 @@ _egress_push_containable() {             # <cname>
 # not running returns 0: its gateway renders the policy again when it starts.
 # rc 1 with _EG_APPLY_WHY set when nothing was pushed for a reason that is
 # not the gateway's: label (the box's labels could not be read), uncaged (it
-# has no cage), workspace or contained (_egress_push_containable).
+# has no cage), pin (its pin could not be compared), workspace or contained
+# (_egress_push_containable).
 _EG_APPLY_WHY=""
 _egress_apply_mode() {                   # <cname> <mode>
   local cname="$1" mode="$2" _gw _got _want
@@ -13274,6 +13297,12 @@ _egress_apply_mode() {                   # <cname> <mode>
   is_running "$cname" || return 0
   _egress_resolve "$cname"
   case "$_EG_MODE" in strict|open) ;; *) return 1 ;; esac
+  # A pin that could not be compared holds nothing, so this resolution may
+  # carry hosts the pin was holding for review. It is not pushed.
+  if [ "$_EG_PIN_BROKEN" = 1 ]; then
+    _EG_APPLY_WHY=pin
+    return 1
+  fi
   _egress_push_containable "$cname" || return 1
   _egress_render_policy "$cname" "$_EG_MODE" "$_EG_HOSTS" || return 1
   _gw="$(_egress_gateway_name "$cname")"
@@ -13300,6 +13329,7 @@ _egress_apply_refusal() {                # <cname> <gateway reason> <gateway fix
       _egress_refuse box "cleat could not read which folder the box mounts, so it cannot tell whether the policy file is out of its reach." \
         "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
     contained) _EG_REFUSED=policy ;;
+    pin) _egress_refuse policy "$_EG_PIN_BROKEN_WHY" "$_EG_PIN_BROKEN_FIX" ;;
     *) _egress_refuse gateway "$2" "$3" ;;
   esac
 }
@@ -13333,6 +13363,12 @@ _egress_cmd_review() {                   # <cname> <yes>
   esac
   pf="$(_egress_pin_file "$cname")"
   src="$(_egress_pin_source "$cname")"
+  # A pin that cannot be read is not a pin that holds nothing.
+  if [ "$_EG_PIN_BROKEN" = 1 ]; then
+    error "$_EG_PIN_BROKEN_WHY"
+    echo -e "    ${DIM}Fix:${RESET}  $_EG_PIN_BROKEN_FIX"
+    return 1
+  fi
   if [ ! -f "$src" ]; then
     info "Nothing is held. There is no pin yet: the next caged launch writes one."
     return 0
@@ -13533,6 +13569,8 @@ _egress_apply_now() {                    # <cname or empty>
           _egress_apply_missed_line "$n" "Docker did not answer about it" "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
         contained)
           echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file is within its own reach, as said above." ;;
+        pin)
+          _egress_apply_missed_line "$n" "its egress pin could not be read" "${BOLD}cleat egress reload${RESET} in its project says what is wrong with it" ;;
         *)
           echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change. This is not a policy denial.  ${DIM}Fix:${RESET} ${BOLD}cleat egress reload${RESET}" ;;
       esac

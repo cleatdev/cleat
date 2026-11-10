@@ -19620,6 +19620,50 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_absent_pin_file" "a box whose own file cannot be seen took the machine's pin as if it had no file"
 
+# A pin that is there and cannot be read whole holds what it held (FO-04).
+cat > "$SED_TMP" << 'SED'
+/^_egress_pin_hold()/,/^}$/{
+  s@^  if ! _egress_policy_readable "[$]_pf"; then$@  if false; then@
+}
+SED
+try "vnext_egress_pin_unread_bound" "a pin past the read bound refuses rather than releasing what it held" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pin_hold()/,/^}$/{
+  s@^  if ! _egress_policy_readable "[$]_pf"; then$@  if false; then@
+}
+SED
+try "vnext_egress_pin_unread_not_plain" "a pin that is not a plain file refuses and nothing is written through it" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pin_hold()/,/^}$/{
+  s@^  if ! _egress_policy_readable "[$]_pf"; then$@  if false; then@
+}
+SED
+try "vnext_egress_pin_unread_mode000" "a pin the user may not read refuses rather than releasing what it held" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pin_hold()/,/^}$/{
+  /^    \*\[!0-9\]\*)$/,/^      return 0 ;;$/s@^      _EG_PIN_BROKEN=1$@      :@
+}
+SED
+try "vnext_egress_pin_rev_not_number" "a pin whose rev is not a number refuses rather than releasing what it held" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+# A resolution whose pin could not be compared is never pushed or reviewed.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  s@^  if \[ "[$]_EG_PIN_BROKEN" = 1 \]; then$@  if false; then@
+}
+SED
+try "vnext_egress_pin_broken_not_pushed" "a policy write does not push a resolution whose pin cannot be read" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_review()/,/^}$/{
+  s@^  if \[ "[$]_EG_PIN_BROKEN" = 1 \]; then$@  if false; then@
+}
+SED
+try "vnext_egress_pin_broken_review" "review says a pin cannot be read instead of nothing is held" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

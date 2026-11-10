@@ -1627,17 +1627,43 @@ reload_box() {
   assert_output "1"
 }
 
-@test "egress mode: off to strict recreates the box" {
+@test "egress mode: an apply never recreates, and a box with no cage is left as it is" {
+  # Crossing on is the recreate the gate offers, never a side effect of a push.
   reload_box
   rm -rf "$DOCKER_MOCK_DIR/inspect"
   F_HASH="" caged_box
   cmd_run() { echo "recreated $1" >> "$TEST_TEMP/recreated"; }
+  : > "$DOCKER_CALLS"
   run _egress_apply_mode "$CN" strict
+  assert_failure
+  run grep -cE "^docker (rm|run|stop|exec)" "$DOCKER_CALLS"
+  assert_output "0"
+  run test -e "$TEST_TEMP/recreated"
+  assert_failure
+}
+
+@test "egress: a push whose box does not say what it mounts is refused, and nothing is rendered" {
+  reload_box
+  rm -rf "$DOCKER_MOCK_DIR/inspect" "$(_egress_policy_dir "$CN")/policy.json"
+  F_WS="" caged_box
+  : > "$DOCKER_CALLS"
+  run cmd_egress reload
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "cleat could not read which folder the box mounts"
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+  run test -e "$(_egress_policy_dir "$CN")/policy.json"
+  assert_failure
+}
+
+@test "egress: the workspace a push checks is the box's own mount, with Docker Desktop's prefix dropped" {
+  reload_box
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  F_WS="/host_mnt$TEST_TEMP/project" caged_box
+  run _egress_box_workspace "$CN"
   assert_success
-  run grep -c "^docker rm -f $CN\$" "$DOCKER_CALLS"
-  assert_output "1"
-  run cat "$TEST_TEMP/recreated"
-  assert_output "recreated $TEST_TEMP/project"
+  assert_output "$TEST_TEMP/project"
 }
 
 @test "egress: the global confirmation recreates nothing" {

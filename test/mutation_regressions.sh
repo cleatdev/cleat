@@ -18722,6 +18722,86 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_recreate_label_unread" "a label that could not be read passed a caged box whose policy was removed"
 
+# A push never recreates (R20). The first sed puts the recreate back behind a
+# label that could not be read. The second lets that box through to a reload,
+# which reports "its gateway reloaded" over a box nothing was read from.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  /^  if ! _egress_label_read "[$]cname" sh.cleat.egress-hash; then$/,/^  fi$/s@^    return 1$@    _egress_teardown "$cname" keep; cmd_run "$PWD"; return 0@
+}
+SED
+try "vnext_egress_apply_no_recreate" "a policy write removed a running box when its label read failed"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  /^  if ! _egress_label_read "[$]cname" sh.cleat.egress-hash; then$/,/^  fi$/s@^    return 1$@    :@
+}
+SED
+try "vnext_egress_apply_label_unread" "a policy write removed a running box when its label read failed"
+
+# The words name the cause. Without the arm an unread label reads as a gateway
+# that refused the change.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^        label|workspace)$@        never-a-reason)@
+}
+SED
+try "vnext_egress_apply_label_words" "a policy write removed a running box when its label read failed"
+
+# A box with no cage has no gateway to push to, and is never given one here.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  /^  if \[ "[$]_EG_LABEL_SET" != 1 \]; then$/,/^  fi$/s@^    return 1$@    :@
+}
+SED
+try "vnext_egress_apply_uncaged_left" "an apply never recreates" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# A policy inside the cage is never pushed, on any path (R19). The reload arm
+# every write and open goes through, then restart's own check.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  s@^  _egress_push_containable "[$]cname" || return 1$@  :@
+}
+SED
+try "vnext_egress_push_contained_apply_now" "a policy write pushed a policy file from inside the cage into a running gateway"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  s@^  _egress_push_containable "[$]cname" || return 1$@  :@
+}
+SED
+try "vnext_egress_push_contained_open" "cleat egress open pushed a policy file from inside the cage into a running gateway"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_restart()/,/^}$/{
+  s@^  if ! _egress_push_containable "[$]cname"; then$@  if false; then@
+}
+SED
+try "vnext_egress_push_contained_restart" "cleat egress restart loaded a policy file from inside the cage into the new gateway"
+
+# The check itself: with the compare gone every path pushes again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_push_containable()/,/^}$/{
+  s@^  if ! _egress_policy_containable "[$]1" "[$]_ws"; then$@  if false; then@
+}
+SED
+try "vnext_egress_push_contained_check" "cleat egress restart loaded a policy file from inside the cage into the new gateway"
+
+# A workspace Docker does not name is not a pass.
+cat > "$SED_TMP" << 'SED'
+/^_egress_push_containable()/,/^}$/{
+  /^  if ! _ws="[$](_egress_box_workspace "[$]1")"; then$/,/^  fi$/s@^    return 1$@    :@
+}
+SED
+try "vnext_egress_push_workspace_unread" "a push whose box does not say what it mounts is refused" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_box_workspace()/,/^}$/{
+  s@^  printf '%s' "[$]{_s#/host_mnt}"$@  printf '%s' "$_s"@
+}
+SED
+try "vnext_egress_push_workspace_host_mnt" "the workspace a push checks is the box's own mount" "$CLI" "$EGRESS_GATEWAY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

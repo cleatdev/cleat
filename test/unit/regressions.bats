@@ -11993,3 +11993,99 @@ SH
   assert_failure
   assert_output --partial "cleat could not read the box's labels"
 }
+
+# ── A push never recreates, and never carries a policy from inside the cage (audit R19, R20) ──
+
+@test "regression vNEXT: a policy write removed a running box when its label read failed" {
+  # A global write walks every running caged box. The walk read this box's
+  # label and the apply read it again. The second read failed, the way a
+  # bounded inspect that times out does, and failed meant no label: the box
+  # was removed with its writable layer and one was created for whatever
+  # directory the user stood in, under the words "its gateway reloaded".
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  cmd_run() { echo "recreated $1" >> "$TEST_TEMP/recreated"; }
+  eval "$(declare -f _egress_label_read | sed '1s/.*/_real_label_read()/')"
+  echo 0 > "$TEST_TEMP/label-reads"
+  _egress_label_read() {
+    local n
+    n=$(( $(cat "$TEST_TEMP/label-reads") + 1 ))
+    echo "$n" > "$TEST_TEMP/label-reads"
+    if [ "$n" -gt 1 ]; then _EG_LABEL_SET=0; _EG_LABEL=""; return 1; fi
+    _real_label_read "$@"
+  }
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  refute_output --partial "Applied to"
+  assert_output --partial "$CN was not given the change: Docker did not answer about it."
+  assert_output --partial "cleat egress reload"
+  run grep -cE "^docker (rm|run|stop)" "$DOCKER_CALLS"
+  assert_output "0"
+  run test -e "$TEST_TEMP/recreated"
+  assert_failure
+}
+
+# The global config becomes a link into the box's workspace after the box was
+# made, and the box adds a host to it.
+_policy_into_workspace() {
+  mv "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/project/policy"
+  ln -s "$TEST_TEMP/project/policy" "$CLEAT_GLOBAL_CONFIG"
+  printf 'allow = attacker.example\n' >> "$TEST_TEMP/project/policy"
+}
+
+@test "regression vNEXT: a policy write pushed a policy file from inside the cage into a running gateway" {
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  _policy_into_workspace
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  assert_output --partial "An egress policy file lives inside a folder a box can write"
+  refute_output --partial "Applied to"
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+  run cat "$(_egress_policy_dir "$CN")/policy.json"
+  refute_output --partial "attacker.example"
+}
+
+@test "regression vNEXT: cleat egress restart loaded a policy file from inside the cage into the new gateway" {
+  _caged_run_setup
+  caged_box
+  container_exists() { return 0; }
+  is_running() { return 0; }
+  printf '%s\n' "$VOL" >> "$DOCKER_MOCK_DIR/volumes"
+  cd "$TEST_TEMP/project"
+  _policy_into_workspace
+  : > "$DOCKER_CALLS"
+  run cmd_egress restart
+  assert_failure
+  assert_output --partial "An egress policy file lives inside a folder a box can write"
+  run grep -cE "^docker (rm|run) " "$DOCKER_CALLS"
+  assert_output "0"
+  run cat "$(_egress_policy_dir "$CN")/policy.json"
+  refute_output --partial "attacker.example"
+}
+
+@test "regression vNEXT: cleat egress open pushed a policy file from inside the cage into a running gateway" {
+  _caged_run_setup
+  caged_box
+  container_exists() { return 0; }
+  is_running() { return 0; }
+  mock_docker_inspect_field "$CN" '{{if .State.Running}}{{.State.StartedAt}}{{end}}' "2026-10-01T10:00:00.000000000Z"
+  cd "$TEST_TEMP/project"
+  _policy_into_workspace
+  : > "$DOCKER_CALLS"
+  run cmd_egress open --yes
+  assert_failure
+  assert_output --partial "An egress policy file lives inside a folder a box can write"
+  refute_output --partial "Open for box"
+  run grep -c "gw-admin reload" "$DOCKER_CALLS"
+  assert_output "0"
+  run test -e "$_EGRESS_BOXES_DIR/$CN.session"
+  assert_failure
+}

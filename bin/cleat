@@ -13104,28 +13104,63 @@ _egress_effective_mode() {               # <file mode>
   esac
 }
 
+# The folder a box mounts read-write as its workspace, read off the box
+# itself: a push can run from any directory, and a fork mounts its own copy.
+# Docker Desktop reports some sources under /host_mnt. rc 1 when Docker does
+# not say.
+_egress_box_workspace() {                # <cname>
+  local _s
+  _s="$(_egress_box_field "$1" '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}')" || return 1
+  [ -n "$_s" ] || return 1
+  printf '%s' "${_s#/host_mnt}"
+}
+
+# The containment check before a policy is pushed into a gateway (5.2): a
+# policy file inside the box's own workspace is one the agent can write, so it
+# is never rendered and never loaded, whichever verb asks. A workspace that
+# cannot be read is not a pass. Prints the refusal and leaves the reason in
+# _EG_APPLY_WHY.
+_egress_push_containable() {             # <cname>
+  local _ws
+  if ! _ws="$(_egress_box_workspace "$1")"; then
+    _EG_APPLY_WHY=workspace
+    return 1
+  fi
+  if ! _egress_policy_containable "$1" "$_ws"; then
+    _EG_APPLY_WHY=contained
+    return 1
+  fi
+  return 0
+}
+
 # ── Applying a policy to a box (6.3, 9.4) ──
 # The one function that applies a change to a box. Its caller has already
-# written the file or the marker. Crossing off, in either direction, is the
-# only path that recreates, and its caller has confirmed it. Anything else is
-# a reload of a running caged box's gateway: the policy rendered from a fresh
-# resolution, pushed over the admin socket (never a copy into the read-only
-# mount, never a signal), then read back. A box that is not running returns
-# 0: its gateway renders the policy again when it starts.
+# written the file or the marker. It never recreates a box: crossing off is
+# cleat egress off, which confirms first, and crossing on is the recreate the
+# gate offers. All it does is reload a running caged box's gateway: the policy
+# rendered from a fresh resolution, pushed over the admin socket (never a copy
+# into the read-only mount, never a signal), then read back. A box that is
+# not running returns 0: its gateway renders the policy again when it starts.
+# rc 1 with _EG_APPLY_WHY set when nothing was pushed for a reason that is
+# not the gateway's: label (the box's labels could not be read), uncaged (it
+# has no cage), workspace or contained (_egress_push_containable).
+_EG_APPLY_WHY=""
 _egress_apply_mode() {                   # <cname> <mode>
-  local cname="$1" mode="$2" _gw _got _want _lbl=0
+  local cname="$1" mode="$2" _gw _got _want
+  _EG_APPLY_WHY=""
   [ -z "$cname" ] && return 0
-  if _egress_label_read "$cname" sh.cleat.egress-hash && [ "$_EG_LABEL_SET" = 1 ]; then _lbl=1; fi
-  case "$_lbl:$mode" in
-    1:off|0:strict|0:open)
-      _egress_teardown "$cname" keep || return 1
-      _account_wipe_run_dir "$cname"
-      cmd_run "$(resolve_project "$PWD")"
-      return $? ;;
-  esac
+  if ! _egress_label_read "$cname" sh.cleat.egress-hash; then
+    _EG_APPLY_WHY=label
+    return 1
+  fi
+  if [ "$_EG_LABEL_SET" != 1 ]; then
+    _EG_APPLY_WHY=uncaged
+    return 1
+  fi
   is_running "$cname" || return 0
   _egress_resolve "$cname"
   case "$_EG_MODE" in strict|open) ;; *) return 1 ;; esac
+  _egress_push_containable "$cname" || return 1
   _egress_render_policy "$cname" "$_EG_MODE" "$_EG_HOSTS" || return 1
   _gw="$(_egress_gateway_name "$cname")"
   _egress_reload "$(_egress_gateway_name "$cname")" >/dev/null || return 1
@@ -13135,6 +13170,24 @@ _egress_apply_mode() {                   # <cname> <mode>
   # What the agent is told follows the policy it now runs under (9.4).
   _egress_fragment_refresh "$cname"
   return 0
+}
+
+# What a verb says when _egress_apply_mode returned 1: the reason it left in
+# _EG_APPLY_WHY, or the verb's own words for a gateway that did not take it.
+_egress_apply_refusal() {                # <cname> <gateway reason> <gateway fix>
+  case "$_EG_APPLY_WHY" in
+    label)
+      _egress_refuse box "cleat could not read the box's labels, so nothing was pushed to its gateway." \
+        "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
+    uncaged)
+      _egress_refuse box "it was created without egress control, so it has no gateway to push to." \
+        "$(_egress_recreate_words "$1")" ;;
+    workspace)
+      _egress_refuse box "cleat could not read which folder the box mounts, so it cannot tell whether the policy file is out of its reach." \
+        "check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
+    contained) _EG_REFUSED=policy ;;
+    *) _egress_refuse gateway "$2" "$3" ;;
+  esac
 }
 
 # The one line a residual takes in review, by the word a host is rated.
@@ -13261,7 +13314,7 @@ _egress_cmd_reload() {                   # <cname>
     success "Box ${BOLD}$(_sessions_safe_str "$box")${RESET} reloaded: its gateway now enforces ${_EG_MODE}, $(_egress_plural "$n" host)."
     return 0
   fi
-  _egress_refuse gateway "its gateway did not take the policy." "${BOLD}cleat egress reload${RESET}, or ${BOLD}cleat egress restart${RESET}"
+  _egress_apply_refusal "$cname" "its gateway did not take the policy." "${BOLD}cleat egress reload${RESET}, or ${BOLD}cleat egress restart${RESET}"
   return 1
 }
 
@@ -13292,7 +13345,14 @@ _egress_apply_now() {                    # <cname or empty>
       ok=$((ok + 1))
       echo -e "    ${DIM}Applied to ${n}: its gateway reloaded.${RESET}"
     else
-      echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change. This is not a policy denial.  ${DIM}Fix:${RESET} ${BOLD}cleat egress reload${RESET}"
+      case "$_EG_APPLY_WHY" in
+        label|workspace)
+          echo -e "    ${AMBER}!${RESET} ${n} was not given the change: Docker did not answer about it.  ${DIM}Fix:${RESET} check that Docker is healthy, then ${BOLD}cleat egress reload${RESET}" ;;
+        contained)
+          echo -e "    ${AMBER}!${RESET} ${n} was not given the change. Its policy file is within its own reach, as said above." ;;
+        *)
+          echo -e "    ${AMBER}!${RESET} ${n}'s gateway did not take the change. This is not a policy denial.  ${DIM}Fix:${RESET} ${BOLD}cleat egress reload${RESET}" ;;
+      esac
     fi
   done <<EOF
 $list
@@ -13432,6 +13492,12 @@ _egress_cmd_restart() {                  # <cname> <shim> <pull>
     _egress_gateway_image_ensure force || return 1
   else
     _egress_gateway_image_ensure || return 1
+  fi
+  # A new gateway loads what is rendered here, so the same check a reload
+  # makes comes first: a policy inside the cage is never pushed (5.2).
+  if ! _egress_push_containable "$cname"; then
+    _egress_apply_refusal "$cname" "" ""
+    return 1
   fi
   if ! _egress_render_policy "$cname" "$_EG_MODE" "$_EG_HOSTS"; then
     _egress_create_refusal render "$cname" ""
@@ -13626,7 +13692,7 @@ cmd_egress_open() {                      # <cname> <yes>
   fi
   if ! _egress_apply_mode "$cname" open; then
     rm -f "$_EGRESS_BOXES_DIR/$cname.session" 2>/dev/null || true
-    _egress_refuse gateway "its gateway did not take open mode." "${BOLD}cleat egress restart${RESET}"
+    _egress_apply_refusal "$cname" "its gateway did not take open mode." "${BOLD}cleat egress restart${RESET}"
     return 1
   fi
   success "Open for box ${BOLD}${sb}${RESET} until it stops. Every destination is logged:  ${BOLD}cleat egress log${RESET}"

@@ -88,6 +88,7 @@ T_DSOCK='{{range .Mounts}}{{if eq .Destination "/var/run/docker.sock"}}FOUND{{en
 T_DESTS='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}'
 T_NAMES='{{range .Mounts}}{{.Name}}{{"\n"}}{{end}}'
 T_ENV='{{range .Config.Env}}{{println .}}{{end}}'
+T_WS='{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
 T_VOL='{{index .Labels "sh.cleat.role"}} {{index .Labels "sh.cleat.gateway-for"}}'
 T_GW='{{.State.Running}}|{{index .Config.Labels "sh.cleat.role"}}|{{index .Config.Labels "sh.cleat.gateway-for"}}'
 T_HEALTH='{{.State.Health.Status}}'
@@ -121,6 +122,8 @@ caged_box() {
   mock_docker_inspect_field "$CN" "$T_DESTS" "${F_DESTS-/workspace\n/home/coder/.claude\n/run/cleat-egress}"
   mock_docker_inspect_field "$CN" "$T_NAMES" "${F_NAMES-\n\n$VOL}"
   mock_docker_inspect_field "$CN" "$T_ENV" "${F_ENV-HOME=/home/coder\nHOST_UID=501\nHOST_GID=20}"
+  # The folder the box mounts as /workspace, which a policy push reads.
+  mock_docker_inspect_field "$CN" "$T_WS" "${F_WS-$TEST_TEMP/project}"
   mock_docker_volume_inspect_field "$VOL" "$T_VOL" "${F_VOL-egress-sock $BH}"
   mock_docker_inspect_field "$GW" "$T_GW" "${F_GW-true|gateway|$BH}"
   if [ -n "${F_HEALTH_SEQ:-}" ]; then

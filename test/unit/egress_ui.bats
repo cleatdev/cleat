@@ -481,10 +481,12 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     K=(RIGHT RIGHT RIGHT RIGHT LEFT LEFT LEFT LEFT OTHER DOWN)
     # The third walk opens on the front screen, on Custom, which this file
     # amounts to. Enter opens the list, which is the grouped one there: the
-    # rows it will have are built here to key them. One more down puts the
-    # cursor on the first group, so each group's keys land on its own row.
+    # rows it will have are built here to key them. The list opens on its
+    # first group, so the walk goes up to the mode row, turns the ring once
+    # round with the right arrow and comes back down to that group, where
+    # each group's keys land on its own row.
     if [ "$box" = front ]; then
-      K=(ENTER "${K[@]}" DOWN)
+      K=(ENTER UP UP RIGHT RIGHT RIGHT OTHER DOWN DOWN)
       _EGE_GROUPED=1
       _egress_rows_build
     fi
@@ -506,7 +508,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
           # its packs is ticked twice and its hosts opened, keyed and left.
           # Left from its last pack is the groups again. Opened once more,
           # Esc is the groups too.
-          K+=(SPACE SPACE LEFT RIGHT)
+          K+=(SPACE SPACE RIGHT)
           _egress_nl_count "${_EGG_PACKS[${_EGRI[i]}]}"
           for j in $(seq 1 "$_EGN"); do K+=(SPACE SPACE RIGHT DOWN SPACE SPACE UP LEFT DOWN); done
           K+=(UP LEFT RIGHT DOWN ESC DOWN) ;;
@@ -520,7 +522,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     # and unticked whole (the set a box turns off), opened, a pack of it
     # ticked twice, left. Esc is the choices again, then both rows once more.
     if [ "$box" = boxfront ]; then
-      K=(DOWN UP OTHER RIGHT LEFT DOWN RIGHT DOWN DOWN)
+      K=(DOWN UP OTHER RIGHT LEFT DOWN RIGHT)
       for j in 1 2 3 4 5; do K+=(SPACE SPACE SPACE RIGHT SPACE SPACE LEFT DOWN); done
       K+=(SPACE SPACE ESC UP DOWN ENTER ESC)
     fi
@@ -528,10 +530,12 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     # nothing on No limits, the list from Development tools with its first
     # group unticked and opened, a pack's hosts from inside it, then Esc
     # three times: the group's packs, the groups, the choices. The list
-    # again from Custom by space and by enter. Back each time.
+    # again from Custom by space and by enter. Back each time, by Esc and
+    # then by the left arrow: from a group row and from the mode row.
     if [ "$box" = front ]; then
-      K+=(ESC DOWN UP UP UP UP OTHER LEFT RIGHT SPACE DOWN RIGHT DOWN DOWN SPACE RIGHT DOWN SPACE ESC ESC ESC)
+      K+=(ESC DOWN UP UP UP UP OTHER LEFT RIGHT SPACE DOWN RIGHT SPACE RIGHT DOWN SPACE ESC ESC ESC)
       K+=(UP UP DOWN DOWN SPACE ESC UP UP UP DOWN DOWN DOWN ENTER DOWN ESC OTHER)
+      K+=(ENTER LEFT ENTER UP UP LEFT)
     fi
     K+=(QUIT)
     KI=0
@@ -2710,7 +2714,7 @@ group:more
   printf '[egress]\nmode = strict\npack = github\npack = github-raw\npack = gitlab\npack = atlassian\npack = azure-devops\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
   _grouped_list
   run _plain "$(_egress_draw)"
-  assert_output --partial "    [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_output --partial "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
   assert_output --partial "    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8"
   assert_output --partial "    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3"
   # The code group has six packs. The one with no default host cannot be
@@ -2738,8 +2742,9 @@ group:more
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30
-  # From the choices to Custom, to the first group, space, enter, yes.
-  _keys DOWN DOWN DOWN ENTER DOWN DOWN SPACE ENTER
+  # From the choices to Custom, whose list opens on the first group. Space,
+  # enter, yes.
+  _keys DOWN DOWN DOWN ENTER SPACE ENTER
   run _egress_picker_tui "" "" front <<< "y"
   assert_success
   run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
@@ -2751,7 +2756,7 @@ pack = github-raw
 pack = gitlab"
   # All on: space takes them all off and touches nothing else.
   printf '[egress]\nmode = strict\npack = atlassian\npack = azure-devops\npack = github\npack = github-raw\npack = gitlab\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
-  _keys ENTER DOWN DOWN SPACE ENTER
+  _keys ENTER SPACE ENTER
   run _egress_picker_tui "" "" front <<< "y"
   assert_success
   run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
@@ -2939,9 +2944,10 @@ packages.microsoft.com"
   local cn rest p h r2
   cn="$(_egress_target_cname main)"
   printf '[egress]\nmode = strict\npack = github\npack = gitlab\npack = npm\nallow = docs.rs\n' > "$CLEAT_GLOBAL_CONFIG"
-  # Same as every box, down to Custom, its list, the first group. Space
-  # ticks the rest of it, space again unticks it whole, enter saves.
-  _keys DOWN ENTER DOWN DOWN SPACE SPACE ENTER
+  # Same as every box, down to Custom and its list, which opens on the first
+  # group. Space ticks the rest of it, space again unticks it whole, enter
+  # saves.
+  _keys DOWN ENTER SPACE SPACE ENTER
   run _egress_picker_tui main "" front <<< "y"
   assert_success
   run _plain "$output"
@@ -3013,10 +3019,11 @@ pack:astral
   assert_equal "$_EG_SCREEN" list
   run _list_row
   assert_output "pack:npm"
-  # Left on the mode row turns the ring and stays in the group.
+  # Right on the mode row turns the ring and stays in the group.
   _EG_CUR=0
-  _front_key LEFT
-  assert_equal "$_EGE_MODE" off
+  _front_key RIGHT
+  assert_equal "$_EGE_MODE" open
+  _front_key RIGHT
   _front_key RIGHT
   assert_equal "$_EGE_MODE" strict
   assert_equal "$_EGE_GROUP" 1
@@ -3044,13 +3051,19 @@ pack:astral
   assert_output "group:cloud"
   _front_key ESC
   assert_equal "$_EG_SCREEN" front
-  # Left with no group open does what it did off the mode row: nothing.
+  # Left with no group open is the next step back as well: the choices.
   _front_key ENTER
-  _egress_cursor_to group:code
+  _egress_cursor_to group:cloud
   _front_key LEFT
-  assert_equal "$_EG_SCREEN $_EG_ACT" "list "
+  assert_equal "$_EG_SCREEN $_EG_ACT" "front "
+  # With a filter typed, left drops the filter first, as Esc does.
+  _front_key ENTER
+  _EGE_FILTER=aws
+  _egress_rows_build
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EGE_FILTER" "list "
   run _list_row
-  assert_output "group:code"
+  assert_output "$_EGRESS_ROW_FILTER"
 }
 
 @test "egress groups: find shows the matching packs of every group and an empty answer brings the groups back" {
@@ -3276,12 +3289,12 @@ c|Files|Files of anyone|pypi aws maven"
   _rows_of 60 78
   _grouped_list
   run _plain "$(_egress_draw)"
-  assert_output --partial "    [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_output --partial "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
   assert_output --partial "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
   _rows_of 60 77
   _grouped_list
   run _plain "$(_egress_draw)"
-  assert_output --partial "    [✔] Code hosting        5 of 5"
+  assert_output --partial "  ▸ [✔] Code hosting        5 of 5"
   assert_output --partial "    [-] More tools          1 of 4"
   refute_output --partial "Bitbucket, Azure DevOps"
 }
@@ -3685,6 +3698,231 @@ deny = x.example.com"
   assert_success
   _egress_editor_load ""
   run _egress_front_asks
+  assert_failure
+}
+
+# ── The front screens after the review of 2026-11-10 ────────────────────────
+# Each test here reproduces one finding of that review on the screens above:
+# the walk a new user makes, then the file, the frame or the question.
+
+@test "egress front: the list a choice opens starts on the first group and left goes back without turning the mode" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _front_key DOWN
+  _front_key RIGHT
+  assert_equal "$_EG_SCREEN" list
+  run _list_row
+  assert_output "group:code"
+  # Left is the way back from a right arrow.
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EG_ACT" "front "
+  assert_equal "$_EGE_MODE" strict
+  run _front_row
+  assert_output "dev"
+  # On the mode row too: it goes back and the ring stays where it was.
+  _front_key RIGHT
+  _front_key UP
+  _front_key UP
+  run _list_row
+  assert_output "mode"
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN" front
+  assert_equal "$_EGE_MODE" strict
+  # Only right turns the ring there. The footer and the row say so.
+  _front_key RIGHT
+  _EG_CUR=0
+  run _plain "$(_egress_draw)"
+  assert_output --partial "↑/↓ move  → change mode  ⏎ save  esc back  q cancel"
+  assert_output --partial "▸ Mode    strict ›"
+  refute_output --partial "←"
+  refute_output --partial "‹"
+  _front_key RIGHT
+  assert_equal "$_EG_SCREEN $_EGE_MODE" "list open"
+  # Back on the choices no row stands for that mode, so Custom takes over
+  # with its list in force.
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EGE_MODE" "front strict"
+  # Inside a group left is one step back, on the mode row as on any other.
+  _egress_front_ix dev
+  _EG_FCUR="$_EGX"
+  _egress_front_apply dev
+  _front_key RIGHT
+  _front_key RIGHT
+  assert_equal "$_EGE_GROUP" 0
+  _EG_CUR=0
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EGE_GROUP $_EGE_MODE" "list  strict"
+  run _list_row
+  assert_output "group:code"
+  # A box's list opens on its first group as well, and left goes back.
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  _front_key DOWN
+  _front_key ENTER
+  run _list_row
+  assert_output "group:code"
+  _EG_CUR=0
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN" front
+  refute [ "$_EGE_MODE" = off ]
+  # The walk of the review: right, left, enter. Development tools is saved
+  # with its list in force.
+  _keys DOWN RIGHT LEFT ENTER
+  run _egress_picker_tui "" "" front <<< ""
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_line --index 0 "mode = strict"
+  assert_line "pack = github"
+  # A list opened on its own keeps its keys: left on the mode row turns the
+  # ring and the footer offers both arrows.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  assert_equal "$_EG_CUR $_EGE_MODE" "0 strict"
+  run _plain "$(_egress_draw)"
+  assert_output --partial "↑/↓ move  ←/→ change mode  ⏎ save  q cancel"
+  assert_output --partial "▸ Mode  ‹ strict ›"
+  _front_key LEFT
+  assert_equal "$_EG_SCREEN $_EGE_MODE" "list off"
+}
+
+@test "egress front: no line under the mode row names the left arrow in a list the front screen opened" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30
+  local m
+  # Every ring position of the list for every box, over a file that says open.
+  printf '[egress]\nmode = open\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _egress_front_list
+  for m in strict open off; do
+    _EGE_MODE="$m"
+    _egress_recount
+    run _egress_pane_text mode
+    refute_output --partial "Left"
+  done
+  _EGE_MODE=open
+  run _egress_pane_text mode
+  assert_line --index 3 "Right arrow moves on: off, then strict."
+  # And of a box's list, with its session open too.
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  _egress_front_list
+  for m in inherit strict open off; do
+    _EGE_MODE="$m"
+    _egress_recount
+    run _egress_pane_text mode
+    refute_output --partial "Left"
+  done
+  _EGE_MODE=strict
+  run _egress_pane_text mode
+  assert_line --index 3 "Esc goes back. Same as every box is a row there."
+  _EGE_SESSION=1
+  run _egress_pane_text mode
+  assert_line --index 3 "Right arrow changes the mode it goes back to."
+  # A list opened on its own still says left, which turns its ring.
+  _egress_editor_load main
+  _EGE_MODE=strict
+  run _egress_pane_text mode
+  assert_line --index 3 "Left arrow goes back to the setting for every box."
+}
+
+@test "egress review: a save that enforces nothing while services are ticked asks with no as the default and says so" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _egress_caged_boxes() { :; }
+  _rows_of 30
+  # No policy on disk. Development tools, then the ring turned to off.
+  _keys DOWN RIGHT UP UP RIGHT RIGHT ENTER
+  run _egress_picker_tui "" "" front <<< ""
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Choice    No limits"
+  assert_output --partial "  ! Nothing is limited with the mode off.
+    The 17 services and 6 sites ticked are not enforced."
+  assert_output --partial "    Save anyway? [y/N] "
+  refute_output --partial "[Y/n]"
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
+  # A typed yes is the only way through.
+  _keys DOWN RIGHT UP UP RIGHT RIGHT ENTER
+  run _egress_picker_tui "" "" front <<< "y"
+  assert_success
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_line --index 0 "mode = off"
+  # Nothing ticked is nothing left unenforced: the plain question.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _EGE_MODE=off
+  _egress_recount
+  run _egress_save_review 0 <<< ""
+  assert_success
+  assert_output --partial "Save? [Y/n]"
+  refute_output --partial "not enforced"
+  # One service, one site, and the count of each.
+  _egress_toggle pack:npm
+  run _egress_save_review 0 <<< ""
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "    The 1 service ticked is not enforced."
+  _egress_host_add docs.rs
+  run _egress_save_review 0 <<< ""
+  run _plain "$output"
+  assert_output --partial "    The 1 service and 1 site ticked are not enforced."
+  # The typed done answers Save and never this question.
+  run _egress_save_review 1 <<< ""
+  assert_failure
+  assert_output --partial "Save anyway? [y/N]"
+  # A file that says open for every box, with one more service ticked.
+  printf '[egress]\nmode = open\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  assert_equal "$_EGE_MODE" open
+  _egress_toggle pack:github
+  run _egress_save_review 0 <<< ""
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "  ! Nothing is limited with the mode open.
+    The 2 services ticked are not enforced."
+  assert_output --partial "Save anyway? [y/N]"
+  # Turning a policy in force off keeps its own question and says it too.
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _EGE_MODE=off
+  _egress_recount
+  run _egress_save_review 0 <<< ""
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "    The 1 service ticked is not enforced."
+  assert_output --partial "Turn egress control off for every new box? [y/N]"
+  # A list in force is never asked this way.
+  _EGE_MODE=strict
+  _egress_recount
+  _egress_toggle pack:github
+  run _egress_save_review 0 <<< ""
+  assert_success
+  refute_output --partial "not enforced"
+  assert_output --partial "Save? [Y/n]"
+  # A box that follows every box into no limits, with a service of its own.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load main
+  _EGE_MODE=inherit
+  _egress_recount
+  _egress_toggle pack:npm
+  run _egress_save_review 0 <<< ""
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "  ! Nothing is limited: this box follows every box (off).
+    The 1 service ticked is not enforced."
+  assert_output --partial "Save anyway? [y/N]"
+  run test -e "$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
   assert_failure
 }
 

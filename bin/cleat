@@ -16388,10 +16388,13 @@ _egress_front_open() {
   return 0
 }
 
-# From a row to the list, with the working state as it stands.
+# From a row to the list, with the working state as it stands. The cursor
+# starts on the first group, never on the mode row: the first key a new user
+# presses there is an arrow, and an arrow on the mode row changes the mode.
 _egress_front_list() {
   _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0
   _EG_SCREEN=list
+  if [ "$_EGE_NPACK" -gt 0 ]; then _EG_CUR=2; else _EG_CUR=1; fi
   return 0
 }
 
@@ -16573,16 +16576,20 @@ _egress_group_close() {
 
 # Esc or left in the grouped list, one step back at a time: out of a group to
 # the groups, and Esc with a filter typed drops the filter. rc 1 when there
-# is nothing to step out of, so the key means what it always meant. Left on
-# the mode row turns the ring wherever the list stands.
+# is nothing to step out of, so the key means what it always meant. In a
+# list the front screen opened, left is Esc on every row, the mode row too:
+# it is the way back from a right arrow and it never turns the ring. In a
+# list opened on its own, left on the mode row turns the ring.
 _egress_group_back() {
-  case "$_KEY" in
+  local k="$_KEY"
+  if [ "$_EGE_FRONT" = 1 ] && [ "$k" = LEFT ]; then k=ESC; fi
+  case "$k" in
     ESC) ;;
     LEFT) [ "${_EGR[$_EG_CUR]:-}" = mode ] && return 1 ;;
     *) return 1 ;;
   esac
   if [ -n "$_EGE_GROUP" ]; then _egress_group_close; return 0; fi
-  if [ "$_KEY" = ESC ] && [ -n "$_EGE_FILTER" ]; then
+  if [ "$k" = ESC ] && [ -n "$_EGE_FILTER" ]; then
     _EGE_FILTER=""
     _EG_FIRST=0
     _egress_rows_build
@@ -16631,6 +16638,8 @@ _egress_tui_key() {
   if [ "$_EGE_GROUPED" = 1 ] && _egress_group_back; then return 0; fi
   # A list entered from the front screen goes back to it on Esc. q cancels.
   if [ "$_EGE_FRONT" = 1 ] && [ "$_KEY" = ESC ]; then _egress_front_back; return 0; fi
+  # Left goes back from there as well, on every row. Only right turns the ring.
+  if [ "$_EGE_FRONT" = 1 ] && [ "$_KEY" = LEFT ]; then _egress_front_back; return 0; fi
   row="${_EGR[$_EG_CUR]}"
   last=$(( ${#_EGR[@]} - 1 ))
   case "$_KEY" in
@@ -16791,7 +16800,10 @@ _egress_frame_list() {                   # <cursor index>
   _egress_fit "$_EGT" $(( w - 25 ))
   if [ "$cur" -eq 0 ]; then
     printf -v v '%*s' $(( 9 - ${#_EGE_MODE} )) ""
-    _egress_fl "  ${_EGX_C}▸${_EGX_R} ${_EGX_B}Mode${_EGX_R}  ‹ ${_EGX_B}${_EGE_MODE}${_EGX_R} ›${v}${_EGX_D}(${_EGT})${_EGX_R}"
+    # Left turns nothing in a list the front screen opened, so no ‹ there.
+    t="‹"
+    if [ "$_EGE_FRONT" = 1 ]; then t=" "; fi
+    _egress_fl "  ${_EGX_C}▸${_EGX_R} ${_EGX_B}Mode${_EGX_R}  ${t} ${_EGX_B}${_EGE_MODE}${_EGX_R} ›${v}${_EGX_D}(${_EGT})${_EGX_R}"
   else
     printf -v v '%*s' $(( 11 - ${#_EGE_MODE} )) ""
     _egress_fl "    Mode    ${_EGE_MODE}${v}${_EGX_D}(${_EGT})${_EGX_R}"
@@ -17218,6 +17230,8 @@ _egress_legend_line() {                  # <row> <cache index>
     *) t="↑/↓ move  space tick  ⏎ save  q cancel" ;;
   esac
   if [ "$_EGE_GROUPED" = 1 ] && [ "$1" = "$_EGRESS_ROW_FILTER" ]; then t="↑/↓ move  space find a service  ⏎ save  q cancel"; fi
+  # Entered from the front screen, left goes back, so only right is the ring's.
+  if [ "$_EGE_FRONT" = 1 ] && [ "$1" = mode ]; then t="↑/↓ move  → change mode  ⏎ save  q cancel"; fi
   # Entered from the front screen, Esc goes back to it: said where it fits.
   if [ "$_EGE_FRONT" = 1 ] && [ $(( ${#t} + 12 )) -lt "$_EG_COLS" ]; then t="${t%q cancel}esc back  q cancel"; fi
   _egress_legend_put "$t"
@@ -17243,7 +17257,9 @@ _egress_pane_set() {                     # <row> [<cache index>]
   local row="$1" ix="${2:--1}"
   _EGP=("" "" "" "")
   case "$row" in
-    mode) _egress_mode_pane ;;
+    mode)
+      _egress_mode_pane
+      if [ "$_EGE_FRONT" = 1 ]; then _egress_mode_pane_front; fi ;;
     "$_EGRESS_ROW_FILTER")
       _EGP[0]="Shows only the packs whose name contains some text."
       _EGP[1]="Ticked packs outside the match stay ticked."
@@ -17356,6 +17372,18 @@ _egress_mode_pane() {
         _EGP[2]="refuses to start until cleat egress off recreates it."
         _EGP[3]="Saving asks you to confirm."
       fi ;;
+  esac
+  return 0
+}
+
+# The mode row's last line in a list the front screen opened. Left goes back
+# there and only right turns the ring, so a line that names the left arrow
+# is put in words that hold.
+_egress_mode_pane_front() {
+  case "${_EGP[3]}" in
+    "Left or right changes the mode it goes back to.") _EGP[3]="Right arrow changes the mode it goes back to." ;;
+    "Left arrow goes back to the setting for every box.") _EGP[3]="Esc goes back. Same as every box is a row there." ;;
+    "Left arrow goes back to strict.") _EGP[3]="Right arrow moves on: off, then strict." ;;
   esac
   return 0
 }
@@ -18125,6 +18153,37 @@ _egress_save_plan() {
     fi
   fi
   if [ "$_EGS_PLAN" = write ] && [ "$after" = open ] && [ "$before" != open ]; then _EGS_WIDEN=1; fi
+  _EGS_AFTER="$after"
+  return 0
+}
+
+# Whether the save leaves nothing enforced while this file holds a service
+# or a site: _EGS_LOOSE, with the two lines that say so in _EGT. Off and open
+# limit nothing, so the ticks would be saved and not in force. Such a save
+# never goes through on a default answer, whatever was on disk before. A
+# box's session of open keeps the file's own mode, so it is not one.
+_EGS_LOOSE=0
+_EGS_AFTER=""
+_egress_save_loose() {
+  local n m t="" eff="$_EGS_AFTER"
+  _EGS_LOOSE=0
+  _EGT=""
+  [ "$_EGS_PLAN" = open ] && return 0
+  # No section for every box is no control, as off is.
+  if [ "$eff" = absent ]; then eff=off; fi
+  case "$eff" in off|open) ;; *) return 0 ;; esac
+  _egress_nl_count "$_EGE_PACKS"; n="$_EGN"
+  _egress_nl_count "$_EGE_HOSTS"; m="$_EGN"
+  [ $(( n + m )) -gt 0 ] || return 0
+  _EGS_LOOSE=1
+  case "$n" in 0) ;; 1) t="1 service" ;; *) t="$n services" ;; esac
+  case "$m" in 0) ;; 1) t="${t:+$t and }1 site" ;; *) t="${t:+$t and }$m sites" ;; esac
+  if [ $(( n + m )) = 1 ]; then t="The $t ticked is not enforced."; else t="The $t ticked are not enforced."; fi
+  case "$_EGS_MODE" in
+    off|open) _EGT="Nothing is limited with the mode $_EGS_MODE." ;;
+    *) _EGT="Nothing is limited: this box follows every box ($eff)." ;;
+  esac
+  _EGT="  ${AMBER}!${RESET} ${_EGT}"$'\n'"    ${t}"
   return 0
 }
 
@@ -18347,6 +18406,9 @@ _egress_save_review() {                  # <assume_yes>
         return 1
       fi ;;
   esac
+  # Ticks that would be saved and not enforced: said, and asked default no.
+  _egress_save_loose
+  if [ "$_EGS_LOOSE" = 1 ]; then text+=$'\n'"$(echo -e "$_EGT")"$'\n'; fi
   case "$_EGS_PLAN" in
     open)
       text+=$'\n'"    Open for this session only. See below."$'\n'
@@ -18371,6 +18433,7 @@ _egress_save_review() {                  # <assume_yes>
         text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Box ${_EGE_BOXS} will reach any host, as every box does. Each one is logged.")"
         q="    Save? [y/N] "
       fi
+      if [ "$_EGS_LOOSE" = 1 ]; then q="    Save anyway? [y/N] "; fi
       text+=$'\n'"$(echo -e "    ${DIM}No box can read or change this file.${RESET}")" ;;
   esac
   if ! _egress_review_show "$text"; then

@@ -18549,6 +18549,111 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_typed_choice_in_list" "a no at the review asks again" "$CLI" "$EGRESS_UI_BATS"
 
+# ── The front screens after the review of 2026-11-10 (UIR-01 to UIR-14) ──────
+# UIR-09. The list a choice opens starts on its first group, not the mode row.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_list()/,/^}$/{
+  /^  if \[ "\$_EGE_NPACK" -gt 0 \]; then _EG_CUR=2; else _EG_CUR=1; fi$/d
+}
+SED
+try "vnext_egress_uir09_list_cursor" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+# Left in that list goes back. Without it the key falls through to the ring.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_key()/,/^}$/{
+  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = LEFT \]; then _egress_front_back; return 0; fi$/d
+}
+SED
+try "vnext_egress_uir09_left_back" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+# Inside a group left is one step, on the mode row as well.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_back()/,/^}$/{
+  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$k" = LEFT \]; then k=ESC; fi$/d
+}
+SED
+try "vnext_egress_uir09_left_one_step" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+# A list opened on its own keeps its keys: left on the mode row is the ring.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_key()/,/^}$/{
+  s@^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = LEFT \]; then _egress_front_back; return 0; fi$@  if [ "$_KEY" = LEFT ]; then _egress_front_back; return 0; fi@
+}
+SED
+try "vnext_egress_uir09_own_list_keys" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+# The footer of the mode row offers the one arrow that turns the ring there.
+cat > "$SED_TMP" << 'SED'
+/^_egress_legend_line()/,/^}$/{
+  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$1" = mode \]; then t=/d
+}
+SED
+try "vnext_egress_uir09_mode_legend" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+# And no ‹ is drawn beside a mode the left arrow does not turn.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_list()/,/^}$/{
+  /^    if \[ "\$_EGE_FRONT" = 1 \]; then t=" "; fi$/d
+}
+SED
+try "vnext_egress_uir09_mode_glyph" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+# The pane under it never names the left arrow.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pane_set()/,/^}$/{
+  s@^      if \[ "\$_EGE_FRONT" = 1 \]; then _egress_mode_pane_front; fi ;;$@      : ;;@
+}
+SED
+try "vnext_egress_uir09_mode_pane" "names the left arrow in a list the front screen opened" "$CLI" "$EGRESS_UI_BATS"
+
+# A save that leaves ticks unenforced never goes through on a default yes.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_review()/,/^}$/{
+  /^      if \[ "\$_EGS_LOOSE" = 1 \]; then q="    Save anyway? \[y\/N\] "; fi$/d
+}
+SED
+try "vnext_egress_uir09_loose_asks" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# It says so in words, before any question.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_review()/,/^}$/{
+  /^  if \[ "\$_EGS_LOOSE" = 1 \]; then text+=/d
+}
+SED
+try "vnext_egress_uir09_loose_says" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# Open limits nothing either.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_loose()/,/^}$/{
+  s@^  case "\$eff" in off|open) ;; \*) return 0 ;; esac$@  case "$eff" in off) ;; *) return 0 ;; esac@
+}
+SED
+try "vnext_egress_uir09_loose_open" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# A box that follows every box where no section exists follows no control.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_loose()/,/^}$/{
+  /^  if \[ "\$eff" = absent \]; then eff=off; fi$/d
+}
+SED
+try "vnext_egress_uir09_loose_absent" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# Nothing ticked is nothing left unenforced: the plain question.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_loose()/,/^}$/{
+  /^  \[ \$(( n + m )) -gt 0 \] || return 0$/d
+}
+SED
+try "vnext_egress_uir09_loose_needs_ticks" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# A site ticked alone counts, and is counted.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_loose()/,/^}$/{
+  s@^  _egress_nl_count "\$_EGE_HOSTS"; m="\$_EGN"$@  m=0@
+}
+SED
+try "vnext_egress_uir09_loose_sites" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
 # ── Audit batch F1 (2026-11-10): the gate and the policy file ────────────────
 
 # A policy file that is there and cannot be read is a refusal (R08, R10). Each

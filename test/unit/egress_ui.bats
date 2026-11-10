@@ -5751,7 +5751,9 @@ status_caged() {
   CN="$(container_name_for "$PROJECT" main)"
   egress_box_names
   use_gw_admin_stub
-  caged_box
+  # The box mounts the project it was made for, a folder that is there: a
+  # push refuses a workspace this host cannot find.
+  F_WS="${F_WS-$PROJECT}" caged_box
   container_exists() { return 0; }
   is_running() { return 0; }
   mock_docker_inspect_field "$GW" '{{.RestartCount}}|{{.State.OOMKilled}}|{{.Config.Image}}' "0|false|$_GATEWAY_IMAGE"

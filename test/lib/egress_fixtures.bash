@@ -128,7 +128,10 @@ caged_box() {
   mock_docker_inspect_field "$CN" "$T_DESTS" "${F_DESTS-/workspace\n/home/coder/.claude\n/run/cleat-egress}"
   mock_docker_inspect_field "$CN" "$T_NAMES" "${F_NAMES-\n\n$VOL}"
   mock_docker_inspect_field "$CN" "$T_ENV" "${F_ENV-HOME=/home/coder\nHOST_UID=501\nHOST_GID=20}"
-  # The folder the box mounts as /workspace, which a policy push reads.
+  # The folder the box mounts as /workspace, which a policy push reads. The
+  # default is a folder that is there: a push refuses one this host cannot
+  # find. A test that sets F_WS names whatever it means to.
+  if [ -z "${F_WS+x}" ]; then mkdir -p "$TEST_TEMP/project"; fi
   mock_docker_inspect_field "$CN" "$T_WS" "${F_WS-$TEST_TEMP/project}"
   mock_docker_volume_inspect_field "$VOL" "$T_VOL" "${F_VOL-egress-sock $BH}"
   mock_docker_inspect_field "$GW" "$T_GW" "${F_GW-true|gateway|$BH}"

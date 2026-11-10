@@ -18875,6 +18875,113 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_uir08_own_list_says_pack" "the screens behind the choices say service" "$CLI" "$EGRESS_UI_BATS"
 
+# UIR-06. A review line that would reach the window's edge is folded.
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_fold()/,/^}$/{
+  s@^    if \[ "\${#plain}" -le "\$w" \]; then out+="\$line"\$'\\n'; continue; fi$@    out+="$line"$'\\n'; continue@
+}
+SED
+try "vnext_egress_uir06_fold" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# It goes on under the value of its label, not under the label.
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_fold()/,/^}$/{
+  s@"    Allowed   "\*) ind=14 ;;$@"    Allowed   "*) ind=4 ;;@
+}
+SED
+try "vnext_egress_uir06_hanging_indent" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# And under the words of a line that starts with !.
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_fold()/,/^}$/{
+  s@^      \*) if \[ "\${plain:ind:2}" = "! " \]; then ind=\$((ind + 2)); fi ;;$@      *) : ;;@
+}
+SED
+try "vnext_egress_uir06_risk_indent" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# The typed review is folded too.
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_show()/,/^}$/{
+  s@^    printf '%s\\n' "\$_EGFOLD"$@    printf '%s\\n' "$1"@
+}
+SED
+try "vnext_egress_uir06_typed_fold" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# The whole set going is counted where its names would not fit a row.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  s@^    if \[ "\${_EG_COLS:-80}" -le \$(( \${#_EGT} + 14 )) \]; then$@    if false; then@
+}
+SED
+try "vnext_egress_uir06_removed_counted" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# Only the whole set: a few names going stay names.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  s@ && _egress_nl_same "\$remp" "\$_EGE_PRE_PACKS" && _egress_nl_same "\$remh" "\$_EGE_PRE_HOSTS"; then$@; then@
+  s@^    if \[ "\${_EG_COLS:-80}" -le \$(( \${#_EGT} + 14 )) \]; then$@    if true; then@
+}
+SED
+try "vnext_egress_uir06_removed_whole_set" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-12. The five assertions the review found missing, each with the
+# mutation that survived before it. Names that fit a row stay names.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  s@^    if \[ \$(( \${#_EGT} + 14 )) -ge "\${_EG_COLS:-80}" \]; then$@    if [ $(( ${#_EGT} + 14 )) -ge 0 ]; then@
+}
+SED
+try "vnext_egress_uir12_added_width_rule" "Development tools names what it adds where the names fit" "$CLI" "$EGRESS_UI_BATS"
+
+# The set is named only when every service and every site of it comes.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_diff()/,/^}$/{
+  s@^      if _egress_nl_same "\$addp" "\$_EGE_PRE_PACKS" && _egress_nl_same "\$addh" "\$_EGE_PRE_HOSTS"; then$@      if _egress_nl_same "$addp" "$_EGE_PRE_PACKS"; then@
+}
+SED
+try "vnext_egress_uir12_added_whole_set" "Development tools names what it adds where the names fit" "$CLI" "$EGRESS_UI_BATS"
+
+# Same as every box turns a service back on that the box had turned off.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_apply()/,/^}$/{
+  s@^      _EGE_OFFBOX="" ;;$@      : ;;@
+}
+SED
+try "vnext_egress_uir12_same_turns_back_on" "Same as every box turns back on a service the box had turned off" "$CLI" "$EGRESS_UI_BATS"
+
+# Typed No limits over lists with no mode is a real save.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^    if \[ "\$id" = nolimits \] && \[ "\$_EGE_ORIG_MODE" = absent \] && \[ -z "\$_EGE_CANON" \]; then$@    if [ "$id" = nolimits ] \&\& [ "$_EGE_ORIG_MODE" = absent ]; then@
+}
+SED
+try "vnext_egress_uir12_typed_nolimits_repairs" "No limits typed over lists with no mode writes the mode" "$CLI" "$EGRESS_UI_BATS"
+
+# Every line of the Development tools review is inside an 80 column window,
+# the risk lines too: without the fold the test that counts them fails.
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_show()/,/^}$/{
+  s@^  rest="\$_EGFOLD"\$'\\n'$@  rest="$1"$'\\n'@
+}
+SED
+try "vnext_egress_uir12_review_every_line" "the first line names the choice" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-14. What the chosen row brings is not said to come from a project file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_risks()/,/^}$/{
+  /^    if \[ "\${_EGS_CHOICE:-}" = dev \] && _egress_nl_has "\$p" "\$_EGE_PRE_PACKS"; then continue; fi$/d
+}
+SED
+try "vnext_egress_uir14_evidence_note" "a service the chosen row brings is never said to come from files" "$CLI" "$EGRESS_UI_BATS"
+
+# Under any other row the note stays.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_risks()/,/^}$/{
+  s@^    if \[ "\${_EGS_CHOICE:-}" = dev \] && _egress_nl_has "\$p" "\$_EGE_PRE_PACKS"; then continue; fi$@    if _egress_nl_has "$p" "$_EGE_PRE_PACKS"; then continue; fi@
+}
+SED
+try "vnext_egress_uir14_note_stays_elsewhere" "a service the chosen row brings is never said to come from files" "$CLI" "$EGRESS_UI_BATS"
+
 # ── Audit batch F1 (2026-11-10): the gate and the policy file ────────────────
 
 # A policy file that is there and cannot be read is a refusal (R08, R10). Each

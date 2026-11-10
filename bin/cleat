@@ -18351,6 +18351,7 @@ _egress_save_alone() {
 # box's session of open keeps the file's own mode, so it is not one.
 _EGS_LOOSE=0
 _EGS_AFTER=""
+_EGS_CHOICE=""
 _egress_save_loose() {
   local n m t="" eff="$_EGS_AFTER"
   _EGS_LOOSE=0
@@ -18421,12 +18422,14 @@ _egress_save_diff() {
   _EGS_NEWP="$addp"
   _EGS_NEWH="$addh"
   local choice="" short="" cn cm
+  _EGS_CHOICE=""
   # The front screen's row this save amounts to, when the editor opened on
   # the choices: said first, in the row's own words.
   if [ "$_EGE_FRONT" = 1 ]; then
     _egress_front_match
     if _egress_front_ix "$_EGFM"; then
       choice="$_EGFM"
+      _EGS_CHOICE="$choice"
       _egress_front_label "$choice"
       echo -e "    Choice    ${_EGT}"
     fi
@@ -18474,6 +18477,17 @@ _egress_save_diff() {
       added=""
     fi
   fi
+  # The whole Development tools set going is counted the same way, whichever
+  # row takes it away.
+  if [ "$_EGE_FRONT" = 1 ] && [ -n "$removed" ] && [ -z "$offp" ] && _egress_nl_same "$remp" "$_EGE_PRE_PACKS" && _egress_nl_same "$remh" "$_EGE_PRE_HOSTS"; then
+    _egress_nl_prose "$removed"
+    if [ "${_EG_COLS:-80}" -le $(( ${#_EGT} + 14 )) ]; then
+      _egress_nl_count "$remp"; cn="$_EGN"
+      _egress_nl_count "$remh"; cm="$_EGN"
+      echo -e "    Removed   $cn services and $cm hosts (the Development tools set)"
+      removed=""
+    fi
+  fi
   if [ -n "$added" ]; then _egress_nl_prose "$added"; echo -e "    Added     $(_sessions_safe_str "$_EGT")"; fi
   if [ -n "$removed" ]; then _egress_nl_prose "$removed"; echo -e "    Removed   $(_sessions_safe_str "$_EGT")"; fi
   if [ -n "$newd" ]; then _egress_nl_prose "$newd"; echo -e "    Blocked   $(_sessions_safe_str "$_EGT")"; fi
@@ -18503,6 +18517,9 @@ _egress_save_risks() {
     p="${rest%%$'\n'*}"; if [ "$p" = "$rest" ]; then rest=""; else rest="${rest#*$'\n'}"; fi
     [ -n "$p" ] && _egress_ix_of "$p" || continue
     case "${_EGC_RISK[_EGX]}" in 1) _egress_nl_add r1 "$p" ;; 2) _egress_nl_add r2 "$p" ;; 3) _egress_nl_add r3 "$p" ;; esac
+    # Development tools holds its services for its own reasons. Choosing it
+    # is the user's tick, so none of them is said to come from a project file.
+    if [ "${_EGS_CHOICE:-}" = dev ] && _egress_nl_has "$p" "$_EGE_PRE_PACKS"; then continue; fi
     case "${_EGC_DET[_EGX]}:$p" in
       ticked:apt-debian|ticked:apt-image-extras) _egress_nl_add ex "$p"; date="${_EGC_DATE[_EGX]}" ;;
       ticked:*) _egress_nl_add others "$p" ;;
@@ -18691,13 +18708,77 @@ _egress_phys_lines() {                   # <line>
   return 0
 }
 
-# Review text. Off the full screen it prints as it is. On it, a text longer
-# than the window is shown a page at a time with a key between pages, since
-# the alternate screen keeps no scrollback. rc 1 when q or Esc ends a page.
+# Review text with every line that would reach the window's edge folded at
+# its spaces, into _EGFOLD. A folded line goes on under its own words: under
+# the value of a labelled line (Added, Removed and the like), under the text
+# of a line that starts with !, else under its first character. Colour codes
+# take no column. A word longer than a row stays whole. A terminal folds a
+# long line in the middle of a host name, which is the one thing a review
+# must keep readable.
+_EGFOLD=""
+_egress_review_fold() {                  # <text>
+  local rest="$1"$'\n' line plain t pre ind w out="" row rl word wp pad
+  w=$(( ${_EG_COLS:-80} - 1 ))
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    plain="$line"
+    while :; do
+      case "$plain" in
+        *$'\033['*) pre="${plain%%$'\033['*}"; t="${plain#*$'\033['}"; plain="$pre${t#*m}" ;;
+        *) break ;;
+      esac
+    done
+    if [ "${#plain}" -le "$w" ]; then out+="$line"$'\n'; continue; fi
+    t="${plain%%[! ]*}"
+    ind="${#t}"
+    case "$plain" in
+      "    Choice    "*|"    Mode      "*|"    Added     "*|"    Removed   "*|"    Blocked   "*|"    Unblocked "*|"    Allowed   "*) ind=14 ;;
+      *) if [ "${plain:ind:2}" = "! " ]; then ind=$((ind + 2)); fi ;;
+    esac
+    printf -v pad '%*s' "$ind" ""
+    row=""
+    rl=-1
+    t="$line"
+    while :; do
+      word="${t%% *}"
+      wp="$word"
+      while :; do
+        case "$wp" in
+          *$'\033['*) pre="${wp%%$'\033['*}"; wp="${wp#*$'\033['}"; wp="$pre${wp#*m}" ;;
+          *) break ;;
+        esac
+      done
+      if [ "$rl" -gt "$ind" ] && [ $(( rl + 1 + ${#wp} )) -gt "$w" ]; then
+        out+="$row"$'\n'
+        row="$pad$word"
+        rl=$(( ind + ${#wp} ))
+      elif [ "$rl" -lt 0 ]; then
+        row="$word"
+        rl="${#wp}"
+      else
+        row+=" $word"
+        rl=$(( rl + 1 + ${#wp} ))
+      fi
+      [ "$word" = "$t" ] && break
+      t="${t#* }"
+    done
+    out+="$row"$'\n'
+  done
+  _EGFOLD="${out%$'\n'}"
+  return 0
+}
+
+# Review text. Off the full screen it prints as it is, folded to the window.
+# On it, a text longer than the window is shown a page at a time with a key
+# between pages, since the alternate screen keeps no scrollback. rc 1 when q
+# or Esc ends a page.
 _egress_review_show() {                  # <text>
-  local rest="$1"$'\n' line room used=0
+  local rest line room used=0
+  _egress_review_fold "$1"
+  rest="$_EGFOLD"$'\n'
   if [ "${_EG_TUI:-0}" != 1 ]; then
-    printf '%s\n' "$1"
+    printf '%s\n' "$_EGFOLD"
     return 0
   fi
   # The question and one spare row stay free below the last page.

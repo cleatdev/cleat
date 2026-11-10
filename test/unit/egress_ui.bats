@@ -3465,9 +3465,10 @@ c|Files|Files of anyone|pypi aws maven"
   # The risk lines still name each pack that carries one.
   assert_output --partial "pypi"
   refute_output --partial "Added     github"
-  # None of the three lines reaches the edge of an 80 column window.
-  run bash -c 'printf "%s\n" "$1" | grep -E "^    (Choice|Mode|Added) " | awk "{ if (length(\$0) > m) m = length(\$0) } END { print m + 0 }"' _ "$output"
-  assert [ "$output" -gt 20 ]
+  # No line of the review reaches the edge of an 80 column window: the
+  # three above, the risk lines under them and the question.
+  run _widest <<< "${output##*Save what every box may reach}"
+  assert [ "$output" -gt 60 ]
   assert [ "$output" -lt 80 ]
   # A file that holds part of the set already: the rest is what is added.
   printf '[egress]\nmode = strict\npack = github\npack = docs\n' > "$CLEAT_GLOBAL_CONFIG"
@@ -4308,6 +4309,172 @@ objects.githubusercontent.com"
   run _plainw <<< "$(_egress_draw)"
   assert_output --partial "comes with the pack"
   assert_output --partial "It is the one host that comes with the pack."
+}
+
+@test "egress review: no line of a review reaches the edge of the window at 60, 78, 80 and 120 columns" {
+  trap - DEBUG
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _egress_caged_boxes() { :; }
+  local c walk all
+  for c in 60 78 80 120; do
+    _rows_of 60 "$c"
+    all=""
+    for walk in dev claude custom nolimits box typed; do
+      rm -f "$CLEAT_GLOBAL_CONFIG"
+      case "$walk" in
+        # Development tools from nothing: the longest risk line there is.
+        dev) _keys DOWN ENTER; run _egress_picker_tui "" "" front <<< "n" ;;
+        # Claude only over a saved Development tools: the whole set goes.
+        claude) _dev_file; _keys DOWN ENTER; run _egress_picker_tui "" "" front <<< "n" ;;
+        # Development tools and one more group is Custom: twenty names.
+        custom) _keys DOWN RIGHT DOWN DOWN DOWN SPACE ENTER; run _egress_picker_tui "" "" front <<< "n" ;;
+        # No limits over a policy in force: the long words of turning it off.
+        nolimits) _dev_file; _keys UP ENTER; run _egress_picker_tui "" "" front <<< "" ;;
+        # A box given a list of its own.
+        box) _keys DOWN ENTER SPACE DOWN SPACE ENTER; run _egress_picker_tui main "" front <<< "n" ;;
+        # The typed choices print the same review.
+        typed) _rows_of 21 "$c"; run _egress_picker_tui "" "" front <<< $'2\nn\nq'; _rows_of 60 "$c" ;;
+      esac
+      assert_success
+      assert_output --partial "Save what"
+      all+="$output"$'\n'
+    done
+    # A question's row also holds what is printed after the answer, which a
+    # terminal puts on the next row once enter is pressed. The question
+    # itself is counted, cut at its bracket.
+    run _widest <<< "$(sed 's/\(\[[yY]\/[nN]\]\) .*/\1/' <<< "$all")"
+    assert [ "$output" -lt "$c" ]
+    assert [ "$output" -gt 40 ]
+  done
+  # The shape of a fold: at spaces, each row under the words of its first.
+  _rows_of 60 80
+  _keys DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  run _plain "$output"
+  assert_output --partial "  ! Anyone can upload to github-raw, objects.githubusercontent.com,
+    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com."
+  _rows_of 60 60
+  _keys DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  run _plain "$output"
+  assert_output --partial "    Added     17 services and 6 hosts (the Development
+              tools set)"
+  # The whole set going is counted, as the whole set coming is.
+  _rows_of 60 80
+  _dev_file
+  _keys DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  run _plain "$output"
+  assert_output --partial "    Choice    Claude only"
+  assert_output --partial "    Removed   17 services and 6 hosts (the Development tools set)"
+  # A few names going stay names, and so does the set where it fits a row.
+  printf '[egress]\nmode = strict\npack = github\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _keys UP ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  run _plain "$output"
+  assert_output --partial "    Removed   github and npm"
+  # A line that fits is printed as it was, colour and all.
+  _egress_review_fold $'  \033[1mSave what every box may reach?\033[0m\n\n    Mode      strict, only the hosts ticked'
+  assert_equal "$_EGFOLD" $'  \033[1mSave what every box may reach?\033[0m\n\n    Mode      strict, only the hosts ticked'
+}
+
+@test "egress review: Development tools names what it adds where the names fit and counts the rest of the set" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 80
+  local w
+  # A file that holds all of the set but one service: the name fits, so it
+  # is the name, not a count.
+  _dev_file
+  grep -v '^pack = playwright$' "$CLEAT_GLOBAL_CONFIG" > "$TEST_TEMP/f"
+  cp "$TEST_TEMP/f" "$CLEAT_GLOBAL_CONFIG"
+  _keys UP UP ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Choice    Development tools"
+  assert_line "    Added     playwright"
+  refute_output --partial "the Development tools set"
+  # A file that holds one of the set's sites already: what comes is the rest
+  # of the set, never the set.
+  printf '[egress]\nmode = strict\nallow = nodejs.org\n' > "$CLEAT_GLOBAL_CONFIG"
+  _keys UP UP ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  run _plain "$output"
+  assert_line "    Added     17 services and 5 hosts (the rest of the Development tools set)"
+}
+
+@test "egress box front: Same as every box turns back on a service the box had turned off" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  local bf
+  bf="$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
+  printf '[egress]\nmode = strict\npack = npm\npack = go\n' > "$CLEAT_GLOBAL_CONFIG"
+  # npm is off for this box through the block that stands for it. The other
+  # block is the user's own.
+  printf '[egress]\ndeny = registry.npmjs.org\ndeny = x.example.com\n' > "$bf"
+  _egress_editor_load main
+  assert_equal "$_EGE_OFFBOX" npm
+  _keys UP ENTER
+  run _egress_picker_tui main "" front <<< "y"
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Choice    Same as every box"
+  assert_output --partial "npm, back on for this box"
+  run _egress_section_canon "$bf"
+  assert_output "deny = x.example.com"
+  _egress_resolve "$(_egress_target_cname main)"
+  run grep -c '^registry\.npmjs\.org$' <<< "$_EG_HOSTS"
+  assert_output "1"
+}
+
+@test "egress typed choices: No limits typed over lists with no mode writes the mode that repairs the file" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 21 80
+  # Lists with no mode line stop every launch. No limits is how the choices
+  # repair that, typed as on the full screen: a real save, never Nothing
+  # saved.
+  printf '[egress]\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _egress_picker_tui "" "" front <<< $'1\ny'
+  assert_success
+  assert_output --partial "Save what every box may reach?"
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output "mode = off
+pack = npm"
+}
+
+@test "egress review: a service the chosen row brings is never said to come from files in the project" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  # package.json ticks npm before any choice is made, and a trusted [setup]
+  # section the two apt services.
+  : > "$PROJECT/package.json"
+  _trusted_setup_project
+  _egress_editor_load ""
+  run _egress_is_ticked npm
+  assert_success
+  run _egress_is_ticked apt-debian
+  assert_success
+  # Development tools holds all three for its own reasons.
+  _keys DOWN ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Choice    Development tools"
+  refute_output --partial "ticked from files in this project"
+  refute_output --partial "ticked for your trusted [setup]"
+  # Under Custom the ticks are the project's, and the review says so.
+  _keys DOWN DOWN DOWN ENTER ENTER
+  run _egress_picker_tui "" "" front <<< "n"
+  run _plain "$output"
+  assert_output --partial "    Choice    Custom"
+  assert_output --partial "npm was ticked from files in this project too."
+  assert_output --partial "were ticked for your trusted [setup]"
 }
 
 # ── Pre-ticks in the editor (6.4) ────────────────────────────────────────────

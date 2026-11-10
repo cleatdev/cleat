@@ -2394,7 +2394,7 @@ pack = npm"
   run _front_row
   assert_output "custom"
   run _plain "$(_egress_draw)"
-  assert_output --partial "Now: 2 services and 1 host of your own."
+  assert_output --partial "Holds: 2 services and 1 site. Not saved yet."
   # Another row replaces the lists. Custom puts them back.
   _front_key UP
   run _front_row
@@ -2591,7 +2591,7 @@ pack = npm"
         assert_output --partial "1 host you blocked stays blocked."
         assert_output --partial "On save: 5 hosts allowed, was 6" ;;
       custom)
-        assert_output --partial "Now: 1 service and 0 hosts of your own."
+        assert_output --partial "Holds: 1 service."
         assert_output --partial "1 host you blocked stays blocked." ;;
     esac
     i=$((i + 1))
@@ -3339,7 +3339,7 @@ c|Files|Files of anyone|pypi aws maven"
   run _plain "$(_egress_draw)"
   assert_line --regexp 'Custom .* now'
   assert_output --partial "↑/↓ choose  ⏎ open  q cancel"
-  assert_output --partial "Now: 1 service and 0 hosts of your own."
+  assert_output --partial "Holds: 1 service."
   printf '[egress]\nmode = strict\n' > "$bf"
   _egress_editor_load main
   _egress_front_open
@@ -3350,14 +3350,12 @@ c|Files|Files of anyone|pypi aws maven"
   _egress_front_open
   assert_equal "$_EGE_OFFBOX" npm
   assert_equal "$(_front_row)" custom
-  # Off has no row of its own for a box: Custom, with no row marked.
+  # Off has no row of its own for a box: Custom holds the file as it is.
   printf '[egress]\nmode = off\n' > "$bf"
   _egress_editor_load main
   _egress_front_open
   assert_equal "$(_front_row)" custom
   assert_equal "$_EGE_MODE" off
-  run _plain "$(_egress_draw)"
-  refute_line --regexp ' now$'
   # Enter on Custom is the grouped list, the ring on the box's own mode.
   _front_key ENTER
   assert_equal "$_EG_SCREEN" list
@@ -3924,6 +3922,217 @@ deny = x.example.com"
   assert_output --partial "Save anyway? [y/N]"
   run test -e "$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
   assert_failure
+}
+
+@test "egress front: Custom over a file that says any site for every box is a list in force" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _egress_caged_boxes() { :; }
+  _rows_of 30
+  printf '[egress]\nmode = open\npack = npm\nallow = docs.rs\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  run _front_row
+  assert_output "open"
+  # The row carries a list in force before its list is opened.
+  _front_key DOWN
+  _front_key DOWN
+  _front_key DOWN
+  run _front_row
+  assert_output "custom"
+  assert_equal "$_EGE_MODE" strict
+  run _plain "$(_egress_draw)"
+  assert_output --partial "On save: 7 hosts allowed, was any host"
+  _front_key ENTER
+  assert_equal "$_EG_SCREEN $_EGE_MODE" "list strict"
+  # Any site, logged is still its own row and still the way to keep it. What
+  # its pane says of every other row is true of Custom too.
+  _front_key ESC
+  _front_key UP
+  _front_key UP
+  _front_key UP
+  run _front_row
+  assert_output "open"
+  assert_equal "$_EGE_MODE" open
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Saving keeps it. Saving another row ends it."
+  # The walk of the review: Custom, a group ticked, enter, the default yes.
+  _keys DOWN DOWN DOWN ENTER SPACE ENTER
+  run _egress_picker_tui "" "" front <<< ""
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Choice    Custom
+    Mode      strict, only the hosts ticked"
+  assert_output --partial "Was any host, each one logged."
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_line --index 0 "mode = strict"
+  assert_line "pack = gitlab"
+  assert_line "allow = docs.rs"
+}
+
+@test "egress box front: Custom while every box has no limits gives the box a list of its own in force and says so" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  local bf
+  bf="$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
+  # No policy anywhere, the state of a new machine. The row says what it does.
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  _front_key DOWN
+  run _plainw <<< "$(_egress_draw)"
+  assert_output --partial "      A list here limits this box alone.
+      Every other box stays unlimited."
+  # Entering the list is where the box gets a mode of its own.
+  assert_equal "$_EGE_MODE" inherit
+  _front_key ENTER
+  assert_equal "$_EG_SCREEN $_EGE_MODE $_EGE_EFF" "list strict strict"
+  # A look and back leaves the row as it was. Nothing is saved by a look.
+  _front_key ESC
+  assert_equal "$(_front_row) $_EGE_MODE" "custom inherit"
+  # The walk of the review: Custom, a group ticked, enter, yes.
+  _keys DOWN ENTER SPACE ENTER
+  run _egress_picker_tui main "" front <<< "y"
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Choice    Custom
+    Mode      strict, only the hosts ticked"
+  assert_output --partial "  ! This box will be limited to its own list.
+    Every other box stays unlimited."
+  assert_output --partial "Allowed   18 hosts, HTTPS only. Was no control."
+  run _egress_section_canon "$bf"
+  assert_line --index 0 "mode = strict"
+  assert_line "pack = github"
+  _egress_resolve "$(_egress_target_cname main)"
+  assert_equal "$_EG_MODE" strict
+  # Every box open to any site is no limit either.
+  rm -f "$bf"
+  printf '[egress]\nmode = open\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load main
+  _egress_front_open
+  _front_key DOWN
+  _front_key ENTER
+  assert_equal "$_EGE_MODE" strict
+  # Under a list in force for every box Custom adds to it and follows it,
+  # so nothing is said and no mode is set.
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load main
+  _egress_front_open
+  _front_key DOWN
+  run _plain "$(_egress_draw)"
+  refute_output --partial "limits this box alone"
+  _front_key ENTER
+  assert_equal "$_EGE_MODE" inherit
+  _egress_toggle pack:go
+  _EGE_MODE=strict
+  _egress_recount
+  _egress_save_plan
+  run _plain "$(_egress_save_alone; echo -e "$_EGT")"
+  assert_output ""
+  # The typed choices give the same list in force.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _rows_of 21 80
+  run _egress_picker_tui main "" front <<< $'2\nnpm\ndone'
+  assert_success
+  run _plain "$output"
+  assert_output --partial "Mode strict (only the hosts ticked below)"
+  assert_output --partial "  ! This box will be limited to its own list."
+  run _egress_section_canon "$bf"
+  assert_output "mode = strict
+pack = npm"
+}
+
+@test "egress front: a look at a choice's list changes nothing and now marks only the row the file amounts to" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 80
+  printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  run _front_row
+  assert_output "custom"
+  # A look at Development tools and back: the cursor is where it was.
+  _front_key UP
+  _front_key UP
+  _front_key RIGHT
+  _front_key ESC
+  assert_equal "$(_front_row) $_EGE_COUNT" "dev 49"
+  # Custom still holds the file.
+  _front_key DOWN
+  _front_key DOWN
+  run _plain "$(_egress_draw)"
+  assert_output --partial "  ▸ ● Custom              pick services and sites yourself                now"
+  assert_output --partial "Holds: 2 services and 1 site."
+  refute_output --partial "Not saved yet."
+  assert_output --partial "On save: 11 hosts allowed"
+  assert_equal "$(_sorted "$_EGE_PACKS" | tr '\n' ' ')" "github npm "
+  # The same after a look at Claude only, left by the left arrow.
+  _front_key UP
+  _front_key RIGHT
+  _front_key LEFT
+  assert_equal "$(_front_row)" claude
+  _front_key DOWN
+  assert_equal "$_EGE_HOSTS" "docs.rs"
+  # The walk of the review ends with nothing to save and the file as it was.
+  _keys UP UP RIGHT ESC DOWN DOWN ENTER ENTER
+  run _egress_picker_tui "" "" front <<< ""
+  assert_success
+  assert_output --partial "Nothing to save."
+  run cmp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/before"
+  assert_success
+  # An edit made in a choice's list is what Custom holds from then on, and
+  # the mark goes: no row is the file any more.
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _front_key UP
+  _front_key UP
+  _front_key RIGHT
+  _egress_toggle pack:aws
+  _front_key ESC
+  assert_equal "$(_front_row)" custom
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Holds: 18 services and 6 sites. Not saved yet."
+  run _plainw <<< "$(_egress_draw)"
+  assert_line --regexp '^  > o Custom '
+  refute_line --regexp ' now$'
+  # Unticked again in the list, the look left nothing behind.
+  _front_key ENTER
+  _egress_toggle pack:aws
+  _front_key ESC
+  assert_equal "$(_front_row)" dev
+  # A site added in a choice's list is an edit as well.
+  _front_key RIGHT
+  _egress_host_add x.example.com
+  _front_key ESC
+  assert_equal "$(_front_row)" custom
+}
+
+@test "egress box front: a box whose own file says off opens on Custom, marked now, and says it has no limits" {
+  mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
+  _validated
+  _rows_of 30 80
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[egress]\nmode = off\n' > "$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
+  _egress_editor_load main
+  _egress_measure
+  _egress_front_open
+  assert_equal "$(_front_row) $_EGE_MODE" "custom off"
+  run _plainw <<< "$(_egress_draw)"
+  assert_line --regexp '^  > o Custom .* now$'
+  assert_output --partial "This box has no limits today: its mode is off."
+  refute_output --partial "Nothing picked yet."
+  # With services of its own saved under that mode, both are said.
+  printf '[egress]\nmode = off\npack = go\n' > "$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
+  _egress_editor_load main
+  _egress_front_open
+  run _plain "$(_egress_draw)"
+  assert_output --partial "Holds: 1 service."
+  assert_output --partial "This box has no limits today: its mode is off."
 }
 
 # ── Pre-ticks in the editor (6.4) ────────────────────────────────────────────

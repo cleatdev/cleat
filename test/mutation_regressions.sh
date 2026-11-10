@@ -18244,7 +18244,7 @@ try "vnext_egress_front_custom_survives" "what was ticked under Custom is still 
 # Custom means a list in force, whatever the mode ring was left on.
 cat > "$SED_TMP" << 'SED'
 /^_egress_front_snap()/,/^}$/{
-  s@^    case "\$_EGE_SNAP_MODE:\$_EGE_LOAD_MODE" in open:open) ;; \*) _EGE_SNAP_MODE=strict ;; esac$@    :@
+  s@^    _EGE_SNAP_MODE=strict$@    :@
 }
 SED
 try "vnext_egress_front_custom_in_force" "what was ticked under Custom is still there when the cursor returns" "$CLI" "$EGRESS_UI_BATS"
@@ -18653,6 +18653,128 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_uir09_loose_sites" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-02. Custom is a list in force over a file that says open as well.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_snap()/,/^}$/{
+  s@^    _EGE_SNAP_MODE=strict$@    case "$_EGE_SNAP_MODE:$_EGE_LOAD_MODE" in open:open) ;; *) _EGE_SNAP_MODE=strict ;; esac@
+}
+SED
+try "vnext_egress_uir02_custom_strict" "Custom over a file that says any site for every box is a list in force" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-03. A box's Custom list is in force while every box has no limits.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_list()/,/^}$/{
+  /^  _egress_front_own_list$/d
+}
+SED
+try "vnext_egress_uir03_own_list" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# Every box open to any site is no limit either.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_own_list()/,/^}$/{
+  s@^    off|open) _EGE_MODE=strict; _egress_recount ;;$@    off) _EGE_MODE=strict; _egress_recount ;;@
+}
+SED
+try "vnext_egress_uir03_own_list_open" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# Under a list in force for every box Custom keeps following it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_own_list()/,/^}$/{
+  s@^    off|open) _EGE_MODE=strict; _egress_recount ;;$@    *) _EGE_MODE=strict; _egress_recount ;;@
+}
+SED
+try "vnext_egress_uir03_follows_a_list" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# The typed Custom gets the same list in force.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^    if \[ "\$id" = custom \]; then _egress_front_own_list; _EGFT=list; return 0; fi$@    if [ "$id" = custom ]; then _EGFT=list; return 0; fi@
+}
+SED
+try "vnext_egress_uir03_typed" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# The review says the box will be limited while the others are not.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_review()/,/^}$/{
+  /^  _egress_save_alone$/{
+    n
+    d
+  }
+}
+SED
+try "vnext_egress_uir03_review_says" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# Only then: a box strict under a list in force for every box is not alone.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_alone()/,/^}$/{
+  /^  case "\$_EGE_G_EFF" in off|open) ;; \*) return 0 ;; esac$/d
+}
+SED
+try "vnext_egress_uir03_review_only_alone" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# The row's pane says it before the list is opened.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_pane()/,/^}$/{
+  /^                _EGP\[2\]="A list here limits this box alone\."$/d
+}
+SED
+try "vnext_egress_uir03_pane_says" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-04. A look at a choice's list never replaces what Custom holds.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_back()/,/^}$/{
+  s@^  if _egress_front_unedited; then$@  if false; then@
+}
+SED
+try "vnext_egress_uir04_look_keeps_custom" "a look at a choice's list changes nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# The row the list was opened from is put back after a look.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_back()/,/^}$/{
+  /^    _egress_front_apply "\${_EGFR\[\$_EG_FCUR\]:-}"$/d
+}
+SED
+try "vnext_egress_uir04_look_puts_row_back" "Custom while every box has no limits gives the box a list of its own" "$CLI" "$EGRESS_UI_BATS"
+
+# A service ticked there is an edit. So is a site added.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_unedited()/,/^}$/{
+  /^  _egress_nl_same "\$_EGE_PACKS" "\$_EGE_IN_PACKS" || return 1$/d
+}
+SED
+try "vnext_egress_uir04_edit_is_packs" "a look at a choice's list changes nothing" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_unedited()/,/^}$/{
+  /^  _egress_nl_same "\$_EGE_HOSTS" "\$_EGE_IN_HOSTS" || return 1$/d
+}
+SED
+try "vnext_egress_uir04_edit_is_hosts" "a look at a choice's list changes nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# now marks Custom only while Custom holds what the file holds.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@^    if \[ "\$id" = custom \] && ! _egress_front_snap_saved; then$@    if false; then@
+}
+SED
+try "vnext_egress_uir04_now_is_the_file" "a look at a choice's list changes nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# UIR-10. A box whose own mode limits nothing: Custom is the saved row.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_load()/,/^}$/{
+  /^  _egress_front_ix "\$_EGE_NOW" || _EGE_NOW=custom$/d
+}
+SED
+try "vnext_egress_uir10_now_on_custom" "a box whose own file says off opens on Custom" "$CLI" "$EGRESS_UI_BATS"
+
+# And its pane says the box has no limits today.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_pane()/,/^}$/{
+  /^            _EGP\[2\]="This box has no limits today: its mode is \$_EGE_SNAP_MODE\." ;;$/s@_EGP\[2\]=.* ;;@: ;;@
+}
+SED
+try "vnext_egress_uir10_says_no_limits" "a box whose own file says off opens on Custom" "$CLI" "$EGRESS_UI_BATS"
 
 # ── Audit batch F1 (2026-11-10): the gate and the policy file ────────────────
 

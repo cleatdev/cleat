@@ -15139,6 +15139,8 @@ _EGE_FRONT=0
 _EGE_GROUPED=0
 _EGE_GROUP=""
 _EGE_NOW=""
+_EGE_SNAP0_MODE=""; _EGE_SNAP0_PACKS=""; _EGE_SNAP0_HOSTS=""; _EGE_SNAP0_OFFBOX=""
+_EGE_IN_MODE=""; _EGE_IN_PACKS=""; _EGE_IN_HOSTS=""; _EGE_IN_OFFBOX=""
 _EGFM=""
 _EGFR=()
 _EGE_NPACK=0
@@ -16298,17 +16300,52 @@ _egress_front_match() {                  # [<mode> <packs> <hosts> <off for this
 
 # What the Custom row puts back: the mode and the lists a choice overwrites,
 # as they stand. Taken when the editor opens and again whenever the list is
-# left for this screen, so what was ticked there is still there. In the
-# global editor Custom means a list in force, so its mode is strict. Only a
-# file that says open for every box keeps that, as the mode ring does.
+# left for this screen with something changed, so what was ticked there is
+# still there. In the global editor Custom means a list in force, so its mode
+# is strict whatever the file says. A file that says open for every box has
+# a row of its own for keeping that (Any site, logged).
 _egress_front_snap() {
   _EGE_SNAP_MODE="$_EGE_MODE"
   if [ -z "$_EGE_BOX" ]; then
-    case "$_EGE_SNAP_MODE:$_EGE_LOAD_MODE" in open:open) ;; *) _EGE_SNAP_MODE=strict ;; esac
+    _EGE_SNAP_MODE=strict
   fi
   _EGE_SNAP_PACKS="$_EGE_PACKS"
   _EGE_SNAP_HOSTS="$_EGE_HOSTS"
   _EGE_SNAP_OFFBOX="$_EGE_OFFBOX"
+  return 0
+}
+
+# Whether Custom still holds what it held when the editor opened, which is
+# the file on disk. Order never counts.
+_egress_front_snap_saved() {
+  [ "$_EGE_SNAP_MODE" = "$_EGE_SNAP0_MODE" ] || return 1
+  _egress_nl_same "$_EGE_SNAP_PACKS" "$_EGE_SNAP0_PACKS" || return 1
+  _egress_nl_same "$_EGE_SNAP_HOSTS" "$_EGE_SNAP0_HOSTS" || return 1
+  _egress_nl_same "$_EGE_SNAP_OFFBOX" "$_EGE_SNAP0_OFFBOX" || return 1
+  return 0
+}
+
+# Whether the list still holds what it held when the front screen opened it:
+# a look, with nothing ticked or unticked and the mode where it was.
+_egress_front_unedited() {
+  [ "$_EGE_MODE" = "$_EGE_IN_MODE" ] || return 1
+  _egress_nl_same "$_EGE_PACKS" "$_EGE_IN_PACKS" || return 1
+  _egress_nl_same "$_EGE_HOSTS" "$_EGE_IN_HOSTS" || return 1
+  _egress_nl_same "$_EGE_OFFBOX" "$_EGE_IN_OFFBOX" || return 1
+  return 0
+}
+
+# A box's Custom list while every box has no limits. Left on inherit the
+# box would follow them into no limits and its ticks would be saved and not
+# in force. So the list gives the box a mode of its own, strict: its own list
+# in force. Under a list in force for every box Custom adds to that list and
+# keeps following it.
+_egress_front_own_list() {
+  [ -n "$_EGE_BOX" ] || return 0
+  [ "$_EGE_MODE" = inherit ] || return 0
+  case "$_EGE_G_EFF" in
+    off|open) _EGE_MODE=strict; _egress_recount ;;
+  esac
   return 0
 }
 
@@ -16336,7 +16373,15 @@ _egress_front_load() {
   _egress_front_match "$mode" "$_EGE_ORIG_PACKS" "$_EGE_ORIG_HOSTS" "$_EGE_OFFBOX_ORIG"
   _EGE_NOW="$_EGFM"
   _egress_front_snap
-  _egress_front_ix "$_EGE_NOW" || _egress_front_ix custom || _EGX=0
+  _EGE_SNAP0_MODE="$_EGE_SNAP_MODE"
+  _EGE_SNAP0_PACKS="$_EGE_SNAP_PACKS"
+  _EGE_SNAP0_HOSTS="$_EGE_SNAP_HOSTS"
+  _EGE_SNAP0_OFFBOX="$_EGE_SNAP_OFFBOX"
+  _EGE_IN_MODE=""; _EGE_IN_PACKS=""; _EGE_IN_HOSTS=""; _EGE_IN_OFFBOX=""
+  # A box whose own file says off or open has no row for that. Custom holds
+  # the file as it is, mode and all, so Custom is the saved row.
+  _egress_front_ix "$_EGE_NOW" || _EGE_NOW=custom
+  _egress_front_ix "$_EGE_NOW" || _EGX=0
   _EG_FCUR="$_EGX"
   return 0
 }
@@ -16395,15 +16440,29 @@ _egress_front_list() {
   _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0
   _EG_SCREEN=list
   if [ "$_EGE_NPACK" -gt 0 ]; then _EG_CUR=2; else _EG_CUR=1; fi
+  _egress_front_own_list
+  # What the list opened with, so a look can be told from an edit.
+  _EGE_IN_MODE="$_EGE_MODE"
+  _EGE_IN_PACKS="$_EGE_PACKS"
+  _EGE_IN_HOSTS="$_EGE_HOSTS"
+  _EGE_IN_OFFBOX="$_EGE_OFFBOX"
   return 0
 }
 
-# From the list back to the front screen: what the list holds is now what
-# Custom puts back. The cursor sits on the row it amounts to. Nothing is
-# applied, so a save from here writes exactly what the list showed. A state
-# no row stands for lands on Custom, applied, so the row and the status line
+# From the list back to the front screen. A look that changed nothing leaves
+# every row as it was: the cursor is on the row the list was opened from and
+# that row is put back, so Custom still holds what it held and the row marked
+# now is still the file. After a change, what the list holds is what Custom
+# puts back. The cursor sits on the row it amounts to. Nothing is applied
+# then, so a save from here writes exactly what the list showed. A state no
+# row stands for lands on Custom, applied, so the row and the status line
 # still say the same thing.
 _egress_front_back() {
+  if _egress_front_unedited; then
+    _EG_SCREEN=front
+    _egress_front_apply "${_EGFR[$_EG_FCUR]:-}"
+    return 0
+  fi
   _egress_front_snap
   _egress_front_match
   _EG_SCREEN=front
@@ -17101,7 +17160,10 @@ _egress_frame_front() {
       about="$_EGT"
     fi
     now=""
-    if [ "$id" = "$_EGE_NOW" ]; then
+    # Custom is the saved row only while it holds what the file holds.
+    if [ "$id" = custom ] && ! _egress_front_snap_saved; then
+      :
+    elif [ "$id" = "$_EGE_NOW" ]; then
       # One column for every label and one for every description, so the
       # mark lines up whichever row carries it.
       if [ -n "$about" ]; then pad=$(( 48 - ${#about} )); else pad=1; fi
@@ -17395,7 +17457,7 @@ _egress_mode_pane_front() {
 # the last free line. Development tools has none, so there it takes the
 # place of the second.
 _egress_front_pane() {                   # <choice>
-  local note="" n m i
+  local note="" n m i t
   _EGP=("" "" "" "")
   _egress_nl_count "$_EGE_DUSER"
   if [ "$_EGN" -gt 0 ] && [ "$_EGE_EFF" = strict ]; then
@@ -17428,11 +17490,31 @@ _egress_front_pane() {                   # <choice>
       _EGP[0]="Pick services by group and add sites of your own."
       _egress_nl_count "$_EGE_SNAP_PACKS"; n="$_EGN"
       _egress_nl_count "$_EGE_SNAP_HOSTS"; m="$_EGN"
-      if [ $(( n + m )) = 0 ]; then
+      # What the row holds, which is the file until something is changed in
+      # its list. Never "now": that word marks the saved row.
+      t=""
+      case "$n" in 0) ;; 1) t="1 service" ;; *) t="$n services" ;; esac
+      case "$m" in 0) ;; 1) t="${t:+$t and }1 site" ;; *) t="${t:+$t and }$m sites" ;; esac
+      if [ -z "$t" ]; then
         _EGP[1]="Nothing picked yet."
+      elif _egress_front_snap_saved; then
+        _EGP[1]="Holds: $t."
       else
-        if [ "$n" = 1 ]; then _EGP[1]="Now: 1 service"; else _EGP[1]="Now: $n services"; fi
-        if [ "$m" = 1 ]; then _EGP[1]+=" and 1 host of your own."; else _EGP[1]+=" and $m hosts of your own."; fi
+        _EGP[1]="Holds: $t. Not saved yet."
+      fi
+      if [ -n "$_EGE_BOX" ]; then
+        case "$_EGE_SNAP_MODE" in
+          off|open)
+            # A box with a mode of its own that limits nothing.
+            if [ -z "$t" ]; then _EGP[1]=""; fi
+            _EGP[2]="This box has no limits today: its mode is $_EGE_SNAP_MODE." ;;
+          inherit)
+            case "$_EGE_G_EFF" in
+              off|open)
+                _EGP[2]="A list here limits this box alone."
+                _EGP[3]="Every other box stays unlimited." ;;
+            esac ;;
+        esac
       fi ;;
     same)
       _EGP[0]="This box follows what every box may reach."
@@ -18157,6 +18239,19 @@ _egress_save_plan() {
   return 0
 }
 
+# A box given a list of its own in force while every box has no limits: the
+# two lines that say so, in _EGT, or nothing. Said when the save is what
+# gives the box that mode, not on every later save of the same box.
+_egress_save_alone() {
+  _EGT=""
+  [ -n "$_EGE_BOX" ] || return 0
+  [ "$_EGS_MODE" = strict ] || return 0
+  [ "$_EGE_ORIG_MODE" = strict ] && return 0
+  case "$_EGE_G_EFF" in off|open) ;; *) return 0 ;; esac
+  _EGT="  ${AMBER}!${RESET} This box will be limited to its own list."$'\n'"    Every other box stays unlimited."
+  return 0
+}
+
 # Whether the save leaves nothing enforced while this file holds a service
 # or a site: _EGS_LOOSE, with the two lines that say so in _EGT. Off and open
 # limit nothing, so the ticks would be saved and not in force. Such a save
@@ -18409,6 +18504,9 @@ _egress_save_review() {                  # <assume_yes>
   # Ticks that would be saved and not enforced: said, and asked default no.
   _egress_save_loose
   if [ "$_EGS_LOOSE" = 1 ]; then text+=$'\n'"$(echo -e "$_EGT")"$'\n'; fi
+  # A box limited while every other box is not: said.
+  _egress_save_alone
+  if [ -n "$_EGT" ]; then text+=$'\n'"$(echo -e "$_EGT")"$'\n'; fi
   case "$_EGS_PLAN" in
     open)
       text+=$'\n'"    Open for this session only. See below."$'\n'
@@ -18693,7 +18791,7 @@ _egress_front_text() {
     fi
     id="${_EGFR[$((in - 1))]}"
     _egress_front_apply "$id"
-    if [ "$id" = custom ]; then _EGFT=list; return 0; fi
+    if [ "$id" = custom ]; then _egress_front_own_list; _EGFT=list; return 0; fi
     if [ "$id" = nolimits ] && [ "$_EGE_ORIG_MODE" = absent ] && [ -z "$_EGE_CANON" ]; then
       info "Nothing saved."
       return 0

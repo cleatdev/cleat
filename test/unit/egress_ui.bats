@@ -6269,6 +6269,17 @@ plain() { run _plain "$output"; }
   assert_output --partial "Allow it:  cleat egress allow github"
 }
 
+@test "egress test: a denied host that is its pack's own tick is fixed by its name, never by the pack" {
+  # Allowing npm never adds the yarn registry, so naming the pack as the fix
+  # sent the user to a command that changes nothing.
+  why_box
+  mock_gw_admin match "ok match deny policy"
+  run cmd_egress test registry.yarnpkg.com
+  assert_failure
+  plain
+  assert_output --partial "Allow it:  cleat egress allow registry.yarnpkg.com"
+}
+
 @test "egress test: an invalid host refuses before any admin call" {
   why_box
   : > "$DOCKER_CALLS"

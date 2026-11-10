@@ -12224,3 +12224,80 @@ _unknown_pack_editor() {                 # <rows>
   assert_success
   assert_output --partial "-e NODE_USE_ENV_PROXY=1 "
 }
+
+# ── allow says which hosts of a pack stay off (F1d) ──────────────────────────
+
+@test "regression vNEXT: cleat egress allow github-objects read as done and added no host" {
+  # Every host of github-objects is its own tick, so the pack adds nothing.
+  # The command printed "pack github-objects" and a host count that had not
+  # moved. A release download then failed with a 403 in the box. The same
+  # silence left the yarn registry off after "allow npm". Measured on the real
+  # engine.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  run cmd_egress allow github-objects
+  assert_success
+  run _plain "$output"
+  assert_output --partial "! Pack github-objects adds no host by itself. Each of its hosts is its own choice:"
+  assert_output --partial "      objects.githubusercontent.com            open tenancy"
+  assert_output --partial "      release-assets.githubusercontent.com     open tenancy"
+  assert_output --partial "    Add them:  cleat egress allow objects.githubusercontent.com release-assets.githubusercontent.com github-releases.githubusercontent.com"
+  # The printed command is the fix: after it nothing of the pack is off.
+  run cmd_egress allow objects.githubusercontent.com release-assets.githubusercontent.com github-releases.githubusercontent.com
+  assert_success
+  run cmd_egress allow github-objects
+  assert_success
+  refute_output --partial "its own choice"
+}
+
+@test "regression vNEXT: cleat egress allow npm left the yarn registry off and did not say so" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  run cmd_egress allow npm pypi npm
+  assert_success
+  run _plain "$output"
+  assert_output --partial "! Pack npm leaves 2 of its 3 hosts off. Each is its own choice:"
+  assert_output --partial "      registry.yarnpkg.com                     contained"
+  assert_output --partial "    Add them:  cleat egress allow registry.yarnpkg.com nodejs.org"
+  # A pack named twice is told once. A pack with nothing off is not told.
+  run bash -c 'printf "%s\n" "$1" | grep -c "its own choice"' _ "$output"
+  assert_output "1"
+  refute_output --partial "Pack pypi"
+  # A host of the pack already allowed by name is not called off.
+  run cmd_egress allow registry.yarnpkg.com
+  assert_success
+  run cmd_egress allow npm
+  assert_success
+  run _plain "$output"
+  assert_output --partial "! Pack npm leaves 1 of its 3 hosts off. It is its own choice:"
+  assert_output --partial "    Add it:  cleat egress allow nodejs.org"
+  refute_output --partial "      registry.yarnpkg.com"
+}
+
+@test "regression vNEXT: cleat egress allow said nothing about a pack host that needs a name typed" {
+  # A host with a part in braces is never ticked by the pack. The command
+  # that adds it carries the user's own name, so the note says that and does
+  # not print a command with braces in it as if it worked.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  run cmd_egress allow atlassian
+  assert_success
+  run _plain "$output"
+  assert_output --partial "! Pack atlassian leaves 1 of its 5 hosts off. It is its own choice:"
+  assert_output --partial "      {site}.atlassian.net                     unaudited  (you type the part in braces)"
+  assert_output --partial "    Add it with your own name in place of the braces:  cleat egress allow <host>"
+  refute_output --partial "cleat egress allow {site}"
+  # Under open mode every name is reachable, so nothing of a pack is off.
+  printf '[egress]\nmode = open\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_egress allow npm
+  assert_success
+  refute_output --partial "its own choice"
+}
+
+@test "regression vNEXT: the pack note for a box's own file left --box off the command it printed" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  run cmd_egress allow --box lab npm
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Add them:  cleat egress allow --box lab registry.yarnpkg.com nodejs.org"
+}

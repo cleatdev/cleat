@@ -14267,7 +14267,10 @@ _egress_cmd_test() {                     # <host> <cname>
       verdict=deny
       echo -e "  ${RED}x${RESET} deny    ${sh}:443   ${DIM}the gateway's matcher, box $(_sessions_safe_str "$box")${RESET}"
       echo -e "            not in the policy the gateway enforces"
+      # The pack is the fix only for a host the pack ticks. A host that is
+      # its own tick is added by its name.
       p="$(_egress_host_pack "$h")"
+      if [ -n "$p" ] && ! _egress_in_list "$h" "$(_egress_pack_hosts "$p")"; then p=""; fi
       echo -e "            ${DIM}Allow it:${RESET}  ${BOLD}cleat egress allow ${p:-$sh}${RESET}" ;;
   esac
   if [ "$saved" != "$verdict" ]; then
@@ -14410,6 +14413,53 @@ _egress_list_without() {                 # <list> <value>
   printf '%s\n' "$1" | awk -v v="$2" 'NF && $0 != v'
 }
 
+# What an allow of a pack left off. A pack ticks only its default hosts: a
+# host that is its own tick, or one with a part the user types, stays denied.
+# The command used to read as done all the same: github-objects added no host
+# and npm left the yarn registry off. One note per pack names each such host
+# with its class word and prints the command that adds them. Reads _EG_HOSTS,
+# so a host already allowed by name is not called off.
+_egress_pack_off_note() {                # <box or empty> <pack>
+  local box="$1" p="$2" h c f n=0 total=0 named="" k=0 tpl=0 rows="" cmd
+  while IFS=$'\t' read -r _ h c f _; do
+    total=$((total + 1))
+    if _egress_in_list "$h" "$_EG_HOSTS"; then continue; fi
+    n=$((n + 1))
+    case "$h" in
+      *"{"*)
+        tpl=$((tpl + 1))
+        rows+="$(printf '      %-40s %s  %s' "$h" "$(_egress_class_word "$c" "$f")" "(you type the part in braces)")"$'\n' ;;
+      *)
+        k=$((k + 1))
+        named+=" $h"
+        rows+="$(printf '      %-40s %s' "$h" "$(_egress_class_word "$c" "$f")")"$'\n' ;;
+    esac
+  done < <(_egress_catalogue_records | awk -F'\t' -v p="$p" '$1 == p')
+  [ "$n" -gt 0 ] || return 0
+  if [ "$n" = "$total" ] && [ "$n" = 1 ]; then
+    echo -e "  ${AMBER}!${RESET} Pack ${p} adds no host by itself. Its one host is its own choice:"
+  elif [ "$n" = "$total" ]; then
+    echo -e "  ${AMBER}!${RESET} Pack ${p} adds no host by itself. Each of its hosts is its own choice:"
+  elif [ "$n" = 1 ]; then
+    echo -e "  ${AMBER}!${RESET} Pack ${p} leaves 1 of its ${total} hosts off. It is its own choice:"
+  else
+    echo -e "  ${AMBER}!${RESET} Pack ${p} leaves ${n} of its ${total} hosts off. Each is its own choice:"
+  fi
+  printf '%s' "$rows"
+  cmd="cleat egress allow"
+  if [ -n "$box" ]; then cmd+=" --box $box"; fi
+  case "$k" in
+    0) ;;
+    1) echo -e "    ${DIM}Add it:${RESET}  ${BOLD}${cmd}${named}${RESET}" ;;
+    *) echo -e "    ${DIM}Add them:${RESET}  ${BOLD}${cmd}${named}${RESET}" ;;
+  esac
+  case "$tpl" in
+    0) ;;
+    1) echo -e "    ${DIM}Add it with your own name in place of the braces:${RESET}  ${BOLD}${cmd} <host>${RESET}" ;;
+    *) echo -e "    ${DIM}Add each with your own name in place of the braces:${RESET}  ${BOLD}${cmd} <host>${RESET}" ;;
+  esac
+}
+
 # allow and deny: the only non-interactive writers. Each argument is a pack id
 # or a host. A host is validated host-side and refused before anything is
 # written if any argument is invalid. Allowing a name takes it off the same
@@ -14511,6 +14561,16 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
     off) echo -e "  ${DIM}Now off: nothing restricts egress. The list is kept for when it is turned on.${RESET}" ;;
     *) echo -e "  ${DIM}Now ${_EG_MODE}, $(printf '%s\n' "$_EG_HOSTS" | grep -c .) hosts allowed, port 443 only.${RESET}" ;;
   esac
+  # Under strict a pack's own ticks stay off. Open reaches every name anyway.
+  if [[ "$verb" == allow && "$_EG_MODE" == strict ]]; then
+    local noted=$'\n'
+    for a in "$@"; do
+      _egress_is_pack "$a" || continue
+      if _egress_in_list "$a" "$noted"; then continue; fi
+      noted+="$a"$'\n'
+      _egress_pack_off_note "${box:+$_BOX}" "$a"
+    done
+  fi
   if [ "$_EGRESS_ENFORCING" = 1 ]; then
     _egress_apply_now "$cname"
     # A write that turned the policy on names every box that will refuse.

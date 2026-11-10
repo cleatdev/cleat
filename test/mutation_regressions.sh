@@ -19331,6 +19331,62 @@ chmod 0440 /etc/sudoers.d/cleat-egress 2>/dev/null || true
 SED
 try "vnext_egress_sudo_caged_only" "starts no relay and writes no proxy file without the socket volume" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
+# allow says which hosts of a pack stay off and how to add them (F1d).
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_edit()/,/^}$/{
+  s@^      _egress_pack_off_note "[$]{box:+[$]_BOX}" "[$]a"$@      :@
+}
+SED
+try "vnext_egress_allow_pack_off_note" "cleat egress allow github-objects read as done and added no host"
+
+# A host already allowed by name is not called off.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_off_note()/,/^}$/{
+  s@^    if _egress_in_list "[$]h" "[$]_EG_HOSTS"; then continue; fi$@    :@
+}
+SED
+try "vnext_egress_allow_pack_off_resolved" "cleat egress allow npm left the yarn registry off and did not say so"
+
+# One note per pack, however often the pack is named.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_edit()/,/^}$/{
+  s@^      if _egress_in_list "[$]a" "[$]noted"; then continue; fi$@      :@
+}
+SED
+try "vnext_egress_allow_pack_off_once" "cleat egress allow npm left the yarn registry off and did not say so"
+
+# A host with a part in braces never lands in the printed command.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_off_note()/,/^}$/{
+  s@^      \*"{"\*)$@      *"{never}"*)@
+}
+SED
+try "vnext_egress_allow_pack_off_braces" "cleat egress allow said nothing about a pack host that needs a name typed"
+
+# Open mode reaches every name, so nothing of a pack is off there.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_edit()/,/^}$/{
+  s@^  if \[\[ "[$]verb" == allow && "[$]_EG_MODE" == strict \]\]; then$@  if [[ "$verb" == allow ]]; then@
+}
+SED
+try "vnext_egress_allow_pack_off_strict_only" "cleat egress allow said nothing about a pack host that needs a name typed"
+
+# The command printed for a box's own file names the box.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_off_note()/,/^}$/{
+  s@^  if \[ -n "[$]box" \]; then cmd+=" --box [$]box"; fi$@  :@
+}
+SED
+try "vnext_egress_allow_pack_off_box" "the pack note for a box's own file left --box off the command it printed"
+
+# cleat egress test names the pack as the fix only for a host the pack ticks.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_test()/,/^}$/{
+  s@^      if \[ -n "[$]p" \] && ! _egress_in_list "[$]h" "[$](_egress_pack_hosts "[$]p")"; then p=""; fi$@      :@
+}
+SED
+try "vnext_egress_test_subtick_fix" "a denied host that is its pack's own tick is fixed by its name" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

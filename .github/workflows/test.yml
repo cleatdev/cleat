@@ -725,7 +725,7 @@ jobs:
   # whose steps are written out below so this file uses no action it has not
   # used before):
   #   measured  Docker Desktop build 244472 installs and starts on macos-15-intel
-  #             in about two minutes, by exactly the commands below (the DMG by
+  #             in two to three minutes, by the commands below (the DMG by
   #             its build number, hdiutil attach, the app's own install with
   #             --accept-license, open, then poll docker desktop status and
   #             docker info). Its docker info carries every signal the engine
@@ -843,7 +843,7 @@ jobs:
         run: docker version
       - name: Run the egress harness (--assume-validated adds engine-linux to the copy)
         # The header of the run says which line of the copy was edited. The
-        # shipped CLI refuses this engine, and test-integration proves that.
+        # shipped CLI refuses this engine. The test-integration job proves that.
         # The runner's user is not root, so the half of case E77 that cuts a
         # box off from a socket it does not own runs here for the first time.
         timeout-minutes: 45

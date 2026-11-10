@@ -221,6 +221,15 @@ Mac, so save your work in every box before them and do them last.
 On the Mac, outside any box, in the `cli` checkout under test:
 
 ```bash
+docker ps --filter label=sh.cleat.egress-hash --format '{{.Names}}'
+```
+
+It must print nothing. A name it prints is a caged box of yours that is running. The harness
+refuses to start beside one, because a policy saved for every box is pushed at once into the
+caged boxes that run. Stop it from its own project with `cleat stop` before you go on, so that
+nothing below can reach it.
+
+```bash
 ./test/e2e/prove-bites.sh
 ./test/e2e/egress-real.sh
 rc() { XDG_CONFIG_HOME="$HOME/.cleat-residue/config" CLEAT_NO_IDLE_SWEEP=1 CLEAT_NO_UPDATE_CHECK=1 CLEAT_NO_CLAUDE_UPDATE_CHECK=1 "$HOME/.cleat-e2e/cli/bin/cleat" "$@"; }
@@ -230,8 +239,9 @@ rc egress allow example.com
 
 The first two lines are item 1. The second also builds the box image `cleat-mtval` from this
 tree and leaves a copy of this tree's CLI that uses that image, at `~/.cleat-e2e/cli/bin/cleat`.
-`rc` runs that copy with a config directory of its own. So your own `cleat` image, your saved
-policy and your daily boxes are not touched. Nothing is pulled or rebuilt under your feet. `rc`
+`rc` runs that copy with a config directory of its own. So your own `cleat` image and your saved
+policy are not touched. Your daily boxes are not touched either: the check above made sure no
+caged one runs. Nothing is pulled or rebuilt under your feet. `rc`
 runs with your real home directory on purpose: it may read your Keychain and open your browser,
 which is what the items below are about.
 
@@ -268,7 +278,7 @@ rc
 ```
 
 The first launch creates the caged box. If Claude Code opens on a sign-in screen, sign in: that
-is item 4 done early. Look for `Egress:     strict  ·  6 hosts, 1 pack` in the launch summary.
+is item 4 done early. Look for a row that starts `Egress:     strict` in the launch summary.
 Then send these three, one at a time:
 
 ```
@@ -313,17 +323,26 @@ Pass:
 ### 4. A sign-in through the cage
 
 ```bash
+rc account lab-a
 rc login
 ```
 
-A browser tab opens on the Mac. Sign in with a login kept for testing. If it says the box is
-not running, start it with `rc`, type `/exit` and run `rc login` again.
+The first line pins this one box to a new, empty login named `lab-a`. It is stored under
+`~/.cleat-residue`, so the login your other boxes share is not replaced. The second opens a
+browser tab on the Mac. Sign in with a login kept for testing. If it says the box is not running,
+start it with `rc`, type `/exit` and run `rc login` again.
 
-Pass: the terminal prints `✔ Auth saved` and `rc`, then `/status` inside Claude Code, names
-that login. The policy at this point is Claude's own five hosts and example.com, so a sign-in
-that completes has needed nothing else. The second half of the manual step, a live switch to
-another account, needs a second login (`rc account <name>`, sign in, send one message). Do it
-when you have one to spare.
+Pass: the terminal prints `Auth saved to account lab-a`. Then `rc` and `/status` inside Claude
+Code name that login. The policy at this point is Claude's own five hosts and example.com, so a
+sign-in that completes has needed nothing else. The second half of the manual step, a live
+switch to another account, needs a second login (`rc account lab-b`, sign in, send one message).
+Do it when you have one to spare.
+
+```bash
+rc account default
+```
+
+That puts the box back on your own login for the items below.
 
 ### 5. The screens, under your own keys
 

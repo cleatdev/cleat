@@ -274,8 +274,8 @@ A harness that passes on a good tree says little until it has been seen to fail 
 
 It makes six broken copies of the CLI, runs `egress-real.sh --cleat <copy>` on the cases that
 should notice and checks that the run exits 1 with each of those cases failed and a clean
-teardown. It takes about a minute. `--full` runs all 80 cases against each copy instead, which
-takes about an hour.
+teardown. It takes about two minutes. `--full` runs all 80 cases against each copy instead, which
+takes about an hour and a half.
 
 | Break | What is broken | Must fail | Failed under `--full` on 2026-11-10, when there were 60 cases |
 |---|---|---|---|

@@ -3586,7 +3586,9 @@ allow = registry.npmjs.org"
   printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
   printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
   # A box created under a policy with no policy behind it now: the one gate
-  # refusal a build that enforces nothing can still reach.
+  # refusal a build that enforces nothing can still reach. The policy this
+  # config directory rendered for it is what says it was caged from here.
+  mkdir -p "$XDG_CONFIG_HOME/cleat/egress-rendered/$(printf '%s' "$cname" | _md5 | head -c 12)"
   mkdir -p "$DOCKER_MOCK_DIR/inspect"
   printf '%s\t%s\n' '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}LABEL={{$v}}{{end}}{{end}}' \
     'LABEL=v1:0123456789abcdef' > "$DOCKER_MOCK_DIR/inspect/$cname"
@@ -3836,4 +3838,22 @@ SH
   run cleat_bin_timeout 20 egress --list < /dev/null
   assert_equal "$status" 1
   assert_output --partial "Cannot read"
+}
+
+@test "smoke: a shell with no egress policy asks Docker nothing about egress under strict mode" {
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(_compute_cname "$TEST_TEMP/project")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 shell < /dev/null
+  assert_success
+  refute_output --partial "unbound variable"
+  refute_output --partial "Egress"
+  # The gate ran and the verb went on to its exec.
+  run grep -cE '^docker exec -it ' "$DOCKER_CALLS"
+  assert_output "1"
+  run grep -c 'egress' "$DOCKER_CALLS"
+  assert_output "0"
 }

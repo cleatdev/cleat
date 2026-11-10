@@ -13994,13 +13994,14 @@ s@^_EGRESS_ENFORCING=1@_EGRESS_ENFORCING=0@
 SED
 try "vnext_egress_enforcing_shipped" "the egress gate shipped with enforcement off"
 
-# A down daemon is a daemon error, never an egress refusal.
+# Under a policy the daemon is asked before any assertion. Without the probe
+# a daemon that does not answer is judged by reads that were never asked.
 cat > "$SED_TMP" << 'SED'
 /^_egress_require()/,/^}$/{
-  /^  _daemon_up || return 0$/d
+  s@^  if ! _daemon_up; then$@  if false; then@
 }
 SED
-try "vnext_egress_daemon_first" "a down daemon produces the daemon error" "$CLI" "$EGRESS_REQUIRE_BATS"
+try "vnext_egress_daemon_first" "a daemon that does not answer under a policy refuses" "$CLI" "$EGRESS_REQUIRE_BATS"
 
 # Assertion 1, the network mode.
 cat > "$SED_TMP" << 'SED'
@@ -18655,6 +18656,71 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_unread_writer_keeps_file" "the writer leaves a config it cannot read whole as it was" "$CLI" "$EGRESS_CONFIG_BATS"
+
+# The gate (R17, R21, R22). A daemon that does not answer under a live policy
+# is a refusal. Returning 0 there is the pass the audit reproduced: the verb's
+# own exec then ran in a box nothing had checked.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  /^  if ! _daemon_up; then$/,/^  fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_daemon_silent_refuses" "the gate passed a login into an uncaged box when docker info failed"
+
+# With no policy and nothing rendered here the gate asks Docker nothing. The
+# first sed reads the label anyway, the second probes the daemon first again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  /^      _egress_rendered_here "[$]_c" || return 0$/d
+}
+SED
+try "vnext_egress_gate_off_no_label_read" "every launch paid for docker calls in the gate with no policy anywhere"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  /^  _EG_VERB="[$][{]2:-[}]"$/a\
+  _daemon_up || true
+}
+SED
+try "vnext_egress_gate_off_no_daemon_probe" "every launch paid for docker calls in the gate with no policy anywhere"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  /^      _egress_rendered_here "[$]_c" || return 0$/d
+}
+SED
+try "vnext_egress_gate_off_unread_box" "a box this config directory never caged is passed unread" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+# The row prints a mode as enforced only when the gate proved the box caged.
+cat > "$SED_TMP" << 'SED'
+/^_egress_summary_row()/,/^}$/{
+  s@^  elif \[ "[$]_EG_GATE_CN" = "[$]_c" \] && \[ "[$]_EG_CAGED" != 1 \]; then$@  elif false; then@
+}
+SED
+try "vnext_egress_summary_unproved" "the launch summary printed strict over a box the gate had not proved"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  /^  _EG_GATE_CN="[$]_c"$/d
+}
+SED
+try "vnext_egress_summary_gate_box" "the launch summary printed strict over a box the gate had not proved"
+
+# A label that cannot be read is not an absent one, at the gate and before a
+# recreate (R10).
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  /^      if ! _egress_label_read "[$]_c" sh.cleat.egress-hash; then$/,/^      fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_gate_label_unread" "a label that could not be read passed a caged box whose policy was removed"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate()/,/^}$/{
+  /^      if ! _egress_label_read "[$]1" sh.cleat.egress-hash; then$/,/^      fi$/s/return 1/return 0/
+}
+SED
+try "vnext_egress_recreate_label_unread" "a label that could not be read passed a caged box whose policy was removed"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

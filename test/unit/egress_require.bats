@@ -42,6 +42,7 @@ teardown() { _common_teardown; }
 
 @test "egress require: a removed policy on a policy box refuses" {
   rm -f "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$(_egress_policy_dir "$CN")"
   mock_docker_inspect_field "$CN" "$T_HASH" "LABEL=v1:0123456789abcdef"
   run _egress_require "$CN" start
   assert_failure
@@ -52,38 +53,47 @@ teardown() { _common_teardown; }
 
 @test "egress require: a box with egress mode off and the label refuses like a removed policy" {
   printf '[egress]\nmode = off\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$(_egress_policy_dir "$CN")"
   mock_docker_inspect_field "$CN" "$T_HASH" "LABEL=v1:0123456789abcdef"
   run _egress_require "$CN" start
   assert_failure
   assert_output --partial "no longer resolves"
 }
 
-@test "egress require: an unreadable label with no policy does not refuse" {
+@test "egress require: with no policy a box this config directory never caged is passed unread" {
+  # No rendered policy here: the label is not even asked for, whatever it is.
   rm -f "$CLEAT_GLOBAL_CONFIG"
-  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  mock_docker_inspect_field "$CN" "$T_HASH" "LABEL=v1:0123456789abcdef"
   run _egress_require "$CN" start
   assert_success
   assert_output ""
+  run count_calls "$T_HASH"
+  assert_output "0"
 }
 
 @test "egress require: a reply that is not a label answer never reads as a label" {
   rm -f "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$(_egress_policy_dir "$CN")"
   mock_docker_inspect "true"
   run _egress_require "$CN" start
   assert_success
   assert_output ""
 }
 
-@test "egress require: a down daemon produces the daemon error, not an egress refusal" {
+@test "egress require: a daemon that does not answer under a policy refuses, and nothing else is probed" {
   _daemon_up() { return 1; }
   _egress_engine_kind() { echo "engine probed" >> "$TEST_TEMP/probed"; printf 'vm-backend'; }
-  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  caged_box
+  : > "$DOCKER_CALLS"
   run _egress_require "$CN" login
-  assert_success
-  assert_output ""
+  assert_failure
+  assert_output --partial "Egress refused box"
+  assert_output --partial "Docker did not answer, so cleat cannot prove the box is caged."
+  assert_output --partial "check that Docker is running, then re-run cleat"
   run count_calls "docker inspect"
   assert_output "0"
-  [ ! -e "$TEST_TEMP/probed" ]
+  run test -e "$TEST_TEMP/probed"
+  assert_failure
 }
 
 # ── A healthy caged box ─────────────────────────────────────────────────────
@@ -1323,6 +1333,7 @@ old_image_box() {
   # of a box is read only where a rendered policy says it was caged here.
   RUNNING="" drifted_caged_box git
   rm -f "$CLEAT_GLOBAL_CONFIG"
+  rm -rf "$(_egress_policy_dir "$CN")"
   : > "$DOCKER_CALLS"
   run _egress_refuse_before_teardown "$CN" "$TEST_TEMP/project"
   assert_success

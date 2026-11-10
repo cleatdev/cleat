@@ -100,6 +100,9 @@ T_PSMETA='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$
 # one field: a test sets one before calling this to break exactly that field.
 caged_box() {
   local cd digest
+  # The policy this config directory rendered for the box at its create: the
+  # mark of a box caged from here, which the gate and the apply path read.
+  mkdir -p "$(_egress_policy_dir "$CN")"
   cd="$(_egress_capdrop_canon "$_EGRESS_BOX_CAPDROP")"
   digest="$(_egress_create_digest "$CN" none "$cd" "${F_HOOKS:-0}")"
   mock_docker_inspect_field "$CN" "$T_HASH" "${F_HASH-LABEL=$digest}"

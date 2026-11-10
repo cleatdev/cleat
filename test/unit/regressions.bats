@@ -11913,3 +11913,83 @@ SH
   assert_failure
   assert_output --partial "it changed while cleat was reading it"
 }
+
+# ── The gate resolves first, and a silent daemon is no pass (audit R17, R21, R22) ──
+
+@test "regression vNEXT: the gate passed a login into an uncaged box when docker info failed" {
+  # A strict policy, a running box made before it, and a docker info that
+  # fails while every other call answers. The gate returned 0 on the failed
+  # probe and the verb ran its exec in a box with a full network.
+  _caged_run_setup
+  mock_docker_ps "$CN"
+  mock_docker_ps_a "$CN"
+  _daemon_up() { return 1; }
+  run cmd_login "$TEST_TEMP/project"
+  assert_failure
+  assert_output --partial "Egress refused box"
+  assert_output --partial "Docker did not answer, so cleat cannot prove the box is caged."
+  run grep -E '^docker exec' "$DOCKER_CALLS"
+  assert_failure
+}
+
+@test "regression vNEXT: every launch paid for docker calls in the gate with no policy anywhere" {
+  # A machine that never turned egress on: the gate ran docker info and a
+  # label inspect, twice a launch. It asks Docker nothing now, with no config
+  # at all, with a config that has no [egress] section and with mode = off.
+  _EGRESS_ENFORCING=1
+  CN="cleat-demo-3f2a9104"
+  local before conf
+  for conf in "" '[caps]\nenabled = gh\n' '[egress]\nmode = off\n'; do
+    rm -f "$CLEAT_GLOBAL_CONFIG"
+    if [ -n "$conf" ]; then printf "$conf" > "$CLEAT_GLOBAL_CONFIG"; fi
+    before=$(( $(wc -l < "$DOCKER_CALLS") ))
+    run _egress_require "$CN" claude
+    assert_success
+    assert_output ""
+    assert_equal "$(( $(wc -l < "$DOCKER_CALLS") ))" "$before"
+  done
+  # The probe is this file's real one: under a policy the same gate asks it.
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _egress_require "$CN" claude
+  run grep -c '^docker info$' "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "regression vNEXT: the launch summary printed strict over a box the gate had not proved" {
+  # One failed docker info: the gate passed and the row said strict, with the
+  # host.docker.internal notice, over a box that had that route.
+  _caged_run_setup
+  caged_box
+  _daemon_up() { return 1; }
+  _egress_require "$CN" claude > /dev/null || true
+  run _egress_summary_row "$CN" "$TEST_TEMP/project"
+  assert_success
+  run _plain "$output"
+  assert_output --partial "Egress:     strict"
+  assert_output --partial "(saved, not verified on this launch)"
+  refute_output --partial "host.docker.internal"
+  # Proved, the row is the enforced one.
+  _daemon_up() { return 0; }
+  _egress_require "$CN" claude
+  run _egress_summary_row "$CN" "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "not verified"
+  assert_output --partial "host.docker.internal"
+}
+
+@test "regression vNEXT: a label that could not be read passed a caged box whose policy was removed" {
+  # No policy resolves and the box was caged from this config directory. The
+  # label read fails, and failed meant absent: the gate passed the box and
+  # the check before a recreate let it come back with a normal network.
+  _caged_run_setup
+  caged_box
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  rm -f "$DOCKER_MOCK_DIR/inspect/$CN"
+  run _egress_require "$CN" start
+  assert_failure
+  assert_output --partial "cleat could not read the box's labels"
+  assert_output --partial "check that Docker is healthy, then re-run cleat"
+  run _egress_refuse_before_recreate "$CN"
+  assert_failure
+  assert_output --partial "cleat could not read the box's labels"
+}

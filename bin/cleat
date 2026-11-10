@@ -6192,9 +6192,13 @@ compute_config_fingerprint() {
 }
 
 # Read config hash stored on a container's Docker label
+# A second line says whether the box carries the egress label: `egress=1` or
+# `egress=`. It rides the one inspect every launch of an existing box already
+# makes, so the egress gate learns it at no docker call of its own
+# (_resolve_config_drift takes the line off again).
 _container_config_hash() {
   local cname="$1"
-  docker inspect "$cname" --format '{{index .Config.Labels "sh.cleat.config-hash"}}' 2>/dev/null || echo ""
+  docker inspect "$cname" --format '{{index .Config.Labels "sh.cleat.config-hash"}}{{"\n"}}egress={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}1{{end}}{{end}}' 2>/dev/null || echo ""
 }
 
 # Read Cleat version stored on the Docker image label
@@ -6825,6 +6829,13 @@ _resolve_config_drift() {
 
   local stored_hash current_hash
   stored_hash="$(_container_config_hash "$cname")"
+  # The same read says whether the box carries the egress label. Kept for the
+  # gate and the checks before a teardown, which then ask Docker nothing more.
+  _EG_BOX_LABEL_CN=""
+  case "$stored_hash" in
+    *$'\n'"egress=1") _EG_BOX_LABEL_CN="$cname"; _EG_BOX_LABEL=1; stored_hash="${stored_hash%$'\n'*}" ;;
+    *$'\n'"egress=") _EG_BOX_LABEL_CN="$cname"; _EG_BOX_LABEL=0; stored_hash="${stored_hash%$'\n'*}" ;;
+  esac
   [[ "$stored_hash" == "v${_CONFIG_FP_VERSION}:"* ]] || return 0
   # Caged under live enforcement: the fingerprint carries the egress facts.
   _egress_resolve "$cname"
@@ -6839,6 +6850,9 @@ _resolve_config_drift() {
   # is read on a terminal, where that recreate is offered, or where a rendered
   # policy says the box was caged here, so an off machine off a terminal gains
   # no docker call.
+  if [ "$_EGRESS_FP_CAGED" = 0 ] && [ "$_EG_BOX_LABEL_CN" = "$cname" ] && [ "$_EG_BOX_LABEL" = 1 ]; then
+    return 0
+  fi
   if [ "$_EGRESS_FP_CAGED" = 0 ] && { _is_tty || [ -d "$(_egress_policy_dir "$cname")" ]; } \
      && _egress_label_read "$cname" sh.cleat.egress-hash && [ "$_EG_LABEL_SET" = 1 ]; then
     return 0
@@ -11929,6 +11943,14 @@ _egress_refuse_unresolved() {
     "${BOLD}cleat egress off${RESET} recreates it with a normal network, or restore the [egress] section"
 }
 
+# A caged box this config directory holds no policy for and never rendered
+# one for: it was caged from another config directory (another HOME or
+# XDG_CONFIG_HOME), or the policy and what was rendered for it are both gone.
+_egress_refuse_elsewhere() {
+  _egress_refuse policy "it was caged from another config directory. ${CLEAT_CONFIG_DIR/#${HOME}/~} holds no egress policy for it." \
+    "run cleat with the HOME and XDG_CONFIG_HOME the box was created under, or ${BOLD}cleat egress off${RESET} to recreate it here with a normal network"
+}
+
 # The one answer to row three that continues (5.6): on a terminal, from start
 # or resume and never from a subshell, the refused box may be recreated under
 # its policy. A recreate site that keeps the box's own files, like every
@@ -12259,32 +12281,43 @@ _egress_precreate_check() {              # <cname> <workspace> <mode>
 # A box that carries the egress label was created under a policy. The gate
 # refuses it once none resolves. Every recreate would bring it back with a
 # normal network and no label, which the gate then passes, so this refuses it
-# the same way. The label is read only where a rendered policy says the box was
-# caged here, so a machine that never turned egress on gains no docker call.
-# A label that cannot be read there refuses too.
+# the same way. The label is the one witness that does not live in a config
+# directory, so it is read before every teardown, whatever this directory has
+# rendered: a launch from another HOME or XDG_CONFIG_HOME finds no policy and
+# no rendered directory for a box that is caged all the same. A launch that
+# already read the label (_resolve_config_drift) asks Docker nothing more.
+# Any other recreate costs one bounded inspect, beside the dozen calls of the
+# teardown and create behind it. A label that cannot be read refuses too,
+# unless nothing was rendered here and Docker says no box of that name exists:
+# the image prompt asks this before a first create.
 # The workspace is the one cmd_run checks. A caller that has not resolved this
 # launch's caps passes its project. They are resolved here, only once a policy
 # is live, so the interlocks read them and an off machine resolves nothing new.
 # Leaves _EG_BEFORE_CAGED at 1 when the recreate behind it makes a caged box.
 _EG_BEFORE_CAGED=0
+_EG_BOX_LABEL_CN=""
+_EG_BOX_LABEL=0
 _egress_refuse_before_recreate() {       # <cname> [project]
-  local _ws
+  local _ws _here=0
   _EG_BEFORE_CAGED=0
   [ "$_EGRESS_ENFORCING" = 1 ] || return 0
   _egress_resolve "$1"
   case "$_EG_MODE" in
     strict|open) ;;
     *)
-      [ -d "$(_egress_policy_dir "$1")" ] || return 0
+      if _egress_rendered_here "$1"; then _here=1; fi
+      # This launch read the box's labels already and found no egress label.
+      if [ "$_here" = 0 ] && [ "$_EG_BOX_LABEL_CN" = "$1" ] && [ "$_EG_BOX_LABEL" = 0 ]; then return 0; fi
       # Read, the label decides. Unread, it may be there, and the recreate
       # behind this would bring a caged box back with a normal network.
       if ! _egress_label_read "$1" sh.cleat.egress-hash; then
+        if [ "$_here" = 0 ] && _egress_box_absent "$1"; then return 0; fi
         _egress_refuse box "cleat could not read the box's labels, so it cannot tell whether the box was created under an egress policy." \
           "check that Docker is healthy, then re-run cleat"
         return 1
       fi
       [ "$_EG_LABEL_SET" = 1 ] || return 0
-      _egress_refuse_unresolved
+      if [ "$_here" = 1 ]; then _egress_refuse_unresolved; else _egress_refuse_elsewhere; fi
       return 1 ;;
   esac
   _daemon_up || return 0
@@ -12295,6 +12328,15 @@ _egress_refuse_before_recreate() {       # <cname> [project]
     _ws="$(_fork_dir "$1")"
   fi
   _egress_precreate_check "$1" "$_ws" "$_EG_MODE"
+}
+
+# Proved absent: Docker answered the question and named no such container. A
+# daemon that does not answer proves nothing.
+_egress_box_absent() {                   # <cname>
+  local _out
+  _out="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker ps -a --filter "name=^${1}$" --format '{{.Names}}' 2>/dev/null)" || return 1
+  case $'\n'"$_out"$'\n' in *$'\n'"$1"$'\n'*) return 1 ;; esac
+  return 0
 }
 
 # The two images a caged create needs, checked before a teardown. The create
@@ -12322,11 +12364,13 @@ _egress_refuse_before_teardown() {       # <cname> [project]
 
 # The gate. The policy is resolved first, from files alone, and it returns 0
 # on four paths and no other:
-#   1. No policy resolves and this config directory never rendered one for
-#      the box. Nothing here ever caged it, so the launch is the one a machine
-#      without the feature makes, and the gate costs no docker call.
-#   2. No policy resolves, one was rendered here once, and the box's labels
-#      were read and carry no sh.cleat.egress-hash. It is an ordinary box.
+#   1. No policy resolves, this config directory never rendered one for the
+#      box, and the launch's own inspect of the box did not see the egress
+#      label on it. The launch is the one a machine without the feature
+#      makes, and the gate costs no docker call.
+#   2. No policy resolves, and either one was rendered here once or the
+#      launch's inspect saw the label, and the box's labels read now carry no
+#      sh.cleat.egress-hash. It is an ordinary box.
 #   3. A policy resolves while enforcement has not shipped. Nothing claims a
 #      cage: the summary row says saved, not enforced.
 #   4. Every assertion passed, which sets _EG_CAGED.
@@ -12339,7 +12383,7 @@ _egress_refuse_before_teardown() {       # <cname> [project]
 _EG_CAGED=0
 _EG_GATE_CN=""
 _egress_require() {                      # <cname> <verb> [started]
-  local _c="$1" _kind _ws
+  local _c="$1" _kind _ws _here=0
   _EG_REFUSED=""
   _EG_CAGED=0
   _EG_GATE_CN="$_c"
@@ -12354,14 +12398,22 @@ _egress_require() {                      # <cname> <verb> [started]
       # The label is read only where a rendered policy says the box was caged
       # from here, so a machine that never turned egress on gains no docker
       # call. There, a label that cannot be read is not an absent one.
-      _egress_rendered_here "$_c" || return 0
+      # Nothing rendered here is not proof either: the box may be caged from
+      # another config directory. The launch's own inspect of the box says so
+      # at no docker call (_resolve_config_drift), and only a label it saw is
+      # read again, so a relaunch hours later refuses on today's label.
+      if _egress_rendered_here "$_c"; then
+        _here=1
+      elif [ "$_EG_BOX_LABEL_CN" != "$_c" ] || [ "$_EG_BOX_LABEL" != 1 ]; then
+        return 0
+      fi
       if ! _egress_label_read "$_c" sh.cleat.egress-hash; then
         _egress_refuse box "cleat could not read the box's labels, so it cannot tell whether the box was created under an egress policy." \
           "check that Docker is healthy, then re-run cleat"
         return 1
       fi
       [ "$_EG_LABEL_SET" = 1 ] || return 0
-      _egress_refuse_unresolved
+      if [ "$_here" = 1 ]; then _egress_refuse_unresolved; else _egress_refuse_elsewhere; fi
       return 1 ;;
   esac
   # A policy is live, so everything below has to be proved, and a daemon that
@@ -23558,6 +23610,10 @@ cmd_run() {
     _egress_refuse_before_teardown "$cname" "$project" || exit 1
     _egress_teardown "$cname" keep || { error "Could not remove the stopped container ${BOLD}${cname}${RESET}."; exit 1; }
   fi
+  # No box of this name stands now, so the image prompt below has no egress
+  # label to read before its rebuild.
+  _EG_BOX_LABEL_CN="$cname"
+  _EG_BOX_LABEL=0
 
   if ! image_exists; then
     _do_pull || _do_build

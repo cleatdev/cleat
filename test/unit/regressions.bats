@@ -12435,3 +12435,139 @@ _caged_running_unrendered() {
   run _plain "$output"
   assert_output --partial "    Add them:  cleat egress allow --box lab registry.yarnpkg.com nodejs.org"
 }
+
+# ── A caged box and a launch from another config directory (FO-03) ──
+
+# A caged box that stands on the daemon, seen from a config directory that
+# holds no policy and rendered nothing for it: a shell with another
+# XDG_CONFIG_HOME or HOME, an IDE task, cron, sudo -H.
+_caged_box_from_elsewhere() {
+  _caged_run_setup
+  caged_box
+  container_exists() { return 0; }
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  rm -rf "$CLEAT_CONFIG_DIR/egress-rendered"
+  : > "$DOCKER_CALLS"
+}
+
+@test "regression vNEXT: a launch from another config directory recreated a stopped caged box with a normal network" {
+  # The check before a teardown read the label only where this directory had
+  # rendered a policy. From another one it returned 0 without asking, the box
+  # was removed and cmd_run created it again with no policy.
+  _caged_box_from_elsewhere
+  run _egress_refuse_before_teardown "$CN"
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "it was caged from another config directory."
+  assert_output --partial "run cleat with the HOME and XDG_CONFIG_HOME the box was created under, or cleat egress off"
+  run grep -cE "^docker (rm|run|stop)" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a start from another config directory removed a stopped caged box" {
+  # The whole verb: the settings overlay is not under this directory, so the
+  # start takes the host-paths-changed recreate, which asks nothing.
+  _caged_box_from_elsewhere
+  is_running() { return 1; }
+  cmd_run() { echo "recreated" >> "$TEST_TEMP/recreated"; }
+  run cmd_start "$TEST_TEMP/project"
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "it was caged from another config directory."
+  refute_output --partial "Recreating container"
+  run grep -cE "^docker rm" "$DOCKER_CALLS"
+  assert_output "0"
+  run test -e "$TEST_TEMP/recreated"
+  assert_failure
+}
+
+@test "regression vNEXT: a launch from another config directory gave a running caged box a session" {
+  # The setup of this file stubs the drift resolver. This needs the real one.
+  source_cli
+  # The gate keeps its path of no docker call. The inspect the launch makes
+  # anyway for the config hash carries the label, and a label it saw refuses.
+  _caged_box_from_elsewhere
+  mock_docker_inspect_field "$CN" "$T_CFGHASH" 'v0:from-another-release\negress=1'
+  _resolve_config_drift "$CN" "$TEST_TEMP/project"
+  run _egress_require "$CN" start
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "it was caged from another config directory."
+  assert_output --partial "holds no egress policy for it."
+}
+
+@test "regression vNEXT: a label the launch saw is read again before the gate refuses on it" {
+  # The setup of this file stubs the drift resolver. This needs the real one.
+  source_cli
+  # A relaunch can come hours later. The box was recreated without a cage
+  # meanwhile, so what the launch saw is no longer true and nothing refuses.
+  _caged_box_from_elsewhere
+  mock_docker_inspect_field "$CN" "$T_CFGHASH" 'v0:from-another-release\negress=1'
+  _resolve_config_drift "$CN" "$TEST_TEMP/project"
+  rm -f "$DOCKER_MOCK_DIR/inspect/$CN"
+  mock_docker_inspect_field "$CN" "$T_HASH" ""
+  run _egress_require "$CN" start
+  assert_success
+  assert_output ""
+}
+
+@test "regression vNEXT: an ordinary box under no policy costs the gate and the check before a teardown no docker call" {
+  # The setup of this file stubs the drift resolver. This needs the real one.
+  source_cli
+  # The launch's own inspect said the box carries no egress label, so neither
+  # asks Docker anything: a machine that never turned egress on launches and
+  # recreates as it did before the feature.
+  _caged_run_setup
+  F_HASH="" caged_box
+  container_exists() { return 0; }
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  rm -rf "$CLEAT_CONFIG_DIR/egress-rendered"
+  mock_docker_inspect_field "$CN" "$T_CFGHASH" 'v0:from-another-release\negress='
+  _resolve_config_drift "$CN" "$TEST_TEMP/project"
+  : > "$DOCKER_CALLS"
+  run _egress_require "$CN" start
+  assert_success
+  assert_output ""
+  run _egress_refuse_before_teardown "$CN"
+  assert_success
+  assert_output ""
+  run grep -c . "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a recreate that read no label yet reads it once and passes an ordinary box" {
+  _caged_run_setup
+  F_HASH="" caged_box
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  rm -rf "$CLEAT_CONFIG_DIR/egress-rendered"
+  : > "$DOCKER_CALLS"
+  run _egress_refuse_before_teardown "$CN"
+  assert_success
+  assert_output ""
+  run grep -c . "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "regression vNEXT: an unread label before a teardown refuses unless Docker says no such box exists" {
+  _caged_box_from_elsewhere
+  rm -f "$DOCKER_MOCK_DIR/inspect/$CN"
+  # Docker names the box and will not say what it carries.
+  mock_docker_ps_filter "$CN" "name=^${CN}$"
+  run _egress_refuse_before_teardown "$CN"
+  assert_failure
+  assert_output --partial "cleat could not read the box's labels"
+  # Docker does not answer the list either.
+  _run_bounded() { shift; case "$*" in "docker ps -a"*) return 1 ;; esac; "$@"; }
+  run _egress_refuse_before_teardown "$CN"
+  assert_failure
+  assert_output --partial "cleat could not read the box's labels"
+  # Docker answers and names no such box: the image prompt before a first
+  # create asks this, and a machine without egress must hear nothing.
+  unset -f _run_bounded
+  source_cli
+  _EGRESS_ENFORCING=1
+  mock_docker_ps_filter "" "name=^${CN}$"
+  run _egress_refuse_before_teardown "$CN"
+  assert_success
+  assert_output ""
+}

@@ -19462,6 +19462,104 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_test_subtick_fix" "a denied host that is its pack's own tick is fixed by its name" "$CLI" "$EGRESS_UI_BATS"
 
+# A caged box and a launch from another config directory (FO-03). The label
+# is read before every teardown, whatever this directory rendered.
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate()/,/^}$/{
+  s@^      if _egress_rendered_here "[$]1"; then _here=1; fi$@      _egress_rendered_here "$1" || return 0; _here=1@
+}
+SED
+try "vnext_egress_before_recreate_label_always" "a launch from another config directory recreated a stopped caged box with a normal network"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate()/,/^}$/{
+  s@^      if _egress_rendered_here "[$]1"; then _here=1; fi$@      _egress_rendered_here "$1" || return 0; _here=1@
+}
+SED
+try "vnext_egress_before_recreate_start_elsewhere" "a start from another config directory removed a stopped caged box"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate()/,/^}$/{
+  s@^      if \[ "[$]_here" = 1 \]; then _egress_refuse_unresolved; else _egress_refuse_elsewhere; fi$@      _egress_refuse_unresolved@
+}
+SED
+try "vnext_egress_before_recreate_elsewhere_words" "a launch from another config directory recreated a stopped caged box with a normal network"
+
+# The launch's own inspect carries the label to the gate.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^      elif \[ "[$]_EG_BOX_LABEL_CN" != "[$]_c" \] || \[ "[$]_EG_BOX_LABEL" != 1 \]; then$@      else@
+}
+SED
+try "vnext_egress_require_label_seen" "a launch from another config directory gave a running caged box a session"
+
+cat > "$SED_TMP" << 'SED'
+/^_container_config_hash()/,/^}$/{
+  s@{{"\\n"}}egress={{range [$]k, [$]v := .Config.Labels}}{{if eq [$]k "sh.cleat.egress-hash"}}1{{end}}{{end}}@@
+}
+SED
+try "vnext_egress_config_hash_carries_label" "a launch from another config directory gave a running caged box a session"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@_EG_BOX_LABEL=1; stored_hash=@_EG_BOX_LABEL=0; stored_hash=@
+}
+SED
+try "vnext_egress_drift_takes_label" "a launch from another config directory gave a running caged box a session"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^      if \[ "[$]_here" = 1 \]; then _egress_refuse_unresolved; else _egress_refuse_elsewhere; fi$@      _egress_refuse_unresolved@
+}
+SED
+try "vnext_egress_require_elsewhere_words" "a launch from another config directory gave a running caged box a session"
+
+# What the launch saw is read again before the gate refuses on it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^      \[ "[$]_EG_LABEL_SET" = 1 \] || return 0$@      :@
+}
+SED
+try "vnext_egress_require_label_reread" "a label the launch saw is read again before the gate refuses on it"
+
+# An ordinary box under no policy: no docker call from the gate or the check.
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate()/,/^}$/{
+  s@^      if \[ "[$]_here" = 0 \] && \[ "[$]_EG_BOX_LABEL_CN" = "[$]1" \] && \[ "[$]_EG_BOX_LABEL" = 0 \]; then return 0; fi$@      :@
+}
+SED
+try "vnext_egress_before_recreate_seen_unlabelled" "an ordinary box under no policy costs the gate and the check before a teardown no docker call"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^      elif \[ "[$]_EG_BOX_LABEL_CN" != "[$]_c" \] || \[ "[$]_EG_BOX_LABEL" != 1 \]; then$@      elif false; then@
+}
+SED
+try "vnext_egress_require_unlabelled_no_call" "an ordinary box under no policy costs the gate and the check before a teardown no docker call"
+
+# A box Docker says is not there has no label to read. One it will not
+# describe may have.
+cat > "$SED_TMP" << 'SED'
+/^_egress_refuse_before_recreate()/,/^}$/{
+  s@^        if \[ "[$]_here" = 0 \] && _egress_box_absent "[$]1"; then return 0; fi$@        :@
+}
+SED
+try "vnext_egress_before_recreate_absent_passes" "an unread label before a teardown refuses unless Docker says no such box exists"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_box_absent()/,/^}$/{
+  s@|| return 1$@|| return 0@
+}
+SED
+try "vnext_egress_box_absent_unanswered" "an unread label before a teardown refuses unless Docker says no such box exists"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_box_absent()/,/^}$/{
+  s@^  case .*return 1 ;; esac$@  :@
+}
+SED
+try "vnext_egress_box_absent_named" "an unread label before a teardown refuses unless Docker says no such box exists"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

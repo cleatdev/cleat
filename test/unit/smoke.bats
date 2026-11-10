@@ -3289,6 +3289,25 @@ SH
 
 # ── cleat egress (stage two: writes and reads a policy, enforces nothing) ────
 
+@test "smoke: a start from another config directory refuses a stopped caged box and removes nothing" {
+  # FO-03. The box carries the egress label, and this shell's config directory
+  # holds no policy and rendered nothing for it. The start used to take the
+  # host-paths-changed recreate, unprompted, and bring the box back uncaged.
+  local project="$TEST_TEMP/project" cn
+  mkdir -p "$project" "$TEST_TEMP/otherxdg"
+  cn="$(_compute_cname "$project")"
+  printf '%s\n' "$cn" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf 'LABEL=v1:0123456789abcdef\n' > "$DOCKER_MOCK_DIR/inspect_output"
+  cd "$project"
+  XDG_CONFIG_HOME="$TEST_TEMP/otherxdg" run cleat_bin_timeout 30 start < /dev/null
+  assert_failure
+  assert_output --partial "it was caged from another config directory."
+  refute_output --partial "Recreating container"
+  run grep -cE "^docker (rm|run) " "$DOCKER_CALLS"
+  assert_output "0"
+}
+
 @test "smoke: cleat egress with no arguments does not hang on a non-TTY" {
   run cleat_bin_timeout 20 egress < /dev/null
   assert_success

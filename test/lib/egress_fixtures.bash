@@ -92,6 +92,9 @@ T_WS='{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{en
 T_VOL='{{index .Labels "sh.cleat.role"}} {{index .Labels "sh.cleat.gateway-for"}}'
 T_GW='{{.State.Running}}|{{index .Config.Labels "sh.cleat.role"}}|{{index .Config.Labels "sh.cleat.gateway-for"}}'
 T_HEALTH='{{.State.Health.Status}}'
+# The inspect every launch of an existing box makes: its config hash, then a
+# line that says whether it carries the egress label.
+T_CFGHASH='{{index .Config.Labels "sh.cleat.config-hash"}}{{"\n"}}egress={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}1{{end}}{{end}}'
 # The folder a gateway mounts as its policy, which a policy write compares
 # with the one this config directory renders for the box.
 T_GWPOL='{{range .Mounts}}{{if eq .Destination "/etc/cleat-egress"}}{{.Source}}{{end}}{{end}}'

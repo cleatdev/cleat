@@ -1328,20 +1328,6 @@ old_image_box() {
   assert_failure
 }
 
-@test "egress require: the check before a teardown makes no docker call where no policy was rendered" {
-  # A machine that never turned egress on gains no docker call: the label
-  # of a box is read only where a rendered policy says it was caged here.
-  RUNNING="" drifted_caged_box git
-  rm -f "$CLEAT_GLOBAL_CONFIG"
-  rm -rf "$(_egress_policy_dir "$CN")"
-  : > "$DOCKER_CALLS"
-  run _egress_refuse_before_teardown "$CN" "$TEST_TEMP/project"
-  assert_success
-  assert_output ""
-  run cat "$DOCKER_CALLS"
-  assert_output ""
-}
-
 @test "egress require: the fork heal refuses before its teardown what the create would refuse" {
   # --fork with the copy gone drops the box so the create rebuilds both. The
   # create then refused the docker capability with the box already gone.

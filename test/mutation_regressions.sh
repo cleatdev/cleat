@@ -18833,6 +18833,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_editor_unknown_pack_check" "the typed egress editor opened on an unknown pack id"
 
+# A policy write reaches only the boxes this config directory caged (F1l).
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^    _egress_rendered_here "[$]n" || continue$@    :@
+}
+SED
+try "vnext_egress_apply_now_rendered_here" "a global policy write reached into a box another config directory caged"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

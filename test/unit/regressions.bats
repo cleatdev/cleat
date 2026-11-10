@@ -12162,3 +12162,33 @@ _unknown_pack_editor() {                 # <rows>
   assert_success
   assert_output --partial $'\033[?1049h'
 }
+
+# ── A policy write reaches only the boxes this config directory caged (F1l) ──
+
+@test "regression vNEXT: a global policy write reached into a box another config directory caged" {
+  # Two config directories can share one daemon: a second user, a sandbox
+  # with its own HOME. The walk lists every running container that carries
+  # the egress label, whoever made it. The gateway of a box caged elsewhere
+  # mounts the policy the other directory rendered and reads nothing else, so
+  # the write could never reach it. It still rendered a policy here that no
+  # gateway mounts, asked that gateway to reload the file it already had and
+  # printed a line about a box that is not this directory's.
+  _caged_run_setup
+  caged_box
+  is_running() { return 0; }
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  rm -rf "$(_egress_policy_dir "$CN")"
+  : > "$DOCKER_CALLS"
+  run _egress_apply_now ""
+  assert_success
+  assert_output ""
+  run grep -c "gw-admin" "$DOCKER_CALLS"
+  assert_output "0"
+  run test -e "$(_egress_policy_dir "$CN")"
+  assert_failure
+  # The box this directory did cage still takes the write.
+  mkdir -p "$(_egress_policy_dir "$CN")"
+  run _egress_apply_now ""
+  assert_success
+  assert_output --partial "Applied to $CN: its gateway reloaded."
+}

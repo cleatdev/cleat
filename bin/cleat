@@ -13326,9 +13326,10 @@ _egress_cmd_reload() {                   # <cname>
 
 # After a policy write, once enforcement is live: every running caged box the
 # write reaches takes it now. A box's own write reaches that box. A global
-# write reaches every running box that carries the egress label, and never
-# recreates one: a crossing is confirmed, and only by its own verb. A reload
-# that fails never fails the write. _EG_APPLIED counts the boxes that took it.
+# write reaches every running box that carries the egress label and that this
+# config directory caged, and never recreates one: a crossing is confirmed,
+# and only by its own verb. A reload that fails never fails the write.
+# _EG_APPLIED counts the boxes that took it.
 _EG_APPLIED=0
 _egress_apply_now() {                    # <cname or empty>
   local list n ok=0
@@ -13342,6 +13343,11 @@ _egress_apply_now() {                    # <cname or empty>
   fi
   while IFS= read -r n; do
     [ -n "$n" ] || continue
+    # The daemon can hold boxes another config directory caged: a second
+    # user, a sandbox with its own HOME. Such a box's gateway mounts the
+    # policy that directory rendered and reads nothing else, so a write here
+    # cannot reach it. Skipped without a word and before any docker call.
+    _egress_rendered_here "$n" || continue
     is_running "$n" || continue
     if ! _egress_label_read "$n" sh.cleat.egress-hash || [ "$_EG_LABEL_SET" != 1 ]; then continue; fi
     ( _egress_resolve "$n" ) >/dev/null 2>&1 || continue

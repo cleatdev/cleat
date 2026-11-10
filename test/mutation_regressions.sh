@@ -19775,6 +19775,112 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_gateway_here_host_mnt" "names this directory's policy folder by another path is still this directory's"
+# ── The egress editor in a real terminal (test/unit/egress_pty.bats) ──
+# Each entry breaks one thing only a terminal shows: what is left behind on a
+# way out, the alternate screen, an escape sequence in two reads, the resize
+# signal, the bytes of a key. The tests run the real binary under a pty
+# (test/pty/README.md) and need python3.
+EGRESS_PTY_BATS="$REPO_ROOT/test/unit/egress_pty.bats"
+
+# The editor never took the alternate screen, so it drew over the shell's lines.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_enter()/,/^}$/{
+  s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?25l@
+}
+SED
+try "vnext_egress_pty_alt_screen_enter" "the editor draws on the alternate screen" "$CLI" "$EGRESS_PTY_BATS"
+
+# A way out left the terminal on the alternate screen.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_restore()/,/^}$/{
+  s@printf '\\033[[]?25h\\033[[]?1049l'@printf '\\033[?25h'@
+}
+SED
+try "vnext_egress_pty_alt_screen_leave" "leave the front screen with nothing written" "$CLI" "$EGRESS_PTY_BATS"
+
+# The frames were drawn with the cursor showing, parked under the legend.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_enter()/,/^}$/{
+  s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?1049h@
+}
+SED
+try "vnext_egress_pty_cursor_hidden_in_frames" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
+
+# A way out left the terminal with echo off.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_restore()/,/^}$/{
+  s@^  _tui_echo_restore$@  :@
+}
+SED
+try "vnext_egress_pty_echo_back_on_exit" "leave the review question with nothing written" "$CLI" "$EGRESS_PTY_BATS"
+
+# The EXIT trap no longer gave the terminal back, so Ctrl-C left all three wrong.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_enter()/,/^}$/{
+  s@trap "_egress_tui_exit; [$]{_EG_OLD_EXIT:-:}" EXIT@trap "${_EG_OLD_EXIT:-:}" EXIT@
+}
+SED
+try "vnext_egress_pty_exit_trap_restores" "leave the Custom list" "$CLI" "$EGRESS_PTY_BATS"
+
+# The key reader no longer waited for the byte after ESC, so an arrow that
+# came in two reads was the Esc key and cancelled the editor.
+cat > "$SED_TMP" << 'SED'
+/^_read_esc_rest()/,/^}$/{
+  s@^  IFS= read -rsn1 -t 1 b 2>/dev/null || return 0$@  IFS= read -rsn1 -t 0.01 b 2>/dev/null || return 0@
+}
+SED
+try "vnext_egress_pty_esc_wait_first_byte" "an arrow split across two reads" "$CLI" "$EGRESS_PTY_BATS"
+
+# The same wait for the bytes after ESC [.
+cat > "$SED_TMP" << 'SED'
+/^_read_esc_rest()/,/^}$/{
+  s@^    IFS= read -rsn1 -t 1 b 2>/dev/null || return 0$@    IFS= read -rsn1 -t 0.01 b 2>/dev/null || return 0@
+}
+SED
+try "vnext_egress_pty_esc_wait_rest" "an arrow split across two reads" "$CLI" "$EGRESS_PTY_BATS"
+
+# The resize signal set nothing, so every frame kept the size the editor opened at.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_enter()/,/^}$/{
+  s@^  trap '_EG_WINCH=1' WINCH$@  trap ':' WINCH@
+}
+SED
+try "vnext_egress_pty_winch_trap" "a resize redraws the front screen" "$CLI" "$EGRESS_PTY_BATS"
+
+# A window shrunk below the minimum got the typed choices on the alternate
+# screen, with no echo and no cursor.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  /^    if ! _egress_measure; then$/,/^    fi$/{
+    s@^      _egress_tui_leave$@      :@
+  }
+}
+SED
+try "vnext_egress_pty_shrink_leaves_full_screen" "a shrink below the minimum drops to the typed choices" "$CLI" "$EGRESS_PTY_BATS"
+
+# The arrows a terminal sends in application cursor mode (ESC O B) did nothing.
+cat > "$SED_TMP" << 'SED'
+/^_egress_key()/,/^}$/{
+  s@^        "\[B"|OB) _KEY=DOWN ;;$@        "[B") _KEY=DOWN ;;@
+}
+SED
+try "vnext_egress_pty_ss3_arrows" "both byte forms of every arrow" "$CLI" "$EGRESS_PTY_BATS"
+
+# The bytes of the right arrow were read as the left arrow.
+cat > "$SED_TMP" << 'SED'
+/^_egress_key()/,/^}$/{
+  s@^        "\[C"|OC) _KEY=RIGHT ;;$@        "[C"|OC) _KEY=LEFT ;;@
+}
+SED
+try "vnext_egress_pty_right_arrow_bytes" "the Custom list opens on its first group" "$CLI" "$EGRESS_PTY_BATS"
+
+# The review's question was typed at with the cursor still hidden.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_typing()/,/^}$/{
+  s@^    printf '\\033[[]?25h'$@    :@
+}
+SED
+try "vnext_egress_pty_review_cursor" "enter on Development tools saves the file" "$CLI" "$EGRESS_PTY_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

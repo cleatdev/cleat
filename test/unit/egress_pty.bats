@@ -115,7 +115,8 @@ teardown() {
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_frame end
-  assert_line --index 0 "  ✔ Saved to $GLOBAL"
+  # bash 3.2 prints the path with ~ for HOME and later shells print it whole.
+  assert_line --index 0 --regexp '^  ✔ Saved to .*/\.config/cleat/config$'
   run cat "$GLOBAL"
   assert_output "$(pty_dev_lines)"
   run pty_cleat egress status
@@ -181,7 +182,7 @@ teardown() {
   run cat "$GLOBAL"
   assert_output "$(printf '%s\n' "[egress]" "mode = off" "pack = github" "pack = npm" "allow = docs.rs")"
   run pty_cleat egress status
-  assert_line --partial "Mode:      off"
+  assert_line --partial "Egress control is off for this box"
 }
 
 @test "egress pty: the editor opens on the row the saved file amounts to" {
@@ -599,4 +600,493 @@ teardown() {
   run pty_frame review
   assert_line "    Choice    Development tools"
   refute_output --partial "ticked from files in this project"
+}
+
+# ── Every way out: nothing written, the terminal given back ─────────────────
+# A policy is on disk and an edit is pending each time, so a way out that
+# saved would change the checksums. A hangup closes the terminal under the
+# program: there is no terminal left to judge, so it must end and write
+# nothing.
+
+@test "egress pty: q, Esc, Ctrl-C and a hangup leave the front screen with nothing written" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<UP>" key:q exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  run pty_walk 24x80 egress -- frame "press:<UP>" "key:<ESC>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_frame end
+  assert_output "  ▸ Nothing saved."
+  run pty_home_sum
+  assert_output "$before"
+  run pty_walk 24x80 egress -- frame "press:<UP>" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  run pty_walk 24x80 egress -- frame "press:<UP>" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: q, Ctrl-C and a hangup leave the Custom list, a group and a service's hosts with nothing written" {
+  local before way
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  # The list with a group ticked, a group with a service unticked.
+  for way in "<ENTER><SPACE>" "<ENTER><RIGHT><SPACE>"; do
+    run pty_walk 24x80 egress -- frame "press:$way" key:q exit
+    assert_success
+    run pty_verdict
+    assert_output "exit 0, terminal sane"
+    run pty_frame end
+    assert_output "  ▸ Nothing saved."
+    run pty_home_sum
+    assert_output "$before"
+  done
+  # Ctrl-C and a hangup on each of the three screens. The third is the hosts
+  # of github with its tick taken off.
+  for way in "<ENTER><SPACE>" "<ENTER><RIGHT><SPACE>" "<ENTER><RIGHT><RIGHT><SPACE>"; do
+    run pty_walk 24x80 egress -- frame "press:$way" "key:<CTRL-C>" exit
+    assert_success
+    run pty_verdict
+    assert_output "exit 130, terminal sane"
+    run pty_home_sum
+    assert_output "$before"
+    run pty_walk 24x80 egress -- frame "press:$way" hangup exit
+    assert_success
+    run pty_field ended
+    assert_output "exited after the hangup"
+    run pty_home_sum
+    assert_output "$before"
+  done
+}
+
+@test "egress pty: Esc and q step out of a service's hosts one screen at a time and only the front screen leaves" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<ENTER><RIGHT><RIGHT>" snap:hosts "press:q" snap:group "press:<RIGHT><ESC>" snap:group2 "press:<ESC>" snap:groups "press:<ESC>" snap:front "key:<ESC>" exit
+  assert_success
+  run pty_frame hosts
+  assert_line "  github (git, gh and tarballs)"
+  assert_line "  ▸ [✔] github.com                              comes with the service"
+  assert_line "  ↑/↓ move  space tick  ← back  ⏎ save"
+  # q on a service's hosts goes back to the group, as Esc does. It does not
+  # leave the editor.
+  run pty_frame group
+  assert_line "  Code hosting (space ticks)                                           1-4 of 6"
+  assert_line "  ▸ [✔] github            git, gh and tarballs"
+  run pty_frame group2
+  assert_line "  ▸ [✔] github            git, gh and tarballs"
+  run pty_frame groups
+  assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
+  run pty_frame front
+  assert_line "  ▸ ● Custom              pick services and sites yourself                now"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: Esc, Ctrl-D, Ctrl-C and a hangup leave the find and add prompts with nothing written" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  # Find: Esc drops what was typed and goes back to the groups.
+  run pty_walk 24x80 egress -- frame "press:<ENTER><UP>" "key:<SPACE>" "wait:Find a service >" key:git "wait:Find a service > git" "key:<ESC>" frame snap:back key:q exit
+  assert_success
+  run pty_frame back
+  assert_line "  ▸ [/] Find a service"
+  assert_line "  Services (space ticks, → opens)                                      1-4 of 5"
+  run pty_cursor back
+  assert_output --partial "hidden"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # Add: Esc with a good name typed adds nothing. Ctrl-D on an empty line
+  # goes back as well.
+  run pty_walk 24x80 egress -- frame "press:<ENTER><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:row "key:<SPACE>" "wait:Add a host >" key:x.example.com "wait:Add a host > x.example.com" "key:<ESC>" frame snap:back "key:<SPACE>" "wait:Add a host >" "key:<CTRL-D>" frame snap:back2 "key:<ENTER>" exit
+  assert_success
+  run pty_frame row
+  assert_line "  ▸ [+] Add a host"
+  run pty_frame back
+  refute_output --partial "x.example.com"
+  run pty_frame back2
+  assert_line "  ▸ [+] Add a host"
+  run pty_frame end
+  assert_output "  ▸ Nothing to save."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  # Ctrl-C with a line half typed: the cursor is showing and echo is off at
+  # that moment, and both are put right.
+  run pty_walk 24x80 egress -- frame "press:<ENTER><UP>" "key:<SPACE>" "wait:Find a service >" key:git "wait:Find a service > git" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_walk 24x80 egress -- frame "press:<ENTER><UP>" "key:<SPACE>" "wait:Find a service >" key:git "wait:Find a service > git" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: no, Ctrl-D, Ctrl-C and a hangup leave the review question with nothing written" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  # End of input at the question is a no, never the default yes.
+  run pty_walk 24x80 egress -- frame "press:<ENTER><DOWN><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<CTRL-D>" frame snap:back key:q exit
+  assert_success
+  run pty_frame review
+  assert_line "    Allowed   28 hosts, HTTPS only. Was 11."
+  run pty_frame back
+  assert_line "  ▸ [✔] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     8 of 8"
+  assert_line "  Not saved. Your changes are still here."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  # Ctrl-C at the question, where echo is on and the cursor shows.
+  run pty_walk 24x80 egress -- frame "press:<ENTER><DOWN><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  run pty_walk 24x80 egress -- frame "press:<ENTER><DOWN><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: q, Ctrl-D, Ctrl-C and a hangup leave the typed choices with nothing written" {
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  run pty_walk 10x40 egress -- "wait:or q to cancel:" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_screen typed
+  assert_output "main 10x40"
+  run pty_frame end
+  assert_line "  ▸ Nothing saved."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_walk 10x40 egress -- "wait:or q to cancel:" "key:<CTRL-D>" exit
+  assert_success
+  run pty_frame end
+  assert_line "  ▸ Nothing saved."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_walk 10x40 egress -- "wait:or q to cancel:" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_walk 10x40 egress -- "wait:or q to cancel:" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  # A no at the typed review asks the choices again, and q then leaves.
+  run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:3<ENTER>" "wait:Save? [Y/n]" "key:n<ENTER>" "wait:Not saved." "key:q<ENTER>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+# ── The window ──────────────────────────────────────────────────────────────
+
+@test "egress pty: every screen stays inside the window at 80x24, 78x24, 60x23 and 120x40" {
+  local size snap
+  for size in 24x80 24x78 23x60 40x120; do
+    run pty_walk "$size" egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list "press:<RIGHT>" snap:group "press:<RIGHT>" snap:hosts "press:<LEFT><LEFT><LEFT>" snap:back "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:n<ENTER>" frame key:q exit
+    assert_success
+    for snap in front list group hosts back review; do
+      run pty_fits "$snap"
+      assert_output "fits"
+    done
+    run pty_screen list
+    assert_output "alt $size"
+    run pty_verdict
+    assert_output "exit 0, terminal sane"
+  done
+  # The last walk was 120 columns: nothing is cut, and the tall window shows
+  # every group and three hosts.
+  run pty_frame list
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
+  assert_line "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
+  assert_line "    [✔] github-releases.githubusercontent.com           ! anyone can upload"
+  # 78 columns is the narrowest that keeps the descriptions.
+  run pty_walk 24x78 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list key:q exit
+  assert_success
+  run pty_frame front
+  assert_line "    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_frame list
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  # At 60 they are dropped, the long host is cut and a row fewer is shown.
+  run pty_walk 23x60 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list key:q exit
+  assert_success
+  run pty_frame front
+  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "  ▸ ● No limits            now"
+  assert_line "    ○ Development tools"
+  run pty_frame list
+  assert_line "  Services (space ticks, → opens)                  1-3 of 5"
+  assert_line "  ▸ [✔] Code hosting        5 of 5"
+  assert_line "    [✔] objects.githubus… ! anyone can upload"
+  assert_line "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+}
+
+@test "egress pty: at 60x22 on a validated engine the full screen opens with no engine line and saves" {
+  pty_validated_cli
+  run pty_walk 22x60 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list "press:<RIGHT>" snap:group "press:<LEFT><LEFT>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  assert_success
+  run pty_screen front
+  assert_output "alt 22x60"
+  run pty_frame front
+  refute_output --partial "A caged box will not start"
+  run pty_row front 3
+  assert_output ""
+  run pty_row front 4
+  assert_output "  ▸ ● No limits            now"
+  run pty_row front 15
+  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  run pty_frame group
+  assert_line "  Code hosting (space ticks)                       1-3 of 6"
+  assert_line "  ↑/↓ move  space tick  → its hosts  ⏎ save  q cancel"
+  run pty_fits list
+  assert_output "fits"
+  run pty_fits group
+  assert_output "fits"
+  run pty_fits review
+  assert_output "fits"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_frame end
+  assert_line "    Applies to the next box you start."
+  run cat "$GLOBAL"
+  assert_output "$(pty_dev_lines)"
+}
+
+@test "egress pty: a resize redraws the front screen, the list, a service's hosts and a prompt at the new size" {
+  # The window is measured again after the resize signal, when the next key
+  # comes. Every assertion below is a row that only exists at the new size.
+  run pty_walk 24x80 egress -- frame snap:before resize:23x60 "press:<DOWN>" snap:narrow resize:40x120 "press:<RIGHT>" snap:tall resize:24x80 "press:<RIGHT><RIGHT>" snap:hosts resize:23x60 "press:<DOWN>" snap:hosts60 key:q frame key:q exit
+  assert_success
+  run pty_frame before
+  assert_line "  ▸ ● No limits           any site, nothing blocked                       now"
+  run pty_frame narrow
+  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "    ○ No limits            now"
+  assert_line "  ▸ ● Development tools"
+  run pty_fits narrow
+  assert_output "fits"
+  run pty_frame tall
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
+  assert_line "  Services (space ticks, → opens)"
+  assert_line "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
+  run pty_frame hosts
+  assert_line "  ▸ [✔] github.com                              comes with the service"
+  run pty_frame hosts60
+  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "  ▸ [✔] api.github.com            comes with the service"
+  run pty_fits hosts60
+  assert_output "fits"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # Inside a prompt the next key typed redraws the frame, and what was typed
+  # is still on the line. A resize while the review waits shows when it ends.
+  run pty_walk 24x80 egress -- frame "press:<DOWN><RIGHT><UP>" "key:<SPACE>" "wait:Find a service >" key:gi "wait:Find a service > gi" resize:23x60 key:t "wait:Find a service > git" snap:prompt "key:<ENTER>" frame "key:<ENTER>" "wait:Save? [Y/n]" resize:30x100 "key:n<ENTER>" frame snap:after key:q exit
+  assert_success
+  run pty_frame prompt
+  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "    [✔] Code hosting        5 of 5"
+  assert_line "  Find a service > git"
+  run pty_fits prompt
+  assert_output "fits"
+  run pty_frame after
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
+  assert_line "  Services matching \"git\" (space ticks)                                                     4 of 26"
+  assert_line "  Not saved. Your changes are still here."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: a shrink below the minimum drops to the typed choices, which save the same bytes" {
+  # The full screen first, for the bytes to compare with.
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
+  assert_success
+  cp "$GLOBAL" "$TEST_TEMP/full-screen"
+  rm "$GLOBAL"
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" snap:full resize:10x40 "key:<DOWN>" "wait:or q to cancel:" snap:typed "key:2<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
+  assert_success
+  run pty_screen full
+  assert_output "alt 24x80"
+  # The typed choices are on the shell's own screen with the cursor showing.
+  run pty_screen typed
+  assert_output "main 10x40"
+  run pty_cursor typed
+  assert_output --partial "shown"
+  run pty_frame typed
+  assert_line "    1  No limits"
+  assert_line "    2  Development tools"
+  assert_line "    3  Claude only"
+  assert_line "    4  Custom"
+  assert_line "  Choose 1 to 4, or q to cancel:"
+  run pty_field alt_entered
+  assert_output 1
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cmp "$GLOBAL" "$TEST_TEMP/full-screen"
+  assert_success
+  run cat "$GLOBAL"
+  assert_output "$(pty_dev_lines)"
+}
+
+@test "egress pty: the typed list carries the ticks of a shrunk Custom list and takes names typed from a small start" {
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><SPACE>" resize:12x50 "key:<DOWN>" "wait:done saves. q leaves." snap:typed "key:docs.rs<ENTER>" "wait:[✔] docs.rs" "key:done<ENTER>" exit
+  assert_success
+  run pty_screen typed
+  assert_output "main 12x50"
+  run pty_frame typed
+  assert_line "  Mode strict (only the hosts ticked below)"
+  assert_line "    [✔] github           git, gh and tarballs"
+  assert_line "    [✔] gitlab           git and the GitLab API"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "pack = atlassian" "pack = azure-devops" "pack = github" "pack = github-raw" "pack = gitlab" "allow = docs.rs")"
+  # A window too small from the start: the choices typed, Custom going on to
+  # the typed list, one service named and saved.
+  rm "$GLOBAL"
+  run pty_walk 15x70 egress -- "wait:or q to cancel:" snap:choices "key:4<ENTER>" "wait:done saves. q leaves." "key:npm<ENTER>" "wait:[✔] npm" snap:list "key:done<ENTER>" exit
+  assert_success
+  run pty_screen choices
+  assert_output "main 15x70"
+  run pty_field alt_entered
+  assert_output 0
+  run pty_frame choices
+  assert_line "    4  Custom"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run cat "$GLOBAL"
+  assert_output "$(printf '%s\n' "[egress]" "mode = strict" "pack = npm")"
+  run pty_cleat egress status
+  assert_line "  Allowed:   6 hosts, port 443 only"
+}
+
+# ── Real key bytes ──────────────────────────────────────────────────────────
+
+@test "egress pty: an arrow split across two reads still moves the cursor" {
+  # A slow link delivers ESC, then the rest a moment later. bash waits a
+  # second for the rest before it takes ESC as the Esc key, which cancels.
+  run pty_walk 24x80 egress -- frame "raw:<ESC>" pause:50 "raw:[B" frame snap:one "raw:<ESC>[" pause:50 raw:B frame snap:two key:q exit
+  assert_success
+  run pty_frame one
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_frame two
+  assert_line "  ▸ ● Claude only         nothing but Claude Code itself"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: both byte forms of every arrow work and an unknown key sequence changes nothing" {
+  # ESC O A to D is what a terminal in application cursor mode sends.
+  run pty_walk 24x80 egress -- frame "press:<SS3-DOWN>" snap:down "press:<SS3-RIGHT>" snap:right "press:<SS3-LEFT>" snap:left "press:<SS3-UP>" snap:up "press:<DOWN><DOWN><UP>" snap:csi "press:<PGDN>" snap:pgdn "press:<DEL>" snap:del key:q exit
+  assert_success
+  run pty_frame down
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_frame right
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  run pty_frame left
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_frame up
+  assert_line "  ▸ ● No limits           any site, nothing blocked                       now"
+  run pty_frame csi
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  # Page Down and Delete are sequences with a parameter. Neither is a key
+  # here, and neither is taken for Esc.
+  run pty_frame pgdn
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_frame del
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: the editor draws on the alternate screen and gives the shell's screen back as it was" {
+  cat > "$TEST_TEMP/shell-then-cleat" <<SH
+#!/usr/bin/env bash
+printf 'the shell line one\nthe shell line two\n'
+exec "$CLI" "\$@"
+SH
+  chmod +x "$TEST_TEMP/shell-then-cleat"
+  PTY_CLI="$TEST_TEMP/shell-then-cleat"
+  run pty_walk 24x80 egress -- frame snap:editor "press:<DOWN><RIGHT>" snap:list key:q exit
+  assert_success
+  run pty_screen editor
+  assert_output "alt 24x80"
+  run pty_frame editor
+  refute_output --partial "the shell line"
+  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  run pty_screen list
+  assert_output "alt 24x80"
+  run pty_field alt_entered
+  assert_output 1
+  run pty_screen end
+  assert_output "main 24x80"
+  run pty_frame end
+  assert_output "$(printf '%s\n' "the shell line one" "the shell line two" "  ▸ Nothing saved.")"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+# ── The driver itself ───────────────────────────────────────────────────────
+# Two tests of the instrument, so a green run above means something: it sees
+# a terminal left dirty, it names what it cannot model and it says what it
+# waited for.
+
+@test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
+  PTY_CLI=bash
+  run pty_walk 24x80 -c 'printf "\033[?1049h\033[?25lstuck"; stty -echo' -- wait:stuck exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 0, TERMINAL NOT SANE (still on the alternate screen, cursor hidden, termios changed: lflag (ECHO off))"
+  run pty_walk 24x80 -c 'printf "\033[?1049h\033[?25lfine\033[?25h\033[?1049l"; stty -echo; stty echo; exit 7' -- exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 7, terminal sane"
+}
+
+@test "egress pty: the driver names the bytes of an escape it does not model and the text a wait never saw" {
+  PTY_CLI=bash
+  run pty_walk 24x80 -c 'printf "before\033[6nafter"; sleep 30' -- wait:after
+  assert_failure 3
+  assert_line "ptydrive: the program wrote a CSI sequence: b'\\x1b[6n'"
+  run pty_walk 24x80 -c 'printf "before\033(Bafter"; sleep 30' -- wait:after
+  assert_failure 3
+  assert_line "ptydrive: the program wrote an escape that is not a CSI sequence: b'\\x1b('"
+  # A wait that is never met ends at the deadline with the screen it had.
+  PTYDRIVE_DEADLINE=1 run pty_walk 24x80 -c 'echo only this; sleep 30' -- "wait:something else"
+  assert_failure 1
+  assert_line "ptydrive: no 'something else' on the screen within 1 seconds"
+  assert_line "|only this"
+  run pty_field exit
+  assert_output null
 }

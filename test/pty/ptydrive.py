@@ -72,7 +72,7 @@ WHEN A KEY IS SENT
   So press: and key: wait until the terminal shows the program asking: it is
   in key-at-a-time mode (ICANON off), or it echoes what is typed, which is a
   typed line prompt. Line mode with echo off is a full-screen program between
-  two keys, and the driver waits. Where /proc tells (Linux) the program must
+  two keys. There the driver waits. Where /proc tells (Linux) the program must
   also be asleep, which is what blocked in a read looks like. A program that
   never asks within the deadline fails the step with those words.
 

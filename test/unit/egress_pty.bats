@@ -1171,8 +1171,8 @@ SH
 
 # ── The driver itself ───────────────────────────────────────────────────────
 # Two tests of the instrument, so a green run above means something: it sees
-# a terminal left dirty, it names what it cannot model and it says what it
-# waited for.
+# a terminal left dirty, it names what it cannot model, it says what it
+# waited for and it sends no key to a program that asks for none.
 
 @test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
   PTY_CLI=bash
@@ -1186,7 +1186,7 @@ SH
   assert_output "exit 7, terminal sane"
 }
 
-@test "egress pty: the driver names the bytes of an escape it does not model and the text a wait never saw" {
+@test "egress pty: the driver names the bytes of an escape it does not model, the text a wait never saw and a program that asks for no key" {
   PTY_CLI=bash
   run pty_walk 24x80 -c 'printf "before\033[6nafter"; sleep 30' -- wait:after
   assert_failure 3
@@ -1201,4 +1201,9 @@ SH
   assert_line "|only this"
   run pty_field exit
   assert_output null
+  # A key is only sent to a program that asks for one. Line mode with echo
+  # off is a full-screen program between two keys, so this one never asks.
+  PTYDRIVE_DEADLINE=1 run pty_walk 24x80 -c 'stty -echo; echo ready; sleep 30' -- wait:ready key:x
+  assert_failure 1
+  assert_line "ptydrive: the program did not ask for a key within 1 seconds: the terminal stayed in line mode with echo off"
 }

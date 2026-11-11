@@ -1187,9 +1187,22 @@ c_O05() {
     want_questions 1 "questions when the refresh is accepted"
     want_old_kept
   else
+    # A later version: the refresh pulls that version's image or builds it
+    # here. Either the image then carries the relay and the box comes back
+    # caged, or it does not and the box is kept. Never a second question.
     want_has "Image ready" "the refresh did not run"
+    want_not "Refresh the image now?" "a second image question was asked"
     want_questions 1 "questions when the refresh is accepted"
-    case "$(box_shape "$C_OLD")" in *" none [v"*) remark "the refresh brought an image with the relay and the box came back caged" ;; *) want_old_kept ;; esac
+    case "$(box_shape "$C_OLD")" in
+      *" none [v"*)
+        want_has "Recreating container..." "the box is caged but the launch never said it recreates"
+        want_eq "$(gw_health "$G_OLD")" healthy "the gateway of the box the refresh recreated"
+        remark "the refresh brought an image with the relay and the box came back caged" ;;
+      *)
+        want_not "Recreating container" "the box was recreated on an image without the relay"
+        want_old_kept
+        remark "the refresh brought no image with the relay and the box was kept" ;;
+    esac
   fi
 }
 

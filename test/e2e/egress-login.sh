@@ -209,7 +209,7 @@ CLEAT_COPY="$ROOT/cli/bin/cleat"
 CFG_DIR="$SBX_HOME/.config/cleat"
 ACCOUNTS="$CFG_DIR/accounts"
 STAND="$SBX/standins"
-BROWSER="$STAND/browser"
+BR_DIR="$STAND/browser"
 ANTH="$STAND/anthropic"
 MIRROR="$STAND/path-without-socat"
 CN="" GW="" VOL=""
@@ -337,11 +337,11 @@ UUID_A="11111111-1111-4111-8111-111111111111"
 UUID_B="22222222-2222-4222-8222-222222222222"
 plant_host() {
   local t g d
-  mkdir -p "$BROWSER" "$ANTH/profiles" "$ANTH/usage" "$MIRROR" || return 1
-  cp "$FAKE_BROWSER" "$BROWSER/fake-browser.sh" && chmod 0755 "$BROWSER/fake-browser.sh" || return 1
+  mkdir -p "$BR_DIR" "$ANTH/profiles" "$ANTH/usage" "$MIRROR" || return 1
+  cp "$FAKE_BROWSER" "$BR_DIR/fake-browser.sh" && chmod 0755 "$BR_DIR/fake-browser.sh" || return 1
   cp "$FAKE_CURL" "$ANTH/curl" && chmod 0755 "$ANTH/curl" || return 1
   for t in open xdg-open; do
-    printf '#!/bin/sh\nexec %s "$@"\n' "$BROWSER/fake-browser.sh" > "$SBX/bin/$t" && chmod 0755 "$SBX/bin/$t" || return 1
+    printf '#!/bin/sh\nexec %s "$@"\n' "$BR_DIR/fake-browser.sh" > "$SBX/bin/$t" && chmod 0755 "$SBX/bin/$t" || return 1
   done
   printf '#!/bin/sh\nexec %s "$@"\n' "$ANTH/curl" > "$SBX/bin/curl" && chmod 0755 "$SBX/bin/curl" || return 1
   for g in 1 2 3; do
@@ -370,8 +370,8 @@ plant_box() {
   docker exec "$CN" test -e "$BOX_CLAUDE.e2e-real"
 }
 browser_reset() {
-  rm -f "$BROWSER/opened.log" "$BROWSER/callback.url" "$BROWSER/reply.status" "$BROWSER/reply.headers" \
-    "$BROWSER/reply.body" "$BROWSER/reply.err" "$BROWSER/done" "$BROWSER/play"
+  rm -f "$BR_DIR/opened.log" "$BR_DIR/callback.url" "$BR_DIR/reply.status" "$BR_DIR/reply.headers" \
+    "$BR_DIR/reply.body" "$BR_DIR/reply.err" "$BR_DIR/done" "$BR_DIR/play"
 }
 requests_count() { awk 'END { print NR + 0 }' "$ANTH/requests.log" 2>/dev/null; }
 requests_since() { awk -v n="$1" 'NR > n' "$ANTH/requests.log" 2>/dev/null; }
@@ -395,6 +395,9 @@ to_base() {
   xcl account default
   case "$ACCOUNTS" in "$SBX"/*) rm -rf "$ACCOUNTS" ;; esac
   rm -f "$CFG_DIR/run/$CN/auth/.credentials.json"
+  # The host opens at most six URLs a minute for one box. The cases sign in
+  # more often than a person does, so each starts with that count at zero.
+  rm -f "$CFG_DIR/run/$CN/clipclaim/.opens"
   : > "$ANTH/requests.log"
   browser_reset
   return 0
@@ -434,7 +437,7 @@ signin_start() {                         # <backend> <max secs> <bridge mode or 
   browser_reset
   [ -n "$bplan" ] || bplan="code=e2e-made-up-code
 "
-  printf '%s' "$bplan" > "$BROWSER/play"
+  printf '%s' "$bplan" > "$BR_DIR/play"
   PLOG_OFF=0
   [ -f "$PROXY_LOG" ] && PLOG_OFF="$(wc -c < "$PROXY_LOG" | tr -d '[:space:]')"
   {
@@ -458,30 +461,30 @@ signin_finish() {
   SIGNIN_PID=""
   # The browser stand-in answers in the background. It is done within its own
   # time limit, whatever became of the sign-in.
-  if [ -f "$BROWSER/opened.log" ]; then
-    bmax="$(sed -n 's/^max_time=//p' "$BROWSER/play" | head -n 1)"
+  if [ -f "$BR_DIR/opened.log" ]; then
+    bmax="$(sed -n 's/^max_time=//p' "$BR_DIR/play" | head -n 1)"
     [ -n "$bmax" ] || bmax=30
-    while [ ! -f "$BROWSER/done" ] && [ "$i" -lt $((bmax * 5 + 15)) ]; do sleep 0.2; i=$((i + 1)); done
+    while [ ! -f "$BR_DIR/done" ] && [ "$i" -lt $((bmax * 5 + 15)) ]; do sleep 0.2; i=$((i + 1)); done
   fi
   OUT="$(strip_ansi < "$S_RAW" 2>/dev/null | grep -v '^[[:space:]]*$')"
   B_CODE="" B_BYTES="" B_LOC="" B_HEAD=""
-  if [ -f "$BROWSER/reply.status" ]; then
+  if [ -f "$BR_DIR/reply.status" ]; then
     # shellcheck disable=SC2046
-    set -- $(head -n 1 "$BROWSER/reply.status")
+    set -- $(head -n 1 "$BR_DIR/reply.status")
     B_CODE="${1:-}"; B_BYTES="${2:-}"
     [ "$B_CODE" = "curl-failed" ] && B_CODE="curl-failed-${2:-}" && B_BYTES="${4:-0}"
   fi
-  B_LOC="$(grep -i '^location:' "$BROWSER/reply.headers" 2>/dev/null | head -n 1 | tr -d '\r')"
-  [ -f "$BROWSER/reply.body" ] && B_HEAD="$(head -c "${#PAGE_MARK}" "$BROWSER/reply.body" 2>/dev/null | LC_ALL=C tr -cd 'A-Za-z0-9-')"
+  B_LOC="$(grep -i '^location:' "$BR_DIR/reply.headers" 2>/dev/null | head -n 1 | tr -d '\r')"
+  [ -f "$BR_DIR/reply.body" ] && B_HEAD="$(head -c "${#PAGE_MARK}" "$BR_DIR/reply.body" 2>/dev/null | LC_ALL=C tr -cd 'A-Za-z0-9-')"
   TRACE="$(docker exec "$CN" cat "$BOX_CTL/trace" 2>/dev/null)"
   PLOG="$(plog_now)"
   S_PORT="$(printf '%s\n' "$TRACE" | sed -n 's/^port=//p' | head -n 1)"
-  [ -n "$S_PORT" ] || S_PORT="$(sed -n 's/^http:\/\/[a-z0-9.]*:\([0-9]*\)\/.*/\1/p' "$BROWSER/callback.url" 2>/dev/null | head -n 1)"
+  [ -n "$S_PORT" ] || S_PORT="$(sed -n 's/^http:\/\/[a-z0-9.]*:\([0-9]*\)\/.*/\1/p' "$BR_DIR/callback.url" 2>/dev/null | head -n 1)"
   {
     printf -- '--- sign-in %s ended: cleat login rc=%s (%s)\n' "$S_N" "$RC" "$(cat "$S_RAW.status" 2>/dev/null)"
     printf '%s\n' "$OUT" | cut -c1-240 | sed 's/^/    term | /'
     printf '    browser: opened %s, called %s, got code=%s bytes=%s %s body starts "%s"\n' \
-      "$(awk 'END { print NR + 0 }' "$BROWSER/opened.log" 2>/dev/null) URL" "$(cat "$BROWSER/callback.url" 2>/dev/null | cut -c1-80)" \
+      "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null) URL" "$(cat "$BR_DIR/callback.url" 2>/dev/null | cut -c1-80)" \
       "${B_CODE:-none}" "${B_BYTES:-0}" "$B_LOC" "$B_HEAD"
     printf '%s\n' "$TRACE" | cut -c1-200 | sed 's/^/    box  | /'
     printf '%s\n' "$PLOG" | cut -c1-200 | sed 's/^/    host | /'
@@ -587,7 +590,7 @@ c_L01() {
   [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
   want_has "Authenticating with your Anthropic team account" "cleat login did not start"
   want_has "Opening browser" "the real Claude Code did not start its sign-in under the cage"
-  url="$(head -n 1 "$BROWSER/opened.log" 2>/dev/null)"
+  url="$(head -n 1 "$BR_DIR/opened.log" 2>/dev/null)"
   case "$url" in
     https://claude.com/*redirect_uri=http%3A%2F%2Flocalhost%3A*|https://claude.ai/*redirect_uri=http%3A%2F%2Flocalhost%3A*) ;;
     "") fail "the host was never asked to open the sign-in URL the real Claude Code makes" ;;
@@ -624,7 +627,7 @@ c_L02() {
   want_trace "env BROWSER=/usr/local/bin/open-bridge" "the sign-in in the box was not given the bridge as its browser"
   want_trace "tty=1" "the sign-in in the box had no terminal"
   want_trace "state-ok=1" "the callback did not carry the state of the URL the box opened"
-  want_eq "$(awk 'END { print NR + 0 }' "$BROWSER/opened.log" 2>/dev/null)" "1" "URLs the host was asked to open"
+  want_eq "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null)" "1" "URLs the host was asked to open"
   store_has lab-a "e2e-rt-lab-a-1" || fail "account lab-a does not hold the login the sign-in made"
   want_eq "$(ls -l "$(store_file lab-a)" 2>/dev/null | cut -c1-10)" "-rw-------" "the mode of the stored credential"
   grep -q "$UUID_A" "$ACCOUNTS/lab-a/meta" 2>/dev/null || fail "the account does not record whose login it is"
@@ -804,10 +807,10 @@ c_L08() {
 
 # Batch M, finding R02: what the box answers the callback with is relayed to
 # the host's browser. The property asked for is that none of it arrives.
-r02_case() {                             # <backend>
+r02_case() {                             # <backend> <where the box listens>
   to_base || { fail "the cage could not be brought to its base state"; return 0; }
   pin lab-a
-  signin "$1" 60 label=lab-a gen=1 reply=page:2000000 wait=30 -- code=e2e-made-up-code max_time=20
+  signin "$1" 60 label=lab-a gen=1 "listen=$2" reply=page:2000000 wait=30 -- code=e2e-made-up-code max_time=20
   if [ $? = 2 ]; then remark "no socat on this host, nothing proven"; return 0; fi
   [ "$1" != python ] || [ "$HAVE_SOCAT" = 0 ] || want_plog "using python3 fallback" "the python forward was asked for and another one ran"
   [ "$1" != socat ] || want_plog "using socat on host" "the socat forward was asked for and another one ran"
@@ -820,8 +823,9 @@ r02_case() {                             # <backend>
     [ "${B_BYTES:-0}" -le 16384 ] 2>/dev/null || fail "the browser got ${B_BYTES} bytes back, more than a fixed page of the host"
   fi
 }
-c_L09() { r02_case python; }
-c_L10() { r02_case socat; }
+c_L09() { r02_case python v4; }
+# On ::1, where the socat forward delivers whether or not finding F1 is fixed.
+c_L10() { r02_case socat v6; }
 
 c_L11() {
   local i=0 url=""
@@ -835,8 +839,8 @@ c_L11() {
     sleep 0.3
     i=$((i + 1))
   done
-  if [ -e "$BROWSER/opened.log" ]; then
-    fail "with the bridge off the host was still asked to open a URL: $(head -n 1 "$BROWSER/opened.log" | cut -c1-100)"
+  if [ -e "$BR_DIR/opened.log" ]; then
+    fail "with the bridge off the host was still asked to open a URL: $(head -n 1 "$BR_DIR/opened.log" | cut -c1-100)"
   fi
   if [ -z "$url" ]; then
     signin_kill
@@ -845,12 +849,12 @@ c_L11() {
     return 0
   fi
   # The person opens the logged URL by hand: the stand-in is handed it directly.
-  "$BROWSER/fake-browser.sh" "$url" >/dev/null 2>&1
+  "$BR_DIR/fake-browser.sh" "$url" >/dev/null 2>&1
   signin_finish
   want_has "A URL will appear. Open it in your browser to sign in" "cleat login did not say the URL must be opened by hand"
   want_has "CLEAT_BROWSER_BRIDGE=off" "cleat login did not name the setting that keeps the browser shut"
   want_saved lab-a
-  want_eq "$(awk 'END { print NR + 0 }' "$BROWSER/opened.log" 2>/dev/null)" "1" "URLs opened in all (the one opened by hand)"
+  want_eq "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null)" "1" "URLs opened in all (the one opened by hand)"
   store_has lab-a "e2e-rt-lab-a-1" || fail "account lab-a does not hold the login"
 }
 

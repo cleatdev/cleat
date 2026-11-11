@@ -47,4 +47,26 @@ teardown() {
   done
   run ls -A "$HOME"
   refute_output --partial ".cleat-e2e-owned"
+  # Its bite script reaches across the daemon the same way.
+  : > "$OWNED_CALLS"
+  run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh"
+  assert_failure 2
+  assert_output --partial "refused: /etc/cleat-e2e-owned-engine is missing"
+  run cat "$OWNED_CALLS"
+  assert_output ""
+  run ls -A "$HOME"
+  refute_output --partial ".cleat-e2e-owned"
+}
+
+@test "owned cases: the bite script and the CI legs script list what they hold and ask docker nothing" {
+  run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh" --list
+  assert_success
+  assert_line --index 0 --partial "O01 "
+  assert_line --partial "must end: FAIL"
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --list
+  assert_success
+  assert_line --index 0 --partial "lint "
+  assert_line --partial "owned "
+  run cat "$OWNED_CALLS"
+  assert_output ""
 }

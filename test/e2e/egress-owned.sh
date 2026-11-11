@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317
+# (The cases are functions called by name, "c_$id", which shellcheck reads as
+# code nobody reaches.)
 # ─────────────────────────────────────────────────────────────────────────────
 # test/e2e/egress-owned.sh: the real-engine cases that no script may run on a
 # daemon that holds somebody's boxes. It needs a Docker daemon of its own: a
 # bottle (a disposable host with its own engine) or a throwaway CI runner.
 #
-#   ./test/e2e/egress-owned.sh --i-own-this-daemon --assume-validated
+#   ./test/e2e/bottle.sh run e2e test/e2e/egress-owned.sh --assume-validated
 #
 # Why a daemon of its own. These cases
 #   - turn the idle sweep on, which stops boxes and gateways across the daemon
 #   - take the image name `cleat` itself, because the released CLI is run as it
-#     was shipped and it knows no other name
+#     was shipped and it knows no other name. It pulls the released image
 #   - create a box with the hooks capability, which runs host commands
-# egress-real.sh beside this file refuses all three by design. This script
-# refuses to start on a daemon that holds one container it did not make.
+# egress-real.sh beside this file refuses all three by design.
+#
+# IT REFUSES TO RUN unless the file /etc/cleat-e2e-owned-engine exists, which
+# says the engine was made for a test and holds nobody's work. A bottle
+# (test/e2e/bottle.sh) has that file. A CI job on a throwaway runner creates
+# it in a step. On top of that it stops before it creates anything on a daemon
+# that holds one container it did not make.
 #
 # Written for bash 3.2 and BSD coreutils like its sibling: no associative
 # arrays, no mapfile, no sed -i, no GNU-only flags, no timeout(1). The terminal
@@ -22,14 +30,20 @@ set -u
 
 E2E_HASH_LABEL="sh.cleat.e2e-docker-hash"
 E2E_ROOT_MARK=".cleat-e2e-owned-root"
-E2E_CAND_TAG="cleat:e2e-candidate"
+E2E_CAND_TAG="cleat-e2e-owned:candidate"
 E2E_CMD_BOUND="${CLEAT_E2E_CMD_BOUND:-180}"
 E2E_PTY_DEADLINE="${CLEAT_E2E_PTY_DEADLINE:-150}"
+# The release the upgrade cases are about: the last one that knows no egress
+# control. Its bin/cleat is run as it shipped, so its bytes are pinned here.
+E2E_REL_TAG="v1.5.4"
+E2E_REL_SHA="8aa11b3742bd3fca75ea2f03eea669fe86a12dbc7e5be24bd6429d3efa9a1bf0"
+E2E_REL_URL="https://github.com/cleatdev/cleat/archive/refs/tags"
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SELF_DIR/../.." && pwd)"
 PTYASK="$SELF_DIR/lib/ptyask.py"
 REAL_HOME="${HOME:-}"
+OWNED_MARK="/etc/cleat-e2e-owned-engine"
 
 # ── The cases ────────────────────────────────────────────────────────────────
 # id | needs | known gap | what it proves
@@ -39,43 +53,45 @@ REAL_HOME="${HOME:-}"
 #          duo   two caged boxes of this tree, both running
 # The table sits in single quotes, so no title may hold an apostrophe.
 CASES='
-G40|none||the released CLI makes its box from the released image, the new CLI launches it unasked while no policy is saved
-G41|none||a policy saved while the released box runs says it keeps its network, off a terminal it is refused and kept
-G42|old||over the released image one question carries the refresh and the recreate, a no keeps the box
-G43|old||with a host path gone and the released image a no keeps the box and the refusal names cleat rebuild
-G44|old||a yes before the new image is published refreshes, still refuses and keeps the box
-G45|old||over the image of this tree the plain question is asked once and a no keeps the box
-G46|old||a yes over the image of this tree recreates the released box caged, with one gateway
-G47|none||the released CLI on a caged box: it lists the gateway as a box, recreates uncaged, the gateway stays until cleat rm
-G50|duo||sweep: the gateway of a stopped box is stopped, the gateway of the box being launched is left running
-G51|duo||sweep: a gateway whose box is gone is removed with its volume and its rendered policy
-G52|duo||sweep: a detached caged box is left alone inside the grace and stopped with its gateway after it
-G53|duo||sweep: a gateway inside the create window of another terminal is left alone and that create ends caged
-G54|duo||sweep: a create that died leaves a gateway that goes once the window is over
-G55|none||the hooks escape: the box is caged, every surface says the claim is void, a launch without both refuses
-G56|none||record: what the engine reports as the source of a bind made through a symlink
+O01|none||the released CLI makes its box from the released image, the new CLI launches it unasked while no policy is saved
+O02|none||a policy saved while the released box runs says it keeps its network, off a terminal it is refused and kept
+O03|old||over the released image one question carries the refresh and the recreate, a no keeps the box
+O04|old||with a host path gone and the released image a no keeps the box and the refusal names cleat rebuild
+O05|old||a yes before the new image is published refreshes, still refuses and keeps the box
+O06|old||over the image of this tree the plain question is asked once and a no keeps the box
+O07|old||a yes over the image of this tree recreates the released box caged, with one gateway
+O08|none||the released CLI on a caged box: it lists the gateway as a box, recreates uncaged, the gateway stays until cleat rm
+O09|duo||sweep: the gateway of a stopped box is stopped, the gateway of the box being launched is left running
+O10|duo||sweep: a gateway whose box is gone is removed with its volume and its rendered policy
+O11|duo||sweep: a detached caged box is left alone inside the grace and stopped with its gateway after it
+O12|duo||sweep: a gateway inside the create window of another terminal is left alone and that create ends caged
+O13|duo||sweep: a create that died leaves a gateway that goes once the window is over
+O14|none||the hooks escape: the box is caged, every surface says the claim is void, a launch without both refuses
+O15|none||record: what the engine reports as the source of a bind made through a symlink
 '
 
 usage() {
   cat <<'EOF'
 test/e2e/egress-owned.sh: the egress cases that need a Docker daemon of their own.
 
-  ./test/e2e/egress-owned.sh --i-own-this-daemon [options]
+  ./test/e2e/egress-owned.sh [options]
 
-  --i-own-this-daemon  required. Says the daemon is a bottle or a CI runner. The
-                       script still checks: one container it did not make and
-                       it stops before it creates anything
+It refuses to run where /etc/cleat-e2e-owned-engine is missing. It also stops
+before it creates anything on a daemon that holds a container it did not make.
+
   --list               print the case ids and what each proves
   --only <ids>         run a subset (comma or space separated)
   --keep               leave everything up afterwards
   --teardown           remove whatever an earlier run left, then stop
   --cleat <path>       the bin/cleat to test (default: this tree's). Its docker/
                        directory is taken from beside its bin/
-  --released <dir>     a checkout of the last release (git archive of its tag).
-                       Default: made here with git archive when this tree is a
-                       git checkout that has the tag
-  --released-tag <tag> the tag --released is made from (default: the newest
-                       v* tag git describe finds)
+  --released <dir>     a tree of the last release before egress control (a
+                       git archive of its tag). Default: git archive when this
+                       tree is a git checkout that has the tag, else the tag's
+                       archive is downloaded from GitHub. Either way bin/cleat
+                       must be the pinned bytes of that release
+  --released-tag <tag> another release to run as the old one (default v1.5.4).
+                       No bytes are pinned for it
   --assume-validated   on an engine the shipped CLI does not list as validated:
                        add it to the copy's _EGRESS_VALIDATED_ENGINES
   --rmi                also remove the images this script keeps between runs
@@ -83,7 +99,6 @@ test/e2e/egress-owned.sh: the egress cases that need a Docker daemon of their ow
 
 Environment:
   CLEAT_E2E_OWNED_ROOT    sandbox root, default ~/.cleat-e2e-owned
-  CLEAT_E2E_OWN_DAEMON    1 is the same as --i-own-this-daemon
   CLEAT_E2E_RELEASED      same as --released
 EOF
 }
@@ -139,7 +154,6 @@ docker_dir_hash() {                      # <tree>
 
 # ── Arguments ────────────────────────────────────────────────────────────────
 OPT_LIST=0 OPT_KEEP=0 OPT_TEARDOWN=0 OPT_RMI=0 OPT_ONLY=""
-OPT_OWN="${CLEAT_E2E_OWN_DAEMON:-0}"
 OPT_ASSUME="${CLEAT_E2E_ASSUME_VALIDATED:-0}"
 CLEAT_SRC="${CLEAT_E2E_CLEAT:-$REPO/bin/cleat}"
 REL_SRC="${CLEAT_E2E_RELEASED:-}"
@@ -150,7 +164,6 @@ while [ $# -gt 0 ]; do
     --keep) OPT_KEEP=1 ;;
     --teardown) OPT_TEARDOWN=1 ;;
     --rmi) OPT_RMI=1 ;;
-    --i-own-this-daemon) OPT_OWN=1 ;;
     --assume-validated) OPT_ASSUME=1 ;;
     --only) [ $# -ge 2 ] || die "--only needs case ids"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
     --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
@@ -193,9 +206,10 @@ selected() {                             # <id>
 }
 
 # ── Before anything is created ───────────────────────────────────────────────
-[ "$OPT_OWN" = 1 ] || die "this script stops boxes and gateways across the daemon and takes the image name cleat.
-  It runs only on a Docker daemon of its own: a bottle or a CI runner.
-  If this daemon is one, say so:  $0 --i-own-this-daemon"
+[ -f "$OWNED_MARK" ] || die "refused: $OWNED_MARK is missing.
+  This script stops boxes and gateways across the daemon and takes the image name cleat.
+  It runs only on a Docker engine made for a test: a bottle (test/e2e/bottle.sh) or a
+  throwaway CI runner whose job creates that file."
 [ -f "$CLEAT_SRC" ] || die "no CLI at $CLEAT_SRC"
 CAND_TREE="$(cd "$(dirname "$CLEAT_SRC")/.." && pwd)"
 [ -f "$CAND_TREE/docker/Dockerfile" ] || die "no docker/Dockerfile beside $CLEAT_SRC"
@@ -328,29 +342,70 @@ make_copy() {
   ENFORCING="$(cli_eval 'printf "%s" "$_EGRESS_ENFORCING"')"
 }
 
-# The released CLI, byte for byte: a git archive of its tag. Nothing in it is
-# edited. REL_OK stays 0 with the reason in REL_WHY when it cannot be had, and
-# every case that needs it then fails with that reason.
-REL_OK=0 REL_WHY="" REL_VERSION="" REL_SPEC="" REL_IMAGE=""
+# The released CLI, byte for byte. Nothing in it is edited. It comes from the
+# directory given, from git archive when this tree is a checkout that has the
+# tag, or from the tag's archive on GitHub (a tree copied into a bottle has no
+# .git). For the default tag the bytes of bin/cleat must be the pinned ones.
+# REL_OK stays 0 with the reason in REL_WHY when it cannot be had, and every
+# case that needs it then fails with that reason.
+REL_OK=0 REL_WHY="" REL_VERSION="" REL_SPEC="" REL_IMAGE="" REL_FROM=""
+released_fetch() {                       # <tag>: the tag's tree into $REL_DIR
+  local tag="$1" dl="$ROOT/released-dl" top
+  if git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 \
+     && git -C "$REPO" rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
+    mkdir -p "$REL_DIR" || { REL_WHY="cannot create $REL_DIR"; return 1; }
+    if git -C "$REPO" archive "$tag" bin docker 2>/dev/null | tar -xf - -C "$REL_DIR" 2>/dev/null; then
+      REL_FROM="git archive $tag"; return 0
+    fi
+    rm -rf "$REL_DIR"
+  fi
+  command -v curl >/dev/null 2>&1 || { REL_WHY="this tree has no tag $tag and curl is not on PATH to download it"; return 1; }
+  rm -rf "$dl"
+  mkdir -p "$dl" || { REL_WHY="cannot create $dl"; return 1; }
+  if ! bounded 120 curl -fsSL --max-time 100 -o "$dl/r.tgz" "$E2E_REL_URL/$tag.tar.gz" 2>"$LOGS/released-download.err"; then
+    REL_WHY="this tree has no tag $tag and its archive could not be downloaded from $E2E_REL_URL/$tag.tar.gz"; rm -rf "$dl"; return 1
+  fi
+  if ! tar -xzf "$dl/r.tgz" -C "$dl" 2>>"$LOGS/released-download.err"; then
+    REL_WHY="the downloaded archive of $tag could not be unpacked"; rm -rf "$dl"; return 1
+  fi
+  top="$(ls -d "$dl"/*/bin/cleat 2>/dev/null | head -n 1)"
+  top="${top%/bin/cleat}"
+  if [ -z "$top" ] || [ ! -f "$top/docker/Dockerfile" ]; then
+    REL_WHY="the downloaded archive of $tag holds no bin/cleat and docker/Dockerfile"; rm -rf "$dl"; return 1
+  fi
+  mkdir -p "$REL_DIR/bin" && cp "$top/bin/cleat" "$REL_COPY" && cp -R "$top/docker" "$REL_DIR/docker" \
+    || { REL_WHY="cannot copy the downloaded release into $REL_DIR"; rm -rf "$dl"; return 1; }
+  rm -rf "$dl"
+  REL_FROM="downloaded from $E2E_REL_URL/$tag.tar.gz"
+  return 0
+}
 make_released() {
-  local src="$REL_SRC" tag="$REL_TAG"
-  rm -rf "$REL_DIR"
-  if [ -z "$src" ]; then
-    if ! git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
-      REL_WHY="no --released directory was given and $REPO is not a git checkout"; return 0
-    fi
-    [ -n "$tag" ] || tag="$(git -C "$REPO" describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
-    [ -n "$tag" ] || { REL_WHY="no --released directory was given and git describe finds no v* tag in $REPO"; return 0; }
-    mkdir -p "$REL_DIR" || { REL_WHY="cannot create $REL_DIR"; return 0; }
-    if ! git -C "$REPO" archive "$tag" bin docker 2>/dev/null | tar -xf - -C "$REL_DIR" 2>/dev/null; then
-      REL_WHY="git archive $tag failed in $REPO"; return 0
-    fi
+  local src="$REL_SRC" tag="${REL_TAG:-$E2E_REL_TAG}" sum
+  # A copy an earlier run fetched is kept when its bytes are the pinned ones.
+  if [ -z "$src" ] && [ "$tag" = "$E2E_REL_TAG" ] && [ -f "$REL_COPY" ] && [ -f "$REL_DIR/docker/Dockerfile" ] \
+     && [ "$(hash_stdin < "$REL_COPY")" = "$E2E_REL_SHA" ]; then
+    REL_FROM="kept from an earlier run"
   else
-    [ -f "$src/bin/cleat" ] && [ -f "$src/docker/Dockerfile" ] || { REL_WHY="$src holds no bin/cleat and docker/Dockerfile"; return 0; }
-    mkdir -p "$REL_DIR/bin" || { REL_WHY="cannot create $REL_DIR"; return 0; }
-    cp "$src/bin/cleat" "$REL_COPY" && cp -R "$src/docker" "$REL_DIR/docker" || { REL_WHY="cannot copy $src"; return 0; }
+    rm -rf "$REL_DIR"
+    if [ -n "$src" ]; then
+      [ -f "$src/bin/cleat" ] && [ -f "$src/docker/Dockerfile" ] || { REL_WHY="$src holds no bin/cleat and docker/Dockerfile"; return 0; }
+      mkdir -p "$REL_DIR/bin" || { REL_WHY="cannot create $REL_DIR"; return 0; }
+      cp "$src/bin/cleat" "$REL_COPY" && cp -R "$src/docker" "$REL_DIR/docker" || { REL_WHY="cannot copy $src"; return 0; }
+      REL_FROM="copied from $src"
+    else
+      released_fetch "$tag" || return 0
+    fi
   fi
   chmod 0755 "$REL_COPY" 2>/dev/null
+  if [ "$tag" = "$E2E_REL_TAG" ]; then
+    sum="$(hash_stdin < "$REL_COPY")"
+    if [ "$sum" != "$E2E_REL_SHA" ]; then
+      REL_WHY="bin/cleat ($REL_FROM) is not the bytes of $tag: sha256 $sum"; rm -rf "$REL_DIR"; return 0
+    fi
+    REL_FROM="$REL_FROM, the pinned bytes of $tag"
+  else
+    REL_FROM="$REL_FROM, tag $tag, bytes not pinned"
+  fi
   REL_VERSION="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$REL_COPY" | head -n 1)"
   REL_SPEC="$(sed -n 's/^_IMAGE_SPEC_VERSION=\([0-9][0-9]*\).*$/\1/p' "$REL_COPY" | head -n 1)"
   [ -n "$REL_VERSION" ] && [ -n "$REL_SPEC" ] || { REL_WHY="could not read VERSION and _IMAGE_SPEC_VERSION from the released CLI"; return 0; }
@@ -589,7 +644,10 @@ policy_on() {                            # <dir>
 
 # ── Images ───────────────────────────────────────────────────────────────────
 # Two images take turns under the name cleat: the released one, as the released
-# CLI pulled it, and this tree's, built here once and kept as cleat:e2e-candidate.
+# CLI pulled it, and this tree's, built here once and kept between runs as
+# cleat-e2e-owned:candidate. Never as a tag of the repository cleat itself: the
+# CLI reads any tag of that repository as its image being there (image_exists),
+# says Image ready (cached) and then fails at docker run for want of cleat:latest.
 own_image() { [ -n "$1" ] && ! grep -qx "$1" "$OWN_IMAGES" 2>/dev/null && printf '%s\n' "$1" >> "$OWN_IMAGES"; return 0; }
 ensure_candidate_image() {
   local want have
@@ -722,7 +780,7 @@ on_exit() {
   trap - EXIT INT TERM HUP
   if [ "$OPT_KEEP" = 1 ] && [ "$SETUP_DONE" = 1 ]; then
     say ""
-    say "Kept for debugging. Remove it all:  $0 --i-own-this-daemon --teardown"
+    say "Kept for debugging. Remove it all:  $0 --teardown"
   elif [ "$TORN_DOWN" = 0 ]; then
     say ""
     say "Stopped early: removing what this run made."
@@ -818,7 +876,7 @@ docker rm -f "$SEE_NAME" >/dev/null 2>&1 || true
 say "cleat egress, the cases that need a daemon of their own"
 say "  cli under test   $CLEAT_SRC ($CLI_VERSION, image spec $CLI_SPEC, enforcing=$ENFORCING)"
 if [ "$REL_OK" = 1 ]; then
-  say "  released cli     $REL_VERSION, image spec $REL_SPEC, unedited, image $REL_IMAGE"
+  say "  released cli     $REL_VERSION, image spec $REL_SPEC, unedited ($REL_FROM), image $REL_IMAGE"
 else
   say "  released cli     NOT available: $REL_WHY. The cases that need it will fail"
 fi
@@ -905,7 +963,7 @@ duo_ready() {
 }
 
 # ── Cases: a box of the last release, upgraded ───────────────────────────────
-c_G40() {
+c_O01() {
   local id0 id1 rid
   old_make || return 0
   rid="$(image_id "$REL_IMAGE")"
@@ -933,7 +991,7 @@ c_G40() {
   want_has "http=200" "the released box has no network after the upgrade"
 }
 
-c_G41() {
+c_O02() {
   local allow
   if ! old_is_released; then old_make || return 0; fi
   policy_drop
@@ -964,7 +1022,7 @@ c_G41() {
   OUT="$allow"
 }
 
-c_G42() {
+c_O03() {
   image_put released || { fail "the released image is not here"; return 0; }
   xpty "$P_OLD" --answer '[Y/n] =n' -- start
   want_rc 1 "the launch after a declined recreate"
@@ -982,7 +1040,7 @@ c_G42() {
   want_eq "$(image_now)" released "the image under the name after a declined refresh"
 }
 
-c_G43() {
+c_O04() {
   local dir="$RUN_DIR/$C_OLD"
   image_put released || { fail "the released image is not here"; return 0; }
   [ -e "$dir/settings" ] || { fail "the box has no settings overlay at $dir/settings to move aside"; return 0; }
@@ -999,7 +1057,7 @@ c_G43() {
   want_old_kept
 }
 
-c_G44() {
+c_O05() {
   image_put released || { fail "the released image is not here"; return 0; }
   if [ "$CLI_VERSION" != "$REL_VERSION" ]; then
     remark "the CLI under test is v$CLI_VERSION, so the refresh pulls or builds that"
@@ -1023,7 +1081,7 @@ c_G44() {
   fi
 }
 
-c_G45() {
+c_O06() {
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   xpty "$P_OLD" --answer '[Y/n] =n' -- start
   want_rc 1 "the launch after a declined recreate"
@@ -1037,7 +1095,7 @@ c_G45() {
   want_old_kept
 }
 
-c_G46() {
+c_O07() {
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
   want_has "Recreate $C_OLD now? [Y/n]" "the plain recreate question was not asked"
@@ -1065,7 +1123,7 @@ c_G46() {
   fi
 }
 
-c_G47() {
+c_O08() {
   local shape
   [ "$REL_OK" = 1 ] || { fail "the released CLI is not available: $REL_WHY"; return 0; }
   image_put candidate || { fail "this tree's image is not here"; return 0; }
@@ -1106,7 +1164,7 @@ c_G47() {
 }
 
 # ── Cases: the idle sweep ────────────────────────────────────────────────────
-c_G50() {
+c_O09() {
   local s0
   docker stop "$C_SWA" "$C_SWB" >/dev/null 2>&1
   want_eq "$(state_of "$C_SWA") $(state_of "$C_SWB")" "exited exited" "the two boxes after a stop from outside"
@@ -1122,7 +1180,7 @@ c_G50() {
   [ -d "$CFG_DIR/egress-rendered/$H_SWA" ] || fail "the sweep removed the rendered policy of a box that still exists"
 }
 
-c_G51() {
+c_O10() {
   local left=0
   docker rm -f "$C_SWA" >/dev/null 2>&1
   exists "$C_SWA" && { fail "could not remove the box from outside"; return 0; }
@@ -1142,7 +1200,7 @@ c_G51() {
   remark "$left of 2 host files of the removed box stay (notices, pins)"
 }
 
-c_G52() {
+c_O11() {
   # B is running with no session: detached. Its run dir says when it was last
   # attached or detached.
   [ -d "$RUN_DIR/$C_SWB" ] || { fail "the box has no run dir at $RUN_DIR/$C_SWB"; return 0; }
@@ -1189,8 +1247,8 @@ create_c_held() {                        # <shim dir>: cleat run for C in the ba
   wait_for 120 test -e "$1/reached"
 }
 
-c_G53() {
-  local shim="$SBX_TMP/slow53" marker="$RUN_DIR/$C_SWC/egress/creating"
+c_O12() {
+  local shim="$SBX_TMP/slow12" marker="$RUN_DIR/$C_SWC/egress/creating"
   rm -f "$shim/rc"
   if ! create_c_held "$shim"; then
     fail "the create of the third box never reached its docker run"; : > "$shim/go"; wait "$CREATE_PID" 2>/dev/null; return 0
@@ -1219,8 +1277,8 @@ c_G53() {
   xcl "$P_SWC" rm
 }
 
-c_G54() {
-  local shim="$SBX_TMP/slow54" marker="$RUN_DIR/$C_SWC/egress/creating" p
+c_O13() {
+  local shim="$SBX_TMP/slow13" marker="$RUN_DIR/$C_SWC/egress/creating" p
   if ! create_c_held "$shim"; then
     fail "the create of the third box never reached its docker run"; : > "$shim/go"; wait "$CREATE_PID" 2>/dev/null; return 0
   fi
@@ -1245,7 +1303,7 @@ c_G54() {
 }
 
 # ── Case: the hooks escape ───────────────────────────────────────────────────
-c_G55() {
+c_O14() {
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   policy_on "$P_HOOK" || { fail "could not save the policy"; return 0; }
   wipe_box "$C_HOOK" "$H_HOOK" "$P_HOOK"
@@ -1258,8 +1316,8 @@ c_G55() {
   want_rc 0 "the create with the escape flag"
   x "the hooks box" box_shape "$C_HOOK"
   case "$OUT" in "running none [v"*) ;; *) fail "the hooks box is not up and caged: $OUT"; return 0 ;; esac
-  ( export CLEAT_EGRESS_ALLOW_HOOKS=1; guard; x "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks start, on a terminal" pty_any "$CLEAT_COPY" "$P_HOOK" --run "Claude launched=e2e-end-session $C_HOOK" -- --cap hooks start; printf '%s' "$OUT" > "$SBX_TMP/g55.out"; printf '%s' "$CASE_FAIL" > "$SBX_TMP/g55.fail" )
-  OUT="$(cat "$SBX_TMP/g55.out" 2>/dev/null)"
+  ( export CLEAT_EGRESS_ALLOW_HOOKS=1; guard; x "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks start, on a terminal" pty_any "$CLEAT_COPY" "$P_HOOK" --run "Claude launched=e2e-end-session $C_HOOK" -- --cap hooks start; printf '%s' "$OUT" > "$SBX_TMP/o14.out"; printf '%s' "$CASE_FAIL" > "$SBX_TMP/o14.fail" )
+  OUT="$(cat "$SBX_TMP/o14.out" 2>/dev/null)"
   want_has "Egress:     strict, claim void  ·  " "the launch summary does not say the claim is void"
   want_has "! hooks runs your host commands with box-supplied stdin" "the launch summary does not warn about hooks"
   want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
@@ -1286,8 +1344,8 @@ c_G55() {
 }
 
 # ── Case: a reading of the engine, recorded and not judged ───────────────────
-c_G56() {
-  local base="$SBX_TMP/src56" src phys
+c_O15() {
+  local base="$SBX_TMP/src15" src phys
   mkdir -p "$base/real" && ln -s "$base/real" "$base/link"
   x "a bind through a symlink" docker create --name "cleat-e2e-src-$$" --network none --entrypoint true \
     --mount "type=bind,source=$base/link,target=/x,readonly" "$E2E_CAND_TAG"

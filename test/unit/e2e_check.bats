@@ -922,9 +922,12 @@ SH
   : > "$STUB/app.running"
 }
 
+# The waits a test wants to see run out are short. The ones that end as soon
+# as the engine changes are long, so a starved runner does not fail them.
 driver() {
   run env PATH="$DBIN:$PATH" CLEAT_E2E_DESKTOP_ANSWER=2 CLEAT_E2E_DESKTOP_QUIT_WAIT=2 CLEAT_E2E_DESKTOP_STOP_WAIT=5 \
-    CLEAT_E2E_DESKTOP_CRASH_WAIT=2 CLEAT_E2E_DESKTOP_HEAL_WAIT=2 CLEAT_E2E_DESKTOP_START_WAIT=5 bash "$DRIVER" "$@"
+    CLEAT_E2E_DESKTOP_DOWN_WAIT=2 CLEAT_E2E_DESKTOP_CRASH_WAIT=20 CLEAT_E2E_DESKTOP_HEAL_WAIT="${HEAL:-2}" \
+    CLEAT_E2E_DESKTOP_START_WAIT=5 bash "$DRIVER" "$@"
 }
 
 @test "desktop driver: without the file that marks a throwaway engine every verb but describe refuses and touches nothing" {
@@ -1047,7 +1050,7 @@ driver() {
   : > "$CALLS"
   driver crash
   ( sleep 1; PATH="$DBIN:$PATH" vm-start ) 3>&- &
-  driver start
+  HEAL=30 driver start
   assert_success
   assert_output --partial "brought the engine back by itself"
   run cat "$CALLS"

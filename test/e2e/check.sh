@@ -119,6 +119,11 @@ test/e2e/check.sh: does the egress cage still hold? One table, one verdict.
   --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>
   --help
 
+The quick check leaves out prove-bites, the scripts that need an engine of
+their own and the five harness cases that wait minutes on the relay healing
+itself (E76 E78 E79 E80 E84). A change to the relay, its supervisor or the
+launch gate wants --full.
+
 Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
 default when unset. A full run may need more: BOTTLE_MEM=6g).
 

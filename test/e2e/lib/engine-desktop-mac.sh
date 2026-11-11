@@ -56,6 +56,7 @@ VM_NAMES="com.docker.virtualization com.docker.krun com.docker.hyperkit qemu-sys
 ANSWER_BOUND="${CLEAT_E2E_DESKTOP_ANSWER:-20}"   # one docker info
 QUIT_WAIT="${CLEAT_E2E_DESKTOP_QUIT_WAIT:-60}"   # the quit event to take hold
 STOP_WAIT="${CLEAT_E2E_DESKTOP_STOP_WAIT:-180}"  # docker desktop stop
+DOWN_WAIT="${CLEAT_E2E_DESKTOP_DOWN_WAIT:-30}"   # the engine gone after it
 CRASH_WAIT="${CLEAT_E2E_DESKTOP_CRASH_WAIT:-30}" # the engine to stop answering
 HEAL_WAIT="${CLEAT_E2E_DESKTOP_HEAL_WAIT:-45}"   # the engine back by itself
 START_WAIT="${CLEAT_E2E_DESKTOP_START_WAIT:-300}" # a start or a restart
@@ -164,7 +165,7 @@ case "$verb" in
     if [ -n "$why" ]; then
       how="docker desktop stop ($why)"
       bounded "$STOP_WAIT" docker desktop stop
-      wait_down 30 || die "the engine still answers after the quit Apple event and after docker desktop stop ($why)"
+      wait_down "$DOWN_WAIT" || die "the engine still answers after the quit Apple event and after docker desktop stop ($why)"
     fi
     left="$(vm_pids)"
     echo "stopped: by $how. Processes that hold a VM afterwards: ${left:-none}"

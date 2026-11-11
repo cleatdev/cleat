@@ -101,7 +101,7 @@ BREAKS = [
  ("D04 state says up whatever docker info says", D, 'if engine_answers; then echo up; else echo down; fi', 'echo up', "state is up while docker info answers"),
  ("D05 stop never sends the quit event", D, 'bounded 30 osascript -e "tell application id \\"$APP_ID\\" to quit" || rc=$?', 'rc=1', "stop sends the quit Apple event"),
  ("D06 no fallback when the quit event fails", D, '    if [ -n "$why" ]; then\n      how="docker desktop stop ($why)"', '    if false; then\n      how="docker desktop stop ($why)"', "falls back to docker desktop stop"),
- ("D07 stop says stopped while the engine answers", D, 'wait_down 30 || die "the engine still answers after', 'wait_down 30 || : "the engine still answers after', "falls back to docker desktop stop"),
+ ("D07 stop says stopped while the engine answers", D, 'wait_down "$DOWN_WAIT" || die "the engine still answers after', 'wait_down "$DOWN_WAIT" || : "the engine still answers after', "falls back to docker desktop stop"),
  ("D08 crash signals nothing", D, '    kill -KILL $pids 2>/dev/null\n    wait_down "$CRASH_WAIT"', '    : $pids\n    wait_down "$CRASH_WAIT"', "crash kills the process that holds the VM"),
  ("D09 crash stops Docker Desktop whole", D, '    kill -KILL $pids 2>/dev/null\n    wait_down "$CRASH_WAIT"', '    docker desktop stop >/dev/null 2>&1\n    wait_down "$CRASH_WAIT"', "crash kills the process that holds the VM"),
  ("D10 crash knows one VM manager only", D, 'VM_NAMES="com.docker.virtualization com.docker.krun com.docker.hyperkit qemu-system"', 'VM_NAMES="com.docker.virtualization"', "under the name of each VM manager"),

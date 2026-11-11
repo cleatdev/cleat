@@ -391,12 +391,17 @@ hosts_read() {                           # [<host that must be among the denied>
 # ── Claude Code headless, by docker exec with what a session's exec carries ──
 # The key goes by name: docker reads its value from this shell's environment,
 # so it is on no command line.
+# A run against the stand-in or with a key that opens nothing is over in a
+# second or two. One that gets no answer at all is cut off after HEADLESS_SECS,
+# so a broken relay costs a case forty seconds and not minutes. A turn of the
+# real model gets two minutes.
+HEADLESS_SECS=40
 headless_raw() {                         # <box> <key or ""> <prompt> [more docker exec flags...]
   local box="$1" key="$2" prompt="$3" k=()
   shift 3
   [ -n "$key" ] && k=(-e ANTHROPIC_API_KEY)
   ANTHROPIC_API_KEY="$key" docker exec -w /workspace ${SESSION_ENV[@]+"${SESSION_ENV[@]}"} ${k[@]+"${k[@]}"} "$@" "$box" \
-    runuser -u coder -- timeout 120 claude -p "$prompt" --dangerously-skip-permissions --output-format json
+    runuser -u coder -- timeout "$HEADLESS_SECS" claude -p "$prompt" --dangerously-skip-permissions --output-format json
 }
 headless() { local label="$1"; shift; x "$label" headless_raw "$@"; }
 # One value of the result line Claude Code prints, by dotted name.
@@ -416,6 +421,27 @@ for line in sys.stdin:
         v = v.get(k, "") if isinstance(v, dict) else ""
     val = v
 print(str(val).lower() if isinstance(val, bool) else val)' "$1"
+}
+
+# How many web searches the result line counts, wherever it counts them.
+web_searches() {
+  printf '%s\n' "$OUT" | python3 -c '
+import json, sys
+n = 0
+for line in sys.stdin:
+    line = line.strip()
+    if not line.startswith("{"):
+        continue
+    try:
+        d = json.loads(line)
+    except ValueError:
+        continue
+    usage = d.get("usage") if isinstance(d.get("usage"), dict) else {}
+    tools = usage.get("server_tool_use") if isinstance(usage.get("server_tool_use"), dict) else {}
+    n = int(tools.get("web_search_requests") or 0)
+    models = d.get("modelUsage") if isinstance(d.get("modelUsage"), dict) else {}
+    n = max(n, sum(int(m.get("webSearchRequests") or 0) for m in models.values() if isinstance(m, dict)))
+print(n)'
 }
 
 # ── The stand-in for the model, inside box two ───────────────────────────────
@@ -689,7 +715,7 @@ c_C07() {
   need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
   mark "$CN" "$GW"
   session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
-    "wait:bypass permissions on" "pause:6000" "line:/exit" "wait:Session ended" "exit"
+    "wait:bypass permissions on" "pause:10000" "line:/exit" "wait:Session ended" "exit"
   box_end_claude "$CN"
   want_rc 0 "the walk through the session"
   hosts_read
@@ -835,7 +861,11 @@ c_C10() {
 # ── Cases: with a real key ───────────────────────────────────────────────────
 # Unverified where no key was at hand. They read the model loosely: a count
 # of turns, a row at the gateway, a word of the page.
-need_key() { [ -n "$REAL_KEY" ] && return 0; skip "skipped, no key"; return 1; }
+need_key() {
+  if [ -n "$REAL_KEY" ]; then HEADLESS_SECS=120; return 0; fi
+  skip "skipped, no key"
+  return 1
+}
 c_C20() {
   need_key || return 0
   mark "$CN" "$GW"
@@ -864,7 +894,7 @@ c_C22() {
   want_eq "$(jget is_error)" false "a WebFetch with the real key"
   hosts_read "" example.com
   in_list example.com "$A_HOSTS" || fail "no connection to example.com passed the gateway, so nothing was fetched (allowed: ${A_HOSTS:-none})"
-  case "$(jget result | tr 'A-Z' 'a-z')" in *example*) ;; *) fail "the model's answer does not carry a word of the page" ;; esac
+  case "$(jget result | tr '[:upper:]' '[:lower:]')" in *example*) ;; *) fail "the model's answer does not carry a word of the page" ;; esac
 }
 c_C23() {
   need_key || return 0
@@ -884,14 +914,14 @@ c_C24() {
   rm -rf "$PROJ/.claude"
   headless "claude -p in the box, the real key, a search with no deny" "$CN" "$REAL_KEY" \
     "Search the web for the latest Docker Desktop release and give me its version."
-  n="$(jget usage.server_tool_use.web_search_requests)"
+  n="$(web_searches)"
   case "$n" in ""|0) fail "without a deny the model ran no web search, so the reading with a deny proves nothing" ;; esac
   mkdir -p "$PROJ/.claude" && printf '%s\n' "$DENY_JSON" > "$PROJ/.claude/settings.json"
   headless "claude -p in the box, the real key, a search with the deny" "$CN" "$REAL_KEY" \
     "Search the web for the latest Docker Desktop release and give me its version."
   rm -rf "$PROJ/.claude"
   want_eq "$(jget is_error)" false "a search request with the deny in place"
-  want_eq "$(jget usage.server_tool_use.web_search_requests)" 0 "web searches run with the deny in place"
+  want_eq "$(web_searches)" 0 "web searches run with the deny in place"
   remark "with the deny the model said: $(jget result | tr '\n' ' ' | cut -c1-60)"
 }
 

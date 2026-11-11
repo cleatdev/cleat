@@ -23,9 +23,9 @@
 # test. A bottle (test/e2e/bottle.sh) has that file. A CI job on a throwaway
 # runner creates it in a step.
 #
-# What a green run says: no test met a tool that refused a GNU flag, a count
-# that came padded, a date or stat format FreeBSD does not take, a missing
-# timeout, flock or md5sum, or a bash newer than 3.2.
+# What a green run says: nothing the tests ran needed a flag a BSD tool
+# refuses, an unpadded count from wc, a date or stat format FreeBSD does not
+# take, a tool a Mac lacks (timeout, flock, md5sum) or a bash newer than 3.2.
 #
 # What it cannot say, because the leg is not a Mac:
 #   - The kernel is Linux. uname says so, so every `_is_macos` branch of the
@@ -46,8 +46,8 @@
 # known and never fails the run. A skip that file does not list fails the
 # run, because a skipped test reads as green.
 #
-# Written for bash 3.2 like its neighbours. It has only ever run on the Linux
-# engine host of a bottle.
+# Written for bash 3.2 like its neighbours. It has run under bash 5.2 and
+# under bash 3.2.57, always on the Linux engine host of a bottle.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
 

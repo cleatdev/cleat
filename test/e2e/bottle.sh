@@ -219,13 +219,17 @@ case "$verb" in
     s="${1:-}"
     case "$s" in ""|*[!0-9]*) die "pause needs a number of seconds" ;; esac
     docker pause "$c" >/dev/null || die "could not pause $c"
-    # Whatever ends this script, the bottle goes on.
-    trap 'docker unpause "$c" >/dev/null 2>&1' EXIT
+    # Whatever ends this script, the bottle goes on. The sleep runs beside
+    # the shell, because bash holds a trap back until a command in front ends.
+    sp=""
+    trap 'kill "$sp" 2>/dev/null; docker unpause "$c" >/dev/null 2>&1' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
-    sleep "$s"
-    docker unpause "$c" >/dev/null || die "could not unpause $c"
-    trap - EXIT INT TERM HUP ;;
+    sleep "$s" &
+    sp=$!
+    wait "$sp"
+    trap - EXIT INT TERM HUP
+    docker unpause "$c" >/dev/null || die "could not unpause $c" ;;
 
   run)
     [ $# -ge 1 ] || die "run needs a script of this tree, such as test/e2e/egress-real.sh"

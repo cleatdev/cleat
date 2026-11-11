@@ -43,7 +43,7 @@ REAL_HOME="${HOME:-}"
 # The table sits in single quotes, so no title may hold an apostrophe.
 CASES='
 G01||a quit under an open session: the session ends by itself with an exit line and no Out of memory
-G02||Docker down: cleat says Docker is not running, never refused, and a deny is saved for later
+G02||Docker down: cleat says Docker is not running and never refused, a deny is saved for later
 G03||after a quit and reopen, before any cleat command: status says Gateway stopped, names its fix, never healthy
 G04||the resume after a quit: gateway first, no relay alarm, the wall stands, a deny saved while down is in force
 G05||a launch while Docker is down with autostart allowed says what it does and never says refused
@@ -437,7 +437,7 @@ box_epoch() { docker exec "$CN" date -u +%s 2>/dev/null; }
 # ── The states a case starts from ────────────────────────────────────────────
 # caged       the engine up, the box up, its gateway healthy, the base policy
 # down-clean  the engine stopped the way a quit stops it, the cage was up
-# back-clean  started again after that, and no cleat command has run since
+# back-clean  started again after that, no cleat command has run since
 # back-crash  started again after its machine died, no cleat command since
 PHASE="unknown"
 EVENT_AT=""
@@ -608,7 +608,7 @@ c_G03() {
   remark "gateway $R_GW exit $R_GW_EXIT, box $R_BOX exit $R_BOX_EXIT"
 }
 
-# Step 3.1d, item 6 "the resume", and a deny saved while Docker was down.
+# Step 3.1d and item 6 "the resume", with a deny saved while Docker was down.
 c_G04() {
   local gs cs code
   to_down_clean || { fail "the engine could not be stopped"; return 0; }
@@ -726,7 +726,7 @@ c_G06() {
   want_eq "$(vol_facts)" "$V_BEFORE" "the socket volume's CreatedAt and labels moved across the crash (W6)"
 }
 
-# Step 3.2, second half, and the W5 note: the resume beside the gateway the
+# Step 3.2, second half, with the W5 note: the resume beside the gateway the
 # daemon started again.
 c_G07() {
   local kept="" gs cs
@@ -799,7 +799,7 @@ c_G08() {
     [ "$size1" -gt "$size0" ] || fail "the session drew nothing when a key was pressed after the thaw"
   fi
   sleep 8
-  # The probe log: a hole for the freeze, requests again after it, and no
+  # The probe log: a hole for the freeze, requests again after it and no
   # failed request later than a minute after the wake.
   OUT="$(probe_log)"
   printf -- '--- the probe log (%s lines), wake at %s\n%s\n' "$(printf '%s\n' "$OUT" | grep -c .)" "$wake" "$(printf '%s\n' "$OUT" | tail -n 30)" >> "$CASE_LOG"

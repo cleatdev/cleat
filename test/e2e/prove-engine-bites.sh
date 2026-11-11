@@ -35,10 +35,12 @@ no-exit-line~G01~FAIL~exec_claude~        warn "Claude exited with code $rc"~   
 oom-on-any-exit~G01~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  :
 status-asks-a-dead-daemon~G02~FAIL~_egress_status_render~    if ! _daemon_up; then~    if false; then
 stopped-reads-orphaned~G03~FAIL~_egress_gateway_state~  is_running "$gw" || { printf stopped; return 0; }~  :
-resume-skips-the-render~G04~FAIL~_egress_start_gateway~  if ! _egress_render_policy "$cname" "$_EG_MODE" "$_EG_HOSTS"; then~  if false; then
+deny-ignored~G04~FAIL~_egress_resolve~  _r_hosts="$(_egress_subtract "$_r_hosts" "$_r_deny")"~  :
+down-save-says-nothing~G04~FAIL~_egress_apply_unasked_line~  echo -e "    ${DIM}Docker did not answer, so no running box was given the change. If one is running:${RESET} ${BOLD}cleat egress reload${RESET}"~  :
+summary-loses-its-egress-row~G04~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :
 down-says-nothing~G05~FAIL~_ensure_daemon~    error "Docker isn't running."~    :
 orphan-reads-healthy~G06~FAIL~_egress_gateway_state~  is_running "$cname" || { printf orphaned; return 0; }~  :
-first-beat-not-waited~G07~FAIL~_egress_shim_note~      -1) ;;~      -1) break ;;
+resume-restarts-the-gateway~G07~FAIL~_egress_start_gateway~  if ! is_running "$gw"; then~  if docker restart "$gw" >/dev/null 2>&1; then
 relay-dead-after-thaw~G08,G09~FAIL~~~
 cleanup-keeps-its-name~G10~not known~exec_claude~    touch "$CLEAT_RUN_DIR/${cname}" 2>/dev/null || true~    touch "$CLEAT_RUN_DIR/${cname:-.}" 2>/dev/null || true
 BREAKS_END
@@ -88,7 +90,8 @@ break_line() {                           # <src> <dst> <function> <old line> <ne
 }
 
 # The driver for relay-dead-after-thaw: the real one, then the relay of every
-# caged box is killed with its supervisor, so nothing starts it again.
+# caged box is killed, its supervisor first, so nothing starts it again. The
+# bracket keeps pkill from matching the shell that runs it.
 sabotage_driver() {                      # <path>
   cat > "$1" <<EOF
 #!/bin/bash
@@ -96,7 +99,7 @@ sabotage_driver() {                      # <path>
 rc=\$?
 if [ "\${1:-}" = freeze ]; then
   for c in \$(docker ps -q --filter label=sh.cleat.role=box); do
-    docker exec -u 0 "\$c" sh -c 'pkill -KILL -f cleat-egress-shim; pkill -KILL socat' >/dev/null 2>&1
+    docker exec -u 0 "\$c" sh -c 'pkill -KILL -f "[c]leat-egress-shim"; pkill -KILL -x socat' >/dev/null 2>&1
   done
 fi
 exit \$rc

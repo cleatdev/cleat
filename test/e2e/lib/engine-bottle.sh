@@ -160,11 +160,14 @@ case "$verb" in
     case "$secs" in ""|*[!0-9]*) die "freeze needs a number of seconds" ;; esac
     [ -e "$CG/cgroup.freeze" ] || die "no $CG/cgroup.freeze: no container was ever made, or the cgroup driver is not cgroupfs"
     stopped=""
+    sp=""
     thaw() {
       # shellcheck disable=SC2086
       [ -z "$stopped" ] || kill -CONT $stopped 2>/dev/null
       echo 0 > "$CG/cgroup.freeze" 2>/dev/null
+      [ -z "$sp" ] || kill "$sp" 2>/dev/null
     }
+    # Whatever ends this script, the engine goes on.
     trap 'thaw; exit 143' TERM INT HUP
     echo 1 > "$CG/cgroup.freeze" || die "could not freeze $CG"
     stopped="$( { daemon_pids; shim_pids; } | tr '\n' ' ')"
@@ -174,7 +177,11 @@ case "$verb" in
     while ! grep -q '^frozen 1' "$CG/cgroup.events" 2>/dev/null && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
     grep -q '^frozen 1' "$CG/cgroup.events" 2>/dev/null || { thaw; die "the containers did not freeze"; }
     echo "frozen at $(date -u +%Y-%m-%dT%H:%M:%SZ) for $secs s"
-    sleep "$secs"
+    # Beside the shell: bash holds a trap back until a command in front ends.
+    sleep "$secs" &
+    sp=$!
+    wait "$sp"
+    sp=""
     thaw
     trap - TERM INT HUP
     echo "thawed at $(date -u +%Y-%m-%dT%H:%M:%SZ)"

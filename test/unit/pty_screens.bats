@@ -52,6 +52,19 @@ screens_match() {
   done
 }
 
+# Every window of the scenes was walked to its end and kept the rules. What
+# a walk that stopped half way showed says nothing about the screens.
+screens_walked() {
+  local scene size
+  pty_gold_need "$@"
+  for scene in "$@"; do
+    for size in $(pty_gold_sizes "$scene"); do
+      run pty_gold_walked "$scene" "$size"
+      assert_success
+    done
+  done
+}
+
 EGRESS_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
 TYPED_SCENES="typed-choices typed-list"
 CONFIG_SCENES="config-global config-save config-project"
@@ -95,7 +108,7 @@ CONFIG_SCENES="config-global config-save config-project"
 # the bytes alone, never on how fast the host is.
 
 @test "screens: no key on the front screen, the list, a group or a service's hosts erases the screen, scrolls it or draws a cell twice" {
-  pty_gold_need egress-front egress-custom
+  screens_walked egress-front egress-custom
   run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes egress-front egress-custom)
   assert_success
   assert_line --partial "flicker: 0 of 81 redraws showed something on the way"
@@ -105,7 +118,7 @@ CONFIG_SCENES="config-global config-save config-project"
   # Every review opens with an erase of the whole screen and stays blank until
   # its text is folded: 14 of them in these walks. A number that drops means
   # that was fixed. One that grows means another screen began to do it.
-  pty_gold_need egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated
+  screens_walked egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated
   run python3 "$PTYCHECK" flicker --expect erases=14,scrolls=0 \
     $(pty_gold_tapes egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated)
   assert_success
@@ -114,7 +127,7 @@ CONFIG_SCENES="config-global config-save config-project"
 @test "screens: a key in cleat config never erases the whole screen and never scrolls it" {
   # Every key does blank the rows it draws again, see the findings of T4 in
   # test/e2e/COVERAGE.md. What is held here is that it does no worse.
-  pty_gold_need $CONFIG_SCENES
+  screens_walked $CONFIG_SCENES
   run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0 $(pty_gold_tapes $CONFIG_SCENES)
   assert_success
 }
@@ -132,7 +145,7 @@ screens_glyphs() {
 }
 
 @test "screens: the characters outside ASCII are the listed ones, none is wide and the screens that break where ambiguous ones are drawn wide are counted" {
-  pty_gold_need $PTY_SCENES
+  screens_walked $PTY_SCENES
   screens_glyphs > "$TEST_TEMP/glyphs.list" || true
   run screens_glyphs
   assert_success
@@ -149,7 +162,7 @@ screens_glyphs() {
 
 @test "screens: tmux draws every stopped screen of every walk as the driver's own emulator does" {
   command -v tmux >/dev/null 2>&1 || skip "needs tmux"
-  pty_gold_need $PTY_SCENES
+  screens_walked $PTY_SCENES
   run python3 "$PTYCHECK" tmux $(pty_gold_tapes $PTY_SCENES)
   assert_success
   assert_line --regexp "^tmux: [1-9][0-9]+ stops compared in [0-9]+ walks, 0 not compared, 0 differences$"

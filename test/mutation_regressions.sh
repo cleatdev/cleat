@@ -19994,6 +19994,90 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
 
+# ── The screens without eyes (test/unit/pty_screens.bats) ──
+# Each entry changes what a screen draws or how it draws it: a colour, a
+# column, a word, what a redraw shows on its way, a character. The tests
+# walk the real binary under a pty and compare with the golden frames in
+# test/pty/golden (test/pty/README.md). They need python3.
+PTY_SCREENS_BATS="$REPO_ROOT/test/unit/pty_screens.bats"
+
+# The dot of the chosen row turned from green to cyan. No character moved.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@[$]{_EGX_R} [$]{_EGX_G}@${_EGX_R} ${_EGX_C}@
+}
+SED
+try "vnext_screens_egress_colour_only" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The title of every frame moved one column to the left.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_build()/,/^}$/{
+  s@_egress_fl "  [$]{_EGX_B}Cleat egress@_egress_fl " ${_EGX_B}Cleat egress@
+}
+SED
+try "vnext_screens_egress_one_column" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# One line of the typed list lost a word.
+cat > "$SED_TMP" << 'SED'
+s@A service name ticks it\. A host name adds it\.@A service name ticks it. A host adds it.@
+SED
+try "vnext_screens_typed_words" "the typed form of the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The tick of a capability turned from green to cyan.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_draw()/,/^}$/{
+  s@,"[$]cap",\*) marker="[$]{GREEN}@,"$cap",*) marker="${CYAN}@
+}
+SED
+try "vnext_screens_config_colour_only" "cleat config draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# cleat config erased the whole screen before every redraw of its block.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_draw()/,/^}$/{
+  s@^  printf '\\033[[]2K'$@  printf '\\033[2J\\033[2K'@
+}
+SED
+try "vnext_screens_config_erase_per_key" "a key in cleat config never erases the whole screen" "$CLI" "$PTY_SCREENS_BATS"
+
+# Every frame of the full screen was drawn after an erase of the whole
+# screen: each key blanked it on the way.
+cat > "$SED_TMP" << 'SED'
+/^_egress_draw()/,/^}$/{
+  s@printf '%s' "[$]_EGF"@printf '\\033[2J%s' "$_EGF"@
+}
+SED
+try "vnext_screens_egress_erase_per_frame" "no key on the front screen, the list, a group" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_egress_erase_in_prompts" "the prompts and the review of the egress editor never scroll" "$CLI" "$PTY_SCREENS_BATS"
+
+# The tick of a capability became a character the screens had not drawn.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_draw()/,/^}$/{
+  s@,"[$]cap",\*) marker="[$]{GREEN}.*[$]{RESET}" ;; esac@,"$cap",*) marker="${GREEN}✓${RESET}" ;; esac@
+}
+SED
+try "vnext_screens_new_glyph" "the characters outside ASCII are the listed ones" "$CLI" "$PTY_SCREENS_BATS"
+
+# The editor began to write a sequence the driver's emulator has no meaning
+# for (autowrap off). The walk stops on it and so does the comparison with
+# tmux. That the comparison sees an emulator that reads a known sequence
+# wrongly is proven by hand on a broken copy of ptydrive.py: the harness
+# rewrites only its own tracked files.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_enter()/,/^}$/{
+  s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?1049h\\033[?7l\\033[?25l@
+}
+SED
+try "vnext_screens_unmodelled_sequence" "tmux draws every stopped screen" "$CLI" "$PTY_SCREENS_BATS"
+
+# The rules every walk of egress_pty.bats is judged by (ptycheck.py frames).
+# The editor counted two chrome lines too few, so at its smallest window a
+# frame was taller than the window and scrolled it. No assertion of the test
+# looks at that: the rule does.
+cat > "$SED_TMP" << 'SED'
+s@^_EGRESS_CHROME_LINES=14 @_EGRESS_CHROME_LINES=12 @
+SED
+try "vnext_egress_pty_rule_frame_scrolls" "every screen stays inside the window at 80x24" "$CLI" "$EGRESS_PTY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

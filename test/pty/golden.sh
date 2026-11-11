@@ -36,6 +36,7 @@ case "${1:-}" in
     # The suite's lock: a suite run beside this would read files half written,
     # and the mutation harness would have these walks read a broken bin/cleat.
     _CLEAT_TEST_LOCK_ROOT="$ROOT"
+    # shellcheck source=/dev/null
     . "$ROOT/test/lib/testlock.sh"
     _take_test_lock "the golden frame update"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/cleat-golden.XXXXXXXX")"

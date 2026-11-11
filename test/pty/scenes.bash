@@ -23,8 +23,11 @@
 # kept only once the screen has settled: before a snap: of a prompt or a
 # question comes at:, which waits for the cursor to sit after its text. A
 # wait: is met as soon as the text is there, with the cursor still on its way.
+#
+# Every variable set here is read by test/pty/pty.bash and by the bats file.
+# shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated typed-choices typed-list config-global config-save config-project"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated typed-choices typed-list config-global config-save config-project"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -91,6 +94,19 @@ scene_egress_off_over_strict() {
     "wait:More below: any key goes on, q goes back." snap:review-first-page "key:<ENTER>"
     "at:Turn egress control off for every new box? [y/N]" snap:review-question "key:<ENTER>" frame snap:back
     key:q exit)
+}
+
+scene_egress_long() {
+  SCENE_ABOUT="A long policy: eight sites and a host name of 71 characters. The windows of both lists as the cursor goes down, the name cut in its row and shown in the pane."
+  SCENE_SIZES="24x80 23x60"
+  SCENE_CMD=(egress)
+  SCENE_GLOBAL=("mode = strict" "pack = github" "pack = npm" "allow = docs.rs" "allow = crates.io"
+    "allow = static.crates.io" "allow = index.crates.io"
+    "allow = artifacts.build-cache.eu-central-1.internal.registry.example-company.com"
+    "allow = pkg.example.org" "allow = cdn.example.org" "allow = mirror.example.net")
+  SCENE_STEPS=(frame snap:opens "press:<RIGHT>" snap:list "press:<DOWN><DOWN><DOWN><DOWN><DOWN>" snap:first-site
+    "press:<DOWN><DOWN><DOWN><DOWN>" snap:long-name "press:<SPACE>" snap:long-name-unticked
+    "press:<SPACE><DOWN><DOWN><DOWN>" snap:last-site "press:<DOWN>" snap:add-row key:q exit)
 }
 
 scene_egress_box() {

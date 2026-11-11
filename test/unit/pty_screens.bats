@@ -65,7 +65,11 @@ screens_walked() {
   done
 }
 
-EGRESS_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
+# The scenes of the full screen in two groups: those walked by keys alone,
+# where every redraw is one frame, and those that open a prompt or a review.
+EGRESS_KEY_SCENES="egress-front egress-custom egress-long"
+EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
+EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
 CONFIG_SCENES="config-global config-save config-project"
 
@@ -88,6 +92,10 @@ CONFIG_SCENES="config-global config-save config-project"
   # test/pty/scenes.bash must take its files with it and a new one needs
   # them, both by test/pty/golden.sh update.
   local scene size want=""
+  # A scene in no group would be walked and never compared.
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $CONFIG_SCENES"
+  assert_success
+  assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do
     for size in $(pty_gold_sizes "$scene"); do
       want="$want$scene.$size.txt"$'\n'
@@ -108,19 +116,19 @@ CONFIG_SCENES="config-global config-save config-project"
 # the bytes alone, never on how fast the host is.
 
 @test "screens: no key on the front screen, the list, a group or a service's hosts erases the screen, scrolls it or draws a cell twice" {
-  screens_walked egress-front egress-custom
-  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes egress-front egress-custom)
+  screens_walked $EGRESS_KEY_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $EGRESS_KEY_SCENES)
   assert_success
-  assert_line --partial "flicker: 0 of 81 redraws showed something on the way"
+  # More than a hundred redraws were looked at, so a 0 is not an empty walk.
+  assert_line --regexp "^flicker: 0 of 1[0-9][0-9] redraws showed something on the way"
 }
 
 @test "screens: the prompts and the review of the egress editor never scroll and erase the screen only where a review opens" {
   # Every review opens with an erase of the whole screen and stays blank until
   # its text is folded: 14 of them in these walks. A number that drops means
   # that was fixed. One that grows means another screen began to do it.
-  screens_walked egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated
-  run python3 "$PTYCHECK" flicker --expect erases=14,scrolls=0 \
-    $(pty_gold_tapes egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated)
+  screens_walked $EGRESS_ASK_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=14,scrolls=0 $(pty_gold_tapes $EGRESS_ASK_SCENES)
   assert_success
 }
 

@@ -736,6 +736,23 @@ JSON
   refute_output --partial "set -u"
 }
 
+# ── checkbites: the list of breaks that proves these tests bite ──────────────
+
+@test "checkbites: every break still finds its text once, and one that does not is named" {
+  run python3 "$PROJECT_ROOT/test/e2e/lib/checkbites.py" --check
+  assert_success
+  assert_line --regexp '^PASS: [0-9]+ breaks, each finds its text once$'
+  # A rewrite of one guarded line in a copy of the tree leaves its entry behind.
+  mkdir -p "$TEST_TEMP/copy/test/pty"
+  cp -R "$PROJECT_ROOT/test/e2e" "$TEST_TEMP/copy/test/e2e"
+  cp "$PROJECT_ROOT/test/pty/walk.sh" "$TEST_TEMP/copy/test/pty/walk.sh"
+  sed 's/^SLOW_CASES=/SLOW_ONES=/' "$PROJECT_ROOT/test/e2e/check.sh" > "$TEST_TEMP/copy/test/e2e/check.sh"
+  run python3 "$TEST_TEMP/copy/test/e2e/lib/checkbites.py" --check
+  assert_failure 1
+  assert_line --regexp '^STALE +M02 .*0 times, not once$'
+  assert_line --regexp '^FAIL: 1 of [0-9]+ breaks no longer find their text$'
+}
+
 # ── engine-desktop-mac: the driver that takes Docker Desktop away ────────────
 # The driver was written on Linux and never run on a Mac. These tests prove
 # what it does with the answers it expects. They do not prove a Mac gives

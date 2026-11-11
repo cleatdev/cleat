@@ -70,6 +70,7 @@ O12|duo||sweep: a gateway inside the create window of another terminal is left a
 O13|duo||sweep: a create that died leaves a gateway that goes once the window is over
 O14|none||the hooks escape: the box is caged, every surface says the claim is void, a launch without both refuses
 O15|none||record: what the engine reports as the source of a bind made through a symlink
+O16|duo||sweep: a box with Claude Code working in it is left alone however old its stamp, also after its cleat was killed
 '
 
 usage() {
@@ -503,6 +504,14 @@ EOF
 exec python3 -c 'import os,sys,time; t=time.time()-int(sys.argv[2]); os.utime(sys.argv[1], (t, t))' "$1" "$2"
 EOF
   chmod 0755 "$SBX_BIN/e2e-age"
+  # Waits until a file is there, for so many seconds at most.
+  cat > "$SBX_BIN/e2e-hold" <<'EOF'
+#!/bin/sh
+i=0
+while [ ! -e "$1" ] && [ "$i" -lt "$(( $2 * 2 ))" ]; do i=$((i + 1)); sleep 0.5; done
+exit 0
+EOF
+  chmod 0755 "$SBX_BIN/e2e-hold"
 }
 
 # ── The guard: this daemon holds nothing that is not this run's ──────────────
@@ -587,7 +596,7 @@ xrel() { local d="$1"; shift; guard; x "released cleat $* (in ${d##*/})" cl_any 
 xeval() { local label="$1"; shift; guard; x "$label" cli_eval "$@"; }
 
 # On a terminal. The options before -- go to ptyask.py: --answer, --run,
-# --hangup, --stdin-null. Its transcript is OUT. NUL bytes a live session
+# --hangup, --stdin-null, --keep-open. Its transcript is OUT. NUL bytes a live session
 # writes are dropped, which a shell variable cannot hold.
 pty_any() {                              # <cli> <dir> <ptyask options...> -- <cleat args...>
   local c="$1" d="$2" rc
@@ -1469,6 +1478,50 @@ c_O15() {
   fi
   [ -n "$src" ] || fail "docker inspect gave no .Source for the bind"
   rm -rf "$base"
+}
+
+# ── Case: the sweep and a box somebody is working in ─────────────────────────
+# The promise the sweep must never break: a box with Claude Code running in it
+# is not stopped, whatever its stamp says. Two things keep it: the marker of
+# the session's own terminal and the Claude Code process the engine lists. The
+# second half takes the first away by killing the cleat of the session, so the
+# process list alone has to hold.
+no_proc() { ! pgrep -f "$1" >/dev/null 2>&1; }
+c_O16() {
+  local hold="$SBX_TMP/o16-hold" open="$SBX_TMP/o16-open" sess
+  # The cleat of the session and its watchers, by the whole command line. Not
+  # the terminal helper, whose own command line ends in the same words.
+  local pat="^[^ ]*bash $CAND_DIR/bin/cleat start\$"
+  rm -f "$hold" "$open"
+  [ -d "$RUN_DIR/$C_SWB" ] || { fail "the box has no run dir at $RUN_DIR/$C_SWB"; return 0; }
+  guard
+  # A session in B on a terminal, kept open until the case lets it go. Once
+  # Claude Code runs in the box its stamp is moved two hours back.
+  ( pty_any "$CLEAT_COPY" "$P_SWB" --keep-open --run "Claude launched=e2e-wait-session $C_SWB && e2e-age $RUN_DIR/$C_SWB 7200 && : > $open; e2e-hold $hold 100; e2e-end-session $C_SWB" -- start > "$LOGS/$CASE_ID.session.out" 2>&1 ) 2>/dev/null &
+  sess=$!
+  BG_PIDS="$BG_PIDS $sess"
+  if ! wait_for 90 test -e "$open"; then
+    fail "the session that is to be left alone never opened"
+    : > "$hold"; wait "$sess" 2>/dev/null; return 0
+  fi
+  # The grace is one minute and the stamp says two hours.
+  xsweep "$P_SWA" start
+  want_not "idle session" "a box with a session open in it was swept"
+  want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "running running" "the box with the open session and its gateway"
+  # The cleat of that session is killed. The Claude Code it started in the box
+  # works on. Only the process list says so now.
+  no_proc "$pat" && fail "no cleat process of the open session was found to kill"
+  pkill -KILL -f "$pat" 2>/dev/null
+  wait_for 10 no_proc "$pat" || fail "the cleat process of the session could not be killed"
+  x "Claude Code still runs in the box after its cleat was killed" e2e-wait-session "$C_SWB"
+  want_rc 0 "Claude Code was to work on in the box after the cleat process was killed"
+  age_path "$RUN_DIR/$C_SWB" 7200
+  xsweep "$P_SWA" start
+  want_not "idle session" "a box with Claude Code working in it was swept after its cleat was killed"
+  want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "running running" "the box Claude Code works in and its gateway, after its cleat was killed"
+  : > "$hold"
+  wait "$sess" 2>/dev/null
+  rm -f "$hold" "$open"
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

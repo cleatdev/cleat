@@ -54,6 +54,7 @@ sweep-ignores-the-grace~O11~FAIL~_sweep_idle_boxes~    (( now - age < grace_secs
 sweep-leaves-the-gateway-of-the-box-it-stopped~O11~FAIL~_sweep_idle_boxes~  for _v in "${victims[@]}"; do _egress_stop "$_v"; done~  :
 sweep-ignores-the-create-window~O12~FAIL~_egress_sweep_gateways~    cands+="$(_egress_box_hash "$c")|$c|creating"$'\n'~    :
 a-stale-marker-reads-fresh~O13~FAIL~_egress_create_marker_fresh~  [ "$(( now - age ))" -lt "$_EGRESS_CREATE_GRACE_SECS" ]~  true
+sweep-stops-a-box-somebody-works-in~O16~FAIL~_sweep_idle_boxes~    _box_has_live_agent "$name" && continue~    :
 hooks-without-the-flag-is-created~O14~FAIL~_egress_hooks_conflict~  cap_is_active hooks 2>/dev/null || return 1~  return 1
 summary-hides-the-void-claim~O14~FAIL~_egress_summary_row~    if [ "$(_egress_claim_void "$_c")" = void ]; then _word="$_word, claim void"; fi~    :
 status-hides-the-void-claim~O14~FAIL~_egress_claim_void_line~      echo -e "  ${AMBER}!${RESET} ${BOLD}The claim is void for this box${RESET}   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time"~      :

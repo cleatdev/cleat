@@ -25,7 +25,7 @@ teardown() {
   run "$PROJECT_ROOT/test/e2e/egress-owned.sh" --list
   assert_success
   assert_line --index 0 --partial "O01  "
-  assert_line --partial "O15  "
+  assert_line --partial "O16  "
   run cat "$OWNED_CALLS"
   assert_output ""
 }

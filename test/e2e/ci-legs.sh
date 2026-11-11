@@ -241,7 +241,7 @@ leg_lint() {                             # <output file>
   done <<EOF
 $(sed -n 's/^ *run: \(shellcheck .*\)$/\1/p' "$WORKFLOW")
 EOF
-  REMARK="$n lines of the lint job, $(shellcheck --version | sed -n 's/^version: //p')"
+  REMARK="$n lines of the lint job, shellcheck $(shellcheck --version | sed -n 's/^version: //p')"
   [ "$n" -gt 0 ] || { REMARK="the workflow holds no shellcheck line"; return 1; }
   [ "$bad" = 0 ]
 }
@@ -271,6 +271,10 @@ leg_integration() {
   run_leg_cmd "$out" env CLEAT_INT_EXPECT_ENGINE=engine-linux ./test/integration/run.sh || rc=$?
   REMARK="$(strip_ansi < "$out" | grep -cE '^ok ' || true) ok, $(strip_ansi < "$out" | grep -cE '^not ok ' || true) not ok"
   if strip_ansi < "$out" | grep -q 'skipping integration tests'; then REMARK="the runner skipped: no daemon"; rc=1; fi
+  # The integration files build the image under the product's own name and
+  # leave it. On an engine made for a test the name is given back, so the
+  # owned leg, which takes that name itself, starts from a free one.
+  if docker rmi cleat:latest >/dev/null 2>&1; then REMARK="$REMARK, the name cleat:latest it built is free again"; fi
   return "$rc"
 }
 

@@ -28,6 +28,11 @@ OPTIONS
                         command, as closing its window does
   --settle MS           wait this long after TEXT showed before a hangup
                         (default 1500), so the lines printed with it are read
+  --keep-open           keep the terminal after the command ended, for as
+                        long as a --run command is still going. The command
+                        then runs under a small shell that owns the terminal,
+                        as a program typed at a prompt does, so killing the
+                        command hangs up nothing it started
 
 OUTPUT
   The program's bytes as they came, then one line per event:
@@ -50,6 +55,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import termios
 import time
 
@@ -66,6 +72,7 @@ def main(argv):
     rows, cols = 50, 200
     deadline = 300.0
     stdin_null = False
+    keep_open = False
     settle = 1.5
     rules = []                      # [kind, text, payload, fired]
     i = 0
@@ -76,6 +83,10 @@ def main(argv):
             break
         if a == "--stdin-null":
             stdin_null = True
+            i += 1
+            continue
+        if a == "--keep-open":
+            keep_open = True
             i += 1
             continue
         if i + 1 >= len(argv):
@@ -118,6 +129,33 @@ def main(argv):
         # closed it is taken through stdout.
         os.setsid()
         fcntl.ioctl(1 if stdin_null else 0, termios.TIOCSCTTY, 0)
+
+    # With --keep-open the terminal belongs to a shell that runs the command
+    # and then waits. A session leader that dies takes its terminal's
+    # foreground group with it (SIGHUP), which is not what happens to a
+    # program a person started at a prompt.
+    linger = None
+    ended = None
+    if keep_open:
+        fd, linger = tempfile.mkstemp(prefix="ptyask-linger-")
+        os.close(fd)
+        ended = linger + ".ended"
+        env["PTYASK_LINGER"] = linger
+        env["PTYASK_ENDED"] = ended
+        cmd = ["/bin/sh", "-c",
+               '"$@"; rc=$?; : > "$PTYASK_ENDED"; '
+               'while [ -e "$PTYASK_LINGER" ]; do sleep 0.2; done; exit "$rc"',
+               "sh"] + cmd
+
+    def drop_linger():
+        nonlocal linger
+        for f in (linger, ended):
+            try:
+                if f:
+                    os.unlink(f)
+            except OSError:
+                pass
+        linger = None
 
     stdin = subprocess.DEVNULL if stdin_null else slave
     try:
@@ -209,7 +247,12 @@ def main(argv):
         elif proc.poll() is not None:
             # The command ended and the terminal is drained.
             break
+        if linger and os.path.exists(ended) and all(p.poll() is not None for p in spawned):
+            # The command is gone and nothing this started is still going:
+            # the shell that owns the terminal may leave.
+            drop_linger()
 
+    drop_linger()
     if proc.poll() is None:
         if not timed_out and not hung:
             try:

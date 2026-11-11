@@ -16,7 +16,8 @@ Every other invocation is handed to the real binary, kept beside the wrapper
 as claude.e2e-real.
 
 The plan is /tmp/cleat-e2e-claude/plan, lines of key=value written by the
-harness. Every key has a default:
+harness. (The unit suite names another directory with CLEAT_E2E_CLAUDE_CTL, so
+a test never writes outside its own scratch.) Every key has a default:
 
   label=lab-a            names the made-up login. Tokens are e2e-at-<label>-<gen>
                          and e2e-rt-<label>-<gen>
@@ -26,9 +27,13 @@ harness. Every key has a default:
                          no refreshTokenExpiresAt, as older logins have none
   listen=v4              v4 binds 127.0.0.1 (the real 2.1.322 does), v6 binds ::1
   reply=redirect         what the browser is answered with after a good callback:
-                         redirect   a 302 to the success page, as the real binary
-                         page:N     a 200 with an N byte body that starts with
-                                    BOX-AUTHORED-PAGE (for the bound on the forward)
+                         redirect        a 302 to the success page, as the real binary
+                         redirect:<url>  a 302 to a URL the box picks (finding R02:
+                                         the forward must not hand it to the browser)
+                         page:N          a 200 with an N byte body that starts with
+                                         BOX-AUTHORED-PAGE (for the bound on the forward)
+                         Every answer carries the header X-E2E-Box-Wrote, so a
+                         case can tell bytes the box wrote from a page of the host
   write=yes              no leaves the store alone and still exits 0
   store=env              env writes where CLAUDE_SECURESTORAGE_CONFIG_DIR says, as
                          the real binary does. home ignores that variable and
@@ -40,6 +45,10 @@ harness. Every key has a default:
                          The real binary answers, then finishes its own work
   mode=standin           real hands `auth login` to the real binary as well, for
                          the case that runs the real sign-in as far as it goes
+  also=                  a host name. With mode=real one request goes to
+                         https://<host>/ from inside the box before the real
+                         sign-in starts: a sign-in that came to need one more host.
+                         Only the bite script sets it, to prove the case sees it
 
   claude e2e-refresh     writes the credential of the plan and nothing else. It
                          plays a token refresh that happened inside the box
@@ -59,17 +68,21 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 from urllib.parse import parse_qs, quote, urlsplit
 
-CTL = "/tmp/cleat-e2e-claude"
+CTL = os.environ.get("CLEAT_E2E_CLAUDE_CTL") or "/tmp/cleat-e2e-claude"
 REAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude.e2e-real")
 MARK = b"BOX-AUTHORED-PAGE"
+SUCCESS = "https://platform.claude.com/oauth/code/success?app=claude-code"
+WROTE = b"X-E2E-Box-Wrote: 1\r\n"
 
 
 def plan():
     p = {"label": "lab-a", "gen": "1", "expires_in": "28800", "refresh_expires_in": "",
          "listen": "v4", "reply": "redirect", "write": "yes", "store": "env", "rc": "0",
          "wait": "120", "linger": "0.3", "mode": "standin"}
+    p["also"] = ""
     try:
         with open(os.path.join(CTL, "plan")) as f:
             for line in f:
@@ -211,17 +224,18 @@ def auth_login(p):
         if p["reply"].startswith("page:"):
             n = int(p["reply"][5:])
             body = (MARK + b" " + b"x" * n)[:n] if n >= len(MARK) else MARK
-            head = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
+            head = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n" + WROTE + b"Content-Length: %d\r\nConnection: close\r\n\r\n" % len(body)
             try:
                 conn.sendall(head + body)
                 trace("replied=page %d" % len(body))
             except OSError as e:
                 trace("reply-failed=%s" % e)
         else:
+            where = p["reply"][9:] if p["reply"].startswith("redirect:") else SUCCESS
             try:
-                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: https://platform.claude.com/oauth/code/success?app=claude-code\r\n"
-                             b"Content-Length: 0\r\nConnection: close\r\n\r\n")
-                trace("replied=redirect")
+                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: " + where.encode("latin-1") + b"\r\n" + WROTE
+                             + b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+                trace("replied=redirect %s" % where)
             except OSError as e:
                 trace("reply-failed=%s" % e)
         try:
@@ -244,6 +258,12 @@ def main():
         return 0
     if args[:2] == ["auth", "login"] and p["mode"] != "real":
         return auth_login(p)
+    if args[:2] == ["auth", "login"] and p["also"]:
+        try:
+            urllib.request.urlopen("https://%s/" % p["also"], timeout=20).read(1)
+            trace("also=%s reached" % p["also"])
+        except Exception as e:
+            trace("also=%s failed: %s" % (p["also"], e))
     if os.path.exists(REAL):
         os.execv(REAL, ["claude"] + args)
     sys.stderr.write("fake-claude: no real binary beside the stand-in for: %s\n" % " ".join(args))

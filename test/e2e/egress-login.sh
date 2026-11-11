@@ -36,6 +36,20 @@
 # has not. A case names the one it runs on. The python one is reached on a host
 # with socat by a PATH that holds every program of the host's PATH but socat.
 #
+# A HOST WITH NO SOCAT (a stock Mac) cannot run the socat forward. A case that
+# needs it prints "skip" and never "ok". A case with one socat half prints a
+# second line that starts "skip" for that half. Both are counted apart in the
+# last line. With --need-socat such a run ends FAIL, which is what CI and a
+# release run pass: the fix of the socat forward is proven only where socat is.
+#
+# Every cleat command and every sign-in runs behind the same checks as the
+# neighbour's guard: the sandbox HOME, config and temp directories, the idle
+# sweep switched off, the test image present, no caged box of somebody else
+# running and the stand-ins first on PATH for open, xdg-open and curl.
+#
+# What a run leaves under the home directory: the sandbox root (default
+# ~/.cleat-e2e-login) with the logs of every run under logs/. Nothing else.
+#
 # Written for bash 3.2 and BSD coreutils, like its neighbours.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
@@ -58,16 +72,16 @@ PAGE_MARK="BOX-AUTHORED-PAGE"
 #   Such a case is reported as "known" and never fails the run.
 # The table sits in single quotes, so no title may hold an apostrophe.
 CASES='
-L01||the real Claude Code starts its sign-in in the cage, takes the callback and is refused by the real token endpoint
+L01||the real Claude Code starts its sign-in in the cage, takes the callback, is refused by the real token endpoint and needs no host but its own five
 L02||a sign-in on the python forward ends in Auth saved to account lab-a, with the login in that account alone
 L03||the same sign-in on the socat forward, the box listening on 127.0.0.1 alone as Claude Code 2.1.322 does
 L04||a box that listens on ::1 alone is reached by both forwards
-L05||a switch to a second account and back: each login stays in its store and the box holds the one it is pinned to
+L05||a switch to a second account and back: each login stays in its store, a login refreshed in the box is kept at every switch
 L06||a sign-in as another person in a pinned box is held and never written over the account
 L07||a sign-in that wrote nowhere cleat can see is not reported as saved and one that failed saves nothing
-L08||a login gone stale behind a stopped gateway: cleat rm keeps it, sends the dead token nowhere, loses no newer one
-L09|R02|the python forward hands the host browser none of a page the box wrote
-L10|R02|the socat forward hands the host browser none of a page the box wrote
+L08||a login gone stale behind a stopped gateway: cleat rm keeps it, no dead token leaves the host on any path, no newer login is lost
+L09|R02|the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header
+L10|R02|the socat forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header
 L11||with the browser bridge off nothing is opened and the sign-in completes once the logged URL is opened by hand
 '
 
@@ -83,6 +97,12 @@ test/e2e/egress-login.sh: a sign-in through the cage with no account.
   --assume-validated   handed to egress-real.sh: needed on every engine but
                        Docker Desktop on macOS
   --cleat <path>       the bin/cleat to test (default: this tree's)
+  --need-socat         end FAIL when a case or a half was skipped for want of
+                       socat on this host (for CI and a release run)
+  --no-socat           run as a host with no socat would, on a host that has it.
+                       With --need-socat it shows that such a run ends FAIL
+  --fake-claude <path> the stand-in Claude Code to plant (default: lib/fake-claude.py).
+                       For the bite script, which hands in a broken copy
   --help
 
 Environment:
@@ -126,7 +146,7 @@ bounded() {                              # <secs> <command...>
 }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
-OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT=""
+OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT="" OPT_NEED_SOCAT=0 OPT_NO_SOCAT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) OPT_LIST=1 ;;
@@ -135,16 +155,23 @@ while [ $# -gt 0 ]; do
     --only) [ $# -ge 2 ] || die "--only needs case ids"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
     --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
     --cleat) [ $# -ge 2 ] || die "--cleat needs a path"; OPT_CLEAT="$2"; shift ;;
+    --need-socat) OPT_NEED_SOCAT=1 ;;
+    --no-socat) OPT_NO_SOCAT=1 ;;
+    --fake-claude) [ $# -ge 2 ] || die "--fake-claude needs a path"; FAKE_CLAUDE="$2"; shift ;;
     --help|-h) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
   esac
   shift
 done
 
+# R02_OPEN is 1 while a case of the table carries the mark R02. It decides what
+# answer to a callback the other cases accept, see want_answered.
 IDS=() ; KNOWNS=() ; TITLES=()
+R02_OPEN=0
 while IFS='|' read -r c_id c_known c_title; do
   [ -n "$c_id" ] || continue
   IDS+=("$c_id"); KNOWNS+=("$c_known"); TITLES+=("$c_title")
+  [ "$c_known" = R02 ] && R02_OPEN=1
 done <<EOF
 $CASES
 EOF
@@ -182,6 +209,15 @@ done
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 command -v python3 >/dev/null 2>&1 || die "python3 is not on PATH (the terminal helper needs it)"
 [ -n "$REAL_HOME" ] || die "HOME is not set"
+# The image the neighbour's copy of the CLI is tied to. The guard needs its name.
+E2E_IMAGE="$(sed -n 's/^E2E_IMAGE="\([A-Za-z0-9._:/-]*\)"$/\1/p' "$HARNESS" | head -n 1)"
+[ -n "$E2E_IMAGE" ] || die "the neighbour no longer names its test image (E2E_IMAGE): $HARNESS"
+# The real curl, for the one question no stand-in can answer: does this host
+# reach Anthropic at all. Found past the stand-in, as the browser stand-in does.
+REAL_CURL=""
+for _f in /usr/bin/curl /bin/curl /usr/local/bin/curl /opt/homebrew/bin/curl; do
+  [ -x "$_f" ] && { REAL_CURL="$_f"; break; }
+done
 
 ROOT="${CLEAT_E2E_LOGIN_ROOT:-$REAL_HOME/.cleat-e2e-login}"
 case "$ROOT" in /*) ;; *) die "CLEAT_E2E_LOGIN_ROOT must be an absolute path: $ROOT" ;; esac
@@ -218,6 +254,7 @@ SETUP_DONE=0
 SIGNIN_PID=""
 HAVE_SOCAT=0
 PROXY_LOG=""
+CLAUDE_VERSION=""
 
 # ── Teardown: the neighbour removes by exact name ────────────────────────────
 harness() {                              # <egress-real.sh args...>
@@ -292,8 +329,35 @@ CASE_LOG="$LOGS/setup.log"
 CASE_FAIL=0
 CASE_GAP=0
 CASE_NOTES=""
+# Why the whole case, or one half of it, could not run on this host. A case
+# that could not run is never "ok": it prints "skip" and is counted apart.
+CASE_SKIP="" CASE_SKIP_KIND="" CASE_HALF=""
 OUT=""
 RC=0
+
+# The neighbour's guard, before every cleat command and every sign-in. It ends
+# the run: a cleat command outside the sandbox would act on the developer's own
+# boxes, logins and browser.
+#   guard [PATH the command will run with]
+guard() {
+  local n list t p="${1:-$PATH}"
+  [ "$HOME" = "$SBX_HOME" ] || die "guard: HOME is $HOME, not the sandbox. No cleat command runs outside it."
+  case "${XDG_CONFIG_HOME:-}" in "$SBX"/*) ;; *) die "guard: XDG_CONFIG_HOME left the sandbox: ${XDG_CONFIG_HOME:-unset}" ;; esac
+  case "${TMPDIR:-}" in "$SBX"/*) ;; *) die "guard: TMPDIR left the sandbox: ${TMPDIR:-unset}" ;; esac
+  [ "${CLEAT_NO_IDLE_SWEEP:-}" = 1 ] || die "guard: CLEAT_NO_IDLE_SWEEP is not set. A session verb would sweep gateways across the daemon."
+  [ -n "$(docker image inspect "$E2E_IMAGE" --format '{{.Id}}' 2>/dev/null || true)" ] \
+    || die "guard: the image $E2E_IMAGE is missing. cleat would pull or build one and prune the daemon, so nothing runs."
+  list="$(docker ps --filter label=sh.cleat.egress-hash --format '{{.Names}}' 2>/dev/null)" || die "guard: docker did not answer the caged-box listing"
+  for n in $list; do
+    [ "$n" = "$CN" ] || die "guard: a caged box that is not this run's is running: $n. Nothing was sent to it. Stop it yourself, or run this when it is not up."
+  done
+  # The browser and curl of this host stay unused only while the stand-ins are
+  # found first. A sign-in with the real open would put a tab on the screen.
+  for t in open xdg-open curl; do
+    [ "$(PATH="$p" command -v "$t" 2>/dev/null)" = "$SBX/bin/$t" ] \
+      || die "guard: $t would be $(PATH="$p" command -v "$t" 2>/dev/null || echo nothing) and not this run's stand-in. Nothing runs with the real one."
+  done
+}
 
 x() {                                    # <label> <command...>
   local label="$1"
@@ -307,7 +371,7 @@ cl_raw() {
   [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
   ( cd "$PROJ" && exec "$CLEAT_COPY" "$@" ) </dev/null
 }
-xcl() { x "cleat $*" cl_raw "$@"; }
+xcl() { guard; x "cleat $*" cl_raw "$@"; }
 note() { printf -- '--- %s\n' "$*" >> "$CASE_LOG"; }
 
 fail() {                                 # <what did not hold>
@@ -322,6 +386,9 @@ gap() {
   printf '      - %s\n' "$1" >> "$LOGS/$CASE_ID.gap"
 }
 remark() { CASE_NOTES="$CASE_NOTES${CASE_NOTES:+, }$1"; }
+skip_case() { CASE_SKIP_KIND="$1"; CASE_SKIP="$2"; }   # <socat|route> <why>
+skip_half() { CASE_HALF="$1"; }                        # <why>
+NO_SOCAT_WHY="no socat on this host, so the socat forward did not run"
 has() { case "$OUT" in *"$1"*) return 0 ;; esac; return 1; }
 want_has() { has "$1" || fail "${2:-expected to read: $1}"; }
 want_not() { if has "$1"; then fail "${2:-did not expect to read: $1}"; fi; }
@@ -361,11 +428,18 @@ plant_host() {
     done
     rm -f "$MIRROR/socat"
     [ -e "$MIRROR/docker" ] || return 1
+    # --no-socat: from here on this run is a host with no socat. Nothing it
+    # starts can find one, the CLI under test included.
+    if [ "$OPT_NO_SOCAT" = 1 ]; then
+      HAVE_SOCAT=0
+      PATH="$SBX/bin:$MIRROR"
+      export PATH
+      if command -v socat >/dev/null 2>&1; then return 1; fi
+    fi
   fi
   return 0
 }
 plant_box() {
-  docker exec "$CN" test -e "$BOX_CLAUDE.e2e-real" 2>/dev/null && docker exec "$CN" test -d "$BOX_CTL" 2>/dev/null && return 0
   docker exec -u 0 "$CN" sh -c "cd '${BOX_CLAUDE%/*}' && { [ -e claude.e2e-real ] || [ -L claude.e2e-real ] || mv claude claude.e2e-real; } && mkdir -p '$BOX_CTL' && chown coder '$BOX_CTL'" || return 1
   docker exec -i -u 0 "$CN" sh -c "cat > '$BOX_CLAUDE' && chmod 0755 '$BOX_CLAUDE' && chown coder '$BOX_CLAUDE'" < "$FAKE_CLAUDE" || return 1
   docker exec "$CN" test -e "$BOX_CLAUDE.e2e-real"
@@ -409,11 +483,14 @@ to_base() {
 #   backend  python | socat | host (whatever this host's forward picks)
 # Returns 2 and runs nothing when the host has no socat and socat was asked for.
 # Leaves: RC and OUT (cleat login's exit status and what its terminal showed),
-# B_CODE B_BYTES B_LOC B_HEAD (what the browser got back), TRACE (what the
-# stand-in in the box recorded), PLOG (what the host's forward logged), S_PORT.
+# B_CODE B_BYTES B_LOC B_HEAD B_WROTE (what the browser got back: the status,
+# the size of the body, the URL of a Location header, how the body starts and
+# whether the answer carries the header the stand-in in the box puts on every
+# answer it writes), TRACE (what the stand-in in the box recorded), PLOG (what
+# the host's forward logged), S_PORT.
 S_N=0
 S_RAW=""
-B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" TRACE="" PLOG="" S_PORT="" PLOG_OFF=0
+B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" B_WROTE=0 TRACE="" PLOG="" S_PORT="" PLOG_OFF=0
 signin_start() {                         # <backend> <max secs> <bridge mode or ""> [plan...] [-- play...]
   local backend="$1" maxs="$2" bridge="$3" side=c a cplan="" bplan="" p
   shift 3
@@ -430,6 +507,7 @@ signin_start() {                         # <backend> <max secs> <bridge mode or 
     socat) [ "$HAVE_SOCAT" = 1 ] || return 2; p="$PATH" ;;
     *) p="$PATH" ;;
   esac
+  guard "$p"
   S_N=$((S_N + 1))
   S_RAW="$LOGS/$CASE_ID.signin$S_N.raw"
   rm -f "$S_RAW" "$S_RAW.status"
@@ -468,14 +546,15 @@ signin_finish() {
     while [ ! -f "$BR_DIR/done" ] && [ "$i" -lt $((bmax * 5 + 15)) ]; do sleep 0.2; i=$((i + 1)); done
   fi
   OUT="$(strip_ansi < "$S_RAW" 2>/dev/null | grep -v '^[[:space:]]*$')"
-  B_CODE="" B_BYTES="" B_LOC="" B_HEAD=""
+  B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" B_WROTE=0
   if [ -f "$BR_DIR/reply.status" ]; then
     # shellcheck disable=SC2046
     set -- $(head -n 1 "$BR_DIR/reply.status")
     B_CODE="${1:-}"; B_BYTES="${2:-}"
     [ "$B_CODE" = "curl-failed" ] && B_CODE="curl-failed-${2:-}" && B_BYTES="${4:-0}"
   fi
-  B_LOC="$(grep -i '^location:' "$BR_DIR/reply.headers" 2>/dev/null | head -n 1 | tr -d '\r')"
+  B_LOC="$(grep -i '^location:' "$BR_DIR/reply.headers" 2>/dev/null | head -n 1 | tr -d '\r' | sed 's/^[A-Za-z]*:[[:space:]]*//')"
+  grep -qi '^x-e2e-box-wrote:' "$BR_DIR/reply.headers" 2>/dev/null && B_WROTE=1
   [ -f "$BR_DIR/reply.body" ] && B_HEAD="$(head -c "${#PAGE_MARK}" "$BR_DIR/reply.body" 2>/dev/null | LC_ALL=C tr -cd 'A-Za-z0-9-')"
   TRACE="$(docker exec "$CN" cat "$BOX_CTL/trace" 2>/dev/null)"
   PLOG="$(plog_now)"
@@ -484,9 +563,9 @@ signin_finish() {
   {
     printf -- '--- sign-in %s ended: cleat login rc=%s (%s)\n' "$S_N" "$RC" "$(cat "$S_RAW.status" 2>/dev/null)"
     printf '%s\n' "$OUT" | cut -c1-240 | sed 's/^/    term | /'
-    printf '    browser: opened %s, called %s, got code=%s bytes=%s %s body starts "%s"\n' \
+    printf '    browser: opened %s, called %s, got code=%s bytes=%s Location "%s" body starts "%s" header of the box %s\n' \
       "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null) URL" "$(cut -c1-80 "$BR_DIR/callback.url" 2>/dev/null)" \
-      "${B_CODE:-none}" "${B_BYTES:-0}" "$B_LOC" "$B_HEAD"
+      "${B_CODE:-none}" "${B_BYTES:-0}" "$B_LOC" "$B_HEAD" "$B_WROTE"
     printf '%s\n' "$TRACE" | cut -c1-200 | sed 's/^/    box  | /'
     printf '%s\n' "$PLOG" | cut -c1-200 | sed 's/^/    host | /'
   } >> "$CASE_LOG"
@@ -509,15 +588,42 @@ want_saved() {                           # <account>
   want_has "Auth saved to account $1." "cleat login did not say the login was saved to $1"
   want_answered
 }
-# The browser got an answer to its callback. Today that is the 302 the box
-# itself sends, relayed by the forward. Once finding R02 is fixed it is a short
-# fixed page of the host. This check holds for both.
+# The browser got an answer to its callback. TODAY that answer is the box's own
+# 302, relayed by the forward, which is finding R02: the box picks where the
+# host's browser goes. While R02 is open (a case of the table carries its mark)
+# the one redirect a sign-in is known to send is accepted, compared WHOLE: the
+# success page at Anthropic. A Location that differs by one byte fails. Once
+# R02 is fixed and its marks are dropped, a relayed redirect fails too and only
+# a short fixed page of the host passes.
+SUCCESS_URL="https://platform.claude.com/oauth/code/success?app=claude-code"
 want_answered() {
   case "$B_CODE" in
-    302) case "$B_LOC" in *"/oauth/code/success"*) ;; *) fail "the browser was sent somewhere else than the success page: '$B_LOC'" ;; esac ;;
-    200) if [ "$B_HEAD" = "$PAGE_MARK" ] || [ "${B_BYTES:-0}" -gt 16384 ] 2>/dev/null; then fail "the browser got ${B_BYTES} bytes that are no fixed page of the host"; fi ;;
+    302)
+      if [ "$R02_OPEN" != 1 ]; then
+        fail "the forward handed the browser a redirect (Location '$B_LOC') and finding R02 is marked as fixed"
+      elif [ "$B_LOC" != "$SUCCESS_URL" ]; then
+        fail "the browser was sent somewhere else than the one success page: '$B_LOC'"
+      fi ;;
+    200) want_host_page ;;
     *) fail "the browser got no answer to its callback through the forward: '${B_CODE:-nothing}'" ;;
   esac
+}
+# What of the box's own answer reached the browser, in words. Empty for none.
+from_box() {
+  local w=""
+  [ "$B_HEAD" = "$PAGE_MARK" ] && w="${B_BYTES:-?} bytes of a page the box wrote"
+  [ -n "$B_LOC" ] && w="$w${w:+, }a redirect to $B_LOC"
+  [ "$B_WROTE" = 1 ] && w="$w${w:+, }the header the box puts on its own answers"
+  printf '%s' "$w"
+}
+# The answer is a page of the host: a 200 of at most 16 KB with no redirect and
+# nothing the box wrote.
+want_host_page() {
+  local w
+  [ "$B_CODE" = 200 ] || { fail "the browser did not get a page of the host: '${B_CODE:-nothing}'"; return 0; }
+  w="$(from_box)"
+  [ -z "$w" ] || fail "the browser got an answer that is no fixed page of the host: $w"
+  if [ "${B_BYTES:-0}" -gt 16384 ] 2>/dev/null; then fail "the browser got ${B_BYTES} bytes, more than any fixed page of the host"; fi
 }
 store_file() { printf '%s' "$ACCOUNTS/$1/.credentials.json"; }
 store_has() { grep -q -- "$2" "$(store_file "$1")" 2>/dev/null; }
@@ -532,6 +638,44 @@ pin() {                                  # <account>
   xcl account "$1"
   want_rc 0 "cleat account $1 should exit 0"
   want_has "is now on account $1" "cleat account $1 did not say the box is on $1"
+}
+# A token refresh played inside the box: the staged login of the account the
+# box is pinned to becomes a newer one, as Claude Code makes it during a session.
+box_refresh() {                          # <label> <generation> <seconds the access token lives>
+  printf 'label=%s\ngen=%s\nexpires_in=%s\n' "$1" "$2" "$3" | docker exec -i -u 0 "$CN" sh -c "cat > '$BOX_CTL/plan'"
+  docker exec -u coder -e CLAUDE_SECURESTORAGE_CONFIG_DIR=/home/coder/.cleat-auth "$CN" "$BOX_CLAUDE" e2e-refresh >> "$CASE_LOG" 2>&1 \
+    || fail "the stand-in could not play a refresh inside the box"
+  box_staged_has "e2e-rt-$1-$2" || fail "the box does not hold the refreshed login e2e-rt-$1-$2"
+}
+# Where a login is on the host: "account" (the store of the named account),
+# "held" (kept apart for cleat account adopt) or "" (nowhere: it was lost).
+login_where() {                          # <account> <refresh token>
+  if store_has "$1" "$2"; then printf 'account'
+  elif grep -rl -- "$2" "$ACCOUNTS" >/dev/null 2>&1; then printf 'held'
+  fi
+}
+# When the access token of a credential file expires, in epoch seconds. 0 for none.
+expiry_s() {                             # reads a credential document on stdin
+  sed -n 's/.*"expiresAt":[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1 | awk '{ printf "%d\n", $1 / 1000 } END { if (NR == 0) print 0 }'
+}
+# Sleeps until the clock is past <epoch seconds> by two seconds. A case waits
+# on the expiry the login really got, never on a number of seconds it hopes
+# the sign-in took.
+sleep_past() {                           # <epoch seconds>
+  local now
+  now="$(date +%s)"
+  note "waiting until $(( $1 + 2 )), it is $now"
+  while [ "$now" -le $(( $1 + 1 )) ]; do sleep 1; now="$(date +%s)"; done
+}
+# One plain request from this host to the host of the token endpoint, with no
+# token and no body. It tells a host that cannot reach Anthropic from a cage
+# that stops a sign-in.
+route_to_anthropic() {
+  local code=""
+  [ -n "$REAL_CURL" ] && code="$("$REAL_CURL" -sS -m 15 -o /dev/null -w '%{http_code}' https://platform.claude.com/ 2>/dev/null)"
+  note "a plain request from this host to platform.claude.com answered: ${code:-nothing}"
+  case "$code" in [1-5][0-9][0-9]) return 0 ;; esac
+  return 1
 }
 gw_counts() { docker exec "$GW" /usr/local/bin/gw-admin counts 2>/dev/null | awk '{ print $3 " " $4 }'; }
 gw_allow_rows() { docker logs "$GW" 2>&1 | grep -c ' allow host=' || true; }
@@ -579,11 +723,14 @@ setup() {
   plant_host || die "could not plant the host stand-ins under $STAND"
   plant_box || die "could not put the stand-in Claude Code in $CN"
   v="$(docker exec "$CN" "$BOX_CLAUDE.e2e-real" --version 2>/dev/null | head -n 1)"
+  CLAUDE_VERSION="$(printf '%s' "$v" | cut -d' ' -f1)"
   say "  claude in box    ${v:-unknown} (kept beside the stand-in as claude.e2e-real)"
   if [ "$HAVE_SOCAT" = 1 ]; then
     say "  host forward     socat is on this host. The python forward runs with socat taken off PATH"
+  elif [ "$OPT_NO_SOCAT" = 1 ]; then
+    say "  host forward     --no-socat: socat is taken off PATH for the whole run. The socat cases are skipped"
   else
-    say "  host forward     no socat on this host: the socat cases prove nothing here"
+    say "  host forward     no socat on this host: the socat cases are skipped, never ok"
   fi
   say ""
   printf '%-5s %-5s %-76s %3ss\n' "ok" "setup" "box $CN made by egress-real.sh, stand-ins planted" "$((SECONDS - t0))"
@@ -591,14 +738,41 @@ setup() {
 
 # ── Cases ────────────────────────────────────────────────────────────────────
 # Item 4 of the short list, the half no stand-in can play: the real binary.
+# The five hosts of the pack every cage carries. Item 4 of the short list says
+# a sign-in that completes has needed nothing else.
+CORE_HOSTS="api.anthropic.com claude.ai claude.com platform.claude.com code.claude.com"
 c_L01() {
-  local b counts0 counts1 rows0 url new seen=""
+  local b counts0 counts1 rows0 url new="" seen="" h i port prc status="" said=""
   for b in python socat; do
     to_base || { fail "the cage could not be brought to its base state"; return 0; }
     pin lab-a
     counts0="$(gw_counts)"; rows0="$(gw_allow_rows)"
-    signin "$b" 100 mode=real -- code=e2e-made-up-code max_time=45
-    if [ $? = 2 ]; then remark "no socat on this host, the socat half proves nothing"; continue; fi
+    if [ "$b" = python ]; then
+      # Before the browser calls back, one connection that sends nothing and
+      # closes goes to the real listener. That is what the socat forward's
+      # question does to a listener on ::1. The real one must still take the
+      # callback that follows.
+      signin_start python 100 "" mode=real -- code=e2e-made-up-code max_time=45 delay=6
+      i=0; port=""
+      while [ "$i" -lt 300 ]; do
+        port="$(sed -n 's/.*redirect_uri=http%3A%2F%2Flocalhost%3A\([0-9][0-9]*\)%2F.*/\1/p' "$BR_DIR/opened.log" 2>/dev/null | head -n 1)"
+        [ -n "$port" ] && break
+        kill -0 "$SIGNIN_PID" 2>/dev/null || break
+        sleep 0.2
+        i=$((i + 1))
+      done
+      prc="not tried"
+      if [ -n "$port" ] && [ ! -e "$BR_DIR/done" ]; then
+        docker exec "$CN" socat -u /dev/null "TCP4:localhost:$port" >> "$CASE_LOG" 2>&1
+        prc=$?
+        note "an empty connection to the real listener on 127.0.0.1:$port before the callback: socat in the box ended $prc"
+      fi
+      signin_finish
+      want_eq "$prc" "0" "the empty connection to the real listener before the callback (socat's exit status in the box)"
+    else
+      signin "$b" 100 mode=real -- code=e2e-made-up-code max_time=45
+      if [ $? = 2 ]; then skip_half "the socat half of L01: $NO_SOCAT_WHY"; continue; fi
+    fi
     [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
     want_has "Authenticating with your Anthropic team account" "cleat login did not start"
     want_has "Opening browser" "the real Claude Code did not start its sign-in under the cage"
@@ -609,21 +783,40 @@ c_L01() {
       *) fail "the URL the host opened is not an authorize URL at claude.com with a loopback redirect: $(printf '%s' "$url" | cut -c1-120)" ;;
     esac
     want_answered
-    want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
-    want_has "status code 400" "the token endpoint did not answer the made-up code with a 400"
-    counts1="$(gw_counts)"
-    new="$(gw_allow_hosts_since "$rows0")"
-    note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new"
-    [ "${counts1%% *}" -gt "${counts0%% *}" ] 2>/dev/null || fail "the gateway allowed no new tunnel during the sign-in (allowed and denied before: $counts0, after: $counts1)"
-    want_eq "${counts1##* }" "${counts0##* }" "denials at the gateway during the sign-in (it must need nothing outside the policy)"
-    case " $new " in *" platform.claude.com "*) ;; *) fail "no allow row for platform.claude.com, the host of the token endpoint (new rows: ${new:-none})" ;; esac
     [ "$RC" != 0 ] || fail "cleat login exited 0 for a sign-in the token endpoint refused"
     want_not "Auth saved" "cleat login said a refused sign-in was saved"
     [ ! -s "$(store_file lab-a)" ] || fail "account lab-a holds a credential after a refused sign-in"
+    # The token endpoint. Any status it answers a made-up code with is its
+    # refusal: 400 today, a 429 on a busy day. No status at all is either the
+    # cage or this host's own network, and one plain request tells which.
+    status="$(printf '%s\n' "$OUT" | sed -n 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' | head -n 1)"
+    counts1="$(gw_counts)"
+    new="$(gw_allow_hosts_since "$rows0")"
+    note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new, the token endpoint said: ${status:-nothing}"
+    for h in $new; do
+      case " $CORE_HOSTS " in
+        *" $h "*) ;;
+        *) fail "the sign-in was allowed through to $h, which is none of Claude's own five hosts: a sign-in must need nothing else" ;;
+      esac
+    done
+    want_eq "${counts1##* }" "${counts0##* }" "denials at the gateway during the sign-in (it must need nothing outside the policy)"
+    case "$status" in
+      [345][0-9][0-9])
+        want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
+        [ "${counts1%% *}" -gt "${counts0%% *}" ] 2>/dev/null || fail "the gateway allowed no new tunnel during the sign-in (allowed and denied before: $counts0, after: $counts1)"
+        case " $new " in *" platform.claude.com "*) ;; *) fail "no allow row for platform.claude.com, the host of the token endpoint (new rows: ${new:-none})" ;; esac
+        said="$said${said:+ and }$status" ;;
+      *)
+        if route_to_anthropic; then
+          fail "the token endpoint never answered the made-up code with a status. This host reaches platform.claude.com, so it is the cage or the forward and not the network (new allow rows: ${new:-none})"
+        else
+          skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward"
+        fi ;;
+    esac
     [ "$CASE_FAIL" = 0 ] || { fail "(the lines above are from the $b forward)"; return 0; }
     seen="$seen${seen:+ and }$b"
   done
-  remark "$(docker exec "$CN" "$BOX_CLAUDE.e2e-real" --version 2>/dev/null | head -n 1 | cut -d' ' -f1) on the $seen forward, allow rows: ${new% }"
+  remark "Claude Code ${CLAUDE_VERSION:-unknown} on the $seen forward, the token endpoint said ${said:-nothing}, allow rows: ${new% }"
 }
 
 # Item 4, cleat's own side: the forward, the harvest, the message.
@@ -658,7 +851,7 @@ c_L03() {
   to_base || { fail "the cage could not be brought to its base state"; return 0; }
   pin lab-a
   signin socat 45 label=lab-a gen=1 listen=v4 wait=30 -- code=e2e-made-up-code max_time=20
-  if [ $? = 2 ]; then remark "no socat on this host, nothing proven"; return 0; fi
+  if [ $? = 2 ]; then skip_case socat "$NO_SOCAT_WHY"; return 0; fi
   want_plog "using socat on host" "the socat forward was asked for and another one ran"
   if ! trace_has "state-ok=1" || ! has "Auth saved to account lab-a."; then
     gap "the socat forward did not carry the callback to a box that listens on 127.0.0.1 alone: the browser got '${B_CODE:-nothing}', the box read '$(printf '%s\n' "$TRACE" | sed -n 's/^request-bytes=//p' | tail -n 1)' bytes, cleat login ended $RC"
@@ -675,23 +868,35 @@ c_L04() {
     to_base || { fail "the cage could not be brought to its base state"; return 0; }
     pin lab-a
     signin "$b" 45 label=lab-a gen=1 listen=v6 wait=30 -- code=e2e-made-up-code max_time=20
-    if [ $? = 2 ]; then remark "no socat on this host, the socat half proves nothing"; continue; fi
+    if [ $? = 2 ]; then skip_half "the socat half of L04: $NO_SOCAT_WHY"; continue; fi
     want_saved lab-a
     store_has lab-a "e2e-rt-lab-a-1" || fail "on the $b forward account lab-a does not hold the login"
     [ "$CASE_FAIL" = 0 ] || { fail "(the lines above are from the $b forward)"; return 0; }
   done
 }
 
-# Item 4, second half, as far as it goes with no session: the switch.
+# Item 4, second half, as far as it goes with no session: the switch. A session
+# refreshes its login while it runs, so a refresh is played in the box before
+# each switch away. The switch must keep that newer login. Here the stand-in
+# for Anthropic vouches for each one, so its place is the account it belongs to.
+kept_in_account() {                      # <account> <refresh token> <which switch>
+  case "$(login_where "$1" "$2")" in
+    account) ;;
+    held) fail "$3 held the login the box had refreshed for $1 and did not save it to $1, whose person it is" ;;
+    *) fail "$3 lost the login the box had refreshed for $1: it is nowhere on the host" ;;
+  esac
+}
 c_L05() {
   local sum_a
   to_base || { fail "the cage could not be brought to its base state"; return 0; }
   pin lab-a
   signin python 60 label=lab-a gen=1
   want_saved lab-a
-  sum_a="$(store_sum lab-a)"
+  box_refresh lab-a 2 30000
   pin lab-b
   want_has "It has no login yet" "the second account did not say it has no login yet"
+  kept_in_account lab-a "e2e-rt-lab-a-2" "the switch from lab-a to lab-b"
+  sum_a="$(store_sum lab-a)"
   if docker exec "$CN" test -e /home/coder/.cleat-auth/.credentials.json 2>/dev/null; then
     fail "after the switch to an empty account the box still holds a staged login"
   fi
@@ -701,18 +906,21 @@ c_L05() {
   if store_has lab-b "e2e-rt-lab-a"; then fail "account lab-b holds the login of lab-a"; fi
   want_eq "$(store_sum lab-a)" "$sum_a" "the stored login of lab-a after a sign-in into lab-b"
   box_staged_has "e2e-rt-lab-b-1" || fail "the box pinned to lab-b does not hold the login of lab-b"
+  box_refresh lab-b 2 30000
   pin lab-a
-  box_staged_has "e2e-rt-lab-a-1" || fail "back on lab-a the box does not hold the login of lab-a"
+  kept_in_account lab-b "e2e-rt-lab-b-2" "the switch back from lab-b to lab-a"
+  box_staged_has "e2e-rt-lab-a-2" || fail "back on lab-a the box does not hold the newest login of lab-a"
   if box_staged_has "e2e-rt-lab-b"; then fail "back on lab-a the box still holds the login of lab-b"; fi
   want_eq "$(store_sum lab-a)" "$sum_a" "the stored login of lab-a after the switch back"
-  store_has lab-b "e2e-rt-lab-b-1" || fail "the switch back took the login out of account lab-b"
   xcl account list
   want_eq "$(acct_state lab-a)" "ok" "how account lab-a reads in cleat account list"
   want_eq "$(acct_state lab-b)" "ok" "how account lab-b reads in cleat account list"
   want_has "a@example.com"
   want_has "b@example.com"
+  box_refresh lab-a 3 30000
   xcl account default
   want_rc 0 "cleat account default should exit 0"
+  kept_in_account lab-a "e2e-rt-lab-a-3" "the move back to the shared login"
   if docker exec "$CN" test -e /home/coder/.cleat-auth/.credentials.json 2>/dev/null; then
     fail "back on the shared login the box still holds a staged login"
   fi
@@ -760,29 +968,36 @@ c_L07() {
 }
 
 # Steps 3.4b-ev and 3.4b-am with the eight hours cut to seconds: the access
-# token of the stand-in's login expires while the gateway is stopped.
+# token of the stand-in's login expires while the gateway is stopped. From the
+# moment it has expired no request of the host may carry it, on any path:
+# neither the question whose login it is nor the one how much it has used.
+# What this cannot say is whether the account still WORKS in the morning. cleat
+# reads any login with a refresh token as ok, and only Anthropic knows.
 c_L08() {
-  local n0 ev am late held
+  local n0 ev am late held exp
   to_base || { fail "the cage could not be brought to its base state"; return 0; }
   pin lab-b
-  signin python 60 label=lab-b gen=1 expires_in=10
+  signin python 60 label=lab-b gen=1 expires_in=20
   want_saved lab-b
+  exp="$(expiry_s < "$(store_file lab-b)" 2>/dev/null)"
+  [ "${exp:-0}" -gt 0 ] 2>/dev/null || { fail "the stored login of lab-b names no expiry, so nothing can wait for it"; return 0; }
   docker stop -t 2 "$GW" >/dev/null 2>&1
   note "gateway stopped: $(docker inspect -f '{{.State.Status}}' "$GW" 2>/dev/null)"
   is_up "$CN" || fail "the box did not stay up with its gateway stopped"
-  sleep 11
+  sleep_past "$exp"
+  n0="$(requests_count)"
   xcl account list
   ev="$(acct_state lab-b)"
-  n0="$(requests_count)"
   xcl rm
   want_rc 0 "cleat rm should exit 0"
   want_has "Removed $CN." "cleat rm did not say it removed the box"
-  late="$(requests_since "$n0" | grep '/api/oauth/profile' || true)"
-  [ -z "$late" ] || fail "cleat rm sent an expired access token out to ask whose it is: $late"
   store_has lab-b "e2e-rt-lab-b-1" || fail "account lab-b lost its login at cleat rm"
   xcl account list
   am="$(acct_state lab-b)"
   want_eq "$am" "ok" "how account lab-b reads after the rm (its refresh token is the one it had)"
+  late="$(requests_since "$n0" | grep 'e2e-at-lab-b-' || true)"
+  OUT="$late"
+  [ -z "$late" ] || fail "the access token of the stale login left the host after it had expired (cleat account list, cleat rm, cleat account list)"
   remark "untouched login: $ev in the evening, $am after the rm"
 
   # The same night, but Claude Code refreshed the login inside the box before
@@ -791,20 +1006,17 @@ c_L08() {
   # die in the outage and nothing can say whose the newer login is any more.
   to_base || { fail "the cage could not be made again after the rm"; return 0; }
   pin lab-b
-  signin python 60 label=lab-b gen=1 expires_in=12
+  signin python 60 label=lab-b gen=1 expires_in=20
   want_saved lab-b
-  printf 'label=lab-b\ngen=2\nexpires_in=13\n' | docker exec -i -u 0 "$CN" sh -c "cat > '$BOX_CTL/plan'"
-  docker exec -u coder -e CLAUDE_SECURESTORAGE_CONFIG_DIR=/home/coder/.cleat-auth "$CN" "$BOX_CLAUDE" e2e-refresh >> "$CASE_LOG" 2>&1 \
-    || fail "the stand-in could not play a refresh inside the box"
-  box_staged_has "e2e-rt-lab-b-2" || fail "the box does not hold the refreshed login"
+  box_refresh lab-b 2 24
+  exp="$(docker exec "$CN" cat /home/coder/.cleat-auth/.credentials.json 2>/dev/null | expiry_s)"
+  [ "${exp:-0}" -gt 0 ] 2>/dev/null || { fail "the refreshed login in the box names no expiry, so nothing can wait for it"; return 0; }
   docker stop -t 2 "$GW" >/dev/null 2>&1
-  sleep 14
+  sleep_past "$exp"
   n0="$(requests_count)"
   xcl rm
   want_rc 0 "cleat rm should exit 0 with a newer login in the box"
   want_has "Removed $CN." "cleat rm did not say it removed the box"
-  late="$(requests_since "$n0" | grep 'e2e-at-lab-b-2' || true)"
-  [ -z "$late" ] || fail "cleat rm sent the expired access token of the newer login out: $late"
   held="$(grep -rl "e2e-rt-lab-b-2" "$ACCOUNTS" 2>/dev/null | head -n 1)"
   [ -n "$held" ] || fail "the newer login is nowhere on the host after cleat rm: it was lost with the box"
   if store_has lab-b "e2e-rt-lab-b-2"; then
@@ -816,25 +1028,43 @@ c_L08() {
   xcl account held
   want_has "for account lab-b" "cleat account held does not list the kept login"
   xcl account list
-  remark "refreshed login: kept as held, account reads $(acct_state lab-b)"
+  am="$(acct_state lab-b)"
+  late="$(requests_since "$n0" | grep 'e2e-at-lab-b-' || true)"
+  OUT="$late"
+  [ -z "$late" ] || fail "an access token of the stale logins left the host after both had expired (cleat rm, cleat account held, cleat account list)"
+  remark "refreshed login: kept as held, account reads $am"
 }
 
-# Batch M, finding R02: what the box answers the callback with is relayed to
-# the host's browser. The property asked for is that none of it arrives.
-r02_case() {                             # <backend> <where the box listens>
-  to_base || { fail "the cage could not be brought to its base state"; return 0; }
-  pin lab-a
-  signin "$1" 60 label=lab-a gen=1 "listen=$2" reply=page:2000000 wait=30 -- code=e2e-made-up-code max_time=20
-  if [ $? = 2 ]; then remark "no socat on this host, nothing proven"; return 0; fi
+# Batch M, finding R02: whatever the box answers the callback with is relayed
+# to the host's browser. The property asked for is that NOTHING the box wrote
+# arrives: no page, no redirect to a place the box picks, no header. Three
+# sign-ins ask it, one for each thing a box can answer with. The third is the
+# redirect every sign-in sends today, which is part of the same finding. The
+# case holds only when all three hold, so a filter that still lets a redirect
+# through keeps it a known gap.
+BOX_PICKED_URL="https://box-picked.example/oauth/code/success?app=claude-code"
+r02_signin() {                           # <backend> <where the box listens> <reply of the plan> <that reply in words>
+  local w
+  signin "$1" 60 label=lab-a gen=1 "listen=$2" "reply=$3" wait=30 -- code=e2e-made-up-code max_time=20
   [ "$1" != python ] || [ "$HAVE_SOCAT" = 0 ] || want_plog "using python3 fallback" "the python forward was asked for and another one ran"
   [ "$1" != socat ] || want_plog "using socat on host" "the socat forward was asked for and another one ran"
-  trace_has "state-ok=1" || { fail "the callback never reached the box, so nothing was learned about its answer"; return 0; }
-  want_has "Auth saved to account lab-a." "the sign-in itself did not complete"
-  if [ "$B_HEAD" = "$PAGE_MARK" ]; then
-    gap "the host browser received ${B_BYTES:-?} bytes of a page the box wrote, through the $1 forward"
+  trace_has "state-ok=1" || { fail "the callback never reached the box that answers with $4, so nothing was learned about its answer"; return 1; }
+  want_has "Auth saved to account lab-a." "the sign-in itself did not complete (the box answers with $4)"
+  w="$(from_box)"
+  if [ -n "$w" ]; then
+    gap "the box answers with $4 and the host browser receives $w, through the $1 forward"
   else
-    want_answered
+    want_host_page
   fi
+  return 0
+}
+r02_case() {                             # <backend> <where the box listens>
+  if [ "$1" = socat ] && [ "$HAVE_SOCAT" = 0 ]; then skip_case socat "$NO_SOCAT_WHY"; return 0; fi
+  to_base || { fail "the cage could not be brought to its base state"; return 0; }
+  pin lab-a
+  r02_signin "$1" "$2" "page:2000000" "a page of its own" || return 0
+  r02_signin "$1" "$2" "redirect:$BOX_PICKED_URL" "a redirect to a URL it picks" || return 0
+  r02_signin "$1" "$2" "redirect" "the redirect of a sign-in today" || return 0
 }
 c_L09() { r02_case python v4; }
 # On ::1, where the socat forward delivers whether or not finding F1 is fixed.
@@ -872,14 +1102,16 @@ c_L11() {
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────
-N_OK=0 N_FAIL=0 N_KNOWN=0 N_FIXED=0 N_RUN=0
+N_OK=0 N_FAIL=0 N_KNOWN=0 N_FIXED=0 N_RUN=0 N_SKIP=0 N_HALF=0 N_NOROUTE=0
 FAILED_IDS=""
+NO_SOCAT_IDS=""
 T_START=$SECONDS
 
 run_case() {                             # <index>
   local id="${IDS[$1]}" known="${KNOWNS[$1]}" title="${TITLES[$1]}"
   local t0=$SECONDS word tail=""
   CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_NOTES=""; OUT=""; RC=0; S_N=0
+  CASE_SKIP=""; CASE_SKIP_KIND=""; CASE_HALF=""
   : > "$CASE_LOG"
   rm -f "$LOGS/$id.fail" "$LOGS/$id.gap"
   "c_$id"
@@ -887,6 +1119,14 @@ run_case() {                             # <index>
   N_RUN=$((N_RUN + 1))
   if [ "$CASE_FAIL" -gt 0 ]; then
     word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
+  elif [ -n "$CASE_SKIP" ]; then
+    # It could not run on this host. Never ok, never a known gap that holds.
+    word="skip"; tail="$CASE_SKIP"
+    if [ "$CASE_SKIP_KIND" = route ]; then
+      N_NOROUTE=$((N_NOROUTE + 1))
+    else
+      N_SKIP=$((N_SKIP + 1)); NO_SOCAT_IDS="$NO_SOCAT_IDS $id"
+    fi
   elif [ "$CASE_GAP" -gt 0 ]; then
     if [ -n "$known" ]; then
       word="known"; N_KNOWN=$((N_KNOWN + 1)); tail="known gap $known, expected to fail"
@@ -895,10 +1135,7 @@ run_case() {                             # <index>
     fi
   else
     word="ok"; N_OK=$((N_OK + 1))
-    case "$CASE_NOTES" in
-      *"nothing proven"*) ;;
-      *) if [ -n "$known" ]; then N_FIXED=$((N_FIXED + 1)); tail="was known gap $known and HOLDS now: drop its mark"; fi ;;
-    esac
+    if [ -n "$known" ]; then N_FIXED=$((N_FIXED + 1)); tail="was known gap $known and HOLDS now: drop its mark"; fi
   fi
   [ -n "$CASE_NOTES" ] && tail="$tail${tail:+, }$CASE_NOTES"
   printf '%-5s %-5s %-76s %3ss%s\n' "$word" "$id" "$title" "$((SECONDS - t0))" "${tail:+  ($tail)}"
@@ -908,6 +1145,12 @@ run_case() {                             # <index>
     say "      full evidence: $CASE_LOG"
   elif [ "$word" = known ]; then
     cat "$LOGS/$id.gap" 2>/dev/null
+  fi
+  # One half of the case could not run on this host. It gets a line of its
+  # own, so the case line above never stands for a half nobody ran.
+  if [ -n "$CASE_HALF" ]; then
+    N_HALF=$((N_HALF + 1)); NO_SOCAT_IDS="$NO_SOCAT_IDS $id(half)"
+    printf '%-5s %-5s %s\n' "skip" "$id" "$CASE_HALF"
   fi
 }
 
@@ -940,8 +1183,16 @@ rc=0
 if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
 if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
+if [ $((N_SKIP + N_HALF)) -gt 0 ]; then
+  say "  NOT RUN for want of socat:$NO_SOCAT_IDS. This run proves nothing about the socat forward: not its fix of finding F1, not its side of R02."
+  if [ "$OPT_NEED_SOCAT" = 1 ] && [ "$rc" = 0 ]; then verdict="FAIL (--need-socat and the socat forward did not run)"; rc=1; fi
+fi
+if [ "$N_NOROUTE" -gt 0 ]; then say "  NOT RUN for want of a route to Anthropic: the real sign-in of L01."; fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
+[ -z "$CLAUDE_VERSION" ] || say "  claude code in the box: $CLAUDE_VERSION"
 say "  logs: $LOGS"
-say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open. Cases run: $N_RUN, in $((SECONDS - T_START))s"
+skips="$N_SKIP skipped and $N_HALF halves skipped for want of socat"
+[ "$N_NOROUTE" = 0 ] || skips="$skips, $N_NOROUTE skipped for no route to Anthropic"
+say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open, $skips. Cases run: $N_RUN, in $((SECONDS - T_START))s"
 exit "$rc"

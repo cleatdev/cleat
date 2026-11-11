@@ -2,8 +2,11 @@
 # The stand-ins of test/e2e/egress-login.sh, run as programs with no engine.
 # The suite runs this file on every leg, so the Mac legs prove the browser and
 # curl stand-ins under bash 3.2 with BSD tools. A refactor of bin/cleat that
-# moves a line a break names is seen here too. What no stub can show (the
-# forward on a real engine into a caged box) is the business of the cases.
+# moves a line a break names is seen here too. So are the two things that keep
+# a run from doing harm on a developer's machine: the guard before every cleat
+# command and the rule for the directory the bite script empties. What no stub
+# can show (the forward on a real engine into a caged box) is the business of
+# the cases.
 load "../setup"
 
 setup() {
@@ -65,10 +68,129 @@ wait_for_file() {
   assert_output "11"
 }
 
-@test "sign-in bites: every break still names exactly one line of bin/cleat" {
+@test "sign-in bites: every break still names exactly one line of the file it breaks" {
   run bash "$E2E_DIR/prove-login-bites.sh" --check
   assert_success
-  assert_output --partial "each names one line of bin/cleat"
+  assert_output --partial "each names one line of the file it breaks"
+}
+
+@test "sign-in bites: a work directory the script did not make is refused and left as it was" {
+  mkdir -p "$TEST_TEMP/root-bites"
+  echo keep > "$TEST_TEMP/root-bites/somebody-elses-file"
+  run env CLEAT_E2E_LOGIN_ROOT="$TEST_TEMP/root" bash "$E2E_DIR/prove-login-bites.sh" --only no-such-row
+  assert_failure 2
+  assert_output --partial "was not made by this script"
+  run cat "$TEST_TEMP/root-bites/somebody-elses-file"
+  assert_output "keep"
+}
+
+@test "sign-in bites: a work directory that carries the mark is emptied and used again" {
+  mkdir -p "$TEST_TEMP/root-bites"
+  : > "$TEST_TEMP/root-bites/.cleat-e2e-root"
+  echo old > "$TEST_TEMP/root-bites/an-earlier-row.out"
+  run env CLEAT_E2E_LOGIN_ROOT="$TEST_TEMP/root" bash "$E2E_DIR/prove-login-bites.sh" --only no-such-row
+  assert_failure 1
+  assert_output --partial "FAIL: 0 of 0 breaks were not caught"
+  run test -e "$TEST_TEMP/root-bites/an-earlier-row.out"
+  assert_failure
+  run test -f "$TEST_TEMP/root-bites/.cleat-e2e-root"
+  assert_success
+}
+
+@test "sign-in bites: a work directory with a step upwards in its path is refused" {
+  mkdir -p "$TEST_TEMP/a/b"
+  run env CLEAT_E2E_LOGIN_ROOT="$TEST_TEMP/a/b/../../up" bash "$E2E_DIR/prove-login-bites.sh" --only no-such-row
+  assert_failure 2
+  assert_output --partial "may not hold a . or .. step"
+  run test -e "$TEST_TEMP/up-bites"
+  assert_failure
+}
+
+# The guard of egress-login.sh, cut out of the script and run against a docker
+# that answers from two files. The script cannot be sourced: it runs.
+guard_world() {
+  G_SBX="$TEST_TEMP/sbx"
+  G_CN="cleat-e2ecage-0a1b2c3d"
+  mkdir -p "$G_SBX/bin" "$G_SBX/home/.config" "$G_SBX/tmp" "$TEST_TEMP/dk"
+  local t
+  for t in open xdg-open curl; do
+    printf '#!/bin/sh\nexit 0\n' > "$G_SBX/bin/$t"
+    chmod +x "$G_SBX/bin/$t"
+  done
+  cat > "$TEST_TEMP/dk/docker" <<'STUB'
+#!/bin/sh
+case "$1 $2" in
+  "image inspect") [ -f "$GUARD_STATE/no-image" ] && exit 1; echo "sha256:0001"; exit 0 ;;
+  "ps --filter") cat "$GUARD_STATE/caged" 2>/dev/null; exit 0 ;;
+esac
+exit 0
+STUB
+  chmod +x "$TEST_TEMP/dk/docker"
+  export GUARD_STATE="$TEST_TEMP/dk"
+  echo "$G_CN" > "$GUARD_STATE/caged"
+}
+# run_guard [a command that spoils the world first]
+run_guard() {
+  (
+    eval "$(sed -n '/^guard() {$/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    die() { printf 'egress-login: %s\n' "$*" >&2; exit 2; }
+    SBX="$G_SBX"; SBX_HOME="$G_SBX/home"; CN="$G_CN"; E2E_IMAGE="cleat-mtval"
+    HOME="$SBX_HOME"; XDG_CONFIG_HOME="$SBX_HOME/.config"; TMPDIR="$SBX/tmp"; CLEAT_NO_IDLE_SWEEP=1
+    PATH="$SBX/bin:$TEST_TEMP/dk:$PATH"
+    [ $# -eq 0 ] || eval "$1"
+    guard
+    echo "the guard let the command through"
+  )
+}
+
+@test "sign-in cases: the guard lets a command through inside the sandbox with the stand-ins first on PATH" {
+  guard_world
+  run run_guard
+  assert_success
+  assert_output --partial "the guard let the command through"
+}
+
+@test "sign-in cases: the guard ends the run when open would be the real one" {
+  guard_world
+  rm "$G_SBX/bin/open"
+  mkdir -p "$TEST_TEMP/realbin"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/realbin/open"
+  chmod +x "$TEST_TEMP/realbin/open"
+  run run_guard 'PATH="$PATH:$TEST_TEMP/realbin"'
+  assert_failure 2
+  assert_output --partial "guard: open would be"
+  refute_output --partial "the guard let the command through"
+}
+
+@test "sign-in cases: the guard ends the run when curl would be the real one" {
+  guard_world
+  rm "$G_SBX/bin/curl"
+  run run_guard
+  assert_failure 2
+  assert_output --partial "guard: curl would be"
+}
+
+@test "sign-in cases: the guard ends the run when a caged box of somebody else is up" {
+  guard_world
+  echo "cleat-myproject-99887766" >> "$GUARD_STATE/caged"
+  run run_guard
+  assert_failure 2
+  assert_output --partial "a caged box that is not this run's is running: cleat-myproject-99887766"
+}
+
+@test "sign-in cases: the guard ends the run when HOME is not the sandbox" {
+  guard_world
+  run run_guard 'HOME="$TEST_TEMP/home"'
+  assert_failure 2
+  assert_output --partial "guard: HOME is"
+}
+
+@test "sign-in cases: the guard ends the run when the test image is missing" {
+  guard_world
+  : > "$GUARD_STATE/no-image"
+  run run_guard
+  assert_failure 2
+  assert_output --partial "guard: the image cleat-mtval is missing"
 }
 
 @test "browser stand-in: it calls the loopback callback of the URL with that URL's state" {
@@ -90,6 +212,80 @@ wait_for_file() {
   assert_output --partial "200 2 "
   run cat "$BR/opened.log"
   assert_output --partial "redirect_uri=http%3A%2F%2Flocalhost%3A${port}%2Fcallback"
+}
+
+@test "browser stand-in: it waits the seconds the play names before it calls" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed on this host"
+  command -v curl >/dev/null 2>&1 || skip "curl is not installed on this host"
+  one_shot_listener
+  local port t0
+  port="$(cat "$TEST_TEMP/port")"
+  printf 'delay=3\nmax_time=10\n' > "$BR/play"
+  t0=$SECONDS
+  run "$BR/fake-browser.sh" "https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A${port}%2Fcallback&state=S-123"
+  assert_success
+  run wait_for_file "$BR/done"
+  assert_success
+  wait "$LISTENER_PID" 2>/dev/null || true
+  run test "$((SECONDS - t0))" -ge 2
+  assert_success
+  run cat "$BR/reply.status"
+  assert_output --partial "200 2 "
+}
+
+# The stand-in Claude Code and the stand-in browser as a pair, with no cleat
+# between them: the box side of a sign-in and what it answers the browser with.
+standin_signin() {                       # <plan lines...>
+  export CLEAT_E2E_CLAUDE_CTL="$TEST_TEMP/ctl"
+  mkdir -p "$CLEAT_E2E_CLAUDE_CTL" "$TEST_TEMP/store"
+  printf '%s\n' "wait=15" "linger=0" "$@" > "$CLEAT_E2E_CLAUDE_CTL/plan"
+  printf 'code=made-up-1\nmax_time=10\n' > "$BR/play"
+  BROWSER="$BR/fake-browser.sh" CLAUDE_SECURESTORAGE_CONFIG_DIR="$TEST_TEMP/store" \
+    python3 "$E2E_DIR/lib/fake-claude.py" auth login
+}
+
+@test "claude stand-in: a sign-in writes the made-up login where it is pointed and answers with the success redirect" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed on this host"
+  command -v curl >/dev/null 2>&1 || skip "curl is not installed on this host"
+  run standin_signin label=lab-a gen=4
+  assert_success
+  assert_output --partial "Login successful."
+  run wait_for_file "$BR/done"
+  assert_success
+  run cat "$TEST_TEMP/store/.credentials.json"
+  assert_output --partial '"refreshToken": "e2e-rt-lab-a-4"'
+  run grep -i '^location:' "$BR/reply.headers"
+  assert_output --partial "https://platform.claude.com/oauth/code/success?app=claude-code"
+  run cat "$TEST_TEMP/ctl/trace"
+  assert_output --partial "state-ok=1"
+}
+
+@test "claude stand-in: reply=redirect:<url> sends the browser where the box picks, under the header that marks its answers" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed on this host"
+  command -v curl >/dev/null 2>&1 || skip "curl is not installed on this host"
+  run standin_signin "reply=redirect:https://box-picked.example/oauth/code/success?app=claude-code"
+  assert_success
+  run wait_for_file "$BR/done"
+  assert_success
+  run grep -i '^location:' "$BR/reply.headers"
+  assert_output --partial "https://box-picked.example/oauth/code/success?app=claude-code"
+  run grep -ci '^x-e2e-box-wrote:' "$BR/reply.headers"
+  assert_output "1"
+}
+
+@test "claude stand-in: reply=page:N answers with a page of N bytes that starts with its mark" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed on this host"
+  command -v curl >/dev/null 2>&1 || skip "curl is not installed on this host"
+  run standin_signin "reply=page:5000"
+  assert_success
+  run wait_for_file "$BR/done"
+  assert_success
+  run cat "$BR/reply.status"
+  assert_output --partial "200 5000 "
+  run head -c 17 "$BR/reply.body"
+  assert_output "BOX-AUTHORED-PAGE"
+  run grep -ci '^x-e2e-box-wrote:' "$BR/reply.headers"
+  assert_output "1"
 }
 
 @test "browser stand-in: a wrong state is sent when the play asks for one" {

@@ -12,6 +12,8 @@
 #     state=echo | wrong                          default echo
 #     method=GET | POST5M                         default GET (POST5M sends a 5 MB body)
 #     max_time=<seconds the browser waits>        default 30
+#     delay=<seconds before it calls>             default 0 (a person takes that
+#                                                 long on the sign-in page)
 #
 # What it leaves in the directory:
 #   opened.log     every URL it was handed, one per line
@@ -31,6 +33,8 @@ code="$(get code)"; [ -n "$code" ] || code="e2e-made-up-code"
 smode="$(get state)"; [ -n "$smode" ] || smode="echo"
 method="$(get method)"; [ -n "$method" ] || method="GET"
 maxt="$(get max_time)"; [ -n "$maxt" ] || maxt=30
+delay="$(get delay)"
+case "$delay" in ''|*[!0-9]*) delay=0 ;; esac
 q="${url#*\?}"
 param() { printf '%s' "$q" | tr '&' '\n' | sed -n "s/^$1=//p" | head -n 1; }
 enc="$(param redirect_uri)"
@@ -52,6 +56,7 @@ cb="$redir?code=$code&state=$state"
 printf '%s\n' "$cb" > "$D/callback.url"
 rm -f "$D/done" "$D/reply.status" "$D/reply.headers" "$D/reply.body"
 (
+  [ "$delay" = 0 ] || sleep "$delay"
   if [ "$method" = POST5M ]; then
     head -c 5242880 /dev/zero > "$D/post.body"
     out="$("$REAL" -sS -m "$maxt" -o "$D/reply.body" -D "$D/reply.headers" -w '%{http_code} %{size_download} %{time_total}' --data-binary "@$D/post.body" "$cb" 2>"$D/reply.err")"

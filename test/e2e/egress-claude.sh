@@ -53,6 +53,11 @@ unset CLEAT_E2E_ANTHROPIC_API_KEY ANTHROPIC_API_KEY ANTHROPIC_BASE_URL ANTHROPIC
 # A key that opens nothing. It is not shaped like a real one on purpose, so no
 # secret scanner stops on this file.
 MADE_UP_KEY="cleat-e2e-made-up-key-that-opens-nothing"
+# The file a project denies WebSearch with (step 2.25e). The variable is for
+# prove-claude-bites.sh alone: it hands case C05 a deny that denies nothing
+# and the case must then fail.
+DENY_JSON='{"permissions":{"deny":["WebSearch"]}}'
+[ -n "${CLEAT_E2E_CLAUDE_DENY:-}" ] && DENY_JSON="$CLEAT_E2E_CLAUDE_DENY"
 # Where the stand-in listens inside the box. The box has its own loopback.
 FM_PORT=8765
 FM_URL="http://127.0.0.1:$FM_PORT"
@@ -104,6 +109,8 @@ Environment:
   CLEAT_E2E_CLAUDE_ROOT         sandbox root, default ~/.cleat-e2e-claude
   CLEAT_E2E_ANTHROPIC_API_KEY   a real API key. Cases C20 to C24 run only with
                                 it. It is never stored and never printed.
+  CLEAT_E2E_CLAUDE_DENY         for prove-claude-bites.sh alone: the settings
+                                file case C05 writes in place of its deny
 EOF
 }
 
@@ -631,7 +638,7 @@ EOF
   held="$(printf '%s\n' "$OUT" | sed -n 's/^held_back: //p') $(printf '%s\n' "$OUT" | sed -n 's/^tools: //p')"
   in_list WebSearch "$held" || fail "without a deny Claude Code does not tell the model about WebSearch, so the reading with a deny proves nothing"
   want_not "server_tool_requests=0" "without a deny a WebSearch call sent no search request to the model's API, so the reading with a deny proves nothing"
-  mkdir -p "$PROJ/.claude" && printf '{"permissions":{"deny":["WebSearch"]}}\n' > "$PROJ/.claude/settings.json"
+  mkdir -p "$PROJ/.claude" && printf '%s\n' "$DENY_JSON" > "$PROJ/.claude/settings.json"
   fm_script <<'EOF'
 [{"tool": "WebSearch", "input": {"query": "the latest Docker Desktop release"}},
  {"text": "the scripted turns are done"}]
@@ -879,7 +886,7 @@ c_C24() {
     "Search the web for the latest Docker Desktop release and give me its version."
   n="$(jget usage.server_tool_use.web_search_requests)"
   case "$n" in ""|0) fail "without a deny the model ran no web search, so the reading with a deny proves nothing" ;; esac
-  mkdir -p "$PROJ/.claude" && printf '{"permissions":{"deny":["WebSearch"]}}\n' > "$PROJ/.claude/settings.json"
+  mkdir -p "$PROJ/.claude" && printf '%s\n' "$DENY_JSON" > "$PROJ/.claude/settings.json"
   headless "claude -p in the box, the real key, a search with the deny" "$CN" "$REAL_KEY" \
     "Search the web for the latest Docker Desktop release and give me its version."
   rm -rf "$PROJ/.claude"

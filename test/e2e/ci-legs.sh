@@ -134,15 +134,12 @@ LOGS="$ROOT/logs/$(date -u +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$LOGS" || die "cannot create $LOGS"
 
 # ── The owned-engine file, out of sight for the suite leg ────────────────────
-MARK_MOVED=0
 mark_back() {
   if [ -e "$MARK_AWAY" ] && [ ! -e "$MARK" ]; then sudo -n mv "$MARK_AWAY" "$MARK" 2>/dev/null || true; fi
-  MARK_MOVED=0
 }
 mark_aside() {
   [ -e "$MARK" ] || return 0
   sudo -n mv "$MARK" "$MARK_AWAY" 2>/dev/null || return 1
-  MARK_MOVED=1
 }
 # An earlier run that was killed inside its suite leg left the file aside.
 mark_back
@@ -150,6 +147,8 @@ mark_back
 # ── One leg: its own session, SIGINT at its default, its output in a file ────
 LEG_PID=""
 STOPPED=""
+# shellcheck disable=SC2317
+# (Called by the traps below, which shellcheck does not follow.)
 on_signal() {                            # <signal name>
   STOPPED="$1"
   # One signal to the whole leg, which then does its own teardown.

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2317
-# (The cases are functions called by name, "c_$id", which shellcheck reads as
-# code nobody reaches.)
+# shellcheck disable=SC2317,SC2016,SC2015
+# (SC2317: the cases are functions called by name, "c_$id", which shellcheck
+# reads as code nobody reaches. SC2016: code handed to another shell sits in
+# single quotes on purpose. SC2015: "test && test || die" is used only where
+# the middle part is a test with no effect of its own.)
 # ─────────────────────────────────────────────────────────────────────────────
 # test/e2e/egress-owned.sh: the real-engine cases that no script may run on a
 # daemon that holds somebody's boxes. It needs a Docker daemon of its own: a
@@ -309,7 +311,7 @@ cli_eval() {                             # <code> [args...]
 # name the product uses. One line may change, and only with --assume-validated.
 make_copy() {
   local old kind
-  rm -rf "$CAND_DIR/bin" "$CAND_DIR/docker"
+  rm -rf "${CAND_DIR:?}/bin" "${CAND_DIR:?}/docker"
   mkdir -p "$CAND_DIR/bin" || die "cannot create $CAND_DIR/bin"
   cp "$CLEAT_SRC" "$CLEAT_COPY" || die "cannot copy $CLEAT_SRC"
   chmod 0755 "$CLEAT_COPY"
@@ -350,7 +352,7 @@ make_copy() {
 # case that needs it then fails with that reason.
 REL_OK=0 REL_WHY="" REL_VERSION="" REL_SPEC="" REL_IMAGE="" REL_FROM=""
 released_fetch() {                       # <tag>: the tag's tree into $REL_DIR
-  local tag="$1" dl="$ROOT/released-dl" top
+  local tag="$1" dl="$ROOT/released-dl" top f
   if git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 \
      && git -C "$REPO" rev-parse -q --verify "refs/tags/$tag" >/dev/null 2>&1; then
     mkdir -p "$REL_DIR" || { REL_WHY="cannot create $REL_DIR"; return 1; }
@@ -368,8 +370,10 @@ released_fetch() {                       # <tag>: the tag's tree into $REL_DIR
   if ! tar -xzf "$dl/r.tgz" -C "$dl" 2>>"$LOGS/released-download.err"; then
     REL_WHY="the downloaded archive of $tag could not be unpacked"; rm -rf "$dl"; return 1
   fi
-  top="$(ls -d "$dl"/*/bin/cleat 2>/dev/null | head -n 1)"
-  top="${top%/bin/cleat}"
+  top=""
+  for f in "$dl"/*/bin/cleat; do
+    if [ -f "$f" ]; then top="${f%/bin/cleat}"; break; fi
+  done
   if [ -z "$top" ] || [ ! -f "$top/docker/Dockerfile" ]; then
     REL_WHY="the downloaded archive of $tag holds no bin/cleat and docker/Dockerfile"; rm -rf "$dl"; return 1
   fi
@@ -774,7 +778,7 @@ rm_gateway() {                           # <box hash>
 wipe_box() {                             # <container> <hash> <project dir>
   rm_box "$1" "$3"
   rm_gateway "$2"
-  rm -rf "$CFG_DIR/egress-rendered/$2" "$RUN_DIR/$1"
+  rm -rf "${CFG_DIR:?}/egress-rendered/$2" "${RUN_DIR:?}/$1"
   rm -f "$CFG_DIR/egress-boxes/$1" "$CFG_DIR/egress-boxes/$1.session" "$CFG_DIR/egress-pins/$1" "$CFG_DIR/egress-notices/$1"
 }
 
@@ -1252,6 +1256,7 @@ c_O11() {
   want_has "Stopped 1 idle session" "the sweep did not say it stopped the idle box"
   want_eq "$(state_of "$C_SWB")" exited "the detached box past the grace"
   want_eq "$(state_of "$G_SWB")" exited "the gateway of the box the sweep stopped"
+  vol_exists "$V_SWB" || fail "the sweep removed the socket volume of a box it only stopped"
   want_eq "$(state_of "$C_SWA") $(state_of "$G_SWA")" "running running" "the box being launched and its gateway"
   [ ! -e "$CFG_DIR/egress-boxes/$C_SWB.session" ] || fail "a session marker of the swept box is left"
 }
@@ -1397,6 +1402,7 @@ c_O14() {
   xcl "$P_HOOK" rm
   want_has "Removed $C_HOOK." "cleat rm did not remove the hooks box"
   exists "$G_HOOK" && fail "the gateway of the hooks box is still there"
+  vol_exists "$V_HOOK" && fail "the socket volume of the hooks box is still there"
   o14_settings_back "$had"
 }
 o14_settings_back() {                    # <1 when the file was there before>

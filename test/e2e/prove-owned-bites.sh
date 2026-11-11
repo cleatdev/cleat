@@ -133,7 +133,7 @@ while IFS='~' read -r name cases must fn old new; do
     fi
   done
   [ "$ok" = 1 ] || N_BAD=$((N_BAD + 1))
-  rm -rf "$WORK/$name"
+  rm -rf "${WORK:?}/$name"
 done <<EOF
 $BREAKS
 EOF

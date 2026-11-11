@@ -5,17 +5,35 @@
 # Settings window to copy them down.
 #
 #   ./test/e2e/host-facts.sh [--tsv <file>] [--no-docker] [--measure <image>]
+#                              [--key-names]
 #
 # It prints the host OS, the Docker Desktop version, the virtual machine
-# manager, the file sharing implementation and the shared directories. It
-# reads and never writes. --no-docker asks the daemon nothing, so the app's
-# version is all it knows of the engine. With --measure it also starts one
-# container of the named image for a second, with no network, to read what
-# the VM itself says about a shared folder. Without it nothing is started.
+# manager, the file sharing implementation and how many folders are shared.
+# It reads and never writes. --no-docker asks the daemon nothing, so the
+# app's version is all it knows of the engine. With --measure it also starts
+# one container of the named image for a second, with no network, to read
+# what the VM itself says about a shared folder. Without it nothing is
+# started.
 #
 # Where each fact comes from is printed beside it. A fact that could not be
 # read is the word unknown and is never guessed: the record must not carry a
 # value that no file and no engine gave. A missing file is never an error.
+#
+# WHAT IT NEVER PRINTS. The record is kept and may be published, so nothing
+# of this machine goes into it that could name a person, a client or a
+# computer: no folder, no path, no user name, no host name. Every value is
+# one of three kinds:
+#   - a word this script wrote itself (Apple Virtualization framework,
+#     VirtioFS, unknown and their like)
+#   - a count
+#   - a version, and only when it has the form of one. A text of any other
+#     form is replaced by a fixed phrase and is not printed
+# The shared folders are a count and whether they are Docker's default
+# five. A settings key is named only when this script knows it. The others
+# are counted. --key-names prints the names of those others on the terminal
+# and never into the --tsv file: a name is text out of Docker Desktop's
+# file, so read it before it goes anywhere. The value of such a key is
+# printed when it is true, false or a number and never when it is a string.
 #
 # UNVERIFIED: NEVER RUN ON macOS. What each reading rests on:
 #   the file    ~/Library/Group Containers/group.com.docker/settings-store.json
@@ -38,12 +56,13 @@
 #               `defaults read`, never checked on a Mac
 # So the row "vm manager" may be WRONG on a Mac, not only unknown: if
 # UseLibkrun is not the key of Docker VMM, such a Mac reads as the Apple
-# Virtualization framework. The row "related keys" prints every key that
-# names a VM manager as it is written. --measure reads the file sharing
-# kind from the VM itself. Trust those two over the rows above them until a
-# Mac run has compared this output with Settings once (General for the
-# virtual machine manager and the file sharing choice, Resources for the
-# shared folders).
+# Virtualization framework. The row "related keys" prints the keys this
+# script knows as they are written and counts the others that name a VM
+# manager (--key-names names them). --measure reads the file sharing kind
+# from the VM itself. Trust those two over the rows above them until a Mac
+# run has compared this output with Settings once (General for the virtual
+# machine manager and the file sharing choice, Resources for the shared
+# folders).
 #
 # Written for bash 3.2 and BSD coreutils. No jq, no python.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -52,12 +71,13 @@ set -u
 say() { printf '%s\n' "$*"; }
 die() { printf 'host-facts: %s\n' "$*" >&2; exit 2; }
 
-OPT_TSV="" OPT_MEASURE="" OPT_NO_DOCKER=0
+OPT_TSV="" OPT_MEASURE="" OPT_NO_DOCKER=0 OPT_KEY_NAMES=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --tsv) [ $# -ge 2 ] || die "--tsv needs a file"; OPT_TSV="$2"; shift ;;
     --measure) [ $# -ge 2 ] || die "--measure needs an image name"; OPT_MEASURE="$2"; shift ;;
     --no-docker) OPT_NO_DOCKER=1 ;;
+    --key-names) OPT_KEY_NAMES=1 ;;
     --help|-h) awk 'NR >= 2 { print } NR > 2 && /^# ──/ { exit }' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -68,16 +88,28 @@ done
 DD_DIR="${CLEAT_FACTS_DD_DIR:-${HOME:-}/Library/Group Containers/group.com.docker}"
 DD_APP="${CLEAT_FACTS_DD_APP:-/Applications/Docker.app}"
 
-# A path under HOME with HOME written as a tilde, so the record names no user.
-# Spelled with a case and a prefix strip: bash 3.2 cannot parse a default
-# value with a slash inside a pattern substitution.
-FACTS_HOME="${HOME:-/nonexistent}"
-tilde() {                                # <path>
-  case "$1" in
-    "$FACTS_HOME"|"$FACTS_HOME"/*) printf '~%s' "${1#"$FACTS_HOME"}" ;;
-    *) printf '%s' "$1" ;;
-  esac
+# The gate for every text this machine hands over (a version from a tool,
+# the engine's name from the daemon). It is printed only when the whole of
+# it has the form this script expects. Anything else prints nothing and the
+# caller writes a fixed phrase, so a text nobody foresaw never reaches the
+# record. True when it was printed.
+NL='
+'
+expected() {                             # <text> <the form, an extended regex for the whole of it>
+  case "$1" in ""|*"$NL"*) return 1 ;; esac
+  printf '%s\n' "$1" | LC_ALL=C grep -Eq -e "^($2)\$" || return 1
+  printf '%s' "$1"
 }
+VERSION_FORM='[0-9]{1,4}(\.[0-9]{1,6}){0,3}'
+BASH_FORM='[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,3}\([0-9]{1,3}\)-[a-z0-9]{1,12}'
+ENGINE_FORM='Docker Desktop [0-9]{1,3}(\.[0-9]{1,4}){1,3} \([0-9]{1,9}\)|Docker Engine - (Community|Enterprise)'
+# Where Docker Desktop keeps its settings, in words: the path itself holds
+# the home directory and so a user name.
+DD_WHERE="Docker Desktop's settings folder (Library/Group Containers/group.com.docker in the home directory)"
+# The settings keys this script knows, in lower case.
+KNOWN_KEYS="usevirtualizationframework usevirtualizationframeworkvirtiofs usevirtualizationframeworkrosetta uselibkrun usegrpcfuse"
+# The folders Docker Desktop shares when nobody changed the list.
+DEFAULT_SHARED="/Users /Volumes /private /tmp /var/folders"
 
 FACTS=""
 fact() {                                 # <name> <value> <where it was read>
@@ -115,47 +147,63 @@ dd_list() {                              # <file> <key in lower case>
 }
 
 # Every key of the file that could name a VM manager or a file sharing kind,
-# with its value. Printed raw, so a key this script does not know still
-# reaches the record.
+# one a line as name=value. A name is letters only. A value is true, false
+# or a number. A string value is never carried: it reads "a-string".
 dd_related() {                           # <file>
   LC_ALL=C grep -iEo '"[A-Za-z]*(virtual|vmm|krun|qemu|hyperkit|grpcfuse|virtiofs|rosetta)[A-Za-z]*"[[:space:]]*:[[:space:]]*(true|false|"[^"]*"|[0-9]+)' "$1" 2>/dev/null \
-    | LC_ALL=C sed 's/[[:space:]]*:[[:space:]]*/=/' | LC_ALL=C tr -d '"' | LC_ALL=C sort | tr '\n' ' '
+    | LC_ALL=C sed -e 's/:[[:space:]]*".*$/:a-string/' -e 's/[[:space:]]*:[[:space:]]*/=/' | LC_ALL=C tr -d '"' | LC_ALL=C sort
+}
+is_known_key() {                         # <name>
+  local low
+  low="$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  case " $KNOWN_KEYS " in *" $low "*) return 0 ;; esac
+  return 1
 }
 
 say "Host facts for the validation record"
 
 # ── The host ─────────────────────────────────────────────────────────────────
 os="$(uname -s 2>/dev/null || true)"
+case "$os" in Darwin|Linux) ;; *) os="another system" ;; esac
 arch="$(uname -m 2>/dev/null || true)"
+case "$arch" in arm64|aarch64|x86_64|amd64|i386) ;; *) arch="another architecture" ;; esac
 if [ "$os" = Darwin ] && command -v sw_vers >/dev/null 2>&1; then
-  fact "host" "macOS $(sw_vers -productVersion 2>/dev/null) ($arch)" "sw_vers, uname -m"
+  osv="$(expected "$(sw_vers -productVersion 2>/dev/null || true)" "$VERSION_FORM")" || osv="of a version that has no form this script expects"
+  fact "host" "macOS $osv ($arch)" "sw_vers, uname -m"
 else
   fact "host" "$os ($arch)" "uname"
 fi
-fact "bash" "$(/bin/bash -c 'printf %s "$BASH_VERSION"' 2>/dev/null || true) at /bin/bash, $(bash -c 'printf %s "$BASH_VERSION"' 2>/dev/null || true) first on PATH" "the two shells themselves"
+sh_bin="$(expected "$(/bin/bash -c 'printf %s "$BASH_VERSION"' 2>/dev/null || true)" "$BASH_FORM")" || sh_bin="unknown"
+sh_path="$(expected "$(bash -c 'printf %s "$BASH_VERSION"' 2>/dev/null || true)" "$BASH_FORM")" || sh_path="unknown"
+fact "bash" "$sh_bin at /bin/bash, $sh_path first on PATH" "the two shells themselves"
 
 # ── Docker Desktop's version ─────────────────────────────────────────────────
-engine=""
+engine="" engine_raw=""
 if [ "$OPT_NO_DOCKER" = 0 ] && command -v docker >/dev/null 2>&1; then
-  engine="$(docker version --format '{{.Server.Platform.Name}}' 2>/dev/null || true)"
+  engine_raw="$(docker version --format '{{.Server.Platform.Name}}' 2>/dev/null || true)"
+  # The daemon's own name for itself. Any text may stand there, so only the
+  # forms a Docker Desktop or a Docker Engine writes are printed.
+  engine="$(expected "$engine_raw" "$ENGINE_FORM")" || engine=""
 fi
 app=""
 if [ -f "$DD_APP/Contents/Info.plist" ] && command -v defaults >/dev/null 2>&1; then
-  app="$(defaults read "$DD_APP/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)"
-  build="$(defaults read "$DD_APP/Contents/Info" CFBundleVersion 2>/dev/null || true)"
+  app="$(expected "$(defaults read "$DD_APP/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)" "$VERSION_FORM")" || app=""
+  build="$(expected "$(defaults read "$DD_APP/Contents/Info" CFBundleVersion 2>/dev/null || true)" '[0-9]{1,9}')" || build=""
   [ -n "$app" ] && [ -n "$build" ] && app="$app ($build)"
 fi
 if [ -n "$engine" ]; then
   fact "engine" "$engine" "docker version, the engine that is running"
+elif [ -n "$engine_raw" ]; then
+  fact "engine" "an engine whose name has no form this script expects (not printed)" "docker version, the engine that is running"
 elif [ "$OPT_NO_DOCKER" = 1 ]; then
   fact "engine" "unknown" "the daemon was not asked (--no-docker)"
 else
   fact "engine" "unknown" "docker did not answer"
 fi
 if [ -z "$app" ]; then
-  fact "docker desktop" "unknown" "no $DD_APP/Contents/Info.plist that defaults can read"
+  fact "docker desktop" "unknown" "no Docker.app/Contents/Info.plist with a version that defaults can read"
 else
-  fact "docker desktop" "$app" "$DD_APP/Contents/Info.plist, the app that is installed"
+  fact "docker desktop" "$app" "Docker.app/Contents/Info.plist, the app that is installed"
   case "$engine" in
     *"$app"*|"") ;;
     *) say "  ! the installed app and the running engine name different versions. Docker Desktop was updated and not restarted, or another engine answers." ;;
@@ -167,10 +215,12 @@ settings=""
 for f in "$DD_DIR/settings-store.json" "$DD_DIR/settings.json"; do
   if [ -r "$f" ]; then settings="$f"; break; fi
 done
-shown="$(tilde "$settings")"
+# The file is named by its own name, which is one of the two above, and
+# never by its path.
+shown="${settings##*/}"
 
 if [ -z "$settings" ]; then
-  fact "vm manager" "unknown" "no settings-store.json or settings.json under $(tilde "$DD_DIR")"
+  fact "vm manager" "unknown" "no settings-store.json or settings.json in $DD_WHERE"
   fact "file sharing" "unknown" "the same"
 else
   vf="$(dd_bool "$settings" usevirtualizationframework)"
@@ -198,13 +248,44 @@ else
   fi
   fact "file sharing" "$share" "$shown: UseVirtualizationFrameworkVirtioFS=${vfs:-absent} UseGrpcfuse=${grpc:-absent}"
 
-  dirs="$(dd_list "$settings" filesharingdirectories | while IFS= read -r d; do tilde "$d"; printf ' '; done)"
+  # The folders are counted and compared with Docker's default five. Not
+  # one is named: a folder is a project, a client, a volume called after a
+  # person or another account's home.
+  dirs="$(dd_list "$settings" filesharingdirectories | LC_ALL=C sort)"
   if [ -n "$dirs" ]; then
-    fact "shared folders" "${dirs% }" "$shown: FilesharingDirectories"
+    n_dirs="$(printf '%s\n' "$dirs" | grep -c '')"
+    if [ "$(printf '%s\n' "$dirs" | tr '\n' ' ')" = "$(printf '%s\n' "$DEFAULT_SHARED" | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')" ]; then
+      fact "shared folders" "$n_dirs, Docker's default list" "$shown: FilesharingDirectories. The default is $DEFAULT_SHARED"
+    else
+      fact "shared folders" "$n_dirs, not Docker's default list (their names are not printed)" "$shown: FilesharingDirectories"
+    fi
   else
-    fact "shared folders" "unknown" "$shown has no FilesharingDirectories list. Docker's default is /Users /Volumes /private /tmp /var/folders"
+    fact "shared folders" "unknown" "$shown has no FilesharingDirectories list. Docker's default is $DEFAULT_SHARED"
   fi
-  [ -n "$related" ] && fact "related keys" "${related% }" "$shown, every key that names a VM manager or a file sharing kind"
+
+  # The keys this script knows, as they are written. The others that name a
+  # VM manager or a file sharing kind are counted.
+  known="" n_other=0 others=""
+  while IFS= read -r kv; do
+    [ -n "$kv" ] || continue
+    if is_known_key "${kv%%=*}"; then
+      known="$known $kv"
+    else
+      n_other=$((n_other + 1))
+      others="$others $kv"
+    fi
+  done <<EOF_RELATED
+$related
+EOF_RELATED
+  if [ -n "$known" ] || [ "$n_other" -gt 0 ]; then
+    if [ "$n_other" -gt 0 ]; then known="$known and $n_other this script does not know (--key-names names them)"; fi
+    fact "related keys" "${known# }" "$shown, the keys that name a VM manager or a file sharing kind"
+  fi
+  if [ "$OPT_KEY_NAMES" = 1 ] && [ "$n_other" -gt 0 ]; then
+    # On the terminal only. FACTS is not touched, so the --tsv file never
+    # holds a name this script did not know.
+    say "  keys this script does not know, for your eyes before they go anywhere:${others}"
+  fi
 fi
 
 # ── What the VM itself says (optional, one container for a second) ───────────
@@ -227,27 +308,30 @@ echo "virtiofs_devices=$n"
 if [ -n "$OPT_MEASURE" ]; then
   [ "$OPT_NO_DOCKER" = 0 ] || die "--measure starts a container, so it cannot go with --no-docker"
   command -v docker >/dev/null 2>&1 || die "--measure needs docker"
-  docker image inspect "$OPT_MEASURE" >/dev/null 2>&1 || die "--measure: no image named $OPT_MEASURE. Nothing is pulled for this."
+  docker image inspect "$OPT_MEASURE" >/dev/null 2>&1 || die "--measure: this daemon holds no image of that name. Nothing is pulled for this."
   src="${CLEAT_E2E_ROOT:-${HOME:-}/.cleat-e2e}"
   if [ ! -d "$src" ] || [ -L "$src" ]; then
-    die "--measure: $src is not a plain directory. Run the harness once first, or set CLEAT_E2E_ROOT."
+    die "--measure: the harness's directory (~/.cleat-e2e, or CLEAT_E2E_ROOT) is not a plain directory. Run the harness once first."
   fi
   name="cleat-e2e-facts-$$"
   got="$(docker run --rm --name "$name" --network none --entrypoint sh \
     --mount "type=bind,source=$src,target=/facts-src,readonly" "$OPT_MEASURE" -c "$MEASURE_SH" 2>/dev/null)" || got=""
   docker rm -f "$name" >/dev/null 2>&1 || true
   fst="$(printf '%s\n' "$got" | sed -n 's/^bind_fstype=//p')"
-  nfs="$(printf '%s\n' "$got" | sed -n 's/^virtiofs_devices=//p')"
+  nfs="$(expected "$(printf '%s\n' "$got" | sed -n 's/^virtiofs_devices=//p')" '[0-9]{1,4}')" || nfs="an unknown number of"
   if [ -z "$fst" ]; then
-    fact "measured" "unknown" "a container of $OPT_MEASURE did not answer"
+    fact "measured" "unknown" "a container of the image named with --measure did not answer"
   else
+    # The file system type is the kernel's word. It is printed when it is
+    # one of these and never otherwise.
     case "$fst" in
       fakeowner|virtiofs) word="VirtioFS" ;;
       fuse.grpcfuse) word="gRPC FUSE" ;;
       fuse.osxfs|osxfs) word="osxfs" ;;
-      *) word="a kind this script does not know" ;;
+      ext4|xfs|btrfs|overlay|tmpfs|9p|fuse) word="not a Mac's share" ;;
+      *) word="a kind this script does not know" fst="a type that is not printed" ;;
     esac
-    fact "measured" "$word (the bind reads as $fst, $nfs virtio file system devices)" "the mount table of a container of $OPT_MEASURE"
+    fact "measured" "$word (the bind reads as $fst, $nfs virtio file system devices)" "the mount table of a container of the image named with --measure"
     case "${share:-}" in
       "unknown"|"") ;;
       "$word"*) ;;

@@ -741,8 +741,9 @@ JSON
   assert_success
   assert_line --regexp '^  vm manager +Apple Virtualization framework$'
   assert_line --regexp '^  file sharing +VirtioFS$'
-  assert_line --regexp '^  shared folders +/Users /Volumes$'
-  assert_line --partial "UseVirtualizationFramework=true UseLibkrun=false"
+  assert_line --regexp "^  shared folders +2, not Docker's default list "
+  assert_line --partial "read from: settings-store.json: UseVirtualizationFramework=true UseLibkrun=false"
+  assert_line --regexp '^  related keys +UseGrpcfuse=false UseLibkrun=false UseVirtualizationFramework=true UseVirtualizationFrameworkVirtioFS=true$'
   assert_line --partial "! the VM manager is read from two keys that Docker's pages do not name"
 }
 
@@ -799,15 +800,125 @@ JSON
   assert_output "1"
 }
 
-@test "host-facts: a path under HOME is written with a tilde, so the record names no user" {
-  mkdir -p "$TEST_TEMP/home/Library/dd"
-  printf '%s\n' "{\"FilesharingDirectories\": [\"$TEST_TEMP/home/src\"], \"UseVirtualizationFramework\": true}" > "$TEST_TEMP/home/Library/dd/settings-store.json"
-  run env PATH="$BIN:$PATH" HOME="$TEST_TEMP/home" CLEAT_FACTS_DD_DIR="$TEST_TEMP/home/Library/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
-    bash "$FACTS" --no-docker
+# ── host-facts: what never reaches the record ────────────────────────────────
+# The record is kept and may be published. A folder is a project, a client, a
+# volume called after a person or another account's home. A string in the
+# settings file or a name the daemon gives itself may be a computer's name.
+# Not one of them is printed: a count, a word of the script's own or a version
+# of the form of one, and nothing else.
+
+@test "host-facts: the shared folders are a count and never a name, in the output and in the record" {
+  cat > "$TEST_TEMP/dd/settings-store.json" <<'JSON'
+{
+  "UseVirtualizationFramework": true,
+  "FilesharingDirectories": ["/Users", "/Volumes", "/private", "/tmp", "/var/folders", "/Users/someone/Workspaces/acme-corp-client", "/Volumes/Firstname-Lastname-Backup", "/Users/another.person/shared"]
+}
+JSON
+  facts --no-docker --tsv "$TEST_TEMP/facts.tsv"
   assert_success
-  assert_line --regexp '^  shared folders +~/src$'
-  assert_line --partial "read from: ~/Library/dd/settings-store.json"
-  refute_output --partial "$TEST_TEMP/home"
+  assert_line --regexp "^  shared folders +8, not Docker's default list \(their names are not printed\)$"
+  for word in acme-corp-client Firstname-Lastname another.person someone Workspaces; do
+    refute_output --partial "$word"
+    run grep -c -e "$word" "$TEST_TEMP/facts.tsv"
+    assert_output "0"
+    facts --no-docker
+  done
+  # Docker's own five, in any order, are called the default. Five others are not.
+  printf '%s\n' '{"FilesharingDirectories": ["/var/folders", "/Users", "/tmp", "/private", "/Volumes"]}' > "$TEST_TEMP/dd/settings-store.json"
+  facts --no-docker
+  assert_line --regexp "^  shared folders +5, Docker's default list$"
+  printf '%s\n' '{"FilesharingDirectories": ["/var/folders", "/Users", "/tmp", "/private", "/Volumes/Firstname-Lastname-Backup"]}' > "$TEST_TEMP/dd/settings-store.json"
+  facts --no-docker
+  assert_line --regexp "^  shared folders +5, not Docker's default list "
+  refute_output --partial "Firstname"
+}
+
+@test "host-facts: a settings key the script does not know is counted, named only with --key-names and its string value is never printed" {
+  cat > "$TEST_TEMP/dd/settings-store.json" <<'JSON'
+{
+  "UseVirtualizationFramework": true,
+  "VirtualMachineName": "firstname-macbook",
+  "VmmHelperCount": 3
+}
+JSON
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  related keys +UseVirtualizationFramework=true and 2 this script does not know \(--key-names names them\)$'
+  refute_output --partial "VirtualMachineName"
+  refute_output --partial "VmmHelperCount"
+  refute_output --partial "firstname-macbook"
+  facts --no-docker --key-names --tsv "$TEST_TEMP/facts.tsv"
+  assert_success
+  assert_line --partial "keys this script does not know, for your eyes before they go anywhere: VirtualMachineName=a-string VmmHelperCount=3"
+  refute_output --partial "firstname-macbook"
+  # The names are for the terminal. The record never holds one.
+  run grep -c -e "VirtualMachineName" -e "VmmHelperCount" -e "firstname" "$TEST_TEMP/facts.tsv"
+  assert_output "0"
+}
+
+@test "host-facts: no path of this machine is printed, whatever the home directory and the settings folder are called" {
+  mkdir -p "$TEST_TEMP/home/firstname.lastname/Library/acme-corp"
+  printf '%s\n' '{"UseVirtualizationFramework": true, "UseGrpcfuse": true}' > "$TEST_TEMP/home/firstname.lastname/Library/acme-corp/settings-store.json"
+  run env PATH="$BIN:$PATH" HOME="$TEST_TEMP/home/firstname.lastname" CLEAT_FACTS_DD_DIR="$TEST_TEMP/home/firstname.lastname/Library/acme-corp" \
+    CLEAT_FACTS_DD_APP="$TEST_TEMP/home/firstname.lastname/Applications/Docker.app" bash "$FACTS" --no-docker --tsv "$TEST_TEMP/facts.tsv"
+  assert_success
+  assert_line --partial "read from: settings-store.json: UseVirtualizationFramework=true UseLibkrun=absent"
+  assert_line --partial "read from: no Docker.app/Contents/Info.plist with a version that defaults can read"
+  refute_output --partial "$TEST_TEMP"
+  refute_output --partial "firstname"
+  refute_output --partial "acme-corp"
+  run grep -c -e "$TEST_TEMP" -e "firstname" -e "acme-corp" "$TEST_TEMP/facts.tsv"
+  assert_output "0"
+  # With no settings file the folder is named in words and not by its path.
+  rm "$TEST_TEMP/home/firstname.lastname/Library/acme-corp/settings-store.json"
+  run env PATH="$BIN:$PATH" HOME="$TEST_TEMP/home/firstname.lastname" CLEAT_FACTS_DD_DIR="$TEST_TEMP/home/firstname.lastname/Library/acme-corp" \
+    CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" bash "$FACTS" --no-docker
+  assert_success
+  assert_line --partial "read from: no settings-store.json or settings.json in Docker Desktop's settings folder"
+  refute_output --partial "firstname"
+  refute_output --partial "acme-corp"
+}
+
+@test "host-facts: an engine name, a version and a file system type of a form nobody expected are replaced by a fixed phrase" {
+  # The daemon names itself after a computer and macOS reports a version with
+  # a person's name in it. Neither text is printed.
+  cat > "$BIN/docker" <<'SH'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$1" >> "$CALLS"
+case "$1" in
+  version) echo "Docker Engine on firstname-macbook.local" ;;
+  image) exit 0 ;;
+  run) printf 'bind_fstype=fuse.firstname-share\nvirtiofs_devices=1\n' ;;
+esac
+exit 0
+SH
+  printf '#!/usr/bin/env bash\necho "15.1 built by firstname"\n' > "$BIN/sw_vers"
+  chmod +x "$BIN/docker" "$BIN/sw_vers"
+  echo Darwin > "$STUB/uname"
+  mkdir -p "$TEST_TEMP/home/.cleat-e2e"
+  facts --measure registry.acme-corp.example/box:latest
+  assert_success
+  assert_line --regexp '^  engine +an engine whose name has no form this script expects \(not printed\)$'
+  assert_line --regexp '^  host +macOS of a version that has no form this script expects \(x86_64\)$'
+  assert_line --regexp '^  measured +a kind this script does not know \(the bind reads as a type that is not printed, 1 virtio file system devices\)$'
+  refute_output --partial "firstname"
+  refute_output --partial "acme-corp"
+  # The forms it does expect are printed as they are.
+  printf '#!/usr/bin/env bash\necho "15.1"\n' > "$BIN/sw_vers"
+  cat > "$BIN/docker" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  version) echo "Docker Desktop 4.96.3 (244472)" ;;
+  image) exit 0 ;;
+  run) printf 'bind_fstype=fakeowner\nvirtiofs_devices=2\n' ;;
+esac
+exit 0
+SH
+  facts --measure cleat-mtval
+  assert_success
+  assert_line --regexp '^  engine +Docker Desktop 4\.96\.3 \(244472\)$'
+  assert_line --regexp '^  host +macOS 15\.1 \(x86_64\)$'
+  assert_line --regexp '^  measured +VirtioFS \(the bind reads as fakeowner, 2 virtio file system devices\)$'
 }
 
 @test "host-facts: an unknown argument is a usage error and --measure refuses to go with --no-docker" {

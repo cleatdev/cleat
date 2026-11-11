@@ -382,6 +382,17 @@ def program_rules(tool, flags):
     return rules
 
 
+# A GNU form with its BSD twin after || on the same line is a deliberate
+# two-way branch: one of the two runs on every host. Nothing else is taken
+# for one. A branch over several lines still wants the "# portable:" mark.
+TWO_WAY = {
+    "stat-c": r"\|\|\s*stat\s+" + SHORT + r"-f\b",
+    "date-d": r"\|\|\s*date\s+(?:-u\s+)?-[rjv]\b",
+    # The twin itself: date -r means seconds only where date -d failed first.
+    "date-r": r"\bdate\s+(?:-u\s+)?-d\b[^|]*\|\|\s*date\s+(?:-u\s+)?-r\b",
+}
+
+
 def check_shell(rel, text, findings):
     guarded = set(t for t in GUARDED_TOOLS if re.search(r"command\s+-v\s+" + re.escape(t) + r"\b", text))
     body_flags = ""
@@ -397,6 +408,8 @@ def check_shell(rel, text, findings):
         view = command_view(bare)
         for rule, pat, fix in TOOL_RULES:
             if re.search(pat, view):
+                if rule in TWO_WAY and re.search(TWO_WAY[rule], view):
+                    continue
                 findings.append((rel, num, rule, line.strip(), fix))
         for rule, pat, fix in BASH_RULES:
             if re.search(pat, bare):
@@ -468,6 +481,8 @@ BAD = [
     ("gnu-long-flag", "ls --color=never \"$d\""),
     ("gnu-long-flag", "n=\"$(printf '%s' \"$x\" | wc --bytes)\""),
     ("stat-c", "owner=\"$(stat -c %u \"$f\")\""),
+    ("stat-c", "gid=\"$(stat -c %g \"$s\" 2>/dev/null || echo 0)\""),
+    ("date-d", "t=\"$(date -d \"$when\" +%s 2>/dev/null || echo 0)\""),
     ("date-d", "date -u -d @0 +%s"),
     ("date-r", "date -r \"$f\" +%s"),
     ("date-nanos", "t0=$(date +%s%N)"),
@@ -533,6 +548,9 @@ BAD = [
     ("sed-escape-in-text", "sed '\n  s/,/\\n/g\n' \"$f\""),
 ]
 GOOD = [
+    # The GNU form with its BSD twin after || on the same line.
+    "gid=\"$(stat -c %g \"$s\" 2>/dev/null || stat -f %g \"$s\" 2>/dev/null || true)\"",
+    "t=\"$(date -u -d \"@$n\" +%H:%M 2>/dev/null || date -u -r \"$n\" +%H:%M 2>/dev/null)\"",
     "list=\"$(docker ps --filter label=x --format '{{.Names}}' 2>/dev/null)\" || return 2",
     "docker volume ls --format '{{.Name}}' | LC_ALL=C sort > \"$f\"",
     "docker run --rm --network none \"$img\" true",

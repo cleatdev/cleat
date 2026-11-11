@@ -113,6 +113,9 @@ usage() {
 test/e2e/bsd-leg.sh: the tree under bash 3.2.57 and FreeBSD's tools.
 
   --list               print the case ids and what each proves
+  --check              touch nothing: see that every line of the noise list
+                       names a test the tree has and that every planted line
+                       of case B02 still finds its one line of bin/cleat
   --only <ids>         run a subset (comma or space separated)
   --full               add the cases marked full: the rest of the unit suite
                        and the real-engine harness
@@ -173,12 +176,13 @@ bounded() {                              # <secs> <mark> <command...>
 }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
-OPT_LIST=0 OPT_FULL=0 OPT_KEEP=0 OPT_RMI=0 OPT_ONLY="" OPT_JOBS=3 OPT_REAL_ONLY=""
+OPT_LIST=0 OPT_CHECK=0 OPT_FULL=0 OPT_KEEP=0 OPT_RMI=0 OPT_ONLY="" OPT_JOBS=3 OPT_REAL_ONLY=""
 OPT_ASSUME="${CLEAT_E2E_ASSUME_VALIDATED:-0}"
 TREE_SRC="$REPO"
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) OPT_LIST=1 ;;
+    --check) OPT_CHECK=1 ;;
     --full) OPT_FULL=1 ;;
     --keep) OPT_KEEP=1 ;;
     --rmi) OPT_RMI=1 ;;
@@ -240,14 +244,100 @@ selected() {                             # <id> <set>
   return 1
 }
 
+[ -d "$TREE_SRC" ] || die "no such tree: $TREE_SRC"
+TREE_SRC="$(cd "$TREE_SRC" && pwd)"
+[ -f "$NOISE_FILE" ] || die "the noise list is missing: $NOISE_FILE"
+
+# ── What is noise ────────────────────────────────────────────────────────────
+# kind | file | text | why
+#   fail | <bats file> | <the test's whole name>   | why it fails here and not on a Mac
+#   skip | <bats file or *> | <words of the skip reason> | why a Mac skips it too
+NK=() ; NF=() ; NT=() ; NW=()
+while IFS='|' read -r n_kind n_file n_text n_why; do
+  case "$n_kind" in ""|"#"*) continue ;; esac
+  case "$n_kind" in
+    fail|skip) ;;
+    *) die "known-noise.txt: a line starts with '$n_kind', not fail or skip" ;;
+  esac
+  if [ -z "$n_file" ] || [ -z "$n_text" ] || [ -z "$n_why" ]; then
+    die "known-noise.txt: the line for '$n_text' needs four fields"
+  fi
+  NK+=("$n_kind"); NF+=("$n_file"); NT+=("$n_text"); NW+=("$n_why")
+done < "$NOISE_FILE"
+
+noise_fail() {                           # <file> <test name>: is this failure listed
+  local k=0
+  while [ "$k" -lt "${#NK[@]}" ]; do
+    if [ "${NK[$k]}" = fail ] && [ "${NF[$k]}" = "$1" ] && [ "${NT[$k]}" = "$2" ]; then return 0; fi
+    k=$((k + 1))
+  done
+  return 1
+}
+noise_skip() {                           # <file> <skip reason>: is this skip listed
+  local k=0
+  while [ "$k" -lt "${#NK[@]}" ]; do
+    if [ "${NK[$k]}" = skip ]; then
+      if [ "${NF[$k]}" = "*" ] || [ "${NF[$k]}" = "$1" ]; then
+        case "$2" in *"${NT[$k]}"*) return 0 ;; esac
+      fi
+    fi
+    k=$((k + 1))
+  done
+  return 1
+}
+
+
+# ── --check: the lists against the tree, with no engine ──────────────────────
+# A test renamed or a line of bin/cleat reshaped leaves a list stale. That
+# shows here, in a unit test on every machine, before it shows in a bottle.
+if [ "$OPT_CHECK" = 1 ]; then
+  [ -f "$TREE_SRC/bin/cleat" ] || die "no CLI at $TREE_SRC/bin/cleat"
+  bad=0 n_noise=0 n_seeds=0
+  k=0
+  while [ "$k" -lt "${#NK[@]}" ]; do
+    n_noise=$((n_noise + 1))
+    if [ "${NK[$k]}" = fail ]; then
+      if ! grep -q -F -x -- "@test \"${NT[$k]}\" {" "$TREE_SRC/test/unit/${NF[$k]}.bats" 2>/dev/null; then
+        say "known-noise.txt names a test the tree does not have: ${NF[$k]}.bats: ${NT[$k]}"
+        bad=$((bad + 1))
+      fi
+    elif [ "${NF[$k]}" != "*" ] && [ ! -f "$TREE_SRC/test/unit/${NF[$k]}.bats" ]; then
+      say "known-noise.txt names a file the tree does not have: ${NF[$k]}.bats"
+      bad=$((bad + 1))
+    fi
+    k=$((k + 1))
+  done
+  while IFS='|' read -r s_name s_file s_words; do
+    [ -n "$s_name" ] || continue
+    n_seeds=$((n_seeds + 1))
+    if ! seed_lines "$s_name"; then say "seed $s_name has no lines"; bad=$((bad + 1)); continue; fi
+    n="$(E2E_OLD="$SEED_OLD" awk '$0 == ENVIRON["E2E_OLD"] { n++ } END { print n + 0 }' "$TREE_SRC/bin/cleat")"
+    if [ "$n" != 1 ]; then
+      say "seed $s_name: the line it replaces is in bin/cleat $n times, not once. Rewrite it in seed_lines"
+      bad=$((bad + 1))
+    fi
+    n="$(grep -c -- "^@test \".*$s_words" "$TREE_SRC/test/unit/$s_file.bats" 2>/dev/null || true)"
+    if [ "$n" != 1 ]; then
+      say "seed $s_name: its words name ${n:-0} tests of $s_file.bats, not one: $s_words"
+      bad=$((bad + 1))
+    fi
+  done <<EOF
+$SEEDS
+EOF
+  if [ "$bad" != 0 ]; then
+    say "FAIL: $bad of the $n_noise noise lines and $n_seeds seeds no longer fit $TREE_SRC"
+    exit 1
+  fi
+  say "PASS: $n_noise noise lines and $n_seeds seeds fit $TREE_SRC"
+  exit 0
+fi
+
 # ── Before anything is created ───────────────────────────────────────────────
 [ -f "$OWNED_MARK" ] || die "refused: $OWNED_MARK is missing.
   This script pulls the image chimeralinux/chimera under its real name, builds
   one from it and, in its last case, starts cages on the engine. It runs only
   on an engine made for a test. Run it in a bottle:
     ./test/e2e/bottle.sh run e2e test/e2e/bsd-leg.sh"
-[ -d "$TREE_SRC" ] || die "no such tree: $TREE_SRC"
-TREE_SRC="$(cd "$TREE_SRC" && pwd)"
 [ -f "$TREE_SRC/bin/cleat" ] || die "no CLI at $TREE_SRC/bin/cleat"
 [ -d "$TREE_SRC/test/unit" ] || die "no test/unit under $TREE_SRC"
 [ -x "$TREE_SRC/test/bats/bin/bats" ] || die "bats is missing under $TREE_SRC/test/bats.
@@ -450,44 +540,6 @@ say "  unit files       $OPT_JOBS at a time, each in a container of its own"
 say "  logs             $LOGS"
 say ""
 
-# ── What is noise ────────────────────────────────────────────────────────────
-# kind | file | text | why
-#   fail | <bats file> | <the test's whole name>   | why it fails here and not on a Mac
-#   skip | <bats file or *> | <words of the skip reason> | why a Mac skips it too
-NK=() ; NF=() ; NT=() ; NW=()
-while IFS='|' read -r n_kind n_file n_text n_why; do
-  case "$n_kind" in ""|"#"*) continue ;; esac
-  case "$n_kind" in
-    fail|skip) ;;
-    *) die "known-noise.txt: a line starts with '$n_kind', not fail or skip" ;;
-  esac
-  if [ -z "$n_file" ] || [ -z "$n_text" ] || [ -z "$n_why" ]; then
-    die "known-noise.txt: the line for '$n_text' needs four fields"
-  fi
-  NK+=("$n_kind"); NF+=("$n_file"); NT+=("$n_text"); NW+=("$n_why")
-done < "$NOISE_FILE"
-
-noise_fail() {                           # <file> <test name>: is this failure listed
-  local k=0
-  while [ "$k" -lt "${#NK[@]}" ]; do
-    if [ "${NK[$k]}" = fail ] && [ "${NF[$k]}" = "$1" ] && [ "${NT[$k]}" = "$2" ]; then return 0; fi
-    k=$((k + 1))
-  done
-  return 1
-}
-noise_skip() {                           # <file> <skip reason>: is this skip listed
-  local k=0
-  while [ "$k" -lt "${#NK[@]}" ]; do
-    if [ "${NK[$k]}" = skip ]; then
-      if [ "${NF[$k]}" = "*" ] || [ "${NF[$k]}" = "$1" ]; then
-        case "$2" in *"${NT[$k]}"*) return 0 ;; esac
-      fi
-    fi
-    k=$((k + 1))
-  done
-  return 1
-}
-
 # ── Case plumbing ────────────────────────────────────────────────────────────
 CASE_ID="" CASE_LOG="" CASE_FAIL=0 CASE_KNOWN=0 CASE_NOTES=""
 log() { printf '%s\n' "$*" >> "$CASE_LOG"; }
@@ -505,7 +557,7 @@ run_one_file() {                         # <container> <name>
   bounded "$FILE_BOUND" "$UNIT/$f.cut" leg_in "$c" "$TREE" "exec ./test/bats/bin/bats test/unit/$f.bats" \
     > "$UNIT/$f.tap" 2>&1 </dev/null || rc=$?
   if [ -f "$UNIT/$f.cut" ]; then
-    docker exec "$c" pkill -KILL -f "test/unit/$f[.]bats" >/dev/null 2>&1 || true
+    docker exec "$c" pkill -KILL -f "test/unit/${f}[.]bats" >/dev/null 2>&1 || true
   fi
   printf '%s %s\n' "$rc" "$((SECONDS - t0))" > "$UNIT/$f.done"
 }

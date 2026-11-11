@@ -8,10 +8,8 @@ case "${1:-}" in
     printf 'C\nC.UTF-8\nPOSIX\n'
     ;;
   *)
-    for v in LANG LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES; do
-      eval "x=\${$v:-}"
-      printf '%s="%s"\n' "$v" "$x"
-    done
+    printf 'LANG="%s"\n' "${LANG:-}"
+    printf 'LC_CTYPE="%s"\n' "${LC_CTYPE:-}"
     printf 'LC_ALL=%s\n' "${LC_ALL:-}"
     ;;
 esac

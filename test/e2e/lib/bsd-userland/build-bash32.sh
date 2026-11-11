@@ -46,6 +46,7 @@ if ! gmake -j4 > "$WORK/make.log" 2>&1; then
 fi
 gmake install > "$WORK/install.log" 2>&1
 
+# shellcheck disable=SC2016
 v="$("$PREFIX/bin/bash" -c 'echo "$BASH_VERSION"')"
 case "$v" in
   3.2.57*) echo "built bash $v" ;;

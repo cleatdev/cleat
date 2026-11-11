@@ -506,8 +506,17 @@ want_saved() {                           # <account>
   want_rc 0 "cleat login into $1 should exit 0"
   want_has "Login successful." "the stand-in never reported a completed sign-in"
   want_has "Auth saved to account $1." "cleat login did not say the login was saved to $1"
-  want_eq "$B_CODE" "302" "what the browser got back from the box through the forward"
-  case "$B_LOC" in *"/oauth/code/success"*) ;; *) fail "the browser was not sent on to the success page the box named: '$B_LOC'" ;; esac
+  want_answered
+}
+# The browser got an answer to its callback. Today that is the 302 the box
+# itself sends, relayed by the forward. Once finding R02 is fixed it is a short
+# fixed page of the host, and this holds for that as well.
+want_answered() {
+  case "$B_CODE" in
+    302) case "$B_LOC" in *"/oauth/code/success"*) ;; *) fail "the browser was sent somewhere else than the success page: '$B_LOC'" ;; esac ;;
+    200) if [ "$B_HEAD" = "$PAGE_MARK" ] || [ "${B_BYTES:-0}" -gt 16384 ] 2>/dev/null; then fail "the browser got ${B_BYTES} bytes that are no fixed page of the host"; fi ;;
+    *) fail "the browser got no answer to its callback through the forward: '${B_CODE:-nothing}'" ;;
+  esac
 }
 store_file() { printf '%s' "$ACCOUNTS/$1/.credentials.json"; }
 store_has() { grep -q -- "$2" "$(store_file "$1")" 2>/dev/null; }
@@ -596,8 +605,7 @@ c_L01() {
     "") fail "the host was never asked to open the sign-in URL the real Claude Code makes" ;;
     *) fail "the URL the host opened is not an authorize URL at claude.com with a loopback redirect: $(printf '%s' "$url" | cut -c1-120)" ;;
   esac
-  want_eq "$B_CODE" "302" "what the browser got back from the real Claude Code through the forward"
-  case "$B_LOC" in *"/oauth/code/success"*) ;; *) fail "the real Claude Code did not send the browser on to its success page: '$B_LOC'" ;; esac
+  want_answered
   want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
   want_has "status code 400" "the token endpoint did not answer the made-up code with a 400"
   counts1="$(gw_counts)"
@@ -646,7 +654,7 @@ c_L03() {
   signin socat 45 label=lab-a gen=1 listen=v4 wait=30 -- code=e2e-made-up-code max_time=20
   if [ $? = 2 ]; then remark "no socat on this host, nothing proven"; return 0; fi
   want_plog "using socat on host" "the socat forward was asked for and another one ran"
-  if [ "$B_CODE" != 302 ] || ! has "Auth saved to account lab-a."; then
+  if ! trace_has "state-ok=1" || ! has "Auth saved to account lab-a."; then
     gap "the socat forward did not carry the callback to a box that listens on 127.0.0.1 alone: the browser got '${B_CODE:-nothing}', the box read '$(printf '%s\n' "$TRACE" | sed -n 's/^request-bytes=//p' | tail -n 1)' bytes, cleat login ended $RC"
     return 0
   fi
@@ -819,8 +827,7 @@ r02_case() {                             # <backend> <where the box listens>
   if [ "$B_HEAD" = "$PAGE_MARK" ]; then
     gap "the host browser received ${B_BYTES:-?} bytes of a page the box wrote, through the $1 forward"
   else
-    case "$B_CODE" in 2??|3??) ;; *) fail "the browser got no answer at all after the callback: '${B_CODE:-nothing}'" ;; esac
-    [ "${B_BYTES:-0}" -le 16384 ] 2>/dev/null || fail "the browser got ${B_BYTES} bytes back, more than a fixed page of the host"
+    want_answered
   fi
 }
 c_L09() { r02_case python v4; }

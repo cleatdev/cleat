@@ -19973,6 +19973,24 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_pty_save_line_fits" "enter on Development tools saves the file" "$CLI" "$EGRESS_PTY_BATS"
 
+# The policy reader's held copy made _read_bounded name a global that a shell
+# holding only the function never set, so set -u ended it on its first line.
+cat > "$SED_TMP" << 'SED'
+/^_read_bounded()/,/^}$/{
+  s@\[ -n "[$]{_READ_HELD_FILE:-}" \]@[ -n "$_READ_HELD_FILE" ]@
+}
+SED
+try "vnext_read_bounded_held_unset" "returns 0 under errexit and pipefail when its reader stops early" "$CLI" "$SCRIPT_DIR/unit/helpers.bats"
+
+# The line cleat egress open --always prints on an engine cleat has not
+# validated ran to 95 columns and wrapped in an 80 column window.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_open_always()/,/^}$/{
+  s@until you switch engine[$]{RESET}"$@until you switch engine or run cleat egress off.${RESET}"@
+}
+SED
+try "vnext_egress_open_always_line_fits" "the global policy is open and what a refused engine means" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

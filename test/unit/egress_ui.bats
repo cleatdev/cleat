@@ -6840,7 +6840,10 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   _egress_engine_kind() { printf engine-linux; }
   run cmd_egress_open_always 1
   run _plain "$output"
-  assert_output --partial "Boxes on this machine will refuse to start until you switch engine or run cleat egress off."
+  assert_output --partial "    Boxes on this machine will refuse to start until you switch engine"
+  assert_output --partial "    or run cleat egress off."
+  # Folded: the one-line form was 95 columns and wrapped in an 80 column window.
+  refute_output --partial "switch engine or run"
 }
 
 @test "egress save: an off save on an unvalidated engine warns of no refusal" {

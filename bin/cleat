@@ -8880,8 +8880,8 @@ _read_bounded() {
   # A policy file is read once, whole and checked (_egress_policy_take). While
   # that reader parses it, every read of the same path gets those bytes, so
   # no later read can come back short and drop a line the first one saw.
-  if [ -n "$_READ_HELD_FILE" ] && [ "$f" = "$_READ_HELD_FILE" ] && [ "$from" -le 1 ]; then
-    printf '%s' "$_READ_HELD"
+  if [ -n "${_READ_HELD_FILE:-}" ] && [ "$f" = "$_READ_HELD_FILE" ] && [ "$from" -le 1 ]; then
+    printf '%s' "${_READ_HELD:-}"
     return 0
   fi
   [ -f "$f" ] || return 0
@@ -10089,7 +10089,7 @@ _egress_policy_containable() {           # <cname> <workspace>
       n="$(_path_link_count "$f")"
       if [ "$n" != 1 ]; then
         error "An egress policy file has a second name on this disk (a hard link): ${f/#${HOME}/~}"
-        echo -e "  ${DIM}Whoever can write the other name rewrites the policy, and a box may mount the folder it is in.${RESET}"
+        echo -e "  ${DIM}Whoever can write the other name rewrites the policy. A box may mount the folder it is in.${RESET}"
         echo -e "  ${DIM}Fix:${RESET}  give it bytes of its own:  ${BOLD}cp -p ${f/#${HOME}/~} ${f/#${HOME}/~}.new && mv ${f/#${HOME}/~}.new ${f/#${HOME}/~}${RESET}"
         return 1
       fi
@@ -14131,7 +14131,8 @@ cmd_egress_open_always() {               # <yes>
   echo -e "    ${DIM}A box with a mode of its own keeps it.${RESET}"
   if [ "$_EGRESS_ENFORCING" = 1 ]; then
     if _daemon_up && ! _egress_engine_validated "$(_egress_engine_kind)"; then
-      echo -e "    ${AMBER}Boxes on this machine will refuse to start until you switch engine or run cleat egress off.${RESET}"
+      echo -e "    ${AMBER}Boxes on this machine will refuse to start until you switch engine${RESET}"
+      echo -e "    ${AMBER}or run cleat egress off.${RESET}"
     fi
     _egress_refusing_boxes_note
     _egress_apply_now ""

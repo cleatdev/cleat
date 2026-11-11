@@ -1,0 +1,573 @@
+#!/usr/bin/env bats
+# ─────────────────────────────────────────────────────────────────────────────
+# THE ONE COMMAND AND ITS TWO TOOLS
+#
+# test/e2e/check.sh runs every layer of proof of the egress cage and prints
+# one table and one verdict. test/e2e/lib/portlint.py is the tripwire for
+# GNU-only forms in the scripts a Mac run executes. test/e2e/host-facts.sh
+# prints the engine facts for the validation record.
+#
+# No test here reaches a Docker daemon. check.sh is run from a copy inside a
+# tree of stand-ins: a test.sh, a bottle.sh, an egress-real.sh and their
+# neighbours that record how they were called and print what a test tells
+# them to. A docker that only records sits first in PATH, so a call of the
+# real one would show.
+# ─────────────────────────────────────────────────────────────────────────────
+
+load "../setup"
+
+setup() {
+  _common_setup
+  TREE="$TEST_TEMP/tree"
+  STUB="$TEST_TEMP/stub"
+  BIN="$TEST_TEMP/bin"
+  CALLS="$TEST_TEMP/calls.log"
+  mkdir -p "$TREE/test/e2e/lib" "$TREE/test/unit" "$TREE/test/pty" "$STUB" "$BIN" "$TEST_TEMP/work" "$TEST_TEMP/dd"
+  : > "$CALLS"
+  export STUB CALLS
+  cp "$PROJECT_ROOT/test/e2e/check.sh" "$TREE/test/e2e/check.sh"
+  cp "$PROJECT_ROOT/test/e2e/host-facts.sh" "$TREE/test/e2e/host-facts.sh"
+  : > "$TREE/test/e2e/lib/portlint.py"
+  : > "$TREE/test/unit/egress_alpha.bats"
+  : > "$TREE/test/unit/egress_beta.bats"
+  : > "$TREE/test/unit/e2e_gamma.bats"
+  : > "$TREE/test/unit/egress_pty.bats"
+  : > "$TREE/test/unit/other.bats"
+  ln -s "$TREE" "$TEST_TEMP/work/cli"
+  PORTLINT="$PROJECT_ROOT/test/e2e/lib/portlint.py"
+  FACTS="$PROJECT_ROOT/test/e2e/host-facts.sh"
+
+  # test.sh: the suite, or the files it is handed.
+  cat > "$TREE/test.sh" <<'SH'
+#!/usr/bin/env bash
+key=suite
+names=""
+for a in "$@"; do
+  names="$names $(basename "$a")"
+  key=unit
+done
+case "$names" in *egress_pty.bats*) key=pty ;; esac
+printf 'test.sh%s\n' "$names" >> "$CALLS"
+if [ -f "$STUB/$key.out" ]; then
+  cat "$STUB/$key.out"
+elif [ "$key" = suite ]; then
+  printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (40 passed)\n  All tests passed\n  43 total  43 passed  (9s)\n'
+else
+  printf '1..2\nok 1 first\nok 2 second\n'
+fi
+exit "$(cat "$STUB/$key.rc" 2>/dev/null || echo 0)"
+SH
+  chmod +x "$TREE/test.sh"
+
+  # A case script: --list, a verdict line, a result a test can set.
+  for s in egress-real prove-bites egress-engine egress-claude; do
+    cat > "$TREE/test/e2e/$s.sh" <<'SH'
+#!/usr/bin/env bash
+me="$(basename "$0" .sh)"
+if [ "${1:-}" = --list ]; then
+  printf 'E01  shape\nE20  a denial\nE76  setup commands\nE78  relay death\nE79  orphaned gateway\nE80  gateway crash\nE84  out of pids\nE90  refusing engine\n'
+  exit 0
+fi
+printf '%s %s\n' "$me" "$*" >> "$CALLS"
+[ -f "$STUB/$me.sleep" ] && { : > "$STUB/$me.started"; sleep "$(cat "$STUB/$me.sleep")"; }
+if [ -f "$STUB/$me.out" ]; then cat "$STUB/$me.out"; else printf 'ok    E01   shape\nPASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n'; fi
+exit "$(cat "$STUB/$me.rc" 2>/dev/null || echo 0)"
+SH
+    chmod +x "$TREE/test/e2e/$s.sh"
+  done
+
+  # The bottle: every verb is recorded, exec runs the command line in a
+  # directory that holds the tree as cli, the way a real bottle does.
+  cat > "$TREE/test/e2e/bottle.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'bottle %s\n' "$*" >> "$CALLS"
+verb="$1"
+rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo 0)"
+[ "$rc" = 0 ] || { echo "bottle: $verb refused"; exit "$rc"; }
+if [ "$verb" = exec ]; then cd "$BOTTLE_WORK" && exec bash -c "$3"; fi
+exit 0
+SH
+  export BOTTLE_WORK="$TEST_TEMP/work"
+
+  # Tools check.sh may call. python3 stands in for the lint, so these tests
+  # need no Python. docker only records.
+  cat > "$BIN/python3" <<'SH'
+#!/usr/bin/env bash
+printf 'python3 %s\n' "$(basename "$1")" >> "$CALLS"
+if [ -f "$STUB/lint.out" ]; then cat "$STUB/lint.out"; else echo "portlint: 9 file(s), nothing a Mac lacks (bash: 3.2.57(1)-release)"; fi
+exit "$(cat "$STUB/lint.rc" 2>/dev/null || echo 0)"
+SH
+  cat > "$BIN/shellcheck" <<'SH'
+#!/usr/bin/env bash
+printf 'shellcheck %s files\n' "$(($# - 2))" >> "$CALLS"
+exit "$(cat "$STUB/shellcheck.rc" 2>/dev/null || echo 0)"
+SH
+  cat > "$BIN/docker" <<'SH'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "$CALLS"
+case "$1" in version) echo "Docker Desktop 4.96.3 (244472)" ;; esac
+exit 0
+SH
+  cat > "$BIN/uname" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  -s|"") cat "$STUB/uname" 2>/dev/null || echo Linux ;;
+  -m) echo x86_64 ;;
+esac
+SH
+  chmod +x "$BIN"/*
+}
+
+teardown() { _common_teardown; }
+
+# check.sh from the tree of stand-ins, with the stand-in tools first in PATH
+# and Docker Desktop's settings looked for in an empty directory.
+check() {
+  run env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+    bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" "$@"
+}
+
+last_line() { printf '%s\n' "$output" | tail -n 1; }
+
+# ── check.sh: what runs ──────────────────────────────────────────────────────
+
+@test "check: --list names every layer, where it runs and whether the quick check has it" {
+  check --list
+  assert_success
+  assert_line --regexp '^lint +yes +here '
+  assert_line --regexp '^real +yes +engine '
+  assert_line --regexp '^bites +no +engine '
+  assert_line --regexp '^engine +no +owned '
+  assert_line --regexp '^login +no +owned '
+  run cat "$CALLS"
+  assert_output ""
+}
+
+@test "check quick: the lint, the egress unit files, the terminal file, the harness in the bottle and the facts" {
+  check
+  assert_success
+  run last_line
+  assert_output --regexp '^PASS: 5 layers ok, 5 not run\. The quick check took '
+  run cat "$CALLS"
+  assert_line "python3 portlint.py"
+  assert_line "test.sh egress_alpha.bats egress_beta.bats e2e_gamma.bats"
+  assert_line "test.sh egress_pty.bats"
+  assert_line "bottle up check"
+  assert_line "bottle push check $TREE cli"
+  assert_line "bottle down check"
+  refute_line --partial "prove-bites"
+  refute_line --partial "egress-engine"
+}
+
+@test "check quick: the harness is asked for every case but the five that wait minutes, with the engine assumed validated" {
+  check --only real
+  assert_success
+  run cat "$CALLS"
+  assert_line "egress-real --assume-validated --only E01,E20,E90"
+  assert_line "bottle exec check cd cli && ./test/e2e/egress-real.sh --assume-validated --only E01,E20,E90"
+}
+
+@test "check: without --native nothing asks this machine's docker anything" {
+  check --full
+  assert_success
+  run grep -c '^docker ' "$CALLS"
+  assert_output "0"
+}
+
+@test "check full: the whole suite once, every case, prove-bites and each script of another track that exists" {
+  check --full
+  assert_success
+  assert_line --regexp '^  unit +ok +[0-9]+s +here +43 total  43 passed  \(9s\)$'
+  assert_line --regexp '^  pty +ok +[0-9]+s +here +40 passed \(inside the unit run\)$'
+  assert_line --regexp '^  owned +- +- +- +no test/e2e/egress-owned\.sh in this tree$'
+  assert_line --regexp '^  login +- +- +- +no test/e2e/egress-login\.sh in this tree$'
+  assert_line --regexp '^PASS: 8 layers ok, 2 not run\. The full check took '
+  run cat "$CALLS"
+  assert_line "test.sh"
+  refute_line --partial "test.sh egress"
+  assert_line "egress-real --assume-validated"
+  assert_line "prove-bites --assume-validated"
+  assert_line "egress-engine "
+  assert_line "egress-claude "
+}
+
+@test "check: the table has a row for each layer and the verdict is the last line" {
+  check
+  assert_success
+  assert_line --regexp '^  lint +ok +[0-9]+s +here +9 file\(s\), nothing a Mac lacks'
+  assert_line --regexp '^  unit +ok +[0-9]+s +here +2 passed in 3 egress files$'
+  assert_line --regexp '^  pty +ok +[0-9]+s +here +2 passed$'
+  assert_line --regexp '^  real +ok +[0-9]+s +bottle +3 ok, 0 failed, 0 known gaps still open'
+  assert_line --regexp '^  bites +- +- +- +in the full check only$'
+  assert_line --regexp '^  facts +ok +[0-9]+s +here +vm manager: unknown, file sharing: unknown$'
+  assert_line "  Still for a person:"
+}
+
+# ── check.sh: what fails it ──────────────────────────────────────────────────
+
+@test "check: a failed harness turns the verdict to FAIL, names the layer and the later layers still run" {
+  echo 1 > "$STUB/egress-real.rc"
+  printf 'FAIL  E20   a denial\nFAIL: 2 ok, 1 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n' > "$STUB/egress-real.out"
+  check
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL +[0-9]+s +bottle +FAIL: 2 ok, 1 failed'
+  assert_line --regexp '^  facts +ok '
+  run last_line
+  assert_output --regexp '^FAIL: 1 of 5 layers failed: real\. '
+  run cat "$CALLS"
+  assert_line "bottle pull check /home/dev/.cleat-e2e/logs $TEST_TEMP/logs/real-evidence"
+  assert_line "bottle down check"
+}
+
+@test "check: a script that ends with 0 and prints no verdict line is a failure" {
+  printf 'ok    E01   shape\n' > "$STUB/egress-real.out"
+  check --only real
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL .*egress-real\.sh ended with 0 and printed no verdict'
+}
+
+@test "check: a script that ends with 0 and whose verdict line says FAIL is a failure" {
+  printf 'FAIL (objects left behind): 3 ok, 0 failed\n' > "$STUB/egress-real.out"
+  check --only real
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL .*objects left behind'
+}
+
+@test "check: a failing unit test fails the unit layer and so does a run in which no test ran" {
+  printf '1..2\nok 1 first\nnot ok 2 second\n' > "$STUB/unit.out"
+  echo 1 > "$STUB/unit.rc"
+  check --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL +[0-9]+s +here +1 passed, 1 failed in 3 egress files'
+  printf '1..0\n' > "$STUB/unit.out"
+  echo 0 > "$STUB/unit.rc"
+  check --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL .*no test ran'
+}
+
+@test "check full: a suite that ends without its summary line is a failure and so is a failed suite" {
+  printf 'Killed\n' > "$STUB/suite.out"
+  check --full --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL .*printed no summary'
+  printf '  ✖ egress_alpha  (2 passed, 1 failed)\n  44 total  43 passed  1 failed  (9s)\n' > "$STUB/suite.out"
+  echo 1 > "$STUB/suite.rc"
+  check --full --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL +[0-9]+s +here +44 total  43 passed  1 failed'
+}
+
+@test "check: terminal tests that were skipped fail the pty layer" {
+  printf '1..2\nok 1 first # skip python3 is not on this host\nok 2 second # skip python3 is not on this host\n' > "$STUB/pty.out"
+  check --only pty
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL .*tests were skipped'
+}
+
+@test "check: a lint finding fails the lint layer and shows the count" {
+  echo 1 > "$STUB/lint.rc"
+  echo "portlint: 2 finding(s) in 9 file(s) (bash: 5.2.15(1)-release)" > "$STUB/lint.out"
+  check --only lint
+  assert_failure 1
+  assert_line --regexp '^  lint +FAIL +[0-9]+s +here +2 finding\(s\) in 9 file\(s\)'
+}
+
+@test "check: a shellcheck error fails the lint layer" {
+  echo 1 > "$STUB/shellcheck.rc"
+  check --only lint
+  assert_failure 1
+  assert_line --regexp '^  lint +FAIL .*shellcheck found errors'
+}
+
+@test "check: a bottle that does not start fails the engine layer with the reason and runs nothing in it" {
+  echo 1 > "$STUB/bottle-up.rc"
+  check --full --only real,bites
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL .*the bottle did not start'
+  assert_line --regexp '^  bites +FAIL .*the bottle did not start'
+  run cat "$CALLS"
+  refute_line --partial "bottle exec"
+  refute_line --partial "egress-real"
+}
+
+@test "check: no layer ran is a FAIL and not a PASS" {
+  check --only bites --skip bites
+  assert_failure 1
+  run last_line
+  assert_output --regexp '^FAIL: no layer ran\.'
+}
+
+# ── check.sh: the bottle and the native run ──────────────────────────────────
+
+@test "check: the bottle is removed at the end and --keep-bottle leaves it" {
+  check --only real
+  run grep -c '^bottle down check$' "$CALLS"
+  assert_output "1"
+  : > "$CALLS"
+  check --only real --keep-bottle
+  assert_success
+  assert_line --partial "the bottle check is left up"
+  run grep -c '^bottle down' "$CALLS"
+  assert_output "0"
+}
+
+@test "check: a layer that needs no engine starts no bottle" {
+  check --only lint,unit,pty,facts
+  assert_success
+  run grep -c '^bottle ' "$CALLS"
+  assert_output "0"
+}
+
+@test "check: --bottle-name picks the bottle and refuses a name the bottle tool would" {
+  check --only real --bottle-name t5x
+  assert_success
+  run cat "$CALLS"
+  assert_line "bottle up t5x"
+  assert_line "bottle down t5x"
+  check --only real --bottle-name "Bad Name"
+  assert_failure 2
+}
+
+@test "check --native on a Mac: the harness runs on this machine's engine with the shipped validated line" {
+  [ ! -e /etc/cleat-e2e-owned-engine ] || skip "this host says its engine is a throwaway one"
+  echo Darwin > "$STUB/uname"
+  check --full --native
+  assert_success
+  assert_line --regexp '^  real +ok +[0-9]+s +native '
+  assert_line --regexp '^  bites +ok +[0-9]+s +native '
+  assert_line --regexp '^  engine +ok +[0-9]+s +bottle '
+  run cat "$CALLS"
+  assert_line "egress-real "
+  assert_line "prove-bites "
+  refute_line --partial "egress-real.sh --assume-validated"
+  assert_line "bottle exec check cd cli && ./test/e2e/egress-engine.sh "
+  assert_line "docker version --format {{.Server.Platform.Name}}"
+}
+
+@test "check --native off a Mac: the copy under test is told to accept the engine" {
+  echo Linux > "$STUB/uname"
+  check --native --only real
+  assert_success
+  run cat "$CALLS"
+  assert_line "egress-real --assume-validated --only E01,E20,E90"
+  refute_line --partial "bottle"
+}
+
+@test "check: a signal stops the layer, removes the bottle even with --keep-bottle and ends with FAIL" {
+  echo 8 > "$STUB/egress-real.sleep"
+  # Descriptor 3 is closed so that bats does not wait for the stand-in's sleep.
+  env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real,facts --keep-bottle \
+    > "$TEST_TEMP/out" 2>&1 < /dev/null 3>&- &
+  pid=$!
+  n=0
+  while [ ! -e "$STUB/egress-real.started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  kill -TERM "$pid"
+  rc=0
+  wait "$pid" || rc=$?
+  run echo "$rc"
+  assert_output "1"
+  run cat "$TEST_TEMP/out"
+  assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+  assert_line --regexp '^  facts +- +- +- +not reached$'
+  run tail -n 1 "$TEST_TEMP/out"
+  assert_output --regexp '^FAIL: stopped by a signal after '
+  run cat "$CALLS"
+  assert_line "bottle down check"
+}
+
+@test "check: --only and --skip pick the layers and an unknown one is a usage error" {
+  check --only lint,facts
+  assert_success
+  run last_line
+  assert_output --regexp '^PASS: 2 layers ok, 8 not run\.'
+  check --skip real --skip pty
+  assert_success
+  assert_line --regexp '^  real +- +- +- +left out with --skip$'
+  run last_line
+  assert_output --regexp '^PASS: 3 layers ok, 7 not run\.'
+  check --only nosuch
+  assert_failure 2
+  assert_output --partial "no such layer: nosuch"
+  check --frobnicate
+  assert_failure 2
+}
+
+@test "check: the list for a person drops the Mac run after a full native pass on macOS and the facts once both are read" {
+  [ ! -e /etc/cleat-e2e-owned-engine ] || skip "this host says its engine is a throwaway one"
+  check
+  assert_line --partial "The harness on the Mac itself, once for a release"
+  assert_line --partial "The VM manager and the file sharing kind for the validation record"
+  echo Darwin > "$STUB/uname"
+  printf '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true}\n' > "$TEST_TEMP/dd/settings-store.json"
+  check --full --native
+  assert_success
+  refute_line --partial "The harness on the Mac itself, once for a release"
+  refute_line --partial "The VM manager and the file sharing kind for the validation record"
+  assert_line --partial "One real Claude Code session in the cage"
+  assert_line --regexp '^    vm manager +Apple Virtualization framework$'
+}
+
+# ── portlint: the tripwire ───────────────────────────────────────────────────
+
+@test "portlint: every script a Mac run executes is free of GNU-only forms and parses under every bash here" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  run python3 "$PORTLINT"
+  assert_success
+  assert_line --partial "nothing a Mac lacks"
+}
+
+@test "portlint: each rule finds the line written for it and leaves the look-alikes alone" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  run python3 "$PORTLINT" --self-test
+  assert_success
+  assert_line --regexp '^self-test: ok, [0-9]+ rules, '
+}
+
+@test "portlint: a GNU-ism planted in a copy of the harness is named with its line" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  cp "$PROJECT_ROOT/test/e2e/prove-bites.sh" "$TEST_TEMP/copy.sh"
+  printf '%s\n' 'sed -i "s/a/b/" "$WORK/x"' 'owner="$(stat -c %u "$WORK")"' >> "$TEST_TEMP/copy.sh"
+  n="$(grep -c '' "$TEST_TEMP/copy.sh")"
+  run python3 "$PORTLINT" "$TEST_TEMP/copy.sh"
+  assert_failure 1
+  assert_line --partial "copy.sh:$((n - 1)): [sed-in-place]"
+  assert_line --partial "copy.sh:$n: [stat-c]"
+  assert_line --partial "portlint: 2 finding(s) in 1 file(s)"
+}
+
+@test "portlint: a script that does not parse is a finding and --no-syntax leaves the parse out" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  printf '%s\n' '#!/usr/bin/env bash' 'if true; then' > "$TEST_TEMP/broken.sh"
+  run python3 "$PORTLINT" "$TEST_TEMP/broken.sh"
+  assert_failure 1
+  assert_line --partial "broken.sh:0: [syntax] does not parse under bash"
+  run python3 "$PORTLINT" --no-syntax "$TEST_TEMP/broken.sh"
+  assert_success
+}
+
+@test "portlint: the linux-only mark leaves a file unchecked and the last line names it" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  printf '%s\n' '#!/usr/bin/env bash' '# portlint: linux-only, it runs inside the bottle' 'nproc' > "$TEST_TEMP/inbottle.sh"
+  run python3 "$PORTLINT" "$TEST_TEMP/inbottle.sh"
+  assert_success
+  assert_line --partial "1 marked linux-only and not checked ($TEST_TEMP/inbottle.sh)"
+  printf '%s\n' '#!/usr/bin/env bash' 'nproc' > "$TEST_TEMP/onhost.sh"
+  run python3 "$PORTLINT" "$TEST_TEMP/onhost.sh"
+  assert_failure 1
+  assert_line --partial "onhost.sh:2: [gnu-only-tool] nproc"
+}
+
+@test "portlint: host Python newer than 3.9 is a finding" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  printf '%s\n' 'import sys' 'match sys.argv:' '    case [_]:' '        pass' > "$TEST_TEMP/new.py"
+  run python3 "$PORTLINT" "$TEST_TEMP/new.py"
+  assert_failure 1
+  assert_line --partial "[python-3.9] does not parse as Python 3.9"
+}
+
+@test "portlint: an unknown argument and a file that is not there are usage errors" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  run python3 "$PORTLINT" --frobnicate
+  assert_failure 2
+  run python3 "$PORTLINT" "$TEST_TEMP/not-there.sh"
+  assert_failure 2
+}
+
+# ── host-facts: the engine facts ─────────────────────────────────────────────
+
+facts() {
+  run env PATH="$BIN:$PATH" HOME="$TEST_TEMP/home" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+    bash "$FACTS" "$@"
+}
+
+@test "host-facts: the settings-store.json of a current Docker Desktop gives the VM manager and the file sharing kind" {
+  cat > "$TEST_TEMP/dd/settings-store.json" <<'JSON'
+{
+  "FilesharingDirectories": [
+    "/Users",
+    "/Volumes"
+  ],
+  "UseGrpcfuse": false,
+  "UseLibkrun": false,
+  "UseVirtualizationFramework": true,
+  "UseVirtualizationFrameworkVirtioFS": true
+}
+JSON
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  vm manager +Apple Virtualization framework$'
+  assert_line --regexp '^  file sharing +VirtioFS$'
+  assert_line --regexp '^  shared folders +/Users /Volumes$'
+  assert_line --partial "UseVirtualizationFramework=true UseLibkrun=false"
+}
+
+@test "host-facts: the older settings.json with small first letters is read too" {
+  printf '%s\n' '{"filesharingDirectories":["/Users"],"useGrpcfuse":true,"useVirtualizationFramework":false,"useVirtualizationFrameworkVirtioFS":false}' > "$TEST_TEMP/dd/settings.json"
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  vm manager +not the Apple Virtualization framework'
+  assert_line --regexp '^  file sharing +gRPC FUSE$'
+}
+
+@test "host-facts: Docker VMM is named when its key is on, whatever the framework key says" {
+  printf '%s\n' '{"UseLibkrun": true, "UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true, "UseGrpcfuse": true}' > "$TEST_TEMP/dd/settings-store.json"
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  vm manager +Docker VMM$'
+  assert_line --regexp '^  file sharing +VirtioFS$'
+}
+
+@test "host-facts: VirtioFS switched on without a VM manager that carries it is not named" {
+  printf '%s\n' '{"UseVirtualizationFramework": false, "UseVirtualizationFrameworkVirtioFS": true, "UseGrpcfuse": true}' > "$TEST_TEMP/dd/settings-store.json"
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  file sharing +gRPC FUSE$'
+}
+
+@test "host-facts: with no settings file and no app every fact is the word unknown and the exit is 0" {
+  facts --no-docker --tsv "$TEST_TEMP/facts.tsv"
+  assert_success
+  assert_line --regexp '^  engine +unknown$'
+  assert_line --regexp '^  docker desktop +unknown$'
+  assert_line --regexp '^  vm manager +unknown$'
+  assert_line --regexp '^  file sharing +unknown$'
+  run grep -c 'unknown' "$TEST_TEMP/facts.tsv"
+  assert_output "4"
+}
+
+@test "host-facts: a settings file that names neither kind says unknown and guesses nothing" {
+  printf '%s\n' '{"Cpus": 8, "MemoryMiB": 8192}' > "$TEST_TEMP/dd/settings-store.json"
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  vm manager +unknown$'
+  assert_line --regexp '^  file sharing +unknown$'
+}
+
+@test "host-facts: --no-docker asks the daemon nothing and without it one question is asked" {
+  facts --no-docker
+  run grep -c '^docker ' "$CALLS"
+  assert_output "0"
+  facts
+  assert_line --regexp '^  engine +Docker Desktop 4\.96\.3 \(244472\)$'
+  run grep -c '^docker ' "$CALLS"
+  assert_output "1"
+}
+
+@test "host-facts: a path under HOME is written with a tilde, so the record names no user" {
+  mkdir -p "$TEST_TEMP/home/Library/dd"
+  printf '%s\n' "{\"FilesharingDirectories\": [\"$TEST_TEMP/home/src\"], \"UseVirtualizationFramework\": true}" > "$TEST_TEMP/home/Library/dd/settings-store.json"
+  run env PATH="$BIN:$PATH" HOME="$TEST_TEMP/home" CLEAT_FACTS_DD_DIR="$TEST_TEMP/home/Library/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+    bash "$FACTS" --no-docker
+  assert_success
+  assert_line --regexp '^  shared folders +~/src$'
+  assert_line --partial "read from: ~/Library/dd/settings-store.json"
+  refute_output --partial "$TEST_TEMP/home"
+}
+
+@test "host-facts: an unknown argument is a usage error and --measure refuses to go with --no-docker" {
+  facts --frobnicate
+  assert_failure 2
+  facts --no-docker --measure cleat-mtval
+  assert_failure 2
+}

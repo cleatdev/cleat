@@ -715,6 +715,22 @@ jobs:
   # Expect to fix the bring-up before trusting a red or a green. Promote the
   # macOS leg to blocking once it has been green for a few weeks.
   #
+  # Read again on 2026-11-11 against colima-macos and integration-rootless,
+  # the two jobs beside them that are proven. Three things were changed:
+  #   - The install ran inside `{ ...; } || rc=$?`. bash ignores -e on the left
+  #     of ||, so a failed download went on to the next line and the step took
+  #     the status of its last one, which ended in `|| true`. A broken install
+  #     would have shown ten minutes later as "did not start". The lines are
+  #     chained with && now, the way the rootless job checks its own install.
+  #   - Nothing put the docker CLI on PATH. Docker Desktop links it into
+  #     /usr/local/bin or into ~/.docker/bin by a setting, so both that and the
+  #     copy inside the app go on PATH.
+  #   - The DMG has its sha256 now (see below).
+  # Still unproven until the first push, in the order they would bite: that
+  # `docker` answers after `open` with no window clicked, that the reader
+  # says desktop-macos with HOME isolated and DOCKER_HOST set (the
+  # integration step), then every BSD form in the harness.
+  #
   # Time: a full run of the harness took 14 minutes on 2026-11-10 against
   # Docker Desktop on an Apple Silicon Mac, with the box image already built.
   # Nobody has timed it on a runner. The step limits below leave room for a
@@ -732,8 +748,10 @@ jobs:
   #             reader needs for desktop-macos.
   #   inferred  That the reader then prints desktop-macos. The job checks it
   #             before anything else and fails there if it does not.
-  #   owed      A sha256 pin for the DMG. None was recorded, so none is invented
-  #             here. The build number in the URL is the only pin today.
+  #   pinned    The sha256 of the DMG, measured on 2026-11-11: the file at the
+  #             URL below was downloaded whole and hashed. The hash is the
+  #             one Docker publishes beside it as checksums.txt. A build that
+  #             Docker replaces in place fails the step at the hash.
   #   caveat    Docker Desktop does not start in a job that grants id-token:
   #             write. This workflow grants contents: read only. Keep it so.
   #   licence   The install passes --accept-license. Whether this project may
@@ -761,16 +779,26 @@ jobs:
             || { echo "Expected /bin/bash to be 3.2.x"; exit 1; }
       - name: Install Docker Desktop (build 244472, the one the plan measured)
         timeout-minutes: 15
+        env:
+          DD_BUILD: '244472'
+          DD_SHA256: 9d3409c689628d4f42972e4773a700817ff3526b1810a30a8de33fc1379e016b
         run: |
+          # One && chain: -e is ignored on the left of ||, so a list of plain
+          # lines here would run on past a failed download.
           rc=0
           {
             set -x
-            curl -fsSL -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/amd64/244472/Docker.dmg"
-            sudo hdiutil attach "$RUNNER_TEMP/Docker.dmg"
-            sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
-            sudo hdiutil detach /Volumes/Docker || true
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/amd64/$DD_BUILD/Docker.dmg" \
+              && echo "$DD_SHA256  $RUNNER_TEMP/Docker.dmg" | shasum -a 256 -c - \
+              && sudo hdiutil attach "$RUNNER_TEMP/Docker.dmg" \
+              && sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"
           } > "$RUNNER_TEMP/dd-install.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/dd-install.log"; exit "$rc"
+          sudo hdiutil detach /Volumes/Docker >> "$RUNNER_TEMP/dd-install.log" 2>&1 || true
+          cat "$RUNNER_TEMP/dd-install.log"
+          # Where the docker CLI may be, for every later step.
+          echo "$HOME/.docker/bin" >> "$GITHUB_PATH"
+          echo "/Applications/Docker.app/Contents/Resources/bin" >> "$GITHUB_PATH"
+          exit "$rc"
       - name: Start Docker Desktop and wait for the engine
         timeout-minutes: 12
         run: |
@@ -781,6 +809,7 @@ jobs:
             [ "$n" -lt 120 ] || { echo "Docker Desktop did not start in ten minutes"; docker desktop status || true; exit 1; }
             sleep 5
           done
+          command -v docker
           docker version
           docker info
       - name: The engine must read as desktop-macos, with nothing patched
@@ -814,6 +843,32 @@ jobs:
         run: |
           rc=0; /bin/bash ./test/e2e/prove-bites.sh > "$RUNNER_TEMP/bites.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/bites.log"; exit "$rc"
+      - name: The engine facts for the validation record (host-facts.sh, its first run on macOS)
+        # test/e2e/host-facts.sh was written on Linux from Docker's documented
+        # file names and keys. This step is what checks them: it prints the
+        # facts, then the names of every key of the settings file, so a key
+        # the script does not know shows in the log of the first run. With
+        # --measure a container reads the VM's own mount table, which must
+        # agree with the settings file. The script never fails on a file it
+        # cannot find, so the step fails only when a fact reads unknown.
+        if: success() || failure()
+        timeout-minutes: 5
+        run: |
+          measure=""
+          if [ -d "$HOME/.cleat-e2e" ] && docker image inspect cleat-mtval >/dev/null 2>&1; then measure="--measure cleat-mtval"; fi
+          # shellcheck disable=SC2086
+          /bin/bash ./test/e2e/host-facts.sh --tsv "$RUNNER_TEMP/host-facts.tsv" $measure
+          dd="$HOME/Library/Group Containers/group.com.docker"
+          ls -l "$dd" || true
+          for f in "$dd/settings-store.json" "$dd/settings.json"; do
+            [ -f "$f" ] || continue
+            echo "=== key names of $(basename "$f")"
+            { grep -Eo '"[A-Za-z0-9_]+"[[:space:]]*:' "$f" || true; } | tr -d '": ' | sort -u | tr '\n' ' '; echo
+          done
+          if awk -F'\t' '($1 == "vm manager" || $1 == "file sharing" || $1 == "docker desktop") && $2 == "unknown" { bad = 1 } END { exit bad ? 0 : 1 }' "$RUNNER_TEMP/host-facts.tsv"; then
+            echo "A fact read unknown on a Mac with Docker Desktop running. The sources in host-facts.sh are wrong for this build."
+            exit 1
+          fi
       - name: Integration file, the allowing branch (egress.bats on the validated engine)
         # The fourteen cases of test/integration/egress.bats take the caged
         # launch only on a validated engine. This runner is throwaway, so the
@@ -833,7 +888,9 @@ jobs:
   e2e-egress-linux:
     name: egress e2e (ubuntu, cage logic on an engine not yet validated)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # The harness and prove-bites took the old 75. The owned-engine steps and
+    # the bottle add up to 160 by their own limits, so 240 for the job.
+    timeout-minutes: 240
     needs: test-linux
     continue-on-error: true       # advisory: never run, see the banner above
     steps:
@@ -864,3 +921,71 @@ jobs:
         run: |
           rc=0; ./test/e2e/prove-bites.sh --assume-validated > "$RUNNER_TEMP/bites.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/bites.log"; exit "$rc"
+
+      # ── The cases that need an engine of their own ──────────────────────────
+      # Some proofs kill the daemon, walk every container on it or pull an
+      # image under a real name. No script may do that on a developer's
+      # machine, so each refuses to run unless /etc/cleat-e2e-owned-engine
+      # exists. On a developer's machine that file exists only inside a bottle
+      # (test/e2e/bottle.sh). This runner is thrown away after the job, so the
+      # job writes the file and runs the scripts on the runner's own daemon.
+      # That is a second real engine for them: the bottle's is a bare dockerd
+      # with a pid file, this one is a systemd unit behind AppArmor.
+      #
+      # NEVER RUN, like the rest of this job. Each script was proven inside a
+      # bottle by the track that wrote it. Whether each also copes with a
+      # daemon that systemd owns is what the first push shows. A step runs
+      # whether or not the one before it passed. A script that is not in the
+      # tree is a notice and not a failure.
+      - name: Mark the runner's engine as one the tests own
+        if: success() || failure()
+        timeout-minutes: 1
+        run: echo "a throwaway CI runner, run $GITHUB_RUN_ID" | sudo tee /etc/cleat-e2e-owned-engine
+      - name: Owned engine, what walks or pulls on a whole daemon (egress-owned.sh)
+        if: success() || failure()
+        timeout-minutes: 30
+        run: |
+          s=test/e2e/egress-owned.sh
+          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
+          rc=0; "./$s" > "$RUNNER_TEMP/owned.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/owned.log"; exit "$rc"
+      - name: Owned engine, a Claude Code session against a stand-in model (egress-claude.sh)
+        if: success() || failure()
+        timeout-minutes: 30
+        run: |
+          s=test/e2e/egress-claude.sh
+          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
+          rc=0; "./$s" > "$RUNNER_TEMP/claude.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/claude.log"; exit "$rc"
+      - name: Owned engine, a sign-in against a stand-in (egress-login.sh)
+        if: success() || failure()
+        timeout-minutes: 30
+        run: |
+          s=test/e2e/egress-login.sh
+          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
+          rc=0; "./$s" > "$RUNNER_TEMP/login.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/login.log"; exit "$rc"
+      - name: Owned engine, the daemon going away under a caged session (egress-engine.sh)
+        # Last of the four: it stops and kills the daemon the others need.
+        if: success() || failure()
+        timeout-minutes: 30
+        run: |
+          s=test/e2e/egress-engine.sh
+          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
+          rc=0; "./$s" > "$RUNNER_TEMP/engine.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/engine.log"
+          # Whatever the script did, the next step needs a daemon.
+          docker info >/dev/null 2>&1 || sudo systemctl restart docker || true
+          exit "$rc"
+      - name: The one command, the way a developer runs it (check.sh, the harness in a bottle)
+        # test/e2e/check.sh is what the maintainer types after a change. Here
+        # it builds the bottle and runs the quick set of cases inside it, so
+        # the command itself and test/e2e/bottle.sh are proven on an engine
+        # that is not a Mac's. The unit and terminal layers are left out: the
+        # test jobs above run them.
+        if: success() || failure()
+        timeout-minutes: 40
+        run: |
+          [ -f test/e2e/bottle.sh ] || { echo "::notice::test/e2e/bottle.sh is not in this tree"; exit 0; }
+          rc=0; ./test/e2e/check.sh --only lint,real,facts > "$RUNNER_TEMP/check.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/check.log"; exit "$rc"

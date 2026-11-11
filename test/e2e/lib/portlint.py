@@ -457,7 +457,7 @@ def check_python(rel, text, findings):
             findings.append((rel, num, "proc-path", line.strip(), "no /proc on a Mac. Read it inside a try, so a host without it gets an answer"))
 
 
-# One line a Mac cannot run for every rule, and lines it can run that look
+# One line a Mac cannot run for every rule. Then lines it can run that look
 # alike. --self-test checks that each of the first is found under its own
 # rule and that none of the second is found at all. A rule without a line
 # here fails the self-test, so a new rule comes with its proof.

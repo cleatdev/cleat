@@ -1,0 +1,525 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+# test/e2e/check.sh: one command that says whether the egress cage still holds.
+#
+#   ./test/e2e/check.sh            the quick check, after a small change
+#   ./test/e2e/check.sh --full     everything, before a release
+#
+# It runs the layers of proof one after another, then prints one table, the
+# short list of what still needs a person and one verdict as its last line.
+#
+# It is safe to run while your own caged boxes are up. Nothing here talks to
+# your Docker daemon but test/e2e/bottle.sh, which starts one disposable Linux
+# host with an engine of its own (a privileged container with no host mounts)
+# and runs every real-engine layer inside it. --native is the one switch that
+# runs the harness on this machine's own daemon. A release needs that run
+# once, on the Mac: Docker Desktop on macOS is the engine the product
+# validates and a bottle is not one.
+#
+# Written for bash 3.2 and BSD coreutils. See --help and --list.
+# ─────────────────────────────────────────────────────────────────────────────
+set -u
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SELF_DIR/../.." && pwd)"
+BOTTLE="$SELF_DIR/bottle.sh"
+OWNED_MARK="/etc/cleat-e2e-owned-engine"
+
+# ── The layers ───────────────────────────────────────────────────────────────
+# id | in the quick check | where | what it is
+#   where: here    on this machine, with no Docker at all
+#          engine  in the bottle, or on this machine's daemon with --native
+#          owned   in the bottle. On this machine's daemon only when the
+#                  file /etc/cleat-e2e-owned-engine says the engine is a
+#                  throwaway one (a CI runner)
+LAYERS='
+lint|yes|here|the test scripts are portable and parse (portlint, shellcheck when it is installed)
+unit|yes|here|unit tests against the docker stub (quick: the egress files, full: all of ./test.sh)
+pty|yes|here|the egress editor in a real pseudo-terminal (egress_pty.bats)
+real|yes|engine|the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
+bites|no|engine|the harness fails on broken copies of the CLI (prove-bites.sh)
+engine|no|owned|the engine going away under a caged session (egress-engine.sh)
+owned|no|owned|what walks, kills or pulls on a whole daemon (egress-owned.sh)
+claude|no|owned|a Claude Code session in the cage (egress-claude.sh)
+login|no|owned|a sign-in through the cage (egress-login.sh)
+facts|yes|here|the engine facts for the validation record (host-facts.sh)
+'
+
+# The cases of egress-real.sh that the quick check leaves out. Each waits on
+# a clock (a heartbeat, a supervisor, a pid limit) and together they take 445
+# of the 775 seconds of a whole run. The other 75 cases take the rest. They
+# guard the relay's self-healing, so a change to the relay, the supervisor or
+# the launch gate wants --full.
+SLOW_CASES="E76 E78 E79 E80 E84"
+
+# What each script of another track is handed. One place to change it.
+layer_args() {                           # <layer id>
+  case "$1" in
+    engine|owned|claude|login) printf '%s' "" ;;
+  esac
+}
+
+# What still needs a person, whatever passed here. One line each.
+#   condition | text
+#   always           printed every time
+#   until-mac-full   dropped when this run was --full --native on macOS and
+#                    the harness passed
+#   until-facts      dropped when host-facts.sh read both facts
+PERSON='
+until-mac-full|The harness on the Mac itself, once for a release: ./test/e2e/check.sh --full --native
+always|One real Claude Code session in the cage and one real sign-in. The stand-ins here cannot show what the real service does
+always|A look at the screens under your own keys and a lid sleep under a caged session
+until-facts|The VM manager and the file sharing kind for the validation record: ./test/e2e/host-facts.sh on the Mac
+'
+
+usage() {
+  cat <<'EOF'
+test/e2e/check.sh: does the egress cage still hold? One table, one verdict.
+
+  ./test/e2e/check.sh [options]
+
+  --quick              the check after a small change (the default)
+  --full               every layer, before a release
+  --native             run the harness and prove-bites on THIS machine's Docker
+                       daemon, not in a bottle. On a Mac this is the run on the
+                       validated engine. The harness refuses to start beside a
+                       caged box of yours that is running
+  --only <layers>      run only these layers (comma or space separated)
+  --skip <layers>      leave these layers out
+  --list               print the layers, where each runs and in which check
+  --keep-bottle        leave the bottle up afterwards (the next run is faster)
+  --bottle-name <n>    the bottle to use, default: check
+  --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>
+  --help
+
+Exit 0 when every layer that ran passed, 1 when one failed or was stopped,
+2 on a usage error. The last line starts with PASS: or FAIL:.
+
+Not run here: test/mutation_regressions.sh (hours) and test/integration
+(CI runs it on engines of its own).
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'check: %s\n' "$*" >&2; exit 2; }
+
+ESC="$(printf '\033')"
+strip_ansi() { LC_ALL=C sed "s/${ESC}\[[0-9;?]*[A-Za-z]//g" | LC_ALL=C tr -d '\033\r'; }
+
+layer_field() {                          # <id> <field number>
+  printf '%s\n' "$LAYERS" | awk -F'|' -v id="$1" -v n="$2" '$1 == id { print $n; exit }'
+}
+layer_ids() { printf '%s\n' "$LAYERS" | awk -F'|' 'NF >= 4 { print $1 }'; }
+is_layer() { [ -n "$(layer_field "$1" 1)" ]; }
+
+# ── Arguments ────────────────────────────────────────────────────────────────
+MODE=quick NATIVE=0 KEEP_BOTTLE=0 OPT_ONLY="" OPT_SKIP="" OPT_LIST=0
+BNAME="check" LOGS=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quick) MODE=quick ;;
+    --full) MODE=full ;;
+    --native) NATIVE=1 ;;
+    --keep-bottle) KEEP_BOTTLE=1 ;;
+    --list) OPT_LIST=1 ;;
+    --only) [ $# -ge 2 ] || die "--only needs layer names"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
+    --skip) [ $# -ge 2 ] || die "--skip needs layer names"; OPT_SKIP="$OPT_SKIP $2"; shift ;;
+    --bottle-name) [ $# -ge 2 ] || die "--bottle-name needs a name"; BNAME="$2"; shift ;;
+    --logs) [ $# -ge 2 ] || die "--logs needs a directory"; LOGS="$2"; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) die "unknown argument: $1 (see --help)" ;;
+  esac
+  shift
+done
+OPT_ONLY="$(printf '%s' "$OPT_ONLY" | tr ',' ' ')"
+OPT_SKIP="$(printf '%s' "$OPT_SKIP" | tr ',' ' ')"
+for l in $OPT_ONLY $OPT_SKIP; do
+  is_layer "$l" || die "no such layer: $l (see --list)"
+done
+case "$BNAME" in ""|*[!a-z0-9]*) die "--bottle-name takes lowercase letters and digits" ;; esac
+
+if [ "$OPT_LIST" = 1 ]; then
+  printf '%-7s %-6s %-7s %s\n' "layer" "quick" "where" "what"
+  printf '%s\n' "$LAYERS" | while IFS='|' read -r id quick where what; do
+    [ -n "$id" ] || continue
+    printf '%-7s %-6s %-7s %s\n' "$id" "$quick" "$where" "$what"
+  done
+  exit 0
+fi
+
+# ── Bookkeeping ──────────────────────────────────────────────────────────────
+STAMP="$(date +%Y%m%d-%H%M%S)"
+[ -n "$LOGS" ] || LOGS="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check/$STAMP"
+mkdir -p "$LOGS" || die "cannot make the log directory $LOGS"
+LOGS="$(cd "$LOGS" && pwd)"
+
+RECORDS=""                               # id|result|secs|where|detail, one a line
+N_OK=0 N_FAIL=0 N_OFF=0
+FAILED=""
+record() {                               # <id> <result> <secs> <where> <detail>
+  RECORDS="$RECORDS$1|$2|$3|$4|$5
+"
+  case "$2" in
+    ok) N_OK=$((N_OK + 1)) ;;
+    FAIL|stop) N_FAIL=$((N_FAIL + 1)); FAILED="$FAILED $1" ;;
+    *) N_OFF=$((N_OFF + 1)) ;;
+  esac
+}
+result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2; exit }'; }
+
+# One command with its output in a file. It runs in the background and is
+# waited for, so a Ctrl-C reaches this script at once and not when the
+# command ends.
+CHILD="" STOPPED=0
+run_logged() {                           # <log file> <command...>
+  local log="$1" rc
+  shift
+  "$@" > "$log" 2>&1 < /dev/null &
+  CHILD=$!
+  wait "$CHILD" 2>/dev/null
+  rc=$?
+  CHILD=""
+  return "$rc"
+}
+on_signal() {
+  STOPPED=1
+  if [ -n "$CHILD" ]; then
+    pkill -TERM -P "$CHILD" 2>/dev/null
+    kill -TERM "$CHILD" 2>/dev/null
+  fi
+}
+trap on_signal INT TERM
+
+# The last line of a log that starts with PASS or FAIL, as every case script
+# prints one. Empty when the script was cut short.
+verdict_line() { strip_ansi < "$1" | grep -E '^(PASS|FAIL)' | tail -n 1; }
+
+# ── The bottle ───────────────────────────────────────────────────────────────
+BOTTLE_STATE=none BOTTLE_WHY=""
+bottle_prepare() {
+  case "$BOTTLE_STATE" in up) return 0 ;; failed) return 1 ;; esac
+  if [ ! -f "$BOTTLE" ]; then
+    BOTTLE_STATE=failed BOTTLE_WHY="test/e2e/bottle.sh is not in this tree"
+    return 1
+  fi
+  say "  starting the bottle $BNAME (a disposable Linux host with its own Docker engine)"
+  BOTTLE_STATE=up
+  if ! run_logged "$LOGS/bottle-up.out" bash "$BOTTLE" up "$BNAME"; then
+    BOTTLE_STATE=failed BOTTLE_WHY="the bottle did not start, see $LOGS/bottle-up.out"
+    return 1
+  fi
+  if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then
+    BOTTLE_STATE=failed BOTTLE_WHY="this tree could not be copied into the bottle, see $LOGS/bottle-push.out"
+    return 1
+  fi
+  return 0
+}
+BOTTLE_USED=0
+bottle_remove() {
+  [ "$BOTTLE_USED" = 1 ] || [ "$BOTTLE_STATE" != none ] || return 0
+  [ -f "$BOTTLE" ] || return 0
+  if [ "$KEEP_BOTTLE" = 1 ] && [ "$STOPPED" = 0 ]; then
+    say "  the bottle $BNAME is left up (--keep-bottle). Remove it with: test/e2e/bottle.sh down $BNAME"
+    return 0
+  fi
+  bash "$BOTTLE" down "$BNAME" > "$LOGS/bottle-down.out" 2>&1 < /dev/null \
+    || say "  ! the bottle $BNAME could not be removed, see $LOGS/bottle-down.out"
+}
+
+# ── The layers, one function each ────────────────────────────────────────────
+# Each sets L_RESULT (ok, FAIL or -), L_DETAIL and L_WHERE.
+L_RESULT="" L_DETAIL="" L_WHERE=""
+
+l_lint() {
+  local rc last f
+  local files=()
+  L_WHERE=here
+  if ! command -v python3 >/dev/null 2>&1; then
+    L_RESULT=FAIL L_DETAIL="python3 is not on this machine"
+    return
+  fi
+  rc=0
+  run_logged "$LOGS/lint.out" python3 "$SELF_DIR/lib/portlint.py" || rc=$?
+  last="$(tail -n 1 "$LOGS/lint.out" 2>/dev/null | sed 's/^portlint: //')"
+  if [ "$rc" != 0 ]; then
+    L_RESULT=FAIL L_DETAIL="${last:-portlint printed nothing}"
+    return
+  fi
+  L_RESULT=ok L_DETAIL="$last"
+  if command -v shellcheck >/dev/null 2>&1; then
+    for f in "$SELF_DIR"/*.sh "$REPO"/test/pty/*.sh "$REPO"/test/pty/*.bash; do
+      if [ -f "$f" ]; then files+=("$f"); fi
+    done
+    rc=0
+    # check.sh is one of them, so the list is never empty.
+    run_logged "$LOGS/lint-shellcheck.out" shellcheck --shell=bash --severity=error "${files[@]}" || rc=$?
+    if [ "$rc" != 0 ]; then
+      L_RESULT=FAIL L_DETAIL="shellcheck found errors, see lint-shellcheck.out"
+    fi
+  else
+    L_DETAIL="$L_DETAIL. shellcheck is not installed here"
+  fi
+}
+
+# The counts of a bats run that printed TAP lines.
+tap_counts() {                           # <log>
+  local ok bad
+  ok="$(grep -c '^ok ' "$1" 2>/dev/null || true)"
+  bad="$(grep -c '^not ok ' "$1" 2>/dev/null || true)"
+  printf '%s %s' "${ok:-0}" "${bad:-0}"
+}
+
+l_unit() {
+  local rc=0 f counts ok bad line
+  local files=()
+  L_WHERE=here
+  if [ "$MODE" = full ]; then
+    run_logged "$LOGS/unit.out" "$REPO/test.sh" || rc=$?
+    line="$(strip_ansi < "$LOGS/unit.out" | grep -E '^ *[0-9]+ total ' | tail -n 1 | sed 's/^ *//')"
+    if [ -z "$line" ]; then
+      L_RESULT=FAIL L_DETAIL="./test.sh ended with $rc and printed no summary, see unit.out"
+    elif [ "$rc" != 0 ]; then
+      L_RESULT=FAIL L_DETAIL="$line"
+    else
+      L_RESULT=ok L_DETAIL="$line"
+    fi
+    return
+  fi
+  for f in "$REPO"/test/unit/egress_*.bats "$REPO"/test/unit/e2e_*.bats; do
+    [ -f "$f" ] || continue
+    case "$f" in */egress_pty.bats) continue ;; esac
+    files+=("$f")
+  done
+  # Checked before the array is read: bash 3.2 takes an empty one for unset.
+  if [ "${#files[@]}" -eq 0 ]; then
+    L_RESULT=FAIL L_DETAIL="no egress unit files under test/unit"
+    return
+  fi
+  run_logged "$LOGS/unit.out" "$REPO/test.sh" "${files[@]}" || rc=$?
+  counts="$(tap_counts "$LOGS/unit.out")"
+  ok="${counts% *}" bad="${counts#* }"
+  if [ "$rc" != 0 ] || [ "$bad" != 0 ]; then
+    L_RESULT=FAIL L_DETAIL="$ok passed, $bad failed in ${#files[@]} egress files (ended with $rc)"
+  elif [ "$ok" = 0 ]; then
+    L_RESULT=FAIL L_DETAIL="no test ran, see unit.out"
+  else
+    L_RESULT=ok L_DETAIL="$ok passed in ${#files[@]} egress files"
+  fi
+}
+
+l_pty() {
+  local rc=0 counts ok bad line
+  L_WHERE=here
+  if [ "$MODE" = full ] && [ -n "$(result_of unit)" ] && [ "$(result_of unit)" != - ]; then
+    # The whole suite ran it. Read its row and do not run it twice.
+    line="$(strip_ansi < "$LOGS/unit.out" | grep -E '[[:space:]]egress_pty[[:space:]]+\(' | tail -n 1 | sed 's/^[^(]*(\(.*\))[[:space:]]*$/\1/')"
+    case "$line" in
+      "") L_RESULT=FAIL L_DETAIL="the suite printed no row for egress_pty" ;;
+      *failed*) L_RESULT=FAIL L_DETAIL="$line (inside the unit run)" ;;
+      *) L_RESULT=ok L_DETAIL="$line (inside the unit run)" ;;
+    esac
+    return
+  fi
+  if [ ! -f "$REPO/test/unit/egress_pty.bats" ]; then
+    L_RESULT=FAIL L_DETAIL="test/unit/egress_pty.bats is not in this tree"
+    return
+  fi
+  run_logged "$LOGS/pty.out" "$REPO/test.sh" "$REPO/test/unit/egress_pty.bats" || rc=$?
+  counts="$(tap_counts "$LOGS/pty.out")"
+  ok="${counts% *}" bad="${counts#* }"
+  if [ "$rc" != 0 ] || [ "$bad" != 0 ]; then
+    L_RESULT=FAIL L_DETAIL="$ok passed, $bad failed (ended with $rc)"
+  elif [ "$ok" = 0 ]; then
+    L_RESULT=FAIL L_DETAIL="no test ran, see pty.out"
+  else
+    L_RESULT=ok L_DETAIL="$ok passed"
+    if grep -q '# skip' "$LOGS/pty.out" 2>/dev/null; then
+      L_RESULT=FAIL L_DETAIL="$ok lines, but tests were skipped: no terminal was driven, see pty.out"
+    fi
+  fi
+}
+
+# Every case id of the harness but the slow ones, comma separated.
+quick_cases() {
+  local id out=""
+  for id in $(bash "$SELF_DIR/egress-real.sh" --list 2>/dev/null | awk '{ print $1 }'); do
+    case " $SLOW_CASES " in *" $id "*) continue ;; esac
+    out="$out,$id"
+  done
+  printf '%s' "${out#,}"
+}
+
+# Runs one script of test/e2e where its layer belongs and reads its verdict.
+run_script() {                           # <layer id> <script name> <place: engine|owned> <arguments>
+  local id="$1" script="$2" place="$3" args="$4" rc=0 line native=0
+  if [ ! -f "$SELF_DIR/$script" ]; then
+    L_RESULT=- L_DETAIL="no test/e2e/$script in this tree" L_WHERE=-
+    return
+  fi
+  if [ "$NATIVE" = 1 ]; then
+    if [ "$place" = engine ] || [ -e "$OWNED_MARK" ]; then native=1; fi
+  fi
+  if [ "$native" = 1 ]; then
+    L_WHERE=native
+    # Anything but Docker Desktop on macOS is an engine the shipped CLI
+    # refuses, so the copy under test has to be told to accept it.
+    if [ "$place" = engine ] && [ "$(uname -s 2>/dev/null)" != Darwin ]; then
+      args="--assume-validated $args"
+    fi
+    # shellcheck disable=SC2086
+    run_logged "$LOGS/$id.out" bash "$SELF_DIR/$script" $args || rc=$?
+  else
+    L_WHERE="bottle"
+    if ! bottle_prepare; then
+      L_RESULT=FAIL L_DETAIL="$BOTTLE_WHY"
+      return
+    fi
+    BOTTLE_USED=1
+    if [ "$place" = engine ]; then args="--assume-validated $args"; fi
+    run_logged "$LOGS/$id.out" bash "$BOTTLE" exec "$BNAME" "cd cli && ./test/e2e/$script $args" || rc=$?
+    if [ "$rc" != 0 ]; then
+      # The evidence of a failed run, out of the bottle before it is removed.
+      bash "$BOTTLE" pull "$BNAME" /home/dev/.cleat-e2e/logs "$LOGS/$id-evidence" > /dev/null 2>&1 < /dev/null || true
+    fi
+  fi
+  line="$(verdict_line "$LOGS/$id.out")"
+  if [ -z "$line" ]; then
+    L_RESULT=FAIL L_DETAIL="$script ended with $rc and printed no verdict, see $id.out"
+  elif [ "$rc" != 0 ]; then
+    L_RESULT=FAIL L_DETAIL="$line"
+  else
+    case "$line" in
+      PASS*) L_RESULT=ok L_DETAIL="${line#PASS: }" ;;
+      *) L_RESULT=FAIL L_DETAIL="$line" ;;
+    esac
+  fi
+}
+
+l_real() {
+  local args=""
+  if [ "$MODE" = quick ]; then
+    args="$(quick_cases)"
+    if [ -z "$args" ]; then
+      L_RESULT=FAIL L_DETAIL="egress-real.sh --list printed no case" L_WHERE=-
+      return
+    fi
+    args="--only $args"
+  fi
+  run_script real egress-real.sh engine "$args"
+}
+l_bites() { run_script bites prove-bites.sh engine ""; }
+l_engine() { run_script engine egress-engine.sh owned "$(layer_args engine)"; }
+l_owned() { run_script owned egress-owned.sh owned "$(layer_args owned)"; }
+l_claude() { run_script claude egress-claude.sh owned "$(layer_args claude)"; }
+l_login() { run_script login egress-login.sh owned "$(layer_args login)"; }
+
+FACTS_READ=0
+l_facts() {
+  local rc=0 vmm share
+  L_WHERE=here
+  if [ ! -f "$SELF_DIR/host-facts.sh" ]; then
+    L_RESULT=- L_DETAIL="no test/e2e/host-facts.sh in this tree"
+    return
+  fi
+  # Without --native not even a question goes to this machine's daemon.
+  if [ "$NATIVE" = 1 ]; then
+    run_logged "$LOGS/facts.out" bash "$SELF_DIR/host-facts.sh" --tsv "$LOGS/host-facts.tsv" || rc=$?
+  else
+    run_logged "$LOGS/facts.out" bash "$SELF_DIR/host-facts.sh" --no-docker --tsv "$LOGS/host-facts.tsv" || rc=$?
+  fi
+  if [ "$rc" != 0 ] || [ ! -f "$LOGS/host-facts.tsv" ]; then
+    L_RESULT=FAIL L_DETAIL="host-facts.sh ended with $rc, see facts.out"
+    return
+  fi
+  vmm="$(awk -F'\t' '$1 == "vm manager" { print $2 }' "$LOGS/host-facts.tsv")"
+  share="$(awk -F'\t' '$1 == "file sharing" { print $2 }' "$LOGS/host-facts.tsv")"
+  L_RESULT=ok L_DETAIL="vm manager: ${vmm:-unknown}, file sharing: ${share:-unknown}"
+  case "$vmm$share" in *unknown*|"") ;; *) FACTS_READ=1 ;; esac
+}
+
+# ── Which layers run ─────────────────────────────────────────────────────────
+wanted() {                               # <id> <in quick>: prints why not, or nothing
+  case " $OPT_SKIP " in *" $1 "*) printf 'left out with --skip'; return ;; esac
+  if [ -n "${OPT_ONLY// /}" ]; then
+    case " $OPT_ONLY " in *" $1 "*) ;; *) printf 'not asked for with --only' ;; esac
+    return
+  fi
+  if [ "$MODE" = quick ] && [ "$2" != yes ]; then printf 'in the full check only'; fi
+}
+
+T_START=$SECONDS
+say "cleat egress check ($MODE$([ "$NATIVE" = 1 ] && printf ', native'))"
+say "  tree   $REPO"
+say "  logs   $LOGS"
+
+for id in $(layer_ids); do
+  quick="$(layer_field "$id" 2)"
+  why="$(wanted "$id" "$quick")"
+  if [ -n "$why" ]; then
+    record "$id" - 0 - "$why"
+    continue
+  fi
+  if [ "$STOPPED" = 1 ]; then
+    record "$id" - 0 - "not reached"
+    continue
+  fi
+  say "  running $id: $(layer_field "$id" 4)"
+  L_RESULT="" L_DETAIL="" L_WHERE=""
+  t0=$SECONDS
+  "l_$id"
+  if [ "$STOPPED" = 1 ]; then
+    L_RESULT=stop L_DETAIL="stopped by a signal"
+  fi
+  record "$id" "${L_RESULT:-FAIL}" "$((SECONDS - t0))" "${L_WHERE:--}" "${L_DETAIL:-the layer set no result}"
+done
+
+bottle_remove
+
+# ── The table ────────────────────────────────────────────────────────────────
+say ""
+printf '  %-7s %-6s %6s  %-7s %s\n' "layer" "result" "time" "where" "what it said"
+printf '%s' "$RECORDS" | while IFS='|' read -r id res secs where detail; do
+  [ -n "$id" ] || continue
+  if [ "$res" = - ]; then t="-"; else t="${secs}s"; fi
+  printf '  %-7s %-6s %6s  %-7s %s\n' "$id" "$res" "$t" "$where" "$detail"
+done
+
+if [ -f "$LOGS/host-facts.tsv" ] && [ "$(result_of facts)" = ok ]; then
+  say ""
+  say "  For the validation record (unverified on macOS until a Mac run has checked them against Settings):"
+  awk -F'\t' '{ printf "    %-16s %s\n", $1, $2 }' "$LOGS/host-facts.tsv"
+fi
+
+MAC_FULL=0
+if [ "$MODE" = full ] && [ "$NATIVE" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ] && [ "$(result_of real)" = ok ]; then
+  MAC_FULL=1
+fi
+say ""
+say "  Still for a person:"
+printf '%s\n' "$PERSON" | while IFS='|' read -r cond text; do
+  [ -n "$cond" ] || continue
+  case "$cond" in
+    until-mac-full) [ "$MAC_FULL" = 1 ] && continue ;;
+    until-facts) [ "$FACTS_READ" = 1 ] && continue ;;
+  esac
+  say "    - $text"
+done
+
+# ── The verdict ──────────────────────────────────────────────────────────────
+elapsed=$((SECONDS - T_START))
+took="$((elapsed / 60))m$((elapsed % 60))s"
+say ""
+if [ "$STOPPED" = 1 ]; then
+  say "FAIL: stopped by a signal after $took. $N_OK layers ok before it. Logs: $LOGS"
+  exit 1
+fi
+if [ "$N_FAIL" -gt 0 ]; then
+  say "FAIL: $N_FAIL of $((N_OK + N_FAIL)) layers failed:$FAILED. The $MODE check took $took. Logs: $LOGS"
+  exit 1
+fi
+if [ "$N_OK" = 0 ]; then
+  say "FAIL: no layer ran. Logs: $LOGS"
+  exit 1
+fi
+say "PASS: $N_OK layers ok, $N_OFF not run. The $MODE check took $took. Logs: $LOGS"
+exit 0

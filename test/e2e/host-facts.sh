@@ -4,20 +4,36 @@
 # validation record, read by a script so nobody opens Docker Desktop's
 # Settings window to copy them down.
 #
-#   ./test/e2e/host-facts.sh [--tsv <file>] [--measure <image>]
+#   ./test/e2e/host-facts.sh [--tsv <file>] [--no-docker] [--measure <image>]
 #
 # It prints the host OS, the Docker Desktop version, the virtual machine
 # manager, the file sharing implementation and the shared directories. It
-# reads and never writes. With --measure it also starts one container of the
-# named image for a second, with no network, to read what the VM itself says
-# about a shared folder. Without it nothing is started.
+# reads and never writes. --no-docker asks the daemon nothing, so the app's
+# version is all it knows of the engine. With --measure it also starts one
+# container of the named image for a second, with no network, to read what
+# the VM itself says about a shared folder. Without it nothing is started.
 #
 # Where each fact comes from is printed beside it. A fact that could not be
-# read says so and is never guessed: the record must not carry a value that
-# no file and no engine gave.
+# read is the word unknown and is never guessed: the record must not carry a
+# value that no file and no engine gave. A missing file is never an error.
 #
-# NOT YET RUN ON macOS. The file names and keys are Docker's documented ones
-# (see T5.md for the sources). The first Mac run is what proves them.
+# UNVERIFIED: NOT YET RUN ON macOS. The sources:
+#   version     /Applications/Docker.app/Contents/Info.plist, the keys
+#               CFBundleShortVersionString and CFBundleVersion. Beside it
+#               what `docker version` says of the server
+#   settings    ~/Library/Group Containers/group.com.docker/settings-store.json
+#               (Docker Desktop 4.35 and later) or settings.json beside it
+#               (before 4.35). Docker's page "Change your Docker Desktop
+#               settings" names both files. bin/cleat reads the same two for
+#               its memory advice (_dd_settings_file)
+#   keys        UseVirtualizationFramework, UseLibkrun (Docker VMM),
+#               UseVirtualizationFrameworkVirtioFS, UseGrpcfuse and
+#               FilesharingDirectories, from the settings reference of
+#               Docker's Settings Management pages. The old file spells them
+#               with a small first letter, so they are matched in any case
+# The first Mac run proves or corrects them: compare the output with
+# Settings, General (the virtual machine manager and the file sharing
+# choice) and Settings, Resources, File sharing.
 #
 # Written for bash 3.2 and BSD coreutils. No jq, no python.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -26,12 +42,13 @@ set -u
 say() { printf '%s\n' "$*"; }
 die() { printf 'host-facts: %s\n' "$*" >&2; exit 2; }
 
-OPT_TSV="" OPT_MEASURE=""
+OPT_TSV="" OPT_MEASURE="" OPT_NO_DOCKER=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --tsv) [ $# -ge 2 ] || die "--tsv needs a file"; OPT_TSV="$2"; shift ;;
     --measure) [ $# -ge 2 ] || die "--measure needs an image name"; OPT_MEASURE="$2"; shift ;;
-    --help|-h) sed -n '2,22p' "$0"; exit 0 ;;
+    --no-docker) OPT_NO_DOCKER=1 ;;
+    --help|-h) sed -n '2,40p' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -108,7 +125,7 @@ fact "bash" "$(/bin/bash -c 'printf %s "$BASH_VERSION"' 2>/dev/null || true) at 
 
 # ── Docker Desktop's version ─────────────────────────────────────────────────
 engine=""
-if command -v docker >/dev/null 2>&1; then
+if [ "$OPT_NO_DOCKER" = 0 ] && command -v docker >/dev/null 2>&1; then
   engine="$(docker version --format '{{.Server.Platform.Name}}' 2>/dev/null || true)"
 fi
 app=""
@@ -119,10 +136,14 @@ if [ -f "$DD_APP/Contents/Info.plist" ] && command -v defaults >/dev/null 2>&1; 
 fi
 if [ -n "$engine" ]; then
   fact "engine" "$engine" "docker version, the engine that is running"
+elif [ "$OPT_NO_DOCKER" = 1 ]; then
+  fact "engine" "unknown" "the daemon was not asked (--no-docker)"
 else
-  fact "engine" "not read" "docker did not answer"
+  fact "engine" "unknown" "docker did not answer"
 fi
-if [ -n "$app" ]; then
+if [ -z "$app" ]; then
+  fact "docker desktop" "unknown" "no $DD_APP/Contents/Info.plist that defaults can read"
+else
   fact "docker desktop" "$app" "$DD_APP/Contents/Info.plist, the app that is installed"
   case "$engine" in
     *"$app"*|"") ;;
@@ -138,8 +159,8 @@ done
 shown="$(tilde "$settings")"
 
 if [ -z "$settings" ]; then
-  fact "vm manager" "not read" "no settings-store.json or settings.json under $(tilde "$DD_DIR")"
-  fact "file sharing" "not read" "the same"
+  fact "vm manager" "unknown" "no settings-store.json or settings.json under $(tilde "$DD_DIR")"
+  fact "file sharing" "unknown" "the same"
 else
   vf="$(dd_bool "$settings" usevirtualizationframework)"
   krun="$(dd_bool "$settings" uselibkrun)"
@@ -150,7 +171,7 @@ else
   if [ "$krun" = true ]; then vmm="Docker VMM"
   elif [ "$vf" = true ]; then vmm="Apple Virtualization framework"
   elif [ "$vf" = false ]; then vmm="not the Apple Virtualization framework (QEMU or HyperKit, by the age of the app)"
-  else vmm="not read"
+  else vmm="unknown"
   fi
   fact "vm manager" "$vmm" "$shown: UseVirtualizationFramework=${vf:-absent} UseLibkrun=${krun:-absent}"
 
@@ -159,7 +180,7 @@ else
   if [ "$vfs" = true ] && { [ "$vf" = true ] || [ "$krun" = true ]; }; then share="VirtioFS"
   elif [ "$grpc" = true ]; then share="gRPC FUSE"
   elif [ "$vfs" = false ] && [ "$grpc" = false ]; then share="osxfs (legacy)"
-  else share="not read"
+  else share="unknown"
   fi
   fact "file sharing" "$share" "$shown: UseVirtualizationFrameworkVirtioFS=${vfs:-absent} UseGrpcfuse=${grpc:-absent}"
 
@@ -167,7 +188,7 @@ else
   if [ -n "$dirs" ]; then
     fact "shared folders" "${dirs% }" "$shown: FilesharingDirectories"
   else
-    fact "shared folders" "not read" "$shown has no FilesharingDirectories list. Docker's default is /Users /Volumes /private /tmp /var/folders"
+    fact "shared folders" "unknown" "$shown has no FilesharingDirectories list. Docker's default is /Users /Volumes /private /tmp /var/folders"
   fi
   [ -n "$related" ] && fact "related keys" "${related% }" "$shown, every key that names a VM manager or a file sharing kind"
 fi
@@ -175,8 +196,10 @@ fi
 # ── What the VM itself says (optional, one container for a second) ───────────
 # A settings file records what was asked for. The mount table of a container
 # records what the VM does. A bind from the Mac reads as fakeowner (over
-# virtiofs) or fuse.grpcfuse, and a VM that shares by VirtioFS has virtio
+# virtiofs) or fuse.grpcfuse. A VM that shares by VirtioFS has virtio
 # devices of type 26.
+# The text runs in the container, so nothing in it is for this shell.
+# shellcheck disable=SC2016
 MEASURE_SH='
 t="$(awk "\$5 == \"/facts-src\" { for (i = 1; i <= NF; i++) if (\$i == \"-\") { print \$(i + 1); exit } }" /proc/self/mountinfo)"
 n=0
@@ -188,10 +211,13 @@ echo "bind_fstype=${t:-none}"
 echo "virtiofs_devices=$n"
 '
 if [ -n "$OPT_MEASURE" ]; then
+  [ "$OPT_NO_DOCKER" = 0 ] || die "--measure starts a container, so it cannot go with --no-docker"
   command -v docker >/dev/null 2>&1 || die "--measure needs docker"
   docker image inspect "$OPT_MEASURE" >/dev/null 2>&1 || die "--measure: no image named $OPT_MEASURE. Nothing is pulled for this."
   src="${CLEAT_E2E_ROOT:-${HOME:-}/.cleat-e2e}"
-  [ -d "$src" ] && [ ! -L "$src" ] || die "--measure: $src is not a plain directory. Run the harness once first, or set CLEAT_E2E_ROOT."
+  if [ ! -d "$src" ] || [ -L "$src" ]; then
+    die "--measure: $src is not a plain directory. Run the harness once first, or set CLEAT_E2E_ROOT."
+  fi
   name="cleat-e2e-facts-$$"
   got="$(docker run --rm --name "$name" --network none --entrypoint sh \
     --mount "type=bind,source=$src,target=/facts-src,readonly" "$OPT_MEASURE" -c "$MEASURE_SH" 2>/dev/null)" || got=""
@@ -199,7 +225,7 @@ if [ -n "$OPT_MEASURE" ]; then
   fst="$(printf '%s\n' "$got" | sed -n 's/^bind_fstype=//p')"
   nfs="$(printf '%s\n' "$got" | sed -n 's/^virtiofs_devices=//p')"
   if [ -z "$fst" ]; then
-    fact "measured" "not read" "a container of $OPT_MEASURE did not answer"
+    fact "measured" "unknown" "a container of $OPT_MEASURE did not answer"
   else
     case "$fst" in
       fakeowner|virtiofs) word="VirtioFS" ;;
@@ -209,7 +235,7 @@ if [ -n "$OPT_MEASURE" ]; then
     esac
     fact "measured" "$word (the bind reads as $fst, $nfs virtio file system devices)" "the mount table of a container of $OPT_MEASURE"
     case "${share:-}" in
-      "not read"|"") ;;
+      "unknown"|"") ;;
       "$word"*) ;;
       *) say "  ! the settings file says ${share} and the VM says $word. The record takes the VM's word. Restart Docker Desktop if the setting was just changed." ;;
     esac

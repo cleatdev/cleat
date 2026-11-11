@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # The stand-ins of test/e2e/egress-login.sh, run as programs with no engine.
 # The suite runs this file on every leg, so the Mac legs prove the browser and
-# curl stand-ins under bash 3.2 with BSD tools, and a refactor of bin/cleat that
-# moves a line a break names is seen here. What no stub can show (the forward
-# on a real engine into a caged box) is the business of the cases themselves.
+# curl stand-ins under bash 3.2 with BSD tools. A refactor of bin/cleat that
+# moves a line a break names is seen here too. What no stub can show (the
+# forward on a real engine into a caged box) is the business of the cases.
 load "../setup"
 
 setup() {
@@ -153,7 +153,7 @@ EOF
   assert_success
   assert_output --partial "authentication_error"
   assert_line --index 1 "401"
-  # It was the stand-in that answered, and not the real endpoint.
+  # It was the stand-in that answered. The real endpoint was never asked.
   run cat "$AN/requests.log"
   assert_output --partial "/api/oauth/profile e2e-at-nobody-1"
 }

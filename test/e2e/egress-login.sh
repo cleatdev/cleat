@@ -510,7 +510,7 @@ want_saved() {                           # <account>
 }
 # The browser got an answer to its callback. Today that is the 302 the box
 # itself sends, relayed by the forward. Once finding R02 is fixed it is a short
-# fixed page of the host, and this holds for that as well.
+# fixed page of the host. This check holds for both.
 want_answered() {
   case "$B_CODE" in
     302) case "$B_LOC" in *"/oauth/code/success"*) ;; *) fail "the browser was sent somewhere else than the success page: '$B_LOC'" ;; esac ;;

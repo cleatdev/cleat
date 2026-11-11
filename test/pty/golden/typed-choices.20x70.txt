@@ -4,7 +4,7 @@ about    A window too small for the full screen: the typed choices, the review o
 command  cleat egress
 window   20x70 (rows x columns)
 setup    no policy on disk
-steps    at:or q to cancel: snap:choices key:2<ENTER> wait:Save? [Y/n] at:Save? [Y/n] snap:review key:n<ENTER> wait:Not saved. at:or q to cancel: snap:not-saved key:q<ENTER> exit
+steps    at:or q to cancel: snap:choices key:2<ENTER> at:Save? [Y/n] snap:review key:n<ENTER> wait:Not saved. at:or q to cancel: snap:not-saved key:q<ENTER> exit
 ended    exit 0, terminal sane
 
 === choices: main screen, cursor at row 7 col 34

@@ -4,7 +4,7 @@ about    One box under a strict policy: its two choices, its list in the inherit
 command  cleat egress main
 window   24x80 (rows x columns)
 setup    every box: mode = strict, pack = github, pack = npm, allow = docs.rs. box main: pack = go
-steps    frame snap:opens press:<UP> snap:same-as-every-box press:<DOWN><RIGHT> snap:list press:<DOWN><DOWN><SPACE> snap:group-ticked key:<ENTER> wait:Save? [Y/n] snap:review key:<ENTER> exit
+steps    frame snap:opens press:<UP> snap:same-as-every-box press:<DOWN><RIGHT> snap:list press:<DOWN><DOWN><SPACE> snap:group-ticked key:<ENTER> at:Save? [Y/n] snap:review key:<ENTER> exit
 ended    exit 0, terminal sane
 
 === opens: alt screen, cursor hidden
@@ -191,14 +191,12 @@ ended    exit 0, terminal sane
  11 3-3 fg=214: !
  13 5-40 dim: No box can read or change this file.
 
-=== end: main screen, cursor at row 5 col 1
-  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/egress-boxes/cleat-proj-
-  2|00000000
-  3|    Saved. Boxes on this machine will refuse to start until you switch engine
-  4|    or run cleat egress off. Validated: Docker Desktop on macOS.
+=== end: main screen, cursor at row 4 col 1
+  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
+  2|    Saved. Boxes on this machine will refuse to start until you switch engine
+  3|    or run cleat egress off. Validated: Docker Desktop on macOS.
 --- colour
-  1 3-80 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/egress-boxes/cleat-proj-
-  2 1-8 fg=green: 00000000
-  3 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine
-  4 5-28 fg=214: or run cleat egress off.
-  4 30-64 dim: Validated: Docker Desktop on macOS.
+  1 3-79 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
+  2 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine
+  3 5-28 fg=214: or run cleat egress off.
+  3 30-64 dim: Validated: Docker Desktop on macOS.

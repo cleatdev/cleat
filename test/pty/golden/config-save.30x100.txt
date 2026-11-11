@@ -11,7 +11,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -37,7 +37,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -87,7 +87,7 @@ ended    exit 0, terminal sane
  18|
  19|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
  20|
- 21|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/config
+ 21|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  22|
  23|  Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  24|  This file is committed and shared. Every clone runs in the same cage.
@@ -122,7 +122,7 @@ ended    exit 0, terminal sane
  15 6-6 fg=green: ✔
  15 9-49 bold: Also write these to this project's .cleat
  19 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
- 21 3-62 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/config
+ 21 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  23 3-43 bold: Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  24 3-71 dim: This file is committed and shared. Every clone runs in the same cage.
  26 3-29 dim: Capabilities (host access):
@@ -149,7 +149,7 @@ ended    exit 0, terminal sane
  16|
  17|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
  18|
- 19|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/config
+ 19|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  20|
  21|  Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  22|  This file is committed and shared. Every clone runs in the same cage.
@@ -181,7 +181,7 @@ ended    exit 0, terminal sane
  13 6-6 fg=green: ✔
  13 9-49 bold: Also write these to this project's .cleat
  17 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
- 19 3-62 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/config
+ 19 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  21 3-43 bold: Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  22 3-71 dim: This file is committed and shared. Every clone runs in the same cage.
  24 3-29 dim: Capabilities (host access):

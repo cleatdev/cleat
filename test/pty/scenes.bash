@@ -19,7 +19,10 @@
 # test/pty/golden.sh update.
 #
 # Steps on a full screen use press: and frame. cleat config is redrawn in
-# place, so there every key is one key: step followed by asks.
+# place, so there every key is one key: step followed by asks. A frame is
+# kept only once the screen has settled: before a snap: of a prompt or a
+# question comes at:, which waits for the cursor to sit after its text. A
+# wait: is met as soon as the text is there, with the cursor still on its way.
 
 PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated typed-choices typed-list config-global config-save config-project"
 
@@ -56,8 +59,8 @@ scene_egress_find() {
   SCENE_ABOUT="Find a service: its row, the prompt with text typed, the matches and one of them ticked."
   SCENE_SIZES="24x80 40x120"
   SCENE_CMD=(egress)
-  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" snap:find-row "key:<SPACE>" "wait:Find a service >"
-    snap:prompt "key:git" "wait:Find a service > git" snap:typed "key:<ENTER>" frame snap:matches
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" snap:find-row "key:<SPACE>" "at:Find a service >"
+    snap:prompt "key:git" "at:Find a service > git" snap:typed "key:<ENTER>" frame snap:matches
     "press:<SPACE>" snap:match-ticked key:q exit)
 }
 
@@ -66,8 +69,8 @@ scene_egress_add() {
   SCENE_SIZES="24x80 40x120"
   SCENE_CMD=(egress)
   SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:add-row "key:<SPACE>"
-    "wait:Add a host >" snap:prompt "key:not a host<ENTER>" "wait:✘" snap:refused "key:<CTRL-U>docs.rs"
-    "wait:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "wait:Save? [Y/n]" snap:review
+    "at:Add a host >" snap:prompt "key:not a host<ENTER>" "wait:✘" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs"
+    "at:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "at:Save? [Y/n]" snap:review
     "key:<ENTER>" exit)
 }
 
@@ -75,8 +78,8 @@ scene_egress_review() {
   SCENE_ABOUT="The review of Development tools, a no that comes back with the changes, the review of Claude only and the saved lines."
   SCENE_SIZES="24x80 40x120 23x60"
   SCENE_CMD=(egress)
-  SCENE_STEPS=(frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review-development-tools "key:n<ENTER>"
-    frame snap:not-saved "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review-claude-only "key:<ENTER>" exit)
+  SCENE_STEPS=(frame "press:<DOWN>" "key:<ENTER>" "at:Save? [Y/n]" snap:review-development-tools "key:n<ENTER>"
+    frame snap:not-saved "press:<DOWN>" "key:<ENTER>" "at:Save? [Y/n]" snap:review-claude-only "key:<ENTER>" exit)
 }
 
 scene_egress_off_over_strict() {
@@ -86,7 +89,7 @@ scene_egress_off_over_strict() {
   SCENE_GLOBAL=("mode = strict" "pack = github" "pack = npm" "allow = docs.rs")
   SCENE_STEPS=(frame snap:opens "press:<RIGHT>" snap:list "press:<LEFT><UP><UP><UP>" snap:no-limits "key:<ENTER>"
     "wait:More below: any key goes on, q goes back." snap:review-first-page "key:<ENTER>"
-    "wait:Turn egress control off for every new box? [y/N]" snap:review-question "key:<ENTER>" frame snap:back
+    "at:Turn egress control off for every new box? [y/N]" snap:review-question "key:<ENTER>" frame snap:back
     key:q exit)
 }
 
@@ -97,7 +100,7 @@ scene_egress_box() {
   SCENE_GLOBAL=("mode = strict" "pack = github" "pack = npm" "allow = docs.rs")
   SCENE_BOX=("pack = go")
   SCENE_STEPS=(frame snap:opens "press:<UP>" snap:same-as-every-box "press:<DOWN><RIGHT>" snap:list
-    "press:<DOWN><DOWN><SPACE>" snap:group-ticked "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit)
+    "press:<DOWN><DOWN><SPACE>" snap:group-ticked "key:<ENTER>" "at:Save? [Y/n]" snap:review "key:<ENTER>" exit)
 }
 
 scene_egress_validated() {
@@ -105,7 +108,7 @@ scene_egress_validated() {
   SCENE_SIZES="24x80 22x60"
   SCENE_CMD=(egress)
   SCENE_CLI=validated
-  SCENE_STEPS=(frame snap:front "press:<DOWN><RIGHT>" snap:list "key:<ENTER>" "wait:Save? [Y/n]" snap:review
+  SCENE_STEPS=(frame snap:front "press:<DOWN><RIGHT>" snap:list "key:<ENTER>" "at:Save? [Y/n]" snap:review
     "key:<ENTER>" exit)
 }
 
@@ -114,7 +117,7 @@ scene_typed_choices() {
   SCENE_SIZES="20x70 12x50"
   SCENE_CMD=(egress)
   SCENE_LINE_WRAPS=1
-  SCENE_STEPS=("at:or q to cancel:" snap:choices "key:2<ENTER>" "wait:Save? [Y/n]" "at:Save? [Y/n]" snap:review
+  SCENE_STEPS=("at:or q to cancel:" snap:choices "key:2<ENTER>" "at:Save? [Y/n]" snap:review
     "key:n<ENTER>" "wait:Not saved." "at:or q to cancel:" snap:not-saved "key:q<ENTER>" exit)
 }
 

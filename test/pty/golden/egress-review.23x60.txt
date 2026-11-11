@@ -4,7 +4,7 @@ about    The review of Development tools, a no that comes back with the changes,
 command  cleat egress
 window   23x60 (rows x columns)
 setup    no policy on disk
-steps    frame press:<DOWN> key:<ENTER> wait:Save? [Y/n] snap:review-development-tools key:n<ENTER> frame snap:not-saved press:<DOWN> key:<ENTER> wait:Save? [Y/n] snap:review-claude-only key:<ENTER> exit
+steps    frame press:<DOWN> key:<ENTER> at:Save? [Y/n] snap:review-development-tools key:n<ENTER> frame snap:not-saved press:<DOWN> key:<ENTER> at:Save? [Y/n] snap:review-claude-only key:<ENTER> exit
 ended    exit 0, terminal sane
 
 === review-development-tools: alt screen, cursor at row 18 col 17
@@ -82,18 +82,16 @@ ended    exit 0, terminal sane
   2 3-32 bold: Save what every box may reach?
   8 5-40 dim: No box can read or change this file.
 
-=== end: main screen, cursor at row 7 col 1
-  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/conf
-  2|ig
-  3|    Saved. Boxes on this machine will refuse to start until
-  4|you switch engine
-  5|    or run cleat egress off. Validated: Docker Desktop on ma
-  6|cOS.
+=== end: main screen, cursor at row 6 col 1
+  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+  2|    Saved. Boxes on this machine will refuse to start until
+  3|you switch engine
+  4|    or run cleat egress off. Validated: Docker Desktop on ma
+  5|cOS.
 --- colour
-  1 3-60 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/conf
-  2 1-2 fg=green: ig
-  3 5-59 fg=214: Saved. Boxes on this machine will refuse to start until
-  4 1-17 fg=214: you switch engine
-  5 5-28 fg=214: or run cleat egress off.
-  5 30-60 dim: Validated: Docker Desktop on ma
-  6 1-4 dim: cOS.
+  1 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+  2 5-59 fg=214: Saved. Boxes on this machine will refuse to start until
+  3 1-17 fg=214: you switch engine
+  4 5-28 fg=214: or run cleat egress off.
+  4 30-60 dim: Validated: Docker Desktop on ma
+  5 1-4 dim: cOS.

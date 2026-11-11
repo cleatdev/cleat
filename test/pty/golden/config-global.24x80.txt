@@ -8,7 +8,7 @@ steps    wait:↑/↓ move asks snap:opens key:<SPACE> asks snap:git-ticked key:
 ended    exit 0, terminal sane
 
 === opens: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -32,7 +32,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -62,7 +62,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === git-ticked: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -86,7 +86,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -116,7 +116,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === on-ssh: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -140,7 +140,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -170,7 +170,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === back-on-git: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -194,7 +194,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -224,7 +224,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === on-unsafe-rm: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -248,7 +248,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -278,7 +278,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === memory-changed: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -302,7 +302,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -333,7 +333,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === memory-left: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -357,7 +357,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -388,7 +388,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === cpus-changed: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -412,7 +412,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -443,7 +443,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === egress-ticked: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -467,7 +467,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)
@@ -497,7 +497,7 @@ ended    exit 0, terminal sane
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === last-row-ticked: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
@@ -521,7 +521,7 @@ ended    exit 0, terminal sane
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-14 dim: Capabilities
   4 16-42 dim: (space toggles host access)

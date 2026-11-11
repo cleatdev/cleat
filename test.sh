@@ -115,7 +115,7 @@ for f in "${files[@]}"; do
   # cannot install its way out of (running as root, no UTF-8 locale, no IPv6
   # loopback, a BSD script(1), inotifywait on macOS) and the matrix covers the
   # other side of it elsewhere. Counting those made six honest legs red.
-  file_tool_skip=$(echo "$output" | grep "# skip" | grep -cE "needs jq|needs socat|socat is not installed|python3|perl|needs curl" || true)
+  file_tool_skip=$(echo "$output" | grep "# skip" | grep -cE "needs jq|needs socat|socat is not installed|python3|perl|needs curl|needs tmux" || true)
 
   # Trust bats' EXIT STATUS, not just the "not ok" lines. A file whose bats run
   # is killed (OOM, the job timeout, a crashed helper) can exit non-zero having

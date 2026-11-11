@@ -11,7 +11,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -37,7 +37,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -70,7 +70,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -96,7 +96,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -129,7 +129,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -155,7 +155,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -188,7 +188,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -214,7 +214,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -247,7 +247,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -273,7 +273,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -306,7 +306,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -332,7 +332,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -366,7 +366,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -392,7 +392,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -426,7 +426,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -452,7 +452,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -486,7 +486,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -512,7 +512,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -545,7 +545,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -571,7 +571,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)
@@ -604,7 +604,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat config (capabilities + resources + egress)
   3|
-  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5|  The last row writes ./.cleat so every clone runs in the same cage.
   6|
   7|  Capabilities (space toggles host access)
@@ -632,7 +632,7 @@ ended    exit 0, terminal sane
 --- colour
   2 3-14 bold: Cleat config
   2 16-50 dim: (capabilities + resources + egress)
-  4 3-67 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/home/.config/cleat/config)
+  4 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
   5 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   7 3-14 dim: Capabilities
   7 16-42 dim: (space toggles host access)

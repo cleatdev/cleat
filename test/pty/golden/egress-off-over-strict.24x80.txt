@@ -4,7 +4,7 @@ about    A strict policy on disk: the row it amounts to, its list, then No limit
 command  cleat egress
 window   24x80 (rows x columns)
 setup    every box: mode = strict, pack = github, pack = npm, allow = docs.rs
-steps    frame snap:opens press:<RIGHT> snap:list press:<LEFT><UP><UP><UP> snap:no-limits key:<ENTER> wait:More below: any key goes on, q goes back. snap:review-first-page key:<ENTER> wait:Turn egress control off for every new box? [y/N] snap:review-question key:<ENTER> frame snap:back key:q exit
+steps    frame snap:opens press:<RIGHT> snap:list press:<LEFT><UP><UP><UP> snap:no-limits key:<ENTER> wait:More below: any key goes on, q goes back. snap:review-first-page key:<ENTER> at:Turn egress control off for every new box? [y/N] snap:review-question key:<ENTER> frame snap:back key:q exit
 ended    exit 0, terminal sane
 
 === opens: alt screen, cursor hidden

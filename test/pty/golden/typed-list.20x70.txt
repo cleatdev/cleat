@@ -127,7 +127,7 @@ ended    exit 0, terminal sane
  13|    Allowed   9 hosts, HTTPS only. Was no control.
  14|
  15|    No box can read or change this file.
- 16|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/config
+ 16|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  17|    Saved. Boxes on this machine will refuse to start until you switch
  18| engine
  19|    or run cleat egress off. Validated: Docker Desktop on macOS.
@@ -138,7 +138,7 @@ ended    exit 0, terminal sane
   5 3-23 dim: done saves. q leaves.
   8 3-32 bold: Save what every box may reach?
  15 5-40 dim: No box can read or change this file.
- 16 3-62 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/config
+ 16 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
  17 5-70 fg=214: Saved. Boxes on this machine will refuse to start until you switch
  18 2-7 fg=214: engine
  19 5-28 fg=214: or run cleat egress off.

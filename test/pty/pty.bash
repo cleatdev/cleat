@@ -202,12 +202,17 @@ pty_gold_walk() {
   fi
   HOME="$root/home"
   PROJECT="$root/proj"
-  GLOBAL="$HOME/.config/cleat/config"
-  mkdir -p "$HOME/.claude" "$HOME/.config/cleat/state" "$PROJECT"
+  # The config directory sits beside HOME, not under it. Cleat shortens a
+  # path under HOME to ~ with ${path/#${HOME}/~}, which bash 3.2 does and
+  # bash 5 undoes (it expands the ~ again), so a path under HOME is drawn
+  # two ways and no file could hold both. See the findings of T4.
+  export XDG_CONFIG_HOME="$root/xdg"
+  GLOBAL="$XDG_CONFIG_HOME/cleat/config"
+  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/cleat/state" "$PROJECT"
   # The engine's uid mapping, planted as _common_setup plants it.
   printf '%s\t-\t%s\t%s %s\n' "${DOCKER_HOST:-${DOCKER_CONTEXT:-default}}" \
-    "$(id -u)" "$(id -u)" "$(id -g)" > "$HOME/.config/cleat/state/uidmap"
-  BOX_FILE="$HOME/.config/cleat/egress-boxes/$(_pty_cname "$PROJECT")"
+    "$(id -u)" "$(id -u)" "$(id -g)" > "$XDG_CONFIG_HOME/cleat/state/uidmap"
+  BOX_FILE="$XDG_CONFIG_HOME/cleat/egress-boxes/$(_pty_cname "$PROJECT")"
   PTY_JSON="$root/walk.json"
   PTY_TAPE="$root/walk.tape"
   PTY_LINE_WRAPS="$SCENE_LINE_WRAPS"
@@ -235,6 +240,7 @@ pty_gold_walk() {
   if [ -f "$PTY_TAPE" ]; then cp "$PTY_TAPE" "$stem.tape"; fi
   echo "$rc" > "$stem.rc"
   rm -rf "$root"
+  unset XDG_CONFIG_HOME
   HOME="$keep_home"; PROJECT="$keep_project"; GLOBAL="$keep_global"; BOX_FILE="$keep_box"
   PTY_CLI="$keep_cli"; PTY_LINE_WRAPS="$keep_lw"; PTY_JSON="$keep_json"; PTY_TAPE="$keep_tape"
   return 0

@@ -4,7 +4,7 @@ about    Find a service: its row, the prompt with text typed, the matches and on
 command  cleat egress
 window   40x120 (rows x columns)
 setup    no policy on disk
-steps    frame press:<DOWN><DOWN><DOWN><ENTER><UP> snap:find-row key:<SPACE> wait:Find a service > snap:prompt key:git wait:Find a service > git snap:typed key:<ENTER> frame snap:matches press:<SPACE> snap:match-ticked key:q exit
+steps    frame press:<DOWN><DOWN><DOWN><ENTER><UP> snap:find-row key:<SPACE> at:Find a service > snap:prompt key:git at:Find a service > git snap:typed key:<ENTER> frame snap:matches press:<SPACE> snap:match-ticked key:q exit
 ended    exit 0, terminal sane
 
 === find-row: alt screen, cursor hidden
@@ -57,7 +57,7 @@ ended    exit 0, terminal sane
  22 3-10 dim: On save:
  23 3-60 dim: ↑/↓ move  space find a service  ⏎ save  esc back  q cancel
 
-=== prompt: alt screen, cursor at row 24 col 1
+=== prompt: alt screen, cursor at row 23 col 20
   1|  Cleat egress (what every box may reach)
   2|  Claude Code's own 5 hosts are always allowed.
   3|  ! A caged box will not start on this engine: an engine cleat could not identify

@@ -4,7 +4,7 @@ about    On an engine cleat has validated, as on a Mac with Docker Desktop: no e
 command  cleat egress
 window   22x60 (rows x columns)
 setup    a validated engine
-steps    frame snap:front press:<DOWN><RIGHT> snap:list key:<ENTER> wait:Save? [Y/n] snap:review key:<ENTER> exit
+steps    frame snap:front press:<DOWN><RIGHT> snap:list key:<ENTER> at:Save? [Y/n] snap:review key:<ENTER> exit
 ended    exit 0, terminal sane
 
 === front: alt screen, cursor hidden
@@ -110,10 +110,8 @@ ended    exit 0, terminal sane
  12 3-3 fg=214: !
  17 5-40 dim: No box can read or change this file.
 
-=== end: main screen, cursor at row 4 col 1
-  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/conf
-  2|ig
-  3|    Applies to the next box you start.
+=== end: main screen, cursor at row 3 col 1
+  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+  2|    Applies to the next box you start.
 --- colour
-  1 3-60 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/conf
-  2 1-2 fg=green: ig
+  1 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config

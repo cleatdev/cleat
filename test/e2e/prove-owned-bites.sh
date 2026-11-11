@@ -112,7 +112,7 @@ break_line() {                           # <src> <dst> <function> <old line> <ne
     *"#"*/*)
       k="${fn#*#}"; m="${k#*/}"; k="${k%%/*}"; fn="${fn%%#*}"
       case "$k$m" in ''|*[!0-9]*) die "the break table names an occurrence this script cannot read: $3" ;; esac
-      [ "$k" -ge 1 ] && [ "$k" -le "$m" ] || die "the break table names occurrence $k of $m: $3" ;;
+      if [ "$k" -lt 1 ] || [ "$k" -gt "$m" ]; then die "the break table names occurrence $k of $m: $3"; fi ;;
   esac
   if [ "$fn" = "(top)" ]; then
     n="$(E_OLD="$4" awk '$0 == ENVIRON["E_OLD"] { n++ } END { print n + 0 }' "$1")"

@@ -3,29 +3,39 @@
 # test/e2e/ci-legs.sh: the Linux legs of CI, run on the engine host of a
 # bottle before anything is pushed.
 #
-#   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh                 lint, suite, harness
-#   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --only lint,suite
-#   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --all           every leg
+#   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh                 suite, harness
+#   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --all           every leg but lint
+#   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --only lint     the lint leg, by name
 #
 # A bottle (test/e2e/bottle.sh) is a Linux host with a real Docker engine,
 # bash 5, GNU coreutils and a user whose uid is not 1000. The ubuntu jobs of
 # .github/workflows/test.yml run on the same kind of host, so this is a local
-# stand-in for them. It is no stand-in for the macOS legs. Give the bottle
-# room first: BOTTLE_MEM=12g. The suite and the harness fit in 3 GB each. The
-# lint job's line for bin/cleat does not: shellcheck 0.9.0 held 9.8 GB for it
-# (measured on arm64, 42 s). Under a cap below 11 GB the lint leg does not
-# start and says so, because a kill at the cap once took dockerd with it.
+# stand-in for them. It is no stand-in for the macOS legs. The suite and the
+# harness fit in 3 GB each.
 #
 # Each leg is the command its CI job runs, with the same environment:
-#   lint         the shellcheck lines of the lint job, read from the workflow
 #   suite        TEST_MAX_SKIPPED=0 CLEAT_GATEWAY_TESTS=1 ./test.sh
 #   harness      ./test/e2e/egress-real.sh --assume-validated
 #   integration  CLEAT_INT_EXPECT_ENGINE=engine-linux ./test/integration/run.sh
 #   bites        ./test/e2e/prove-bites.sh --assume-validated
 #   engine       ./test/e2e/egress-engine.sh --assume-validated
 #   owned        ./test/e2e/egress-owned.sh --assume-validated
-# The first three run by default. integration, engine and owned need an engine
-# made for a test and refuse without /etc/cleat-e2e-owned-engine.
+#   lint         the shellcheck lines of the lint job, read from the workflow
+# The first two run by default. --all adds the next four. integration, engine
+# and owned need an engine made for a test and refuse without
+# /etc/cleat-e2e-owned-engine. A leg that was asked for and did not run fails
+# the run: a skip is never a pass.
+#
+# THE LINT LEG RUNS ONLY WHEN IT IS NAMED (--only lint). Neither the default
+# run nor --all starts it. The lint job's line for bin/cleat makes shellcheck
+# 0.9.0 hold 9.8 GB for 42 s (measured on arm64). A bottle is a container of
+# the Docker VM, and on a developer's machine that VM is shared with the boxes
+# he works in. A memory cap on the bottle does not protect them: when the VM
+# itself runs short its kernel picks a victim anywhere. So the leg reads the
+# machine's MemAvailable first and does not start unless the linter's 11 GB
+# fit with 2 GB left for everything else. It also does not start under a cap
+# of its own below 11 GB, because a kill at the cap once took dockerd with it.
+# The environment can make both numbers larger and never smaller.
 #
 # Two things a CI runner gives for free and this script has to arrange:
 #   - A leg starts with SIGINT at its default. A command a script starts in
@@ -49,18 +59,30 @@ WORKFLOW="$REPO/.github/workflows/test.yml"
 MARK="/etc/cleat-e2e-owned-engine"
 MARK_AWAY="$MARK.moved-aside-by-ci-legs"
 # What the linter needs for bin/cleat, in megabytes, with room to spare: the
-# measured 9844 and a tenth more. See leg_lint.
-LINT_NEED_MB="${CLEAT_E2E_LINT_NEED_MB:-11000}"
+# measured 9844 and a tenth more. And what must stay available to everything
+# else on the machine while the linter holds that. See leg_lint. A number
+# from the environment counts only when it is larger.
+LINT_NEED_MB=11000
+LINT_LEAVE_MB=2000
+at_least() {                             # <floor> <a value from the environment>: the larger, the floor when the value is no number
+  case "$2" in ''|*[!0-9]*) printf '%s' "$1"; return 0 ;; esac
+  if [ "${#2}" -le 9 ] && [ "$2" -gt "$1" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
+LINT_NEED_MB="$(at_least "$LINT_NEED_MB" "${CLEAT_E2E_LINT_NEED_MB:-}")"
+LINT_LEAVE_MB="$(at_least "$LINT_LEAVE_MB" "${CLEAT_E2E_LINT_LEAVE_MB:-}")"
 
-# id | default | needs the owned-engine file | what it is
+# id | when it runs | needs the owned-engine file | what it is
+#   when: default  with no option, with --all and by name
+#         all      with --all and by name
+#         named    by name alone (--only)
 LEGS='
-lint|1|0|the shellcheck lines of the lint job
-suite|1|0|the whole unit suite, no test skipped
-harness|1|0|the 80 real-engine egress cases
-integration|0|1|the integration suite on the real engine
-bites|0|0|the harness against broken copies of the CLI
-engine|0|1|the engine going away under a caged session
-owned|0|1|the cases that need a daemon of their own
+lint|named|0|the shellcheck lines of the lint job, about 10 GB of memory
+suite|default|0|the whole unit suite, no test skipped
+harness|default|0|the 80 real-engine egress cases
+integration|all|1|the integration suite on the real engine
+bites|all|0|the harness against broken copies of the CLI
+engine|all|1|the engine going away under a caged session
+owned|all|1|the cases that need a daemon of their own
 '
 
 say() { printf '%s\n' "$*"; }
@@ -74,21 +96,30 @@ test/e2e/ci-legs.sh: the Linux legs of CI, on the engine host of a bottle.
   ./test/e2e/ci-legs.sh [options]
 
   --list          print the legs
+  --which         print the legs the other options select, one a line, and stop
   --only <legs>   run these (comma or space separated)
-  --all           run every leg
+  --all           run every leg but lint
   --help
 
-With no option: lint, suite and harness.
+With no option: suite and harness. The lint leg runs only by name (--only lint):
+shellcheck holds about 10 GB for bin/cleat, so it reads the machine's free
+memory first and does not start where that would not leave room for the rest.
+A leg that was asked for and skipped fails the run.
 
 Environment:
-  CLEAT_E2E_CI_ROOT   where the logs go, default ~/.cleat-e2e-ci
+  CLEAT_E2E_CI_ROOT          where the logs go, default ~/.cleat-e2e-ci
+  CLEAT_E2E_LINT_NEED_MB     megabytes the linter is given room for, when
+                             larger than 11000
+  CLEAT_E2E_LINT_LEAVE_MB    megabytes that must stay available beside it,
+                             when larger than 2000
 EOF
 }
 
-OPT_LIST=0 OPT_ALL=0 OPT_ONLY=""
+OPT_LIST=0 OPT_WHICH=0 OPT_ALL=0 OPT_ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) OPT_LIST=1 ;;
+    --which) OPT_WHICH=1 ;;
     --all) OPT_ALL=1 ;;
     --only) [ $# -ge 2 ] || die "--only needs leg names"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
     --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
@@ -98,10 +129,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-IDS=() ; DEFS=() ; OWNS=() ; TITLES=()
-while IFS='|' read -r l_id l_def l_own l_title; do
+IDS=() ; WHENS=() ; OWNS=() ; TITLES=()
+while IFS='|' read -r l_id l_when l_own l_title; do
   [ -n "$l_id" ] || continue
-  IDS+=("$l_id"); DEFS+=("$l_def"); OWNS+=("$l_own"); TITLES+=("$l_title")
+  case "$l_when" in default|all|named) ;; *) die "the leg table gives $l_id a word this script does not know: $l_when" ;; esac
+  IDS+=("$l_id"); WHENS+=("$l_when"); OWNS+=("$l_own"); TITLES+=("$l_title")
 done <<EOF
 $LEGS
 EOF
@@ -109,7 +141,12 @@ EOF
 if [ "$OPT_LIST" = 1 ]; then
   i=0
   while [ "$i" -lt "${#IDS[@]}" ]; do
-    printf '%-12s %s%s\n' "${IDS[$i]}" "${TITLES[$i]}" "$([ "${DEFS[$i]}" = 1 ] && printf ' (default)')"
+    case "${WHENS[$i]}" in
+      default) l_when=" (default)" ;;
+      named) l_when=" (only by name: --only ${IDS[$i]})" ;;
+      *) l_when="" ;;
+    esac
+    printf '%-12s %s%s\n' "${IDS[$i]}" "${TITLES[$i]}" "$l_when"
     i=$((i + 1))
   done
   exit 0
@@ -126,8 +163,19 @@ selected() {                             # <index>
     case " $OPT_ONLY " in *" ${IDS[$1]} "*) return 0 ;; esac
     return 1
   fi
-  [ "$OPT_ALL" = 1 ] || [ "${DEFS[$1]}" = 1 ]
+  # A leg that runs by name alone is in neither the default run nor --all.
+  [ "${WHENS[$1]}" != named ] || return 1
+  [ "$OPT_ALL" = 1 ] || [ "${WHENS[$1]}" = default ]
 }
+
+if [ "$OPT_WHICH" = 1 ]; then
+  i=0
+  while [ "$i" -lt "${#IDS[@]}" ]; do
+    if selected "$i"; then printf '%s\n' "${IDS[$i]}"; fi
+    i=$((i + 1))
+  done
+  exit 0
+fi
 
 [ "$(uname -s)" = Linux ] || die "this script is for a Linux engine host (a bottle or a runner), not $(uname -s)"
 env --default-signal=INT true 2>/dev/null || die "env has no --default-signal here (GNU coreutils 8.32 or later is needed)"
@@ -205,14 +253,42 @@ mem_cap_mb() {
   esac
 }
 
+# The memory the machine can give without taking it from anybody, in
+# megabytes: MemAvailable of /proc/meminfo. Inside a container that file is
+# the machine's own (the Docker VM's), which is the reading wanted here: the
+# memory every bottle and every box of that VM share. 0 when it cannot be
+# read. CLEAT_E2E_LINT_MEM_AVAILABLE_MB is for the unit test of the refusal.
+# It counts only when it is smaller than the real reading, so no environment
+# can talk the leg into starting.
+mem_available_mb() {
+  local a claim="${CLEAT_E2E_LINT_MEM_AVAILABLE_MB:-}"
+  a="$(awk '/^MemAvailable:/ { print int($2 / 1024); exit }' /proc/meminfo 2>/dev/null)"
+  case "$a" in ''|*[!0-9]*) a=0 ;; esac
+  case "$claim" in
+    ''|*[!0-9]*) ;;
+    *) if [ "${#claim}" -le 9 ] && [ "$claim" -lt "$a" ]; then a="$claim"; fi ;;
+  esac
+  printf '%s' "$a"
+}
+
 REMARK=""
 leg_lint() {                             # <output file>
-  local out="$1" n=0 bad=0 line cap
+  local out="$1" n=0 bad=0 line cap avail
   [ -f "$WORKFLOW" ] || { REMARK="no $WORKFLOW to read the lint lines from"; return 1; }
   command -v shellcheck >/dev/null 2>&1 || { REMARK="shellcheck is not on PATH"; return 1; }
-  # The linter holds gigabytes for a file the size of bin/cleat. Under a cap
-  # that is too small the kernel kills it. Such a kill has taken the bottle's
-  # dockerd with it. So the leg does not start there and says what to set.
+  # The linter holds gigabytes for a file the size of bin/cleat. First the
+  # machine: what it can give right now. A bottle shares the Docker VM with
+  # whatever else runs there, a developer's own boxes included, and a VM
+  # that runs short kills where it likes. The leg starts only when the
+  # linter's need fits into what is available and leaves room beside it. A
+  # reading that fails is no room.
+  avail="$(mem_available_mb)"
+  if [ "$avail" -lt "$((LINT_NEED_MB + LINT_LEAVE_MB))" ]; then
+    REMARK="not run: $avail MB of memory are available on this machine (MemAvailable). shellcheck on bin/cleat wants $LINT_NEED_MB and $LINT_LEAVE_MB must stay for everything else that runs here. Free memory first, or lint on a machine that has it"
+    return 1
+  fi
+  # Then this host's own cap. Under a cap that is too small the kernel kills
+  # the linter at the cap. Such a kill has taken the bottle's dockerd with it.
   cap="$(mem_cap_mb)"
   if [ "$cap" -gt 0 ] && [ "$cap" -lt "$LINT_NEED_MB" ]; then
     REMARK="not run: this host may use $cap MB and shellcheck on bin/cleat wants $LINT_NEED_MB. Make the bottle again with more: BOTTLE_MEM=12g"
@@ -288,6 +364,7 @@ say ""
 
 N_OK=0 N_FAIL=0 N_SKIP=0 N_RUN=0
 FAILED=""
+SKIPPED=""
 T_START=$SECONDS
 i=0
 while [ "$i" -lt "${#IDS[@]}" ]; do
@@ -299,7 +376,7 @@ while [ "$i" -lt "${#IDS[@]}" ]; do
     rc=0
     if [ "${OWNS[$i]}" = 1 ] && [ ! -e "$MARK" ]; then
       word="skip"; REMARK="$MARK is missing, so this is not an engine made for a test"
-      N_SKIP=$((N_SKIP + 1))
+      N_SKIP=$((N_SKIP + 1)); SKIPPED="$SKIPPED $id"
     else
       case "$id" in
         lint) leg_lint "$out" || rc=$? ;;
@@ -329,8 +406,12 @@ say ""
 verdict="PASS"
 rc=0
 if [ "$N_FAIL" -gt 0 ] || [ -n "$STOPPED" ]; then verdict="FAIL"; rc=1; fi
-if [ "$N_RUN" = 0 ]; then verdict="FAIL (no leg ran)"; rc=1; fi
+# A leg that was asked for and did not run fails the run. A skip that reads
+# as a pass is how a whole part of the legs goes untested unseen.
+if [ "$N_SKIP" -gt 0 ]; then verdict="FAIL"; rc=1; fi
+if [ "$N_RUN" = 0 ] && [ "$N_SKIP" = 0 ]; then verdict="FAIL (no leg ran)"; rc=1; fi
 say "$verdict: $N_OK ok, $N_FAIL failed, $N_SKIP skipped. Legs run: $N_RUN, in $((SECONDS - T_START))s"
 if [ -n "$FAILED" ]; then say "  failed:$FAILED"; fi
+if [ -n "$SKIPPED" ]; then say "  skipped:$SKIPPED (a leg that was asked for and did not run fails the run)"; fi
 say "  logs: $LOGS"
 exit "$rc"

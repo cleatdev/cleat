@@ -71,10 +71,10 @@ B01|quick|the userland is FreeBSD tools on bash 3.2.57 and holds nothing a Mac l
 B02|quick|a planted GNU-ism fails its test there and the same test passes without it
 B03|quick|egress-real.sh lists its cases there as it does on this host
 B10|quick|unit: helpers.bats and config.bats
-B11|quick|unit: the egress files but for the terminal one
+B11|quick|unit: the egress files but for the two of the editor
 B12|quick|unit: smoke.bats, the real binary under strict mode
 B13|quick|terminal: egress_pty.bats, the real binary in a pseudo-terminal
-B20|full|unit: every other file of the suite
+B20|full|unit: every other file of the suite, egress_ui.bats among them
 B30|full|real engine: egress-real.sh there, run by bash 3.2 and BSD tools against this engine
 '
 
@@ -828,9 +828,12 @@ c_B03() {
 
 c_B10() { unit_case helpers config; }
 
+# egress_ui.bats is a quarter of an hour under any bash 3.2 and calls few
+# tools, so it waits for --full. The editor is still in the quick set: the
+# terminal tests of B13 walk the real one.
 c_B11() {
   local names
-  names="$(unit_names 'egress_*' | grep -v -x egress_pty)"
+  names="$(unit_names 'egress_*' | grep -v -x -E 'egress_pty|egress_ui')"
   # shellcheck disable=SC2086
   unit_case $names
 }
@@ -847,7 +850,7 @@ c_B13() {
 
 c_B20() {
   local names
-  names="$(unit_names '*' | grep -v -x -E 'helpers|config|smoke|egress_.*')"
+  names="$(unit_names '*' | grep -v -x -E 'helpers|config|smoke|egress_.*'; echo egress_ui)"
   # shellcheck disable=SC2086
   unit_case $names
 }

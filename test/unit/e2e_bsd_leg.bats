@@ -38,7 +38,7 @@ _leg_tree_copy() {
   assert_line --index 0 "B01  the userland is FreeBSD tools on bash 3.2.57 and holds nothing a Mac lacks"
   assert_line --partial "B02  a planted GNU-ism fails its test there"
   assert_line --partial "B13  terminal: egress_pty.bats"
-  assert_line "B20  unit: every other file of the suite  (with --full)"
+  assert_line "B20  unit: every other file of the suite, egress_ui.bats among them  (with --full)"
   assert_line --partial "B30  real engine: egress-real.sh there"
   run bash -c '"$1" --list | grep -c "^B[0-9][0-9]  "' _ "$LEG"
   assert_output "9"

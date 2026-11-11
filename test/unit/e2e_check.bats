@@ -230,6 +230,14 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_line "prove-bites --assume-validated"
 }
 
+@test "check full: prove-bites runs before the harness, so the good copy of the CLI the harness makes is the one left" {
+  check --full --only real,bites
+  assert_success
+  run grep -n -E '^(prove-bites|egress-real) ' "$CALLS"
+  assert_line --index 0 --regexp '^[0-9]+:prove-bites '
+  assert_line --index 1 --regexp '^[0-9]+:egress-real '
+}
+
 @test "check: a script is handed the two flags only when its own text names them" {
   check --full --only engine,owned,claude
   assert_success

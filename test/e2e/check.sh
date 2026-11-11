@@ -46,12 +46,17 @@ OWNED_MARK="/etc/cleat-e2e-owned-engine"
 #          bottle  in the bottle, always. egress-engine.sh takes the engine
 #                  away with a driver. The one it has by default knows the
 #                  bottle's engine only (lib/engine-bottle.sh)
+# The order is the order they run in. prove-bites comes before the harness:
+# it tests broken copies of the CLI at the place the harness keeps its good
+# copy and removes the last of them, so the harness must be the later of the
+# two for that good copy to be there afterwards. The steps a person still
+# does on the Mac use it.
 LAYERS='
 lint|yes|here|the test scripts are portable and parse (portlint, shellcheck when it is installed)
 unit|yes|here|unit tests against the docker stub (quick: the egress files, full: all of ./test.sh)
 pty|yes|here|the egress editor in a real pseudo-terminal (egress_pty.bats)
-real|yes|engine|the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
 bites|no|engine|the harness fails on broken copies of the CLI (prove-bites.sh)
+real|yes|engine|the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
 engine|no|bottle|the engine going away under a caged session (egress-engine.sh)
 owned|no|owned|what walks, kills or pulls on a whole daemon (egress-owned.sh)
 claude|no|owned|a Claude Code session in the cage (egress-claude.sh)

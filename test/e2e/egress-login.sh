@@ -785,19 +785,19 @@ c_L08() {
   remark "untouched login: $ev in the evening, $am after the rm"
 
   # The same night, but Claude Code refreshed the login inside the box before
-  # the gateway went. The box holds a newer login than the account, its access
-  # token dies in the outage and nothing can say whose it is any more.
+  # the gateway went. The box holds a newer login than the account: another
+  # refresh token and an access token that expires later. Both access tokens
+  # die in the outage and nothing can say whose the newer login is any more.
   to_base || { fail "the cage could not be made again after the rm"; return 0; }
-  mkdir -p "$ACCOUNTS" 2>/dev/null
   pin lab-b
-  signin python 60 label=lab-b gen=1 expires_in=600
+  signin python 60 label=lab-b gen=1 expires_in=12
   want_saved lab-b
-  printf 'label=lab-b\ngen=2\nexpires_in=3\n' | docker exec -i -u 0 "$CN" sh -c "cat > '$BOX_CTL/plan'"
+  printf 'label=lab-b\ngen=2\nexpires_in=13\n' | docker exec -i -u 0 "$CN" sh -c "cat > '$BOX_CTL/plan'"
   docker exec -u coder -e CLAUDE_SECURESTORAGE_CONFIG_DIR=/home/coder/.cleat-auth "$CN" "$BOX_CLAUDE" e2e-refresh >> "$CASE_LOG" 2>&1 \
     || fail "the stand-in could not play a refresh inside the box"
   box_staged_has "e2e-rt-lab-b-2" || fail "the box does not hold the refreshed login"
   docker stop -t 2 "$GW" >/dev/null 2>&1
-  sleep 4
+  sleep 14
   n0="$(requests_count)"
   xcl rm
   want_rc 0 "cleat rm should exit 0 with a newer login in the box"

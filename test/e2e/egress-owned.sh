@@ -1655,7 +1655,7 @@ c_O17() {
   want_eq "$(state_of "$C_SWB") $(started_at "$C_SWB")" "running $s0" "the box being launched (state and start time)"
   want_eq "$(docker inspect -f '{{.Id}}' "$C_SWB" 2>/dev/null)" "$id0" "the box being launched (its id)"
   want_eq "$(state_of "$G_SWB") $(started_at "$G_SWB")" "running $g0" "the gateway of the box being launched (state and start time)"
-  # The control: the same state again, and the launch is for the other box.
+  # The control: the same state again. This time the launch is for the other box.
   age_path "$dir" 125
   want_eq "$(sweepable_shape "$C_SWB" "$dir")" "$want" "the box before the control launch, as the sweep reads it"
   xsweep "$P_SWA" start

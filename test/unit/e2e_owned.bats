@@ -77,7 +77,7 @@ teardown() {
 
 # A refactor of bin/cleat that moves or rewords one of the lines the bite
 # script breaks would stop that script in its next bottle run. This says so
-# at once: each break is applied to a copy, and must change exactly one line
+# at once: each break is applied to a copy. It must change exactly one line
 # and leave a script bash can read. No engine is asked.
 @test "owned cases: every break of the bite script applies to bin/cleat as one line" {
   local n

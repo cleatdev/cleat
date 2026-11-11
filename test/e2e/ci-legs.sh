@@ -29,8 +29,8 @@
 # THE LINT LEG RUNS ONLY WHEN IT IS NAMED (--only lint). Neither the default
 # run nor --all starts it. The lint job's line for bin/cleat makes shellcheck
 # 0.9.0 hold 9.8 GB for 42 s (measured on arm64). A bottle is a container of
-# the Docker VM, and on a developer's machine that VM is shared with the boxes
-# he works in. A memory cap on the bottle does not protect them: when the VM
+# the Docker VM. On a developer's machine that VM is shared with the boxes he
+# works in. A memory cap on the bottle does not protect them: when the VM
 # itself runs short its kernel picks a victim anywhere. So the leg reads the
 # machine's MemAvailable first and does not start unless the linter's 11 GB
 # fit with 2 GB left for everything else. It also does not start under a cap
@@ -96,7 +96,7 @@ test/e2e/ci-legs.sh: the Linux legs of CI, on the engine host of a bottle.
   ./test/e2e/ci-legs.sh [options]
 
   --list          print the legs
-  --which         print the legs the other options select, one a line, and stop
+  --which         print the legs the other options select, one a line. Runs none
   --only <legs>   run these (comma or space separated)
   --all           run every leg but lint
   --help
@@ -278,8 +278,8 @@ leg_lint() {                             # <output file>
   command -v shellcheck >/dev/null 2>&1 || { REMARK="shellcheck is not on PATH"; return 1; }
   # The linter holds gigabytes for a file the size of bin/cleat. First the
   # machine: what it can give right now. A bottle shares the Docker VM with
-  # whatever else runs there, a developer's own boxes included, and a VM
-  # that runs short kills where it likes. The leg starts only when the
+  # whatever else runs there, a developer's own boxes included. A VM that
+  # runs short kills where it likes. The leg starts only when the
   # linter's need fits into what is available and leaves room beside it. A
   # reading that fails is no room.
   avail="$(mem_available_mb)"

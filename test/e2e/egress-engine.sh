@@ -62,6 +62,8 @@ G07||the resume after that death keeps the gateway the daemon started, with no r
 G08||a freeze under an open session: it stays attached, status reads healthy and listening within a minute
 G09||a night in minutes: requests through three freezes and a quit, none lost outside a window the test opened
 G10||a docker read that fails as a session starts: the session opens all the same, or cleat ends with words
+G11||a box stopped or killed from outside under an open session: it ends with code 137 and no Out of memory
+G12||a launch while a restarted gateway has not heard the relay yet waits for its beat and warns of nothing
 '
 
 usage() {
@@ -447,8 +449,12 @@ want_reach() {                           # <label>
   printf -- '--- %s: example.com answers %s through the proxy\n' "$1" "$code" >> "$CASE_LOG"
   [ "$code" = 200 ] || { OUT="http code $code"; fail "$1: a listed host does not answer 200 through the proxy"; }
   x "$1: CONNECT example.org:443" box_connect example.org
+  # The six lines of the manual step's p40_403, head and body.
   want_has "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$1: an unlisted host is not refused with the 403 line"
   want_has "X-Cleat-Reason: policy" "$1: the refusal does not carry X-Cleat-Reason: policy"
+  want_has "cleat egress: example.org is not on the allowlist." "$1: the refusal body does not open with its first sentence"
+  want_has "This is a Cleat policy decision, not a network outage and not an" "$1: the refusal body does not say it is no outage"
+  want_has "authentication failure." "$1: the refusal body does not say it is no authentication failure"
   want_has "Ask the user to run: cleat egress allow example.org" "$1: the refusal body does not name the fix"
 }
 
@@ -622,6 +628,12 @@ setup() {
   unset COLORTERM XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
   export PATH="$SBX/bin:$PATH"
   PHASE=caged
+  # What no line of this tree pins: the engine and the Claude Code in the box.
+  # A run that turns red after one of them moved says so here.
+  v="$(bounded 20 docker version --format '{{.Server.Version}} on {{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null)"
+  say "  engine           ${v:-unknown}"
+  v="$(bounded 30 docker exec -u coder -e HOME=/home/coder "$CN" /home/coder/.local/bin/claude --version 2>/dev/null | head -n 1)"
+  say "  Claude Code      ${v:-unknown} (in the box image)"
   printf '%-5s %-5s %-76s %3ss\n' "ok" "setup" "box $CN and gateway $GW made by egress-real.sh" "$((SECONDS - t0))"
 }
 
@@ -719,6 +731,7 @@ c_G04() {
   fi
   PHASE=caged
   launch_text "the resume after a quit"
+  want_has "Session resumed" "the resume after a quit does not say Session resumed"
   want_has "Egress:     strict" "the resume summary has no Egress row"
   want_not "Shim not listening" "the resume says Shim not listening"
   want_not "Egress refused" "the resume says Egress refused"
@@ -836,6 +849,7 @@ c_G07() {
   fi
   PHASE=caged
   launch_text "the resume after the machine died"
+  want_has "Session resumed" "the resume after the machine died does not say Session resumed"
   want_has "Egress:     strict" "the resume summary has no Egress row"
   want_not "Shim not listening" "the resume beside the daemon's gateway says Shim not listening (W5)"
   want_not "Egress refused" "the resume says Egress refused"
@@ -968,6 +982,7 @@ c_G09() {
   if session_open t2 resume; then
     PHASE=caged
     launch_text "the resume in the morning"
+    want_has "Session resumed" "the morning resume does not say Session resumed"
     want_not "Shim not listening" "the morning resume says Shim not listening"
     want_not "Egress refused" "the morning resume says Egress refused"
     want_reach "after the morning resume"
@@ -1063,6 +1078,96 @@ c_G10() {
   fi
   rm -rf "$shim"
   PHASE=unknown
+}
+
+# Step 3.1b's own line, finding F5 of the release test. 137 is any SIGKILL. A
+# box stopped or killed from outside ends its session with 137 while the
+# engine is up, which is what a docker stop, a cleat stop in another terminal
+# and a Docker Desktop quit have in common. Only a box that met its memory
+# ceiling may be told so. A quit of the bottle's engine ends the session with
+# 255, so G01 never reaches the rule. This case does.
+g11_end() {                              # <how> <docker verb...>
+  local how="$1"
+  shift
+  to_caged || { fail "$how: the cage could not be brought up"; return 0; }
+  session_open "$how" || { session_text "the session that did not open"; fail "$how: no session opened in the box"; return 0; }
+  x "docker $* of the box, from outside, under the open session" docker "$@" "$CN"
+  PHASE=unknown
+  if ! session_wait_end 60; then
+    session_text "a minute after docker $*"
+    fail "$how: the session did not end by itself within a minute"
+    session_kill
+    return 0
+  fi
+  session_text "after docker $*"
+  # The premise first: without a 137 the rule under test was never asked.
+  want_has "Claude exited with code 137" "$how: the session did not end with code 137, so the Out of memory rule was not put to the test"
+  # Not want_clean_end: the engine is up here, so an egress report at the
+  # session's end would be a true one.
+  want_not "Out of memory. The box hit its memory ceiling" "$how: the session end says Out of memory, though the box was $how and met no memory ceiling"
+  want_not "unbound variable" "$how: the session ended on a shell error"
+  want_not "syntax error" "$how: the session ended on a shell error"
+}
+c_G11() {
+  g11_end "stopped" stop -t 2
+  g11_end "killed" kill
+  remark "cleat: $(cat "$S_RAW.status" 2>/dev/null), last line: $(printf '%s\n' "$OUT" | tail -n 1 | sed 's/^ *//' | cut -c1-60)"
+}
+
+# The gate's wait for a relay the gateway has not heard since the gateway
+# started (the state the CLI calls -1). G07 cannot reach it: there the resume
+# starts the box, whose new relay beats every second. Here the gateway alone
+# is restarted under a running box, so the box's relay is an old one that
+# beats every thirty seconds. To make the moment of the next beat a fact and
+# not luck, the relay's beat loop is halted (the relay itself goes on serving)
+# and the case sends the one beat, the way the relay sends its own, six
+# seconds after the launch began. The gate reaches its wait in about two
+# seconds and waits ten. A gate that does not wait prints its advisory at once.
+box_beats_signal() {                     # <STOP|CONT>
+  docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
+    if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[c]leat-egress-shim --beats "; then kill -'"$1"' "${d#/proc/}" 2>/dev/null; fi
+  done; exit 0' >/dev/null 2>&1
+}
+gw_shim_age() { docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | sed -n 's/^ok last_shim_seen //p' | tr -d '\r'; }
+c_G12() {
+  local age i=0 t0 took beat_pid
+  to_caged || { fail "the cage could not be brought up"; return 0; }
+  box_beats_signal STOP
+  x "the gateway restarted from outside under the running box" docker restart -t 2 "$GW"
+  while [ "$(gw_health "$GW")" != healthy ] && [ "$i" -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
+  age="$(gw_shim_age)"
+  printf -- '--- the restarted gateway: health %s, last_shim_seen %s\n' "$(gw_health "$GW")" "${age:-no answer}" >> "$CASE_LOG"
+  if [ "$(gw_health "$GW")" != healthy ] || ! is_up "$CN"; then
+    box_beats_signal CONT
+    fail "the gateway did not come back healthy under the running box"
+    return 0
+  fi
+  if [ "$age" != -1 ]; then
+    box_beats_signal CONT
+    OUT="last_shim_seen ${age:-no answer}"
+    fail "premise not met: the restarted gateway does not read as never having heard the relay, so the wait was not put to the test"
+    return 0
+  fi
+  ( sleep 6; docker exec -u coder "$CN" /usr/local/bin/cleat-egress-shim --beat ) >/dev/null 2>&1 &
+  beat_pid=$!
+  t0=$SECONDS
+  if session_open t1; then
+    took=$((SECONDS - t0))
+    launch_text "a launch while the restarted gateway had not heard the relay"
+    want_not "Shim not listening" "a launch while the restarted gateway had not yet heard the relay says Shim not listening, though the relay beat inside the gate's wait"
+    want_not "Egress refused" "the launch beside the restarted gateway says Egress refused"
+    want_has "Egress:     strict" "the launch summary has no Egress row"
+    remark "the session opened $took s after the launch began, the beat came at 6 s"
+  else
+    session_text "the launch that did not open"
+    fail "no session opened beside the restarted gateway"
+  fi
+  wait "$beat_pid" 2>/dev/null
+  box_beats_signal CONT
+  xcl egress status
+  want_has "● Gateway healthy" "status does not read Gateway healthy after the launch"
+  want_has "● Shim listening" "status does not read Shim listening after the launch"
+  session_kill
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

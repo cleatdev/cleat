@@ -80,8 +80,13 @@ SH
   # directory that holds the tree as cli, the way a real bottle does.
   cat > "$TREE/test/e2e/bottle.sh" <<'SH'
 #!/usr/bin/env bash
-printf 'bottle %s\n' "$*" >> "$CALLS"
 verb="$1"
+if [ "$verb" = ls ]; then
+  # The bottles on the daemon. Asking is not recorded: it changes nothing.
+  cat "$STUB/bottle-ls.out" 2>/dev/null
+  exit 0
+fi
+printf 'bottle %s\n' "$*" >> "$CALLS"
 rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo 0)"
 [ "$rc" = 0 ] || { echo "bottle: $verb refused"; exit "$rc"; }
 if [ "$verb" = exec ]; then cd "$BOTTLE_WORK" && exec bash -c "$3"; fi
@@ -312,6 +317,64 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_output "0"
 }
 
+@test "check: a bottle that is already there is another check's: it is refused and never removed" {
+  printf 'mtbottle-check  Up 3 minutes\n' > "$STUB/bottle-ls.out"
+  check --only real,facts
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL .*a bottle named check is already there and was left alone'
+  assert_line --regexp '^  facts +ok '
+  # Not one verb reached the bottle tool: no up, no push, no exec, no down.
+  run cat "$CALLS"
+  assert_output ""
+}
+
+@test "check: --keep-bottle uses a bottle that is already there and leaves it" {
+  printf 'mtbottle-check  Up 3 minutes\n' > "$STUB/bottle-ls.out"
+  check --only real --keep-bottle
+  assert_success
+  run cat "$CALLS"
+  assert_line "bottle up check"
+  assert_line --partial "bottle exec check"
+  refute_line --partial "bottle down"
+}
+
+@test "check: a bottle of another name, also one that ends the same, is nobody's business" {
+  printf 'mtbottle-other  Up 3 minutes\nmtbottle-mycheck  Up 1 minute\n' > "$STUB/bottle-ls.out"
+  check --only real
+  assert_success
+  run cat "$CALLS"
+  assert_line "bottle up check"
+  assert_line "bottle down check"
+  refute_line --partial "down other"
+  refute_line --partial "down mycheck"
+}
+
+@test "check: a bottle run with no verdict names memory as one possible cause, a native one does not" {
+  printf 'Killed\n' > "$STUB/egress-real.out"
+  echo 137 > "$STUB/egress-real.rc"
+  check --only real
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL .*ended with 137 and printed no verdict.*BOTTLE_MEM=6g'
+  check --only real --native
+  assert_failure 1
+  refute_output --partial "BOTTLE_MEM"
+}
+
+@test "check: a program a layer starts can still be ended by an interrupt" {
+  # The two tests of the egress editor that send an interrupt failed under
+  # check.sh and passed by hand: a script's background command ignores it.
+  cat > "$TREE/test.sh" <<'SH'
+#!/usr/bin/env bash
+rc=0
+said="$(bash -c 'kill -INT $$; echo it was ignored' 2>/dev/null)" || rc=$?
+printf '1..1\n'
+if [ "$rc" = 130 ]; then echo "ok 1 an interrupt ended the program"; else echo "not ok 1 $said (ended with $rc)"; fi
+SH
+  check --only unit
+  assert_success
+  assert_line --regexp '^  unit +ok .* 1 passed'
+}
+
 @test "check: a layer that needs no engine starts no bottle" {
   check --only lint,unit,pty,facts
   assert_success
@@ -475,13 +538,17 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 }
 
 # ── host-facts: the engine facts ─────────────────────────────────────────────
+# Every settings file below was written by hand from the key names the script
+# expects. None was copied from a Mac. So these tests prove what the script
+# does with those keys. They do not prove that Docker Desktop writes them:
+# the header of host-facts.sh says which key names have a source.
 
 facts() {
   run env PATH="$BIN:$PATH" HOME="$TEST_TEMP/home" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
     bash "$FACTS" "$@"
 }
 
-@test "host-facts: the settings-store.json of a current Docker Desktop gives the VM manager and the file sharing kind" {
+@test "host-facts: a settings-store.json with the keys the script expects gives the VM manager and the file sharing kind" {
   cat > "$TEST_TEMP/dd/settings-store.json" <<'JSON'
 {
   "FilesharingDirectories": [
@@ -500,6 +567,7 @@ JSON
   assert_line --regexp '^  file sharing +VirtioFS$'
   assert_line --regexp '^  shared folders +/Users /Volumes$'
   assert_line --partial "UseVirtualizationFramework=true UseLibkrun=false"
+  assert_line --partial "! the VM manager is read from two keys that Docker's pages do not name"
 }
 
 @test "host-facts: the older settings.json with small first letters is read too" {
@@ -542,6 +610,7 @@ JSON
   assert_success
   assert_line --regexp '^  vm manager +unknown$'
   assert_line --regexp '^  file sharing +unknown$'
+  refute_output --partial "the VM manager is read from two keys"
 }
 
 @test "host-facts: --no-docker asks the daemon nothing and without it one question is asked" {
@@ -570,4 +639,12 @@ JSON
   assert_failure 2
   facts --no-docker --measure cleat-mtval
   assert_failure 2
+}
+
+@test "host-facts: --help prints the header whole, with what is guessed, and nothing of the code" {
+  facts --help
+  assert_success
+  assert_line --partial "UNVERIFIED: NEVER RUN ON macOS"
+  assert_line --partial "GUESSED"
+  refute_output --partial "set -u"
 }

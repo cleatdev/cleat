@@ -8,13 +8,21 @@
 # It runs the layers of proof one after another, then prints one table, the
 # short list of what still needs a person and one verdict as its last line.
 #
-# It is safe to run while your own caged boxes are up. Nothing here talks to
-# your Docker daemon but test/e2e/bottle.sh, which starts one disposable Linux
-# host with an engine of its own (a privileged container with no host mounts)
-# and runs every real-engine layer inside it. --native is the one switch that
-# runs the harness on this machine's own daemon. A release needs that run
-# once, on the Mac: Docker Desktop on macOS is the engine the product
-# validates and a bottle is not one.
+# It is safe to run while your own caged boxes are up. The only thing here
+# that talks to your Docker daemon is test/e2e/bottle.sh. A bottle is a
+# disposable Linux host with an engine of its own: a privileged container
+# with no host mount. Every real-engine layer runs inside it. What that
+# leaves on your daemon:
+#   - one image, cleat-e2e-engine:<hash>, built the first time and kept
+#   - one container and one volume named for the bottle, removed when the
+#     check ends, also after a failure and after Ctrl-C
+# A copy of this working tree goes into the bottle, untracked files too.
+# A bottle that is already there is never touched: the check refuses it,
+# unless --keep-bottle says it is yours to use again.
+#
+# --native is the one switch that runs the harness on this machine's own
+# daemon. A release needs that run once, on the Mac: Docker Desktop on macOS
+# is the engine the product validates and a bottle is not one.
 #
 # Written for bash 3.2 and BSD coreutils. See --help and --list.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -87,10 +95,17 @@ test/e2e/check.sh: does the egress cage still hold? One table, one verdict.
   --only <layers>      run only these layers (comma or space separated)
   --skip <layers>      leave these layers out
   --list               print the layers, where each runs and in which check
-  --keep-bottle        leave the bottle up afterwards (the next run is faster)
+  --keep-bottle        leave the bottle up afterwards and use one that is
+                       already there (the next run is faster). Without it a
+                       bottle of that name that already exists is refused: it
+                       is another check's. A run stopped by a signal removes
+                       its bottle even so, to end what runs inside
   --bottle-name <n>    the bottle to use, default: check
   --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>
   --help
+
+Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
+default when unset. A full run may need more: BOTTLE_MEM=6g).
 
 Exit 0 when every layer that ran passed, 1 when one failed or was stopped,
 2 on a usage error. The last line starts with PASS: or FAIL:.
@@ -167,6 +182,36 @@ record() {                               # <id> <result> <secs> <where> <detail>
 }
 result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2; exit }'; }
 
+# A script's background command starts with the interrupt and quit signals
+# ignored (bash does that when job control is off) and every program under it
+# inherits that. Two tests of the egress editor send an interrupt to a program
+# and read how it ended, so under this script they failed while they passed
+# under ./test.sh by hand. as_foreground gives both signals their default
+# back and then becomes the command, with the same process id. bash 3.2
+# cannot do that itself: a signal ignored when a shell starts stays ignored.
+# perl ships with macOS and with every Linux image used here. With neither
+# perl nor python3 the command runs as it is.
+SIG_RESET=""
+if command -v perl >/dev/null 2>&1; then SIG_RESET=perl
+elif command -v python3 >/dev/null 2>&1; then SIG_RESET=python3
+fi
+as_foreground() {                        # <command...>
+  case "$SIG_RESET" in
+    perl)
+      # shellcheck disable=SC2016
+      exec perl -e '$SIG{INT} = "DEFAULT"; $SIG{QUIT} = "DEFAULT"; exec { $ARGV[0] } @ARGV; exit 127' -- "$@" ;;
+    python3)
+      exec python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+try:
+    os.execvp(sys.argv[1], sys.argv[1:])
+except OSError:
+    sys.exit(127)' "$@" ;;
+    *) exec "$@" ;;
+  esac
+}
+
 # One command with its output in a file. It runs in the background and is
 # waited for, so a Ctrl-C reaches this script at once and not when the
 # command ends.
@@ -174,7 +219,7 @@ CHILD="" STOPPED=0
 run_logged() {                           # <log file> <command...>
   local log="$1" rc
   shift
-  "$@" > "$log" 2>&1 < /dev/null &
+  as_foreground "$@" > "$log" 2>&1 < /dev/null &
   CHILD=$!
   wait "$CHILD" 2>/dev/null
   rc=$?
@@ -195,14 +240,37 @@ trap on_signal INT TERM
 verdict_line() { strip_ansi < "$1" | grep -E '^(PASS|FAIL)' | tail -n 1; }
 
 # ── The bottle ───────────────────────────────────────────────────────────────
-BOTTLE_STATE=none BOTTLE_WHY=""
+BOTTLE_STATE=none BOTTLE_WHY="" BOTTLE_OURS=0
+
+# True when a bottle of this name is already on the daemon. Asked through the
+# bottle tool, which lists its own. A name holds no hyphen, so what follows
+# the last one in the container's name is the whole of it.
+bottle_exists() {
+  bash "$BOTTLE" ls 2>/dev/null < /dev/null \
+    | awk -v n="$BNAME" '{ sub(/^.*-/, "", $1); if ($1 == n) found = 1 } END { exit found ? 0 : 1 }'
+}
+
 bottle_prepare() {
+  local cap
   case "$BOTTLE_STATE" in up) return 0 ;; failed) return 1 ;; esac
   if [ ! -f "$BOTTLE" ]; then
     BOTTLE_STATE=failed BOTTLE_WHY="test/e2e/bottle.sh is not in this tree"
     return 1
   fi
-  say "  starting the bottle $BNAME (a disposable Linux host with its own Docker engine)"
+  if bottle_exists && [ "$KEEP_BOTTLE" != 1 ]; then
+    # Not ours: another check is using it, or one was kept. It is left as it
+    # is, and BOTTLE_OURS stays 0 so the end of this run does not remove it.
+    BOTTLE_STATE=failed
+    BOTTLE_WHY="a bottle named $BNAME is already there and was left alone. Use it again with --keep-bottle, pick another with --bottle-name, or remove it: test/e2e/bottle.sh down $BNAME"
+    return 1
+  fi
+  # The default is spelled outside the expansion: an apostrophe inside
+  # "${VAR:-...}" opens a quote for bash and the script no longer parses.
+  cap="${BOTTLE_MEM:-}"
+  [ -n "$cap" ] || cap="the bottle tool's default"
+  say "  starting the bottle $BNAME (a disposable Linux host with its own Docker engine, memory cap: $cap)"
+  # Ours from here on, so a bottle that was half made is removed too.
+  BOTTLE_OURS=1
   BOTTLE_STATE=up
   if ! run_logged "$LOGS/bottle-up.out" bash "$BOTTLE" up "$BNAME"; then
     BOTTLE_STATE=failed BOTTLE_WHY="the bottle did not start, see $LOGS/bottle-up.out"
@@ -214,10 +282,8 @@ bottle_prepare() {
   fi
   return 0
 }
-BOTTLE_USED=0
 bottle_remove() {
-  [ "$BOTTLE_USED" = 1 ] || [ "$BOTTLE_STATE" != none ] || return 0
-  [ -f "$BOTTLE" ] || return 0
+  [ "$BOTTLE_OURS" = 1 ] || return 0
   if [ "$KEEP_BOTTLE" = 1 ] && [ "$STOPPED" = 0 ]; then
     say "  the bottle $BNAME is left up (--keep-bottle). Remove it with: test/e2e/bottle.sh down $BNAME"
     return 0
@@ -374,7 +440,6 @@ run_script() {                           # <layer id> <script name> <place: engi
       L_RESULT=FAIL L_DETAIL="$BOTTLE_WHY"
       return
     fi
-    BOTTLE_USED=1
     if [ "$place" = engine ]; then args="--assume-validated $args"; fi
     run_logged "$LOGS/$id.out" bash "$BOTTLE" exec "$BNAME" "cd cli && ./test/e2e/$script $args" || rc=$?
     if [ "$rc" != 0 ]; then
@@ -385,6 +450,9 @@ run_script() {                           # <layer id> <script name> <place: engi
   line="$(verdict_line "$LOGS/$id.out")"
   if [ -z "$line" ]; then
     L_RESULT=FAIL L_DETAIL="$script ended with $rc and printed no verdict, see $id.out"
+    if [ "$native" = 0 ]; then
+      L_DETAIL="$L_DETAIL. One possible cause is a bottle out of memory (BOTTLE_MEM=6g raises its cap)"
+    fi
   elif [ "$rc" != 0 ]; then
     L_RESULT=FAIL L_DETAIL="$line"
   else

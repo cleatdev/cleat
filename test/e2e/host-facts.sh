@@ -17,23 +17,33 @@
 # read is the word unknown and is never guessed: the record must not carry a
 # value that no file and no engine gave. A missing file is never an error.
 #
-# UNVERIFIED: NOT YET RUN ON macOS. The sources:
-#   version     /Applications/Docker.app/Contents/Info.plist, the keys
-#               CFBundleShortVersionString and CFBundleVersion. Beside it
-#               what `docker version` says of the server
-#   settings    ~/Library/Group Containers/group.com.docker/settings-store.json
-#               (Docker Desktop 4.35 and later) or settings.json beside it
-#               (before 4.35). Docker's page "Change your Docker Desktop
-#               settings" names both files. bin/cleat reads the same two for
-#               its memory advice (_dd_settings_file)
-#   keys        UseVirtualizationFramework, UseLibkrun (Docker VMM),
-#               UseVirtualizationFrameworkVirtioFS, UseGrpcfuse and
-#               FilesharingDirectories, from the settings reference of
-#               Docker's Settings Management pages. The old file spells them
-#               with a small first letter, so they are matched in any case
-# The first Mac run proves or corrects them: compare the output with
-# Settings, General (the virtual machine manager and the file sharing
-# choice) and Settings, Resources, File sharing.
+# UNVERIFIED: NEVER RUN ON macOS. What each reading rests on:
+#   the file    ~/Library/Group Containers/group.com.docker/settings-store.json
+#               is named by Docker's settings page and read by bin/cleat
+#               (_docker_desktop_settings_file). settings.json beside it is
+#               the older name: bin/cleat says so, no Docker page read for
+#               this script does. The older file spells its keys with a small
+#               first letter, so every key is matched in any case
+#   documented  UseVirtualizationFrameworkVirtioFS and UseGrpcfuse are in
+#               Docker's settings reference, which also says VirtioFS wins
+#               when both are true. Docker's settings page says VirtioFS
+#               needs the Apple Virtualization framework or Docker VMM
+#   GUESSED     UseVirtualizationFramework (on neither page, taken from the
+#               two keys that carry it as a prefix), UseLibkrun as the key of
+#               Docker VMM (no source at all) and FilesharingDirectories (no
+#               source. The reference names filesharingAllowedDirectories,
+#               which may be another list). The words for a Mac with neither
+#               framework key (QEMU, HyperKit, osxfs) are guesses too
+#   version     /Applications/Docker.app/Contents/Info.plist through
+#               `defaults read`, never checked on a Mac
+# So the row "vm manager" may be WRONG on a Mac, not only unknown: if
+# UseLibkrun is not the key of Docker VMM, such a Mac reads as the Apple
+# Virtualization framework. The row "related keys" prints every key that
+# names a VM manager as it is written, and --measure reads the file sharing
+# kind from the VM itself. Trust those two over the rows above them until a
+# Mac run has compared this output with Settings once (General for the
+# virtual machine manager and the file sharing choice, Resources for the
+# shared folders).
 #
 # Written for bash 3.2 and BSD coreutils. No jq, no python.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -48,7 +58,7 @@ while [ $# -gt 0 ]; do
     --tsv) [ $# -ge 2 ] || die "--tsv needs a file"; OPT_TSV="$2"; shift ;;
     --measure) [ $# -ge 2 ] || die "--measure needs an image name"; OPT_MEASURE="$2"; shift ;;
     --no-docker) OPT_NO_DOCKER=1 ;;
-    --help|-h) sed -n '2,40p' "$0"; exit 0 ;;
+    --help|-h) awk 'NR >= 2 { print } NR > 2 && /^# ──/ { exit }' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -77,9 +87,10 @@ fact() {                                 # <name> <value> <where it was read>
 "
 }
 
-# The value of one true or false key, whatever its capitals. Docker Desktop
-# 4.35 and later write PascalCase keys into settings-store.json. Older ones
-# wrote camelCase into settings.json. Empty when the key is not there.
+# The value of one true or false key, whatever its capitals. The newer
+# settings-store.json writes its keys with a capital first letter and the
+# older settings.json with a small one. bin/cleat reads both the same way.
+# Empty when the key is not there.
 dd_bool() {                              # <file> <key in lower case>
   LC_ALL=C grep -iEo "\"$2\"[[:space:]]*:[[:space:]]*(true|false)" "$1" 2>/dev/null \
     | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C sed 's/.*:[[:space:]]*//' | tail -n 1
@@ -174,6 +185,9 @@ else
   else vmm="unknown"
   fi
   fact "vm manager" "$vmm" "$shown: UseVirtualizationFramework=${vf:-absent} UseLibkrun=${krun:-absent}"
+  if [ "$vmm" != unknown ]; then
+    say "  ! the VM manager is read from two keys that Docker's pages do not name. Check it once against Settings, General."
+  fi
 
   # Docker's reference: when both are true VirtioFS wins. VirtioFS needs the
   # Apple Virtualization framework or Docker VMM under it.

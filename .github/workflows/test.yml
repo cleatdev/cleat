@@ -844,13 +844,19 @@ jobs:
           rc=0; /bin/bash ./test/e2e/prove-bites.sh > "$RUNNER_TEMP/bites.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/bites.log"; exit "$rc"
       - name: The engine facts for the validation record (host-facts.sh, its first run on macOS)
-        # test/e2e/host-facts.sh was written on Linux from Docker's documented
-        # file names and keys. This step is what checks them: it prints the
-        # facts, then the names of every key of the settings file, so a key
-        # the script does not know shows in the log of the first run. With
-        # --measure a container reads the VM's own mount table, which must
-        # agree with the settings file. The script never fails on a file it
-        # cannot find, so the step fails only when a fact reads unknown.
+        # test/e2e/host-facts.sh was written on Linux and has never run on a
+        # Mac. Docker's pages name the settings file and the two file sharing
+        # keys. The key it reads for the VM manager, the one it takes for
+        # Docker VMM and the one for the shared folders are NOT on those
+        # pages: they are guesses until this step has run once. So the step
+        # prints the facts and then the name of every key in the settings
+        # file, for a person to read against the script. With --measure a
+        # container reads the VM's own mount table, which is the one fact
+        # here that does not rest on a key name.
+        #
+        # What the step can fail on: a fact that reads unknown. What it
+        # cannot see: a VM manager named wrongly because a key means
+        # something else. Only the printed key names show that.
         if: success() || failure()
         timeout-minutes: 5
         run: |
@@ -884,6 +890,21 @@ jobs:
           export DOCKER_HOST="unix://$HOME/.docker/run/docker.sock"
           rc=0; ./test/integration/run.sh egress.bats > "$RUNNER_TEMP/integration-b.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/integration-b.log"; exit "$rc"
+
+  # ── Not built: Docker Desktop going away under a caged session ─────────────
+  # Two steps of the manual release test end every container on a Mac: Docker
+  # Desktop quit and reopened under a caged session, and its VM killed. No
+  # script may do either on a developer's machine. The macOS runner above is
+  # thrown away, so it is the one place they could run with nobody watching.
+  #
+  # They are DESIGNED AND NOT WRITTEN. The design is in the record of track
+  # T5 (round2/design/T5.md). It is not code because every command it leans
+  # on is unproven on a runner: whether `docker desktop stop` does what Quit
+  # in the menu does, what the VM's process is called under each VM manager,
+  # and whether a killed VM leaves a dialog that blocks the restart. Each of
+  # those wants one probe step on a pushed branch before a case is built on
+  # it. A case written blind here could not be made to fail on purpose, so it
+  # would prove nothing.
 
   e2e-egress-linux:
     name: egress e2e (ubuntu, cage logic on an engine not yet validated)

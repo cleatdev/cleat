@@ -1,0 +1,205 @@
+#!/bin/bash
+# ─────────────────────────────────────────────────────────────────────────────
+# test/e2e/lib/engine-desktop-mac.sh: takes Docker Desktop on macOS away and
+# brings it back. It is a driver of test/e2e/egress-engine.sh, like
+# engine-bottle.sh beside it: a program that takes the verbs state, stop,
+# crash, start, freeze <secs> and describe.
+#
+#   ./test/e2e/egress-engine.sh --driver "$PWD/test/e2e/lib/engine-desktop-mac.sh" \
+#       --only G01,G02,G03,G04,G05,G06,G07,G10
+#
+# IT QUITS DOCKER DESKTOP AND KILLS ITS VM, which ends every container on the
+# Mac. It refuses to run unless the file /etc/cleat-e2e-owned-engine exists.
+# On a developer's Mac that file never exists. The macOS CI job creates it on
+# a runner that is thrown away after the job. That is the only place this
+# driver is meant to run.
+#
+# UNVERIFIED: NEVER RUN ON macOS. It was written on Linux. Its logic is tested
+# there against stand-ins (test/unit/e2e_check.bats), which proves what it
+# does with the answers it expects and not that a Mac gives those answers.
+# What each verb rests on:
+#   stop    The quit Apple event to the application com.docker.docker, which
+#           is what Quit in the menu sends. GUESSED: that osascript may send
+#           it on a hosted runner with no window clicked. When it is refused,
+#           or the engine still answers a minute later, the verb falls back
+#           to `docker desktop stop` and says so. Whether that command does
+#           to running containers what Quit does is not known either
+#   crash   SIGKILL to the process that holds the VM. GUESSED: its name. The
+#           verb looks for com.docker.virtualization (the Apple
+#           Virtualization framework), com.docker.krun (Docker VMM),
+#           com.docker.hyperkit and qemu-system. When it finds none it prints
+#           what runs of Docker Desktop and fails, so the first run on a Mac
+#           names the right one. Docker Desktop itself stays up. It may show
+#           a dialog or start the VM again by itself: the verb fails when the
+#           engine still answers afterwards and says so
+#   start   When the application runs and the engine does not answer, the
+#           verb first waits to see whether Docker Desktop brings the engine
+#           back by itself, then asks for `docker desktop restart`. When the
+#           application does not run it is opened. GUESSED: that a killed VM
+#           leaves no dialog that holds any of that back
+#   freeze  NOT MODELLED. The verb fails. A stopped VM process is not a Mac
+#           asleep and a hosted runner has no lid. That step stays manual
+# Every verb prints which of its ways it took, so the log of the first run
+# settles each guess.
+#
+# Written for bash 3.2 and BSD tools. There is no timeout(1) on a Mac: a
+# command that may never return runs beside the shell and is ended after a
+# bound.
+# ─────────────────────────────────────────────────────────────────────────────
+set -u
+
+MARK=/etc/cleat-e2e-owned-engine
+APP_ID=com.docker.docker
+# The names a process that holds the VM may carry, one for each VM manager.
+VM_NAMES="com.docker.virtualization com.docker.krun com.docker.hyperkit qemu-system"
+# Seconds. A test shortens them.
+ANSWER_BOUND="${CLEAT_E2E_DESKTOP_ANSWER:-20}"   # one docker info
+QUIT_WAIT="${CLEAT_E2E_DESKTOP_QUIT_WAIT:-60}"   # the quit event to take hold
+STOP_WAIT="${CLEAT_E2E_DESKTOP_STOP_WAIT:-180}"  # docker desktop stop
+CRASH_WAIT="${CLEAT_E2E_DESKTOP_CRASH_WAIT:-30}" # the engine to stop answering
+HEAL_WAIT="${CLEAT_E2E_DESKTOP_HEAL_WAIT:-45}"   # the engine back by itself
+START_WAIT="${CLEAT_E2E_DESKTOP_START_WAIT:-300}" # a start or a restart
+
+die() { printf 'engine-desktop-mac: %s\n' "$*" >&2; exit 2; }
+
+verb="${1:-}"
+case "$verb" in
+  state|stop|crash|start|freeze|describe) ;;
+  *) die "usage: engine-desktop-mac.sh state|stop|crash|start|freeze <secs>|describe" ;;
+esac
+
+if [ "$verb" = describe ]; then
+  cat <<'EOF'
+driver: Docker Desktop on macOS. UNVERIFIED: written on Linux and never run on a Mac when it was committed.
+stop:   the quit Apple event to com.docker.docker, as Quit in the menu sends it. docker desktop stop when the event is refused or changes nothing in a minute.
+crash:  SIGKILL to the process that holds the VM. Docker Desktop itself stays up.
+freeze: not modelled. The verb fails. A lid sleep stays a step for a person.
+autostart: yes
+not shown by stop: a quit that a person cancels in a dialog, and whether docker desktop stop treats running containers as the menu does.
+not shown by crash: a Mac that loses power. The host stays up, so Docker Desktop may start the VM again by itself or show a dialog.
+EOF
+  exit 0
+fi
+
+[ -f "$MARK" ] || die "refused: $MARK is missing, so this Docker Desktop is not one a test owns. This driver quits it and kills its VM, which ends every container on the Mac"
+[ "$(uname -s 2>/dev/null)" = Darwin ] || die "macOS only"
+command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
+
+# A command that may never return, ended after a bound. 124 when it was.
+bounded() {                              # <secs> <command...>
+  local secs="$1" p i=0
+  shift
+  "$@" > /dev/null 2>&1 < /dev/null &
+  p=$!
+  while kill -0 "$p" 2>/dev/null; do
+    if [ "$i" -ge $((secs * 5)) ]; then
+      kill -KILL "$p" 2>/dev/null
+      wait "$p" 2>/dev/null
+      return 124
+    fi
+    sleep 0.2
+    i=$((i + 1))
+  done
+  wait "$p"
+}
+
+engine_answers() { bounded "$ANSWER_BOUND" docker info; }
+
+wait_down() {                            # <secs>: 0 once the engine no longer answers
+  local end=$((SECONDS + $1))
+  while engine_answers; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 1
+  done
+  return 0
+}
+wait_up() {                              # <secs>: 0 once the engine answers
+  local end=$((SECONDS + $1))
+  until engine_answers; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 1
+  done
+  return 0
+}
+
+# The process ids that hold the VM, on one line. Empty when none was found.
+vm_pids() {
+  local n
+  for n in $VM_NAMES; do pgrep -f "$n" 2>/dev/null; done | sort -u | tr '\n' ' ' | sed 's/ *$//'
+}
+# True when anything of the application runs, the VM or not.
+app_running() { pgrep -f 'Docker\.app/Contents/MacOS/' >/dev/null 2>&1; }
+# What runs of Docker Desktop, for a message. Never fails.
+desktop_procs() {
+  local out
+  # shellcheck disable=SC2009
+  out="$(ps -axo pid=,comm= 2>/dev/null | grep -i docker | sed 's/^ *//' | tr '\n' ',' | sed 's/,$//')"
+  printf '%s' "${out:-nothing with docker in its name, or ps gave nothing}"
+}
+# The names of some process ids, for a message.
+names_of() {                             # <pids...>
+  local p out="" n
+  for p in "$@"; do
+    n="$(ps -o comm= -p "$p" 2>/dev/null | sed 's|.*/||')"
+    out="$out ${n:-pid $p}"
+  done
+  printf '%s' "${out# }"
+}
+
+case "$verb" in
+  state)
+    if engine_answers; then echo up; else echo down; fi
+    ;;
+
+  stop)
+    engine_answers || { echo "the engine was already down"; exit 0; }
+    how="the quit Apple event" why=""
+    rc=0
+    bounded 30 osascript -e "tell application id \"$APP_ID\" to quit" || rc=$?
+    if [ "$rc" != 0 ]; then
+      why="osascript ended with $rc"
+    elif ! wait_down "$QUIT_WAIT"; then
+      why="the engine still answered $QUIT_WAIT s after the quit Apple event"
+    fi
+    if [ -n "$why" ]; then
+      how="docker desktop stop ($why)"
+      bounded "$STOP_WAIT" docker desktop stop
+      wait_down 30 || die "the engine still answers after the quit Apple event and after docker desktop stop ($why)"
+    fi
+    left="$(vm_pids)"
+    echo "stopped: by $how. Processes that hold a VM afterwards: ${left:-none}"
+    ;;
+
+  crash)
+    pids="$(vm_pids)"
+    [ -n "$pids" ] || die "found no process that holds the VM (looked for: $VM_NAMES). What runs of Docker Desktop: $(desktop_procs)"
+    # shellcheck disable=SC2086
+    what="$(names_of $pids)"
+    # shellcheck disable=SC2086
+    kill -KILL $pids 2>/dev/null
+    wait_down "$CRASH_WAIT" || die "SIGKILL went to $pids ($what) and the engine still answers $CRASH_WAIT s later: that process is not the VM, or Docker Desktop started a new one at once"
+    echo "crashed: SIGKILL to $pids ($what). The engine no longer answers. Docker Desktop itself was left running"
+    ;;
+
+  start)
+    engine_answers && { echo "the engine was already up"; exit 0; }
+    if app_running; then
+      if wait_up "$HEAL_WAIT"; then
+        echo "started: Docker Desktop brought the engine back by itself within $HEAL_WAIT s"
+        exit 0
+      fi
+      how="docker desktop restart (the application ran and the engine did not come back in $HEAL_WAIT s)"
+      bounded "$START_WAIT" docker desktop restart
+    else
+      how="open on the application"
+      open -g -b "$APP_ID" || die "open could not start $APP_ID"
+    fi
+    wait_up "$START_WAIT" || die "the engine did not answer within $START_WAIT s of $how. What runs of Docker Desktop: $(desktop_procs)"
+    echo "started: by $how"
+    ;;
+
+  freeze)
+    die "freeze is not modelled for Docker Desktop on macOS. A stopped VM process is not a Mac asleep and a hosted runner has no lid, so the sleep step stays one for a person"
+    ;;
+esac
+exit 0

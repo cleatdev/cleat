@@ -79,6 +79,14 @@ if [ "${1:-}" = --list ]; then
   exit 0
 fi
 printf '%s %s\n' "$me" "$*" >> "$CALLS"
+if [ -f "$STUB/$me.cleans-up" ]; then
+  # A script that removes what it made when it is told to end, as the
+  # harness does. The removal takes a second.
+  trap 'echo "$me cleanup started" >> "$CALLS"; sleep 1; echo "$me cleanup done" >> "$CALLS"; exit 143' TERM
+  : > "$STUB/$me.started"
+  sleep 8 &
+  wait $!
+fi
 [ -f "$STUB/$me.sleep" ] && { : > "$STUB/$me.started"; sleep "$(cat "$STUB/$me.sleep")"; }
 if [ -f "$STUB/$me.out" ]; then cat "$STUB/$me.out"; else printf 'ok    E01   shape\nPASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n'; fi
 exit "$(cat "$STUB/$me.rc" 2>/dev/null || echo 0)"
@@ -134,7 +142,11 @@ SH
   chmod +x "$BIN"/*
 }
 
-teardown() { _common_teardown; }
+teardown() {
+  # The stand-in for Docker Desktop's VM is a sleep of this test's own.
+  if [ -f "${STUB:-/nonexistent}/vm.pid" ]; then kill -KILL "$(cat "$STUB/vm.pid")" 2>/dev/null || true; fi
+  _common_teardown
+}
 
 # check.sh from the tree of stand-ins, with the stand-in tools first in PATH
 # and Docker Desktop's settings looked for in an empty directory.
@@ -494,6 +506,27 @@ SH
   assert_line "bottle down check"
 }
 
+@test "check --native: a signal is passed on and the verdict waits until the harness has removed what it made" {
+  echo Linux > "$STUB/uname"
+  : > "$STUB/egress-real.cleans-up"
+  env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --native --only real \
+    > "$TEST_TEMP/out" 2>&1 < /dev/null 3>&- &
+  pid=$!
+  n=0
+  while [ ! -e "$STUB/egress-real.started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  kill -TERM "$pid"
+  rc=0
+  wait "$pid" || rc=$?
+  # Read at once: the cleanup's last line must be there when check.sh ends.
+  run cat "$CALLS"
+  assert_line "egress-real cleanup started"
+  assert_line "egress-real cleanup done"
+  run echo "$rc"
+  assert_output "1"
+  run tail -n 1 "$TEST_TEMP/out"
+  assert_output --regexp '^FAIL: stopped by a signal after '
+}
+
 @test "check: --only and --skip pick the layers and an unknown one is a usage error" {
   check --only lint,facts
   assert_success
@@ -701,4 +734,229 @@ JSON
   assert_line --partial "UNVERIFIED: NEVER RUN ON macOS"
   assert_line --partial "GUESSED"
   refute_output --partial "set -u"
+}
+
+# ── engine-desktop-mac: the driver that takes Docker Desktop away ────────────
+# The driver was written on Linux and never run on a Mac. These tests prove
+# what it does with the answers it expects. They do not prove a Mac gives
+# those answers: the header of the driver says which are guesses.
+#
+# The stand-ins: the VM is a sleep of the test's own, watched by a shell that
+# drops a file when it dies. docker info answers while that file is there.
+# osascript, open and docker desktop record how they were called and start or
+# end that sleep. Nothing here signals a process the test did not start.
+
+driver_setup() {
+  DBIN="$TEST_TEMP/dbin"
+  mkdir -p "$DBIN"
+  DRIVER="$TEST_TEMP/engine-desktop-mac.sh"
+  sed "s|^MARK=.*|MARK=\"$TEST_TEMP/owned-engine-mark\"|" "$PROJECT_ROOT/test/e2e/lib/engine-desktop-mac.sh" > "$DRIVER"
+  : > "$TEST_TEMP/owned-engine-mark"
+  echo Darwin > "$STUB/uname"
+  cp "$BIN/uname" "$DBIN/uname"
+  cat > "$DBIN/vm-start" <<'SH'
+#!/usr/bin/env bash
+# The VM: a sleep, and a shell beside it that says when it is gone.
+( sleep 300 3>&- & echo $! > "$STUB/vm.pid"; : > "$STUB/vm.alive"; wait $!; rm -f "$STUB/vm.alive" ) > /dev/null 2>&1 3>&- &
+n=0
+while [ ! -f "$STUB/vm.alive" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+SH
+  cat > "$DBIN/vm-end" <<'SH'
+#!/usr/bin/env bash
+kill -KILL "$(cat "$STUB/vm.pid")" 2>/dev/null
+n=0
+while [ -f "$STUB/vm.alive" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+SH
+  cat > "$DBIN/docker" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  info)
+    [ -f "$STUB/docker.hangs" ] && sleep 30
+    [ -f "$STUB/vm.alive" ]
+    exit ;;
+  desktop)
+    printf 'docker %s\n' "$*" >> "$CALLS"
+    case "$2" in
+      stop) [ -f "$STUB/desktop-stop.fails" ] && exit 1; vm-end; rm -f "$STUB/app.running" ;;
+      restart) vm-end; vm-start; : > "$STUB/app.running" ;;
+    esac ;;
+esac
+exit 0
+SH
+  cat > "$DBIN/osascript" <<'SH'
+#!/usr/bin/env bash
+printf 'osascript %s\n' "$*" >> "$CALLS"
+[ -f "$STUB/osascript.refused" ] && { echo "execution error: Not authorized to send Apple events" >&2; exit 1; }
+[ -f "$STUB/osascript.ignored" ] && exit 0
+vm-end
+rm -f "$STUB/app.running"
+SH
+  cat > "$DBIN/open" <<'SH'
+#!/usr/bin/env bash
+printf 'open %s\n' "$*" >> "$CALLS"
+vm-start
+: > "$STUB/app.running"
+SH
+  cat > "$DBIN/pgrep" <<'SH'
+#!/usr/bin/env bash
+# pgrep -f <pattern>: the VM by the name a test gave it, the application by
+# its path.
+case "$2" in
+  Docker*) [ -f "$STUB/app.running" ] && { echo 4242; exit 0; } ;;
+  *) if [ -f "$STUB/vm.alive" ] && [ "$(cat "$STUB/vm.name" 2>/dev/null)" = "$2" ]; then cat "$STUB/vm.pid"; exit 0; fi ;;
+esac
+exit 1
+SH
+  chmod +x "$DBIN"/*
+  echo com.docker.virtualization > "$STUB/vm.name"
+  PATH="$DBIN:$PATH" vm-start
+  : > "$STUB/app.running"
+}
+
+driver() {
+  run env PATH="$DBIN:$PATH" CLEAT_E2E_DESKTOP_ANSWER=2 CLEAT_E2E_DESKTOP_QUIT_WAIT=2 CLEAT_E2E_DESKTOP_STOP_WAIT=5 \
+    CLEAT_E2E_DESKTOP_CRASH_WAIT=2 CLEAT_E2E_DESKTOP_HEAL_WAIT=2 CLEAT_E2E_DESKTOP_START_WAIT=5 bash "$DRIVER" "$@"
+}
+
+@test "desktop driver: without the file that marks a throwaway engine every verb but describe refuses and touches nothing" {
+  driver_setup
+  rm -f "$TEST_TEMP/owned-engine-mark"
+  for v in state stop crash start; do
+    driver "$v"
+    assert_failure 2
+    assert_output --partial "refused:"
+  done
+  run cat "$CALLS"
+  assert_output ""
+  run test -f "$STUB/vm.alive"
+  assert_success
+  driver describe
+  assert_success
+  assert_line "autostart: yes"
+  assert_line --partial "UNVERIFIED"
+  : > "$TEST_TEMP/owned-engine-mark"
+  echo Linux > "$STUB/uname"
+  driver stop
+  assert_failure 2
+  assert_output --partial "macOS only"
+}
+
+@test "desktop driver: state is up while docker info answers and down when it fails or never returns" {
+  driver_setup
+  driver state
+  assert_output "up"
+  : > "$STUB/docker.hangs"
+  driver state
+  assert_output "down"
+  rm -f "$STUB/docker.hangs"
+  PATH="$DBIN:$PATH" vm-end
+  driver state
+  assert_output "down"
+}
+
+@test "desktop driver: stop sends the quit Apple event and says so" {
+  driver_setup
+  driver stop
+  assert_success
+  assert_output "stopped: by the quit Apple event. Processes that hold a VM afterwards: none"
+  run cat "$CALLS"
+  assert_output 'osascript -e tell application id "com.docker.docker" to quit'
+  driver stop
+  assert_success
+  assert_output "the engine was already down"
+}
+
+@test "desktop driver: a quit event that is refused or changes nothing falls back to docker desktop stop and says why" {
+  driver_setup
+  : > "$STUB/osascript.refused"
+  driver stop
+  assert_success
+  assert_output --partial "stopped: by docker desktop stop (osascript ended with 1)"
+  PATH="$DBIN:$PATH" vm-start
+  rm -f "$STUB/osascript.refused"
+  : > "$STUB/osascript.ignored"
+  driver stop
+  assert_success
+  assert_output --partial "stopped: by docker desktop stop (the engine still answered 2 s after the quit Apple event)"
+  PATH="$DBIN:$PATH" vm-start
+  : > "$STUB/desktop-stop.fails"
+  driver stop
+  assert_failure 2
+  assert_output --partial "the engine still answers after the quit Apple event and after docker desktop stop"
+}
+
+@test "desktop driver: crash kills the process that holds the VM and leaves the application running" {
+  driver_setup
+  vm="$(cat "$STUB/vm.pid")"
+  driver crash
+  assert_success
+  assert_output --partial "crashed: SIGKILL to $vm"
+  run test -f "$STUB/vm.alive"
+  assert_failure
+  run test -f "$STUB/app.running"
+  assert_success
+  run cat "$CALLS"
+  assert_output ""
+}
+
+@test "desktop driver: crash finds the VM under the name of each VM manager and fails when no process carries one" {
+  driver_setup
+  echo com.docker.krun > "$STUB/vm.name"
+  driver crash
+  assert_success
+  PATH="$DBIN:$PATH" vm-start
+  echo some.other.name > "$STUB/vm.name"
+  driver crash
+  assert_failure 2
+  assert_output --partial "found no process that holds the VM"
+  run test -f "$STUB/vm.alive"
+  assert_success
+}
+
+@test "desktop driver: start opens the application when it does not run" {
+  driver_setup
+  driver stop
+  : > "$CALLS"
+  driver start
+  assert_success
+  assert_output "started: by open on the application"
+  run cat "$CALLS"
+  assert_output "open -g -b com.docker.docker"
+  driver start
+  assert_output "the engine was already up"
+}
+
+@test "desktop driver: start after a crash waits for Docker Desktop, then asks for a restart, and fails with what runs when nothing answers" {
+  driver_setup
+  driver crash
+  driver start
+  assert_success
+  assert_output --partial "started: by docker desktop restart (the application ran and the engine did not come back in 2 s)"
+  run cat "$CALLS"
+  assert_output "docker desktop restart"
+  # The engine back by itself inside the wait: nothing is asked of anybody.
+  : > "$CALLS"
+  driver crash
+  ( sleep 1; PATH="$DBIN:$PATH" vm-start ) 3>&- &
+  driver start
+  assert_success
+  assert_output --partial "brought the engine back by itself"
+  run cat "$CALLS"
+  assert_output ""
+  wait
+  # A restart that brings nothing back.
+  driver crash
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$DBIN/vm-start"
+  driver start
+  assert_failure 2
+  assert_output --partial "the engine did not answer within 5 s of docker desktop restart"
+}
+
+@test "desktop driver: freeze fails and says the sleep step stays one for a person" {
+  driver_setup
+  driver freeze 5
+  assert_failure 2
+  assert_output --partial "freeze is not modelled"
+  run test -f "$STUB/vm.alive"
+  assert_success
 }

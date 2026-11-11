@@ -760,9 +760,9 @@ jobs:
   e2e-egress-macos:
     name: egress e2e (macos intel, Docker Desktop, the validated engine)
     runs-on: macos-15-intel
-    # The sum of the step limits below is past two hours. A healthy run should
-    # take well under one.
-    timeout-minutes: 150
+    # The sum of the step limits below is three and a half hours. A healthy
+    # run should take well under one and a half.
+    timeout-minutes: 240
     needs: test-linux
     continue-on-error: true       # advisory: never run, see the banner above
     defaults:
@@ -891,27 +891,59 @@ jobs:
           rc=0; ./test/integration/run.sh egress.bats > "$RUNNER_TEMP/integration-b.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/integration-b.log"; exit "$rc"
 
-  # ── Not built: Docker Desktop going away under a caged session ─────────────
-  # Two steps of the manual release test end every container on a Mac: Docker
-  # Desktop quit and reopened under a caged session, and its VM killed. No
-  # script may do either on a developer's machine. The macOS runner above is
-  # thrown away, so it is the one place they could run with nobody watching.
-  #
-  # They are DESIGNED AND NOT WRITTEN. The design is in the record of track
-  # T5 (round2/design/T5.md). It is not code because every command it leans
-  # on is unproven on a runner: whether `docker desktop stop` does what Quit
-  # in the menu does, what the VM's process is called under each VM manager,
-  # and whether a killed VM leaves a dialog that blocks the restart. Each of
-  # those wants one probe step on a pushed branch before a case is built on
-  # it. A case written blind here could not be made to fail on purpose, so it
-  # would prove nothing.
+      # ── Docker Desktop going away under a caged session ─────────────────────
+      # Two steps of the manual release test end every container on a Mac:
+      # Docker Desktop quit and reopened under a caged session, and its VM
+      # killed. No script may do either on a developer's machine. This runner
+      # is thrown away, so it is the one place they can run with nobody
+      # watching. The job writes the file that says so and runs
+      # test/e2e/egress-engine.sh, whose cases read what cleat prints in each
+      # state, with test/e2e/lib/engine-desktop-mac.sh as the driver that
+      # takes the engine away. The sleep cases (G08, G09) are left out: the
+      # driver models no sleep and a hosted runner has no lid.
+      #
+      # BUILT BLIND AND NEVER RUN. The driver was written on Linux. Three
+      # things in it are guesses, named in its header: that osascript may
+      # send the quit event here with no window clicked, what the process
+      # that holds the VM is called, and that a killed VM leaves no dialog
+      # that holds a restart back. The step before the cases prints the
+      # process list while the engine is up, and every verb of the driver
+      # prints which of its ways it took. So the first run settles each
+      # guess whatever its colour. Read a red here as a finding about the
+      # driver first and about cleat second.
+      #
+      # They come last: nothing after them needs the engine.
+      - name: Mark the runner's Docker Desktop as one the tests own
+        if: success() || failure()
+        timeout-minutes: 1
+        run: echo "a throwaway CI runner, run $GITHUB_RUN_ID" | sudo tee /etc/cleat-e2e-owned-engine
+      - name: What Docker Desktop's processes are called (read before the next step's verdict)
+        if: success() || failure()
+        timeout-minutes: 3
+        run: |
+          ps -axo pid=,ppid=,comm= | grep -i -e docker -e virtualization -e qemu -e krun || true
+          docker desktop status || true
+          /bin/bash ./test/e2e/lib/engine-desktop-mac.sh describe
+          /bin/bash ./test/e2e/lib/engine-desktop-mac.sh state
+      - name: Docker Desktop quit, reopened and its VM killed under a caged session (egress-engine.sh)
+        if: success() || failure()
+        timeout-minutes: 60
+        run: |
+          [ -f test/e2e/egress-engine.sh ] || { echo "::notice::test/e2e/egress-engine.sh is not in this tree"; exit 0; }
+          rc=0
+          /bin/bash ./test/e2e/egress-engine.sh --driver "$PWD/test/e2e/lib/engine-desktop-mac.sh" \
+            --only G01,G02,G03,G04,G05,G06,G07,G10 > "$RUNNER_TEMP/engine.log" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/engine.log"
+          echo "=== what the driver did, verb by verb"
+          grep -h -A 3 '^--- engine ' "$HOME"/.cleat-e2e-engine/logs/*/*.log 2>/dev/null || echo "no case log names a driver call"
+          exit "$rc"
 
   e2e-egress-linux:
     name: egress e2e (ubuntu, cage logic on an engine not yet validated)
     runs-on: ubuntu-latest
-    # The harness and prove-bites took the old 75. The owned-engine steps and
-    # the bottle add up to 160 by their own limits, so 240 for the job.
-    timeout-minutes: 240
+    # The step limits add up to 256 minutes, so 270 for the job. A healthy
+    # run should take about an hour.
+    timeout-minutes: 270
     needs: test-linux
     continue-on-error: true       # advisory: never run, see the banner above
     steps:
@@ -944,69 +976,83 @@ jobs:
           cat "$RUNNER_TEMP/bites.log"; exit "$rc"
 
       # ── The cases that need an engine of their own ──────────────────────────
-      # Some proofs kill the daemon, walk every container on it or pull an
-      # image under a real name. No script may do that on a developer's
-      # machine, so each refuses to run unless /etc/cleat-e2e-owned-engine
-      # exists. On a developer's machine that file exists only inside a bottle
-      # (test/e2e/bottle.sh). This runner is thrown away after the job, so the
-      # job writes the file and runs the scripts on the runner's own daemon.
-      # That is a second real engine for them: the bottle's is a bare dockerd
-      # with a pid file, this one is a systemd unit behind AppArmor.
+      # Some proofs walk every container on a daemon, turn the idle sweep on
+      # or pull an image under a real name. No script may do that on a
+      # developer's machine, so each refuses to run unless
+      # /etc/cleat-e2e-owned-engine exists. On a developer's machine that file
+      # exists only inside a bottle (test/e2e/bottle.sh). This runner is
+      # thrown away after the job, so the job writes the file and the scripts
+      # run on the runner's own daemon. That is a second real engine for
+      # them: the bottle's is a bare dockerd with a pid file, this one is a
+      # systemd unit behind AppArmor.
+      #
+      # Every step goes through test/e2e/check.sh, the command a developer
+      # types. It hands a script the flags that script names
+      # (--assume-validated here, where the engine reads engine-linux), it
+      # reads the verdict line and it keeps the output in a file that the
+      # step prints. test/unit/e2e_check.bats tests that routing on every
+      # suite leg. With --native beside the file above, check.sh runs these
+      # scripts on this daemon and not in a bottle.
       #
       # NEVER RUN, like the rest of this job. Each script was proven inside a
       # bottle by the track that wrote it. Whether each also copes with a
       # daemon that systemd owns is what the first push shows. A step runs
       # whether or not the one before it passed. A script that is not in the
-      # tree is a notice and not a failure.
+      # tree is a notice and not a failure. The three steps that use this
+      # daemon come before the two that put a bottle on it: egress-owned.sh
+      # refuses a daemon that holds a container it did not make.
       - name: Mark the runner's engine as one the tests own
         if: success() || failure()
         timeout-minutes: 1
         run: echo "a throwaway CI runner, run $GITHUB_RUN_ID" | sudo tee /etc/cleat-e2e-owned-engine
       - name: Owned engine, what walks or pulls on a whole daemon (egress-owned.sh)
         if: success() || failure()
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
-          s=test/e2e/egress-owned.sh
-          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
-          rc=0; "./$s" > "$RUNNER_TEMP/owned.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/owned.log"; exit "$rc"
+          [ -f test/e2e/egress-owned.sh ] || { echo "::notice::test/e2e/egress-owned.sh is not in this tree"; exit 0; }
+          rc=0; ./test/e2e/check.sh --full --native --only owned --logs "$RUNNER_TEMP/check-owned" > "$RUNNER_TEMP/check-owned.txt" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/check-owned/owned.out" 2>/dev/null || echo "the script wrote no output"
+          cat "$RUNNER_TEMP/check-owned.txt"; exit "$rc"
       - name: Owned engine, a Claude Code session against a stand-in model (egress-claude.sh)
         if: success() || failure()
         timeout-minutes: 30
         run: |
-          s=test/e2e/egress-claude.sh
-          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
-          rc=0; "./$s" > "$RUNNER_TEMP/claude.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/claude.log"; exit "$rc"
+          [ -f test/e2e/egress-claude.sh ] || { echo "::notice::test/e2e/egress-claude.sh is not in this tree"; exit 0; }
+          rc=0; ./test/e2e/check.sh --full --native --only claude --logs "$RUNNER_TEMP/check-claude" > "$RUNNER_TEMP/check-claude.txt" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/check-claude/claude.out" 2>/dev/null || echo "the script wrote no output"
+          cat "$RUNNER_TEMP/check-claude.txt"; exit "$rc"
       - name: Owned engine, a sign-in against a stand-in (egress-login.sh)
         if: success() || failure()
         timeout-minutes: 30
         run: |
-          s=test/e2e/egress-login.sh
-          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
-          rc=0; "./$s" > "$RUNNER_TEMP/login.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/login.log"; exit "$rc"
-      - name: Owned engine, the daemon going away under a caged session (egress-engine.sh)
-        # Last of the four: it stops and kills the daemon the others need.
-        if: success() || failure()
-        timeout-minutes: 30
-        run: |
-          s=test/e2e/egress-engine.sh
-          [ -f "$s" ] || { echo "::notice::$s is not in this tree"; exit 0; }
-          rc=0; "./$s" > "$RUNNER_TEMP/engine.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/engine.log"
-          # Whatever the script did, the next step needs a daemon.
-          docker info >/dev/null 2>&1 || sudo systemctl restart docker || true
-          exit "$rc"
+          [ -f test/e2e/egress-login.sh ] || { echo "::notice::test/e2e/egress-login.sh is not in this tree"; exit 0; }
+          rc=0; ./test/e2e/check.sh --full --native --only login --logs "$RUNNER_TEMP/check-login" > "$RUNNER_TEMP/check-login.txt" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/check-login/login.out" 2>/dev/null || echo "the script wrote no output"
+          cat "$RUNNER_TEMP/check-login.txt"; exit "$rc"
       - name: The one command, the way a developer runs it (check.sh, the harness in a bottle)
         # test/e2e/check.sh is what the maintainer types after a change. Here
         # it builds the bottle and runs the quick set of cases inside it, so
         # the command itself and test/e2e/bottle.sh are proven on an engine
         # that is not a Mac's. The unit and terminal layers are left out: the
-        # test jobs above run them.
+        # test jobs above run them. The bottle is kept for the next step.
         if: success() || failure()
         timeout-minutes: 40
         run: |
           [ -f test/e2e/bottle.sh ] || { echo "::notice::test/e2e/bottle.sh is not in this tree"; exit 0; }
-          rc=0; ./test/e2e/check.sh --only lint,real,facts > "$RUNNER_TEMP/check.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/check.log"; exit "$rc"
+          rc=0; ./test/e2e/check.sh --only lint,real,facts --keep-bottle --bottle-name ci --logs "$RUNNER_TEMP/check-quick" > "$RUNNER_TEMP/check-quick.txt" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/check-quick/real.out" 2>/dev/null || echo "the harness wrote no output"
+          cat "$RUNNER_TEMP/check-quick.txt"; exit "$rc"
+      - name: The daemon going away under a caged session, in the bottle (egress-engine.sh)
+        # egress-engine.sh stops, kills and freezes the engine through a
+        # driver. The one it has knows the bottle's engine, a dockerd run as
+        # a plain process, and not one that systemd owns. So this script goes
+        # into the bottle here too, which check.sh does for it whatever the
+        # file above says.
+        if: success() || failure()
+        timeout-minutes: 45
+        run: |
+          [ -f test/e2e/egress-engine.sh ] || { echo "::notice::test/e2e/egress-engine.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/bottle.sh ] || { echo "::notice::test/e2e/bottle.sh is not in this tree"; exit 0; }
+          rc=0; ./test/e2e/check.sh --full --only engine --keep-bottle --bottle-name ci --logs "$RUNNER_TEMP/check-engine" > "$RUNNER_TEMP/check-engine.txt" 2>&1 < /dev/null || rc=$?
+          cat "$RUNNER_TEMP/check-engine/engine.out" 2>/dev/null || echo "the script wrote no output"
+          cat "$RUNNER_TEMP/check-engine.txt"; exit "$rc"

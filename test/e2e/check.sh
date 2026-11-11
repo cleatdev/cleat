@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2317
+# (The layers are functions called by name, "l_$id", which shellcheck reads
+# as code nobody reaches.)
 # ─────────────────────────────────────────────────────────────────────────────
 # test/e2e/check.sh: one command that says whether the egress cage still holds.
 #
@@ -236,6 +239,13 @@ run_logged() {                           # <log file> <command...>
   CHILD=$!
   wait "$CHILD" 2>/dev/null
   rc=$?
+  if [ "$STOPPED" = 1 ]; then
+    # A signal ended the wait and on_signal passed it on. The command is
+    # waited for once more, so a harness on this machine's own daemon gets
+    # to remove what it made before the verdict is printed. A second Ctrl-C
+    # ends this wait too.
+    wait "$CHILD" 2>/dev/null
+  fi
   CHILD=""
   return "$rc"
 }

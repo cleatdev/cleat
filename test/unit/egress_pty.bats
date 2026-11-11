@@ -117,6 +117,12 @@ teardown() {
   run pty_frame end
   # bash 3.2 prints the path with ~ for HOME and later shells print it whole.
   assert_line --index 0 --regexp '^  ✔ Saved to .*/\.config/cleat/config$'
+  # The stub's engine is one cleat has not validated, so the save says what
+  # that means, folded so that an 80 column window wraps nothing.
+  assert_line "    Saved. Boxes on this machine will refuse to start until you switch engine"
+  assert_line --regexp '^    or run cleat egress off\. Validated: .*\.$'
+  run pty_fits end
+  assert_output "fits"
   run cat "$GLOBAL"
   assert_output "$(pty_dev_lines)"
   run pty_cleat egress status

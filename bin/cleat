@@ -19359,8 +19359,8 @@ _egress_save_consequence() {             # <saved mode>
   _egress_editor_engine
   # Saving off puts no box under a policy, so the engine refuses nothing.
   if [ "$(_egress_effective_mode "$1")" != off ] && [ "$_EGE_ENGINE" != down ] && ! _egress_engine_validated "$_EGE_ENGINE"; then
-    echo -e "    ${AMBER}Saved. Boxes on this machine will refuse to start until you switch engine or run${RESET}"
-    echo -e "    ${AMBER}cleat egress off.${RESET} ${DIM}Validated: $(_egress_engine_words "${_EGRESS_VALIDATED_ENGINES%% *}").${RESET}"
+    echo -e "    ${AMBER}Saved. Boxes on this machine will refuse to start until you switch engine${RESET}"
+    echo -e "    ${AMBER}or run cleat egress off.${RESET} ${DIM}Validated: $(_egress_engine_words "${_EGRESS_VALIDATED_ENGINES%% *}").${RESET}"
     return 0
   fi
   if [ -n "$_EGE_BOX" ]; then

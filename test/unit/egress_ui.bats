@@ -5742,8 +5742,7 @@ good.example.test
   run _egress_save_screen 1
   assert_success
   run _plain "$output"
-  assert_output --partial "Saved. Boxes on this machine will refuse to start until you switch engine or run"
-  assert_output --partial "cleat egress off"
+  assert_output --partial "    Saved. Boxes on this machine will refuse to start until you switch engine"$'\n'"    or run cleat egress off. Validated:"
   # A validated engine needs no line, and the list gets the row back.
   _egress_engine_kind() { printf desktop-macos; }
   _egress_editor_load ""

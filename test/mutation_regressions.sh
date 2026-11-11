@@ -19963,6 +19963,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_status_clipboard_cap" "the clipboard is enumerated as an uncovered channel" "$CLI" "$EGRESS_UI_BATS"
 
+# The line a save prints on an engine cleat has not validated ran to 84
+# columns and wrapped in an 80 column window.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_consequence()/,/^}$/{
+  s@until you switch engine[$]{RESET}"$@until you switch engine or run${RESET}"@
+  s@[$]{AMBER}or run cleat egress off\.@${AMBER}cleat egress off.@
+}
+SED
+try "vnext_egress_pty_save_line_fits" "enter on Development tools saves the file" "$CLI" "$EGRESS_PTY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

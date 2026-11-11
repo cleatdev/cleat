@@ -460,6 +460,7 @@ plant_stubs() {
 #!/bin/sh
 box="$1"; i=0
 while [ "$i" -lt 160 ]; do
+  [ "$(docker inspect -f '{{.State.Running}}' "$box" 2>/dev/null)" = true ] || exit 1
   if docker exec -u 0 "$box" sh -c 'k=1; for d in /proc/[0-9]*; do a="$(tr "\000" " " < "$d/cmdline" 2>/dev/null | cut -d" " -f1)"; case "$a" in claude|*/claude|*/claude/versions/*) kill -TERM "${d#/proc/}" 2>/dev/null && k=0 ;; esac; done; exit "$k"' 2>/dev/null; then
     exit 0
   fi
@@ -474,6 +475,7 @@ EOF
 #!/bin/sh
 box="$1"; i=0
 while [ "$i" -lt 160 ]; do
+  [ "$(docker inspect -f '{{.State.Running}}' "$box" 2>/dev/null)" = true ] || exit 1
   if docker exec -u 0 "$box" sh -c 'for d in /proc/[0-9]*; do a="$(tr "\000" " " < "$d/cmdline" 2>/dev/null | cut -d" " -f1)"; case "$a" in claude|*/claude|*/claude/versions/*) exit 0 ;; esac; done; exit 1' 2>/dev/null; then
     exit 0
   fi
@@ -599,16 +601,19 @@ xeval() { local label="$1"; shift; guard; x "$label" cli_eval "$@"; }
 # --hangup, --stdin-null, --keep-open. Its transcript is OUT. NUL bytes a live session
 # writes are dropped, which a shell variable cannot hold.
 pty_any() {                              # <cli> <dir> <ptyask options...> -- <cleat args...>
-  local c="$1" d="$2" rc
+  local c="$1" d="$2" rc tmp
   local opts=()
   shift 2
   while [ $# -gt 0 ] && [ "$1" != -- ]; do opts+=("$1"); shift; done
   [ $# -gt 0 ] && shift
   [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
-  python3 "$PTYASK" --cwd "$d" --deadline "$E2E_PTY_DEADLINE" ${opts[@]+"${opts[@]}"} -- "$c" "$@" > "$SBX_TMP/pty.$$.out" 2>&1
+  # A name of its own for each call: one case holds a session open in the
+  # background while other launches run.
+  tmp="$SBX_TMP/pty.$$.$RANDOM$RANDOM.out"
+  python3 "$PTYASK" --cwd "$d" --deadline "$E2E_PTY_DEADLINE" ${opts[@]+"${opts[@]}"} -- "$c" "$@" > "$tmp" 2>&1
   rc=$?
-  LC_ALL=C tr -d '\000' < "$SBX_TMP/pty.$$.out"
-  rm -f "$SBX_TMP/pty.$$.out"
+  LC_ALL=C tr -d '\000' < "$tmp"
+  rm -f "$tmp"
   return "$rc"
 }
 xpty()    { local d="$1"; shift; guard; x "cleat on a terminal: $* (in ${d##*/})" pty_any "$CLEAT_COPY" "$d" "$@"; }

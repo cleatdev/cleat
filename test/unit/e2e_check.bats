@@ -736,6 +736,98 @@ JSON
   refute_output --partial "set -u"
 }
 
+# ── check.sh and the real bottle tool ────────────────────────────────────────
+# Every test above hands check.sh a stand-in for test/e2e/bottle.sh. These two
+# hand it the real one, with a docker that records and keeps a list of
+# containers and reaches no daemon. They prove the seam: the verbs and
+# arguments check.sh uses are the ones the bottle tool takes, and what the
+# tool prints for ls is what check.sh reads. They do not prove a bottle works
+# on an engine: test/unit/e2e_bottle.bats and a real run do that.
+
+real_bottle_setup() {
+  [ -f "$PROJECT_ROOT/test/e2e/bottle.sh" ] || skip "test/e2e/bottle.sh is not in this tree"
+  cp "$PROJECT_ROOT/test/e2e/bottle.sh" "$TREE/test/e2e/bottle.sh"
+  cp -R "$PROJECT_ROOT/test/e2e/engine" "$TREE/test/e2e/engine"
+  cat > "$BIN/docker" <<'SH'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "$CALLS"
+last=""; for a in "$@"; do last="$a"; done
+case "$1" in
+  ps)
+    # One line for each container, written the way --format asks for it.
+    fmt=""
+    while [ $# -gt 0 ]; do if [ "$1" = --format ]; then fmt="$2"; break; fi; shift; done
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      line="${fmt//\{\{.Names\}\}/$name}"
+      printf '%s\n' "${line//\{\{.Status\}\}/Up 1 second}"
+    done < "$STUB/containers" 2>/dev/null
+    exit 0 ;;
+  inspect)
+    grep -qx "$last" "$STUB/containers" 2>/dev/null || exit 1
+    case "$*" in *" -f "*) echo 1 ;; esac
+    exit 0 ;;
+  image) exit 0 ;;
+  volume) case "$2" in inspect) exit 1 ;; *) exit 0 ;; esac ;;
+  run)
+    while [ $# -gt 0 ]; do if [ "$1" = --name ]; then echo "$2" >> "$STUB/containers"; break; fi; shift; done
+    exit 0 ;;
+  rm) grep -vx "$last" "$STUB/containers" > "$STUB/containers.new"; mv "$STUB/containers.new" "$STUB/containers"; exit 0 ;;
+  exec)
+    case "$*" in
+      *"docker info"*) exit 0 ;;
+      *"tar --warning"*) cat > /dev/null; exit 0 ;;
+      *" tar -C "*)
+        mkdir -p "$STUB/inside/$last"
+        echo "the evidence of $last" > "$STUB/inside/$last/case.log"
+        tar -C "$STUB/inside" -cf - "$last"
+        exit 0 ;;
+      *"bash -c"*) cd "$BOTTLE_WORK" && exec bash -c "$last" ;;
+    esac ;;
+esac
+exit 0
+SH
+  chmod +x "$BIN/docker"
+}
+
+@test "check with the real bottle tool: up, the tree in, the harness, the evidence of a failed run out, the bottle removed" {
+  real_bottle_setup
+  echo 1 > "$STUB/egress-engine.rc"
+  printf 'FAIL  G01   a quit\n  logs: /home/dev/.cleat-e2e-engine/logs/20261111-130000\nFAIL: 9 ok, 1 failed\n' > "$STUB/egress-engine.out"
+  check --full --only real,engine
+  assert_failure 1
+  assert_line --regexp '^  real +ok +[0-9]+s +bottle '
+  assert_line --regexp '^  engine +FAIL +[0-9]+s +bottle +FAIL: 9 ok, 1 failed'
+  run cat "$TEST_TEMP/logs/engine-evidence/20261111-130000/case.log"
+  assert_output "the evidence of 20261111-130000"
+  run cat "$CALLS"
+  assert_line --regexp '^docker run -d .*--name mtbottle-check .*--label mt\.bottle=1 '
+  assert_line "docker exec -i -u dev -e HOME=/home/dev -w /work mtbottle-check bash -c cd cli && ./test/e2e/egress-real.sh --assume-validated "
+  assert_line "egress-real --assume-validated"
+  assert_line "egress-engine --assume-validated"
+  assert_line "docker rm -f mtbottle-check"
+  run cat "$STUB/containers"
+  assert_output ""
+}
+
+@test "check with the real bottle tool: a bottle that is already there is read off the tool's own list and left alone" {
+  real_bottle_setup
+  echo mtbottle-check > "$STUB/containers"
+  check --only real
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL .*a bottle named check is already there and was left alone'
+  run cat "$CALLS"
+  refute_line --partial "docker run"
+  refute_line --partial "docker exec"
+  refute_line --partial "docker rm"
+  : > "$CALLS"
+  check --only real --keep-bottle
+  assert_success
+  run cat "$CALLS"
+  assert_line "docker start mtbottle-check"
+  refute_line --partial "docker rm"
+}
+
 # ── checkbites: the list of breaks that proves these tests bite ──────────────
 
 @test "checkbites: every break still finds its text once, and one that does not is named" {

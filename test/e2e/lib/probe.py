@@ -5,6 +5,7 @@
 # so nothing is left in the box and a recreate loses nothing. It never runs on
 # the host. Every verb prints key=value lines the harness asserts on, and
 # always exits 0: a refusal is a result, never a crash.
+# portlint: linux-only, it runs inside the box
 import errno
 import os
 import socket

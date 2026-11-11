@@ -333,8 +333,12 @@ on_exit() {
     say "Kept for debugging: $CN $GW"
     say "Remove it all:  CLEAT_E2E_ROOT=$ROOT $HARNESS --teardown"
   elif [ "$TORN_DOWN" = 0 ]; then
-    say ""
-    say "Stopped early: starting the engine again and removing what this run made."
+    # Said only when there is something to undo. A refusal before the cage
+    # was made leaves nothing.
+    if [ "$SETUP_DONE" = 1 ] || ! engine_is_up; then
+      say ""
+      say "Stopped early: starting the engine again and removing what this run made."
+    fi
     teardown
   fi
   # A refusal of the guard is the last thing said, after the cleanup above.
@@ -588,6 +592,7 @@ setup() {
   if [ "$OPT_CHECK" = 1 ]; then
     say "ok: $OWNED_MARK is there, the engine answers and holds no container that is not this script's"
     TORN_DOWN=1
+    rmdir "$LOGS" 2>/dev/null
     exit 0
   fi
   say "cleat egress, the engine going away"

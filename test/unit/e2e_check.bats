@@ -80,11 +80,21 @@ if [ "${1:-}" = --list ]; then
 fi
 printf '%s %s\n' "$me" "$*" >> "$CALLS"
 if [ -f "$STUB/$me.cleans-up" ]; then
-  # A script that removes what it made when it is told to end, as the
-  # harness does. The removal takes a second.
-  trap 'echo "$me cleanup started" >> "$CALLS"; sleep 1; echo "$me cleanup done" >> "$CALLS"; exit 143' TERM
-  : > "$STUB/$me.started"
+  # Like the harness: one signal ends the run through a handler that removes
+  # what was made, which takes a second here. While it runs a signal is no
+  # longer caught, as in the harness, so a second one cuts the removal short.
+  on_exit() {
+    trap - EXIT INT TERM
+    echo "$me cleanup started" >> "$CALLS"
+    sleep 1
+    echo "$me cleanup done" >> "$CALLS"
+  }
+  trap on_exit EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   sleep 8 &
+  echo $! > "$STUB/$me.child"
+  : > "$STUB/$me.started"
   wait $!
 fi
 [ -f "$STUB/$me.sleep" ] && { : > "$STUB/$me.started"; sleep "$(cat "$STUB/$me.sleep")"; }
@@ -547,6 +557,55 @@ SH
   assert_output "1"
   run tail -n 1 "$TEST_TEMP/out"
   assert_output --regexp '^FAIL: stopped by a signal after '
+}
+
+@test "check --native: a Ctrl-C typed at a terminal reaches the harness once, so its removal is not cut short and what it started ends too" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  echo Linux > "$STUB/uname"
+  : > "$STUB/egress-real.cleans-up"
+  # check.sh runs in a pseudo-terminal of its own. Once the harness has
+  # started, the byte a Ctrl-C key sends is written to that terminal, which
+  # then signals every program of its foreground group, as a real one does.
+  cat > "$TEST_TEMP/ctrl-c.py" <<'PY'
+import os, pty, select, signal, sys, time
+started = sys.argv[1]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+out = b""
+sent = False
+deadline = time.time() + 60
+while True:
+    ready, _, _ = select.select([fd], [], [], 0.1)
+    if ready:
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        out += data
+    if not sent and os.path.exists(started):
+        os.write(fd, b"\x03")
+        sent = True
+    if time.time() > deadline:
+        os.kill(pid, signal.SIGKILL)
+        break
+_, status = os.waitpid(pid, 0)
+sys.stdout.write(out.decode("utf-8", "replace").replace("\r\n", "\n"))
+sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 99)
+PY
+  run python3 "$TEST_TEMP/ctrl-c.py" "$STUB/egress-real.started" \
+    env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --native --only real
+  assert_failure 1
+  assert_line --partial "stopping: the running layer was told to end"
+  assert_line --regexp '^FAIL: stopped by a signal after '
+  run cat "$CALLS"
+  assert_line "egress-real cleanup started"
+  assert_line "egress-real cleanup done"
+  # What the harness had started is gone too: the signal went to its group.
+  run kill -0 "$(cat "$STUB/egress-real.child")"
+  assert_failure
 }
 
 @test "check: --only and --skip pick the layers and an unknown one is a usage error" {

@@ -203,26 +203,40 @@ record() {                               # <id> <result> <secs> <where> <detail>
 }
 result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2; exit }'; }
 
-# A script's background command starts with the interrupt and quit signals
-# ignored (bash does that when job control is off) and every program under it
-# inherits that. Two tests of the egress editor send an interrupt to a program
-# and read how it ended, so under this script they failed while they passed
-# under ./test.sh by hand. as_foreground gives both signals their default
-# back and then becomes the command, with the same process id. bash 3.2
-# cannot do that itself: a signal ignored when a shell starts stays ignored.
-# perl ships with macOS and with every Linux image used here. With neither
-# perl nor python3 the command runs as it is.
+# How a layer's command is started. Two things bash cannot do for it:
+#
+# 1. A script's background command starts with the interrupt and quit signals
+#    ignored (bash does that when job control is off) and every program under
+#    it inherits that. Two tests of the egress editor send an interrupt to a
+#    program and read how it ended, so under this script they failed while
+#    they passed under ./test.sh by hand. bash 3.2 cannot give a signal back
+#    that was ignored when the shell started.
+# 2. A Ctrl-C at a terminal goes to every program of the foreground group at
+#    once. The harness removes what it made when it is told to end. While it
+#    does that a second signal is no longer caught. So a Ctrl-C that reached
+#    it from the terminal and again from this script would cut the removal
+#    short and leave containers on the engine.
+#
+# as_own_group gives both signals their default back, starts a session of
+# its own for the command and then becomes it, with the same process id. A
+# session of its own means a process group of its own and no controlling
+# terminal, which is how every CI leg runs the same commands. The terminal's
+# Ctrl-C then reaches this script alone, which passes one signal on to the
+# whole group. perl ships with macOS and with every Linux image used here.
+# With neither perl nor python3 the command runs as it is and stays in this
+# script's group.
 SIG_RESET=""
 if command -v perl >/dev/null 2>&1; then SIG_RESET=perl
 elif command -v python3 >/dev/null 2>&1; then SIG_RESET=python3
 fi
-as_foreground() {                        # <command...>
+as_own_group() {                         # <command...>
   case "$SIG_RESET" in
     perl)
       # shellcheck disable=SC2016
-      exec perl -e '$SIG{INT} = "DEFAULT"; $SIG{QUIT} = "DEFAULT"; exec { $ARGV[0] } @ARGV; exit 127' -- "$@" ;;
+      exec perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT} = "DEFAULT"; $SIG{QUIT} = "DEFAULT"; exec { $ARGV[0] } @ARGV; exit 127' -- "$@" ;;
     python3)
       exec python3 -c 'import os, signal, sys
+os.setsid()
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 signal.signal(signal.SIGQUIT, signal.SIG_DFL)
 try:
@@ -234,13 +248,13 @@ except OSError:
 }
 
 # One command with its output in a file. It runs in the background and is
-# waited for, so a Ctrl-C reaches this script at once and not when the
+# waited for, so a signal reaches this script at once and not when the
 # command ends.
 CHILD="" STOPPED=0
 run_logged() {                           # <log file> <command...>
   local log="$1" rc
   shift
-  as_foreground "$@" > "$log" 2>&1 < /dev/null &
+  as_own_group "$@" > "$log" 2>&1 < /dev/null &
   CHILD=$!
   wait "$CHILD" 2>/dev/null
   rc=$?
@@ -255,13 +269,18 @@ run_logged() {                           # <log file> <command...>
   return "$rc"
 }
 on_signal() {
-  STOPPED=1
   if [ -n "$CHILD" ]; then
-    pkill -TERM -P "$CHILD" 2>/dev/null
-    kill -TERM "$CHILD" 2>/dev/null
+    if [ "$STOPPED" = 0 ]; then
+      say "  stopping: the running layer was told to end and gets time to remove what it made. A second Ctrl-C cuts that short"
+    fi
+    # One signal to the command and everything under it. The group is there
+    # once the launcher has run. Before that the command alone is told, as it
+    # is when there is no launcher.
+    kill -TERM -- "-$CHILD" 2>/dev/null || kill -TERM "$CHILD" 2>/dev/null
   fi
+  STOPPED=1
 }
-trap on_signal INT TERM
+trap on_signal INT TERM HUP
 
 # The last line of a log that starts with PASS or FAIL, as every case script
 # prints one. Empty when the script was cut short.

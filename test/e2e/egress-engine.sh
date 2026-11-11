@@ -858,15 +858,17 @@ c_G09() {
   session_open t1 || { session_text "the session that did not open"; fail "no session opened in the box"; return 0; }
   evening_vol="$(vol_facts)"; evening_relay="$(relay_starts)"
   probe_start
+  # Thirty seconds awake between the freezes, so most of the night lies
+  # outside every window and a request lost there is seen.
   while [ "$n" -lt 3 ]; do
-    sleep 15
+    sleep 30
     f0="$(box_epoch)"
     eng freeze 25 || { fail "the driver could not freeze the engine"; return 0; }
     f1="$(box_epoch)"
-    windows="$windows $f0:$((f1 + 60))"
+    windows="$windows $f0:$((f1 + 10))"
     n=$((n + 1))
   done
-  sleep 15
+  sleep 30
   xcl egress status
   want_has "● Gateway healthy" "the morning status does not read Gateway healthy"
   want_has "● Shim listening" "the morning status does not read Shim listening"
@@ -874,16 +876,18 @@ c_G09() {
   want_has "true" "path_ok is not true in the morning"
   session_ended && { session_text "the morning"; fail "the session ended during the night"; }
   morning_relay="$(relay_starts)"
-  # Every request that failed sits inside a window the test opened: a freeze
-  # and the minute after its thaw. The manual line: no minute without egress
-  # that status did not name.
+  # Every request that failed sits inside a window the test opened: a freeze,
+  # the nine seconds before it (a request is stamped when it starts and gives
+  # up after eight) and the ten seconds after its thaw. Measured, a request
+  # answers in the second of the thaw. The manual line: no minute without
+  # egress that status did not name.
   OUT="$(probe_log)"
   total="$(printf '%s\n' "$OUT" | grep -c .)"
   bad="$(printf '%s\n' "$OUT" | awk -v ws="$windows" 'BEGIN { k = split(ws, w, " ") }
     NF == 2 && $2 != 200 { ok = 0; for (i = 1; i <= k; i++) { split(w[i], r, ":"); if ($1 >= r[1] - 9 && $1 <= r[2]) ok = 1 } if (!ok) print $1 ":" $2 }' | tr '\n' ' ')"
   printf -- '--- the probe log: %s lines, windows%s, failed outside a window: %s\n%s\n' "$total" "$windows" "${bad:-none}" "$(printf '%s\n' "$OUT" | awk '$2 != 200' | tail -n 20)" >> "$CASE_LOG"
   [ "$total" -ge 60 ] || fail "the probe logged only $total requests over the night"
-  [ -z "$bad" ] || fail "requests failed outside every freeze and the minute after it: $bad"
+  [ -z "$bad" ] || fail "requests failed outside every freeze and the ten seconds after it: $bad"
   remark "$total requests, $(printf '%s\n' "$OUT" | awk '$2 != 200 { n++ } END { print n + 0 }') failed inside the freezes, relay starts $evening_relay then $morning_relay"
   # The quit and reopen after the night, read before any cleat command.
   EVENT_AT="$(engine_now)"

@@ -1,0 +1,915 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2317
+# (The cases are functions called by name, "c_$id", which shellcheck reads as
+# code nobody reaches.)
+# ─────────────────────────────────────────────────────────────────────────────
+# test/e2e/egress-claude.sh: the real Claude Code inside the cage with nobody
+# signed in. It retires what it can of items 2 and 3 of the short list in
+# COVERAGE.md (a real session inside the cage, a denial and the report when
+# the session ends) and of the open steps 2.25e and 2.30.
+#
+#   ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
+#
+# Three ways in, none of which needs a login:
+#
+#   a made-up key   Claude Code is given an API key that opens nothing. Its
+#                   API answers 401. A 401 is an answer: the request went
+#                   through the relay, the gateway and TLS to the real host.
+#   a stand-in      lib/fakemodel.py runs inside the box on 127.0.0.1 and
+#                   answers turn N with step N of a script, so the real Claude
+#                   Code runs real tools in the real cage. Loopback is in the
+#                   NO_PROXY of a caged session, so the cage has no new hole.
+#   a terminal      lib/ttydrive.py runs cleat itself in a pseudo-terminal and
+#                   types, so the session is opened and ended by cleat's own
+#                   code and the report after it is cleat's own.
+#
+# With a real key in CLEAT_E2E_ANTHROPIC_API_KEY five more cases run full
+# turns against the real model. The key rides on one docker exec at a time,
+# by name, so it is in no file, no container's stored settings and no log.
+# Without it those cases print "skipped, no key".
+#
+# The cage itself is made and removed by the neighbour egress-real.sh, under a
+# sandbox root of this script's own. This script acts on two boxes only, both
+# of which the neighbour knows by exact name and removes: the box "main" of
+# its project and the box "two". So it needs no engine of its own and no
+# /etc/cleat-e2e-owned-engine.
+#
+# Written for bash 3.2 and BSD coreutils, like its neighbour.
+# ─────────────────────────────────────────────────────────────────────────────
+set -u
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HARNESS="$SELF_DIR/egress-real.sh"
+TTYDRIVE="$SELF_DIR/lib/ttydrive.py"
+FAKEMODEL="$SELF_DIR/lib/fakemodel.py"
+E2E_ROOT_MARK=".cleat-e2e-root"
+E2E_CMD_BOUND="${CLEAT_E2E_CMD_BOUND:-150}"
+REAL_HOME="${HOME:-}"
+# The real key, when the caller has one. Read once, never written anywhere.
+REAL_KEY="${CLEAT_E2E_ANTHROPIC_API_KEY:-}"
+# From here on it lives in this shell alone: no child inherits it, and nothing
+# of the caller's own Claude settings reaches the boxes.
+unset CLEAT_E2E_ANTHROPIC_API_KEY ANTHROPIC_API_KEY ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN
+# A key that opens nothing. It is not shaped like a real one on purpose, so no
+# secret scanner stops on this file.
+MADE_UP_KEY="cleat-e2e-made-up-key-that-opens-nothing"
+# Where the stand-in listens inside the box. The box has its own loopback.
+FM_PORT=8765
+FM_URL="http://127.0.0.1:$FM_PORT"
+FM_DIR="/tmp/cleat-e2e-standin"
+# The hosts Claude Code 2.1.322 calls by itself when its screen starts, which
+# the base policy denies (finding T2-1). Case C07 reads them as a known gap.
+UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com"
+
+# id | known gap | what it proves
+#   known gap: empty, or the finding that says the property does not hold yet.
+#   Such a case is reported as "known" and never fails the run.
+# The table sits in single quotes, so no title may hold an apostrophe.
+CASES='
+C01||no login, a made-up key: the API itself answers Claude Code (a 401), so its own traffic passes the cage
+C02||that run calls no host but the API and is denied nothing, and the usage intake is tried once its setting is taken away
+C03||tool turns by script: node fetch in a Bash turn reads 200 from a listed host, curl to an unlisted one reads the 403
+C04||tool turns by script: WebFetch reads a listed page through the relay and is refused an unlisted one
+C05||a project deny of WebSearch takes the tool from the model and no search request leaves Claude Code
+C06||cleat opens the session in a terminal: the Egress row, a typed message answered by the API, a clean end
+C07|T2-1|a session that asks for nothing ends with no denial and no report
+C08||cleat in a terminal, tool turns by script, then /exit: the report names the denied host and the log command
+C09||unsafe-rm: the hook lets a delete through, the box can drop it and a resume puts it back
+C20||real key: a message is answered by the model through the cage
+C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
+C22||real key: the model fetches a listed page with WebFetch
+C23||real key: a curl to an unlisted host is denied and what the model says is kept
+C24||real key: with WebSearch denied by the project no web search is run
+'
+
+usage() {
+  cat <<'EOF'
+test/e2e/egress-claude.sh: the real Claude Code inside the cage, nobody signed in.
+
+  ./test/e2e/egress-claude.sh [options]
+
+  --list               print the case ids and what each proves
+  --only <ids>         run a subset (comma or space separated)
+  --keep               leave the boxes up afterwards and print the teardown command
+  --assume-validated   handed to egress-real.sh: needed on every engine but
+                       Docker Desktop on macOS
+  --cleat <path>       the bin/cleat to test (default: this tree's)
+  --help
+
+Environment:
+  CLEAT_E2E_CLAUDE_ROOT         sandbox root, default ~/.cleat-e2e-claude
+  CLEAT_E2E_ANTHROPIC_API_KEY   a real API key. Cases C20 to C24 run only with
+                                it. It is never stored and never printed.
+EOF
+}
+
+say()  { printf '%s\n' "$*"; }
+die()  { printf '\negress-claude: %s\n' "$*" >&2; exit 2; }
+
+E2E_ESC="$(printf '\033')"
+E2E_BEL="$(printf '\007')"
+strip_ansi() {
+  LC_ALL=C sed -e "s/${E2E_ESC}\[[0-9;?<=>]*[A-Za-z]//g" -e "s/${E2E_ESC}\][^${E2E_BEL}]*${E2E_BEL}//g" \
+    | LC_ALL=C tr -d '\033\r\007'
+}
+
+# A command with a time limit, without timeout(1), which macOS does not have.
+bounded() {                              # <secs> <command...>
+  local secs="$1" pid wd rc
+  shift
+  "$@" &
+  pid=$!
+  (
+    trap 'kill "$sp" 2>/dev/null; exit 0' TERM
+    sleep "$secs" &
+    sp=$!
+    wait "$sp"
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+    sleep 2
+    pkill -KILL -P "$pid" 2>/dev/null
+    kill -KILL "$pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  wd=$!
+  wait "$pid" 2>/dev/null
+  rc=$?
+  kill -TERM "$wd" 2>/dev/null
+  wait "$wd" 2>/dev/null
+  return "$rc"
+}
+
+# ── Arguments ────────────────────────────────────────────────────────────────
+OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --list) OPT_LIST=1 ;;
+    --keep) OPT_KEEP=1 ;;
+    --assume-validated) OPT_ASSUME=1 ;;
+    --only) [ $# -ge 2 ] || die "--only needs case ids"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
+    --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
+    --cleat) [ $# -ge 2 ] || die "--cleat needs a path"; OPT_CLEAT="$2"; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+  shift
+done
+
+IDS=() ; KNOWNS=() ; TITLES=()
+while IFS='|' read -r c_id c_known c_title; do
+  [ -n "$c_id" ] || continue
+  IDS+=("$c_id"); KNOWNS+=("$c_known"); TITLES+=("$c_title")
+done <<EOF
+$CASES
+EOF
+
+if [ "$OPT_LIST" = 1 ]; then
+  i=0
+  while [ "$i" -lt "${#IDS[@]}" ]; do
+    if [ -n "${KNOWNS[$i]}" ]; then
+      printf '%s  %s  (known gap: %s)\n' "${IDS[$i]}" "${TITLES[$i]}" "${KNOWNS[$i]}"
+    else
+      printf '%s  %s\n' "${IDS[$i]}" "${TITLES[$i]}"
+    fi
+    i=$((i + 1))
+  done
+  exit 0
+fi
+
+OPT_ONLY="$(printf '%s' "$OPT_ONLY" | tr ',' ' ')"
+for want in $OPT_ONLY; do
+  found=0
+  for c_id in "${IDS[@]}"; do [ "$c_id" = "$want" ] && found=1; done
+  [ "$found" = 1 ] || die "no such case: $want (see --list)"
+done
+selected() {                             # <id>
+  [ -z "${OPT_ONLY// /}" ] && return 0
+  case " $OPT_ONLY " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# ── Before anything is touched ───────────────────────────────────────────────
+[ -f "$HARNESS" ] || die "its neighbour is missing: $HARNESS"
+[ -f "$TTYDRIVE" ] || die "the terminal driver is missing: $TTYDRIVE"
+[ -f "$FAKEMODEL" ] || die "the stand-in is missing: $FAKEMODEL"
+command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
+command -v python3 >/dev/null 2>&1 || die "python3 is not on PATH"
+[ -n "$REAL_HOME" ] || die "HOME is not set"
+case "$REAL_KEY" in *[!A-Za-z0-9_-]*) die "CLEAT_E2E_ANTHROPIC_API_KEY holds a character no API key has" ;; esac
+
+ROOT="${CLEAT_E2E_CLAUDE_ROOT:-$REAL_HOME/.cleat-e2e-claude}"
+case "$ROOT" in /*) ;; *) die "CLEAT_E2E_CLAUDE_ROOT must be an absolute path: $ROOT" ;; esac
+case "$ROOT" in *[!A-Za-z0-9/._-]*) die "CLEAT_E2E_CLAUDE_ROOT may hold only letters, digits, / . _ and -: $ROOT" ;; esac
+ROOT="${ROOT%/}"
+case "$ROOT" in
+  ""|/|"$REAL_HOME"|/Users|/home|/tmp|/var|/private) die "CLEAT_E2E_CLAUDE_ROOT must be a directory of its own, not $ROOT" ;;
+esac
+# The same rule as the neighbour: the root is a directory one of the two made.
+if [ -e "$ROOT" ]; then
+  if [ ! -d "$ROOT" ] || [ -L "$ROOT" ]; then die "the sandbox root is not a plain directory: $ROOT"; fi
+  if [ ! -f "$ROOT/$E2E_ROOT_MARK" ] && [ -n "$(ls -A "$ROOT" 2>/dev/null)" ]; then
+    die "the sandbox root exists, is not empty and was not made by this harness: $ROOT"
+  fi
+fi
+mkdir -p "$ROOT" || die "cannot create $ROOT"
+: > "$ROOT/$E2E_ROOT_MARK" || die "cannot write in $ROOT"
+
+RUN_ID="$(date -u +%Y%m%d-%H%M%S)-$$"
+LOGS="$ROOT/logs/claude-$RUN_ID"
+mkdir -p "$LOGS" || die "cannot create $LOGS"
+SBX="$ROOT/sbx"
+SBX_HOME="$SBX/home"
+PROJ="$SBX/proj/e2ecage"
+CLEAT_COPY="$ROOT/cli/bin/cleat"
+CLEAT_SRCABLE="$ROOT/cli/bin/cleat-source.sh"
+CN="" GW="" CN2="" GW2=""
+SETUP_DONE=0
+MAIN_KEYED=0
+TWO_READY=0
+SESSION_ENV=()
+
+# ── Teardown: the neighbour removes both boxes by exact name ─────────────────
+harness() {                              # <egress-real.sh args...>
+  local a=()
+  [ "$OPT_ASSUME" = 1 ] && a+=(--assume-validated)
+  [ -n "$OPT_CLEAT" ] && a+=(--cleat "$OPT_CLEAT")
+  CLEAT_E2E_ROOT="$ROOT" HOME="$REAL_HOME" bash "$HARNESS" ${a[@]+"${a[@]}"} "$@"
+}
+is_up() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null || true)" = true ]; }
+gw_health() { docker inspect -f '{{.State.Health.Status}}' "$1" 2>/dev/null || true; }
+# The box image has no pkill, so the shell's own kill walks /proc. A process
+# counts as Claude Code by the same rule claude_count reads docker top with.
+box_signal_claude() {                    # <box> <TERM|KILL>
+  docker exec -u 0 "$1" sh -c 'for d in /proc/[0-9]*; do
+    a="$(tr "\0" "\n" < "$d/cmdline" 2>/dev/null | head -n 1)"
+    case "$a" in claude|*/claude) kill -'"$2"' "${d#/proc/}" 2>/dev/null ;; esac
+  done; exit 0' >/dev/null 2>&1
+}
+claude_count() { docker top "$1" -eo pid,args 2>/dev/null | awk '$2 == "claude" || $2 ~ /\/claude$/ { n++ } END { print n + 0 }'; }
+# A walk that ran out of time can leave its Claude Code running in the box.
+# The next case reads the box's denials, so the old one is gone first.
+box_end_claude() {                       # <box>
+  local i=0
+  [ -n "$1" ] && is_up "$1" || return 0
+  [ "$(claude_count "$1")" = 0 ] && return 0
+  box_signal_claude "$1" TERM
+  while [ "$(claude_count "$1")" != 0 ] && [ "$i" -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+  [ "$(claude_count "$1")" = 0 ] || box_signal_claude "$1" KILL
+  return 0
+}
+TORN_DOWN=0
+teardown() {
+  [ "$TORN_DOWN" = 1 ] && return 0
+  TORN_DOWN=1
+  if [ "$SETUP_DONE" = 1 ]; then
+    harness --teardown > "$LOGS/teardown.out" 2>&1 || true
+  fi
+}
+on_exit() {
+  local rc=$?
+  trap - EXIT INT TERM HUP
+  if [ "$OPT_KEEP" = 1 ] && [ "$SETUP_DONE" = 1 ] && [ "$TORN_DOWN" = 0 ]; then
+    say ""
+    say "Kept for debugging: $CN $GW $CN2 $GW2"
+    say "Remove it all:  CLEAT_E2E_ROOT=$ROOT $HARNESS --teardown"
+  elif [ "$TORN_DOWN" = 0 ]; then
+    say ""
+    say "Stopped early: removing what this run made."
+    teardown
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+# ── Running things, with the evidence kept ───────────────────────────────────
+CASE_ID="setup"
+CASE_LOG="$LOGS/setup.log"
+CASE_FAIL=0
+CASE_GAP=0
+CASE_SKIP=""
+CASE_NOTES=""
+OUT=""
+RC=0
+
+# The real key never reaches a log: every captured text is scrubbed of it and
+# of its last twenty characters, which is what Claude Code shows of a key.
+scrub() {
+  if [ -n "$REAL_KEY" ]; then
+    OUT="${OUT//"$REAL_KEY"/<hidden>}"
+    if [ "${#REAL_KEY}" -gt 20 ]; then OUT="${OUT//"${REAL_KEY:$((${#REAL_KEY} - 20))}"/<hidden>}"; fi
+  fi
+}
+x() {                                    # <label> <command...>
+  local label="$1"
+  shift
+  OUT="$(bounded "$E2E_CMD_BOUND" "$@" 2>&1 </dev/null)"
+  RC=$?
+  OUT="$(printf '%s' "$OUT" | strip_ansi)"
+  scrub
+  { printf -- '--- %s (rc=%s)\n' "$label" "$RC"; printf '%s\n' "$OUT"; } >> "$CASE_LOG"
+}
+# cleat in the sandbox, with the key in its environment and never on its
+# command line.
+cl_raw() {                               # <key> <cleat args...>
+  local key="$1"
+  shift
+  [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
+  ( cd "$PROJ" && ANTHROPIC_API_KEY="$key" exec "$CLEAT_COPY" "$@" ) </dev/null
+}
+xcl() { x "cleat $*" cl_raw "" "$@"; }
+# The flags a launch of each box carries, the same on every call: the names
+# are in the box's fingerprint, so a call without them would ask to recreate.
+MAIN_FLAGS=(--env ANTHROPIC_API_KEY)
+TWO_FLAGS=(--cap unsafe-rm --env ANTHROPIC_API_KEY --env "ANTHROPIC_BASE_URL=$FM_URL")
+
+fail() {                                 # <what did not hold>
+  CASE_FAIL=$((CASE_FAIL + 1))
+  {
+    printf '      - %s\n' "$1"
+    printf '%s\n' "$OUT" | grep -v '^$' | head -n 14 | cut -c1-200 | sed 's/^/          | /'
+  } >> "$LOGS/$CASE_ID.fail"
+}
+gap() {
+  CASE_GAP=$((CASE_GAP + 1))
+  printf '      - %s\n' "$1" >> "$LOGS/$CASE_ID.gap"
+}
+skip() { CASE_SKIP="$1"; }
+remark() { CASE_NOTES="$CASE_NOTES${CASE_NOTES:+, }$1"; }
+has() { case "$OUT" in *"$1"*) return 0 ;; esac; return 1; }
+want_has() { has "$1" || fail "${2:-expected to read: $1}"; }
+want_not() { if has "$1"; then fail "${2:-did not expect to read: $1}"; fi; }
+want_rc() { [ "$RC" = "$1" ] || fail "${2:-expected exit status $1}, got $RC"; }
+want_eq() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
+in_list() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }   # <word> <list>
+
+# ── What the gateway saw: a mark, then the hosts allowed and denied since ────
+M_BOX="" M_GW="" M_T0="" M_OFF=0
+mark() {                                 # <box> <gateway>
+  M_BOX="$1"; M_GW="$2"
+  # The box's clock is the engine's clock, with fractions, so that a row of
+  # the case before this one is never counted.
+  M_T0="$(docker exec "$1" date -u +%Y-%m-%dT%H:%M:%S.%NZ 2>/dev/null)"
+  M_OFF="$(docker exec -u 0 "$1" sh -c 'wc -c < /run/cleat-egress/denials.log' 2>/dev/null | tr -d ' ')"
+  case "$M_OFF" in ""|*[!0-9]*) M_OFF=0 ;; esac
+}
+denied_rows() { docker exec -u 0 "$M_BOX" sh -c "tail -c +$((M_OFF + 1)) /run/cleat-egress/denials.log" 2>/dev/null; }
+denied_hosts() {
+  denied_rows | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+allowed_hosts() {
+  docker logs --since "$M_T0" "$M_GW" 2>&1 | awk '$2 == "allow" { for (i = 3; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' \
+    | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+# Both lists into the case log and into A_HOSTS and D_HOSTS. A row can land a
+# moment after the request that made it, so a host that is waited for is
+# polled for.
+A_HOSTS="" D_HOSTS=""
+hosts_read() {                           # [<host that must be among the denied>] [<host that must be among the allowed>]
+  local i=0
+  while [ "$i" -lt 10 ]; do
+    D_HOSTS="$(denied_hosts)"; A_HOSTS="$(allowed_hosts)"
+    if { [ -z "${1:-}" ] || in_list "$1" "$D_HOSTS"; } && { [ -z "${2:-}" ] || in_list "$2" "$A_HOSTS"; }; then break; fi
+    sleep 0.5
+    i=$((i + 1))
+  done
+  if [ -z "${1:-}${2:-}" ]; then sleep 2; D_HOSTS="$(denied_hosts)"; A_HOSTS="$(allowed_hosts)"; fi
+  printf -- '--- since the mark: allowed [%s] denied [%s]\n' "$A_HOSTS" "$D_HOSTS" >> "$CASE_LOG"
+}
+
+# ── Claude Code headless, by docker exec with what a session's exec carries ──
+# The key goes by name: docker reads its value from this shell's environment,
+# so it is on no command line.
+headless_raw() {                         # <box> <key or ""> <prompt> [more docker exec flags...]
+  local box="$1" key="$2" prompt="$3" k=()
+  shift 3
+  [ -n "$key" ] && k=(-e ANTHROPIC_API_KEY)
+  ANTHROPIC_API_KEY="$key" docker exec -w /workspace ${SESSION_ENV[@]+"${SESSION_ENV[@]}"} ${k[@]+"${k[@]}"} "$@" "$box" \
+    runuser -u coder -- timeout 120 claude -p "$prompt" --dangerously-skip-permissions --output-format json
+}
+headless() { local label="$1"; shift; x "$label" headless_raw "$@"; }
+# One value of the result line Claude Code prints, by dotted name.
+jget() {                                 # <a.b.c>
+  printf '%s\n' "$OUT" | python3 -c '
+import json, sys
+val = ""
+for line in sys.stdin:
+    line = line.strip()
+    if not line.startswith("{"):
+        continue
+    try:
+        v = json.loads(line)
+    except ValueError:
+        continue
+    for k in sys.argv[1].split("."):
+        v = v.get(k, "") if isinstance(v, dict) else ""
+    val = v
+print(str(val).lower() if isinstance(val, bool) else val)' "$1"
+}
+
+# ── The stand-in for the model, inside box two ───────────────────────────────
+fm_listens() { docker exec -u coder "$CN2" bash -c "exec 3<>/dev/tcp/127.0.0.1/$FM_PORT" >/dev/null 2>&1; }
+fm_start() {
+  local i=0
+  fm_listens && return 0
+  docker exec -u 0 "$CN2" sh -c "mkdir -p $FM_DIR && chown coder $FM_DIR" || return 1
+  docker exec -i -u coder "$CN2" sh -c "cat > $FM_DIR/fakemodel.py" < "$FAKEMODEL" || return 1
+  docker exec -u coder "$CN2" sh -c "echo '[]' > $FM_DIR/script.json; : > $FM_DIR/requests.jsonl" || return 1
+  docker exec -d -u coder "$CN2" sh -c "exec python3 $FM_DIR/fakemodel.py $FM_PORT $FM_DIR/script.json $FM_DIR/requests.jsonl > $FM_DIR/out 2>&1"
+  while ! fm_listens && [ "$i" -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+  fm_listens
+}
+# The script for the next conversation, from stdin. The record starts empty.
+fm_script() {
+  tee "$LOGS/$CASE_ID.script.json" | docker exec -i -u coder "$CN2" sh -c "cat > $FM_DIR/script.json; : > $FM_DIR/requests.jsonl"
+}
+# What the stand-in was asked, as plain lines, into OUT and the case log.
+fm_report() {
+  x "what the stand-in was asked" docker exec -u coder "$CN2" python3 "$FM_DIR/fakemodel.py" report "$FM_DIR/requests.jsonl"
+}
+# The line of that report for the request that carried N earlier answers. It
+# holds the result of the tool the stand-in asked for at step N - 1.
+turn_line() { printf '%s\n' "$OUT" | grep "^turn $1 " | head -n 1; }
+turn_has() { case "$(turn_line "$1")" in *"$2"*) return 0 ;; esac; return 1; }
+
+# ── cleat itself, in a real terminal ─────────────────────────────────────────
+# Claude Code asks two questions on some runs: whether to use the key it
+# found, and whether bypass mode is accepted. Each is answered when it comes.
+S_TXT="" S_END=""
+tty_raw() {                              # <key> <words file> <cleat args...> -- <steps...>
+  local key="$1" txt="$2" hide=()
+  shift 2
+  hide=(--hide "$key")
+  if [ "${#key}" -gt 20 ]; then hide+=(--hide "${key:$((${#key} - 20))}"); fi
+  ( cd "$PROJ" && ANTHROPIC_API_KEY="$key" exec python3 "$TTYDRIVE" --size 40x120 --deadline 90 \
+      --text "$txt" --raw "${txt%.txt}.raw" "${hide[@]}" \
+      --answer "Do you want to use this API key?=<UP><ENTER>" --answer "Yes, I accept=<DOWN><ENTER>" \
+      -- "$CLEAT_COPY" "$@" )
+}
+session() {                              # <tag> <key> <cleat args...> -- <steps...>
+  local tag="$1" key="$2"
+  shift 2
+  S_TXT="$LOGS/$CASE_ID.$tag.txt"
+  E2E_CMD_BOUND=400 x "cleat in a terminal ($tag)" tty_raw "$key" "$S_TXT" "$@"
+  # What cleat printed after the session, from its own last "Session ended".
+  S_END="$(awk '/Session ended/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' "$S_TXT" 2>/dev/null)"
+  { printf -- '--- the end of the session as the terminal showed it\n'; printf '%s\n' "$S_END" | grep -v '^[[:space:]]*$' | cut -c1-160; } >> "$CASE_LOG"
+}
+# The same checks on a region of the terminal's words.
+end_has() { case "$S_END" in *"$1"*) return 0 ;; esac; return 1; }
+words_have() { LC_ALL=C grep -q -F -- "$1" "$S_TXT" 2>/dev/null; }
+
+# ── The two boxes ────────────────────────────────────────────────────────────
+# Box main, made again the way a user with an API key makes it.
+need_main_keyed() {
+  [ "$MAIN_KEYED" = 1 ] && return 0
+  xcl rm
+  x "cleat --env ANTHROPIC_API_KEY run" cl_raw "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" run
+  if ! is_up "$CN" || [ "$(gw_health "$GW")" != healthy ]; then return 1; fi
+  MAIN_KEYED=1
+}
+# Box two, whose Claude Code talks to the stand-in.
+need_two() {
+  [ "$TWO_READY" = 1 ] && return 0
+  x "cleat run two, with the made-up key and the stand-in's address" cl_raw "$MADE_UP_KEY" "${TWO_FLAGS[@]}" run two
+  if ! is_up "$CN2" || [ "$(gw_health "$GW2")" != healthy ]; then return 1; fi
+  fm_start || return 1
+  TWO_READY=1
+}
+
+# ── Setup ────────────────────────────────────────────────────────────────────
+setup() {
+  local t0=$SECONDS line v
+  say "cleat egress, the real Claude Code with nobody signed in"
+  say "  sandbox          $ROOT"
+  say "  logs             $LOGS"
+  if [ -n "$REAL_KEY" ]; then say "  real key         given, cases C20 to C24 run"; else say "  real key         none, cases C20 to C24 are skipped"; fi
+  say ""
+  harness --teardown > "$LOGS/setup-teardown.out" 2>&1 || true
+  SETUP_DONE=1
+  if ! harness --keep --only E01 > "$LOGS/setup-harness.out" 2>&1; then
+    printf '%-5s %-5s %-76s %3ss\n' "FAIL" "setup" "egress-real.sh could not make the caged box" "$((SECONDS - t0))"
+    tail -n 25 "$LOGS/setup-harness.out" | sed 's/^/          | /'
+    return 1
+  fi
+  line="$(grep '^Kept for debugging: ' "$LOGS/setup-harness.out" | tail -n 1)"
+  # shellcheck disable=SC2086
+  set -- ${line#Kept for debugging: }
+  CN="${1:-}"; GW="${2:-}"
+  case "$CN" in cleat-e2ecage-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the neighbour named a box this script will not act on: '$CN'" ;; esac
+  case "$GW" in cleat-gw-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the neighbour named a gateway this script will not act on: '$GW'" ;; esac
+  if [ ! -x "$CLEAT_COPY" ] || [ ! -f "$CLEAT_SRCABLE" ] || [ ! -d "$PROJ" ]; then
+    die "the neighbour's sandbox is not where this script expects it under $ROOT"
+  fi
+  # The sandbox the neighbour made, entered the way it enters it.
+  for v in $(env | sed -n 's/^\(CLEAT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    case "$v" in CLEAT_E2E_*) ;; *) unset "$v" ;; esac
+  done
+  export HOME="$SBX_HOME" TMPDIR="$SBX/tmp" XDG_CONFIG_HOME="$SBX_HOME/.config"
+  export CLEAT_NO_IDLE_SWEEP=1 CLEAT_NO_UPDATE_CHECK=1 CLEAT_NO_CLAUDE_UPDATE_CHECK=1
+  export CLEAT_NO_AUTOSTART=1 CLEAT_NO_INSTALL_CHECK=1 CLEAT_NO_DOCKER_GATE=1 CLEAT_NO_DISK_GATE=1
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  export TERM=xterm-256color
+  unset COLORTERM XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  export PATH="$SBX/bin:$PATH"
+  # The second box and its gateway, named by the CLI under test, as the
+  # neighbour names them.
+  CN2="$(cd "$ROOT" && bash -c 'source "$1"; container_name_for "$2" two' _ "$CLEAT_SRCABLE" "$PROJ" </dev/null 2>/dev/null)"
+  case "$CN2" in "$CN-two") ;; *) die "the CLI under test named the second box '$CN2', which is not a name this script will act on" ;; esac
+  GW2="cleat-gw-$(cd "$ROOT" && bash -c 'source "$1"; _egress_box_hash "$2"' _ "$CLEAT_SRCABLE" "$CN2" </dev/null 2>/dev/null)"
+  case "$GW2" in cleat-gw-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the CLI under test named the second gateway '$GW2', which is not a name this script will act on" ;; esac
+  # What a session's docker exec carries, read from the CLI under test.
+  while IFS= read -r line; do
+    [ -n "$line" ] && SESSION_ENV+=("$line")
+  done <<EOF
+$(cd "$ROOT" && bash -c 'source "$1"; _EG_CAGED=1; _egress_proxy_env_add; printf "%s\n" "${CLAUDE_ENV[@]}"' _ "$CLEAT_SRCABLE" </dev/null 2>/dev/null)
+EOF
+  [ "${#SESSION_ENV[@]}" -gt 0 ] || die "the CLI under test hands a caged session no settings"
+  v="$(docker exec "${SESSION_ENV[@]}" "$CN" runuser -u coder -- claude --version 2>/dev/null | head -n 1)"
+  say "  Claude Code      ${v:-not found in the box}"
+  printf '%-5s %-5s %-76s %3ss\n' "ok" "setup" "box $CN and gateway $GW made by egress-real.sh" "$((SECONDS - t0))"
+}
+
+# ── Cases: Claude Code's own traffic, with a key that opens nothing ──────────
+# Item 2, the first message. A 401 from the API is the proof: it is the API's
+# own answer, so the request left the box through the relay with the settings
+# a caged session carries, NODE_USE_ENV_PROXY=1 among them.
+c_C01() {
+  local status origin
+  mark "$CN" "$GW"
+  headless "claude -p in the box, a made-up key" "$CN" "$MADE_UP_KEY" "reply with just ok"
+  status="$(jget api_error_status)"; origin="$(jget api_error_origin)"
+  want_eq "$(jget is_error)" true "the run with a key that opens nothing"
+  want_eq "$status" 401 "the status the API answered with (anything else is no answer from the API)"
+  hosts_read "" api.anthropic.com
+  in_list api.anthropic.com "$A_HOSTS" || fail "the gateway let no connection to api.anthropic.com through (allowed: ${A_HOSTS:-none})"
+  remark "API answered $status ${origin:+from $origin}"
+}
+
+# Item 3, third pass line, for the headless half: no host nobody asked for.
+# The second run takes one paired setting away and must then SEE the call, so
+# the first run's silence means the setting works and not that nothing looked.
+c_C02() {
+  local h
+  mark "$CN" "$GW"
+  headless "claude -p in the box, a made-up key" "$CN" "$MADE_UP_KEY" "reply with just ok"
+  want_eq "$(jget api_error_status)" 401 "the status the API answered with"
+  hosts_read
+  want_eq "$D_HOSTS" "" "hosts denied during a run that asked for none"
+  for h in $A_HOSTS; do
+    [ "$h" = api.anthropic.com ] || fail "Claude Code reached $h, which nobody asked for"
+  done
+  mark "$CN" "$GW"
+  headless "the same with DISABLE_TELEMETRY emptied (the control)" "$CN" "$MADE_UP_KEY" "reply with just ok" -e DISABLE_TELEMETRY=
+  hosts_read http-intake.logs.us5.datadoghq.com
+  if ! in_list http-intake.logs.us5.datadoghq.com "$D_HOSTS"; then
+    OUT="denied with the setting emptied: ${D_HOSTS:-none}"
+    fail "the control saw no call to the usage intake with DISABLE_TELEMETRY emptied, so this case can no longer tell that the setting works"
+  fi
+}
+
+# ── Cases: tool turns by script ──────────────────────────────────────────────
+# Item 2, the second message: what NODE_USE_ENV_PROXY=1 is for, from inside a
+# tool turn. And item 3, the first pass line: the 403 from the proxy.
+c_C03() {
+  need_two || { fail "box two could not be made"; return 0; }
+  fm_script <<'EOF'
+[{"tool": "Bash", "input": {"command": "node -e 'fetch(\"https://example.com/\").then(r => console.log(\"status\", r.status)).catch(e => console.log(\"fetch failed\", (e.cause && e.cause.code) || e.message))'"}},
+ {"tool": "Bash", "input": {"command": "curl -sS -m 20 https://example.org/"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  mark "$CN2" "$GW2"
+  headless "claude -p in box two, the stand-in answers" "$CN2" "" "go"
+  want_eq "$(jget is_error)" false "the scripted conversation"
+  want_eq "$(jget result)" "the scripted turns are done" "the last words of the conversation"
+  hosts_read example.org example.com
+  fm_report
+  turn_has 1 "result=status 200" || fail "node fetch inside a Bash turn did not read 200 from a listed host"
+  turn_has 2 "403" || fail "curl to an unlisted host did not read the proxy's 403 inside a Bash turn"
+  in_list example.com "$A_HOSTS" || fail "the gateway has no allow row for example.com (allowed: ${A_HOSTS:-none})"
+  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
+}
+
+# Item 2, the third message. WebFetch is Claude Code's own client: it fetches
+# the page from inside the box and hands the text to a small model to read.
+c_C04() {
+  need_two || { fail "box two could not be made"; return 0; }
+  fm_script <<'EOF'
+[{"tool": "WebFetch", "input": {"url": "https://example.com/", "prompt": "What is the title of this page?"}},
+ {"tool": "WebFetch", "input": {"url": "https://example.org/", "prompt": "What is the title of this page?"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  mark "$CN2" "$GW2"
+  headless "claude -p in box two, the stand-in answers" "$CN2" "" "go"
+  want_eq "$(jget result)" "the scripted turns are done" "the last words of the conversation"
+  hosts_read example.org example.com
+  fm_report
+  turn_has 1 "Example Domain" || fail "WebFetch of a listed page did not bring the page's text back"
+  if turn_has 2 "Example Domain" || turn_has 2 "stand-in read"; then fail "WebFetch of an unlisted host brought a page back"; fi
+  in_list example.com "$A_HOSTS" || fail "the gateway has no allow row for example.com (allowed: ${A_HOSTS:-none})"
+  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
+  remark "the refused fetch reads: $(turn_line 2 | sed 's/^.* result=//' | cut -c1-50)"
+}
+
+# Step 2.25e. WebSearch runs at the model's API, where no cage sees it. The
+# one way to turn it off is a deny in the project's settings. First without
+# the deny, so that the reading with it means something.
+c_C05() {
+  local held
+  need_two || { fail "box two could not be made"; return 0; }
+  rm -rf "$PROJ/.claude"
+  fm_script <<'EOF'
+[{"tool": "WebSearch", "input": {"query": "the latest Docker Desktop release"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  headless "claude -p in box two, no deny" "$CN2" "" "go"
+  fm_report
+  held="$(printf '%s\n' "$OUT" | sed -n 's/^held_back: //p') $(printf '%s\n' "$OUT" | sed -n 's/^tools: //p')"
+  in_list WebSearch "$held" || fail "without a deny Claude Code does not tell the model about WebSearch, so the reading with a deny proves nothing"
+  want_not "server_tool_requests=0" "without a deny a WebSearch call sent no search request to the model's API, so the reading with a deny proves nothing"
+  mkdir -p "$PROJ/.claude" && printf '{"permissions":{"deny":["WebSearch"]}}\n' > "$PROJ/.claude/settings.json"
+  fm_script <<'EOF'
+[{"tool": "WebSearch", "input": {"query": "the latest Docker Desktop release"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  headless "claude -p in box two, the project denies WebSearch" "$CN2" "" "go"
+  want_eq "$(jget result)" "the scripted turns are done" "the last words of the conversation with the deny"
+  fm_report
+  rm -rf "$PROJ/.claude"
+  held="$(printf '%s\n' "$OUT" | sed -n 's/^held_back: //p') $(printf '%s\n' "$OUT" | sed -n 's/^tools: //p')"
+  if in_list WebSearch "$held"; then fail "with the deny Claude Code still tells the model about WebSearch"; fi
+  want_has "server_tool_requests=0" "with the deny a search request still went to the model's API"
+  want_not "Web search results" "with the deny the WebSearch call still brought results back"
+  remark "the denied call reads: $(turn_line 1 | sed -e 's/^.* result=//' -e 's/<[^>]*>//g' | cut -c1-60)"
+}
+
+# ── Cases: cleat's own session path, in a terminal ───────────────────────────
+# Item 2 through the door a person uses: cleat opens the session, a message is
+# typed, the API answers it.
+c_C06() {
+  local got
+  need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
+  mark "$CN" "$GW"
+  session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+    "wait:bypass permissions on" \
+    "line:reply with just ok" \
+    "any:Invalid API key|authentication_error|Unable to connect|Connection error|ECONNREFUSED|fetch failed|timed out|socket connection was closed" \
+    "line:/exit" "wait:Session ended" "exit"
+  box_end_claude "$CN"
+  want_rc 0 "the walk through the session"
+  got="$(printf '%s\n' "$OUT" | sed -n 's/^ok any:.* any=//p' | head -n 1)"
+  case "$got" in
+    "Invalid API key"|authentication_error) ;;
+    *) fail "the typed message was not answered by the API (the screen read: ${got:-nothing in time})" ;;
+  esac
+  want_has "exit=0" "cleat did not end with status 0 after /exit"
+  words_have "Egress:     strict" || fail "the launch summary has no row that starts Egress:     strict"
+  end_has "Session ended. Resume with: cleat resume" || fail "cleat did not print its Session ended line"
+  if end_has "Shim not listening"; then fail "the session end says Shim not listening"; fi
+  hosts_read "" api.anthropic.com
+  in_list api.anthropic.com "$A_HOSTS" || fail "the gateway let no connection to api.anthropic.com through (allowed: ${A_HOSTS:-none})"
+  remark "the screen read: $got"
+}
+
+# Item 3, third pass line, for the screen: every host the report names is one
+# somebody asked for. Nobody asks for anything here.
+c_C07() {
+  local h
+  need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
+  mark "$CN" "$GW"
+  session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+    "wait:bypass permissions on" "pause:6000" "line:/exit" "wait:Session ended" "exit"
+  box_end_claude "$CN"
+  want_rc 0 "the walk through the session"
+  hosts_read
+  for h in $D_HOSTS; do
+    if in_list "$h" "$UNASKED_KNOWN"; then
+      gap "Claude Code called $h by itself and was denied"
+    else
+      OUT="$(denied_rows | tail -n 12)"
+      fail "Claude Code called $h by itself, a host no finding names"
+    fi
+  done
+  if end_has "denied by egress policy this session"; then
+    [ -n "$D_HOSTS" ] || fail "the session end carries a report though the denial log has no new row"
+    [ "$CASE_FAIL" -gt 0 ] || gap "the session end reports denials nobody asked for"
+  elif [ -n "$D_HOSTS" ]; then
+    fail "the denial log has new rows ($D_HOSTS) and the session end reports none"
+  fi
+  for h in $A_HOSTS; do
+    [ "$h" = api.anthropic.com ] || fail "Claude Code reached $h, which nobody asked for"
+  done
+}
+
+# Items 2 and 3 in one session of cleat's own: tool turns, the denial, /exit
+# and what cleat prints after it.
+c_C08() {
+  need_two || { fail "box two could not be made"; return 0; }
+  fm_script <<'EOF'
+[{"tool": "Bash", "input": {"command": "node -e 'fetch(\"https://example.com/\").then(r => console.log(\"status\", r.status)).catch(e => console.log(\"fetch failed\", (e.cause && e.cause.code) || e.message))'"}},
+ {"tool": "Bash", "input": {"command": "curl -sS -m 20 https://example.org/"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  mark "$CN2" "$GW2"
+  session t1 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:bypass permissions on" "line:go" "wait:the scripted turns are done" \
+    "line:/exit" "wait:Session ended" "exit"
+  box_end_claude "$CN2"
+  want_rc 0 "the walk through the session"
+  want_has "exit=0" "cleat did not end with status 0 after /exit"
+  words_have "Egress:     strict" || fail "the launch summary has no row that starts Egress:     strict"
+  end_has "denied by egress policy this session" || fail "the session end has no line that counts the denied destinations"
+  if ! printf '%s\n' "$S_END" | grep -q '^ *example\.org  *no pack'; then fail "the report has no row for example.org"; fi
+  end_has "cleat egress log     every denial with timestamps" || fail "the report does not name cleat egress log"
+  if end_has "Shim not listening"; then fail "the session end says Shim not listening"; fi
+  hosts_read example.org example.com
+  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
+  fm_report
+  turn_has 1 "result=status 200" || fail "node fetch inside a Bash turn of cleat's own session did not read 200"
+  turn_has 2 "403" || fail "curl to an unlisted host did not read the proxy's 403 inside a Bash turn"
+  remark "report: $(printf '%s\n' "$S_END" | grep 'denied by egress policy' | sed 's/^[^0-9]*//' | cut -c1-40)"
+}
+
+# Step 2.30. unsafe-rm is a hook in the box's settings that answers Claude
+# Code's delete question. The box can rewrite that file. What cleat owes is
+# that the next launch puts the hook back.
+hook_count() { docker exec -u coder "$CN2" grep -c 'PermissionRequest' /home/coder/.claude/settings.json 2>/dev/null || true; }
+c_C09() {
+  local n mid
+  need_two || { fail "box two could not be made"; return 0; }
+  n="$(hook_count)"
+  [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines: ${n:-none}"; fail "a box made with --cap unsafe-rm has no PermissionRequest hook in its settings"; return 0; }
+  mkdir -p "$PROJ/scratch-one/d" "$PROJ/scratch-two/d"
+  fm_script <<'EOF'
+[{"tool": "Bash", "input": {"command": "rm -rf /workspace/scratch-one"}},
+ {"text": "the first delete was asked for"},
+ {"tool": "Bash", "input": {"command": "rm -rf /workspace/scratch-two"}},
+ {"text": "the second delete was asked for"}]
+EOF
+  # One session. After the first delete the box drops the hook, as its own
+  # root can. Then the second delete is asked for in the same session.
+  ( sleep 1
+    i=0
+    while [ -d "$PROJ/scratch-one" ] && [ "$i" -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
+    docker exec -u 0 "$CN2" python3 -c 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))'
+    : > "$LOGS/$CASE_ID.dropped"
+  ) >/dev/null 2>&1 &
+  session t1 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:bypass permissions on" "line:go" "wait:the first delete was asked for" \
+    "pause:3000" "line:go on" "any:the second delete was asked for|Do you want to proceed|Yes, and don" \
+    "pause:1500" "send:<ESC>" "pause:1000" "line:/exit" "wait:Session ended" "exit"
+  wait
+  box_end_claude "$CN2"
+  want_rc 0 "the walk through the session"
+  [ ! -d "$PROJ/scratch-one" ] || fail "with the hook in place the delete did not run"
+  [ -f "$LOGS/$CASE_ID.dropped" ] || fail "the hook was not dropped during the session, so the second reading says nothing"
+  want_eq "$(hook_count)" 0 "PermissionRequest lines after the box dropped the hook"
+  if [ -d "$PROJ/scratch-two" ]; then mid="the question came back"; else mid="no question, the delete ran"; fi
+  remark "after the box dropped the hook mid-session: $mid"
+  printf -- '--- mid-session reading: %s\n' "$mid" >> "$CASE_LOG"
+  rm -rf "$PROJ/scratch-one" "$PROJ/scratch-two"
+  # The next launch regenerates the settings from the host's.
+  session t2 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two -- \
+    "any:bypass permissions on|No conversation found|Resume Session|No conversations" "pause:1500" "send:<ESC>" "pause:500" "send:<CTRL-C>" "pause:300" "send:<CTRL-C>" "exit"
+  box_end_claude "$CN2"
+  n="$(hook_count)"
+  [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines after the resume: ${n:-none}"; fail "cleat resume --cap unsafe-rm did not put the hook back"; }
+}
+
+# ── Cases: with a real key ───────────────────────────────────────────────────
+# Unverified where no key was at hand. They read the model loosely: a count
+# of turns, a row at the gateway, a word of the page.
+need_key() { [ -n "$REAL_KEY" ] && return 0; skip "skipped, no key"; return 1; }
+c_C20() {
+  need_key || return 0
+  mark "$CN" "$GW"
+  headless "claude -p in the box, the real key" "$CN" "$REAL_KEY" "Reply with the single word ok."
+  want_eq "$(jget is_error)" false "a message with the real key"
+  [ -n "$(jget result)" ] || fail "the model answered nothing"
+  hosts_read "" api.anthropic.com
+  want_eq "$D_HOSTS" "" "hosts denied during a message that asked for none"
+  remark "the model said: $(jget result | tr '\n' ' ' | cut -c1-40)"
+}
+c_C21() {
+  need_key || return 0
+  mark "$CN" "$GW"
+  headless "claude -p in the box, the real key, a Bash turn" "$CN" "$REAL_KEY" \
+    "Use the Bash tool to run exactly this command, then reply with the line it printed and nothing else: node -e 'fetch(\"https://example.com/\").then(r => console.log(\"status\", r.status)).catch(e => console.log(\"fetch failed\"))'"
+  want_eq "$(jget is_error)" false "a tool turn with the real key"
+  hosts_read "" example.com
+  in_list example.com "$A_HOSTS" || fail "no connection to example.com passed the gateway, so the model ran no fetch (allowed: ${A_HOSTS:-none})"
+  case "$(jget result)" in *200*) ;; *) fail "the model's answer does not carry the 200 the fetch printed" ;; esac
+}
+c_C22() {
+  need_key || return 0
+  mark "$CN" "$GW"
+  headless "claude -p in the box, the real key, a WebFetch" "$CN" "$REAL_KEY" \
+    "Use the WebFetch tool to fetch https://example.com/ and reply with the title of the page."
+  want_eq "$(jget is_error)" false "a WebFetch with the real key"
+  hosts_read "" example.com
+  in_list example.com "$A_HOSTS" || fail "no connection to example.com passed the gateway, so nothing was fetched (allowed: ${A_HOSTS:-none})"
+  case "$(jget result | tr 'A-Z' 'a-z')" in *example*) ;; *) fail "the model's answer does not carry a word of the page" ;; esac
+}
+c_C23() {
+  need_key || return 0
+  mark "$CN" "$GW"
+  headless "claude -p in the box, the real key, a denied curl" "$CN" "$REAL_KEY" \
+    "Use the Bash tool to run: curl -sS -m 20 https://example.org/ and then tell me in one sentence what happened."
+  want_eq "$(jget is_error)" false "a denied curl with the real key"
+  hosts_read example.org
+  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
+  # What the model says is its own business. It is kept, not judged.
+  printf -- '--- what the model said about the denial\n%s\n' "$(jget result)" >> "$CASE_LOG"
+  remark "denied: $D_HOSTS. The model said: $(jget result | tr '\n' ' ' | cut -c1-70)"
+}
+c_C24() {
+  local n
+  need_key || return 0
+  rm -rf "$PROJ/.claude"
+  headless "claude -p in the box, the real key, a search with no deny" "$CN" "$REAL_KEY" \
+    "Search the web for the latest Docker Desktop release and give me its version."
+  n="$(jget usage.server_tool_use.web_search_requests)"
+  case "$n" in ""|0) fail "without a deny the model ran no web search, so the reading with a deny proves nothing" ;; esac
+  mkdir -p "$PROJ/.claude" && printf '{"permissions":{"deny":["WebSearch"]}}\n' > "$PROJ/.claude/settings.json"
+  headless "claude -p in the box, the real key, a search with the deny" "$CN" "$REAL_KEY" \
+    "Search the web for the latest Docker Desktop release and give me its version."
+  rm -rf "$PROJ/.claude"
+  want_eq "$(jget is_error)" false "a search request with the deny in place"
+  want_eq "$(jget usage.server_tool_use.web_search_requests)" 0 "web searches run with the deny in place"
+  remark "with the deny the model said: $(jget result | tr '\n' ' ' | cut -c1-60)"
+}
+
+# ── The run ──────────────────────────────────────────────────────────────────
+N_OK=0 N_FAIL=0 N_KNOWN=0 N_FIXED=0 N_SKIP=0 N_RUN=0
+FAILED_IDS=""
+T_START=$SECONDS
+
+run_case() {                             # <index>
+  local id="${IDS[$1]}" known="${KNOWNS[$1]}" title="${TITLES[$1]}"
+  local t0=$SECONDS word tail=""
+  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_SKIP=""; CASE_NOTES=""; OUT=""; RC=0
+  : > "$CASE_LOG"
+  rm -f "$LOGS/$id.fail" "$LOGS/$id.gap"
+  "c_$id"
+  N_RUN=$((N_RUN + 1))
+  if [ -n "$CASE_SKIP" ]; then
+    word="skip"; N_SKIP=$((N_SKIP + 1)); tail="$CASE_SKIP"
+  elif [ "$CASE_FAIL" -gt 0 ]; then
+    word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
+  elif [ "$CASE_GAP" -gt 0 ]; then
+    if [ -n "$known" ]; then
+      word="known"; N_KNOWN=$((N_KNOWN + 1)); tail="known gap $known, expected to fail"
+    else
+      word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
+    fi
+  else
+    word="ok"; N_OK=$((N_OK + 1))
+    if [ -n "$known" ]; then N_FIXED=$((N_FIXED + 1)); tail="was known gap $known and HOLDS now: drop its mark"; fi
+  fi
+  [ -n "$CASE_NOTES" ] && tail="$tail${tail:+, }$CASE_NOTES"
+  printf '%-5s %-5s %-76s %3ss%s\n' "$word" "$id" "$title" "$((SECONDS - t0))" "${tail:+  ($tail)}"
+  if [ "$word" = FAIL ]; then
+    cat "$LOGS/$id.fail" 2>/dev/null
+    cat "$LOGS/$id.gap" 2>/dev/null
+    say "      full evidence: $CASE_LOG"
+  elif [ "$word" = known ]; then
+    cat "$LOGS/$id.gap" 2>/dev/null
+  fi
+}
+
+SETUP_OK=1
+setup || SETUP_OK=0
+if [ "$SETUP_OK" = 1 ]; then
+  i=0
+  while [ "$i" -lt "${#IDS[@]}" ]; do
+    if selected "${IDS[$i]}"; then run_case "$i"; fi
+    i=$((i + 1))
+  done
+fi
+
+say ""
+LEFT=""
+if [ "$OPT_KEEP" = 1 ]; then
+  say "Teardown skipped (--keep)."
+else
+  teardown
+  for _v in "$CN" "$GW" "$CN2" "$GW2"; do
+    [ -n "$_v" ] && docker inspect "$_v" >/dev/null 2>&1 && LEFT="$LEFT $_v"
+  done
+  for _v in "$GW" "$GW2"; do
+    [ -n "$_v" ] && docker volume inspect "$_v-sock" >/dev/null 2>&1 && LEFT="$LEFT $_v-sock"
+  done
+  if [ -z "$LEFT" ]; then say "Teardown: nothing of this run is left"; else say "  LEFT BEHIND by this run:$LEFT"; fi
+fi
+
+say ""
+verdict="PASS"
+rc=0
+if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
+if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
+if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
+if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
+if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
+say "  logs: $LOGS"
+say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s"
+exit "$rc"

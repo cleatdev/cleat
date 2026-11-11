@@ -4,31 +4,51 @@ signed in.
 
 It speaks just enough of the Messages API for Claude Code to run a turn against
 it. It runs INSIDE the test box on 127.0.0.1, where Claude Code is pointed at
-it with ANTHROPIC_BASE_URL. It makes no decision of its own: it answers turn N
-of a conversation with step N of a script file, so the real Claude Code runs
-real tools (Bash, WebFetch) in the real cage and the test knows beforehand
-which ones.
+it with ANTHROPIC_BASE_URL. Loopback is in the NO_PROXY a caged session sets,
+so the stand-in needs no hole in the cage: the box keeps having no network but
+the relay. It makes no decision of its own: it answers turn N of a
+conversation with step N of a script file, so the real Claude Code runs real
+tools (Bash, WebFetch) in the real cage and the test knows beforehand which
+ones.
 
 What it is for: everything between "the model asked for a tool" and "the tool
 ran in the box" is Claude Code's own code and Cleat's own environment. What it
-can never say: what a real model would have asked for.
+can never say: what a real model would have asked for, and whether Claude
+Code's own traffic to its API passes the cage (it does not travel there).
 
 Python 3 standard library only. It runs in the box image, which has python3.
 
 USAGE
-  fakemodel.py <port> <script.json> <requests.jsonl>
+  fakemodel.py <port> <script.json> <requests.jsonl> [<dump dir>]
+  fakemodel.py report <requests.jsonl>
 
 THE SCRIPT
-  A JSON list. Step N answers the request that carries N earlier assistant
-  messages. A request past the end of the script gets the text "done".
+  A JSON list, read again for every request. Step N answers the request that
+  carries N earlier assistant messages. A request past the end of the script
+  gets the text "done".
     {"tool": "Bash", "input": {"command": "ls"}}     ask for one tool call
     {"text": "ok"}                                   answer in words
 
+  A request that is not a turn of the conversation (Claude Code asks a small
+  model to read a fetched page, to run a web search, to name the session) is
+  answered with the first 300 characters of what it sent, after the words
+  "stand-in read:". So the text of a fetched page comes back as the result of
+  the WebFetch that fetched it.
+
 THE RECORD
   One JSON object per request, appended to requests.jsonl: the path, whether
-  it is a turn of the conversation, the names of the tools Claude Code offered
-  the model, the server tools among them, and the text of every tool result in
-  the last message. Never a header, so never a key.
+  it is a turn of the conversation, the names of the tools Claude Code sent,
+  the names it holds back until asked, the server tools among them and the
+  text of every tool result in the last message. Never a header, so never a
+  key. With a dump directory every request body is written there too.
+
+THE REPORT
+  The record as plain lines for a shell test to read:
+    turn <N> answer=<tool or text> result=<the tool results, on one line>
+    tools: <names>
+    held_back: <names>
+    side model=<model> server_tools=<types> read=<what it sent, on one line>
+    server_tool_requests=<how many requests carried a server tool>
 """
 import json
 import re
@@ -36,9 +56,14 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PORT = int(sys.argv[1])
-SCRIPT = sys.argv[2]
-RECORD = sys.argv[3]
+REPORT = len(sys.argv) == 3 and sys.argv[1] == "report"
+if not REPORT and len(sys.argv) not in (4, 5):
+    sys.stderr.write("usage: fakemodel.py <port> <script.json> <requests.jsonl> [<dump dir>]\n"
+                     "       fakemodel.py report <requests.jsonl>\n")
+    sys.exit(2)
+PORT = 0 if REPORT else int(sys.argv[1])
+SCRIPT = "" if REPORT else sys.argv[2]
+RECORD = sys.argv[2] if REPORT else sys.argv[3]
 DUMP = sys.argv[4] if len(sys.argv) > 4 else ""
 LOCK = threading.Lock()
 DUMPED = [0]
@@ -159,14 +184,14 @@ class Handler(BaseHTTPRequestHandler):
         turn = "Bash" in names
         asked = sum(1 for m in messages if isinstance(m, dict) and m.get("role") == "assistant")
         last = messages[-1] if messages and isinstance(messages[-1], dict) else {}
-        first = messages[0] if messages and isinstance(messages[0], dict) else {}
-        step = script_step(asked) if turn else {"text": "ok"}
+        read = user_text(last)[:300]
+        step = script_step(asked) if turn else {"text": "stand-in read: " + read}
         self.record({
             "path": path, "method": "POST", "turn": turn, "asked": asked,
             "model": body.get("model", ""), "stream": bool(body.get("stream")),
             "tools": names, "server_tools": server,
             "held_back": named_lines(messages) if turn else [],
-            "first_user": user_text(first)[-400:],
+            "read": "" if turn else read,
             "results": [t[:4000] for t in result_texts(last)],
             "answer": step.get("tool") or "text",
         })
@@ -209,7 +234,45 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+def one_line(text, cap):
+    return " ".join(str(text).split())[:cap]
+
+
+def report():
+    rows = []
+    try:
+        with open(RECORD, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    pass
+    except OSError as e:
+        sys.stderr.write("fakemodel: cannot read %s: %s\n" % (RECORD, e))
+        return 1
+    tools, held, server_n = [], [], 0
+    for r in rows:
+        if r.get("server_tools"):
+            server_n += 1
+        if r.get("turn"):
+            tools = tools or r.get("tools", [])
+            held = held or r.get("held_back", [])
+            print("turn %s answer=%s result=%s" % (
+                r.get("asked"), r.get("answer"), one_line(" | ".join(r.get("results", [])), 600)))
+        elif r.get("method") == "POST" and r.get("path", "").endswith("/v1/messages"):
+            print("side model=%s server_tools=%s read=%s" % (
+                r.get("model", ""), ",".join(r.get("server_tools", [])), one_line(r.get("read", ""), 300)))
+        else:
+            print("other %s %s" % (r.get("method", ""), r.get("path", "")))
+    print("tools: %s" % " ".join(sorted(tools)))
+    print("held_back: %s" % " ".join(held))
+    print("server_tool_requests=%d" % server_n)
+    return 0
+
+
 def main():
+    if REPORT:
+        return report()
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     server.daemon_threads = True
     sys.stdout.write("fakemodel listening on 127.0.0.1:%d\n" % PORT)
@@ -218,4 +281,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

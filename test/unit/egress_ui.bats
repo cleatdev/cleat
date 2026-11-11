@@ -4983,6 +4983,23 @@ mode = strict"
   assert_output --partial "cleat browser origins"
 }
 
+@test "egress status: the clipboard is enumerated as an uncovered channel" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_egress status
+  run _plain "$output"
+  assert_output --partial "    !  clipboard text the box copies is put on your host clipboard with no"
+  assert_output --partial "                        prompt, <= 100 KB per copy"
+  # The cap it names is the one the watcher enforces.
+  _CLIP_MAX_PAYLOAD=51200
+  run cmd_egress status
+  assert_output --partial "prompt, <= 50 KB per copy"
+  # And with no policy at all: the channels print in every state.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  run cmd_egress status
+  assert_output --partial "text the box copies is put on your host clipboard"
+}
+
 @test "egress status: the auth mount is enumerated as an uncovered channel" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"

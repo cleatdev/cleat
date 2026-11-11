@@ -19947,6 +19947,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_log_sni_hung_up_words" "an sni row is worded by its subcode" "$CLI" "$EGRESS_UI_BATS"
 
+# The status screen's list of what no policy covers left the clipboard out.
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_channels()/,/^}$/{
+  /clipboard text the box copies/d
+}
+SED
+try "vnext_egress_status_clipboard_row" "the clipboard is enumerated as an uncovered channel" "$CLI" "$EGRESS_UI_BATS"
+
+# The clipboard row named a cap the watcher does not enforce.
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_channels()/,/^}$/{
+  s@<= [$](( _CLIP_MAX_PAYLOAD / 1024 )) KB per copy@<= 100 KB per copy@
+}
+SED
+try "vnext_egress_status_clipboard_cap" "the clipboard is enumerated as an uncovered channel" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

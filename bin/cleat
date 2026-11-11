@@ -15437,6 +15437,8 @@ _egress_status_channels() {
   echo -e "                        including a refresh token this policy cannot reach"
   echo -e "    ${AMBER}!${RESET}  search    Claude Code's web search runs on Anthropic's servers, so the"
   echo -e "                        proxy sees one allowed connection and not the search"
+  echo -e "    ${AMBER}!${RESET}  clipboard text the box copies is put on your host clipboard with no"
+  echo -e "                        prompt, <= $(( _CLIP_MAX_PAYLOAD / 1024 )) KB per copy"
   echo -e "       project          the mounted working tree is the product"
   echo -e "       Anything you do allow can still carry data out."
   echo ""

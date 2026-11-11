@@ -2,6 +2,7 @@
 # Builds GNU bash 3.2.57, the bash a Mac ships, inside the BSD userland image
 # of test/e2e/bsd-leg.sh. It runs in the build stage of the Dockerfile beside
 # it and nowhere else: clang on musl, FreeBSD sh, gmake.
+# portlint: linux-only, it runs inside the build of the leg's image
 #
 # What a 2006 source tree needs from a 2026 compiler:
 #   -std=gnu89 and the warnings that became errors turned back into warnings.

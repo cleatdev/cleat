@@ -116,16 +116,28 @@ die()  { printf '\negress-owned: %s\n' "$*" >&2; exit 2; }
 E2E_ESC="$(printf '\033')"
 strip_ansi() { LC_ALL=C sed "s/${E2E_ESC}\[[0-9;?]*[A-Za-z]//g" | LC_ALL=C tr -d '\033\r'; }
 
+# The watchdog goes in steps of a second and looks each time whether the
+# command and the run itself are still there. One that slept the whole bound
+# outlived a run stopped with Ctrl-C by minutes (it starts with SIGINT
+# ignored) and then signalled whatever process had the command's pid by then.
 bounded() {                              # <secs> <command...>
   local secs="$1" pid wd rc
   shift
   "$@" &
   pid=$!
   (
+    sp=""
     trap 'kill "$sp" 2>/dev/null; exit 0' TERM
-    sleep "$secs" &
-    sp=$!
-    wait "$sp"
+    n=0
+    while [ "$n" -lt "$secs" ]; do
+      kill -0 "$pid" 2>/dev/null || exit 0
+      kill -0 "$$" 2>/dev/null || exit 0
+      sleep 1 &
+      sp=$!
+      wait "$sp"
+      n=$((n + 1))
+    done
+    kill -0 "$pid" 2>/dev/null || exit 0
     pkill -TERM -P "$pid" 2>/dev/null
     kill -TERM "$pid" 2>/dev/null
     sleep 2

@@ -308,7 +308,8 @@ cli_eval() {                             # <code> [args...]
 
 # The CLI under test, with its docker/ beside it so cleat rebuild builds this
 # tree. The image name is NOT changed: on a daemon of its own the copy uses the
-# name the product uses. One line may change, and only with --assume-validated.
+# name the product uses. One line may change. It changes only with
+# --assume-validated.
 make_copy() {
   local old kind
   rm -rf "${CAND_DIR:?}/bin" "${CAND_DIR:?}/docker"
@@ -348,7 +349,7 @@ make_copy() {
 # directory given, from git archive when this tree is a checkout that has the
 # tag, or from the tag's archive on GitHub (a tree copied into a bottle has no
 # .git). For the default tag the bytes of bin/cleat must be the pinned ones.
-# REL_OK stays 0 with the reason in REL_WHY when it cannot be had, and every
+# REL_OK stays 0 with the reason in REL_WHY when it cannot be had. Every
 # case that needs it then fails with that reason.
 REL_OK=0 REL_WHY="" REL_VERSION="" REL_SPEC="" REL_IMAGE="" REL_FROM=""
 released_fetch() {                       # <tag>: the tag's tree into $REL_DIR
@@ -684,11 +685,12 @@ policy_on() {                            # <dir>
 }
 
 # ── Images ───────────────────────────────────────────────────────────────────
-# Two images take turns under the name cleat: the released one, as the released
-# CLI pulled it, and this tree's, built here once and kept between runs as
-# cleat-e2e-owned:candidate. Never as a tag of the repository cleat itself: the
-# CLI reads any tag of that repository as its image being there (image_exists),
-# says Image ready (cached) and then fails at docker run for want of cleat:latest.
+# Two images take turns under the name cleat. One is the released one, as the
+# released CLI pulled it. The other is this tree's, built here once and kept
+# between runs as cleat-e2e-owned:candidate. Never as a tag of the repository
+# cleat itself: the CLI reads any tag of that repository as its image being
+# there (image_exists), says Image ready (cached) and then fails at docker run
+# for want of cleat:latest.
 own_image() { [ -n "$1" ] && ! grep -qx "$1" "$OWN_IMAGES" 2>/dev/null && printf '%s\n' "$1" >> "$OWN_IMAGES"; return 0; }
 ensure_candidate_image() {
   local want have
@@ -807,13 +809,33 @@ teardown() {
   docker rm -f "$SEE_NAME" >/dev/null 2>&1 || true
   for p in $(docker ps -a --format '{{.Names}}' 2>/dev/null | grep '^cleat-e2e-src-' || true); do docker rm -f "$p" >/dev/null 2>&1 || true; done
   # The name cleat goes back to nobody. The two images stay under their own
-  # tags for the next run, and an image a case built under the name is removed.
+  # tags for the next run. An image a case built under the name is removed.
   id="$(image_id cleat:latest)"
   docker rmi cleat:latest >/dev/null 2>&1 || true
   if [ -n "$id" ] && [ "$id" != "${CAND_ID:-}" ] && [ "$id" != "$(image_id "${REL_IMAGE:-none}")" ]; then
     docker rmi "$id" >/dev/null 2>&1 || true
   fi
   rm -rf "$SBX"
+}
+
+# Ends what a stopped run left going: a cleat command, the terminal helper or
+# a held create that was in flight when the run was told to stop. A command
+# this script starts in the background begins with SIGINT ignored, so a Ctrl-C
+# does not end it. A create that finished after the teardown would leave a box.
+end_stragglers() {
+  local pat n=0
+  for pat in "$CAND_DIR/bin/cleat" "$REL_DIR/bin/cleat" "$PTYASK" "$SBX_BIN/e2e-" "$SBX_TMP/slow"; do
+    pkill -TERM -f "$pat" 2>/dev/null || true
+  done
+  while [ "$n" -lt 25 ]; do
+    if ! pgrep -f "$CAND_DIR/bin/cleat" >/dev/null 2>&1 && ! pgrep -f "$REL_DIR/bin/cleat" >/dev/null 2>&1; then break; fi
+    n=$((n + 1)); sleep 0.2
+  done
+  for pat in "$CAND_DIR/bin/cleat" "$REL_DIR/bin/cleat" "$PTYASK" "$SBX_BIN/e2e-" "$SBX_TMP/slow"; do
+    pkill -KILL -f "$pat" 2>/dev/null || true
+  done
+  # A docker run whose client was just ended may still land on the daemon.
+  sleep 1
 }
 
 on_exit() {
@@ -825,6 +847,7 @@ on_exit() {
   elif [ "$TORN_DOWN" = 0 ]; then
     say ""
     say "Stopped early: removing what this run made."
+    end_stragglers
     teardown
   fi
   rm -rf "$LOCK"
@@ -874,7 +897,7 @@ if [ "$OPT_TEARDOWN" = 1 ]; then
 fi
 
 # The proof that this daemon is the run's own, before anything exists. What an
-# earlier run of this script left is this script's too, and goes first.
+# earlier run of this script left is this script's too. It goes first.
 _rc=0
 foreign_objects || _rc=$?
 [ "$_rc" = 2 ] && die "docker did not answer the container listing"
@@ -1384,7 +1407,7 @@ c_O14() {
   want_rc 1 "a caged create with the hooks capability and no escape flag"
   want_has "Egress refused" "the create with the hooks capability and no flag was not refused by the egress gate"
   exists "$C_HOOK" && fail "a box was created with the hooks capability and no escape flag"
-  # With it the box is made, caged, and says what that costs.
+  # With it the box is made and caged. Its launch says what that costs.
   CLEAT_EGRESS_ALLOW_HOOKS=1 E2E_CMD_BOUND=420 xcl "$P_HOOK" --cap hooks run
   want_rc 0 "the create with the escape flag"
   x "the hooks box" box_shape "$C_HOOK"

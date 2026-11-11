@@ -29,12 +29,12 @@
 #
 # Two things a CI runner gives for free and this script has to arrange:
 #   - A leg starts with SIGINT at its default. A command a script starts in
-#     the background begins with SIGINT ignored, and a shell cannot trap a
+#     the background begins with SIGINT ignored. A shell cannot trap a
 #     signal that was ignored when it started. Four tests of the suite and the
 #     Ctrl-C teardown of every case script depend on that trap.
 #   - The suite runs with /etc/cleat-e2e-owned-engine out of sight, as on the
 #     runner of the suite job. With the file in place the tests of the refusal
-#     skip, and TEST_MAX_SKIPPED=0 fails a run that skips. The file is moved
+#     skip. TEST_MAX_SKIPPED=0 fails a run that skips. The file is moved
 #     aside for that leg alone (sudo) and put back on every way out.
 #
 # Linux only: GNU env (--default-signal), setsid and sudo. It never runs on a

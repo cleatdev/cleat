@@ -14453,7 +14453,7 @@ try "vnext_egress_render_modes" "the rendered policy is a 0644 file in a 0755 di
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_render_policy()/,/^}$/{
-  /^  if \[ -L "\$_dir" \] || \[ -L "\$_f" \]; then return 1; fi$/d
+  s@ || \[ -L "\$_dir" \] || \[ -L "\$_f" \]; then return 1; fi$@; then return 1; fi@
 }
 SED
 try "vnext_egress_render_no_link" "the renderer refuses a directory, a link and a host it would have to escape" "$CLI" "$EGRESS_REQUIRE_BATS"
@@ -16866,21 +16866,14 @@ SED
 try "vnext_egress_teardown_missing_image" "called a missing image older than the relay"
 
 # The image checks belong to a caged recreate. An off machine gains no docker
-# call. The label of a box is read only where a rendered policy says it was
-# caged here.
+# call from them. What reads the label of a box there has its own entry
+# (vnext_egress_before_recreate_seen_unlabelled).
 cat > "$SED_TMP" << 'SED'
 /^_egress_refuse_before_teardown()/,/^}$/{
   /^  \[ "[$]_EG_BEFORE_CAGED" = 1 \] || return 0$/d
 }
 SED
-try "vnext_egress_teardown_caged_only" "makes no docker call where no policy was rendered" "$CLI" "$EGRESS_REQUIRE_BATS"
-
-cat > "$SED_TMP" << 'SED'
-/^_egress_refuse_before_recreate()/,/^}$/{
-  /^      \[ -d "[$](_egress_policy_dir "[$]1")" \] || return 0$/d
-}
-SED
-try "vnext_egress_teardown_label_read_gated" "makes no docker call where no policy was rendered" "$CLI" "$EGRESS_REQUIRE_BATS"
+try "vnext_egress_teardown_caged_only" "an ordinary box under no policy costs the gate and the check before a teardown no docker call"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_refuse_before_recreate()/,/^}$/{
@@ -18456,10 +18449,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_boxgrp_tickable" "space on a group for a box adds its own packs" "$CLI" "$EGRESS_UI_BATS"
 
-# A pack that cannot be turned off is never shown off.
+# A pack that cannot be turned off is never shown off. The recount settles
+# it, for a group as for a single untick.
 cat > "$SED_TMP" << 'SED'
-/^_egress_group_toggle_box()/,/^}$/{
-  /^    _egress_nl_minus off "\$stay"$/d
+/^_egress_editor_changed()/,/^}$/{
+  /^  \[ -n "\$_EGE_BOX" \] && _egress_offbox_settle$/d
 }
 SED
 try "vnext_egress_boxgrp_stays_on" "a box's group untick turns its packs off as one set" "$CLI" "$EGRESS_UI_BATS"
@@ -19073,7 +19067,7 @@ try "vnext_egress_unread_refused" "every verb that reads the policy refuses a co
 # and one that fails drops the mode and the deny lines the first read carried.
 cat > "$SED_TMP" << 'SED'
 /^_read_bounded()/,/^}$/{
-  s@^  if \[ -n "[$]_READ_HELD_FILE" \] && \[ "[$]f" = "[$]_READ_HELD_FILE" \] && \[ "[$]from" -le 1 \]; then$@  if false; then@
+  s@^  if \[ -n "[$]{_READ_HELD_FILE:-}" \] && \[ "[$]f" = "[$]_READ_HELD_FILE" \] && \[ "[$]from" -le 1 \]; then$@  if false; then@
 }
 SED
 try "vnext_egress_unread_one_read" "a policy read that failed after the first one dropped the lines it carried"
@@ -19127,7 +19121,7 @@ try "vnext_egress_daemon_silent_refuses" "the gate passed a login into an uncage
 # first sed reads the label anyway, the second probes the daemon first again.
 cat > "$SED_TMP" << 'SED'
 /^_egress_require()/,/^}$/{
-  /^      _egress_rendered_here "[$]_c" || return 0$/d
+  s@^      elif \[ "[$]_EG_BOX_LABEL_CN" != "[$]_c" \] || \[ "[$]_EG_BOX_LABEL" != 1 \]; then$@      elif false; then@
 }
 SED
 try "vnext_egress_gate_off_no_label_read" "every launch paid for docker calls in the gate with no policy anywhere"
@@ -19142,7 +19136,7 @@ try "vnext_egress_gate_off_no_daemon_probe" "every launch paid for docker calls 
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_require()/,/^}$/{
-  /^      _egress_rendered_here "[$]_c" || return 0$/d
+  s@^      elif \[ "[$]_EG_BOX_LABEL_CN" != "[$]_c" \] || \[ "[$]_EG_BOX_LABEL" != 1 \]; then$@      elif false; then@
 }
 SED
 try "vnext_egress_gate_off_unread_box" "a box this config directory never caged is passed unread" "$CLI" "$EGRESS_REQUIRE_BATS"

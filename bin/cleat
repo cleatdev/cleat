@@ -17146,8 +17146,8 @@ _egress_group_toggle_box() {             # <group index>
       _egress_pack_sole_hosts "$p"
       if [ -z "$_EGD" ]; then _egress_nl_add stay "$p"; one="$p"; fi
     done
-    _egress_nl_minus off "$stay"
-    _EGE_OFFBOX="$off"
+    # The ones that stay are named here. _egress_editor_changed puts them
+    # back on, as it does for a single untick.
     _egress_nl_count "$stay"
     if [ "$_EGN" = 1 ]; then
       _EGE_MSG="Other ticks reach every $one host, so it stays on."

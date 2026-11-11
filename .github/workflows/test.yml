@@ -892,22 +892,22 @@ jobs:
           cat "$RUNNER_TEMP/integration-b.log"; exit "$rc"
 
       # ── Docker Desktop going away under a caged session ─────────────────────
-      # Two steps of the manual release test end every container on a Mac:
-      # Docker Desktop quit and reopened under a caged session, and its VM
-      # killed. No script may do either on a developer's machine. This runner
-      # is thrown away, so it is the one place they can run with nobody
-      # watching. The job writes the file that says so and runs
+      # Two steps of the manual release test end every container on a Mac.
+      # One quits Docker Desktop under a caged session and opens it again.
+      # The other kills its VM. No script may do either on a developer's
+      # machine. This runner is thrown away, so it is the one place they can
+      # run with nobody watching. The job writes the file that says so and runs
       # test/e2e/egress-engine.sh, whose cases read what cleat prints in each
       # state, with test/e2e/lib/engine-desktop-mac.sh as the driver that
       # takes the engine away. The sleep cases (G08, G09) are left out: the
       # driver models no sleep and a hosted runner has no lid.
       #
       # BUILT BLIND AND NEVER RUN. The driver was written on Linux. Three
-      # things in it are guesses, named in its header: that osascript may
-      # send the quit event here with no window clicked, what the process
-      # that holds the VM is called, and that a killed VM leaves no dialog
-      # that holds a restart back. The step before the cases prints the
-      # process list while the engine is up, and every verb of the driver
+      # things in it are guesses, named in its header. One: osascript may
+      # send the quit event here with no window clicked. Two: what the
+      # process that holds the VM is called. Three: a killed VM leaves no
+      # dialog that holds a restart back. The step before the cases prints
+      # the process list while the engine is up. Every verb of the driver
       # prints which of its ways it took. So the first run settles each
       # guess whatever its colour. Read a red here as a finding about the
       # driver first and about cleat second.
@@ -1045,9 +1045,9 @@ jobs:
       - name: The daemon going away under a caged session, in the bottle (egress-engine.sh)
         # egress-engine.sh stops, kills and freezes the engine through a
         # driver. The one it has knows the bottle's engine, a dockerd run as
-        # a plain process, and not one that systemd owns. So this script goes
-        # into the bottle here too, which check.sh does for it whatever the
-        # file above says.
+        # a plain process. It does not know one that systemd owns. So this
+        # script goes into the bottle here too, which check.sh does for it
+        # whatever the file above says.
         if: success() || failure()
         timeout-minutes: 45
         run: |

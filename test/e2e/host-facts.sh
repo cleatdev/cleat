@@ -39,7 +39,7 @@
 # So the row "vm manager" may be WRONG on a Mac, not only unknown: if
 # UseLibkrun is not the key of Docker VMM, such a Mac reads as the Apple
 # Virtualization framework. The row "related keys" prints every key that
-# names a VM manager as it is written, and --measure reads the file sharing
+# names a VM manager as it is written. --measure reads the file sharing
 # kind from the VM itself. Trust those two over the rows above them until a
 # Mac run has compared this output with Settings once (General for the
 # virtual machine manager and the file sharing choice, Resources for the

@@ -76,7 +76,7 @@ stop:   the quit Apple event to com.docker.docker, as Quit in the menu sends it.
 crash:  SIGKILL to the process that holds the VM. Docker Desktop itself stays up.
 freeze: not modelled. The verb fails. A lid sleep stays a step for a person.
 autostart: yes
-not shown by stop: a quit that a person cancels in a dialog, and whether docker desktop stop treats running containers as the menu does.
+not shown by stop: a quit that a person cancels in a dialog. Nor whether docker desktop stop treats running containers as the menu does.
 not shown by crash: a Mac that loses power. The host stays up, so Docker Desktop may start the VM again by itself or show a dialog.
 EOF
   exit 0

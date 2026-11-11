@@ -94,6 +94,7 @@ BREAKS = [
  ("H04 a value is guessed when no key is there", H, '  else vmm="unknown"', '  else vmm="Apple Virtualization framework"', "names neither kind"),
  ("H05 the home path is printed whole", H, '''    "$FACTS_HOME"|"$FACTS_HOME"/*) printf '~%s' "${1#"$FACTS_HOME"}" ;;''', '''    "$FACTS_HOME"|"$FACTS_HOME"/*) printf '%s' "$1" ;;''', "written with a tilde"),
  ("H06 a missing settings file is an error", H, '\nif [ -n "$OPT_TSV" ]; then', '\n[ -n "$settings" ] || exit 1\nif [ -n "$OPT_TSV" ]; then', "every fact is the word unknown"),
+ ("N14 the path of the tree is handed over unquoted", C, 'bash "$BOTTLE" push "$BNAME" "$REPO" cli', 'bash "$BOTTLE" push "$BNAME" $REPO cli', "with a space in their paths"),
  ("N13 the verdict does not wait for a signalled harness", C, '    wait "$CHILD" 2>/dev/null\n  fi\n  CHILD=""', '    :\n  fi\n  CHILD=""', "the verdict waits until the harness"),
  ("D01 the driver does not ask for the mark", D, '[ -f "$MARK" ] || die "refused:', 'true || die "refused:', "without the file that marks a throwaway engine every verb"),
  ("D02 the driver runs off a Mac", D, '[ "$(uname -s 2>/dev/null)" = Darwin ] || die "macOS only"', ':', "without the file that marks a throwaway engine every verb"),

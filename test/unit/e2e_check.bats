@@ -106,6 +106,9 @@ if [ "$verb" = ls ]; then
   exit 0
 fi
 printf 'bottle %s\n' "$*" >> "$CALLS"
+# How many arguments the verb was handed: the line above cannot show whether
+# a path with a space came as one.
+echo "$#" > "$STUB/bottle-$verb.argc"
 rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo 0)"
 [ "$rc" = 0 ] || { echo "bottle: $verb refused"; exit "$rc"; }
 if [ "$verb" = exec ]; then cd "$BOTTLE_WORK" && exec bash -c "$3"; fi
@@ -440,6 +443,25 @@ SH
   assert_line --regexp '^  unit +ok .* 1 passed'
 }
 
+@test "check: a tree and a logs directory with a space in their paths change nothing" {
+  mv "$TREE" "$TEST_TEMP/a tree"
+  ln -s "$TEST_TEMP/a tree" "$TREE"
+  rm "$TEST_TEMP/work/cli"
+  ln -s "$TEST_TEMP/a tree" "$TEST_TEMP/work/cli"
+  run env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+    bash "$TEST_TEMP/a tree/test/e2e/check.sh" --logs "$TEST_TEMP/some logs"
+  assert_success
+  run last_line
+  assert_output --regexp '^PASS: 5 layers ok, 5 not run\. The quick check took .* Logs: .*/some logs$'
+  run cat "$CALLS"
+  assert_line "test.sh egress_alpha.bats egress_beta.bats e2e_gamma.bats"
+  assert_line "bottle push check $TEST_TEMP/a tree cli"
+  assert_line "egress-real --assume-validated --only E01,E20,E90"
+  # push, the name, the tree as ONE argument, the name it gets inside.
+  run cat "$STUB/bottle-push.argc"
+  assert_output "4"
+}
+
 @test "check: a layer that needs no engine starts no bottle" {
   check --only lint,unit,pty,facts
   assert_success
@@ -728,7 +750,7 @@ JSON
   assert_failure 2
 }
 
-@test "host-facts: --help prints the header whole, with what is guessed, and nothing of the code" {
+@test "host-facts: --help prints the header whole with what is guessed and nothing of the code" {
   facts --help
   assert_success
   assert_line --partial "UNVERIFIED: NEVER RUN ON macOS"
@@ -740,8 +762,8 @@ JSON
 # Every test above hands check.sh a stand-in for test/e2e/bottle.sh. These two
 # hand it the real one, with a docker that records and keeps a list of
 # containers and reaches no daemon. They prove the seam: the verbs and
-# arguments check.sh uses are the ones the bottle tool takes, and what the
-# tool prints for ls is what check.sh reads. They do not prove a bottle works
+# arguments check.sh uses are the ones the bottle tool takes. What the tool
+# prints for ls is what check.sh reads. They do not prove a bottle works
 # on an engine: test/unit/e2e_bottle.bats and a real run do that.
 
 real_bottle_setup() {
@@ -830,7 +852,7 @@ SH
 
 # ── checkbites: the list of breaks that proves these tests bite ──────────────
 
-@test "checkbites: every break still finds its text once, and one that does not is named" {
+@test "checkbites: every break still finds its text once and one that does not is named" {
   run python3 "$PROJECT_ROOT/test/e2e/lib/checkbites.py" --check
   assert_success
   assert_line --regexp '^PASS: [0-9]+ breaks, each finds its text once$'
@@ -865,7 +887,7 @@ driver_setup() {
   cp "$BIN/uname" "$DBIN/uname"
   cat > "$DBIN/vm-start" <<'SH'
 #!/usr/bin/env bash
-# The VM: a sleep, and a shell beside it that says when it is gone.
+# The VM: a sleep with a shell beside it that says when it is gone.
 ( sleep 300 3>&- & echo $! > "$STUB/vm.pid"; : > "$STUB/vm.alive"; wait $!; rm -f "$STUB/vm.alive" ) > /dev/null 2>&1 3>&- &
 n=0
 while [ ! -f "$STUB/vm.alive" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
@@ -1038,7 +1060,7 @@ driver() {
   assert_output "the engine was already up"
 }
 
-@test "desktop driver: start after a crash waits for Docker Desktop, then asks for a restart, and fails with what runs when nothing answers" {
+@test "desktop driver: start after a crash waits for Docker Desktop, then asks for a restart and fails with what runs when nothing answers" {
   driver_setup
   driver crash
   driver start

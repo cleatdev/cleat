@@ -44,8 +44,8 @@ OWNED_MARK="/etc/cleat-e2e-owned-engine"
 #                  file /etc/cleat-e2e-owned-engine says the engine is a
 #                  throwaway one (a CI runner)
 #          bottle  in the bottle, always. egress-engine.sh takes the engine
-#                  away with a driver, and the one it has by default knows
-#                  the bottle's engine only (lib/engine-bottle.sh)
+#                  away with a driver. The one it has by default knows the
+#                  bottle's engine only (lib/engine-bottle.sh)
 LAYERS='
 lint|yes|here|the test scripts are portable and parse (portlint, shellcheck when it is installed)
 unit|yes|here|unit tests against the docker stub (quick: the egress files, full: all of ./test.sh)
@@ -287,7 +287,7 @@ bottle_prepare() {
   fi
   if bottle_exists && [ "$KEEP_BOTTLE" != 1 ]; then
     # Not ours: another check is using it, or one was kept. It is left as it
-    # is, and BOTTLE_OURS stays 0 so the end of this run does not remove it.
+    # is. BOTTLE_OURS stays 0 so the end of this run does not remove it.
     BOTTLE_STATE=failed
     BOTTLE_WHY="a bottle named $BNAME is already there and was left alone. Use it again with --keep-bottle, pick another with --bottle-name, or remove it: test/e2e/bottle.sh down $BNAME"
     return 1

@@ -117,7 +117,7 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial '"stop_reason": "end_turn"'
 }
 
-@test "fakemodel: a request past the end of the script is answered done, and one without stream is one JSON message" {
+@test "fakemodel: a request past the end of the script is answered done and one without stream is one JSON message" {
   fm_start '[]'
   run fm_post '{"model": "m", "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}'
   assert_success
@@ -134,7 +134,7 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   refute_output --partial 'never used'
 }
 
-@test "fakemodel: the report names each turn's result, the tools, the names held back and the server tools, and never a header" {
+@test "fakemodel: the report names each turn's result, the tools, the names held back and the server tools but never a header" {
   fm_start '[{"tool": "Bash", "input": {"command": "true"}}, {"text": "bye"}]'
   fm_post '{"model": "m", "stream": True, "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "The tools held back:\nWebFetch\nWebSearch\n\nnot a name line"}]}' >/dev/null
   fm_post '{"model": "m", "stream": True, "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}, {"role": "assistant", "content": []}, {"role": "user", "content": [{"type": "tool_result", "content": [{"type": "text", "text": "status\n200"}]}]}]}' >/dev/null
@@ -176,7 +176,7 @@ ASK
   chmod +x "$TEST_TEMP/asker.sh"
 }
 
-@test "ttydrive: a wait matches words whatever white space the screen put between them, and a typed line is read" {
+@test "ttydrive: a wait matches words whatever white space the screen put between them and a typed line is read" {
   need_python
   asker
   run python3 "$TTYDRIVE" --deadline 20 --text "$TEST_TEMP/words.txt" -- "$TEST_TEMP/asker.sh" -- "wait:Ready now" "wait:name>" "line:hello there" "wait:got:hello there" "exit"

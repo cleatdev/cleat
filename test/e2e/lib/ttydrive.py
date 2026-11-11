@@ -4,7 +4,7 @@ the words it prints. For a full-screen program that is not Cleat's own, which
 means Claude Code.
 
 test/pty/ptydrive.py resolves a whole screen and stops on any escape sequence
-that bin/cleat does not write. Claude Code's screen uses many more, and they
+that bin/cleat does not write. Claude Code's screen uses many more. They
 change from release to release. This driver does not rebuild a screen. It
 keeps the words: every byte the program wrote, with the escape sequences taken
 out. A wait compares with all white space removed on both sides, because a

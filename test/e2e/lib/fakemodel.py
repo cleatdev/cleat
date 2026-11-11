@@ -12,9 +12,10 @@ tools (Bash, WebFetch) in the real cage and the test knows beforehand which
 ones.
 
 What it is for: everything between "the model asked for a tool" and "the tool
-ran in the box" is Claude Code's own code and Cleat's own environment. What it
-can never say: what a real model would have asked for, and whether Claude
-Code's own traffic to its API passes the cage (it does not travel there).
+ran in the box" is Claude Code's own code and Cleat's own environment. It can
+never say what a real model would have asked for. Nor can it say whether
+Claude Code's own traffic to its API passes the cage: with a stand-in that
+traffic never leaves the box.
 
 Python 3 standard library only. It runs in the box image, which has python3.
 

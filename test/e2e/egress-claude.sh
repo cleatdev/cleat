@@ -47,8 +47,8 @@ E2E_CMD_BOUND="${CLEAT_E2E_CMD_BOUND:-150}"
 REAL_HOME="${HOME:-}"
 # The real key, when the caller has one. Read once, never written anywhere.
 REAL_KEY="${CLEAT_E2E_ANTHROPIC_API_KEY:-}"
-# From here on it lives in this shell alone: no child inherits it, and nothing
-# of the caller's own Claude settings reaches the boxes.
+# From here on it lives in this shell alone and no child inherits it. Nothing
+# of the caller's own Claude settings reaches the boxes either.
 unset CLEAT_E2E_ANTHROPIC_API_KEY ANTHROPIC_API_KEY ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN
 # A key that opens nothing. It is not shaped like a real one on purpose, so no
 # secret scanner stops on this file.
@@ -64,7 +64,7 @@ FM_URL="http://127.0.0.1:$FM_PORT"
 FM_DIR="/tmp/cleat-e2e-standin"
 # The hosts a session calls by itself when Claude Code 2.1.322 starts its
 # screen, which the base policy denies (finding T2-1): Claude Code's model
-# catalogue and its release notes on every start, and now and then the usage
+# catalogue and its release notes on every start. Now and then also the usage
 # intake of the GitHub CLI the image ships, which Claude Code runs. Case C07
 # reads them as a known gap. Any other host fails it.
 UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"
@@ -75,7 +75,7 @@ UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"
 # The table sits in single quotes, so no title may hold an apostrophe.
 CASES='
 C01||no login, a made-up key: the API itself answers Claude Code (a 401), so its own traffic passes the cage
-C02||that run calls no host but the API and is denied nothing, and the usage intake is tried once its setting is taken away
+C02||that run calls no host but the API and is denied nothing. The usage intake is tried once its setting is taken away
 C03||tool turns by script: node fetch in a Bash turn reads 200 from a listed host, curl to an unlisted one reads the 403
 C04||tool turns by script: WebFetch reads a listed page through the relay and is refused an unlisted one
 C05||a project deny of WebSearch takes the tool from the model and no search request leaves Claude Code
@@ -471,7 +471,7 @@ turn_has() { case "$(turn_line "$1")" in *"$2"*) return 0 ;; esac; return 1; }
 
 # ── cleat itself, in a real terminal ─────────────────────────────────────────
 # Claude Code asks two questions on some runs: whether to use the key it
-# found, and whether bypass mode is accepted. Each is answered when it comes.
+# found and whether bypass mode is accepted. Each is answered when it comes.
 S_TXT="" S_END=""
 tty_raw() {                              # <key> <words file> <cleat args...> -- <steps...>
   local key="$1" txt="$2" hide=()
@@ -821,7 +821,7 @@ EOF
   if scratch_emptied scratch-3; then mid="the open session kept the hook it read at its start"; else mid="the open session asked again"; fi
   printf -- '--- the reading in the open session: %s\n' "$mid" >> "$CASE_LOG"
   remark "after the box dropped the hook: $mid"
-  # 3. A new Claude Code in the box now asks, and with nobody to answer it
+  # 3. A new Claude Code in the box now asks. With nobody there to answer,
   # the delete is refused. So the hook is what let the first two through.
   scratch_make scratch-4
   fm_script <<'EOF'

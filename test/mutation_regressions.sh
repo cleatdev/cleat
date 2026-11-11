@@ -17465,7 +17465,7 @@ try "vnext_egress_typed_fallback_leaves" "a resize to a window too small runs th
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_enter()/,/^}$/{
-  /^  trap '_EG_WINCH=1' WINCH$/d
+  /^  trap '((_EG_WINCH = 1))' WINCH$/d
 }
 SED
 try "vnext_egress_winch_trap" "a resize signal is measured at the next key" "$CLI" "$EGRESS_UI_BATS"
@@ -19836,7 +19836,7 @@ try "vnext_egress_pty_esc_wait_rest" "an arrow split across two reads" "$CLI" "$
 # The resize signal set nothing, so every frame kept the size the editor opened at.
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_enter()/,/^}$/{
-  s@^  trap '_EG_WINCH=1' WINCH$@  trap ':' WINCH@
+  s@^  trap '((_EG_WINCH = 1))' WINCH$@  trap ':' WINCH@
 }
 SED
 try "vnext_egress_pty_winch_trap" "a resize redraws the front screen" "$CLI" "$EGRESS_PTY_BATS"

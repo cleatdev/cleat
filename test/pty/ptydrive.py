@@ -147,14 +147,19 @@ class Unmodelled(Exception):
         self.why = why
 
 
-def char_width(ch):
-    """Columns a character takes: 0 for a combining mark, 2 for a wide one."""
+def char_width(ch, ambiguous=1):
+    """Columns a character takes: 0 for a combining mark, 2 for a wide one.
+    `ambiguous` is what a character of East Asian width class A takes: 1 as
+    xterm, Terminal.app and iTerm2 ship, 2 with their wide setting turned on."""
     if unicodedata.combining(ch):
         return 0
     if unicodedata.category(ch) in ("Mn", "Me", "Cf"):
         return 0
-    if unicodedata.east_asian_width(ch) in ("W", "F"):
+    eaw = unicodedata.east_asian_width(ch)
+    if eaw in ("W", "F"):
         return 2
+    if eaw == "A":
+        return ambiguous
     return 1
 
 
@@ -168,6 +173,16 @@ class Grid:
         self.r = 0
         self.c = 0
         self.wrap = False              # the next character starts a new line
+        self.wraps = 0                 # lines that ran past the last column
+        self.scrolls = 0               # lines pushed off the top
+        self.journal = None            # a list here gets every cell change
+
+    def _set(self, r, c, cell):
+        """Every change of a cell. ptycheck.py reads the journal to see what a
+        cell showed between two frames."""
+        if self.journal is not None and self.cells[r][c] != cell:
+            self.journal.append((r, c, self.cells[r][c], cell))
+        self.cells[r][c] = cell
 
     def linefeed(self):
         if self.r < self.rows - 1:
@@ -175,14 +190,17 @@ class Grid:
         else:
             del self.cells[0]
             self.cells.append([BLANK] * self.cols)
+            self.scrolls += 1
+            if self.journal is not None:
+                self.journal.append(None)      # a scroll: every row moved
 
     def _split_wide(self, r, c):
         """Blank the other half of a wide character about to be overwritten."""
         row = self.cells[r]
         if row[c][0] == "" and c > 0:
-            row[c - 1] = BLANK
+            self._set(r, c - 1, BLANK)
         if c + 1 < self.cols and row[c + 1][0] == "" and row[c][0] != "":
-            row[c + 1] = BLANK
+            self._set(r, c + 1, BLANK)
 
     def put(self, ch, width, style):
         if width == 0:
@@ -191,18 +209,18 @@ class Grid:
                 if self.cells[self.r][c][0] == "" and c > 0:
                     c -= 1
                 text, st = self.cells[self.r][c]
-                self.cells[self.r][c] = (unicodedata.normalize("NFC", text + ch), st)
+                self._set(self.r, c, (unicodedata.normalize("NFC", text + ch), st))
             return
         if self.wrap or (width == 2 and self.c == self.cols - 1):
             self.c = 0
             self.wrap = False
+            self.wraps += 1
             self.linefeed()
-        row = self.cells[self.r]
         self._split_wide(self.r, self.c)
-        row[self.c] = (ch, style)
+        self._set(self.r, self.c, (ch, style))
         if width == 2 and self.c + 1 < self.cols:
             self._split_wide(self.r, self.c + 1)
-            row[self.c + 1] = ("", style)
+            self._set(self.r, self.c + 1, ("", style))
         if self.c + width >= self.cols:
             self.c = self.cols - 1
             self.wrap = True
@@ -210,9 +228,8 @@ class Grid:
             self.c += width
 
     def erase_line(self, r, start, end):
-        row = self.cells[r]
         for c in range(start, end):
-            row[c] = BLANK
+            self._set(r, c, BLANK)
 
     def resize(self, rows, cols):
         """What xterm does without reflow: columns are cut or added on the
@@ -264,8 +281,11 @@ def style_tags(style):
 
 
 class Emulator:
-    def __init__(self, rows, cols):
+    def __init__(self, rows, cols, ambiguous=1):
         self.rows, self.cols = rows, cols
+        self.ambiguous = ambiguous     # columns of a class A character
+        self.clears = 0                # CSI 2 J seen: the whole screen erased
+        self.outside = 0               # cursor addresses past the window
         self.main = Grid(rows, cols)
         self.alt = Grid(rows, cols)
         self.grid = self.main
@@ -290,7 +310,7 @@ class Emulator:
                 if ch == "\x1b":
                     self.state = ESC
                 elif ch >= " " and ch != "\x7f" and not ("\x80" <= ch <= "\x9f"):
-                    self.grid.put(ch, char_width(ch), self.style)
+                    self.grid.put(ch, char_width(ch, self.ambiguous), self.style)
                 else:
                     self._control(ch)
             elif self.state == ESC:
@@ -346,6 +366,8 @@ class Emulator:
         elif final == "H" and len(nums) <= 2:
             row = (nums[0] if nums else None) or 1
             col = (nums[1] if len(nums) > 1 else None) or 1
+            if row > g.rows or col > g.cols:
+                self.outside += 1
             g.r = max(0, min(row - 1, g.rows - 1))
             g.c = max(0, min(col - 1, g.cols - 1))
             g.wrap = False
@@ -363,6 +385,7 @@ class Emulator:
             elif what == 2:
                 for r in range(g.rows):
                     g.erase_line(r, 0, g.cols)
+                self.clears += 1
             else:
                 raise Unmodelled(seq, "an erase in display")
             g.wrap = False
@@ -577,7 +600,12 @@ class Session:
         self.esc_at = None
         self.esc_out = 0
 
+    def _ms(self):
+        """Milliseconds since the program started, for the tape."""
+        return int((time.monotonic() - self.t0) * 1000)
+
     def spawn(self):
+        self.t0 = time.monotonic()
         self.master, self.slave = os.openpty()
         set_winsize(self.slave, self.emu.rows, self.emu.cols)
         self.before = self._termios()
@@ -677,7 +705,7 @@ class Session:
                     got = True
                     self.raw.extend(data)
                     self.out_bytes += len(data)
-                    self.tape.append({"t": "out", "b64": base64.b64encode(data).decode("ascii")})
+                    self.tape.append({"t": "out", "ms": self._ms(), "b64": base64.b64encode(data).decode("ascii")})
                     self.emu.feed(data)
         else:
             time.sleep(min(timeout, 0.02))
@@ -768,6 +796,10 @@ class Session:
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)
         self.frames_at_send = self.emu.frames
         self.out_at_send = self.out_bytes
+        # The screen as it stands here is one the program stopped on: it asked
+        # for a key. ptycheck.py judges every such screen.
+        self.tape.append({"t": "key", "ms": self._ms(), "asked": not at_once,
+                          "b64": base64.b64encode(data).decode("ascii")})
         while data:
             try:
                 n = os.write(self.master, data)
@@ -814,7 +846,7 @@ class Session:
             raise WalkError("a resize after the terminal was hung up")
         self._hold_after_esc()
         self.emu.resize(rows, cols)
-        self.tape.append({"t": "resize", "rows": rows, "cols": cols})
+        self.tape.append({"t": "resize", "ms": self._ms(), "rows": rows, "cols": cols})
         set_winsize(self.master, rows, cols)
         # The kernel signals the foreground process group on a change of
         # size. The explicit signal covers a size set to what it already was.
@@ -950,7 +982,7 @@ class Walk:
             raise Usage("two frames named %s" % name)
         fr = self.sess.emu.frame(name, step)
         self.frames.append(fr)
-        self.sess.tape.append({"t": "snap", "name": name})
+        self.sess.tape.append({"t": "snap", "name": name, "step": step})
         if shown:
             self.say(fr, "kept as %s" % name)
         return fr
@@ -1099,7 +1131,9 @@ def cmd_run(argv):
             f.write(bytes(sess.raw))
     if opts["tape"]:
         with open(opts["tape"], "w") as f:
-            json.dump({"size": [rows, cols], "events": sess.tape}, f)
+            json.dump({"size": [rows, cols], "command": cmd, "steps": steps, "error": result["error"],
+                       "ended": result["ended"], "exit": result["exit"], "signal": result["signal"], "sane": result["sane"],
+                       "verdict": verdict_words(result), "events": sess.tape}, f)
     if opts["json"] == "-":
         json.dump(result, sys.stdout, ensure_ascii=False, indent=1)
         sys.stdout.write("\n")

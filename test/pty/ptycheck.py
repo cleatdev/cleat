@@ -1,0 +1,751 @@
+#!/usr/bin/env python3
+"""ptycheck.py: judge a recorded walk the way a person watching it would.
+
+A tape (ptydrive.py run --tape, or test/pty/walk.sh -t) holds every byte the
+program wrote in the reads it arrived in, every key the driver sent, every
+resize and how the walk ended. This file plays a tape again and says what a
+person looking at the screen would have had to say. Python 3.9 standard
+library only. tmux is needed by the tmux command alone.
+
+USAGE
+  ptycheck.py frames  [--max-wraps N] [--line-wraps] <tape>...
+      Every screen the program stopped on (it asked for a key, or it ended)
+      against the rules below. Exit 1 when one is broken. --line-wraps lets
+      lines typed at on the shell's own screen reach the edge and wrap.
+  ptycheck.py flicker [--detail] <tape>...
+      What each redraw showed on its way from one stopped screen to the next:
+      a whole-screen erase, a scroll, a cell that went blank and came back.
+      Prints one line per redraw that showed something and one summary line.
+      Always exit 0: the caller holds the summary line.
+  ptycheck.py glyphs  <tape>...
+      Every character outside ASCII that reached a stopped screen, with its
+      East Asian width class. Exit 1 on a wide, combining or broken one.
+  ptycheck.py wide    <tape>...
+      The same bytes in a terminal that draws ambiguous-width characters two
+      columns wide (a setting of Terminal.app and iTerm2). One summary line
+      with the screens that break. Always exit 0.
+  ptycheck.py tmux    <tape>...
+      The same bytes through tmux, a second emulator that shares no code with
+      ptydrive.py, compared at every stop: rows, cursor, screen, attributes.
+      Exit 1 on a difference, 2 when tmux is not on this host.
+  ptycheck.py stops   <tape>
+      The stops of a tape, one line each. For a person reading a failure.
+
+THE RULES OF frames
+  edge      no row reaches the window's last column
+  wrap      no line ran past the last column and wrapped
+  scroll    the full screen never scrolls. A screen redrawn in place on the
+            shell's own screen (cleat config) scrolls only while it opens
+  outside   no cursor address beyond the window
+  cursor    a cursor that shows sits after the last thing printed: nothing to
+            its right, nothing below it
+  empty     the program never waits for a key on an empty full screen
+  moved     a screen redrawn in place draws every row where it was
+  broken    no U+FFFD on the screen: a character cut in half
+  The last stop of a walk that ended, as well:
+  ended     the program ended by itself
+  restored  off the alternate screen, cursor showing, no mouse or paste mode
+            left on, the terminal's settings as they were
+  colour    no colour or attribute left on for the shell's prompt
+  column    the cursor at the start of a line
+  below     nothing printed below the cursor
+
+A STOP
+  The screen at the moment the driver sent a key the program had asked for,
+  and the screen at the end. Between two stops is one redraw. Keys sent with
+  raw: are not stops: the program had not asked.
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ptydrive  # noqa: E402
+
+KEY_NAMES = dict((v, k) for k, v in ptydrive.NAMED.items() if k != "<LT>")
+ALT_SPLIT = re.compile(rb"(\x1b\[\?1049[hl])")
+
+
+def key_words(data):
+    """The bytes of a key as a person names them."""
+    if data in KEY_NAMES:
+        return KEY_NAMES[data]
+    out = ""
+    i = 0
+    while i < len(data):
+        for n in (4, 3, 2, 1):
+            if data[i:i + n] in KEY_NAMES and (n > 1 or data[i] < 0x21 or data[i] == 0x7f):
+                out += KEY_NAMES[data[i:i + n]]
+                i += n
+                break
+        else:
+            out += data[i:i + 1].decode("latin-1")
+            i += 1
+    return out
+
+
+def visible(cell):
+    """What a cell shows: None for a blank, whatever its colour."""
+    text, style = cell
+    if text in (" ", "") and not style[3]:
+        return None
+    return cell
+
+
+class Stop:
+    def __init__(self, n, why, kind, emu, ms):
+        g = emu.grid
+        self.n = n
+        self.why = why                  # "<DOWN>", "end"
+        self.kind = kind                # "key" or "end"
+        self.ms = ms
+        self.screen = "alt" if emu.on_alt else "main"
+        self.rows, self.cols = emu.rows, emu.cols
+        self.lines = g.lines()
+        self.widths = g.widths()
+        self.cursor = (g.r, g.c)
+        self.cursor_hidden = emu.cursor_hidden
+        self.styles = emu.styles()
+        self.style = emu.style
+        self.modes = emu.stray_modes()
+        self.cells = [list(row) for row in g.cells]
+        # What happened on the way here, filled in by Replay.
+        self.wraps = 0
+        self.scrolls = 0
+        self.outside = 0
+        self.clears = 0
+        self.switched = False
+        self.resized = False
+        self.flicker = None
+
+    def name(self):
+        return "stop %d (%s, %s %dx%d)" % (self.n, self.why, self.screen, self.rows, self.cols)
+
+
+class Replay:
+    """A tape through the emulator. One Stop for every key the program asked
+    for and one for the end, each with what its redraw did on the way."""
+
+    def __init__(self, path, ambiguous=1, journal=False):
+        with open(path) as f:
+            self.tape = json.load(f)
+        self.path = path
+        rows, cols = self.tape["size"]
+        self.emu = ptydrive.Emulator(rows, cols, ambiguous)
+        self.journal = [] if journal else None
+        self.stops = []
+        self.chunks = 0
+        self._mark()
+        self._run()
+
+    def _mark(self):
+        emu = self.emu
+        self.m_wraps = emu.main.wraps + emu.alt.wraps
+        self.m_scrolls = emu.main.scrolls + emu.alt.scrolls
+        self.m_outside = emu.outside
+        self.m_clears = emu.clears
+        self.m_alt = emu.on_alt
+        self.m_entered = emu.alt_entered
+        self.switched = False
+        self.resized = False
+        self.track = {}                # (r, c) -> [(value, chunk, ms), ...]
+        self.found = []                # cells that showed something on the way
+        self.scrolled = 0
+        if self.journal is not None:
+            del self.journal[:]
+            emu.grid.journal = self.journal
+
+    def _feed(self, data, ms):
+        emu = self.emu
+        for part in ALT_SPLIT.split(data):
+            if not part:
+                continue
+            was = emu.grid
+            emu.feed(part)
+            if emu.grid is not was:
+                # The other screen: nothing on the way to it is a flicker.
+                self.switched = True
+                self.track = {}
+                self.found = []
+                if self.journal is not None:
+                    was.journal = None
+                    del self.journal[:]
+                    emu.grid.journal = self.journal
+                continue
+            if self.journal:
+                self._take(ms)
+
+    def _take(self, ms):
+        """The cell changes of one read into the track of each cell."""
+        for entry in self.journal:
+            if entry is None:
+                # A scroll moved every row: what was tracked is settled.
+                self._settle()
+                self.scrolled += 1
+                continue
+            r, c, old, new = entry
+            seq = self.track.get((r, c))
+            if seq is None:
+                seq = self.track[(r, c)] = [(visible(old), -1, ms)]
+            v = visible(new)
+            if seq[-1][0] != v:
+                seq.append((v, self.chunks, ms))
+        del self.journal[:]
+
+    def _settle(self):
+        for (r, c), seq in self.track.items():
+            if len(seq) > 2:
+                self.found.append((r, c, seq))
+        self.track = {}
+
+    def _stop(self, why, kind, ms):
+        emu = self.emu
+        st = Stop(len(self.stops) + 1, why, kind, emu, ms)
+        st.wraps = emu.main.wraps + emu.alt.wraps - self.m_wraps
+        st.scrolls = emu.main.scrolls + emu.alt.scrolls - self.m_scrolls
+        st.outside = emu.outside - self.m_outside
+        st.clears = emu.clears - self.m_clears
+        st.switched = self.switched or emu.on_alt != self.m_alt or emu.alt_entered != self.m_entered
+        st.resized = self.resized
+        if self.journal is not None:
+            self._settle()
+            st.flicker = self.found
+        self.stops.append(st)
+        self._mark()
+
+    def _run(self):
+        last_ms = 0
+        for ev in self.tape["events"]:
+            ms = ev.get("ms", last_ms)
+            last_ms = ms
+            if ev["t"] == "out":
+                self.chunks += 1
+                self._feed(base64.b64decode(ev["b64"]), ms)
+            elif ev["t"] == "resize":
+                self.emu.resize(ev["rows"], ev["cols"])
+                self.resized = True
+                self.track = {}
+                self.found = []
+            elif ev["t"] == "key":
+                if ev.get("asked", True):
+                    self._stop(key_words(base64.b64decode(ev["b64"])), "key", ms)
+        self._stop("end", "end", last_ms)
+
+
+# ── frames ──────────────────────────────────────────────────────────────────
+
+def frame_rules(rp, max_wraps=0, line_wraps=False):
+    """The broken rules of one tape, as (stop, rule, words)."""
+    bad = []
+    tape = rp.tape
+    opened = False                      # a screen redrawn in place has drawn once
+    before = None                       # its stop before this one
+    for st in rp.stops:
+        last = st.kind == "end"
+        ended = last and tape.get("ended") == "exited" and not tape.get("error")
+        in_place = st.screen == "main" and st.cursor_hidden
+        # Lines typed at on the shell's own screen: the typed choices and the
+        # typed list. A caller may let those wrap.
+        plain = st.screen == "main" and not st.cursor_hidden
+        # After a resize the screen is the old frame as the terminal cut it.
+        # The editor draws again when the next key comes.
+        stale = st.resized
+        if not last and not stale:
+            if not (plain and line_wraps):
+                for n, w in enumerate(st.widths, 1):
+                    if w >= st.cols:
+                        bad.append((st, "edge", "row %d reaches column %d of %d: %s" % (n, w, st.cols, st.lines[n - 1])))
+                if st.wraps > max_wraps:
+                    bad.append((st, "wrap", "%d line%s ran past the last column" % (st.wraps, "" if st.wraps == 1 else "s")))
+        if not last:
+            if st.scrolls and st.screen == "alt" and not st.switched:
+                bad.append((st, "scroll", "the full screen scrolled %d row%s" % (st.scrolls, "" if st.scrolls == 1 else "s")))
+            if st.scrolls and in_place and opened and not st.resized:
+                bad.append((st, "scroll", "a screen redrawn in place scrolled %d row%s" % (st.scrolls, "" if st.scrolls == 1 else "s")))
+            if st.outside:
+                bad.append((st, "outside", "%d cursor address%s beyond the window" % (st.outside, "" if st.outside == 1 else "es")))
+            if not st.cursor_hidden and not stale:
+                r, c = st.cursor
+                if c < st.widths[r]:
+                    bad.append((st, "cursor", "the cursor shows at row %d column %d with text to its right: %s" % (r + 1, c + 1, st.lines[r])))
+                below = [n for n in range(r + 1, st.rows) if st.widths[n]]
+                if below:
+                    bad.append((st, "cursor", "the cursor shows at row %d with text below it on row %d: %s" % (r + 1, below[0] + 1, st.lines[below[0]])))
+            if st.screen == "alt" and not any(st.widths):
+                bad.append((st, "empty", "the program waits for a key on an empty full screen"))
+            if in_place and before is not None and not st.resized and before.rows == st.rows:
+                k = moved_by(before.lines, st.lines)
+                if k:
+                    bad.append((st, "moved", "a screen redrawn in place moved %d row%s %s" % (
+                        abs(k), "" if abs(k) == 1 else "s", "down" if k > 0 else "up")))
+            opened = opened or in_place
+            before = st if in_place else None
+        for n, line in enumerate(st.lines, 1):
+            if "�" in line:
+                bad.append((st, "broken", "row %d holds a character cut in half: %s" % (n, line)))
+        if last and tape.get("ended") and not tape.get("error"):
+            if tape["ended"] != "exited" and "hangup" not in tape["ended"]:
+                bad.append((st, "ended", "the program was %s" % tape["ended"]))
+        if ended:
+            if tape.get("sane") is False:
+                bad.append((st, "restored", tape.get("verdict", "terminal not sane")))
+            if st.style != ptydrive.PLAIN:
+                bad.append((st, "colour", "left on for the shell: %s" % ptydrive.style_tags(st.style)))
+            r, c = st.cursor
+            # A program ended by a signal it did not catch stops where it
+            # was. The shell starts its prompt on a new line after that.
+            if c != 0 and not tape.get("signal"):
+                bad.append((st, "column", "the cursor ends at column %d, so the shell's prompt starts mid line: %s" % (c + 1, st.lines[r])))
+            below = [n for n in range(r + 1, st.rows) if st.widths[n]]
+            if below:
+                bad.append((st, "below", "text is left below the cursor on row %d: %s" % (below[0] + 1, st.lines[below[0]])))
+    return bad
+
+
+def moved_by(old, new):
+    """How many rows a frame moved between two stops: the shift under which
+    most of its rows line up, when that is not zero. A screen redrawn in
+    place redraws every row where it was."""
+    rows = [i for i, line in enumerate(old) if line.strip()]
+    if len(rows) < 6:
+        return 0
+    best_k, best = 0, sum(1 for i in rows if new[i] == old[i])
+    for k in (-3, -2, -1, 1, 2, 3):
+        hits = sum(1 for i in rows if 0 <= i + k < len(new) and new[i + k] == old[i])
+        if hits > best:
+            best_k, best = k, hits
+    return best_k if best * 2 > len(rows) else 0
+
+
+def cmd_frames(argv):
+    max_wraps = 0
+    line_wraps = False
+    while argv[:1] in (["--max-wraps"], ["--line-wraps"]):
+        if argv[0] == "--line-wraps":
+            line_wraps = True
+            argv = argv[1:]
+        else:
+            max_wraps = int(argv[1])
+            argv = argv[2:]
+    total = bad_total = 0
+    for path in argv:
+        rp = Replay(path)
+        bad = frame_rules(rp, max_wraps, line_wraps)
+        total += len(rp.stops)
+        bad_total += len(bad)
+        for st, rule, words in bad:
+            print("%s: %s: %s: %s" % (os.path.basename(path), st.name(), rule, words))
+    print("frames: %d stops in %d walk%s, %d broken rule%s" % (
+        total, len(argv), "" if len(argv) == 1 else "s", bad_total, "" if bad_total == 1 else "s"))
+    return 1 if bad_total else 0
+
+
+# ── flicker ─────────────────────────────────────────────────────────────────
+
+def flicker_of(st):
+    """What one redraw showed on its way, as a dict of counts."""
+    out = {"clears": 0, "scrolls": 0, "blanked": 0, "flashed": 0, "rewritten": 0, "across": 0, "ms": 0}
+    if st.switched:
+        return out                      # to or from the full screen: all of it changed
+    out["clears"] = st.clears
+    if st.screen == "alt" or st.cursor_hidden:
+        out["scrolls"] = st.scrolls
+    for r, c, seq in st.flicker or []:
+        first, final = seq[0][0], seq[-1][0]
+        middle = [v for v, _, _ in seq[1:-1]]
+        if first == final:
+            out["flashed"] += 1
+        elif None in middle:
+            out["blanked"] += 1
+        else:
+            out["rewritten"] += 1
+        # Seen by a terminal only when the wrong value and its repair came in
+        # two reads. The longest such gap is how long it stood.
+        # Several keys sent in one write are several redraws with no stop
+        # between them, so a value that stood between two blanks may have
+        # been a screen the program meant. Only a blank between two drawn
+        # values, or a value between two equal drawn ones, is surely wrong.
+        split = False
+        for i in range(1, len(seq) - 1):
+            before, here, after = seq[i - 1][0], seq[i][0], seq[i + 1][0]
+            if before is None or after is None:
+                continue
+            if here is not None and before != after:
+                continue
+            if seq[i][1] != seq[i + 1][1]:
+                split = True
+                out["ms"] = max(out["ms"], seq[i + 1][2] - seq[i][2])
+        if split:
+            out["across"] += 1
+    return out
+
+
+def flicker_words(f):
+    parts = []
+    if f["clears"]:
+        parts.append("whole screen erased" if f["clears"] == 1 else "whole screen erased %d times" % f["clears"])
+    if f["scrolls"]:
+        parts.append("scrolled %d row%s" % (f["scrolls"], "" if f["scrolls"] == 1 else "s"))
+    for key, words in (("blanked", "went blank and were drawn again"), ("flashed", "changed and came back"),
+                       ("rewritten", "were drawn twice")):
+        if f[key]:
+            parts.append("%d cell%s %s" % (f[key], "" if f[key] == 1 else "s", words))
+    if f["across"]:
+        parts.append("%d of them across two reads, the longest %d ms" % (f["across"], f["ms"]))
+    return ", ".join(parts)
+
+
+def cmd_flicker(argv):
+    detail = False
+    if argv[:1] == ["--detail"]:
+        detail = True
+        argv = argv[1:]
+    redraws = dirty = clears = scrolls = cells = across = 0
+    longest = 0
+    for path in argv:
+        rp = Replay(path, journal=True)
+        prev = "start"
+        for st in rp.stops:
+            f = flicker_of(st)
+            n = f["blanked"] + f["flashed"] + f["rewritten"]
+            redraws += 1
+            if f["clears"] or f["scrolls"] or n:
+                dirty += 1
+                clears += f["clears"]
+                scrolls += f["scrolls"]
+                cells += n
+                across += f["across"]
+                longest = max(longest, f["ms"])
+                print("%s: after %s, to %s: %s" % (os.path.basename(path), prev, st.name(), flicker_words(f)))
+                if detail:
+                    rows = {}
+                    for r, c, seq in st.flicker or []:
+                        rows.setdefault(r, []).append(c)
+                    for r in sorted(rows):
+                        print("    row %d columns %d to %d: %s" % (r + 1, min(rows[r]) + 1, max(rows[r]) + 1, st.lines[r]))
+            prev = st.why
+    print("flicker: %d of %d redraws showed something on the way: %d whole-screen erase%s, %d scrolled row%s, "
+          "%d cell%s drawn more than once, %d of them across two reads, the longest %d ms" % (
+              dirty, redraws, clears, "" if clears == 1 else "s", scrolls, "" if scrolls == 1 else "s",
+              cells, "" if cells == 1 else "s", across, longest))
+    return 0
+
+
+# ── glyphs ──────────────────────────────────────────────────────────────────
+
+EAW_WORDS = {"A": "ambiguous", "W": "wide", "F": "wide", "H": "narrow", "Na": "narrow", "N": "neutral"}
+
+
+def glyph_table(paths):
+    seen = {}
+    for path in paths:
+        rp = Replay(path)
+        for st in rp.stops:
+            for line in st.lines:
+                for ch in line:
+                    if ord(ch) > 0x7e:
+                        seen.setdefault(ch, set()).add((path, st.n))
+    return seen
+
+
+def glyph_bad(ch):
+    cat = unicodedata.category(ch)
+    if ch == "�":
+        return "a character cut in half"
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return "two columns wide"
+    if unicodedata.combining(ch) or cat in ("Mn", "Me", "Cf"):
+        return "takes no column"
+    if cat in ("Co", "Cn", "Cs", "Cc"):
+        return "not a character a font is sure to have"
+    if ord(ch) > 0xffff:
+        return "outside the basic plane, where fonts differ most"
+    return ""
+
+
+def cmd_glyphs(argv):
+    seen = glyph_table(argv)
+    rc = 0
+    for ch in sorted(seen):
+        eaw = unicodedata.east_asian_width(ch)
+        bad = glyph_bad(ch)
+        if bad:
+            rc = 1
+        print("U+%04X  %s  %-9s  %s%s" % (ord(ch), ch, EAW_WORDS.get(eaw, eaw),
+                                          unicodedata.name(ch, "NO NAME").lower(), "  REFUSED: " + bad if bad else ""))
+    amb = [ch for ch in seen if unicodedata.east_asian_width(ch) == "A"]
+    print("glyphs: %d outside ASCII, %d of ambiguous width, %d refused" % (
+        len(seen), len(amb), len([ch for ch in seen if glyph_bad(ch)])))
+    return rc
+
+
+# ── wide ────────────────────────────────────────────────────────────────────
+
+def cmd_wide(argv):
+    stops = broken = 0
+    worst = {}
+    for path in argv:
+        rp = Replay(path, ambiguous=2)
+        for st in rp.stops:
+            if st.kind == "end":
+                continue
+            stops += 1
+            why = []
+            if st.wraps:
+                why.append("%d line%s wrapped" % (st.wraps, "" if st.wraps == 1 else "s"))
+            if st.scrolls and st.screen == "alt" and not st.switched:
+                why.append("scrolled %d" % st.scrolls)
+            if why:
+                broken += 1
+                key = "%dx%d" % (st.rows, st.cols)
+                worst[key] = worst.get(key, 0) + 1
+                print("%s: %s: %s" % (os.path.basename(path), st.name(), ", ".join(why)))
+    sizes = ", ".join("%s at %s" % (worst[k], k) for k in sorted(worst))
+    print("wide: %d of %d screens break when ambiguous characters take two columns%s" % (
+        broken, stops, " (" + sizes + ")" if sizes else ""))
+    return 0
+
+
+# ── tmux ────────────────────────────────────────────────────────────────────
+
+SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
+
+
+def tmux_cells(text, rows, cols):
+    """tmux capture-pane -e output as rows of (char, style)."""
+    out = []
+    for line in text.split("\n")[:rows]:
+        cells = []
+        fg, bold, dim, underline = ptydrive.PLAIN
+        pos = 0
+        for m in SGR_RE.finditer(line):
+            for ch in line[pos:m.start()]:
+                cells.append((ch, (fg, bold, dim, underline)))
+            pos = m.end()
+            nums = [int(p) if p else 0 for p in m.group(1).split(";")] if m.group(1) else [0]
+            i = 0
+            while i < len(nums):
+                n = nums[i]
+                if n == 0:
+                    fg, bold, dim, underline = ptydrive.PLAIN
+                elif n == 1:
+                    bold = True
+                elif n == 2:
+                    dim = True
+                elif n == 22:
+                    bold = dim = False
+                elif n == 4:
+                    underline = True
+                elif n == 24:
+                    underline = False
+                elif n in ptydrive.FG:
+                    fg = ptydrive.FG[n]
+                elif n == 39:
+                    fg = ""
+                elif n == 38 and i + 2 < len(nums) and nums[i + 1] == 5:
+                    fg = str(nums[i + 2])
+                    i += 2
+                i += 1
+        for ch in line[pos:]:
+            cells.append((ch, (fg, bold, dim, underline)))
+        out.append(cells)
+    while len(out) < rows:
+        out.append([])
+    return out
+
+
+class Tmux:
+    """One tmux server of its own, one pane that shows what is written into a
+    pipe. Nothing of the caller's tmux is touched: the socket is in a scratch
+    directory and the server reads no config file."""
+
+    def __init__(self, rows, cols):
+        self.dir = tempfile.mkdtemp(prefix="ptycheck-tmux.")
+        self.sock = os.path.join(self.dir, "s")
+        self.fifo = os.path.join(self.dir, "in")
+        os.mkfifo(self.fifo)
+        conf = os.path.join(self.dir, "conf")
+        with open(conf, "w") as f:
+            # No window-size line: tmux 3.3a ends its server on a detached
+            # new-session with a size when the config sets it to manual.
+            # resize-window sets it for the window by itself.
+            f.write("set -g status off\nset -sg escape-time 0\n"
+                    "set -g default-terminal xterm-256color\nset -g remain-on-exit on\n")
+        env = dict(os.environ)
+        env.pop("TMUX", None)
+        env["LC_ALL"] = env.get("LC_ALL") or "C.UTF-8"
+        self.env = env
+        self._t("-f", conf, "new-session", "-d", "-s", "w", "-x", str(cols), "-y", str(rows),
+                "stty raw -echo; exec cat '%s'" % self.fifo)
+        self.w = os.open(self.fifo, os.O_WRONLY)
+        self.n = 0
+
+    def _t(self, *args):
+        return subprocess.run(["tmux", "-u", "-S", self.sock] + list(args), env=self.env, check=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("utf-8", "replace")
+
+    def feed(self, data):
+        while data:
+            n = os.write(self.w, data)
+            data = data[n:]
+
+    def settle(self):
+        """Waits until tmux has taken every byte fed so far: a pane title set
+        after them comes back from tmux."""
+        self.n += 1
+        mark = "ptycheck-%d" % self.n
+        self.feed(("\x1b]2;%s\x07" % mark).encode())
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            if self._t("display-message", "-p", "-t", "w", "#{pane_title}").strip() == mark:
+                return
+            time.sleep(0.01)
+        raise RuntimeError("tmux did not take the bytes within 10 seconds")
+
+    def resize(self, rows, cols):
+        self.settle()
+        self._t("resize-window", "-t", "w", "-x", str(cols), "-y", str(rows))
+
+    def look(self, rows, cols):
+        self.settle()
+        facts = self._t("display-message", "-p", "-t", "w",
+                        "#{cursor_x} #{cursor_y} #{cursor_flag} #{alternate_on} #{pane_width} #{pane_height}").split()
+        text = self._t("capture-pane", "-p", "-e", "-t", "w")
+        return {
+            "cursor": (int(facts[1]), int(facts[0])),
+            "cursor_hidden": facts[2] == "0",
+            "screen": "alt" if facts[3] == "1" else "main",
+            "size": (int(facts[5]), int(facts[4])),
+            "cells": tmux_cells(text, rows, cols),
+        }
+
+    def close(self):
+        try:
+            os.close(self.w)
+        except OSError:
+            pass
+        subprocess.run(["tmux", "-S", self.sock, "kill-server"], env=self.env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+def tmux_compare(path):
+    """Stops compared and the differences, as lines of words."""
+    rp = Replay(path)
+    tape = rp.tape
+    rows, cols = tape["size"]
+    emu = ptydrive.Emulator(rows, cols)
+    tm = Tmux(rows, cols)
+    diffs = []
+    compared = skipped = 0
+    resized_main = False
+    stop_n = 0
+    try:
+        events = list(tape["events"]) + [{"t": "end"}]
+        for ev in events:
+            if ev["t"] == "out":
+                data = base64.b64decode(ev["b64"])
+                emu.feed(data)
+                tm.feed(data)
+                continue
+            if ev["t"] == "resize":
+                emu.resize(ev["rows"], ev["cols"])
+                tm.resize(ev["rows"], ev["cols"])
+                resized_main = True
+                continue
+            if ev["t"] == "key" and not ev.get("asked", True):
+                continue
+            if ev["t"] not in ("key", "end"):
+                continue
+            stop_n += 1
+            st = rp.stops[stop_n - 1]
+            # Terminals differ on what a resize does to the shell's own screen
+            # (tmux reflows it, xterm cuts it). What was drawn before the
+            # resize there is not Cleat's to answer for.
+            if resized_main and not emu.on_alt:
+                skipped += 1
+                continue
+            seen = tm.look(emu.rows, emu.cols)
+            compared += 1
+            g = emu.grid
+            if seen["size"] != (emu.rows, emu.cols):
+                diffs.append("%s: size: ptydrive %dx%d, tmux %dx%d" % ((st.name(), emu.rows, emu.cols) + seen["size"]))
+                continue
+            if seen["screen"] != st.screen:
+                diffs.append("%s: screen: ptydrive %s, tmux %s" % (st.name(), st.screen, seen["screen"]))
+            if seen["cursor_hidden"] != st.cursor_hidden:
+                diffs.append("%s: cursor: ptydrive %s, tmux %s" % (
+                    st.name(), "hidden" if st.cursor_hidden else "shown", "hidden" if seen["cursor_hidden"] else "shown"))
+            if not st.cursor_hidden and seen["cursor"] != (g.r, g.c):
+                diffs.append("%s: cursor at: ptydrive row %d col %d, tmux row %d col %d" % (
+                    st.name(), g.r + 1, g.c + 1, seen["cursor"][0] + 1, seen["cursor"][1] + 1))
+            for r in range(emu.rows):
+                mine = [(t, s) for t, s in g.cells[r] if t != ""]
+                theirs = seen["cells"][r]
+                a = "".join(t for t, _ in mine).rstrip()
+                b = "".join(t for t, _ in theirs).rstrip()
+                if a != b:
+                    diffs.append("%s: row %d: ptydrive %r, tmux %r" % (st.name(), r + 1, a, b))
+                    continue
+                for c in range(len(a)):
+                    if a[c] == " ":
+                        continue
+                    if mine[c][1] != theirs[c][1]:
+                        diffs.append("%s: row %d column %d (%s): ptydrive [%s], tmux [%s]" % (
+                            st.name(), r + 1, c + 1, a[c], ptydrive.style_tags(mine[c][1]),
+                            ptydrive.style_tags(theirs[c][1])))
+                        break
+    finally:
+        tm.close()
+    return compared, skipped, diffs
+
+
+def cmd_tmux(argv):
+    if not shutil.which("tmux"):
+        sys.stderr.write("ptycheck: tmux is not on this host\n")
+        return 2
+    total = skipped_total = bad = 0
+    for path in argv:
+        compared, skipped, diffs = tmux_compare(path)
+        total += compared
+        skipped_total += skipped
+        bad += len(diffs)
+        for d in diffs:
+            print("%s: %s" % (os.path.basename(path), d))
+    print("tmux: %d stops compared in %d walk%s, %d not compared, %d difference%s" % (
+        total, len(argv), "" if len(argv) == 1 else "s", skipped_total, bad, "" if bad == 1 else "s"))
+    return 1 if bad else 0
+
+
+def cmd_stops(argv):
+    rp = Replay(argv[0], journal=True)
+    for st in rp.stops:
+        cur = "cursor hidden" if st.cursor_hidden else "cursor at row %d col %d" % (st.cursor[0] + 1, st.cursor[1] + 1)
+        print("%s, %s, at %d ms, %d wraps, %d scrolls%s" % (
+            st.name(), cur, st.ms, st.wraps, st.scrolls, ", screen switched" if st.switched else ""))
+    return 0
+
+
+def main(argv):
+    cmds = {"frames": cmd_frames, "flicker": cmd_flicker, "glyphs": cmd_glyphs, "wide": cmd_wide,
+            "tmux": cmd_tmux, "stops": cmd_stops}
+    if len(argv) < 3 or argv[1] not in cmds:
+        sys.stdout.write(__doc__)
+        return 0 if len(argv) > 1 and argv[1] in ("-h", "--help", "help") else 2
+    try:
+        return cmds[argv[1]](argv[2:])
+    except ptydrive.Unmodelled as e:
+        sys.stderr.write("ptycheck: the tape holds %s\n" % e)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -9,6 +9,7 @@
 # assert_*. See test/pty/README.md.
 
 PTYDRIVE="$PROJECT_ROOT/test/pty/ptydrive.py"
+PTYCHECK="$PROJECT_ROOT/test/pty/ptycheck.py"
 
 # A UTF-8 locale this host has. The plain ones first, so a walk reads the
 # same on every host: the first name locale -a prints on a Mac is Dutch.
@@ -36,6 +37,14 @@ _pty_setup() {
   mkdir -p "$TEST_TEMP/proj"
   PROJECT="$(cd "$TEST_TEMP/proj" && pwd -P)"
   PTY_JSON="$TEST_TEMP/walk.json"
+  PTY_TAPE="$TEST_TEMP/walk.tape"
+  # Every walk is judged by the rules of ptycheck.py frames. A test whose
+  # subject breaks one on purpose says which: PTY_RULES=0 for none,
+  # PTY_MAX_WRAPS for lines it means to wrap, PTY_LINE_WRAPS=1 for the typed
+  # choices and the typed list, whose lines are not folded to the window.
+  PTY_RULES=1
+  PTY_MAX_WRAPS=0
+  PTY_LINE_WRAPS=0
   PTY_CLI="$CLI"
   GLOBAL="$HOME/.config/cleat/config"
   BOX_FILE="$HOME/.config/cleat/egress-boxes/$(_pty_cname "$PROJECT")"
@@ -52,21 +61,34 @@ _pty_cname() {
 }
 
 # pty_walk <ROWSxCOLS> [<cleat argument>...] -- <step>...
-# Runs $PTY_CLI in a window of that size. rc 0 when every step was met. A
-# step that was not met prints why and the screen it stopped on.
+# Runs $PTY_CLI in a window of that size. rc 0 when every step was met and
+# every screen the program stopped on kept the rules of ptycheck.py frames.
+# A step that was not met prints why and the screen it stopped on (rc 1). A
+# broken rule prints the stop, the rule and the row (rc 4).
 pty_walk() {
-  local size="$1"
+  local size="$1" rc=0
   shift
   local args=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do args+=("$1"); shift; done
   [ $# -gt 0 ] && shift
-  rm -f "$PTY_JSON"
+  rm -f "$PTY_JSON" "$PTY_TAPE"
   env PATH="$MOCK_BIN:$PATH" HOME="$HOME" LC_ALL="$PTY_LOCALE" LANG="$PTY_LOCALE" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
-    python3 "$PTYDRIVE" run --size "$size" --cwd "$PROJECT" --json "$PTY_JSON" \
-    -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@"
+    python3 "$PTYDRIVE" run --size "$size" --cwd "$PROJECT" --json "$PTY_JSON" --tape "$PTY_TAPE" \
+    -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
+  [ "$rc" = 0 ] || return "$rc"
+  [ "${PTY_RULES:-1}" = 1 ] || return 0
+  local lw=()
+  if [ "${PTY_LINE_WRAPS:-0}" = 1 ]; then lw=(--line-wraps); fi
+  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
+    cat "$TEST_TEMP/walk.rules" >&2
+    return 4
+  fi
 }
+
+# What the last walk looked like on the way: pty_check flicker|glyphs|wide|tmux|stops.
+pty_check() { python3 "$PTYCHECK" "$@" "$PTY_TAPE"; }
 
 # What the last walk saw.
 pty_frame() { python3 "$PTYDRIVE" get "$PTY_JSON" frame "$1"; }          # every row of a frame

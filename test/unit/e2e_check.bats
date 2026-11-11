@@ -25,7 +25,10 @@ setup() {
   mkdir -p "$TREE/test/e2e/lib" "$TREE/test/unit" "$TREE/test/pty" "$STUB" "$BIN" "$TEST_TEMP/work" "$TEST_TEMP/dd"
   : > "$CALLS"
   export STUB CALLS
-  cp "$PROJECT_ROOT/test/e2e/check.sh" "$TREE/test/e2e/check.sh"
+  # The copy looks for the file that marks a throwaway engine in the test's
+  # own directory, so a test can make it and none depends on this host's /etc.
+  OWNED="$TEST_TEMP/owned-engine-mark"
+  sed "s|^OWNED_MARK=.*|OWNED_MARK=\"$OWNED\"|" "$PROJECT_ROOT/test/e2e/check.sh" > "$TREE/test/e2e/check.sh"
   cp "$PROJECT_ROOT/test/e2e/host-facts.sh" "$TREE/test/e2e/host-facts.sh"
   : > "$TREE/test/e2e/lib/portlint.py"
   : > "$TREE/test/unit/egress_alpha.bats"
@@ -59,10 +62,17 @@ exit "$(cat "$STUB/$key.rc" 2>/dev/null || echo 0)"
 SH
   chmod +x "$TREE/test.sh"
 
-  # A case script: --list, a verdict line, a result a test can set.
-  for s in egress-real prove-bites egress-engine egress-claude; do
-    cat > "$TREE/test/e2e/$s.sh" <<'SH'
-#!/usr/bin/env bash
+  # A case script: --list, a verdict line, a result a test can set. A line
+  # of its own text names the flags it takes, as a real one's usage does:
+  # the harness, prove-bites and the engine script take --assume-validated,
+  # the owned script takes that and --i-own-this-daemon, the Claude one none.
+  for s in egress-real prove-bites egress-engine egress-claude egress-owned; do
+    case "$s" in
+      egress-claude) flags="# takes no flag of the two" ;;
+      egress-owned) flags="# takes --assume-validated and --i-own-this-daemon" ;;
+      *) flags="# takes --assume-validated" ;;
+    esac
+    { printf '#!/usr/bin/env bash\n%s\n' "$flags"; cat <<'SH'
 me="$(basename "$0" .sh)"
 if [ "${1:-}" = --list ]; then
   printf 'E01  shape\nE20  a denial\nE76  setup commands\nE78  relay death\nE79  orphaned gateway\nE80  gateway crash\nE84  out of pids\nE90  refusing engine\n'
@@ -73,6 +83,7 @@ printf '%s %s\n' "$me" "$*" >> "$CALLS"
 if [ -f "$STUB/$me.out" ]; then cat "$STUB/$me.out"; else printf 'ok    E01   shape\nPASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n'; fi
 exit "$(cat "$STUB/$me.rc" 2>/dev/null || echo 0)"
 SH
+    } > "$TREE/test/e2e/$s.sh"
     chmod +x "$TREE/test/e2e/$s.sh"
   done
 
@@ -142,7 +153,8 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_line --regexp '^lint +yes +here '
   assert_line --regexp '^real +yes +engine '
   assert_line --regexp '^bites +no +engine '
-  assert_line --regexp '^engine +no +owned '
+  assert_line --regexp '^engine +no +bottle '
+  assert_line --regexp '^owned +no +owned '
   assert_line --regexp '^login +no +owned '
   run cat "$CALLS"
   assert_output ""
@@ -184,16 +196,57 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_success
   assert_line --regexp '^  unit +ok +[0-9]+s +here +43 total  43 passed  \(9s\)$'
   assert_line --regexp '^  pty +ok +[0-9]+s +here +40 passed \(inside the unit run\)$'
-  assert_line --regexp '^  owned +- +- +- +no test/e2e/egress-owned\.sh in this tree$'
   assert_line --regexp '^  login +- +- +- +no test/e2e/egress-login\.sh in this tree$'
-  assert_line --regexp '^PASS: 8 layers ok, 2 not run\. The full check took '
+  assert_line --regexp '^PASS: 9 layers ok, 1 not run\. The full check took '
   run cat "$CALLS"
   assert_line "test.sh"
   refute_line --partial "test.sh egress"
   assert_line "egress-real --assume-validated"
   assert_line "prove-bites --assume-validated"
-  assert_line "egress-engine "
+}
+
+@test "check: a script is handed the two flags only when its own text names them" {
+  check --full --only engine,owned,claude
+  assert_success
+  run cat "$CALLS"
+  # In a bottle the engine is never Docker Desktop on macOS and is always a
+  # throwaway one, so every flag a script names is handed over.
+  assert_line "egress-engine --assume-validated"
+  assert_line "egress-owned --i-own-this-daemon --assume-validated"
   assert_line "egress-claude "
+}
+
+@test "check --native beside the file that marks a throwaway engine: the owned scripts run on this daemon, the engine script in the bottle" {
+  echo Linux > "$STUB/uname"
+  : > "$OWNED"
+  check --full --native --only engine,owned,claude
+  assert_success
+  assert_line --regexp '^  engine +ok +[0-9]+s +bottle '
+  assert_line --regexp '^  owned +ok +[0-9]+s +native '
+  assert_line --regexp '^  claude +ok +[0-9]+s +native '
+  run cat "$CALLS"
+  assert_line "egress-owned --i-own-this-daemon --assume-validated"
+  assert_line "bottle exec check cd cli && ./test/e2e/egress-engine.sh --assume-validated "
+  refute_line --partial "egress-owned.sh"
+  refute_line --partial "egress-claude.sh"
+}
+
+@test "check --native on a Mac without that file: an owned script goes into the bottle and is told the engine there is its own" {
+  echo Darwin > "$STUB/uname"
+  check --full --native --only owned
+  assert_success
+  assert_line --regexp '^  owned +ok +[0-9]+s +bottle '
+  run cat "$CALLS"
+  assert_line "bottle exec check cd cli && ./test/e2e/egress-owned.sh --i-own-this-daemon --assume-validated "
+}
+
+@test "check: the evidence of a failed bottle run is pulled from the directory the script named" {
+  echo 1 > "$STUB/egress-engine.rc"
+  printf 'FAIL  G01   a quit\n  logs: /home/dev/.cleat-e2e-engine/logs/20261111-101500\nFAIL: 0 ok, 1 failed\n' > "$STUB/egress-engine.out"
+  check --full --only engine
+  assert_failure 1
+  run cat "$CALLS"
+  assert_line "bottle pull check /home/dev/.cleat-e2e-engine/logs/20261111-101500 $TEST_TEMP/logs/engine-evidence"
 }
 
 @test "check: the table has a row for each layer and the verdict is the last line" {
@@ -390,10 +443,12 @@ SH
   assert_line "bottle down t5x"
   check --only real --bottle-name "Bad Name"
   assert_failure 2
+  check --only real --bottle-name abcdefghijklm
+  assert_failure 2
+  assert_output --partial "at most 12 characters"
 }
 
 @test "check --native on a Mac: the harness runs on this machine's engine with the shipped validated line" {
-  [ ! -e /etc/cleat-e2e-owned-engine ] || skip "this host says its engine is a throwaway one"
   echo Darwin > "$STUB/uname"
   check --full --native
   assert_success
@@ -404,7 +459,7 @@ SH
   assert_line "egress-real "
   assert_line "prove-bites "
   refute_line --partial "egress-real.sh --assume-validated"
-  assert_line "bottle exec check cd cli && ./test/e2e/egress-engine.sh "
+  assert_line "bottle exec check cd cli && ./test/e2e/egress-engine.sh --assume-validated "
   assert_line "docker version --format {{.Server.Platform.Name}}"
 }
 
@@ -457,7 +512,6 @@ SH
 }
 
 @test "check: the list for a person drops the Mac run after a full native pass on macOS and the facts once both are read" {
-  [ ! -e /etc/cleat-e2e-owned-engine ] || skip "this host says its engine is a throwaway one"
   check
   assert_line --partial "The harness on the Mac itself, once for a release"
   assert_line --partial "The VM manager and the file sharing kind for the validation record"

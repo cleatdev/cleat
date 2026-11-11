@@ -40,13 +40,16 @@ OWNED_MARK="/etc/cleat-e2e-owned-engine"
 #          owned   in the bottle. On this machine's daemon only when the
 #                  file /etc/cleat-e2e-owned-engine says the engine is a
 #                  throwaway one (a CI runner)
+#          bottle  in the bottle, always. egress-engine.sh takes the engine
+#                  away with a driver, and the one it has by default knows
+#                  the bottle's engine only (lib/engine-bottle.sh)
 LAYERS='
 lint|yes|here|the test scripts are portable and parse (portlint, shellcheck when it is installed)
 unit|yes|here|unit tests against the docker stub (quick: the egress files, full: all of ./test.sh)
 pty|yes|here|the egress editor in a real pseudo-terminal (egress_pty.bats)
 real|yes|engine|the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
 bites|no|engine|the harness fails on broken copies of the CLI (prove-bites.sh)
-engine|no|owned|the engine going away under a caged session (egress-engine.sh)
+engine|no|bottle|the engine going away under a caged session (egress-engine.sh)
 owned|no|owned|what walks, kills or pulls on a whole daemon (egress-owned.sh)
 claude|no|owned|a Claude Code session in the cage (egress-claude.sh)
 login|no|owned|a sign-in through the cage (egress-login.sh)
@@ -60,12 +63,21 @@ facts|yes|here|the engine facts for the validation record (host-facts.sh)
 # the launch gate wants --full.
 SLOW_CASES="E76 E78 E79 E80 E84"
 
-# What each script of another track is handed. One place to change it.
+# What each script of another track is handed besides the flags below. One
+# place to change it.
 layer_args() {                           # <layer id>
   case "$1" in
     engine|owned|claude|login) printf '%s' "" ;;
   esac
 }
+
+# Two flags are handed to a script only when its own text names them, so a
+# script that does not know one is never stopped by it:
+#   --assume-validated   wherever the engine is not Docker Desktop on macOS.
+#                        A bottle's engine never is
+#   --i-own-this-daemon  wherever the engine is a throwaway one: in a bottle,
+#                        or on this machine beside the file that says so
+takes_flag() { grep -q -e "$2" "$SELF_DIR/$1" 2>/dev/null; }
 
 # What still needs a person, whatever passed here. One line each.
 #   condition | text
@@ -152,6 +164,7 @@ for l in $OPT_ONLY $OPT_SKIP; do
   is_layer "$l" || die "no such layer: $l (see --list)"
 done
 case "$BNAME" in ""|*[!a-z0-9]*) die "--bottle-name takes lowercase letters and digits" ;; esac
+[ "${#BNAME}" -le 12 ] || die "--bottle-name takes at most 12 characters"
 
 if [ "$OPT_LIST" = 1 ]; then
   printf '%-7s %-6s %-7s %s\n' "layer" "quick" "where" "what"
@@ -416,22 +429,29 @@ quick_cases() {
 }
 
 # Runs one script of test/e2e where its layer belongs and reads its verdict.
-run_script() {                           # <layer id> <script name> <place: engine|owned> <arguments>
-  local id="$1" script="$2" place="$3" args="$4" rc=0 line native=0
+run_script() {                           # <layer id> <script name> <place: engine|owned|bottle> <arguments>
+  local id="$1" script="$2" place="$3" args="$4" rc=0 line native=0 assume=1 inlogs
   if [ ! -f "$SELF_DIR/$script" ]; then
     L_RESULT=- L_DETAIL="no test/e2e/$script in this tree" L_WHERE=-
     return
   fi
   if [ "$NATIVE" = 1 ]; then
-    if [ "$place" = engine ] || [ -e "$OWNED_MARK" ]; then native=1; fi
+    case "$place" in
+      engine) native=1 ;;
+      owned) if [ -e "$OWNED_MARK" ]; then native=1; fi ;;
+    esac
+  fi
+  # Anything but Docker Desktop on macOS is an engine the shipped CLI
+  # refuses, so the copy under test has to be told to accept it.
+  if [ "$native" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ]; then assume=0; fi
+  if [ "$assume" = 1 ] && takes_flag "$script" "--assume-validated"; then
+    args="--assume-validated $args"
+  fi
+  if takes_flag "$script" "--i-own-this-daemon"; then
+    if [ "$native" = 0 ] || [ -e "$OWNED_MARK" ]; then args="--i-own-this-daemon $args"; fi
   fi
   if [ "$native" = 1 ]; then
     L_WHERE=native
-    # Anything but Docker Desktop on macOS is an engine the shipped CLI
-    # refuses, so the copy under test has to be told to accept it.
-    if [ "$place" = engine ] && [ "$(uname -s 2>/dev/null)" != Darwin ]; then
-      args="--assume-validated $args"
-    fi
     # shellcheck disable=SC2086
     run_logged "$LOGS/$id.out" bash "$SELF_DIR/$script" $args || rc=$?
   else
@@ -440,11 +460,14 @@ run_script() {                           # <layer id> <script name> <place: engi
       L_RESULT=FAIL L_DETAIL="$BOTTLE_WHY"
       return
     fi
-    if [ "$place" = engine ]; then args="--assume-validated $args"; fi
     run_logged "$LOGS/$id.out" bash "$BOTTLE" exec "$BNAME" "cd cli && ./test/e2e/$script $args" || rc=$?
     if [ "$rc" != 0 ]; then
       # The evidence of a failed run, out of the bottle before it is removed.
-      bash "$BOTTLE" pull "$BNAME" /home/dev/.cleat-e2e/logs "$LOGS/$id-evidence" > /dev/null 2>&1 < /dev/null || true
+      # A script names its evidence on a line "  logs: <dir>". The last one
+      # counts. A script cut short before that line used the harness's place.
+      inlogs="$(strip_ansi < "$LOGS/$id.out" | sed -n 's/^ *logs: *\(\/[A-Za-z0-9/._-]*\) *$/\1/p' | tail -n 1)"
+      [ -n "$inlogs" ] || inlogs=/home/dev/.cleat-e2e/logs
+      bash "$BOTTLE" pull "$BNAME" "$inlogs" "$LOGS/$id-evidence" > /dev/null 2>&1 < /dev/null || true
     fi
   fi
   line="$(verdict_line "$LOGS/$id.out")"
@@ -476,7 +499,7 @@ l_real() {
   run_script real egress-real.sh engine "$args"
 }
 l_bites() { run_script bites prove-bites.sh engine ""; }
-l_engine() { run_script engine egress-engine.sh owned "$(layer_args engine)"; }
+l_engine() { run_script engine egress-engine.sh bottle "$(layer_args engine)"; }
 l_owned() { run_script owned egress-owned.sh owned "$(layer_args owned)"; }
 l_claude() { run_script claude egress-claude.sh owned "$(layer_args claude)"; }
 l_login() { run_script login egress-login.sh owned "$(layer_args login)"; }

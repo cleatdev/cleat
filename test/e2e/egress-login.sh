@@ -59,7 +59,7 @@ PAGE_MARK="BOX-AUTHORED-PAGE"
 CASES='
 L01||the real Claude Code starts its sign-in in the cage, takes the callback and is refused by the real token endpoint
 L02||a sign-in on the python forward ends in Auth saved to account lab-a, with the login in that account alone
-L03|F1|the same sign-in on the socat forward, the box listening on 127.0.0.1 alone as Claude Code 2.1.322 does
+L03||the same sign-in on the socat forward, the box listening on 127.0.0.1 alone as Claude Code 2.1.322 does
 L04||a box that listens on ::1 alone is reached by both forwards
 L05||a switch to a second account and back: each login stays in its store and the box holds the one it is pinned to
 L06||a sign-in as another person in a pinned box is held and never written over the account
@@ -591,33 +591,38 @@ setup() {
 # ── Cases ────────────────────────────────────────────────────────────────────
 # Item 4 of the short list, the half no stand-in can play: the real binary.
 c_L01() {
-  local counts0 counts1 rows0 url new
-  to_base || { fail "the cage could not be brought to its base state"; return 0; }
-  pin lab-a
-  counts0="$(gw_counts)"; rows0="$(gw_allow_rows)"
-  signin python 100 mode=real -- code=e2e-made-up-code max_time=45
-  [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
-  want_has "Authenticating with your Anthropic team account" "cleat login did not start"
-  want_has "Opening browser" "the real Claude Code did not start its sign-in under the cage"
-  url="$(head -n 1 "$BR_DIR/opened.log" 2>/dev/null)"
-  case "$url" in
-    https://claude.com/*redirect_uri=http%3A%2F%2Flocalhost%3A*|https://claude.ai/*redirect_uri=http%3A%2F%2Flocalhost%3A*) ;;
-    "") fail "the host was never asked to open the sign-in URL the real Claude Code makes" ;;
-    *) fail "the URL the host opened is not an authorize URL at claude.com with a loopback redirect: $(printf '%s' "$url" | cut -c1-120)" ;;
-  esac
-  want_answered
-  want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
-  want_has "status code 400" "the token endpoint did not answer the made-up code with a 400"
-  counts1="$(gw_counts)"
-  new="$(gw_allow_hosts_since "$rows0")"
-  note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new"
-  [ "${counts1%% *}" -gt "${counts0%% *}" ] 2>/dev/null || fail "the gateway allowed no new tunnel during the sign-in (allowed and denied before: $counts0, after: $counts1)"
-  want_eq "${counts1##* }" "${counts0##* }" "denials at the gateway during the sign-in (it must need nothing outside the policy)"
-  case " $new " in *" platform.claude.com "*) ;; *) fail "no allow row for platform.claude.com, the host of the token endpoint (new rows: ${new:-none})" ;; esac
-  [ "$RC" != 0 ] || fail "cleat login exited 0 for a sign-in the token endpoint refused"
-  want_not "Auth saved" "cleat login said a refused sign-in was saved"
-  [ ! -s "$(store_file lab-a)" ] || fail "account lab-a holds a credential after a refused sign-in"
-  remark "$(docker exec "$CN" "$BOX_CLAUDE.e2e-real" --version 2>/dev/null | head -n 1 | cut -d' ' -f1), allow rows: ${new% }"
+  local b counts0 counts1 rows0 url new seen=""
+  for b in python socat; do
+    to_base || { fail "the cage could not be brought to its base state"; return 0; }
+    pin lab-a
+    counts0="$(gw_counts)"; rows0="$(gw_allow_rows)"
+    signin "$b" 100 mode=real -- code=e2e-made-up-code max_time=45
+    if [ $? = 2 ]; then remark "no socat on this host, the socat half proves nothing"; continue; fi
+    [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
+    want_has "Authenticating with your Anthropic team account" "cleat login did not start"
+    want_has "Opening browser" "the real Claude Code did not start its sign-in under the cage"
+    url="$(head -n 1 "$BR_DIR/opened.log" 2>/dev/null)"
+    case "$url" in
+      https://claude.com/*redirect_uri=http%3A%2F%2Flocalhost%3A*|https://claude.ai/*redirect_uri=http%3A%2F%2Flocalhost%3A*) ;;
+      "") fail "the host was never asked to open the sign-in URL the real Claude Code makes" ;;
+      *) fail "the URL the host opened is not an authorize URL at claude.com with a loopback redirect: $(printf '%s' "$url" | cut -c1-120)" ;;
+    esac
+    want_answered
+    want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
+    want_has "status code 400" "the token endpoint did not answer the made-up code with a 400"
+    counts1="$(gw_counts)"
+    new="$(gw_allow_hosts_since "$rows0")"
+    note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new"
+    [ "${counts1%% *}" -gt "${counts0%% *}" ] 2>/dev/null || fail "the gateway allowed no new tunnel during the sign-in (allowed and denied before: $counts0, after: $counts1)"
+    want_eq "${counts1##* }" "${counts0##* }" "denials at the gateway during the sign-in (it must need nothing outside the policy)"
+    case " $new " in *" platform.claude.com "*) ;; *) fail "no allow row for platform.claude.com, the host of the token endpoint (new rows: ${new:-none})" ;; esac
+    [ "$RC" != 0 ] || fail "cleat login exited 0 for a sign-in the token endpoint refused"
+    want_not "Auth saved" "cleat login said a refused sign-in was saved"
+    [ ! -s "$(store_file lab-a)" ] || fail "account lab-a holds a credential after a refused sign-in"
+    [ "$CASE_FAIL" = 0 ] || { fail "(the lines above are from the $b forward)"; return 0; }
+    seen="$seen${seen:+ and }$b"
+  done
+  remark "$(docker exec "$CN" "$BOX_CLAUDE.e2e-real" --version 2>/dev/null | head -n 1 | cut -d' ' -f1) on the $seen forward, allow rows: ${new% }"
 }
 
 # Item 4, cleat's own side: the forward, the harvest, the message.

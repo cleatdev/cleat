@@ -584,6 +584,59 @@ DOCKEOF
   esac
 }
 
+@test "regression vNEXT: the socat callback forward lost the request of a box that listens on 127.0.0.1 alone" {
+  # The fallback from ::1 to 127.0.0.1 was two `docker exec -i` joined by `||`
+  # on the host. The first read the browser's request off the socket while its
+  # socat in the box was refused, so the second connected with nothing left to
+  # send. Claude Code 2.1.322 listens on 127.0.0.1 alone, so on every host with
+  # socat the callback arrived empty and the browser got an empty reply. Found
+  # on a real engine by test/e2e/egress-login.sh, case L03.
+  #
+  # The test above could not see it: its docker answers the 127.0.0.1 leg
+  # without reading a request and refuses the ::1 leg without reading one. This
+  # docker behaves as the real one does. With -i it takes what is on stdin,
+  # whether the command in the box works or not. Without -i it reads nothing.
+  command -v socat >/dev/null 2>&1 || skip "socat is not installed on this host"
+  mkdir -p "$TEST_TEMP/bin"
+  cat > "$TEST_TEMP/bin/docker" <<'DOCKEOF'
+#!/usr/bin/env bash
+[ "$1" = exec ] || exit 1
+shift
+interactive=0
+if [ "$1" = -i ]; then interactive=1; shift; fi
+[ "$1" = mybox ] && [ "$2" = socat ] || exit 1
+target="${!#}"
+line=""
+[ "$interactive" = 1 ] && IFS= read -r -t 2 line
+case "$target" in
+  TCP6:localhost:45006) exit 1 ;;
+  TCP:localhost:45006)
+    case "$line" in
+      "GET /callback"*) printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK' ;;
+      *) exit 1 ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+DOCKEOF
+  chmod +x "$TEST_TEMP/bin/docker"
+  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45006 mybox "$TEST_TEMP/plog6" &
+  local ppid=$!
+  local i connected=0
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if exec 9<>/dev/tcp/127.0.0.1/45006 2>/dev/null; then connected=1; break; fi
+    sleep 0.3
+  done
+  [ "$connected" = 1 ] || { kill "$ppid" 2>/dev/null; echo "proxy never bound the port"; return 1; }
+  printf 'GET /callback?code=x HTTP/1.0\r\n\r\n' >&9
+  local reply; reply="$(_portable_timeout 5 cat <&9)"
+  exec 9<&- 2>/dev/null || true
+  kill "$ppid" 2>/dev/null || true; wait "$ppid" 2>/dev/null || true
+  case "$reply" in
+    *OK*) : ;;
+    *) echo "REGRESSION: the request never reached the 127.0.0.1 leg: '$reply'"; return 1 ;;
+  esac
+}
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # v0.6.5: cmd_run wrote empty {} overlay and bind-mounted to

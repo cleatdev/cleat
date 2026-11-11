@@ -1,0 +1,17 @@
+#!/bin/sh
+# locale(1) for the BSD userland image of test/e2e/bsd-leg.sh. musl ships no
+# such command and knows three locales: C, POSIX and C.UTF-8. This prints
+# that, which is all the tests ask it (test/pty/pty.bash and hooks.bats read
+# `locale -a` to find a UTF-8 locale). Without it every terminal test skips.
+case "${1:-}" in
+  -a)
+    printf 'C\nC.UTF-8\nPOSIX\n'
+    ;;
+  *)
+    for v in LANG LC_CTYPE LC_NUMERIC LC_TIME LC_COLLATE LC_MONETARY LC_MESSAGES; do
+      eval "x=\${$v:-}"
+      printf '%s="%s"\n' "$v" "$x"
+    done
+    printf 'LC_ALL=%s\n' "${LC_ALL:-}"
+    ;;
+esac

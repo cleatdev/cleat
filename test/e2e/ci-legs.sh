@@ -45,6 +45,9 @@ REPO="$(cd "$SELF_DIR/../.." && pwd)"
 WORKFLOW="$REPO/.github/workflows/test.yml"
 MARK="/etc/cleat-e2e-owned-engine"
 MARK_AWAY="$MARK.moved-aside-by-ci-legs"
+# What shellcheck needs for bin/cleat, in megabytes, with room to spare. See
+# leg_lint. Measured, not guessed: the number is in the header.
+LINT_NEED_MB="${CLEAT_E2E_LINT_NEED_MB:-10000}"
 
 # id | default | needs the owned-engine file | what it is
 LEGS='
@@ -184,11 +187,34 @@ keep_named_logs() {                      # <leg> <output file>
 }
 last_verdict() { strip_ansi < "$1" | grep -E '^(PASS|FAIL)' | tail -n 1; }
 
+# The memory this host may use, in megabytes: the smaller of its cgroup's cap
+# and the machine's own.
+mem_cap_mb() {
+  local c="" t f
+  for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+    if [ -r "$f" ]; then c="$(cat "$f" 2>/dev/null)"; break; fi
+  done
+  t="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
+  case "$t" in ''|*[!0-9]*) t=0 ;; esac
+  case "$c" in
+    ''|max|*[!0-9]*) printf '%s' "$t" ;;
+    *) c=$((c / 1048576)); if [ "$t" -gt 0 ] && [ "$t" -lt "$c" ]; then printf '%s' "$t"; else printf '%s' "$c"; fi ;;
+  esac
+}
+
 REMARK=""
 leg_lint() {                             # <output file>
-  local out="$1" n=0 bad=0 line
+  local out="$1" n=0 bad=0 line cap
   [ -f "$WORKFLOW" ] || { REMARK="no $WORKFLOW to read the lint lines from"; return 1; }
   command -v shellcheck >/dev/null 2>&1 || { REMARK="shellcheck is not on PATH"; return 1; }
+  # The linter holds gigabytes for a file the size of bin/cleat. Under a cap
+  # that is too small the kernel kills it. Such a kill has taken the bottle's
+  # dockerd with it. So the leg does not start there and says what to set.
+  cap="$(mem_cap_mb)"
+  if [ "$cap" -gt 0 ] && [ "$cap" -lt "$LINT_NEED_MB" ]; then
+    REMARK="not run: this host may use $cap MB and shellcheck on bin/cleat wants $LINT_NEED_MB. Make the bottle again with more: BOTTLE_MEM=12g"
+    return 1
+  fi
   : > "$out"
   # The lint job's own lines. Only the plain shape is run: shellcheck, long
   # options and one file of this tree. Any other shape fails the leg unread.
@@ -201,8 +227,12 @@ leg_lint() {                             # <output file>
       continue
     fi
     printf -- '--- %s\n' "$line" >> "$out"
-    # shellcheck disable=SC2086
-    if ! run_leg_cmd "$out.one" $line; then bad=$((bad + 1)); printf 'FAILED: %s\n' "$line" >> "$out"; fi
+    # If memory runs out all the same, shellcheck is the one to go. (SC2016:
+    # the single quotes are for the inner shell. SC2086: the line is words.)
+    # shellcheck disable=SC2086,SC2016
+    if ! run_leg_cmd "$out.one" sh -c 'echo 1000 > /proc/self/oom_score_adj 2>/dev/null; exec "$@"' sh $line; then
+      bad=$((bad + 1)); printf 'FAILED: %s\n' "$line" >> "$out"
+    fi
     cat "$out.one" >> "$out"; rm -f "$out.one"
     [ -z "$STOPPED" ] || return 1
   done <<EOF

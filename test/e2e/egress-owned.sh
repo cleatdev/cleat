@@ -466,6 +466,20 @@ done
 exit 1
 EOF
   chmod 0755 "$SBX_BIN/e2e-end-session"
+  # Returns once the Claude Code process of a box is there: the session is
+  # open, so everything a launch does before it has been done.
+  cat > "$SBX_BIN/e2e-wait-session" <<'EOF'
+#!/bin/sh
+box="$1"; i=0
+while [ "$i" -lt 160 ]; do
+  if docker exec -u 0 "$box" sh -c 'for d in /proc/[0-9]*; do a="$(tr "\000" " " < "$d/cmdline" 2>/dev/null | cut -d" " -f1)"; case "$a" in claude|*/claude|*/claude/versions/*) exit 0 ;; esac; done; exit 1' 2>/dev/null; then
+    exit 0
+  fi
+  i=$((i + 1)); sleep 0.5
+done
+exit 1
+EOF
+  chmod 0755 "$SBX_BIN/e2e-wait-session"
   # Has the box append one hook event to its spool, again until the host hook
   # has written its file (the bridge skips what was there before it began to
   # read), then ends the session.
@@ -1236,15 +1250,18 @@ c_O11() {
   local stamp now
   [ -d "$RUN_DIR/$C_SWB" ] || { fail "the box has no run dir at $RUN_DIR/$C_SWB"; return 0; }
   # A real session in B, ended from outside: B is then running with nothing in
-  # it, detached. Its run dir is stamped when a session opens and again when it
-  # ends. The stamp is moved an hour back while the session is open, so a fresh
-  # one afterwards is the stamp of the session's end.
-  xpty "$P_SWB" --run "Claude launched=e2e-age $RUN_DIR/$C_SWB 3600; e2e-end-session $C_SWB" -- start
+  # it, detached. The grace is measured from the time of its run dir. That
+  # time is moved an hour back once Claude Code runs in the box, which is
+  # after everything the opening of a session writes, so a fresh one
+  # afterwards was set by the session's end. (Two things set it there: the
+  # stamp itself and the removal of the session's own marker file. Either
+  # alone keeps it fresh, so no one line of the CLI makes this check fail.)
+  xpty "$P_SWB" --run "Claude launched=e2e-wait-session $C_SWB && e2e-age $RUN_DIR/$C_SWB 3600; e2e-end-session $C_SWB" -- start
   want_has "[ptyask] ran: Claude launched" "the session in the box that is to idle never opened"
   stamp="$(python3 -c 'import os,sys; print(int(os.stat(sys.argv[1]).st_mtime))' "$RUN_DIR/$C_SWB" 2>/dev/null || printf 0)"
   now="$(date +%s)"
   if [ "$((now - stamp))" -gt 30 ]; then
-    fail "the end of the session did not stamp the box's run dir (its time is $((now - stamp)) s old), so the grace would be measured from the wrong moment"
+    fail "the end of the session left the box's run dir with a time $((now - stamp)) s old, so the grace would be measured from the wrong moment"
   fi
   # Inside the grace of one minute, by that real stamp: left alone.
   xsweep "$P_SWA" start

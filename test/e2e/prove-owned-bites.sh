@@ -15,6 +15,16 @@
 # O15 has no break here. It records what the engine reports and judges
 # nothing of the CLI.
 #
+# One check of O11 has no break either: that the end of a session leaves the
+# box's run dir with a fresh time. A break of the stamp line was tried
+# (exec_claude, touch "$CLEAT_RUN_DIR/${cname}") and the case stayed ok,
+# rightly: the session also removes its own marker file from that directory,
+# which renews the time as well.
+#
+# A break that does not work, kept out for the same reason: _CONFIG_FP_VERSION
+# raised by one. A box whose stored fingerprint has another format version is
+# not compared at all, so nothing reads as changed.
+#
 # Written for bash 3.2 and BSD coreutils, like its neighbours.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
@@ -28,7 +38,7 @@ CLI="$REPO/bin/cleat"
 #   how it must end: FAIL.
 breaks() {
   cat <<'BREAKS_END'
-released-box-reads-as-changed~O01~FAIL~(top)~_CONFIG_FP_VERSION=2~_CONFIG_FP_VERSION=3
+released-box-reads-as-changed~O01~FAIL~compute_config_fingerprint~  if [[ "${_EGRESS_FP_CAGED:-0}" == 1 ]]; then~  if true; then
 box-before-its-policy-passes-the-gate~O02~FAIL~_egress_create_drift~    _egress_recreate_refuse policy "$_cname" "it was created before its egress policy, so it has no cage." "" " recreates it under the policy"~    return 0
 second-image-question~O03~FAIL~_resolve_config_drift~      _REBUILD_PROMPTED=1~      :
 teardown-skips-the-image-check~O04~FAIL~_egress_refuse_before_teardown~  _egress_images_before_teardown~  :
@@ -42,7 +52,6 @@ sweep-keeps-a-gateway-with-no-box~O10~FAIL~_egress_sweep_gateways~    docker rm 
 sweep-keeps-the-rendered-policy~O10~FAIL~_egress_sweep_gateways~    rm -rf "$CLEAT_CONFIG_DIR/egress-rendered/$gfor"~    :
 sweep-ignores-the-grace~O11~FAIL~_sweep_idle_boxes~    (( now - age < grace_secs )) && continue~    :
 sweep-leaves-the-gateway-of-the-box-it-stopped~O11~FAIL~_sweep_idle_boxes~  for _v in "${victims[@]}"; do _egress_stop "$_v"; done~  :
-session-end-does-not-stamp~O11~FAIL~exec_claude~    touch "$CLEAT_RUN_DIR/${cname}" 2>/dev/null || true~    :
 sweep-ignores-the-create-window~O12~FAIL~_egress_sweep_gateways~    cands+="$(_egress_box_hash "$c")|$c|creating"$'\n'~    :
 a-stale-marker-reads-fresh~O13~FAIL~_egress_create_marker_fresh~  [ "$(( now - age ))" -lt "$_EGRESS_CREATE_GRACE_SECS" ]~  true
 hooks-without-the-flag-is-created~O14~FAIL~_egress_hooks_conflict~  cap_is_active hooks 2>/dev/null || return 1~  return 1

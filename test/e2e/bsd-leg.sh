@@ -483,6 +483,11 @@ teardown() {
   rm -rf "$TREE" "$SEEDED" "$LEG_HOME"
 }
 
+kept_note() {
+  say "Kept for a look around:$LANES $CN_ENGINE (those that were started) and $ROOT"
+  say "Remove it all:  docker rm -f$LANES $CN_ENGINE; rm -rf $TREE $SEEDED $LEG_HOME"
+}
+
 on_exit() {
   local rc=$? p
   trap - EXIT INT TERM HUP
@@ -491,8 +496,7 @@ on_exit() {
   for p in $LANE_PIDS; do kill "$p" 2>/dev/null || true; done
   if [ "$OPT_KEEP" = 1 ] && [ "$TORN_DOWN" = 0 ]; then
     say ""
-    say "Kept for a look around:$LANES $CN_ENGINE (those that were started) and $ROOT"
-    say "Remove it all:  docker rm -f$LANES $CN_ENGINE; rm -rf $TREE $SEEDED $LEG_HOME"
+    kept_note
   elif [ "$TORN_DOWN" = 0 ]; then
     say ""
     say "Stopped early: removing what this run made."
@@ -991,6 +995,8 @@ say ""
 LEFT=0
 if [ "$OPT_KEEP" = 1 ]; then
   say "Teardown skipped (--keep)."
+  kept_note
+  TORN_DOWN=1
 else
   teardown
   for c in $LANES "$CN_ENGINE"; do

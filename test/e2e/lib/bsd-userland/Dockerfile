@@ -8,8 +8,8 @@
 #
 #   1. bash is 3.2.57, built from source, at /bin/bash and first on PATH.
 #   2. The tools a Mac does not have are gone: timeout, flock, setsid, nproc,
-#      truncate, stdbuf, md5sum and the sha*sum family (a Mac before macOS 15
-#      has only md5 and shasum). No inotifywait and no GNU sed or stat either.
+#      truncate, stdbuf, md5sum and the sha*sum family (an older Mac has only
+#      md5 and shasum). No inotifywait and no GNU sed or stat either.
 #   3. /tmp is a link to /private/tmp, as on a Mac.
 #   4. /var/folders is a link to /private/var/folders. bsd-leg.sh points TMPDIR
 #      there with a trailing slash, the shape a Mac hands every process.

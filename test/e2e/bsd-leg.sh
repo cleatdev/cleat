@@ -153,17 +153,21 @@ say()  { printf '%s\n' "$*"; }
 die()  { printf '\nbsd-leg: %s\n' "$*" >&2; exit 2; }
 
 # A command with a time limit, without timeout(1), which macOS does not have.
-# When the limit is met the file <mark> is written first.
+# When the limit is met the file <mark> is written first. The watchdog looks
+# at the command once a second and ends with it, so a run that is stopped
+# leaves no sleeper behind to signal a stranger's process an hour later.
 bounded() {                              # <secs> <mark> <command...>
   local secs="$1" mark="$2" pid wd rc
   shift 2
   "$@" &
   pid=$!
   (
-    trap 'kill "$sp" 2>/dev/null; exit 0' TERM
-    sleep "$secs" &
-    sp=$!
-    wait "$sp"
+    i=0
+    while [ "$i" -lt "$secs" ]; do
+      kill -0 "$pid" 2>/dev/null || exit 0
+      sleep 1
+      i=$((i + 1))
+    done
     : > "$mark"
     pkill -TERM -P "$pid" 2>/dev/null
     kill -TERM "$pid" 2>/dev/null
@@ -482,6 +486,8 @@ teardown() {
 on_exit() {
   local rc=$? p
   trap - EXIT INT TERM HUP
+  # A signal can arrive while a case has this shell's output in a file.
+  exec 1>&5 2>&6
   for p in $LANE_PIDS; do kill "$p" 2>/dev/null || true; done
   if [ "$OPT_KEEP" = 1 ] && [ "$TORN_DOWN" = 0 ]; then
     say ""
@@ -495,6 +501,7 @@ on_exit() {
   rm -rf "$LOCK"
   exit "$rc"
 }
+exec 5>&1 6>&2
 trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP

@@ -50,6 +50,10 @@ THE REPORT
     held_back: <names>
     side model=<model> server_tools=<types> read=<what it sent, on one line>
     server_tool_requests=<how many requests carried a server tool>
+    named <N>: <the host names in the tool results turn N carried>
+  A named line comes only for a turn whose results name a host. It is how a
+  test reads "the page that was fetched names these hosts" with no model to
+  list them.
 """
 import json
 import re
@@ -98,6 +102,13 @@ def result_texts(message):
 
 
 NAME_LINE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{2,60}$")
+# How much of one tool result the record keeps. A fetched page of documentation
+# names its hosts well past its first screen.
+RESULT_CAP = 60000
+# A host name as a page of documentation writes one: labels and one of a few
+# endings. Narrow on purpose, so that settings.json or llms.txt is no host.
+HOST_NAME = re.compile(
+    r"(?<![A-Za-z0-9._@-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|ai|org|net|io|dev))(?![A-Za-z0-9_-])")
 
 
 def named_lines(messages):
@@ -193,7 +204,7 @@ class Handler(BaseHTTPRequestHandler):
             "tools": names, "server_tools": server,
             "held_back": named_lines(messages) if turn else [],
             "read": "" if turn else read,
-            "results": [t[:4000] for t in result_texts(last)],
+            "results": [t[:RESULT_CAP] for t in result_texts(last)],
             "answer": step.get("tool") or "text",
         })
         if "tool" in step:
@@ -251,7 +262,7 @@ def report():
     except OSError as e:
         sys.stderr.write("fakemodel: cannot read %s: %s\n" % (RECORD, e))
         return 1
-    tools, held, server_n = [], [], 0
+    tools, held, server_n, named = [], [], 0, []
     for r in rows:
         if r.get("server_tools"):
             server_n += 1
@@ -260,6 +271,9 @@ def report():
             held = held or r.get("held_back", [])
             print("turn %s answer=%s result=%s" % (
                 r.get("asked"), r.get("answer"), one_line(" | ".join(r.get("results", [])), 600)))
+            hosts = sorted(set(HOST_NAME.findall(" ".join(r.get("results", [])))))
+            if hosts:
+                named.append("named %s: %s" % (r.get("asked"), " ".join(hosts)))
         elif r.get("method") == "POST" and r.get("path", "").endswith("/v1/messages"):
             print("side model=%s server_tools=%s read=%s" % (
                 r.get("model", ""), ",".join(r.get("server_tools", [])), one_line(r.get("read", ""), 300)))
@@ -268,6 +282,8 @@ def report():
     print("tools: %s" % " ".join(sorted(tools)))
     print("held_back: %s" % " ".join(held))
     print("server_tool_requests=%d" % server_n)
+    for line in named:
+        print(line)
     return 0
 
 

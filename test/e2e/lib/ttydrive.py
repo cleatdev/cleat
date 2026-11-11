@@ -46,8 +46,12 @@ STEPS (one argument each, run in order)
 
 OUTPUT
   One line per step, then "exit=<status>". Exit status 0 when every step was
-  met, 1 when a step ran out of time (the last words written are printed),
-  2 on a usage error.
+  met, 1 when a step was not (the last words written are printed), 2 on a
+  usage error. A step that was not met says which of two things happened:
+  "ran out of time" when the program was still running and never wrote the
+  words, "the program ended before the words came" when it had closed its
+  terminal. The first is a screen that reads differently. The second is a
+  program that gave up.
 """
 import errno
 import fcntl
@@ -319,6 +323,9 @@ def main():
             if kind in ("wait", "seen", "any"):
                 texts = arg.split("|") if kind == "any" else [arg]
                 got = run.wait_any(texts, 0 if kind == "seen" else run.mark, deadline)
+                if got is None and run.fd is None:
+                    failed = "step %d (%s): the program ended before the words came" % (n, step)
+                    break
                 if got is None:
                     failed = "step %d (%s) ran out of time after %ds" % (n, step, deadline)
                     break

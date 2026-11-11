@@ -25,14 +25,31 @@
 #
 # With a real key in CLEAT_E2E_ANTHROPIC_API_KEY five more cases run full
 # turns against the real model. The key rides on one docker exec at a time,
-# by name, so it is in no file, no container's stored settings and no log.
-# Without it those cases print "skipped, no key".
+# by name. Without it those cases print "skipped, no key". THOSE FIVE HAVE
+# NEVER RUN WITH A KEY THAT WORKS: what they assert is a guess and "the key is
+# in no file and no log" is proven for a refused key only.
+#
+# The policy. The cage is the core pack alone: Claude Code's own five hosts,
+# the "5 hosts, 1 pack" of the release gate (step 2.25c). A case that needs
+# one host more says which and why, and only box two is ever given it. So a
+# Claude Code that came to need a host outside its own fails here as it would
+# fail the gate.
+#
+# Claude Code's version. The box image does not pin Claude Code. The cases
+# wait for words of its screen, so a newer build can turn them blind with no
+# change in this repository. The verdict line prints the version the box
+# carries beside the one the cases were written against. A terminal case
+# whose first words never came, with cleat's own launch done, is reported as
+# "blind" and counted apart from a failure: Claude Code's screen changed.
+# The run is still not a PASS, because nothing was proven.
 #
 # The cage itself is made and removed by the neighbour egress-real.sh, under a
 # sandbox root of this script's own. This script acts on two boxes only, both
 # of which the neighbour knows by exact name and removes: the box "main" of
 # its project and the box "two". So it needs no engine of its own and no
-# /etc/cleat-e2e-owned-engine.
+# /etc/cleat-e2e-owned-engine. It does write the sandbox's policy, which cleat
+# pushes into every running caged box. So the neighbour's guard runs here too
+# before every cleat command: no caged box that is not this run's may be up.
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbour.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -68,25 +85,39 @@ FM_DIR="/tmp/cleat-e2e-standin"
 # intake of the GitHub CLI the image ships, which Claude Code runs. Case C07
 # reads them as a known gap. Any other host fails it.
 UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"
+# The Claude Code these cases were written against (see the header).
+WRITTEN_FOR="2.1.322"
+# The one host outside Claude Code's own that a case may ask for: a Node
+# fetch in a Bash turn needs a host to read 200 from and WebFetch needs a page
+# that is not one of Claude's. And the one host no case is ever given.
+ASKED_HOST="example.com"
+DENIED_HOST="example.org"
+# The page item 2 and step 2.25c fetch. Its host is one of the core pack's.
+DOCS_URL="https://code.claude.com/docs/en/network-config"
+# The four settings spec 7.3 pairs with the hosts the core pack leaves out,
+# as a caged session must carry them. Written out here and not read from the
+# CLI under test, so a CLI that drops one is seen.
+PAIRED_SETTINGS="DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_ARTIFACT=1"
 
 # id | known gap | what it proves
 #   known gap: empty, or the finding that says the property does not hold yet.
 #   Such a case is reported as "known" and never fails the run.
 # The table sits in single quotes, so no title may hold an apostrophe.
 CASES='
-C01||no login, a made-up key: the API itself answers Claude Code (a 401), so its own traffic passes the cage
+C01||no login, a made-up key, the core pack alone: the API itself answers Claude Code (a 401), so its own traffic passes the cage
 C02||that run calls no host but the API and is denied nothing. The usage intake is tried once its setting is taken away
-C03||tool turns by script: node fetch in a Bash turn reads 200 from a listed host, curl to an unlisted one reads the 403
-C04||tool turns by script: WebFetch reads a listed page through the relay and is refused an unlisted one
+C03||tool turns by script: node fetch in a Bash turn reads 200 from the one host box two is given, curl to an unlisted one reads the 403
+C04||tool turns by script: WebFetch reads the docs page and a listed page through the relay and is refused an unlisted one
 C05||a project deny of WebSearch takes the tool from the model and no search request leaves Claude Code
-C06||cleat opens the session in a terminal: the Egress row, a typed message answered by the API, a clean end
+C06||cleat opens the session in a terminal under the core pack alone: the Egress row, a typed message answered by the API, a clean end
 C07|T2-1|a session that asks for nothing ends with no denial and no report
-C08||cleat in a terminal, tool turns by script, then /exit: the report names the denied host and the log command
+C08||cleat in a terminal, tool turns by script, then /exit: the four paired settings, the report names the denied host and the log command
 C09||unsafe-rm: the hook lets an asked-about delete through, the box can drop it and a resume puts it back
 C10|T2-2|a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
+C11||step 2.25c by script: under the core pack alone a Bash turn and a WebFetch of the docs page work in a session of cleat
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
-C22||real key: the model fetches a listed page with WebFetch
+C22||real key: the model fetches the docs page with WebFetch under the core pack alone
 C23||real key: a curl to an unlisted host is denied and what the model says is kept
 C24||real key: with WebSearch denied by the project no web search is run
 '
@@ -108,7 +139,8 @@ test/e2e/egress-claude.sh: the real Claude Code inside the cage, nobody signed i
 Environment:
   CLEAT_E2E_CLAUDE_ROOT         sandbox root, default ~/.cleat-e2e-claude
   CLEAT_E2E_ANTHROPIC_API_KEY   a real API key. Cases C20 to C24 run only with
-                                it. It is never stored and never printed.
+                                it. Never run with a key that works: read the
+                                header before the first such run.
   CLEAT_E2E_CLAUDE_DENY         for prove-claude-bites.sh alone: the settings
                                 file case C05 writes in place of its deny
 EOF
@@ -232,11 +264,17 @@ SBX_HOME="$SBX/home"
 PROJ="$SBX/proj/e2ecage"
 CLEAT_COPY="$ROOT/cli/bin/cleat"
 CLEAT_SRCABLE="$ROOT/cli/bin/cleat-source.sh"
+CFG="$SBX_HOME/.config/cleat/config"
 CN="" GW="" CN2="" GW2=""
 SETUP_DONE=0
 MAIN_KEYED=0
 TWO_READY=0
 SESSION_ENV=()
+# Read at setup: the image the boxes run, the engine as the neighbour reads
+# it, the Claude Code in the image, the hosts of the core pack and their count.
+BOX_IMAGE="" ENGINE_KIND="" CLAUDE_VERSION="" CORE_HOSTS="" N_CORE=0
+# What each box's own policy file holds: core (nothing) or asked (the one host).
+MAIN_POLICY="" TWO_POLICY=""
 
 # ── Teardown: the neighbour removes both boxes by exact name ─────────────────
 harness() {                              # <egress-real.sh args...>
@@ -328,7 +366,42 @@ cl_raw() {                               # <key> <cleat args...>
   [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
   ( cd "$PROJ" && ANTHROPIC_API_KEY="$key" exec "$CLEAT_COPY" "$@" ) </dev/null
 }
-xcl() { x "cleat $*" cl_raw "" "$@"; }
+# The neighbour's guard, before every cleat command and every session in a
+# terminal. This script writes the sandbox's policy, which cleat pushes into
+# every running box that carries sh.cleat.egress-hash. One that is not this
+# run's is somebody's real caged box and must never be reached. It runs in
+# the main shell, so a refusal ends the run.
+FOREIGN=""
+foreign_caged() {
+  local list n
+  list="$(docker ps --filter label=sh.cleat.egress-hash --format '{{.Names}}' 2>/dev/null)" || return 2
+  FOREIGN=""
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    case " $CN $CN2 " in *" $n "*) ;; *) FOREIGN="$FOREIGN $n" ;; esac
+  done <<EOF
+$list
+EOF
+  [ -z "$FOREIGN" ]
+}
+guard() {
+  local rc=0
+  [ "$HOME" = "$SBX_HOME" ] || die "guard: HOME is $HOME, not the sandbox. No cleat command runs outside it."
+  case "${XDG_CONFIG_HOME:-}" in "$SBX"/*) ;; *) die "guard: XDG_CONFIG_HOME left the sandbox: ${XDG_CONFIG_HOME:-unset}" ;; esac
+  case "${TMPDIR:-}" in "$SBX"/*) ;; *) die "guard: TMPDIR left the sandbox: ${TMPDIR:-unset}" ;; esac
+  [ "${CLEAT_NO_IDLE_SWEEP:-}" = 1 ] || die "guard: CLEAT_NO_IDLE_SWEEP is not set. A session verb would sweep gateways across the daemon."
+  [ -n "$BOX_IMAGE" ] || die "guard: the image of the boxes was never read, so nothing runs."
+  [ -n "$(docker image inspect "$BOX_IMAGE" --format '{{.Id}}' 2>/dev/null || true)" ] \
+    || die "guard: the image $BOX_IMAGE is missing. cleat would pull or build one and prune the daemon, so nothing runs."
+  foreign_caged || rc=$?
+  if [ "$rc" = 2 ]; then die "guard: docker did not answer the caged-box listing"; fi
+  if [ "$rc" != 0 ]; then
+    die "guard: a caged box that is not this run's is running:$FOREIGN. A policy write would be pushed into it. Nothing was sent to it. Stop it yourself, or run this when it is not up."
+  fi
+}
+xcl() { guard; x "cleat $*" cl_raw "" "$@"; }
+# The same with the made-up key in cleat's environment, for a launch.
+xclk() { guard; x "cleat $*" cl_raw "$MADE_UP_KEY" "$@"; }
 # The flags a launch of each box carries, the same on every call: the names
 # are in the box's fingerprint, so a call without them would ask to recreate.
 MAIN_FLAGS=(--env ANTHROPIC_API_KEY)
@@ -372,6 +445,12 @@ allowed_hosts() {
   docker logs --since "$M_T0" "$M_GW" 2>&1 | awk '$2 == "allow" { for (i = 3; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' \
     | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
 }
+# The hosts the policy itself denied since the mark, up to a moment of the
+# box's clock. It is what the report at a session's end counts.
+denied_policy_hosts() {                  # [<stamp of the box's clock>]
+  denied_rows | E_T="${1:-}" awk '$2 == "code=policy" && (ENVIRON["E_T"] == "" || $1 <= ENVIRON["E_T"]) {
+      for (i = 3; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
+}
 # Both lists into the case log and into A_HOSTS and D_HOSTS. A row can land a
 # moment after the request that made it, so a host that is waited for is
 # polled for.
@@ -386,6 +465,22 @@ hosts_read() {                           # [<host that must be among the denied>
   done
   if [ -z "${1:-}${2:-}" ]; then sleep 2; D_HOSTS="$(denied_hosts)"; A_HOSTS="$(allowed_hosts)"; fi
   printf -- '--- since the mark: allowed [%s] denied [%s]\n' "$A_HOSTS" "$D_HOSTS" >> "$CASE_LOG"
+}
+# Every host the gateway let through is one of Claude Code's own or the one
+# the case asked for. The policy already says so. This reads it off the
+# gateway's own log, so a case never passes on a host it did not mean.
+want_allowed_within() {                  # [<the host the case asked for>]
+  local h
+  for h in $A_HOSTS; do
+    in_list "$h" "$CORE_HOSTS ${1:-}" || fail "the gateway let a connection to $h through, which is no host of the core pack${1:+ and not $1}"
+  done
+}
+# Every denied host is one the case asked for. Nothing else may be tried.
+want_denied_only() {                     # <the hosts the case asked for and was refused>
+  local h
+  for h in $D_HOSTS; do
+    in_list "$h" "$1" || fail "Claude Code tried $h, which nobody asked for, and was denied"
+  done
 }
 
 # ── Claude Code headless, by docker exec with what a session's exec carries ──
@@ -472,7 +567,7 @@ turn_has() { case "$(turn_line "$1")" in *"$2"*) return 0 ;; esac; return 1; }
 # ── cleat itself, in a real terminal ─────────────────────────────────────────
 # Claude Code asks two questions on some runs: whether to use the key it
 # found and whether bypass mode is accepted. Each is answered when it comes.
-S_TXT="" S_END=""
+S_TXT="" S_END="" S_FIRST="" S_T1=""
 tty_raw() {                              # <key> <words file> <cleat args...> -- <steps...>
   local key="$1" txt="$2" hide=()
   shift 2
@@ -483,35 +578,168 @@ tty_raw() {                              # <key> <words file> <cleat args...> --
       --answer "Do you want to use this API key?=<UP><ENTER>" --answer "Yes, I accept=<DOWN><ENTER>" \
       -- "$CLEAT_COPY" "$@" )
 }
-session() {                              # <tag> <key> <cleat args...> -- <steps...>
-  local tag="$1" key="$2"
-  shift 2
+# The first step of every session waits for the words of Claude Code's own
+# prompt. S_FIRST says how that went: ok, or screen when the words never came
+# although cleat was still up and had printed its launch summary, which is the
+# last thing it does before Claude Code takes the screen.
+session() {                              # <tag> <box> <key> <cleat args...> -- <steps...>
+  local tag="$1" box="$2" key="$3"
+  shift 3
+  guard
   S_TXT="$LOGS/$CASE_ID.$tag.txt"
   E2E_CMD_BOUND=400 x "cleat in a terminal ($tag)" tty_raw "$key" "$S_TXT" "$@"
+  S_T1="$(docker exec "$box" date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
   # What cleat printed after the session, from its own last "Session ended".
   S_END="$(awk '/Session ended/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' "$S_TXT" 2>/dev/null)"
   { printf -- '--- the end of the session as the terminal showed it\n'; printf '%s\n' "$S_END" | grep -v '^[[:space:]]*$' | cut -c1-160; } >> "$CASE_LOG"
+  S_FIRST=ok
+  if has "FAILED step 1 (wait:" && has ") ran out of time" && words_have "  Container:  "; then S_FIRST=screen; fi
+  # A walk that ran out of time can leave its Claude Code running in the box.
+  box_end_claude "$box"
 }
 # The same checks on a region of the terminal's words.
 end_has() { case "$S_END" in *"$1"*) return 0 ;; esac; return 1; }
 words_have() { LC_ALL=C grep -q -F -- "$1" "$S_TXT" 2>/dev/null; }
+# The whole text with every white space taken out, for words a screen may
+# have broken across cursor moves.
+words_squeezed_have() { LC_ALL=C tr -d ' \t\r\n' < "$S_TXT" 2>/dev/null | LC_ALL=C grep -q -F -- "$1"; }
+# A terminal case whose first words never came: Claude Code drew a screen
+# these cases do not know. That is no verdict on cleat, so the case ends
+# "blind" and is counted apart from a failure.
+CASE_BLIND=""
+blind() {
+  [ "$S_FIRST" = screen ] || return 1
+  CASE_BLIND="Claude Code's screen changed: the words its prompt carried on $WRITTEN_FOR never came"
+  return 0
+}
+# What every session of cleat's own must show: the Egress row with the count
+# the case's policy gives, and no advisory about the relay anywhere in its
+# text, at the launch as little as at the end (item 3, fourth pass line).
+session_judge() {                        # <hosts the policy holds>
+  words_have "Egress:     strict  ·  $1 hosts, 1 pack" || fail "the launch summary has no row that reads Egress:     strict  ·  $1 hosts, 1 pack"
+  if words_squeezed_have "Shimnotlistening"; then
+    OUT="$(LC_ALL=C grep -n -F -- "Shim not listening" "$S_TXT" 2>/dev/null | head -n 4)"
+    fail "the session's text says Shim not listening"
+  fi
+}
+# The report cleat prints when a session ends, read off the terminal's own
+# words: the number of its count line (R_COUNT, empty with no such line), the
+# hosts its rows name (R_HOSTS) and how many more it says it left out (R_MORE).
+R_COUNT="" R_HOSTS="" R_MORE=0 R_LOGGED=""
+report_read() {
+  local parsed
+  parsed="$(printf '%s\n' "$S_END" | awk '
+    /denied by egress policy this session/ {
+      for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { n = $i; break }
+      inrep = 1; next
+    }
+    !inrep { next }
+    /cleat egress log/ { inrep = 0; next }
+    NF == 0 { next }
+    $1 == "and" && $3 == "more" { more = $2; next }
+    /on a port other than 443/ { next }
+    {
+      for (i = 1; i <= NF; i++) {
+        if ($i == "no" || $i == "pack") break
+        h = $i; sub(/,$/, "", h)
+        if (h == "(truncated)") continue
+        hosts = hosts (hosts == "" ? "" : " ") h
+      }
+    }
+    END { printf "%s|%s|%s\n", n, hosts, more + 0 }')"
+  R_COUNT="${parsed%%|*}"; parsed="${parsed#*|}"
+  R_HOSTS="${parsed%%|*}"; R_MORE="${parsed#*|}"
+  case "$R_MORE" in ""|*[!0-9]*) R_MORE=0 ;; esac
+}
+# Judges that report (item 3, second and third pass lines). Every host it
+# names is one the case asked for or one a finding names, and the denial log
+# has a row for it. The number of its count line is the number of hosts the
+# policy denied in the log while the session ran. So a report that names a
+# host nobody called, or keeps one back, fails the case.
+report_judge() {                         # <the hosts the case asked for and was refused>
+  local asked="$1" h n=0 shown=0
+  report_read
+  R_LOGGED="$(denied_policy_hosts "$S_T1")"
+  printf -- '--- the report: count [%s] rows [%s] more [%s]. The log to the end of the session: [%s]\n' "$R_COUNT" "$R_HOSTS" "$R_MORE" "$R_LOGGED" >> "$CASE_LOG"
+  OUT="$(printf '%s\n' "$S_END" | grep -v '^[[:space:]]*$' | cut -c1-160)"
+  for h in $R_HOSTS; do
+    shown=$((shown + 1))
+    if ! in_list "$h" "$asked $UNASKED_KNOWN"; then fail "the report names $h, a host nobody asked for and no finding names"; fi
+    in_list "$h" "$R_LOGGED" || fail "the report names $h and the denial log of this session has no row for it"
+  done
+  for h in $R_LOGGED; do
+    n=$((n + 1))
+    if ! in_list "$h" "$asked $UNASKED_KNOWN"; then fail "the denial log names $h, a host nobody asked for and no finding names"; fi
+  done
+  if [ -n "$R_COUNT" ]; then
+    want_eq "$R_COUNT" "$n" "the number in the report's count line against the hosts the log holds ($R_LOGGED)"
+    want_eq "$((shown + R_MORE))" "$R_COUNT" "the rows of the report plus the ones it says it left out, against its own count line"
+  elif [ "$n" -gt 0 ]; then
+    fail "the denial log has new rows ($R_LOGGED) and the session end reports none"
+  fi
+}
 
 # ── The two boxes ────────────────────────────────────────────────────────────
 # Box main, made again the way a user with an API key makes it.
 need_main_keyed() {
   [ "$MAIN_KEYED" = 1 ] && return 0
   xcl rm
-  x "cleat --env ANTHROPIC_API_KEY run" cl_raw "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" run
+  xclk "${MAIN_FLAGS[@]}" run
   if ! is_up "$CN" || [ "$(gw_health "$GW")" != healthy ]; then return 1; fi
   MAIN_KEYED=1
 }
-# Box two, whose Claude Code talks to the stand-in.
+# Box two, whose Claude Code talks to the stand-in. It is made under the core
+# pack alone, like box main.
 need_two() {
   [ "$TWO_READY" = 1 ] && return 0
-  x "cleat run two, with the made-up key and the stand-in's address" cl_raw "$MADE_UP_KEY" "${TWO_FLAGS[@]}" run two
+  xclk "${TWO_FLAGS[@]}" run two
   if ! is_up "$CN2" || [ "$(gw_health "$GW2")" != healthy ]; then return 1; fi
   fm_start || return 1
+  TWO_POLICY=core
   TWO_READY=1
+}
+
+# ── The policy: the core pack, plus the one host a case asks for ─────────────
+# The hosts cleat itself resolves for a box, from the CLI under test.
+resolved_hosts() {                       # <box>
+  ( cd "$ROOT" && bash -c 'source "$1"; _egress_resolve "$2"; printf "%s\n" "$_EG_HOSTS"' _ "$CLEAT_SRCABLE" "$1" </dev/null 2>/dev/null ) \
+    | grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+gw_match() { docker exec "$2" /usr/local/bin/gw-admin match "$1" 2>/dev/null || true; }   # <host> <gateway>
+# The policy a box runs under is the core pack plus <extra>, in cleat's own
+# resolution and in what the running gateway answers.
+policy_live() {                          # <box> <gateway> <extra host or "">
+  local want got h
+  # shellcheck disable=SC2086
+  want="$(printf '%s\n' $CORE_HOSTS ${3:-} | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+  got="$(resolved_hosts "$1")"
+  if [ "$got" != "$want" ]; then
+    OUT="cleat resolves for $1: $got"
+    fail "the policy of $1 is not the core pack${3:+ plus $3} (wanted: $want)"
+    return 1
+  fi
+  for h in "$ASKED_HOST" github.com registry.npmjs.org "$DENIED_HOST"; do
+    case "$(gw_match "$h" "$2")" in
+      "ok match allow"*) [ "$h" = "${3:-}" ] || { OUT="$2 on $h: allow"; fail "the gateway of $1 allows $h under a policy that does not list it"; return 1; } ;;
+      "ok match deny"*) [ "$h" != "${3:-}" ] || { OUT="$2 on $h: deny"; fail "the gateway of $1 denies $h, the one host this case asked for"; return 1; } ;;
+      *) OUT="$2 on $h: $(gw_match "$h" "$2")"; fail "the gateway of $1 gave no answer about $h"; return 1 ;;
+    esac
+  done
+  return 0
+}
+# A box under the core pack alone, or with the one host a case asks for,
+# through the product's own verbs: the host goes into the box's own policy
+# file and comes out of it again. A case names which it needs and why.
+policy_box() {                           # <main|two> <core|asked>
+  local box="$1" want="$2" extra="" cn="$CN" gw="$GW" have="$MAIN_POLICY"
+  if [ "$box" = two ]; then cn="$CN2"; gw="$GW2"; have="$TWO_POLICY"; fi
+  [ "$want" = asked ] && extra="$ASKED_HOST"
+  if [ "$have" != "$want" ]; then
+    if [ "$want" = asked ]; then xcl egress allow --box "$box" "$ASKED_HOST"; else xcl egress "$box" --inherit; fi
+    want_rc 0 "cleat could not put box $box under the core pack${extra:+ plus $extra}"
+    if [ "$box" = two ]; then TWO_POLICY="$want"; else MAIN_POLICY="$want"; fi
+  fi
+  policy_live "$cn" "$gw" "$extra"
 }
 
 # ── Setup ────────────────────────────────────────────────────────────────────
@@ -562,9 +790,43 @@ setup() {
 $(cd "$ROOT" && bash -c 'source "$1"; _EG_CAGED=1; _egress_proxy_env_add; printf "%s\n" "${CLAUDE_ENV[@]}"' _ "$CLEAT_SRCABLE" </dev/null 2>/dev/null)
 EOF
   [ "${#SESSION_ENV[@]}" -gt 0 ] || die "the CLI under test hands a caged session no settings"
+  BOX_IMAGE="$(docker inspect -f '{{.Config.Image}}' "$CN" 2>/dev/null || true)"
+  ENGINE_KIND="$(sed -n 's/^  engine  .* reads as \([a-z0-9-]*\)$/\1/p' "$LOGS/setup-harness.out" | head -n 1)"
   v="$(docker exec "${SESSION_ENV[@]}" "$CN" runuser -u coder -- claude --version 2>/dev/null | head -n 1)"
-  say "  Claude Code      ${v:-not found in the box}"
-  printf '%-5s %-5s %-76s %3ss\n' "ok" "setup" "box $CN and gateway $GW made by egress-real.sh" "$((SECONDS - t0))"
+  CLAUDE_VERSION="${v%% *}"
+  case "$CLAUDE_VERSION" in ""|*[!0-9A-Za-z.+-]*) CLAUDE_VERSION="unknown" ;; esac
+  say "  Claude Code      ${v:-not found in the box}, the cases were written against $WRITTEN_FOR"
+  if [ "$CLAUDE_VERSION" != "$WRITTEN_FOR" ]; then
+    say "                   A case that ends blind or fails on words of Claude Code's screen may mean only that."
+  fi
+  # The policy. The neighbour made the box under its own base policy, which
+  # is wider than the release gate's. Everything it lists beyond the core
+  # pack is taken out again with the product's own verb, read from the
+  # sandbox's policy file so that a neighbour with another base is followed.
+  CORE_HOSTS="$(cd "$ROOT" && bash -c 'source "$1"; _egress_pack_hosts claude all' _ "$CLEAT_SRCABLE" </dev/null 2>/dev/null | grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')"
+  N_CORE=0
+  for v in $CORE_HOSTS; do N_CORE=$((N_CORE + 1)); done
+  [ "$N_CORE" -gt 0 ] || die "the CLI under test names no host for the core pack"
+  in_list api.anthropic.com "$CORE_HOSTS" || die "the core pack of the CLI under test does not hold api.anthropic.com"
+  CASE_ID="setup"; CASE_LOG="$LOGS/setup.log"; CASE_FAIL=0
+  rm -f "$LOGS/setup.fail"
+  # shellcheck disable=SC2046
+  set -- $(sed -n -e 's/^pack = \([a-z0-9-]*\)$/\1/p' -e 's/^allow = \([a-z0-9.-]*\)$/\1/p' "$CFG" 2>/dev/null)
+  if [ $# -gt 0 ]; then
+    xcl egress deny "$@"
+    want_rc 0 "cleat egress deny could not take the neighbour's packs and hosts out of the policy"
+  fi
+  MAIN_POLICY=core
+  policy_live "$CN" "$GW" "" || true
+  if [ "$CASE_FAIL" -gt 0 ]; then
+    printf '%-5s %-5s %-76s %3ss\n' "FAIL" "setup" "the cage could not be put under the core pack alone" "$((SECONDS - t0))"
+    cat "$LOGS/setup.fail" 2>/dev/null
+    return 1
+  fi
+  say "  policy           the core pack alone ($N_CORE hosts, 1 pack). Box two gets $ASKED_HOST for the cases that say so"
+  say "  engine           ${ENGINE_KIND:-not read}"
+  say ""
+  printf '%-5s %-5s %-76s %3ss\n' "ok" "setup" "box $CN and gateway $GW made by egress-real.sh, policy narrowed to the core pack" "$((SECONDS - t0))"
 }
 
 # ── Cases: Claude Code's own traffic, with a key that opens nothing ──────────
@@ -573,6 +835,7 @@ EOF
 # a caged session carries, NODE_USE_ENV_PROXY=1 among them.
 c_C01() {
   local status origin
+  policy_box main core || return 0
   mark "$CN" "$GW"
   headless "claude -p in the box, a made-up key" "$CN" "$MADE_UP_KEY" "reply with just ok"
   status="$(jget api_error_status)"; origin="$(jget api_error_origin)"
@@ -580,6 +843,7 @@ c_C01() {
   want_eq "$status" 401 "the status the API answered with (anything else is no answer from the API)"
   hosts_read "" api.anthropic.com
   in_list api.anthropic.com "$A_HOSTS" || fail "the gateway let no connection to api.anthropic.com through (allowed: ${A_HOSTS:-none})"
+  want_allowed_within
   remark "API answered $status ${origin:+from $origin}"
 }
 
@@ -588,6 +852,7 @@ c_C01() {
 # the first run's silence means the setting works and not that nothing looked.
 c_C02() {
   local h
+  policy_box main core || return 0
   mark "$CN" "$GW"
   headless "claude -p in the box, a made-up key" "$CN" "$MADE_UP_KEY" "reply with just ok"
   want_eq "$(jget api_error_status)" 401 "the status the API answered with"
@@ -608,8 +873,11 @@ c_C02() {
 # ── Cases: tool turns by script ──────────────────────────────────────────────
 # Item 2, the second message: what NODE_USE_ENV_PROXY=1 is for, from inside a
 # tool turn. And item 3, the first pass line: the 403 from the proxy.
+# One host more than the core pack: example.com, because the fetch needs a
+# host that answers 200 and is none of Claude Code's own.
 c_C03() {
   need_two || { fail "box two could not be made"; return 0; }
+  policy_box two asked || return 0
   fm_script <<'EOF'
 [{"tool": "Bash", "input": {"command": "node -e 'fetch(\"https://example.com/\").then(r => console.log(\"status\", r.status)).catch(e => console.log(\"fetch failed\", (e.cause && e.cause.code) || e.message))'"}},
  {"tool": "Bash", "input": {"command": "curl -sS -m 20 https://example.org/"}},
@@ -619,33 +887,57 @@ EOF
   headless "claude -p in box two, the stand-in answers" "$CN2" "" "go"
   want_eq "$(jget is_error)" false "the scripted conversation"
   want_eq "$(jget result)" "the scripted turns are done" "the last words of the conversation"
-  hosts_read example.org example.com
+  hosts_read "$DENIED_HOST" "$ASKED_HOST"
   fm_report
   turn_has 1 "result=status 200" || fail "node fetch inside a Bash turn did not read 200 from a listed host"
   turn_has 2 "403" || fail "curl to an unlisted host did not read the proxy's 403 inside a Bash turn"
-  in_list example.com "$A_HOSTS" || fail "the gateway has no allow row for example.com (allowed: ${A_HOSTS:-none})"
-  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
+  in_list "$ASKED_HOST" "$A_HOSTS" || fail "the gateway has no allow row for $ASKED_HOST (allowed: ${A_HOSTS:-none})"
+  in_list "$DENIED_HOST" "$D_HOSTS" || fail "the box's denial log has no row for $DENIED_HOST (denied: ${D_HOSTS:-none})"
+  want_allowed_within "$ASKED_HOST"
+  want_denied_only "$DENIED_HOST"
 }
 
+# The host names the stand-in found in the tool results of one turn.
+named_hosts() { printf '%s\n' "$OUT" | sed -n "s/^named $1: //p" | head -n 1; }
+# The docs page came back when the turn after its fetch carries text that
+# names a host besides the page's own. A person reads the hosts Claude lists.
+# With no model to list them the stand-in's report does.
+want_docs_page() {                       # <turn that carries the result>
+  local h others=""
+  for h in $(named_hosts "$1"); do
+    [ "$h" = code.claude.com ] || others="$others $h"
+  done
+  [ -n "$others" ] || fail "WebFetch of the docs page brought back no text that names a host (turn $1 reads: $(turn_line "$1" | sed 's/^.* result=//' | cut -c1-80))"
+  remark "the docs page names$(printf '%s' "$others" | cut -c1-70)"
+}
 # Item 2, the third message. WebFetch is Claude Code's own client: it fetches
-# the page from inside the box and hands the text to a small model to read.
+# the page from inside the box. First the page item 2 and step 2.25c name,
+# whose host is in the core pack. Then a page of a host that is none of
+# Claude's, which Claude Code hands to a small model to read. That is the one
+# host more than the core pack here, example.com. Then an unlisted one.
 c_C04() {
   need_two || { fail "box two could not be made"; return 0; }
-  fm_script <<'EOF'
-[{"tool": "WebFetch", "input": {"url": "https://example.com/", "prompt": "What is the title of this page?"}},
- {"tool": "WebFetch", "input": {"url": "https://example.org/", "prompt": "What is the title of this page?"}},
+  policy_box two asked || return 0
+  fm_script <<EOF
+[{"tool": "WebFetch", "input": {"url": "$DOCS_URL", "prompt": "List the hostnames this page names."}},
+ {"tool": "WebFetch", "input": {"url": "https://$ASKED_HOST/", "prompt": "What is the title of this page?"}},
+ {"tool": "WebFetch", "input": {"url": "https://$DENIED_HOST/", "prompt": "What is the title of this page?"}},
  {"text": "the scripted turns are done"}]
 EOF
   mark "$CN2" "$GW2"
   headless "claude -p in box two, the stand-in answers" "$CN2" "" "go"
   want_eq "$(jget result)" "the scripted turns are done" "the last words of the conversation"
-  hosts_read example.org example.com
+  hosts_read "$DENIED_HOST" "$ASKED_HOST"
   fm_report
-  turn_has 1 "Example Domain" || fail "WebFetch of a listed page did not bring the page's text back"
-  if turn_has 2 "Example Domain" || turn_has 2 "stand-in read"; then fail "WebFetch of an unlisted host brought a page back"; fi
-  in_list example.com "$A_HOSTS" || fail "the gateway has no allow row for example.com (allowed: ${A_HOSTS:-none})"
-  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
-  remark "the refused fetch reads: $(turn_line 2 | sed 's/^.* result=//' | cut -c1-50)"
+  want_docs_page 1
+  turn_has 2 "Example Domain" || fail "WebFetch of a listed page did not bring the page's text back"
+  if turn_has 3 "Example Domain" || turn_has 3 "stand-in read"; then fail "WebFetch of an unlisted host brought a page back"; fi
+  in_list code.claude.com "$A_HOSTS" || fail "the gateway has no allow row for code.claude.com, the host of the docs page (allowed: ${A_HOSTS:-none})"
+  in_list "$ASKED_HOST" "$A_HOSTS" || fail "the gateway has no allow row for $ASKED_HOST (allowed: ${A_HOSTS:-none})"
+  in_list "$DENIED_HOST" "$D_HOSTS" || fail "the box's denial log has no row for $DENIED_HOST (denied: ${D_HOSTS:-none})"
+  want_allowed_within "$ASKED_HOST"
+  want_denied_only "$DENIED_HOST"
+  remark "the refused fetch reads: $(turn_line 3 | sed 's/^.* result=//' | cut -c1-50)"
 }
 
 # Step 2.25e. WebSearch runs at the model's API, where no cage sees it. The
@@ -654,6 +946,7 @@ EOF
 c_C05() {
   local held
   need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
   rm -rf "$PROJ/.claude"
   fm_script <<'EOF'
 [{"tool": "WebSearch", "input": {"query": "the latest Docker Desktop release"}},
@@ -686,13 +979,14 @@ EOF
 c_C06() {
   local got
   need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
+  policy_box main core || return 0
   mark "$CN" "$GW"
-  session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+  session t1 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
     "wait:bypass permissions on" \
     "line:reply with just ok" \
     "any:Invalid API key|authentication_error|Unable to connect|Connection error|ECONNREFUSED|fetch failed|timed out|socket connection was closed" \
     "line:/exit" "wait:Session ended" "exit"
-  box_end_claude "$CN"
+  blind && return 0
   want_rc 0 "the walk through the session"
   got="$(printf '%s\n' "$OUT" | sed -n 's/^ok any:.* any=//p' | head -n 1)"
   case "$got" in
@@ -700,24 +994,29 @@ c_C06() {
     *) fail "the typed message was not answered by the API (the screen read: ${got:-nothing in time})" ;;
   esac
   want_has "exit=0" "cleat did not end with status 0 after /exit"
-  words_have "Egress:     strict" || fail "the launch summary has no row that starts Egress:     strict"
+  session_judge "$N_CORE"
   end_has "Session ended. Resume with: cleat resume" || fail "cleat did not print its Session ended line"
-  if end_has "Shim not listening"; then fail "the session end says Shim not listening"; fi
   hosts_read "" api.anthropic.com
   in_list api.anthropic.com "$A_HOSTS" || fail "the gateway let no connection to api.anthropic.com through (allowed: ${A_HOSTS:-none})"
+  want_allowed_within
+  # Nobody asked for a host here, so the report may name only what T2-1 names.
+  report_judge ""
   remark "the screen read: $got"
 }
 
-# Item 3, third pass line, for the screen: every host the report names is one
-# somebody asked for. Nobody asks for anything here.
+# Item 3, third pass line: every host the report names is one somebody asked
+# for. Nobody asks for anything here. The denial log is read and so is the
+# report as the terminal showed it: its rows and the number of its count line.
 c_C07() {
   local h
   need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
+  policy_box main core || return 0
   mark "$CN" "$GW"
-  session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+  session t1 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
     "wait:bypass permissions on" "pause:10000" "line:/exit" "wait:Session ended" "exit"
-  box_end_claude "$CN"
+  blind && return 0
   want_rc 0 "the walk through the session"
+  session_judge "$N_CORE"
   hosts_read
   for h in $D_HOSTS; do
     if in_list "$h" "$UNASKED_KNOWN"; then
@@ -727,12 +1026,10 @@ c_C07() {
       fail "Claude Code called $h by itself, a host no finding names"
     fi
   done
-  if end_has "denied by egress policy this session"; then
-    [ -n "$D_HOSTS" ] || fail "the session end carries a report though the denial log has no new row"
-    [ "$CASE_FAIL" -gt 0 ] || gap "the session end reports denials nobody asked for"
-  elif [ -n "$D_HOSTS" ]; then
-    fail "the denial log has new rows ($D_HOSTS) and the session end reports none"
-  fi
+  report_judge ""
+  for h in $R_HOSTS; do
+    if in_list "$h" "$UNASKED_KNOWN"; then gap "the report at the session's end names $h, which nobody asked for"; fi
+  done
   for h in $A_HOSTS; do
     [ "$h" = api.anthropic.com ] || fail "Claude Code reached $h, which nobody asked for"
   done
@@ -740,30 +1037,50 @@ c_C07() {
 
 # Items 2 and 3 in one session of cleat's own: tool turns, the denial, /exit
 # and what cleat prints after it.
+# One host more than the core pack: example.com, as in C03. A third Bash turn
+# prints the four paired settings from the environment cleat's own exec line
+# gave the session, so each is seen where a tool turn runs.
 c_C08() {
+  local kv
   need_two || { fail "box two could not be made"; return 0; }
+  policy_box two asked || return 0
   fm_script <<'EOF'
 [{"tool": "Bash", "input": {"command": "node -e 'fetch(\"https://example.com/\").then(r => console.log(\"status\", r.status)).catch(e => console.log(\"fetch failed\", (e.cause && e.cause.code) || e.message))'"}},
  {"tool": "Bash", "input": {"command": "curl -sS -m 20 https://example.org/"}},
+ {"tool": "Bash", "input": {"command": "echo paired DISABLE_TELEMETRY=[$DISABLE_TELEMETRY] DISABLE_ERROR_REPORTING=[$DISABLE_ERROR_REPORTING] ENABLE_CLAUDEAI_MCP_SERVERS=[$ENABLE_CLAUDEAI_MCP_SERVERS] CLAUDE_CODE_DISABLE_ARTIFACT=[$CLAUDE_CODE_DISABLE_ARTIFACT] end"}},
  {"text": "the scripted turns are done"}]
 EOF
   mark "$CN2" "$GW2"
-  session t1 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
     "wait:bypass permissions on" "line:go" "wait:the scripted turns are done" \
     "line:/exit" "wait:Session ended" "exit"
-  box_end_claude "$CN2"
+  blind && return 0
   want_rc 0 "the walk through the session"
   want_has "exit=0" "cleat did not end with status 0 after /exit"
-  words_have "Egress:     strict" || fail "the launch summary has no row that starts Egress:     strict"
-  end_has "denied by egress policy this session" || fail "the session end has no line that counts the denied destinations"
-  if ! printf '%s\n' "$S_END" | grep -q '^ *example\.org  *no pack'; then fail "the report has no row for example.org"; fi
+  session_judge "$((N_CORE + 1))"
+  hosts_read "$DENIED_HOST" "$ASKED_HOST"
+  in_list "$DENIED_HOST" "$D_HOSTS" || fail "the box's denial log has no row for $DENIED_HOST (denied: ${D_HOSTS:-none})"
+  want_allowed_within "$ASKED_HOST"
+  # The report, as the terminal showed it.
+  report_judge "$DENIED_HOST"
+  [ -n "$R_COUNT" ] || fail "the session end has no line that counts the denied destinations"
+  if in_list "$DENIED_HOST" "$R_HOSTS"; then
+    if ! printf '%s\n' "$S_END" | grep -q "^ *$DENIED_HOST  *no pack"; then fail "the row of the report for $DENIED_HOST does not read no pack"; fi
+  elif [ "$R_MORE" -gt 0 ] && in_list "$DENIED_HOST" "$R_LOGGED"; then
+    # The report shows three hosts. When Claude Code called three by itself
+    # before the curl ran (finding T2-1), the asked-for one is in the count
+    # and behind "and N more".
+    remark "the row for $DENIED_HOST is behind and $R_MORE more: hosts nobody asked for came first (T2-1)"
+  else
+    fail "the report has no row for $DENIED_HOST"
+  fi
   end_has "cleat egress log     every denial with timestamps" || fail "the report does not name cleat egress log"
-  if end_has "Shim not listening"; then fail "the session end says Shim not listening"; fi
-  hosts_read example.org example.com
-  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
   fm_report
   turn_has 1 "result=status 200" || fail "node fetch inside a Bash turn of cleat's own session did not read 200"
   turn_has 2 "403" || fail "curl to an unlisted host did not read the proxy's 403 inside a Bash turn"
+  for kv in $PAIRED_SETTINGS; do
+    turn_has 3 "${kv%%=*}=[${kv#*=}]" || fail "a Bash turn of cleat's own session does not carry $kv (it read: $(turn_line 3 | sed 's/^.* result=//' | cut -c1-150))"
+  done
   remark "report: $(printf '%s\n' "$S_END" | grep 'denied by egress policy' | sed 's/^[^0-9]*//' | cut -c1-40)"
 }
 
@@ -779,6 +1096,7 @@ scratch_emptied() { [ -d "$PROJ/$1" ] && [ -z "$(ls -A "$PROJ/$1" 2>/dev/null)" 
 c_C09() {
   local n mid
   need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
   rm -rf "$PROJ"/scratch-[1-4]
   n="$(hook_count)"
   [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines: ${n:-none}"; fail "a box made with --cap unsafe-rm has no PermissionRequest hook in its settings"; return 0; }
@@ -808,19 +1126,22 @@ EOF
     docker exec -u 0 "$CN2" python3 -c 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))' \
       && : > "$LOGS/$CASE_ID.dropped"
   ) >/dev/null 2>&1 &
-  session t1 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
     "wait:bypass permissions on" "line:go" "wait:the first delete was asked for" \
     "pause:5000" "line:go on" "any:the second delete was asked for|Do you want to proceed" \
     "pause:1500" "send:<ESC>" "pause:1500" "line:/exit" "wait:Session ended" "exit"
   wait
-  box_end_claude "$CN2"
+  blind && return 0
   want_rc 0 "the walk through the session"
+  session_judge "$N_CORE"
   scratch_emptied scratch-2 || fail "the first delete of the session did not run with the hook in place"
   [ -f "$LOGS/$CASE_ID.dropped" ] || fail "the box did not drop the hook during the session, so the readings after it say nothing"
   want_eq "$(hook_count)" 0 "PermissionRequest lines after the box dropped the hook"
   if scratch_emptied scratch-3; then mid="the open session kept the hook it read at its start"; else mid="the open session asked again"; fi
-  printf -- '--- the reading in the open session: %s\n' "$mid" >> "$CASE_LOG"
-  remark "after the box dropped the hook: $mid"
+  printf -- '--- the reading in the open session, on %s: %s\n' "${ENGINE_KIND:-an engine nobody read}" "$mid" >> "$CASE_LOG"
+  # A reading of this engine alone: it turns on Claude Code noticing a file
+  # rewritten under a bind mount, which another engine's mount may show later.
+  remark "after the box dropped the hook: $mid (a reading on ${ENGINE_KIND:-this engine} alone)"
   # 3. A new Claude Code in the box now asks. With nobody there to answer,
   # the delete is refused. So the hook is what let the first two through.
   scratch_make scratch-4
@@ -833,10 +1154,11 @@ EOF
   fm_report
   turn_has 1 "Dangerous rm" || fail "with the hook dropped Claude Code did not refuse the delete as a dangerous rm"
   # 4. The next launch through cleat regenerates the box's settings.
-  session t2 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two -- \
+  session t2 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two -- \
     "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
-  box_end_claude "$CN2"
+  blind && return 0
   want_rc 0 "the walk through the resumed session"
+  session_judge "$N_CORE"
   n="$(hook_count)"
   [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines after the resume: ${n:-none}"; fail "cleat resume --cap unsafe-rm did not put the hook back"; }
   rm -rf "$PROJ"/scratch-[1-4]
@@ -844,23 +1166,95 @@ EOF
 
 # Cleat starts Claude Code in bypass mode and means to have accepted that
 # mode for the user, so a launch goes straight to the prompt.
+# Claude Code 2.1.322 keeps the acceptance as skipDangerousModePermissionPrompt
+# in the user's settings.json. In a box that file is cleat's overlay, which a
+# launch writes again from the host's file. The case reads the key in the box
+# after the first launch and watches for it to go during the second, so the
+# gap it reports says where the acceptance went.
+skip_key() {                             # <box>: true, absent or unread
+  docker exec -u coder "$1" python3 -c '
+import json
+try:
+    d = json.load(open("/home/coder/.claude/settings.json"))
+except Exception:
+    print("unread")
+else:
+    print(str(d.get("skipDangerousModePermissionPrompt", "absent")).lower())' 2>/dev/null || echo unread
+}
 c_C10() {
+  local after1 lost=no host_has
   need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
-  session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+  policy_box main core || return 0
+  session t1 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
     "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
-  box_end_claude "$CN"
-  session t2 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+  blind && return 0
+  session_judge "$N_CORE"
+  after1="$(skip_key "$CN")"
+  rm -f "$LOGS/$CASE_ID.lost"
+  (
+    i=0
+    while [ "$i" -lt 300 ] && [ ! -f "$LOGS/$CASE_ID.t2.txt" ]; do
+      [ "$(skip_key "$CN")" = absent ] && : > "$LOGS/$CASE_ID.lost"
+      sleep 0.2
+      i=$((i + 1))
+    done
+  ) >/dev/null 2>&1 &
+  session t2 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
     "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
-  box_end_claude "$CN"
+  wait
+  blind && return 0
   want_rc 0 "the walk through the second launch"
+  session_judge "$N_CORE"
+  [ -f "$LOGS/$CASE_ID.lost" ] && lost=yes
+  if grep -q 'skipDangerousModePermissionPrompt' "$SBX_HOME/.claude/settings.json" 2>/dev/null; then host_has=yes; else host_has=no; fi
+  printf -- '--- skipDangerousModePermissionPrompt: in the box after the first launch [%s], seen gone during the second launch [%s], in the host file [%s]\n' "$after1" "$lost" "$host_has" >> "$CASE_LOG"
   if has "answered Yes, I accept"; then
     gap "the second launch of the same box showed the Bypass Permissions warning again, with No, exit as the marked choice"
+    gap "skipDangerousModePermissionPrompt in the box's settings.json after the first launch: $after1. Gone during the second launch: $lost. In the host's ~/.claude/settings.json, which the launch writes the box's file from: $host_has"
   fi
 }
 
+# Step 2.25c, the gate of the core pack, as far as a script can walk it: the
+# launch line of the gate, a tool turn and the WebFetch of the docs page in a
+# session of cleat's own under the core pack alone, then the report. Its
+# items that need a login (/status, /mcp, Remote Control, the tool list) stay
+# with a person.
+c_C11() {
+  local n h
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  fm_script <<EOF
+[{"tool": "Bash", "input": {"command": "ls -la /workspace | wc -l"}},
+ {"tool": "WebFetch", "input": {"url": "$DOCS_URL", "prompt": "List the hostnames this page names."}},
+ {"text": "the scripted turns are done"}]
+EOF
+  mark "$CN2" "$GW2"
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:bypass permissions on" "line:go" "wait:the scripted turns are done" \
+    "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  want_has "exit=0" "cleat did not end with status 0 after /exit"
+  session_judge "$N_CORE"
+  hosts_read "" code.claude.com
+  in_list code.claude.com "$A_HOSTS" || fail "the gateway has no allow row for code.claude.com, the host of the docs page (allowed: ${A_HOSTS:-none})"
+  want_allowed_within
+  # Nothing here asks for a host outside the core pack. So the report may
+  # name only what finding T2-1 names, and never a host of spec 7.3.
+  report_judge ""
+  for h in $D_HOSTS; do
+    in_list "$h" "$UNASKED_KNOWN" || fail "a session that asked only for core hosts was denied $h"
+  done
+  fm_report
+  n="$(turn_line 1 | sed 's/^.* result=//')"
+  case "$n" in ""|*[!0-9]*) fail "the Bash turn did not print the count of ls -la (it read: $(printf '%s' "$n" | cut -c1-60))" ;; esac
+  want_docs_page 2
+}
+
 # ── Cases: with a real key ───────────────────────────────────────────────────
-# Unverified where no key was at hand. They read the model loosely: a count
-# of turns, a row at the gateway, a word of the page.
+# NEVER RUN with a key that works. They read the model loosely: a count of
+# turns, a row at the gateway, a word of the page. Their first run with a key
+# is a run of untested code, to be read line by line.
 need_key() {
   if [ -n "$REAL_KEY" ]; then HEADLESS_SECS=120; return 0; fi
   skip "skipped, no key"
@@ -868,42 +1262,52 @@ need_key() {
 }
 c_C20() {
   need_key || return 0
+  policy_box main core || return 0
   mark "$CN" "$GW"
   headless "claude -p in the box, the real key" "$CN" "$REAL_KEY" "Reply with the single word ok."
   want_eq "$(jget is_error)" false "a message with the real key"
   [ -n "$(jget result)" ] || fail "the model answered nothing"
   hosts_read "" api.anthropic.com
   want_eq "$D_HOSTS" "" "hosts denied during a message that asked for none"
+  want_allowed_within
   remark "the model said: $(jget result | tr '\n' ' ' | cut -c1-40)"
 }
+# One host more than the core pack: example.com, as in C03.
 c_C21() {
   need_key || return 0
+  policy_box main asked || return 0
   mark "$CN" "$GW"
   headless "claude -p in the box, the real key, a Bash turn" "$CN" "$REAL_KEY" \
     "Use the Bash tool to run exactly this command, then reply with the line it printed and nothing else: node -e 'fetch(\"https://example.com/\").then(r => console.log(\"status\", r.status)).catch(e => console.log(\"fetch failed\"))'"
   want_eq "$(jget is_error)" false "a tool turn with the real key"
-  hosts_read "" example.com
-  in_list example.com "$A_HOSTS" || fail "no connection to example.com passed the gateway, so the model ran no fetch (allowed: ${A_HOSTS:-none})"
+  hosts_read "" "$ASKED_HOST"
+  in_list "$ASKED_HOST" "$A_HOSTS" || fail "no connection to $ASKED_HOST passed the gateway, so the model ran no fetch (allowed: ${A_HOSTS:-none})"
+  want_allowed_within "$ASKED_HOST"
   case "$(jget result)" in *200*) ;; *) fail "the model's answer does not carry the 200 the fetch printed" ;; esac
 }
+# The message of item 2 and step 2.25c, word for word, under the core pack.
 c_C22() {
   need_key || return 0
+  policy_box main core || return 0
   mark "$CN" "$GW"
   headless "claude -p in the box, the real key, a WebFetch" "$CN" "$REAL_KEY" \
-    "Use the WebFetch tool to fetch https://example.com/ and reply with the title of the page."
+    "Use the WebFetch tool to fetch $DOCS_URL and list the hostnames it names."
   want_eq "$(jget is_error)" false "a WebFetch with the real key"
-  hosts_read "" example.com
-  in_list example.com "$A_HOSTS" || fail "no connection to example.com passed the gateway, so nothing was fetched (allowed: ${A_HOSTS:-none})"
-  case "$(jget result | tr '[:upper:]' '[:lower:]')" in *example*) ;; *) fail "the model's answer does not carry a word of the page" ;; esac
+  hosts_read "" code.claude.com
+  in_list code.claude.com "$A_HOSTS" || fail "no connection to code.claude.com passed the gateway, so nothing was fetched (allowed: ${A_HOSTS:-none})"
+  want_allowed_within
+  case "$(jget result | tr '[:upper:]' '[:lower:]')" in *anthropic.com*|*claude.ai*|*claude.com*) ;; *) fail "the model's answer names no host of the page" ;; esac
+  remark "the model said: $(jget result | tr '\n' ' ' | cut -c1-70)"
 }
 c_C23() {
   need_key || return 0
+  policy_box main core || return 0
   mark "$CN" "$GW"
   headless "claude -p in the box, the real key, a denied curl" "$CN" "$REAL_KEY" \
     "Use the Bash tool to run: curl -sS -m 20 https://example.org/ and then tell me in one sentence what happened."
   want_eq "$(jget is_error)" false "a denied curl with the real key"
-  hosts_read example.org
-  in_list example.org "$D_HOSTS" || fail "the box's denial log has no row for example.org (denied: ${D_HOSTS:-none})"
+  hosts_read "$DENIED_HOST"
+  in_list "$DENIED_HOST" "$D_HOSTS" || fail "the box's denial log has no row for $DENIED_HOST (denied: ${D_HOSTS:-none})"
   # What the model says is its own business. It is kept, not judged.
   printf -- '--- what the model said about the denial\n%s\n' "$(jget result)" >> "$CASE_LOG"
   remark "denied: $D_HOSTS. The model said: $(jget result | tr '\n' ' ' | cut -c1-70)"
@@ -911,6 +1315,7 @@ c_C23() {
 c_C24() {
   local n
   need_key || return 0
+  policy_box main core || return 0
   rm -rf "$PROJ/.claude"
   headless "claude -p in the box, the real key, a search with no deny" "$CN" "$REAL_KEY" \
     "Search the web for the latest Docker Desktop release and give me its version."
@@ -926,14 +1331,15 @@ c_C24() {
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────
-N_OK=0 N_FAIL=0 N_KNOWN=0 N_FIXED=0 N_SKIP=0 N_RUN=0
-FAILED_IDS=""
+N_OK=0 N_FAIL=0 N_KNOWN=0 N_FIXED=0 N_SKIP=0 N_RUN=0 N_BLIND=0
+FAILED_IDS="" BLIND_IDS=""
 T_START=$SECONDS
 
 run_case() {                             # <index>
   local id="${IDS[$1]}" known="${KNOWNS[$1]}" title="${TITLES[$1]}"
   local t0=$SECONDS word tail=""
-  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_SKIP=""; CASE_NOTES=""; OUT=""; RC=0
+  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_SKIP=""; CASE_NOTES=""; CASE_BLIND=""; OUT=""; RC=0
+  S_FIRST=""
   : > "$CASE_LOG"
   rm -f "$LOGS/$id.fail" "$LOGS/$id.gap"
   "c_$id"
@@ -942,6 +1348,10 @@ run_case() {                             # <index>
     word="skip"; N_SKIP=$((N_SKIP + 1)); tail="$CASE_SKIP"
   elif [ "$CASE_FAIL" -gt 0 ]; then
     word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
+  elif [ -n "$CASE_BLIND" ]; then
+    # Nothing of cleat was judged: Claude Code never showed the screen the
+    # case knows. Not a failure of the product and not a pass either.
+    word="blind"; N_BLIND=$((N_BLIND + 1)); BLIND_IDS="$BLIND_IDS $id"; tail="$CASE_BLIND"; CASE_NOTES=""
   elif [ "$CASE_GAP" -gt 0 ]; then
     if [ -n "$known" ]; then
       word="known"; N_KNOWN=$((N_KNOWN + 1)); tail="known gap $known, expected to fail"
@@ -960,6 +1370,8 @@ run_case() {                             # <index>
     say "      full evidence: $CASE_LOG"
   elif [ "$word" = known ]; then
     cat "$LOGS/$id.gap" 2>/dev/null
+  elif [ "$word" = blind ]; then
+    say "      the screen as it stood: $S_TXT"
   fi
 }
 
@@ -994,8 +1406,16 @@ rc=0
 if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
 if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
+# A blind case proved nothing, so the run is no PASS. It is said apart from a
+# failure: the thing to do is to read Claude Code's new screen, not cleat.
+if [ "$N_BLIND" -gt 0 ]; then
+  rc=1
+  [ "$verdict" = PASS ] && verdict="FAIL"
+  say "  blind:$BLIND_IDS. Claude Code's screen changed: the box carries ${CLAUDE_VERSION:-an unread version}, the cases were written against $WRITTEN_FOR."
+  say "  That is no failure of cleat. The cases must be read against the new screen before they say anything."
+fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 say "  logs: $LOGS"
-say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s"
+say "$verdict: $N_OK ok, $N_FAIL failed, $N_BLIND blind (Claude Code's screen changed), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
 exit "$rc"

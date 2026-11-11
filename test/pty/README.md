@@ -10,6 +10,7 @@ escape sequence that arrives in two reads and what is left behind after Ctrl-C.
 | `ptydrive.py` | The driver and its terminal emulator. Python 3.9 standard library only, macOS and Linux |
 | `pty.bash` | The bats helpers: `pty_walk`, the `pty_*` readers, policy fixtures |
 | `walk.sh` | One walk by hand, with the docker stub and a scratch HOME set up for you |
+| `keysweep.py` | Presses every key byte once, each right after a resize. Counts the ones a key reader took for Enter. For the bash 3.2 trap bug told in its header |
 | `pyte_compare.py` | Optional. Checks the emulator against pyte on recorded walks. Never run by the suite |
 
 ## Run one walk by hand

@@ -18395,11 +18395,18 @@ _egress_trap_arg() { _EG_OLD_EXIT="${2:-}"; }
 # resize only sets a flag and the next key measures again: the key reader is
 # not interrupted by it (bash 3.2.57 and 5.2), and a key is the next moment
 # anything would be drawn anyway.
+#
+# The flag is set by an arithmetic command on purpose. bash 3.2 runs a trap
+# inside the signal handler while read waits. A plain assignment there is a
+# simple command, which ends by dropping the temporary environment: the IFS=
+# in front of the read it interrupted. That read then split its key on freed
+# memory. About six byte values in every process came back empty, which the
+# editor takes for Enter. An arithmetic command drops nothing.
 _egress_tui_enter() {
   local t=""
   _EG_TUI=1
   _EG_WINCH=0
-  trap '_EG_WINCH=1' WINCH
+  trap '((_EG_WINCH = 1))' WINCH
   # A strict-mode exit inside the editor must not leave the terminal on the
   # alternate screen with no cursor and no echo, so the EXIT trap gives it
   # back. Ctrl-C only exits: on bash 4 and later the trap runs inside the key

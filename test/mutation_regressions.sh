@@ -19985,6 +19985,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_open_always_line_fits" "the global policy is open and what a refused engine means" "$CLI" "$EGRESS_UI_BATS"
 
+# The resize trap is an arithmetic command. As a plain assignment bash 3.2
+# ran it inside the read and the next key came back empty for some bytes.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_enter()/,/^}$/{
+  s@^  trap '((_EG_WINCH = 1))' WINCH$@  trap '_EG_WINCH=1' WINCH@
+}
+SED
+try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

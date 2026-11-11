@@ -12879,3 +12879,19 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   run _egress_gateway_policy_here "$CN"
   assert_success
 }
+
+@test "regression vNEXT: a key pressed right after a resize was read as Enter on bash 3.2" {
+  # bash 3.2 runs a trap inside the signal handler while read waits. The
+  # editor's resize trap was a plain assignment, a simple command, which ends
+  # by dropping the temporary environment: the IFS= in front of the read it
+  # interrupted. The key was then split on freed memory and about six byte
+  # values in every process came back empty, the space bar among them on one
+  # machine. An empty key is Enter, so a tick opened the save review. Only
+  # bash 3.2 shows it, where egress_pty.bats presses every byte after a
+  # resize. This guards the source on every bash: the one trap on WINCH is an
+  # arithmetic command, which drops nothing.
+  run grep -cE "^[[:space:]]*trap '[^']*' ([A-Z]+ )*WINCH( [A-Z]+)*\$" "$CLI"
+  assert_output 1
+  run grep -cE "^[[:space:]]*trap '\(\(_EG_WINCH = 1\)\)' WINCH\$" "$CLI"
+  assert_output 1
+}

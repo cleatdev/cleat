@@ -83,7 +83,13 @@ say()  { printf '%s\n' "$*"; }
 die()  { printf '\negress-engine: %s\n' "$*" >&2; exit 2; }
 
 E2E_ESC="$(printf '\033')"
-strip_ansi() { LC_ALL=C sed "s/${E2E_ESC}\[[0-9;?]*[A-Za-z]//g" | LC_ALL=C tr -d '\033\r'; }
+E2E_BEL="$(printf '\007')"
+# Colour and cursor sequences, then the title and query sequences Claude Code
+# sends when it starts (ESC ] ... BEL), then whatever control byte is left.
+strip_ansi() {
+  LC_ALL=C sed -e "s/${E2E_ESC}\[[0-9;?<=>]*[A-Za-z]//g" -e "s/${E2E_ESC}\][^${E2E_BEL}]*${E2E_BEL}//g" \
+    | LC_ALL=C tr -d '\033\r\007'
+}
 
 # A command with a time limit, without timeout(1), which macOS does not have.
 bounded() {                              # <secs> <command...>
@@ -225,21 +231,33 @@ harness() {                              # <egress-real.sh args...>
   [ -n "$OPT_CLEAT" ] && a+=(--cleat "$OPT_CLEAT")
   CLEAT_E2E_ROOT="$ROOT" HOME="$REAL_HOME" bash "$HARNESS" ${a[@]+"${a[@]}"} "$@"
 }
+# The box image has no pkill, so the shell's own kill walks /proc. A process
+# counts as Claude Code by the same rule claude_count reads docker top with.
+box_signal_claude() {                    # <TERM|KILL>
+  docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
+    a="$(tr "\0" "\n" < "$d/cmdline" 2>/dev/null | head -n 1)"
+    case "$a" in claude|*/claude) kill -'"$1"' "${d#/proc/}" 2>/dev/null ;; esac
+  done; exit 0' >/dev/null 2>&1
+}
 session_kill() {
+  local i=0
   if [ -n "$SESSION_PID" ] && kill -0 "$SESSION_PID" 2>/dev/null; then
     kill -TERM "$SESSION_PID" 2>/dev/null
     wait "$SESSION_PID" 2>/dev/null
   fi
-  # A session that lost its terminal can leave its Claude Code running in the
-  # box. The next case counts new ones, so the old ones go. The box image has
-  # no pkill, so the shell's own kill walks /proc.
-  if [ -n "$SESSION_PID" ] && [ -n "$CN" ] && engine_is_up; then
-    docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
-      read -r c < "$d/comm" 2>/dev/null || continue
-      [ "$c" = claude ] && kill -TERM "${d#/proc/}" 2>/dev/null
-    done; exit 0' >/dev/null 2>&1
-  fi
   SESSION_PID=""
+  # A session that lost its terminal can leave its Claude Code running in the
+  # box. The next case counts new ones, so the old ones are gone before this
+  # returns: one still on its way out would be counted and then missed.
+  if [ -n "$CN" ] && engine_is_up && is_up "$CN"; then
+    [ "$(claude_count)" = 0 ] && return 0
+    box_signal_claude TERM
+    while [ "$(claude_count)" != 0 ] && [ "$i" -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+    [ "$(claude_count)" = 0 ] || box_signal_claude KILL
+    i=0
+    while [ "$(claude_count)" != 0 ] && [ "$i" -lt 10 ]; do sleep 0.5; i=$((i + 1)); done
+  fi
+  return 0
 }
 TORN_DOWN=0
 teardown() {
@@ -603,8 +621,14 @@ c_G03() {
   [ "$R_BOX" = running ] && fail "the box runs again after the reopen, though nothing started it"
   [ "$R_BOX_EXIT" = 255 ] && remark "box exit 255, the unclean shape"
   state_check "after a quit and reopen"
+  # An engine whose quit ends its machine before its containers leaves the
+  # other shape: the daemon starts the gateway again alone. state_check has
+  # judged that row. The lines for the clean shape are asked only of it.
   if [ "$R_GW" != running ]; then
     want_has "○ Gateway stopped       its box is stopped too" "status does not say Gateway stopped with its box stopped too"
+    want_eq "$(serving_lines)" "$SERVING_BEFORE" "the gateway's serving lines, one per start, though nothing started it since the quit"
+  else
+    remark "the daemon started the gateway again alone"
   fi
   want_has "cleat start" "status does not name cleat start as the fix"
   xcl status
@@ -613,7 +637,6 @@ c_G03() {
   xcl ps
   want_not "cleat-gw-" "cleat ps lists a gateway as a box"
   want_eq "$(vol_facts)" "$V_BEFORE" "the socket volume's CreatedAt and labels moved across the quit (W6)"
-  want_eq "$(serving_lines)" "$SERVING_BEFORE" "the gateway's serving lines, one per start, though nothing started it since the quit"
   remark "gateway $R_GW exit $R_GW_EXIT, box $R_BOX exit $R_BOX_EXIT"
 }
 

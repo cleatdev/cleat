@@ -28,7 +28,9 @@
 #
 # Example, the real-engine harness and the engine cases, from a Mac or a box:
 #   ./test/e2e/bottle.sh run e2e test/e2e/egress-real.sh --assume-validated
-#   ./test/e2e/bottle.sh run e2e test/e2e/egress-engine.sh
+#   ./test/e2e/bottle.sh run e2e test/e2e/egress-engine.sh --assume-validated
+# (--assume-validated because the engine inside a bottle reads as engine-linux,
+# which cleat has not validated. The harness says so in its header.)
 #
 # WHAT KEEPS YOUR DAEMON SAFE
 #   - A bottle gets no host mount and no published port. Its only storage is a

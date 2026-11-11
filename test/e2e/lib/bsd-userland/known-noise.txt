@@ -27,3 +27,4 @@ fail|handoff|box terminate removes a refresh lock only when it is older than the
 #
 # Skips a Mac takes too.
 skip|smoke|script(1) -qec form unavailable|BSD script(1) takes other arguments, on a Mac as here
+skip|*|inotifywait not installed|a Mac has no inotifywait, so the image has none

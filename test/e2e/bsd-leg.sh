@@ -31,12 +31,14 @@
 #   - The kernel is Linux. uname says so, so every `_is_macos` branch of the
 #     CLI stays dark, and so do Docker Desktop, VirtioFS and the Keychain.
 #   - The file system tells File from file. APFS does not.
-#   - The regex library is musl's. `\+`, `\|` and `\?` in a basic pattern and
-#     `\n` in a sed replacement work there and do not on macOS.
-#   - FreeBSD's tools are newer than Apple's. `date +%N`, `find -printf`,
-#     `readlink -f`, `realpath -m`, `sed -r` and awk's gensub work there.
+#   - The regex library is musl's. `\+`, `\|` and `\?` in a basic pattern,
+#     `\s` and a `\n` in a sed replacement all work there. Apple's sed takes
+#     none of the first three.
+#   - FreeBSD's tools are newer than Apple's and take more: `date +%N`,
+#     `find -printf`, `realpath -m`, `sed -r` and awk's gensub all work there.
+#     Whether a Mac takes one of them depends on its macOS.
 #   - ps is procps, not the BSD one.
-# A GNU-ism of those kinds passes here and fails on a Mac. The first Mac run
+# A GNU-ism of those kinds can pass here and fail on a Mac. The first Mac run
 # stays necessary. This leg makes it shorter.
 #
 # What fails here and would not on a Mac is listed, one line each with its
@@ -404,6 +406,7 @@ UNIT="$LOGS/unit"
 CN="cleat-e2e-bsd-$$"
 CN_ENGINE="$CN-engine"
 LANES=""
+LANE_PIDS=""
 REAL_STARTED=0 REAL_DONE=0
 # 1 until the run is past its guards: before that nothing here is its to remove.
 TORN_DOWN=1
@@ -474,8 +477,9 @@ teardown() {
 }
 
 on_exit() {
-  local rc=$?
+  local rc=$? p
   trap - EXIT INT TERM HUP
+  for p in $LANE_PIDS; do kill "$p" 2>/dev/null || true; done
   if [ "$OPT_KEEP" = 1 ] && [ "$TORN_DOWN" = 0 ]; then
     say ""
     say "Kept for a look around:$LANES $CN_ENGINE (those that were started) and $ROOT"
@@ -565,7 +569,7 @@ run_one_file() {                         # <container> <name>
 # The files, largest first, each taken by the first free lane. A lane is one
 # container, so two files never share a process table, a port or a TMPDIR.
 run_files() {                            # <name>...
-  local f c pids="" p sorted
+  local f c p sorted
   sorted="$(for f in "$@"; do
       printf '%s %s\n' "$(wc -c < "$TREE/test/unit/$f.bats" | tr -d ' ')" "$f"
     done | sort -rn | awk '{ print $2 }')"
@@ -576,9 +580,10 @@ run_files() {                            # <name>...
         if mkdir "$UNIT/$f.claim" 2>/dev/null; then run_one_file "$c" "$f"; fi
       done
     ) &
-    pids="$pids $!"
+    LANE_PIDS="$LANE_PIDS $!"
   done
-  for p in $pids; do wait "$p" 2>/dev/null; done
+  for p in $LANE_PIDS; do wait "$p" 2>/dev/null; done
+  LANE_PIDS=""
 }
 
 U_FILES=0 U_OK=0 U_KNOWN=0 U_SKIP=0 U_HEALED=0

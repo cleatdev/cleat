@@ -6179,6 +6179,20 @@ plain() { run _plain "$output"; }
   refute_output --partial "Seen "
 }
 
+@test "egress log: an sni row is worded by its subcode" {
+  why_box '2026-09-26T10:00:01Z code=sni sub=sni-mismatch origin=box host=a.example port=443 trunc=0\n2026-09-26T10:00:02Z code=sni sub=no-clienthello origin=box host=b.example port=443 trunc=0\n2026-09-26T10:00:03Z code=sni sub=handshake-timeout origin=box host=c.example port=443 trunc=0\n2026-09-26T10:00:04Z code=sni sub=no-sni origin=box host=d.example port=443 trunc=0\n2026-09-26T10:00:05Z code=sni sub=bad-clienthello origin=box host=e.example port=443 trunc=0\n2026-09-26T10:00:06Z code=sni sub=later-subcode origin=box host=f.example port=443 trunc=0\n'
+  run cmd_egress log --refused
+  assert_success
+  plain
+  assert_output --partial "x refused   a.example:443   sni sni-mismatch   the TLS handshake asked for a different name than the tunnel. A security event, not a policy denial"
+  assert_output --partial "x refused   b.example:443   sni no-clienthello   the client closed the tunnel before its TLS hello, so no name was checked. Not a policy denial"
+  assert_output --partial "x refused   c.example:443   sni handshake-timeout   the client went quiet before its TLS hello, so no name was checked. Not a policy denial"
+  assert_output --partial "x refused   d.example:443   sni no-sni   the TLS hello named no host, so there was no name to check. Not a policy denial"
+  assert_output --partial "x refused   e.example:443   sni bad-clienthello   what the client sent was not a TLS hello, so no name was checked. Not a policy denial"
+  # A subcode a newer gateway sends keeps the row and the code's own words.
+  assert_output --partial "x refused   f.example:443   sni later-subcode   the TLS handshake asked for a different name than the tunnel."
+}
+
 @test "egress log: --refused shows the three security codes and no policy rows" {
   why_box '2026-09-26T10:00:00Z code=policy sub=- origin=box host=a.example port=443 trunc=0\n2026-09-26T10:00:01Z code=port sub=- origin=box host=b.example port=80 trunc=0\n2026-09-26T10:00:02Z code=sni sub=sni-mismatch origin=box host=c.example port=443 trunc=0\n2026-09-26T10:00:03Z code=handshake-flood sub=- origin=box host=d.example port=443 trunc=0\n2026-09-26T10:00:04Z code=address sub=- origin=box host=e.example port=443 trunc=0\n'
   mkdir -p "$DOCKER_MOCK_DIR/logs"

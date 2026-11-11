@@ -12931,12 +12931,21 @@ _egress_unmeasured_line() {
 # The reason codes a denial row carries (9.2), and the only place one becomes
 # words. A code a newer gateway sends that this CLI does not know prints as
 # itself, sanitised, so a row never vanishes. sni names no command: it is a
-# security event, never something to allow. The gateway writes the same
-# upstream row when the name does not resolve as when no address it resolved
-# to answers, so its words must hold for both.
+# security event, never something to allow. An sni row carries a subcode and
+# only some of them mean another name was asked for: a client that hung up
+# before its TLS hello asked for none, so the log words the row by subcode.
+# With no subcode, or one this CLI does not know, the words are the mismatch's.
+# The gateway writes the same upstream row when the name does not resolve as
+# when no address it resolved to answers, so its words must hold for both.
 _EGRESS_REASON_CODES="policy port sni handshake-flood address upstream gateway"
 _EGRESS_SNI_SUBCODES="no-sni dup-sni sni-mismatch bad-clienthello handshake-timeout no-clienthello"
-_egress_reason_text() {                  # <code>
+_egress_reason_text() {                  # <code> [<subcode>]
+  case "$1 ${2:-}" in
+    "sni no-clienthello") printf 'the client closed the tunnel before its TLS hello, so no name was checked. Not a policy denial'; return 0 ;;
+    "sni handshake-timeout") printf 'the client went quiet before its TLS hello, so no name was checked. Not a policy denial'; return 0 ;;
+    "sni no-sni") printf 'the TLS hello named no host, so there was no name to check. Not a policy denial'; return 0 ;;
+    "sni bad-clienthello") printf 'what the client sent was not a TLS hello, so no name was checked. Not a policy denial'; return 0 ;;
+  esac
   case "$1" in
     policy) printf 'not in the policy' ;;
     port) printf 'not port 443, which is never allowed in any mode' ;;
@@ -14519,7 +14528,7 @@ EOF
 # gateway's output, merged on the stamp. --refused keeps the three security
 # codes, asked of the one selector.
 _egress_cmd_log() {                      # <cname> <refused>
-  local cname="$1" refused="${2:-0}" gw box="${_BOX:-main}" f rows="" allows="" keep="" c rt="" merged
+  local cname="$1" refused="${2:-0}" gw box="${_BOX:-main}" f rows="" allows="" keep="" c sub rt="" merged
   gw="$(_egress_gateway_name "$cname")"
   f="$CLEAT_RUN_DIR/$cname/egress/denials.log"
   _egress_resolve "$cname"
@@ -14548,6 +14557,12 @@ _egress_cmd_log() {                      # <cname> <refused>
       keep="$keep $c"
     fi
     rt+="$c	$(_egress_reason_text "$c")"$'\n'
+    # An sni row is worded by its subcode, keyed "sni <subcode>".
+    if [ "$c" = sni ]; then
+      for sub in $_EGRESS_SNI_SUBCODES; do
+        rt+="sni $sub	$(_egress_reason_text sni "$sub")"$'\n'
+      done
+    fi
   done
   if [ "$refused" != 1 ]; then allows="$(_egress_allow_rows "$cname")"; fi
   echo ""
@@ -14566,7 +14581,7 @@ _egress_cmd_log() {                      # <cname> <refused>
       h = substr($5, 6); p = substr($6, 6); s = substr($3, 5)
       cut = ($7 == "trunc=1") ? "   (cut or altered)" : ""
       if (c == "sni" || c == "handshake-flood" || c == "address")
-        printf "  %s  x refused   %s:%s   %s %s   %s%s\n", $1, h, p, c, s, R[c], cut
+        printf "  %s  x refused   %s:%s   %s %s   %s%s\n", $1, h, p, c, s, (((c " " s) in R) ? R[c " " s] : R[c]), cut
       else
         printf "  %s  x denied    %s:%s   %s%s\n", $1, h, p, R[c], cut
       shown++

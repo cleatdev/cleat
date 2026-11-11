@@ -19930,6 +19930,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_narrow_names_box" "the line about open connections names a box that is not main" "$CLI" "$EGRESS_GATEWAY_BATS"
 
+# Every sni row of the log read as a name mismatch, also when the client hung
+# up before its TLS hello.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_log()/,/^}$/{
+  s@(((c " " s) in R) ? R\[c " " s\] : R\[c\]), cut$@R[c], cut@
+}
+SED
+try "vnext_egress_log_sni_by_subcode" "an sni row is worded by its subcode" "$CLI" "$EGRESS_UI_BATS"
+
+# A client that hung up before its TLS hello was worded as a name mismatch.
+cat > "$SED_TMP" << 'SED'
+/^_egress_reason_text()/,/^}$/{
+  /^    "sni no-clienthello") /d
+}
+SED
+try "vnext_egress_log_sni_hung_up_words" "an sni row is worded by its subcode" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

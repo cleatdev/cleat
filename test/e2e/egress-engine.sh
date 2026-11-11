@@ -231,9 +231,13 @@ session_kill() {
     wait "$SESSION_PID" 2>/dev/null
   fi
   # A session that lost its terminal can leave its Claude Code running in the
-  # box. The next case counts new ones, so the old ones go.
+  # box. The next case counts new ones, so the old ones go. The box image has
+  # no pkill, so the shell's own kill walks /proc.
   if [ -n "$SESSION_PID" ] && [ -n "$CN" ] && engine_is_up; then
-    docker exec "$CN" pkill -x claude >/dev/null 2>&1
+    docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
+      read -r c < "$d/comm" 2>/dev/null || continue
+      [ "$c" = claude ] && kill -TERM "${d#/proc/}" 2>/dev/null
+    done; exit 0' >/dev/null 2>&1
   fi
   SESSION_PID=""
 }
@@ -316,6 +320,8 @@ started_at() { docker inspect -f '{{.State.StartedAt}}' "$1" 2>/dev/null | cut -
 serving_lines() { docker logs "$GW" 2>&1 | grep -c 'cleat-gw: serving' || true; }
 vol_facts() { docker volume inspect -f '{{.CreatedAt}} {{json .Labels}}' "$VOL" 2>/dev/null || true; }
 relay_starts() { docker exec "$CN" grep -c 'relay started' /tmp/cleat-egress-shim.log 2>/dev/null || true; }
+# Something listens on the relay's port inside the box.
+relay_answers() { docker exec -u coder "$CN" bash -c 'exec 3<>/dev/tcp/127.0.0.1/3128' >/dev/null 2>&1; }
 
 # Both containers as Docker holds them, one line for the log and four values.
 R_GW="" R_GW_EXIT="" R_BOX="" R_BOX_EXIT=""
@@ -462,7 +468,10 @@ to_caged() {
     [ "$(gw_health "$GW")" = healthy ] || xcl egress restart
   fi
   policy_base
-  is_up "$CN" && [ "$(gw_health "$GW")" = healthy ] || return 1
+  if ! is_up "$CN" || [ "$(gw_health "$GW")" != healthy ]; then return 1; fi
+  # A relay an earlier case lost is brought back the way status names, so a
+  # case never fails for what the one before it did.
+  relay_answers || xcl egress restart --shim
   V_BEFORE="$(vol_facts)"
   SERVING_BEFORE="$(serving_lines)"
   PHASE=caged
@@ -763,24 +772,29 @@ c_G07() {
 
 # Item 7 and step 3.3: a sleep. The driver freezes everything of the engine.
 c_G08() {
-  local wake now first="" late=0 gap=0 size0 size1 i=0 line
+  local wake now first="" late=0 gap=0 size0 size1 i=0 line age
   to_caged || { fail "the cage could not be brought up"; return 0; }
   session_open t1 || { session_text "the session that did not open"; fail "no session opened in the box"; return 0; }
   probe_start
   sleep 6
   eng freeze "$FREEZE_SECS" || { fail "the driver could not freeze the engine"; return 0; }
   wake="$(box_epoch)"
-  # Status, read until the relay is heard again. The manual line: within a minute.
+  # Status, read until the relay is heard again. The manual line: within a
+  # minute. A beat from before the freeze still reads as listening for ninety
+  # seconds, so the row counts only once its age is no longer than the time
+  # since the thaw.
   while [ "$i" -lt 14 ]; do
     xcl egress status
+    now="$(box_epoch)"
     if has "● Shim listening" && has "● Gateway healthy"; then
-      now="$(box_epoch)"; first=$((now - wake)); break
+      age="$(printf '%s\n' "$OUT" | sed -n 's/^.*Shim listening.*last seen \([0-9][0-9]*\)s ago.*$/\1/p' | head -n 1)"
+      if [ -n "$age" ] && [ "$age" -le $((now - wake + 1)) ]; then first=$((now - wake)); break; fi
     fi
     sleep 5
     i=$((i + 1))
   done
   if [ -z "$first" ]; then
-    fail "status did not read Gateway healthy and Shim listening within 70 s of the thaw"
+    fail "status did not read Gateway healthy and Shim listening, from a beat after the thaw, within 70 s"
   else
     [ "$first" -le 60 ] || fail "status read listening only $first s after the thaw"
     remark "listening $first s after a $FREEZE_SECS s freeze"
@@ -879,7 +893,7 @@ c_G09() {
 # so one docker call of that second is made to fail instead: the read of the
 # box user that comes right after the launch summary.
 c_G10() {
-  local shim="$ROOT/shim"
+  local shim="$ROOT/shim" after
   to_caged || { fail "the cage could not be brought up"; return 0; }
   mkdir -p "$shim"
   cat > "$shim/docker" <<EOF
@@ -904,10 +918,15 @@ EOF
     return 0
   fi
   rm -rf "$shim"
+  # What came after the launch summary is where the reason has to be.
+  after="$(printf '%s\n' "$OUT" | awk 'seen { print } /Egress: / { seen = 1 }')"
   if has "unbound variable"; then
     gap "cleat ended on a shell error: $(printf '%s\n' "$OUT" | grep 'unbound variable' | head -n 1 | sed 's/^.*bin\/cleat: //' | cut -c1-80)"
-  elif [ "$(cat "$S_RAW.status" 2>/dev/null)" != "exit 0" ] && ! has "✖" && ! has "Docker" ; then
-    gap "cleat ended with $(cat "$S_RAW.status" 2>/dev/null) and no line that says why"
+  elif [ "$(cat "$S_RAW.status" 2>/dev/null)" != "exit 0" ]; then
+    case "$after" in
+      *"✖"*|*"Claude exited with code"*|*"Session ended"*) ;;
+      *) gap "cleat ended with $(cat "$S_RAW.status" 2>/dev/null) right after its launch summary and no line that says why" ;;
+    esac
   fi
   PHASE=unknown
 }

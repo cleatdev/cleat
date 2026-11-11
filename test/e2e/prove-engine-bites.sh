@@ -11,11 +11,20 @@
 # one named function, so a refactor that moves the line stops this script with
 # a message instead of proving nothing.
 #
-# Two breaks are not a line of the CLI. relay-dead-after-thaw swaps the engine
-# driver for one that kills the box's relay for good after each freeze, which
-# is what a sleep that broke the relay would look like. cleanup-keeps-its-name
-# is a repair, not a break: it shows that G10, a known gap, stops reporting the
-# shell error once the line that causes it is changed.
+# Two breaks are not a line of the CLI. relay-dead-after-thaw and
+# relay-dead-in-the-night swap the engine driver for one that kills the box's
+# relay for good after each freeze, which is what a sleep that broke the relay
+# would look like. Each runs alone, so neither fails for what the other did.
+#
+# G04 says a deny saved while Docker was down is in force after the resume.
+# Two things in the CLI each make that true alone: the policy is written
+# before the gateway starts and its digest is compared after. So no one line
+# of the resume breaks it, which a first try showed (the write skipped, the
+# compare repaired it, the case stayed ok). The break here is on the save
+# instead: a deny that saves an allow.
+#
+# G10 has no break here. It is a known gap: the product is broken as it ships
+# and the case says so.
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbours.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -28,21 +37,21 @@ CLI="$REPO/bin/cleat"
 REAL_DRIVER="$SELF_DIR/lib/engine-bottle.sh"
 
 # name ~ case ~ how the case must end ~ function ~ the whole old line ~ the whole new line
-#   how it must end: FAIL, or "not known" for the repair.
+#   how it must end: FAIL.
 breaks() {
   cat <<'BREAKS_END'
 no-exit-line~G01~FAIL~exec_claude~        warn "Claude exited with code $rc"~        :
 oom-on-any-exit~G01~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  :
 status-asks-a-dead-daemon~G02~FAIL~_egress_status_render~    if ! _daemon_up; then~    if false; then
 stopped-reads-orphaned~G03~FAIL~_egress_gateway_state~  is_running "$gw" || { printf stopped; return 0; }~  :
-deny-ignored~G04~FAIL~_egress_resolve~  _r_hosts="$(_egress_subtract "$_r_hosts" "$_r_deny")"~  :
+deny-saves-an-allow~G04~FAIL~_egress_cmd_edit~    if [[ "$verb" == allow ]]; then~    if true; then
 down-save-says-nothing~G04~FAIL~_egress_apply_unasked_line~  echo -e "    ${DIM}Docker did not answer, so no running box was given the change. If one is running:${RESET} ${BOLD}cleat egress reload${RESET}"~  :
 summary-loses-its-egress-row~G04~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :
 down-says-nothing~G05~FAIL~_ensure_daemon~    error "Docker isn't running."~    :
 orphan-reads-healthy~G06~FAIL~_egress_gateway_state~  is_running "$cname" || { printf orphaned; return 0; }~  :
 resume-restarts-the-gateway~G07~FAIL~_egress_start_gateway~  if ! is_running "$gw"; then~  if docker restart "$gw" >/dev/null 2>&1; then
-relay-dead-after-thaw~G08,G09~FAIL~~~
-cleanup-keeps-its-name~G10~not known~exec_claude~    touch "$CLEAT_RUN_DIR/${cname}" 2>/dev/null || true~    touch "$CLEAT_RUN_DIR/${cname:-.}" 2>/dev/null || true
+relay-dead-after-thaw~G08~FAIL~(driver)~~
+relay-dead-in-the-night~G09~FAIL~(driver)~~
 BREAKS_END
 }
 BREAKS="$(breaks)"
@@ -89,21 +98,26 @@ break_line() {                           # <src> <dst> <function> <old line> <ne
   chmod 0755 "$2"
 }
 
-# The driver for relay-dead-after-thaw: the real one, then the relay of every
+# The driver for the two relay breaks: the real one, then the relay of every
 # caged box is killed, its supervisor first, so nothing starts it again. The
-# bracket keeps pkill from matching the shell that runs it.
+# box image has no pkill, so the shell's own kill walks /proc. The brackets
+# keep the walk from matching the shell that runs it.
 sabotage_driver() {                      # <path>
-  cat > "$1" <<EOF
-#!/bin/bash
-"$REAL_DRIVER" "\$@"
-rc=\$?
-if [ "\${1:-}" = freeze ]; then
-  for c in \$(docker ps -q --filter label=sh.cleat.role=box); do
-    docker exec -u 0 "\$c" sh -c 'pkill -KILL -f "[c]leat-egress-shim"; pkill -KILL -x socat' >/dev/null 2>&1
+  {
+    printf '#!/bin/bash\nREAL=%s\n' "$(printf '%q' "$REAL_DRIVER")"
+    cat <<'DRIVER_END'
+"$REAL" "$@"
+rc=$?
+if [ "${1:-}" = freeze ]; then
+  for c in $(docker ps -q --filter label=sh.cleat.role=box); do
+    docker exec -u 0 "$c" sh -c 'for n in 1 2; do for d in /proc/[0-9]*; do
+      if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[c]leat-egress-shim\|^[s]ocat "; then kill -KILL "${d#/proc/}" 2>/dev/null; fi
+    done; done; exit 0' >/dev/null 2>&1
   done
 fi
-exit \$rc
-EOF
+exit $rc
+DRIVER_END
+  } > "$1"
   chmod 0755 "$1"
 }
 
@@ -114,7 +128,7 @@ while IFS='~' read -r name cases must fn old new; do
   N=$((N + 1))
   out="$WORK/$name.out"
   args=(--only "$cases" --freeze-secs 20)
-  if [ "$name" = relay-dead-after-thaw ]; then
+  if [ "$fn" = "(driver)" ]; then
     sabotage_driver "$WORK/driver-$name"
     args+=(--driver "$WORK/driver-$name")
   else
@@ -127,7 +141,7 @@ while IFS='~' read -r name cases must fn old new; do
     line="$(grep -E "^(ok|FAIL|known) +$c " "$out" | head -n 1)"
     case "$must" in
       FAIL) case "$line" in FAIL*) ;; *) ok=0 ;; esac ;;
-      "not known") case "$line" in known*|"") ok=0 ;; esac ;;
+      *) die "the break table asks for an ending this script does not know: $must" ;;
     esac
     if [ "$ok" = 1 ]; then
       printf 'bites  %-28s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-90)"

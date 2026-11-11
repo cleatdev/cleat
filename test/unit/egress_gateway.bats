@@ -1746,6 +1746,73 @@ digest_after_allow() {                   # <host>
   mv "$TEST_TEMP/config.bak" "$CLEAT_GLOBAL_CONFIG"
 }
 
+@test "egress reload: a reload that takes a host away says open connections keep running" {
+  reload_box
+  local base
+  base="$(current_digest)"
+  printf 'allow = docs.example.test\n' >> "$CLEAT_GLOBAL_CONFIG"
+  mock_gw_admin policy-digest "ok policy-digest $(current_digest)"
+  # The first push has nothing earlier to have taken away.
+  run cmd_egress reload
+  assert_success
+  run _plain "$output"
+  refute_output --partial "Open connections"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  mock_gw_admin policy-digest "ok policy-digest $base"
+  run cmd_egress reload
+  assert_success
+  run _plain "$output"
+  assert_output --partial "    Open connections run until they close. Cut them now: cleat egress restart"
+  # The same policy again takes nothing away.
+  run cmd_egress reload
+  assert_success
+  run _plain "$output"
+  refute_output --partial "Open connections"
+}
+
+@test "egress reload: the line about open connections names a box that is not main" {
+  mock_egress_caged_launch
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  CN="$(container_name_for "$TEST_TEMP/project" work)"
+  egress_box_names
+  caged_box
+  container_exists() { return 0; }
+  is_running() { return 0; }
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  local base
+  base="$(current_digest)"
+  printf 'allow = docs.example.test\n' >> "$CLEAT_GLOBAL_CONFIG"
+  mock_gw_admin policy-digest "ok policy-digest $(current_digest)"
+  run cmd_egress reload work
+  assert_success
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  mock_gw_admin policy-digest "ok policy-digest $base"
+  run cmd_egress reload work
+  assert_success
+  run _plain "$output"
+  assert_output --partial "Cut them now: cleat egress restart work"
+}
+
+@test "egress deny: a running caged box is told its open connections keep running" {
+  reload_box
+  mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"
+  local base
+  base="$(current_digest)"
+  digest_after_allow docs.example.test
+  # A widening cuts nothing, so it says nothing about open connections.
+  run cmd_egress allow docs.example.test
+  assert_success
+  run _plain "$output"
+  refute_output --partial "Open connections"
+  mock_gw_admin policy-digest "ok policy-digest $base"
+  run cmd_egress deny docs.example.test
+  assert_success
+  run _plain "$output"
+  assert_output --partial "Applied to $CN: its gateway reloaded."
+  assert_output --partial "    Open connections run until they close. Cut them now: cleat egress restart"
+}
+
 @test "egress allow: a running caged box reloads with no recreate" {
   reload_box
   mock_docker_ps_filter "$CN" "label=sh.cleat.egress-hash"

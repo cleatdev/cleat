@@ -19882,6 +19882,54 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_pty_review_cursor" "enter on Development tools saves the file" "$CLI" "$EGRESS_PTY_BATS"
 
+# A push that took a host away said nothing about the connections still open.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_mode()/,/^}$/{
+  s@^  if _egress_narrows .*$@  :@
+}
+SED
+try "vnext_egress_narrow_reload_silent" "a reload that takes a host away says open connections keep running" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# A lost host was not read as a narrowing.
+cat > "$SED_TMP" << 'SED'
+/^_egress_narrows()/,/^}$/{
+  s@^    _egress_in_list "[$]_h" "[$]4" || return 0$@    _egress_in_list "$_h" "$4" || return 1@
+}
+SED
+try "vnext_egress_narrow_lost_host" "a reload that takes a host away says open connections keep running" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# A box with no earlier policy was told its open connections keep running.
+cat > "$SED_TMP" << 'SED'
+/^_egress_narrows()/,/^}$/{
+  s@^  \[ -n "[$]1" \] || return 1$@  [ -n "$1" ] || return 0@
+}
+SED
+try "vnext_egress_narrow_first_push" "a reload that takes a host away says open connections keep running" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# A push that took nothing away said open connections keep running.
+cat > "$SED_TMP" << 'SED'
+/^_egress_narrows()/,/^}$/{
+  /^EOF$/,/^}$/s@^  return 1$@  return 0@
+}
+SED
+try "vnext_egress_narrow_same_policy_says_it" "a reload that takes a host away says open connections keep running" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# A deny that reached a running box did not say its open connections keep running.
+cat > "$SED_TMP" << 'SED'
+/^_egress_apply_now()/,/^}$/{
+  s@^  if \[ "[$]narrowed" = 1 \]; then$@  if false; then@
+}
+SED
+try "vnext_egress_narrow_write_silent" "a running caged box is told its open connections keep running" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# The restart the reload names left out the box it was about.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_reload()/,/^}$/{
+  s@else _egress_open_conns_line "[$](_sessions_safe_str "[$]box")"; fi$@else _egress_open_conns_line; fi@
+}
+SED
+try "vnext_egress_narrow_names_box" "the line about open connections names a box that is not main" "$CLI" "$EGRESS_GATEWAY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

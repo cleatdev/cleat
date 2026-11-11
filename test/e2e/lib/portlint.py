@@ -6,8 +6,9 @@
 
 With no file it checks every script a Mac run of the egress tests executes:
 test/e2e/*.sh, test/e2e/lib/*, test/pty/*, test/unit/egress_pty.bats,
-test/unit/e2e_*.bats and the helpers those load (test/setup.bash, the docker
-stub, test/lib/testlock.sh, test.sh).
+test/unit/pty_screens.bats where the tree has it, test/unit/e2e_*.bats and
+the helpers those load (test/setup.bash, the docker stub,
+test/lib/testlock.sh, test.sh).
 
 A Mac has bash 3.2, BSD sed, stat, date, mktemp and readlink, a wc that pads
 its count, no timeout, no /proc and python 3.9. Linux has none of those
@@ -46,7 +47,9 @@ tripwire, so the suite runs this beside the check of the tree.
 
 Prints one line for each finding, `file:line: [rule] the line`, then the
 portable form. Exit 0 when there is none, 1 when there is one, 2 on a usage
-error.
+error. With none the last line says "no finding by the rules" and no more
+than that: the rules are a list of forms somebody thought of, so a clean
+run is not a verdict that a Mac runs the script.
 
 It cannot see what only running shows. bash 3.2 refuses some expansions when
 it reaches them and not when it parses them (rule nested-default-in-subst is
@@ -72,6 +75,7 @@ DEFAULT_GLOBS = [
 ]
 DEFAULT_FILES = [
     "test/unit/egress_pty.bats",
+    "test/unit/pty_screens.bats",
     "test/setup.bash",
     "test/fixtures/mock_bin/docker",
     "test/lib/testlock.sh",
@@ -124,10 +128,15 @@ TOOL_RULES = [
     ("mktemp-p", CMD + r"mktemp\s+" + SHORT + r"-p\b", 'mktemp -d "${TMPDIR:-/tmp}/name.XXXXXX"'),
     ("mktemp-t", CMD + r"mktemp\s+" + SHORT + r"-t\b", 'mktemp -t means a prefix on BSD and a template on GNU. Give the whole path: "${TMPDIR:-/tmp}/name.XXXXXX"'),
     ("timeout", CMD + r"g?timeout\s+-?[0-9a-z]", "macOS has no timeout. Use the bounded helper of egress-real.sh"),
-    ("head-negative", CMD + r"head\s+-n\s*-[0-9]", "BSD head takes no negative count. Use sed '$d' or awk"),
+    ("head-negative", CMD + r"head\s+(?:-[A-Za-z]\s+)*-[nc]\s*-[0-9]", "BSD head takes no negative count. Use sed '$d' or awk"),
+    ("sleep-infinity", CMD + r"sleep\s+inf(?:inity)?\b", "BSD sleep takes a number only. Sleep a long number of seconds, or wait on a process"),
+    ("pgrep-a", CMD + r"pgrep\s+" + SHORT + r"-[A-Za-z]*a", "pgrep -a prints the command line on Linux and means include ancestors on a Mac. Use pgrep -l -f, or ps"),
     ("base64-w", CMD + r"base64\s+" + SHORT + r"-w", "BSD base64 has no -w. Pipe through tr -d '\\n'"),
     ("find-gnu", CMD + r"find\s" + ARGS + r"-(?:printf|regextype|executable|readable|writable)\b", "BSD find has no -printf, -regextype or -executable. Use -exec, -E or -perm"),
     ("gnu-only-tool", CMD + r"(?:tac|nproc|setsid|flock|stdbuf|shuf|numfmt|truncate|fallocate|pidof|free|getent|systemctl|journalctl|lsb_release|apt-get|dpkg|unshare|nsenter|iptables|ss)\b(?!=)", "not on a stock Mac"),
+    # ip only with one of its objects behind it: a variable of that name in
+    # an arithmetic expression is no call of the tool.
+    ("gnu-only-tool", CMD + r"ip\s+(?:-[A-Za-z0-9]+\s+)*(?:addr|address|link|route|neigh|netns|rule|a|r|l)\b", "no ip on a Mac. Use ifconfig or route, or do it inside the box"),
     ("ps-gnu", CMD + r"ps\s" + ARGS + r"(?:--[a-z]|\betimes\b|-o\s*\S*\bcmd\b)", "BSD ps has no long flags, no etimes and no cmd column (it is command)"),
     ("grep-P", CMD + r"grep\s+" + SHORT + r"-[A-Za-z]*P", "BSD grep has no -P. Use grep -E or awk"),
     ("xargs-d", CMD + r"xargs\s+" + SHORT + r"-d\b", "BSD xargs has no -d. Use tr and xargs -0"),
@@ -189,7 +198,9 @@ REGEX_RULES = [
 ]
 SED_ONLY_RULES = [
     ("sed-escape-in-text", r"\\[tn]", "BSD sed does not read \\t or \\n. Use a literal, or printf into a variable"),
-    ("sed-brace", r"(?<![\\\[$])\{(?![0-9]+(?:,[0-9]*)?\})[^{}]*[^;{}\s]\s*\}", "BSD sed wants a semicolon before the closing brace: {p;q;}"),
+    # The brace of a block follows an address or another command. One that
+    # follows anything else is a character of a pattern, as in /^f() {$/.
+    ("sed-brace", r"(?:^|[/;!0-9}])\s*\{(?![0-9]+(?:,[0-9]*)?\})[^{}]*[^;{}\s]\s*\}", "BSD sed wants a semicolon before the closing brace: {p;q;}"),
     ("sed-one-line-text", r"(?:^|[;/$0-9]\s*)[aic]\s+[^\\\s]", "BSD sed wants a\\ and the text on the next line"),
     ("sed-gnu-flag", r"/[gp0-9]*[IMe][gp0-9]*(?:$|;|\s)", "the I, M and e flags of s are GNU. Spell the cases out"),
 ]
@@ -287,47 +298,73 @@ def host_lines(text):
         inbox = bool(INBOX.search(line))
         if not inbox:
             yield num, line, "code"
-        for q in ("'", '"'):
-            if odd_quotes(line, q):
-                open_q = q
-                if q == "'" and not inbox:
-                    opened = OPENS_PROGRAM.search(strip_strings(line, keep_last_open=True))
-                    body = opened.group(1) if opened else None
-                break
+        left = scan_quotes(line)[1]
+        if left is not None:
+            open_q = left
+            if left == "'" and not inbox:
+                opened = OPENS_PROGRAM.search(strip_strings(line, keep_last_open=True))
+                body = opened.group(1) if opened else None
         if m and open_q is None:
             # A here document is text: a usage message, a case table, the
             # body of a stub.
             heredoc = m.group(1)
 
 
-def strip_strings(line, keep_last_open=False):
-    """The line with what is inside single quotes blanked, as long as the
-    line itself: an awk program or a sed script is data to the rules for
-    commands."""
+def scan_quotes(line):
+    """Walks the line as a shell reads its quotes. Returns the line with what
+    is inside single quotes blanked, the quote left open at its end (a single
+    quote, a double quote or None) and whether a double quote is open
+    anywhere. A single quote opens a string at the top level and inside a
+    $( ), also when that $( ) sits in a double-quoted string: in
+    x="$(awk '{ print $1 }' f)" the program is in single quotes. Inside a
+    double-quoted string itself a single quote is a plain character."""
     out = []
+    stack = []      # d: in a double-quoted string, p: in a $( ) or a ( )
     in_s = False
-    in_d = False
     i = 0
-    while i < len(line):
+    n = len(line)
+    while i < n:
         c = line[i]
+        top = stack[-1] if stack else ""
         if in_s:
             if c == "'":
                 in_s = False
                 out.append(c)
             else:
                 out.append(" ")
-        elif c == "\\" and i + 1 < len(line):
+        elif c == "\\" and i + 1 < n:
             out.append(line[i:i + 2])
             i += 1
-        elif c == "'" and not in_d:
-            in_s = True
+        elif top == "d":
+            if c == '"':
+                stack.pop()
+            elif c == "$" and line[i + 1:i + 2] == "(":
+                stack.append("p")
+                out.append("$(")
+                i += 2
+                continue
             out.append(c)
         else:
-            if c == '"':
-                in_d = not in_d
+            if c == "'":
+                in_s = True
+            elif c == '"':
+                stack.append("d")
+            elif c == "(":
+                stack.append("p")
+            elif c == ")" and top == "p":
+                stack.pop()
             out.append(c)
         i += 1
-    s = "".join(out)
+    in_d = "d" in stack
+    left = "'" if in_s else ('"' if in_d else None)
+    return "".join(out), left, in_d
+
+
+def strip_strings(line, keep_last_open=False):
+    """The line with what is inside single quotes blanked, as long as the
+    line itself: an awk program or a sed script is data to the rules for
+    commands."""
+    s, _left, in_d = scan_quotes(line)
     if keep_last_open:
         return s.rstrip()
     # A comment at the end of a line of code, blanked and not cut.
@@ -539,11 +576,25 @@ BAD = [
     ("bre-gnu-repeat", "grep 'a\\+b' \"$f\""),
     ("sed-escape-in-text", "sed 's/,/\\n/g' \"$f\""),
     ("sed-brace", "sed -n '/a/{p;q}' \"$f\""),
+    ("sed-brace", "sed -n '/a/,/b/ { s/x/y/; p }' \"$f\""),
+    ("sed-brace", "last=\"$(sed -n '/a/{p;q}' \"$f\")\""),
     ("sed-one-line-text", "sed '1i first line' \"$f\""),
     ("sed-gnu-flag", "sed 's/abc/x/I' \"$f\""),
     ("awk-gnu", "awk '{ print gensub(/a/, \"b\", 1) }' \"$f\""),
     ("awk-gnu", "awk 'match($0, /a(b)/, m) { print m[1] }' \"$f\""),
+    ("head-negative", "x=\"$(tail -n +2 \"$f\" | head -c -1)\""),
+    ("sleep-infinity", "sleep infinity &"),
+    ("pgrep-a", "pgrep -a bash"),
+    ("gnu-only-tool", "addr=\"$(ip addr)\""),
+    # A program inside a command substitution inside double quotes, the
+    # commonest place for one.
+    ("awk-gnu", "out=\"$(awk '{ print gensub(/a/, 1, 2) }' \"$f\")\""),
+    ("awk-gnu", "out=\"$(awk '{ print gensub(/a/, \"b\", \"g\") }' \"$f\")\""),
+    ("bre-gnu-repeat", "out=\"$(sed 's/a\\|b/c/' \"$f\")\""),
+    ("sed-escape-in-text", "out=\"$(sed 's/\"a\"/\\t/' \"$f\")\""),
+    ("regex-class-escape", "n=\"$(printf '%s' \"$x\" | grep -cE 'a\\s+b')\""),
     # A program over several lines is read too.
+    ("awk-gnu", "n=\"$(awk '\n  { n = strtonum($1) }\n  END { print n }' \"$f\")\""),
     ("awk-gnu", "awk '\n  { n = strtonum($1) }\n  END { print n }' \"$f\""),
     ("sed-escape-in-text", "sed '\n  s/,/\\n/g\n' \"$f\""),
 ]
@@ -581,6 +632,19 @@ GOOD = [
     "sed \"s/^coder:x:${OLD_GID}:/coder:x:${NEW_GID}:/\" \"$f\"",
     "printf '%s' \"$1\" | sed 's/|/\\\\|/g'",
     "sed 's/:[[:space:]]*[{][[:space:]]*[}]/:null/g' \"$f\"",
+    # The same shapes inside a command substitution inside double quotes.
+    "n=\"$(awk -F: '$1 > 3 { n++ } END { print n + 0 }' \"$f\")\"",
+    "v=\"$(sed -n 's/^FAIL  *\\([A-Za-z0-9]*\\) .*/\\1/p' \"$out\" | head -n 1)\"",
+    "n=\"$(awk '\n  { all = all $0 }\n  END { print length(all) }' \"$f\")\"",
+    "say \"the box's own address: $(printf '%s' \"$ip\")\"",
+    "sleep 3600 &",
+    "head -c 16 \"$f\"; head -n 5 \"$f\"",
+    "pgrep -f \"$name\"; pgrep -l -f \"$name\"",
+    "ip=\"$1\"; local ip=\"$2\"; printf '%s' \"$ip\"",
+    "if [ $(( ip >> (32 - bits) )) -eq $(( base >> (32 - bits) )) ]; then return 0; fi",
+    # A brace inside the pattern of an address is no block.
+    "eval \"$(sed -n '/^guard() {$/,/^}$/p' \"$script\")\"",
+    "sed -n '/^guard() {$/,/^}$/p' \"$script\"",
 ]
 
 
@@ -690,7 +754,7 @@ def main(argv):
     if findings:
         sys.stdout.write("portlint: %d finding(s) in %d file(s)%s (bash: %s)\n" % (len(findings), checked, marked, names))
         return 1
-    sys.stdout.write("portlint: %d file(s), nothing a Mac lacks%s (bash: %s)\n" % (checked, marked, names))
+    sys.stdout.write("portlint: %d file(s), no finding by the rules%s (bash: %s)\n" % (checked, marked, names))
     return 0
 
 

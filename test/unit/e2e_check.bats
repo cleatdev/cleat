@@ -51,6 +51,7 @@ for a in "$@"; do
 done
 case "$names" in *egress_pty.bats*) key=pty ;; esac
 printf 'test.sh%s\n' "$names" >> "$CALLS"
+echo "${TEST_MAX_SKIPPED:-unset}" > "$STUB/$key.budget"
 if [ -f "$STUB/$key.out" ]; then
   cat "$STUB/$key.out"
 elif [ "$key" = suite ]; then
@@ -66,7 +67,7 @@ SH
   # of its own text names the flags it takes, as a real one's usage does:
   # the harness, prove-bites and the engine script take --assume-validated,
   # the owned script takes that and --i-own-this-daemon, the Claude one none.
-  for s in egress-real prove-bites egress-engine egress-claude egress-owned; do
+  for s in egress-real prove-bites egress-engine egress-claude egress-owned egress-login; do
     case "$s" in
       egress-claude) flags="# takes no flag of the two" ;;
       egress-owned) flags="# takes --assume-validated and --i-own-this-daemon" ;;
@@ -119,9 +120,25 @@ printf 'bottle %s\n' "$*" >> "$CALLS"
 # How many arguments the verb was handed: the line above cannot show whether
 # a path with a space came as one.
 echo "$#" > "$STUB/bottle-$verb.argc"
-rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo 0)"
+# seed ends with 2 where the daemon holds no image to copy, which is the
+# common case. A test that wants one there writes 0.
+default=0
+[ "$verb" = seed ] && default=2
+rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo "$default")"
 [ "$rc" = 0 ] || { echo "bottle: $verb refused"; exit "$rc"; }
 if [ "$verb" = exec ]; then cd "$BOTTLE_WORK" && exec bash -c "$3"; fi
+if [ "$verb" = down ]; then
+  if [ -f "$STUB/bottle-down.slow" ]; then
+    # A removal that takes a while and dies of an interrupt, as docker does.
+    trap 'echo "bottle down interrupted" >> "$CALLS"; exit 130' INT
+    : > "$STUB/bottle-down.started"
+    sleep 2 &
+    wait $!
+    echo "bottle down finished" >> "$CALLS"
+  fi
+  # The real tool's last word, printed once the container and the volume went.
+  echo "mtbottle-$2 removed"
+fi
 exit 0
 SH
   export BOTTLE_WORK="$TEST_TEMP/work"
@@ -131,7 +148,7 @@ SH
   cat > "$BIN/python3" <<'SH'
 #!/usr/bin/env bash
 printf 'python3 %s\n' "$(basename "$1")" >> "$CALLS"
-if [ -f "$STUB/lint.out" ]; then cat "$STUB/lint.out"; else echo "portlint: 9 file(s), nothing a Mac lacks (bash: 3.2.57(1)-release)"; fi
+if [ -f "$STUB/lint.out" ]; then cat "$STUB/lint.out"; else echo "portlint: 9 file(s), no finding by the rules (bash: 3.2.57(1)-release)"; fi
 exit "$(cat "$STUB/lint.rc" 2>/dev/null || echo 0)"
 SH
   cat > "$BIN/shellcheck" <<'SH'
@@ -158,6 +175,7 @@ SH
 teardown() {
   # The stand-in for Docker Desktop's VM is a sleep of this test's own.
   if [ -f "${STUB:-/nonexistent}/vm.pid" ]; then kill -KILL "$(cat "$STUB/vm.pid")" 2>/dev/null || true; fi
+  if [ -f "${STUB:-/nonexistent}/other.pid" ]; then kill -KILL "$(cat "$STUB/other.pid")" 2>/dev/null || true; fi
   _common_teardown
 }
 
@@ -220,9 +238,9 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   check --full
   assert_success
   assert_line --regexp '^  unit +ok +[0-9]+s +here +43 total  43 passed  \(9s\)$'
-  assert_line --regexp '^  pty +ok +[0-9]+s +here +40 passed \(inside the unit run\)$'
-  assert_line --regexp '^  login +- +- +- +no test/e2e/egress-login\.sh in this tree$'
-  assert_line --regexp '^PASS: 9 layers ok, 1 not run\. The full check took '
+  assert_line --regexp '^  pty +ok +[0-9]+s +here +40 passed in egress_pty \(inside the unit run\)$'
+  assert_line --regexp '^  login +ok +[0-9]+s +bottle '
+  assert_line --regexp '^PASS: 10 layers ok, 0 not run\. The full check took '
   run cat "$CALLS"
   assert_line "test.sh"
   refute_line --partial "test.sh egress"
@@ -285,13 +303,13 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 @test "check: the table has a row for each layer and the verdict is the last line" {
   check
   assert_success
-  assert_line --regexp '^  lint +ok +[0-9]+s +here +9 file\(s\), nothing a Mac lacks'
+  assert_line --regexp '^  lint +ok +[0-9]+s +here +9 file\(s\), no finding by the rules'
   assert_line --regexp '^  unit +ok +[0-9]+s +here +2 passed in 3 egress files$'
-  assert_line --regexp '^  pty +ok +[0-9]+s +here +2 passed$'
+  assert_line --regexp '^  pty +ok +[0-9]+s +here +2 passed in egress_pty$'
   assert_line --regexp '^  real +ok +[0-9]+s +bottle +3 ok, 0 failed, 0 known gaps still open'
   assert_line --regexp '^  bites +- +- +- +in the full check only$'
   assert_line --regexp '^  facts +ok +[0-9]+s +here +vm manager: unknown, file sharing: unknown$'
-  assert_line "  Still for a person:"
+  assert_line "  Still for a person (the numbers are the items of test/e2e/COVERAGE.md):"
 }
 
 # ── check.sh: what fails it ──────────────────────────────────────────────────
@@ -350,10 +368,10 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 }
 
 @test "check: terminal tests that were skipped fail the pty layer" {
-  printf '1..2\nok 1 first # skip python3 is not on this host\nok 2 second # skip python3 is not on this host\n' > "$STUB/pty.out"
+  printf '1..2\nok 1 first\nok 2 second # skip no UTF-8 locale available on this host\n' > "$STUB/pty.out"
   check --only pty
   assert_failure 1
-  assert_line --regexp '^  pty +FAIL .*tests were skipped'
+  assert_line --regexp '^  pty +FAIL +[0-9]+s +here +1 passed, but 1 tests were skipped and drove no terminal \(no UTF-8 locale available on this host\), see pty\.out$'
 }
 
 @test "check: a lint finding fails the lint layer and shows the count" {
@@ -567,24 +585,22 @@ SH
   assert_output --regexp '^FAIL: stopped by a signal after '
 }
 
-@test "check --native: a Ctrl-C typed at a terminal reaches the harness once, so its removal is not cut short and what it started ends too" {
-  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
-  echo Linux > "$STUB/uname"
-  : > "$STUB/egress-real.cleans-up"
-  # check.sh runs in a pseudo-terminal of its own. Once the harness has
-  # started, the byte a Ctrl-C key sends is written to that terminal, which
-  # then signals every program of its foreground group, as a real one does.
+# A program that runs a command in a pseudo-terminal of its own and types
+# Ctrl-C into it: the byte is written to the terminal, which then signals
+# every program of its foreground group, as a real one does. The first
+# argument names files, separated by commas. One Ctrl-C is typed for each, in
+# order, as soon as the file is there.
+ctrl_c_tool() {
   cat > "$TEST_TEMP/ctrl-c.py" <<'PY'
 import os, pty, select, signal, sys, time
-started = sys.argv[1]
+marks = sys.argv[1].split(",")
 pid, fd = pty.fork()
 if pid == 0:
     os.execvp(sys.argv[2], sys.argv[2:])
 out = b""
-sent = False
 deadline = time.time() + 60
 while True:
-    ready, _, _ = select.select([fd], [], [], 0.1)
+    ready, _, _ = select.select([fd], [], [], 0.05)
     if ready:
         try:
             data = os.read(fd, 4096)
@@ -593,9 +609,9 @@ while True:
         if not data:
             break
         out += data
-    if not sent and os.path.exists(started):
+    if marks and os.path.exists(marks[0]):
         os.write(fd, b"\x03")
-        sent = True
+        marks.pop(0)
     if time.time() > deadline:
         os.kill(pid, signal.SIGKILL)
         break
@@ -603,6 +619,15 @@ _, status = os.waitpid(pid, 0)
 sys.stdout.write(out.decode("utf-8", "replace").replace("\r\n", "\n"))
 sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 99)
 PY
+}
+
+@test "check --native: a Ctrl-C typed at a terminal reaches the harness once, so its removal is not cut short and what it started ends too" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  echo Linux > "$STUB/uname"
+  : > "$STUB/egress-real.cleans-up"
+  # Once the harness has started, the byte a Ctrl-C key sends is written to
+  # the terminal check.sh runs in.
+  ctrl_c_tool
   run python3 "$TEST_TEMP/ctrl-c.py" "$STUB/egress-real.started" \
     env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --native --only real
   assert_failure 1
@@ -633,18 +658,272 @@ PY
   assert_failure 2
 }
 
-@test "check: the list for a person drops the Mac run after a full native pass on macOS and the facts once both are read" {
+# ── check.sh: a skip is never a pass ─────────────────────────────────────────
+
+@test "check full: a terminal file whose tests were skipped in the suite fails the pty layer" {
+  # The suite's own rows, as test.sh prints them: bats writes a skipped test
+  # as an ok line, so the row says passed and then skipped.
+  printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (44 passed)  (44 skipped)\n  All tests passed\n  47 total  47 passed  44 skipped  (9s)\n' > "$STUB/suite.out"
+  check --full --only unit,pty
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL +[0-9]+s +here +egress_pty: 44 passed, 44 skipped\. A skipped terminal test drove no terminal \(inside the unit run\)$'
+  printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (0 passed)\n  All tests passed\n  3 total  3 passed  (9s)\n' > "$STUB/suite.out"
+  check --full --only unit,pty
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL .*egress_pty: no test ran'
+}
+
+@test "check full: the suite is handed the skip budget of the CI legs, whatever the environment holds, and a suite that fails on it says why" {
+  TEST_MAX_SKIPPED=99 check --full --only unit
+  assert_success
+  run cat "$STUB/suite.budget"
+  assert_output "0"
+  echo Darwin > "$STUB/uname"
+  check --full --only unit
+  run cat "$STUB/suite.budget"
+  assert_output "1"
+  echo Linux > "$STUB/uname"
+  printf '  ✔ egress_alpha  (3 passed)  (3 skipped)\n  All tests passed\n  3 total  3 passed  3 skipped  (9s)\n\n  3 tests skipped for a missing tool, budget is 0\n    missing: jq\n' > "$STUB/suite.out"
+  echo 1 > "$STUB/suite.rc"
+  check --full --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL +[0-9]+s +here +3 total  3 passed  3 skipped  \(9s\)\. 3 tests skipped for a missing tool, budget is 0$'
+}
+
+@test "check quick: a unit test skipped for a missing tool fails the unit layer and a skipped test is never counted as passed" {
+  printf '1..2\nok 1 first\nok 2 second # skip python3 is not on this host\n' > "$STUB/unit.out"
+  check --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL +[0-9]+s +here +1 passed, but 1 skipped for a missing tool \(allowed: 0\): python3 is not on this host$'
+  # One such skip is allowed on macOS, as on the CI legs. It is shown.
+  echo Darwin > "$STUB/uname"
+  check --only unit
+  assert_success
+  assert_line --regexp '^  unit +ok +[0-9]+s +here +1 passed in 3 egress files, 1 skipped and not counted \(python3 is not on this host\)$'
+  # A skip for a fact of the host is shown and is no pass either.
+  echo Linux > "$STUB/uname"
+  printf '1..2\nok 1 first\nok 2 second # skip root reads through mode 000 (WSL2 CI runs as root)\n' > "$STUB/unit.out"
+  check --only unit
+  assert_success
+  assert_line --regexp '^  unit +ok +[0-9]+s +here +1 passed in 3 egress files, 1 skipped and not counted \(root reads through mode 000 \(WSL2 CI runs as root\)\)$'
+  # Every test skipped: nothing ran.
+  printf '1..1\nok 1 first # skip root reads through mode 000\n' > "$STUB/unit.out"
+  check --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL .*no test ran, 1 skipped'
+}
+
+@test "check: the skips it takes for a missing tool are the ones test.sh counts against its budget" {
+  # Two copies of one list. This fails when one is edited and the other is not.
+  list="$(sed -n 's/^TOOL_SKIPS="\(.*\)"$/\1/p' "$PROJECT_ROOT/test/e2e/check.sh")"
+  run test -n "$list"
+  assert_success
+  run grep -c -F -e "grep -cE \"$list\"" "$PROJECT_ROOT/test.sh"
+  assert_output "1"
+}
+
+# ── check.sh: the golden frames ──────────────────────────────────────────────
+
+@test "check quick: the terminal layer runs pty_screens.bats too where the tree has it and the unit layer leaves it out" {
+  : > "$TREE/test/unit/pty_screens.bats"
+  check --only unit,pty
+  assert_success
+  assert_line --regexp '^  pty +ok +[0-9]+s +here +2 passed in egress_pty and pty_screens$'
+  run cat "$CALLS"
+  assert_line "test.sh egress_alpha.bats egress_beta.bats e2e_gamma.bats"
+  assert_line "test.sh egress_pty.bats pty_screens.bats"
+}
+
+@test "check full: the suite's row for pty_screens is read too: failed, skipped or missing there fails the pty layer" {
+  : > "$TREE/test/unit/pty_screens.bats"
+  printf '  ✔ egress_pty  (40 passed)\n  ✔ pty_screens  (9 passed)\n  All tests passed\n  49 total  49 passed  (9s)\n' > "$STUB/suite.out"
+  check --full --only unit,pty
+  assert_success
+  assert_line --regexp '^  pty +ok +[0-9]+s +here +40 passed in egress_pty, 9 passed in pty_screens \(inside the unit run\)$'
+  printf '  ✔ egress_pty  (40 passed)\n  ✔ pty_screens  (9 passed)  (1 skipped)\n  All tests passed\n  49 total  49 passed  1 skipped  (9s)\n' > "$STUB/suite.out"
+  check --full --only unit,pty
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL .*pty_screens: 9 passed, 1 skipped\. A skipped terminal test drove no terminal'
+  printf '  ✔ egress_pty  (40 passed)\n  ✖ pty_screens  (8 passed, 1 failed)\n  1 test(s) failed\n  49 total  48 passed  1 failed  (9s)\n' > "$STUB/suite.out"
+  check --full --only pty,unit
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL .*pty_screens: 8 passed, 1 failed'
+  printf '  ✔ egress_pty  (40 passed)\n  All tests passed\n  40 total  40 passed  (9s)\n' > "$STUB/suite.out"
+  check --full --only unit,pty
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL .*the suite printed no row for pty_screens'
+}
+
+# ── check.sh: a script that is not there ─────────────────────────────────────
+
+@test "check: a layer whose script is not in the tree fails and never reads as left out" {
+  rm "$TREE/test/e2e/egress-real.sh"
+  check --full --only lint,real
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL +[0-9]+s +- +test/e2e/egress-real\.sh is not in this tree, so nothing of this layer was proven$'
+  run last_line
+  assert_output --regexp '^FAIL: 1 of 2 layers failed: real\. '
+  rm "$TREE/test/e2e/prove-bites.sh" "$TREE/test/e2e/egress-login.sh"
+  check --full --only bites,login,facts
+  assert_failure 1
+  assert_line --regexp '^  bites +FAIL .*prove-bites\.sh is not in this tree'
+  assert_line --regexp '^  login +FAIL .*egress-login\.sh is not in this tree'
+  assert_line --regexp '^  facts +ok '
+}
+
+# ── check.sh: what is still for a person ─────────────────────────────────────
+# The list drops an item only when the layer that proves it ran and passed in
+# this very run. Only the first item has such a layer.
+
+# What the harness prints on a Mac, as far as the list reads it.
+mac_harness_output() {
+  printf '%s\n' \
+    '  validated line   as shipped (desktop-macos is on it)' \
+    'ok    E62   a stop and a start keep the cage                                              31s  (same container)' \
+    'ok    E77   the socket is handed to the box user                                          12s' \
+    'PASS: 80 ok, 0 failed, 0 known gaps still open. Cases run: 80, in 775s, on desktop-macos' > "$STUB/egress-real.out"
+}
+
+@test "check: the list for a person names every item of the coverage map by its number, the Docker Desktop quit among them" {
   check
-  assert_line --partial "The harness on the Mac itself, once for a release"
-  assert_line --partial "The VM manager and the file sharing kind for the validation record"
+  assert_success
+  assert_line --partial "    1. The harness on the Mac itself, once for a release: ./test/e2e/check.sh --full --native"
+  assert_line --partial "    2. A real Claude Code session inside the cage"
+  assert_line --partial "    3. A denial in that session and the report when the session ends"
+  assert_line --partial "    4. A real sign-in through the cage"
+  assert_line --partial "    5. A look at the screens under your own keys"
+  assert_line --partial "    6. Docker Desktop quit and reopened under a caged session"
+  assert_line --partial "    7. A lid sleep under a caged session"
+  assert_line --partial "    8. The VM manager and the file sharing kind for the validation record"
+}
+
+@test "check: the Mac run leaves the list only when prove-bites and the harness both passed in this run, full and native on macOS" {
+  echo Darwin > "$STUB/uname"
+  mac_harness_output
+  # The harness passed and prove-bites failed.
+  echo 1 > "$STUB/prove-bites.rc"
+  printf 'FAIL: 1 broken copy was not caught (5 of 6)\n' > "$STUB/prove-bites.out"
+  check --full --native
+  assert_failure 1
+  assert_line --regexp '^  real +ok +[0-9]+s +native '
+  assert_line --partial "    1. The harness on the Mac itself, once for a release"
+  rm "$STUB/prove-bites.rc" "$STUB/prove-bites.out"
+  # The harness passed and prove-bites was left out.
+  check --full --native --only real
+  assert_success
+  assert_line --partial "    1. The harness on the Mac itself, once for a release"
+  # The quick check has no prove-bites and leaves out five cases.
+  check --native
+  assert_success
+  assert_line --partial "    1. The harness on the Mac itself, once for a release"
+  # The same full native run on a machine that is not a Mac.
+  echo Linux > "$STUB/uname"
+  check --full --native
+  assert_success
+  assert_line --partial "    1. The harness on the Mac itself, once for a release"
+  # Both passed, full and native, on a Mac: the run is off the list.
+  echo Darwin > "$STUB/uname"
+  check --full --native
+  assert_success
+  refute_line --partial "The harness on the Mac itself, once for a release"
+  assert_line --partial "    1. prove-bites and the harness passed on this Mac in this run. Three lines of $TEST_TEMP/logs/real.out are still yours to read:"
+}
+
+@test "check: after a Mac run the three lines of the harness a person still reads are printed with what each has to say" {
+  echo Darwin > "$STUB/uname"
+  mac_harness_output
+  check --full --native
+  assert_success
+  assert_line "         validated line   as shipped (desktop-macos is on it)"
+  assert_line "           it has to say: as shipped (desktop-macos is on it)"
+  assert_line --regexp '^         ok +E77 +the socket is handed to the box user +12s$'
+  assert_line "           it has to carry no remark about the box user being root"
+  assert_line --regexp '^         ok +E62 .*\(same container\)$'
+  assert_line "           it should say: same container"
+  # A harness that printed no such line is said, never passed over.
+  printf 'PASS: 80 ok, 0 failed, 0 known gaps still open\n' > "$STUB/egress-real.out"
+  check --full --native
+  assert_success
+  assert_line "         (real.out has no such line: E77)"
+}
+
+@test "check: the facts item stays on the list although the settings file gave both facts" {
   echo Darwin > "$STUB/uname"
   printf '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true}\n' > "$TEST_TEMP/dd/settings-store.json"
   check --full --native
   assert_success
-  refute_line --partial "The harness on the Mac itself, once for a release"
-  refute_line --partial "The VM manager and the file sharing kind for the validation record"
-  assert_line --partial "One real Claude Code session in the cage"
   assert_line --regexp '^    vm manager +Apple Virtualization framework$'
+  assert_line --regexp '^    file sharing +VirtioFS$'
+  assert_line --partial "    8. The VM manager and the file sharing kind for the validation record"
+  assert_line --partial "unverified on macOS until a Mac run has checked them against Settings"
+}
+
+# ── check.sh: the bottle is seeded and its removal is not cut short ──────────
+
+@test "check: a new bottle is offered the box image this machine's daemon holds, a kept one is not, and a daemon without one changes nothing" {
+  check --only real
+  assert_success
+  refute_output --partial "was copied into the bottle"
+  run grep -c '^bottle seed check$' "$CALLS"
+  assert_output "1"
+  echo 0 > "$STUB/bottle-seed.rc"
+  check --only real
+  assert_success
+  assert_line --partial "the box image this machine's daemon holds was copied into the bottle"
+  # The order: up, the tree in, the image in, then the harness.
+  run grep -n -E '^bottle (up|push|seed|exec) ' "$CALLS"
+  assert_line --index 4 --regexp '^[0-9]+:bottle up check$'
+  assert_line --index 5 --regexp '^[0-9]+:bottle push check '
+  assert_line --index 6 --regexp '^[0-9]+:bottle seed check$'
+  assert_line --index 7 --regexp '^[0-9]+:bottle exec check '
+  : > "$CALLS"
+  printf 'mtbottle-check  Up 3 minutes\n' > "$STUB/bottle-ls.out"
+  check --only real --keep-bottle
+  assert_success
+  run grep -c '^bottle seed' "$CALLS"
+  assert_output "0"
+}
+
+@test "check: a bottle that could not be removed is named with the command that removes it" {
+  echo 1 > "$STUB/bottle-down.rc"
+  check --only real
+  assert_success
+  assert_line --partial "! the bottle check could not be removed"
+  assert_line --partial "Remove them with: test/e2e/bottle.sh down check"
+  rm "$STUB/bottle-down.rc"
+  check --only real
+  assert_success
+  refute_output --partial "could not be removed"
+}
+
+@test "check: a Ctrl-C typed while the bottle is removed does not reach the removal and does not turn a verdict that was reached" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  : > "$STUB/bottle-down.slow"
+  ctrl_c_tool
+  run python3 "$TEST_TEMP/ctrl-c.py" "$STUB/bottle-down.started" \
+    env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real
+  assert_success
+  assert_line --partial "the bottle is being removed. That is not cut short"
+  assert_line --regexp '^PASS: 1 layers ok, 9 not run\.'
+  refute_output --partial "could not be removed"
+  run cat "$CALLS"
+  assert_line "bottle down finished"
+  refute_line "bottle down interrupted"
+}
+
+@test "check: two Ctrl-C, one under the harness and one while the bottle is removed, still leave the removal whole" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  : > "$STUB/bottle-down.slow"
+  echo 8 > "$STUB/egress-real.sleep"
+  ctrl_c_tool
+  run python3 "$TEST_TEMP/ctrl-c.py" "$STUB/egress-real.started,$STUB/bottle-down.started" \
+    env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real
+  assert_failure 1
+  assert_line --regexp '^FAIL: stopped by a signal after '
+  refute_output --partial "could not be removed"
+  run cat "$CALLS"
+  assert_line "bottle down finished"
+  refute_line "bottle down interrupted"
 }
 
 # ── portlint: the tripwire ───────────────────────────────────────────────────
@@ -653,7 +932,9 @@ PY
   command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
   run python3 "$PORTLINT"
   assert_success
-  assert_line --partial "nothing a Mac lacks"
+  # The words of a clean run claim no more than the rules can know.
+  assert_line --partial "no finding by the rules"
+  refute_output --partial "nothing a Mac lacks"
 }
 
 @test "portlint: each rule finds the line written for it and leaves the look-alikes alone" {
@@ -673,6 +954,46 @@ PY
   assert_line --partial "copy.sh:$((n - 1)): [sed-in-place]"
   assert_line --partial "copy.sh:$n: [stat-c]"
   assert_line --partial "portlint: 2 finding(s) in 1 file(s)"
+}
+
+@test "portlint: a GNU form inside a program inside a quoted command substitution is found, on one line and over several" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  cat > "$TEST_TEMP/subst.sh" <<'SH'
+#!/usr/bin/env bash
+a="$(awk '{ print gensub(/a/, 1, 2) }' file)"
+b="$(awk '{ print gensub(/a/, "b", "g") }' file)"
+c="$(sed 's/a\|b/c/' file)"
+d="$(awk '
+  { n = strtonum($1) }
+  END { print n }' file)"
+e="$(tail -n +2 file | head -c -1)"
+sleep infinity &
+f="$(awk -F: '$1 > 3 { n++ } END { print n + 0 }' file)"
+SH
+  run python3 "$PORTLINT" --no-syntax "$TEST_TEMP/subst.sh"
+  assert_failure 1
+  assert_line --partial "subst.sh:2: [awk-gnu]"
+  assert_line --partial "subst.sh:3: [awk-gnu]"
+  assert_line --partial "subst.sh:4: [bre-gnu-repeat]"
+  assert_line --partial "subst.sh:6: [awk-gnu]"
+  assert_line --partial "subst.sh:8: [head-negative]"
+  assert_line --partial "subst.sh:9: [sleep-infinity]"
+  refute_output --partial "subst.sh:10:"
+  assert_line --partial "portlint: 6 finding(s) in 1 file(s)"
+}
+
+@test "portlint: pty_screens.bats is read where the tree has it" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # The lint reads the tree it sits in. A copy of it in a tree of one file.
+  mkdir -p "$TEST_TEMP/t/test/e2e/lib" "$TEST_TEMP/t/test/unit"
+  cp "$PORTLINT" "$TEST_TEMP/t/test/e2e/lib/portlint.py"
+  printf '%s\n' '#!/usr/bin/env bats' '@test "a frame" {' '  n="$(nproc)"' '}' > "$TEST_TEMP/t/test/unit/pty_screens.bats"
+  run python3 "$TEST_TEMP/t/test/e2e/lib/portlint.py" --list
+  assert_success
+  assert_line "checked     test/unit/pty_screens.bats"
+  run python3 "$TEST_TEMP/t/test/e2e/lib/portlint.py" --no-syntax
+  assert_failure 1
+  assert_line --partial "test/unit/pty_screens.bats:3: [gnu-only-tool]"
 }
 
 @test "portlint: a script that does not parse is a finding and --no-syntax leaves the parse out" {
@@ -1008,6 +1329,9 @@ SH
   assert_line "docker rm -f mtbottle-check"
   run cat "$STUB/containers"
   assert_output ""
+  # The tool's last word after a removal is the one check.sh reads.
+  run cat "$TEST_TEMP/logs/bottle-down.out"
+  assert_output "mtbottle-check removed"
 }
 
 @test "check with the real bottle tool: a bottle that is already there is read off the tool's own list and left alone" {
@@ -1108,13 +1432,33 @@ vm-start
 SH
   cat > "$DBIN/pgrep" <<'SH'
 #!/usr/bin/env bash
-# pgrep -f <pattern>: the VM by the name a test gave it, the application by
-# its path.
+# pgrep -f <pattern>: the application by its path. The driver finds the VM
+# through ps and never through pgrep, so any other pattern finds nothing.
 case "$2" in
   Docker*) [ -f "$STUB/app.running" ] && { echo 4242; exit 0; } ;;
-  *) if [ -f "$STUB/vm.alive" ] && [ "$(cat "$STUB/vm.name" 2>/dev/null)" = "$2" ]; then cat "$STUB/vm.pid"; exit 0; fi ;;
 esac
 exit 1
+SH
+  cat > "$DBIN/ps" <<'SH'
+#!/usr/bin/env bash
+# ps as a Mac prints it: the comm column is the whole path of the program.
+# The VM is the test's own sleep, shown under the program a test names
+# (vm.name inside Docker.app, or the whole path in vm.path). ps.extra holds
+# more lines of the same form, for a process that is not Docker Desktop's.
+table() {
+  if [ -f "$STUB/vm.alive" ]; then
+    path="$(cat "$STUB/vm.path" 2>/dev/null || echo "/Applications/Docker.app/Contents/MacOS/$(cat "$STUB/vm.name")")"
+    printf '%5s %s\n' "$(cat "$STUB/vm.pid")" "$path"
+  fi
+  cat "$STUB/ps.extra" 2>/dev/null
+  [ -f "$STUB/app.running" ] && printf '%5s %s\n' 4242 "/Applications/Docker.app/Contents/MacOS/com.docker.backend"
+  return 0
+}
+case "$*" in
+  "-axo pid=,comm=") table ;;
+  "-o comm= -p "*) table | awk -v p="$4" '$1 == p { sub(/^[ \t]*[0-9]+[ \t]+/, ""); print }' ;;
+  *) echo "ps stand-in: unexpected arguments: $*" >&2; exit 2 ;;
+esac
 SH
   chmod +x "$DBIN"/*
   echo com.docker.virtualization > "$STUB/vm.name"
@@ -1223,6 +1567,36 @@ driver() {
   assert_output --partial "found no process that holds the VM"
   run test -f "$STUB/vm.alive"
   assert_success
+}
+
+@test "desktop driver: crash leaves a process of the same name outside Docker.app alone: another tool's VM is nobody's to kill here" {
+  driver_setup
+  # A qemu of Colima beside Docker Desktop's own, which is a qemu too here.
+  sleep 300 3>&- &
+  other=$!
+  echo "$other" > "$STUB/other.pid"
+  printf '%5s %s\n' "$other" "/opt/homebrew/bin/qemu-system-aarch64" > "$STUB/ps.extra"
+  echo qemu-system-aarch64 > "$STUB/vm.name"
+  vm="$(cat "$STUB/vm.pid")"
+  driver crash
+  assert_success
+  assert_output --partial "crashed: SIGKILL to $vm (qemu-system-aarch64)"
+  refute_output --partial "$other"
+  run kill -0 "$other"
+  assert_success
+  # With no VM inside Docker.app the verb finds none, says where it looked
+  # and signals nothing, though a process of that name runs elsewhere.
+  PATH="$DBIN:$PATH" vm-start
+  echo "/Users/someone/.lima/bin/qemu-system-aarch64" > "$STUB/vm.path"
+  driver crash
+  assert_failure 2
+  assert_output --partial "found no process that holds the VM (looked inside Docker.app for:"
+  run test -f "$STUB/vm.alive"
+  assert_success
+  run kill -0 "$other"
+  assert_success
+  kill -KILL "$other" 2>/dev/null || true
+  wait "$other" 2>/dev/null || true
 }
 
 @test "desktop driver: start opens the application when it does not run" {

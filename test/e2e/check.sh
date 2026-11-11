@@ -11,14 +11,24 @@
 # It runs the layers of proof one after another, then prints one table, the
 # short list of what still needs a person and one verdict as its last line.
 #
-# It is safe to run while your own caged boxes are up. The only thing here
-# that talks to your Docker daemon is test/e2e/bottle.sh. A bottle is a
-# disposable Linux host with an engine of its own: a privileged container
-# with no host mount. Every real-engine layer runs inside it. What that
-# leaves on your daemon:
-#   - one image, cleat-e2e-engine:<hash>, built the first time and kept
+# It does not touch your own boxes, your images or your saved policy. The
+# only thing here that talks to your Docker daemon is test/e2e/bottle.sh. A
+# bottle is a disposable Linux host with an engine of its own and every
+# real-engine layer runs inside it. What it takes from your machine, said
+# plainly:
+#   - It is a PRIVILEGED container in the same VM as your boxes, with no
+#     host mount and no published port. An engine cannot run otherwise.
+#     The bottle tool's header says to treat what runs inside as able to
+#     reach that VM, so only this repository's tests run there
+#   - It may use up to 3 GB of memory and 4 CPUs of the VM while it runs
+#     (BOTTLE_MEM and BOTTLE_CPUS change the caps). A VM that is already
+#     full will feel it
+#   - one image stays, cleat-e2e-engine:<hash>, built the first time
+#     (about 900 MB)
 #   - one container and one volume named for the bottle, removed when the
 #     check ends, also after a failure and after Ctrl-C
+#   - when your daemon holds the harness's box image (cleat-mtval), it is
+#     read once and copied into the bottle, so the bottle need not build it
 # A copy of this working tree goes into the bottle, untracked files too.
 # A bottle that is already there is never touched: the check refuses it,
 # unless --keep-bottle says it is yours to use again.
@@ -54,7 +64,7 @@ OWNED_MARK="/etc/cleat-e2e-owned-engine"
 LAYERS='
 lint|yes|here|the test scripts are portable and parse (portlint, shellcheck when it is installed)
 unit|yes|here|unit tests against the docker stub (quick: the egress files, full: all of ./test.sh)
-pty|yes|here|the egress editor in a real pseudo-terminal (egress_pty.bats)
+pty|yes|here|the egress editor in a real pseudo-terminal (egress_pty.bats, and pty_screens.bats where the tree has it)
 bites|no|engine|the harness fails on broken copies of the CLI (prove-bites.sh)
 real|yes|engine|the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
 engine|no|bottle|the engine going away under a caged session (egress-engine.sh)
@@ -87,17 +97,40 @@ layer_args() {                           # <layer id>
 #                        or on this machine beside the file that says so
 takes_flag() { grep -q -e "$2" "$SELF_DIR/$1" 2>/dev/null; }
 
-# What still needs a person, whatever passed here. One line each.
-#   condition | text
-#   always           printed every time
-#   until-mac-full   dropped when this run was --full --native on macOS and
-#                    the harness passed
-#   until-facts      dropped when host-facts.sh read both facts
+# The terminal files. The first must be in the tree. The second holds the
+# golden frames of the screens and is run wherever the tree has it.
+PTY_FILES="egress_pty pty_screens"
+
+# A skip for a missing tool, as test.sh tells one from a skip for a fact of
+# the host (root, no UTF-8 locale and their like). The same list as in
+# test.sh: a test of the suite fails when the two differ.
+TOOL_SKIPS="needs jq|needs socat|socat is not installed|python3|perl|needs curl"
+# How many tests may skip for a missing tool before the unit layer fails.
+# 0 everywhere, 1 on macOS where inotifywait cannot exist: the numbers of
+# the CI legs. Taken from nowhere else, so a number left in the environment
+# cannot make a skip read as a pass.
+skip_budget() { if [ "$(uname -s 2>/dev/null)" = Darwin ]; then printf 1; else printf 0; fi; }
+
+# What still needs a person, whatever passed here. One line each, with the
+# number the item has in test/e2e/COVERAGE.md.
+#   item | condition | text
+#   always    printed every time. No layer here proves the item: a stand-in
+#             is not the real service, a bottle's engine is not Docker
+#             Desktop, a script that reads a settings file is not a person
+#             who compared it with the Settings window
+#   mac-run   dropped only when THIS run was --full --native on macOS and
+#             both prove-bites and the harness passed in it. Three lines of
+#             the harness's output are then printed for a reader, because
+#             this script does not judge them
 PERSON='
-until-mac-full|The harness on the Mac itself, once for a release: ./test/e2e/check.sh --full --native
-always|One real Claude Code session in the cage and one real sign-in. The stand-ins here cannot show what the real service does
-always|A look at the screens under your own keys and a lid sleep under a caged session
-until-facts|The VM manager and the file sharing kind for the validation record: ./test/e2e/host-facts.sh on the Mac
+1|mac-run|The harness on the Mac itself, once for a release: ./test/e2e/check.sh --full --native
+2|always|A real Claude Code session inside the cage. The stand-in model here cannot show what the real service does
+3|always|A denial in that session and the report when the session ends
+4|always|A real sign-in through the cage
+5|always|A look at the screens under your own keys
+6|always|Docker Desktop quit and reopened under a caged session. The engine layer here takes the engine of a bottle away, never Docker Desktop
+7|always|A lid sleep under a caged session
+8|always|The VM manager and the file sharing kind for the validation record: run ./test/e2e/host-facts.sh on the Mac and compare its rows once with Docker Desktop, Settings, General. The key names it reads are not verified
 '
 
 usage() {
@@ -128,6 +161,16 @@ The quick check leaves out prove-bites, the scripts that need an engine of
 their own and the five harness cases that wait minutes on the relay healing
 itself (E76 E78 E79 E80 E84). A change to the relay, its supervisor or the
 launch gate wants --full.
+
+A layer whose script is not in the tree fails. A terminal test that was
+skipped fails its layer. A unit test skipped for a missing tool fails the
+unit layer (one such skip is allowed on macOS, as on the CI legs).
+
+A bottle is a privileged container on your daemon, capped at 3 GB and 4
+CPUs, with no host mount. Each new bottle builds the box image inside
+itself (Debian's mirrors, the npm registry and GHCR), unless your daemon
+holds the harness's image cleat-mtval, which is then copied in. --keep-bottle
+keeps all of that for the next run.
 
 Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
 default when unset. A full run may need more: BOTTLE_MEM=6g).
@@ -255,7 +298,7 @@ except OSError:
 # One command with its output in a file. It runs in the background and is
 # waited for, so a signal reaches this script at once and not when the
 # command ends.
-CHILD="" STOPPED=0
+CHILD="" STOPPED=0 REMOVING=0
 run_logged() {                           # <log file> <command...>
   local log="$1" rc
   shift
@@ -274,6 +317,12 @@ run_logged() {                           # <log file> <command...>
   return "$rc"
 }
 on_signal() {
+  if [ "$REMOVING" = 1 ]; then
+    # Every layer has ended and has its row. The removal runs in a session
+    # of its own and is told nothing, so no volume is left half removed.
+    say "  the bottle is being removed. That is not cut short, so wait for it"
+    return
+  fi
   if [ -n "$CHILD" ]; then
     if [ "$STOPPED" = 0 ]; then
       say "  stopping: the running layer was told to end and gets time to remove what it made. A second Ctrl-C cuts that short"
@@ -303,13 +352,14 @@ bottle_exists() {
 }
 
 bottle_prepare() {
-  local cap
+  local cap was_there=0
   case "$BOTTLE_STATE" in up) return 0 ;; failed) return 1 ;; esac
   if [ ! -f "$BOTTLE" ]; then
     BOTTLE_STATE=failed BOTTLE_WHY="test/e2e/bottle.sh is not in this tree"
     return 1
   fi
-  if bottle_exists && [ "$KEEP_BOTTLE" != 1 ]; then
+  if bottle_exists; then was_there=1; fi
+  if [ "$was_there" = 1 ] && [ "$KEEP_BOTTLE" != 1 ]; then
     # Not ours: another check is using it, or one was kept. It is left as it
     # is. BOTTLE_OURS stays 0 so the end of this run does not remove it.
     BOTTLE_STATE=failed
@@ -332,16 +382,42 @@ bottle_prepare() {
     BOTTLE_STATE=failed BOTTLE_WHY="this tree could not be copied into the bottle, see $LOGS/bottle-push.out"
     return 1
   fi
+  # A new bottle holds no box image, so the harness would build one inside
+  # it at every check: Debian's mirrors, the npm registry and GHCR each
+  # time. When this machine's daemon holds the harness's own image it is
+  # copied in. The harness reads the labels of the image it finds and
+  # builds anyway when that image was not built from this tree's docker/,
+  # so a stale copy costs time and never a wrong result. A daemon with no
+  # such image is the common case and no failure: the bottle tool says so
+  # and the harness builds.
+  if [ "$was_there" = 0 ] && [ "$STOPPED" = 0 ]; then
+    if run_logged "$LOGS/bottle-seed.out" bash "$BOTTLE" seed "$BNAME"; then
+      say "  the box image this machine's daemon holds was copied into the bottle"
+    fi
+  fi
   return 0
 }
 bottle_remove() {
+  local pid
   [ "$BOTTLE_OURS" = 1 ] || return 0
   if [ "$KEEP_BOTTLE" = 1 ] && [ "$STOPPED" = 0 ]; then
     say "  the bottle $BNAME is left up (--keep-bottle). Remove it with: test/e2e/bottle.sh down $BNAME"
     return 0
   fi
-  bash "$BOTTLE" down "$BNAME" > "$LOGS/bottle-down.out" 2>&1 < /dev/null \
-    || say "  ! the bottle $BNAME could not be removed, see $LOGS/bottle-down.out"
+  # In a session of its own, as a layer is: a Ctrl-C typed while the bottle
+  # is removed goes to this script alone and never to the removal, which it
+  # would stop between the container and the volume. A signal ends a wait
+  # and not the removal, so the wait is taken up again until it has ended.
+  REMOVING=1
+  as_own_group bash "$BOTTLE" down "$BNAME" > "$LOGS/bottle-down.out" 2>&1 < /dev/null &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do wait "$pid" 2>/dev/null; done
+  REMOVING=0
+  # Judged by the tool's own last word, which it prints after the volume
+  # went, and not by the status of a wait that a signal may have ended.
+  if ! grep -q ' removed$' "$LOGS/bottle-down.out" 2>/dev/null; then
+    say "  ! the bottle $BNAME could not be removed, see $LOGS/bottle-down.out. Its container or its volume may still be on your daemon. Remove them with: test/e2e/bottle.sh down $BNAME"
+  fi
 }
 
 # ── The layers, one function each ────────────────────────────────────────────
@@ -379,25 +455,37 @@ l_lint() {
   fi
 }
 
-# The counts of a bats run that printed TAP lines.
+# The counts of a bats run that printed TAP lines: passed, failed, skipped
+# and, of the skipped, those skipped for a missing tool. bats writes a
+# skipped test as an "ok" line. It is never counted as passed here.
 tap_counts() {                           # <log>
-  local ok bad
+  local ok bad skip tool
   ok="$(grep -c '^ok ' "$1" 2>/dev/null || true)"
   bad="$(grep -c '^not ok ' "$1" 2>/dev/null || true)"
-  printf '%s %s' "${ok:-0}" "${bad:-0}"
+  skip="$(grep -c '^ok .*# skip' "$1" 2>/dev/null || true)"
+  tool="$(grep '^ok .*# skip' "$1" 2>/dev/null | grep -cE "$TOOL_SKIPS" || true)"
+  printf '%s %s %s %s' "$((${ok:-0} - ${skip:-0}))" "${bad:-0}" "${skip:-0}" "${tool:-0}"
+}
+# Why tests said they skipped, each reason once.
+skip_reasons() {                         # <log>
+  sed -n 's/^ok .*# skip *//p' "$1" 2>/dev/null | LC_ALL=C sort -u | tr '\n' ';' | sed -e 's/;$//' -e 's/;/. /g'
 }
 
 l_unit() {
-  local rc=0 f counts ok bad line
+  local rc=0 f counts ok bad skip tool line over budget
   local files=()
   L_WHERE=here
+  budget="$(skip_budget)"
   if [ "$MODE" = full ]; then
-    run_logged "$LOGS/unit.out" "$REPO/test.sh" || rc=$?
+    # The suite fails by itself when more tests skipped for a missing tool
+    # than the number it is handed. Without that number it would not.
+    run_logged "$LOGS/unit.out" env "TEST_MAX_SKIPPED=$budget" "$REPO/test.sh" || rc=$?
     line="$(strip_ansi < "$LOGS/unit.out" | grep -E '^ *[0-9]+ total ' | tail -n 1 | sed 's/^ *//')"
+    over="$(strip_ansi < "$LOGS/unit.out" | grep -E 'skipped for a missing tool, budget is' | tail -n 1 | sed 's/^ *//')"
     if [ -z "$line" ]; then
       L_RESULT=FAIL L_DETAIL="./test.sh ended with $rc and printed no summary, see unit.out"
     elif [ "$rc" != 0 ]; then
-      L_RESULT=FAIL L_DETAIL="$line"
+      L_RESULT=FAIL L_DETAIL="$line${over:+. $over}"
     else
       L_RESULT=ok L_DETAIL="$line"
     fi
@@ -405,7 +493,8 @@ l_unit() {
   fi
   for f in "$REPO"/test/unit/egress_*.bats "$REPO"/test/unit/e2e_*.bats; do
     [ -f "$f" ] || continue
-    case "$f" in */egress_pty.bats) continue ;; esac
+    # The terminal files belong to the next layer.
+    case " $PTY_FILES " in *" $(basename "$f" .bats) "*) continue ;; esac
     files+=("$f")
   done
   # Checked before the array is read: bash 3.2 takes an empty one for unset.
@@ -415,45 +504,78 @@ l_unit() {
   fi
   run_logged "$LOGS/unit.out" "$REPO/test.sh" "${files[@]}" || rc=$?
   counts="$(tap_counts "$LOGS/unit.out")"
-  ok="${counts% *}" bad="${counts#* }"
+  # shellcheck disable=SC2086
+  set -- $counts
+  ok="$1" bad="$2" skip="$3" tool="$4"
   if [ "$rc" != 0 ] || [ "$bad" != 0 ]; then
     L_RESULT=FAIL L_DETAIL="$ok passed, $bad failed in ${#files[@]} egress files (ended with $rc)"
   elif [ "$ok" = 0 ]; then
-    L_RESULT=FAIL L_DETAIL="no test ran, see unit.out"
+    L_RESULT=FAIL L_DETAIL="no test ran, $skip skipped, see unit.out"
+  elif [ "$tool" -gt "$budget" ]; then
+    # The files were handed to bats itself, where nobody counts skips. So
+    # the suite's own rule is applied here: a test skipped for a missing
+    # tool is coverage lost on this machine and not a pass.
+    L_RESULT=FAIL L_DETAIL="$ok passed, but $tool skipped for a missing tool (allowed: $budget): $(skip_reasons "$LOGS/unit.out")"
   else
     L_RESULT=ok L_DETAIL="$ok passed in ${#files[@]} egress files"
+    if [ "$skip" != 0 ]; then
+      L_DETAIL="$L_DETAIL, $skip skipped and not counted ($(skip_reasons "$LOGS/unit.out"))"
+    fi
   fi
 }
 
 l_pty() {
-  local rc=0 counts ok bad line
+  local rc=0 f n counts ok bad skip line why="" detail="" names=""
+  local files=()
   L_WHERE=here
-  if [ "$MODE" = full ] && [ -n "$(result_of unit)" ] && [ "$(result_of unit)" != - ]; then
-    # The whole suite ran it. Read its row and do not run it twice.
-    line="$(strip_ansi < "$LOGS/unit.out" | grep -E '[[:space:]]egress_pty[[:space:]]+\(' | tail -n 1 | sed 's/^[^(]*(\(.*\))[[:space:]]*$/\1/')"
-    case "$line" in
-      "") L_RESULT=FAIL L_DETAIL="the suite printed no row for egress_pty" ;;
-      *failed*) L_RESULT=FAIL L_DETAIL="$line (inside the unit run)" ;;
-      *) L_RESULT=ok L_DETAIL="$line (inside the unit run)" ;;
-    esac
-    return
-  fi
   if [ ! -f "$REPO/test/unit/egress_pty.bats" ]; then
     L_RESULT=FAIL L_DETAIL="test/unit/egress_pty.bats is not in this tree"
     return
   fi
-  run_logged "$LOGS/pty.out" "$REPO/test.sh" "$REPO/test/unit/egress_pty.bats" || rc=$?
+  for n in $PTY_FILES; do
+    if [ -f "$REPO/test/unit/$n.bats" ]; then
+      files+=("$REPO/test/unit/$n.bats")
+      names="$names${names:+ and }$n"
+    fi
+  done
+  if [ "$MODE" = full ] && [ -n "$(result_of unit)" ] && [ "$(result_of unit)" != - ]; then
+    # The whole suite ran them. Read the row of each and do not run it
+    # twice. A row is "name (N passed)", with "(N skipped)" after it when
+    # tests skipped, or "name (N passed, N failed)". A skipped terminal test
+    # drove no terminal, so its row fails the layer as a failed one does.
+    for f in "${files[@]}"; do
+      n="$(basename "$f" .bats)"
+      line="$(strip_ansi < "$LOGS/unit.out" | grep -E "[[:space:]]${n}[[:space:]]+\\(" | tail -n 1 \
+        | sed -e 's/^[^(]*(\(.*\))[[:space:]]*$/\1/' -e 's/)[[:space:]]*(/, /')"
+      case "$line" in
+        "") why="the suite printed no row for $n" ;;
+        *failed*) why="$n: $line" ;;
+        *skipped*) why="$n: $line. A skipped terminal test drove no terminal" ;;
+        "0 passed"*) why="$n: no test ran" ;;
+      esac
+      if [ -n "$why" ]; then break; fi
+      detail="$detail${detail:+, }$line in $n"
+    done
+    if [ -n "$why" ]; then
+      L_RESULT=FAIL L_DETAIL="$why (inside the unit run)"
+    else
+      L_RESULT=ok L_DETAIL="$detail (inside the unit run)"
+    fi
+    return
+  fi
+  run_logged "$LOGS/pty.out" "$REPO/test.sh" "${files[@]}" || rc=$?
   counts="$(tap_counts "$LOGS/pty.out")"
-  ok="${counts% *}" bad="${counts#* }"
+  # shellcheck disable=SC2086
+  set -- $counts
+  ok="$1" bad="$2" skip="$3"
   if [ "$rc" != 0 ] || [ "$bad" != 0 ]; then
-    L_RESULT=FAIL L_DETAIL="$ok passed, $bad failed (ended with $rc)"
+    L_RESULT=FAIL L_DETAIL="$ok passed, $bad failed in $names (ended with $rc)"
+  elif [ "$skip" != 0 ]; then
+    L_RESULT=FAIL L_DETAIL="$ok passed, but $skip tests were skipped and drove no terminal ($(skip_reasons "$LOGS/pty.out")), see pty.out"
   elif [ "$ok" = 0 ]; then
     L_RESULT=FAIL L_DETAIL="no test ran, see pty.out"
   else
-    L_RESULT=ok L_DETAIL="$ok passed"
-    if grep -q '# skip' "$LOGS/pty.out" 2>/dev/null; then
-      L_RESULT=FAIL L_DETAIL="$ok lines, but tests were skipped: no terminal was driven, see pty.out"
-    fi
+    L_RESULT=ok L_DETAIL="$ok passed in $names"
   fi
 }
 
@@ -471,7 +593,10 @@ quick_cases() {
 run_script() {                           # <layer id> <script name> <place: engine|owned|bottle> <arguments>
   local id="$1" script="$2" place="$3" args="$4" rc=0 line native=0 assume=1 inlogs
   if [ ! -f "$SELF_DIR/$script" ]; then
-    L_RESULT=- L_DETAIL="no test/e2e/$script in this tree" L_WHERE=-
+    # A layer that was asked for and has no script proved nothing. That is
+    # a failure and never a row that reads as left out: a script that was
+    # renamed or lost would otherwise be a green check for good.
+    L_RESULT=FAIL L_DETAIL="test/e2e/$script is not in this tree, so nothing of this layer was proven" L_WHERE=-
     return
   fi
   if [ "$NATIVE" = 1 ]; then
@@ -543,12 +668,11 @@ l_owned() { run_script owned egress-owned.sh owned "$(layer_args owned)"; }
 l_claude() { run_script claude egress-claude.sh owned "$(layer_args claude)"; }
 l_login() { run_script login egress-login.sh owned "$(layer_args login)"; }
 
-FACTS_READ=0
 l_facts() {
   local rc=0 vmm share
   L_WHERE=here
   if [ ! -f "$SELF_DIR/host-facts.sh" ]; then
-    L_RESULT=- L_DETAIL="no test/e2e/host-facts.sh in this tree"
+    L_RESULT=FAIL L_DETAIL="test/e2e/host-facts.sh is not in this tree"
     return
   fi
   # Without --native not even a question goes to this machine's daemon.
@@ -564,7 +688,6 @@ l_facts() {
   vmm="$(awk -F'\t' '$1 == "vm manager" { print $2 }' "$LOGS/host-facts.tsv")"
   share="$(awk -F'\t' '$1 == "file sharing" { print $2 }' "$LOGS/host-facts.tsv")"
   L_RESULT=ok L_DETAIL="vm manager: ${vmm:-unknown}, file sharing: ${share:-unknown}"
-  case "$vmm$share" in *unknown*|"") ;; *) FACTS_READ=1 ;; esac
 }
 
 # ── Which layers run ─────────────────────────────────────────────────────────
@@ -620,19 +743,40 @@ if [ -f "$LOGS/host-facts.tsv" ] && [ "$(result_of facts)" = ok ]; then
   awk -F'\t' '{ printf "    %-16s %s\n", $1, $2 }' "$LOGS/host-facts.tsv"
 fi
 
-MAC_FULL=0
-if [ "$MODE" = full ] && [ "$NATIVE" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ] && [ "$(result_of real)" = ok ]; then
-  MAC_FULL=1
+# One line of the harness's output for a person to read, with what it has
+# to say. This script prints it and does not judge it.
+mac_line() {                             # <a case id, or a text of the line> <what it has to say>
+  local line
+  case "$1" in
+    E[0-9]*) line="$(strip_ansi < "$LOGS/real.out" 2>/dev/null | grep -E "^[A-Za-z]+ +$1 " | tail -n 1)" ;;
+    *) line="$(strip_ansi < "$LOGS/real.out" 2>/dev/null | grep -F -e "$1" | tail -n 1)" ;;
+  esac
+  line="$(printf '%s' "$line" | sed 's/^ *//')"
+  say "         ${line:-(real.out has no such line: $1)}"
+  say "           $2"
+}
+
+# The Mac run is off the list only when this very run was it and both of its
+# halves passed: prove-bites and the harness, on this machine's own daemon,
+# on macOS, in the full check. A harness that passed beside a prove-bites
+# that failed or was left out is not that run.
+MAC_RUN=0
+if [ "$MODE" = full ] && [ "$NATIVE" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ] \
+  && [ "$(result_of bites)" = ok ] && [ "$(result_of real)" = ok ]; then
+  MAC_RUN=1
 fi
 say ""
-say "  Still for a person:"
-printf '%s\n' "$PERSON" | while IFS='|' read -r cond text; do
-  [ -n "$cond" ] || continue
-  case "$cond" in
-    until-mac-full) [ "$MAC_FULL" = 1 ] && continue ;;
-    until-facts) [ "$FACTS_READ" = 1 ] && continue ;;
-  esac
-  say "    - $text"
+say "  Still for a person (the numbers are the items of test/e2e/COVERAGE.md):"
+printf '%s\n' "$PERSON" | while IFS='|' read -r item cond text; do
+  [ -n "$item" ] || continue
+  if [ "$cond" = mac-run ] && [ "$MAC_RUN" = 1 ]; then
+    say "    $item. prove-bites and the harness passed on this Mac in this run. Three lines of $LOGS/real.out are still yours to read:"
+    mac_line "validated line" "it has to say: as shipped (desktop-macos is on it)"
+    mac_line E77 "it has to carry no remark about the box user being root"
+    mac_line E62 "it should say: same container"
+    continue
+  fi
+  say "    $item. $text"
 done
 
 # ── The verdict ──────────────────────────────────────────────────────────────

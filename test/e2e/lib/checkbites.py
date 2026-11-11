@@ -12,7 +12,7 @@
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
 # test.sh under a temporary directory, which is removed at the end. One bats
-# filter runs at a time. All of it takes about four minutes. No Docker.
+# filter runs at a time. All of it takes about seven minutes. No Docker.
 #
 # Each entry: a name, the file, the text to find (it must be there exactly
 # once, so a rewrite of the line shows as SKIPPED and not as a silent pass),
@@ -46,10 +46,10 @@ BREAKS = [
  ("M07 the bottle is never removed", C, 'bottle_remove\n\n# ── The table', ':\n\n# ── The table', "the bottle is removed at the end"),
  ("M08 --keep-bottle keeps it after a signal", C, 'if [ "$KEEP_BOTTLE" = 1 ] && [ "$STOPPED" = 0 ]; then', 'if [ "$KEEP_BOTTLE" = 1 ]; then', "a signal stops the layer"),
  ("M09 no signal trap", C, 'trap on_signal INT TERM', ':', "a signal stops the layer"),
- ("M10 the quick check runs the whole suite", C, '  if [ "$MODE" = full ]; then\n    run_logged "$LOGS/unit.out" "$REPO/test.sh" || rc=$?', '  if true; then\n    run_logged "$LOGS/unit.out" "$REPO/test.sh" || rc=$?', "check quick: the lint"),
- ("M11 the full check runs the egress files only", C, '  if [ "$MODE" = full ]; then\n    run_logged "$LOGS/unit.out" "$REPO/test.sh" || rc=$?', '  if false; then\n    run_logged "$LOGS/unit.out" "$REPO/test.sh" || rc=$?', "check full: the whole suite once"),
- ("M12 skipped terminal tests pass", C, "if grep -q '# skip' \"$LOGS/pty.out\" 2>/dev/null; then", 'if false; then', "terminal tests that were skipped"),
- ("M13 a unit run with no test passes", C, 'L_RESULT=FAIL L_DETAIL="no test ran, see unit.out"', 'L_RESULT=ok L_DETAIL="none"', "a failing unit test fails"),
+ ("M10 the quick check runs the whole suite", C, '  budget="$(skip_budget)"\n  if [ "$MODE" = full ]; then', '  budget="$(skip_budget)"\n  if true; then', "check quick: the lint"),
+ ("M11 the full check runs the egress files only", C, '  budget="$(skip_budget)"\n  if [ "$MODE" = full ]; then', '  budget="$(skip_budget)"\n  if false; then', "check full: the whole suite once"),
+ ("M12 skipped terminal tests pass", C, '  elif [ "$skip" != 0 ]; then\n    L_RESULT=FAIL L_DETAIL="$ok passed, but $skip tests were skipped', '  elif false; then\n    L_RESULT=FAIL L_DETAIL="$ok passed, but $skip tests were skipped', "terminal tests that were skipped"),
+ ("M13 a unit run with no test passes", C, 'L_RESULT=FAIL L_DETAIL="no test ran, $skip skipped, see unit.out"', 'L_RESULT=ok L_DETAIL="none"', "a failing unit test fails"),
  ("M14 a suite with no summary passes", C, 'L_RESULT=FAIL L_DETAIL="./test.sh ended with $rc and printed no summary, see unit.out"', 'L_RESULT=ok L_DETAIL="none"', "ends without its summary"),
  ("M15 native on a Mac edits the validated line", C, 'if [ "$native" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ]; then assume=0; fi', ':', "native on a Mac: the harness"),
  ("M16 native off a Mac keeps the shipped line", C, 'if [ "$native" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ]; then assume=0; fi', 'if [ "$native" = 1 ]; then assume=0; fi', "native off a Mac"),
@@ -59,10 +59,10 @@ BREAKS = [
  ("N03 the owned flag is never handed", C, 'if [ "$native" = 0 ] || [ -e "$OWNED_MARK" ]; then args="--i-own-this-daemon $args"; fi', ':', "only when its own text names them"),
  ("N04 the evidence is pulled from the harness's place only", C, '[ -n "$inlogs" ] || inlogs=/home/dev/.cleat-e2e/logs', 'inlogs=/home/dev/.cleat-e2e/logs', "from the directory the script named"),
  ("N05 a layer's programs ignore an interrupt", C, 'as_own_group "$@" > "$log" 2>&1 < /dev/null &', '"$@" > "$log" 2>&1 < /dev/null &', "can still be ended by an interrupt"),
- ("N06 a bottle that is already there is used", C, 'if bottle_exists && [ "$KEEP_BOTTLE" != 1 ]; then', 'if false; then', "is already there is another check"),
+ ("N06 a bottle that is already there is used", C, 'if [ "$was_there" = 1 ] && [ "$KEEP_BOTTLE" != 1 ]; then', 'if false; then', "is already there is another check"),
  ("N07 a bottle this run did not make is removed", C, '[ "$BOTTLE_OURS" = 1 ] || return 0', ':', "is already there is another check"),
  ("N08 a bottle is matched by the end of its name", C, 'if ($1 == n) found = 1', 'if (index($1, n)) found = 1', "a bottle of another name"),
- ("N09 --keep-bottle refuses a bottle that is there", C, 'if bottle_exists && [ "$KEEP_BOTTLE" != 1 ]; then', 'if bottle_exists; then', "keep-bottle uses a bottle"),
+ ("N09 --keep-bottle refuses a bottle that is there", C, 'if [ "$was_there" = 1 ] && [ "$KEEP_BOTTLE" != 1 ]; then', 'if [ "$was_there" = 1 ]; then', "keep-bottle uses a bottle"),
  ("N10 memory is named for a native run too", C, '    if [ "$native" = 0 ]; then\n      L_DETAIL="$L_DETAIL. One possible', '    if true; then\n      L_DETAIL="$L_DETAIL. One possible', "names memory as one possible cause"),
  ("N11 memory is never named", C, '    if [ "$native" = 0 ]; then\n      L_DETAIL="$L_DETAIL. One possible', '    if false; then\n      L_DETAIL="$L_DETAIL. One possible', "names memory as one possible cause"),
  ("N12 a bottle name of any length is taken", C, '[ "${#BNAME}" -le 12 ] || die "--bottle-name takes at most 12 characters"', ':', "bottle-name picks the bottle"),
@@ -71,7 +71,7 @@ BREAKS = [
  ("M20 a failed layer is not counted", C, 'FAIL|stop) N_FAIL=$((N_FAIL + 1)); FAILED="$FAILED $1" ;;', 'FAIL|stop) : ;;', "a failed harness turns"),
  ("M21 a lint finding passes", C, '  if [ "$rc" != 0 ]; then\n    L_RESULT=FAIL L_DETAIL="${last:-portlint printed nothing}"', '  if false; then\n    L_RESULT=FAIL L_DETAIL="${last:-portlint printed nothing}"', "a lint finding fails"),
  ("M22 a shellcheck error passes", C, 'L_RESULT=FAIL L_DETAIL="shellcheck found errors, see lint-shellcheck.out"', ':', "a shellcheck error fails"),
- ("M23 the Mac run stays on the list after it passed", C, 'until-mac-full) [ "$MAC_FULL" = 1 ] && continue ;;', 'until-mac-full) : ;;', "the list for a person drops"),
+ ("M23 the Mac run stays on the list after it passed", C, 'if [ "$cond" = mac-run ] && [ "$MAC_RUN" = 1 ]; then', 'if false; then', "the Mac run leaves the list only when"),
  ("M24 --skip is ignored", C, '''  case " $OPT_SKIP " in *" $1 "*) printf 'left out with --skip'; return ;; esac''', ':', "only and --skip pick"),
  ("M25 the quick check runs the full-only layers", C, '''if [ "$MODE" = quick ] && [ "$2" != yes ]; then printf 'in the full check only'; fi''', ':', "check quick: the lint"),
  ("M26 the evidence of a failed bottle run is not pulled", C, 'bash "$BOTTLE" pull "$BNAME" "$inlogs" "$LOGS/$id-evidence" > /dev/null 2>&1 < /dev/null || true', ':', "a failed harness turns"),
@@ -90,9 +90,8 @@ BREAKS = [
  ("P10 a finding does not change the exit status", P, '        sys.stdout.write("portlint: %d finding(s) in %d file(s)%s (bash: %s)\\n" % (len(findings), checked, marked, names))\n        return 1', '        sys.stdout.write("portlint: %d finding(s) in %d file(s)%s (bash: %s)\\n" % (len(findings), checked, marked, names))\n        return 0', "a GNU-ism planted"),
  ("H01 Docker VMM is not told from the framework", H, 'if [ "$krun" = true ]; then vmm="Docker VMM"', 'if false; then vmm="Docker VMM"', "Docker VMM is named"),
  ("H02 keys are matched in one case only", H, 'LC_ALL=C grep -iEo "\\"$2\\"[[:space:]]*:[[:space:]]*(true|false)"', 'LC_ALL=C grep -Eo "\\"$2\\"[[:space:]]*:[[:space:]]*(true|false)"', "the older settings.json"),
- ("H03 --no-docker still asks the daemon", H, 'if [ "$OPT_NO_DOCKER" = 0 ] && command -v docker >/dev/null 2>&1; then\n  engine=', 'if command -v docker >/dev/null 2>&1; then\n  engine=', "asks the daemon nothing"),
+ ("H03 --no-docker still asks the daemon", H, 'if [ "$OPT_NO_DOCKER" = 0 ] && command -v docker >/dev/null 2>&1; then\n  engine_raw=', 'if command -v docker >/dev/null 2>&1; then\n  engine_raw=', "asks the daemon nothing"),
  ("H04 a value is guessed when no key is there", H, '  else vmm="unknown"', '  else vmm="Apple Virtualization framework"', "names neither kind"),
- ("H05 the home path is printed whole", H, '''    "$FACTS_HOME"|"$FACTS_HOME"/*) printf '~%s' "${1#"$FACTS_HOME"}" ;;''', '''    "$FACTS_HOME"|"$FACTS_HOME"/*) printf '%s' "$1" ;;''', "written with a tilde"),
  ("H06 a missing settings file is an error", H, '\nif [ -n "$OPT_TSV" ]; then', '\n[ -n "$settings" ] || exit 1\nif [ -n "$OPT_TSV" ]; then', "every fact is the word unknown"),
  ("N14 the path of the tree is handed over unquoted", C, 'bash "$BOTTLE" push "$BNAME" "$REPO" cli', 'bash "$BOTTLE" push "$BNAME" $REPO cli', "with a space in their paths"),
  ("N15 a layer stays in the session the terminal signals", C, 'exec perl -MPOSIX -e \'POSIX::setsid(); $SIG{INT}', 'exec perl -MPOSIX -e \'$SIG{INT}', "a Ctrl-C typed at a terminal reaches the harness once"),
@@ -120,6 +119,68 @@ BREAKS = [
  ("H10 the guess is flagged when nothing was read", H, '  if [ "$vmm" != unknown ]; then\n    say "  ! the VM manager', '  if true; then\n    say "  ! the VM manager', "names neither kind"),
  ("H07 VirtioFS is named without a VM that can do it", H, 'if [ "$vfs" = true ] && { [ "$vf" = true ] || [ "$krun" = true ]; }; then share="VirtioFS"', 'if [ "$vfs" = true ]; then share="VirtioFS"', "host-facts"),
 ]
+
+# The breaks of the fix round, 2026-11-11. The first of each group is the
+# break a reviewer used or the code as it was before the fix.
+FIX = [
+ # A skip is never a pass.
+ ("R01 a row of the suite that says skipped reads ok in the full check", C, '        *skipped*) why="$n: $line. A skipped terminal test drove no terminal" ;;\n', '', "a terminal file whose tests were skipped in the suite"),
+ ("R02 a row of the suite with no test reads ok", C, '        "0 passed"*) why="$n: no test ran" ;;\n', '', "a terminal file whose tests were skipped in the suite"),
+ ("R03 the suite is not handed a skip budget", C, 'env "TEST_MAX_SKIPPED=$budget" "$REPO/test.sh" || rc=$?', '"$REPO/test.sh" || rc=$?', "the suite is handed the skip budget"),
+ ("R04 the skip budget is whatever the environment holds", C, 'skip_budget() { if [ "$(uname -s 2>/dev/null)" = Darwin ]; then printf 1; else printf 0; fi; }', 'skip_budget() { printf %s "${TEST_MAX_SKIPPED:-0}"; }', "the suite is handed the skip budget"),
+ ("R05 a suite that failed on its budget does not say why", C, 'L_RESULT=FAIL L_DETAIL="$line${over:+. $over}"', 'L_RESULT=FAIL L_DETAIL="$line"', "the suite is handed the skip budget"),
+ ("R06 a test skipped for a missing tool passes the quick unit layer", C, '  elif [ "$tool" -gt "$budget" ]; then', '  elif false; then', "a unit test skipped for a missing tool"),
+ ("R07 a skipped test is counted as passed", C, '"$((${ok:-0} - ${skip:-0}))"', '"${ok:-0}"', "a unit test skipped for a missing tool"),
+ ("R08 a skip is not shown beside an ok", C, '    if [ "$skip" != 0 ]; then\n      L_DETAIL="$L_DETAIL, $skip skipped and not counted', '    if false; then\n      L_DETAIL="$L_DETAIL, $skip skipped and not counted', "a unit test skipped for a missing tool"),
+ ("R09 the tool skips are another list than the one of test.sh", C, 'TOOL_SKIPS="needs jq|needs socat|', 'TOOL_SKIPS="needs jq|', "the ones test.sh counts against its budget"),
+ # The golden frames.
+ ("R10 the quick check leaves pty_screens.bats out", C, 'PTY_FILES="egress_pty pty_screens"', 'PTY_FILES="egress_pty"', "the terminal layer runs pty_screens.bats too"),
+ ("R11 the full check does not read the row of pty_screens", C, 'PTY_FILES="egress_pty pty_screens"', 'PTY_FILES="egress_pty"', "row for pty_screens is read too"),
+ ("R12 the lint does not read pty_screens.bats", P, '    "test/unit/pty_screens.bats",\n', '', "pty_screens.bats is read where the tree has it"),
+ # A script that is not there.
+ ("R13 a layer whose script is missing reads as left out", C, 'L_RESULT=FAIL L_DETAIL="test/e2e/$script is not in this tree, so nothing of this layer was proven" L_WHERE=-', 'L_RESULT=- L_DETAIL="no test/e2e/$script in this tree" L_WHERE=-', "whose script is not in the tree fails"),
+ # The list for a person.
+ ("R14 the Mac run leaves the list though prove-bites failed or was left out", C, '  && [ "$(result_of bites)" = ok ] && [ "$(result_of real)" = ok ]; then', '  && [ "$(result_of real)" = ok ]; then', "the Mac run leaves the list only when"),
+ ("R15 the Mac run leaves the list on a machine that is not a Mac", C, '[ "$NATIVE" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ] \\\n  && [ "$(result_of bites)" = ok ]', '[ "$NATIVE" = 1 ] \\\n  && [ "$(result_of bites)" = ok ]', "the Mac run leaves the list only when"),
+ ("R16 the Docker Desktop quit is not on the list", C, '6|always|Docker Desktop quit and reopened under a caged session.', '6|never|Docker Desktop quit and reopened under a caged session.', "names every item of the coverage map"),
+ ("R17 the facts item leaves the list with the Mac run", C, '8|always|The VM manager', '8|mac-run|The VM manager', "the facts item stays on the list"),
+ ("R18 one of the three lines is not printed", C, '    mac_line E77 "it has to carry no remark about the box user being root"\n', '', "the three lines of the harness a person still reads"),
+ ("R19 a line the harness did not print is passed over", C, 'say "         ${line:-(real.out has no such line: $1)}"', '[ -z "$line" ] || say "         $line"', "the three lines of the harness a person still reads"),
+ # The bottle.
+ ("R20 a new bottle is never offered the image", C, 'if run_logged "$LOGS/bottle-seed.out" bash "$BOTTLE" seed "$BNAME"; then', 'if false; then', "a new bottle is offered the box image"),
+ ("R21 a kept bottle is offered the image again", C, 'if [ "$was_there" = 0 ] && [ "$STOPPED" = 0 ]; then', 'if [ "$STOPPED" = 0 ]; then', "a new bottle is offered the box image"),
+ ("R22 the removal stays in the session the terminal signals", C, 'as_own_group bash "$BOTTLE" down "$BNAME"', "perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV' bash \"$BOTTLE\" down \"$BNAME\"", "typed while the bottle is removed does not reach the removal"),
+ ("R23 the same, with a Ctrl-C under the harness first", C, 'as_own_group bash "$BOTTLE" down "$BNAME"', "perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV' bash \"$BOTTLE\" down \"$BNAME\"", "two Ctrl-C, one under the harness"),
+ ("R24 a signal while the bottle is removed turns the verdict", C, '  if [ "$REMOVING" = 1 ]; then\n', '  if false; then\n', "typed while the bottle is removed does not reach the removal"),
+ ("R25 the wait for the removal is not taken up again after a signal", C, 'while kill -0 "$pid" 2>/dev/null; do wait "$pid" 2>/dev/null; done', 'wait "$pid" 2>/dev/null', "typed while the bottle is removed does not reach the removal"),
+ ("R26 a removal that failed is not said", C, "  if ! grep -q ' removed$' \"$LOGS/bottle-down.out\" 2>/dev/null; then", '  if false; then', "could not be removed is named with the command"),
+ ("R27 a removal that failed names no command", C, ' Remove them with: test/e2e/bottle.sh down $BNAME"', '"', "could not be removed is named with the command"),
+ ("R28 a removal is called failed whatever the tool said", C, "  if ! grep -q ' removed$' \"$LOGS/bottle-down.out\" 2>/dev/null; then", '  if true; then', "could not be removed is named with the command"),
+ # host-facts.sh: what never reaches the record.
+ ("H11 the shared folders are printed by name", H, "fact \"shared folders\" \"$n_dirs, not Docker's default list (their names are not printed)\" \"$shown: FilesharingDirectories\"", "fact \"shared folders\" \"$(printf '%s' \"$dirs\" | tr '\\n' ' ')\" \"$shown: FilesharingDirectories\"", "the shared folders are a count and never a name"),
+ ("H12 five folders of any name are called the default", H, "if [ \"$(printf '%s\\n' \"$dirs\" | tr '\\n' ' ')\" = \"$(printf '%s\\n' \"$DEFAULT_SHARED\" | tr ' ' '\\n' | LC_ALL=C sort | tr '\\n' ' ')\" ]; then", 'if [ "$n_dirs" = 5 ]; then', "the shared folders are a count and never a name"),
+ ("H13 the string value of a settings key is carried", H, "sed -e 's/:[[:space:]]*\".*$/:a-string/' -e 's/[[:space:]]*:[[:space:]]*/=/'", "sed -e 's/[[:space:]]*:[[:space:]]*/=/'", "a settings key the script does not know is counted"),
+ ("H14 a key the script does not know is named without being asked", H, 'if is_known_key "${kv%%=*}"; then', 'if true; then', "a settings key the script does not know is counted"),
+ ("H15 the names of unknown keys go into the record", H, '    say "  keys this script does not know, for your eyes before they go anywhere:${others}"', '    fact "unknown keys" "${others# }" "$shown"', "a settings key the script does not know is counted"),
+ ("H16 the path of the settings file is printed", H, 'shown="${settings##*/}"', 'shown="$settings"', "no path of this machine is printed"),
+ ("H17 the settings folder is named by its path", H, 'fact "vm manager" "unknown" "no settings-store.json or settings.json in $DD_WHERE"', 'fact "vm manager" "unknown" "no settings-store.json or settings.json under $DD_DIR"', "no path of this machine is printed"),
+ ("H18 the path of the app is printed", H, 'fact "docker desktop" "unknown" "no Docker.app/Contents/Info.plist with a version that defaults can read"', 'fact "docker desktop" "unknown" "no $DD_APP/Contents/Info.plist that defaults can read"', "no path of this machine is printed"),
+ ("H19 the name the daemon gives itself is printed as it came", H, 'engine="$(expected "$engine_raw" "$ENGINE_FORM")" || engine=""', 'engine="$engine_raw"', "of a form nobody expected"),
+ ("H20 a text is printed whatever its form", H, "  printf '%s\\n' \"$1\" | LC_ALL=C grep -Eq -e \"^($2)\\$\" || return 1\n", '', "of a form nobody expected"),
+ ("H21 the file system type is printed as it came", H, '*) word="a kind this script does not know" fst="a type that is not printed" ;;', '*) word="a kind this script does not know" ;;', "of a form nobody expected"),
+ ("H22 the image named with --measure is printed", H, '"the mount table of a container of the image named with --measure"', '"the mount table of a container of $OPT_MEASURE"', "of a form nobody expected"),
+ # The driver for Docker Desktop.
+ ("D17 crash kills a process of the same name outside Docker.app", D, '      if (index(path, "/Docker.app/Contents/") == 0) next\n', '', "outside Docker.app alone"),
+ ("D18 crash matches a VM name anywhere in the path", D, 'if (index(base, want[i]) == 1) { print pid; next }', 'if (index(path, want[i])) { print pid; next }', "crash finds the VM under the name of each VM manager"),
+ # The lint.
+ ("P13 a program inside a quoted command substitution is not read", P, '''            if c == "'":\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', '''            if c == "'" and not stack:\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', "inside a quoted command substitution"),
+ ("P14 the same, seen by the self-test", P, '''            if c == "'":\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', '''            if c == "'" and not stack:\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', "each rule finds the line"),
+ ("P15 sleep infinity is not found", P, 'CMD + r"sleep\\s+inf(?:inity)?\\b"', 'CMD + r"sleepx\\s+inf(?:inity)?\\b"', "inside a quoted command substitution"),
+ ("P16 head -c with a negative count is not found", P, 'CMD + r"head\\s+(?:-[A-Za-z]\\s+)*-[nc]\\s*-[0-9]"', 'CMD + r"head\\s+-n\\s*-[0-9]"', "inside a quoted command substitution"),
+ ("P17 a clean run reads as a verdict on the Mac", P, 'no finding by the rules%s (bash: %s)', 'nothing a Mac lacks%s (bash: %s)', "every script a Mac run executes"),
+ ("P18 a brace inside the pattern of an address is taken for a block", P, 'r"(?:^|[/;!0-9}])\\s*\\{(?![0-9]+(?:,[0-9]*)?\\})', 'r"(?<![\\\\\\[$])\\{(?![0-9]+(?:,[0-9]*)?\\})', "each rule finds the line"),
+]
+BREAKS += FIX
 
 
 def main(argv):

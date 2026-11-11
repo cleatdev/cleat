@@ -27,11 +27,18 @@
 #   crash   SIGKILL to the process that holds the VM. GUESSED: its name. The
 #           verb looks for com.docker.virtualization (the Apple
 #           Virtualization framework), com.docker.krun (Docker VMM),
-#           com.docker.hyperkit and qemu-system. When it finds none it prints
-#           what runs of Docker Desktop and fails, so the first run on a Mac
-#           names the right one. Docker Desktop itself stays up. It may show
-#           a dialog or start the VM again by itself: the verb fails when the
-#           engine still answers afterwards and says so
+#           com.docker.hyperkit and qemu-system. Only a process whose
+#           program sits inside Docker.app counts. Another tool's virtual
+#           machine carries the same names (Colima, Lima and UTM all run a
+#           qemu-system) and is nobody's to kill here. GUESSED too: that ps
+#           prints the whole path of a program in its comm column on macOS
+#           and that Docker Desktop's VM program sits under
+#           Docker.app/Contents. When the verb finds none it prints what
+#           runs of Docker Desktop and fails, so the first run on a Mac
+#           names the right one and nothing is killed on a wrong guess.
+#           Docker Desktop itself stays up. It may show a dialog or start
+#           the VM again by itself: the verb fails when the engine still
+#           answers afterwards and says so
 #   start   When the application runs and the engine does not answer, the
 #           verb first waits to see whether Docker Desktop brings the engine
 #           back by itself, then asks for `docker desktop restart`. When the
@@ -73,7 +80,7 @@ if [ "$verb" = describe ]; then
   cat <<'EOF'
 driver: Docker Desktop on macOS. UNVERIFIED: written on Linux and never run on a Mac when it was committed.
 stop:   the quit Apple event to com.docker.docker, as Quit in the menu sends it. docker desktop stop when the event is refused or changes nothing in a minute.
-crash:  SIGKILL to the process that holds the VM. Docker Desktop itself stays up.
+crash:  SIGKILL to the process that holds the VM, found by its name among the programs inside Docker.app only. Docker Desktop itself stays up.
 freeze: not modelled. The verb fails. A lid sleep stays a step for a person.
 autostart: yes
 not shown by stop: a quit that a person cancels in a dialog. Nor whether docker desktop stop treats running containers as the menu does.
@@ -124,9 +131,22 @@ wait_up() {                              # <secs>: 0 once the engine answers
 }
 
 # The process ids that hold the VM, on one line. Empty when none was found.
+# A process counts only when its program sits inside Docker.app and the name
+# of that program starts with one of VM_NAMES. The whole command line is not
+# searched: a qemu-system of Colima, Lima or UTM, or an editor with a file of
+# such a name open, is not Docker Desktop's VM.
 vm_pids() {
-  local n
-  for n in $VM_NAMES; do pgrep -f "$n" 2>/dev/null; done | sort -u | tr '\n' ' ' | sed 's/ *$//'
+  ps -axo pid=,comm= 2>/dev/null | awk -v names="$VM_NAMES" '
+    BEGIN { n = split(names, want, " ") }
+    {
+      pid = $1
+      path = $0
+      sub(/^[ \t]*[0-9]+[ \t]+/, "", path)
+      if (index(path, "/Docker.app/Contents/") == 0) next
+      base = path
+      sub(/.*\//, "", base)
+      for (i = 1; i <= n; i++) if (index(base, want[i]) == 1) { print pid; next }
+    }' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ *$//'
 }
 # True when anything of the application runs, the VM or not.
 app_running() { pgrep -f 'Docker\.app/Contents/MacOS/' >/dev/null 2>&1; }
@@ -173,7 +193,7 @@ case "$verb" in
 
   crash)
     pids="$(vm_pids)"
-    [ -n "$pids" ] || die "found no process that holds the VM (looked for: $VM_NAMES). What runs of Docker Desktop: $(desktop_procs)"
+    [ -n "$pids" ] || die "found no process that holds the VM (looked inside Docker.app for: $VM_NAMES). What runs of Docker Desktop: $(desktop_procs)"
     # shellcheck disable=SC2086
     what="$(names_of $pids)"
     # shellcheck disable=SC2086

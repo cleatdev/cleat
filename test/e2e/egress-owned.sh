@@ -462,6 +462,28 @@ done
 exit 1
 EOF
   chmod 0755 "$SBX_BIN/e2e-end-session"
+  # Has the box append one hook event to its spool, again until the host hook
+  # has written its file (the bridge skips what was there before it began to
+  # read), then ends the session.
+  cat > "$SBX_BIN/e2e-hook-event" <<'EOF'
+#!/bin/sh
+box="$1"; mark="$2"; file="$3"; n=0
+while [ ! -s "$file" ] && [ "$n" -lt 10 ]; do
+  docker exec -u coder "$box" sh -c 'printf "%s\n" "$1" >> /var/log/cleat/events.jsonl' _ \
+    "{\"hook_event_name\":\"Stop\",\"session_id\":\"e2e\",\"cwd\":\"/workspace\",\"e2e_marker\":\"$mark\"}" 2>/dev/null
+  i=0
+  while [ ! -s "$file" ] && [ "$i" -lt 6 ]; do i=$((i + 1)); sleep 0.5; done
+  n=$((n + 1))
+done
+exec e2e-end-session "$box"
+EOF
+  chmod 0755 "$SBX_BIN/e2e-hook-event"
+  # Sets a path's modification time to so many seconds ago.
+  cat > "$SBX_BIN/e2e-age" <<'EOF'
+#!/bin/sh
+exec python3 -c 'import os,sys,time; t=time.time()-int(sys.argv[2]); os.utime(sys.argv[1], (t, t))' "$1" "$2"
+EOF
+  chmod 0755 "$SBX_BIN/e2e-age"
 }
 
 # ── The guard: this daemon holds nothing that is not this run's ──────────────
@@ -605,8 +627,9 @@ want_order() {                           # <a> <b> <what>
   case "$rest" in *"$2"*) ;; *) fail "$3" ;; esac
 }
 # How many questions a transcript holds. Every question cleat asks on a launch
-# ends in [Y/n] or [y/N].
-questions() { printf '%s\n' "$OUT" | grep -c -E '\[(Y/n|y/N)\]' || true; }
+# ends in [Y/n] or [y/N]. The helper's own event lines quote the question it
+# answered, so they are not counted.
+questions() { printf '%s\n' "$OUT" | grep -v '^\[ptyask\] ' | grep -c -E '\[(Y/n|y/N)\]' || true; }
 want_questions() { local n; n="$(questions)"; [ "$n" = "$1" ] || fail "${2:-questions asked}: expected $1, counted $n"; }
 
 exists() { docker inspect -f '{{.Id}}' "$1" >/dev/null 2>&1; }
@@ -618,7 +641,7 @@ box_shape() { docker inspect -f '{{.State.Status}} {{.HostConfig.NetworkMode}} [
 box_image() { docker inspect -f '{{.Image}}' "$1" 2>/dev/null || true; }
 vol_exists() { docker volume inspect "$1" >/dev/null 2>&1; }
 # Sets a path's modification time to so many seconds ago.
-age_path() { python3 -c 'import os,sys,time; t=time.time()-int(sys.argv[2]); os.utime(sys.argv[1], (t, t))' "$1" "$2"; }
+age_path() { "$SBX_BIN/e2e-age" "$1" "$2"; }
 wait_for() {                             # <secs> <command...>
   local n=0 lim=$(( $1 * 5 ))
   shift
@@ -967,7 +990,12 @@ c_O01() {
   local id0 id1 rid
   old_make || return 0
   rid="$(image_id "$REL_IMAGE")"
-  want_has "Pulling image from ghcr.io (v$REL_VERSION" "the released CLI did not pull its own image on a daemon that had none under its name"
+  # The released CLI fetches its own image when the daemon has none under the
+  # name: a pull the first time, the copy an earlier run left after that.
+  if has "Pulling image from ghcr.io (v$REL_VERSION"; then remark "the released image was pulled"
+  elif has "Image ready (cached v$REL_VERSION"; then remark "the released image was here from an earlier run"
+  else fail "the released CLI did not fetch its own image on a daemon that had none under its name"
+  fi
   want_eq "$(image_id cleat:latest)" "$rid" "the image the released CLI left under the name cleat"
   want_eq "$(docker image inspect cleat:latest --format '{{index .Config.Labels "sh.cleat.image-spec"}}' 2>/dev/null)" "$REL_SPEC" "the released image's spec label"
   want_eq "$(grep -c '^_EGRESS_ENFORCING=' "$REL_COPY")" 0 "the released CLI knows egress control (it should predate it)"
@@ -1201,13 +1229,24 @@ c_O10() {
 }
 
 c_O11() {
-  # B is running with no session: detached. Its run dir says when it was last
-  # attached or detached.
+  local stamp now
   [ -d "$RUN_DIR/$C_SWB" ] || { fail "the box has no run dir at $RUN_DIR/$C_SWB"; return 0; }
-  age_path "$RUN_DIR/$C_SWB" 5
+  # A real session in B, ended from outside: B is then running with nothing in
+  # it, detached. Its run dir is stamped when a session opens and again when it
+  # ends. The stamp is moved an hour back while the session is open, so a fresh
+  # one afterwards is the stamp of the session's end.
+  xpty "$P_SWB" --run "Claude launched=e2e-age $RUN_DIR/$C_SWB 3600; e2e-end-session $C_SWB" -- start
+  want_has "[ptyask] ran: Claude launched" "the session in the box that is to idle never opened"
+  stamp="$(python3 -c 'import os,sys; print(int(os.stat(sys.argv[1]).st_mtime))' "$RUN_DIR/$C_SWB" 2>/dev/null || printf 0)"
+  now="$(date +%s)"
+  if [ "$((now - stamp))" -gt 30 ]; then
+    fail "the end of the session did not stamp the box's run dir (its time is $((now - stamp)) s old), so the grace would be measured from the wrong moment"
+  fi
+  # Inside the grace of one minute, by that real stamp: left alone.
   xsweep "$P_SWA" start
   want_not "idle session" "a box inside the grace was swept"
   want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "running running" "the detached box and its gateway inside the grace"
+  # Past the grace. The stamp is moved back, which saves the wait of a minute.
   age_path "$RUN_DIR/$C_SWB" 125
   xsweep "$P_SWA" start
   want_has "Stopped 1 idle session" "the sweep did not say it stopped the idle box"
@@ -1241,7 +1280,7 @@ create_c_held() {                        # <shim dir>: cleat run for C in the ba
   wipe_box "$C_SWC" "$H_SWC" "$P_SWC"
   plant_slow_docker "$1" "$C_SWC"
   guard
-  ( PATH="$1:$PATH" cl_any "$CLEAT_COPY" "$P_SWC" run > "$LOGS/$CASE_ID.create-c.out" 2>&1; printf '%s\n' "$?" > "$1/rc" ) &
+  ( PATH="$1:$PATH" cl_any "$CLEAT_COPY" "$P_SWC" run > "$LOGS/$CASE_ID.create-c.out" 2>&1; printf '%s\n' "$?" > "$1/rc" ) 2>/dev/null &
   CREATE_PID=$!
   BG_PIDS="$BG_PIDS $CREATE_PID"
   wait_for 120 test -e "$1/reached"
@@ -1278,12 +1317,16 @@ c_O12() {
 }
 
 c_O13() {
-  local shim="$SBX_TMP/slow13" marker="$RUN_DIR/$C_SWC/egress/creating" p
+  local shim="$SBX_TMP/slow13" marker="$RUN_DIR/$C_SWC/egress/creating" p kids="" more=""
   if ! create_c_held "$shim"; then
     fail "the create of the third box never reached its docker run"; : > "$shim/go"; wait "$CREATE_PID" 2>/dev/null; return 0
   fi
-  # The create dies where it stands, as a closed laptop or a kill would end it.
-  for p in $(pgrep -P "$CREATE_PID" 2>/dev/null) "$CREATE_PID"; do pkill -KILL -P "$p" 2>/dev/null; kill -KILL "$p" 2>/dev/null; done
+  # The create dies where it stands, as a closed laptop or a kill would end it:
+  # the cleat process first, so it cannot clean up, then what it had started.
+  kids="$(pgrep -P "$CREATE_PID" 2>/dev/null | tr '\n' ' ')"
+  for p in $kids; do more="$more $(pgrep -P "$p" 2>/dev/null | tr '\n' ' ')"; done
+  for p in $more; do more="$more $(pgrep -P "$p" 2>/dev/null | tr '\n' ' ')"; done
+  for p in $kids $more; do kill -KILL "$p" 2>/dev/null; done
   pkill -KILL -f "$shim/docker" 2>/dev/null
   wait "$CREATE_PID" 2>/dev/null
   exists "$C_SWC" && { fail "the box was created although its create was killed"; return 0; }
@@ -1304,20 +1347,29 @@ c_O13() {
 
 # ── Case: the hooks escape ───────────────────────────────────────────────────
 c_O14() {
+  local hostset="$SBX_HOME/.claude/settings.json" ran="$SBX_TMP/o14-hook-ran" mark="e2e-hook-$RUN_ID" had=0
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   policy_on "$P_HOOK" || { fail "could not save the policy"; return 0; }
   wipe_box "$C_HOOK" "$H_HOOK" "$P_HOOK"
+  # One host hook, in the one file a host hook may come from: it keeps what it
+  # was handed on stdin. The file as it was goes back when the case ends.
+  mkdir -p "$SBX_HOME/.claude"
+  if [ -f "$hostset" ]; then had=1; cat "$hostset" > "$SBX_TMP/o14-settings.keep"; fi
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"cat > %s"}]}]}}\n' "$ran" > "$hostset"
+  rm -f "$ran"
   # Without the flag the capability is refused and nothing is made.
   xcl "$P_HOOK" --cap hooks run
   want_rc 1 "a caged create with the hooks capability and no escape flag"
+  want_has "Egress refused" "the create with the hooks capability and no flag was not refused by the egress gate"
   exists "$C_HOOK" && fail "a box was created with the hooks capability and no escape flag"
   # With it the box is made, caged, and says what that costs.
-  E2E_CMD_BOUND=420 x "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks run" env CLEAT_EGRESS_ALLOW_HOOKS=1 "$CLEAT_COPY" --cap hooks run "$P_HOOK"
+  CLEAT_EGRESS_ALLOW_HOOKS=1 E2E_CMD_BOUND=420 xcl "$P_HOOK" --cap hooks run
   want_rc 0 "the create with the escape flag"
   x "the hooks box" box_shape "$C_HOOK"
-  case "$OUT" in "running none [v"*) ;; *) fail "the hooks box is not up and caged: $OUT"; return 0 ;; esac
-  ( export CLEAT_EGRESS_ALLOW_HOOKS=1; guard; x "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks start, on a terminal" pty_any "$CLEAT_COPY" "$P_HOOK" --run "Claude launched=e2e-end-session $C_HOOK" -- --cap hooks start; printf '%s' "$OUT" > "$SBX_TMP/o14.out"; printf '%s' "$CASE_FAIL" > "$SBX_TMP/o14.fail" )
-  OUT="$(cat "$SBX_TMP/o14.out" 2>/dev/null)"
+  case "$OUT" in "running none [v"*) ;; *) fail "the hooks box is not up and caged: $OUT"; o14_settings_back "$had"; return 0 ;; esac
+  # A session on a terminal. While it is open the box writes one event to its
+  # spool, the host hook runs, then the session is ended from outside.
+  CLEAT_EGRESS_ALLOW_HOOKS=1 xpty "$P_HOOK" --run "Claude launched=e2e-hook-event $C_HOOK $mark $ran" -- --cap hooks start
   want_has "Egress:     strict, claim void  ·  " "the launch summary does not say the claim is void"
   want_has "! hooks runs your host commands with box-supplied stdin" "the launch summary does not warn about hooks"
   want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
@@ -1325,6 +1377,10 @@ c_O14() {
   want_order "Claude launched" "The claim is void for this box   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time" "the session-end report does not say the claim is void"
   want_has "A host hook runs host commands at times the box picks." "the session-end report does not say why"
   want_has "Drop the flag and recreate to restore it:  cleat rm && cleat" "the session-end report does not name the way back"
+  # Why the claim is void, shown and not only said: a command of the host ran
+  # on a line the caged box wrote, with the box's bytes on its stdin.
+  x "what the host hook was handed" cat "$ran"
+  want_has "$mark" "no host command ran on the event the box wrote, so the capability the flag is for does not work under the cage"
   xcl "$P_HOOK" egress status
   want_has "! The claim is void for this box   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time" "status does not open with the claim-void line"
   # The cage itself stands: only the claim is void.
@@ -1341,6 +1397,14 @@ c_O14() {
   xcl "$P_HOOK" rm
   want_has "Removed $C_HOOK." "cleat rm did not remove the hooks box"
   exists "$G_HOOK" && fail "the gateway of the hooks box is still there"
+  o14_settings_back "$had"
+}
+o14_settings_back() {                    # <1 when the file was there before>
+  local hostset="$SBX_HOME/.claude/settings.json"
+  if [ "$1" = 1 ] && [ -f "$SBX_TMP/o14-settings.keep" ]; then cat "$SBX_TMP/o14-settings.keep" > "$hostset"
+  else rm -f "$hostset"
+  fi
+  rm -f "$SBX_TMP/o14-settings.keep" "$SBX_TMP/o14-hook-ran"
 }
 
 # ── Case: a reading of the engine, recorded and not judged ───────────────────

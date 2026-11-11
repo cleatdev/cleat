@@ -113,9 +113,11 @@ def main(argv):
     env["COLUMNS"] = str(cols)
 
     def child_setup():
+        # The terminal is the command's controlling terminal either way, as
+        # it is for "command < /dev/null" typed in a window. With stdin
+        # closed it is taken through stdout.
         os.setsid()
-        if not stdin_null:
-            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        fcntl.ioctl(1 if stdin_null else 0, termios.TIOCSCTTY, 0)
 
     stdin = subprocess.DEVNULL if stdin_null else slave
     try:

@@ -173,7 +173,7 @@ screens_glyphs() {
   # fails here on a host with no tmux too.
   screens_walked $PTY_SCENES
   command -v tmux >/dev/null 2>&1 || skip "needs tmux"
-  run python3 "$PTYCHECK" tmux $(pty_gold_tapes $PTY_SCENES)
+  run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes $PTY_SCENES)
   assert_success
   assert_line --regexp "^tmux: [1-9][0-9]+ stops compared in [0-9]+ walks, 0 not compared, 0 differences$"
 }

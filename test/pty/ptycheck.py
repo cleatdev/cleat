@@ -604,10 +604,30 @@ class Tmux:
         env.pop("TMUX", None)
         env["LC_ALL"] = env.get("LC_ALL") or "C.UTF-8"
         self.env = env
-        self._t("-f", conf, "new-session", "-d", "-s", "w", "-x", str(cols), "-y", str(rows),
-                "stty raw -echo; exec cat '%s'" % self.fifo)
-        self.w = os.open(self.fifo, os.O_WRONLY)
+        self.w = -1
         self.n = 0
+        try:
+            self._t("-f", conf, "new-session", "-d", "-s", "w", "-x", str(cols), "-y", str(rows),
+                    "stty raw -echo; exec cat '%s'" % self.fifo)
+            self.w = self._open_pipe()
+        except Exception:
+            self.close()
+            raise
+
+    def _open_pipe(self):
+        """The writing end of the pipe, once the pane reads it. A plain open
+        would wait for ever on a pane that never started."""
+        end = time.monotonic() + 10
+        while True:
+            try:
+                fd = os.open(self.fifo, os.O_WRONLY | os.O_NONBLOCK)
+            except OSError:
+                if time.monotonic() >= end:
+                    raise RuntimeError("the tmux pane did not open its pipe within 10 seconds")
+                time.sleep(0.01)
+                continue
+            os.set_blocking(fd, True)
+            return fd
 
     def _t(self, *args):
         return subprocess.run(["tmux", "-u", "-S", self.sock] + list(args), env=self.env, check=True,
@@ -765,6 +785,10 @@ def main(argv):
         return cmds[argv[1]](argv[2:])
     except ptydrive.Unmodelled as e:
         sys.stderr.write("ptycheck: the tape holds %s\n" % e)
+        return 3
+    except (RuntimeError, subprocess.CalledProcessError) as e:
+        said = getattr(e, "stderr", None) or b""
+        sys.stderr.write("ptycheck: tmux failed: %s\n%s" % (e, said.decode("utf-8", "replace")))
         return 3
 
 

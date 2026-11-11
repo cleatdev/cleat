@@ -24,7 +24,8 @@
 #                    it has used). It answers from a directory and sends nothing.
 # Case L01 is the one that uses the real Claude Code: its own sign-in, started
 # in the caged box and taken as far as it goes with a made-up code. That is one
-# request to the real token endpoint, which refuses it.
+# request to the real token endpoint for each forward the host has, which the
+# endpoint refuses.
 #
 # The cage is made and removed by the neighbour egress-real.sh, under a sandbox
 # root of this script's own, so the copy of the CLI, the image guard and the

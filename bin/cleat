@@ -8856,7 +8856,7 @@ _browser_claim_url() {
 _BOX_FILE_READ_MAX=1048576
 _BOX_FILE_READ_SECS=2
 
-# The one file _read_bounded answers from memory, and its bytes. Set and
+# The one file _read_bounded answers from memory and its bytes. Set and
 # cleared by _egress_read_file, empty everywhere else.
 _READ_HELD_FILE=""
 _READ_HELD=""
@@ -9570,7 +9570,7 @@ _egress_raw_key_count() {
 }
 
 # A policy file that is there and cannot be read is not an absent one. Absent
-# means no policy. Unreadable means nobody can say, and a reader that treats
+# means no policy. Unreadable means nobody can say. A reader that treats
 # the two alike resolves to off: a box with a full network and no message.
 # rc 0 when <file> is absent, or when its bytes were read whole inside the
 # byte and time bounds, which leaves them in _READ_HELD for the parse. rc 1
@@ -9579,7 +9579,7 @@ _egress_raw_key_count() {
 # read, one past the byte bound (its [egress] section could sit beyond what
 # is read) and a read that fails or outlives the time bound.
 # Absent has to be proved. A test for the file fails the same way when a
-# folder above it cannot be searched or is a link to nothing, and the file
+# folder above it cannot be searched or is a link to nothing. The file
 # may be there all the same (_egress_path_absent).
 _EG_UNREAD=""
 _EG_UNREAD_FIX=""
@@ -9613,7 +9613,7 @@ _egress_policy_take() {                  # <file>
     _EG_UNREAD_FIX="cut the file down to what cleat needs"
     return 1
   fi
-  # The x keeps the trailing newlines $( ) would strip, and the status is the
+  # The x keeps the trailing newlines $( ) would strip. The status is the
   # read's own: 124 or 142 when the bound fired, head's when the open failed.
   { _READ_HELD="$(_run_bounded "$_BOX_FILE_READ_SECS" head -c "$_BOX_FILE_READ_MAX" -- "$_f" 2>/dev/null && _rc=0 || _rc=$?; printf x; exit "$_rc")" || _rc=$?; } 2>/dev/null
   if [ "$_rc" -ne 0 ]; then
@@ -9746,7 +9746,7 @@ _egress_near_miss_error() {              # <file> <section> <kind TAB number TAB
 # else (rule R1). A refusal prints and exits 1 here rather than returning 1,
 # because a return code is lost to a caller whose strict mode is stripped.
 # Host values are validated afterwards by section 4.3b. This reads and counts.
-# The file is read once, by _egress_policy_take, and every parse below sees
+# The file is read once, by _egress_policy_take. Every parse below sees
 # that one read. A file that is there and cannot be read whole is a refusal.
 _egress_read_file() {                    # <file> <section>
   local _file="$1" _section="$2"
@@ -10064,7 +10064,7 @@ _path_link_count() {                     # <file>
 # its policy is read from, each followed through its links. A policy file
 # that resolves inside the workspace is one the agent can rewrite, whatever
 # path the host reads it by. A hard link is a second name for the same bytes
-# that no path shows, and it can sit in any folder a box mounts, so a policy
+# that no path shows. It can sit in any folder a box mounts, so a policy
 # file with more than one name is refused wherever the other one is.
 _egress_policy_containable() {           # <cname> <workspace>
   local f rd rsrc n
@@ -10628,7 +10628,7 @@ _egress_resolve() {                      # <cname>
 # diff less any addition the user allows by name, one computation for the
 # gate, the summary, status and review. _EG_HELD_CORE is 1 when a held
 # addition is a Claude host, which makes the pinned expansion unusable.
-# _EG_PIN_BROKEN is 1 when the comparison could not be made, and
+# _EG_PIN_BROKEN is 1 when the comparison could not be made. Then
 # _EG_PIN_BROKEN_WHY says why in the words of a refusal: the pin is there and
 # cannot be read whole (the checks a policy file gets), or its rev is not a
 # number. Either would read as no pin, which holds nothing: the hosts an
@@ -11898,7 +11898,7 @@ EOF
   _dir="$(_egress_policy_dir "$1")"
   _f="$_dir/policy.json"
   # Never through a link, at the file, at the box's folder or at the folder
-  # of every box: a link there can lead into a workspace, and the gateway
+  # of every box: a link there can lead into a workspace. The gateway
   # would load a policy the agent can write.
   if [ -L "${_dir%/*}" ] || [ -L "$_dir" ] || [ -L "$_f" ]; then return 1; fi
   if ! _egress_path_is_writable_policy "$_f"; then return 1; fi
@@ -12443,7 +12443,7 @@ _egress_precreate_check() {              # <cname> <workspace> <mode>
 # creates and destroys nothing. A recreate that asks nothing (host paths
 # changed, cleat run on a stopped box) asks this before its teardown for the
 # same reason. Prints it and returns 1. Returns 0 under no live policy, with
-# one exception, and with the daemon down, where nothing can be recreated.
+# one exception. Also 0 with the daemon down, where nothing can be recreated.
 # A box that carries the egress label was created under a policy. The gate
 # refuses it once none resolves. Every recreate would bring it back with a
 # normal network and no label, which the gate then passes, so this refuses it
@@ -12474,7 +12474,7 @@ _egress_refuse_before_recreate() {       # <cname> [project]
       if _egress_rendered_here "$1"; then _here=1; fi
       # This launch read the box's labels already and found no egress label.
       if [ "$_here" = 0 ] && [ "$_EG_BOX_LABEL_CN" = "$1" ] && [ "$_EG_BOX_LABEL" = 0 ]; then return 0; fi
-      # Read, the label decides. Unread, it may be there, and the recreate
+      # Read, the label decides. Unread, it may be there. The recreate
       # behind this would bring a caged box back with a normal network.
       if ! _egress_label_read "$1" sh.cleat.egress-hash; then
         if [ "$_here" = 0 ] && _egress_box_absent "$1"; then return 0; fi
@@ -12528,23 +12528,23 @@ _egress_refuse_before_teardown() {       # <cname> [project]
   _egress_images_before_teardown
 }
 
-# The gate. The policy is resolved first, from files alone, and it returns 0
+# The gate. The policy is resolved first, from files alone. It returns 0
 # on four paths and no other:
 #   1. No policy resolves, this config directory never rendered one for the
-#      box, and the launch's own inspect of the box did not see the egress
+#      box and the launch's own inspect of the box did not see the egress
 #      label on it: it saw none, it did not answer, or the verb makes no such
 #      inspect (shell, login and setup reach a running session and do not).
-#      The launch is the one a machine without the feature makes, and the
+#      The launch is the one a machine without the feature makes. The
 #      gate costs no docker call.
-#   2. No policy resolves, and either one was rendered here once or the
-#      launch's inspect saw the label, and the box's labels read now carry no
+#   2. No policy resolves. One was rendered here once or the launch's
+#      inspect saw the label, so the box's labels are read now. They carry no
 #      sh.cleat.egress-hash. It is an ordinary box.
 #   3. A policy resolves while enforcement has not shipped. Nothing claims a
 #      cage: the summary row says saved, not enforced.
 #   4. Every assertion passed, which sets _EG_CAGED.
 # Anything it cannot determine under a policy is a refusal: a policy file
 # that cannot be read (the resolver exits), a label that cannot be read, a
-# daemon that does not answer. It prints one refusal and returns 1, and the
+# daemon that does not answer. It prints one refusal and returns 1. The
 # caller exits 1 (the relaunch loop breaks instead). Runs after the verb's
 # resolve_caps, at statement position, before the verb's first docker exec.
 # _EG_GATE_CN is the box it last judged, for the summary row.
@@ -12568,7 +12568,7 @@ _egress_require() {                      # <cname> <verb> [started]
       # call. There, a label that cannot be read is not an absent one.
       # Nothing rendered here is not proof either: the box may be caged from
       # another config directory. The launch's own inspect of the box says so
-      # at no docker call (_resolve_config_drift), and only a label it saw is
+      # at no docker call (_resolve_config_drift). Only a label it saw is
       # read again, so a relaunch hours later refuses on today's label.
       if _egress_rendered_here "$_c"; then
         _here=1
@@ -12584,7 +12584,7 @@ _egress_require() {                      # <cname> <verb> [started]
       if [ "$_here" = 1 ]; then _egress_refuse_unresolved; else _egress_refuse_elsewhere; fi
       return 1 ;;
   esac
-  # A policy is live, so everything below has to be proved, and a daemon that
+  # A policy is live, so everything below has to be proved. A daemon that
   # does not answer proves nothing. Every verb that reaches the gate has had
   # an answer from Docker already, so this is never the daemon being off.
   # Unbounded, as it ships, because _run_bounded cannot run a shell function.
@@ -13345,7 +13345,7 @@ _egress_effective_mode() {               # <file mode>
 }
 
 # The folder a box mounts read-write as its workspace, read off the box
-# itself: a push can run from any directory, and a fork mounts its own copy.
+# itself: a push can run from any directory and a fork mounts its own copy.
 # Docker Desktop reports some sources under /host_mnt. rc 1 when Docker does
 # not say.
 _egress_box_workspace() {                # <cname>
@@ -13358,7 +13358,7 @@ _egress_box_workspace() {                # <cname>
 # The containment check before a policy is pushed into a gateway (5.2): a
 # policy file inside the box's own workspace is one the agent can write, so it
 # is never rendered and never loaded, whichever verb asks. A workspace that
-# cannot be read is not a pass, and neither is one Docker names that this
+# cannot be read is not a pass. Neither is one Docker names that this
 # host cannot find (a folder renamed since the create, a source form this
 # Cleat does not know): the compare would run against nothing. Prints the
 # containment refusal and leaves the reason in _EG_APPLY_WHY, with the folder
@@ -13432,7 +13432,7 @@ _egress_open_conns_line() {              # [<box>]
 # ── Applying a policy to a box (6.3, 9.4) ──
 # The one function that applies a change to a box. Its caller has already
 # written the file or the marker. It never recreates a box: crossing off is
-# cleat egress off, which confirms first, and crossing on is the recreate the
+# cleat egress off, which confirms first. Crossing on is the recreate the
 # gate offers. All it does is reload a running caged box's gateway: the policy
 # rendered from a fresh resolution, pushed over the admin socket (never a copy
 # into the read-only mount, never a signal), then read back. A box that is
@@ -13646,7 +13646,7 @@ _egress_cmd_reload() {                   # <cname>
 # for the box. The gateway reads that one folder and nothing else, so this is
 # the fact that says whether a write here can reach the box. One bounded
 # inspect. rc 0 this directory's, 1 another's, 2 when Docker did not say.
-# Docker Desktop reports some sources under /host_mnt, and a source can come
+# Docker Desktop reports some sources under /host_mnt. A source can come
 # back by its physical path (macOS /var is a link).
 _egress_gateway_policy_here() {          # <cname>
   local _src _real
@@ -13680,11 +13680,11 @@ _egress_apply_unasked_line() {
 # running box that carries the egress label and whose gateway mounts the
 # policy this config directory renders. The daemon can hold boxes another
 # config directory caged (a second user, a sandbox with its own HOME): such a
-# gateway mounts that directory's policy, a write here cannot reach it, and it
+# gateway mounts that directory's policy. A write here cannot reach it, so it
 # is skipped without a word. A rendered directory that is missing here says
 # nothing about whose a box is: the launch gate passes such a box on its label
 # and its live digest, so the write must reach it too.
-# It never recreates a box: a crossing is confirmed, and only by its own verb.
+# It never recreates a box: a crossing is confirmed and only by its own verb.
 # A reload that fails never fails the write. Every running caged box of this
 # directory ends a write in one of two states: Applied to, or an amber line
 # that says it was not given the change. _EG_APPLIED counts the boxes that
@@ -14111,7 +14111,7 @@ cmd_egress_open_always() {               # <yes>
   local yes="${1:-0}" canon ans
   # This writes the file back with a wider mode. A pack id this Cleat does
   # not know refuses first, as it does in the editor: the file would refuse
-  # every launch, and be open the day the line is taken out.
+  # every launch and be open the day the line is taken out.
   _egress_editor_packs_known "" "cleat egress open --always" || return 1
   if [ "$yes" != 1 ]; then
     if ! _egress_on_terminal; then
@@ -15481,7 +15481,7 @@ _egress_cmd_inherit() {                  # <box> <assume_yes>
     return 0
   fi
   # What the drop widens to is the global section. When that cannot be read
-  # nothing resolves, and the fault is not this box's file, so nothing is
+  # nothing resolves. The fault is not this box's file, so nothing is
   # dropped on its account.
   if ! _egress_policy_readable "$CLEAT_GLOBAL_CONFIG"; then
     _egress_unread_error "$CLEAT_GLOBAL_CONFIG"
@@ -18693,7 +18693,7 @@ _egress_tui_review() {
 }
 
 # Whether every pack id the editor would load is one this Cleat knows: the
-# file it edits, and for a box the global file it inherits. The editor has a
+# file it edits and for a box the global file it inherits. The editor has a
 # row for each pack of the catalogue and none for any other id, so it would
 # draw the file without it, count the hosts without it and write the id back
 # on a save. Every other surface refuses such a file (the resolver exits), so

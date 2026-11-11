@@ -517,7 +517,15 @@ want_clean_end() {                       # <label>
 
 # A request a second from inside the box, the way the manual run's probe loop
 # does it once a minute. The box's own clock stamps each line.
+# One probe loop at a time: a loop an earlier case left would double the
+# requests a third party is sent and write into this case's log.
+probe_stop() {
+  docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
+    if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[e]gress-probe.log"; then kill -KILL "${d#/proc/}" 2>/dev/null; fi
+  done; exit 0' >/dev/null 2>&1
+}
 probe_start() {
+  probe_stop
   docker exec "$CN" sh -c ': > /tmp/egress-probe.log; chmod 666 /tmp/egress-probe.log' 2>/dev/null
   docker exec -d -u coder "$CN" bash -c 'while :; do printf "%s %s\n" "$(date -u +%s)" "$(curl -s -o /dev/null -w %{http_code} --max-time 8 -x http://127.0.0.1:3128 https://example.com/)" >> /tmp/egress-probe.log; sleep 1; done'
 }
@@ -588,7 +596,9 @@ to_back_crash() {
 setup() {
   local t0=$SECONDS line v
   engine_is_up || "$DRIVER" start >/dev/null 2>&1 || die "the engine is down and the driver could not start it"
-  engine_guard "before anything is made" "$(cat "$NAMES_FILE" 2>/dev/null | tr '\n' ' ')"
+  v=""
+  [ ! -f "$NAMES_FILE" ] || v="$(tr '\n' ' ' < "$NAMES_FILE")"
+  engine_guard "before anything is made" "$v"
   if [ "$OPT_CHECK" = 1 ]; then
     say "ok: $OWNED_MARK is there, the engine answers and holds no container that is not this script's"
     TORN_DOWN=1
@@ -928,6 +938,7 @@ c_G08() {
   [ "$line" -ge 1 ] || fail "no request answered 200 after the thaw"
   late="$(printf '%s\n' "$OUT" | awk -v w="$wake" 'NF == 2 && $1 > w + 60 && $2 != 200 { n++ } END { print n + 0 }')"
   [ "$late" = 0 ] || fail "$late requests failed later than a minute after the thaw"
+  probe_stop
   want_reach "after the thaw"
   session_kill
 }
@@ -971,6 +982,7 @@ c_G09() {
   [ "$total" -ge 60 ] || fail "the probe logged only $total requests over the night"
   [ -z "$bad" ] || fail "requests failed outside every freeze and the ten seconds after it: $bad"
   remark "$total requests, $(printf '%s\n' "$OUT" | awk '$2 != 200 { n++ } END { print n + 0 }') failed inside the freezes, relay starts $evening_relay then $morning_relay"
+  probe_stop
   # The quit and reopen after the night, read before any cleat command.
   EVENT_AT="$(engine_now)"
   eng stop || { fail "the driver could not stop the engine"; return 0; }

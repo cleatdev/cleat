@@ -332,6 +332,8 @@ case "$verb" in
     # group, as root, because a script that stops an engine runs part of itself
     # under sudo. Then this waits for the script to remove what it made.
     sig=""
+    # shellcheck disable=SC2317
+    # (The traps below call it, which shellcheck reads as code nobody reaches.)
     forward() {                          # <signal name>
       sig="$1"
       printf '\nbottle: %s received. Handing it to the script in %s and waiting for it to clean up\n' "$1" "$c" >&2

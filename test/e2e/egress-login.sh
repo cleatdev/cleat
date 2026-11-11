@@ -484,7 +484,7 @@ signin_finish() {
     printf -- '--- sign-in %s ended: cleat login rc=%s (%s)\n' "$S_N" "$RC" "$(cat "$S_RAW.status" 2>/dev/null)"
     printf '%s\n' "$OUT" | cut -c1-240 | sed 's/^/    term | /'
     printf '    browser: opened %s, called %s, got code=%s bytes=%s %s body starts "%s"\n' \
-      "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null) URL" "$(cat "$BR_DIR/callback.url" 2>/dev/null | cut -c1-80)" \
+      "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null) URL" "$(cut -c1-80 "$BR_DIR/callback.url" 2>/dev/null)" \
       "${B_CODE:-none}" "${B_BYTES:-0}" "$B_LOC" "$B_HEAD"
     printf '%s\n' "$TRACE" | cut -c1-200 | sed 's/^/    box  | /'
     printf '%s\n' "$PLOG" | cut -c1-200 | sed 's/^/    host | /'
@@ -642,7 +642,7 @@ c_L02() {
   want_trace "state-ok=1" "the callback did not carry the state of the URL the box opened"
   want_eq "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null)" "1" "URLs the host was asked to open"
   store_has lab-a "e2e-rt-lab-a-1" || fail "account lab-a does not hold the login the sign-in made"
-  want_eq "$(ls -l "$(store_file lab-a)" 2>/dev/null | cut -c1-10)" "-rw-------" "the mode of the stored credential"
+  [ -n "$(find "$(store_file lab-a)" -perm 600 2>/dev/null)" ] || fail "the stored credential is not readable by its owner alone"
   grep -q "$UUID_A" "$ACCOUNTS/lab-a/meta" 2>/dev/null || fail "the account does not record whose login it is"
   grep -q "/api/oauth/profile e2e-at-lab-a-1" "$ANTH/requests.log" 2>/dev/null || fail "cleat never asked whose login it was before it saved it"
   [ ! -e "$SBX_HOME/.claude/.credentials.json" ] || fail "the sign-in also wrote the shared login at ~/.claude"

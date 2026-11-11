@@ -5,6 +5,8 @@
 # the case that line exists for against each copy and checks the case fails.
 #
 #   ./test/e2e/bottle.sh run e2e test/e2e/prove-login-bites.sh --assume-validated
+#   ./test/e2e/prove-login-bites.sh --check     only that every row still
+#                                                names one line (no engine)
 #
 # Each break is one exact line inside one named function, so a refactor that
 # moves the line stops this script with a message instead of proving nothing.
@@ -48,14 +50,15 @@ BREAKS="$(breaks)"
 say() { printf '%s\n' "$*"; }
 die() { printf '\nprove-login-bites: %s\n' "$*" >&2; exit 2; }
 
-OPT_ONLY="" OPT_LIST=0 PASS_ARGS=()
+OPT_ONLY="" OPT_LIST=0 OPT_CHECK=0 PASS_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) OPT_LIST=1 ;;
+    --check) OPT_CHECK=1 ;;
     --only) [ $# -ge 2 ] || die "--only needs names"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
     --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
     --assume-validated) PASS_ARGS+=(--assume-validated) ;;
-    --help|-h) sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '3,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -66,13 +69,6 @@ if [ "$OPT_LIST" = 1 ]; then
   printf '%s\n' "$BREAKS" | awk -F'~' 'NF >= 3 && $1 != "" { printf "%-34s %-5s must end: %s\n", $1, $2, $3 }'
   exit 0
 fi
-
-[ -f "$CLI" ] || die "no CLI at $CLI"
-[ -f "$LOGIN" ] || die "its neighbour is missing: $LOGIN"
-WORK="${CLEAT_E2E_LOGIN_ROOT:-$HOME/.cleat-e2e-login}-bites"
-case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; esac
-rm -rf "$WORK"
-mkdir -p "$WORK" || die "cannot create $WORK"
 
 # The copy of <src> with exactly one line changed, inside one function.
 break_line() {                           # <src> <dst> <function> <old line> <new line>
@@ -86,6 +82,33 @@ break_line() {                           # <src> <dst> <function> <old line> <ne
   [ "$n" = 2 ] || die "the break changed $((n / 2)) lines, not one"
   chmod 0755 "$2"
 }
+
+[ -f "$CLI" ] || die "no CLI at $CLI"
+[ -f "$LOGIN" ] || die "its neighbour is missing: $LOGIN"
+
+# --check: every row still names exactly one line of the CLI. No engine, no
+# case run. The unit suite calls this, so a refactor that moves a line is
+# seen there and not first by whoever runs the breaks in a bottle.
+if [ "$OPT_CHECK" = 1 ]; then
+  CHECK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/login-bites.XXXXXX")" || die "cannot make a scratch directory"
+  N=0
+  while IFS='~' read -r name cases must fn old new; do
+    [ -n "$name" ] || continue
+    case "$must" in FAIL|HOLDS) ;; *) rm -rf "$CHECK_DIR"; die "row $name asks for an ending this script does not know: $must" ;; esac
+    break_line "$CLI" "$CHECK_DIR/cleat" "$fn" "$old" "$new"
+    N=$((N + 1))
+  done <<EOF
+$BREAKS
+EOF
+  rm -rf "$CHECK_DIR"
+  say "ok: $N breaks, each names one line of bin/cleat"
+  exit 0
+fi
+
+WORK="${CLEAT_E2E_LOGIN_ROOT:-$HOME/.cleat-e2e-login}-bites"
+case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; esac
+rm -rf "$WORK"
+mkdir -p "$WORK" || die "cannot create $WORK"
 
 N=0 N_BAD=0
 while IFS='~' read -r name cases must fn old new; do

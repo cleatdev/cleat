@@ -1017,7 +1017,11 @@ else
   [ -n "$VOL" ] && docker volume inspect "$VOL" >/dev/null 2>&1 && LEFT="$LEFT $VOL"
   if [ -z "$LEFT" ]; then say "Teardown: the engine is up and nothing of this run is left on it"; else say "  LEFT BEHIND by this run:$LEFT"; fi
 fi
-engine_is_up || say "  THE ENGINE IS DOWN. Start it: $DRIVER start"
+ENGINE_LEFT_DOWN=0
+if ! engine_is_up; then
+  ENGINE_LEFT_DOWN=1
+  say "  THE ENGINE IS DOWN. Start it: $DRIVER start"
+fi
 
 say ""
 verdict="PASS"
@@ -1025,6 +1029,7 @@ rc=0
 if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
 if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
+if [ "$ENGINE_LEFT_DOWN" = 1 ]; then verdict="FAIL (the engine was left down)"; rc=1; fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 say "  logs: $LOGS"

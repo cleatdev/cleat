@@ -1,0 +1,18 @@
+#!/bin/bash
+# PID 1's child in a bottle (test/e2e/bottle.sh runs the container with an
+# init): nest the cgroups so the inner engine can make its own, start dockerd
+# and wait. Linux only, GNU tools, never run on a Mac.
+set -u
+if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
+  # cgroup v2 forbids processes in a group that hands controllers down, so
+  # everything here moves into a leaf first.
+  mkdir -p /sys/fs/cgroup/init
+  xargs -rn1 < /sys/fs/cgroup/cgroup.procs > /sys/fs/cgroup/init/cgroup.procs 2>/dev/null || :
+  sed -e 's/ / +/g' -e 's/^/+/' < /sys/fs/cgroup/cgroup.controllers > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null || :
+fi
+rm -f /var/run/docker.pid /var/run/docker.sock /run/containerd/containerd.pid 2>/dev/null
+dockerd >>/var/log/dockerd.log 2>&1 &
+echo $! > /run/engine.pid
+# A stop of the bottle stops the engine first, so its containers end cleanly.
+trap 'kill "$(cat /run/engine.pid 2>/dev/null)" 2>/dev/null; exit 0' TERM INT
+while :; do sleep 3600 & wait $!; done

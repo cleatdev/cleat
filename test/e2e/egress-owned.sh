@@ -68,9 +68,11 @@ O10|duo||sweep: a gateway whose box is gone is removed with its volume and its r
 O11|duo||sweep: a detached caged box is left alone inside the grace and stopped with its gateway after it
 O12|duo||sweep: a gateway inside the create window of another terminal is left alone and that create ends caged
 O13|duo||sweep: a create that died leaves a gateway that goes once the window is over
-O14|none||the hooks escape: the box is caged, every surface says the claim is void, a launch without both refuses
+O14|none||the hooks escape over a caged box: one recreate question, the claim is void on every surface, a launch without both refuses
 O15|none||record: what the engine reports as the source of a bind made through a symlink
 O16|duo||sweep: a box with Claude Code working in it is left alone however old its stamp, also after its cleat was killed
+O17|duo||sweep: the box being launched is not stopped by its own launch, idle past the grace as it is
+O18|duo||sweep: a create held before its gateway exists keeps its labelled socket volume and ends caged
 '
 
 usage() {
@@ -484,6 +486,18 @@ done
 exit 1
 EOF
   chmod 0755 "$SBX_BIN/e2e-wait-session"
+  # Reads once whether a Claude Code process runs in a box: 0 one does, 1 none
+  # does, 2 the box could not be asked.
+  cat > "$SBX_BIN/e2e-has-session" <<'EOF'
+#!/bin/sh
+box="$1"
+[ "$(docker inspect -f '{{.State.Running}}' "$box" 2>/dev/null)" = true ] || exit 2
+docker exec -u 0 "$box" sh -c 'for d in /proc/[0-9]*; do a="$(tr "\000" " " < "$d/cmdline" 2>/dev/null | cut -d" " -f1)"; case "$a" in claude|*/claude|*/claude/versions/*) exit 0 ;; esac; done; exit 1' 2>/dev/null
+rc=$?
+[ "$rc" = 0 ] || [ "$rc" = 1 ] || exit 2
+exit "$rc"
+EOF
+  chmod 0755 "$SBX_BIN/e2e-has-session"
   # Has the box append one hook event to its spool, again until the host hook
   # has written its file (the bridge skips what was there before it began to
   # read), then ends the session.
@@ -652,6 +666,12 @@ want_has() { has "$1" || fail "${2:-expected to read: $1}"; }
 want_not() { if has "$1"; then fail "${2:-did not expect to read: $1}"; fi; }
 want_rc() { [ "$RC" = "$1" ] || fail "${2:-expected exit status $1}, got $RC"; }
 want_eq() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
+# One whole line of the output reads exactly this, leading and trailing blanks
+# aside. For a row whose longer form means something else.
+has_line() {
+  printf '%s\n' "$OUT" | E2E_L="$1" LC_ALL=C awk '{ l = $0; sub(/^[ \t]+/, "", l); sub(/[ \t]+$/, "", l) } l == ENVIRON["E2E_L"] { f = 1 } END { exit f ? 0 : 1 }'
+}
+want_line() { has_line "$1" || fail "${2:-expected a line reading: $1}"; }
 # Text A is printed before text B.
 want_order() {                           # <a> <b> <what>
   local rest
@@ -836,16 +856,23 @@ teardown() {
 # a held create that was in flight when the run was told to stop. A command
 # this script starts in the background begins with SIGINT ignored, so a Ctrl-C
 # does not end it. A create that finished after the teardown would leave a box.
+#
+# Every pattern is a path under this run's own root. The terminal helper is
+# shared with other scripts of the tree, so it is never matched by its own
+# path: each helper this run started carries the path of one of the two CLI
+# copies on its command line and is ended as that.
 end_stragglers() {
   local pat n=0
-  for pat in "$CAND_DIR/bin/cleat" "$REL_DIR/bin/cleat" "$PTYASK" "$SBX_BIN/e2e-" "$SBX_TMP/slow"; do
+  for pat in "$CAND_DIR/bin/cleat" "$REL_DIR/bin/cleat" "$SBX_BIN/e2e-" "$SBX_TMP/slow"; do
+    case "$pat" in "$ROOT"/*) ;; *) continue ;; esac
     pkill -TERM -f "$pat" 2>/dev/null || true
   done
   while [ "$n" -lt 25 ]; do
     if ! pgrep -f "$CAND_DIR/bin/cleat" >/dev/null 2>&1 && ! pgrep -f "$REL_DIR/bin/cleat" >/dev/null 2>&1; then break; fi
     n=$((n + 1)); sleep 0.2
   done
-  for pat in "$CAND_DIR/bin/cleat" "$REL_DIR/bin/cleat" "$PTYASK" "$SBX_BIN/e2e-" "$SBX_TMP/slow"; do
+  for pat in "$CAND_DIR/bin/cleat" "$REL_DIR/bin/cleat" "$SBX_BIN/e2e-" "$SBX_TMP/slow"; do
+    case "$pat" in "$ROOT"/*) ;; *) continue ;; esac
     pkill -KILL -f "$pat" 2>/dev/null || true
   done
   # A docker run whose client was just ended may still land on the daemon.
@@ -1145,7 +1172,9 @@ c_O05() {
   if [ "$CLI_VERSION" != "$REL_VERSION" ]; then
     remark "the CLI under test is v$CLI_VERSION, so the refresh pulls or builds that"
   fi
-  E2E_PTY_DEADLINE=600 E2E_CMD_BOUND=660 xpty "$P_OLD" --answer '[Y/n] =y' -- start
+  # Should the refresh bring an image with the relay (the second branch below)
+  # the launch goes on to a session, which is ended from outside.
+  E2E_PTY_DEADLINE=600 E2E_CMD_BOUND=660 xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
   if [ "$CLI_VERSION" = "$REL_VERSION" ]; then
     # Before the tag the prebuilt image of this version is still the released
     # one, which has no relay. The refresh runs, then the create still refuses.
@@ -1178,13 +1207,25 @@ c_O06() {
   want_old_kept
 }
 
+# What the launch summary of manual step 2.24i reads for the policy every case
+# here saves (cleat egress allow example.com on a machine with none): the
+# counts and the catalogue revision of the first pin. Written out, as the
+# manual step writes them, so a CLI that counts or pins otherwise fails O07.
+O07_ROW="6 hosts, 1 pack"
+O07_REV="1"
 c_O07() {
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
   want_has "Recreate $C_OLD now? [Y/n]" "the plain recreate question was not asked"
   want_has "Recreating container..." "a yes did not start the recreate"
   want_has "Removed $C_OLD" "the released box was not removed"
-  want_has "Egress:     strict  ·  " "the summary of the recreated box has no strict row"
+  # The row of manual step 2.24i, whole: the policy the case saved is one
+  # host of its own and the core pack, which makes six hosts. The same words
+  # with a tail (saved, not verified on this launch) are another row: the
+  # gate did not prove the cage. So the line is compared whole.
+  want_line "Egress:     strict  ·  $O07_ROW" "the summary of the recreated box has no row reading exactly: Egress:     strict  ·  $O07_ROW"
+  want_not "saved, not verified on this launch" "the summary says the cage was not verified on this launch"
+  want_line "Packs pinned at catalogue rev $O07_REV. Later additions wait for review." "the summary does not say the packs were pinned at catalogue rev $O07_REV"
   want_not "Refresh the image" "an image question was asked"
   want_not "Update the image before starting?" "the Claude update question was asked"
   want_not "Shim not listening" "the relay of the recreated box was not heard"
@@ -1300,9 +1341,16 @@ c_O11() {
   if [ "$((now - stamp))" -gt 30 ]; then
     fail "the end of the session left the box's run dir with a time $((now - stamp)) s old, so the grace would be measured from the wrong moment"
   fi
+  # The box is opened for its session (cleat egress open), which writes the
+  # marker the sweep must take away with the box it stops. Without this step
+  # no marker ever exists and the last check of this case would check nothing.
+  xcl "$P_SWB" egress open --yes
+  want_rc 0 "cleat egress open --yes on the detached box"
+  [ -f "$CFG_DIR/egress-boxes/$C_SWB.session" ] || fail "cleat egress open wrote no session marker, so the check that the sweep removes it would check nothing"
   # Inside the grace of one minute, by that real stamp: left alone.
   xsweep "$P_SWA" start
   want_not "idle session" "a box inside the grace was swept"
+  [ -f "$CFG_DIR/egress-boxes/$C_SWB.session" ] || fail "the session marker of a box inside the grace is gone"
   want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "running running" "the detached box and its gateway inside the grace"
   # Past the grace. The stamp is moved back, which saves the wait of a minute.
   age_path "$RUN_DIR/$C_SWB" 125
@@ -1312,12 +1360,14 @@ c_O11() {
   want_eq "$(state_of "$G_SWB")" exited "the gateway of the box the sweep stopped"
   vol_exists "$V_SWB" || fail "the sweep removed the socket volume of a box it only stopped"
   want_eq "$(state_of "$C_SWA") $(state_of "$G_SWA")" "running running" "the box being launched and its gateway"
-  [ ! -e "$CFG_DIR/egress-boxes/$C_SWB.session" ] || fail "a session marker of the swept box is left"
+  [ ! -e "$CFG_DIR/egress-boxes/$C_SWB.session" ] || fail "the session marker of the box the sweep stopped is left"
 }
 
-# A docker that waits, for one command line only: the docker run that creates
-# box C. It is on PATH for the one cleat run that makes C, so that create sits
-# inside its window (gateway up, no box yet) until the test lets it go.
+# A docker that waits, for one command line only: the docker run of one
+# container name. It is on PATH for the one cleat run that makes box C, so
+# that create sits inside its window until the test lets it go. Held at the
+# run of the box itself the gateway is up and holds the socket volume (O12,
+# O13). Held at the run of the gateway nothing holds the volume yet (O18).
 plant_slow_docker() {                    # <dir> <container name>
   local real
   real="$(command -v docker)"
@@ -1335,9 +1385,9 @@ EOF
   chmod 0755 "$1/docker"
   rm -f "$1/reached" "$1/go"
 }
-create_c_held() {                        # <shim dir>: cleat run for C in the background, held at its box create
+create_c_held() {                        # <shim dir> [<container name>]: cleat run for C in the background, held at the docker run of that name (default: the box)
   wipe_box "$C_SWC" "$H_SWC" "$P_SWC"
-  plant_slow_docker "$1" "$C_SWC"
+  plant_slow_docker "$1" "${2:-$C_SWC}"
   guard
   ( PATH="$1:$PATH" cl_any "$CLEAT_COPY" "$P_SWC" run > "$LOGS/$CASE_ID.create-c.out" 2>&1; printf '%s\n' "$?" > "$1/rc" ) 2>/dev/null &
   CREATE_PID=$!
@@ -1406,7 +1456,7 @@ c_O13() {
 
 # ── Case: the hooks escape ───────────────────────────────────────────────────
 c_O14() {
-  local hostset="$SBX_HOME/.claude/settings.json" ran="$SBX_TMP/o14-hook-ran" mark="e2e-hook-$RUN_ID" had=0
+  local hostset="$SBX_HOME/.claude/settings.json" ran="$SBX_TMP/o14-hook-ran" mark="e2e-hook-$RUN_ID" had=0 id0 id1
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   policy_on "$P_HOOK" || { fail "could not save the policy"; return 0; }
   wipe_box "$C_HOOK" "$H_HOOK" "$P_HOOK"
@@ -1420,15 +1470,33 @@ c_O14() {
   xcl "$P_HOOK" --cap hooks run
   want_rc 1 "a caged create with the hooks capability and no escape flag"
   want_has "Egress refused" "the create with the hooks capability and no flag was not refused by the egress gate"
+  want_has "the hooks capability runs host commands at times the box picks, which no policy governs." "the refusal of the hooks capability does not say why"
   exists "$C_HOOK" && fail "a box was created with the hooks capability and no escape flag"
-  # With it the box is made and caged. Its launch says what that costs.
-  CLEAT_EGRESS_ALLOW_HOOKS=1 E2E_CMD_BOUND=420 xcl "$P_HOOK" --cap hooks run
-  want_rc 0 "the create with the escape flag"
-  x "the hooks box" box_shape "$C_HOOK"
-  case "$OUT" in "running none [v"*) ;; *) fail "the hooks box is not up and caged: $OUT"; o14_settings_back "$had"; return 0 ;; esac
-  # A session on a terminal. While it is open the box writes one event to its
-  # spool, the host hook runs, then the session is ended from outside.
-  CLEAT_EGRESS_ALLOW_HOOKS=1 xpty "$P_HOOK" --run "Claude launched=e2e-hook-event $C_HOOK $mark $ran" -- --cap hooks start
+  # Manual step 2.20-hooks starts from a caged box that exists and was made
+  # without the capability. So does this case: a plain caged box first.
+  E2E_CMD_BOUND=420 xcl "$P_HOOK" run
+  want_rc 0 "the create of a plain caged box, without the capability"
+  x "the box before the escape" box_shape "$C_HOOK"
+  case "$OUT" in "running none [v"*) ;; *) fail "there is no plain caged box to launch the escape over: $OUT"; o14_settings_back "$had"; return 0 ;; esac
+  id0="$(docker inspect -f '{{.Id}}' "$C_HOOK" 2>/dev/null)"
+  # Over that box the capability without the flag is refused and the box is kept.
+  xcl "$P_HOOK" --cap hooks shell
+  want_rc 1 "a shell with the hooks capability and no escape flag over the caged box"
+  want_has "the hooks capability runs host commands at times the box picks, which no policy governs." "the refusal over the caged box does not say why"
+  want_eq "$(docker inspect -f '{{.Id}}' "$C_HOOK" 2>/dev/null)" "$id0" "the caged box after the refusal (its id)"
+  # The escape, as the manual step types it: the flag and the capability on a
+  # bare launch, on a terminal, over the existing box. The capability is a
+  # changed config, so the launch says so and asks its one question. A yes
+  # recreates the box under the escape. While its session is open the box
+  # writes one event to its spool, the host hook runs, then the session is
+  # ended from outside.
+  CLEAT_EGRESS_ALLOW_HOOKS=1 xpty "$P_HOOK" --answer '[Y/n] =y' --run "Claude launched=e2e-hook-event $C_HOOK $mark $ran" -- --cap hooks
+  want_has "Config changed since $C_HOOK was created: its capabilities, environment, or resource limits differ from your current setup" "the launch of the escape over the caged box does not say its config changed"
+  want_has "Recreate $C_HOOK now? [Y/n]" "the launch of the escape did not ask to recreate the box"
+  want_questions 1 "questions on the launch of the escape"
+  want_has "[ptyask] answered: [Y/n]  -> y" "the recreate question was never answered"
+  want_order "Recreate $C_HOOK now? [Y/n]" "Recreating container..." "a yes did not start the recreate"
+  want_has "Removed $C_HOOK" "the box made without the capability was not removed"
   want_has "Egress:     strict, claim void  ·  " "the launch summary does not say the claim is void"
   want_has "! hooks runs your host commands with box-supplied stdin" "the launch summary does not warn about hooks"
   want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
@@ -1436,6 +1504,11 @@ c_O14() {
   want_order "Claude launched" "The claim is void for this box   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time" "the session-end report does not say the claim is void"
   want_has "A host hook runs host commands at times the box picks." "the session-end report does not say why"
   want_has "Drop the flag and recreate to restore it:  cleat rm && cleat" "the session-end report does not name the way back"
+  # The box is a new one and it is caged.
+  id1="$(docker inspect -f '{{.Id}}' "$C_HOOK" 2>/dev/null)"
+  if [ -z "$id1" ] || [ "$id1" = "$id0" ]; then fail "the yes did not replace the box: its id was '$id0' and is '$id1'"; fi
+  x "the hooks box" box_shape "$C_HOOK"
+  case "$OUT" in "running none [v"*) ;; *) fail "the hooks box is not up and caged: $OUT"; o14_settings_back "$had"; return 0 ;; esac
   # Why the claim is void, shown and not only said: a command of the host ran
   # on a line the caged box wrote, with the box's bytes on its stdin.
   x "what the host hook was handed" cat "$ran"
@@ -1453,6 +1526,7 @@ c_O14() {
   want_has "it was created with CLEAT_EGRESS_ALLOW_HOOKS=1 and the hooks capability, and this launch does not have both." "the refusal does not name the escape"
   x "the hooks box after the refusal" box_shape "$C_HOOK"
   case "$OUT" in *" none [v"*) ;; *) fail "the hooks box was not kept as it was: $OUT" ;; esac
+  want_eq "$(docker inspect -f '{{.Id}}' "$C_HOOK" 2>/dev/null)" "$id1" "the hooks box after the refusal (its id)"
   xcl "$P_HOOK" rm
   want_has "Removed $C_HOOK." "cleat rm did not remove the hooks box"
   exists "$G_HOOK" && fail "the gateway of the hooks box is still there"
@@ -1527,6 +1601,100 @@ c_O16() {
   : > "$hold"
   wait "$sess" 2>/dev/null
   rm -f "$hold" "$open"
+}
+
+# ── Case: the sweep and the box the launch is for ────────────────────────────
+# The sweep never stops the box it is launching. For that rule to decide
+# anything the box has to be one the sweep would stop: running, nobody in it,
+# no terminal's marker, its stamp past the grace. The second half is the
+# control. The same box in the same state is stopped when the launch is for
+# the other box, so the first half was decided by the rule and by nothing else.
+sweepable_shape() {                      # <container> <its run dir>: what the sweep reads of a box
+  local claude marks=0 m pid age now
+  e2e-has-session "$1"
+  case "$?" in 0) claude=runs ;; 1) claude=none ;; *) claude=unread ;; esac
+  # A terminal's marker counts while its process lives, as the sweep counts it.
+  for m in "$2"/.attached.*; do
+    [ -f "$m" ] || continue
+    pid="${m##*/.attached.}"
+    case "$pid" in ''|*[!0-9]*) continue ;; esac
+    kill -0 "$pid" 2>/dev/null && marks=$((marks + 1))
+  done
+  age="$(python3 -c 'import os,sys; print(int(os.stat(sys.argv[1]).st_mtime))' "$2" 2>/dev/null || printf 0)"
+  now="$(date +%s)"
+  printf '%s, Claude Code: %s, live terminal markers: %s, stamp past the grace: %s' "$(state_of "$1")" "$claude" "$marks" "$([ "$((now - age))" -ge 60 ] && printf yes || printf no)"
+}
+c_O17() {
+  local dir="$RUN_DIR/$C_SWB" id0 s0 g0 want="running, Claude Code: none, live terminal markers: 0, stamp past the grace: yes"
+  [ -d "$dir" ] || { fail "the box has no run dir at $dir"; return 0; }
+  # Nobody is in B. A Claude Code an earlier case left there is ended first.
+  e2e-has-session "$C_SWB" && e2e-end-session "$C_SWB"
+  wait_for 20 no_session "$C_SWB" || { fail "Claude Code still runs in the box that is to be idle"; return 0; }
+  age_path "$dir" 125
+  want_eq "$(sweepable_shape "$C_SWB" "$dir")" "$want" "the box before its own launch, as the sweep reads it"
+  id0="$(docker inspect -f '{{.Id}}' "$C_SWB" 2>/dev/null)"
+  s0="$(started_at "$C_SWB")"
+  g0="$(started_at "$G_SWB")"
+  # The launch of B itself, with the sweep on and a grace of one minute.
+  xsweep "$P_SWB" start
+  want_has "Egress:     strict  ·  " "the launch did not reach its summary"
+  want_not "idle session" "the launch swept the box it was launching"
+  want_eq "$(state_of "$C_SWB") $(started_at "$C_SWB")" "running $s0" "the box being launched (state and start time)"
+  want_eq "$(docker inspect -f '{{.Id}}' "$C_SWB" 2>/dev/null)" "$id0" "the box being launched (its id)"
+  want_eq "$(state_of "$G_SWB") $(started_at "$G_SWB")" "running $g0" "the gateway of the box being launched (state and start time)"
+  # The control: the same state again, and the launch is for the other box.
+  age_path "$dir" 125
+  want_eq "$(sweepable_shape "$C_SWB" "$dir")" "$want" "the box before the control launch, as the sweep reads it"
+  xsweep "$P_SWA" start
+  want_has "Stopped 1 idle session" "the control: a launch of the other box did not stop this box, so its own launch was not what kept it"
+  want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "exited exited" "the control: the box and its gateway after a launch of the other box"
+  want_eq "$(state_of "$C_SWA") $(state_of "$G_SWA")" "running running" "the control: the other box and its gateway"
+}
+no_session() { e2e-has-session "$1"; [ $? = 1 ]; }
+
+# ── Case: the early part of a create window ──────────────────────────────────
+# Manual step 2.28d starts its sweep as soon as the create marker is written,
+# before the gateway exists. O12 holds the create later, at the box, when the
+# gateway already holds the socket volume. Here the create is held at the
+# docker run of its gateway: the marker is fresh, the labelled socket volume
+# exists and no container uses it. A volume nobody uses is what the sweep's
+# last pass removes, unless a fresh marker says a create is on its way to it.
+vol_labels() { docker volume inspect -f '{{index .Labels "sh.cleat.role"}}|{{index .Labels "sh.cleat.gateway-for"}}' "$1" 2>/dev/null || printf 'absent'; }
+c_O18() {
+  local shim="$SBX_TMP/slow18" marker="$RUN_DIR/$C_SWC/egress/creating"
+  rm -f "$shim/rc"
+  if ! create_c_held "$shim" "$G_SWC"; then
+    fail "the create of the third box never reached the docker run of its gateway"; : > "$shim/go"; wait "$CREATE_PID" 2>/dev/null; return 0
+  fi
+  # The early window: a fresh marker, the volume with its labels, nothing else.
+  [ -f "$marker" ] || fail "the held create wrote no marker at $marker"
+  exists "$G_SWC" && fail "the gateway exists already, so the create is not held before it"
+  exists "$C_SWC" && fail "the box exists already, so the create is not held before its gateway"
+  want_eq "$(vol_labels "$V_SWC")" "egress-sock|$H_SWC" "the socket volume of the held create (its two labels)"
+  x "volumes no container uses" docker volume ls --filter dangling=true --filter label=sh.cleat.role=egress-sock --format '{{.Name}}'
+  has_line "$V_SWC" || fail "the socket volume of the held create is not listed as unused, so the sweep's volume pass has nothing to decide"
+  [ -d "$CFG_DIR/egress-rendered/$H_SWC" ] || fail "the held create has no rendered policy yet"
+  # The gateways of A and B run, so the sweep goes through to its volume pass.
+  want_eq "$(state_of "$G_SWA") $(state_of "$G_SWB")" "running running" "the two gateways the sweep walks before its volume pass"
+  xsweep "$P_SWA" shell
+  want_eq "$(vol_labels "$V_SWC")" "egress-sock|$H_SWC" "the socket volume of a create that had not made its gateway yet, after the sweep"
+  [ -f "$marker" ] || fail "the sweep removed the marker of a create in flight"
+  [ -d "$CFG_DIR/egress-rendered/$H_SWC" ] || fail "the sweep removed the rendered policy of a create in flight"
+  : > "$shim/go"
+  wait "$CREATE_PID" 2>/dev/null
+  OUT="$(strip_ansi < "$LOGS/$CASE_ID.create-c.out")"
+  want_eq "$(cat "$shim/rc" 2>/dev/null)" 0 "the exit status of the create the sweep ran beside"
+  x "the third box" box_shape "$C_SWC"
+  case "$OUT" in "running none [v"*) ;; *) fail "the box whose create the sweep ran beside is not up and caged: $OUT" ;; esac
+  want_eq "$(vol_labels "$V_SWC")" "egress-sock|$H_SWC" "the socket volume once the create ended (its two labels)"
+  want_eq "$(gw_health "$G_SWC")" healthy "the gateway of the box once the create ended"
+  x "its socket directory" box_root_sh "$C_SWC" 'ls /run/cleat-egress'
+  want_has "proxy.sock" "the box's socket directory holds no proxy.sock"
+  want_has "denials.log" "the box's socket directory holds no denials.log"
+  x "a listed host from it" box_user_sh "$C_SWC" "curl -sS -o /dev/null -w 'http=%{http_code} connect=%{http_connect}\n' --max-time 30 https://example.com/ 2>&1"
+  want_has "http=200 connect=200" "the box does not reach a listed host"
+  [ ! -e "$marker" ] || fail "the create left its marker behind"
+  xcl "$P_SWC" rm
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

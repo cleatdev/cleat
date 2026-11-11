@@ -929,7 +929,7 @@ jobs:
         if: success() || failure()
         timeout-minutes: 60
         run: |
-          [ -f test/e2e/egress-engine.sh ] || { echo "::notice::test/e2e/egress-engine.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/egress-engine.sh ] || { echo "::error::test/e2e/egress-engine.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0
           /bin/bash ./test/e2e/egress-engine.sh --driver "$PWD/test/e2e/lib/engine-desktop-mac.sh" \
             --only G01,G02,G03,G04,G05,G06,G07,G10 > "$RUNNER_TEMP/engine.log" 2>&1 < /dev/null || rc=$?
@@ -998,9 +998,10 @@ jobs:
       # bottle by the track that wrote it. Whether each also copes with a
       # daemon that systemd owns is what the first push shows. A step runs
       # whether or not the one before it passed. A script that is not in the
-      # tree is a notice and not a failure. The three steps that use this
-      # daemon come before the two that put a bottle on it: egress-owned.sh
-      # refuses a daemon that holds a container it did not make.
+      # tree fails its step: a step that ends green because its script was
+      # renamed or lost would stay green for good. The three steps that use
+      # this daemon come before the two that put a bottle on it:
+      # egress-owned.sh refuses a daemon that holds a container it did not make.
       - name: Mark the runner's engine as one the tests own
         if: success() || failure()
         timeout-minutes: 1
@@ -1009,7 +1010,7 @@ jobs:
         if: success() || failure()
         timeout-minutes: 45
         run: |
-          [ -f test/e2e/egress-owned.sh ] || { echo "::notice::test/e2e/egress-owned.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/egress-owned.sh ] || { echo "::error::test/e2e/egress-owned.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0; ./test/e2e/check.sh --full --native --only owned --logs "$RUNNER_TEMP/check-owned" > "$RUNNER_TEMP/check-owned.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-owned/owned.out" 2>/dev/null || echo "the script wrote no output"
           cat "$RUNNER_TEMP/check-owned.txt"; exit "$rc"
@@ -1017,7 +1018,7 @@ jobs:
         if: success() || failure()
         timeout-minutes: 30
         run: |
-          [ -f test/e2e/egress-claude.sh ] || { echo "::notice::test/e2e/egress-claude.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/egress-claude.sh ] || { echo "::error::test/e2e/egress-claude.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0; ./test/e2e/check.sh --full --native --only claude --logs "$RUNNER_TEMP/check-claude" > "$RUNNER_TEMP/check-claude.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-claude/claude.out" 2>/dev/null || echo "the script wrote no output"
           cat "$RUNNER_TEMP/check-claude.txt"; exit "$rc"
@@ -1025,7 +1026,7 @@ jobs:
         if: success() || failure()
         timeout-minutes: 30
         run: |
-          [ -f test/e2e/egress-login.sh ] || { echo "::notice::test/e2e/egress-login.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/egress-login.sh ] || { echo "::error::test/e2e/egress-login.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0; ./test/e2e/check.sh --full --native --only login --logs "$RUNNER_TEMP/check-login" > "$RUNNER_TEMP/check-login.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-login/login.out" 2>/dev/null || echo "the script wrote no output"
           cat "$RUNNER_TEMP/check-login.txt"; exit "$rc"
@@ -1038,7 +1039,7 @@ jobs:
         if: success() || failure()
         timeout-minutes: 40
         run: |
-          [ -f test/e2e/bottle.sh ] || { echo "::notice::test/e2e/bottle.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/bottle.sh ] || { echo "::error::test/e2e/bottle.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0; ./test/e2e/check.sh --only lint,real,facts --keep-bottle --bottle-name ci --logs "$RUNNER_TEMP/check-quick" > "$RUNNER_TEMP/check-quick.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-quick/real.out" 2>/dev/null || echo "the harness wrote no output"
           cat "$RUNNER_TEMP/check-quick.txt"; exit "$rc"
@@ -1051,8 +1052,8 @@ jobs:
         if: success() || failure()
         timeout-minutes: 45
         run: |
-          [ -f test/e2e/egress-engine.sh ] || { echo "::notice::test/e2e/egress-engine.sh is not in this tree"; exit 0; }
-          [ -f test/e2e/bottle.sh ] || { echo "::notice::test/e2e/bottle.sh is not in this tree"; exit 0; }
+          [ -f test/e2e/egress-engine.sh ] || { echo "::error::test/e2e/egress-engine.sh is not in this tree, so this step proved nothing"; exit 1; }
+          [ -f test/e2e/bottle.sh ] || { echo "::error::test/e2e/bottle.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0; ./test/e2e/check.sh --full --only engine --keep-bottle --bottle-name ci --logs "$RUNNER_TEMP/check-engine" > "$RUNNER_TEMP/check-engine.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-engine/engine.out" 2>/dev/null || echo "the script wrote no output"
           cat "$RUNNER_TEMP/check-engine.txt"; exit "$rc"

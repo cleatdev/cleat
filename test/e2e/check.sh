@@ -29,7 +29,8 @@
 #     check ends, also after a failure and after Ctrl-C
 #   - when your daemon holds the harness's box image (cleat-mtval), it is
 #     read once and copied into the bottle, so the bottle need not build it
-# A copy of this working tree goes into the bottle, untracked files too.
+# A copy of this tree goes into the bottle. Which of its files go is the
+# bottle tool's to say, in the header of test/e2e/bottle.sh under push.
 # A bottle that is already there is never touched: the check refuses it,
 # unless --keep-bottle says it is yours to use again.
 #

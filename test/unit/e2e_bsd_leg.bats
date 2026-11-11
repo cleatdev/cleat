@@ -32,7 +32,7 @@ _leg_tree_copy() {
   printf '%s' "$t"
 }
 
-@test "bsd leg: --list names nine cases and marks the two that need --full" {
+@test "bsd leg: --list names ten cases and marks the three that need --full" {
   run "$LEG" --list
   assert_success
   assert_line --index 0 "B01  the userland is FreeBSD tools on bash 3.2.57 and holds nothing a Mac lacks"
@@ -40,10 +40,11 @@ _leg_tree_copy() {
   assert_line --partial "B13  terminal: egress_pty.bats"
   assert_line "B20  unit: every other file of the suite, egress_ui.bats among them  (with --full)"
   assert_line --partial "B30  real engine: egress-real.sh there"
+  assert_line --partial "B31  real engine: prove-bites.sh there"
   run bash -c '"$1" --list | grep -c "^B[0-9][0-9]  "' _ "$LEG"
-  assert_output "9"
+  assert_output "10"
   run bash -c '"$1" --list | grep -c "(with --full)$"' _ "$LEG"
-  assert_output "2"
+  assert_output "3"
 }
 
 @test "bsd leg: --list touches no engine" {

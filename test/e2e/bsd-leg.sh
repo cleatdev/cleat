@@ -15,10 +15,10 @@
 # stat, date, mktemp, wc, grep, find, tr and xargs, the one true awk, bsdtar,
 # with bash 3.2.57 built from source and the tools a Mac lacks removed), copies
 # the tree in and runs the unit files, the terminal tests and, with --full, the
-# whole real-engine harness there, by the same commands a Mac would run.
+# real-engine harness and its bite proofs there, by the commands a Mac runs.
 #
-# IT PULLS AN IMAGE UNDER A REAL NAME (chimeralinux/chimera) and its last case
-# starts cages on the engine. It refuses to run unless the file
+# IT PULLS AN IMAGE UNDER A REAL NAME (chimeralinux/chimera) and its last two
+# cases start cages on the engine. It refuses to run unless the file
 # /etc/cleat-e2e-owned-engine exists, which says the engine was made for a
 # test. A bottle (test/e2e/bottle.sh) has that file. A CI job on a throwaway
 # runner creates it in a step.
@@ -78,6 +78,7 @@ B12|quick|unit: smoke.bats, the real binary under strict mode
 B13|quick|terminal: egress_pty.bats, the real binary in a pseudo-terminal
 B20|full|unit: every other file of the suite, egress_ui.bats among them
 B30|full|real engine: egress-real.sh there, run by bash 3.2 and BSD tools against this engine
+B31|full|real engine: prove-bites.sh there, the harness against broken copies of the CLI
 '
 
 # The GNU-isms case B02 plants, one at a time, in a copy of bin/cleat.
@@ -119,14 +120,15 @@ test/e2e/bsd-leg.sh: the tree under bash 3.2.57 and FreeBSD's tools.
                        names a test the tree has and that every planted line
                        of case B02 still finds its one line of bin/cleat
   --only <ids>         run a subset (comma or space separated)
-  --full               add the cases marked full: the rest of the unit suite
-                       and the real-engine harness
+  --full               add the cases marked full: the rest of the unit suite,
+                       the real-engine harness and its own bite proofs
   --jobs <n>           unit files run at once, each in a container of its own
                        (default 3, at most 8)
   --tree <dir>         the tree to copy in and test (default: the one this
                        script sits in)
-  --assume-validated   handed to egress-real.sh in case B30, for an engine the
-                       shipped CLI does not list as validated
+  --assume-validated   handed to egress-real.sh and prove-bites.sh in cases B30
+                       and B31, for an engine the shipped CLI does not list as
+                       validated
   --real-only <ids>    the cases of egress-real.sh that B30 runs (default:
                        every case but the five that wait on a clock)
   --keep               leave the containers and the copy for a look around
@@ -138,7 +140,7 @@ Environment:
                               (default ~/.cleat-e2e-bsd)
   CLEAT_E2E_BSD_IMAGE         run in this image as it is and build nothing
   CLEAT_E2E_BSD_FILE_BOUND    seconds one bats file may take (default 2400)
-  CLEAT_E2E_BSD_REAL_BOUND    seconds case B30 may take (default 3600)
+  CLEAT_E2E_BSD_REAL_BOUND    seconds case B30 or B31 may take (default 3600)
   CLEAT_E2E_ASSUME_VALIDATED  1 is the same as --assume-validated
 
 It refuses to run where /etc/cleat-e2e-owned-engine is missing.
@@ -337,7 +339,7 @@ fi
 # ── Before anything is created ───────────────────────────────────────────────
 [ -f "$OWNED_MARK" ] || die "refused: $OWNED_MARK is missing.
   This script pulls the image chimeralinux/chimera under its real name, builds
-  one from it and, in its last case, starts cages on the engine. It runs only
+  one from it and, in its last two cases, starts cages on the engine. It runs only
   on an engine made for a test. Run it in a bottle:
     ./test/e2e/bottle.sh run e2e test/e2e/bsd-leg.sh"
 [ -f "$TREE_SRC/bin/cleat" ] || die "no CLI at $TREE_SRC/bin/cleat"
@@ -461,13 +463,14 @@ teardown() {
   # A harness cut short inside the engine leg gets the chance to remove its
   # cage, then its own teardown runs once more for what it missed.
   if [ "$REAL_STARTED" = 1 ] && [ "$REAL_DONE" = 0 ] && ! gone "$CN_ENGINE"; then
+    docker exec "$CN_ENGINE" pkill -TERM -f 'test/e2e/prove-bites.sh' >/dev/null 2>&1 || true
     docker exec "$CN_ENGINE" pkill -TERM -f 'test/e2e/egress-real.sh' >/dev/null 2>&1 || true
     i=0
-    while [ "$i" -lt 90 ] && docker exec "$CN_ENGINE" pgrep -f 'test/e2e/egress-real.sh' >/dev/null 2>&1; do
+    while [ "$i" -lt 90 ] && docker exec "$CN_ENGINE" pgrep -f 'test/e2e/(egress-real|prove-bites).sh' >/dev/null 2>&1; do
       sleep 1; i=$((i + 1))
     done
-    bounded 300 "$LOGS/B30.teardown-cut" leg_in "$CN_ENGINE" "$TREE" "./test/e2e/egress-real.sh --teardown" \
-      >> "$LOGS/B30.teardown.log" 2>&1 </dev/null || true
+    bounded 300 "$LOGS/real.teardown-cut" leg_in "$CN_ENGINE" "$TREE" "./test/e2e/egress-real.sh --teardown" \
+      >> "$LOGS/real.teardown.log" 2>&1 </dev/null || true
   fi
   for c in $LANES "$CN_ENGINE"; do
     docker rm -f "$c" >/dev/null 2>&1 || true
@@ -860,18 +863,42 @@ c_B20() {
   unit_case $names
 }
 
-c_B30() {
-  local sock ids slow out="$LOGS/B30.real.out" rc=0 verdict inlogs flag=""
+# The leg container that is handed the engine, started once.
+engine_leg() {
+  local sock
+  gone "$CN_ENGINE" || return 0
   sock="${DOCKER_HOST:-unix:///var/run/docker.sock}"
   case "$sock" in
     unix://*) sock="${sock#unix://}" ;;
-    *) fail "the engine is not behind a unix socket ($sock), so the leg cannot be handed it"; return ;;
+    *) fail "the engine is not behind a unix socket ($sock), so the leg cannot be handed it"; return 1 ;;
   esac
-  [ -S "$sock" ] || { fail "no socket at $sock"; return; }
+  [ -S "$sock" ] || { fail "no socket at $sock"; return 1; }
   if ! start_leg "$CN_ENGINE" "$sock"; then
     fail "cannot start the engine leg container. See $LOGS/containers.log"
-    return
+    return 1
   fi
+}
+
+# One script of test/e2e in the engine leg. Its output is kept, its verdict
+# line is REAL_VERDICT and its status REAL_RC. rc 1 when it was cut.
+real_script() {                          # <output file> <command line>
+  REAL_RC=0 REAL_VERDICT=""
+  log "$2"
+  rm -f "$1.cut"
+  REAL_STARTED=1 REAL_DONE=0
+  bounded "$REAL_BOUND" "$1.cut" leg_in "$CN_ENGINE" "$TREE" "$2" > "$1" 2>&1 </dev/null || REAL_RC=$?
+  if [ -f "$1.cut" ]; then
+    fail "it was cut after $REAL_BOUND s (CLEAT_E2E_BSD_REAL_BOUND): $2"
+    return 1
+  fi
+  REAL_DONE=1
+  REAL_VERDICT="$(grep -E '^(PASS|FAIL)( \([a-z ]*\))?:' "$1" | tail -n 1)"
+  log "status $REAL_RC, verdict: ${REAL_VERDICT:-none}"
+}
+
+c_B30() {
+  local ids slow out="$LOGS/B30.real.out" inlogs flag=""
+  engine_leg || return
   if [ -n "${OPT_REAL_ONLY// /}" ]; then
     ids="$OPT_REAL_ONLY"
   else
@@ -881,31 +908,41 @@ c_B30() {
   ids="$(printf '%s' "$ids" | tr -s ' ' | sed 's/^ //; s/ $//' | tr ' ' ',')"
   [ -n "$ids" ] || { fail "egress-real.sh --list named no case in the leg"; return; }
   [ "$OPT_ASSUME" = 1 ] && flag="--assume-validated "
-  log "./test/e2e/egress-real.sh $flag--only $ids"
-  REAL_STARTED=1
-  bounded "$REAL_BOUND" "$LOGS/B30.cut" leg_in "$CN_ENGINE" "$TREE" "./test/e2e/egress-real.sh $flag--only $ids" \
-    > "$out" 2>&1 </dev/null || rc=$?
-  if [ -f "$LOGS/B30.cut" ]; then
-    fail "egress-real.sh was cut after $REAL_BOUND s (CLEAT_E2E_BSD_REAL_BOUND)"
-    return
-  fi
-  REAL_DONE=1
+  real_script "$out" "./test/e2e/egress-real.sh $flag--only $ids" || return
   # Its evidence sits under the leg's HOME, which the teardown removes.
   inlogs="$(sed -n 's/^ *logs: *\(\/[A-Za-z0-9/._-]*\) *$/\1/p' "$out" | tail -n 1)"
   if [ -n "$inlogs" ] && [ -d "$inlogs" ]; then
     mkdir -p "$LOGS/B30.evidence" && cp -R "$inlogs/." "$LOGS/B30.evidence/" 2>/dev/null
   fi
-  verdict="$(grep -E '^(PASS|FAIL)( \([a-z ]*\))?:' "$out" | tail -n 1)"
-  log "status $rc, verdict: ${verdict:-none}"
-  if [ -z "$verdict" ]; then
-    fail "egress-real.sh ended with status $rc and no verdict. Its last lines:"
+  if [ -z "$REAL_VERDICT" ]; then
+    fail "egress-real.sh ended with status $REAL_RC and no verdict. Its last lines:"
     tail -n 6 "$out" | sed 's/^/        /' >> "$LOGS/$CASE_ID.fail"
-  elif [ "$rc" != 0 ]; then
-    fail "egress-real.sh under BSD tools: $verdict"
-    grep -E '^FAIL +E[0-9]' "$out" | cut -c1-150 | sed 's/^/        /' >> "$LOGS/$CASE_ID.fail"
+  elif [ "$REAL_RC" != 0 ]; then
+    fail "egress-real.sh under BSD tools: $REAL_VERDICT"
+    grep -E '^FAIL +[A-Za-z0-9]+ ' "$out" | cut -c1-150 | sed 's/^/        /' >> "$LOGS/$CASE_ID.fail"
     printf '        its output: %s\n' "$out" >> "$LOGS/$CASE_ID.fail"
   fi
-  remark "${verdict:-no verdict}"
+  remark "${REAL_VERDICT:-no verdict}"
+}
+
+c_B31() {
+  local out="$LOGS/B31.bites.out" work flag=""
+  engine_leg || return
+  [ "$OPT_ASSUME" = 1 ] && flag=" --assume-validated"
+  real_script "$out" "./test/e2e/prove-bites.sh$flag" || return
+  work="$(printf '%s\n' "$REAL_VERDICT" | sed -n 's/.* Outputs: \(\/[A-Za-z0-9/._-]*\)$/\1/p')"
+  if [ -n "$work" ] && [ -d "$work" ]; then
+    mkdir -p "$LOGS/B31.evidence" && cp "$work"/*.out "$LOGS/B31.evidence/" 2>/dev/null
+  fi
+  if [ -z "$REAL_VERDICT" ]; then
+    fail "prove-bites.sh ended with status $REAL_RC and no verdict. Its last lines:"
+    tail -n 6 "$out" | sed 's/^/        /' >> "$LOGS/$CASE_ID.fail"
+  elif [ "$REAL_RC" != 0 ]; then
+    fail "prove-bites.sh under BSD tools: ${REAL_VERDICT%% Outputs:*}"
+    grep -E '^(MISSED|NOT RUN) ' "$out" | cut -c1-150 | sed 's/^/        /' >> "$LOGS/$CASE_ID.fail"
+    printf '        its output: %s\n' "$out" >> "$LOGS/$CASE_ID.fail"
+  fi
+  remark "${REAL_VERDICT%% Outputs:*}"
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

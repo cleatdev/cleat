@@ -1,0 +1,1370 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+# test/e2e/egress-owned.sh: the real-engine cases that no script may run on a
+# daemon that holds somebody's boxes. It needs a Docker daemon of its own: a
+# bottle (a disposable host with its own engine) or a throwaway CI runner.
+#
+#   ./test/e2e/egress-owned.sh --i-own-this-daemon --assume-validated
+#
+# Why a daemon of its own. These cases
+#   - turn the idle sweep on, which stops boxes and gateways across the daemon
+#   - take the image name `cleat` itself, because the released CLI is run as it
+#     was shipped and it knows no other name
+#   - create a box with the hooks capability, which runs host commands
+# egress-real.sh beside this file refuses all three by design. This script
+# refuses to start on a daemon that holds one container it did not make.
+#
+# Written for bash 3.2 and BSD coreutils like its sibling: no associative
+# arrays, no mapfile, no sed -i, no GNU-only flags, no timeout(1). The terminal
+# cases need python3 (test/e2e/lib/ptyask.py, standard library only).
+# ─────────────────────────────────────────────────────────────────────────────
+set -u
+
+E2E_HASH_LABEL="sh.cleat.e2e-docker-hash"
+E2E_ROOT_MARK=".cleat-e2e-owned-root"
+E2E_CAND_TAG="cleat:e2e-candidate"
+E2E_CMD_BOUND="${CLEAT_E2E_CMD_BOUND:-180}"
+E2E_PTY_DEADLINE="${CLEAT_E2E_PTY_DEADLINE:-150}"
+
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SELF_DIR/../.." && pwd)"
+PTYASK="$SELF_DIR/lib/ptyask.py"
+REAL_HOME="${HOME:-}"
+
+# ── The cases ────────────────────────────────────────────────────────────────
+# id | needs | known gap | what it proves
+#   needs: none  the case makes what it needs
+#          old   the box the released CLI made from the released image, stopped,
+#                with a strict policy saved after it
+#          duo   two caged boxes of this tree, both running
+# The table sits in single quotes, so no title may hold an apostrophe.
+CASES='
+G40|none||the released CLI makes its box from the released image, the new CLI launches it unasked while no policy is saved
+G41|none||a policy saved while the released box runs says it keeps its network, off a terminal it is refused and kept
+G42|old||over the released image one question carries the refresh and the recreate, a no keeps the box
+G43|old||with a host path gone and the released image a no keeps the box and the refusal names cleat rebuild
+G44|old||a yes before the new image is published refreshes, still refuses and keeps the box
+G45|old||over the image of this tree the plain question is asked once and a no keeps the box
+G46|old||a yes over the image of this tree recreates the released box caged, with one gateway
+G47|none||the released CLI on a caged box: it lists the gateway as a box, recreates uncaged, the gateway stays until cleat rm
+G50|duo||sweep: the gateway of a stopped box is stopped, the gateway of the box being launched is left running
+G51|duo||sweep: a gateway whose box is gone is removed with its volume and its rendered policy
+G52|duo||sweep: a detached caged box is left alone inside the grace and stopped with its gateway after it
+G53|duo||sweep: a gateway inside the create window of another terminal is left alone and that create ends caged
+G54|duo||sweep: a create that died leaves a gateway that goes once the window is over
+G55|none||the hooks escape: the box is caged, every surface says the claim is void, a launch without both refuses
+G56|none||record: what the engine reports as the source of a bind made through a symlink
+'
+
+usage() {
+  cat <<'EOF'
+test/e2e/egress-owned.sh: the egress cases that need a Docker daemon of their own.
+
+  ./test/e2e/egress-owned.sh --i-own-this-daemon [options]
+
+  --i-own-this-daemon  required. Says the daemon is a bottle or a CI runner. The
+                       script still checks: one container it did not make and
+                       it stops before it creates anything
+  --list               print the case ids and what each proves
+  --only <ids>         run a subset (comma or space separated)
+  --keep               leave everything up afterwards
+  --teardown           remove whatever an earlier run left, then stop
+  --cleat <path>       the bin/cleat to test (default: this tree's). Its docker/
+                       directory is taken from beside its bin/
+  --released <dir>     a checkout of the last release (git archive of its tag).
+                       Default: made here with git archive when this tree is a
+                       git checkout that has the tag
+  --released-tag <tag> the tag --released is made from (default: the newest
+                       v* tag git describe finds)
+  --assume-validated   on an engine the shipped CLI does not list as validated:
+                       add it to the copy's _EGRESS_VALIDATED_ENGINES
+  --rmi                also remove the images this script keeps between runs
+  --help
+
+Environment:
+  CLEAT_E2E_OWNED_ROOT    sandbox root, default ~/.cleat-e2e-owned
+  CLEAT_E2E_OWN_DAEMON    1 is the same as --i-own-this-daemon
+  CLEAT_E2E_RELEASED      same as --released
+EOF
+}
+
+# ── Small tools (the vocabulary of egress-real.sh) ───────────────────────────
+say()  { printf '%s\n' "$*"; }
+note() { printf '  %s\n' "$*"; }
+die()  { printf '\negress-owned: %s\n' "$*" >&2; exit 2; }
+
+E2E_ESC="$(printf '\033')"
+strip_ansi() { LC_ALL=C sed "s/${E2E_ESC}\[[0-9;?]*[A-Za-z]//g" | LC_ALL=C tr -d '\033\r'; }
+
+bounded() {                              # <secs> <command...>
+  local secs="$1" pid wd rc
+  shift
+  "$@" &
+  pid=$!
+  (
+    trap 'kill "$sp" 2>/dev/null; exit 0' TERM
+    sleep "$secs" &
+    sp=$!
+    wait "$sp"
+    pkill -TERM -P "$pid" 2>/dev/null
+    kill -TERM "$pid" 2>/dev/null
+    sleep 2
+    pkill -KILL -P "$pid" 2>/dev/null
+    kill -KILL "$pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  wd=$!
+  wait "$pid" 2>/dev/null
+  rc=$?
+  kill -TERM "$wd" 2>/dev/null
+  wait "$wd" 2>/dev/null
+  return "$rc"
+}
+
+hash_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -c1-64
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 | cut -c1-64
+  else cksum | tr -d ' \t'
+  fi
+}
+
+docker_dir_hash() {                      # <tree>
+  (
+    cd "$1/docker" || exit 1
+    find . -type f ! -name .DS_Store | LC_ALL=C sort | while IFS= read -r f; do
+      printf '%s\n' "$f"
+      hash_stdin < "$f"
+    done
+  ) | hash_stdin | cut -c1-16
+}
+
+# ── Arguments ────────────────────────────────────────────────────────────────
+OPT_LIST=0 OPT_KEEP=0 OPT_TEARDOWN=0 OPT_RMI=0 OPT_ONLY=""
+OPT_OWN="${CLEAT_E2E_OWN_DAEMON:-0}"
+OPT_ASSUME="${CLEAT_E2E_ASSUME_VALIDATED:-0}"
+CLEAT_SRC="${CLEAT_E2E_CLEAT:-$REPO/bin/cleat}"
+REL_SRC="${CLEAT_E2E_RELEASED:-}"
+REL_TAG=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --list) OPT_LIST=1 ;;
+    --keep) OPT_KEEP=1 ;;
+    --teardown) OPT_TEARDOWN=1 ;;
+    --rmi) OPT_RMI=1 ;;
+    --i-own-this-daemon) OPT_OWN=1 ;;
+    --assume-validated) OPT_ASSUME=1 ;;
+    --only) [ $# -ge 2 ] || die "--only needs case ids"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
+    --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
+    --cleat) [ $# -ge 2 ] || die "--cleat needs a path"; CLEAT_SRC="$2"; shift ;;
+    --released) [ $# -ge 2 ] || die "--released needs a directory"; REL_SRC="$2"; shift ;;
+    --released-tag) [ $# -ge 2 ] || die "--released-tag needs a tag"; REL_TAG="$2"; shift ;;
+    --help|-h) usage; exit 0 ;;
+    *) usage >&2; die "unknown argument: $1" ;;
+  esac
+  shift
+done
+
+IDS=() ; NEEDS=() ; KNOWNS=() ; TITLES=()
+while IFS='|' read -r c_id c_need c_known c_title; do
+  [ -n "$c_id" ] || continue
+  IDS+=("$c_id"); NEEDS+=("$c_need"); KNOWNS+=("$c_known"); TITLES+=("$c_title")
+done <<EOF
+$CASES
+EOF
+
+if [ "$OPT_LIST" = 1 ]; then
+  i=0
+  while [ "$i" -lt "${#IDS[@]}" ]; do
+    printf '%s  %s\n' "${IDS[$i]}" "${TITLES[$i]}"
+    i=$((i + 1))
+  done
+  exit 0
+fi
+
+OPT_ONLY="$(printf '%s' "$OPT_ONLY" | tr ',' ' ')"
+for want in $OPT_ONLY; do
+  found=0
+  for c_id in "${IDS[@]}"; do [ "$c_id" = "$want" ] && found=1; done
+  [ "$found" = 1 ] || die "no such case: $want (see --list)"
+done
+selected() {                             # <id>
+  [ -z "${OPT_ONLY// /}" ] && return 0
+  case " $OPT_ONLY " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# ── Before anything is created ───────────────────────────────────────────────
+[ "$OPT_OWN" = 1 ] || die "this script stops boxes and gateways across the daemon and takes the image name cleat.
+  It runs only on a Docker daemon of its own: a bottle or a CI runner.
+  If this daemon is one, say so:  $0 --i-own-this-daemon"
+[ -f "$CLEAT_SRC" ] || die "no CLI at $CLEAT_SRC"
+CAND_TREE="$(cd "$(dirname "$CLEAT_SRC")/.." && pwd)"
+[ -f "$CAND_TREE/docker/Dockerfile" ] || die "no docker/Dockerfile beside $CLEAT_SRC"
+[ -f "$PTYASK" ] || die "the terminal helper is missing: $PTYASK"
+command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
+command -v python3 >/dev/null 2>&1 || die "python3 is not on PATH (the terminal cases need it)"
+[ -n "$REAL_HOME" ] || die "HOME is not set"
+
+ROOT="${CLEAT_E2E_OWNED_ROOT:-$REAL_HOME/.cleat-e2e-owned}"
+case "$ROOT" in /*) ;; *) die "CLEAT_E2E_OWNED_ROOT must be an absolute path: $ROOT" ;; esac
+case "$ROOT" in *[!A-Za-z0-9/._-]*) die "CLEAT_E2E_OWNED_ROOT may hold only letters, digits, / . _ and -: $ROOT" ;; esac
+ROOT="${ROOT%/}"
+case "$ROOT" in
+  ""|/|"$REAL_HOME"|/Users|/home|/tmp|/var|/private) die "CLEAT_E2E_OWNED_ROOT must be a directory of its own, not $ROOT" ;;
+esac
+if [ -e "$ROOT" ]; then
+  [ -d "$ROOT" ] && [ ! -L "$ROOT" ] || die "CLEAT_E2E_OWNED_ROOT is not a plain directory: $ROOT"
+  if [ ! -f "$ROOT/$E2E_ROOT_MARK" ] && [ -n "$(ls -A "$ROOT" 2>/dev/null)" ]; then
+    die "CLEAT_E2E_OWNED_ROOT exists, is not empty and was not made by this script: $ROOT"
+  fi
+fi
+mkdir -p "$ROOT" || die "cannot create $ROOT"
+: > "$ROOT/$E2E_ROOT_MARK" || die "cannot write in $ROOT"
+
+if [ -z "${DOCKER_HOST:-}" ]; then
+  _ep="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null || true)"
+  case "$_ep" in unix://*) export DOCKER_HOST="$_ep" ;; esac
+fi
+docker version --format '{{.Server.Version}}' >/dev/null 2>&1 || die "the Docker daemon does not answer"
+
+LOCK="$ROOT/.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  _lp="$(cat "$LOCK/pid" 2>/dev/null || true)"
+  if [ -n "$_lp" ] && kill -0 "$_lp" 2>/dev/null; then die "another run (pid $_lp) holds $ROOT"; fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" || die "cannot take the lock in $ROOT"
+fi
+printf '%s\n' "$$" > "$LOCK/pid"
+
+RUN_ID="$(date -u +%Y%m%d-%H%M%S)-$$"
+SBX="$ROOT/sbx"
+SBX_HOME="$SBX/home"
+SBX_TMP="$SBX/tmp"
+SBX_BIN="$SBX/bin"
+P_OLD="$SBX/proj/e2eold"
+P_SWA="$SBX/proj/e2eswa"
+P_SWB="$SBX/proj/e2eswb"
+P_SWC="$SBX/proj/e2eswc"
+P_HOOK="$SBX/proj/e2ehook"
+CAND_DIR="$ROOT/cli"
+CLEAT_COPY="$CAND_DIR/bin/cleat"
+CLEAT_SRCABLE="$CAND_DIR/bin/cleat-source.sh"
+REL_DIR="$ROOT/released"
+REL_COPY="$REL_DIR/bin/cleat"
+OWN_IMAGES="$ROOT/own-images"
+LOGS="$ROOT/logs/$RUN_ID"
+mkdir -p "$LOGS" "$CAND_DIR" || die "cannot create the log and cli directories under $ROOT"
+touch "$OWN_IMAGES"
+
+SETUP_DONE=0
+TORN_DOWN=1
+BG_PIDS=""
+C_OLD="" C_SWA="" C_SWB="" C_SWC="" C_HOOK=""
+H_OLD="" H_SWA="" H_SWB="" H_SWC="" H_HOOK=""
+SEE_NAME="cleat-e2e-see-$$"
+
+# ── The copies of the two CLIs ───────────────────────────────────────────────
+patch_one_line() {                       # <file> <the whole old line> <the whole new line>
+  local f="$1" n
+  n="$(E2E_OLD="$2" awk '$0 == ENVIRON["E2E_OLD"] { n++ } END { print n + 0 }' "$f")"
+  [ "$n" = 1 ] || die "the copy's edit expects exactly one line reading: $2 (found $n)"
+  E2E_OLD="$2" E2E_NEW="$3" awk '$0 == ENVIRON["E2E_OLD"] { print ENVIRON["E2E_NEW"]; next } { print }' "$f" > "$f.new" \
+    || die "could not rewrite $f"
+  n="$(diff "$f" "$f.new" | grep -c '^[<>]')"
+  [ "$n" = 2 ] || die "the edit of '$2' changed $((n / 2)) lines, not one"
+  cat "$f.new" > "$f" && rm -f "$f.new" || die "could not replace $f"
+}
+
+make_srcable() {
+  local n
+  sed 's/^set -euo pipefail$/#/' "$CLEAT_COPY" > "$CLEAT_SRCABLE" || die "cannot write $CLEAT_SRCABLE"
+  n="$(diff "$CLEAT_COPY" "$CLEAT_SRCABLE" | grep -c '^[<>]')"
+  [ "$n" = 2 ] || die "the CLI under test has no single 'set -euo pipefail' line"
+}
+
+CLI_EVAL_DIR=""
+cli_eval() {                             # <code> [args...]
+  local code="$1" dir="${CLI_EVAL_DIR:-$ROOT}"
+  shift
+  [ -d "$dir" ] || dir="$ROOT"
+  [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
+  ( cd "$dir" && bash -c 'src="$1"; code="$2"; shift 2; source "$src"; eval "$code"' _ "$CLEAT_SRCABLE" "$code" "$@" ) </dev/null
+}
+
+# The CLI under test, with its docker/ beside it so cleat rebuild builds this
+# tree. The image name is NOT changed: on a daemon of its own the copy uses the
+# name the product uses. One line may change, and only with --assume-validated.
+make_copy() {
+  local old kind
+  rm -rf "$CAND_DIR/bin" "$CAND_DIR/docker"
+  mkdir -p "$CAND_DIR/bin" || die "cannot create $CAND_DIR/bin"
+  cp "$CLEAT_SRC" "$CLEAT_COPY" || die "cannot copy $CLEAT_SRC"
+  chmod 0755 "$CLEAT_COPY"
+  cp -R "$CAND_TREE/docker" "$CAND_DIR/docker" || die "cannot copy $CAND_TREE/docker"
+  make_srcable
+  kind="$(cli_eval '_egress_engine_kind')"
+  [ -n "$kind" ] || die "the CLI under test did not name the engine"
+  KIND="$kind"
+  ENGINE_EDIT="none"
+  if cli_eval '_egress_engine_validated "$1"' "$KIND"; then
+    VALIDATED=1
+  else
+    VALIDATED=0
+    if [ "$KIND" != desktop-macos ] && [ "$OPT_ASSUME" = 1 ]; then
+      old="$(grep '^_EGRESS_VALIDATED_ENGINES="[a-z -]*"$' "$CLEAT_COPY" | head -n 1)"
+      [ -n "$old" ] || die "the copy has no _EGRESS_VALIDATED_ENGINES line to extend"
+      patch_one_line "$CLEAT_COPY" "$old" "${old%\"} $KIND\""
+      make_srcable
+      cli_eval '_egress_engine_validated "$1"' "$KIND" || die "the engine edit did not take"
+      VALIDATED=1
+      ENGINE_EDIT="$KIND"
+    fi
+  fi
+  CLI_VERSION="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$CLEAT_COPY" | head -n 1)"
+  CLI_SPEC="$(sed -n 's/^_IMAGE_SPEC_VERSION=\([0-9][0-9]*\).*$/\1/p' "$CLEAT_COPY" | head -n 1)"
+  [ -n "$CLI_VERSION" ] && [ -n "$CLI_SPEC" ] || die "could not read VERSION and _IMAGE_SPEC_VERSION from the CLI"
+  IMAGE_NAME="$(cli_eval 'printf "%s" "$IMAGE_NAME"')"
+  [ "$IMAGE_NAME" = cleat ] || die "the CLI under test names its image '$IMAGE_NAME'. This script expects the shipped name"
+  GWIMG="$(cli_eval 'printf "%s" "$_GATEWAY_IMAGE"')"
+  ENFORCING="$(cli_eval 'printf "%s" "$_EGRESS_ENFORCING"')"
+}
+
+# The released CLI, byte for byte: a git archive of its tag. Nothing in it is
+# edited. REL_OK stays 0 with the reason in REL_WHY when it cannot be had, and
+# every case that needs it then fails with that reason.
+REL_OK=0 REL_WHY="" REL_VERSION="" REL_SPEC="" REL_IMAGE=""
+make_released() {
+  local src="$REL_SRC" tag="$REL_TAG"
+  rm -rf "$REL_DIR"
+  if [ -z "$src" ]; then
+    if ! git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
+      REL_WHY="no --released directory was given and $REPO is not a git checkout"; return 0
+    fi
+    [ -n "$tag" ] || tag="$(git -C "$REPO" describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
+    [ -n "$tag" ] || { REL_WHY="no --released directory was given and git describe finds no v* tag in $REPO"; return 0; }
+    mkdir -p "$REL_DIR" || { REL_WHY="cannot create $REL_DIR"; return 0; }
+    if ! git -C "$REPO" archive "$tag" bin docker 2>/dev/null | tar -xf - -C "$REL_DIR" 2>/dev/null; then
+      REL_WHY="git archive $tag failed in $REPO"; return 0
+    fi
+  else
+    [ -f "$src/bin/cleat" ] && [ -f "$src/docker/Dockerfile" ] || { REL_WHY="$src holds no bin/cleat and docker/Dockerfile"; return 0; }
+    mkdir -p "$REL_DIR/bin" || { REL_WHY="cannot create $REL_DIR"; return 0; }
+    cp "$src/bin/cleat" "$REL_COPY" && cp -R "$src/docker" "$REL_DIR/docker" || { REL_WHY="cannot copy $src"; return 0; }
+  fi
+  chmod 0755 "$REL_COPY" 2>/dev/null
+  REL_VERSION="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$REL_COPY" | head -n 1)"
+  REL_SPEC="$(sed -n 's/^_IMAGE_SPEC_VERSION=\([0-9][0-9]*\).*$/\1/p' "$REL_COPY" | head -n 1)"
+  [ -n "$REL_VERSION" ] && [ -n "$REL_SPEC" ] || { REL_WHY="could not read VERSION and _IMAGE_SPEC_VERSION from the released CLI"; return 0; }
+  if [ "$(grep -c '^IMAGE_NAME="cleat"$' "$REL_COPY")" != 1 ]; then REL_WHY="the released CLI does not name its image cleat"; return 0; fi
+  REL_IMAGE="ghcr.io/cleatdev/cleat:v$REL_VERSION"
+  REL_OK=1
+}
+
+# ── The sandbox environment ──────────────────────────────────────────────────
+enter_sandbox() {
+  local v
+  mkdir -p "$SBX_HOME" "$SBX_TMP" "$SBX_BIN" || die "cannot create the sandbox under $ROOT"
+  for v in $(env | sed -n 's/^\(CLEAT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    case "$v" in CLEAT_E2E_*) ;; *) unset "$v" ;; esac
+  done
+  export HOME="$SBX_HOME"
+  export TMPDIR="$SBX_TMP"
+  export XDG_CONFIG_HOME="$SBX_HOME/.config"
+  # The sweep is off for every command but the launches of the sweep cases,
+  # which switch it on for that one command (sweep_raw).
+  export CLEAT_NO_IDLE_SWEEP=1 CLEAT_NO_UPDATE_CHECK=1 CLEAT_NO_CLAUDE_UPDATE_CHECK=1
+  export CLEAT_NO_AUTOSTART=1 CLEAT_NO_INSTALL_CHECK=1 CLEAT_NO_DOCKER_GATE=1 CLEAT_NO_DISK_GATE=1
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  export TERM=xterm-256color
+  unset COLORTERM XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  export PATH="$SBX_BIN:$PATH"
+  CFG_DIR="$XDG_CONFIG_HOME/cleat"
+  CFG="$CFG_DIR/config"
+  RUN_DIR="$CFG_DIR/run"
+}
+
+plant_stubs() {
+  local t
+  mkdir -p "$SBX_BIN" || die "cannot create $SBX_BIN"
+  for t in security open xdg-open osascript pbpaste; do
+    printf '#!/bin/sh\nexit 1\n' > "$SBX_BIN/$t"
+    chmod 0755 "$SBX_BIN/$t"
+  done
+  for t in pbcopy xclip xsel wl-copy; do
+    printf '#!/bin/sh\ncat >/dev/null 2>&1\nexit 0\n' > "$SBX_BIN/$t"
+    chmod 0755 "$SBX_BIN/$t"
+  done
+  # Ends the Claude Code process of a box from the engine's side, as soon as
+  # there is one. A session then ends the way it does when Claude exits.
+  cat > "$SBX_BIN/e2e-end-session" <<'EOF'
+#!/bin/sh
+box="$1"; i=0
+while [ "$i" -lt 160 ]; do
+  if docker exec -u 0 "$box" sh -c 'k=1; for d in /proc/[0-9]*; do a="$(tr "\000" " " < "$d/cmdline" 2>/dev/null | cut -d" " -f1)"; case "$a" in claude|*/claude|*/claude/versions/*) kill -TERM "${d#/proc/}" 2>/dev/null && k=0 ;; esac; done; exit "$k"' 2>/dev/null; then
+    exit 0
+  fi
+  i=$((i + 1)); sleep 0.5
+done
+exit 1
+EOF
+  chmod 0755 "$SBX_BIN/e2e-end-session"
+}
+
+# ── The guard: this daemon holds nothing that is not this run's ──────────────
+# The reason this script exists is that its cases reach across the daemon. So
+# the rule is the reverse of its sibling's: not "no caged box of yours runs"
+# but "no container at all that this run did not make". Checked before the
+# first object is made and again before every cleat command.
+ours() {                                 # <container name>
+  local n="$1" b
+  for b in "$C_OLD" "$C_SWA" "$C_SWB" "$C_SWC" "$C_HOOK"; do [ -n "$b" ] && [ "$n" = "$b" ] && return 0; done
+  for b in "$H_OLD" "$H_SWA" "$H_SWB" "$H_SWC" "$H_HOOK"; do [ -n "$b" ] && [ "$n" = "cleat-gw-$b" ] && return 0; done
+  case "$n" in "$SEE_NAME"|cleat-e2e-src-*) return 0 ;; esac
+  return 1
+}
+foreign_objects() {
+  local list n lbl
+  FOREIGN=""
+  list="$(docker ps -a --format '{{.Names}}' 2>/dev/null)" || return 2
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    ours "$n" || FOREIGN="$FOREIGN container:$n"
+  done <<EOF
+$list
+EOF
+  list="$(docker volume ls --filter label=sh.cleat.role --format '{{.Name}}' 2>/dev/null)" || return 2
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    case " cleat-gw-$H_OLD-sock cleat-gw-$H_SWA-sock cleat-gw-$H_SWB-sock cleat-gw-$H_SWC-sock cleat-gw-$H_HOOK-sock " in
+      *" $n "*) ;; *) FOREIGN="$FOREIGN volume:$n" ;;
+    esac
+  done <<EOF
+$list
+EOF
+  [ -z "$FOREIGN" ]
+}
+image_id() { docker image inspect "$1" --format '{{.Id}}' 2>/dev/null || true; }
+# The image named cleat is this run's to replace only when it is absent or one
+# this script put there.
+image_name_free() {
+  local id
+  id="$(image_id cleat:latest)"
+  [ -z "$id" ] && return 0
+  grep -qx "$id" "$OWN_IMAGES" 2>/dev/null
+}
+guard() {
+  local rc=0
+  [ "$HOME" = "$SBX_HOME" ] || die "guard: HOME is $HOME, not the sandbox. No cleat command runs outside it."
+  case "$XDG_CONFIG_HOME" in "$SBX"/*) ;; *) die "guard: XDG_CONFIG_HOME left the sandbox: $XDG_CONFIG_HOME" ;; esac
+  case "$TMPDIR" in "$SBX"/*) ;; *) die "guard: TMPDIR left the sandbox: $TMPDIR" ;; esac
+  foreign_objects || rc=$?
+  if [ "$rc" = 2 ]; then die "guard: docker did not answer the container listing"; fi
+  if [ "$rc" != 0 ]; then
+    die "guard: this daemon holds what this run did not make:$FOREIGN. Somebody else is using it, so nothing more runs."
+  fi
+}
+
+# ── Running things, with the evidence kept ───────────────────────────────────
+CASE_ID="setup"
+CASE_LOG="$LOGS/setup.log"
+CASE_FAIL=0
+CASE_GAP=0
+CASE_NOTES=""
+OUT=""
+RC=0
+
+x() {
+  local label="$1"
+  shift
+  OUT="$(bounded "$E2E_CMD_BOUND" "$@" 2>&1)"
+  RC=$?
+  OUT="$(printf '%s' "$OUT" | strip_ansi)"
+  { printf -- '--- %s (rc=%s)\n' "$label" "$RC"; printf '%s\n' "$OUT"; } >> "$CASE_LOG"
+}
+
+cl_any() {                               # <cli> <dir> <cleat args...>
+  [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
+  ( c="$1"; cd "$2" && shift 2 && exec "$c" "$@" ) </dev/null
+}
+# xcl: the CLI under test off a terminal. xrel: the released CLI off a terminal.
+xcl()  { local d="$1"; shift; guard; x "cleat $* (in ${d##*/})" cl_any "$CLEAT_COPY" "$d" "$@"; }
+xrel() { local d="$1"; shift; guard; x "released cleat $* (in ${d##*/})" cl_any "$REL_COPY" "$d" "$@"; }
+xeval() { local label="$1"; shift; guard; x "$label" cli_eval "$@"; }
+
+# On a terminal. The options before -- go to ptyask.py: --answer, --run,
+# --hangup, --stdin-null. Its transcript is OUT. NUL bytes a live session
+# writes are dropped, which a shell variable cannot hold.
+pty_any() {                              # <cli> <dir> <ptyask options...> -- <cleat args...>
+  local c="$1" d="$2" rc
+  local opts=()
+  shift 2
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do opts+=("$1"); shift; done
+  [ $# -gt 0 ] && shift
+  [ "$HOME" = "$SBX_HOME" ] || { echo "refused: HOME is not the sandbox" >&2; return 97; }
+  python3 "$PTYASK" --cwd "$d" --deadline "$E2E_PTY_DEADLINE" ${opts[@]+"${opts[@]}"} -- "$c" "$@" > "$SBX_TMP/pty.$$.out" 2>&1
+  rc=$?
+  LC_ALL=C tr -d '\000' < "$SBX_TMP/pty.$$.out"
+  rm -f "$SBX_TMP/pty.$$.out"
+  return "$rc"
+}
+xpty()    { local d="$1"; shift; guard; x "cleat on a terminal: $* (in ${d##*/})" pty_any "$CLEAT_COPY" "$d" "$@"; }
+xptyrel() { local d="$1"; shift; guard; x "released cleat on a terminal: $* (in ${d##*/})" pty_any "$REL_COPY" "$d" "$@"; }
+
+# A launch with the idle sweep ON and a one minute grace, on a terminal whose
+# input is closed: the sweep is terminal-gated on the output side alone, every
+# question would read end of file and no session opens. The one place the
+# sweep's switch is taken off.
+sweep_raw() {                            # <dir> <cleat args...>
+  local d="$1"
+  shift
+  ( unset CLEAT_NO_IDLE_SWEEP; export CLEAT_IDLE_GRACE_MINS=1; pty_any "$CLEAT_COPY" "$d" --stdin-null -- "$@" )
+}
+xsweep() { local d="$1"; shift; guard; x "cleat $* on a terminal with the idle sweep on (in ${d##*/})" sweep_raw "$d" "$@"; }
+
+SESSION_ENV=()
+box_root_sh() { docker exec -u 0 "$1" bash -c "$2"; }
+box_user_sh() { docker exec -w /workspace ${SESSION_ENV[@]+"${SESSION_ENV[@]}"} "$1" runuser -u coder -- bash -c "$2"; }
+
+kv() {
+  printf '%s\n' "$OUT" | E2E_K="$1=" awk 'index($0, ENVIRON["E2E_K"]) == 1 { print substr($0, length(ENVIRON["E2E_K"]) + 1); exit }'
+}
+fail() {                                 # <what did not hold>
+  CASE_FAIL=$((CASE_FAIL + 1))
+  {
+    printf '      - %s\n' "$1"
+    printf '%s\n' "$OUT" | grep -v '^$' | tail -n 14 | cut -c1-200 | sed 's/^/          | /'
+  } >> "$LOGS/$CASE_ID.fail"
+}
+gap() { CASE_GAP=$((CASE_GAP + 1)); printf '      - %s\n' "$1" >> "$LOGS/$CASE_ID.gap"; }
+remark() { CASE_NOTES="$CASE_NOTES${CASE_NOTES:+, }$1"; }
+
+has() { case "$OUT" in *"$1"*) return 0 ;; esac; return 1; }
+want_has() { has "$1" || fail "${2:-expected to read: $1}"; }
+want_not() { if has "$1"; then fail "${2:-did not expect to read: $1}"; fi; }
+want_rc() { [ "$RC" = "$1" ] || fail "${2:-expected exit status $1}, got $RC"; }
+want_eq() { [ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"; }
+# Text A is printed before text B.
+want_order() {                           # <a> <b> <what>
+  local rest
+  has "$1" || { fail "$3: never read '$1'"; return 0; }
+  rest="${OUT#*"$1"}"
+  case "$rest" in *"$2"*) ;; *) fail "$3" ;; esac
+}
+# How many questions a transcript holds. Every question cleat asks on a launch
+# ends in [Y/n] or [y/N].
+questions() { printf '%s\n' "$OUT" | grep -c -E '\[(Y/n|y/N)\]' || true; }
+want_questions() { local n; n="$(questions)"; [ "$n" = "$1" ] || fail "${2:-questions asked}: expected $1, counted $n"; }
+
+exists() { docker inspect -f '{{.Id}}' "$1" >/dev/null 2>&1; }
+is_up() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null || true)" = true ]; }
+state_of() { docker inspect -f '{{.State.Status}}' "$1" 2>/dev/null || printf 'absent'; }
+gw_health() { docker inspect -f '{{.State.Health.Status}}' "$1" 2>/dev/null || true; }
+started_at() { docker inspect -f '{{.State.StartedAt}}' "$1" 2>/dev/null || true; }
+box_shape() { docker inspect -f '{{.State.Status}} {{.HostConfig.NetworkMode}} [{{index .Config.Labels "sh.cleat.egress-hash"}}]' "$1" 2>/dev/null || printf 'absent'; }
+box_image() { docker inspect -f '{{.Image}}' "$1" 2>/dev/null || true; }
+vol_exists() { docker volume inspect "$1" >/dev/null 2>&1; }
+# Sets a path's modification time to so many seconds ago.
+age_path() { python3 -c 'import os,sys,time; t=time.time()-int(sys.argv[2]); os.utime(sys.argv[1], (t, t))' "$1" "$2"; }
+wait_for() {                             # <secs> <command...>
+  local n=0 lim=$(( $1 * 5 ))
+  shift
+  while [ "$n" -lt "$lim" ]; do
+    "$@" && return 0
+    n=$((n + 1)); sleep 0.2
+  done
+  return 1
+}
+
+# ── The saved policy ─────────────────────────────────────────────────────────
+has_policy() { [ -f "$CFG" ] && grep -q '^\[egress\]' "$CFG"; }
+policy_drop() {
+  [ -f "$CFG" ] || return 0
+  awk '/^\[/{s=($0=="[egress]")} !s' "$CFG" > "$CFG.e2e" && cat "$CFG.e2e" > "$CFG" && rm -f "$CFG.e2e"
+}
+# Strict, with example.com: written through the product's own verb.
+policy_on() {                            # <dir>
+  has_policy && return 0
+  xcl "$1" egress allow example.com
+  [ "$RC" = 0 ] && has_policy
+}
+
+# ── Images ───────────────────────────────────────────────────────────────────
+# Two images take turns under the name cleat: the released one, as the released
+# CLI pulled it, and this tree's, built here once and kept as cleat:e2e-candidate.
+own_image() { [ -n "$1" ] && ! grep -qx "$1" "$OWN_IMAGES" 2>/dev/null && printf '%s\n' "$1" >> "$OWN_IMAGES"; return 0; }
+ensure_candidate_image() {
+  local want have
+  want="$(docker_dir_hash "$CAND_DIR")"
+  [ -n "$want" ] || die "could not hash $CAND_DIR/docker"
+  have="$(docker image inspect "$E2E_CAND_TAG" --format "{{index .Config.Labels \"$E2E_HASH_LABEL\"}}|{{index .Config.Labels \"sh.cleat.image-spec\"}}|{{index .Config.Labels \"sh.cleat.version\"}}" 2>/dev/null || true)"
+  if [ "$have" = "$want|$CLI_SPEC|$CLI_VERSION" ]; then
+    IMAGE_NOTE="cached, built from this docker/ ($want)"
+  else
+    say "Building $E2E_CAND_TAG from $CAND_DIR/docker (log: $LOGS/image-build.log)"
+    if ! HOME="$REAL_HOME" docker build -f "$CAND_DIR/docker/Dockerfile" -t "$E2E_CAND_TAG" \
+         --label "sh.cleat.version=$CLI_VERSION" --label "sh.cleat.image-spec=$CLI_SPEC" \
+         --label "$E2E_HASH_LABEL=$want" "$CAND_DIR/docker" > "$LOGS/image-build.log" 2>&1; then
+      tail -n 20 "$LOGS/image-build.log" >&2
+      die "docker build failed, so nothing was tested"
+    fi
+    IMAGE_NOTE="built now from this docker/ ($want)"
+  fi
+  CAND_ID="$(image_id "$E2E_CAND_TAG")"
+  [ -n "$CAND_ID" ] || die "the image $E2E_CAND_TAG is missing after its build"
+  own_image "$CAND_ID"
+}
+# image_put candidate | released | none: what the name cleat points at.
+image_put() {
+  local id
+  case "$1" in
+    candidate) docker tag "$E2E_CAND_TAG" cleat:latest >/dev/null 2>&1 || return 1 ;;
+    released)
+      id="$(image_id "$REL_IMAGE")"
+      [ -n "$id" ] || return 1
+      docker tag "$REL_IMAGE" cleat:latest >/dev/null 2>&1 || return 1
+      own_image "$id" ;;
+    none) docker rmi cleat:latest >/dev/null 2>&1 || true ;;
+  esac
+  return 0
+}
+image_now() {
+  local id
+  id="$(image_id cleat:latest)"
+  if [ -z "$id" ]; then printf 'none'
+  elif [ "$id" = "$CAND_ID" ]; then printf 'candidate'
+  elif [ "$id" = "$(image_id "$REL_IMAGE")" ]; then printf 'released'
+  else printf 'other'
+  fi
+}
+
+# ── Inventory and teardown ───────────────────────────────────────────────────
+inventory() {                            # <tag>
+  docker ps -a --no-trunc --format '{{.Names}}' | LC_ALL=C sort > "$LOGS/inv.containers.$1"
+  docker volume ls --format '{{.Name}}' | LC_ALL=C sort > "$LOGS/inv.volumes.$1"
+  docker network ls --no-trunc --format '{{.Name}}' | LC_ALL=C sort > "$LOGS/inv.networks.$1"
+  docker images --no-trunc --format '{{.Repository}}:{{.Tag}}' | LC_ALL=C sort > "$LOGS/inv.images.$1"
+}
+INV_BAD=0
+inventory_check() {
+  local kind line name
+  for kind in containers volumes networks images; do
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      name="${line#[<>] }"
+      case "$line" in
+        '> '*)
+          if [ "$kind" = images ]; then
+            case "$name" in
+              "$E2E_CAND_TAG"|"$REL_IMAGE"|"${GWIMG%%@*}:"*) say "  kept for the next run: image $name" ;;
+              *) INV_BAD=$((INV_BAD + 1)); say "  LEFT BEHIND by this run: image $name" ;;
+            esac
+          else
+            INV_BAD=$((INV_BAD + 1)); say "  LEFT BEHIND by this run: $kind $name"
+          fi ;;
+        '< '*) say "  note: $kind $name was there before the run and is gone" ;;
+      esac
+    done <<EOF
+$(diff "$LOGS/inv.$kind.before" "$LOGS/inv.$kind.after" | grep '^[<>]')
+EOF
+  done
+}
+
+rm_box() {                               # <container name> <project dir>
+  local src
+  [ -n "$1" ] || return 0
+  exists "$1" || return 0
+  src="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}' "$1" 2>/dev/null || true)"
+  case "$src" in
+    *"$2") docker rm -f "$1" >/dev/null 2>&1 || true ;;
+    *) say "  NOT removed: container $1 does not mount $2, so it is not this run's" ;;
+  esac
+}
+rm_gateway() {                           # <box hash>
+  local gw="cleat-gw-$1" vol="cleat-gw-$1-sock" lbl
+  case "$1" in ????????????) ;; *) return 0 ;; esac
+  case "$1" in *[!0-9a-f]*) return 0 ;; esac
+  if exists "$gw"; then
+    lbl="$(docker inspect -f '{{index .Config.Labels "sh.cleat.gateway-for"}}' "$gw" 2>/dev/null || true)"
+    if [ "$lbl" = "$1" ]; then docker rm -f "$gw" >/dev/null 2>&1 || true
+    else say "  NOT removed: container $gw is not labelled as this box's gateway"; fi
+  fi
+  if vol_exists "$vol"; then docker volume rm "$vol" >/dev/null 2>&1 || say "  could not remove volume $vol"; fi
+}
+# One box and everything of it, by exact name, with no cleat command.
+wipe_box() {                             # <container> <hash> <project dir>
+  rm_box "$1" "$3"
+  rm_gateway "$2"
+  rm -rf "$CFG_DIR/egress-rendered/$2" "$RUN_DIR/$1"
+  rm -f "$CFG_DIR/egress-boxes/$1" "$CFG_DIR/egress-boxes/$1.session" "$CFG_DIR/egress-pins/$1" "$CFG_DIR/egress-notices/$1"
+}
+
+teardown() {
+  local p id
+  [ "$TORN_DOWN" = 1 ] && return 0
+  TORN_DOWN=1
+  for p in $BG_PIDS; do kill "$p" 2>/dev/null || true; done
+  rm_box "$C_OLD" "$P_OLD"; rm_box "$C_SWA" "$P_SWA"; rm_box "$C_SWB" "$P_SWB"
+  rm_box "$C_SWC" "$P_SWC"; rm_box "$C_HOOK" "$P_HOOK"
+  rm_gateway "$H_OLD"; rm_gateway "$H_SWA"; rm_gateway "$H_SWB"; rm_gateway "$H_SWC"; rm_gateway "$H_HOOK"
+  docker rm -f "$SEE_NAME" >/dev/null 2>&1 || true
+  for p in $(docker ps -a --format '{{.Names}}' 2>/dev/null | grep '^cleat-e2e-src-' || true); do docker rm -f "$p" >/dev/null 2>&1 || true; done
+  # The name cleat goes back to nobody. The two images stay under their own
+  # tags for the next run, and an image a case built under the name is removed.
+  id="$(image_id cleat:latest)"
+  docker rmi cleat:latest >/dev/null 2>&1 || true
+  if [ -n "$id" ] && [ "$id" != "${CAND_ID:-}" ] && [ "$id" != "$(image_id "${REL_IMAGE:-none}")" ]; then
+    docker rmi "$id" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$SBX"
+}
+
+on_exit() {
+  local rc=$?
+  trap - EXIT INT TERM HUP
+  if [ "$OPT_KEEP" = 1 ] && [ "$SETUP_DONE" = 1 ]; then
+    say ""
+    say "Kept for debugging. Remove it all:  $0 --i-own-this-daemon --teardown"
+  elif [ "$TORN_DOWN" = 0 ]; then
+    say ""
+    say "Stopped early: removing what this run made."
+    teardown
+  fi
+  rm -rf "$LOCK"
+  exit "$rc"
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+# ── Setup ────────────────────────────────────────────────────────────────────
+plant_stubs
+enter_sandbox
+make_copy
+make_released
+
+name_of() { CLI_EVAL_DIR="$ROOT" cli_eval 'container_name_for "$1" main' "$1"; }
+hash_of() { cli_eval '_egress_box_hash "$1"' "$1"; }
+C_OLD="$(name_of "$P_OLD")";   H_OLD="$(hash_of "$C_OLD")"
+C_SWA="$(name_of "$P_SWA")";   H_SWA="$(hash_of "$C_SWA")"
+C_SWB="$(name_of "$P_SWB")";   H_SWB="$(hash_of "$C_SWB")"
+C_SWC="$(name_of "$P_SWC")";   H_SWC="$(hash_of "$C_SWC")"
+C_HOOK="$(name_of "$P_HOOK")"; H_HOOK="$(hash_of "$C_HOOK")"
+for _v in "$C_OLD" "$C_SWA" "$C_SWB" "$C_SWC" "$C_HOOK"; do
+  case "$_v" in
+    cleat-e2e*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+    *) die "the CLI under test named a box '$_v', which is not a name this script will act on" ;;
+  esac
+done
+for _v in "$H_OLD" "$H_SWA" "$H_SWB" "$H_SWC" "$H_HOOK"; do
+  case "$_v" in ????????????) ;; *) die "the CLI under test gave a box hash that is not twelve characters: '$_v'" ;; esac
+  case "$_v" in *[!0-9a-f]*) die "the CLI under test gave a box hash that is not hex: '$_v'" ;; esac
+done
+G_OLD="cleat-gw-$H_OLD";   V_OLD="$G_OLD-sock"
+G_SWA="cleat-gw-$H_SWA";   V_SWA="$G_SWA-sock"
+G_SWB="cleat-gw-$H_SWB";   V_SWB="$G_SWB-sock"
+G_SWC="cleat-gw-$H_SWC";   V_SWC="$G_SWC-sock"
+G_HOOK="cleat-gw-$H_HOOK"; V_HOOK="$G_HOOK-sock"
+
+if [ "$OPT_TEARDOWN" = 1 ]; then
+  say "Removing what an earlier run left under $ROOT"
+  CAND_ID="$(image_id "$E2E_CAND_TAG")"
+  TORN_DOWN=0
+  teardown
+  if [ "$OPT_RMI" = 1 ]; then docker rmi "$E2E_CAND_TAG" "$REL_IMAGE" >/dev/null 2>&1 || true; fi
+  say "Done."
+  exit 0
+fi
+
+# The proof that this daemon is the run's own, before anything exists. What an
+# earlier run of this script left is this script's too, and goes first.
+_rc=0
+foreign_objects || _rc=$?
+[ "$_rc" = 2 ] && die "docker did not answer the container listing"
+if [ "$_rc" != 0 ]; then
+  die "this daemon holds what this script did not make:$FOREIGN
+  It stops boxes and gateways across the daemon, so it runs only where every container is its own.
+  Nothing was touched. Run it in a bottle or on a CI runner."
+fi
+image_name_free || die "this daemon has an image named cleat that this script did not put there ($(image_id cleat:latest)).
+  The released CLI takes that name. Nothing was touched. Run it in a bottle or on a CI runner."
+
+TORN_DOWN=0
+# Leftovers of an earlier run, by exact name: the cases start from nothing.
+wipe_all() {
+  rm_box "$C_OLD" "$P_OLD"; rm_box "$C_SWA" "$P_SWA"; rm_box "$C_SWB" "$P_SWB"
+  rm_box "$C_SWC" "$P_SWC"; rm_box "$C_HOOK" "$P_HOOK"
+  rm_gateway "$H_OLD"; rm_gateway "$H_SWA"; rm_gateway "$H_SWB"; rm_gateway "$H_SWC"; rm_gateway "$H_HOOK"
+}
+wipe_all
+docker rmi cleat:latest >/dev/null 2>&1 || true
+inventory before
+ensure_candidate_image
+
+rm -rf "$SBX"
+plant_stubs
+mkdir -p "$SBX_HOME" "$SBX_TMP" "$P_OLD" "$P_SWA" "$P_SWB" "$P_SWC" "$P_HOOK" || die "cannot create the sandbox directories"
+for _d in "$P_OLD" "$P_SWA" "$P_SWB" "$P_SWC" "$P_HOOK"; do
+  printf '# cleat e2e scratch project\n' > "$_d/README.md"
+done
+
+# The Docker host must see the sandbox root under the same path.
+_token="e2e-$RUN_ID"
+printf '%s\n' "$_token" > "$ROOT/$E2E_ROOT_MARK"
+_got="$(bounded 90 docker run --rm --name "$SEE_NAME" --network none --entrypoint cat \
+  --mount "type=bind,source=$ROOT,target=/e2e-root,readonly" "$E2E_CAND_TAG" "/e2e-root/$E2E_ROOT_MARK" 2>"$LOGS/visible.err")" || _got=""
+docker rm -f "$SEE_NAME" >/dev/null 2>&1 || true
+[ "$_got" = "$_token" ] || die "the Docker host cannot see $ROOT (it read '${_got:-nothing}').
+  Set CLEAT_E2E_OWNED_ROOT to a directory that exists on the Docker host under the same path."
+
+say "cleat egress, the cases that need a daemon of their own"
+say "  cli under test   $CLEAT_SRC ($CLI_VERSION, image spec $CLI_SPEC, enforcing=$ENFORCING)"
+if [ "$REL_OK" = 1 ]; then
+  say "  released cli     $REL_VERSION, image spec $REL_SPEC, unedited, image $REL_IMAGE"
+else
+  say "  released cli     NOT available: $REL_WHY. The cases that need it will fail"
+fi
+say "  engine           $(docker version --format '{{.Server.Platform.Name}} {{.Server.Version}} {{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null) reads as $KIND"
+if [ "$ENGINE_EDIT" = none ]; then
+  if [ "$VALIDATED" = 1 ]; then say "  validated line   as shipped ($KIND is on it)"
+  else say "  validated line   as shipped, and $KIND is NOT on it: the cage cannot be built here"; fi
+else
+  say "  validated line   EDITED in the copy: $KIND added (--assume-validated). The shipped line refuses this engine"
+fi
+say "  image name       cleat, as shipped. This run owns it: the released image and this tree's take turns under it"
+say "  this tree image  $E2E_CAND_TAG, $IMAGE_NOTE"
+say "  daemon           holds nothing that is not this run's (checked again before every cleat command)"
+say "  sandbox          $ROOT"
+say "  bash             $BASH_VERSION"
+say "  logs             $LOGS"
+say ""
+
+[ "$ENFORCING" = 1 ] || die "the CLI under test does not enforce egress (_EGRESS_ENFORCING=$ENFORCING). There is nothing to prove."
+[ "$VALIDATED" = 1 ] || die "this engine ($KIND) is not one the CLI under test builds a cage on. Pass --assume-validated."
+
+while IFS= read -r _l; do
+  SESSION_ENV+=("$_l")
+done <<EOF
+$(cli_eval '_EG_CAGED=1; _egress_proxy_env_add; printf "%s\n" "${CLAUDE_ENV[@]}"')
+EOF
+[ "${#SESSION_ENV[@]}" -gt 4 ] || die "could not read the session environment from the CLI under test"
+SETUP_DONE=1
+
+# ── Fixtures ─────────────────────────────────────────────────────────────────
+# The box of the last release: made by the released CLI, unedited, from the
+# image it pulls itself when the daemon has none under its name.
+old_is_released() {
+  [ "$(docker inspect -f '{{index .Config.Labels "sh.cleat.version"}}|{{index .Config.Labels "sh.cleat.egress-hash"}}|{{.Image}}' "$C_OLD" 2>/dev/null || true)" = "$REL_VERSION||$(image_id "$REL_IMAGE")" ] \
+    && [ -n "$(image_id "$REL_IMAGE")" ]
+}
+old_make() {
+  [ "$REL_OK" = 1 ] || { fail "the released CLI is not available: $REL_WHY"; return 1; }
+  wipe_box "$C_OLD" "$H_OLD" "$P_OLD"
+  policy_drop
+  image_put none
+  E2E_CMD_BOUND=900 xrel "$P_OLD" run
+  [ "$RC" = 0 ] || { fail "the released CLI could not make its box"; return 1; }
+  own_image "$(image_id cleat:latest)"
+  old_is_released || { fail "what the released CLI made is not a box of release $REL_VERSION from $REL_IMAGE: $(box_shape "$C_OLD")"; return 1; }
+  return 0
+}
+# need=old: that box, stopped, with a strict policy saved after it was made.
+old_ready() {
+  if ! old_is_released; then old_make || return 1; fi
+  policy_on "$P_OLD" || { fail "could not save the policy"; return 1; }
+  if is_up "$C_OLD"; then docker stop "$C_OLD" >/dev/null 2>&1; fi
+  # A settings overlay a case moved aside goes back before anything starts.
+  if [ -e "$RUN_DIR/$C_OLD/settings.e2e" ] && [ ! -e "$RUN_DIR/$C_OLD/settings" ]; then mv "$RUN_DIR/$C_OLD/settings.e2e" "$RUN_DIR/$C_OLD/settings"; fi
+  [ "$(state_of "$C_OLD")" = exited ]
+}
+# The released box after a refusal: there, stopped, still on its own network.
+want_old_kept() {
+  local s
+  s="$(box_shape "$C_OLD")"
+  case "$s" in
+    "exited none "*) fail "the released box is on network none after the refusal: $s" ;;
+    "exited "*" []") ;;
+    *) fail "the released box was not kept as it was (stopped, its own network, no egress label): $s" ;;
+  esac
+  old_is_released || fail "the box is no longer the one the released CLI made"
+  exists "$G_OLD" && fail "a gateway was made for a box that was refused"
+}
+
+# need=duo: two caged boxes of this tree, both running, on the image of this tree.
+caged_up() {                             # <dir> <container> <gateway>
+  if [ "$(box_shape "$2" | cut -d' ' -f2)" != none ] && exists "$2"; then xcl "$1" rm; fi
+  if ! exists "$2"; then E2E_CMD_BOUND=420 xcl "$1" run
+  elif ! is_up "$2"; then xcl "$1" start
+  fi
+  if [ "$(gw_health "$3")" != healthy ]; then xcl "$1" egress restart; fi
+  is_up "$2" && [ "$(gw_health "$3")" = healthy ] && [ "$(box_shape "$2" | cut -d' ' -f2)" = none ]
+}
+duo_ready() {
+  image_put candidate || return 1
+  policy_on "$P_SWA" || return 1
+  caged_up "$P_SWA" "$C_SWA" "$G_SWA" || return 1
+  caged_up "$P_SWB" "$C_SWB" "$G_SWB" || return 1
+}
+
+# ── Cases: a box of the last release, upgraded ───────────────────────────────
+c_G40() {
+  local id0 id1 rid
+  old_make || return 0
+  rid="$(image_id "$REL_IMAGE")"
+  want_has "Pulling image from ghcr.io (v$REL_VERSION" "the released CLI did not pull its own image on a daemon that had none under its name"
+  want_eq "$(image_id cleat:latest)" "$rid" "the image the released CLI left under the name cleat"
+  want_eq "$(docker image inspect cleat:latest --format '{{index .Config.Labels "sh.cleat.image-spec"}}' 2>/dev/null)" "$REL_SPEC" "the released image's spec label"
+  want_eq "$(grep -c '^_EGRESS_ENFORCING=' "$REL_COPY")" 0 "the released CLI knows egress control (it should predate it)"
+  x "the released box" box_shape "$C_OLD"
+  case "$OUT" in "running none "*|"running "*" [v"*) fail "the released CLI made a caged box" ;; "running "*" []") ;; *) fail "the released box is not running uncaged: $OUT" ;; esac
+  id0="$(docker inspect -f '{{.Id}}' "$C_OLD" 2>/dev/null)"
+  # The upgrade: this tree's CLI and this tree's image, no policy ever saved.
+  # On a terminal, where a question could be asked. None may be.
+  image_put candidate || fail "could not put this tree's image under the name"
+  xpty "$P_OLD" --stdin-null -- start
+  want_has "Egress:     off  ·  full network egress" "the summary of the upgraded launch has no egress-off row"
+  want_not "Config changed" "the released box reads as changed to the new CLI with no policy saved"
+  want_not "Recreat" "the launch spoke of a recreate"
+  want_not "Refresh the image" "the launch offered an image refresh although the image is this tree's"
+  want_questions 0 "questions on the first launch after the upgrade"
+  id1="$(docker inspect -f '{{.Id}}' "$C_OLD" 2>/dev/null)"
+  want_eq "$id1" "$id0" "the released box was replaced by the launch"
+  want_eq "$(box_image "$C_OLD")" "$rid" "the box no longer runs the released image"
+  exists "$G_OLD" && fail "a gateway was made with no policy saved"
+  x "the released box reaches the network directly" docker exec -u coder "$C_OLD" curl -sS -o /dev/null -w 'http=%{http_code}\n' --max-time 30 https://example.org/
+  want_has "http=200" "the released box has no network after the upgrade"
+}
+
+c_G41() {
+  local allow
+  if ! old_is_released; then old_make || return 0; fi
+  policy_drop
+  image_put candidate || fail "could not put this tree's image under the name"
+  is_up "$C_OLD" || docker start "$C_OLD" >/dev/null 2>&1
+  is_up "$C_OLD" || { fail "the released box is not running"; return 0; }
+  xcl "$P_OLD" egress allow example.com
+  allow="$OUT"
+  want_rc 0 "cleat egress allow while the released box runs"
+  want_has "mode = strict (the policy was off)" "the write did not say it turned the policy on"
+  want_has "created without egress control" "the save does not name the box made before the policy"
+  want_has "$C_OLD" "the save does not name the released box"
+  want_has "It is running, so it keeps its full network until it stops." "the save does not say the running box keeps its network"
+  want_has "A session already open in it is not caged." "the save does not say an open session is not caged"
+  x "the running box after the save" docker exec -u coder "$C_OLD" curl -sS -o /dev/null -w 'http=%{http_code}\n' --max-time 30 https://example.org/
+  want_has "http=200" "the running released box lost its network at the save"
+  xcl "$P_OLD" stop
+  xcl "$P_OLD" egress status
+  want_has "This box was created without egress control" "status does not say the box has no cage"
+  want_has "It refuses to start until it is recreated:  cleat rm && cleat" "status does not name the recreate"
+  xcl "$P_OLD" start
+  want_rc 1 "a launch of the released box off a terminal, under the policy"
+  want_has "Config changed since $C_OLD was created. Recreate to apply: cleat rm && cleat" "the launch does not say the config changed"
+  want_has "Egress refused box main: it was created before its egress policy, so it has no cage." "the refusal does not say the box predates its policy"
+  want_has "Fix:  cleat rm && cleat recreates it under the policy" "the refusal does not name its fix"
+  want_questions 0 "questions off a terminal"
+  want_old_kept
+  OUT="$allow"
+}
+
+c_G42() {
+  image_put released || { fail "the released image is not here"; return 0; }
+  xpty "$P_OLD" --answer '[Y/n] =n' -- start
+  want_rc 1 "the launch after a declined recreate"
+  want_has "Config changed since $C_OLD was created: it has no egress cage, and your egress policy needs one" "the drift line does not name the missing cage"
+  want_has "The cleat image predates the egress relay, so the recreate refreshes it first (downloads the prebuilt v$CLI_VERSION, or builds it locally)" "the line that the recreate refreshes the image is missing"
+  want_has "Refresh the image and recreate $C_OLD now? [Y/n]" "the one question is not the refresh and recreate question"
+  want_has "Skipped. Keeping existing container. Run cleat rm && cleat when ready." "a no was not answered with Skipped"
+  want_has "it was created before its egress policy, so it has no cage." "the refusal after the no is missing"
+  want_order "Skipped. Keeping existing container." "Egress refused box main" "the refusal does not come after the Skipped line"
+  want_not "Refresh the image now?" "a second image question was asked after the first was declined"
+  want_not "Recreating container" "a recreate began after a no"
+  want_questions 1 "questions over the released image"
+  want_has "[ptyask] answered: [Y/n]  -> n" "the question was never answered"
+  want_old_kept
+  want_eq "$(image_now)" released "the image under the name after a declined refresh"
+}
+
+c_G43() {
+  local dir="$RUN_DIR/$C_OLD"
+  image_put released || { fail "the released image is not here"; return 0; }
+  [ -e "$dir/settings" ] || { fail "the box has no settings overlay at $dir/settings to move aside"; return 0; }
+  mv "$dir/settings" "$dir/settings.e2e"
+  xpty "$P_OLD" --answer '[Y/n] =n' -- start
+  mv "$dir/settings.e2e" "$dir/settings"
+  want_rc 1 "the launch with a host path gone"
+  want_has "Skipped. Keeping existing container." "a no was not answered with Skipped"
+  want_has "Egress refused box main: the cleat image predates the relay a caged box reaches its gateway through." "the refusal does not name the image"
+  want_has "Fix:  cleat rebuild refreshes the image, then re-run cleat" "the refusal does not name cleat rebuild"
+  want_order "Skipped. Keeping existing container." "the cleat image predates the relay" "the refusal does not come after the Skipped line"
+  want_not "Recreating container" "the box was recreated although its host paths refusal should come first"
+  want_questions 1 "questions with a host path gone"
+  want_old_kept
+}
+
+c_G44() {
+  image_put released || { fail "the released image is not here"; return 0; }
+  if [ "$CLI_VERSION" != "$REL_VERSION" ]; then
+    remark "the CLI under test is v$CLI_VERSION, so the refresh pulls or builds that"
+  fi
+  E2E_PTY_DEADLINE=600 E2E_CMD_BOUND=660 xpty "$P_OLD" --answer '[Y/n] =y' -- start
+  if [ "$CLI_VERSION" = "$REL_VERSION" ]; then
+    # Before the tag the prebuilt image of this version is still the released
+    # one, which has no relay. The refresh runs, then the create still refuses.
+    want_rc 1 "the launch after a refresh that brought the released image"
+    want_has "Image ready" "the refresh did not run"
+    want_has "Egress refused box main: the cleat image predates the relay a caged box reaches its gateway through." "the refusal after the refresh is missing"
+    want_order "Image ready" "Egress refused box main" "the refusal does not come after the refresh"
+    want_not "Recreating container" "the box was recreated on an image without the relay"
+    want_not "Refresh the image now?" "a second image question was asked"
+    want_questions 1 "questions when the refresh is accepted"
+    want_old_kept
+  else
+    want_has "Image ready" "the refresh did not run"
+    want_questions 1 "questions when the refresh is accepted"
+    case "$(box_shape "$C_OLD")" in *" none [v"*) remark "the refresh brought an image with the relay and the box came back caged" ;; *) want_old_kept ;; esac
+  fi
+}
+
+c_G45() {
+  image_put candidate || { fail "this tree's image is not here"; return 0; }
+  xpty "$P_OLD" --answer '[Y/n] =n' -- start
+  want_rc 1 "the launch after a declined recreate"
+  want_has "Config changed since $C_OLD was created: it has no egress cage, and your egress policy needs one" "the drift line does not name the missing cage"
+  want_has "Recreate $C_OLD now? [Y/n]" "the plain recreate question was not asked"
+  want_not "The cleat image predates the egress relay" "the image line was printed although the image carries the relay"
+  want_not "Refresh the image" "an image refresh was offered although the image carries the relay"
+  want_has "Skipped. Keeping existing container. Run cleat rm && cleat when ready." "a no was not answered with Skipped"
+  want_has "Egress refused box main: it was created before its egress policy, so it has no cage." "the refusal after the no is missing"
+  want_questions 1 "questions over this tree's image"
+  want_old_kept
+}
+
+c_G46() {
+  image_put candidate || { fail "this tree's image is not here"; return 0; }
+  xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
+  want_has "Recreate $C_OLD now? [Y/n]" "the plain recreate question was not asked"
+  want_has "Recreating container..." "a yes did not start the recreate"
+  want_has "Removed $C_OLD" "the released box was not removed"
+  want_has "Egress:     strict  ·  " "the summary of the recreated box has no strict row"
+  want_not "Refresh the image" "an image question was asked"
+  want_not "Update the image before starting?" "the Claude update question was asked"
+  want_not "Shim not listening" "the relay of the recreated box was not heard"
+  want_questions 1 "questions when the recreate is accepted"
+  want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
+  x "the box after the yes" box_shape "$C_OLD"
+  case "$OUT" in *" none [v"*) ;; *) fail "the box did not come back caged: $OUT" ;; esac
+  want_eq "$(box_image "$C_OLD")" "$CAND_ID" "the image the recreated box runs"
+  want_eq "$(gw_health "$G_OLD")" healthy "the gateway of the recreated box"
+  x "gateways for the box" docker ps -a --filter "label=sh.cleat.gateway-for=$H_OLD" --format '{{.Names}}'
+  want_eq "$OUT" "$G_OLD" "containers labelled as this box's gateway"
+  if is_up "$C_OLD"; then
+    x "a listed host from the recreated box" box_user_sh "$C_OLD" "curl -sS -o /dev/null -w 'http=%{http_code} connect=%{http_connect}\n' --max-time 30 https://example.com/ 2>&1"
+    want_has "http=200 connect=200" "the recreated box does not reach a listed host through its gateway"
+    x "an unlisted host from the recreated box" box_user_sh "$C_OLD" "curl -sS -o /dev/null -w 'connect=%{http_connect}\n' --max-time 30 https://example.org/ 2>&1"
+    want_has "connect=403" "the recreated box is not refused an unlisted host"
+  else
+    fail "the recreated box is not running"
+  fi
+}
+
+c_G47() {
+  local shape
+  [ "$REL_OK" = 1 ] || { fail "the released CLI is not available: $REL_WHY"; return 0; }
+  image_put candidate || { fail "this tree's image is not here"; return 0; }
+  policy_on "$P_OLD" || { fail "could not save the policy"; return 0; }
+  shape="$(box_shape "$C_OLD")"
+  case "$shape" in
+    *" none [v"*) ;;
+    *) wipe_box "$C_OLD" "$H_OLD" "$P_OLD"; E2E_CMD_BOUND=420 xcl "$P_OLD" run; want_rc 0 "cleat run for a caged box" ;;
+  esac
+  case "$(box_shape "$C_OLD")" in *" none [v"*) ;; *) fail "no caged box to hand to the released CLI: $(box_shape "$C_OLD")"; return 0 ;; esac
+  xcl "$P_OLD" stop
+  # The policy goes, as it does for a user who drops the section: this tree's
+  # CLI refuses the box and keeps it caged.
+  policy_drop
+  xcl "$P_OLD" run
+  want_rc 1 "cleat run on a caged box whose policy was removed"
+  want_has "Egress refused box main: it was created under an egress policy that no longer resolves." "the refusal does not say the policy no longer resolves"
+  want_has "Fix:  cleat egress off recreates it with a normal network, or restore the [egress] section" "the refusal does not name cleat egress off"
+  want_not "Recreating container" "the caged box was recreated although its policy is gone"
+  case "$(box_shape "$C_OLD")" in "exited none [v"*) ;; *) fail "the caged box was not kept stopped on network none: $(box_shape "$C_OLD")" ;; esac
+  # The downgrade: the released CLI on that box.
+  xrel "$P_OLD" ps
+  want_has "$G_OLD" "the released CLI's ps does not list the gateway (the release note says it does, as if it were a box)"
+  xptyrel "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
+  want_has "[Y/n]" "the released CLI asked nothing before it took the caged box over"
+  want_has "[ptyask] ran: Claude launched" "the released CLI's launch never reached its session"
+  x "the box after the released CLI's launch" box_shape "$C_OLD"
+  case "$OUT" in *" none "*) fail "the released CLI left the box on network none" ;; absent) fail "the released CLI left no box" ;; esac
+  case "$OUT" in *" []") ;; *) fail "the box the released CLI made carries an egress label: $OUT" ;; esac
+  exists "$G_OLD" || fail "the gateway did not stay behind (the release note says it does until cleat rm)"
+  vol_exists "$V_OLD" || fail "the socket volume did not stay behind"
+  # The way back: this tree's cleat rm removes all three.
+  xcl "$P_OLD" rm
+  want_has "Removed $C_OLD." "cleat rm did not remove the box"
+  exists "$C_OLD" && fail "the box is still there after cleat rm"
+  exists "$G_OLD" && fail "the gateway the downgrade left is still there after cleat rm"
+  vol_exists "$V_OLD" && fail "the socket volume the downgrade left is still there after cleat rm"
+}
+
+# ── Cases: the idle sweep ────────────────────────────────────────────────────
+c_G50() {
+  local s0
+  docker stop "$C_SWA" "$C_SWB" >/dev/null 2>&1
+  want_eq "$(state_of "$C_SWA") $(state_of "$C_SWB")" "exited exited" "the two boxes after a stop from outside"
+  want_eq "$(state_of "$G_SWA") $(state_of "$G_SWB")" "running running" "the two gateways after their boxes were stopped from outside"
+  s0="$(started_at "$G_SWB")"
+  xsweep "$P_SWB" start
+  want_has "Egress:     strict  ·  " "the launch did not reach its summary"
+  want_eq "$(state_of "$G_SWA")" exited "the gateway of the stopped box after the sweep"
+  want_eq "$(state_of "$C_SWA")" exited "the stopped box after the sweep"
+  want_eq "$(state_of "$G_SWB") $(started_at "$G_SWB")" "running $s0" "the gateway of the box being launched (state and start time)"
+  want_eq "$(state_of "$C_SWB")" running "the box being launched"
+  vol_exists "$V_SWA" || fail "the sweep removed the socket volume of a box that still exists"
+  [ -d "$CFG_DIR/egress-rendered/$H_SWA" ] || fail "the sweep removed the rendered policy of a box that still exists"
+}
+
+c_G51() {
+  local left=0
+  docker rm -f "$C_SWA" >/dev/null 2>&1
+  exists "$C_SWA" && { fail "could not remove the box from outside"; return 0; }
+  exists "$G_SWA" || { fail "no gateway is left behind to be swept"; return 0; }
+  vol_exists "$V_SWA" || fail "no socket volume is left behind to be swept"
+  [ -d "$CFG_DIR/egress-rendered/$H_SWA" ] || fail "no rendered policy is left behind to be swept"
+  # First with the sweep off: nothing may go.
+  xpty "$P_SWB" --stdin-null -- shell
+  exists "$G_SWA" || fail "the gateway went although the sweep was switched off"
+  xsweep "$P_SWB" shell
+  exists "$G_SWA" && fail "the gateway with no box is still there after the sweep"
+  vol_exists "$V_SWA" && fail "its socket volume is still there after the sweep"
+  [ ! -e "$CFG_DIR/egress-rendered/$H_SWA" ] || fail "its rendered policy is still there after the sweep"
+  want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "running running" "the running box and its gateway after the sweep"
+  [ -e "$CFG_DIR/egress-notices/$C_SWA" ] && left=$((left + 1))
+  [ -e "$CFG_DIR/egress-pins/$C_SWA" ] && left=$((left + 1))
+  remark "$left of 2 host files of the removed box stay (notices, pins)"
+}
+
+c_G52() {
+  # B is running with no session: detached. Its run dir says when it was last
+  # attached or detached.
+  [ -d "$RUN_DIR/$C_SWB" ] || { fail "the box has no run dir at $RUN_DIR/$C_SWB"; return 0; }
+  age_path "$RUN_DIR/$C_SWB" 5
+  xsweep "$P_SWA" start
+  want_not "idle session" "a box inside the grace was swept"
+  want_eq "$(state_of "$C_SWB") $(state_of "$G_SWB")" "running running" "the detached box and its gateway inside the grace"
+  age_path "$RUN_DIR/$C_SWB" 125
+  xsweep "$P_SWA" start
+  want_has "Stopped 1 idle session" "the sweep did not say it stopped the idle box"
+  want_eq "$(state_of "$C_SWB")" exited "the detached box past the grace"
+  want_eq "$(state_of "$G_SWB")" exited "the gateway of the box the sweep stopped"
+  want_eq "$(state_of "$C_SWA") $(state_of "$G_SWA")" "running running" "the box being launched and its gateway"
+  [ ! -e "$CFG_DIR/egress-boxes/$C_SWB.session" ] || fail "a session marker of the swept box is left"
+}
+
+# A docker that waits, for one command line only: the docker run that creates
+# box C. It is on PATH for the one cleat run that makes C, so that create sits
+# inside its window (gateway up, no box yet) until the test lets it go.
+plant_slow_docker() {                    # <dir> <container name>
+  local real
+  real="$(command -v docker)"
+  mkdir -p "$1"
+  cat > "$1/docker" <<EOF
+#!/bin/sh
+case " \$* " in
+  *" run "*" --name $2 "*)
+    : > "$1/reached"
+    i=0
+    while [ ! -e "$1/go" ] && [ "\$i" -lt 600 ]; do i=\$((i + 1)); sleep 0.2; done ;;
+esac
+exec "$real" "\$@"
+EOF
+  chmod 0755 "$1/docker"
+  rm -f "$1/reached" "$1/go"
+}
+create_c_held() {                        # <shim dir>: cleat run for C in the background, held at its box create
+  wipe_box "$C_SWC" "$H_SWC" "$P_SWC"
+  plant_slow_docker "$1" "$C_SWC"
+  guard
+  ( PATH="$1:$PATH" cl_any "$CLEAT_COPY" "$P_SWC" run > "$LOGS/$CASE_ID.create-c.out" 2>&1; printf '%s\n' "$?" > "$1/rc" ) &
+  CREATE_PID=$!
+  BG_PIDS="$BG_PIDS $CREATE_PID"
+  wait_for 120 test -e "$1/reached"
+}
+
+c_G53() {
+  local shim="$SBX_TMP/slow53" marker="$RUN_DIR/$C_SWC/egress/creating"
+  rm -f "$shim/rc"
+  if ! create_c_held "$shim"; then
+    fail "the create of the third box never reached its docker run"; : > "$shim/go"; wait "$CREATE_PID" 2>/dev/null; return 0
+  fi
+  # The window: its gateway and volume exist, its marker is fresh, no box yet.
+  exists "$G_SWC" || fail "the held create has no gateway yet, so there is no window to test"
+  exists "$C_SWC" && fail "the box exists already, so the create is not inside its window"
+  [ -f "$marker" ] || fail "the held create wrote no marker at $marker"
+  xsweep "$P_SWA" shell
+  exists "$G_SWC" || fail "the sweep removed a gateway inside another terminal's create window"
+  vol_exists "$V_SWC" || fail "the sweep removed the socket volume inside another terminal's create window"
+  want_eq "$(state_of "$G_SWC")" running "the gateway inside the create window after the sweep"
+  [ -d "$CFG_DIR/egress-rendered/$H_SWC" ] || fail "the sweep removed the rendered policy inside the create window"
+  : > "$shim/go"
+  wait "$CREATE_PID" 2>/dev/null
+  OUT="$(strip_ansi < "$LOGS/$CASE_ID.create-c.out")"
+  want_eq "$(cat "$shim/rc" 2>/dev/null)" 0 "the exit status of the create the sweep ran beside"
+  x "the third box" box_shape "$C_SWC"
+  case "$OUT" in "running none [v"*) ;; *) fail "the box whose create the sweep ran beside is not up and caged: $OUT" ;; esac
+  x "its socket directory" box_root_sh "$C_SWC" 'ls /run/cleat-egress'
+  want_has "proxy.sock" "the box's socket directory holds no proxy.sock"
+  want_has "denials.log" "the box's socket directory holds no denials.log"
+  x "a listed host from it" box_user_sh "$C_SWC" "curl -sS -o /dev/null -w 'http=%{http_code} connect=%{http_connect}\n' --max-time 30 https://example.com/ 2>&1"
+  want_has "http=200 connect=200" "the box does not reach a listed host"
+  [ ! -e "$marker" ] || fail "the create left its marker behind"
+  xcl "$P_SWC" rm
+}
+
+c_G54() {
+  local shim="$SBX_TMP/slow54" marker="$RUN_DIR/$C_SWC/egress/creating" p
+  if ! create_c_held "$shim"; then
+    fail "the create of the third box never reached its docker run"; : > "$shim/go"; wait "$CREATE_PID" 2>/dev/null; return 0
+  fi
+  # The create dies where it stands, as a closed laptop or a kill would end it.
+  for p in $(pgrep -P "$CREATE_PID" 2>/dev/null) "$CREATE_PID"; do pkill -KILL -P "$p" 2>/dev/null; kill -KILL "$p" 2>/dev/null; done
+  pkill -KILL -f "$shim/docker" 2>/dev/null
+  wait "$CREATE_PID" 2>/dev/null
+  exists "$C_SWC" && { fail "the box was created although its create was killed"; return 0; }
+  exists "$G_SWC" || { fail "the dead create left no gateway to sweep"; return 0; }
+  [ -f "$marker" ] || fail "the dead create left no marker"
+  # Inside the window it is still left alone: nobody can tell it is dead.
+  xsweep "$P_SWA" shell
+  exists "$G_SWC" || fail "the sweep removed the gateway while the create window was still open"
+  # The window is sixty seconds. The marker is aged past it.
+  age_path "$marker" 125
+  xsweep "$P_SWA" shell
+  exists "$G_SWC" && fail "the gateway of the dead create is still there once the window is over"
+  vol_exists "$V_SWC" && fail "its socket volume is still there once the window is over"
+  [ ! -e "$CFG_DIR/egress-rendered/$H_SWC" ] || fail "its rendered policy is still there once the window is over"
+  [ ! -e "$marker" ] || fail "the stale marker is still there"
+  want_eq "$(state_of "$C_SWA") $(state_of "$G_SWA")" "running running" "the box the sweep was launched from and its gateway"
+}
+
+# ── Case: the hooks escape ───────────────────────────────────────────────────
+c_G55() {
+  image_put candidate || { fail "this tree's image is not here"; return 0; }
+  policy_on "$P_HOOK" || { fail "could not save the policy"; return 0; }
+  wipe_box "$C_HOOK" "$H_HOOK" "$P_HOOK"
+  # Without the flag the capability is refused and nothing is made.
+  xcl "$P_HOOK" --cap hooks run
+  want_rc 1 "a caged create with the hooks capability and no escape flag"
+  exists "$C_HOOK" && fail "a box was created with the hooks capability and no escape flag"
+  # With it the box is made, caged, and says what that costs.
+  E2E_CMD_BOUND=420 x "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks run" env CLEAT_EGRESS_ALLOW_HOOKS=1 "$CLEAT_COPY" --cap hooks run "$P_HOOK"
+  want_rc 0 "the create with the escape flag"
+  x "the hooks box" box_shape "$C_HOOK"
+  case "$OUT" in "running none [v"*) ;; *) fail "the hooks box is not up and caged: $OUT"; return 0 ;; esac
+  ( export CLEAT_EGRESS_ALLOW_HOOKS=1; guard; x "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks start, on a terminal" pty_any "$CLEAT_COPY" "$P_HOOK" --run "Claude launched=e2e-end-session $C_HOOK" -- --cap hooks start; printf '%s' "$OUT" > "$SBX_TMP/g55.out"; printf '%s' "$CASE_FAIL" > "$SBX_TMP/g55.fail" )
+  OUT="$(cat "$SBX_TMP/g55.out" 2>/dev/null)"
+  want_has "Egress:     strict, claim void  ·  " "the launch summary does not say the claim is void"
+  want_has "! hooks runs your host commands with box-supplied stdin" "the launch summary does not warn about hooks"
+  want_has "[ptyask] ran: Claude launched" "the launch never reached its session"
+  # After the session: the report says it again, with nothing denied.
+  want_order "Claude launched" "The claim is void for this box   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time" "the session-end report does not say the claim is void"
+  want_has "A host hook runs host commands at times the box picks." "the session-end report does not say why"
+  want_has "Drop the flag and recreate to restore it:  cleat rm && cleat" "the session-end report does not name the way back"
+  xcl "$P_HOOK" egress status
+  want_has "! The claim is void for this box   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time" "status does not open with the claim-void line"
+  # The cage itself stands: only the claim is void.
+  x "a listed host from the hooks box" box_user_sh "$C_HOOK" "curl -sS -o /dev/null -w 'http=%{http_code} connect=%{http_connect}\n' --max-time 30 https://example.com/ 2>&1"
+  want_has "http=200 connect=200" "the hooks box does not reach a listed host"
+  x "an unlisted host from the hooks box" box_user_sh "$C_HOOK" "curl -sS -o /dev/null -w 'connect=%{http_connect}\n' --max-time 30 https://example.org/ 2>&1"
+  want_has "connect=403" "the hooks box is not refused an unlisted host"
+  # A launch that does not carry both is refused and the box is kept.
+  xpty "$P_HOOK" --stdin-null -- shell
+  want_rc 1 "a shell with neither the capability nor the flag"
+  want_has "it was created with CLEAT_EGRESS_ALLOW_HOOKS=1 and the hooks capability, and this launch does not have both." "the refusal does not name the escape"
+  x "the hooks box after the refusal" box_shape "$C_HOOK"
+  case "$OUT" in *" none [v"*) ;; *) fail "the hooks box was not kept as it was: $OUT" ;; esac
+  xcl "$P_HOOK" rm
+  want_has "Removed $C_HOOK." "cleat rm did not remove the hooks box"
+  exists "$G_HOOK" && fail "the gateway of the hooks box is still there"
+}
+
+# ── Case: a reading of the engine, recorded and not judged ───────────────────
+c_G56() {
+  local base="$SBX_TMP/src56" src phys
+  mkdir -p "$base/real" && ln -s "$base/real" "$base/link"
+  x "a bind through a symlink" docker create --name "cleat-e2e-src-$$" --network none --entrypoint true \
+    --mount "type=bind,source=$base/link,target=/x,readonly" "$E2E_CAND_TAG"
+  want_rc 0 "docker create with a bind source that is a symlink"
+  src="$(docker inspect -f '{{range .Mounts}}{{.Source}}{{end}}' "cleat-e2e-src-$$" 2>/dev/null)"
+  phys="$(cd -P "$base/link" 2>/dev/null && pwd)"
+  docker rm -f "cleat-e2e-src-$$" >/dev/null 2>&1
+  if [ "$src" = "$base/link" ]; then remark ".Source is the path as given, the link is not resolved"
+  elif [ "$src" = "$phys" ]; then remark ".Source is the resolved path"
+  else remark ".Source reads $src"
+  fi
+  [ -n "$src" ] || fail "docker inspect gave no .Source for the bind"
+  rm -rf "$base"
+}
+
+# ── The run ──────────────────────────────────────────────────────────────────
+N_OK=0 N_FAIL=0 N_KNOWN=0 N_RUN=0
+FAILED_IDS=""
+T_START=$SECONDS
+
+run_case() {                             # <index>
+  local id="${IDS[$1]}" need="${NEEDS[$1]}" known="${KNOWNS[$1]}" title="${TITLES[$1]}"
+  local t0=$SECONDS word tail=""
+  CASE_ID="$id"; CASE_LOG="$LOGS/$id.log"; CASE_FAIL=0; CASE_GAP=0; CASE_NOTES=""; OUT=""; RC=0
+  : > "$CASE_LOG"
+  rm -f "$LOGS/$id.fail" "$LOGS/$id.gap"
+  case "$need" in
+    old) if old_ready; then "c_$id"; else fail "the box of the last release could not be made ready for this case"; fi ;;
+    duo) if duo_ready; then "c_$id"; else fail "the two caged boxes could not be made ready for this case"; fi ;;
+    *) "c_$id" ;;
+  esac
+  N_RUN=$((N_RUN + 1))
+  if [ "$CASE_FAIL" -gt 0 ]; then
+    word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
+  elif [ "$CASE_GAP" -gt 0 ] && [ -n "$known" ]; then
+    word="known"; N_KNOWN=$((N_KNOWN + 1)); tail="known gap $known, expected to fail"
+  elif [ "$CASE_GAP" -gt 0 ]; then
+    word="FAIL"; N_FAIL=$((N_FAIL + 1)); FAILED_IDS="$FAILED_IDS $id"
+  else
+    word="ok"; N_OK=$((N_OK + 1))
+  fi
+  [ -n "$CASE_NOTES" ] && tail="$tail${tail:+, }$CASE_NOTES"
+  printf '%-5s %-5s %-76s %3ss%s\n' "$word" "$id" "$title" "$((SECONDS - t0))" "${tail:+  ($tail)}"
+  if [ "$word" = FAIL ]; then
+    cat "$LOGS/$id.fail" 2>/dev/null
+    cat "$LOGS/$id.gap" 2>/dev/null
+    say "      full evidence: $CASE_LOG"
+  elif [ "$word" = known ]; then
+    cat "$LOGS/$id.gap" 2>/dev/null
+  fi
+}
+
+i=0
+while [ "$i" -lt "${#IDS[@]}" ]; do
+  if selected "${IDS[$i]}"; then run_case "$i"; fi
+  i=$((i + 1))
+done
+
+# ── Teardown and the verdict ─────────────────────────────────────────────────
+say ""
+if [ "$OPT_KEEP" = 1 ]; then
+  say "Teardown skipped (--keep). The daemon is not as this run found it yet."
+else
+  teardown
+  if [ "$OPT_RMI" = 1 ]; then docker rmi "$E2E_CAND_TAG" "$REL_IMAGE" >/dev/null 2>&1 || true; fi
+  inventory after
+  say "Teardown: by exact name. Daemon inventory against the start of the run:"
+  inventory_check
+  if [ "$INV_BAD" = 0 ]; then say "  nothing of this run is left"; fi
+fi
+
+say ""
+verdict="PASS"
+rc=0
+if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
+if [ "$INV_BAD" -gt 0 ]; then verdict="FAIL (objects left behind)"; rc=1; fi
+say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open. Cases run: $N_RUN, in $((SECONDS - T_START))s, on $KIND"
+if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
+say "  logs: $LOGS"
+exit "$rc"

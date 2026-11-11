@@ -8,9 +8,10 @@
 #   -std=gnu89 and the warnings that became errors turned back into warnings.
 #   The flags ride in CC and CC_FOR_BUILD. CFLAGS alone do not reach the
 #   helpers the build compiles for itself (bashversion, mksyntax).
-#   No fortify: the old code trips it. No bash malloc: it does not link on
-#   musl. No NLS: the bundled libintl does not compile and nothing here reads
-#   a translated message.
+#   No NLS and no fortify: with both on the build stopped in the bundled
+#   libintl. They were turned off together, so which of the two it was is
+#   not known. No bash malloc: it grows its heap with sbrk, which musl does
+#   not serve (the usual choice on musl, not tried the other way here).
 set -eu
 
 VERSION=3.2.57

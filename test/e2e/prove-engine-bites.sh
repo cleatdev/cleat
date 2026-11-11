@@ -80,6 +80,9 @@ fi
 
 [ -f /etc/cleat-e2e-owned-engine ] || die "refused: /etc/cleat-e2e-owned-engine is missing. See egress-engine.sh."
 [ -f "$CLI" ] || die "no CLI at $CLI"
+# The same question every run below asks first: does the engine hold a
+# container that is not this script's? Asked here once, before a copy is made.
+bash "$ENGINE" --check >/dev/null || exit 2
 WORK="${CLEAT_E2E_ENGINE_ROOT:-$HOME/.cleat-e2e-engine}-bites"
 case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; esac
 rm -rf "$WORK"

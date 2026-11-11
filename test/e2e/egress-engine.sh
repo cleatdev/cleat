@@ -15,6 +15,12 @@
 # test and holds nobody's work. A bottle (test/e2e/bottle.sh) has that file.
 # A CI job on a throwaway runner creates it in a step.
 #
+# The file is the one switch. It is not the only care taken: an engine event
+# ends every container on the engine, so the run stops before its first event,
+# and before every later one, when the engine holds a container that is not
+# the box or the gateway this run made. It names the container and touches
+# nothing of it.
+#
 # The cage itself is made and removed by its neighbour egress-real.sh, under a
 # sandbox root of this script's own, so the copy of the CLI, the image guard,
 # the stand-ins for the Keychain and the browser and the teardown by exact
@@ -26,6 +32,10 @@
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbour, so that a driver
 # for Docker Desktop can run it on a Mac. The default driver is Linux only.
+# NOT YET SHOWN: no case of this script has run under bash 3.2, with BSD tools
+# or on macOS. Under bash 3.2 it has run as far as --list and its refusals
+# (test/unit/e2e_bottle.bats) and it parses. The claim stands on that and on
+# reading until a Docker Desktop driver exists and has run the cases once.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
 
@@ -61,6 +71,9 @@ test/e2e/egress-engine.sh: the engine goes away under a caged session.
   ./test/e2e/egress-engine.sh [options]
 
   --list               print the case ids and what each proves
+  --check              say whether this engine may be used and stop: the file
+                       is there, the engine answers and holds no container
+                       that is not an earlier run's of this script
   --only <ids>         run a subset (comma or space separated)
   --keep               leave the box up afterwards and print the teardown command
   --assume-validated   handed to egress-real.sh: needed on every engine but
@@ -75,7 +88,9 @@ test/e2e/egress-engine.sh: the engine goes away under a caged session.
 Environment:
   CLEAT_E2E_ENGINE_ROOT   sandbox root, default ~/.cleat-e2e-engine
 
-It refuses to run where /etc/cleat-e2e-owned-engine is missing.
+It refuses to run where /etc/cleat-e2e-owned-engine is missing. It stops
+before any engine event when the engine holds a container this run did not
+make.
 EOF
 }
 
@@ -117,12 +132,13 @@ bounded() {                              # <secs> <command...>
 }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
-OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT=""
+OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT="" OPT_CHECK=0
 DRIVER="$SELF_DIR/lib/engine-bottle.sh"
 FREEZE_SECS=120
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) OPT_LIST=1 ;;
+    --check) OPT_CHECK=1 ;;
     --keep) OPT_KEEP=1 ;;
     --assume-validated) OPT_ASSUME=1 ;;
     --only) [ $# -ge 2 ] || die "--only needs case ids"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
@@ -212,17 +228,52 @@ CN="" GW="" VOL=""
 SETUP_DONE=0
 SESSION_PID=""
 
+# ── The guard: the engine holds nothing but what this run made ───────────────
+# stop, crash and freeze end or halt every container on the engine. So the
+# list of containers is read before the cage is made and again before every
+# such event. A name that is not this run's box or gateway stops the run
+# there, with the engine untouched. Before the cage is made the only names let
+# through are the two an earlier run of this script wrote down, which the
+# setup then removes by exact name.
+NAMES_FILE="$ROOT/engine-names"
+FOREIGN=""
+REFUSED=""
+foreign_containers() {                   # <names that are this run's, space separated>
+  local list n mine=" $1 "
+  FOREIGN=""
+  list="$(bounded 30 docker ps -a --format '{{.Names}}' 2>/dev/null)" || return 2
+  for n in $list; do
+    case "$mine" in *" $n "*) ;; *) FOREIGN="$FOREIGN $n" ;; esac
+  done
+  [ -z "$FOREIGN" ]
+}
+engine_guard() {                         # <when> <names that are this run's>
+  local rc=0
+  foreign_containers "$2" || rc=$?
+  [ "$rc" = 0 ] && return 0
+  if [ "$rc" = 2 ]; then
+    REFUSED="refused, $1: docker did not answer the container listing, so nobody can say whose containers this engine holds."
+  else
+    REFUSED="refused, $1: this engine holds a container this run did not make:$FOREIGN
+  The cases stop and kill the daemon, which ends every container on it. Nothing of it was touched.
+  If it is what an earlier run left, remove it:  CLEAT_E2E_ROOT=$ROOT $HARNESS --teardown"
+  fi
+  exit 2
+}
+
 # ── The engine, through its driver ───────────────────────────────────────────
 ENG_OUT=""
 eng() {                                  # <verb> [arg]
   local rc=0
-  ENG_OUT="$("$DRIVER" "$@" 2>&1)" || rc=$?
+  case "$1" in stop|crash|freeze) engine_guard "before the engine event $1" "$CN $GW" ;; esac
+  # The driver is told the same two names and keeps the same rule by itself.
+  ENG_OUT="$(CLEAT_E2E_ENGINE_MINE="$CN $GW" "$DRIVER" "$@" 2>&1)" || rc=$?
   { printf -- '--- engine %s (rc=%s) at %s\n' "$*" "$rc" "$(date -u +%H:%M:%S)"; printf '%s\n' "$ENG_OUT"; } >> "${CASE_LOG:-$LOGS/setup.log}"
   return "$rc"
 }
 engine_is_up() { [ "$("$DRIVER" state 2>/dev/null)" = up ]; }
 # The engine's own clock, for comparing with the start times it records.
-engine_now() { docker info --format '{{.SystemTime}}' 2>/dev/null | cut -c1-19; }
+engine_now() { bounded 20 docker info --format '{{.SystemTime}}' 2>/dev/null | cut -c1-19; }
 
 # ── Teardown: the engine up again, then the neighbour removes by exact name ──
 harness() {                              # <egress-real.sh args...>
@@ -284,6 +335,8 @@ on_exit() {
     say "Stopped early: starting the engine again and removing what this run made."
     teardown
   fi
+  # A refusal of the guard is the last thing said, after the cleanup above.
+  [ -z "$REFUSED" ] || printf '\negress-engine: %s\n' "$REFUSED" >&2
   exit "$rc"
 }
 trap on_exit EXIT
@@ -522,11 +575,17 @@ to_back_crash() {
 setup() {
   local t0=$SECONDS line v
   engine_is_up || "$DRIVER" start >/dev/null 2>&1 || die "the engine is down and the driver could not start it"
+  engine_guard "before anything is made" "$(cat "$NAMES_FILE" 2>/dev/null | tr '\n' ' ')"
+  if [ "$OPT_CHECK" = 1 ]; then
+    say "ok: $OWNED_MARK is there, the engine answers and holds no container that is not this script's"
+    TORN_DOWN=1
+    exit 0
+  fi
   say "cleat egress, the engine going away"
   say "  driver           $DRIVER"
   "$DRIVER" describe 2>/dev/null | sed 's/^/    /'
   say "  sandbox          $ROOT"
-  say "  logs             $LOGS"
+  say "  logs:            $LOGS"
   say ""
   # The cage, made by the neighbour and kept. Whatever an earlier run of this
   # script left under the root is removed first, by the same exact names.
@@ -544,6 +603,7 @@ setup() {
   case "$CN" in cleat-e2ecage-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the neighbour named a box this script will not act on: '$CN'" ;; esac
   case "$GW" in cleat-gw-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the neighbour named a gateway this script will not act on: '$GW'" ;; esac
   VOL="$GW-sock"
+  printf '%s\n%s\n' "$CN" "$GW" > "$NAMES_FILE" || die "cannot write $NAMES_FILE"
   if [ ! -x "$CLEAT_COPY" ] || [ ! -d "$PROJ" ] || [ ! -f "$ROOT/base-config" ]; then
     die "the neighbour's sandbox is not where this script expects it under $ROOT"
   fi

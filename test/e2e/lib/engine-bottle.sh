@@ -20,6 +20,14 @@
 # This is the driver contract of test/e2e/egress-engine.sh. A driver for
 # another engine is a program that takes the same six verbs.
 #
+# stop, crash and freeze end or halt EVERY container of the engine. So each of
+# the three first lists the containers and refuses when one is there that the
+# caller did not name as its own in CLEAT_E2E_ENGINE_MINE (container names,
+# space separated). An engine with no container needs no names. The list is
+# asked of the engine behind /var/run/docker.sock, by that path, because that
+# is the engine these verbs act on, whatever DOCKER_HOST or the docker context
+# point at.
+#
 # crash, the model. A virtual machine that dies takes the daemon, containerd,
 # every shim and every process of every container with it in one instant. No
 # process gets a signal it can handle and nobody is left to write an exit
@@ -61,17 +69,45 @@ fi
 [ -f "$MARK" ] || die "refused: $MARK is missing, so this engine is not one a test owns"
 [ "$(uname -s)" = Linux ] || die "Linux only"
 
-engine_answers() { docker info >/dev/null 2>&1; }
+# The engine this driver acts on, by its socket. Each question has a bound: a
+# daemon left stopped in the middle of a freeze takes it and never answers.
+dk() { timeout "$1" docker -H unix:///var/run/docker.sock "${@:2}"; }
+engine_answers() { dk 10 info >/dev/null 2>&1; }
 
 if [ "$verb" = state ]; then
   if engine_answers; then echo up; else echo down; fi
   exit 0
 fi
 
+# The guard of the three verbs that reach every container. It runs before the
+# step to root and again after it, with the names handed over.
+OTHERS=""
+others() {
+  local list n mine=" ${CLEAT_E2E_ENGINE_MINE:-} "
+  OTHERS=""
+  list="$(dk 20 ps -a --format '{{.Names}}' 2>/dev/null)" || return 2
+  for n in $list; do
+    case "$mine" in *" $n "*) ;; *) OTHERS="$OTHERS $n" ;; esac
+  done
+  [ -z "$OTHERS" ]
+}
+case "$verb" in
+  stop|crash|freeze)
+    # A stop with no daemon running has nothing to end and says so below.
+    if [ "$verb" != stop ] || pgrep -x dockerd >/dev/null 2>&1; then
+      grc=0
+      others || grc=$?
+      [ "$grc" != 2 ] || die "refused: the engine does not answer, so nobody can say whose containers it holds. Nothing was done. Start it first: $0 start"
+      [ "$grc" = 0 ] || die "refused: this engine holds a container the caller did not name as its own:$OTHERS
+  $verb ends or halts every container of the engine. Nothing was done.
+  Name each container that is yours in CLEAT_E2E_ENGINE_MINE, or remove the others first."
+    fi ;;
+esac
+
 # Everything below signals root's processes and writes cgroup files.
 if [ "$(id -u)" != 0 ]; then
   command -v sudo >/dev/null 2>&1 || die "needs root and there is no sudo"
-  exec sudo -n /bin/bash "$0" "$@"
+  exec sudo -n /usr/bin/env CLEAT_E2E_ENGINE_MINE="${CLEAT_E2E_ENGINE_MINE:-}" /bin/bash "$0" "$@"
 fi
 
 daemon_pids() { pgrep -x dockerd; pgrep -x containerd; }
@@ -138,6 +174,12 @@ case "$verb" in
     ;;
 
   start)
+    # A freeze that was killed with no chance to thaw leaves the daemon side
+    # stopped and the containers frozen. Letting both go on harms nothing that
+    # runs.
+    # shellcheck disable=SC2046
+    kill -CONT $(daemon_pids) $(shim_pids) 2>/dev/null
+    [ ! -e "$CG/cgroup.freeze" ] || echo 0 > "$CG/cgroup.freeze" 2>/dev/null
     if pgrep -x dockerd >/dev/null 2>&1; then
       engine_answers && { echo "the engine was already up"; exit 0; }
     else

@@ -227,3 +227,36 @@ FAKE
   run grep -c '^unpause mtbottle-t1$' "$BOTTLE_CALLS"
   assert_output "1"
 }
+
+# The one switch of the scripts that stop a daemon. On a host that is itself
+# an owned test engine (a bottle, a throwaway CI runner) the file is there and
+# nothing can be asked of the refusal, so the test says so and stops.
+# The driver is asked for its harmless verb only. Its refusal is one line in
+# front of every verb, and a test that asked a broken driver to crash an
+# engine would be a hazard of its own. A sudo that does nothing stands in
+# front of the real one for the same reason.
+@test "engine cases: without the owned-engine file each script refuses before docker is asked" {
+  if [ -f /etc/cleat-e2e-owned-engine ]; then skip "this host is an owned test engine"; fi
+  printf '#!/bin/sh\necho "sudo $*" >> "$BOTTLE_CALLS"\nexit 1\n' > "$TEST_TEMP/stubbin/sudo"
+  chmod +x "$TEST_TEMP/stubbin/sudo"
+  local s
+  for s in "test/e2e/egress-engine.sh" "test/e2e/egress-engine.sh --only G01" "test/e2e/prove-engine-bites.sh" \
+           "test/e2e/lib/engine-bottle.sh state"; do
+    : > "$BOTTLE_CALLS"
+    # shellcheck disable=SC2086
+    run "$PROJECT_ROOT"/$s
+    assert_failure 2
+    assert_output --partial "refused: /etc/cleat-e2e-owned-engine is missing"
+    run cat "$BOTTLE_CALLS"
+    assert_output ""
+  done
+}
+
+@test "engine cases: --list names every case and needs no engine" {
+  run "$PROJECT_ROOT/test/e2e/egress-engine.sh" --list
+  assert_success
+  assert_line --index 0 --partial "G01  "
+  assert_line --partial "G10  "
+  run cat "$BOTTLE_CALLS"
+  assert_output ""
+}

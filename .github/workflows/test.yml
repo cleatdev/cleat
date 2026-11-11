@@ -941,7 +941,7 @@ jobs:
   e2e-egress-linux:
     name: egress e2e (ubuntu, cage logic on an engine not yet validated)
     runs-on: ubuntu-latest
-    # The step limits add up to 256 minutes, so 270 for the job. A healthy
+    # The step limits add up to 259 minutes, so 270 for the job. A healthy
     # run should take about an hour.
     timeout-minutes: 270
     needs: test-linux

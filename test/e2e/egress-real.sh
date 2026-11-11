@@ -1563,9 +1563,50 @@ c_E39() {
   done
 }
 
+# What a name resolves to at the gateway: the lookup gateway.py runs (the same
+# call, in the gateway's own container, so through its resolver). Two lines
+# for kv: addrs= and private=, the number of answers that are private,
+# loopback or link-local. That count is Python's own judgement and never the
+# gateway's rule, which is the thing under test. error= when nothing came.
+gw_resolve() {                           # <gateway> <name>
+  docker exec -i "$1" python3 -I - "$2" <<'E2E_PY'
+import ipaddress, socket, sys
+try:
+    infos = socket.getaddrinfo(sys.argv[1].encode("ascii") + b".", 443,
+                               family=socket.AF_INET, type=socket.SOCK_STREAM)
+except Exception as e:
+    print("error=%s" % type(e).__name__)
+    sys.exit(0)
+addrs = sorted(set(i[4][0] for i in infos))
+print("addrs=%s" % ",".join(addrs))
+print("private=%d" % sum(1 for a in addrs if ipaddress.ip_address(a).is_private
+                         or ipaddress.ip_address(a).is_loopback
+                         or ipaddress.ip_address(a).is_link_local))
+E2E_PY
+}
+
 c_E40() {
-  local name="host.docker.internal"
-  case "$KIND" in desktop-*) ;; *) name="localhost.localdomain" ;; esac
+  local n name="" addrs="" t0
+  # The premise first. Which name resolves to a private address depends on the
+  # engine and on the network. Docker Desktop answers the first two itself. A
+  # plain Linux engine answers neither. The last three are public names that
+  # answer with a loopback address. So the case asks the gateway's own
+  # resolver and takes the first name that comes back private. With no such
+  # name there is nothing to judge. The case then says that instead of a
+  # verdict on the cage.
+  for n in host.docker.internal gateway.docker.internal localhost.localdomain localtest.me lvh.me 127.0.0.1.nip.io; do
+    x "the gateway's own resolver on $n" gw_resolve "$GW" "$n"
+    case "$(kv private)" in ""|0) continue ;; esac
+    name="$n"
+    addrs="$(kv addrs)"
+    break
+  done
+  if [ -z "$name" ]; then
+    fail "the premise was not met: none of the names tried resolves to a private address at the gateway, so the address check was never exercised. This is about the resolver here, not about the cage"
+    return 0
+  fi
+  remark "$name is $addrs at the gateway"
+  t0="$(box_now)"
   xcl egress allow --box main "$name"
   want_rc 0 "cleat egress allow --box main $name"
   x "the matcher on $name" gw_match "$GW" "$name"
@@ -1573,11 +1614,10 @@ c_E40() {
   xp tls "$name" "$name" get
   case "$(kv status)" in *" 200 "*) ;; *) fail "the CONNECT for the listed name was not accepted, so the address check was never reached" ;; esac
   case "$(kv tls)" in ok:*) fail "a listed name that resolves to a private address got a TLS handshake" ;; esac
-  rows
-  if ! printf '%s\n' "$OUT" | grep -Eq "code=(address|resolve|dns) .*host=$name "; then
-    fail "no denial row for the listed name that resolves to a private address"
-  fi
-  remark "$name"
+  # Only a row of this case counts and only the address check's own code: a
+  # name that failed to resolve is refused too, for another reason.
+  rows_since "$t0"
+  want_row address "$name" "no denial row code=address for $name since the case began, so the refusal was not the address check"
   xcl egress main --inherit --yes
 }
 

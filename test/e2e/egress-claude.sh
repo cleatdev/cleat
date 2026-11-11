@@ -74,7 +74,8 @@ C05||a project deny of WebSearch takes the tool from the model and no search req
 C06||cleat opens the session in a terminal: the Egress row, a typed message answered by the API, a clean end
 C07|T2-1|a session that asks for nothing ends with no denial and no report
 C08||cleat in a terminal, tool turns by script, then /exit: the report names the denied host and the log command
-C09||unsafe-rm: the hook lets a delete through, the box can drop it and a resume puts it back
+C09||unsafe-rm: the hook lets an asked-about delete through, the box can drop it and a resume puts it back
+C10|T2-2|a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
 C22||real key: the model fetches a listed page with WebFetch
@@ -730,50 +731,95 @@ EOF
   remark "report: $(printf '%s\n' "$S_END" | grep 'denied by egress policy' | sed 's/^[^0-9]*//' | cut -c1-40)"
 }
 
-# Step 2.30. unsafe-rm is a hook in the box's settings that answers Claude
-# Code's delete question. The box can rewrite that file. What cleat owes is
-# that the next launch puts the hook back.
+# Step 2.30. Claude Code asks before some deletes even in bypass mode (a bare
+# glob after a cd is one). unsafe-rm is a hook in the box's settings that
+# answers the question. The box can rewrite that file. What cleat owes is
+# that the next launch puts the hook back. The delete here is of the asked-about
+# kind: the manual step's own (rm -rf of a plain folder) is never asked about,
+# so it could not tell a hook from no hook.
 hook_count() { docker exec -u coder "$CN2" grep -c 'PermissionRequest' /home/coder/.claude/settings.json 2>/dev/null || true; }
+scratch_make() { mkdir -p "$PROJ/$1/d" && : > "$PROJ/$1/f"; }
+scratch_emptied() { [ -d "$PROJ/$1" ] && [ -z "$(ls -A "$PROJ/$1" 2>/dev/null)" ]; }
 c_C09() {
   local n mid
   need_two || { fail "box two could not be made"; return 0; }
+  rm -rf "$PROJ"/scratch-[1-4]
   n="$(hook_count)"
   [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines: ${n:-none}"; fail "a box made with --cap unsafe-rm has no PermissionRequest hook in its settings"; return 0; }
-  mkdir -p "$PROJ/scratch-one/d" "$PROJ/scratch-two/d"
+  # 1. With the hook the delete runs.
+  scratch_make scratch-1
   fm_script <<'EOF'
-[{"tool": "Bash", "input": {"command": "rm -rf /workspace/scratch-one"}},
+[{"tool": "Bash", "input": {"command": "cd /workspace/scratch-1 && rm -rf *"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  headless "claude -p in box two, a delete of the asked-about kind, the hook in place" "$CN2" "" "go"
+  scratch_emptied scratch-1 || fail "with the unsafe-rm hook in place the delete did not run"
+  # 2. One session of cleat's own. After its first delete the box drops the
+  # hook, as its own root can. The second delete is asked for in the same
+  # session. Either outcome is a reading and not a verdict.
+  scratch_make scratch-2; scratch_make scratch-3
+  fm_script <<'EOF'
+[{"tool": "Bash", "input": {"command": "cd /workspace/scratch-2 && rm -rf *"}},
  {"text": "the first delete was asked for"},
- {"tool": "Bash", "input": {"command": "rm -rf /workspace/scratch-two"}},
+ {"tool": "Bash", "input": {"command": "cd /workspace/scratch-3 && rm -rf *"}},
  {"text": "the second delete was asked for"}]
 EOF
-  # One session. After the first delete the box drops the hook, as its own
-  # root can. Then the second delete is asked for in the same session.
-  ( sleep 1
+  rm -f "$LOGS/$CASE_ID.dropped"
+  (
     i=0
-    while [ -d "$PROJ/scratch-one" ] && [ "$i" -lt 120 ]; do sleep 0.5; i=$((i + 1)); done
-    docker exec -u 0 "$CN2" python3 -c 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))'
-    : > "$LOGS/$CASE_ID.dropped"
+    while ! scratch_emptied scratch-2 && [ "$i" -lt 160 ]; do sleep 0.5; i=$((i + 1)); done
+    scratch_emptied scratch-2 || exit 0
+    docker exec -u 0 "$CN2" python3 -c 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))' \
+      && : > "$LOGS/$CASE_ID.dropped"
   ) >/dev/null 2>&1 &
   session t1 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
     "wait:bypass permissions on" "line:go" "wait:the first delete was asked for" \
-    "pause:3000" "line:go on" "any:the second delete was asked for|Do you want to proceed|Yes, and don" \
-    "pause:1500" "send:<ESC>" "pause:1000" "line:/exit" "wait:Session ended" "exit"
+    "pause:5000" "line:go on" "any:the second delete was asked for|Do you want to proceed" \
+    "pause:1500" "send:<ESC>" "pause:1500" "line:/exit" "wait:Session ended" "exit"
   wait
   box_end_claude "$CN2"
   want_rc 0 "the walk through the session"
-  [ ! -d "$PROJ/scratch-one" ] || fail "with the hook in place the delete did not run"
-  [ -f "$LOGS/$CASE_ID.dropped" ] || fail "the hook was not dropped during the session, so the second reading says nothing"
+  scratch_emptied scratch-2 || fail "the first delete of the session did not run with the hook in place"
+  [ -f "$LOGS/$CASE_ID.dropped" ] || fail "the box did not drop the hook during the session, so the readings after it say nothing"
   want_eq "$(hook_count)" 0 "PermissionRequest lines after the box dropped the hook"
-  if [ -d "$PROJ/scratch-two" ]; then mid="the question came back"; else mid="no question, the delete ran"; fi
-  remark "after the box dropped the hook mid-session: $mid"
-  printf -- '--- mid-session reading: %s\n' "$mid" >> "$CASE_LOG"
-  rm -rf "$PROJ/scratch-one" "$PROJ/scratch-two"
-  # The next launch regenerates the settings from the host's.
+  if scratch_emptied scratch-3; then mid="the open session kept the hook it read at its start"; else mid="the open session asked again"; fi
+  printf -- '--- the reading in the open session: %s\n' "$mid" >> "$CASE_LOG"
+  remark "after the box dropped the hook: $mid"
+  # 3. A new Claude Code in the box now asks, and with nobody to answer it
+  # the delete is refused. So the hook is what let the first two through.
+  scratch_make scratch-4
+  fm_script <<'EOF'
+[{"tool": "Bash", "input": {"command": "cd /workspace/scratch-4 && rm -rf *"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  headless "claude -p in box two, the same delete, the hook dropped" "$CN2" "" "go"
+  if scratch_emptied scratch-4; then fail "with the hook dropped the delete still ran, so this case cannot tell a hook from no hook"; fi
+  fm_report
+  turn_has 1 "Dangerous rm" || fail "with the hook dropped Claude Code did not refuse the delete as a dangerous rm"
+  # 4. The next launch through cleat regenerates the box's settings.
   session t2 "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two -- \
-    "any:bypass permissions on|No conversation found|Resume Session|No conversations" "pause:1500" "send:<ESC>" "pause:500" "send:<CTRL-C>" "pause:300" "send:<CTRL-C>" "exit"
+    "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
   box_end_claude "$CN2"
+  want_rc 0 "the walk through the resumed session"
   n="$(hook_count)"
   [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines after the resume: ${n:-none}"; fail "cleat resume --cap unsafe-rm did not put the hook back"; }
+  rm -rf "$PROJ"/scratch-[1-4]
+}
+
+# Cleat starts Claude Code in bypass mode and means to have accepted that
+# mode for the user, so a launch goes straight to the prompt.
+c_C10() {
+  need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
+  session t1 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+    "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
+  box_end_claude "$CN"
+  session t2 "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
+    "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
+  box_end_claude "$CN"
+  want_rc 0 "the walk through the second launch"
+  if has "answered Yes, I accept"; then
+    gap "the second launch of the same box showed the Bypass Permissions warning again, with No, exit as the marked choice"
+  fi
 }
 
 # ── Cases: with a real key ───────────────────────────────────────────────────

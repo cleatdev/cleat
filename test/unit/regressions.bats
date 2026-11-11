@@ -482,8 +482,10 @@ EOF
   assert_output --partial "bind=127.0.0.1"
   # Inside a SYSTEM: parameter both ',' and ':' are socat separators, so the
   # exact escaped words are what must reach socat, not merely the substrings.
-  assert_output --partial 'SYSTEM:docker exec -i mybox socat -\,ignoreeof TCP6\:localhost\:45001'
-  assert_output --partial '|| docker exec -i mybox socat -\,ignoreeof TCP\:localhost\:45001'
+  # The first docker exec only asks whether the box listens on ::1. It has no
+  # -i, so it reads none of the browser's request (see the vNEXT test below).
+  assert_output --partial 'SYSTEM:docker exec mybox socat -u /dev/null TCP6\:localhost\:45001 </dev/null 2>/dev/null && exec docker exec -i mybox socat -\,ignoreeof TCP6\:localhost\:45001'
+  assert_output --partial '|| exec docker exec -i mybox socat -\,ignoreeof TCP\:localhost\:45001'
 
   local argv; argv="$(cat "$TEST_TEMP/socat.argv")"
   local before="${argv%%TCP6*}"

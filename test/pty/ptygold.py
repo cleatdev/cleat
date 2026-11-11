@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ptygold.py: the screens of a walk as a text file a person can diff, and a
+"""ptygold.py: the screens of a walk as a text file a person can diff. Also a
 page that shows every such file in colour.
 
 A golden file holds every frame one walk kept (ptydrive.py run --json): the

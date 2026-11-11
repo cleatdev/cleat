@@ -1210,7 +1210,7 @@ SH
 # Tests of the instrument, so a green run above means something: it sees a
 # terminal left dirty, it names what it cannot model, it says what it waited
 # for and it sends no key to a program that asks for none. The rules every
-# walk is judged by each refuse a small program that breaks them, and the
+# walk is judged by each refuse a small program that breaks them. The
 # flicker check sees what a redraw showed on its way.
 
 @test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
@@ -1312,7 +1312,7 @@ SH
   assert_success
   assert_line "flicker: 0 of 3 redraws showed something on the way: 0 whole-screen erases, 0 scrolled rows, 0 cells drawn more than once, 0 of them across two reads, the longest 0 ms"
   # The same frame after an erase of the whole screen: the row that did not
-  # change went blank on the way, and so did the rest.
+  # change went blank on the way. So did the rest.
   run pty_walk 24x80 -c "$open"' printf "\\033[H\\033[2Jname: two\\033[K\\r\\nstate: up\\033[K\\r\\n\\033[J"; '"$shut" -- frame key:x frame key:x exit
   assert_success
   run pty_check flicker --expect erases=0,scrolls=0,cells=0

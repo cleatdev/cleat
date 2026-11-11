@@ -42,7 +42,7 @@ case "${1:-}" in
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/cleat-golden.XXXXXXXX")"
     trap 'rm -rf "$tmp"; _drop_test_lock' EXIT
     # Only the tests that hold a golden file write one. A walk that fails or
-    # breaks a rule fails its test here too, and then nothing is replaced.
+    # breaks a rule fails its test here too. Then nothing is replaced.
     if ! PTY_GOLDEN_WRITE="$tmp" "$BATS" --filter 'golden frames|characters outside ASCII' "$SCREENS"; then
       echo "golden.sh: a walk failed, so test/pty/golden is as it was" >&2
       exit 1

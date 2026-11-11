@@ -65,8 +65,8 @@ screens_walked() {
   done
 }
 
-# The scenes of the full screen in two groups: those walked by keys alone,
-# where every redraw is one frame, and those that open a prompt or a review.
+# The scenes of the full screen in two groups. Those walked by keys alone,
+# where every redraw is one frame. Then those that open a prompt or a review.
 EGRESS_KEY_SCENES="egress-front egress-custom egress-long"
 EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"

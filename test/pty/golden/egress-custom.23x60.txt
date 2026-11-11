@@ -1,0 +1,381 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    egress-custom
+about    Custom: the groups, a group ticked, a group opened, a service ticked, a service's hosts and the three modes.
+command  cleat egress
+window   23x60 (rows x columns)
+setup    no policy on disk
+steps    frame press:<DOWN><DOWN><DOWN><ENTER> snap:groups press:<SPACE> snap:group-ticked press:<DOWN><DOWN><RIGHT> snap:group-open press:<DOWN><DOWN><SPACE> snap:service-ticked press:<RIGHT> snap:service-hosts press:<LEFT><LEFT> snap:group-partly press:<UP><UP><UP><UP><RIGHT> snap:mode-second press:<RIGHT> snap:mode-third key:q exit
+ended    exit 0, terminal sane
+
+=== groups: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|    Mode    strict     (only the hosts ticked below)
+  6|
+  7|  Services (space ticks, → opens)                  1-4 of 5
+  8|    [/] Find a service
+  9|  ▸ [·] Code hosting        0 of 5
+ 10|    [·] Package registries  0 of 8
+ 11|    [·] System packages     0 of 5
+ 12|    [·] Cloud               0 of 3
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      GitHub, GitLab, Bitbucket and Azure DevOps.
+ 17|      0 of 5 on. → picks them one by one.
+ 18|      ! Anyone can publish there. A token in the box
+ 19|        can push your code out.
+ 20|
+ 21|  On save: 5 hosts allowed, was no control
+ 22|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 24-52 dim: (only the hosts ticked below)
+  7 3-59 dim: Services (space ticks, → opens)                  1-4 of 5
+  9 3-3 fg=cyan: ▸
+  9 6-6 dim: ·
+  9 9-20 bold: Code hosting
+  9 29-34 dim: 0 of 5
+ 10 6-6 dim: ·
+ 10 29-34 dim: 0 of 8
+ 11 6-6 dim: ·
+ 11 29-34 dim: 0 of 5
+ 12 6-6 dim: ·
+ 12 29-34 dim: 0 of 3
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 17 7-41 dim: 0 of 5 on. → picks them one by one.
+ 18 7-52 fg=214: ! Anyone can publish there. A token in the box
+ 19 9-31 dim: can push your code out.
+ 21 3-10 dim: On save:
+ 22 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+
+=== group-ticked: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|    Mode    strict     (only the hosts ticked below)
+  6|
+  7|  Services (space ticks, → opens)                  1-4 of 5
+  8|    [/] Find a service
+  9|  ▸ [✔] Code hosting        5 of 5
+ 10|    [·] Package registries  0 of 8
+ 11|    [·] System packages     0 of 5
+ 12|    [·] Cloud               0 of 3
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      GitHub, GitLab, Bitbucket and Azure DevOps.
+ 17|      5 of 5 on. → picks them one by one.
+ 18|      ! Anyone can publish there. A token in the box
+ 19|        can push your code out.
+ 20|
+ 21|  On save: 18 hosts allowed, was no control
+ 22|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 24-52 dim: (only the hosts ticked below)
+  7 3-59 dim: Services (space ticks, → opens)                  1-4 of 5
+  9 3-3 fg=cyan: ▸
+  9 6-6 fg=green: ✔
+  9 9-20 bold: Code hosting
+  9 29-34 dim: 5 of 5
+ 10 6-6 dim: ·
+ 10 29-34 dim: 0 of 8
+ 11 6-6 dim: ·
+ 11 29-34 dim: 0 of 5
+ 12 6-6 dim: ·
+ 12 29-34 dim: 0 of 3
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 17 7-41 dim: 5 of 5 on. → picks them one by one.
+ 18 7-52 fg=214: ! Anyone can publish there. A token in the box
+ 19 9-31 dim: can push your code out.
+ 21 3-10 dim: On save:
+ 22 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+
+=== group-open: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|    Mode    strict     (only the hosts ticked below)
+  6|
+  7|  System packages (space ticks)                    1-4 of 5
+  8|    [/] Find a service
+  9|  ▸ [·] apt-debian        ! reaches other sites
+ 10|    [·] apt-image-extras
+ 11|    [·] apt-ubuntu
+ 12|    [·] debian-mirror
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      deb.debian.org
+ 17|      ! This also reaches other sites on the same server.
+ 18|      Checked 2026-09-21.
+ 19|
+ 20|
+ 21|  On save: 18 hosts allowed, was no control
+ 22|  ↑/↓ move  space tick  → its hosts  ⏎ save  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 24-52 dim: (only the hosts ticked below)
+  7 3-59 dim: System packages (space ticks)                    1-4 of 5
+  9 3-3 fg=cyan: ▸
+  9 6-6 dim: ·
+  9 9-18 bold: apt-debian
+  9 27-47 fg=214: ! reaches other sites
+ 10 6-6 dim: ·
+ 11 6-6 dim: ·
+ 12 6-6 dim: ·
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-20 dim: deb.debian.org
+ 17 7-57 fg=214: ! This also reaches other sites on the same server.
+ 18 7-25 dim: Checked 2026-09-21.
+ 21 3-10 dim: On save:
+ 22 3-53 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  q cancel
+
+=== service-ticked: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|    Mode    strict     (only the hosts ticked below)
+  6|
+  7|  System packages (space ticks)                    1-4 of 5
+  8|    [/] Find a service
+  9|    [·] apt-debian        ! reaches other sites
+ 10|    [·] apt-image-extras
+ 11|  ▸ [✔] apt-ubuntu
+ 12|    [·] debian-mirror
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      archive.ubuntu.com, security.ubuntu.com and 1 more
+ 17|      Reaches this service and nothing else.
+ 18|
+ 19|
+ 20|
+ 21|  On save: 21 hosts allowed, was no control
+ 22|  ↑/↓ move  space tick  → its hosts  ⏎ save  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 24-52 dim: (only the hosts ticked below)
+  7 3-59 dim: System packages (space ticks)                    1-4 of 5
+  9 6-6 dim: ·
+  9 27-47 fg=214: ! reaches other sites
+ 10 6-6 dim: ·
+ 11 3-3 fg=cyan: ▸
+ 11 6-6 fg=green: ✔
+ 11 9-18 bold: apt-ubuntu
+ 12 6-6 dim: ·
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-56 dim: archive.ubuntu.com, security.ubuntu.com and 1 more
+ 17 7-44 dim: Reaches this service and nothing else.
+ 21 3-10 dim: On save:
+ 22 3-53 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  q cancel
+
+=== service-hosts: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|  apt-ubuntu (apt-get on Ubuntu)
+  6|  ▸ [✔] archive.ubuntu.com        comes with the service
+  7|    [✔] security.ubuntu.com       comes with the service
+  8|    [✔] ports.ubuntu.com          comes with the service
+  9|
+ 10|      apt on an Ubuntu base
+ 11|      Reaches this service and nothing else.
+ 12|      It comes with the service: one tick for all 3.
+ 13|      Checked 2026-09-21.
+ 14|
+ 15|  On save: 21 hosts allowed, was no control
+ 16|  ↑/↓ move  space tick  ← back  ⏎ save
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 3-12 bold: apt-ubuntu
+  5 14-32 dim: (apt-get on Ubuntu)
+  6 3-3 fg=cyan: ▸
+  6 6-6 fg=green: ✔
+  6 9-26 bold: archive.ubuntu.com
+  6 35-56 dim: comes with the service
+  7 6-6 fg=green: ✔
+  7 35-56 dim: comes with the service
+  8 6-6 fg=green: ✔
+  8 35-56 dim: comes with the service
+ 10 7-27 dim: apt on an Ubuntu base
+ 11 7-44 dim: Reaches this service and nothing else.
+ 12 7-52 dim: It comes with the service: one tick for all 3.
+ 13 7-25 dim: Checked 2026-09-21.
+ 15 3-10 dim: On save:
+ 16 3-38 dim: ↑/↓ move  space tick  ← back  ⏎ save
+
+=== group-partly: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|    Mode    strict     (only the hosts ticked below)
+  6|
+  7|  Services (space ticks, → opens)                  1-4 of 5
+  8|    [/] Find a service
+  9|    [✔] Code hosting        5 of 5
+ 10|    [·] Package registries  0 of 8
+ 11|  ▸ [-] System packages     1 of 5
+ 12|    [·] Cloud               0 of 3
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      apt for Debian and Ubuntu. Homebrew too.
+ 17|      1 of 5 on. → picks them one by one.
+ 18|      ! The Debian server also answers for other sites.
+ 19|        Homebrew's hosts hold files anyone uploaded.
+ 20|
+ 21|  On save: 21 hosts allowed, was no control
+ 22|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 24-52 dim: (only the hosts ticked below)
+  7 3-59 dim: Services (space ticks, → opens)                  1-4 of 5
+  9 6-6 fg=green: ✔
+  9 29-34 dim: 5 of 5
+ 10 6-6 dim: ·
+ 10 29-34 dim: 0 of 8
+ 11 3-3 fg=cyan: ▸
+ 11 6-6 fg=green: -
+ 11 9-23 bold: System packages
+ 11 29-34 dim: 1 of 5
+ 12 6-6 dim: ·
+ 12 29-34 dim: 0 of 3
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-46 dim: apt for Debian and Ubuntu. Homebrew too.
+ 17 7-41 dim: 1 of 5 on. → picks them one by one.
+ 18 7-55 fg=214: ! The Debian server also answers for other sites.
+ 19 9-52 dim: Homebrew's hosts hold files anyone uploaded.
+ 21 3-10 dim: On save:
+ 22 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+
+=== mode-second: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|  ▸ Mode    open ›     (per box only, not saved here)
+  6|
+  7|  Services (space ticks, → opens)                  1-4 of 5
+  8|    [/] Find a service
+  9|    [✔] Code hosting        5 of 5
+ 10|    [·] Package registries  0 of 8
+ 11|    [-] System packages     1 of 5
+ 12|    [·] Cloud               0 of 3
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      Open lets a box reach any host. Each one is logged.
+ 17|      It is set per box: cleat egress open <box>.
+ 18|      For every box, type cleat egress open --always.
+ 19|      Saving here keeps mode strict.
+ 20|
+ 21|  On save: keeps strict, 21 hosts allowed
+ 22|  ↑/↓ move  → change mode  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 3-3 fg=cyan: ▸
+  5 5-8 bold: Mode
+  5 13-16 bold: open
+  5 24-53 dim: (per box only, not saved here)
+  7 3-59 dim: Services (space ticks, → opens)                  1-4 of 5
+  9 6-6 fg=green: ✔
+  9 29-34 dim: 5 of 5
+ 10 6-6 dim: ·
+ 10 29-34 dim: 0 of 8
+ 11 6-6 fg=green: -
+ 11 29-34 dim: 1 of 5
+ 12 6-6 dim: ·
+ 12 29-34 dim: 0 of 3
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-57 dim: Open lets a box reach any host. Each one is logged.
+ 17 7-49 dim: It is set per box: cleat egress open <box>.
+ 18 7-53 dim: For every box, type cleat egress open --always.
+ 19 7-36 dim: Saving here keeps mode strict.
+ 21 3-10 dim: On save:
+ 22 3-53 dim: ↑/↓ move  → change mode  ⏎ save  esc back  q cancel
+
+=== mode-third: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine c…
+  4|
+  5|  ▸ Mode    off ›      (no control for new boxes)
+  6|
+  7|  Services (space ticks, → opens)                  1-4 of 5
+  8|    [/] Find a service
+  9|    [✔] Code hosting        5 of 5
+ 10|    [·] Package registries  0 of 8
+ 11|    [-] System packages     1 of 5
+ 12|    [·] Cloud               0 of 3
+ 13|  Hosts (space ticks)
+ 14|    [+] Add a host
+ 15|
+ 16|      New boxes get a normal network: any host, any port.
+ 17|      Nothing is blocked or logged. A box made with a cage
+ 18|      refuses to start until cleat egress off recreates it.
+ 19|      Saving asks you to confirm.
+ 20|
+ 21|  On save: no control for new boxes
+ 22|  ↑/↓ move  → change mode  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  5 3-3 fg=cyan: ▸
+  5 5-8 bold: Mode
+  5 13-15 bold: off
+  5 24-49 dim: (no control for new boxes)
+  7 3-59 dim: Services (space ticks, → opens)                  1-4 of 5
+  9 6-6 fg=green: ✔
+  9 29-34 dim: 5 of 5
+ 10 6-6 dim: ·
+ 10 29-34 dim: 0 of 8
+ 11 6-6 fg=green: -
+ 11 29-34 dim: 1 of 5
+ 12 6-6 dim: ·
+ 12 29-34 dim: 0 of 3
+ 13 3-21 dim: Hosts (space ticks)
+ 16 7-57 dim: New boxes get a normal network: any host, any port.
+ 17 7-58 dim: Nothing is blocked or logged. A box made with a cage
+ 18 7-59 dim: refuses to start until cleat egress off recreates it.
+ 19 7-33 dim: Saving asks you to confirm.
+ 21 3-10 dim: On save:
+ 22 3-53 dim: ↑/↓ move  → change mode  ⏎ save  esc back  q cancel
+
+=== end: main screen, cursor at row 2 col 1
+  1|  ▸ Nothing saved.
+--- colour
+  1 3-3 fg=blue: ▸

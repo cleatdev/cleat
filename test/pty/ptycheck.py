@@ -12,11 +12,13 @@ USAGE
       Every screen the program stopped on (it asked for a key, or it ended)
       against the rules below. Exit 1 when one is broken. --line-wraps lets
       lines typed at on the shell's own screen reach the edge and wrap.
-  ptycheck.py flicker [--detail] <tape>...
+  ptycheck.py flicker [--detail] [--expect erases=N,scrolls=N,cells=N] <tape>...
       What each redraw showed on its way from one stopped screen to the next:
       a whole-screen erase, a scroll, a cell that went blank and came back.
       Prints one line per redraw that showed something and one summary line.
-      Always exit 0: the caller holds the summary line.
+      Exit 0, or 1 when a count named by --expect is not the count found.
+      Those three counts depend on the bytes alone. How many of the cells
+      were split across two reads and for how long depends on the host.
   ptycheck.py glyphs  <tape>...
       Every character outside ASCII that reached a stopped screen, with its
       East Asian width class. Exit 1 on a wide, combining or broken one.
@@ -394,10 +396,11 @@ def flicker_words(f):
         parts.append("whole screen erased" if f["clears"] == 1 else "whole screen erased %d times" % f["clears"])
     if f["scrolls"]:
         parts.append("scrolled %d row%s" % (f["scrolls"], "" if f["scrolls"] == 1 else "s"))
-    for key, words in (("blanked", "went blank and were drawn again"), ("flashed", "changed and came back"),
-                       ("rewritten", "were drawn twice")):
+    for key, one, many in (("blanked", "went blank and was drawn again", "went blank and were drawn again"),
+                           ("flashed", "changed and came back", "changed and came back"),
+                           ("rewritten", "was drawn twice", "were drawn twice")):
         if f[key]:
-            parts.append("%d cell%s %s" % (f[key], "" if f[key] == 1 else "s", words))
+            parts.append("%d cell%s %s" % (f[key], "" if f[key] == 1 else "s", one if f[key] == 1 else many))
     if f["across"]:
         parts.append("%d of them across two reads, the longest %d ms" % (f["across"], f["ms"]))
     return ", ".join(parts)
@@ -405,9 +408,19 @@ def flicker_words(f):
 
 def cmd_flicker(argv):
     detail = False
-    if argv[:1] == ["--detail"]:
-        detail = True
-        argv = argv[1:]
+    expect = {}
+    while argv[:1] in (["--detail"], ["--expect"]):
+        if argv[0] == "--detail":
+            detail = True
+            argv = argv[1:]
+        else:
+            for pair in argv[1].split(","):
+                k, _, v = pair.partition("=")
+                if k not in ("erases", "scrolls", "cells") or not v.isdigit():
+                    sys.stderr.write("ptycheck: --expect takes erases=N, scrolls=N and cells=N\n")
+                    return 2
+                expect[k] = int(v)
+            argv = argv[2:]
     redraws = dirty = clears = scrolls = cells = across = 0
     longest = 0
     for path in argv:
@@ -415,6 +428,8 @@ def cmd_flicker(argv):
         prev = "start"
         for st in rp.stops:
             f = flicker_of(st)
+            if st.n == 1 and st.screen == "main":
+                f["scrolls"] = 0        # a screen drawn on the shell's own screen scrolls as it opens
             n = f["blanked"] + f["flashed"] + f["rewritten"]
             redraws += 1
             if f["clears"] or f["scrolls"] or n:
@@ -436,7 +451,11 @@ def cmd_flicker(argv):
           "%d cell%s drawn more than once, %d of them across two reads, the longest %d ms" % (
               dirty, redraws, clears, "" if clears == 1 else "s", scrolls, "" if scrolls == 1 else "s",
               cells, "" if cells == 1 else "s", across, longest))
-    return 0
+    found = {"erases": clears, "scrolls": scrolls, "cells": cells}
+    off = ["%s: expected %d, found %d" % (k, expect[k], found[k]) for k in sorted(expect) if expect[k] != found[k]]
+    for line in off:
+        print("flicker: " + line)
+    return 1 if off else 0
 
 
 # ── glyphs ──────────────────────────────────────────────────────────────────
@@ -520,11 +539,13 @@ SGR_RE = re.compile(r"\x1b\[([0-9;]*)m")
 
 
 def tmux_cells(text, rows, cols):
-    """tmux capture-pane -e output as rows of (char, style)."""
+    """tmux capture-pane -e output as rows of (char, style). tmux writes a
+    colour only where it changes and carries it over the end of a line, so
+    the second row of a wrapped coloured line starts with no sequence."""
     out = []
+    fg, bold, dim, underline = ptydrive.PLAIN
     for line in text.split("\n")[:rows]:
         cells = []
-        fg, bold, dim, underline = ptydrive.PLAIN
         pos = 0
         for m in SGR_RE.finditer(line):
             for ch in line[pos:m.start()]:

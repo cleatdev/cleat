@@ -1,0 +1,101 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    typed-choices
+about    A window too small for the full screen: the typed choices, the review of one, a no and q.
+command  cleat egress
+window   20x70 (rows x columns)
+setup    no policy on disk
+steps    at:or q to cancel: snap:choices key:2<ENTER> wait:Save? [Y/n] at:Save? [Y/n] snap:review key:n<ENTER> wait:Not saved. at:or q to cancel: snap:not-saved key:q<ENTER> exit
+ended    exit 0, terminal sane
+
+=== choices: main screen, cursor at row 7 col 34
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|    1  No limits
+  4|    2  Development tools
+  5|    3  Claude only
+  6|    4  Custom
+  7|  Choose 1 to 4, or q to cancel:
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+
+=== review: main screen, cursor at row 20 col 17
+  1|    2  Development tools
+  2|    3  Claude only
+  3|    4  Custom
+  4|  Choose 1 to 4, or q to cancel: 2
+  5|
+  6|  Save what every box may reach?
+  7|
+  8|    Choice    Development tools
+  9|    Mode      strict, only the hosts ticked
+ 10|    Added     17 services and 6 hosts (the Development tools set)
+ 11|    Allowed   49 hosts, HTTPS only. Was no control.
+ 12|
+ 13|  ! pypi, rust, ruby and apt-debian also reach other sites on the
+ 14|    same server.
+ 15|  ! Anyone can upload to github-raw, objects.githubusercontent.com,
+ 16|    release-assets.githubusercontent.com and
+ 17|    github-releases.githubusercontent.com.
+ 18|
+ 19|    No box can read or change this file.
+ 20|    Save? [Y/n]
+--- colour
+  6 3-32 bold: Save what every box may reach?
+ 13 3-3 fg=214: !
+ 15 3-3 fg=214: !
+ 19 5-40 dim: No box can read or change this file.
+
+=== not-saved: main screen, cursor at row 20 col 34
+  1|    Choice    Development tools
+  2|    Mode      strict, only the hosts ticked
+  3|    Added     17 services and 6 hosts (the Development tools set)
+  4|    Allowed   49 hosts, HTTPS only. Was no control.
+  5|
+  6|  ! pypi, rust, ruby and apt-debian also reach other sites on the
+  7|    same server.
+  8|  ! Anyone can upload to github-raw, objects.githubusercontent.com,
+  9|    release-assets.githubusercontent.com and
+ 10|    github-releases.githubusercontent.com.
+ 11|
+ 12|    No box can read or change this file.
+ 13|    Save? [Y/n] n
+ 14|  ▸ Not saved.
+ 15|
+ 16|    1  No limits
+ 17|    2  Development tools
+ 18|    3  Claude only
+ 19|    4  Custom
+ 20|  Choose 1 to 4, or q to cancel:
+--- colour
+  6 3-3 fg=214: !
+  8 3-3 fg=214: !
+ 12 5-40 dim: No box can read or change this file.
+ 14 3-3 fg=blue: ▸
+
+=== end: main screen, cursor at row 20 col 1
+  1|    Added     17 services and 6 hosts (the Development tools set)
+  2|    Allowed   49 hosts, HTTPS only. Was no control.
+  3|
+  4|  ! pypi, rust, ruby and apt-debian also reach other sites on the
+  5|    same server.
+  6|  ! Anyone can upload to github-raw, objects.githubusercontent.com,
+  7|    release-assets.githubusercontent.com and
+  8|    github-releases.githubusercontent.com.
+  9|
+ 10|    No box can read or change this file.
+ 11|    Save? [Y/n] n
+ 12|  ▸ Not saved.
+ 13|
+ 14|    1  No limits
+ 15|    2  Development tools
+ 16|    3  Claude only
+ 17|    4  Custom
+ 18|  Choose 1 to 4, or q to cancel: q
+ 19|  ▸ Nothing saved.
+--- colour
+  4 3-3 fg=214: !
+  6 3-3 fg=214: !
+ 10 5-40 dim: No box can read or change this file.
+ 12 3-3 fg=blue: ▸
+ 19 3-3 fg=blue: ▸

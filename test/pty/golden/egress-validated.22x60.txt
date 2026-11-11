@@ -1,0 +1,119 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    egress-validated
+about    On an engine cleat has validated, as on a Mac with Docker Desktop: no engine line, down to the 22 row minimum.
+command  cleat egress
+window   22x60 (rows x columns)
+setup    a validated engine
+steps    frame snap:front press:<DOWN><RIGHT> snap:list key:<ENTER> wait:Save? [Y/n] snap:review key:<ENTER> exit
+ended    exit 0, terminal sane
+
+=== front: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|
+  4|  ▸ ● No limits            now
+  5|    ○ Development tools
+  6|    ○ Claude only
+  7|    ○ Custom
+  8|
+  9|      Boxes reach any site on any port, as before.
+ 10|      Nothing is blocked and nothing is logged.
+ 11|
+ 12|
+ 13|
+ 14|  On save: no control for new boxes
+ 15|  ↑/↓ choose  ⏎ save  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-3 fg=cyan: ▸
+  4 5-5 fg=green: ●
+  4 7-15 bold: No limits
+  4 28-30 dim: now
+  5 5-5 dim: ○
+  6 5-5 dim: ○
+  7 5-5 dim: ○
+  9 7-50 dim: Boxes reach any site on any port, as before.
+ 10 7-47 dim: Nothing is blocked and nothing is logged.
+ 14 3-10 dim: On save:
+ 15 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
+
+=== list: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|
+  4|    Mode    strict     (only the hosts ticked below)
+  5|
+  6|  Services (space ticks, → opens)                  1-3 of 5
+  7|    [/] Find a service
+  8|  ▸ [✔] Code hosting        5 of 5
+  9|    [✔] Package registries  8 of 8
+ 10|    [-] System packages     3 of 5
+ 11|  Hosts (space ticks)                              1-1 of 6
+ 12|    [✔] objects.githubus… ! anyone can upload
+ 13|    [+] Add a host
+ 14|
+ 15|      GitHub, GitLab, Bitbucket and Azure DevOps.
+ 16|      5 of 5 on and 3 sites. → picks them one by one.
+ 17|      ! Anyone can publish there. A token in the box
+ 18|        can push your code out.
+ 19|
+ 20|  On save: 49 hosts allowed, was no control
+ 21|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 24-52 dim: (only the hosts ticked below)
+  6 3-59 dim: Services (space ticks, → opens)                  1-3 of 5
+  8 3-3 fg=cyan: ▸
+  8 6-6 fg=green: ✔
+  8 9-20 bold: Code hosting
+  8 29-34 dim: 5 of 5
+  9 6-6 fg=green: ✔
+  9 29-34 dim: 8 of 8
+ 10 6-6 fg=green: -
+ 10 29-34 dim: 3 of 5
+ 11 3-59 dim: Hosts (space ticks)                              1-1 of 6
+ 12 6-6 fg=green: ✔
+ 12 27-45 fg=214: ! anyone can upload
+ 15 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 16 7-53 dim: 5 of 5 on and 3 sites. → picks them one by one.
+ 17 7-52 fg=214: ! Anyone can publish there. A token in the box
+ 18 9-31 dim: can push your code out.
+ 20 3-10 dim: On save:
+ 21 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+
+=== review: alt screen, cursor at row 18 col 17
+  1|
+  2|  Save what every box may reach?
+  3|
+  4|    Choice    Development tools
+  5|    Mode      strict, only the hosts ticked
+  6|    Added     17 services and 6 hosts (the Development
+  7|              tools set)
+  8|    Allowed   49 hosts, HTTPS only. Was no control.
+  9|
+ 10|  ! pypi, rust, ruby and apt-debian also reach other sites
+ 11|    on the same server.
+ 12|  ! Anyone can upload to github-raw,
+ 13|    objects.githubusercontent.com,
+ 14|    release-assets.githubusercontent.com and
+ 15|    github-releases.githubusercontent.com.
+ 16|
+ 17|    No box can read or change this file.
+ 18|    Save? [Y/n]
+--- colour
+  2 3-32 bold: Save what every box may reach?
+ 10 3-3 fg=214: !
+ 12 3-3 fg=214: !
+ 17 5-40 dim: No box can read or change this file.
+
+=== end: main screen, cursor at row 4 col 1
+  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/conf
+  2|ig
+  3|    Applies to the next box you start.
+--- colour
+  1 3-60 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/home/.config/cleat/conf
+  2 1-2 fg=green: ig

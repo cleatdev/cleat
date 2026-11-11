@@ -1,0 +1,156 @@
+#!/usr/bin/env bats
+# ─────────────────────────────────────────────────────────────────────────────
+# THE SCREENS WITHOUT EYES
+#
+# The egress editor, its typed form and cleat config, each walked in a real
+# terminal (test/pty/ptydrive.py) through every state a person can reach, at
+# several window sizes. What the walks show is judged four ways:
+#
+#   golden frames   every kept screen as text with its colours, compared byte
+#                   for byte with the files in test/pty/golden. A change of a
+#                   word, a column or a colour fails here with a diff.
+#                   test/pty/golden.sh update accepts it, review shows it.
+#   the rules       every screen a walk stopped on, by ptycheck.py frames:
+#                   inside the window, no wrap, no scroll, the terminal given
+#                   back as it was. pty_walk applies them to every walk.
+#   on the way      what each redraw showed between two settled screens, by
+#                   ptycheck.py flicker: a whole-screen erase, a scroll, a
+#                   cell that went blank and came back.
+#   the characters  every character outside ASCII and what a terminal that
+#                   draws ambiguous ones wide makes of the screens, then the
+#                   same bytes through tmux, a second terminal emulator.
+#
+# The scenes are in test/pty/scenes.bash. A scene is walked once per run of
+# this file, whichever tests read it. See test/pty/README.md.
+# ─────────────────────────────────────────────────────────────────────────────
+
+load "../setup"
+load "../pty/pty"
+load "../pty/scenes"
+
+setup() {
+  _common_setup
+  _pty_setup
+}
+
+teardown() {
+  _common_teardown
+}
+
+# Every window of the scenes: the walk met its steps and kept the rules, and
+# its frames are the golden file.
+screens_match() {
+  local scene size
+  pty_gold_need "$@"
+  for scene in "$@"; do
+    for size in $(pty_gold_sizes "$scene"); do
+      run pty_gold_walked "$scene" "$size"
+      assert_success
+      run pty_gold_same "$scene" "$size"
+      assert_success
+    done
+  done
+}
+
+EGRESS_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
+TYPED_SCENES="typed-choices typed-list"
+CONFIG_SCENES="config-global config-save config-project"
+
+# ── Golden frames ───────────────────────────────────────────────────────────
+
+@test "screens: the egress editor draws its golden frames in every window" {
+  screens_match $EGRESS_SCENES
+}
+
+@test "screens: the typed form of the egress editor draws its golden frames" {
+  screens_match $TYPED_SCENES
+}
+
+@test "screens: cleat config draws its golden frames in every window" {
+  screens_match $CONFIG_SCENES
+}
+
+@test "screens: every scene has its golden files, no file is left over and the gallery shows what they hold" {
+  # No walk here: the files against the list of scenes. A scene taken out of
+  # test/pty/scenes.bash must take its files with it and a new one needs
+  # them, both by test/pty/golden.sh update.
+  local scene size want=""
+  for scene in $PTY_SCENES; do
+    for size in $(pty_gold_sizes "$scene"); do
+      want="$want$scene.$size.txt"$'\n'
+    done
+  done
+  run bash -c 'cd "$1" && ls *.txt | LC_ALL=C sort' _ "$PTY_GOLDEN_DIR"
+  assert_success
+  assert_output "$(printf '%s' "$want" | LC_ALL=C sort)"
+  # The gallery is built from those files and from nothing else.
+  python3 "$PTYGOLD" gallery "$PTY_GOLDEN_DIR" > "$TEST_TEMP/gallery.html"
+  run cmp "$TEST_TEMP/gallery.html" "$PTY_GOLDEN_DIR/gallery.html"
+  assert_success
+}
+
+# ── On the way from one screen to the next ──────────────────────────────────
+# ptycheck.py flicker plays a walk's bytes again and says what each redraw
+# showed between two settled screens. The three counts held here depend on
+# the bytes alone, never on how fast the host is.
+
+@test "screens: no key on the front screen, the list, a group or a service's hosts erases the screen, scrolls it or draws a cell twice" {
+  pty_gold_need egress-front egress-custom
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes egress-front egress-custom)
+  assert_success
+  assert_line --partial "flicker: 0 of 81 redraws showed something on the way"
+}
+
+@test "screens: the prompts and the review of the egress editor never scroll and erase the screen only where a review opens" {
+  # Every review opens with an erase of the whole screen and stays blank until
+  # its text is folded: 14 of them in these walks. A number that drops means
+  # that was fixed. One that grows means another screen began to do it.
+  pty_gold_need egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated
+  run python3 "$PTYCHECK" flicker --expect erases=14,scrolls=0 \
+    $(pty_gold_tapes egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated)
+  assert_success
+}
+
+@test "screens: a key in cleat config never erases the whole screen and never scrolls it" {
+  # Every key does blank the rows it draws again, see the findings of T4 in
+  # test/e2e/COVERAGE.md. What is held here is that it does no worse.
+  pty_gold_need $CONFIG_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0 $(pty_gold_tapes $CONFIG_SCENES)
+  assert_success
+}
+
+# ── The characters ──────────────────────────────────────────────────────────
+
+# The table of ptycheck.py glyphs over every walk, then how many screens
+# break in a terminal that draws ambiguous-width characters two columns wide.
+screens_glyphs() {
+  local tapes rc=0
+  tapes="$(pty_gold_tapes $PTY_SCENES)"
+  python3 "$PTYCHECK" glyphs $tapes || rc=$?
+  python3 "$PTYCHECK" wide $tapes | tail -1
+  return "$rc"
+}
+
+@test "screens: the characters outside ASCII are the listed ones, none is wide and the screens that break where ambiguous ones are drawn wide are counted" {
+  pty_gold_need $PTY_SCENES
+  screens_glyphs > "$TEST_TEMP/glyphs.list" || true
+  run screens_glyphs
+  assert_success
+  refute_output --partial "REFUSED"
+  if [ -n "${PTY_GOLDEN_WRITE:-}" ]; then
+    cp "$TEST_TEMP/glyphs.list" "$PTY_GOLDEN_WRITE/glyphs.list"
+    return 0
+  fi
+  # A new character is a decision: does Terminal.app's font have it, is it
+  # one column everywhere. test/pty/golden.sh update accepts the new list.
+  run diff -u "$PTY_GOLDEN_DIR/glyphs.list" "$TEST_TEMP/glyphs.list"
+  assert_success
+}
+
+@test "screens: tmux draws every stopped screen of every walk as the driver's own emulator does" {
+  command -v tmux >/dev/null 2>&1 || skip "needs tmux"
+  pty_gold_need $PTY_SCENES
+  run python3 "$PTYCHECK" tmux $(pty_gold_tapes $PTY_SCENES)
+  assert_success
+  assert_line --regexp "^tmux: [1-9][0-9]+ stops compared in [0-9]+ walks, 0 not compared, 0 differences$"
+}

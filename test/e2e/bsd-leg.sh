@@ -29,7 +29,7 @@
 #
 # What it cannot say, because the leg is not a Mac:
 #   - The kernel is Linux. uname says so, so every `_is_macos` branch of the
-#     CLI stays dark, and so do Docker Desktop, VirtioFS and the Keychain.
+#     CLI stays dark. So do Docker Desktop, VirtioFS and the Keychain.
 #   - The file system tells File from file. APFS does not.
 #   - The regex library is musl's. `\+`, `\|` and `\?` in a basic pattern,
 #     `\s` and a `\n` in a sed replacement all work there. Apple's sed takes
@@ -858,7 +858,7 @@ c_B13() {
 
 c_B20() {
   local names
-  names="$(unit_names '*' | grep -v -x -E 'helpers|config|smoke|egress_.*'; echo egress_ui)"
+  names="$(unit_names '*' | grep -v -x -E 'helpers|config|smoke|egress_.*'; unit_names egress_ui)"
   # shellcheck disable=SC2086
   unit_case $names
 }
@@ -931,8 +931,9 @@ c_B31() {
   [ "$OPT_ASSUME" = 1 ] && flag=" --assume-validated"
   real_script "$out" "./test/e2e/prove-bites.sh$flag" || return
   work="$(printf '%s\n' "$REAL_VERDICT" | sed -n 's/.* Outputs: \(\/[A-Za-z0-9/._-]*\)$/\1/p')"
-  if [ -n "$work" ] && [ -d "$work" ]; then
-    mkdir -p "$LOGS/B31.evidence" && cp "$work"/*.out "$LOGS/B31.evidence/" 2>/dev/null
+  # Its outputs sit in the leg's own TMPDIR, which is not a path of this machine.
+  if [ -n "$work" ]; then
+    docker cp "$CN_ENGINE:$work" "$LOGS/B31.evidence" >/dev/null 2>&1 || true
   fi
   if [ -z "$REAL_VERDICT" ]; then
     fail "prove-bites.sh ended with status $REAL_RC and no verdict. Its last lines:"

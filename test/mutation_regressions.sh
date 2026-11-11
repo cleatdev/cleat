@@ -20023,6 +20023,16 @@ s@A service name ticks it\. A host name adds it\.@A service name ticks it. A hos
 SED
 try "vnext_screens_typed_words" "the typed form of the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 
+# The window of the host rows stopped one row short of the cursor, so with
+# more sites than rows the row under the cursor was not on the screen. Only
+# the scene of a long policy has more sites than rows.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_list()/,/^}$/{
+  s@hfirst=[$](( i - _EG_HV + 1 ))@hfirst=$(( i - _EG_HV ))@
+}
+SED
+try "vnext_screens_egress_long_window" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
 # The tick of a capability turned from green to cyan.
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{

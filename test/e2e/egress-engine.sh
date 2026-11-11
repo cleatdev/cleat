@@ -61,7 +61,7 @@ G06||the machine under the engine dies under an open session: status says Gatewa
 G07||the resume after that death keeps the gateway the daemon started, with no relay alarm
 G08||a freeze under an open session: it stays attached, status reads healthy and listening within a minute
 G09||a night in minutes: requests through three freezes and a quit, none lost outside a window the test opened
-G10|F1|a docker call that fails as the session starts ends cleat with words and not a shell error
+G10||a docker read that fails as a session starts: the session opens all the same, or cleat ends with words
 '
 
 usage() {
@@ -455,13 +455,16 @@ want_reach() {                           # <label>
 # ── The session: the CLI under a real terminal, held in the background ───────
 claude_count() { docker top "$CN" -eo pid,args 2>/dev/null | awk '$2 == "claude" || $2 ~ /\/claude$/ { n++ } END { print n + 0 }'; }
 S_RAW=""
+# SESSION_PATH, when set, is the PATH of the session alone: a case puts a
+# docker of its own in front of cleat there and nowhere else.
+SESSION_PATH=""
 session_open() {                         # <tag> [cleat args...] : rc 0 once a new claude runs in the box
   local tag="$1" before i=0
   shift
   S_RAW="$LOGS/$CASE_ID.$tag.raw"
   rm -f "$S_RAW" "$S_RAW.status" "$S_RAW.keys"
   before="$(claude_count)"
-  ( cd "$PROJ" && exec python3 "$PTYHOLD" --out "$S_RAW" --in "$S_RAW.keys" --max 1200 -- "$CLEAT_COPY" "$@" ) >/dev/null 2>&1 &
+  ( cd "$PROJ" && PATH="${SESSION_PATH:-$PATH}" exec python3 "$PTYHOLD" --out "$S_RAW" --in "$S_RAW.keys" --max 1200 -- "$CLEAT_COPY" "$@" ) >/dev/null 2>&1 &
   SESSION_PID=$!
   printf -- '--- session %s opened: cleat %s (terminal bytes in %s)\n' "$tag" "$*" "$S_RAW" >> "$CASE_LOG"
   while [ "$i" -lt 90 ]; do
@@ -976,45 +979,89 @@ c_G09() {
   session_kill
 }
 
-# Finding F1. The engine going in the second a session starts cannot be timed,
-# so one docker call of that second is made to fail instead: the read of the
-# box user that comes right after the launch summary.
-c_G10() {
-  local shim="$ROOT/shim" after
-  to_caged || { fail "the cage could not be brought up"; return 0; }
-  mkdir -p "$shim"
-  cat > "$shim/docker" <<EOF
+# Finding F1, fixed in the CLI. The engine going in the second a session
+# starts cannot be timed, so the docker calls of that second are made to fail
+# instead: the two reads of the box that come right after the launch summary
+# (what the box was told at create, what it runs as). A docker of the case's
+# own stands in front of cleat for the session alone.
+g10_shim() {                             # <dir> <mode: told|probe|gone>
+  local real
+  real="$(command -v docker)"
+  mkdir -p "$1"
+  cat > "$1/docker" <<EOF
 #!/bin/sh
-# One docker call fails, once: the engine went away at that instant.
-case "\$*" in "exec "*" id -u coder")
-  if [ -f "$shim/armed" ]; then rm -f "$shim/armed"; exit 1; fi ;;
+# told, probe: one read of the remap wait fails, once. gone: from that read on
+# every call fails the way a daemon that went away makes it fail.
+if [ -f "$1/gone" ]; then
+  echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
+  exit 1
+fi
+hit=0
+case "$2:\$*" in
+  probe:exec\ *\ id\ -u\ coder) hit=1 ;;
+  told:inspect\ $CN\ --format\ *Config.Env*|gone:inspect\ $CN\ --format\ *Config.Env*) hit=1 ;;
 esac
-exec "$(command -v docker)" "\$@"
+if [ "\$hit" = 1 ] && [ -f "$1/armed" ]; then
+  rm -f "$1/armed"
+  if [ "$2" = gone ]; then
+    : > "$1/gone"
+    echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
+  fi
+  exit 1
+fi
+exec "$real" "\$@"
 EOF
-  chmod 0755 "$shim/docker"
-  : > "$shim/armed"
-  S_RAW="$LOGS/$CASE_ID.t1.raw"
+  chmod 0755 "$1/docker"
+  rm -f "$1/gone"
+  : > "$1/armed"
+}
+c_G10() {
+  local shim="$ROOT/shim" after which st
+  to_caged || { fail "the cage could not be brought up"; return 0; }
+  # One read fails once and the engine is there: the session opens.
+  for which in told probe; do
+    g10_shim "$shim" "$which"
+    SESSION_PATH="$shim:$PATH"
+    if session_open "$which"; then
+      session_text "a session start whose read ($which) failed once"
+    else
+      session_text "a session start whose read ($which) failed once and that did not open"
+      fail "one failed read of the box ($which) as the session started and no session opened: cleat ended with $(cat "$S_RAW.status" 2>/dev/null || echo no status)"
+    fi
+    SESSION_PATH=""
+    want_not "unbound variable" "a failed read ($which): cleat printed a shell error"
+    want_not "syntax error" "a failed read ($which): cleat printed a shell error"
+    [ ! -f "$shim/armed" ] || fail "the docker read this case fails ($which) was never made, so nothing was tested"
+    session_kill
+  done
+  # The engine is gone from that read on: cleat ends by itself and says why.
+  g10_shim "$shim" gone
+  S_RAW="$LOGS/$CASE_ID.gone.raw"
   rm -f "$S_RAW" "$S_RAW.status"
-  ( cd "$PROJ" && PATH="$shim:$PATH" exec python3 "$PTYHOLD" --out "$S_RAW" --max 40 -- "$CLEAT_COPY" ) >/dev/null 2>&1 &
+  ( cd "$PROJ" && PATH="$shim:$PATH" exec python3 "$PTYHOLD" --out "$S_RAW" --max 90 -- "$CLEAT_COPY" ) >/dev/null 2>&1 &
   SESSION_PID=$!
-  session_wait_end 50 || session_kill
-  session_text "a session start whose read of the box user failed"
+  session_wait_end 100 || session_kill
+  session_text "a session start whose engine went away at the first read"
+  st="$(cat "$S_RAW.status" 2>/dev/null || echo no status)"
   if [ -f "$shim/armed" ]; then
-    rm -rf "$shim"
-    fail "the docker call this case fails was never made, so nothing was tested"
-    return 0
+    fail "the docker read this case fails (gone) was never made, so nothing was tested"
+  else
+    want_not "unbound variable" "the engine gone as the session started: cleat ended on a shell error"
+    want_not "syntax error" "the engine gone as the session started: cleat ended on a shell error"
+    want_not "Out of memory. The box hit its memory ceiling" "the engine gone as the session started: cleat says Out of memory"
+    case "$st" in
+      "exit "*) ;;
+      *) fail "the engine gone as the session started: cleat did not end by itself ($st)" ;;
+    esac
+    # What came after the launch summary is where the reason has to be.
+    after="$(printf '%s\n' "$OUT" | awk 'seen { print } /Egress: / { seen = 1 }')"
+    case "$after" in
+      *"Claude exited with code"*|*"Docker isn't running"*|*"Docker is not running"*) ;;
+      *) fail "the engine gone as the session started: cleat ended with $st right after its launch summary and no line that says why" ;;
+    esac
+    remark "engine gone: $st, last line: $(printf '%s\n' "$OUT" | tail -n 1 | sed 's/^ *//' | cut -c1-70)"
   fi
   rm -rf "$shim"
-  # What came after the launch summary is where the reason has to be.
-  after="$(printf '%s\n' "$OUT" | awk 'seen { print } /Egress: / { seen = 1 }')"
-  if has "unbound variable"; then
-    gap "cleat ended on a shell error: $(printf '%s\n' "$OUT" | grep 'unbound variable' | head -n 1 | sed 's/^.*bin\/cleat: //' | cut -c1-80)"
-  elif [ "$(cat "$S_RAW.status" 2>/dev/null)" != "exit 0" ]; then
-    case "$after" in
-      *"✖"*|*"Claude exited with code"*|*"Session ended"*) ;;
-      *) gap "cleat ended with $(cat "$S_RAW.status" 2>/dev/null) right after its launch summary and no line that says why" ;;
-    esac
-  fi
   PHASE=unknown
 }
 

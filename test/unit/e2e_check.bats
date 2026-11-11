@@ -124,6 +124,8 @@ echo "$#" > "$STUB/bottle-$verb.argc"
 # common case. A test that wants one there writes 0.
 default=0
 [ "$verb" = seed ] && default=2
+# What the real tool says on stderr while it works, when a test wants it said.
+if [ -f "$STUB/bottle-$verb.says" ]; then cat "$STUB/bottle-$verb.says" >&2; fi
 rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo "$default")"
 [ "$rc" = 0 ] || { echo "bottle: $verb refused"; exit "$rc"; }
 if [ "$verb" = exec ]; then cd "$BOTTLE_WORK" && exec bash -c "$3"; fi
@@ -176,6 +178,7 @@ teardown() {
   # The stand-in for Docker Desktop's VM is a sleep of this test's own.
   if [ -f "${STUB:-/nonexistent}/vm.pid" ]; then kill -KILL "$(cat "$STUB/vm.pid")" 2>/dev/null || true; fi
   if [ -f "${STUB:-/nonexistent}/other.pid" ]; then kill -KILL "$(cat "$STUB/other.pid")" 2>/dev/null || true; fi
+  if [ -f "${STUB:-/nonexistent}/helper.pid" ]; then kill -KILL "$(cat "$STUB/helper.pid")" 2>/dev/null || true; fi
   _common_teardown
 }
 
@@ -884,6 +887,15 @@ mac_harness_output() {
   assert_output "0"
 }
 
+@test "check: what the bottle tool says while it starts and copies is shown and not left in a log" {
+  echo "bottle: 2 file(s) git does not track stayed behind (git add them to send them): new-case.sh notes.txt" > "$STUB/bottle-push.says"
+  echo "bottle: mtbottle-check was made from an older image. It is used as it is" > "$STUB/bottle-up.says"
+  check --only real
+  assert_success
+  assert_line "  the bottle tool: 2 file(s) git does not track stayed behind (git add them to send them): new-case.sh notes.txt"
+  assert_line "  the bottle tool: mtbottle-check was made from an older image. It is used as it is"
+}
+
 @test "check: a bottle that could not be removed is named with the command that removes it" {
   echo 1 > "$STUB/bottle-down.rc"
   check --only real
@@ -1575,14 +1587,23 @@ driver() {
   sleep 300 3>&- &
   other=$!
   echo "$other" > "$STUB/other.pid"
-  printf '%5s %s\n' "$other" "/opt/homebrew/bin/qemu-system-aarch64" > "$STUB/ps.extra"
+  # And a helper inside Docker.app that has the name in a folder of its path
+  # only. The name of the program itself is what counts.
+  sleep 300 3>&- &
+  helper=$!
+  echo "$helper" > "$STUB/helper.pid"
+  printf '%5s %s\n' "$other" "/opt/homebrew/bin/qemu-system-aarch64" \
+    "$helper" "/Applications/Docker.app/Contents/Library/qemu-system-helpers/updater" > "$STUB/ps.extra"
   echo qemu-system-aarch64 > "$STUB/vm.name"
   vm="$(cat "$STUB/vm.pid")"
   driver crash
   assert_success
   assert_output --partial "crashed: SIGKILL to $vm (qemu-system-aarch64)"
   refute_output --partial "$other"
+  refute_output --partial "$helper"
   run kill -0 "$other"
+  assert_success
+  run kill -0 "$helper"
   assert_success
   # With no VM inside Docker.app the verb finds none, says where it looked
   # and signals nothing, though a process of that name runs elsewhere.
@@ -1595,8 +1616,8 @@ driver() {
   assert_success
   run kill -0 "$other"
   assert_success
-  kill -KILL "$other" 2>/dev/null || true
-  wait "$other" 2>/dev/null || true
+  kill -KILL "$other" "$helper" 2>/dev/null || true
+  wait "$other" "$helper" 2>/dev/null || true
 }
 
 @test "desktop driver: start opens the application when it does not run" {

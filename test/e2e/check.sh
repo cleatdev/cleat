@@ -352,6 +352,13 @@ bottle_exists() {
     | awk -v n="$BNAME" '{ sub(/^.*-/, "", $1); if ($1 == n) found = 1 } END { exit found ? 0 : 1 }'
 }
 
+# What the bottle tool said on the way is for the person and not for a log
+# nobody opens: that it builds its image first, that a kept bottle was made
+# from another image, that a file git does not track stayed behind.
+bottle_said() {                          # <log>
+  sed -n 's/^bottle: /  the bottle tool: /p' "$1" 2>/dev/null
+}
+
 bottle_prepare() {
   local cap was_there=0
   case "$BOTTLE_STATE" in up) return 0 ;; failed) return 1 ;; esac
@@ -379,10 +386,12 @@ bottle_prepare() {
     BOTTLE_STATE=failed BOTTLE_WHY="the bottle did not start, see $LOGS/bottle-up.out"
     return 1
   fi
+  bottle_said "$LOGS/bottle-up.out"
   if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then
     BOTTLE_STATE=failed BOTTLE_WHY="this tree could not be copied into the bottle, see $LOGS/bottle-push.out"
     return 1
   fi
+  bottle_said "$LOGS/bottle-push.out"
   # A new bottle holds no box image, so the harness would build one inside
   # it at every check: Debian's mirrors, the npm registry and GHCR each
   # time. When this machine's daemon holds the harness's own image it is

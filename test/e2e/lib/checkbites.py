@@ -12,7 +12,11 @@
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
 # test.sh under a temporary directory, which is removed at the end. One bats
-# filter runs at a time. All of it takes about seven minutes. No Docker.
+# filter runs at a time. All of it takes about eight minutes. No Docker.
+#
+# Before any break the tests run once on the unbroken copy and must pass. A
+# test that fails by itself would read as CAUGHT under every break, which
+# proves nothing. Then the script ends with 1 and names the test.
 #
 # Each entry: a name, the file, the text to find (it must be there exactly
 # once, so a rewrite of the line shows as SKIPPED and not as a silent pass),
@@ -142,7 +146,7 @@ FIX = [
  # The list for a person.
  ("R14 the Mac run leaves the list though prove-bites failed or was left out", C, '  && [ "$(result_of bites)" = ok ] && [ "$(result_of real)" = ok ]; then', '  && [ "$(result_of real)" = ok ]; then', "the Mac run leaves the list only when"),
  ("R15 the Mac run leaves the list on a machine that is not a Mac", C, '[ "$NATIVE" = 1 ] && [ "$(uname -s 2>/dev/null)" = Darwin ] \\\n  && [ "$(result_of bites)" = ok ]', '[ "$NATIVE" = 1 ] \\\n  && [ "$(result_of bites)" = ok ]', "the Mac run leaves the list only when"),
- ("R16 the Docker Desktop quit is not on the list", C, '6|always|Docker Desktop quit and reopened under a caged session.', '6|never|Docker Desktop quit and reopened under a caged session.', "names every item of the coverage map"),
+ ("R16 the Docker Desktop quit is not on the list", C, '6|always|Docker Desktop quit and reopened under a caged session. The engine layer here takes the engine of a bottle away, never Docker Desktop\n', '', "names every item of the coverage map"),
  ("R17 the facts item leaves the list with the Mac run", C, '8|always|The VM manager', '8|mac-run|The VM manager', "the facts item stays on the list"),
  ("R18 one of the three lines is not printed", C, '    mac_line E77 "it has to carry no remark about the box user being root"\n', '', "the three lines of the harness a person still reads"),
  ("R19 a line the harness did not print is passed over", C, 'say "         ${line:-(real.out has no such line: $1)}"', '[ -z "$line" ] || say "         $line"', "the three lines of the harness a person still reads"),
@@ -169,9 +173,11 @@ FIX = [
  ("H20 a text is printed whatever its form", H, "  printf '%s\\n' \"$1\" | LC_ALL=C grep -Eq -e \"^($2)\\$\" || return 1\n", '', "of a form nobody expected"),
  ("H21 the file system type is printed as it came", H, '*) word="a kind this script does not know" fst="a type that is not printed" ;;', '*) word="a kind this script does not know" ;;', "of a form nobody expected"),
  ("H22 the image named with --measure is printed", H, '"the mount table of a container of the image named with --measure"', '"the mount table of a container of $OPT_MEASURE"', "of a form nobody expected"),
+ ("R29 what the bottle tool said while it copied stays in a log", C, '  bottle_said "$LOGS/bottle-push.out"\n', '', "what the bottle tool says while it starts and copies"),
+ ("R30 what the bottle tool said while it started stays in a log", C, '  bottle_said "$LOGS/bottle-up.out"\n', '', "what the bottle tool says while it starts and copies"),
  # The driver for Docker Desktop.
  ("D17 crash kills a process of the same name outside Docker.app", D, '      if (index(path, "/Docker.app/Contents/") == 0) next\n', '', "outside Docker.app alone"),
- ("D18 crash matches a VM name anywhere in the path", D, 'if (index(base, want[i]) == 1) { print pid; next }', 'if (index(path, want[i])) { print pid; next }', "crash finds the VM under the name of each VM manager"),
+ ("D18 crash matches a VM name anywhere in the path", D, 'if (index(base, want[i]) == 1) { print pid; next }', 'if (index(path, want[i])) { print pid; next }', "outside Docker.app alone"),
  # The lint.
  ("P13 a program inside a quoted command substitution is not read", P, '''            if c == "'":\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', '''            if c == "'" and not stack:\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', "inside a quoted command substitution"),
  ("P14 the same, seen by the self-test", P, '''            if c == "'":\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', '''            if c == "'" and not stack:\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', "each rule finds the line"),
@@ -216,9 +222,29 @@ def main(argv):
                         ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copy2(os.path.join(REPO, "test.sh"), os.path.join(work, "test.sh"))
         bats = os.path.join(work, "test/bats/bin/bats")
-        for name, rel, old, new, flt in BREAKS:
-            if only and not any(name.startswith(o) for o in only):
-                continue
+        chosen = [b for b in BREAKS if not only or any(b[0].startswith(o) for o in only)]
+        if not chosen:
+            sys.stdout.write("FAIL: no break has a name that starts with %s\n" % " or ".join(only))
+            return 1
+        # The whole file once when every break runs, else the tests the
+        # chosen breaks name.
+        base = [None] if not only else sorted(set(b[4] for b in chosen))
+        for flt in base:
+            cmd = [bats] + (["-f", flt] if flt else []) + [os.path.join(work, "test/unit/e2e_check.bats")]
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               universal_newlines=True, cwd=work)
+            lines = r.stdout.split("\n")
+            ran = [l for l in lines if l.startswith(("ok ", "not ok "))]
+            bad = [l for l in lines if l.startswith("not ok ")]
+            if r.returncode != 0 or bad or not ran:
+                sys.stdout.write("FAIL: before any break %d test(s) ran and %d failed (%s), so a break caught by one of them proves nothing\n"
+                                 % (len(ran), len(bad), "the filter %r" % flt if flt else "the whole file"))
+                for l in bad[:5]:
+                    sys.stdout.write("  %s\n" % l)
+                return 1
+        sys.stdout.write("unbroken: %s\n" % ("the whole file passes" if not only else "%d test filter(s) pass" % len(base)))
+        sys.stdout.flush()
+        for name, rel, old, new, flt in chosen:
             path = os.path.join(work, rel)
             with open(path) as f:
                 orig = f.read()

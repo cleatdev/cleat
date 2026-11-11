@@ -81,7 +81,6 @@ fi
 [ -f "$CASES_SCRIPT" ] || die "the case script is missing: $CASES_SCRIPT"
 WORK="${CLEAT_E2E_CLAUDE_ROOT:-$HOME/.cleat-e2e-claude}-bites"
 case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; esac
-case "$WORK" in *[!A-Za-z0-9/._-]*) die "the work directory may hold only letters, digits, / . _ and -: $WORK" ;; esac
 rm -rf "$WORK"
 mkdir -p "$WORK" || die "cannot create $WORK"
 

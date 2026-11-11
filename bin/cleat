@@ -17745,7 +17745,8 @@ _egress_frame_front() {
 }
 
 # The pane's four lines, from _EGP: indented, dim, amber for a line that
-# starts with !, red for one that starts with ✘, each cut to the window.
+# starts with !, red for one that starts with ✘, each cut to the window. A
+# warning or a refusal is one colour on every line of it.
 _egress_pane_lines() {
   local i=0 t c w prev=""
   w=$(( _EG_COLS - 1 - 6 ))
@@ -17754,8 +17755,10 @@ _egress_pane_lines() {
     case "$t" in
       "!"*) c="$_EGX_A" ;;
       "✘"*) c="$_EGX_E" ;;
-      # A refusal's second line is indented under its first, and red too.
-      "  "*) if [ "$prev" = "$_EGX_E" ]; then c="$_EGX_E"; else c="$_EGX_D"; fi ;;
+      # A line indented under a warning or a refusal goes on with it, so it
+      # keeps that colour: amber under amber, red under red. Dim there read
+      # as a new sentence. Under any other line an indent is plain words.
+      "  "*) if [ "$prev" = "$_EGX_E" ] || [ "$prev" = "$_EGX_A" ]; then c="$prev"; else c="$_EGX_D"; fi ;;
       *) c="$_EGX_D" ;;
     esac
     prev="$c"
@@ -17867,7 +17870,9 @@ _egress_draw() {                         # <cursor index>
 
 # ── The pane: four lines on the row under the cursor ──
 # Plain text into _EGP[0..3]. A line that starts with ! is drawn amber, one
-# that starts with ✘ red. No subshell: everything it reads is in the cache.
+# that starts with ✘ red. A line that goes on with either starts with two
+# spaces and is drawn in the same colour, so it holds the warning's own words
+# and never a key hint. No subshell: everything it reads is in the cache.
 _egress_pane_set() {                     # <row> [<cache index>]
   local row="$1" ix="${2:--1}"
   _EGP=("" "" "" "")
@@ -18036,8 +18041,10 @@ _egress_front_pane() {                   # <choice>
         _EGP[0]="Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
         _EGP[1]="other everyday tools over HTTPS. Nothing else."
       fi
+      # The warning and nothing else: the legend names the key that opens
+      # the list. A hint on these lines would take the warning's colour.
       _EGP[2]="! Not a wall for data: a token in the box can still"
-      _EGP[3]="  push through them. → shows every service." ;;
+      _EGP[3]="  push through them." ;;
     claude)
       _EGP[0]="Boxes reach Claude Code's own service and nothing"
       _EGP[1]="else. No git push, no npm install, no downloads."
@@ -35611,24 +35618,25 @@ _config_picker_draw() {
   # The memory note area: ALWAYS exactly two lines, blank below the first tier.
   # Reserved rather than conditional because the TUI repositions by a constant
   # number of lines, so a note that appeared and vanished would desync the whole
-  # redraw. Amber at the top tier, dim below it.
+  # redraw. Amber at the top tier, dim below it. The first line names the
+  # colour and the second keeps it: the note is one thing said over two lines.
+  # Dim under an amber line read as a new sentence.
   # The note is read whole before the first line is drawn. A process
   # substitution here kept its child running while the lines were written. On
   # bash 3.2 the signal of that child ending can interrupt a write to the
   # terminal (no SA_RESTART): echo fails and strict mode ends the editor
   # halfway through a frame, unsaved toggles lost.
-  local note_line note_i=0 notes
+  local note_line note_i=0 notes note_c="$DIM"
   notes="$(_config_mem_note "$mem" "$vm_gb")"
   while IFS= read -r note_line; do
     note_i=$((note_i + 1))
     [[ $note_i -le 2 ]] || break
     _config_fit "$note_line" $(( w - 2 ))
     printf '\033[2K'
-    case "$note_line" in
-      warning:*) echo -e "  ${AMBER}${_CFGT}${RESET}" ;;
-      "")        echo "" ;;
-      *)         echo -e "  ${DIM}${_CFGT}${RESET}" ;;
-    esac
+    if [[ $note_i -eq 1 ]]; then
+      case "$note_line" in warning:*) note_c="$AMBER" ;; *) note_c="$DIM" ;; esac
+    fi
+    if [[ -n "$note_line" ]]; then echo -e "  ${note_c}${_CFGT}${RESET}"; else echo ""; fi
   done <<< "$notes"
   while [[ $note_i -lt 2 ]]; do
     note_i=$((note_i + 1))

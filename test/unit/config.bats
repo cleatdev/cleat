@@ -1181,6 +1181,21 @@ QUIT"
   refute_output --partial "warning:"
 }
 
+# The note is one thing said over two lines, so both carry the colour of the
+# first. The second line of the warning was grey under an amber first line,
+# which read as a new sentence that had nothing to do with the one above it.
+@test "config draw: both lines of the memory note carry the colour of its first, amber for a warning and dim for a note" {
+  local amber=$'\033[38;5;214m' dim=$'\033[2m' r=$'\033[0m' k=$'\033[2K'
+  run _config_picker_draw 0 "" 24g all 0 0 24
+  assert_success
+  assert_line "${k}  ${amber}warning: 24 GB is the whole Docker VM. A box that grows into it${r}"
+  assert_line "${k}  ${amber}         starves the daemon, so Linux OOM-kills inside the VM.${r}"
+  run _config_picker_draw 0 "" 16g all 0 0 24
+  assert_success
+  assert_line "${k}  ${dim}note: over half the 24 GB Docker VM. Two boxes at this ceiling can${r}"
+  assert_line "${k}  ${dim}      oversubscribe it, so run one at a time.${r}"
+}
+
 # ── row width (a row that wraps desyncs the redraw) ─────────────────────────
 # The TUI repositions by counting lines, so one row wider than the window moved
 # every later frame down a line and left the old header behind. The draw cuts

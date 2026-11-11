@@ -20088,6 +20088,38 @@ s@^_EGRESS_CHROME_LINES=14 @_EGRESS_CHROME_LINES=12 @
 SED
 try "vnext_egress_pty_rule_frame_scrolls" "every screen stays inside the window at 80x24" "$CLI" "$EGRESS_PTY_BATS"
 
+# ── One colour for every line of a warning ──
+# A warning or a refusal in a screen is one colour on all of its lines. The
+# line under an amber one was dim, which read as a new sentence that had
+# nothing to do with the line above it. Each entry takes the colour from a
+# second line again and the tests read the bytes of the frame.
+
+# The line under a warning in the egress pane fell back to dim.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pane_lines()/,/^}$/{
+  s@ || \[ "[$]prev" = "[$]_EGX_A" \]@@
+}
+SED
+try "vnext_ui_amber_second_line" "the Development tools warning is amber on both of its lines" "$CLI" "$EGRESS_UI_BATS"
+
+# The line under a refusal lost its red while the one under a warning kept
+# its amber: the first rule given away for the second.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pane_lines()/,/^}$/{
+  s@\[ "[$]prev" = "[$]_EGX_E" \] || @@
+}
+SED
+try "vnext_ui_red_second_line" "a line indented under a warning or a refusal keeps its colour" "$CLI" "$EGRESS_UI_BATS"
+
+# Each line of cleat config's memory note chose its colour by its own first
+# word again, so the second line of the warning was dim.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_draw()/,/^}$/{
+  s@^    if \[\[ [$]note_i -eq 1 \]\]; then$@    if true; then@
+}
+SED
+try "vnext_ui_config_note_second_line" "both lines of the memory note carry the colour of its first" "$CLI" "$CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

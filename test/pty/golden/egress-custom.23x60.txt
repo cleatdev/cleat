@@ -51,7 +51,7 @@ ended    exit 0, terminal sane
  16 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
  17 7-41 dim: 0 of 5 on. → picks them one by one.
  18 7-52 fg=214: ! Anyone can publish there. A token in the box
- 19 9-31 dim: can push your code out.
+ 19 9-31 fg=214: can push your code out.
  21 3-10 dim: On save:
  22 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 
@@ -99,7 +99,7 @@ ended    exit 0, terminal sane
  16 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
  17 7-41 dim: 5 of 5 on. → picks them one by one.
  18 7-52 fg=214: ! Anyone can publish there. A token in the box
- 19 9-31 dim: can push your code out.
+ 19 9-31 fg=214: can push your code out.
  21 3-10 dim: On save:
  22 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 
@@ -273,7 +273,7 @@ ended    exit 0, terminal sane
  16 7-46 dim: apt for Debian and Ubuntu. Homebrew too.
  17 7-41 dim: 1 of 5 on. → picks them one by one.
  18 7-55 fg=214: ! The Debian server also answers for other sites.
- 19 9-52 dim: Homebrew's hosts hold files anyone uploaded.
+ 19 9-52 fg=214: Homebrew's hosts hold files anyone uploaded.
  21 3-10 dim: On save:
  22 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 

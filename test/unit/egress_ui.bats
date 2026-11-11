@@ -2628,6 +2628,31 @@ pack = npm"
   assert_equal "${_EGP[1]}" "Today that is: Development tools."
 }
 
+@test "egress front: the Development tools warning is amber on both of its lines and names no key" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 80
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _egress_front_ix dev
+  _EG_FCUR="$_EGX"
+  _egress_front_apply dev
+  _egress_frame_build
+  # The bytes of the frame, a line at a time: the colour, the words, the
+  # reset, the erase to the end of the line. The second line goes on with
+  # the warning, so it is amber too. Grey under amber read as a new sentence
+  # that had nothing to do with the line above it.
+  local esc=$'\033' amber=$'\033[38;5;214m' r=$'\033[0m' k=$'\033[K'
+  run printf '%s' "$_EGF"
+  assert_line "      ${amber}! Not a wall for data: a token in the box can still${r}${k}"
+  assert_line "      ${amber}  push through them.${r}${k}"
+  # The key that opens the list is the footer's to name. Inside the warning
+  # it took the warning's colour and read as a part of it.
+  refute_output --partial "shows every service"
+  refute_output --regexp "${esc}\\[38;5;214m[^${esc}]*→"
+}
+
 # ── The grouped list behind the front screen ────────────────────────────────
 # The list the front screen opens shows a row a group where the list opened
 # on its own shows a row a pack. A group is only a way to tick its packs, so
@@ -3254,6 +3279,46 @@ c|Files|Files of anyone|pypi aws maven"
   assert_equal "${_EGP[2]}" "! Some of these servers also answer for other sites."
   _egress_pane_set group:c 2
   assert_equal "${_EGP[2]}" "! Some of these hold files anyone uploaded."
+}
+
+@test "egress pane: a line indented under a warning or a refusal keeps its colour and no other line takes it" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  _grouped_list
+  local amber=$'\033[38;5;214m' red=$'\033[0;31m' dim=$'\033[2m' r=$'\033[0m' k=$'\033[K' g=0 n=0
+  # Every group whose caution runs over two lines, in the bytes of its frame.
+  while [ "$g" -lt "${#_EGG_ID[@]}" ]; do
+    _egress_cursor_to "group:${_EGG_ID[g]}"
+    _egress_frame_build
+    case "${_EGP[3]}" in
+      "  "*)
+        assert_equal "${_EGP[2]:0:2}" "! "
+        run printf '%s' "$_EGF"
+        assert_line "      ${amber}${_EGP[2]}${r}${k}"
+        assert_line "      ${amber}${_EGP[3]}${r}${k}"
+        n=$((n + 1)) ;;
+    esac
+    g=$((g + 1))
+  done
+  assert_equal "$n" 5
+  # A refused host name whose reason runs over two lines: both are red.
+  _egress_cursor_to "$_EGRESS_ROW_ADD"
+  _EG_PROMPT="Add a host >"
+  _egress_prompt_refusal "$(_egress_add_refusal foo_bar.com)"
+  _egress_frame_build
+  run printf '%s' "$_EGF"
+  assert_line "      ${red}✘ Each part between dots is letters, digits and dashes.${r}${k}"
+  assert_line "      ${red}  It cannot be empty or start or end with a dash.${r}${k}"
+  _EG_PROMPT=""
+  # The edges of the rule, on made-up lines: an indent alone is no warning
+  # and a warning ends where its indent does.
+  _egress_pane_set() { _EGP=("Plain words." "  Indented under plain words." "! A warning." "Plain words after it."); }
+  _egress_frame_build
+  run printf '%s' "$_EGF"
+  assert_line "      ${dim}  Indented under plain words.${r}${k}"
+  assert_line "      ${amber}! A warning.${r}${k}"
+  assert_line "      ${dim}Plain words after it.${r}${k}"
 }
 
 @test "egress groups: no line of the grouped list is as wide as the window, on the groups, in a group and under a filter" {

@@ -73,7 +73,7 @@ teardown() {
   assert_line "      Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
   assert_line "      other everyday tools over HTTPS. Nothing else."
   assert_line "      ! Not a wall for data: a token in the box can still"
-  assert_line "        push through them. → shows every service."
+  assert_line "        push through them."
   assert_line "  On save: 49 hosts allowed, was no control"
   assert_line "  ↑/↓ choose  → customise  ⏎ save  q cancel"
   run pty_frame claude

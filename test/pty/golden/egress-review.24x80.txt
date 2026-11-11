@@ -42,7 +42,7 @@ ended    exit 0, terminal sane
  10|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
  11|      other everyday tools over HTTPS. Nothing else.
  12|      ! Not a wall for data: a token in the box can still
- 13|        push through them. → shows every service.
+ 13|        push through them.
  14|
  15|  Not saved. Your changes are still here.
  16|  ↑/↓ choose  → customise  ⏎ save  q cancel
@@ -63,7 +63,7 @@ ended    exit 0, terminal sane
  10 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
  11 7-52 dim: other everyday tools over HTTPS. Nothing else.
  12 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 13 9-49 dim: push through them. → shows every service.
+ 13 9-26 fg=214: push through them.
  15 3-41 dim: Not saved. Your changes are still here.
  16 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
 

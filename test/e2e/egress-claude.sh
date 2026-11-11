@@ -57,9 +57,12 @@ MADE_UP_KEY="cleat-e2e-made-up-key-that-opens-nothing"
 FM_PORT=8765
 FM_URL="http://127.0.0.1:$FM_PORT"
 FM_DIR="/tmp/cleat-e2e-standin"
-# The hosts Claude Code 2.1.322 calls by itself when its screen starts, which
-# the base policy denies (finding T2-1). Case C07 reads them as a known gap.
-UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com"
+# The hosts a session calls by itself when Claude Code 2.1.322 starts its
+# screen, which the base policy denies (finding T2-1): Claude Code's model
+# catalogue and its release notes on every start, and now and then the usage
+# intake of the GitHub CLI the image ships, which Claude Code runs. Case C07
+# reads them as a known gap. Any other host fails it.
+UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"
 
 # id | known gap | what it proves
 #   known gap: empty, or the finding that says the property does not hold yet.

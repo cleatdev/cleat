@@ -28,6 +28,10 @@ OPTIONS
                      (repeatable). For a question the program asks on some
                      runs and not on others. It is answered each time it
                      comes and never waited for.
+  --at-timeout CMD   when a step is not met, run CMD through sh before the
+                     program is ended and print what it wrote after the line
+                     "--- at the timeout". For a look at what the program had
+                     started, taken while it is still there.
 
 STEPS (one argument each, run in order)
   wait:TEXT      wait until TEXT was written after the last thing sent
@@ -60,6 +64,7 @@ import re
 import select
 import signal
 import struct
+import subprocess
 import sys
 import termios
 import time
@@ -273,6 +278,8 @@ def main():
     text_file = raw_file = cwd = None
     hide = []
     answers = []
+    at_timeout = None
+    probe = None
     while args and args[0] != "--":
         a = args.pop(0)
         if a in ("-h", "--help"):
@@ -298,6 +305,8 @@ def main():
             hide.append(v)
         elif a == "--hide-env":
             hide.append(os.environ.get(v, ""))
+        elif a == "--at-timeout":
+            at_timeout = v
         elif a == "--answer":
             t, sep, k = v.rpartition("=")
             if not sep or not t:
@@ -365,6 +374,12 @@ def main():
                 print("ok exit")
             else:
                 die("no such step: %s" % step)
+        if failed and at_timeout:
+            try:
+                probe = subprocess.run(["sh", "-c", at_timeout], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, timeout=30).stdout.decode("utf-8", "replace")
+            except (OSError, subprocess.SubprocessError) as e:
+                probe = "the command could not be run: %s\n" % e
     finally:
         run.kill()
         if text_file:
@@ -380,6 +395,11 @@ def main():
         print("answered %s" % a)
     if failed:
         print("FAILED %s" % failed)
+        if probe is not None:
+            for h in run.hide:
+                probe = probe.replace(h.decode("utf-8", "replace"), "<hidden>")
+            print("--- at the timeout")
+            print(probe.rstrip("\n"))
         tail = run.words(run.mark)[-1500:]
         print("--- the last words written")
         print(tail)

@@ -26,6 +26,16 @@ teardown() {
 
 need_python() { command -v python3 >/dev/null 2>&1 || skip "python3 is not installed"; }
 
+# One function of a script, as the script defines it, for a test that calls
+# the real code with no engine: the text from "name() {" to its closing brace.
+fn_of() {                                # <script> <function>...
+  local script="$1" f
+  shift
+  for f in "$@"; do
+    E_FN="$f" awk 'index($0, ENVIRON["E_FN"] "() {") == 1 { p = 1 } p { print } p && $0 == "}" { exit }' "$script"
+  done
+}
+
 # The stand-in on a free port, its script and its record under TEST_TEMP.
 fm_start() {                             # <script json>
   need_python
@@ -60,6 +70,7 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_success
   assert_line --index 0 --partial "C01  "
   assert_output --partial "C07  a session that asks for nothing ends with no denial and no report  (known gap: T2-1)"
+  assert_output --partial "C11  step 2.25c by script:"
   assert_output --partial "C24  real key:"
   run cat "$DOCKER_ASKED"
   assert_failure
@@ -87,13 +98,196 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
 }
 
 @test "prove-claude-bites: every break of the table is still exactly one line of the CLI" {
-  CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --check
+  mkdir -p "$TEST_TEMP/tmp" "$TEST_TEMP/root-bites"
+  echo "an earlier run's evidence" > "$TEST_TEMP/root-bites/keep.txt"
+  TMPDIR="$TEST_TEMP/tmp" CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --check
   assert_success
   assert_output --partial "breaks relay-address-wrong "
   assert_output --partial "breaks hook-not-put-back "
-  assert_line --index 8 "PASS: 8 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks shim-advisory-at-every-launch "
+  assert_output --partial "breaks report-names-a-host-nobody-called "
+  assert_line --index 17 "PASS: 17 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
+  # --check works in a directory of its own under the temp directory and
+  # leaves none behind. The work directory of a real run is not touched.
+  run ls -A "$TEST_TEMP/tmp"
+  assert_output ""
+  run cat "$TEST_TEMP/root-bites/keep.txt"
+  assert_output "an earlier run's evidence"
+  run ls -A "$TEST_TEMP"
+  refute_line "root"
+}
+
+@test "prove-claude-bites: a work directory it did not make is refused and nothing in it is removed" {
+  mkdir -p "$TEST_TEMP/root-bites"
+  echo "somebody's file" > "$TEST_TEMP/root-bites/keep.txt"
+  CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --only deny-that-denies-nothing
+  assert_failure 2
+  # A temp directory whose name holds a character the root may not hold (a
+  # Mac's can) is refused by that rule first. Either way nothing is removed.
+  case "$TEST_TEMP" in
+    *[!A-Za-z0-9/._-]*) assert_output --partial "the work directory may hold only letters" ;;
+    *) assert_output --partial "the work directory exists, is not empty and was not made by this script" ;;
+  esac
+  run cat "$TEST_TEMP/root-bites/keep.txt"
+  assert_output "somebody's file"
+  run cat "$DOCKER_ASKED"
+  assert_failure
+}
+
+@test "prove-claude-bites: a work directory that is a link, or whose name holds a character the root may not, is refused" {
+  # A link to a directory that even carries this script's mark.
+  mkdir -p "$TEST_TEMP/real"
+  echo "kept" > "$TEST_TEMP/real/keep.txt"
+  : > "$TEST_TEMP/real/.cleat-e2e-bites"
+  ln -s "$TEST_TEMP/real" "$TEST_TEMP/root-bites"
+  CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --only deny-that-denies-nothing
+  assert_failure 2
+  case "$TEST_TEMP" in
+    *[!A-Za-z0-9/._-]*) assert_output --partial "the work directory may hold only letters" ;;
+    *) assert_output --partial "the work directory is not a plain directory" ;;
+  esac
+  run cat "$TEST_TEMP/real/keep.txt"
+  assert_output "kept"
+  CLEAT_E2E_CLAUDE_ROOT="/tmp/cleat e2e;x" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --only deny-that-denies-nothing
+  assert_failure 2
+  assert_output --partial "the work directory may hold only letters, digits, / . _ and -"
+  CLEAT_E2E_CLAUDE_ROOT="relative/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --only deny-that-denies-nothing
+  assert_failure 2
+  assert_output --partial "the work directory must be an absolute path"
+  run cat "$DOCKER_ASKED"
+  assert_failure
+}
+
+@test "prove-claude-bites: a break whose ending the script does not know stops the check" {
+  # A copy of the script with one ending misspelt. It looks for the CLI and
+  # the case script where the tree keeps them, two directories above itself.
+  mkdir -p "$TEST_TEMP/x/test/e2e" "$TEST_TEMP/x/bin"
+  sed 's/~C05~FAIL~(env)~/~C05~MAYBE~(env)~/' "$E2E/prove-claude-bites.sh" > "$TEST_TEMP/x/test/e2e/prove-claude-bites.sh"
+  cp "$E2E/egress-claude.sh" "$TEST_TEMP/x/test/e2e/egress-claude.sh"
+  cp "$PROJECT_ROOT/bin/cleat" "$TEST_TEMP/x/bin/cleat"
+  PATH="$TEST_TEMP/stubbin:$PATH" run bash "$TEST_TEMP/x/test/e2e/prove-claude-bites.sh" --check --only deny-that-denies-nothing
+  assert_failure 2
+  assert_output --partial "the break table asks for an ending this script does not know: MAYBE"
+}
+
+# The guard and the reader of the session-end report, called as the case
+# script defines them. Its engine half is the case script's own business.
+guard_run() {                            # <shell lines run before guard>
+  mkdir -p "$TEST_TEMP/sbx/home" "$TEST_TEMP/sbx/tmp"
+  {
+    printf '%s\n' 'die() { printf "refused: %s\n" "$*"; exit 2; }'
+    fn_of "$E2E/egress-claude.sh" foreign_caged guard
+    printf '%s\n' 'SBX="$GUARD_SBX"; SBX_HOME="$SBX/home"; CN=cleat-e2ecage-0a1b2c3d; CN2=cleat-e2ecage-0a1b2c3d-two; BOX_IMAGE=cleat-mtval'
+    printf '%s\n' 'export HOME="$SBX_HOME" TMPDIR="$SBX/tmp" XDG_CONFIG_HOME="$SBX_HOME/.config" CLEAT_NO_IDLE_SWEEP=1'
+    printf '%s\n' "$1"
+    printf '%s\n' 'guard' 'echo "guard passed"'
+  } > "$TEST_TEMP/guard.sh"
+  GUARD_SBX="$TEST_TEMP/sbx" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$TEST_TEMP/guard.sh"
+}
+# A docker that knows the image and lists the caged boxes a file names.
+guard_docker() {                         # <names of running caged boxes, one per line>
+  printf '%s\n' "$1" > "$TEST_TEMP/caged.txt"
+  cat > "$TEST_TEMP/stubbin/docker" <<'STUB'
+#!/bin/sh
+case "$1 $2" in
+  "image inspect") [ "$3" = cleat-mtval ] && { echo "sha256:0000"; exit 0; }; exit 1 ;;
+  "ps --filter") grep -v '^$' "$(dirname "$0")/../caged.txt"; exit 0 ;;
+esac
+exit 1
+STUB
+  chmod +x "$TEST_TEMP/stubbin/docker"
+}
+
+@test "egress-claude: the guard passes with only this run's boxes up and refuses a caged box that is not this run's" {
+  guard_docker "cleat-e2ecage-0a1b2c3d
+cleat-e2ecage-0a1b2c3d-two"
+  guard_run ":"
+  assert_success
+  assert_output "guard passed"
+  guard_docker "cleat-e2ecage-0a1b2c3d
+cleat-myproject-9f8e7d6c"
+  guard_run ":"
+  assert_failure 2
+  assert_output --partial "guard: a caged box that is not this run's is running: cleat-myproject-9f8e7d6c"
+  refute_output --partial "guard passed"
+}
+
+@test "egress-claude: the guard refuses outside the sandbox, with the idle sweep on, with no image and when docker does not answer" {
+  guard_docker ""
+  guard_run 'export HOME=/somewhere/else'
+  assert_failure 2
+  assert_output --partial "guard: HOME is /somewhere/else, not the sandbox"
+  guard_run 'export XDG_CONFIG_HOME=/somewhere/else/.config'
+  assert_failure 2
+  assert_output --partial "guard: XDG_CONFIG_HOME left the sandbox"
+  guard_run 'export TMPDIR=/tmp'
+  assert_failure 2
+  assert_output --partial "guard: TMPDIR left the sandbox"
+  guard_run 'unset CLEAT_NO_IDLE_SWEEP'
+  assert_failure 2
+  assert_output --partial "guard: CLEAT_NO_IDLE_SWEEP is not set"
+  guard_run 'BOX_IMAGE=cleat-some-other-image'
+  assert_failure 2
+  assert_output --partial "guard: the image cleat-some-other-image is missing"
+  printf '#!/bin/sh\ncase "$1 $2" in "image inspect") echo sha256:0000; exit 0 ;; esac\nexit 1\n' > "$TEST_TEMP/stubbin/docker"
+  guard_run ":"
+  assert_failure 2
+  assert_output --partial "guard: docker did not answer the caged-box listing"
+}
+
+# The report as cleat prints it, with the session's last line before it.
+report_of() {                            # <the report's lines>
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" > "$TEST_TEMP/end.txt"
+  {
+    fn_of "$E2E/egress-claude.sh" report_read
+    printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_read' 'printf "count=[%s] hosts=[%s] more=[%s]\n" "$R_COUNT" "$R_HOSTS" "$R_MORE"'
+  } > "$TEST_TEMP/report.sh"
+  REPORT_END="$TEST_TEMP/end.txt" run bash "$TEST_TEMP/report.sh"
+}
+
+@test "egress-claude: the report's count line, its rows and the ones it leaves out are read off the terminal's words" {
+  report_of "
+  ! 5 destinations were denied by egress policy this session
+      raw.githubusercontent.com                    pack github-raw   open tenancy
+      downloads.claude.ai                          no pack      unaudited
+      example.org                                  no pack      unaudited
+      and 2 more
+      1 connection on a port other than 443 was refused.
+
+    cleat egress log     every denial with timestamps"
+  assert_success
+  assert_output "count=[5] hosts=[raw.githubusercontent.com downloads.claude.ai example.org] more=[2]"
+}
+
+@test "egress-claude: hosts of one pack share a row, a cut name is still a name and one denial is counted as one" {
+  report_of "
+  ! 3 destinations were denied by egress policy this session
+      github.com, api.github.com                   pack github   contained
+      a-very-long-name.example.net (truncated)     no pack      unaudited
+
+    cleat egress log     every denial with timestamps"
+  assert_success
+  assert_output "count=[3] hosts=[github.com api.github.com a-very-long-name.example.net] more=[0]"
+  report_of "
+  ! 1 destination was denied by egress policy this session
+      example.org                                  no pack      unaudited
+
+    cleat egress log     every denial with timestamps"
+  assert_output "count=[1] hosts=[example.org] more=[0]"
+}
+
+@test "egress-claude: a session end with no report reads as no count and no host" {
+  report_of ""
+  assert_success
+  assert_output "count=[] hosts=[] more=[0]"
+  # A refusal on another port alone is no host the policy denied.
+  report_of "
+  ! 2 connections on a port other than 443 were refused this session
+
+    cleat egress log     every denial with timestamps"
+  assert_output "count=[] hosts=[] more=[0]"
 }
 
 @test "prove-claude-bites: every case a break names is a case of the list" {
@@ -149,6 +343,16 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_line --index 5 "server_tool_requests=1"
   run grep -c 'never-recorded' "$TEST_TEMP/requests.jsonl"
   assert_output 0
+}
+
+@test "fakemodel: the report names the hosts a tool result carries and takes a file name or a mail address for none" {
+  fm_start '[{"tool": "WebFetch", "input": {"url": "https://code.claude.com/docs"}}, {"text": "bye"}]'
+  fm_post '{"model": "m", "stream": True, "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}' >/dev/null
+  fm_post '{"model": "m", "stream": True, "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}, {"role": "assistant", "content": []}, {"role": "user", "content": [{"type": "tool_result", "content": "See https://code.claude.com/docs/llms.txt. Allow api.anthropic.com and claude.ai, set it in settings.json, write to a@b.com, not x.community or <org>-review.googlesource.com. " + "pad " * 3000 + "platform.claude.com is named late"}]}]}' >/dev/null
+  run python3 "$FAKEMODEL" report "$TEST_TEMP/requests.jsonl"
+  assert_success
+  assert_line "named 1: api.anthropic.com claude.ai code.claude.com platform.claude.com"
+  refute_line --partial "named 0:"
 }
 
 @test "fakemodel: called with nothing it says how it is called" {
@@ -218,6 +422,39 @@ ASK
   assert_line "ok wait:Ready now"
   assert_output --partial "FAILED step 2 (wait:words that never come) ran out of time"
   assert_output --partial "--- the last words written"
+}
+
+@test "ttydrive: a program that ended before the words came is told apart from one that ran out of time" {
+  need_python
+  run python3 "$TTYDRIVE" --deadline 20 -- sh -c 'echo started; exit 3' -- "wait:words that never come" "exit"
+  assert_failure 1
+  assert_output --partial "FAILED step 1 (wait:words that never come): the program ended before the words came"
+  refute_output --partial "ran out of time"
+  assert_line "exit=3"
+}
+
+@test "ttydrive: the look at a timeout runs while the program is still there, hides what is hidden and is not run when every step was met" {
+  need_python
+  asker
+  # A program that says who it is and then waits to be typed at.
+  printf '#!/bin/sh\necho $$ > "$1"\necho Ready\nread -r line\n' > "$TEST_TEMP/waits.sh"
+  chmod +x "$TEST_TEMP/waits.sh"
+  PIDFILE="$TEST_TEMP/waits.pid" run python3 "$TTYDRIVE" --deadline 1 --hide "s3cret" \
+    --at-timeout 'echo looked; echo the key is s3cret; kill -0 "$(cat "$PIDFILE")" && echo the-program-was-still-there' \
+    -- "$TEST_TEMP/waits.sh" "$TEST_TEMP/waits.pid" -- "wait:Ready" "wait:words that never come" "exit"
+  assert_failure 1
+  assert_line "--- at the timeout"
+  assert_line "looked"
+  assert_line "the key is <hidden>"
+  assert_line "the-program-was-still-there"
+  refute_output --partial "s3cret"
+  run kill -0 "$(cat "$TEST_TEMP/waits.pid")"
+  assert_failure
+  LOOKED="$TEST_TEMP/looked" run python3 "$TTYDRIVE" --deadline 20 --at-timeout 'echo looked > "$LOOKED"' -- "$TEST_TEMP/asker.sh" -- "wait:Ready now" "line:x" "wait:got:x" "exit"
+  assert_success
+  refute_output --partial "at the timeout"
+  run cat "$TEST_TEMP/looked"
+  assert_failure
 }
 
 @test "ttydrive: any reports which of its texts came" {

@@ -75,6 +75,12 @@ MADE_UP_KEY="cleat-e2e-made-up-key-that-opens-nothing"
 # and the case must then fail.
 DENY_JSON='{"permissions":{"deny":["WebSearch"]}}'
 [ -n "${CLEAT_E2E_CLAUDE_DENY:-}" ] && DENY_JSON="$CLEAT_E2E_CLAUDE_DENY"
+# The words of Claude Code's own prompt, which the first step of every
+# session in a terminal waits for. The variable is for prove-claude-bites.sh
+# alone: it hands the cases words no screen carries, which is how a Claude
+# Code with a new screen looks from here, and the cases must then end blind.
+PROMPT_WORDS="bypass permissions on"
+[ -n "${CLEAT_E2E_CLAUDE_PROMPT:-}" ] && PROMPT_WORDS="$CLEAT_E2E_CLAUDE_PROMPT"
 # Where the stand-in listens inside the box. The box has its own loopback.
 FM_PORT=8765
 FM_URL="http://127.0.0.1:$FM_PORT"
@@ -143,6 +149,8 @@ Environment:
                                 header before the first such run.
   CLEAT_E2E_CLAUDE_DENY         for prove-claude-bites.sh alone: the settings
                                 file case C05 writes in place of its deny
+  CLEAT_E2E_CLAUDE_PROMPT       for prove-claude-bites.sh alone: the words of
+                                Claude Code's prompt a session waits for first
 EOF
 }
 
@@ -568,32 +576,40 @@ turn_has() { case "$(turn_line "$1")" in *"$2"*) return 0 ;; esac; return 1; }
 # Claude Code asks two questions on some runs: whether to use the key it
 # found and whether bypass mode is accepted. Each is answered when it comes.
 S_TXT="" S_END="" S_FIRST="" S_T1=""
-tty_raw() {                              # <key> <words file> <cleat args...> -- <steps...>
-  local key="$1" txt="$2" hide=()
-  shift 2
+# When a step is not met the driver counts the Claude Code processes in the
+# box before it ends cleat, by the rule claude_count reads docker top with.
+tty_raw() {                              # <box> <key> <words file> <cleat args...> -- <steps...>
+  local box="$1" key="$2" txt="$3" hide=() look
+  shift 3
   hide=(--hide "$key")
   if [ "${#key}" -gt 20 ]; then hide+=(--hide "${key:$((${#key} - 20))}"); fi
+  look="docker top $box -eo pid,args 2>/dev/null | awk '\$2 == \"claude\" || \$2 ~ /\\/claude\$/ { n++ } END { print \"claude-in-box=\" n + 0 }'"
   ( cd "$PROJ" && ANTHROPIC_API_KEY="$key" exec python3 "$TTYDRIVE" --size 40x120 --deadline 90 \
-      --text "$txt" --raw "${txt%.txt}.raw" "${hide[@]}" \
+      --text "$txt" --raw "${txt%.txt}.raw" "${hide[@]}" --at-timeout "$look" \
       --answer "Do you want to use this API key?=<UP><ENTER>" --answer "Yes, I accept=<DOWN><ENTER>" \
       -- "$CLEAT_COPY" "$@" )
 }
 # The first step of every session waits for the words of Claude Code's own
 # prompt. S_FIRST says how that went: ok, or screen when the words never came
-# although cleat was still up and had printed its launch summary, which is the
-# last thing it does before Claude Code takes the screen.
+# although cleat was still up and Claude Code was running in the box. A cleat
+# that never started Claude Code, or that ended, is a failure like any other.
 session() {                              # <tag> <box> <key> <cleat args...> -- <steps...>
   local tag="$1" box="$2" key="$3"
   shift 3
   guard
   S_TXT="$LOGS/$CASE_ID.$tag.txt"
-  E2E_CMD_BOUND=400 x "cleat in a terminal ($tag)" tty_raw "$key" "$S_TXT" "$@"
+  E2E_CMD_BOUND=400 x "cleat in a terminal ($tag)" tty_raw "$box" "$key" "$S_TXT" "$@"
   S_T1="$(docker exec "$box" date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
   # What cleat printed after the session, from its own last "Session ended".
   S_END="$(awk '/Session ended/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' "$S_TXT" 2>/dev/null)"
   { printf -- '--- the end of the session as the terminal showed it\n'; printf '%s\n' "$S_END" | grep -v '^[[:space:]]*$' | cut -c1-160; } >> "$CASE_LOG"
   S_FIRST=ok
-  if has "FAILED step 1 (wait:" && has ") ran out of time" && words_have "  Container:  "; then S_FIRST=screen; fi
+  if has "FAILED step 1 (wait:" && has ") ran out of time"; then
+    case "$(printf '%s\n' "$OUT" | sed -n 's/^claude-in-box=//p' | head -n 1)" in
+      ""|0|*[!0-9]*) ;;
+      *) S_FIRST=screen ;;
+    esac
+  fi
   # A walk that ran out of time can leave its Claude Code running in the box.
   box_end_claude "$box"
 }
@@ -609,7 +625,7 @@ words_squeezed_have() { LC_ALL=C tr -d ' \t\r\n' < "$S_TXT" 2>/dev/null | LC_ALL
 CASE_BLIND=""
 blind() {
   [ "$S_FIRST" = screen ] || return 1
-  CASE_BLIND="Claude Code's screen changed: the words its prompt carried on $WRITTEN_FOR never came"
+  CASE_BLIND="Claude Code's screen changed: it was running and the words its prompt carried on $WRITTEN_FOR never came"
   return 0
 }
 # What every session of cleat's own must show: the Egress row with the count
@@ -982,7 +998,7 @@ c_C06() {
   policy_box main core || return 0
   mark "$CN" "$GW"
   session t1 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
-    "wait:bypass permissions on" \
+    "wait:$PROMPT_WORDS" \
     "line:reply with just ok" \
     "any:Invalid API key|authentication_error|Unable to connect|Connection error|ECONNREFUSED|fetch failed|timed out|socket connection was closed" \
     "line:/exit" "wait:Session ended" "exit"
@@ -1013,7 +1029,7 @@ c_C07() {
   policy_box main core || return 0
   mark "$CN" "$GW"
   session t1 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
-    "wait:bypass permissions on" "pause:10000" "line:/exit" "wait:Session ended" "exit"
+    "wait:$PROMPT_WORDS" "pause:10000" "line:/exit" "wait:Session ended" "exit"
   blind && return 0
   want_rc 0 "the walk through the session"
   session_judge "$N_CORE"
@@ -1052,7 +1068,7 @@ c_C08() {
 EOF
   mark "$CN2" "$GW2"
   session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
-    "wait:bypass permissions on" "line:go" "wait:the scripted turns are done" \
+    "wait:$PROMPT_WORDS" "line:go" "wait:the scripted turns are done" \
     "line:/exit" "wait:Session ended" "exit"
   blind && return 0
   want_rc 0 "the walk through the session"
@@ -1127,7 +1143,7 @@ EOF
       && : > "$LOGS/$CASE_ID.dropped"
   ) >/dev/null 2>&1 &
   session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
-    "wait:bypass permissions on" "line:go" "wait:the first delete was asked for" \
+    "wait:$PROMPT_WORDS" "line:go" "wait:the first delete was asked for" \
     "pause:5000" "line:go on" "any:the second delete was asked for|Do you want to proceed" \
     "pause:1500" "send:<ESC>" "pause:1500" "line:/exit" "wait:Session ended" "exit"
   wait
@@ -1155,7 +1171,7 @@ EOF
   turn_has 1 "Dangerous rm" || fail "with the hook dropped Claude Code did not refuse the delete as a dangerous rm"
   # 4. The next launch through cleat regenerates the box's settings.
   session t2 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two -- \
-    "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
+    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
   blind && return 0
   want_rc 0 "the walk through the resumed session"
   session_judge "$N_CORE"
@@ -1186,7 +1202,7 @@ c_C10() {
   need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
   policy_box main core || return 0
   session t1 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
-    "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
+    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
   blind && return 0
   session_judge "$N_CORE"
   after1="$(skip_key "$CN")"
@@ -1200,7 +1216,7 @@ c_C10() {
     done
   ) >/dev/null 2>&1 &
   session t2 "$CN" "$MADE_UP_KEY" "${MAIN_FLAGS[@]}" -- \
-    "wait:bypass permissions on" "line:/exit" "wait:Session ended" "exit"
+    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
   wait
   blind && return 0
   want_rc 0 "the walk through the second launch"
@@ -1230,7 +1246,7 @@ c_C11() {
 EOF
   mark "$CN2" "$GW2"
   session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
-    "wait:bypass permissions on" "line:go" "wait:the scripted turns are done" \
+    "wait:$PROMPT_WORDS" "line:go" "wait:the scripted turns are done" \
     "line:/exit" "wait:Session ended" "exit"
   blind && return 0
   want_rc 0 "the walk through the session"
@@ -1401,21 +1417,24 @@ else
 fi
 
 say ""
+# The last line starts PASS: or FAIL: and nothing else, so that a runner can
+# read it. Why a run with no failed case is still no PASS comes after the colon.
 verdict="PASS"
+why=""
 rc=0
-if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
+if [ "$SETUP_OK" != 1 ]; then verdict="FAIL"; why="the setup failed, no case ran. "; rc=1; fi
 if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
-if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
+if [ -n "$LEFT" ]; then verdict="FAIL"; why="${why}objects were left behind. "; rc=1; fi
 # A blind case proved nothing, so the run is no PASS. It is said apart from a
 # failure: the thing to do is to read Claude Code's new screen, not cleat.
 if [ "$N_BLIND" -gt 0 ]; then
   rc=1
-  [ "$verdict" = PASS ] && verdict="FAIL"
+  verdict="FAIL"
   say "  blind:$BLIND_IDS. Claude Code's screen changed: the box carries ${CLAUDE_VERSION:-an unread version}, the cases were written against $WRITTEN_FOR."
   say "  That is no failure of cleat. The cases must be read against the new screen before they say anything."
 fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 say "  logs: $LOGS"
-say "$verdict: $N_OK ok, $N_FAIL failed, $N_BLIND blind (Claude Code's screen changed), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
+say "$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind (Claude Code's screen changed), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
 exit "$rc"

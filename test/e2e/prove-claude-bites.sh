@@ -11,14 +11,22 @@
 # refactor that moves the line stops this script with a message instead of
 # proving nothing.
 #
-# One break is not a line of the CLI. Case C05 reads Claude Code itself: a
-# deny of WebSearch in the project's settings takes the tool away. Cleat has
-# no line in that. Its break ("(env)") hands the case a deny file that denies
-# nothing, so the case must see that the tool is still there.
+# Two breaks are not a line of the CLI ("(env)"). Case C05 reads Claude Code
+# itself: a deny of WebSearch in the project's settings takes the tool away.
+# Cleat has no line in that. Its break hands the case a deny file that denies
+# nothing, so the case must see that the tool is still there. The other one
+# hands the cases words no Claude Code prompt carries, which is how a Claude
+# Code with a new screen looks from here. The case must then end "blind":
+# never ok, and never FAIL either, because nothing of cleat was judged.
+#
+# How a case must end is the third field: FAIL, BLIND, or SETUP for a break
+# the case script must refuse to run any case on (a policy wider than the core
+# pack).
 #
 # C07 and C10 are known gaps: the product does not hold them as it ships and
-# the cases say so. C07 still has a break here, for the half of it that is
-# strict: a host no finding names must fail it.
+# the cases say so. Both still have breaks here, for what is strict in them: a
+# host no finding names, a report that does not match the denial log and a
+# relay advisory in the session's text each fail them.
 #
 # The cases that need a real key (C20 to C24) have no break here. They have
 # never run.
@@ -26,6 +34,12 @@
 # --check makes every broken copy and runs nothing. It needs no engine, so the
 # unit suite runs it on every leg: a line of the table that no longer matches
 # the CLI is seen there and not only when somebody runs this in a bottle.
+#
+# The work directory is the case script's root with "-bites" added. It is
+# held to the root's own rules before anything in it is removed: an absolute
+# path of plain characters, a plain directory and one this script made (it
+# leaves a mark file) or an empty one. --check works in a directory of its
+# own from mktemp and removes it.
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbours.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -37,19 +51,29 @@ CASES_SCRIPT="$SELF_DIR/egress-claude.sh"
 CLI="$REPO/bin/cleat"
 
 # name ~ cases ~ how each case must end ~ function ~ the whole old line ~ the whole new line
-#   how it must end: FAIL.
+#   how it must end: FAIL, BLIND, or SETUP (the run ends at its setup and no
+#   case runs).
 #   function: a function of bin/cleat, (top) for the whole file, or (env) for
 #   a variable handed to the case script, named in the old-line field.
 breaks() {
   cat <<'BREAKS_END'
-relay-address-wrong~C01,C04,C06~FAIL~(top)~_EGRESS_PROXY_URL="http://127.0.0.1:3128"~_EGRESS_PROXY_URL="http://127.0.0.1:3129"
-telemetry-setting-dropped~C02,C07~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_ERROR_REPORTING=1"
+relay-address-wrong~C01,C04,C06,C11~FAIL~(top)~_EGRESS_PROXY_URL="http://127.0.0.1:3128"~_EGRESS_PROXY_URL="http://127.0.0.1:3129"
+telemetry-setting-dropped~C02,C07,C08~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_ERROR_REPORTING=1"
+error-reporting-setting-dropped~C08~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1"
+connectors-setting-dropped~C08~FAIL~(top)~  -e "ENABLE_CLAUDEAI_MCP_SERVERS=false" -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")~  -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")
+artifact-setting-dropped~C08~FAIL~(top)~  -e "ENABLE_CLAUDEAI_MCP_SERVERS=false" -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")~  -e "ENABLE_CLAUDEAI_MCP_SERVERS=false")
 node-switch-dropped~C03,C08~FAIL~(top)~  -e "NODE_USE_ENV_PROXY=1")~  )
 report-says-nothing~C08~FAIL~_maybe_report_egress_denials~  [ -n "$rows" ] || return 0~  return 0
+report-names-a-host-nobody-called~C07,C08~FAIL~_maybe_report_egress_denials~  [ -n "$rows" ] || return 0~  [ -n "$rows" ] || return 0; rows="$rows"$'\n'"$(printf '%s\n' "$rows" | head -n 1 | sed 's/host=[^ ]*/host=http-intake.logs.us5.datadoghq.com/')"
+report-keeps-a-host-back~C07,C08~FAIL~_maybe_report_egress_denials~  [ -n "$rows" ] || return 0~  [ -n "$rows" ] || return 0; rows="$(printf '%s\n' "$rows" | grep -v "$(printf '%s\n' "$rows" | head -n 1 | sed 's/.* \(host=[^ ]*\) .*/\1/') ")"
+shim-advisory-at-every-launch~C06,C07,C08,C09,C10,C11~FAIL~_egress_shim_note~  [ "$_EG_SKIP_SHIM_NOTE" = 1 ] && return 0~  _egress_shim_words; return 0
 summary-loses-its-egress-row~C06~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :
+launch-never-starts-claude~C06~FAIL~cmd_start~  exec_claude "$cname" --dangerously-skip-permissions~  sleep 600
 hook-not-made-with-the-box~C09~FAIL~cmd_run~    _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~    :
 hook-not-put-back~C09~FAIL~_refresh_settings_overlays~        _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~        :
+deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}
+a-screen-these-cases-do-not-know~C06~BLIND~(env)~CLEAT_E2E_CLAUDE_PROMPT~words no screen of Claude Code carries
 BREAKS_END
 }
 BREAKS="$(breaks)"
@@ -65,7 +89,7 @@ while [ $# -gt 0 ]; do
     --only) [ $# -ge 2 ] || die "--only needs names"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
     --only=*) OPT_ONLY="$OPT_ONLY ${1#--only=}" ;;
     --assume-validated) PASS_ARGS+=(--assume-validated) ;;
-    --help|-h) sed -n '3,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '3,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -73,16 +97,38 @@ done
 OPT_ONLY="$(printf '%s' "$OPT_ONLY" | tr ',' ' ')"
 
 if [ "$OPT_LIST" = 1 ]; then
-  printf '%s\n' "$BREAKS" | awk -F'~' 'NF >= 3 && $1 != "" { printf "%-30s %-12s must end: %s\n", $1, $2, $3 }'
+  printf '%s\n' "$BREAKS" | awk -F'~' 'NF >= 3 && $1 != "" { printf "%-34s %-24s must end: %s\n", $1, $2, $3 }'
   exit 0
 fi
 
 [ -f "$CLI" ] || die "no CLI at $CLI"
 [ -f "$CASES_SCRIPT" ] || die "the case script is missing: $CASES_SCRIPT"
-WORK="${CLEAT_E2E_CLAUDE_ROOT:-$HOME/.cleat-e2e-claude}-bites"
-case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; esac
-rm -rf "$WORK"
-mkdir -p "$WORK" || die "cannot create $WORK"
+WORK_MARK=".cleat-e2e-bites"
+if [ "$OPT_CHECK" = 1 ]; then
+  # Nothing is run, so nothing outlives this: a directory of its own.
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/cleat-e2e-claude-bites.XXXXXX")" || die "mktemp could not make a work directory"
+  [ -d "$WORK" ] || die "mktemp made no work directory"
+else
+  [ -n "${HOME:-}" ] || die "HOME is not set"
+  WORK_ROOT="${CLEAT_E2E_CLAUDE_ROOT:-$HOME/.cleat-e2e-claude}"
+  WORK_ROOT="${WORK_ROOT%/}"
+  WORK="$WORK_ROOT-bites"
+  # The rules the case script holds its root to, before anything is removed.
+  case "$WORK" in /*) ;; *) die "the work directory must be an absolute path: $WORK" ;; esac
+  case "$WORK" in *[!A-Za-z0-9/._-]*) die "the work directory may hold only letters, digits, / . _ and -: $WORK" ;; esac
+  case "$WORK_ROOT" in
+    ""|/|"$HOME"|/Users|/home|/tmp|/var|/private) die "CLEAT_E2E_CLAUDE_ROOT must be a directory of its own, not ${WORK_ROOT:-/}" ;;
+  esac
+  if [ -e "$WORK" ] || [ -L "$WORK" ]; then
+    if [ ! -d "$WORK" ] || [ -L "$WORK" ]; then die "the work directory is not a plain directory: $WORK"; fi
+    if [ ! -f "$WORK/$WORK_MARK" ] && [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
+      die "the work directory exists, is not empty and was not made by this script: $WORK"
+    fi
+    rm -rf "$WORK"
+  fi
+  mkdir -p "$WORK" || die "cannot create $WORK"
+  : > "$WORK/$WORK_MARK" || die "cannot write in $WORK"
+fi
 
 # The copy of <src> with exactly one line changed: inside one function, or
 # anywhere in the file when the function is (top).
@@ -118,7 +164,8 @@ while IFS='~' read -r name cases must fn old new; do
       break_line "$CLI" "$WORK/cleat-$name" "$fn" "$old" "$new"
       bash -n "$WORK/cleat-$name" 2>/dev/null || die "the broken copy for $name is not a script bash can read"
     fi
-    printf 'breaks %-30s one line of %s, for %s\n' "$name" "$fn" "$cases"
+    case "$must" in FAIL|BLIND|SETUP) ;; *) die "the break table asks for an ending this script does not know: $must" ;; esac
+    printf 'breaks %-34s one line of %s, for %s\n' "$name" "$fn" "$cases"
     continue
   fi
   if [ "$fn" = "(env)" ]; then
@@ -128,22 +175,40 @@ while IFS='~' read -r name cases must fn old new; do
     args+=(--cleat "$WORK/cleat-$name")
     bash "$CASES_SCRIPT" ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} "${args[@]}" > "$out" 2>&1 </dev/null
   fi
+  run_rc=$?
+  last="$(grep -E '^(PASS|FAIL):' "$out" | tail -n 1)"
   ok=1
-  for c in $(printf '%s' "$cases" | tr ',' ' '); do
-    line="$(grep -E "^(ok|FAIL|known|skip) +$c " "$out" | head -n 1)"
-    one=1
-    case "$must" in
-      FAIL) case "$line" in FAIL*) ;; *) one=0 ;; esac ;;
-      *) die "the break table asks for an ending this script does not know: $must" ;;
-    esac
-    if [ "$one" = 1 ]; then
-      printf 'bites  %-30s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-90)"
-      grep -A2 -E "^FAIL +$c " "$out" | sed -n '2p' | cut -c1-200
+  # Whatever the break, a run that was broken ends FAIL: with status 1.
+  case "$last" in FAIL:*) ;; *) ok=0; printf 'NO BITE %-33s the run must end FAIL: and ended: %s\n' "$name" "${last:-with no verdict line}" ;; esac
+  [ "$run_rc" = 1 ] || { ok=0; printf 'NO BITE %-33s the run must end with status 1 and ended with %s\n' "$name" "$run_rc"; }
+  if [ "$must" = SETUP ]; then
+    # The case script must refuse the whole run: no case line at all.
+    line="$(grep -E '^FAIL +setup ' "$out" | head -n 1)"
+    if [ -n "$line" ] && ! grep -q -E '^(ok|FAIL|known|skip|blind) +C[0-9]' "$out"; then
+      printf 'bites  %-34s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-90)"
+      grep -A1 -E '^FAIL +setup ' "$out" | sed -n '2p' | cut -c1-200
     else
       ok=0
-      printf 'NO BITE %-29s %s must end %s and ended: %s\n' "$name" "$c" "$must" "${line:-with no line}"
+      printf 'NO BITE %-33s the setup must fail and no case may run. The run read: %s\n' "$name" "$(grep -E '^(ok|FAIL|known|skip|blind) ' "$out" | head -n 2 | cut -c1-60 | tr '\n' ' ')"
     fi
-  done
+  else
+    for c in $(printf '%s' "$cases" | tr ',' ' '); do
+      line="$(grep -E "^(ok|FAIL|known|skip|blind) +$c " "$out" | head -n 1)"
+      one=1
+      case "$must" in
+        FAIL) case "$line" in FAIL*) ;; *) one=0 ;; esac ;;
+        BLIND) case "$line" in blind*) ;; *) one=0 ;; esac ;;
+        *) die "the break table asks for an ending this script does not know: $must" ;;
+      esac
+      if [ "$one" = 1 ]; then
+        printf 'bites  %-34s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-90)"
+        grep -A2 -E "^FAIL +$c " "$out" | sed -n '2p' | cut -c1-200
+      else
+        ok=0
+        printf 'NO BITE %-33s %s must end %s and ended: %s\n' "$name" "$c" "$must" "${line:-with no line}"
+      fi
+    done
+  fi
   [ "$ok" = 1 ] || N_BAD=$((N_BAD + 1))
 done <<EOF
 $BREAKS

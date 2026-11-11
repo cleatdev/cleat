@@ -11,7 +11,10 @@
 # bash 5, GNU coreutils and a user whose uid is not 1000. The ubuntu jobs of
 # .github/workflows/test.yml run on the same kind of host, so this is a local
 # stand-in for them. It is no stand-in for the macOS legs. Give the bottle
-# room first: BOTTLE_MEM=6g.
+# room first: BOTTLE_MEM=12g. The suite and the harness fit in 3 GB each. The
+# lint job's line for bin/cleat does not: shellcheck 0.9.0 held 9.8 GB for it
+# (measured on arm64, 42 s). Under a cap below 11 GB the lint leg does not
+# start and says so, because a kill at the cap once took dockerd with it.
 #
 # Each leg is the command its CI job runs, with the same environment:
 #   lint         the shellcheck lines of the lint job, read from the workflow
@@ -45,9 +48,9 @@ REPO="$(cd "$SELF_DIR/../.." && pwd)"
 WORKFLOW="$REPO/.github/workflows/test.yml"
 MARK="/etc/cleat-e2e-owned-engine"
 MARK_AWAY="$MARK.moved-aside-by-ci-legs"
-# What shellcheck needs for bin/cleat, in megabytes, with room to spare. See
-# leg_lint. Measured, not guessed: the number is in the header.
-LINT_NEED_MB="${CLEAT_E2E_LINT_NEED_MB:-10000}"
+# What the linter needs for bin/cleat, in megabytes, with room to spare: the
+# measured 9844 and a tenth more. See leg_lint.
+LINT_NEED_MB="${CLEAT_E2E_LINT_NEED_MB:-11000}"
 
 # id | default | needs the owned-engine file | what it is
 LEGS='

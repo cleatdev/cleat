@@ -685,7 +685,8 @@ ck() {
   out="$(eval "$3" 2>&1 </dev/null)" || got=fail
   out="$(printf '%s' "$out" | head -n 1 | cut -c1-90)"
   if [ "$got" = "$want" ]; then printf 'fact|ok|%s|%s\n' "$1" "$out"
-  else printf 'fact|BAD|%s|expected to %s and it did not: %s\n' "$1" "$want" "$out"
+  elif [ "$want" = ok ]; then printf 'fact|BAD|%s|its check failed here. %s\n' "$1" "$out"
+  else printf 'fact|BAD|%s|what should be refused here was taken. %s\n' "$1" "$out"
   fi
 }
 is32='case "$BASH_VERSION" in 3.2.57*) echo "$BASH_VERSION" ;; *) echo "$BASH_VERSION"; exit 1 ;; esac'
@@ -742,7 +743,7 @@ c_B01() {
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     line="${line#fact|BAD|}"
-    fail "not as on a Mac: ${line%%|*} (${line#*|})"
+    fail "not as on a Mac: ${line%%|*}: ${line#*|}"
   done <<EOF
 $(printf '%s\n' "$out" | grep '^fact|BAD|' || true)
 EOF
@@ -772,7 +773,7 @@ one_test() {                             # <tree> <bats file> <words>
 }
 
 c_B02() {
-  local s_name s_file s_words out why n=0
+  local s_name s_file s_words out why n=0 caught=0
   copy_tree "$TREE" "$SEEDED" || { fail "cannot copy the tree for the seeds"; return; }
   while IFS='|' read -r s_name s_file s_words; do
     [ -n "$s_name" ] || continue
@@ -794,6 +795,7 @@ c_B02() {
     log "── seed $s_name, planted: $SEED_NEW"
     log "$out"
     if printf '%s\n' "$out" | grep -q '^not ok 1 '; then
+      caught=$((caught + 1))
       log "seed $s_name is caught"
     else
       fail "seed $s_name: the GNU-only line passed its test here, so this userland no longer tells BSD from GNU for it ($SEED_NEW)"
@@ -802,7 +804,7 @@ c_B02() {
 $SEEDS
 EOF
   rm -rf "$SEEDED"
-  remark "$n planted, each caught"
+  remark "$n planted, $caught caught"
 }
 
 c_B03() {
@@ -819,7 +821,9 @@ c_B03() {
   done
   n="$(grep -c '^E[0-9]' "$there--list.txt" || true)"
   [ "$n" -ge 1 ] || fail "egress-real.sh --list printed no case in the leg"
-  remark "$n cases listed, the same on both sides"
+  if [ "$CASE_FAIL" = 0 ]; then remark "$n cases listed, the same on both sides"
+  else remark "$n cases listed there, $(grep -c '^E[0-9]' "$here--list.txt" || true) here"
+  fi
 }
 
 c_B10() { unit_case helpers config; }

@@ -274,9 +274,10 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
 }
 
 # egress-login.sh ends PASS with its socat cases skipped on a host with no
-# socat, and with its real sign-in skipped on a host with no route to
-# Anthropic. Its flag --need-socat turns both into a FAIL. A check before a
-# release must not read such a run as proof, so check.sh always hands it.
+# socat. It also ends PASS with its real sign-in skipped on a host with no
+# route to Anthropic. Its flag --need-socat turns both into a FAIL. A check
+# before a release must not read such a run as proof, so check.sh always
+# hands it.
 @test "check: the sign-in cases are always handed --need-socat, in a bottle and on a throwaway engine" {
   check --full --only login
   assert_success

@@ -15,6 +15,12 @@
 # test and holds nobody's work. A bottle (test/e2e/bottle.sh) has that file.
 # A CI job on a throwaway runner creates it in a step.
 #
+# The file is the one switch. It is not the only care taken: an engine event
+# ends every container on the engine, so the run stops before its first event,
+# and before every later one, when the engine holds a container that is not
+# the box or the gateway this run made. It names the container and touches
+# nothing of it.
+#
 # The cage itself is made and removed by its neighbour egress-real.sh, under a
 # sandbox root of this script's own, so the copy of the CLI, the image guard,
 # the stand-ins for the Keychain and the browser and the teardown by exact
@@ -26,6 +32,10 @@
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbour, so that a driver
 # for Docker Desktop can run it on a Mac. The default driver is Linux only.
+# NOT YET SHOWN: no case of this script has run under bash 3.2, with BSD tools
+# or on macOS. Under bash 3.2 it has run as far as --list and its refusals
+# (test/unit/e2e_bottle.bats) and it parses. The claim stands on that and on
+# reading until a Docker Desktop driver exists and has run the cases once.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
 
@@ -51,7 +61,9 @@ G06||the machine under the engine dies under an open session: status says Gatewa
 G07||the resume after that death keeps the gateway the daemon started, with no relay alarm
 G08||a freeze under an open session: it stays attached, status reads healthy and listening within a minute
 G09||a night in minutes: requests through three freezes and a quit, none lost outside a window the test opened
-G10|F1|a docker call that fails as the session starts ends cleat with words and not a shell error
+G10||a docker read that fails as a session starts: the session opens all the same, or cleat ends with words
+G11||a box stopped or killed from outside under an open session: it ends with code 137 and no Out of memory
+G12||a launch while a restarted gateway has not heard the relay yet waits for its beat and warns of nothing
 '
 
 usage() {
@@ -61,6 +73,9 @@ test/e2e/egress-engine.sh: the engine goes away under a caged session.
   ./test/e2e/egress-engine.sh [options]
 
   --list               print the case ids and what each proves
+  --check              say whether this engine may be used and stop: the file
+                       is there, the engine answers and holds no container
+                       that is not an earlier run's of this script
   --only <ids>         run a subset (comma or space separated)
   --keep               leave the box up afterwards and print the teardown command
   --assume-validated   handed to egress-real.sh: needed on every engine but
@@ -75,7 +90,9 @@ test/e2e/egress-engine.sh: the engine goes away under a caged session.
 Environment:
   CLEAT_E2E_ENGINE_ROOT   sandbox root, default ~/.cleat-e2e-engine
 
-It refuses to run where /etc/cleat-e2e-owned-engine is missing.
+It refuses to run where /etc/cleat-e2e-owned-engine is missing. It stops
+before any engine event when the engine holds a container this run did not
+make.
 EOF
 }
 
@@ -117,12 +134,13 @@ bounded() {                              # <secs> <command...>
 }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
-OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT=""
+OPT_LIST=0 OPT_KEEP=0 OPT_ONLY="" OPT_ASSUME=0 OPT_CLEAT="" OPT_CHECK=0
 DRIVER="$SELF_DIR/lib/engine-bottle.sh"
 FREEZE_SECS=120
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) OPT_LIST=1 ;;
+    --check) OPT_CHECK=1 ;;
     --keep) OPT_KEEP=1 ;;
     --assume-validated) OPT_ASSUME=1 ;;
     --only) [ $# -ge 2 ] || die "--only needs case ids"; OPT_ONLY="$OPT_ONLY $2"; shift ;;
@@ -212,17 +230,52 @@ CN="" GW="" VOL=""
 SETUP_DONE=0
 SESSION_PID=""
 
+# ── The guard: the engine holds nothing but what this run made ───────────────
+# stop, crash and freeze end or halt every container on the engine. So the
+# list of containers is read before the cage is made and again before every
+# such event. A name that is not this run's box or gateway stops the run
+# there, with the engine untouched. Before the cage is made the only names let
+# through are the two an earlier run of this script wrote down, which the
+# setup then removes by exact name.
+NAMES_FILE="$ROOT/engine-names"
+FOREIGN=""
+REFUSED=""
+foreign_containers() {                   # <names that are this run's, space separated>
+  local list n mine=" $1 "
+  FOREIGN=""
+  list="$(bounded 30 docker ps -a --format '{{.Names}}' 2>/dev/null)" || return 2
+  for n in $list; do
+    case "$mine" in *" $n "*) ;; *) FOREIGN="$FOREIGN $n" ;; esac
+  done
+  [ -z "$FOREIGN" ]
+}
+engine_guard() {                         # <when> <names that are this run's>
+  local rc=0
+  foreign_containers "$2" || rc=$?
+  [ "$rc" = 0 ] && return 0
+  if [ "$rc" = 2 ]; then
+    REFUSED="refused, $1: docker did not answer the container listing, so nobody can say whose containers this engine holds."
+  else
+    REFUSED="refused, $1: this engine holds a container this run did not make:$FOREIGN
+  The cases stop and kill the daemon, which ends every container on it. Nothing of it was touched.
+  If it is what an earlier run left, remove it:  CLEAT_E2E_ROOT=$ROOT $HARNESS --teardown"
+  fi
+  exit 2
+}
+
 # ── The engine, through its driver ───────────────────────────────────────────
 ENG_OUT=""
 eng() {                                  # <verb> [arg]
   local rc=0
-  ENG_OUT="$("$DRIVER" "$@" 2>&1)" || rc=$?
+  case "$1" in stop|crash|freeze) engine_guard "before the engine event $1" "$CN $GW" ;; esac
+  # The driver is told the same two names and keeps the same rule by itself.
+  ENG_OUT="$(CLEAT_E2E_ENGINE_MINE="$CN $GW" "$DRIVER" "$@" 2>&1)" || rc=$?
   { printf -- '--- engine %s (rc=%s) at %s\n' "$*" "$rc" "$(date -u +%H:%M:%S)"; printf '%s\n' "$ENG_OUT"; } >> "${CASE_LOG:-$LOGS/setup.log}"
   return "$rc"
 }
 engine_is_up() { [ "$("$DRIVER" state 2>/dev/null)" = up ]; }
 # The engine's own clock, for comparing with the start times it records.
-engine_now() { docker info --format '{{.SystemTime}}' 2>/dev/null | cut -c1-19; }
+engine_now() { bounded 20 docker info --format '{{.SystemTime}}' 2>/dev/null | cut -c1-19; }
 
 # ── Teardown: the engine up again, then the neighbour removes by exact name ──
 harness() {                              # <egress-real.sh args...>
@@ -280,10 +333,16 @@ on_exit() {
     say "Kept for debugging: $CN $GW"
     say "Remove it all:  CLEAT_E2E_ROOT=$ROOT $HARNESS --teardown"
   elif [ "$TORN_DOWN" = 0 ]; then
-    say ""
-    say "Stopped early: starting the engine again and removing what this run made."
+    # Said only when there is something to undo. A refusal before the cage
+    # was made leaves nothing.
+    if [ "$SETUP_DONE" = 1 ] || ! engine_is_up; then
+      say ""
+      say "Stopped early: starting the engine again and removing what this run made."
+    fi
     teardown
   fi
+  # A refusal of the guard is the last thing said, after the cleanup above.
+  [ -z "$REFUSED" ] || printf '\negress-engine: %s\n' "$REFUSED" >&2
   exit "$rc"
 }
 trap on_exit EXIT
@@ -394,21 +453,28 @@ want_reach() {                           # <label>
   printf -- '--- %s: example.com answers %s through the proxy\n' "$1" "$code" >> "$CASE_LOG"
   [ "$code" = 200 ] || { OUT="http code $code"; fail "$1: a listed host does not answer 200 through the proxy"; }
   x "$1: CONNECT example.org:443" box_connect example.org
+  # The six lines of the manual step's p40_403, head and body.
   want_has "HTTP/1.1 403 cleat egress: example.org is not on the allowlist" "$1: an unlisted host is not refused with the 403 line"
   want_has "X-Cleat-Reason: policy" "$1: the refusal does not carry X-Cleat-Reason: policy"
+  want_has "cleat egress: example.org is not on the allowlist." "$1: the refusal body does not open with its first sentence"
+  want_has "This is a Cleat policy decision, not a network outage and not an" "$1: the refusal body does not say it is no outage"
+  want_has "authentication failure." "$1: the refusal body does not say it is no authentication failure"
   want_has "Ask the user to run: cleat egress allow example.org" "$1: the refusal body does not name the fix"
 }
 
 # ── The session: the CLI under a real terminal, held in the background ───────
 claude_count() { docker top "$CN" -eo pid,args 2>/dev/null | awk '$2 == "claude" || $2 ~ /\/claude$/ { n++ } END { print n + 0 }'; }
 S_RAW=""
+# SESSION_PATH, when set, is the PATH of the session alone: a case puts a
+# docker of its own in front of cleat there and nowhere else.
+SESSION_PATH=""
 session_open() {                         # <tag> [cleat args...] : rc 0 once a new claude runs in the box
   local tag="$1" before i=0
   shift
   S_RAW="$LOGS/$CASE_ID.$tag.raw"
   rm -f "$S_RAW" "$S_RAW.status" "$S_RAW.keys"
   before="$(claude_count)"
-  ( cd "$PROJ" && exec python3 "$PTYHOLD" --out "$S_RAW" --in "$S_RAW.keys" --max 1200 -- "$CLEAT_COPY" "$@" ) >/dev/null 2>&1 &
+  ( cd "$PROJ" && PATH="${SESSION_PATH:-$PATH}" exec python3 "$PTYHOLD" --out "$S_RAW" --in "$S_RAW.keys" --max 1200 -- "$CLEAT_COPY" "$@" ) >/dev/null 2>&1 &
   SESSION_PID=$!
   printf -- '--- session %s opened: cleat %s (terminal bytes in %s)\n' "$tag" "$*" "$S_RAW" >> "$CASE_LOG"
   while [ "$i" -lt 90 ]; do
@@ -451,7 +517,15 @@ want_clean_end() {                       # <label>
 
 # A request a second from inside the box, the way the manual run's probe loop
 # does it once a minute. The box's own clock stamps each line.
+# One probe loop at a time: a loop an earlier case left would double the
+# requests a third party is sent and write into this case's log.
+probe_stop() {
+  docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
+    if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[e]gress-probe.log"; then kill -KILL "${d#/proc/}" 2>/dev/null; fi
+  done; exit 0' >/dev/null 2>&1
+}
 probe_start() {
+  probe_stop
   docker exec "$CN" sh -c ': > /tmp/egress-probe.log; chmod 666 /tmp/egress-probe.log' 2>/dev/null
   docker exec -d -u coder "$CN" bash -c 'while :; do printf "%s %s\n" "$(date -u +%s)" "$(curl -s -o /dev/null -w %{http_code} --max-time 8 -x http://127.0.0.1:3128 https://example.com/)" >> /tmp/egress-probe.log; sleep 1; done'
 }
@@ -522,11 +596,20 @@ to_back_crash() {
 setup() {
   local t0=$SECONDS line v
   engine_is_up || "$DRIVER" start >/dev/null 2>&1 || die "the engine is down and the driver could not start it"
+  v=""
+  [ ! -f "$NAMES_FILE" ] || v="$(tr '\n' ' ' < "$NAMES_FILE")"
+  engine_guard "before anything is made" "$v"
+  if [ "$OPT_CHECK" = 1 ]; then
+    say "ok: $OWNED_MARK is there, the engine answers and holds no container that is not this script's"
+    TORN_DOWN=1
+    rmdir "$LOGS" 2>/dev/null
+    exit 0
+  fi
   say "cleat egress, the engine going away"
   say "  driver           $DRIVER"
   "$DRIVER" describe 2>/dev/null | sed 's/^/    /'
   say "  sandbox          $ROOT"
-  say "  logs             $LOGS"
+  say "  logs:            $LOGS"
   say ""
   # The cage, made by the neighbour and kept. Whatever an earlier run of this
   # script left under the root is removed first, by the same exact names.
@@ -544,6 +627,7 @@ setup() {
   case "$CN" in cleat-e2ecage-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the neighbour named a box this script will not act on: '$CN'" ;; esac
   case "$GW" in cleat-gw-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) die "the neighbour named a gateway this script will not act on: '$GW'" ;; esac
   VOL="$GW-sock"
+  printf '%s\n%s\n' "$CN" "$GW" > "$NAMES_FILE" || die "cannot write $NAMES_FILE"
   if [ ! -x "$CLEAT_COPY" ] || [ ! -d "$PROJ" ] || [ ! -f "$ROOT/base-config" ]; then
     die "the neighbour's sandbox is not where this script expects it under $ROOT"
   fi
@@ -559,6 +643,12 @@ setup() {
   unset COLORTERM XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
   export PATH="$SBX/bin:$PATH"
   PHASE=caged
+  # What no line of this tree pins: the engine and the Claude Code in the box.
+  # A run that turns red after one of them moved says so here.
+  v="$(bounded 20 docker version --format '{{.Server.Version}} on {{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null)"
+  say "  engine           ${v:-unknown}"
+  v="$(bounded 30 docker exec -u coder -e HOME=/home/coder "$CN" /home/coder/.local/bin/claude --version 2>/dev/null | head -n 1)"
+  say "  Claude Code      ${v:-unknown} (in the box image)"
   printf '%-5s %-5s %-76s %3ss\n' "ok" "setup" "box $CN and gateway $GW made by egress-real.sh" "$((SECONDS - t0))"
 }
 
@@ -656,6 +746,7 @@ c_G04() {
   fi
   PHASE=caged
   launch_text "the resume after a quit"
+  want_has "Session resumed" "the resume after a quit does not say Session resumed"
   want_has "Egress:     strict" "the resume summary has no Egress row"
   want_not "Shim not listening" "the resume says Shim not listening"
   want_not "Egress refused" "the resume says Egress refused"
@@ -773,6 +864,7 @@ c_G07() {
   fi
   PHASE=caged
   launch_text "the resume after the machine died"
+  want_has "Session resumed" "the resume after the machine died does not say Session resumed"
   want_has "Egress:     strict" "the resume summary has no Egress row"
   want_not "Shim not listening" "the resume beside the daemon's gateway says Shim not listening (W5)"
   want_not "Egress refused" "the resume says Egress refused"
@@ -846,6 +938,7 @@ c_G08() {
   [ "$line" -ge 1 ] || fail "no request answered 200 after the thaw"
   late="$(printf '%s\n' "$OUT" | awk -v w="$wake" 'NF == 2 && $1 > w + 60 && $2 != 200 { n++ } END { print n + 0 }')"
   [ "$late" = 0 ] || fail "$late requests failed later than a minute after the thaw"
+  probe_stop
   want_reach "after the thaw"
   session_kill
 }
@@ -889,6 +982,7 @@ c_G09() {
   [ "$total" -ge 60 ] || fail "the probe logged only $total requests over the night"
   [ -z "$bad" ] || fail "requests failed outside every freeze and the ten seconds after it: $bad"
   remark "$total requests, $(printf '%s\n' "$OUT" | awk '$2 != 200 { n++ } END { print n + 0 }') failed inside the freezes, relay starts $evening_relay then $morning_relay"
+  probe_stop
   # The quit and reopen after the night, read before any cleat command.
   EVENT_AT="$(engine_now)"
   eng stop || { fail "the driver could not stop the engine"; return 0; }
@@ -905,6 +999,7 @@ c_G09() {
   if session_open t2 resume; then
     PHASE=caged
     launch_text "the resume in the morning"
+    want_has "Session resumed" "the morning resume does not say Session resumed"
     want_not "Shim not listening" "the morning resume says Shim not listening"
     want_not "Egress refused" "the morning resume says Egress refused"
     want_reach "after the morning resume"
@@ -916,46 +1011,180 @@ c_G09() {
   session_kill
 }
 
-# Finding F1. The engine going in the second a session starts cannot be timed,
-# so one docker call of that second is made to fail instead: the read of the
-# box user that comes right after the launch summary.
-c_G10() {
-  local shim="$ROOT/shim" after
-  to_caged || { fail "the cage could not be brought up"; return 0; }
-  mkdir -p "$shim"
-  cat > "$shim/docker" <<EOF
+# Finding F1, fixed in the CLI. The engine going in the second a session
+# starts cannot be timed, so the docker calls of that second are made to fail
+# instead: the two reads of the box that come right after the launch summary
+# (what the box was told at create, what it runs as). A docker of the case's
+# own stands in front of cleat for the session alone.
+g10_shim() {                             # <dir> <mode: told|probe|gone>
+  local real
+  real="$(command -v docker)"
+  mkdir -p "$1"
+  cat > "$1/docker" <<EOF
 #!/bin/sh
-# One docker call fails, once: the engine went away at that instant.
-case "\$*" in "exec "*" id -u coder")
-  if [ -f "$shim/armed" ]; then rm -f "$shim/armed"; exit 1; fi ;;
+# told, probe: one read of the remap wait fails, once. gone: from that read on
+# every call fails the way a daemon that went away makes it fail.
+if [ -f "$1/gone" ]; then
+  echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
+  exit 1
+fi
+hit=0
+case "$2:\$*" in
+  probe:exec\ *\ id\ -u\ coder) hit=1 ;;
+  told:inspect\ $CN\ --format\ *Config.Env*|gone:inspect\ $CN\ --format\ *Config.Env*) hit=1 ;;
 esac
-exec "$(command -v docker)" "\$@"
+if [ "\$hit" = 1 ] && [ -f "$1/armed" ]; then
+  rm -f "$1/armed"
+  if [ "$2" = gone ]; then
+    : > "$1/gone"
+    echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2
+  fi
+  exit 1
+fi
+exec "$real" "\$@"
 EOF
-  chmod 0755 "$shim/docker"
-  : > "$shim/armed"
-  S_RAW="$LOGS/$CASE_ID.t1.raw"
+  chmod 0755 "$1/docker"
+  rm -f "$1/gone"
+  : > "$1/armed"
+}
+c_G10() {
+  local shim="$ROOT/shim" after which st
+  to_caged || { fail "the cage could not be brought up"; return 0; }
+  # One read fails once and the engine is there: the session opens.
+  for which in told probe; do
+    g10_shim "$shim" "$which"
+    SESSION_PATH="$shim:$PATH"
+    if session_open "$which"; then
+      session_text "a session start whose read ($which) failed once"
+    else
+      session_text "a session start whose read ($which) failed once and that did not open"
+      fail "one failed read of the box ($which) as the session started and no session opened: cleat ended with $(cat "$S_RAW.status" 2>/dev/null || echo no status)"
+    fi
+    SESSION_PATH=""
+    want_not "unbound variable" "a failed read ($which): cleat printed a shell error"
+    want_not "syntax error" "a failed read ($which): cleat printed a shell error"
+    [ ! -f "$shim/armed" ] || fail "the docker read this case fails ($which) was never made, so nothing was tested"
+    session_kill
+  done
+  # The engine is gone from that read on: cleat ends by itself and says why.
+  g10_shim "$shim" gone
+  S_RAW="$LOGS/$CASE_ID.gone.raw"
   rm -f "$S_RAW" "$S_RAW.status"
-  ( cd "$PROJ" && PATH="$shim:$PATH" exec python3 "$PTYHOLD" --out "$S_RAW" --max 40 -- "$CLEAT_COPY" ) >/dev/null 2>&1 &
+  ( cd "$PROJ" && PATH="$shim:$PATH" exec python3 "$PTYHOLD" --out "$S_RAW" --max 90 -- "$CLEAT_COPY" ) >/dev/null 2>&1 &
   SESSION_PID=$!
-  session_wait_end 50 || session_kill
-  session_text "a session start whose read of the box user failed"
+  session_wait_end 100 || session_kill
+  session_text "a session start whose engine went away at the first read"
+  st="$(cat "$S_RAW.status" 2>/dev/null || echo no status)"
   if [ -f "$shim/armed" ]; then
-    rm -rf "$shim"
-    fail "the docker call this case fails was never made, so nothing was tested"
-    return 0
+    fail "the docker read this case fails (gone) was never made, so nothing was tested"
+  else
+    want_not "unbound variable" "the engine gone as the session started: cleat ended on a shell error"
+    want_not "syntax error" "the engine gone as the session started: cleat ended on a shell error"
+    want_not "Out of memory. The box hit its memory ceiling" "the engine gone as the session started: cleat says Out of memory"
+    case "$st" in
+      "exit "*) ;;
+      *) fail "the engine gone as the session started: cleat did not end by itself ($st)" ;;
+    esac
+    # What came after the launch summary is where the reason has to be.
+    after="$(printf '%s\n' "$OUT" | awk 'seen { print } /Egress: / { seen = 1 }')"
+    case "$after" in
+      *"Claude exited with code"*|*"Docker isn't running"*|*"Docker is not running"*) ;;
+      *) fail "the engine gone as the session started: cleat ended with $st right after its launch summary and no line that says why" ;;
+    esac
+    remark "engine gone: $st, last line: $(printf '%s\n' "$OUT" | tail -n 1 | sed 's/^ *//' | cut -c1-70)"
   fi
   rm -rf "$shim"
-  # What came after the launch summary is where the reason has to be.
-  after="$(printf '%s\n' "$OUT" | awk 'seen { print } /Egress: / { seen = 1 }')"
-  if has "unbound variable"; then
-    gap "cleat ended on a shell error: $(printf '%s\n' "$OUT" | grep 'unbound variable' | head -n 1 | sed 's/^.*bin\/cleat: //' | cut -c1-80)"
-  elif [ "$(cat "$S_RAW.status" 2>/dev/null)" != "exit 0" ]; then
-    case "$after" in
-      *"✖"*|*"Claude exited with code"*|*"Session ended"*) ;;
-      *) gap "cleat ended with $(cat "$S_RAW.status" 2>/dev/null) right after its launch summary and no line that says why" ;;
-    esac
-  fi
   PHASE=unknown
+}
+
+# Step 3.1b's own line, finding F5 of the release test. 137 is any SIGKILL. A
+# box stopped or killed from outside ends its session with 137 while the
+# engine is up, which is what a docker stop, a cleat stop in another terminal
+# and a Docker Desktop quit have in common. Only a box that met its memory
+# ceiling may be told so. A quit of the bottle's engine ends the session with
+# 255, so G01 never reaches the rule. This case does.
+g11_end() {                              # <how> <docker verb...>
+  local how="$1"
+  shift
+  to_caged || { fail "$how: the cage could not be brought up"; return 0; }
+  session_open "$how" || { session_text "the session that did not open"; fail "$how: no session opened in the box"; return 0; }
+  x "docker $* of the box, from outside, under the open session" docker "$@" "$CN"
+  PHASE=unknown
+  if ! session_wait_end 60; then
+    session_text "a minute after docker $*"
+    fail "$how: the session did not end by itself within a minute"
+    session_kill
+    return 0
+  fi
+  session_text "after docker $*"
+  # The premise first: without a 137 the rule under test was never asked.
+  want_has "Claude exited with code 137" "$how: the session did not end with code 137, so the Out of memory rule was not put to the test"
+  # Not want_clean_end: the engine is up here, so an egress report at the
+  # session's end would be a true one.
+  want_not "Out of memory. The box hit its memory ceiling" "$how: the session end says Out of memory, though the box was $how and met no memory ceiling"
+  want_not "unbound variable" "$how: the session ended on a shell error"
+  want_not "syntax error" "$how: the session ended on a shell error"
+}
+c_G11() {
+  g11_end "stopped" stop -t 2
+  g11_end "killed" kill
+  remark "cleat: $(cat "$S_RAW.status" 2>/dev/null), last line: $(printf '%s\n' "$OUT" | tail -n 1 | sed 's/^ *//' | cut -c1-60)"
+}
+
+# The gate's wait for a relay the gateway has not heard since the gateway
+# started (the state the CLI calls -1). G07 cannot reach it: there the resume
+# starts the box, whose new relay beats every second. Here the gateway alone
+# is restarted under a running box, so the box's relay is an old one that
+# beats every thirty seconds. To make the moment of the next beat a fact and
+# not luck, the relay's beat loop is halted (the relay itself goes on serving)
+# and the case sends the one beat, the way the relay sends its own, six
+# seconds after the launch began. The gate reaches its wait in about two
+# seconds and waits ten. A gate that does not wait prints its advisory at once.
+box_beats_signal() {                     # <STOP|CONT>
+  docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
+    if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[c]leat-egress-shim --beats "; then kill -'"$1"' "${d#/proc/}" 2>/dev/null; fi
+  done; exit 0' >/dev/null 2>&1
+}
+gw_shim_age() { docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | sed -n 's/^ok last_shim_seen //p' | tr -d '\r'; }
+c_G12() {
+  local age i=0 t0 took beat_pid
+  to_caged || { fail "the cage could not be brought up"; return 0; }
+  box_beats_signal STOP
+  x "the gateway restarted from outside under the running box" docker restart -t 2 "$GW"
+  while [ "$(gw_health "$GW")" != healthy ] && [ "$i" -lt 60 ]; do sleep 0.5; i=$((i + 1)); done
+  age="$(gw_shim_age)"
+  printf -- '--- the restarted gateway: health %s, last_shim_seen %s\n' "$(gw_health "$GW")" "${age:-no answer}" >> "$CASE_LOG"
+  if [ "$(gw_health "$GW")" != healthy ] || ! is_up "$CN"; then
+    box_beats_signal CONT
+    fail "the gateway did not come back healthy under the running box"
+    return 0
+  fi
+  if [ "$age" != -1 ]; then
+    box_beats_signal CONT
+    OUT="last_shim_seen ${age:-no answer}"
+    fail "premise not met: the restarted gateway does not read as never having heard the relay, so the wait was not put to the test"
+    return 0
+  fi
+  ( sleep 6; docker exec -u coder "$CN" /usr/local/bin/cleat-egress-shim --beat ) >/dev/null 2>&1 &
+  beat_pid=$!
+  t0=$SECONDS
+  if session_open t1; then
+    took=$((SECONDS - t0))
+    launch_text "a launch while the restarted gateway had not heard the relay"
+    want_not "Shim not listening" "a launch while the restarted gateway had not yet heard the relay says Shim not listening, though the relay beat inside the gate's wait"
+    want_not "Egress refused" "the launch beside the restarted gateway says Egress refused"
+    want_has "Egress:     strict" "the launch summary has no Egress row"
+    remark "the session opened $took s after the launch began, the beat came at 6 s"
+  else
+    session_text "the launch that did not open"
+    fail "no session opened beside the restarted gateway"
+  fi
+  wait "$beat_pid" 2>/dev/null
+  box_beats_signal CONT
+  xcl egress status
+  want_has "● Gateway healthy" "status does not read Gateway healthy after the launch"
+  want_has "● Shim listening" "status does not read Shim listening after the launch"
+  session_kill
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

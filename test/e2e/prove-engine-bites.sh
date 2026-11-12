@@ -23,10 +23,18 @@
 # compare repaired it, the case stayed ok). The break here is on the save
 # instead: a deny that saves an allow.
 #
-# G10 has no break here. It is a known gap: the product is broken as it ships
-# and the case says so.
+# A break counts only when the case fails ON THE LINE THE BREAK WAS MADE FOR.
+# Every row names the words that line must hold. A broken copy that fails the
+# case somewhere else (in its setup, on a timeout) is reported as NO BITE.
 #
-# Written for bash 3.2 and BSD coreutils, like its neighbours.
+# Three assertions of the cases have no row. The three lines of the 403 body
+# that want_reach reads beside the fix line (its first sentence, no outage, no
+# authentication failure) are written by the gateway, whose image is pinned,
+# so no line of bin/cleat breaks them.
+#
+# Written for bash 3.2 and BSD coreutils, like its neighbours. NOT YET SHOWN:
+# it has run under bash 5 in a Linux bottle only. Under bash 3.2 it has run as
+# far as --list and its refusal (test/unit/e2e_bottle.bats).
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
 
@@ -36,22 +44,29 @@ ENGINE="$SELF_DIR/egress-engine.sh"
 CLI="$REPO/bin/cleat"
 REAL_DRIVER="$SELF_DIR/lib/engine-bottle.sh"
 
-# name ~ case ~ how the case must end ~ function ~ the whole old line ~ the whole new line
+# name ~ case ~ how the case must end ~ function ~ the whole old line ~ the whole new line ~ the words its failing line must hold
 #   how it must end: FAIL.
+#   the words: one text, or several joined by " && " that must all be there,
+#   each on a line of its own among the lines the case printed under its FAIL.
 breaks() {
   cat <<'BREAKS_END'
-no-exit-line~G01~FAIL~exec_claude~        warn "Claude exited with code $rc"~        :
-oom-on-any-exit~G01~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  :
-status-asks-a-dead-daemon~G02~FAIL~_egress_status_render~    if ! _daemon_up; then~    if false; then
-stopped-reads-orphaned~G03~FAIL~_egress_gateway_state~  is_running "$gw" || { printf stopped; return 0; }~  :
-deny-saves-an-allow~G04~FAIL~_egress_cmd_edit~    if [[ "$verb" == allow ]]; then~    if true; then
-down-save-says-nothing~G04~FAIL~_egress_apply_unasked_line~  echo -e "    ${DIM}Docker did not answer, so no running box was given the change. If one is running:${RESET} ${BOLD}cleat egress reload${RESET}"~  :
-summary-loses-its-egress-row~G04~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :
-down-says-nothing~G05~FAIL~_ensure_daemon~    error "Docker isn't running."~    :
-orphan-reads-healthy~G06~FAIL~_egress_gateway_state~  is_running "$cname" || { printf orphaned; return 0; }~  :
-resume-restarts-the-gateway~G07~FAIL~_egress_start_gateway~  if ! is_running "$gw"; then~  if docker restart "$gw" >/dev/null 2>&1; then
-relay-dead-after-thaw~G08~FAIL~(driver)~~
-relay-dead-in-the-night~G09~FAIL~(driver)~~
+no-exit-line~G01~FAIL~exec_claude~        warn "Claude exited with code $rc"~        :~the session ended with neither an exit line nor Session ended
+oom-on-any-exit~G01~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  :~after a quit: the session end says Out of memory
+status-asks-a-dead-daemon~G02~FAIL~_egress_status_render~    if ! _daemon_up; then~    if false; then~egress status does not say Docker is not running
+stopped-reads-orphaned~G03~FAIL~_egress_gateway_state~  is_running "$gw" || { printf stopped; return 0; }~  :~status does not name the state Docker holds
+deny-saves-an-allow~G04~FAIL~_egress_cmd_edit~    if [[ "$verb" == allow ]]; then~    if true; then~example.com was denied while Docker was down and still answers
+down-save-says-nothing~G04~FAIL~_egress_apply_unasked_line~  echo -e "    ${DIM}Docker did not answer, so no running box was given the change. If one is running:${RESET} ${BOLD}cleat egress reload${RESET}"~  :~the deny saved while down does not say so
+summary-loses-its-egress-row~G04~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :~the resume summary has no Egress row
+resume-says-nothing~G04~FAIL~cmd_resume~  success "Session resumed"~  :~the resume after a quit does not say Session resumed
+down-says-nothing~G05~FAIL~_ensure_daemon~    error "Docker isn't running."~    :~cleat does not say Docker isn't running
+orphan-reads-healthy~G06~FAIL~_egress_gateway_state~  is_running "$cname" || { printf orphaned; return 0; }~  :~status reads Gateway healthy while the box is down
+resume-restarts-the-gateway~G07~FAIL~_egress_start_gateway~  if ! is_running "$gw"; then~  if docker restart "$gw" >/dev/null 2>&1; then~the resume replaced the gateway the daemon had started again
+relay-dead-after-thaw~G08~FAIL~(driver)~~~status did not read Gateway healthy and Shim listening, from a beat after the thaw
+relay-dead-in-the-night~G09~FAIL~(driver)~~~the morning status does not read Shim listening && requests failed outside every freeze and the ten seconds after it
+remap-probe-unguarded~G10~FAIL~_wait_for_coder_remap~    got="$(docker exec "$cname" id -u coder 2>/dev/null)" || got=""~    got="$(docker exec "$cname" id -u coder 2>/dev/null)"~one failed read of the box (probe) as the session started and no session opened
+remap-told-unguarded~G10~FAIL~_wait_for_coder_remap~    | sed -n 's/^HOST_UID=//p' | head -1)" || told=""~    | sed -n 's/^HOST_UID=//p' | head -1)"~one failed read of the box (told) as the session started and no session opened && cleat ended with exit 1 right after its launch summary and no line that says why
+oom-on-any-137~G11~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  [[ "$oomkilled" == "true" || "$rc" == "137" ]] || return 0~stopped: the session end says Out of memory && killed: the session end says Out of memory
+gate-does-not-wait~G12~FAIL~_egress_shim_note~      -1) ;;~      -1) break ;;~says Shim not listening, though the relay beat inside the gate's wait
 BREAKS_END
 }
 BREAKS="$(breaks)"
@@ -80,6 +95,9 @@ fi
 
 [ -f /etc/cleat-e2e-owned-engine ] || die "refused: /etc/cleat-e2e-owned-engine is missing. See egress-engine.sh."
 [ -f "$CLI" ] || die "no CLI at $CLI"
+# The same question every run below asks first: does the engine hold a
+# container that is not this script's? Asked here once, before a copy is made.
+bash "$ENGINE" --check >/dev/null || exit 2
 WORK="${CLEAT_E2E_ENGINE_ROOT:-$HOME/.cleat-e2e-engine}-bites"
 case "$WORK" in /*) ;; *) die "the work directory must be absolute: $WORK" ;; esac
 rm -rf "$WORK"
@@ -122,7 +140,7 @@ DRIVER_END
 }
 
 N=0 N_BAD=0
-while IFS='~' read -r name cases must fn old new; do
+while IFS='~' read -r name cases must fn old new words; do
   [ -n "$name" ] || continue
   if [ -n "${OPT_ONLY// /}" ]; then case " $OPT_ONLY " in *" $name "*) ;; *) continue ;; esac; fi
   N=$((N + 1))
@@ -137,17 +155,33 @@ while IFS='~' read -r name cases must fn old new; do
   fi
   bash "$ENGINE" ${PASS_ARGS[@]+"${PASS_ARGS[@]}"} "${args[@]}" > "$out" 2>&1 </dev/null
   ok=1
+  [ -n "$words" ] || die "the break $name names no words its failing line must hold"
   for c in $(printf '%s' "$cases" | tr ',' ' '); do
     line="$(grep -E "^(ok|FAIL|known) +$c " "$out" | head -n 1)"
+    # What the case printed under its FAIL: one "      - " line per assertion
+    # that did not hold.
+    said="$(awk -v c="$c" '$1 == "FAIL" && $2 == c { f = 1; next } f && /^      full evidence:/ { exit } f && /^      - / { print }' "$out")"
+    why=""
     case "$must" in
-      FAIL) case "$line" in FAIL*) ;; *) ok=0 ;; esac ;;
+      FAIL) case "$line" in FAIL*) ;; *) ok=0; why="$c must end $must and ended: ${line:-with no line}" ;; esac ;;
       *) die "the break table asks for an ending this script does not know: $must" ;;
     esac
     if [ "$ok" = 1 ]; then
+      rest="$words"
+      while [ -n "$rest" ]; do
+        case "$rest" in
+          *" && "*) w="${rest%% && *}"; rest="${rest#* && }" ;;
+          *) w="$rest"; rest="" ;;
+        esac
+        printf '%s\n' "$said" | grep -qF -- "$w" || { ok=0; why="$c failed, but no failing line of it holds: $w"; }
+      done
+    fi
+    if [ "$ok" = 1 ]; then
       printf 'bites  %-28s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-90)"
-      grep -A2 -E "^FAIL +$c " "$out" | sed -n '2p' | cut -c1-200
+      printf '%s\n' "$said" | cut -c1-200
     else
-      printf 'NO BITE %-27s %s must end %s and ended: %s\n' "$name" "$c" "$must" "${line:-with no line}"
+      printf 'NO BITE %-27s %s\n' "$name" "$why"
+      printf '%s\n' "$said" | cut -c1-200
     fi
   done
   [ "$ok" = 1 ] || N_BAD=$((N_BAD + 1))

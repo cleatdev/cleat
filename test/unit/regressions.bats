@@ -12895,3 +12895,87 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   run grep -cE "^[[:space:]]*trap '\(\(_EG_WINCH = 1\)\)' WINCH\$" "$CLI"
   assert_output 1
 }
+
+# ── A command that fails in the second a session starts (engine cases, F1) ───
+# Found on a real engine by test/e2e/egress-engine.sh, case G10: the daemon
+# going away right after the launch summary ended cleat with exit 1 and, on
+# bash 4 and later, a shell error as its last line.
+
+@test "regression vNEXT: a docker read that failed as a session started ended cleat with no word" {
+  # The remap wait reads the box twice before the session opens: what the box
+  # was told at create (docker inspect) and what it runs as (docker exec id).
+  # Each sat in a bare assignment, so a read that failed ended the real binary
+  # under errexit and pipefail right after the launch summary. The stub fails
+  # each read in turn. The session must still be handed to Claude.
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/home/.claude" "$TEST_TEMP/xdg/cleat"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  local stub="$TEST_TEMP/failstub" which
+  mkdir -p "$stub"
+  cat > "$stub/docker" << STUB
+#!/usr/bin/env bash
+case "\$FAIL_READ:\$*" in
+  probe:exec\ *\ id\ -u\ coder|told:inspect\ cleat-*\ --format\ *Config.Env*)
+    printf '%s\n' "\$*" >> "$TEST_TEMP/failed.calls"
+    exit 1 ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+STUB
+  chmod +x "$stub/docker"
+  cd "$TEST_TEMP/project"
+  for which in probe told; do
+    : > "$DOCKER_CALLS"
+    : > "$TEST_TEMP/failed.calls"
+    run _portable_timeout 30 env FAIL_READ="$which" PATH="$stub:$MOCK_BIN:$PATH" HOME="$TEST_TEMP/home" \
+      XDG_CONFIG_HOME="$TEST_TEMP/xdg" DOCKER_CALLS="$DOCKER_CALLS" \
+      DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+      "$CLI" start </dev/null
+    assert_success
+    assert_output --partial "Session ended"
+    refute_output --partial "unbound variable"
+    # The read this round fails was really asked for, so something was tested.
+    run grep -c . "$TEST_TEMP/failed.calls"
+    refute_output "0"
+    run grep -c '^docker exec -it ' "$DOCKER_CALLS"
+    assert_output "1"
+  done
+}
+
+@test "regression vNEXT: a command that failed inside a session start ended cleat on a shell error" {
+  # exec_claude's teardown runs from the EXIT trap and read the box name from
+  # the function's local. When errexit ends the CLI inside that function, bash 4
+  # and later run the trap with the locals gone: the last line a user read was
+  # "cname: unbound variable" and the run directory was not stamped again, so
+  # the idle sweep measured its grace from the wrong time. bash 3.2 keeps the
+  # locals. The real source runs here with strict mode on and one command of
+  # the session start fails after the trap is set. That command sets the
+  # stamp back first, so a teardown that stamps again is seen on every bash.
+  mkdir -p "$TEST_TEMP/home/.claude" "$TEST_TEMP/xdg/cleat"
+  touch -t 201001010000 "$TEST_TEMP/ref"
+  cat > "$TEST_TEMP/f1_spawner.sh" <<EOF
+export PATH="$MOCK_BIN:\$PATH"
+source "$CLI"
+_host_clip_cmd() { echo ""; }
+_host_open_cmd() { echo ""; }
+_wait_for_coder_remap() {
+  printf '%s\n' "\$CLEAT_RUN_DIR/\$1" > "$TEST_TEMP/rundir"
+  touch -t 200001010000 "\$CLEAT_RUN_DIR/\$1"
+  return 1
+}
+exec_claude cleat-app-1234abcd --dangerously-skip-permissions
+echo "the failed command did not end the shell"
+EOF
+  run _portable_timeout 30 env HOME="$TEST_TEMP/home" XDG_CONFIG_HOME="$TEST_TEMP/xdg" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+    bash "$TEST_TEMP/f1_spawner.sh" </dev/null
+  assert_failure 1
+  refute_output --partial "unbound variable"
+  refute_output --partial "the failed command did not end the shell"
+  local dir
+  dir="$(cat "$TEST_TEMP/rundir")"
+  run test -d "$dir"
+  assert_success
+  run test "$dir" -nt "$TEST_TEMP/ref"
+  assert_success
+}

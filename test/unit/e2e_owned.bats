@@ -1,0 +1,170 @@
+#!/usr/bin/env bats
+# test/e2e/egress-owned.sh, its bite script and test/e2e/ci-legs.sh, as far as
+# a host with no engine of its own can ask them anything: the lists, the
+# refusals, which legs a run takes and that the lint leg does not start where
+# the machine has not the memory to spare. The cases themselves need a Docker
+# engine made for a test. They run in a bottle.
+load "../setup"
+
+setup() {
+  _common_setup
+  export OWNED_CALLS="$TEST_TEMP/docker.calls"
+  mkdir -p "$TEST_TEMP/stubbin"
+  : > "$OWNED_CALLS"
+  local t
+  # shellcheck is here too: on a machine that has the real one no test of
+  # this file may ever start it on bin/cleat, which takes ten gigabytes.
+  for t in docker sudo curl git shellcheck; do
+    printf '#!/bin/sh\necho "%s $*" >> "$OWNED_CALLS"\nexit 1\n' "$t" > "$TEST_TEMP/stubbin/$t"
+    chmod +x "$TEST_TEMP/stubbin/$t"
+  done
+  export PATH="$TEST_TEMP/stubbin:$PATH"
+}
+
+teardown() {
+  _common_teardown
+}
+
+@test "owned cases: --list names every case and asks docker nothing" {
+  run "$PROJECT_ROOT/test/e2e/egress-owned.sh" --list
+  assert_success
+  assert_line --index 0 --partial "O01  "
+  assert_line --partial "O18  "
+  run cat "$OWNED_CALLS"
+  assert_output ""
+}
+
+# The one switch of the scripts that reach across a daemon. On a host that is
+# itself an owned test engine (a bottle, a throwaway CI runner) the file is
+# there and nothing can be asked of the refusal, so the test says so and stops.
+@test "owned cases: without the owned-engine file the script refuses before docker is asked" {
+  if [ -f /etc/cleat-e2e-owned-engine ]; then skip "this host is an owned test engine"; fi
+  local a
+  for a in "" "--only O09" "--teardown" "--assume-validated"; do
+    : > "$OWNED_CALLS"
+    # shellcheck disable=SC2086
+    run "$PROJECT_ROOT/test/e2e/egress-owned.sh" $a
+    assert_failure 2
+    assert_output --partial "refused: /etc/cleat-e2e-owned-engine is missing"
+    run cat "$OWNED_CALLS"
+    assert_output ""
+  done
+  run ls -A "$HOME"
+  refute_output --partial ".cleat-e2e-owned"
+  # Its bite script reaches across the daemon the same way.
+  : > "$OWNED_CALLS"
+  run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh"
+  assert_failure 2
+  assert_output --partial "refused: /etc/cleat-e2e-owned-engine is missing"
+  run cat "$OWNED_CALLS"
+  assert_output ""
+  run ls -A "$HOME"
+  refute_output --partial ".cleat-e2e-owned"
+}
+
+@test "owned cases: the bite script and the CI legs script list what they hold and ask docker nothing" {
+  run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh" --list
+  assert_success
+  assert_line --index 0 --partial "O01 "
+  assert_line --partial "must end: FAIL"
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --list
+  assert_success
+  assert_line --index 0 --partial "lint "
+  assert_line --partial "owned "
+  run cat "$OWNED_CALLS"
+  assert_output ""
+}
+
+# A refactor of bin/cleat that moves or rewords one of the lines the bite
+# script breaks would stop that script in its next bottle run. This says so
+# at once: each break is applied to a copy. It must change exactly one line
+# and leave a script bash can read. No engine is asked.
+@test "owned cases: every break of the bite script applies to bin/cleat as one line" {
+  local n
+  run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh" --list
+  assert_success
+  n="${#lines[@]}"
+  run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh" --check
+  assert_success
+  assert_line --partial "PASS: $n breaks apply to "
+  # Two breaks sit on a line the sweep holds twice, each on its own occurrence.
+  assert_line --partial "applies  sweep-removes-a-gateway-inside-the-window "
+  assert_line --partial "applies  sweep-removes-the-volume-of-a-create-in-flight "
+  run cat "$OWNED_CALLS"
+  assert_output ""
+}
+
+# shellcheck on bin/cleat holds about ten gigabytes. On a developer's machine
+# a bottle shares the Docker VM with the boxes he works in, so the lint leg
+# must never start unasked: not in the default run and not with --all.
+@test "ci legs: the lint leg is in neither the default run nor --all and runs only by name" {
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --which
+  assert_success
+  assert_output "suite
+harness"
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --all --which
+  assert_success
+  refute_line "lint"
+  assert_line "suite"
+  assert_line "harness"
+  assert_line "integration"
+  assert_line "bites"
+  assert_line "engine"
+  assert_line "owned"
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only lint --which
+  assert_success
+  assert_output "lint"
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --list
+  assert_success
+  assert_line --index 0 --partial "(only by name: --only lint)"
+  run cat "$OWNED_CALLS"
+  assert_output ""
+}
+
+# Asked for by name, the leg reads what the machine has available first. The
+# reading the test hands in can only be smaller than the real one, so on any
+# machine the leg sees 4000 MB at most. It must not start the linter then. On
+# a host that is not Linux the script does not run at all, which keeps the
+# linter just as far away.
+@test "ci legs: the lint leg named does not start the linter where the machine has too little memory available" {
+  export CLEAT_E2E_CI_ROOT="$TEST_TEMP/ci"
+  CLEAT_E2E_LINT_MEM_AVAILABLE_MB=4000 run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only lint
+  assert_failure
+  if [ "$(uname -s)" = Linux ]; then
+    assert_output --partial "FAIL  lint"
+    assert_output --partial "not run: 4000 MB of memory are available on this machine (MemAvailable). shellcheck on bin/cleat wants 11000 and 2000 must stay"
+    assert_line --partial "FAIL: 0 ok, 1 failed, 0 skipped."
+  else
+    assert_output --partial "this script is for a Linux engine host"
+  fi
+  run grep -c '^shellcheck' "$OWNED_CALLS"
+  assert_output "0"
+  # The numbers from the environment only ever raise the bar. A need of 1 MB
+  # and nothing to leave would let the linter start anywhere.
+  : > "$OWNED_CALLS"
+  CLEAT_E2E_LINT_NEED_MB=1 CLEAT_E2E_LINT_LEAVE_MB=0 CLEAT_E2E_LINT_MEM_AVAILABLE_MB=4000 run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only lint
+  assert_failure
+  run grep -c '^shellcheck' "$OWNED_CALLS"
+  assert_output "0"
+}
+
+# A leg that needs an engine made for a test is skipped where the file is
+# missing. A run that skipped a leg it was asked for ends as failed and names
+# the leg, so --all on the wrong host never reads as a pass.
+@test "ci legs: a leg that was asked for and skipped fails the run" {
+  if [ -f /etc/cleat-e2e-owned-engine ]; then skip "this host is an owned test engine"; fi
+  export CLEAT_E2E_CI_ROOT="$TEST_TEMP/ci"
+  run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only integration,owned
+  if [ "$(uname -s)" = Linux ]; then
+    assert_failure 1
+    assert_line --partial "skip  integration"
+    assert_line --partial "skip  owned"
+    assert_line --partial "FAIL: 0 ok, 0 failed, 2 skipped."
+    assert_line --partial "  skipped: integration owned"
+  else
+    assert_failure 2
+    assert_output --partial "this script is for a Linux engine host"
+  fi
+  run grep -c -e '^docker run' -e '^docker build' -e '^docker rmi' "$OWNED_CALLS"
+  assert_output "0"
+}

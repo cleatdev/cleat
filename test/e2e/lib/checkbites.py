@@ -30,6 +30,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -190,6 +191,13 @@ BREAKS += FIX
 
 
 def main(argv):
+    # A script's background command starts with the interrupt and quit signals
+    # ignored and every program under it inherits that. Three of the tests
+    # type Ctrl-C into a terminal and then fail by themselves. So both
+    # signals get a disposition a child starts afresh with, whatever this
+    # script was started under.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     if "--help" in argv or "-h" in argv:
         sys.stdout.write("usage: checkbites.py [--list] [--check] [<name prefix>...]\n")
         return 0

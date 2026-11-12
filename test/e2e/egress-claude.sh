@@ -1366,6 +1366,7 @@ c_C21() {
 }
 # The message of item 2 and step 2.25c, word for word, under the core pack.
 c_C22() {
+  local n
   need_key || return 0
   policy_box main core || return 0
   mark "$CN" "$GW"
@@ -1375,7 +1376,10 @@ c_C22() {
   hosts_read "" code.claude.com
   in_list code.claude.com "$A_HOSTS" || fail "no connection to code.claude.com passed the gateway, so nothing was fetched (allowed: ${A_HOSTS:-none})"
   want_allowed_within
-  case "$(jget result | tr '[:upper:]' '[:lower:]')" in *anthropic.com*|*claude.ai*|*claude.com*) ;; *) fail "the model's answer names no host of the page" ;; esac
+  # The same floor as want_docs_page: one name may be the sentence a fetch
+  # is refused with.
+  n="$(jget result | tr '[:upper:]' '[:lower:]' | grep -oE '([a-z0-9-]+\.)+(com|ai|org|net|io|dev)' | grep -v '^code\.claude\.com$' | LC_ALL=C sort -u | wc -l | tr -d ' ')"
+  [ "${n:-0}" -ge "$DOCS_MIN_HOSTS" ] || fail "the model's answer names ${n:-0} host(s) besides the page's own and the page names at least $DOCS_MIN_HOSTS"
   remark "the model said: $(jget result | tr '\n' ' ' | cut -c1-70)"
 }
 c_C23() {

@@ -25,12 +25,16 @@
 # Case L01 is the one that uses the real Claude Code: its own sign-in, started
 # in the caged box and taken as far as it goes with a made-up code. That is one
 # request to the real token endpoint for each forward the host has, which the
-# endpoint refuses.
+# endpoint refuses. When no answer comes back, one plain request with no token
+# goes from this host to the same name, to tell a host with no route to
+# Anthropic (the case is then skipped and counted apart) from a broken cage.
 #
 # The cage is made and removed by the neighbour egress-real.sh, under a sandbox
 # root of this script's own, so the copy of the CLI, the image guard and the
-# teardown by exact name are the same code. This script stops no daemon, walks
-# no container list and pulls no image, so it needs no engine of its own.
+# teardown by exact name are the same code. This script stops no daemon, acts
+# on no container but its own two and pulls no image, so it needs no engine of
+# its own. Its guard reads the names of the caged boxes that run and touches
+# none of them.
 #
 # The forward has two backends: socat where the host has it, python3 where it
 # has not. A case names the one it runs on. The python one is reached on a host
@@ -76,7 +80,7 @@ L01||the real Claude Code starts its sign-in in the cage, takes the callback, is
 L02||a sign-in on the python forward ends in Auth saved to account lab-a, with the login in that account alone
 L03||the same sign-in on the socat forward, the box listening on 127.0.0.1 alone as Claude Code 2.1.322 does
 L04||a box that listens on ::1 alone is reached by both forwards
-L05||a switch to a second account and back: each login stays in its store, a login refreshed in the box is kept at every switch
+L05||a switch to a second account and back: each login stays in its store, a login refreshed in the box is kept at every switch, vouched for or not
 L06||a sign-in as another person in a pinned box is held and never written over the account
 L07||a sign-in that wrote nowhere cleat can see is not reported as saved and one that failed saves nothing
 L08||a login gone stale behind a stopped gateway: cleat rm keeps it, no dead token leaves the host on any path, no newer login is lost
@@ -474,6 +478,7 @@ to_base() {
   # more often than a person does, so each starts with that count at zero.
   rm -f "$CFG_DIR/run/$CN/clipclaim/.opens"
   : > "$ANTH/requests.log"
+  rm -f "$ANTH/down"
   browser_reset
   return 0
 }
@@ -773,7 +778,6 @@ c_L01() {
       signin "$b" 100 mode=real -- code=e2e-made-up-code max_time=45
       if [ $? = 2 ]; then skip_half "the socat half of L01: $NO_SOCAT_WHY"; continue; fi
     fi
-    [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
     want_has "Authenticating with your Anthropic team account" "cleat login did not start"
     want_has "Opening browser" "the real Claude Code did not start its sign-in under the cage"
     url="$(head -n 1 "$BR_DIR/opened.log" 2>/dev/null)"
@@ -782,17 +786,31 @@ c_L01() {
       "") fail "the host was never asked to open the sign-in URL the real Claude Code makes" ;;
       *) fail "the URL the host opened is not an authorize URL at claude.com with a loopback redirect: $(printf '%s' "$url" | cut -c1-120)" ;;
     esac
-    want_answered
-    [ "$RC" != 0 ] || fail "cleat login exited 0 for a sign-in the token endpoint refused"
-    want_not "Auth saved" "cleat login said a refused sign-in was saved"
-    [ ! -s "$(store_file lab-a)" ] || fail "account lab-a holds a credential after a refused sign-in"
     # The token endpoint. Any status it answers a made-up code with is its
     # refusal: 400 today, a 429 on a busy day. No status at all is either the
-    # cage or this host's own network, and one plain request tells which.
+    # cage or this host's own network. One plain request tells which. A host
+    # that cannot reach Anthropic cannot judge the rest of this case: it is
+    # skipped and counted apart, never ok and never a product failure.
     status="$(printf '%s\n' "$OUT" | sed -n 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' | head -n 1)"
     counts1="$(gw_counts)"
     new="$(gw_allow_hosts_since "$rows0")"
     note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new, the token endpoint said: ${status:-nothing}"
+    case "$status" in
+      [345][0-9][0-9]) said="$said${said:+ and }$status" ;;
+      *)
+        if route_to_anthropic; then
+          fail "the token endpoint never answered the made-up code with a status. This host reaches platform.claude.com, so it is the cage or the forward and not the network (new allow rows: ${new:-none})"
+        elif [ "$CASE_FAIL" = 0 ]; then
+          skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward"
+          return 0
+        fi ;;
+    esac
+    [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
+    want_answered
+    want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
+    [ "$RC" != 0 ] || fail "cleat login exited 0 for a sign-in the token endpoint refused"
+    want_not "Auth saved" "cleat login said a refused sign-in was saved"
+    [ ! -s "$(store_file lab-a)" ] || fail "account lab-a holds a credential after a refused sign-in"
     for h in $new; do
       case " $CORE_HOSTS " in
         *" $h "*) ;;
@@ -800,19 +818,8 @@ c_L01() {
       esac
     done
     want_eq "${counts1##* }" "${counts0##* }" "denials at the gateway during the sign-in (it must need nothing outside the policy)"
-    case "$status" in
-      [345][0-9][0-9])
-        want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
-        [ "${counts1%% *}" -gt "${counts0%% *}" ] 2>/dev/null || fail "the gateway allowed no new tunnel during the sign-in (allowed and denied before: $counts0, after: $counts1)"
-        case " $new " in *" platform.claude.com "*) ;; *) fail "no allow row for platform.claude.com, the host of the token endpoint (new rows: ${new:-none})" ;; esac
-        said="$said${said:+ and }$status" ;;
-      *)
-        if route_to_anthropic; then
-          fail "the token endpoint never answered the made-up code with a status. This host reaches platform.claude.com, so it is the cage or the forward and not the network (new allow rows: ${new:-none})"
-        else
-          skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward"
-        fi ;;
-    esac
+    [ "${counts1%% *}" -gt "${counts0%% *}" ] 2>/dev/null || fail "the gateway allowed no new tunnel during the sign-in (allowed and denied before: $counts0, after: $counts1)"
+    case " $new " in *" platform.claude.com "*) ;; *) fail "no allow row for platform.claude.com, the host of the token endpoint (new rows: ${new:-none})" ;; esac
     [ "$CASE_FAIL" = 0 ] || { fail "(the lines above are from the $b forward)"; return 0; }
     seen="$seen${seen:+ and }$b"
   done
@@ -877,15 +884,23 @@ c_L04() {
 
 # Item 4, second half, as far as it goes with no session: the switch. A session
 # refreshes its login while it runs, so a refresh is played in the box before
-# each switch away. The switch must keep that newer login. Here the stand-in
-# for Anthropic vouches for each one, so its place is the account it belongs to.
-kept_in_account() {                      # <account> <refresh token> <which switch>
-  case "$(login_where "$1" "$2")" in
-    account) ;;
-    held) fail "$3 held the login the box had refreshed for $1 and did not save it to $1, whose person it is" ;;
-    *) fail "$3 lost the login the box had refreshed for $1: it is nowhere on the host" ;;
+# each switch away and the switch must keep that newer login. Twice Anthropic
+# cannot be asked whose it is at that moment, as on a machine that is offline.
+# Then every cleat account run fails to save it on its way in, and the one thing
+# between the login and its loss is the hold the switch itself makes before it
+# moves the pin. A login the stand-in vouches for goes to its account.
+login_kept() {                           # <account> <refresh token> <account|held> <which switch>
+  local w
+  w="$(login_where "$1" "$2")"
+  [ "$w" = "$3" ] && return 0
+  case "$w" in
+    "") fail "$4 lost the login the box had refreshed for $1: it is nowhere on the host" ;;
+    held) fail "$4 held the login the box had refreshed for $1 and did not save it to $1, whose person it is" ;;
+    *) fail "$4 wrote a login into account $1 that nothing could vouch for" ;;
   esac
 }
+anthropic_down() { : > "$ANTH/down"; note "from here the stand-in for Anthropic answers nothing, as on a machine that is offline"; }
+anthropic_up() { rm -f "$ANTH/down"; note "the stand-in for Anthropic answers again"; }
 c_L05() {
   local sum_a
   to_base || { fail "the cage could not be brought to its base state"; return 0; }
@@ -895,7 +910,7 @@ c_L05() {
   box_refresh lab-a 2 30000
   pin lab-b
   want_has "It has no login yet" "the second account did not say it has no login yet"
-  kept_in_account lab-a "e2e-rt-lab-a-2" "the switch from lab-a to lab-b"
+  login_kept lab-a "e2e-rt-lab-a-2" account "the switch from lab-a to lab-b"
   sum_a="$(store_sum lab-a)"
   if docker exec "$CN" test -e /home/coder/.cleat-auth/.credentials.json 2>/dev/null; then
     fail "after the switch to an empty account the box still holds a staged login"
@@ -906,9 +921,15 @@ c_L05() {
   if store_has lab-b "e2e-rt-lab-a"; then fail "account lab-b holds the login of lab-a"; fi
   want_eq "$(store_sum lab-a)" "$sum_a" "the stored login of lab-a after a sign-in into lab-b"
   box_staged_has "e2e-rt-lab-b-1" || fail "the box pinned to lab-b does not hold the login of lab-b"
+  # The switch back, with a refreshed login in the box nobody can vouch for.
   box_refresh lab-b 2 30000
+  anthropic_down
   pin lab-a
-  kept_in_account lab-b "e2e-rt-lab-b-2" "the switch back from lab-b to lab-a"
+  want_has "Kept a login from $CN that account lab-b does not have." "the switch back did not say it kept the login the box had refreshed for lab-b"
+  want_has "cleat account adopt" "the switch back did not say how to save the kept login"
+  anthropic_up
+  login_kept lab-b "e2e-rt-lab-b-2" held "the switch back from lab-b to lab-a"
+  store_has lab-b "e2e-rt-lab-b-1" || fail "the switch back took the login out of account lab-b"
   box_staged_has "e2e-rt-lab-a-2" || fail "back on lab-a the box does not hold the newest login of lab-a"
   if box_staged_has "e2e-rt-lab-b"; then fail "back on lab-a the box still holds the login of lab-b"; fi
   want_eq "$(store_sum lab-a)" "$sum_a" "the stored login of lab-a after the switch back"
@@ -917,10 +938,14 @@ c_L05() {
   want_eq "$(acct_state lab-b)" "ok" "how account lab-b reads in cleat account list"
   want_has "a@example.com"
   want_has "b@example.com"
+  # The move back to the shared login, the same way.
   box_refresh lab-a 3 30000
+  anthropic_down
   xcl account default
   want_rc 0 "cleat account default should exit 0"
-  kept_in_account lab-a "e2e-rt-lab-a-3" "the move back to the shared login"
+  want_has "Kept a login from $CN that account lab-a does not have." "the move back to the shared login did not say it kept the login the box had refreshed for lab-a"
+  anthropic_up
+  login_kept lab-a "e2e-rt-lab-a-3" held "the move back to the shared login"
   if docker exec "$CN" test -e /home/coder/.cleat-auth/.credentials.json 2>/dev/null; then
     fail "back on the shared login the box still holds a staged login"
   fi
@@ -972,7 +997,7 @@ c_L07() {
 # moment it has expired no request of the host may carry it, on any path:
 # neither the question whose login it is nor the one how much it has used.
 # What this cannot say is whether the account still WORKS in the morning. cleat
-# reads any login with a refresh token as ok, and only Anthropic knows.
+# reads any login with a refresh token as ok. Only Anthropic knows.
 c_L08() {
   local n0 ev am late held exp
   to_base || { fail "the cage could not be brought to its base state"; return 0; }

@@ -354,6 +354,20 @@ EOF
   assert_output --partial "/api/oauth/profile e2e-at-nobody-1"
 }
 
+@test "curl stand-in: with the file down beside it no question is answered and cleat cannot say whose a login is" {
+  source_cli
+  printf '{"account":{"uuid":"11111111-1111-4111-8111-111111111111","email":"a@example.com"},"organization":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","name":"Example Lab A"}}' > "$AN/profiles/e2e-at-lab-a-1"
+  : > "$AN/down"
+  cat > "$TEST_TEMP/cred.json" <<EOF
+{"claudeAiOauth":{"accessToken":"e2e-at-lab-a-1","refreshToken":"e2e-rt-lab-a-1","expiresAt":$(( ($(date +%s) + 3600) * 1000 )),"scopes":["user:inference"]}}
+EOF
+  PATH="$TEST_TEMP/bin:$PATH" run _account_cred_identity "$TEST_TEMP/cred.json"
+  assert_failure 3
+  refute_output --partial "a@example.com"
+  run cat "$AN/requests.log"
+  assert_output --partial "/api/oauth/profile e2e-at-lab-a-1 unreachable"
+}
+
 @test "curl stand-in: any other call that names an Anthropic host is refused and sent nowhere" {
   run "$AN/curl" -sS -m 2 https://api.anthropic.com/api/oauth/profile
   assert_failure 7

@@ -14,6 +14,10 @@
 #   profiles/<access token>   the JSON body to answer a profile request with (200).
 #                             No such file answers 401, as an unknown token would get
 #   usage/<access token>      the same for a usage request
+#   down                      while this file exists no question is answered: the
+#                             call ends like a curl that could not connect. It is
+#                             a machine that is offline, or an Anthropic that
+#                             cannot be reached
 #   requests.log              one line per request: epoch, path, bearer. The harness
 #                             reads it to prove which token went to which endpoint
 #                             and that an expired one never left the host
@@ -40,6 +44,10 @@ if [ $# -eq 2 ] && [ "$1" = "--config" ] && [ "$2" = "-" ]; then
     https://api.anthropic.com/api/oauth/profile) kind="profiles" ;;
     https://api.anthropic.com/api/oauth/usage*) kind="usage" ;;
   esac
+  if [ -f "$D/down" ]; then
+    printf '%s %s %s unreachable\n' "$(date +%s)" "${url#https://api.anthropic.com}" "$tok" >> "$D/requests.log"
+    exit 7
+  fi
   printf '%s %s %s\n' "$(date +%s)" "${url#https://api.anthropic.com}" "$tok" >> "$D/requests.log"
   if [ -z "$kind" ]; then
     # An address this stand-in does not know. Nothing is sent.

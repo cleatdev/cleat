@@ -167,7 +167,7 @@ case "$WORK" in */../*|*/..|*/./*) die "the work directory may not hold a . or .
 if [ -e "$WORK" ] || [ -L "$WORK" ]; then
   if [ ! -d "$WORK" ] || [ -L "$WORK" ]; then die "the work directory is not a plain directory: $WORK"; fi
   if [ ! -f "$WORK/$WORK_MARK" ] && [ -n "$(ls -A "$WORK" 2>/dev/null)" ]; then
-    die "the work directory exists, is not empty and was not made by this script: $WORK"
+    die "the work directory exists, is not empty and was not made by this script: $WORK (an earlier version of this script left no mark: remove such a directory yourself)"
   fi
   rm -rf "$WORK"
 fi

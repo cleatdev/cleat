@@ -948,7 +948,7 @@ jobs:
   e2e-egress-linux:
     name: egress e2e (ubuntu, cage logic on an engine not yet validated)
     runs-on: ubuntu-latest
-    # The step limits add up to 259 minutes, so 270 for the job. A healthy
+    # The step limits add up to 264 minutes, so 270 for the job. A healthy
     # run should take about an hour.
     timeout-minutes: 270
     needs: test-linux
@@ -1029,6 +1029,18 @@ jobs:
           rc=0; ./test/e2e/check.sh --full --native --only claude --logs "$RUNNER_TEMP/check-claude" > "$RUNNER_TEMP/check-claude.txt" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/check-claude/claude.out" 2>/dev/null || echo "the script wrote no output"
           cat "$RUNNER_TEMP/check-claude.txt"; exit "$rc"
+      - name: socat for the sign-in cases (check.sh hands them --need-socat)
+        # The callback forward has a socat backend and a python one. On a
+        # host with no socat the sign-in cases skip the socat half. check.sh
+        # hands them --need-socat, which ends such a run FAIL: a green step
+        # that never ran the socat forward would prove nothing of it. So the
+        # tool is installed here and a runner that cannot get it fails at
+        # this step, where the reason shows.
+        if: success() || failure()
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update && sudo apt-get install -y socat
+          command -v socat
       - name: Owned engine, a sign-in against a stand-in (egress-login.sh)
         if: success() || failure()
         timeout-minutes: 30

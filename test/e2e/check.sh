@@ -86,9 +86,15 @@ SLOW_CASES="E76 E78 E79 E80 E84"
 
 # What each script of another track is handed besides the flags below. One
 # place to change it.
+# The sign-in cases skip what needs socat on a host that has none and skip
+# the real sign-in on a host with no route to Anthropic. A run that skipped
+# either proves nothing of the socat forward or of the real Claude Code, so
+# the flag that makes such a run end FAIL is always handed. A bottle has
+# socat. A CI runner installs it in a step.
 layer_args() {                           # <layer id>
   case "$1" in
-    engine|owned|claude|login) printf '%s' "" ;;
+    login) printf '%s' "--need-socat" ;;
+    engine|owned|claude) printf '%s' "" ;;
   esac
 }
 

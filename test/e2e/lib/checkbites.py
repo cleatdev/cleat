@@ -185,6 +185,7 @@ FIX = [
  ("R31 a refusal of the bottle tool stays in a log", C, 'BOTTLE_WHY="this tree could not be copied into the bottle${why:+: $why}. See $LOGS/bottle-push.out"', 'BOTTLE_WHY="this tree could not be copied into the bottle, see $LOGS/bottle-push.out"', "no git checkout fails the layer with the tool's own words"),
  ("R32 a tree that could not be copied is run all the same", C, '  if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then', '  if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli && false; then', "no git checkout fails the layer with the tool's own words"),
  ("R33 a facts layer that read neither fact reads ok", C, '    L_RESULT=- L_DETAIL="neither the VM manager nor the file sharing kind could be read here', '    L_RESULT=ok L_DETAIL="neither the VM manager nor the file sharing kind could be read here', "read neither fact reads as not run"),
+ ("R34 the sign-in cases are not handed --need-socat", C, '''    login) printf '%s' "--need-socat" ;;''', '''    login) printf '%s' "" ;;''', "always handed --need-socat"),
  # The seam with the real bottle tool. Three of the four break the tool and
  # not check.sh: what one prints is what the other reads.
  ("S01 the bottle tool lists the status before the name", B, "--format '{{.Names}}  {{.Status}}'", "--format '{{.Status}}  {{.Names}}'", "read off the tool's own list"),

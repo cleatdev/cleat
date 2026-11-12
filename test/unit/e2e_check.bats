@@ -273,6 +273,27 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_line "egress-claude "
 }
 
+# egress-login.sh ends PASS with its socat cases skipped on a host with no
+# socat, and with its real sign-in skipped on a host with no route to
+# Anthropic. Its flag --need-socat turns both into a FAIL. A check before a
+# release must not read such a run as proof, so check.sh always hands it.
+@test "check: the sign-in cases are always handed --need-socat, in a bottle and on a throwaway engine" {
+  check --full --only login
+  assert_success
+  assert_line --regexp '^  login +ok +[0-9]+s +bottle '
+  run cat "$CALLS"
+  assert_line "egress-login --assume-validated --need-socat"
+  assert_line "bottle exec check cd cli && ./test/e2e/egress-login.sh --assume-validated --need-socat"
+  : > "$CALLS"
+  echo Linux > "$STUB/uname"
+  : > "$OWNED"
+  check --full --native --only login
+  assert_success
+  assert_line --regexp '^  login +ok +[0-9]+s +native '
+  run cat "$CALLS"
+  assert_line "egress-login --assume-validated --need-socat"
+}
+
 @test "check --native beside the file that marks a throwaway engine: the owned scripts run on this daemon, the engine script in the bottle" {
   echo Linux > "$STUB/uname"
   : > "$OWNED"

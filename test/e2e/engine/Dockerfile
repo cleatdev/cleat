@@ -5,12 +5,16 @@
 #
 # The container runs privileged with no host mounts and no published ports.
 # It is a test fixture for this repository and nothing a user is given.
+#
+# The tools are the ones the Linux CI legs install, so test/e2e/ci-legs.sh
+# can run the suite here with no test skipped for a missing tool: socat, jq
+# and inotify-tools, python3 and tmux for the terminal and screen tests.
 FROM debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg bash git python3 jq iptables procps sudo \
       coreutils util-linux tar gzip xz-utils openssl iproute2 socat less file \
-      inotify-tools shellcheck netcat-openbsd dnsutils psmisc \
+      inotify-tools shellcheck netcat-openbsd dnsutils psmisc tmux \
  && install -m 0755 -d /etc/apt/keyrings \
  && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
  && chmod a+r /etc/apt/keyrings/docker.asc \

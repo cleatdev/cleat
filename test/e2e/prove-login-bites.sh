@@ -59,6 +59,7 @@ the-box-picks-the-redirect~L02,L05,L11~FAIL~lib/fake-claude.py~SUCCESS = "https:
 socat-falls-back-on-the-host~L03~FAIL+socat~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
 no-socat-is-never-ok~L03,L04,L10~SKIP~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
 no-socat-fails-a-release-run~L03~NEEDS~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
+socat-is-never-picked~L01,L04~FAIL+socat~_auth_callback_proxy~  if command -v socat &>/dev/null; then~  if false; then
 python-forward-tries-v4-alone~L04~FAIL~_auth_callback_proxy~    for proto in ['TCP6', 'TCP']:~    for proto in ['TCP4']:
 socat-forward-tries-v4-alone~L04~FAIL+socat~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:exec docker exec -i ${cname} socat -\\,ignoreeof TCP4\\:localhost\\:${port}" \
 switch-stages-nothing~L05~FAIL~_account_switch_locked~  if ! _account_sync_in_locked "$cname" "$stage_mode"; then~  if false; then
@@ -159,6 +160,7 @@ fi
 # The work directory is removed and made again by every run, so it is held to
 # the rule of the sandbox roots: a path of its own, in plain characters, and
 # when it exists already a directory this script made (it carries the mark).
+[ -n "${CLEAT_E2E_LOGIN_ROOT:-${HOME:-}}" ] || die "HOME is not set and CLEAT_E2E_LOGIN_ROOT names no root, so there is no place for the work directory"
 WORK="${CLEAT_E2E_LOGIN_ROOT:-${HOME:-}/.cleat-e2e-login}"
 WORK="${WORK%/}-bites"
 case "$WORK" in /*) ;; *) die "the work directory must be an absolute path: $WORK" ;; esac

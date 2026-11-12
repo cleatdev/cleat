@@ -583,9 +583,16 @@ signin() {                               # <backend> <max secs> [plan...] [-- pl
   signin_finish
 }
 trace_has() { case "$TRACE" in *"$1"*) return 0 ;; esac; return 1; }
+# The forward that ran is the one the sign-in was started on. Without this a
+# CLI that came to prefer one backend would have the other's cases pass on it.
+want_backend() {                         # <python|socat>
+  case "$1" in
+    socat) plog_has "using socat on host" || fail "the socat forward was asked for and another one ran" ;;
+    python) [ "$HAVE_SOCAT" = 0 ] || plog_has "using python3 fallback" || fail "the python forward was asked for and another one ran" ;;
+  esac
+}
 plog_has() { case "$PLOG" in *"$1"*) return 0 ;; esac; return 1; }
 want_trace() { trace_has "$1" || fail "${2:-the stand-in in the box did not record: $1}"; }
-want_plog() { plog_has "$1" || fail "${2:-the host forward did not log: $1}"; }
 # The lines every completed sign-in into a named account shows.
 want_saved() {                           # <account>
   want_rc 0 "cleat login into $1 should exit 0"
@@ -747,16 +754,16 @@ setup() {
 # a sign-in that completes has needed nothing else.
 CORE_HOSTS="api.anthropic.com claude.ai claude.com platform.claude.com code.claude.com"
 c_L01() {
-  local b counts0 counts1 rows0 url new="" seen="" h i port prc status="" said=""
+  local b counts0 counts1 rows0 url new="" seen="" h i port prc fam probe="" status="" said=""
   for b in python socat; do
     to_base || { fail "the cage could not be brought to its base state"; return 0; }
     pin lab-a
     counts0="$(gw_counts)"; rows0="$(gw_allow_rows)"
     if [ "$b" = python ]; then
       # Before the browser calls back, one connection that sends nothing and
-      # closes goes to the real listener. That is what the socat forward's
-      # question does to a listener on ::1. The real one must still take the
-      # callback that follows.
+      # closes goes to the real listener, on whichever loopback it listens.
+      # That is what the socat forward's question does to a listener on ::1.
+      # The real one must still take the callback that follows.
       signin_start python 100 "" mode=real -- code=e2e-made-up-code max_time=45 delay=6
       i=0; port=""
       while [ "$i" -lt 300 ]; do
@@ -768,18 +775,24 @@ c_L01() {
       done
       prc="not tried"
       if [ -n "$port" ] && [ ! -e "$BR_DIR/done" ]; then
-        docker exec "$CN" socat -u /dev/null "TCP4:localhost:$port" >> "$CASE_LOG" 2>&1
-        prc=$?
-        note "an empty connection to the real listener on 127.0.0.1:$port before the callback: socat in the box ended $prc"
+        prc="refused on both loopbacks"
+        for fam in TCP6 TCP4; do
+          if docker exec "$CN" socat -u /dev/null "$fam:localhost:$port" >> "$CASE_LOG" 2>&1; then prc="taken on $fam"; break; fi
+        done
+        note "an empty connection to the real listener on port $port before the callback: $prc"
       fi
       signin_finish
-      want_eq "$prc" "0" "the empty connection to the real listener before the callback (socat's exit status in the box)"
+      case "$prc" in
+        "taken on "*) probe="${prc#taken on }" ;;
+        *) fail "the empty connection to the real listener before the callback: $prc" ;;
+      esac
     else
       signin "$b" 100 mode=real -- code=e2e-made-up-code max_time=45
       if [ $? = 2 ]; then skip_half "the socat half of L01: $NO_SOCAT_WHY"; continue; fi
     fi
     want_has "Authenticating with your Anthropic team account" "cleat login did not start"
     want_has "Opening browser" "the real Claude Code did not start its sign-in under the cage"
+    want_backend "$b"
     url="$(head -n 1 "$BR_DIR/opened.log" 2>/dev/null)"
     case "$url" in
       https://claude.com/*redirect_uri=http%3A%2F%2Flocalhost%3A*|https://claude.ai/*redirect_uri=http%3A%2F%2Flocalhost%3A*) ;;
@@ -825,7 +838,7 @@ c_L01() {
     [ "$CASE_FAIL" = 0 ] || { fail "(the lines above are from the $b forward)"; return 0; }
     seen="$seen${seen:+ and }$b"
   done
-  remark "Claude Code ${CLAUDE_VERSION:-unknown} on the $seen forward, the token endpoint said ${said:-nothing}, allow rows: ${new% }"
+  remark "Claude Code ${CLAUDE_VERSION:-unknown} on the $seen forward, the token endpoint said ${said:-nothing}, its listener took an empty connection on $probe before the callback, allow rows: ${new% }"
 }
 
 # Item 4, cleat's own side: the forward, the harvest, the message.
@@ -837,7 +850,7 @@ c_L02() {
   want_has "Authenticating with your Anthropic team account"
   want_has "Your browser will open automatically for sign-in."
   want_saved lab-a
-  [ "$HAVE_SOCAT" = 0 ] || want_plog "using python3 fallback" "the python forward was asked for and another one ran"
+  want_backend python
   want_trace "store-env=/home/coder/.cleat-auth" "the sign-in in the box was not pointed at the account's own store"
   want_trace "env HTTPS_PROXY=http://127.0.0.1:3128" "the sign-in in the box did not carry the cage's proxy setting"
   want_trace "env BROWSER=/usr/local/bin/open-bridge" "the sign-in in the box was not given the bridge as its browser"
@@ -861,7 +874,7 @@ c_L03() {
   pin lab-a
   signin socat 45 label=lab-a gen=1 listen=v4 wait=30 -- code=e2e-made-up-code max_time=20
   if [ $? = 2 ]; then skip_case socat "$NO_SOCAT_WHY"; return 0; fi
-  want_plog "using socat on host" "the socat forward was asked for and another one ran"
+  want_backend socat
   if ! trace_has "state-ok=1" || ! has "Auth saved to account lab-a."; then
     gap "the socat forward did not carry the callback to a box that listens on 127.0.0.1 alone: the browser got '${B_CODE:-nothing}', the box read '$(printf '%s\n' "$TRACE" | sed -n 's/^request-bytes=//p' | tail -n 1)' bytes, cleat login ended $RC"
     return 0
@@ -878,6 +891,7 @@ c_L04() {
     pin lab-a
     signin "$b" 45 label=lab-a gen=1 listen=v6 wait=30 -- code=e2e-made-up-code max_time=20
     if [ $? = 2 ]; then skip_half "the socat half of L04: $NO_SOCAT_WHY"; continue; fi
+    want_backend "$b"
     want_saved lab-a
     store_has lab-a "e2e-rt-lab-a-1" || fail "on the $b forward account lab-a does not hold the login"
     [ "$CASE_FAIL" = 0 ] || { fail "(the lines above are from the $b forward)"; return 0; }
@@ -1073,8 +1087,7 @@ BOX_PICKED_URL="https://box-picked.example/oauth/code/success?app=claude-code"
 r02_signin() {                           # <backend> <where the box listens> <reply of the plan> <that reply in words>
   local w
   signin "$1" 60 label=lab-a gen=1 "listen=$2" "reply=$3" wait=30 -- code=e2e-made-up-code max_time=20
-  [ "$1" != python ] || [ "$HAVE_SOCAT" = 0 ] || want_plog "using python3 fallback" "the python forward was asked for and another one ran"
-  [ "$1" != socat ] || want_plog "using socat on host" "the socat forward was asked for and another one ran"
+  want_backend "$1"
   trace_has "state-ok=1" || { fail "the callback never reached the box that answers with $4, so nothing was learned about its answer"; return 1; }
   want_has "Auth saved to account lab-a." "the sign-in itself did not complete (the box answers with $4)"
   w="$(from_box)"

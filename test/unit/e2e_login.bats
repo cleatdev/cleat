@@ -106,6 +106,14 @@ wait_for_file() {
   assert_failure
 }
 
+@test "sign-in bites: with no home directory and no root named nothing is made or removed" {
+  run env -u HOME -u CLEAT_E2E_LOGIN_ROOT bash "$E2E_DIR/prove-login-bites.sh" --only no-such-row
+  assert_failure 2
+  assert_output --partial "HOME is not set"
+  run test -e "/.cleat-e2e-login-bites"
+  assert_failure
+}
+
 # The guard of egress-login.sh, cut out of the script and run against a docker
 # that answers from two files. The script cannot be sourced: it runs.
 guard_world() {

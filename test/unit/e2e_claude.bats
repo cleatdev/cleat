@@ -106,7 +106,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks hook-not-put-back "
   assert_output --partial "breaks shim-advisory-at-every-launch "
   assert_output --partial "breaks report-names-a-host-nobody-called "
-  assert_line --index 17 "PASS: 17 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks gateway-never-rereads-the-policy "
+  assert_line --index 18 "PASS: 18 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and

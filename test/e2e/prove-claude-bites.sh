@@ -21,7 +21,7 @@
 #
 # How a case must end is the third field: FAIL, BLIND, or SETUP for a break
 # the case script must refuse to run any case on (a policy wider than the core
-# pack).
+# pack, in what cleat resolves or in what the running gateway enforces).
 #
 # C07 and C10 are known gaps: the product does not hold them as it ships and
 # the cases say so. Both still have breaks here, for what is strict in them: a
@@ -72,6 +72,7 @@ launch-never-starts-claude~C06~FAIL~cmd_start~  exec_claude "$cname" --dangerous
 hook-not-made-with-the-box~C09~FAIL~cmd_run~    _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~    :
 hook-not-put-back~C09~FAIL~_refresh_settings_overlays~        _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~        :
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
+gateway-never-rereads-the-policy~C06~SETUP~_egress_reload~  _egress_admin "$1" reload >/dev/null || return 1~  :
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}
 a-screen-these-cases-do-not-know~C06~BLIND~(env)~CLEAT_E2E_CLAUDE_PROMPT~words no screen of Claude Code carries
 BREAKS_END

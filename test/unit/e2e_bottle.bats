@@ -280,6 +280,22 @@ exec mtbottle-t1 sh -c mkdir -p /work && chown dev:dev /work"
   assert_failure
 }
 
+@test "bottle: push refuses when git cannot list what it tracks, before anything is copied" {
+  # A listing that failed would send nothing, or half a tree, with no word.
+  _a_bottle t1
+  _a_tree
+  echo "not an index" > "$TREE/.git/index"
+  : > "$BOTTLE_CALLS"
+  run "$TREE_SH" push t1 "$TREE" src
+  assert_failure 2
+  assert_output --partial "git could not list the files it tracks"
+  assert_output --partial "Nothing was copied"
+  run grep -c '^exec ' "$BOTTLE_CALLS"
+  assert_output "0"
+  run test -e "$BOTTLE_STATE/fs/work"
+  assert_failure
+}
+
 @test "bottle: run refuses a script git does not track, which would not arrive" {
   _a_tree
   printf 'echo "PASS: 1 ok"\n' > "$TREE/test/e2e/new-case.sh"

@@ -206,6 +206,10 @@ want_checkout() {                        # <dir>
   Only the files git tracks are copied into a bottle. Nothing was copied.
   git said: $(printf '%s' "$why" | head -n 1)"
   fi
+  # git must also be able to say which they are. A listing that failed would
+  # send nothing, or half a tree, with no word.
+  git -C "$1" ls-files -z --recurse-submodules >/dev/null 2>&1 \
+    || die "refused: git could not list the files it tracks under $1 (git ls-files --recurse-submodules failed). Nothing was copied."
 }
 
 do_push() {

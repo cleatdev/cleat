@@ -78,8 +78,16 @@ case "$1" in
         case "$3" in
           # The run itself: the script leaves its process id and takes over.
           *'exec /bin/bash "$@"'*)
-            echo $$ > "$S/run.pid"
             shift 6
+            if [ -n "${BOTTLE_STUB_LOSE_STREAM:-}" ]; then
+              # The docker client ends and the script in the bottle goes on.
+              /bin/sh "$BOTTLE_FAKE_SCRIPT" "$@" >/dev/null 2>&1 3>&- &
+              echo $! > "$S/run.pid"
+              i=0
+              while [ ! -f "$S/started" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+              exit 0
+            fi
+            echo $$ > "$S/run.pid"
             exec /bin/sh "$BOTTLE_FAKE_SCRIPT" "$@" ;;
           # A signal handed on to the script.
           *"ps -o pgid="*)
@@ -368,6 +376,36 @@ FAKE
   assert_output --partial "STOPPED by TERM"
   refute_output --partial "PASS:"
   # The signal went in by its name, to the process the script left its id for.
+  run grep -c ' _ /tmp/cleat-bottle-run.pid TERM$' "$BOTTLE_CALLS"
+  assert_output "1"
+}
+
+@test "bottle: run ends a script whose output was lost while it still runs, and never reports a verdict for it" {
+  # The docker client can end while the script inside goes on: a Ctrl-C when
+  # the shell was started with that signal ignored, so no trap of it runs, or
+  # a connection to the daemon that dropped. Found with a Ctrl-C typed into a
+  # real terminal: run said NO VERDICT and left the case script freezing the
+  # engine in the bottle.
+  _a_tree
+  export BOTTLE_FAKE_SCRIPT="$TEST_TEMP/fake.sh"
+  cat > "$BOTTLE_FAKE_SCRIPT" <<'FAKE'
+trap ': > "$BOTTLE_STATE/cleaned"; exit 143' TERM
+: > "$BOTTLE_STATE/started"
+i=0
+while [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+: > "$BOTTLE_STATE/ran-to-its-end"
+FAKE
+  BOTTLE_STUB_LOSE_STREAM=1 run "$TREE_SH" run t1 test/e2e/egress-real.sh
+  assert_failure 2
+  assert_output --partial "ended while it still runs there"
+  assert_output --partial "STOPPED before its verdict"
+  refute_output --partial "NO VERDICT"
+  refute_output --partial "PASS:"
+  run test -f "$BOTTLE_STATE/cleaned"
+  assert_success
+  run test -f "$BOTTLE_STATE/ran-to-its-end"
+  assert_failure
+  # Told to end by name, the process the script left its id for.
   run grep -c ' _ /tmp/cleat-bottle-run.pid TERM$' "$BOTTLE_CALLS"
   assert_output "1"
 }

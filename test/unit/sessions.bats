@@ -1121,29 +1121,29 @@ _pass_gates() {
   # user had. The saved value is what `stty -g` returned.
   _is_tty() { return 0; }
   stty() { case "$1" in -g) echo "SAVED-STATE" ;; *) echo "stty $*" >> "$TEST_TEMP/stty.log" ;; esac; }
-  _tui_echo_off
-  [ "$_SESS_STTY" = "SAVED-STATE" ]
+  _ui_echo_off
+  [ "$_UI_STTY" = "SAVED-STATE" ]
   run cat "$TEST_TEMP/stty.log"
   assert_output --partial "stty -echo"
 }
 
 @test "sessions: echo-restore puts the saved state back verbatim" {
   _is_tty() { return 0; }
-  _SESS_STTY="SAVED-STATE"
+  _UI_STTY="SAVED-STATE"
   stty() { echo "stty $*" >> "$TEST_TEMP/stty.log"; }
-  _tui_echo_restore
+  _ui_echo_restore
   run cat "$TEST_TEMP/stty.log"
   assert_output --partial "stty SAVED-STATE"
   # Cleared, so a second restore cannot re-apply a stale state.
-  [ -z "$_SESS_STTY" ]
+  [ -z "$_UI_STTY" ]
 }
 
 @test "sessions: echo-restore falls back to plain echo when nothing was saved" {
   # Belt and braces: if the save failed, the terminal must still end up usable.
   _is_tty() { return 0; }
-  _SESS_STTY=""
+  _UI_STTY=""
   stty() { echo "stty $*" >> "$TEST_TEMP/stty.log"; }
-  _tui_echo_restore
+  _ui_echo_restore
   run cat "$TEST_TEMP/stty.log"
   assert_output --partial "stty echo"
 }
@@ -1151,8 +1151,8 @@ _pass_gates() {
 @test "sessions: echo handling is a no-op without a terminal" {
   _is_tty() { return 1; }
   stty() { echo "CALLED" >> "$TEST_TEMP/stty.log"; }
-  _tui_echo_off
-  _tui_echo_restore
+  _ui_echo_off
+  _ui_echo_restore
   [ ! -f "$TEST_TEMP/stty.log" ]
 }
 

@@ -663,6 +663,265 @@ _read_esc_rest() {
   return 0
 }
 
+# ── The screen kit ─────────────────────────────────────────────────────────
+# One way to build a screen that reads keys. Its functions are named _ui_ and
+# its variables _UI_. No function outside this block carries the prefix. Two
+# source guards in regressions.bats hold that. They also hold that no function
+# outside the kit writes an escape sequence, reads a key or calls stty. The
+# screens not moved onto the kit yet are on the guards' list by name. That
+# list only shrinks.
+#
+# The engine is the egress editor's own under shared names: the frame line,
+# the cut, the fold, the colours, the key reader, the way into a screen and
+# out of it, the echo pair and the resize flag. The editor runs on all of it.
+# cleat session and cleat account use the echo pair, cleat config the cut.
+# The alternate screen is still entered: _ui_open is the editor's full screen
+# as it was, under the name the screens will share.
+
+# 1 while a region is open: set by _ui_open, cleared by _ui_restore.
+_UI_ON=0
+# The window as _ui_measure read it.
+_UI_ROWS=24
+_UI_COLS=80
+# 1 after the terminal said it was resized. The next key measures again.
+_UI_WINCH=0
+# The key _ui_key read: UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC OTHER.
+_UI_KEY=""
+# The caller's EXIT trap while a region is open and whether it was chained.
+_UI_OLD_EXIT=""
+_UI_EXIT_SET=0
+# The terminal's state as _ui_echo_off found it. Empty when nothing is saved.
+_UI_STTY=""
+
+# The colours as bytes, once: the frame is written with %s, which would print
+# a \033 spelling as it is.
+_ui_colours() {
+  printf -v _UI_B '%b' "$BOLD"
+  printf -v _UI_D '%b' "$DIM"
+  printf -v _UI_R '%b' "$RESET"
+  printf -v _UI_G '%b' "$GREEN"
+  printf -v _UI_A '%b' "$AMBER"
+  printf -v _UI_E '%b' "$RED"
+  printf -v _UI_C '%b' "$CYAN"
+  _UI_K=$'\033[K'
+}
+
+# The window, measured when a screen opens and again after the terminal says
+# it was resized (SIGWINCH), never on a key. A function, so a test can set it.
+_ui_measure() {
+  _UI_ROWS="$(_term_rows)"
+  _UI_COLS="$(_term_cols)"
+}
+
+# The terminal's own echo off for as long as a screen reads keys, then back
+# on. One pair for every screen: a second copy of a termios save and restore
+# is the last thing this file needs. cleat session needed it first.
+#
+# Without it any key byte that arrives while the loop is not inside
+# `read -rsn1` is echoed by the tty, so holding an arrow key prints `^[[B`
+# into the middle of the frame. A fast draw makes that rare. Rare corruption
+# of a screen whose Enter key deletes a conversation is not good enough.
+#
+# The saved mode is the whole termios state from `stty -g`, not a bare
+# `stty echo` afterwards, so nothing else the user had set is disturbed. Both
+# halves do nothing without a tty. The restore is wired to every exit path
+# and to INT, TERM and HUP, because a cleat that exits leaving the terminal
+# unable to echo what you type is a worse bug than the one being fixed.
+#
+# The save is idempotent. That carries weight: the session picker re-arms
+# the terminal once per list screen. A view switch breaks back to it without
+# restoring first (nothing was printed, so there is nothing to restore for).
+# A second `stty -g` there would save the echo-off state as the original and
+# leave the user's terminal unable to echo after the picker exited. So the
+# saved state is written once and cleared only by the restore, which is what
+# pairs them.
+_ui_echo_off() {
+  _is_tty || { _UI_STTY=""; return 0; }
+  if [[ -z "${_UI_STTY:-}" ]]; then
+    _UI_STTY="$(stty -g 2>/dev/null || true)"
+  fi
+  stty -echo 2>/dev/null || true
+  return 0
+}
+
+_ui_echo_restore() {
+  _is_tty || return 0
+  if [[ -n "${_UI_STTY:-}" ]]; then
+    stty "$_UI_STTY" 2>/dev/null || stty echo 2>/dev/null || true
+  else
+    stty echo 2>/dev/null || true
+  fi
+  _UI_STTY=""
+  return 0
+}
+
+# The command of an EXIT trap out of what `trap -p EXIT` printed.
+_ui_trap_arg() { _UI_OLD_EXIT="${2:-}"; }
+
+# Takes the terminal: the alternate screen, the cursor hidden, echo off. Its
+# traps give all of it back on Ctrl-C or on any exit, however abrupt. A resize
+# only sets a flag and the next key measures again. The key reader is not
+# interrupted by it (bash 3.2.57 and 5.2). A key is the next moment anything
+# would be drawn anyway.
+#
+# The flag is set by an arithmetic command on purpose. bash 3.2 runs a trap
+# inside the signal handler while read waits. A plain assignment there is a
+# simple command, which ends by dropping the temporary environment: the IFS=
+# in front of the read it interrupted. That read then split its key on freed
+# memory. About six byte values in every process came back empty, which a
+# screen takes for Enter. An arithmetic command drops nothing.
+_ui_open() {
+  local t=""
+  _UI_ON=1
+  _UI_WINCH=0
+  trap '((_UI_WINCH = 1))' WINCH
+  # A strict-mode exit inside the editor must not leave the terminal on the
+  # alternate screen with no cursor and no echo, so the EXIT trap gives it
+  # back. Ctrl-C only exits: on bash 4 and later the trap runs inside the key
+  # reader, which puts back its own echo-off state as it unwinds, after any
+  # restore the trap made. The EXIT trap runs after that. Only at the top
+  # level: in a subshell the EXIT trap belongs to whoever made the subshell,
+  # so there the interrupt restores itself.
+  _UI_OLD_EXIT=""
+  _UI_EXIT_SET=0
+  if [ "$BASH_SUBSHELL" = 0 ]; then
+    t="$(trap -p EXIT)"
+    if [ -n "$t" ]; then eval "_ui_trap_arg ${t#trap }"; fi
+    trap "_ui_exit; ${_UI_OLD_EXIT:-:}" EXIT
+    trap 'exit 130' INT TERM HUP
+    _UI_EXIT_SET=1
+  else
+    trap '_ui_restore; echo ""; exit 130' INT TERM HUP
+  fi
+  _ui_echo_off
+  printf '\033[?1049h\033[?25l\033[H\033[2J'
+}
+
+# The EXIT trap's half: the terminal back, then a fresh line under it.
+_ui_exit() {
+  [ "$_UI_ON" = 1 ] || return 0
+  _ui_restore
+  echo ""
+}
+
+# Gives the terminal back, once: the normal screen, the cursor and echo.
+_ui_restore() {
+  [ "$_UI_ON" = 1 ] || return 0
+  _UI_ON=0
+  printf '\033[?25h\033[?1049l'
+  _ui_echo_restore
+  return 0
+}
+
+# Leaves the full screen for good: the terminal back, every trap it set undone.
+_ui_close() {
+  _ui_restore
+  trap - INT TERM HUP WINCH
+  if [ "$_UI_EXIT_SET" = 1 ]; then
+    if [ -n "$_UI_OLD_EXIT" ]; then trap -- "$_UI_OLD_EXIT" EXIT; else trap - EXIT; fi
+    _UI_EXIT_SET=0
+  fi
+  return 0
+}
+
+# The frame gives way to printed lines and a typed answer: the cursor shown,
+# echo back. The region stays open and so do its traps.
+_ui_handover() {
+  printf '\033[?25h'
+  _ui_echo_restore
+  return 0
+}
+
+# Back from printed lines: echo off, the cursor hidden. The next paint draws
+# the frame again.
+_ui_resume() {
+  _ui_echo_off
+  printf '\033[?25l'
+  return 0
+}
+
+# One frame line: cleared to the end, then a newline. _UI_N counts them.
+_ui_line() {
+  _UI_F+="$1${_UI_K}"$'\n'
+  _UI_N=$((_UI_N + 1))
+}
+
+# Writes the frame in _UI_F: one printf, so no half of a frame is ever shown.
+_ui_paint() {
+  printf '%s' "$_UI_F"
+}
+
+# The key reader of a screen, in this shell: _UI_KEY gets exactly the words
+# _read_keypress prints, with no subshell. End of input is QUIT, never ENTER:
+# enter saves.
+_ui_key() {
+  local k=""
+  if ! IFS= read -rsn1 k 2>/dev/null; then _UI_KEY=QUIT; return 0; fi
+  case "$k" in
+    $'\e')
+      _read_esc_rest
+      case "$_ESC_REST" in
+        "[A"|OA) _UI_KEY=UP ;;
+        "[B"|OB) _UI_KEY=DOWN ;;
+        "[C"|OC) _UI_KEY=RIGHT ;;
+        "[D"|OD) _UI_KEY=LEFT ;;
+        "") _UI_KEY=ESC ;;
+        *) _UI_KEY=OTHER ;;
+      esac ;;
+    " ") _UI_KEY=SPACE ;;
+    "") _UI_KEY=ENTER ;;
+    q|Q) _UI_KEY=QUIT ;;
+    *) _UI_KEY=OTHER ;;
+  esac
+  return 0
+}
+
+# One line of text cut to <width> columns into _UI_T, with … where it was
+# cut. Empty when not one column is left. It counts characters, so every text
+# it gets is ASCII: the glyphs of a row sit in fixed prefixes of known width
+# and a value read from a file shows each byte outside ASCII as ? first. No
+# subshell: a frame calls it for every row.
+_ui_fit() {                              # <text> <width>
+  if (( $2 < 1 )); then
+    _UI_T=""
+  elif (( ${#1} <= $2 )); then
+    _UI_T="$1"
+  else
+    _UI_T="${1:0:$(( $2 - 1 ))}…"
+  fi
+}
+
+# <text> wrapped at its spaces to <width> into _UI_FOLD, at most <max> lines,
+# the last cut.
+_ui_fold() {                             # <text> <width> <max>
+  local rest="$1" w="$2" max="$3" line="" word
+  _UI_FOLD=()
+  [ "$w" -lt 10 ] && w=10
+  while [ -n "$rest" ] && [ "${#_UI_FOLD[@]}" -lt "$max" ]; do
+    word="${rest%% *}"
+    if [ "$word" = "$rest" ]; then rest=""; else rest="${rest#* }"; fi
+    [ -n "$word" ] || continue
+    if [ -z "$line" ]; then
+      line="$word"
+    elif [ $(( ${#line} + 1 + ${#word} )) -le "$w" ]; then
+      line="$line $word"
+    else
+      _UI_FOLD+=("$line")
+      line="$word"
+    fi
+  done
+  # What did not fit joins the last line, which is then cut.
+  if [ -n "$rest" ]; then line="$line $rest"; fi
+  if [ -n "$line" ] && [ "${#_UI_FOLD[@]}" -lt "$max" ]; then _UI_FOLD+=("$line"); fi
+  if [ "${#_UI_FOLD[@]}" -gt 0 ]; then
+    _ui_fit "${_UI_FOLD[${#_UI_FOLD[@]}-1]}" "$w"
+    _UI_FOLD[${#_UI_FOLD[@]}-1]="$_UI_T"
+  fi
+  return 0
+}
+
+# ── End of the screen kit ──────────────────────────────────────────────────
+
 _read_keypress() {
   local key
   IFS= read -rsn1 key 2>/dev/null || true
@@ -15591,11 +15850,7 @@ _EGRESS_ROW_FILTER="+filter"
 _EG_E=0
 _EG_HV=0
 _EG_PAGE=1
-_EG_ROWS=24
 _EG_COLS=80
-_EG_RAWCOLS=80
-_EG_WINCH=0
-_EG_TUI=0
 _EG_CUR=0
 _EG_FIRST=0
 _EG_HFIRST=0
@@ -15623,20 +15878,12 @@ _EGE_CAGED=0
 _EGS_PLAN=""
 _EGS_OUT=""
 _EGS_MODE=""
-_KEY=""
 _EGR=()
 _EGRI=()
 _EGO=()
 _EGH=()
 _EGP=("" "" "" "")
 _EG_PP=("" "" "" "")
-
-# The window, measured when the editor opens and again after the terminal says
-# it was resized (SIGWINCH), never on a key. A function, so a test can set it.
-_egress_term_now() {
-  _EG_ROWS="$(_term_rows)"
-  _EG_RAWCOLS="$(_term_cols)"
-}
 
 # _EG_PAGE is the pack viewport and _EG_HV the host viewport: the smaller of
 # what fits and what there is to show, and a short window gives up host rows
@@ -15650,12 +15897,12 @@ _egress_measure() {                      # [<packs to show>]
   # page is the rows it has, never padded out to the catalogue.
   if [ "$_EGE_GROUPED" = 1 ] && [ -z "${1:-}" ]; then total="$_EGE_NPACK"; fi
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
-  _EG_COLS="$_EG_RAWCOLS"
+  _EG_COLS="$_UI_COLS"
   [ "$_EG_COLS" -gt 200 ] && _EG_COLS=200
-  [ "$_EG_RAWCOLS" -lt "$_EGRESS_MIN_COLS" ] && return 1
+  [ "$_UI_COLS" -lt "$_EGRESS_MIN_COLS" ] && return 1
   _EG_HV="$_EGE_NHOST"
   [ "$_EG_HV" -gt "$_EGRESS_HOST_VIEW" ] && _EG_HV="$_EGRESS_HOST_VIEW"
-  avail=$(( _EG_ROWS - _EGRESS_CHROME_LINES - _EGRESS_PANE_LINES - _EG_E - _EG_HV ))
+  avail=$(( _UI_ROWS - _EGRESS_CHROME_LINES - _EGRESS_PANE_LINES - _EG_E - _EG_HV ))
   while [ "$avail" -lt "$_EGRESS_MIN_PAGE" ] && [ "$_EG_HV" -gt 1 ]; do
     _EG_HV=$((_EG_HV - 1))
     avail=$((avail + 1))
@@ -15788,44 +16035,6 @@ _egress_nl_prose() {                     # <list>
     _nlp_n=$((_nlp_n + 1))
   done
   if [ "$_nlp_n" -gt 1 ]; then _EGT="$_EGT and $_nlp_last"; else _EGT="$_nlp_last"; fi
-  return 0
-}
-
-# One line of text cut to <width> columns, into _EGT, with … where it was cut.
-# Every text the editor cuts is ASCII: the glyphs sit in fixed prefixes of
-# known width, so a character count is a column count in any locale.
-_egress_fit() {                          # <text> <width>
-  local w="$2"
-  [ "$w" -lt 1 ] && w=1
-  if [ "${#1}" -le "$w" ]; then _EGT="$1"; else _EGT="${1:0:$((w - 1))}…"; fi
-  return 0
-}
-
-# <text> wrapped at <width> into _EGW, at most <max> lines, the last cut.
-_egress_wrap() {                         # <text> <width> <max>
-  local rest="$1" w="$2" max="$3" line="" word
-  _EGW=()
-  [ "$w" -lt 10 ] && w=10
-  while [ -n "$rest" ] && [ "${#_EGW[@]}" -lt "$max" ]; do
-    word="${rest%% *}"
-    if [ "$word" = "$rest" ]; then rest=""; else rest="${rest#* }"; fi
-    [ -n "$word" ] || continue
-    if [ -z "$line" ]; then
-      line="$word"
-    elif [ $(( ${#line} + 1 + ${#word} )) -le "$w" ]; then
-      line="$line $word"
-    else
-      _EGW+=("$line")
-      line="$word"
-    fi
-  done
-  # What did not fit joins the last line, which is then cut.
-  if [ -n "$rest" ]; then line="$line $rest"; fi
-  if [ -n "$line" ] && [ "${#_EGW[@]}" -lt "$max" ]; then _EGW+=("$line"); fi
-  if [ "${#_EGW[@]}" -gt 0 ]; then
-    _egress_fit "${_EGW[${#_EGW[@]}-1]}" "$w"
-    _EGW[${#_EGW[@]}-1]="$_EGT"
-  fi
   return 0
 }
 
@@ -15981,7 +16190,7 @@ _egress_editor_load() {                  # <box or empty>
     _egress_nl_hosts _EGE_G_DENIES "$_d_vals"
   fi
   case "$_EGE_G_MODE" in absent) _EGE_G_EFF=off ;; *) _EGE_G_EFF="$_EGE_G_MODE" ;; esac
-  _egress_colours
+  _ui_colours
   _egress_editor_cache
   _egress_groups_cache
   _EGE_CORE="${_EGC_HOSTS[0]:-}"
@@ -16050,22 +16259,9 @@ _egress_editor_load() {                  # <box or empty>
   _egress_editor_warning
   _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0; _EG_SCREEN=list; _EG_PROMPT=""
   _egress_front_load
-  _egress_term_now
+  _ui_measure
   _egress_measure || true
   return 0
-}
-
-# The colours as bytes, once: the frame is written with %s, which would print
-# a \033 spelling as it is.
-_egress_colours() {
-  printf -v _EGX_B '%b' "$BOLD"
-  printf -v _EGX_D '%b' "$DIM"
-  printf -v _EGX_R '%b' "$RESET"
-  printf -v _EGX_G '%b' "$GREEN"
-  printf -v _EGX_A '%b' "$AMBER"
-  printf -v _EGX_E '%b' "$RED"
-  printf -v _EGX_C '%b' "$CYAN"
-  _EGX_K=$'\033[K'
 }
 
 # Why a pack was found in this project, as the tag and the pane say it, into
@@ -16643,7 +16839,7 @@ _egress_toggle() {                       # <row>
             _egress_nl_add _EGE_OFFBOX "$p"
           else
             _EGE_MSG="Other ticks reach every $p host, so it stays on."
-            _EGE_MSGC="$_EGX_D"
+            _EGE_MSGC="$_UI_D"
           fi
         fi
       elif _egress_nl_has "$p" "$_EGE_OFFBOX"; then
@@ -17151,10 +17347,10 @@ _egress_group_toggle_box() {             # <group index>
     _egress_nl_count "$stay"
     if [ "$_EGN" = 1 ]; then
       _EGE_MSG="Other ticks reach every $one host, so it stays on."
-      _EGE_MSGC="$_EGX_D"
+      _EGE_MSGC="$_UI_D"
     elif [ "$_EGN" -gt 1 ]; then
       _EGE_MSG="Other ticks reach every host of $_EGN of them, so they stay on."
-      _EGE_MSGC="$_EGX_D"
+      _EGE_MSGC="$_UI_D"
     fi
     _egress_group_drop_hosts "$1"
   fi
@@ -17187,7 +17383,7 @@ _egress_group_close() {
 # it is the way back from a right arrow and it never turns the ring. In a
 # list opened on its own, left on the mode row turns the ring.
 _egress_group_back() {
-  local k="$_KEY"
+  local k="$_UI_KEY"
   if [ "$_EGE_FRONT" = 1 ] && [ "$k" = LEFT ]; then k=ESC; fi
   case "$k" in
     ESC) ;;
@@ -17207,31 +17403,6 @@ _egress_group_back() {
 
 # ── Keys ──
 
-# The editor's key reader, in this shell: _KEY gets exactly the words
-# _read_keypress prints, with no subshell. End of input is QUIT, never ENTER:
-# enter saves here.
-_egress_key() {
-  local k=""
-  if ! IFS= read -rsn1 k 2>/dev/null; then _KEY=QUIT; return 0; fi
-  case "$k" in
-    $'\e')
-      _read_esc_rest
-      case "$_ESC_REST" in
-        "[A"|OA) _KEY=UP ;;
-        "[B"|OB) _KEY=DOWN ;;
-        "[C"|OC) _KEY=RIGHT ;;
-        "[D"|OD) _KEY=LEFT ;;
-        "") _KEY=ESC ;;
-        *) _KEY=OTHER ;;
-      esac ;;
-    " ") _KEY=SPACE ;;
-    "") _KEY=ENTER ;;
-    q|Q) _KEY=QUIT ;;
-    *) _KEY=OTHER ;;
-  esac
-  return 0
-}
-
 # One key on the list or on a pack's hosts. No subshell, no docker call, no
 # catalogue read. Moves _EG_CUR and sets _EG_ACT when the key asks for more
 # than a redraw: save, cancel, find, add or fill.
@@ -17243,12 +17414,12 @@ _egress_tui_key() {
   # The grouped list steps out of a group or a filter first.
   if [ "$_EGE_GROUPED" = 1 ] && _egress_group_back; then return 0; fi
   # A list entered from the front screen goes back to it on Esc. q cancels.
-  if [ "$_EGE_FRONT" = 1 ] && [ "$_KEY" = ESC ]; then _egress_front_back; return 0; fi
+  if [ "$_EGE_FRONT" = 1 ] && [ "$_UI_KEY" = ESC ]; then _egress_front_back; return 0; fi
   # Left goes back from there as well, on every row. Only right turns the ring.
-  if [ "$_EGE_FRONT" = 1 ] && [ "$_KEY" = LEFT ]; then _egress_front_back; return 0; fi
+  if [ "$_EGE_FRONT" = 1 ] && [ "$_UI_KEY" = LEFT ]; then _egress_front_back; return 0; fi
   row="${_EGR[$_EG_CUR]}"
   last=$(( ${#_EGR[@]} - 1 ))
-  case "$_KEY" in
+  case "$_UI_KEY" in
     UP) [ "$_EG_CUR" -gt 0 ] && _EG_CUR=$((_EG_CUR - 1)) ;;
     DOWN) [ "$_EG_CUR" -lt "$last" ] && _EG_CUR=$((_EG_CUR + 1)) ;;
     LEFT) [ "$row" = mode ] && _egress_mode_step -1 ;;
@@ -17310,7 +17481,7 @@ _egress_hosts_key() {
   local last row
   last=$(( ${#_EGH[@]} - 1 ))
   row="${_EGH[$_EG_HCUR]:-}"
-  case "$_KEY" in
+  case "$_UI_KEY" in
     UP) [ "$_EG_HCUR" -gt 0 ] && _EG_HCUR=$((_EG_HCUR - 1)) ;;
     DOWN) [ "$_EG_HCUR" -lt "$last" ] && _EG_HCUR=$((_EG_HCUR + 1)) ;;
     LEFT|QUIT|ESC) _EG_SCREEN=list ;;
@@ -17334,7 +17505,7 @@ _egress_front_key() {
   local last id
   last=$(( ${#_EGFR[@]} - 1 ))
   id="${_EGFR[$_EG_FCUR]:-}"
-  case "$_KEY" in
+  case "$_UI_KEY" in
     UP)
       if [ "$_EG_FCUR" -gt 0 ]; then
         _EG_FCUR=$((_EG_FCUR - 1))
@@ -17361,36 +17532,30 @@ _egress_front_key() {
 
 # ── The frame ──
 
-# One frame line: cleared to the end, then a newline. _EG_FL counts them.
-_egress_fl() {
-  _EGF+="$1${_EGX_K}"$'\n'
-  _EG_FL=$((_EG_FL + 1))
-}
-
-# The whole frame into _EGF, from the top-left corner down, every line cut to
+# The whole frame into _UI_F, from the top-left corner down, every line cut to
 # one column short of the window so none can wrap, then the rest of the screen
-# cleared. At most _EG_ROWS - 1 lines (_egress_measure).
+# cleared. At most _UI_ROWS - 1 lines (_egress_measure).
 _egress_frame_build() {                  # <cursor index>
   local cur="${1:-$_EG_CUR}" w t
-  _EGF=$'\033[H'
-  _EG_FL=0
+  _UI_F=$'\033[H'
+  _UI_N=0
   w=$(( _EG_COLS - 1 ))
   if [ -n "$_EGE_BOX" ]; then t="(what box $_EGE_BOXS may reach)"; else t="(what every box may reach)"; fi
-  _egress_fit "$t" $(( w - 15 ))
-  _egress_fl "  ${_EGX_B}Cleat egress${_EGX_R} ${_EGX_D}${_EGT}${_EGX_R}"
-  _egress_fit "Claude Code's own $_EGE_NCORE hosts are always allowed." $(( w - 2 ))
-  _egress_fl "  ${_EGX_D}${_EGT}${_EGX_R}"
+  _ui_fit "$t" $(( w - 15 ))
+  _ui_line "  ${_UI_B}Cleat egress${_UI_R} ${_UI_D}${_UI_T}${_UI_R}"
+  _ui_fit "Claude Code's own $_EGE_NCORE hosts are always allowed." $(( w - 2 ))
+  _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
   if [ -n "$_EGE_WARN" ]; then
-    _egress_fit "$_EGE_WARN" $(( w - 2 ))
-    _egress_fl "  ${_EGX_A}${_EGT}${_EGX_R}"
+    _ui_fit "$_EGE_WARN" $(( w - 2 ))
+    _ui_line "  ${_UI_A}${_UI_T}${_UI_R}"
   fi
-  _egress_fl ""
+  _ui_line ""
   case "$_EG_SCREEN" in
     front) _egress_frame_front ;;
     hosts) _egress_frame_hosts ;;
     *) _egress_frame_list "$cur" ;;
   esac
-  _EGF+=$'\033[J'
+  _UI_F+=$'\033[J'
   return 0
 }
 
@@ -17403,18 +17568,18 @@ _egress_frame_list() {                   # <cursor index>
   # The meaning starts at column 23 whether or not the ‹ › are drawn.
   _egress_mode_meaning "$_EGE_MODE"
   if [ "$_EGE_SESSION" = 1 ] && [ "$_EGE_MODE" = "$_EGE_LOAD_MODE" ]; then _EGT="open until it stops, then $_EGT"; fi
-  _egress_fit "$_EGT" $(( w - 25 ))
+  _ui_fit "$_EGT" $(( w - 25 ))
   if [ "$cur" -eq 0 ]; then
     printf -v v '%*s' $(( 9 - ${#_EGE_MODE} )) ""
     # Left turns nothing in a list the front screen opened, so no ‹ there.
     t="‹"
     if [ "$_EGE_FRONT" = 1 ]; then t=" "; fi
-    _egress_fl "  ${_EGX_C}▸${_EGX_R} ${_EGX_B}Mode${_EGX_R}  ${t} ${_EGX_B}${_EGE_MODE}${_EGX_R} ›${v}${_EGX_D}(${_EGT})${_EGX_R}"
+    _ui_line "  ${_UI_C}▸${_UI_R} ${_UI_B}Mode${_UI_R}  ${t} ${_UI_B}${_EGE_MODE}${_UI_R} ›${v}${_UI_D}(${_UI_T})${_UI_R}"
   else
     printf -v v '%*s' $(( 11 - ${#_EGE_MODE} )) ""
-    _egress_fl "    Mode    ${_EGE_MODE}${v}${_EGX_D}(${_EGT})${_EGX_R}"
+    _ui_line "    Mode    ${_EGE_MODE}${v}${_UI_D}(${_UI_T})${_UI_R}"
   fi
-  _egress_fl ""
+  _ui_line ""
   # The pack window follows the cursor and stays put while the cursor is in it.
   first="$_EG_FIRST"
   if [ "$cur" -ge 2 ] && [ "$cur" -lt $(( 2 + npk )) ]; then
@@ -17437,15 +17602,15 @@ _egress_frame_list() {                   # <cursor index>
   case "$left" in *"→"*) v="→"; pad=$(( pad + ${#v} - 1 )) ;; esac
   if [ -n "$right" ] && [ "$pad" -ge 2 ]; then
     printf -v t '%*s' "$pad" ""
-    _egress_fl "  ${_EGX_D}${left}${t}${right}${_EGX_R}"
+    _ui_line "  ${_UI_D}${left}${t}${right}${_UI_R}"
   else
-    _egress_fit "$left" $(( w - 2 ))
-    _egress_fl "  ${_EGX_D}${_EGT}${_EGX_R}"
+    _ui_fit "$left" $(( w - 2 ))
+    _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
   fi
   # The find row, with the filter as a dim value.
-  if [ "$cur" -eq 1 ]; then t="  ${_EGX_C}▸${_EGX_R} [/] ${_EGX_B}${find}${_EGX_R}"; else t="    [/] ${find}"; fi
-  if [ -n "$_EGE_FILTER" ]; then t="$t           ${_EGX_D}${_EGE_FILTER}${_EGX_R}"; fi
-  _egress_fl "$t"
+  if [ "$cur" -eq 1 ]; then t="  ${_UI_C}▸${_UI_R} [/] ${_UI_B}${find}${_UI_R}"; else t="    [/] ${find}"; fi
+  if [ -n "$_EGE_FILTER" ]; then t="$t           ${_UI_D}${_EGE_FILTER}${_UI_R}"; fi
+  _ui_line "$t"
   n=0
   while [ "$n" -lt "$_EG_PAGE" ]; do
     i=$(( first + n ))
@@ -17458,7 +17623,7 @@ _egress_frame_list() {                   # <cursor index>
       esac
     else
       # A filter keeps the page's height, so the pane does not jump.
-      _egress_fl ""
+      _ui_line ""
     fi
     n=$((n + 1))
   done
@@ -17476,9 +17641,9 @@ _egress_frame_list() {                   # <cursor index>
     right="$(( hfirst + 1 ))-$(( hfirst + _EG_HV )) of $nhs"
     pad=$(( w - 2 - ${#left} - ${#right} ))
     printf -v t '%*s' "$pad" ""
-    _egress_fl "  ${_EGX_D}${left}${t}${right}${_EGX_R}"
+    _ui_line "  ${_UI_D}${left}${t}${right}${_UI_R}"
   else
-    _egress_fl "  ${_EGX_D}${left}${_EGX_R}"
+    _ui_line "  ${_UI_D}${left}${_UI_R}"
   fi
   n=0
   while [ "$n" -lt "$_EG_HV" ]; do
@@ -17488,15 +17653,15 @@ _egress_frame_list() {                   # <cursor index>
     n=$((n + 1))
   done
   if [ "$cur" -eq $(( 2 + npk + nhs )) ]; then
-    _egress_fl "  ${_EGX_C}▸${_EGX_R} [+] ${_EGX_B}Add a host${_EGX_R}"
+    _ui_line "  ${_UI_C}▸${_UI_R} [+] ${_UI_B}Add a host${_UI_R}"
   else
-    _egress_fl "    [+] Add a host"
+    _ui_line "    [+] Add a host"
   fi
-  _egress_fl ""
+  _ui_line ""
   if [ -n "$_EG_PROMPT" ]; then _EGP=("${_EG_PP[@]}"); else _egress_pane_set "${_EGR[$cur]}" "${_EGRI[$cur]}"; fi
   _egress_pane_lines
   # One blank line over the footer, however full the pane is.
-  _egress_fl ""
+  _ui_line ""
   _egress_status_line
   _egress_legend_line "${_EGR[$cur]}" "${_EGRI[$cur]}"
   return 0
@@ -17514,21 +17679,21 @@ _egress_pack_line() {                    # <cache index> <1 on the cursor row>
   if [ "$_EG_COLS" -ge 78 ]; then col=56; else col=26; fi
   printf -v name '%-18s' "$p"
   if [ "$_EG_COLS" -ge 78 ]; then printf -v purp '%-30s' "${_EGC_PURP[ix]}"; fi
-  _egress_fit "$_EGT" $(( w - col ))
-  if [ "$on" = 1 ]; then mark="  ${_EGX_C}▸${_EGX_R} "; else mark="    "; fi
-  case "$_EGS" in own|both|every) tick="[${_EGX_G}✔${_EGX_R}] " ;; *) tick="[${_EGX_D}·${_EGX_R}] " ;; esac
+  _ui_fit "$_EGT" $(( w - col ))
+  if [ "$on" = 1 ]; then mark="  ${_UI_C}▸${_UI_R} "; else mark="    "; fi
+  case "$_EGS" in own|both|every) tick="[${_UI_G}✔${_UI_R}] " ;; *) tick="[${_UI_D}·${_UI_R}] " ;; esac
   # A pack picked host by host reads a dash while any of its hosts is on.
   if [ "${_EGC_CNT[ix]}" = 0 ]; then
     _egress_pack_own_hosts "$ix"
-    if [ "$_EGN" -gt 0 ]; then tick="[${_EGX_G}-${_EGX_R}] "; fi
+    if [ "$_EGN" -gt 0 ]; then tick="[${_UI_G}-${_UI_R}] "; fi
   fi
-  case "$_EGT" in "!"*) tagc="$_EGX_A" ;; *) tagc="$_EGX_D" ;; esac
+  case "$_UI_T" in "!"*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
   if [ "$on" = 1 ]; then
-    name="${_EGX_B}${name}${_EGX_R}"
+    name="${_UI_B}${name}${_UI_R}"
   else
-    purp="${_EGX_D}${purp}${_EGX_R}"
+    purp="${_UI_D}${purp}${_UI_R}"
   fi
-  _egress_fl "${mark}${tick}${name}${purp}${tagc}${_EGT}${_EGX_R}"
+  _ui_line "${mark}${tick}${name}${purp}${tagc}${_UI_T}${_UI_R}"
 }
 
 # A pack row's one tag into _EGT (see _egress_pack_line). Needs _EGS.
@@ -17563,21 +17728,21 @@ _egress_group_line() {                   # <group index> <1 on the cursor row>
   _egress_group_state "$g"
   count="$_EGN of $_EGM"
   case "$_EGS" in
-    all) tick="[${_EGX_G}✔${_EGX_R}] " ;;
-    some) tick="[${_EGX_G}-${_EGX_R}] " ;;
-    *) tick="[${_EGX_D}·${_EGX_R}] " ;;
+    all) tick="[${_UI_G}✔${_UI_R}] " ;;
+    some) tick="[${_UI_G}-${_UI_R}] " ;;
+    *) tick="[${_UI_D}·${_UI_R}] " ;;
   esac
   printf -v label '%-20s' "${_EGG_LABEL[g]}"
   if [ "$_EG_COLS" -ge 78 ]; then
     aw=$(( _EG_COLS - 1 - 29 - ${#count} ))
     [ "$aw" -gt 42 ] && aw=42
-    _egress_fit "${_EGG_ABOUT[g]}" "$aw"
-    printf -v about '%-*s ' "$aw" "$_EGT"
+    _ui_fit "${_EGG_ABOUT[g]}" "$aw"
+    printf -v about '%-*s ' "$aw" "$_UI_T"
   fi
   if [ "$on" = 1 ]; then
-    _egress_fl "  ${_EGX_C}▸${_EGX_R} ${tick}${_EGX_B}${label}${_EGX_R}${about}${_EGX_D}${count}${_EGX_R}"
+    _ui_line "  ${_UI_C}▸${_UI_R} ${tick}${_UI_B}${label}${_UI_R}${about}${_UI_D}${count}${_UI_R}"
   else
-    _egress_fl "    ${tick}${label}${_EGX_D}${about}${count}${_EGX_R}"
+    _ui_line "    ${tick}${label}${_UI_D}${about}${count}${_UI_R}"
   fi
   return 0
 }
@@ -17605,9 +17770,9 @@ _egress_host_line() {                    # <host> <1 on the cursor row>
   _egress_host_state "$h"
   _egress_host_risk "$h"
   case "$_EGS" in
-    blocked|gblock) tick="[${_EGX_E}✘${_EGX_R}] " ;;
-    own|every) tick="[${_EGX_G}✔${_EGX_R}] " ;;
-    *) tick="[${_EGX_D}·${_EGX_R}] " ;;
+    blocked|gblock) tick="[${_UI_E}✘${_UI_R}] " ;;
+    own|every) tick="[${_UI_G}✔${_UI_R}] " ;;
+    *) tick="[${_UI_D}·${_UI_R}] " ;;
   esac
   case "$_EGS" in
     blocked) tag="blocked" ;;
@@ -17617,17 +17782,17 @@ _egress_host_line() {                    # <host> <1 on the cursor row>
       tag="$_EGT"
       [ -z "$tag" ] && [ "$_EGS" = every ] && tag="every box" ;;
   esac
-  _egress_fit "$h" "$nw"
-  printf -v h '%-*s ' "$nw" "$_EGT"
-  _egress_fit "$tag" $(( w - col ))
-  case "$_EGT" in "!"*) tagc="$_EGX_A" ;; *) tagc="$_EGX_D" ;; esac
+  _ui_fit "$h" "$nw"
+  printf -v h '%-*s ' "$nw" "$_UI_T"
+  _ui_fit "$tag" $(( w - col ))
+  case "$_UI_T" in "!"*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
   if [ "$on" = 1 ]; then
-    mark="  ${_EGX_C}▸${_EGX_R} "
-    h="${_EGX_B}${h}${_EGX_R}"
+    mark="  ${_UI_C}▸${_UI_R} "
+    h="${_UI_B}${h}${_UI_R}"
   else
     mark="    "
   fi
-  _egress_fl "${mark}${tick}${h}${tagc}${_EGT}${_EGX_R}"
+  _ui_line "${mark}${tick}${h}${tagc}${_UI_T}${_UI_R}"
 }
 
 # A pack's hosts, in place of the list.
@@ -17636,10 +17801,10 @@ _egress_frame_hosts() {
   w=$(( _EG_COLS - 1 ))
   # Twelve fixed lines: title, subtitle, blank, the pack's name, blank, the
   # pane's four, blank, status and legend. Plus one row kept free.
-  page=$(( _EG_ROWS - 13 - _EG_E ))
+  page=$(( _UI_ROWS - 13 - _EG_E ))
   [ "$page" -lt 1 ] && page=1
-  _egress_fit "(${_EGC_PURP[ix]})" $(( w - 3 - ${#_EGC_P[ix]} ))
-  _egress_fl "  ${_EGX_B}${_EGC_P[ix]}${_EGX_R} ${_EGX_D}${_EGT}${_EGX_R}"
+  _ui_fit "(${_EGC_PURP[ix]})" $(( w - 3 - ${#_EGC_P[ix]} ))
+  _ui_line "  ${_UI_B}${_EGC_P[ix]}${_UI_R} ${_UI_D}${_UI_T}${_UI_R}"
   first="$_EG_HSFIRST"
   [ "$_EG_HCUR" -lt "$first" ] && first="$_EG_HCUR"
   [ "$_EG_HCUR" -ge $(( first + page )) ] && first=$(( _EG_HCUR - page + 1 ))
@@ -17654,15 +17819,15 @@ _egress_frame_hosts() {
     _egress_host_risk "$h"
     case "$row" in
       def:*)
-        if _egress_pack_on "${_EGC_P[ix]}"; then tick="[${_EGX_G}✔${_EGX_R}] "; else tick="[${_EGX_D}·${_EGX_R}] "; fi
+        if _egress_pack_on "${_EGC_P[ix]}"; then tick="[${_UI_G}✔${_UI_R}] "; else tick="[${_UI_D}·${_UI_R}] "; fi
         tag="comes with the pack"
         if [ "$_EGE_GROUPED" = 1 ]; then tag="comes with the service"; fi ;;
       opt:*)
         _egress_host_state "$h"
         case "$_EGS" in
-          blocked|gblock) tick="[${_EGX_E}✘${_EGX_R}] " ;;
-          own|every) tick="[${_EGX_G}✔${_EGX_R}] " ;;
-          *) tick="[${_EGX_D}·${_EGX_R}] " ;;
+          blocked|gblock) tick="[${_UI_E}✘${_UI_R}] " ;;
+          own|every) tick="[${_UI_G}✔${_UI_R}] " ;;
+          *) tick="[${_UI_D}·${_UI_R}] " ;;
         esac
         _egress_risk_tag "$_EGK"
         tag="$_EGT"
@@ -17672,18 +17837,18 @@ _egress_frame_hosts() {
         _egress_risk_tag "$_EGK"
         tag="$_EGT" ;;
     esac
-    _egress_fit "$h" "$nw"
-    printf -v h '%-*s ' "$nw" "$_EGT"
-    _egress_fit "$tag" $(( w - col ))
-    case "$_EGT" in "!"*) tagc="$_EGX_A" ;; *) tagc="$_EGX_D" ;; esac
-    if [ "$i" -eq "$_EG_HCUR" ]; then mark="  ${_EGX_C}▸${_EGX_R} "; h="${_EGX_B}${h}${_EGX_R}"; else mark="    "; fi
-    _egress_fl "${mark}${tick}${h}${tagc}${_EGT}${_EGX_R}"
+    _ui_fit "$h" "$nw"
+    printf -v h '%-*s ' "$nw" "$_UI_T"
+    _ui_fit "$tag" $(( w - col ))
+    case "$_UI_T" in "!"*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
+    if [ "$i" -eq "$_EG_HCUR" ]; then mark="  ${_UI_C}▸${_UI_R} "; h="${_UI_B}${h}${_UI_R}"; else mark="    "; fi
+    _ui_line "${mark}${tick}${h}${tagc}${_UI_T}${_UI_R}"
     n=$((n + 1))
   done
-  _egress_fl ""
+  _ui_line ""
   if [ -n "$_EG_PROMPT" ]; then _EGP=("${_EG_PP[@]}"); else _egress_hosts_pane "${_EGH[$_EG_HCUR]:-}"; fi
   _egress_pane_lines
-  _egress_fl ""
+  _ui_line ""
   _egress_status_line
   case "${_EGH[$_EG_HCUR]:-}" in
     tpl:*) t="↑/↓ move  space type the name  ← back  ⏎ save" ;;
@@ -17709,8 +17874,8 @@ _egress_frame_front() {
     about=""
     if [ "$_EG_COLS" -ge 78 ]; then
       _egress_front_about "$id"
-      _egress_fit "$_EGT" $(( w - 26 ))
-      about="$_EGT"
+      _ui_fit "$_EGT" $(( w - 26 ))
+      about="$_UI_T"
     fi
     now=""
     # Custom is the saved row only while it holds what the file holds.
@@ -17724,16 +17889,16 @@ _egress_frame_front() {
       printf -v now '%*snow' "$pad" ""
     fi
     if [ "$i" -eq "$_EG_FCUR" ]; then
-      _egress_fl "  ${_EGX_C}▸${_EGX_R} ${_EGX_G}●${_EGX_R} ${_EGX_B}${label}${_EGX_R}${about}${_EGX_D}${now}${_EGX_R}"
+      _ui_line "  ${_UI_C}▸${_UI_R} ${_UI_G}●${_UI_R} ${_UI_B}${label}${_UI_R}${about}${_UI_D}${now}${_UI_R}"
     else
-      _egress_fl "    ${_EGX_D}○${_EGX_R} ${label}${_EGX_D}${about}${now}${_EGX_R}"
+      _ui_line "    ${_UI_D}○${_UI_R} ${label}${_UI_D}${about}${now}${_UI_R}"
     fi
     i=$((i + 1))
   done
-  _egress_fl ""
+  _ui_line ""
   _egress_front_pane "${_EGFR[$_EG_FCUR]:-}"
   _egress_pane_lines
-  _egress_fl ""
+  _ui_line ""
   _egress_status_line
   case "${_EGFR[$_EG_FCUR]:-}" in
     dev|claude) t="↑/↓ choose  → customise  ⏎ save  q cancel" ;;
@@ -17753,20 +17918,20 @@ _egress_pane_lines() {
   while [ "$i" -lt "$_EGRESS_PANE_LINES" ]; do
     t="${_EGP[i]:-}"
     case "$t" in
-      "!"*) c="$_EGX_A" ;;
-      "✘"*) c="$_EGX_E" ;;
+      "!"*) c="$_UI_A" ;;
+      "✘"*) c="$_UI_E" ;;
       # A line indented under a warning or a refusal goes on with it, so it
       # keeps that colour: amber under amber, red under red. Dim there read
       # as a new sentence. Under any other line an indent is plain words.
-      "  "*) if [ "$prev" = "$_EGX_E" ] || [ "$prev" = "$_EGX_A" ]; then c="$prev"; else c="$_EGX_D"; fi ;;
-      *) c="$_EGX_D" ;;
+      "  "*) if [ "$prev" = "$_UI_E" ] || [ "$prev" = "$_UI_A" ]; then c="$prev"; else c="$_UI_D"; fi ;;
+      *) c="$_UI_D" ;;
     esac
     prev="$c"
     case "$t" in
-      "✘"*) _egress_fit "${t#✘}" $(( w - 1 )); t="✘${_EGT}" ;;
-      *) _egress_fit "$t" "$w"; t="$_EGT" ;;
+      "✘"*) _ui_fit "${t#✘}" $(( w - 1 )); t="✘${_UI_T}" ;;
+      *) _ui_fit "$t" "$w"; t="$_UI_T" ;;
     esac
-    if [ -n "$t" ]; then _egress_fl "      ${c}${t}${_EGX_R}"; else _egress_fl ""; fi
+    if [ -n "$t" ]; then _ui_line "      ${c}${t}${_UI_R}"; else _ui_line ""; fi
     i=$((i + 1))
   done
 }
@@ -17776,15 +17941,15 @@ _egress_status_line() {
   local w
   w=$(( _EG_COLS - 1 ))
   if [ -n "$_EGE_MSG" ]; then
-    _egress_fit "$_EGE_MSG" $(( w - 2 ))
-    _egress_fl "  ${_EGE_MSGC:-$_EGX_D}${_EGT}${_EGX_R}"
+    _ui_fit "$_EGE_MSG" $(( w - 2 ))
+    _ui_line "  ${_EGE_MSGC:-$_UI_D}${_UI_T}${_UI_R}"
     _EGE_MSG=""
     _EGE_MSGC=""
     return 0
   fi
   _egress_save_words
-  _egress_fit "$_EGT" $(( w - 11 ))
-  _egress_fl "  ${_EGX_D}On save:${_EGX_R} ${_EGT}"
+  _ui_fit "$_EGT" $(( w - 11 ))
+  _ui_line "  ${_UI_D}On save:${_UI_R} ${_UI_T}"
 }
 
 # What saving now would do, in a few words, into _EGT.
@@ -17856,16 +18021,16 @@ _egress_legend_line() {                  # <row> <cache index>
 }
 _egress_legend_put() {                   # <legend>
   if [ -n "$_EG_PROMPT" ]; then
-    _egress_fl "  ${_EGX_B}${_EG_PROMPT}${_EGX_R} "
+    _ui_line "  ${_UI_B}${_EG_PROMPT}${_UI_R} "
   else
-    _egress_fl "  ${_EGX_D}${1}${_EGX_R}"
+    _ui_line "  ${_UI_D}${1}${_UI_R}"
   fi
 }
 
 # Draws a frame: built in this shell, written in one printf.
 _egress_draw() {                         # <cursor index>
   _egress_frame_build "${1:-$_EG_CUR}"
-  printf '%s' "$_EGF"
+  _ui_paint
 }
 
 # ── The pane: four lines on the row under the cursor ──
@@ -18341,9 +18506,9 @@ _egress_hosts_pane() {                   # <hosts row>
   _egress_risk_line "$_EGK"
   # What the host is for, over two lines when it needs them.
   if [ "${#why}" -gt "$w" ]; then
-    _egress_wrap "$why" "$w" 2
-    _EGP[0]="${_EGW[0]:-}"
-    _EGP[1]="${_EGW[1]:-}"
+    _ui_fold "$why" "$w" 2
+    _EGP[0]="${_UI_FOLD[0]:-}"
+    _EGP[1]="${_UI_FOLD[1]:-}"
     _egress_risk_line "$_EGK"
     _EGP[2]="$_EGT"
     case "$row" in
@@ -18392,88 +18557,8 @@ _egress_pane_text() {                    # <row>
 }
 
 # ── The full screen ──
-
-_EG_OLD_EXIT=""
-_EG_EXIT_SET=0
-_egress_trap_arg() { _EG_OLD_EXIT="${2:-}"; }
-
-# Takes the terminal: the alternate screen, the cursor hidden, echo off, and
-# traps that give all of it back on Ctrl-C or on any exit, however abrupt. A
-# resize only sets a flag and the next key measures again: the key reader is
-# not interrupted by it (bash 3.2.57 and 5.2), and a key is the next moment
-# anything would be drawn anyway.
-#
-# The flag is set by an arithmetic command on purpose. bash 3.2 runs a trap
-# inside the signal handler while read waits. A plain assignment there is a
-# simple command, which ends by dropping the temporary environment: the IFS=
-# in front of the read it interrupted. That read then split its key on freed
-# memory. About six byte values in every process came back empty, which the
-# editor takes for Enter. An arithmetic command drops nothing.
-_egress_tui_enter() {
-  local t=""
-  _EG_TUI=1
-  _EG_WINCH=0
-  trap '((_EG_WINCH = 1))' WINCH
-  # A strict-mode exit inside the editor must not leave the terminal on the
-  # alternate screen with no cursor and no echo, so the EXIT trap gives it
-  # back. Ctrl-C only exits: on bash 4 and later the trap runs inside the key
-  # reader, which puts back its own echo-off state as it unwinds, after any
-  # restore the trap made. The EXIT trap runs after that. Only at the top
-  # level: in a subshell the EXIT trap belongs to whoever made the subshell,
-  # so there the interrupt restores itself.
-  _EG_OLD_EXIT=""
-  _EG_EXIT_SET=0
-  if [ "$BASH_SUBSHELL" = 0 ]; then
-    t="$(trap -p EXIT)"
-    if [ -n "$t" ]; then eval "_egress_trap_arg ${t#trap }"; fi
-    trap "_egress_tui_exit; ${_EG_OLD_EXIT:-:}" EXIT
-    trap 'exit 130' INT TERM HUP
-    _EG_EXIT_SET=1
-  else
-    trap '_egress_tui_restore; echo ""; exit 130' INT TERM HUP
-  fi
-  _tui_echo_off
-  printf '\033[?1049h\033[?25l\033[H\033[2J'
-}
-
-# The EXIT trap's half: the terminal back, and a fresh line under it.
-_egress_tui_exit() {
-  [ "$_EG_TUI" = 1 ] || return 0
-  _egress_tui_restore
-  echo ""
-}
-
-# Gives the terminal back, once: the normal screen, the cursor and echo.
-_egress_tui_restore() {
-  [ "$_EG_TUI" = 1 ] || return 0
-  _EG_TUI=0
-  printf '\033[?25h\033[?1049l'
-  _tui_echo_restore
-  return 0
-}
-
-# Leaves the full screen for good: the terminal back, every trap it set undone.
-_egress_tui_leave() {
-  _egress_tui_restore
-  trap - INT TERM HUP WINCH
-  if [ "$_EG_EXIT_SET" = 1 ]; then
-    if [ -n "$_EG_OLD_EXIT" ]; then trap -- "$_EG_OLD_EXIT" EXIT; else trap - EXIT; fi
-    _EG_EXIT_SET=0
-  fi
-  return 0
-}
-
-# The cursor and echo for a line of typing, and back.
-_egress_tui_typing() {                   # <on|off>
-  if [ "$1" = on ]; then
-    printf '\033[?25h'
-    _tui_echo_restore
-  else
-    _tui_echo_off
-    printf '\033[?25l'
-  fi
-  return 0
-}
+# The way in and the way out are the kit's: _ui_open, _ui_close, _ui_handover
+# and _ui_resume.
 
 # The cursor onto a row by its name, or where it was.
 _egress_cursor_to() {                    # <row>
@@ -18496,9 +18581,9 @@ _egress_prompt_line() {                  # <label>
   local c rc=0
   _EG_IN=""
   # A resize while the prompt was closed: measure first.
-  if [ "$_EG_WINCH" = 1 ]; then
-    _EG_WINCH=0
-    _egress_term_now
+  if [ "$_UI_WINCH" = 1 ]; then
+    _UI_WINCH=0
+    _ui_measure
     _egress_measure || return 1
   fi
   _EG_PROMPT="$1"
@@ -18534,9 +18619,9 @@ _egress_prompt_line() {                  # <label>
             fi ;;
         esac ;;
     esac
-    if [ "$_EG_WINCH" = 1 ]; then
-      _EG_WINCH=0
-      _egress_term_now
+    if [ "$_UI_WINCH" = 1 ]; then
+      _UI_WINCH=0
+      _ui_measure
       _egress_measure || { rc=1; break; }
       _egress_draw "$_EG_CUR"
     fi
@@ -18559,7 +18644,7 @@ _egress_prompt_echo() {
   room=$(( _EG_COLS - 1 - 2 - ${#_EG_PROMPT} - 2 ))
   [ "$room" -lt 2 ] && room=2
   if [ "${#t}" -gt "$room" ]; then t="…${t:$(( ${#t} - room + 1 ))}"; fi
-  printf '\033[%d;1H\033[K  %s%s%s %s' "$_EG_FL" "$_EGX_B" "$_EG_PROMPT" "$_EGX_R" "$t"
+  printf '\033[%d;1H\033[K  %s%s%s %s' "$_UI_N" "$_UI_B" "$_EG_PROMPT" "$_UI_R" "$t"
 }
 
 # A refusal into the prompt's pane, lines 3 and 4, in red. Its own two lines
@@ -18574,9 +18659,9 @@ _egress_prompt_refusal() {               # <text>
     _EG_PP[3]="  $l2"
     return 0
   fi
-  _egress_wrap "${1//$'\n'/ }" "$w" 2
-  _EG_PP[2]="✘ ${_EGW[0]:-}"
-  _EG_PP[3]="  ${_EGW[1]:-}"
+  _ui_fold "${1//$'\n'/ }" "$w" 2
+  _EG_PP[2]="✘ ${_UI_FOLD[0]:-}"
+  _EG_PP[3]="  ${_UI_FOLD[1]:-}"
 }
 
 _egress_filter_prompt() {
@@ -18641,7 +18726,7 @@ _egress_add_prompt() {
       _egress_host_add "$h"
       _egress_cursor_to "host:$h" || true
       _EGE_MSG="Added $h. A name on a private address is always blocked."
-      _EGE_MSGC="$_EGX_D"
+      _EGE_MSGC="$_UI_D"
       return 0
     fi
     _egress_prompt_refusal "$(_egress_add_refusal "$_EG_IN")"
@@ -18680,7 +18765,7 @@ _egress_fill_prompt() {
       _EG_SCREEN=list
       _egress_cursor_to "host:$h" || true
       _EGE_MSG="Added $h as a host of your own."
-      _EGE_MSGC="$_EGX_D"
+      _EGE_MSGC="$_UI_D"
       return 0
     fi
     _egress_prompt_refusal "$(_egress_add_refusal "${tpl%%"{"*}${lab}${tpl#*"}"}")"
@@ -18693,16 +18778,16 @@ _egress_fill_prompt() {
 _egress_tui_review() {
   local rc=0
   printf '\033[H\033[2J'
-  _egress_tui_typing on
+  _ui_handover
   _egress_save_review 0 || rc=1
   if [ "$rc" = 1 ] && [ "$_EGS_OUT" = refused ]; then
     printf '\n    Press any key to go back.'
-    _egress_key
+    _ui_key
   fi
-  _egress_tui_typing off
+  _ui_resume
   if [ "$_EGS_OUT" = no ] && [ -z "$_EGE_MSG" ]; then
     _EGE_MSG="Not saved. Your changes are still here."
-    _EGE_MSGC="$_EGX_D"
+    _EGE_MSGC="$_UI_D"
   fi
   return "$rc"
 }
@@ -18762,24 +18847,24 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
     return $?
   fi
   if [ "$_EGE_FRONT" = 1 ]; then _egress_front_open; fi
-  _egress_tui_enter
+  _ui_open
   while :; do
-    if [ "$_EG_WINCH" = 1 ]; then
-      _EG_WINCH=0
-      _egress_term_now
+    if [ "$_UI_WINCH" = 1 ]; then
+      _UI_WINCH=0
+      _ui_measure
     fi
     if ! _egress_measure; then
-      _egress_tui_leave
+      _ui_close
       _egress_picker_text "$box"
       return $?
     fi
     _egress_draw "$_EG_CUR"
-    _egress_key
+    _ui_key
     _egress_tui_key
     case "$_EG_ACT" in
       cancel)
         _EGS_OUT=""
-        _egress_tui_leave
+        _ui_close
         info "Nothing saved."
         return 0 ;;
       find) _egress_filter_prompt || true ;;
@@ -18787,12 +18872,12 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
       fill) _egress_fill_prompt || true ;;
       save)
         if _egress_tui_review; then
-          _egress_tui_leave
+          _ui_close
           _egress_save_commit || rc=$?
           return "$rc"
         fi
         if [ "$_EGS_OUT" = none ]; then
-          _egress_tui_leave
+          _ui_close
           info "Nothing to save."
           return 0
         fi ;;
@@ -19178,7 +19263,7 @@ _egress_save_review() {                  # <assume_yes>
     _EGE_MODE="$_EGE_LOAD_MODE"
     _egress_recount
     _EGE_MSG="Not opened. The mode is back on ${_EGE_LOAD_MODE}. Your ticks are still here."
-    _EGE_MSGC="$_EGX_D"
+    _EGE_MSGC="$_UI_D"
   fi
   _EGS_OUT=no
   return 1
@@ -19292,20 +19377,20 @@ _egress_review_show() {                  # <text>
   local rest line room used=0
   _egress_review_fold "$1"
   rest="$_EGFOLD"$'\n'
-  if [ "${_EG_TUI:-0}" != 1 ]; then
+  if [ "${_UI_ON:-0}" != 1 ]; then
     printf '%s\n' "$_EGFOLD"
     return 0
   fi
   # The question and one spare row stay free below the last page.
-  room=$(( _EG_ROWS - 3 ))
+  room=$(( _UI_ROWS - 3 ))
   while [ -n "$rest" ]; do
     line="${rest%%$'\n'*}"
     rest="${rest#*$'\n'}"
     _egress_phys_lines "$line"
     if [ $(( used + _EGN )) -gt "$room" ] && [ "$used" -gt 0 ]; then
-      printf '%s\n' "  ${_EGX_D}More below: any key goes on, q goes back.${_EGX_R}"
-      _egress_key
-      case "$_KEY" in QUIT|ESC) return 1 ;; esac
+      printf '%s\n' "  ${_UI_D}More below: any key goes on, q goes back.${_UI_R}"
+      _ui_key
+      case "$_UI_KEY" in QUIT|ESC) return 1 ;; esac
       printf '\033[H\033[2J'
       used=0
     fi
@@ -19457,7 +19542,7 @@ _egress_front_text() {
       label="$_EGT"
       _egress_front_about "${_EGFR[i]}"
       # The description goes where the front screen drops it too.
-      if [ "${_EG_RAWCOLS:-80}" -ge 78 ]; then
+      if [ "${_UI_COLS:-80}" -ge 78 ]; then
         printf '    %d  %-19s %s\n' "$((i + 1))" "$label" "$_EGT"
       else
         printf '    %d  %s\n' "$((i + 1))" "$label"
@@ -28133,52 +28218,6 @@ _SESSIONS_CHROME_LINES=8
 # down the screen one line per keypress.
 _SESSIONS_MIN_COLS=40
 
-# Suppress the terminal's own echo for the duration of a raw key loop. Named
-# for what it does rather than for `cleat session`, which needed it first:
-# `cleat account` uses the same pair, and a second copy of a termios save and
-# restore is the last thing this file needs.
-#
-# Without this, any key byte that arrives while the loop is NOT inside
-# `read -rsn1` is echoed by the tty, so holding an arrow key prints `^[[B`
-# into the middle of the frame. The old draw left a 28 ms window per keypress
-# for that to happen; the rewritten one leaves microseconds, which made it rare
-# rather than impossible. Rare corruption of a screen whose Enter key deletes a
-# conversation is not good enough.
-#
-# The saved mode is the WHOLE termios state from `stty -g`, not a bare
-# `stty echo` afterwards, so nothing else the user had set is disturbed. Both
-# halves are no-ops without a tty, and the restore is wired to every exit path
-# AND to INT/TERM/HUP, because a cleat that exits leaving the terminal unable to
-# echo what you type is a worse bug than the one being fixed.
-#
-# It is also IDEMPOTENT, and that is load-bearing rather than tidy. The picker
-# re-arms the terminal once per list screen, and a view switch breaks back to it
-# without restoring first (nothing was printed, so there is nothing to restore
-# for). A second `stty -g` there would save the ALREADY echo-off state as the
-# "original", and the user's terminal would be left unable to echo what they
-# type after the picker exited. So the saved state is written once and cleared
-# only by the restore, which is what pairs them.
-_SESS_STTY=""
-_tui_echo_off() {
-  _is_tty || { _SESS_STTY=""; return 0; }
-  if [[ -z "${_SESS_STTY:-}" ]]; then
-    _SESS_STTY="$(stty -g 2>/dev/null || true)"
-  fi
-  stty -echo 2>/dev/null || true
-  return 0
-}
-
-_tui_echo_restore() {
-  _is_tty || return 0
-  if [[ -n "${_SESS_STTY:-}" ]]; then
-    stty "$_SESS_STTY" 2>/dev/null || stty echo 2>/dev/null || true
-  else
-    stty echo 2>/dev/null || true
-  fi
-  _SESS_STTY=""
-  return 0
-}
-
 # Is the terminal too narrow to lay a session row out? Reads the RAW width, not
 # _term_cols, because that one clamps up to a 40-column floor for the renderer's
 # benefit and so can never report a narrower terminal.
@@ -28488,7 +28527,7 @@ _SESSIONS_ACTION_HEAD=3
 # "Cancelled" line for an action that never started.
 _sessions_action_backout() {
   _cursor_show
-  _tui_echo_restore
+  _ui_echo_restore
   trap - INT TERM HUP
   printf '\033[%dA' "$_SESSIONS_ACTION_HEAD"
   printf '\033[J'
@@ -28779,8 +28818,8 @@ _sessions_action_tui() {
   local block=$(( _SESSIONS_ACTION_LINES ))
   local cols
   cols="$(_term_cols)"
-  _tui_echo_off
-  trap '_tui_echo_restore; _cursor_show; trap - INT TERM HUP; exit 130' INT TERM HUP
+  _ui_echo_off
+  trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP; exit 130' INT TERM HUP
   _cursor_hide
   _sessions_action_draw "$cursor" "$cols"
   echo ""
@@ -28798,7 +28837,7 @@ _sessions_action_tui() {
           return 1
         fi
         _cursor_show
-        _tui_echo_restore
+        _ui_echo_restore
         trap - INT TERM HUP
         printf '\033[%dB' "$(( block + 2 ))"
         printf '\033[2K'
@@ -28871,9 +28910,9 @@ _sessions_picker_tui() {
     # with the terminal still unable to echo. EXIT covers that and the signals
     # cover a Ctrl-C during the slow part, which is exactly when an impatient
     # user presses it.
-    _tui_echo_off
-    trap '_tui_echo_restore; _cursor_show' EXIT
-    trap '_tui_echo_restore; _cursor_show; trap - INT TERM HUP EXIT; exit 130' INT TERM HUP
+    _ui_echo_off
+    trap '_ui_echo_restore; _cursor_show' EXIT
+    trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP EXIT; exit 130' INT TERM HUP
 
     _sessions_load_rows "$cur"
     total="$_SESS_N"
@@ -28883,7 +28922,7 @@ _sessions_picker_tui() {
     # they just deleted can be got back from, and being thrown to a shell prompt
     # with an "undo" command to retype is the unfriendliness this pass is about.
     if [[ "$view" == "live" && "$total" -le 0 ]]; then
-      _tui_echo_restore
+      _ui_echo_restore
       _cursor_show
       trap - INT TERM HUP EXIT
       if [[ "${_SESS_TRASH_N:-0}" -gt 0 ]]; then
@@ -28919,7 +28958,7 @@ _sessions_picker_tui() {
     # first frame after that would otherwise be a wrapped one. A wrapped row
     # walks the block down the screen and there is no recovering the origin.
     if [[ "$_SESS_NARROW" == "1" ]]; then
-      _tui_echo_restore
+      _ui_echo_restore
       _cursor_show
       trap - INT TERM HUP EXIT
       echo ""
@@ -28944,7 +28983,7 @@ _sessions_picker_tui() {
       # screen one row per keypress and there is no recovering the origin.
       if [[ "$_SESS_NARROW" == "1" ]]; then
         _cursor_show
-        _tui_echo_restore
+        _ui_echo_restore
         trap - INT TERM HUP EXIT
         printf '\033[%dB' "$block"
         printf '\033[2K'
@@ -28996,7 +29035,7 @@ _sessions_picker_tui() {
             continue
           fi
           _cursor_show
-          _tui_echo_restore
+          _ui_echo_restore
           trap - INT TERM HUP EXIT
           # Hand the screen over by erasing the frame from its origin down. The
           # action screen then draws in the space the list occupied, which is
@@ -29027,7 +29066,7 @@ _sessions_picker_tui() {
           break ;;
         QUIT|ESC)
           _cursor_show
-          _tui_echo_restore
+          _ui_echo_restore
           trap - INT TERM HUP EXIT
           printf '\033[%dB' "$block"
           printf '\033[2K'
@@ -34323,7 +34362,7 @@ _accounts_action_draw() {
 
 _accounts_action_backout() {
   _cursor_show
-  _tui_echo_restore
+  _ui_echo_restore
   trap - INT TERM HUP
   printf '\033[%dA' "$_ACCOUNTS_ACTION_HEAD"
   printf '\033[J'
@@ -34351,8 +34390,8 @@ _accounts_action_tui() {
   else
     echo -e "  ${DIM}no login recorded yet${RESET}"
   fi
-  _tui_echo_off
-  trap '_tui_echo_restore; _cursor_show; trap - INT TERM HUP; exit 130' INT TERM HUP
+  _ui_echo_off
+  trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP; exit 130' INT TERM HUP
   _cursor_hide
   _accounts_action_draw "$cursor" "$cols"
   echo ""
@@ -34370,7 +34409,7 @@ _accounts_action_tui() {
           return 1
         fi
         _cursor_show
-        _tui_echo_restore
+        _ui_echo_restore
         trap - INT TERM HUP
         printf '\033[%dB' "$(( _ACCOUNTS_ACTION_LINES + 2 ))"
         printf '\033[2K'
@@ -34447,9 +34486,9 @@ _accounts_picker_tui() {
 
   while true; do
     active="$(_box_account_read "$cname")"
-    _tui_echo_off
-    trap '_tui_echo_restore; _cursor_show' EXIT
-    trap '_tui_echo_restore; _cursor_show; trap - INT TERM HUP EXIT; exit 130' INT TERM HUP
+    _ui_echo_off
+    trap '_ui_echo_restore; _cursor_show' EXIT
+    trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP EXIT; exit 130' INT TERM HUP
 
     _ACCT_VIEW="$view"
     _ACCT_TRASH_N="$(_account_trash_count)"
@@ -34463,7 +34502,7 @@ _accounts_picker_tui() {
     # Row zero is the shared login, so a picker of ONLY that row is a picker
     # with nothing to pick. Say how to make the first account instead.
     if [[ "$view" == "live" ]] && [[ "$_ACCT_STORED" -le 0 || "$total" -le 0 ]]; then
-      _tui_echo_restore
+      _ui_echo_restore
       _cursor_show
       trap - INT TERM HUP EXIT
       # Unless the account they just removed is sitting in the trash. That is
@@ -34483,7 +34522,7 @@ _accounts_picker_tui() {
 
     _accounts_measure "$total"
     if [[ "$_ACCT_NARROW" == "1" ]]; then
-      _tui_echo_restore
+      _ui_echo_restore
       _cursor_show
       trap - INT TERM HUP EXIT
       echo ""
@@ -34504,7 +34543,7 @@ _accounts_picker_tui() {
       _accounts_measure "$total"
       if [[ "$_ACCT_NARROW" == "1" ]]; then
         _cursor_show
-        _tui_echo_restore
+        _ui_echo_restore
         trap - INT TERM HUP EXIT
         printf '\033[%dB' "$block"
         printf '\033[2K'
@@ -34553,7 +34592,7 @@ _accounts_picker_tui() {
               continue
             fi
             _cursor_show
-            _tui_echo_restore
+            _ui_echo_restore
             trap - INT TERM HUP EXIT
             printf '\033[J'
             echo ""
@@ -34574,7 +34613,7 @@ _accounts_picker_tui() {
             continue
           fi
           _cursor_show
-          _tui_echo_restore
+          _ui_echo_restore
           trap - INT TERM HUP EXIT
           printf '\033[J'
           if _accounts_action_tui "$pick" "$box" "$cname" "$project"; then
@@ -34584,7 +34623,7 @@ _accounts_picker_tui() {
           break ;;
         QUIT|ESC)
           _cursor_show
-          _tui_echo_restore
+          _ui_echo_restore
           trap - INT TERM HUP EXIT
           printf '\033[%dB' "$block"
           printf '\033[2K'
@@ -35479,20 +35518,6 @@ _config_row_kind() {
   fi
 }
 
-# One text cut to <width> columns into _CFGT, with … where it was cut. Empty
-# when not one column is left. It counts characters, so every text it gets is
-# ASCII: a resource value read from a file shows each non-ASCII byte as ?
-# first. No subshell: the draw calls it for every row of every frame.
-_config_fit() {                          # <text> <width>
-  if (( $2 < 1 )); then
-    _CFGT=""
-  elif (( ${#1} <= $2 )); then
-    _CFGT="$1"
-  else
-    _CFGT="${1:0:$(( $2 - 1 ))}…"
-  fi
-}
-
 # A memory or cpus value as the editor draws it, into _CFGV: sanitized, with
 # each byte outside ASCII shown as ?, so a byte is a column. A wide character
 # is two columns and three bytes: cut by characters, it made the row wider
@@ -35537,20 +35562,20 @@ _config_picker_draw() {
   local ncaps=${#KNOWN_CAPS[@]}
   local i=0 cap marker
 
-  _config_fit "(space toggles host access)" $(( w - 15 ))
+  _ui_fit "(space toggles host access)" $(( w - 15 ))
   printf '\033[2K'
-  echo -e "  ${DIM}Capabilities${RESET} ${DIM}${_CFGT}${RESET}"
+  echo -e "  ${DIM}Capabilities${RESET} ${DIM}${_UI_T}${RESET}"
   while [[ $i -lt $ncaps ]]; do
     cap="${KNOWN_CAPS[$i]}"
     marker="${DIM}·${RESET}"
     case ",${toggled}," in *,"$cap",*) marker="${GREEN}✔${RESET}" ;; esac
     # Both forms of the row put 8 columns before the name and 2 after it.
-    _config_fit "$(_cap_description "$cap")" $(( w - 10 - ${#cap} ))
+    _ui_fit "$(_cap_description "$cap")" $(( w - 10 - ${#cap} ))
     printf '\033[2K'
     if [[ $i -eq $cursor ]]; then
-      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}${cap}${RESET}  ${_CFGT}"
+      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}${cap}${RESET}  ${_UI_T}"
     else
-      echo -e "    [${marker}] ${cap}  ${DIM}${_CFGT}${RESET}"
+      echo -e "    [${marker}] ${cap}  ${DIM}${_UI_T}${RESET}"
     fi
     i=$((i + 1))
   done
@@ -35563,27 +35588,27 @@ _config_picker_draw() {
   local _mem_d _cpus_d
   _config_value_display "$mem"; _mem_d="$_CFGV"
   _config_value_display "$cpus"; _cpus_d="$_CFGV"
-  _config_fit "$_mem_d" 16; _mem_d="$_CFGT"
-  _config_fit "$_cpus_d" 16; _cpus_d="$_CFGT"
+  _ui_fit "$_mem_d" 16; _mem_d="$_UI_T"
+  _ui_fit "$_cpus_d" 16; _cpus_d="$_UI_T"
   printf '\033[2K'
   echo -e "  ${DIM}Resources${RESET} ${DIM}(←/→ changes the value)${RESET}"
   # The cursor form is 14 columns before the value and 4 after it, the plain
   # form 12 and 2.
   printf '\033[2K'
   if [[ $cursor -eq $ncaps ]]; then
-    _config_fit "(per-box RAM ceiling)" $(( w - 18 - ${#_mem_d} ))
-    echo -e "  ${CYAN}▸${RESET} memory  ${BOLD}‹ ${_mem_d} ›${RESET}  ${DIM}${_CFGT}${RESET}"
+    _ui_fit "(per-box RAM ceiling)" $(( w - 18 - ${#_mem_d} ))
+    echo -e "  ${CYAN}▸${RESET} memory  ${BOLD}‹ ${_mem_d} ›${RESET}  ${DIM}${_UI_T}${RESET}"
   else
-    _config_fit "(per-box RAM ceiling)" $(( w - 14 - ${#_mem_d} ))
-    echo -e "    memory  ${_mem_d}  ${DIM}${_CFGT}${RESET}"
+    _ui_fit "(per-box RAM ceiling)" $(( w - 14 - ${#_mem_d} ))
+    echo -e "    memory  ${_mem_d}  ${DIM}${_UI_T}${RESET}"
   fi
   printf '\033[2K'
   if [[ $cursor -eq $((ncaps + 1)) ]]; then
-    _config_fit "(core limit; all = no cap)" $(( w - 18 - ${#_cpus_d} ))
-    echo -e "  ${CYAN}▸${RESET} cpus    ${BOLD}‹ ${_cpus_d} ›${RESET}  ${DIM}${_CFGT}${RESET}"
+    _ui_fit "(core limit; all = no cap)" $(( w - 18 - ${#_cpus_d} ))
+    echo -e "  ${CYAN}▸${RESET} cpus    ${BOLD}‹ ${_cpus_d} ›${RESET}  ${DIM}${_UI_T}${RESET}"
   else
-    _config_fit "(core limit; all = no cap)" $(( w - 14 - ${#_cpus_d} ))
-    echo -e "    cpus    ${_cpus_d}  ${DIM}${_CFGT}${RESET}"
+    _ui_fit "(core limit; all = no cap)" $(( w - 14 - ${#_cpus_d} ))
+    echo -e "    cpus    ${_cpus_d}  ${DIM}${_UI_T}${RESET}"
   fi
 
   # The Egress row: a blank and one line, _EGRESS_CONFIG_ROW_LINES. eg_state is
@@ -35593,12 +35618,12 @@ _config_picker_draw() {
     printf '\033[2K'; echo ""
     marker="${DIM}·${RESET}"
     [[ "${eg_state%%|*}" == "1" ]] && marker="${GREEN}✔${RESET}"
-    _config_fit "${eg_state#*|}" $(( w - 16 ))
+    _ui_fit "${eg_state#*|}" $(( w - 16 ))
     printf '\033[2K'
     if [[ $cursor -eq $((ncaps + 2)) ]]; then
-      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}Egress${RESET}  ${_CFGT}"
+      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}Egress${RESET}  ${_UI_T}"
     else
-      echo -e "    [${marker}] Egress  ${DIM}${_CFGT}${RESET}"
+      echo -e "    [${marker}] Egress  ${DIM}${_UI_T}${RESET}"
     fi
   fi
 
@@ -35606,12 +35631,12 @@ _config_picker_draw() {
     printf '\033[2K'; echo ""
     marker="${DIM}·${RESET}"
     [[ "$gen_on" == "1" ]] && marker="${GREEN}✔${RESET}"
-    _config_fit "Also write these to this project's .cleat" $(( w - 8 ))
+    _ui_fit "Also write these to this project's .cleat" $(( w - 8 ))
     printf '\033[2K'
     if [[ $cursor -eq $((ncaps + 2 + show_eg)) ]]; then
-      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}${_CFGT}${RESET}"
+      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}${_UI_T}${RESET}"
     else
-      echo -e "    [${marker}] ${DIM}${_CFGT}${RESET}"
+      echo -e "    [${marker}] ${DIM}${_UI_T}${RESET}"
     fi
   fi
 
@@ -35631,12 +35656,12 @@ _config_picker_draw() {
   while IFS= read -r note_line; do
     note_i=$((note_i + 1))
     [[ $note_i -le 2 ]] || break
-    _config_fit "$note_line" $(( w - 2 ))
+    _ui_fit "$note_line" $(( w - 2 ))
     printf '\033[2K'
     if [[ $note_i -eq 1 ]]; then
       case "$note_line" in warning:*) note_c="$AMBER" ;; *) note_c="$DIM" ;; esac
     fi
-    if [[ -n "$note_line" ]]; then echo -e "  ${note_c}${_CFGT}${RESET}"; else echo ""; fi
+    if [[ -n "$note_line" ]]; then echo -e "  ${note_c}${_UI_T}${RESET}"; else echo ""; fi
   done <<< "$notes"
   while [[ $note_i -lt 2 ]]; do
     note_i=$((note_i + 1))
@@ -35833,8 +35858,8 @@ _config_picker_tui() {
   cols="$(_term_cols)"
   _config_picker_draw "$cursor" "$toggled" "$mem" "$cpus" "$show_gen" "$gen_on" "$vm_gb" "$show_eg" "$(_egress_config_row_text "$eg_on" "$eg_was" "$eg_state")" "$cols"
   echo ""
-  _config_fit " save  q cancel" $(( cols - 1 - 39 ))
-  echo -e "  ${DIM}↑/↓ move  space toggle  ←/→ change  ⏎${_CFGT}${RESET}"
+  _ui_fit " save  q cancel" $(( cols - 1 - 39 ))
+  echo -e "  ${DIM}↑/↓ move  space toggle  ←/→ change  ⏎${_UI_T}${RESET}"
   printf '\033[%dA' "$((draw_lines + 2))"
 
   while true; do

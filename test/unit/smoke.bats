@@ -3355,7 +3355,7 @@ SH
           for k in SPACE SPACE RIGHT LEFT OTHER DOWN UP; do
             _EG_SCREEN=list
             [ "$i" -lt "${#_EGR[@]}" ] && _EG_CUR="$i"
-            _KEY="$k"
+            _UI_KEY="$k"
             _egress_tui_key
             _egress_measure || true
             _egress_frame_build
@@ -3370,7 +3370,7 @@ SH
             for k in SPACE SPACE DOWN UP OTHER; do
               _EG_SCREEN=hosts
               _EG_HCUR="$j"
-              _KEY="$k"
+              _UI_KEY="$k"
               _egress_hosts_key
               _egress_frame_build
             done
@@ -3392,7 +3392,7 @@ SH
       done
       K=(RIGHT RIGHT RIGHT LEFT DOWN DOWN SPACE RIGHT DOWN SPACE LEFT ENTER QUIT)
       KI=0
-      _egress_key() { _KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
+      _ui_key() { _UI_KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
       _egress_picker_tui "" < /dev/null
       KI=0
       _egress_picker_tui main < /dev/null
@@ -3426,7 +3426,7 @@ allow = x.example.com"
       source "$CLI"
       _term_rows() { echo 30; }
       _term_cols() { echo 100; }
-      _egress_key() { _KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
+      _ui_key() { _UI_KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
       # Every row the screen can have, drawn and keyed: a file that says open
       # and holds a block has the fifth row. A box has its own two.
       printf "[egress]\nmode = open\npack = npm\ndeny = a.example.com\n" > "$XDG_CONFIG_HOME/cleat/config"
@@ -3441,7 +3441,7 @@ allow = x.example.com"
             _EG_SCREEN=front
             _EG_FCUR="$i"
             _egress_front_apply "${_EGFR[$i]}"
-            _KEY="$k"
+            _UI_KEY="$k"
             _egress_tui_key
             _egress_frame_build
           done

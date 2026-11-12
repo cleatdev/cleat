@@ -6203,15 +6203,15 @@ try "vnext_sessions_rename_writes_record" "rename appends a custom-title record"
 
 # A bare `stty echo` on restore discards every other terminal setting.
 cat > "$SED_TMP" << 'SED'
-/^_tui_echo_restore()/,/^}$/{
-  s/stty "\$_SESS_STTY"/stty echo/
+/^_ui_echo_restore()/,/^}$/{
+  s/stty "\$_UI_STTY"/stty echo/
 }
 SED
 try "vnext_sessions_echo_full_state" "echo-restore puts the saved state back verbatim" "$CLI" "$SESSIONS_BATS"
 
 # Echo must actually be turned off, or held arrows print into the frame.
 cat > "$SED_TMP" << 'SED'
-/^_tui_echo_off()/,/^}$/{
+/^_ui_echo_off()/,/^}$/{
   /stty -echo 2>\/dev\/null .. true/d
 }
 SED
@@ -6353,7 +6353,7 @@ try "vnext_sessions_frame_offset_guard" "frame normalises a hostile offset" "$CL
 # fail under set -e and exit with the terminal unable to echo.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  /trap ._tui_echo_restore; _cursor_show. EXIT/d
+  /trap ._ui_echo_restore; _cursor_show. EXIT/d
 }
 SED
 try "vnext_sessions_echo_exit_trap" "failure during the row load still restores" "$CLI" "$SESSIONS_BATS"
@@ -6589,8 +6589,8 @@ try "vnext_sessions_trash_subcommand" "cleat session trash lists what was delete
 # back to it without restoring first, so saving the termios state twice records
 # the already echo-off state as the original and leaves the user unable to type.
 cat > "$SED_TMP" << 'SED'
-/^_tui_echo_off()/,/^}$/{
-  s/^  if \[\[ -z "[$]{_SESS_STTY:-}" \]\]; then$/  if true; then/
+/^_ui_echo_off()/,/^}$/{
+  s/^  if \[\[ -z "[$]{_UI_STTY:-}" \]\]; then$/  if true; then/
 }
 SED
 try "vnext_tui_echo_off_idempotent" "switching views does not poison the saved terminal state" "$CLI" "$SESSIONS_BATS"
@@ -14633,15 +14633,15 @@ try "vnext_egress_seccomp_colon" "a colon separated unconfined profile refuses" 
 # ── Hostile review 2 fixes, 2026-09-26 ──
 # Every drawn line is cut to the terminal, so a wrap never desyncs the redraw.
 cat > "$SED_TMP" << 'SED'
-/^_egress_fit()/,/^}$/{
-  s@^  if \[ "\${#1}" -le "\$w" \]; then _EGT="\$1"; else _EGT="\${1:0:\$((w - 1))}…"; fi$@  _EGT="$1"@
+/^_ui_fit()/,/^}$/{
+  s@^    _UI_T="\${1:0:\$(( \$2 - 1 ))}…"$@    _UI_T="$1"@
 }
 SED
 try "vnext_egress_editor_fit" "no drawn line is wider than the terminal" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_host_line()/,/^}$/{
-  s@^  _egress_fit "\$h" "\$nw"$@  _egress_fit "$h" 200@
+  s@^  _ui_fit "\$h" "\$nw"$@  _ui_fit "$h" 200@
 }
 SED
 try "vnext_egress_host_row_fit" "no drawn line is wider than the terminal" "$CLI" "$EGRESS_UI_BATS"
@@ -17102,7 +17102,7 @@ try "vnext_egress_key_forks" "a keypress forks nothing and calls docker nothing"
 # The engine is probed once, when the editor opens.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_build()/,/^}$/{
-  s@^  _EGF=\$'\\033\[H'$@  _EGE_ENGINE=""; _egress_editor_engine; _EGF=$'\\033[H'@
+  s@^  _UI_F=\$'\\033\[H'$@  _EGE_ENGINE=""; _egress_editor_engine; _UI_F=$'\\033[H'@
 }
 SED
 try "vnext_egress_engine_once" "the egress editor probed the engine with docker on every key"
@@ -17242,7 +17242,7 @@ try "vnext_egress_fill_label" "a named site is saved as an exact allow and a dot
 # The window: too narrow runs the typed picker, a short one gives up host rows.
 cat > "$SED_TMP" << 'SED'
 /^_egress_measure()/,/^}$/{
-  /^  \[ "\$_EG_RAWCOLS" -lt "\$_EGRESS_MIN_COLS" \] && return 1$/d
+  /^  \[ "\$_UI_COLS" -lt "\$_EGRESS_MIN_COLS" \] && return 1$/d
 }
 SED
 try "vnext_egress_narrow_typed" "a window narrower than 60 columns runs the typed picker" "$CLI" "$EGRESS_UI_BATS"
@@ -17256,22 +17256,22 @@ try "vnext_egress_hosts_give_way" "host rows give way to pack rows in a short wi
 
 # The full screen: taken and given back, on every exit, Ctrl-C included.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
+/^_ui_open()/,/^}$/{
   s@^  printf '\\033\[?1049h\\033\[?25l\\033\[H\\033\[2J'$@  printf '\\033[?25l\\033[H\\033[2J'@
 }
 SED
 try "vnext_egress_alt_screen" "the editor takes the alternate screen and gives it back" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  s@^    trap '_egress_tui_restore; echo ""; exit 130' INT TERM HUP$@    trap 'echo ""; exit 130' INT TERM HUP@
+/^_ui_open()/,/^}$/{
+  s@^    trap '_ui_restore; echo ""; exit 130' INT TERM HUP$@    trap 'echo ""; exit 130' INT TERM HUP@
 }
 SED
 try "vnext_egress_interrupt_restores" "an interrupt restores the cursor, echo and the screen" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_build()/,/^}$/{
-  /^  _EGF+=\$'\\033\[J'$/d
+  /^  _UI_F+=\$'\\033\[J'$/d
 }
 SED
 try "vnext_egress_frame_clears" "every frame starts at the top left and clears what is below it" "$CLI" "$EGRESS_UI_BATS"
@@ -17279,7 +17279,7 @@ try "vnext_egress_frame_clears" "every frame starts at the top left and clears w
 # Prompts and the review draw inside the full screen, never under a list.
 cat > "$SED_TMP" << 'SED'
 /^_egress_prompt_echo()/,/^}$/{
-  s@^  printf '\\033\[%d;1H\\033\[K  %s%s%s %s' "\$_EG_FL" @  printf '\\n  %s%s%s %s' @
+  s@^  printf '\\033\[%d;1H\\033\[K  %s%s%s %s' "\$_UI_N" @  printf '\\n  %s%s%s %s' @
 }
 SED
 try "vnext_egress_prompt_in_frame" "a prompt draws inside the frame, never under it" "$CLI" "$EGRESS_UI_BATS"
@@ -17301,15 +17301,15 @@ try "vnext_egress_editor_refuses_first" "the editor never opens when a save woul
 
 # The key reader decodes as _read_keypress does.
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^        "\[C"|OC) _KEY=RIGHT ;;$@        "[C"|OC) _KEY=ESC ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[C"|OC) _UI_KEY=RIGHT ;;$@        "[C"|OC) _UI_KEY=ESC ;;@
 }
 SED
 try "vnext_egress_key_right_not_esc" "the editor key reader decodes every sequence" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^        \*) _KEY=OTHER ;;$@        *) _KEY=ESC ;;@
+/^_ui_key()/,/^}$/{
+  s@^        \*) _UI_KEY=OTHER ;;$@        *) _UI_KEY=ESC ;;@
 }
 SED
 try "vnext_egress_key_unknown_not_esc" "the editor key reader decodes every sequence" "$CLI" "$EGRESS_UI_BATS"
@@ -17383,7 +17383,7 @@ try "vnext_egress_consequence_effective" "a box that follows every box into off 
 # The review is paged on the full screen.
 cat > "$SED_TMP" << 'SED'
 /^_egress_review_show()/,/^}$/{
-  s@^  room=\$(( _EG_ROWS - 3 ))$@  room=999@
+  s@^  room=\$(( _UI_ROWS - 3 ))$@  room=999@
 }
 SED
 try "vnext_egress_review_pages" "a review longer than the window is shown a page at a time" "$CLI" "$EGRESS_UI_BATS"
@@ -17464,8 +17464,8 @@ SED
 try "vnext_egress_typed_fallback_leaves" "a resize to a window too small runs the typed picker on the normal screen" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  /^  trap '((_EG_WINCH = 1))' WINCH$/d
+/^_ui_open()/,/^}$/{
+  /^  trap '((_UI_WINCH = 1))' WINCH$/d
 }
 SED
 try "vnext_egress_winch_trap" "a resize signal is measured at the next key" "$CLI" "$EGRESS_UI_BATS"
@@ -17478,22 +17478,22 @@ SED
 try "vnext_egress_prompt_resize" "a resize during a prompt ends it" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  s@^    trap "_egress_tui_exit; \${_EG_OLD_EXIT:-:}" EXIT$@    :@
+/^_ui_open()/,/^}$/{
+  s@^    trap "_ui_exit; \${_UI_OLD_EXIT:-:}" EXIT$@    :@
 }
 SED
 try "vnext_egress_exit_trap" "an exit from inside the editor gives the terminal back" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_leave()/,/^}$/{
-  s@^    if \[ -n "\$_EG_OLD_EXIT" \]; then trap -- "\$_EG_OLD_EXIT" EXIT; else trap - EXIT; fi$@    trap - EXIT@
+/^_ui_close()/,/^}$/{
+  s@^    if \[ -n "\$_UI_OLD_EXIT" \]; then trap -- "\$_UI_OLD_EXIT" EXIT; else trap - EXIT; fi$@    trap - EXIT@
 }
 SED
 try "vnext_egress_exit_trap_restored" "an exit from inside the editor gives the terminal back" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  s@^    trap 'exit 130' INT TERM HUP$@    trap '_egress_tui_restore; echo ""; exit 130' INT TERM HUP@
+/^_ui_open()/,/^}$/{
+  s@^    trap 'exit 130' INT TERM HUP$@    trap '_ui_restore; echo ""; exit 130' INT TERM HUP@
 }
 SED
 try "vnext_egress_ctrl_c_exit_only" "at the top level Ctrl-C only exits" "$CLI" "$EGRESS_UI_BATS"
@@ -17501,14 +17501,14 @@ try "vnext_egress_ctrl_c_exit_only" "at the top level Ctrl-C only exits" "$CLI" 
 # No fork in the loop around a key, nor in the key reader.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  s@^    if \[ "\$_EG_WINCH" = 1 \]; then$@    if true; then@
+  s@^    if \[ "\$_UI_WINCH" = 1 \]; then$@    if true; then@
 }
 SED
 try "vnext_egress_loop_no_fork" "a keypress forks nothing and calls docker nothing" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^  if ! IFS= read -rsn1 k 2>/dev/null; then _KEY=QUIT; return 0; fi$@  if ! k="$(IFS= read -rsn1 k 2>/dev/null \&\& printf '%s' "$k")"; then _KEY=QUIT; return 0; fi@
+/^_ui_key()/,/^}$/{
+  s@^  if ! IFS= read -rsn1 k 2>/dev/null; then _UI_KEY=QUIT; return 0; fi$@  if ! k="$(IFS= read -rsn1 k 2>/dev/null \&\& printf '%s' "$k")"; then _UI_KEY=QUIT; return 0; fi@
 }
 SED
 try "vnext_egress_key_reader_fork" "the key reader itself runs no subprocess" "$CLI" "$EGRESS_UI_BATS"
@@ -17562,7 +17562,7 @@ try "vnext_egress_typed_meaning" "a 21 row terminal refuses the TUI and the text
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_review()/,/^}$/{
-  /^    _egress_key$/d
+  /^    _ui_key$/d
 }
 SED
 try "vnext_egress_refusal_waits" "a refused save stays on screen until a key" "$CLI" "$EGRESS_UI_BATS"
@@ -17641,7 +17641,7 @@ try "vnext_egress_prompt_scroll" "a long typed line keeps its end in view and ne
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_prompt_echo()/,/^}$/{
-  s@ "[$]_EG_FL" "[$]_EGX_B"@ "$((_EG_FL + 1))" "$_EGX_B"@
+  s@ "[$]_UI_N" "[$]_UI_B"@ "$((_UI_N + 1))" "$_UI_B"@
 }
 SED
 try "vnext_egress_prompt_echo_row" "a prompt draws inside the frame, never under it" "$CLI" "$EGRESS_UI_BATS"
@@ -17669,7 +17669,7 @@ try "vnext_egress_footer_blank_hosts" "one blank line always sits over the foote
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_hosts()/,/^}$/{
-  s@^  page=[$](( _EG_ROWS - 13 - _EG_E ))$@  page=$(( _EG_ROWS - 12 - _EG_E ))@
+  s@^  page=[$](( _UI_ROWS - 13 - _EG_E ))$@  page=$(( _UI_ROWS - 12 - _EG_E ))@
 }
 SED
 try "vnext_egress_hosts_page_lines" "a saturated page draws one line fewer than the terminal has rows" "$CLI" "$EGRESS_UI_BATS"
@@ -17697,8 +17697,8 @@ SED
 try "vnext_egress_esc_seq_final" "the key reader tells Esc from arrows, chords and longer sequences" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^        "\[A"|OA) _KEY=UP ;;$@        "[A") _KEY=UP ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[A"|OA) _UI_KEY=UP ;;$@        "[A") _UI_KEY=UP ;;@
 }
 SED
 try "vnext_egress_key_ss3" "the key reader tells Esc from arrows, chords and longer sequences" "$CLI" "$EGRESS_UI_BATS"
@@ -17795,14 +17795,14 @@ try "vnext_config_row_width_tui_regr" "a config editor row wider than the window
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^    _config_fit "[$](_cap_description "[$]cap")" .*@    _CFGT="$(_cap_description "$cap")"@
+  s@^    _ui_fit "[$](_cap_description "[$]cap")" .*@    _UI_T="$(_cap_description "$cap")"@
 }
 SED
 try "vnext_config_row_width_cap_regr" "a config editor row wider than the window wrapped"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^    _config_fit "[$][{]eg_state#[*]|[}]" .*@    _CFGT="${eg_state#*|}"@
+  s@^    _ui_fit "[$][{]eg_state#[*]|[}]" .*@    _UI_T="${eg_state#*|}"@
 }
 SED
 try "vnext_config_row_width_egress_regr" "a config editor row wider than the window wrapped"
@@ -17815,7 +17815,7 @@ SED
 try "vnext_config_row_width_margin_regr" "a config editor row wider than the window wrapped"
 
 cat > "$SED_TMP" << 'SED'
-/^_config_fit()/,/^}$/{
+/^_ui_fit()/,/^}$/{
   s@[$](( [$]2 - 1 ))@$2@
 }
 SED
@@ -17823,56 +17823,56 @@ try "vnext_config_row_width_ellipsis_regr" "a config editor row wider than the w
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^  _config_fit "(space toggles host access)" .*@  _CFGT="(space toggles host access)"@
+  s@^  _ui_fit "(space toggles host access)" .*@  _UI_T="(space toggles host access)"@
 }
 SED
 try "vnext_config_row_width_header" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^  _config_fit "[$]_mem_d" 16; _mem_d="[$]_CFGT"$@  :@
+  s@^  _ui_fit "[$]_mem_d" 16; _mem_d="[$]_UI_T"$@  :@
 }
 SED
 try "vnext_config_row_width_mem_value" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^  _config_fit "[$]_cpus_d" 16; _cpus_d="[$]_CFGT"$@  :@
+  s@^  _ui_fit "[$]_cpus_d" 16; _cpus_d="[$]_UI_T"$@  :@
 }
 SED
 try "vnext_config_row_width_cpus_value" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^    _config_fit "(per-box RAM ceiling)" .*@    _CFGT="(per-box RAM ceiling)"@
+  s@^    _ui_fit "(per-box RAM ceiling)" .*@    _UI_T="(per-box RAM ceiling)"@
 }
 SED
 try "vnext_config_row_width_mem_hint" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^    _config_fit "(core limit; all = no cap)" .*@    _CFGT="(core limit; all = no cap)"@
+  s@^    _ui_fit "(core limit; all = no cap)" .*@    _UI_T="(core limit; all = no cap)"@
 }
 SED
 try "vnext_config_row_width_cpus_hint" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^    _config_fit "Also write these to this project's .cleat" .*@    _CFGT="Also write these to this project's .cleat"@
+  s@^    _ui_fit "Also write these to this project's .cleat" .*@    _UI_T="Also write these to this project's .cleat"@
 }
 SED
 try "vnext_config_row_width_gen" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_draw()/,/^}$/{
-  s@^    _config_fit "[$]note_line" .*@    _CFGT="$note_line"@
+  s@^    _ui_fit "[$]note_line" .*@    _UI_T="$note_line"@
 }
 SED
 try "vnext_config_row_width_note" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_tui()/,/^}$/{
-  s@^  _config_fit " save  q cancel" .*@  _CFGT=" save  q cancel"@
+  s@^  _ui_fit " save  q cancel" .*@  _UI_T=" save  q cancel"@
 }
 SED
 try "vnext_config_row_width_footer" "at 40 columns the footer and every frame stay one column short" "$CLI" "$CONFIG_BATS"
@@ -17957,8 +17957,8 @@ SED
 try "vnext_read_keypress_ss3_right" "arrows in either form, Esc alone or twice" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^        "\[C"|OC) _KEY=RIGHT ;;$@        "[C") _KEY=RIGHT ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[C"|OC) _UI_KEY=RIGHT ;;$@        "[C") _UI_KEY=RIGHT ;;@
 }
 SED
 try "vnext_egress_key_ss3_right" "the key reader tells Esc from arrows" "$CLI" "$EGRESS_UI_BATS"
@@ -18213,7 +18213,7 @@ try "vnext_egress_front_only_when_asked" "space ticks a pack and the save writes
 # Esc goes back only from a list the front screen opened.
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_key()/,/^}$/{
-  s@^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = ESC \]; then _egress_front_back; return 0; fi$@  if [ "$_KEY" = ESC ]; then _egress_front_back; return 0; fi@
+  s@^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_UI_KEY" = ESC \]; then _egress_front_back; return 0; fi$@  if [ "$_UI_KEY" = ESC ]; then _egress_front_back; return 0; fi@
 }
 SED
 try "vnext_egress_front_esc_list_first" "q and escape write nothing" "$CLI" "$EGRESS_UI_BATS"
@@ -18221,7 +18221,7 @@ try "vnext_egress_front_esc_list_first" "q and escape write nothing" "$CLI" "$EG
 # And from that list it does go back, not cancel.
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_key()/,/^}$/{
-  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = ESC \]; then _egress_front_back; return 0; fi$/d
+  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_UI_KEY" = ESC \]; then _egress_front_back; return 0; fi$/d
 }
 SED
 try "vnext_egress_front_esc_back" "right on Development tools opens the list with the set ticked and escape comes back" "$CLI" "$EGRESS_UI_BATS"
@@ -18555,7 +18555,7 @@ try "vnext_egress_uir09_list_cursor" "the list a choice opens starts on the firs
 # Left in that list goes back. Without it the key falls through to the ring.
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_key()/,/^}$/{
-  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = LEFT \]; then _egress_front_back; return 0; fi$/d
+  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_UI_KEY" = LEFT \]; then _egress_front_back; return 0; fi$/d
 }
 SED
 try "vnext_egress_uir09_left_back" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
@@ -18571,7 +18571,7 @@ try "vnext_egress_uir09_left_one_step" "the list a choice opens starts on the fi
 # A list opened on its own keeps its keys: left on the mode row is the ring.
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_key()/,/^}$/{
-  s@^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_KEY" = LEFT \]; then _egress_front_back; return 0; fi$@  if [ "$_KEY" = LEFT ]; then _egress_front_back; return 0; fi@
+  s@^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$_UI_KEY" = LEFT \]; then _egress_front_back; return 0; fi$@  if [ "$_UI_KEY" = LEFT ]; then _egress_front_back; return 0; fi@
 }
 SED
 try "vnext_egress_uir09_own_list_keys" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
@@ -19778,7 +19778,7 @@ EGRESS_PTY_BATS="$REPO_ROOT/test/unit/egress_pty.bats"
 
 # The editor never took the alternate screen, so it drew over the shell's lines.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
+/^_ui_open()/,/^}$/{
   s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?25l@
 }
 SED
@@ -19786,7 +19786,7 @@ try "vnext_egress_pty_alt_screen_enter" "the editor draws on the alternate scree
 
 # A way out left the terminal on the alternate screen.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_restore()/,/^}$/{
+/^_ui_restore()/,/^}$/{
   s@printf '\\033[[]?25h\\033[[]?1049l'@printf '\\033[?25h'@
 }
 SED
@@ -19794,7 +19794,7 @@ try "vnext_egress_pty_alt_screen_leave" "leave the front screen with nothing wri
 
 # The frames were drawn with the cursor showing, parked under the legend.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
+/^_ui_open()/,/^}$/{
   s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?1049h@
 }
 SED
@@ -19802,16 +19802,16 @@ try "vnext_egress_pty_cursor_hidden_in_frames" "the front screen opens on No lim
 
 # A way out left the terminal with echo off.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_restore()/,/^}$/{
-  s@^  _tui_echo_restore$@  :@
+/^_ui_restore()/,/^}$/{
+  s@^  _ui_echo_restore$@  :@
 }
 SED
 try "vnext_egress_pty_echo_back_on_exit" "leave the review question with nothing written" "$CLI" "$EGRESS_PTY_BATS"
 
 # The EXIT trap no longer gave the terminal back, so Ctrl-C left all three wrong.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  s@trap "_egress_tui_exit; [$]{_EG_OLD_EXIT:-:}" EXIT@trap "${_EG_OLD_EXIT:-:}" EXIT@
+/^_ui_open()/,/^}$/{
+  s@trap "_ui_exit; [$]{_UI_OLD_EXIT:-:}" EXIT@trap "${_UI_OLD_EXIT:-:}" EXIT@
 }
 SED
 try "vnext_egress_pty_exit_trap_restores" "leave the Custom list" "$CLI" "$EGRESS_PTY_BATS"
@@ -19835,8 +19835,8 @@ try "vnext_egress_pty_esc_wait_rest" "an arrow split across two reads" "$CLI" "$
 
 # The resize signal set nothing, so every frame kept the size the editor opened at.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  s@^  trap '((_EG_WINCH = 1))' WINCH$@  trap ':' WINCH@
+/^_ui_open()/,/^}$/{
+  s@^  trap '((_UI_WINCH = 1))' WINCH$@  trap ':' WINCH@
 }
 SED
 try "vnext_egress_pty_winch_trap" "a resize redraws the front screen" "$CLI" "$EGRESS_PTY_BATS"
@@ -19846,7 +19846,7 @@ try "vnext_egress_pty_winch_trap" "a resize redraws the front screen" "$CLI" "$E
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
   /^    if ! _egress_measure; then$/,/^    fi$/{
-    s@^      _egress_tui_leave$@      :@
+    s@^      _ui_close$@      :@
   }
 }
 SED
@@ -19854,24 +19854,24 @@ try "vnext_egress_pty_shrink_leaves_full_screen" "a shrink below the minimum dro
 
 # The arrows a terminal sends in application cursor mode (ESC O B) did nothing.
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^        "\[B"|OB) _KEY=DOWN ;;$@        "[B") _KEY=DOWN ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[B"|OB) _UI_KEY=DOWN ;;$@        "[B") _UI_KEY=DOWN ;;@
 }
 SED
 try "vnext_egress_pty_ss3_arrows" "both byte forms of every arrow" "$CLI" "$EGRESS_PTY_BATS"
 
 # The bytes of the right arrow were read as the left arrow.
 cat > "$SED_TMP" << 'SED'
-/^_egress_key()/,/^}$/{
-  s@^        "\[C"|OC) _KEY=RIGHT ;;$@        "[C"|OC) _KEY=LEFT ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[C"|OC) _UI_KEY=RIGHT ;;$@        "[C"|OC) _UI_KEY=LEFT ;;@
 }
 SED
 try "vnext_egress_pty_right_arrow_bytes" "the Custom list opens on its first group" "$CLI" "$EGRESS_PTY_BATS"
 
 # The review's question was typed at with the cursor still hidden.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_typing()/,/^}$/{
-  s@^    printf '\\033[[]?25h'$@    :@
+/^_ui_handover()/,/^}$/{
+  s@^  printf '\\033[[]?25h'$@  :@
 }
 SED
 try "vnext_egress_pty_review_cursor" "enter on Development tools saves the file" "$CLI" "$EGRESS_PTY_BATS"
@@ -19988,8 +19988,8 @@ try "vnext_egress_open_always_line_fits" "the global policy is open and what a r
 # The resize trap is an arithmetic command. As a plain assignment bash 3.2
 # ran it inside the read and the next key came back empty for some bytes.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
-  s@^  trap '((_EG_WINCH = 1))' WINCH$@  trap '_EG_WINCH=1' WINCH@
+/^_ui_open()/,/^}$/{
+  s@^  trap '((_UI_WINCH = 1))' WINCH$@  trap '_UI_WINCH=1' WINCH@
 }
 SED
 try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
@@ -20004,7 +20004,7 @@ PTY_SCREENS_BATS="$REPO_ROOT/test/unit/pty_screens.bats"
 # The dot of the chosen row turned from green to cyan. No character moved.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_front()/,/^}$/{
-  s@[$]{_EGX_R} [$]{_EGX_G}@${_EGX_R} ${_EGX_C}@
+  s@[$]{_UI_R} [$]{_UI_G}@${_UI_R} ${_UI_C}@
 }
 SED
 try "vnext_screens_egress_colour_only" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
@@ -20012,7 +20012,7 @@ try "vnext_screens_egress_colour_only" "screens: the egress editor draws its gol
 # The title of every frame moved one column to the left.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_build()/,/^}$/{
-  s@_egress_fl "  [$]{_EGX_B}Cleat egress@_egress_fl " ${_EGX_B}Cleat egress@
+  s@_ui_line "  [$]{_UI_B}Cleat egress@_ui_line " ${_UI_B}Cleat egress@
 }
 SED
 try "vnext_screens_egress_one_column" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
@@ -20052,8 +20052,8 @@ try "vnext_screens_config_erase_per_key" "a key in cleat config never erases the
 # Every frame of the full screen was drawn after an erase of the whole
 # screen: each key blanked it on the way.
 cat > "$SED_TMP" << 'SED'
-/^_egress_draw()/,/^}$/{
-  s@printf '%s' "[$]_EGF"@printf '\\033[2J%s' "$_EGF"@
+/^_ui_paint()/,/^}$/{
+  s@printf '%s' "[$]_UI_F"@printf '\\033[2J%s' "$_UI_F"@
 }
 SED
 try "vnext_screens_egress_erase_per_frame" "no key on the front screen, the list, a group" "$CLI" "$PTY_SCREENS_BATS"
@@ -20073,7 +20073,7 @@ try "vnext_screens_new_glyph" "the characters outside ASCII are the listed ones"
 # wrongly is proven by hand on a broken copy of ptydrive.py: the harness
 # rewrites only its own tracked files.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_enter()/,/^}$/{
+/^_ui_open()/,/^}$/{
   s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?1049h\\033[?7l\\033[?25l@
 }
 SED
@@ -20097,7 +20097,7 @@ try "vnext_egress_pty_rule_frame_scrolls" "every screen stays inside the window 
 # The line under a warning in the egress pane fell back to dim.
 cat > "$SED_TMP" << 'SED'
 /^_egress_pane_lines()/,/^}$/{
-  s@ || \[ "[$]prev" = "[$]_EGX_A" \]@@
+  s@ || \[ "[$]prev" = "[$]_UI_A" \]@@
 }
 SED
 try "vnext_ui_amber_second_line" "the Development tools warning is amber on both of its lines" "$CLI" "$EGRESS_UI_BATS"
@@ -20106,7 +20106,7 @@ try "vnext_ui_amber_second_line" "the Development tools warning is amber on both
 # its amber: the first rule given away for the second.
 cat > "$SED_TMP" << 'SED'
 /^_egress_pane_lines()/,/^}$/{
-  s@\[ "[$]prev" = "[$]_EGX_E" \] || @@
+  s@\[ "[$]prev" = "[$]_UI_E" \] || @@
 }
 SED
 try "vnext_ui_red_second_line" "a line indented under a warning or a refusal keeps its colour" "$CLI" "$EGRESS_UI_BATS"

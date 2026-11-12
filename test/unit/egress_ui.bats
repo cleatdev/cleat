@@ -78,7 +78,7 @@ _trusted_setup_project() {
 
 # A scripted key stream. The config editor reads keys through _read_keypress
 # in a command substitution, so the position lives in a file. The egress
-# editor reads through _egress_key in its own shell, from the same stream.
+# editor reads through _ui_key in its own shell, from the same stream.
 # When the stream runs out it answers QUIT, so a test can never spin.
 # Both editors cut their rows to the window, so a test that never set a width
 # gets 80 columns rather than whatever terminal bats runs in. 80 is what every
@@ -92,7 +92,7 @@ _keys() {
     echo $(( n + 1 )) > "$TEST_TEMP/kp"
     sed -n "$(( n + 1 ))p" "$TEST_TEMP/keys" | grep . || echo QUIT
   }
-  _egress_key() { _KEY="$(_read_keypress)"; }
+  _ui_key() { _UI_KEY="$(_read_keypress)"; }
   [ -n "${_WIDTH_SET:-}" ] || _term_cols() { echo 80; }
 }
 # A window of <rows> rows and 110 columns, or <cols>. eval, because inside a
@@ -126,7 +126,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
 
 @test "egress measure: 26 packs on a 24 row terminal give a page of 6, not 26" {
   _rows_of 24
-  _egress_term_now
+  _ui_measure
   _EG_E=0
   _EGE_NHOST=0
   _egress_measure 26
@@ -136,7 +136,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
 
 @test "egress measure: 2 packs in a 50 row window give a page of 2, not 33" {
   _rows_of 50
-  _egress_term_now
+  _ui_measure
   _EG_E=0
   _EGE_NHOST=0
   _egress_measure 2
@@ -148,11 +148,11 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _EG_E=0
   _EGE_NHOST=0
   _rows_of 21
-  _egress_term_now
+  _ui_measure
   run _egress_measure 26
   assert_failure
   _rows_of 22
-  _egress_term_now
+  _ui_measure
   run _egress_measure 26
   assert_success
   # And it still holds the editor once the first host is added, so adding
@@ -162,7 +162,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   assert_success
   # With a host row, 21 rows are too few as well.
   _rows_of 21
-  _egress_term_now
+  _ui_measure
   run _egress_measure 26
   assert_failure
   _EGE_NHOST=0
@@ -183,11 +183,11 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _EG_E=0
   _EGE_NHOST=0
   _rows_of 40 59
-  _egress_term_now
+  _ui_measure
   run _egress_measure 26
   assert_failure
   _rows_of 40 60
-  _egress_term_now
+  _ui_measure
   run _egress_measure 26
   assert_success
   mkdir -p "$CLEAT_CONFIG_DIR"
@@ -202,12 +202,12 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _EG_E=0
   _EGE_NHOST=5
   _rows_of 22
-  _egress_term_now
+  _ui_measure
   _egress_measure 26
   run echo "$_EG_HV $_EG_PAGE"
   assert_output "1 3"
   _rows_of 40
-  _egress_term_now
+  _ui_measure
   _egress_measure 26
   run echo "$_EG_HV"
   assert_output "3"
@@ -220,7 +220,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   run bash -c 'wc -l' < <(_egress_draw 0)
   assert_output --regexp '^ *23$'
   _rows_of 40
-  _egress_term_now
+  _ui_measure
   _egress_measure
   run bash -c 'wc -l' < <(_egress_draw 5)
   assert_output --regexp '^ *39$'
@@ -266,9 +266,9 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_editor_load ""
   _egress_measure
   _egress_frame_build 0
-  run printf '%s' "${_EGF:0:3}"
+  run printf '%s' "${_UI_F:0:3}"
   assert_output $'\033[H'
-  run printf '%s' "${_EGF: -3}"
+  run printf '%s' "${_UI_F: -3}"
   assert_output $'\033[J'
 }
 
@@ -402,7 +402,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   while [ "$i" -lt "${#_EGO[@]}" ]; do
     ix="${_EGO[i]}"
     p="${_EGC_P[ix]}"
-    line="$(printf '%s\n' "$_EGF" | _plainw | grep -E "^ {2,4}(> )?\[.\] $p +" || true)"
+    line="$(printf '%s\n' "$_UI_F" | _plainw | grep -E "^ {2,4}(> )?\[.\] $p +" || true)"
     case "${_EGC_WORD[ix]}" in
       shared) assert_equal "${line##* ! }" "reaches other sites" ;;
       "open tenancy") assert_equal "${line##* ! }" "anyone can upload" ;;
@@ -539,13 +539,13 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     fi
     K+=(QUIT)
     KI=0
-    _egress_key() {
+    _ui_key() {
       if [ "$KI" = 0 ]; then
         : > "$DOCKER_CALLS"
         set -T
         trap '_fd_trap' DEBUG
       fi
-      _KEY="${K[$KI]:-QUIT}"
+      _UI_KEY="${K[$KI]:-QUIT}"
       KI=$((KI + 1))
     }
     # A prompt the walk lands on answers end of input.
@@ -717,7 +717,7 @@ pack = github"
   _egress_toggle pack:containers
   _egress_ix_of containers
   _egress_hosts_open "$_EGX"
-  _KEY=SPACE
+  _UI_KEY=SPACE
   _egress_tui_key
   run _egress_is_ticked containers
   assert_success
@@ -739,7 +739,7 @@ pack = github"
   assert_failure
   # Space on its row opens its hosts, to pick one by one.
   _egress_cursor_to pack:github-objects
-  _KEY=SPACE
+  _UI_KEY=SPACE
   _egress_tui_key
   run echo "$_EG_SCREEN"
   assert_output "hosts"
@@ -771,17 +771,17 @@ pack = github"
   _rows_of 30
   _egress_editor_load ""
   _egress_cursor_to pack:github
-  _KEY=LEFT
+  _UI_KEY=LEFT
   _egress_tui_key
   run echo "$_EGE_MODE $_EG_SCREEN"
   assert_output "strict list"
   _egress_cursor_to "$_EGRESS_ROW_ADD"
-  _KEY=RIGHT
+  _UI_KEY=RIGHT
   _egress_tui_key
   run echo "$_EGE_MODE $_EG_SCREEN"
   assert_output "strict list"
   _EG_CUR=0
-  _KEY=LEFT
+  _UI_KEY=LEFT
   _egress_tui_key
   run echo "$_EGE_MODE"
   assert_output "off"
@@ -972,14 +972,14 @@ allow = registry.yarnpkg.com"
   local s want
   for s in $'\e[A:UP' $'\eOA:UP' $'\e[B:DOWN' $'\eOB:DOWN' $'\e[C:RIGHT' $'\eOC:RIGHT' $'\e[D:LEFT' $'\eOD:LEFT' $'\e:ESC' $'\eb:OTHER' $'\e[3~:OTHER' $'\e[1;5C:OTHER' $'\e\e[B:OTHER' $'\e\e:ESC'; do
     want="${s##*:}"
-    _egress_key <<< "${s%:*}"
-    assert_equal "$_KEY" "$want"
+    _ui_key <<< "${s%:*}"
+    assert_equal "$_UI_KEY" "$want"
   done
   # A longer sequence is read to its end: the key after it is the next key.
-  _egress_key < <(printf '\033[3~q')
-  assert_equal "$_KEY" OTHER
-  { _egress_key; _egress_key; } < <(printf '\033[3~q')
-  assert_equal "$_KEY" QUIT
+  _ui_key < <(printf '\033[3~q')
+  assert_equal "$_UI_KEY" OTHER
+  { _ui_key; _ui_key; } < <(printf '\033[3~q')
+  assert_equal "$_UI_KEY" QUIT
 }
 
 @test "egress picker: a key that is not plain ASCII shows as ? and is never dropped from the line" {
@@ -1034,8 +1034,8 @@ allow = registry.yarnpkg.com"
   _egress_prompt_echo() {
     _EG_NECHO=$((_EG_NECHO + 1))
     if [ "$_EG_NECHO" = 3 ]; then
-      _EG_WINCH=1
-      eval "_egress_term_now() { _EG_ROWS=$_EG_TO; _EG_RAWCOLS=110; }"
+      _UI_WINCH=1
+      eval "_ui_measure() { _UI_ROWS=$_EG_TO; _UI_COLS=110; }"
     fi
     _eg_echo_real
   }
@@ -1046,8 +1046,8 @@ allow = registry.yarnpkg.com"
   assert_output ""
   # Grown to 40 rows: the frame is drawn again and the line moves to its
   # last row. The name goes in.
-  _egress_term_now() { _EG_ROWS=30; _EG_RAWCOLS=110; }
-  _egress_term_now
+  _ui_measure() { _UI_ROWS=30; _UI_COLS=110; }
+  _ui_measure
   _egress_measure
   _EG_NECHO=0
   _EG_TO=40
@@ -1206,8 +1206,8 @@ allow = registry.yarnpkg.com"
 
 @test "egress picker: an interrupt restores the cursor, echo and the screen" {
   _rows_of 30
-  _tui_echo_restore() { echo "ECHO RESTORED"; }
-  _egress_key() { sh -c 'kill -INT $PPID'; sleep 1; _KEY=QUIT; }
+  _ui_echo_restore() { echo "ECHO RESTORED"; }
+  _ui_key() { sh -c 'kill -INT $PPID'; sleep 1; _UI_KEY=QUIT; }
   run _egress_picker_tui ""
   assert_equal "$status" 130
   assert_output --partial "ECHO RESTORED"
@@ -1221,15 +1221,15 @@ allow = registry.yarnpkg.com"
   local s want
   for s in $'\e[A' $'\e[B' $'\e[C' $'\e[D' $'\eOA' $'\eOB' $'\eOC' $'\eOD' $'\e[5~' $'\e[1;5C' $'\eb' $'\e\e' $'\e\e[B' $'\e' ' ' 'q' 'Q' 'x'; do
     want="$(printf '%s' "$s" | _read_keypress)"
-    _KEY=""
-    _egress_key < <(printf '%s' "$s")
-    assert_equal "$_KEY" "$want"
+    _UI_KEY=""
+    _ui_key < <(printf '%s' "$s")
+    assert_equal "$_UI_KEY" "$want"
   done
-  _egress_key < <(printf '\n')
-  assert_equal "$_KEY" "ENTER"
+  _ui_key < <(printf '\n')
+  assert_equal "$_UI_KEY" "ENTER"
   # End of input is a cancel here, never enter: enter saves.
-  _egress_key < /dev/null
-  assert_equal "$_KEY" "QUIT"
+  _ui_key < /dev/null
+  assert_equal "$_UI_KEY" "QUIT"
 }
 
 @test "egress picker: the editor never opens when a save would be refused" {
@@ -1502,7 +1502,7 @@ allow = extra.example.com"
   _egress_editor_load ""
   _egress_measure
   _egress_frame_build 0
-  run printf '%s' "$_EGF"
+  run printf '%s' "$_UI_F"
   refute_output --partial $'\033[2J'
   assert_equal "$_EGE_COUNT" 6
 }
@@ -1570,8 +1570,8 @@ allow = extra.example.com"
 @test "egress review: a review longer than the window is shown a page at a time" {
   _rows_of 12
   _egress_editor_load ""
-  _EG_TUI=1
-  _EG_ROWS=12
+  _UI_ON=1
+  _UI_ROWS=12
   local text i
   text=""
   for i in $(seq 1 20); do text+="line $i"$'\n'; done
@@ -1589,7 +1589,7 @@ allow = extra.example.com"
   run _egress_review_show "$text"
   assert_failure
   refute_output --partial "line 20"
-  _EG_TUI=0
+  _UI_ON=0
 }
 
 @test "egress draw: the global editor on a policy saved as open says every box is open" {
@@ -1657,9 +1657,9 @@ allow = extra.example.com"
       r="${_EGR[i]}"
       case "$r" in host:*) i=$((i + 1)); continue ;; esac
       _egress_pane_set "$r" "${_EGRI[i]}"
-      _EGF=""
+      _UI_F=""
       _egress_pane_lines
-      run _plain "$_EGF"
+      run _plain "$_UI_F"
       refute_output --partial "…"
       i=$((i + 1))
     done
@@ -1667,9 +1667,9 @@ allow = extra.example.com"
       if [ -z "$box" ] && [ "$r" = inherit ]; then continue; fi
       _EGE_MODE="$r"
       _egress_pane_set mode
-      _EGF=""
+      _UI_F=""
       _egress_pane_lines
-      run _plain "$_EGF"
+      run _plain "$_UI_F"
       refute_output --partial "…"
     done
   done
@@ -1691,8 +1691,8 @@ allow = extra.example.com"
   _rows_of 30
   _egress_editor_load ""
   _egress_measure
-  _EG_WINCH=1
-  _egress_term_now() { _EG_ROWS=15; _EG_RAWCOLS=80; }
+  _UI_WINCH=1
+  _ui_measure() { _UI_ROWS=15; _UI_COLS=80; }
   run _egress_add_prompt <<< "docs.rs"
   assert_failure
   refute_output --partial "Add a host >"
@@ -1702,9 +1702,9 @@ allow = extra.example.com"
   # On bash 4 and later an INT trap runs inside the key reader, which puts
   # back its echo-off state after the trap: a restore in the trap was undone.
   # So the interrupt only exits and the EXIT trap restores, after the reader.
-  run bash -c 'source "$1"; _egress_tui_enter >/dev/null; trap -p INT; trap -p EXIT' _ "$CLI"
+  run bash -c 'source "$1"; _ui_open >/dev/null; trap -p INT; trap -p EXIT' _ "$CLI"
   assert_output --partial "trap -- 'exit 130' SIGINT"
-  assert_output --partial "_egress_tui_exit"
+  assert_output --partial "_ui_exit"
 }
 
 @test "egress picker: the key reader itself runs no subprocess" {
@@ -1722,7 +1722,7 @@ allow = extra.example.com"
   for s in x q $'\e[B' $'\eOA' $'\eb' $'\e\e[B' $'\e[1;5C'; do
     set -T
     trap '_fd_trap' DEBUG
-    _egress_key <<< "$s"
+    _ui_key <<< "$s"
     trap - DEBUG
     set +T
   done
@@ -1754,9 +1754,9 @@ allow = extra.example.com"
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
   _keys DOWN DOWN SPACE OTHER DOWN
-  _egress_key() {
-    _KEY="$(_read_keypress)"
-    if [ "$_KEY" = OTHER ]; then _rows_of 15; _EG_WINCH=1; fi
+  _ui_key() {
+    _UI_KEY="$(_read_keypress)"
+    if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; _UI_WINCH=1; fi
   }
   run _egress_picker_tui "" <<< "q"
   local drawn="$output"
@@ -1772,25 +1772,25 @@ allow = extra.example.com"
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
   _keys DOWN WINCH DOWN QUIT
-  _egress_key() {
-    _KEY="$(_read_keypress)"
-    if [ "$_KEY" = WINCH ]; then _rows_of 40; sh -c 'kill -WINCH $PPID'; _KEY=OTHER; fi
+  _ui_key() {
+    _UI_KEY="$(_read_keypress)"
+    if [ "$_UI_KEY" = WINCH ]; then _rows_of 40; sh -c 'kill -WINCH $PPID'; _UI_KEY=OTHER; fi
   }
   _egress_picker_tui "" > "$TEST_TEMP/frames"
-  assert_equal "$_EG_ROWS" 40
+  assert_equal "$_UI_ROWS" 40
 }
 
 @test "egress picker: an exit from inside the editor gives the terminal back, and the caller's exit trap" {
   # Strict mode can end the editor anywhere. The EXIT trap it sets restores
   # the screen, the cursor and echo, then runs the trap the caller had.
-  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _egress_tui_enter >/dev/null; false' _ "$CLI"
+  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open >/dev/null; false' _ "$CLI"
   assert_failure
   assert_output --partial $'\033[?1049l'
   assert_output --partial "CALLER-EXIT"
   # A clean leave puts the caller's trap back as it was.
-  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _egress_tui_enter >/dev/null; _egress_tui_leave >/dev/null; trap -p EXIT; trap - EXIT' _ "$CLI"
+  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open >/dev/null; _ui_close >/dev/null; trap -p EXIT; trap - EXIT' _ "$CLI"
   assert_output --partial "echo CALLER-EXIT"
-  refute_output --partial "_egress_tui_exit"
+  refute_output --partial "_ui_exit"
 }
 
 @test "egress picker: the config row's off door opens the editor under a refused capability, and a strict save from it is refused" {
@@ -1953,7 +1953,7 @@ _dev_file() {
 }
 # The front screen's row under the cursor. Then one key on it.
 _front_row() { printf '%s' "${_EGFR[$_EG_FCUR]}"; }
-_front_key() { _KEY="$1"; _egress_tui_key; }
+_front_key() { _UI_KEY="$1"; _egress_tui_key; }
 
 @test "egress front: every pack and host of the Development tools set is one the catalogue offers" {
   _egress_editor_load ""
@@ -2546,10 +2546,10 @@ pack = npm"
   _egress_front_open
   assert_equal "${#_EGFR[@]}" 5
   _egress_frame_build
-  assert_equal "$_EG_FL" 16
-  assert [ "$_EG_FL" -le $(( _EG_ROWS - 1 )) ]
-  assert_equal "${_EGF:0:3}" $'\033[H'
-  assert_equal "${_EGF: -3}" $'\033[J'
+  assert_equal "$_UI_N" 16
+  assert [ "$_UI_N" -le $(( _UI_ROWS - 1 )) ]
+  assert_equal "${_UI_F:0:3}" $'\033[H'
+  assert_equal "${_UI_F: -3}" $'\033[J'
   # With the warning line the list needs 23 rows. So does this.
   _egress_editor_engine() { _EGE_ENGINE=down; }
   _rows_of 23 60
@@ -2557,8 +2557,8 @@ pack = npm"
   _egress_measure
   _egress_front_open
   _egress_frame_build
-  assert_equal "$_EG_FL" 17
-  assert [ "$_EG_FL" -le $(( _EG_ROWS - 1 )) ]
+  assert_equal "$_UI_N" 17
+  assert [ "$_UI_N" -le $(( _UI_ROWS - 1 )) ]
 }
 
 @test "egress front: the words of each choice and the note that a block stays where a list is in force" {
@@ -2644,7 +2644,7 @@ pack = npm"
   # the warning, so it is amber too. Grey under amber read as a new sentence
   # that had nothing to do with the line above it.
   local esc=$'\033' amber=$'\033[38;5;214m' r=$'\033[0m' k=$'\033[K'
-  run printf '%s' "$_EGF"
+  run printf '%s' "$_UI_F"
   assert_line "      ${amber}! Not a wall for data: a token in the box can still${r}${k}"
   assert_line "      ${amber}  push through them.${r}${k}"
   # The key that opens the list is the footer's to name. Inside the warning
@@ -3158,7 +3158,7 @@ group:more
   _egress_measure
   assert_equal "$_EG_PAGE" 5
   _egress_frame_build
-  assert_equal "$_EG_FL" "$(( _EGRESS_CHROME_LINES - 1 + _EGRESS_PANE_LINES + 5 ))"
+  assert_equal "$_UI_N" "$(( _EGRESS_CHROME_LINES - 1 + _EGRESS_PANE_LINES + 5 ))"
   # Inside a group the page is its packs. Under a filter, the matches.
   _egress_cursor_to group:packages
   _front_key RIGHT
@@ -3183,7 +3183,7 @@ group:more
   _egress_measure
   assert_equal "$_EG_PAGE $_EG_HV" "5 1"
   _egress_frame_build
-  assert_equal "$_EG_FL" 23
+  assert_equal "$_UI_N" 23
   _egress_editor_load ""
   _egress_measure
   assert_equal "$_EG_PAGE $_EG_HV" "3 3"
@@ -3202,7 +3202,7 @@ group:more
     if [ "$g" != top ]; then _egress_group_open "$g"; fi
     _egress_measure
     _egress_frame_build
-    assert [ "$_EG_FL" -le 21 ]
+    assert [ "$_UI_N" -le 21 ]
   done
 }
 
@@ -3221,9 +3221,9 @@ group:more
     for r in 0 1 2 3; do
       assert [ "${#_EGP[r]}" -le 53 ]
     done
-    _EGF=""
+    _UI_F=""
     _egress_pane_lines
-    run _plain "$_EGF"
+    run _plain "$_UI_F"
     refute_output --partial "…"
     out+="$output"$'\n'
     # What each caution names is what the catalogue's flags say of the packs
@@ -3294,7 +3294,7 @@ c|Files|Files of anyone|pypi aws maven"
     case "${_EGP[3]}" in
       "  "*)
         assert_equal "${_EGP[2]:0:2}" "! "
-        run printf '%s' "$_EGF"
+        run printf '%s' "$_UI_F"
         assert_line "      ${amber}${_EGP[2]}${r}${k}"
         assert_line "      ${amber}${_EGP[3]}${r}${k}"
         n=$((n + 1)) ;;
@@ -3307,7 +3307,7 @@ c|Files|Files of anyone|pypi aws maven"
   _EG_PROMPT="Add a host >"
   _egress_prompt_refusal "$(_egress_add_refusal foo_bar.com)"
   _egress_frame_build
-  run printf '%s' "$_EGF"
+  run printf '%s' "$_UI_F"
   assert_line "      ${red}✘ Each part between dots is letters, digits and dashes.${r}${k}"
   assert_line "      ${red}  It cannot be empty or start or end with a dash.${r}${k}"
   _EG_PROMPT=""
@@ -3315,7 +3315,7 @@ c|Files|Files of anyone|pypi aws maven"
   # and a warning ends where its indent does.
   _egress_pane_set() { _EGP=("Plain words." "  Indented under plain words." "! A warning." "Plain words after it."); }
   _egress_frame_build
-  run printf '%s' "$_EGF"
+  run printf '%s' "$_UI_F"
   assert_line "      ${dim}  Indented under plain words.${r}${k}"
   assert_line "      ${amber}! A warning.${r}${k}"
   assert_line "      ${dim}Plain words after it.${r}${k}"

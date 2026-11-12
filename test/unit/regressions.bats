@@ -10096,7 +10096,7 @@ _c19_star_project() {
   : > "$DOCKER_CALLS"
   local k
   for k in DOWN DOWN SPACE DOWN RIGHT LEFT UP UP LEFT RIGHT; do
-    _KEY="$k"
+    _UI_KEY="$k"
     _egress_tui_key
     _egress_frame_build "$_EG_CUR"
   done
@@ -12100,7 +12100,7 @@ _unknown_pack_editor() {                 # <rows>
   printf '[egress]\nmode = strict\npack = github\npack = slack\n' > "$CLEAT_GLOBAL_CONFIG"
   eval "_term_rows() { echo $1; }"
   _term_cols() { echo 100; }
-  _egress_key() { if [ -e "$TEST_TEMP/keyed" ]; then _KEY=QUIT; else : > "$TEST_TEMP/keyed"; _KEY=s; fi; }
+  _ui_key() { if [ -e "$TEST_TEMP/keyed" ]; then _UI_KEY=QUIT; else : > "$TEST_TEMP/keyed"; _UI_KEY=s; fi; }
   _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }
   _daemon_up() { return 1; }
 }
@@ -12157,7 +12157,7 @@ _unknown_pack_editor() {                 # <rows>
   assert_output --partial ": jira"
   # A file whose packs are all known opens as before.
   rm -f "$_EGRESS_BOXES_DIR/$cn" "$TEST_TEMP/keyed"
-  _egress_key() { _KEY=QUIT; }
+  _ui_key() { _UI_KEY=QUIT; }
   run _egress_editor main
   assert_success
   assert_output --partial $'\033[?1049h'
@@ -12892,6 +12892,292 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   # arithmetic command, which drops nothing.
   run grep -cE "^[[:space:]]*trap '[^']*' ([A-Z]+ )*WINCH( [A-Z]+)*\$" "$CLI"
   assert_output 1
-  run grep -cE "^[[:space:]]*trap '\(\(_EG_WINCH = 1\)\)' WINCH\$" "$CLI"
+  run grep -cE "^[[:space:]]*trap '\(\(_UI_WINCH = 1\)\)' WINCH\$" "$CLI"
   assert_output 1
+}
+
+# ── The screen kit's source guards ──────────────────────────────────────────
+# Every interactive screen is built on the kit in bin/cleat, the functions
+# named _ui_. Two guards hold that from the source: one key reader and one
+# painter. test/fixtures/screen_guard.awk names the
+# function of every line that reads a key, calls stty, runs a menu maker or
+# writes an escape sequence. The lists below say who may.
+#
+# Each list is compared both ways. A function that does one of these things
+# and is on no list fails. A name on a list that no longer does it fails too,
+# so a list is never longer than the truth and a guard never passes on an
+# empty match.
+
+# The kit, by name. A function named _ui_ that is not here fails. One that
+# is defined outside the kit's block fails.
+SCREEN_KIT="_ui_close _ui_colours _ui_echo_off _ui_echo_restore _ui_exit _ui_fit _ui_fold _ui_handover _ui_key _ui_line _ui_measure _ui_open _ui_paint _ui_restore _ui_resume _ui_trap_arg"
+# Who reads a key, for good: the kit's reader, the decoder of an escape
+# sequence under it and the hook relay, which reads a pipe.
+SCREEN_READS="_ui_key _read_esc_rest _hook_read_chunk"
+# Who calls stty, for good: the kit's echo pair, the window's size and the
+# reset after a session.
+SCREEN_STTY="_ui_echo_off _ui_echo_restore _term_size _restore_terminal"
+# Who writes an escape sequence or calls tput besides the kit, for good. None
+# is a screen: a progress line rewritten in place (spin, spin_stop,
+# _ensure_daemon, _do_pull), the terminal reset (exec_claude,
+# _restore_terminal), the spinner's cursor (_cursor_hide, _cursor_show), the
+# window's size asked of tput (_term_size), the byte a key sequence starts
+# with (_read_esc_rest) and a link in printed lines (_hyperlink).
+SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_terminal _cursor_hide _cursor_show _term_size _read_esc_rest _hyperlink"
+# THE LIST THAT ONLY SHRINKS. The functions not on the kit yet, each with
+# what it still does by its own hand. The step that moves a screen onto the
+# kit deletes its lines. Never add one: build the screen on the kit.
+SCREEN_NOT_YET="
+read _egress_prompt_line
+read _read_keypress
+read cmd_nuke
+stty _handoff_drain_typeahead
+esc _egress_frame_build
+esc _egress_phys_lines
+esc _egress_prompt_echo
+esc _egress_prompt_line
+esc _egress_review_fold
+esc _egress_review_show
+esc _egress_tui_review
+esc _config_picker_draw
+esc _config_picker_tui
+esc _kit_models_draw
+esc _kit_models_tui
+esc _kit_picker_draw
+esc _kit_picker_tui
+esc _sessions_action_backout
+esc _sessions_action_draw
+esc _sessions_action_tui
+esc _sessions_frame
+esc _sessions_picker_tui
+esc _accounts_action_backout
+esc _accounts_action_draw
+esc _accounts_action_tui
+esc _accounts_frame
+esc _accounts_picker_tui
+esc _read_keypress
+"
+
+# What <file> does against the lists, one line for each difference, the
+# function's name first. rc 0 and nothing printed when they agree. keys is
+# the one key reader, paint the one painter.
+_screen_guard() {                        # <file> <keys|paint>
+  local file="$1" kind="$2" d="$TEST_TEMP/screen-guard" n line bad=0
+  mkdir -p "$d"
+  awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
+  {
+    if [ "$kind" = keys ]; then
+      for n in $SCREEN_READS; do echo "read $n"; done
+      for n in $SCREEN_STTY; do echo "stty $n"; done
+      printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^(read|stty) ' || true
+    else
+      for n in $SCREEN_ESCAPES; do echo "esc $n"; done
+      printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^esc ' || true
+      for n in $SCREEN_KIT; do echo "kit $n in"; done
+      echo "banners 1 1"
+    fi
+  } | LC_ALL=C sort -u > "$d/want"
+  if [ "$kind" = keys ]; then
+    grep -E '^(read|stty|menu) ' "$d/all" > "$d/found" || true
+  else
+    # A function of the kit may write a sequence: its name and its place are
+    # held by the kit's own list.
+    grep -E '^(esc|kit|banners) ' "$d/all" | grep -vE '^esc _ui_' > "$d/found" || true
+  fi
+  LC_ALL=C comm -23 "$d/found" "$d/want" > "$d/more"
+  LC_ALL=C comm -13 "$d/found" "$d/want" > "$d/less"
+  while IFS= read -r line; do
+    bad=1
+    set -- $line
+    case "$1 $2" in
+      "read (top)") echo "A line outside any function reads a key. Only the screen kit may." ;;
+      "stty (top)") echo "A line outside any function calls stty. Only the screen kit may." ;;
+      "read "*) echo "$2 reads a key. Only the screen kit may." ;;
+      "stty "*) echo "$2 calls stty. Only the screen kit may." ;;
+      "menu "*) echo "$2 runs select, dialog, whiptail, fzf or gum. A screen is built on the screen kit." ;;
+      "esc (top)") echo "A line outside any function writes an escape sequence. Only the colour table may." ;;
+      "esc "*) echo "$2 writes an escape sequence or calls tput. Only the screen kit may." ;;
+      "kit "*)
+        if [ "$3" = in ]; then
+          echo "$2 is named _ui_ and is not on the kit's list."
+        else
+          echo "$2 is named _ui_ and is defined outside the kit's block."
+        fi ;;
+      "banners "*) echo "The kit's block opens $2 times and closes $3 times. Once each." ;;
+    esac
+  done < "$d/more"
+  while IFS= read -r line; do
+    bad=1
+    set -- $line
+    case "$1" in
+      read) echo "$2 is listed as reading a key and does not. Take it off the list." ;;
+      stty) echo "$2 is listed as calling stty and does not. Take it off the list." ;;
+      esc) echo "$2 is listed as writing an escape sequence and does not. Take it off the list." ;;
+      kit) echo "$2 is on the kit's list and is not defined in the kit's block." ;;
+    esac
+  done < "$d/less"
+  return "$bad"
+}
+
+# A copy of the CLI with <lines> added at its end, into $TEST_TEMP/cleat-more.
+_screen_guard_copy() {                   # <line>...
+  { cat "$CLI"; printf '%s\n' "$@"; } > "$TEST_TEMP/cleat-more"
+}
+
+@test "regression vNEXT: a key is read and stty is called by the screen kit alone, apart from the screens still on the list" {
+  # The screens read keys through two readers today and two of the screens
+  # (config, kit) leave a terminal that does not echo after Ctrl-C under bash
+  # 3.2. One reader and one echo pair, the kit's, keep a new screen from being
+  # one more way.
+  run _screen_guard "$CLI" keys
+  assert_output ""
+  assert_success
+}
+
+@test "regression vNEXT: the guard of the one key reader names a new reader, a new stty call, a menu maker and a name its list no longer needs" {
+  # A key read in a new function, in each spelling of the options.
+  _screen_guard_copy '_new_menu() {' '  local k' '  IFS= read -rsn1 k' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_failure
+  assert_output "_new_menu reads a key. Only the screen kit may."
+  _screen_guard_copy '_new_ask() {' '  local a' '  read -r -p "Sure? " a' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_ask reads a key. Only the screen kit may."
+  _screen_guard_copy '_new_wait() {' '  local a' '  read -r -t 5 a || true' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_wait reads a key. Only the screen kit may."
+  _screen_guard_copy '_new_count() {' '  local a' '  read -N 3 a' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_count reads a key. Only the screen kit may."
+  # A key read through another program needs the terminal out of line mode.
+  _screen_guard_copy '_new_raw() {' '  stty -icanon min 1' '  dd bs=1 count=1 2>/dev/null' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_raw calls stty. Only the screen kit may."
+  # A menu somebody else draws.
+  _screen_guard_copy '_new_pick() {' '  local x' '  select x in a b; do break; done' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_pick runs select, dialog, whiptail, fzf or gum. A screen is built on the screen kit."
+  _screen_guard_copy '_new_fzf() {' '  printf "a\nb\n" | fzf' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_fzf runs select, dialog, whiptail, fzf or gum. A screen is built on the screen kit."
+  # A new read in a function that is on a list for something else.
+  sed 's/^_sessions_frame() {$/&\
+  IFS= read -rsn1 _x/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_sessions_frame reads a key. Only the screen kit may."
+  # A line after a function's closing brace belongs to no function, whoever
+  # the function was: here one that may read a key and one that may call stty.
+  _screen_guard_copy '_hook_read_chunk() {' '  :' '}' 'IFS= read -rsn1 _x'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_failure
+  assert_output "A line outside any function reads a key. Only the screen kit may."
+  _screen_guard_copy '_term_size() {' '  :' '}' 'stty -echo'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_failure
+  assert_output "A line outside any function calls stty. Only the screen kit may."
+  # The other way: the kit's reader under another name is a new reader and
+  # leaves the list with a name that reads nothing.
+  sed 's/^_ui_key() {$/_ui_kex() {/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_failure
+  assert_line --index 0 "_ui_kex reads a key. Only the screen kit may."
+  assert_line --index 1 "_ui_key is listed as reading a key and does not. Take it off the list."
+  assert_equal "${#lines[@]}" 2
+  # A screen that moved onto the kit must leave the list.
+  SCREEN_NOT_YET+=$'\nread cmd_status\nstty cmd_status'
+  run _screen_guard "$CLI" keys
+  assert_failure
+  assert_line --index 0 "cmd_status is listed as reading a key and does not. Take it off the list."
+  assert_line --index 1 "cmd_status is listed as calling stty and does not. Take it off the list."
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "regression vNEXT: the guard of the one key reader is quiet on a line read from a file, a comment and a word that holds read" {
+  _screen_guard_copy '_new_plain() {' '  local line n=0' \
+    '  while IFS= read -r line; do n=$((n + 1)); done < "$1"' \
+    '  IFS= read -r -d "" line < "$1" || true' \
+    '  read -ra parts <<< "$line"' \
+    '  # IFS= read -rsn1 k, stty -echo and select x in a b' \
+    '  readlink "$1" || true' \
+    '  spread -n 1 || true' \
+    '  echo "$n ${stty:-} ${select:-}"' \
+    '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output ""
+  assert_success
+}
+
+@test "regression vNEXT: an escape sequence is written by the screen kit alone, apart from the screens still on the list" {
+  # Five screens are five painters today: the blink was cured twice and a
+  # resize solved three ways. The one painter is the kit. A colour is a name
+  # of the table at the top of the file, never bytes written where it is used.
+  run _screen_guard "$CLI" paint
+  assert_output ""
+  assert_success
+}
+
+@test "regression vNEXT: the guard of the one painter names a new painter in every spelling, a function that takes the kit's prefix and a name its list no longer needs" {
+  local body
+  # Every spelling of the escape byte, then tput.
+  for body in "printf '\\033[2K'" 'echo -e "\e[1mloud\e[0m"' "printf '\\x1b[H'" "printf '%s' \$'\\e[J'" 'printf "\E[0m"' 'tput cup 0 0'; do
+    _screen_guard_copy '_new_paint() {' "  $body" '}'
+    run _screen_guard "$TEST_TEMP/cleat-more" paint
+    assert_failure
+    assert_output "_new_paint writes an escape sequence or calls tput. Only the screen kit may."
+  done
+  # A colour of one's own beside the table. It follows a function of one
+  # line, which ends where it starts.
+  _screen_guard_copy '_new_one() { :; }' "PINK='\\033[35m'"
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_output "A line outside any function writes an escape sequence. Only the colour table may."
+  # A line after a function's closing brace belongs to no function, whoever
+  # the function was: here one that may write a sequence.
+  _screen_guard_copy '_cursor_hide() {' "  printf '\\033[?25l'" '}' "printf '\\033[2J'"
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_failure
+  assert_output "A line outside any function writes an escape sequence. Only the colour table may."
+  # A painter cannot pass by taking the prefix: outside the block it is named
+  # twice, inside the block once.
+  _screen_guard_copy '_ui_mine() {' "  printf '\\033[2K'" '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_failure
+  assert_output "_ui_mine is named _ui_ and is defined outside the kit's block."
+  sed 's/^_ui_paint() {$/_ui_mine() { :; }\
+&/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_output "_ui_mine is named _ui_ and is not on the kit's list."
+  # A function of the kit that left its block.
+  sed '/^_ui_paint() {$/,/^}$/d' "$CLI" > "$TEST_TEMP/cleat-less"
+  { cat "$TEST_TEMP/cleat-less"; printf '%s\n' '_ui_paint() {' "  printf '%s' \"\$_UI_F\"" '}'; } > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_line --index 0 "_ui_paint is named _ui_ and is defined outside the kit's block."
+  assert_line --index 1 "_ui_paint is on the kit's list and is not defined in the kit's block."
+  assert_equal "${#lines[@]}" 2
+  # The block itself: without its closing line everything after it is inside.
+  sed '/ End of the screen kit /d' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_output "The kit's block opens 1 times and closes 0 times. Once each."
+  # A screen that moved onto the kit must leave the list.
+  SCREEN_NOT_YET+=$'\nesc cmd_status'
+  run _screen_guard "$CLI" paint
+  assert_failure
+  assert_output "cmd_status is listed as writing an escape sequence and does not. Take it off the list."
+  # A file with nothing in it agrees with no list.
+  : > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_failure
+  assert_line "_ui_paint is on the kit's list and is not defined in the kit's block."
+  assert_line "spin is listed as writing an escape sequence and does not. Take it off the list."
+}
+
+@test "regression vNEXT: the guard of the one painter is quiet on a colour by its name, a comment and a newline" {
+  _screen_guard_copy '_new_words() {' \
+    '  # printf "\033[2K" and tput civis' \
+    '  echo -e "  ${BOLD}loud${RESET} ${DIM}quiet${RESET}"' \
+    '  printf "%s\n\t%s\n" "$1" "${AMBER}"' \
+    '  output="$(input 2>/dev/null)"' \
+    '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" paint
+  assert_output ""
+  assert_success
 }

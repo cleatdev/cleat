@@ -1142,11 +1142,11 @@ teardown() {
   # The editor's own key reader and its own trap line, in a loop.
   local probe="$TEST_TEMP/keys.sh"
   {
-    printf '%s\n' 'set -euo pipefail' '_EG_WINCH=0'
+    printf '%s\n' 'set -euo pipefail' '_UI_WINCH=0'
     awk '/^_read_esc_rest\(\)/,/^}$/' "$CLI"
-    awk '/^_egress_key\(\)/,/^}$/' "$CLI"
-    sed -n '/^_egress_tui_enter()/,/^}$/{/ WINCH$/p;}' "$CLI"
-    printf '%s\n' 'stty -echo' 'echo READY' 'while :; do _egress_key; echo "$_KEY"; done'
+    awk '/^_ui_key\(\)/,/^}$/' "$CLI"
+    sed -n '/^_ui_open()/,/^}$/{/ WINCH$/p;}' "$CLI"
+    printf '%s\n' 'stty -echo' 'echo READY' 'while :; do _ui_key; echo "$_UI_KEY"; done'
   } > "$probe"
   run grep -c "^  trap '.*' WINCH\$" "$probe"
   assert_output 1

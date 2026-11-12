@@ -31,9 +31,9 @@
 #
 # The policy. The cage is the core pack alone: Claude Code's own five hosts,
 # the "5 hosts, 1 pack" of the release gate (step 2.25c). A case that needs
-# one host more says which and why, and only box two is ever given it. So a
-# Claude Code that came to need a host outside its own fails here as it would
-# fail the gate.
+# one host more says which and why. That host goes into one box's own policy
+# file for that case and comes out again. So a Claude Code that came to need a
+# host outside its own fails here as it would fail the gate.
 #
 # Claude Code's version. The box image does not pin Claude Code. The cases
 # wait for words of its screen, so a newer build can turn them blind with no
@@ -78,7 +78,7 @@ DENY_JSON='{"permissions":{"deny":["WebSearch"]}}'
 # The words of Claude Code's own prompt, which the first step of every
 # session in a terminal waits for. The variable is for prove-claude-bites.sh
 # alone: it hands the cases words no screen carries, which is how a Claude
-# Code with a new screen looks from here, and the cases must then end blind.
+# Code with a new screen looks from here. The cases must then end blind.
 PROMPT_WORDS="bypass permissions on"
 [ -n "${CLEAT_E2E_CLAUDE_PROMPT:-}" ] && PROMPT_WORDS="$CLEAT_E2E_CLAUDE_PROMPT"
 # Where the stand-in listens inside the box. The box has its own loopback.
@@ -487,7 +487,7 @@ want_allowed_within() {                  # [<the host the case asked for>]
 want_denied_only() {                     # <the hosts the case asked for and was refused>
   local h
   for h in $D_HOSTS; do
-    in_list "$h" "$1" || fail "Claude Code tried $h, which nobody asked for, and was denied"
+    in_list "$h" "$1" || fail "Claude Code was denied $h, a host nobody asked for"
   done
 }
 
@@ -629,8 +629,9 @@ blind() {
   return 0
 }
 # What every session of cleat's own must show: the Egress row with the count
-# the case's policy gives, and no advisory about the relay anywhere in its
-# text, at the launch as little as at the end (item 3, fourth pass line).
+# the case's policy gives. And what it must not: an advisory about the relay
+# anywhere in its text, at the launch as little as at the end (item 3, fourth
+# pass line).
 session_judge() {                        # <hosts the policy holds>
   words_have "Egress:     strict  ·  $1 hosts, 1 pack" || fail "the launch summary has no row that reads Egress:     strict  ·  $1 hosts, 1 pack"
   if words_squeezed_have "Shimnotlistening"; then
@@ -668,8 +669,8 @@ report_read() {
   case "$R_MORE" in ""|*[!0-9]*) R_MORE=0 ;; esac
 }
 # Judges that report (item 3, second and third pass lines). Every host it
-# names is one the case asked for or one a finding names, and the denial log
-# has a row for it. The number of its count line is the number of hosts the
+# names is one the case asked for or one a finding names. The denial log has
+# a row for each. The number of its count line is the number of hosts the
 # policy denied in the log while the session ran. So a report that names a
 # host nobody called, or keeps one back, fails the case.
 report_judge() {                         # <the hosts the case asked for and was refused>
@@ -1256,7 +1257,7 @@ EOF
   in_list code.claude.com "$A_HOSTS" || fail "the gateway has no allow row for code.claude.com, the host of the docs page (allowed: ${A_HOSTS:-none})"
   want_allowed_within
   # Nothing here asks for a host outside the core pack. So the report may
-  # name only what finding T2-1 names, and never a host of spec 7.3.
+  # name only what finding T2-1 names. A host of spec 7.3 is never among them.
   report_judge ""
   for h in $D_HOSTS; do
     in_list "$h" "$UNASKED_KNOWN" || fail "a session that asked only for core hosts was denied $h"

@@ -17,7 +17,7 @@
 # nothing, so the case must see that the tool is still there. The other one
 # hands the cases words no Claude Code prompt carries, which is how a Claude
 # Code with a new screen looks from here. The case must then end "blind":
-# never ok, and never FAIL either, because nothing of cleat was judged.
+# never ok and never FAIL, because nothing of cleat was judged.
 #
 # How a case must end is the third field: FAIL, BLIND, or SETUP for a break
 # the case script must refuse to run any case on (a policy wider than the core

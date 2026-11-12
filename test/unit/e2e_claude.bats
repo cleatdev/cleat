@@ -237,9 +237,12 @@ cleat-myproject-9f8e7d6c"
   assert_output --partial "guard: docker did not answer the caged-box listing"
 }
 
-# The report as cleat prints it, with the session's last line before it.
+# The report as cleat prints it, with the session's last line before it. The
+# mark cleat opens a warning with is written BANG here: a line of a test that
+# starts with the mark itself reads as a negated command to the suite's check
+# for bare checks.
 report_of() {                            # <the report's lines>
-  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" > "$TEST_TEMP/end.txt"
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
   {
     fn_of "$E2E/egress-claude.sh" report_read
     printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_read' 'printf "count=[%s] hosts=[%s] more=[%s]\n" "$R_COUNT" "$R_HOSTS" "$R_MORE"'
@@ -249,7 +252,7 @@ report_of() {                            # <the report's lines>
 
 @test "egress-claude: the report's count line, its rows and the ones it leaves out are read off the terminal's words" {
   report_of "
-  ! 5 destinations were denied by egress policy this session
+  BANG 5 destinations were denied by egress policy this session
       raw.githubusercontent.com                    pack github-raw   open tenancy
       downloads.claude.ai                          no pack      unaudited
       example.org                                  no pack      unaudited
@@ -263,7 +266,7 @@ report_of() {                            # <the report's lines>
 
 @test "egress-claude: hosts of one pack share a row, a cut name is still a name and one denial is counted as one" {
   report_of "
-  ! 3 destinations were denied by egress policy this session
+  BANG 3 destinations were denied by egress policy this session
       github.com, api.github.com                   pack github   contained
       a-very-long-name.example.net (truncated)     no pack      unaudited
 
@@ -271,7 +274,7 @@ report_of() {                            # <the report's lines>
   assert_success
   assert_output "count=[3] hosts=[github.com api.github.com a-very-long-name.example.net] more=[0]"
   report_of "
-  ! 1 destination was denied by egress policy this session
+  BANG 1 destination was denied by egress policy this session
       example.org                                  no pack      unaudited
 
     cleat egress log     every denial with timestamps"
@@ -284,7 +287,7 @@ report_of() {                            # <the report's lines>
   assert_output "count=[] hosts=[] more=[0]"
   # A refusal on another port alone is no host the policy denied.
   report_of "
-  ! 2 connections on a port other than 443 were refused this session
+  BANG 2 connections on a port other than 443 were refused this session
 
     cleat egress log     every denial with timestamps"
   assert_output "count=[] hosts=[] more=[0]"

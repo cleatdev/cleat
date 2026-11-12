@@ -86,15 +86,120 @@ wait_for_file() {
 
 @test "sign-in bites: a work directory that carries the mark is emptied and used again" {
   mkdir -p "$TEST_TEMP/root-bites"
-  : > "$TEST_TEMP/root-bites/.cleat-e2e-root"
+  : > "$TEST_TEMP/root-bites/.cleat-e2e-login-bites"
   echo old > "$TEST_TEMP/root-bites/an-earlier-row.out"
   run env CLEAT_E2E_LOGIN_ROOT="$TEST_TEMP/root" bash "$E2E_DIR/prove-login-bites.sh" --only no-such-row
   assert_failure 1
   assert_output --partial "FAIL: 0 of 0 breaks were not caught"
   run test -e "$TEST_TEMP/root-bites/an-earlier-row.out"
   assert_failure
-  run test -f "$TEST_TEMP/root-bites/.cleat-e2e-root"
+  run test -f "$TEST_TEMP/root-bites/.cleat-e2e-login-bites"
   assert_success
+}
+
+# A sandbox root of the case scripts carries the mark .cleat-e2e-root. One
+# that happened to be named like the work directory is somebody's sandbox and
+# must not be emptied.
+@test "sign-in bites: a sandbox root of the case scripts named like the work directory is refused and left as it was" {
+  mkdir -p "$TEST_TEMP/root-bites/home"
+  : > "$TEST_TEMP/root-bites/.cleat-e2e-root"
+  echo keep > "$TEST_TEMP/root-bites/home/a-login"
+  run env CLEAT_E2E_LOGIN_ROOT="$TEST_TEMP/root" bash "$E2E_DIR/prove-login-bites.sh" --only no-such-row
+  assert_failure 2
+  assert_output --partial "was not made by this script"
+  run cat "$TEST_TEMP/root-bites/home/a-login"
+  assert_output "keep"
+}
+
+# The last line of the case script, made by the script's own function from
+# the counts of a run. A runner of this tree reads a line that starts PASS:
+# or FAIL: and nothing else (test/e2e/bottle.sh run, test/e2e/check.sh).
+last_line_of() {                         # <assignments of the counts that differ from a clean run>
+  (
+    eval "$(sed -n '/^last_line() {/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    SETUP_OK=1 N_OK=9 N_FAIL=0 N_KNOWN=2 N_SKIP=0 N_HALF=0 N_NOROUTE=0 N_RUN=11 LEFT="" OPT_NEED_SOCAT=0
+    eval "$1"
+    last_line 104
+    printf '%s\nstatus %s\n' "$LAST_LINE" "$LAST_RC"
+  )
+}
+
+@test "sign-in cases: every ending of a run starts PASS: or FAIL: and says why after the colon" {
+  run last_line_of ""
+  assert_line --index 0 "PASS: 9 ok, 0 failed, 2 known gaps still open, 0 skipped and 0 halves skipped for want of socat. Cases run: 11, in 104s"
+  assert_line --index 1 "status 0"
+  run last_line_of "SETUP_OK=0 N_OK=0 N_KNOWN=0 N_RUN=0"
+  assert_line --index 0 --partial "FAIL: the setup failed, no case ran. 0 ok, 0 failed"
+  assert_line --index 1 "status 1"
+  run last_line_of "LEFT=' cleat-e2ecage-0a1b2c3d'"
+  assert_line --index 0 --partial "FAIL: objects were left behind. 9 ok, 0 failed"
+  assert_line --index 1 "status 1"
+  run last_line_of "N_FAIL=1 N_OK=8"
+  assert_line --index 0 --partial "FAIL: 8 ok, 1 failed"
+  assert_line --index 1 "status 1"
+}
+
+@test "sign-in cases: with --need-socat a run that skipped for want of socat or of a route to Anthropic ends FAIL:" {
+  # Without the flag both skips are counted in the last line and the run passes.
+  run last_line_of "N_SKIP=2 N_HALF=1 N_NOROUTE=1 N_OK=6"
+  assert_line --index 0 --partial "PASS: 6 ok, 0 failed, 2 known gaps still open, 2 skipped and 1 halves skipped for want of socat, 1 skipped for no route to Anthropic."
+  assert_line --index 1 "status 0"
+  run last_line_of "OPT_NEED_SOCAT=1 N_SKIP=2 N_HALF=1 N_OK=6"
+  assert_line --index 0 --partial "FAIL: --need-socat and the socat forward did not run. 6 ok, 0 failed"
+  assert_line --index 1 "status 1"
+  # The real sign-in of L01 skipped for no route, with socat on the host.
+  run last_line_of "OPT_NEED_SOCAT=1 N_NOROUTE=1 N_OK=8"
+  assert_line --index 0 --partial "FAIL: --need-socat and the real sign-in did not run for want of a route to Anthropic. 8 ok, 0 failed"
+  assert_line --index 0 --partial "1 skipped for no route to Anthropic"
+  assert_line --index 1 "status 1"
+  # With the flag and nothing skipped the run passes.
+  run last_line_of "OPT_NEED_SOCAT=1"
+  assert_line --index 0 --partial "PASS: 9 ok"
+  assert_line --index 1 "status 0"
+}
+
+# The real sign-in got no 4xx from the token endpoint. The case asks this
+# host's own curl whether Anthropic is reachable at all. The script's own two
+# functions run here against a curl that answers what the test says.
+no_refusal() {                           # <the real curl, or nothing> <checks that failed before>
+  (
+    eval "$(sed -n '/^route_to_anthropic() {/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^judge_no_refusal() {/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^skip_case() {/p' "$E2E_DIR/egress-login.sh")"
+    note() { :; }
+    fail() { CASE_FAIL=$((CASE_FAIL + 1)); printf 'failed: %s\n' "$1"; }
+    REAL_CURL="$1" REAL_CURL_PLACES="/nowhere/curl /nowhere/else/curl" CASE_FAIL="$2" CASE_SKIP="" CASE_SKIP_KIND=""
+    r=0
+    judge_no_refusal 502 "" socat || r=$?
+    printf 'returned %s, skip kind [%s], skip [%s], failed checks %s\n' "$r" "$CASE_SKIP_KIND" "$CASE_SKIP" "$CASE_FAIL"
+  )
+}
+a_curl() {                               # <the status it prints>
+  printf '#!/bin/sh\nprintf %%s "%s"\n' "$1" > "$TEST_TEMP/real-curl"
+  chmod +x "$TEST_TEMP/real-curl"
+}
+
+@test "sign-in cases: no refusal from the token endpoint is a skip only where this host's own curl says there is no route" {
+  # This host does not reach Anthropic: skipped for no route, nothing failed.
+  a_curl 000
+  run no_refusal "$TEST_TEMP/real-curl" 0
+  assert_output --partial "returned 1, skip kind [route], skip [no route to Anthropic from this host"
+  assert_output --partial "failed checks 0"
+  # It does: the cage, the forward or Anthropic. A failure and no skip.
+  a_curl 403
+  run no_refusal "$TEST_TEMP/real-curl" 0
+  assert_output --partial "failed: the token endpoint never refused the made-up code with a 4xx status (the sign-in reported: 502). This host reaches platform.claude.com"
+  assert_output --partial "returned 0, skip kind [], skip [], failed checks 1"
+  # A check failed before this one: the case stays failed and is not skipped.
+  a_curl 000
+  run no_refusal "$TEST_TEMP/real-curl" 1
+  assert_output --partial "returned 0, skip kind [], skip [], failed checks 1"
+}
+
+@test "sign-in cases: with no curl to ask this host's route the real sign-in fails and does not skip" {
+  run no_refusal "" 0
+  assert_output --partial "failed: the token endpoint never refused the made-up code with a 4xx status (the sign-in reported: 502) and this host has no curl to ask whether it reaches Anthropic (looked at: /nowhere/curl /nowhere/else/curl)"
+  assert_output --partial "returned 0, skip kind [], skip [], failed checks 1"
 }
 
 @test "sign-in bites: a work directory with a step upwards in its path is refused" {

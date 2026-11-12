@@ -45,7 +45,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SELF_DIR/../.." && pwd)"
 LOGIN="$SELF_DIR/egress-login.sh"
 CLI="$REPO/bin/cleat"
-WORK_MARK=".cleat-e2e-root"
+WORK_MARK=".cleat-e2e-login-bites"
 
 # name ~ cases ~ how each case must end ~ where ~ the whole old line ~ the whole new line
 #   where: a function of bin/cleat, or a file under test/e2e (the stand-in).
@@ -158,8 +158,11 @@ EOF
 fi
 
 # The work directory is removed and made again by every run, so it is held to
-# the rule of the sandbox roots: a path of its own, in plain characters, and
-# when it exists already a directory this script made (it carries the mark).
+# the rule of the sandbox roots: a path of its own in plain characters. When
+# it exists already it must be a directory this script made (it carries the mark).
+# The mark is this script's own. A sandbox root of the case scripts carries
+# another one (.cleat-e2e-root), so one that happened to be named like the
+# work directory is refused here and never emptied.
 [ -n "${CLEAT_E2E_LOGIN_ROOT:-${HOME:-}}" ] || die "HOME is not set and CLEAT_E2E_LOGIN_ROOT names no root, so there is no place for the work directory"
 WORK="${CLEAT_E2E_LOGIN_ROOT:-${HOME:-}/.cleat-e2e-login}"
 WORK="${WORK%/}-bites"
@@ -237,8 +240,8 @@ while IFS='~' read -r name cases must where old new; do
       esac ;;
     NEEDS)
       case "$last" in
-        "FAIL (--need-socat"*) printf '       %-34s %s\n' "" "$(printf '%s' "$last" | cut -c1-140)" ;;
-        *) ok=0; printf 'NO BITE %-33s with --need-socat the last line must start FAIL, it reads: %s\n' "$name" "${last:-nothing}" ;;
+        "FAIL: --need-socat and the socat forward did not run. "*) printf '       %-34s %s\n' "" "$(printf '%s' "$last" | cut -c1-140)" ;;
+        *) ok=0; printf 'NO BITE %-33s with --need-socat the last line must start FAIL: and say that the socat forward did not run, it reads: %s\n' "$name" "${last:-nothing}" ;;
       esac ;;
   esac
   if [ "$ok" != 1 ]; then

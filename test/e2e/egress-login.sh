@@ -45,6 +45,8 @@
 # second line that starts "skip" for that half. Both are counted apart in the
 # last line. With --need-socat such a run ends FAIL, which is what CI and a
 # release run pass: the fix of the socat forward is proven only where socat is.
+# The same flag fails a run whose real sign-in (L01) was skipped for want of a
+# route to Anthropic. The last line starts PASS: or FAIL: and nothing else.
 #
 # Every cleat command and every sign-in runs behind the same checks as the
 # neighbour's guard: the sandbox HOME, config and temp directories, the idle
@@ -104,7 +106,8 @@ test/e2e/egress-login.sh: a sign-in through the cage with no account.
                        Docker Desktop on macOS
   --cleat <path>       the bin/cleat to test (default: this tree's)
   --need-socat         end FAIL when a case or a half was skipped for want of
-                       socat on this host (for CI and a release run)
+                       socat on this host, or the real sign-in for want of a
+                       route to Anthropic (for CI and a release run)
   --no-socat           run as a host with no socat would, on a host that has it.
                        With --need-socat it shows that such a run ends FAIL
   --fake-claude <path> the stand-in Claude Code to plant (default: lib/fake-claude.py).
@@ -221,7 +224,8 @@ E2E_IMAGE="$(sed -n 's/^E2E_IMAGE="\([A-Za-z0-9._:/-]*\)"$/\1/p' "$HARNESS" | he
 # The real curl, for the one question no stand-in can answer: does this host
 # reach Anthropic at all. Found past the stand-in, as the browser stand-in does.
 REAL_CURL=""
-for _f in /usr/bin/curl /bin/curl /usr/local/bin/curl /opt/homebrew/bin/curl; do
+REAL_CURL_PLACES="/usr/bin/curl /bin/curl /usr/local/bin/curl /opt/homebrew/bin/curl"
+for _f in $REAL_CURL_PLACES; do
   [ -x "$_f" ] && { REAL_CURL="$_f"; break; }
 done
 
@@ -683,13 +687,38 @@ sleep_past() {                           # <epoch seconds>
 }
 # One plain request from this host to the host of the token endpoint, with no
 # token and no body. It tells a host that cannot reach Anthropic from a cage
-# that stops a sign-in.
+# that stops a sign-in. 0: the host answered. 1: it did not. 2: this host has
+# no curl to ask with, so nothing is known.
 route_to_anthropic() {
   local code=""
-  [ -n "$REAL_CURL" ] && code="$("$REAL_CURL" -sS -m 15 -o /dev/null -w '%{http_code}' https://platform.claude.com/ 2>/dev/null)"
+  if [ -z "$REAL_CURL" ]; then
+    note "no curl at any of: $REAL_CURL_PLACES. The route from this host to platform.claude.com was not asked"
+    return 2
+  fi
+  code="$("$REAL_CURL" -sS -m 15 -o /dev/null -w '%{http_code}' https://platform.claude.com/ 2>/dev/null)"
   note "a plain request from this host to platform.claude.com answered: ${code:-nothing}"
   case "$code" in [1-5][0-9][0-9]) return 0 ;; esac
   return 1
+}
+# The token endpoint gave no 4xx. Whose fault that is decides the case. This
+# host reaches Anthropic: the cage, the forward or Anthropic failed. This host
+# has no curl to ask with: the case cannot tell its own network from the cage,
+# so it fails and does not skip. This host does not reach Anthropic: the case
+# is skipped and counted apart, unless a check before this one failed already.
+# Returns 1 when the case is to end as skipped.
+judge_no_refusal() {                     # <status the sign-in reported> <new allow rows> <backend>
+  local status="$1" new="$2" b="$3" r=0
+  route_to_anthropic || r=$?
+  case "$r" in
+    0) fail "the token endpoint never refused the made-up code with a 4xx status (the sign-in reported: ${status:-no status}). This host reaches platform.claude.com, so it is the cage, the forward or an Anthropic that is failing and not this host's network (new allow rows: ${new:-none})" ;;
+    2) fail "the token endpoint never refused the made-up code with a 4xx status (the sign-in reported: ${status:-no status}) and this host has no curl to ask whether it reaches Anthropic (looked at: $REAL_CURL_PLACES). A run that cannot tell this host's network from the cage is no skip (new allow rows: ${new:-none})" ;;
+    *)
+      if [ "$CASE_FAIL" = 0 ]; then
+        skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward (the sign-in reported: ${status:-no status})"
+        return 1
+      fi ;;
+  esac
+  return 0
 }
 gw_counts() { docker exec "$GW" /usr/local/bin/gw-admin counts 2>/dev/null | awk '{ print $3 " " $4 }'; }
 gw_allow_rows() { docker logs "$GW" 2>&1 | grep -c ' allow host=' || true; }
@@ -814,13 +843,7 @@ c_L01() {
     note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new, the token endpoint said: ${status:-nothing}"
     case "$status" in
       4[0-9][0-9]) said="$said${said:+ and }$status" ;;
-      *)
-        if route_to_anthropic; then
-          fail "the token endpoint never refused the made-up code with a 4xx status (the sign-in reported: ${status:-no status}). This host reaches platform.claude.com, so it is the cage, the forward or an Anthropic that is failing and not this host's network (new allow rows: ${new:-none})"
-        elif [ "$CASE_FAIL" = 0 ]; then
-          skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward (the sign-in reported: ${status:-no status})"
-          return 0
-        fi ;;
+      *) judge_no_refusal "$status" "$new" "$b" || return 0 ;;
     esac
     [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
     want_answered
@@ -904,7 +927,7 @@ c_L04() {
 # refreshes its login while it runs, so a refresh is played in the box before
 # each switch away and the switch must keep that newer login. Twice Anthropic
 # cannot be asked whose it is at that moment, as on a machine that is offline.
-# Then every cleat account run fails to save it on its way in, and the one thing
+# Then every cleat account run fails to save it on its way in. The one thing
 # between the login and its loss is the hold the switch itself makes before it
 # moves the pin. A login the stand-in vouches for goes to its account.
 login_kept() {                           # <account> <refresh token> <account|held> <which switch>
@@ -1196,6 +1219,31 @@ run_case() {                             # <index>
   fi
 }
 
+# The last line of a run (LAST_LINE) and its exit status (LAST_RC), from the
+# counts. The line starts PASS: or FAIL: and nothing else, which is the shape
+# the runners of this tree read (test/e2e/bottle.sh run, test/e2e/check.sh).
+# Why a run with no failed case is still no PASS comes after the colon. With
+# --need-socat a run that left a part out is no PASS: a case or a half skipped
+# for want of socat, the real sign-in of L01 skipped for want of a route.
+last_line() {                            # <seconds the run took>
+  local verdict="PASS" why="" skips
+  LAST_RC=0
+  if [ "$SETUP_OK" != 1 ]; then verdict="FAIL"; why="the setup failed, no case ran. "; LAST_RC=1; fi
+  if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; LAST_RC=1; fi
+  if [ -n "$LEFT" ]; then verdict="FAIL"; why="${why}objects were left behind. "; LAST_RC=1; fi
+  if [ "$OPT_NEED_SOCAT" = 1 ] && [ "$LAST_RC" = 0 ]; then
+    if [ $((N_SKIP + N_HALF)) -gt 0 ]; then
+      verdict="FAIL"; why="--need-socat and the socat forward did not run. "; LAST_RC=1
+    fi
+    if [ "$N_NOROUTE" -gt 0 ]; then
+      verdict="FAIL"; why="${why}--need-socat and the real sign-in did not run for want of a route to Anthropic. "; LAST_RC=1
+    fi
+  fi
+  skips="$N_SKIP skipped and $N_HALF halves skipped for want of socat"
+  [ "$N_NOROUTE" = 0 ] || skips="$skips, $N_NOROUTE skipped for no route to Anthropic"
+  LAST_LINE="$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open, $skips. Cases run: $N_RUN, in ${1}s"
+}
+
 SETUP_OK=1
 setup || SETUP_OK=0
 if [ "$SETUP_OK" = 1 ]; then
@@ -1220,21 +1268,14 @@ else
 fi
 
 say ""
-verdict="PASS"
-rc=0
-if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
-if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
-if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
 if [ $((N_SKIP + N_HALF)) -gt 0 ]; then
   say "  NOT RUN for want of socat:$NO_SOCAT_IDS. This run proves nothing about the socat forward: not its fix of finding F1, not its side of R02."
-  if [ "$OPT_NEED_SOCAT" = 1 ] && [ "$rc" = 0 ]; then verdict="FAIL (--need-socat and the socat forward did not run)"; rc=1; fi
 fi
 if [ "$N_NOROUTE" -gt 0 ]; then say "  NOT RUN for want of a route to Anthropic: the real sign-in of L01."; fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 [ -z "$CLAUDE_VERSION" ] || say "  claude code in the box: $CLAUDE_VERSION"
 say "  logs: $LOGS"
-skips="$N_SKIP skipped and $N_HALF halves skipped for want of socat"
-[ "$N_NOROUTE" = 0 ] || skips="$skips, $N_NOROUTE skipped for no route to Anthropic"
-say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open, $skips. Cases run: $N_RUN, in $((SECONDS - T_START))s"
-exit "$rc"
+last_line "$((SECONDS - T_START))"
+say "$LAST_LINE"
+exit "$LAST_RC"

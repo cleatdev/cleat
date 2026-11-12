@@ -1494,12 +1494,12 @@ if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ -n "$LEFT" ]; then verdict="FAIL"; why="${why}objects were left behind. "; rc=1; fi
 # A blind case proved nothing, so the run is no PASS. It is said apart from a
 # failure: the thing to do is to read Claude Code's new screen, not cleat.
-blind_words="Claude Code's screen changed"
+# The words in the last line name the kind and are the same in every run. What
+# is known of this run's blind cases is said in the lines before it.
 if [ "$N_BLIND" -gt 0 ]; then
   rc=1
   verdict="FAIL"
   if [ "$CLAUDE_VERSION" = "$WRITTEN_FOR" ]; then
-    blind_words="the first words of Claude Code's screen never came"
     say "  blind:$BLIND_IDS. Claude Code was running and the first words of its prompt never came. The box carries $WRITTEN_FOR,"
     say "  the version the cases were written against, so its screen is the one they know. Nothing was judged."
     say "  Read cleat's launch and the engine's speed before Claude Code."
@@ -1511,5 +1511,5 @@ fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 say "  logs: $LOGS"
-say "$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind ($blind_words), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
+say "$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind (Claude Code's screen changed), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
 exit "$rc"

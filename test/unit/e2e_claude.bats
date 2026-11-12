@@ -518,6 +518,45 @@ named 1: api.anthropic.com claude.ai code.claude.com platform.claude.com"
   assert_output "api.anthropic.com claude.ai claude.com code.claude.com platform.claude.com"
 }
 
+# The last line of the case script, made by the script's own function from
+# the counts of a run. A runner reads a line that starts PASS: or FAIL: and
+# nothing else. The words beside the blind count take no side: on the version
+# the cases know a blind case points at cleat's launch first, so a last line
+# that blamed Claude Code's screen in every run named the wrong suspect.
+last_line_of() {                         # <assignments of the counts that differ from a clean run>
+  {
+    fn_of "$E2E/egress-claude.sh" last_line
+    printf '%s\n' 'SETUP_OK=1 N_OK=24 N_FAIL=0 N_BLIND=0 N_KNOWN=2 N_SKIP=5 N_RUN=31 LEFT="" CLAUDE_VERSION=2.1.322 WRITTEN_FOR=2.1.322'
+    printf '%s\n' "$1"
+    printf '%s\n' 'last_line 388' 'printf "%s\nstatus %s\n" "$LAST_LINE" "$LAST_RC"'
+  } > "$TEST_TEMP/last.sh"
+  run bash "$TEST_TEMP/last.sh"
+}
+
+@test "egress-claude: every ending of a run starts PASS: or FAIL: and the blind count is labelled the same whatever the version" {
+  last_line_of ""
+  assert_line --index 0 "PASS: 24 ok, 0 failed, 0 blind (nothing was judged), 2 known gaps still open, 5 skipped for want of a key. Cases run: 31, in 388s. Claude Code 2.1.322 in the box, cases written against 2.1.322"
+  assert_line --index 1 "status 0"
+  # A blind case is no pass. The last line counts it and blames nobody.
+  last_line_of "N_BLIND=3 N_OK=21"
+  assert_line --index 0 --partial "FAIL: 21 ok, 0 failed, 3 blind (nothing was judged), 2 known gaps"
+  assert_line --index 1 "status 1"
+  refute_output --partial "screen changed"
+  last_line_of "N_BLIND=3 N_OK=21 CLAUDE_VERSION=2.1.400"
+  assert_line --index 0 --partial "3 blind (nothing was judged)"
+  assert_line --index 0 --partial "Claude Code 2.1.400 in the box, cases written against 2.1.322"
+  refute_output --partial "screen changed"
+  last_line_of "SETUP_OK=0 N_OK=0 N_KNOWN=0 N_SKIP=0 N_RUN=0"
+  assert_line --index 0 --partial "FAIL: the setup failed, no case ran. 0 ok, 0 failed"
+  assert_line --index 1 "status 1"
+  last_line_of "LEFT=' cleat-e2ecage-0a1b2c3d'"
+  assert_line --index 0 --partial "FAIL: objects were left behind. 24 ok"
+  assert_line --index 1 "status 1"
+  last_line_of "N_FAIL=2 N_OK=22"
+  assert_line --index 0 --partial "FAIL: 22 ok, 2 failed"
+  assert_line --index 1 "status 1"
+}
+
 @test "prove-claude-bites: every case a break names is a case of the list" {
   run bash -c 'ids=" $(bash "$1" --list | cut -d" " -f1 | tr "\n" " ")"; for c in $(bash "$2" --list | awk "{ print \$2 }" | tr "," " "); do case "$ids" in *" $c "*) ;; *) echo "no case $c" ;; esac; done' _ "$E2E/egress-claude.sh" "$E2E/prove-claude-bites.sh"
   assert_success

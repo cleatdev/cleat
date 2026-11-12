@@ -40,8 +40,10 @@
 # change in this repository. The verdict line prints the version the box
 # carries beside the one the cases were written against. A terminal case
 # whose first words never came, with cleat's own launch done, is reported as
-# "blind" and counted apart from a failure: Claude Code's screen changed.
-# The run is still not a PASS, because nothing was proven.
+# "blind" and counted apart from a failure: nothing was judged. On a newer
+# Claude Code the first suspect is its screen. On the version the cases know
+# it is cleat's launch or a slow engine. The lines before the last one say
+# which. The run is still not a PASS, because nothing was proven.
 #
 # The cage itself is made and removed by the neighbour egress-real.sh, under a
 # sandbox root of this script's own. This script acts on two boxes only, both
@@ -1458,6 +1460,21 @@ run_case() {                             # <index>
   fi
 }
 
+# The last line of a run (LAST_LINE) and its exit status (LAST_RC), from the
+# counts. The line starts PASS: or FAIL: and nothing else, so that a runner
+# can read it. Why a run with no failed case is still no PASS comes after the
+# colon. The words beside the blind count are the same in every run and take
+# no side: a blind case judged nothing, whatever kept its words from coming.
+last_line() {                            # <seconds the run took>
+  local verdict="PASS" why=""
+  LAST_RC=0
+  if [ "$SETUP_OK" != 1 ]; then verdict="FAIL"; why="the setup failed, no case ran. "; LAST_RC=1; fi
+  if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; LAST_RC=1; fi
+  if [ -n "$LEFT" ]; then verdict="FAIL"; why="${why}objects were left behind. "; LAST_RC=1; fi
+  if [ "$N_BLIND" -gt 0 ]; then verdict="FAIL"; LAST_RC=1; fi
+  LAST_LINE="$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind (nothing was judged), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in ${1}s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
+}
+
 SETUP_OK=1
 setup || SETUP_OK=0
 if [ "$SETUP_OK" = 1 ]; then
@@ -1484,21 +1501,12 @@ else
 fi
 
 say ""
-# The last line starts PASS: or FAIL: and nothing else, so that a runner can
-# read it. Why a run with no failed case is still no PASS comes after the colon.
-verdict="PASS"
-why=""
-rc=0
-if [ "$SETUP_OK" != 1 ]; then verdict="FAIL"; why="the setup failed, no case ran. "; rc=1; fi
-if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
-if [ -n "$LEFT" ]; then verdict="FAIL"; why="${why}objects were left behind. "; rc=1; fi
 # A blind case proved nothing, so the run is no PASS. It is said apart from a
-# failure: the thing to do is to read Claude Code's new screen, not cleat.
-# The words in the last line name the kind and are the same in every run. What
-# is known of this run's blind cases is said in the lines before it.
+# failure. What is known of this run's blind cases is said here, in the lines
+# before the last one: on the version the cases know the first suspect is
+# cleat's launch or a slow engine, on another version it is Claude Code's new
+# screen. The last line itself only counts them.
 if [ "$N_BLIND" -gt 0 ]; then
-  rc=1
-  verdict="FAIL"
   if [ "$CLAUDE_VERSION" = "$WRITTEN_FOR" ]; then
     say "  blind:$BLIND_IDS. Claude Code was running and the first words of its prompt never came. The box carries $WRITTEN_FOR,"
     say "  the version the cases were written against, so its screen is the one they know. Nothing was judged."
@@ -1511,5 +1519,6 @@ fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 say "  logs: $LOGS"
-say "$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind (Claude Code's screen changed), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
-exit "$rc"
+last_line "$((SECONDS - T_START))"
+say "$LAST_LINE"
+exit "$LAST_RC"

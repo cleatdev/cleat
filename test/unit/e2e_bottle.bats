@@ -222,6 +222,28 @@ exec mtbottle-t1 sh -c mkdir -p /work && chown dev:dev /work"
 ./test/e2e/lib/engine-bottle.sh"
 }
 
+@test "bottle: push sends nothing of a submodule that is not initialized here, whatever its directory holds" {
+  # git lists such a submodule as one name, its directory, and cannot say
+  # which files under it are tracked. tar takes a directory with all that lies
+  # under it, so an env file in there went along.
+  _a_bottle t1
+  _a_tree
+  mkdir -p "$TREE/vendor/helper"
+  git -C "$TREE" update-index --add --cacheinfo 160000,d9faff0d7bc32e7adebc6552446f978118d3ab3b,vendor/helper
+  echo "TOKEN=not-for-a-privileged-container" > "$TREE/vendor/helper/.cleat.env"
+  echo code > "$TREE/vendor/helper/helper.sh"
+  run "$TREE_SH" push t1 "$TREE" src
+  assert_success
+  assert_output --partial "vendor/helper is a submodule that is not initialized here"
+  # Not the files and not the directory either.
+  run sh -c 'cd "$1" && find . | LC_ALL=C sort' _ "$BOTTLE_STATE/fs/work/src"
+  refute_output --partial "vendor"
+  refute_output --partial ".cleat.env"
+  # What git tracks arrived as before.
+  run cat "$BOTTLE_STATE/fs/work/src/bin/cleat"
+  assert_output "cli"
+}
+
 @test "bottle: push and run refuse a tree that is not a git checkout, before anything is copied" {
   _a_bottle t1
   local plain="$TEST_TEMP/plain"
@@ -352,8 +374,11 @@ FAKE
 
 @test "bottle: run refuses while an earlier run is still going in the bottle" {
   # The next step of a run empties /work/cli, under the script that runs there.
+  # A bottle made from another image is made again by run, which would end
+  # that script with it. So the question comes before either.
   _a_tree
   _a_bottle t1
+  echo "older-engine:0" > "$BOTTLE_STATE/i-mtbottle-t1"
   sleep 30 3>&- &
   local bg=$!
   echo "$bg" > "$BOTTLE_STATE/run.pid"
@@ -361,7 +386,7 @@ FAKE
   kill "$bg" 2>/dev/null || true
   assert_failure 2
   assert_output --partial "an earlier run is still going in mtbottle-t1"
-  run grep -c 'rm -rf\|tar ' "$BOTTLE_CALLS"
+  run grep -c '^rm \|^run \|^start \|rm -rf\|tar ' "$BOTTLE_CALLS"
   assert_output "0"
 }
 

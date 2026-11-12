@@ -49,7 +49,8 @@
 #     ignores (an env file, an editor's settings, a scratch folder) and none of
 #     that belongs in a privileged container. A directory that is no git
 #     checkout is refused. A file you have not yet added stays behind, which
-#     push says.
+#     push says. So does a submodule that is not initialized in this checkout,
+#     whatever its directory holds.
 #   - run stops the bottle when the script has ended, so its memory cap does
 #     not sit on your daemon. Its volume keeps the images for the next run.
 #   - A Ctrl-C at run is handed to the script inside, which then removes what
@@ -175,10 +176,19 @@ do_up() {                                # <container> [again]
 # The files git tracks under <dir> that are there now, NUL separated. The
 # submodules come along (the unit suite needs its bats). A file that is tracked
 # and deleted in the work tree is left out, so tar never trips on it.
+#
+# A directory in that list is a submodule git did not walk into, because it is
+# not initialized in this checkout. Its directory may still hold files (a copy
+# of a tree, a restore from a backup) and git cannot say which of them are
+# tracked. tar would take all of them, so the directory is left out and named.
 tracked_files() {                        # <dir>
   git -C "$1" ls-files -z --recurse-submodules 2>/dev/null | (
     cd "$1" || exit 1
     while IFS= read -r -d '' f; do
+      if [ -d "$f" ] && [ ! -L "$f" ]; then
+        printf 'bottle: %s is a submodule that is not initialized here, so git cannot say which of its files are tracked. Nothing of it was copied (git submodule update --init sends it)\n' "$f" >&2
+        continue
+      fi
       if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi
     done
   )
@@ -205,8 +215,10 @@ do_push() {
     || die "could not prepare /work/$as in $c"
   # COPYFILE_DISABLE keeps a Mac's tar from adding ._ files. The reading side
   # is GNU tar, told not to complain about the header keys a Mac's tar writes.
+  # --no-recursion: tar takes the names it is given and never what lies under
+  # one of them, so nothing reaches the bottle that the list does not name.
   tracked_files "$src" \
-    | COPYFILE_DISABLE=1 tar -C "$src" --null -T - -cf - \
+    | COPYFILE_DISABLE=1 tar -C "$src" --no-recursion --null -T - -cf - \
     | docker exec -i -u dev "$c" tar --warning=no-unknown-keyword -xf - -C "/work/$as" \
     || die "the copy into $c failed"
   # What git does not track and does not ignore either is most likely a new
@@ -316,14 +328,20 @@ case "$verb" in
       || die "refused: git does not track $script, so it would not arrive in the bottle. git add it first."
     stamp="$(date -u +%Y%m%d-%H%M%S)"
     out_dir="${BOTTLE_LOGS:-${TMPDIR:-/tmp}/cleat-bottle}/${c#mtbottle-}/$stamp"
+    # One run at a time in a bottle. Asked before anything is done to it: the
+    # steps below may make the bottle again and they empty /work/cli, both
+    # under the script that runs there. A bottle that is stopped, or not there
+    # yet, holds no run.
+    in_pid="/tmp/cleat-bottle-run.pid"
+    if there "$c"; then
+      mine "$c"
+      if docker exec "$c" sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 1 ;; esac; kill -0 "$p" 2>/dev/null' _ "$in_pid" 2>/dev/null; then
+        die "refused: an earlier run is still going in $c. Wait for it, or end it: $0 root ${c#mtbottle-} 'kill -TERM -- -\$(cat $in_pid)'"
+      fi
+    fi
     mkdir -p "$out_dir" || die "cannot create $out_dir"
     do_up "$c" again
     mine "$c"
-    # One run at a time in a bottle: the next step empties /work/cli.
-    in_pid="/tmp/cleat-bottle-run.pid"
-    if docker exec "$c" sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 1 ;; esac; kill -0 "$p" 2>/dev/null' _ "$in_pid"; then
-      die "refused: an earlier run is still going in $c. Wait for it, or end it: $0 root ${c#mtbottle-} 'kill -TERM -- -\$(cat $in_pid)'"
-    fi
     do_push "$c" "$REPO" cli
     printf 'bottle: running %s in %s\n' "$script" "$c"
     # The script runs beside this shell, so a signal is acted on at once (bash

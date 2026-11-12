@@ -24,6 +24,17 @@
 # it in a step. On top of that it stops before it creates anything on a daemon
 # that holds one container it did not make.
 #
+# What a run takes from the network. The first run on a new engine fetches the
+# tag archive of the last release from github.com (not when this tree is a
+# checkout that has the tag, not with --released <dir>), the released image
+# from ghcr.io (the released CLI pulls it itself), the gateway image from
+# ghcr.io and the packages the build of this tree's image wants. All of it is
+# kept between runs: the released tree under the sandbox root for as long as
+# its bytes are the pinned ones, the images under tags of their own. A later
+# run asks github.com and ghcr.io nothing. Every run asks example.com and
+# example.org from inside its boxes, because what a box reaches is what these
+# cases are about.
+#
 # Written for bash 3.2 and BSD coreutils like its sibling: no associative
 # arrays, no mapfile, no sed -i, no GNU-only flags, no timeout(1). The terminal
 # cases need python3 (test/e2e/lib/ptyask.py, standard library only).
@@ -1539,6 +1550,9 @@ c_O14() {
   x "what the host hook was handed" cat "$ran"
   want_has "$mark" "no host command ran on the event the box wrote, so the capability the flag is for does not work under the cage"
   xcl "$P_HOOK" egress status
+  # The manual step reads the first three lines of status and no more: the
+  # claim-void line opens it, above the gateway row and the shim row.
+  OUT="$(printf '%s\n' "$OUT" | head -n 3)"
   want_has "! The claim is void for this box   CLEAT_EGRESS_ALLOW_HOOKS=1 was set at create time" "status does not open with the claim-void line"
   # The cage itself stands: only the claim is void.
   x "a listed host from the hooks box" box_user_sh "$C_HOOK" "curl -sS -o /dev/null -w 'http=%{http_code} connect=%{http_connect}\n' --max-time 30 https://example.com/ 2>&1"

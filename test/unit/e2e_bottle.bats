@@ -22,6 +22,8 @@ setup() {
 # A docker that keeps a bottle as files. Every call is one line of the log.
 echo "$*" >> "$BOTTLE_CALLS"
 S="$BOTTLE_STATE"
+# The engine driver names its engine by the socket. The answer is the same.
+if [ "$1" = -H ]; then shift 2; fi
 last=""; for a in "$@"; do last="$a"; done
 case "$1" in
   inspect)

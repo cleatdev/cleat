@@ -1,0 +1,114 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    session-menu
+about    cleat session, enter on a session: its menu, the cursor on Delete, then Esc and the list again.
+command  cleat session
+window   24x80 (rows x columns)
+setup    three sessions of the project and two in its trash
+known    breaks origin until step 10
+steps    wait:rename or delete asks key:<DOWN> asks key:<ENTER> wait:⏎ choose asks snap:menu key:<DOWN> asks snap:on-delete key:<ESC> wait:rename or delete asks snap:list-again key:q exit
+ended    exit 0, terminal sane
+
+=== menu: main screen, cursor hidden
+  1|
+  2|  Claude sessions (proj)
+  3|  /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  4|
+  5|
+  6|  Title 2 of the walk
+  7|  22222222-2222-4222-8222-222222222222  412 KB apparent
+  8|
+  9|  ▸ Rename  Give this session a name you will recognise
+ 10|    Delete  Move it to the trash (restorable for 30 days)
+ 11|    Cancel  Leave it alone
+ 12|
+ 13|  ↑/↓ move  ⏎ choose  q back
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-61 dim: /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  6 3-21 bold: Title 2 of the walk
+  7 3-55 dim: 22222222-2222-4222-8222-222222222222  412 KB apparent
+  9 3-3 fg=cyan: ▸
+  9 5-10 bold: Rename
+  9 13-55 dim: Give this session a name you will recognise
+ 10 13-57 dim: Move it to the trash (restorable for 30 days)
+ 11 13-26 dim: Leave it alone
+ 13 3-28 dim: ↑/↓ move  ⏎ choose  q back
+
+=== on-delete: main screen, cursor hidden
+  1|
+  2|  Claude sessions (proj)
+  3|  /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  4|
+  5|
+  6|  Title 2 of the walk
+  7|  22222222-2222-4222-8222-222222222222  412 KB apparent
+  8|
+  9|    Rename  Give this session a name you will recognise
+ 10|  ▸ Delete  Move it to the trash (restorable for 30 days)
+ 11|    Cancel  Leave it alone
+ 12|
+ 13|  ↑/↓ move  ⏎ choose  q back
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-61 dim: /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  6 3-21 bold: Title 2 of the walk
+  7 3-55 dim: 22222222-2222-4222-8222-222222222222  412 KB apparent
+  9 13-55 dim: Give this session a name you will recognise
+ 10 3-3 fg=cyan: ▸
+ 10 5-10 bold: Delete
+ 10 13-57 dim: Move it to the trash (restorable for 30 days)
+ 11 13-26 dim: Leave it alone
+ 13 3-28 dim: ↑/↓ move  ⏎ choose  q back
+
+=== list-again: main screen, cursor hidden
+  1|
+  2|  Claude sessions (proj)
+  3|  /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  4|
+  5|    just now       0 KB 11111111  Title 1 of the walk
+  6|  ▸ 2h ago       412 KB 22222222  Title 2 of the walk
+  7|    3d ago         9 MB 33333333  Title 3 of the walk
+  8|    3 sessions    → trash (2)
+  9|
+ 10|  ↑/↓ move  ⏎ rename or delete  q close
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-61 dim: /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  5 25-32 dim: 11111111
+  6 3-3 fg=cyan: ▸
+  6 5-23 bold: 2h ago       412 KB
+  6 25-32 dim: 22222222
+  6 35-53 bold: Title 2 of the walk
+  7 25-32 dim: 33333333
+  8 5-29 dim: 3 sessions    → trash (2)
+ 10 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close
+
+=== end: main screen, cursor at row 13 col 1
+  1|
+  2|  Claude sessions (proj)
+  3|  /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  4|
+  5|    just now       0 KB 11111111  Title 1 of the walk
+  6|  ▸ 2h ago       412 KB 22222222  Title 2 of the walk
+  7|    3d ago         9 MB 33333333  Title 3 of the walk
+  8|    3 sessions    → trash (2)
+  9|
+ 10|  ↑/↓ move  ⏎ rename or delete  q close
+ 11|
+ 12|  ▸ Cancelled.
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-61 dim: /tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000
+  5 25-32 dim: 11111111
+  6 3-3 fg=cyan: ▸
+  6 5-23 bold: 2h ago       412 KB
+  6 25-32 dim: 22222222
+  6 35-53 bold: Title 2 of the walk
+  7 25-32 dim: 33333333
+  8 5-29 dim: 3 sessions    → trash (2)
+ 10 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close
+ 12 3-3 fg=blue: ▸

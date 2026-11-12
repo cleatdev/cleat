@@ -1,0 +1,41 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    kit-ctrl-c
+about    cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo.
+command  cleat kit
+window   24x80 (rows x columns)
+setup    no policy on disk
+known    breaks below until step 9, restored under bash 3 only until step 9
+steps    wait:q cancel asks key:<DOWN> asks key:<CTRL-C> exit
+ended    exit 130, the terminal as known says
+
+=== end: main screen, cursor at row 5 col 1
+  1|
+  2|  Cleat Kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|    ○ plan-big-execute-small
+  6|  ▸ ● none  (your own config, no kit)
+  7|
+  8|    Your own Claude config, exactly as you set it up. Kits
+  9|    merge on top and never replace it; switch back here any
+ 10|    time.
+ 11|
+ 12|
+ 13|
+ 14|
+ 15|
+ 16|  ↑/↓ navigate  ⏎/→ select  q cancel
+--- colour
+  2 3-12 bold: Cleat Kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-26 dim: Box: main · other boxes:
+  3 28-49 bold dim: cleat kit <name> <box>
+  5 5-5 dim: ○
+  5 7-28 bold: plan-big-execute-small
+  6 3-3 fg=cyan: ▸
+  6 5-5 fg=green: ●
+  6 13-37 dim: (your own config, no kit)
+  8 5-58 dim: Your own Claude config, exactly as you set it up. Kits
+  9 5-59 dim: merge on top and never replace it; switch back here any
+ 10 5-9 dim: time.
+ 16 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel

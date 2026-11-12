@@ -1,0 +1,209 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    kit-models
+about    cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q.
+command  cleat kit
+window   24x80 (rows x columns)
+setup    no policy on disk
+steps    wait:q cancel asks key:<ENTER> wait:enable kit asks snap:models key:<RIGHT> asks snap:worker-changed key:<DOWN> asks key:<LEFT> asks snap:scout-changed key:q exit
+ended    exit 0, terminal sane
+
+=== models: main screen, cursor hidden
+  1|  Cleat Kits (curated Claude pre-configurations)
+  2|  Box: main · other boxes: cleat kit <name> <box>
+  3|
+  4|  ▸ ○ plan-big-execute-small
+  5|    ● none  (your own config, no kit)
+  6|
+  7|    Run your session on Fable 5.1: it plans and reviews while
+  8|    worker and scout subagents (Sonnet 5 by default) execute
+  9|    and explore, each in its own context window so the main
+ 10|    session stays lean. Flagship judgment on the plan and every
+ 11|    review, the mechanical bulk billed at the worker model's
+ 12|    rate, so heavy work burns your rate limit far slower.
+ 13|    Adapted from Anthropic's coordinator-pattern cookbook.
+ 14|
+ 15|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 16|
+ 17|  Kit plan-big-execute-small · agent models (global, all kitted boxes)
+ 18|  planner = your session's model, not changed by the kit
+ 19|
+ 20|  ▸ worker  ‹ sonnet ›  (executes implementation chunks)
+ 21|    scout   sonnet  (read-only exploration)
+ 22|
+ 23|  ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+--- colour
+  1 3-12 bold: Cleat Kits
+  1 14-48 dim: (curated Claude pre-configurations)
+  2 3-26 dim: Box: main · other boxes:
+  2 28-49 bold dim: cleat kit <name> <box>
+  4 3-3 fg=cyan: ▸
+  4 5-5 dim: ○
+  4 7-28 bold: plan-big-execute-small
+  5 5-5 fg=green: ●
+  5 13-37 dim: (your own config, no kit)
+  7 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
+  8 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
+  9 5-59 dim: and explore, each in its own context window so the main
+ 10 5-63 dim: session stays lean. Flagship judgment on the plan and every
+ 11 5-60 dim: review, the mechanical bulk billed at the worker model's
+ 12 5-57 dim: rate, so heavy work burns your rate limit far slower.
+ 13 5-58 dim: Adapted from Anthropic's coordinator-pattern cookbook.
+ 15 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 17 3-28 bold: Kit plan-big-execute-small
+ 17 30-70 dim: · agent models (global, all kitted boxes)
+ 18 3-56 dim: planner = your session's model, not changed by the kit
+ 20 3-3 fg=cyan: ▸
+ 20 13-22 bold: ‹ sonnet ›
+ 20 25-56 dim: (executes implementation chunks)
+ 21 21-43 dim: (read-only exploration)
+ 23 3-56 dim: ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+
+=== worker-changed: main screen, cursor hidden
+  1|  Cleat Kits (curated Claude pre-configurations)
+  2|  Box: main · other boxes: cleat kit <name> <box>
+  3|
+  4|  ▸ ○ plan-big-execute-small
+  5|    ● none  (your own config, no kit)
+  6|
+  7|    Run your session on Fable 5.1: it plans and reviews while
+  8|    worker and scout subagents (Sonnet 5 by default) execute
+  9|    and explore, each in its own context window so the main
+ 10|    session stays lean. Flagship judgment on the plan and every
+ 11|    review, the mechanical bulk billed at the worker model's
+ 12|    rate, so heavy work burns your rate limit far slower.
+ 13|    Adapted from Anthropic's coordinator-pattern cookbook.
+ 14|
+ 15|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 16|
+ 17|  Kit plan-big-execute-small · agent models (global, all kitted boxes)
+ 18|  planner = your session's model, not changed by the kit
+ 19|
+ 20|  ▸ worker  ‹ haiku ›  (executes implementation chunks)
+ 21|    scout   sonnet  (read-only exploration)
+ 22|
+ 23|  ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+--- colour
+  1 3-12 bold: Cleat Kits
+  1 14-48 dim: (curated Claude pre-configurations)
+  2 3-26 dim: Box: main · other boxes:
+  2 28-49 bold dim: cleat kit <name> <box>
+  4 3-3 fg=cyan: ▸
+  4 5-5 dim: ○
+  4 7-28 bold: plan-big-execute-small
+  5 5-5 fg=green: ●
+  5 13-37 dim: (your own config, no kit)
+  7 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
+  8 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
+  9 5-59 dim: and explore, each in its own context window so the main
+ 10 5-63 dim: session stays lean. Flagship judgment on the plan and every
+ 11 5-60 dim: review, the mechanical bulk billed at the worker model's
+ 12 5-57 dim: rate, so heavy work burns your rate limit far slower.
+ 13 5-58 dim: Adapted from Anthropic's coordinator-pattern cookbook.
+ 15 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 17 3-28 bold: Kit plan-big-execute-small
+ 17 30-70 dim: · agent models (global, all kitted boxes)
+ 18 3-56 dim: planner = your session's model, not changed by the kit
+ 20 3-3 fg=cyan: ▸
+ 20 13-21 bold: ‹ haiku ›
+ 20 24-55 dim: (executes implementation chunks)
+ 21 21-43 dim: (read-only exploration)
+ 23 3-56 dim: ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+
+=== scout-changed: main screen, cursor hidden
+  1|  Cleat Kits (curated Claude pre-configurations)
+  2|  Box: main · other boxes: cleat kit <name> <box>
+  3|
+  4|  ▸ ○ plan-big-execute-small
+  5|    ● none  (your own config, no kit)
+  6|
+  7|    Run your session on Fable 5.1: it plans and reviews while
+  8|    worker and scout subagents (Sonnet 5 by default) execute
+  9|    and explore, each in its own context window so the main
+ 10|    session stays lean. Flagship judgment on the plan and every
+ 11|    review, the mechanical bulk billed at the worker model's
+ 12|    rate, so heavy work burns your rate limit far slower.
+ 13|    Adapted from Anthropic's coordinator-pattern cookbook.
+ 14|
+ 15|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 16|
+ 17|  Kit plan-big-execute-small · agent models (global, all kitted boxes)
+ 18|  planner = your session's model, not changed by the kit
+ 19|
+ 20|    worker  haiku  (executes implementation chunks)
+ 21|  ▸ scout   ‹ inherit ›  (read-only exploration)
+ 22|
+ 23|  ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+--- colour
+  1 3-12 bold: Cleat Kits
+  1 14-48 dim: (curated Claude pre-configurations)
+  2 3-26 dim: Box: main · other boxes:
+  2 28-49 bold dim: cleat kit <name> <box>
+  4 3-3 fg=cyan: ▸
+  4 5-5 dim: ○
+  4 7-28 bold: plan-big-execute-small
+  5 5-5 fg=green: ●
+  5 13-37 dim: (your own config, no kit)
+  7 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
+  8 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
+  9 5-59 dim: and explore, each in its own context window so the main
+ 10 5-63 dim: session stays lean. Flagship judgment on the plan and every
+ 11 5-60 dim: review, the mechanical bulk billed at the worker model's
+ 12 5-57 dim: rate, so heavy work burns your rate limit far slower.
+ 13 5-58 dim: Adapted from Anthropic's coordinator-pattern cookbook.
+ 15 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 17 3-28 bold: Kit plan-big-execute-small
+ 17 30-70 dim: · agent models (global, all kitted boxes)
+ 18 3-56 dim: planner = your session's model, not changed by the kit
+ 20 20-51 dim: (executes implementation chunks)
+ 21 3-3 fg=cyan: ▸
+ 21 13-23 bold: ‹ inherit ›
+ 21 26-48 dim: (read-only exploration)
+ 23 3-56 dim: ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+
+=== end: main screen, cursor at row 24 col 1
+  1|
+  2|  ▸ ○ plan-big-execute-small
+  3|    ● none  (your own config, no kit)
+  4|
+  5|    Run your session on Fable 5.1: it plans and reviews while
+  6|    worker and scout subagents (Sonnet 5 by default) execute
+  7|    and explore, each in its own context window so the main
+  8|    session stays lean. Flagship judgment on the plan and every
+  9|    review, the mechanical bulk billed at the worker model's
+ 10|    rate, so heavy work burns your rate limit far slower.
+ 11|    Adapted from Anthropic's coordinator-pattern cookbook.
+ 12|
+ 13|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 14|
+ 15|  Kit plan-big-execute-small · agent models (global, all kitted boxes)
+ 16|  planner = your session's model, not changed by the kit
+ 17|
+ 18|    worker  haiku  (executes implementation chunks)
+ 19|  ▸ scout   ‹ inherit ›  (read-only exploration)
+ 20|
+ 21|  ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+ 22|
+ 23|  ▸ Cancelled.
+--- colour
+  2 3-3 fg=cyan: ▸
+  2 5-5 dim: ○
+  2 7-28 bold: plan-big-execute-small
+  3 5-5 fg=green: ●
+  3 13-37 dim: (your own config, no kit)
+  5 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
+  6 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
+  7 5-59 dim: and explore, each in its own context window so the main
+  8 5-63 dim: session stays lean. Flagship judgment on the plan and every
+  9 5-60 dim: review, the mechanical bulk billed at the worker model's
+ 10 5-57 dim: rate, so heavy work burns your rate limit far slower.
+ 11 5-58 dim: Adapted from Anthropic's coordinator-pattern cookbook.
+ 13 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 15 3-28 bold: Kit plan-big-execute-small
+ 15 30-70 dim: · agent models (global, all kitted boxes)
+ 16 3-56 dim: planner = your session's model, not changed by the kit
+ 18 20-51 dim: (executes implementation chunks)
+ 19 3-3 fg=cyan: ▸
+ 19 13-23 bold: ‹ inherit ›
+ 19 26-48 dim: (read-only exploration)
+ 21 3-56 dim: ↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel
+ 23 3-3 fg=blue: ▸

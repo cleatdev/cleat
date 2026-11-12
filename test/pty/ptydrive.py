@@ -45,7 +45,10 @@ STEPS (one argument each, run in order)
                  for the next. For a screen redrawn in place with no ESC[J at
                  its end (cleat config), where frame has nothing to count.
                  Send one key, then asks: the cursor of such a screen is back
-                 where it was only when the redraw is whole.
+                 where it was only when the redraw is whole. After a key that
+                 opens another screen the cursor waits somewhere else: there
+                 wait: for the last text that screen draws comes first, then
+                 asks, which is met once the program reads a key at a time.
   snap:NAME      keep the screen as it is now under NAME
   press:KEYS     send the keys one at a time and wait for a frame after each
   key:KEYS       send the keys and wait for nothing. A lone <ESC> is held
@@ -300,6 +303,7 @@ class Emulator:
         self.saved_style = PLAIN
         self.modes = {}                # private modes other than 25 and 1049
         self.alt_entered = 0
+        self.shows = 0                 # CSI ? 25 h seen: the cursor shown
         self.frames = 0                # CSI J seen: whole frames drawn
         self.state = GROUND
         self.seq = ""
@@ -409,6 +413,11 @@ class Emulator:
     def _mode(self, n, on):
         if n == 25:
             self.cursor_hidden = not on
+            if on:
+                # Counted so ptycheck.py can tell a frame drawn again where it
+                # stood from a new one begun under printed lines: a program
+                # shows the cursor before it prints lines or asks a question.
+                self.shows += 1
         elif n == 1049:
             if on and not self.on_alt:
                 # Saves the cursor and its style, as xterm does. The
@@ -781,6 +790,12 @@ class Session:
             return False
         return self._asleep()
 
+    def _reads_a_key(self):
+        """True while the terminal is out of line mode: the program is inside
+        a read of one key (bash read -n1)."""
+        lflag = self._lflag()
+        return lflag is not None and not (lflag & termios.ICANON)
+
     def _wait_asking(self):
         end = time.monotonic() + self.deadline
         while self.rc is None and not self._asking():
@@ -799,6 +814,11 @@ class Session:
         self._hold_after_esc()
         if not at_once:
             self._wait_asking()
+            # The program asks, so it has written all it had to say. What of
+            # that is still unread belongs to the screen it stopped on: the
+            # last bytes of a frame are the ones that put its cursor back.
+            while self.pump(0):
+                pass
         if self.rc is not None:
             self.drain()
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)
@@ -856,9 +876,12 @@ class Session:
         is back where it was when the key went out and nothing more is on its
         way. A screen redrawn in place parks its cursor at the same spot
         after every redraw and leaves it while it draws, so a redraw half
-        done never passes. Where /proc shows the program asleep (Linux) the
-        quiet moment after that is short. Where nothing shows it (macOS) it
-        is QUIET_BLIND seconds."""
+        done never passes. A key that opens another screen parks it
+        somewhere else. That screen is whole once the program reads a key
+        at a time again: bash leaves line mode only inside the read and
+        writes nothing until the read ends. Where /proc shows the program
+        asleep (Linux) the quiet moment after that is short. Where nothing
+        shows it (macOS) it is QUIET_BLIND seconds."""
         mark = self.out_at_send
         quiet = QUIET_SEEN if self._proc_tells() else QUIET_BLIND
         end = time.monotonic() + self.deadline
@@ -868,7 +891,8 @@ class Session:
                 self.drain()
                 raise WalkError("the program ended with status %s while the walk waited for it to ask for a key" % self.rc)
             g = self.emu.grid
-            parked = mark is None or not self.emu.cursor_hidden or (self.emu.on_alt, g.r, g.c) == self.cur_at_send
+            parked = (mark is None or not self.emu.cursor_hidden
+                      or (self.emu.on_alt, g.r, g.c) == self.cur_at_send or self._reads_a_key())
             if self.pump(0.01):
                 still_since = None
             elif (mark is None or self.out_bytes > mark) and parked and self.emu.idle() and self._asking():

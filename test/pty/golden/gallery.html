@@ -18,17 +18,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 .diff .m{color:#e06c75}.diff .p{color:#98c379}
 .s0{font-weight:700}
 .s1{opacity:.55}
-.s2{color:#56b6c2}
-.s3{color:#98c379}
+.s2{color:#98c379}
+.s3{color:#56b6c2}
 .s4{color:#61afef}
 .s5{color:#ffaf00}
 .s6{color:#e06c75}
+.s7{font-weight:700;opacity:.55}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor and of cleat config, as the tests hold them. 180 frames of 30 walks in 14 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 211 frames of 41 walks in 25 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
-<nav><a href="#config-global">config-global</a><br>
+<nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
+<a href="#account-list">account-list</a><br>
+<a href="#account-menu">account-menu</a><br>
+<a href="#config-ctrl-c">config-ctrl-c</a><br>
+<a href="#config-global">config-global</a><br>
 <a href="#config-project">config-project</a><br>
 <a href="#config-save">config-save</a><br>
 <a href="#egress-add">egress-add</a><br>
@@ -40,8 +45,282 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#egress-off-over-strict">egress-off-over-strict</a><br>
 <a href="#egress-review">egress-review</a><br>
 <a href="#egress-validated">egress-validated</a><br>
+<a href="#kit-ctrl-c">kit-ctrl-c</a><br>
+<a href="#kit-list">kit-list</a><br>
+<a href="#kit-models">kit-models</a><br>
+<a href="#session-ctrl-c">session-ctrl-c</a><br>
+<a href="#session-list">session-list</a><br>
+<a href="#session-menu">session-menu</a><br>
+<a href="#session-trash">session-trash</a><br>
 <a href="#typed-choices">typed-choices</a><br>
 <a href="#typed-list">typed-list</a><br></nav>
+<h2 id="account-ctrl-c">account-ctrl-c</h2>
+<p>cleat account left with Ctrl-C: the list stays under the cursor.</p>
+<p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
+<p>known today: <span class="k">breaks below until step 11</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+<b class="cur"> </b>  <i class="s2">•</i> default       shared     <i class="s1">your own ~/.claude login</i>
+  <i class="s3">▸</i>  <i class="s0">lab-a         signed out</i> a@example.com
+     work          signed out <i class="s1">b@example.com</i>
+
+    <i class="s1">no usage recorded for this account</i>
+    <i class="s1">never used in a box</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="account-list">account-list</h2>
+<p>cleat account: the list as it opens on the shared login, the cursor on each of the two stored accounts, then q.</p>
+<p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+  <i class="s3">▸</i><i class="s2">•</i> <i class="s0">default       shared</i>     your own ~/.claude login
+     lab-a         signed out <i class="s1">a@example.com</i>
+     work          signed out <i class="s1">b@example.com</i>
+
+    <i class="s1">what every box uses until you pin it to a named account</i>
+    <i class="s1">cannot be renamed or removed</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>lab-a <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+   <i class="s2">•</i> default       shared     <i class="s1">your own ~/.claude login</i>
+  <i class="s3">▸</i>  <i class="s0">lab-a         signed out</i> a@example.com
+     work          signed out <i class="s1">b@example.com</i>
+
+    <i class="s1">no usage recorded for this account</i>
+    <i class="s1">never used in a box</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>work <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+   <i class="s2">•</i> default       shared     <i class="s1">your own ~/.claude login</i>
+     lab-a         signed out <i class="s1">a@example.com</i>
+  <i class="s3">▸</i>  <i class="s0">work          signed out</i> b@example.com
+
+    <i class="s1">no usage recorded for this account</i>
+    <i class="s1">never used in a box</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 14 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+   <i class="s2">•</i> default       shared     <i class="s1">your own ~/.claude login</i>
+     lab-a         signed out <i class="s1">a@example.com</i>
+  <i class="s3">▸</i>  <i class="s0">work          signed out</i> b@example.com
+
+    <i class="s1">no usage recorded for this account</i>
+    <i class="s1">never used in a box</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="account-menu">account-menu</h2>
+<p>cleat account, enter on an account: its menu, the cursor on Rename, then Esc and the list again.</p>
+<p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
+<p>known today: <span class="k">breaks origin until step 11</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+
+  <i class="s0">lab-a</i>
+  <i class="s1">a@example.com</i>
+
+  <i class="s3">▸</i> <i class="s0">Use here</i>  <i class="s1">Pin this box to this account</i>
+    Rename    <i class="s1">Give it a name you will recognise</i>
+    Remove    <i class="s1">Move it to the trash (restorable for 30 days)</i>
+    Cancel    <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q back</i>
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>on-rename <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+
+  <i class="s0">lab-a</i>
+  <i class="s1">a@example.com</i>
+
+    Use here  <i class="s1">Pin this box to this account</i>
+  <i class="s3">▸</i> <i class="s0">Rename</i>    <i class="s1">Give it a name you will recognise</i>
+    Remove    <i class="s1">Move it to the trash (restorable for 30 days)</i>
+    Cancel    <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q back</i>
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+   <i class="s2">•</i> default       shared     <i class="s1">your own ~/.claude login</i>
+  <i class="s3">▸</i>  <i class="s0">lab-a         signed out</i> a@example.com
+     work          signed out <i class="s1">b@example.com</i>
+
+    <i class="s1">no usage recorded for this account</i>
+    <i class="s1">never used in a box</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 14 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts</i>
+
+   <i class="s2">•</i> default       shared     <i class="s1">your own ~/.claude login</i>
+  <i class="s3">▸</i>  <i class="s0">lab-a         signed out</i> a@example.com
+     work          signed out <i class="s1">b@example.com</i>
+
+    <i class="s1">no usage recorded for this account</i>
+    <i class="s1">never used in a box</i>
+  <i class="s1">↑/↓ move  ⏎ switch or edit  q close</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="config-ctrl-c">config-ctrl-c</h2>
+<p>cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
+<p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks below until step 7, restored under bash 3 only until step 7</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+<b class="cur"> </b> <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
+    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
+    memory  default  <i class="s1">(per-box RAM ceiling)</i>
+    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
+
+
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+</pre></figure>
+</div>
 <h2 id="config-global">config-global</h2>
 <p>cleat config: as it opens, a capability ticked, the cursor moved, memory and cpus changed, the Egress row and the last row ticked, then Esc.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
@@ -54,7 +333,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -84,7 +363,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -114,8 +393,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
@@ -144,7 +423,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -174,13 +453,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI only)
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI only)
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
     memory  default  <i class="s1">(per-box RAM ceiling)</i>
@@ -204,7 +483,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -213,7 +492,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s2">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
     cpus    all  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
@@ -234,7 +513,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -243,7 +522,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s2">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
     cpus    all  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
@@ -264,7 +543,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -274,7 +553,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-  <i class="s2">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s3">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
@@ -294,7 +573,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -306,7 +585,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
 
     [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
 
@@ -324,7 +603,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -336,9 +615,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s3">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -354,7 +633,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -366,9 +645,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s3">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -384,7 +663,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -408,7 +687,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -432,8 +711,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
@@ -456,7 +735,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -480,13 +759,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI only)
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI only)
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
     memory  default  <i class="s1">(per-box RAM ceiling)</i>
@@ -504,7 +783,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -513,7 +792,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s2">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
     cpus    all  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
@@ -528,7 +807,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -537,7 +816,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s2">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
     cpus    all  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
@@ -552,7 +831,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -562,7 +841,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-  <i class="s2">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s3">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
@@ -576,7 +855,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -588,7 +867,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
 
     [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
 
@@ -600,7 +879,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -612,9 +891,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s3">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -622,7 +901,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -634,9 +913,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s3">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -651,7 +930,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -675,7 +954,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -699,8 +978,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
@@ -723,7 +1002,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -747,13 +1026,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI on…
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI on…
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
     memory  default  <i class="s1">(per-box RAM ceiling)</i>
@@ -771,7 +1050,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -780,7 +1059,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s2">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
     cpus    all  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
@@ -795,7 +1074,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -804,7 +1083,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s2">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
     cpus    all  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
@@ -819,7 +1098,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -829,7 +1108,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-  <i class="s2">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s3">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
@@ -843,7 +1122,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -855,7 +1134,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
 
     [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
 
@@ -867,7 +1146,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -879,9 +1158,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s3">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -889,7 +1168,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:70ch">
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -901,9 +1180,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     memory  8g  <i class="s1">(per-box RAM ceiling)</i>
     cpus    1  <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s3">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -924,7 +1203,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -956,7 +1235,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
     [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
@@ -986,7 +1265,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
     [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
@@ -1000,7 +1279,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] <b class="cur"> </b>
 
@@ -1016,7 +1295,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
     [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
@@ -1030,7 +1309,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] n
 <b class="cur"> </b>
@@ -1047,7 +1326,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -1073,7 +1352,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
     [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
@@ -1095,7 +1374,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
     [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
@@ -1109,7 +1388,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] <b class="cur"> </b></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
@@ -1118,7 +1397,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
     [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
     [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
@@ -1132,7 +1411,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] n
 <b class="cur"> </b></pre></figure>
@@ -1149,7 +1428,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -1163,7 +1442,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -1172,7 +1451,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>asks-to-write <span>main screen, cursor at row 30 col 30</span></figcaption><pre style="width:100ch">    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+<figure><figcaption>asks-to-write <span>main screen, cursor at row 30 col 30</span></figcaption><pre style="width:100ch">    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -1186,19 +1465,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (host access):</i>
-    <i class="s3">✔</i> git
+    <i class="s2">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
     Write this .cleat? <i class="s1">[y/N]</i> <b class="cur"> </b></pre></figure>
@@ -1214,19 +1493,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (host access):</i>
-    <i class="s3">✔</i> git
+    <i class="s2">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
     Write this .cleat? <i class="s1">[y/N]</i> n
@@ -1239,7 +1518,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s3">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
     [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -1253,7 +1532,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
@@ -1267,19 +1546,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (host access):</i>
-    <i class="s3">✔</i> git
+    <i class="s2">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
     Write this .cleat? <i class="s1">[y/N]</i> <b class="cur"> </b></pre></figure>
@@ -1289,19 +1568,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
 
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
 
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (host access):</i>
-    <i class="s3">✔</i> git
+    <i class="s2">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
     Write this .cleat? <i class="s1">[y/N]</i> n
@@ -1327,7 +1606,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Add one host by its exact name.</i>
       <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
@@ -1367,7 +1646,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Its exact name, like registry.example.com.</i>
       <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
@@ -1407,7 +1686,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Its exact name, like registry.example.com.</i>
       <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
@@ -1447,7 +1726,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">docs.rs</i>
@@ -1513,7 +1792,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -1570,7 +1849,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Add one host by its exact name.</i>
       <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
@@ -1594,7 +1873,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Its exact name, like registry.example.com.</i>
       <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
@@ -1618,7 +1897,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Its exact name, like registry.example.com.</i>
       <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
@@ -1641,7 +1920,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">docs.rs</i>
@@ -1676,7 +1955,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -1711,7 +1990,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
     <i class="s1">○</i> Same as every box   <i class="s1">follow what every box may reach</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Holds: 1 service.</i>
@@ -1750,7 +2029,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Same as every box</i>   follow what every box may reach
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Same as every box</i>   follow what every box may reach
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
       <i class="s1">This box follows what every box may reach.</i>
@@ -1794,13 +2073,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-    [<i class="s3">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -1834,13 +2113,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">-</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">5 of 5</i>
+    [<i class="s2">-</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
-    [<i class="s3">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
@@ -1906,7 +2185,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -1954,7 +2233,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
     <i class="s1">○</i> Same as every box   <i class="s1">follow what every box may reach</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Holds: 1 service.</i>
@@ -1977,7 +2256,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Same as every box</i>   follow what every box may reach
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Same as every box</i>   follow what every box may reach
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
       <i class="s1">This box follows what every box may reach.</i>
@@ -2005,12 +2284,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
-    [<i class="s3">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -2029,12 +2308,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
     [/] Find a service
-    [<i class="s3">-</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">5 of 5</i>
+    [<i class="s2">-</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
-    [<i class="s3">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
@@ -2069,7 +2348,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -2107,7 +2386,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
@@ -2147,7 +2426,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
@@ -2187,7 +2466,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">System packages (space ticks)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
     [<i class="s1">·</i>] apt-ubuntu        <i class="s1">apt-get on Ubuntu</i>
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
@@ -2229,7 +2508,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s1">apt-get on Debian</i>             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">apt-ubuntu</i>        apt-get on Ubuntu
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">apt-ubuntu</i>        apt-get on Ubuntu
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2264,9 +2543,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
   <i class="s0">apt-ubuntu</i> <i class="s1">(apt-get on Ubuntu)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">archive.ubuntu.com</i>                      <i class="s1">comes with the service</i>
-    [<i class="s3">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
-    [<i class="s3">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">archive.ubuntu.com</i>                      <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
 
       <i class="s1">apt on an Ubuntu base</i>
       <i class="s1">Reaches this service and nothing else.</i>
@@ -2307,9 +2586,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">1 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2343,13 +2622,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s2">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2383,13 +2662,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s2">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2470,7 +2749,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
@@ -2494,7 +2773,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
@@ -2518,7 +2797,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">System packages (space ticks)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
     [<i class="s1">·</i>] apt-ubuntu        <i class="s1">apt-get on Ubuntu</i>
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
@@ -2544,7 +2823,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s1">apt-get on Debian</i>             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">apt-ubuntu</i>        apt-get on Ubuntu
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">apt-ubuntu</i>        apt-get on Ubuntu
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2563,9 +2842,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
   <i class="s0">apt-ubuntu</i> <i class="s1">(apt-get on Ubuntu)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">archive.ubuntu.com</i>                      <i class="s1">comes with the service</i>
-    [<i class="s3">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
-    [<i class="s3">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">archive.ubuntu.com</i>                      <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
 
       <i class="s1">apt on an Ubuntu base</i>
       <i class="s1">Reaches this service and nothing else.</i>
@@ -2590,9 +2869,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">1 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2610,13 +2889,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s2">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2634,13 +2913,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s2">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)</i>
@@ -2689,7 +2968,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        <i class="s1">0 of 5</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
@@ -2712,7 +2991,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
@@ -2735,7 +3014,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">System packages (space ticks)                    1-4 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        <i class="s5">! reaches other sites</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras
     [<i class="s1">·</i>] apt-ubuntu
     [<i class="s1">·</i>] debian-mirror
@@ -2760,7 +3039,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">apt-ubuntu</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">apt-ubuntu</i>
     [<i class="s1">·</i>] debian-mirror
   <i class="s1">Hosts (space ticks)</i>
     [+] Add a host
@@ -2778,9 +3057,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
   <i class="s0">apt-ubuntu</i> <i class="s1">(apt-get on Ubuntu)</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">archive.ubuntu.com</i>        <i class="s1">comes with the service</i>
-    [<i class="s3">✔</i>] security.ubuntu.com       <i class="s1">comes with the service</i>
-    [<i class="s3">✔</i>] ports.ubuntu.com          <i class="s1">comes with the service</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">archive.ubuntu.com</i>        <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] security.ubuntu.com       <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] ports.ubuntu.com          <i class="s1">comes with the service</i>
 
       <i class="s1">apt on an Ubuntu base</i>
       <i class="s1">Reaches this service and nothing else.</i>
@@ -2804,9 +3083,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">System packages</i>     <i class="s1">1 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">System packages</i>     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
     [+] Add a host
@@ -2823,13 +3102,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
-  <i class="s2">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
 
   <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
     [+] Add a host
@@ -2846,13 +3125,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
-  <i class="s2">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
   <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
     [/] Find a service
-    [<i class="s3">✔</i>] Code hosting        <i class="s1">5 of 5</i>
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
     [+] Add a host
@@ -2901,7 +3180,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
-  <i class="s2">▸</i> [/] <i class="s0">Find a service</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
@@ -2941,7 +3220,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
-  <i class="s2">▸</i> [/] <i class="s0">Find a service</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
@@ -2981,7 +3260,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
-  <i class="s2">▸</i> [/] <i class="s0">Find a service</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
@@ -3022,7 +3301,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services matching &quot;git&quot; (space ticks)                                                                         4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
@@ -3062,7 +3341,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services matching &quot;git&quot; (space ticks)                                                                         4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">github</i>            git, gh and tarballs
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
@@ -3144,7 +3423,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
-  <i class="s2">▸</i> [/] <i class="s0">Find a service</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
@@ -3168,7 +3447,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
-  <i class="s2">▸</i> [/] <i class="s0">Find a service</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
@@ -3192,7 +3471,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
   <i class="s1">Services (space ticks, → opens)</i>
-  <i class="s2">▸</i> [/] <i class="s0">Find a service</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
@@ -3217,7 +3496,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
@@ -3241,7 +3520,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">github</i>            git, gh and tarballs
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
@@ -3291,7 +3570,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
@@ -3332,7 +3611,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
@@ -3373,7 +3652,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Claude only</i>         nothing but Claude Code itself
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Claude only</i>         nothing but Claude Code itself
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
       <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
@@ -3414,7 +3693,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>              pick services and sites yourself
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Nothing picked yet.</i>
@@ -3494,7 +3773,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
@@ -3519,7 +3798,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
@@ -3544,7 +3823,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Claude only</i>         nothing but Claude Code itself
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Claude only</i>         nothing but Claude Code itself
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
       <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
@@ -3569,7 +3848,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>              pick services and sites yourself
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Nothing picked yet.</i>
@@ -3617,7 +3896,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>            <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>            <i class="s1">now</i>
     <i class="s1">○</i> Development tools
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
@@ -3641,7 +3920,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
     <i class="s1">○</i> No limits            <i class="s1">now</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Development tools</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
 
@@ -3665,7 +3944,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     <i class="s1">○</i> No limits            <i class="s1">now</i>
     <i class="s1">○</i> Development tools
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Claude only</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Claude only</i>
     <i class="s1">○</i> Custom
 
       <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
@@ -3689,7 +3968,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> No limits            <i class="s1">now</i>
     <i class="s1">○</i> Development tools
     <i class="s1">○</i> Claude only
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Nothing picked yet.</i>
@@ -3741,7 +4020,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Holds: 2 services and 8 sites.</i>
@@ -3766,12 +4045,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
   <i class="s1">Hosts (space ticks)                                                  1-1 of 8</i>
-    [<i class="s3">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -3790,12 +4069,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
     [/] Find a service
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)                                                  1-1 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">docs.rs</i>
@@ -3814,12 +4093,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
     [/] Find a service
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)                                                  5-5 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.re…</i> <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.re…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.example-company.com</i>
@@ -3838,12 +4117,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
     [/] Find a service
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)                                                  5-5 of 8</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.re…</i> <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.re…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.example-company.com</i>
@@ -3862,12 +4141,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
     [/] Find a service
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)                                                  8-8 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">mirror.example.net</i>                              <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">mirror.example.net</i>                              <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">mirror.example.net</i>
@@ -3886,13 +4165,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
     [/] Find a service
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
   <i class="s1">Hosts (space ticks)                                                  8-8 of 8</i>
-    [<i class="s3">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+    [<i class="s2">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Add one host by its exact name.</i>
       <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
@@ -3936,7 +4215,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> No limits
     <i class="s1">○</i> Development tools
     <i class="s1">○</i> Claude only
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>               <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>               <i class="s1">now</i>
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Holds: 2 services and 8 sites.</i>
@@ -3960,11 +4239,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                  1-3 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">Code hosting</i>        <i class="s1">1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">1 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
   <i class="s1">Hosts (space ticks)                              1-1 of 8</i>
-    [<i class="s3">✔</i>] docs.rs           <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs           <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -3987,7 +4266,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
   <i class="s1">Hosts (space ticks)                              1-1 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">docs.rs</i>           <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>           <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">docs.rs</i>
@@ -4010,7 +4289,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
   <i class="s1">Hosts (space ticks)                              5-5 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">artifacts.build-…</i> <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">artifacts.build-…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">artifacts.build-cache.eu-central-1.internal.registry…</i>
@@ -4033,7 +4312,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
   <i class="s1">Hosts (space ticks)                              5-5 of 8</i>
-  <i class="s2">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-…</i> <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">artifacts.build-cache.eu-central-1.internal.registry…</i>
@@ -4056,7 +4335,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
   <i class="s1">Hosts (space ticks)                              8-8 of 8</i>
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">mirror.example.n…</i> <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">mirror.example.n…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">mirror.example.net</i>
@@ -4079,8 +4358,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
   <i class="s1">Hosts (space ticks)                              8-8 of 8</i>
-    [<i class="s3">✔</i>] mirror.example.n… <i class="s5">! not checked</i>
-  <i class="s2">▸</i> [+] <i class="s0">Add a host</i>
+    [<i class="s2">✔</i>] mirror.example.n… <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
       <i class="s1">Add one host by its exact name.</i>
       <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
@@ -4126,7 +4405,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
       <i class="s1">Pick services by group and add sites of your own.</i>
       <i class="s1">Holds: 2 services and 1 site.</i>
@@ -4151,12 +4430,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
-    [<i class="s3">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+  <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
   <i class="s1">Hosts (space ticks)</i>
-    [<i class="s3">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
+    [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -4171,7 +4450,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>           any site, nothing blocked
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
@@ -4243,7 +4522,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>           any site, nothing blocked
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
@@ -4338,7 +4617,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
@@ -4413,7 +4692,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -4485,7 +4764,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
     <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
@@ -4528,7 +4807,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -4583,7 +4862,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
     <i class="s1">○</i> No limits            <i class="s1">now</i>
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">Development tools</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
 
@@ -4624,7 +4903,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 6 col 1</span></figcaption><pre style="width:60ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 6 col 1</span></figcaption><pre style="width:60ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until</i>
 <i class="s5">you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on ma</i>
@@ -4656,7 +4935,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>front <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
     <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
@@ -4684,13 +4963,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
-    [<i class="s3">✔</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     8 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        3 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
+    [<i class="s2">✔</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     8 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        3 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-    [<i class="s3">-</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 1 of 4</i>
+    [<i class="s2">-</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 1 of 4</i>
   <i class="s1">Hosts (space ticks)                                                  1-1 of 6</i>
-    [<i class="s3">✔</i>] objects.githubusercontent.com                   <i class="s5">! anyone can upload</i>
+    [<i class="s2">✔</i>] objects.githubusercontent.com                   <i class="s5">! anyone can upload</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -4725,7 +5004,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 3 col 1</span></figcaption><pre style="width:80ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 3 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     Applies to the next box you start.
 <b class="cur"> </b>
 
@@ -4755,7 +5034,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>front <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
-  <i class="s2">▸</i> <i class="s3">●</i> <i class="s0">No limits</i>            <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>            <i class="s1">now</i>
     <i class="s1">○</i> Development tools
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
@@ -4781,11 +5060,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">Services (space ticks, → opens)                  1-3 of 5</i>
     [/] Find a service
-  <i class="s2">▸</i> [<i class="s3">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
-    [<i class="s3">✔</i>] Package registries  <i class="s1">8 of 8</i>
-    [<i class="s3">-</i>] System packages     <i class="s1">3 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
+    [<i class="s2">✔</i>] Package registries  <i class="s1">8 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">3 of 5</i>
   <i class="s1">Hosts (space ticks)                              1-1 of 6</i>
-    [<i class="s3">✔</i>] objects.githubus… <i class="s5">! anyone can upload</i>
+    [<i class="s2">✔</i>] objects.githubus… <i class="s5">! anyone can upload</i>
     [+] Add a host
 
       <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
@@ -4818,7 +5097,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 3 col 1</span></figcaption><pre style="width:60ch">  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 3 col 1</span></figcaption><pre style="width:60ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     Applies to the next box you start.
 <b class="cur"> </b>
 
@@ -4829,6 +5108,555 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-ctrl-c">kit-ctrl-c</h2>
+<p>cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks below until step 9, restored under bash 3 only until step 9</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+<b class="cur"> </b>   <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+  <i class="s3">▸</i> <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
+    <i class="s1">merge on top and never replace it; switch back here any</i>
+    <i class="s1">time.</i>
+
+
+
+
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-list">kit-list</h2>
+<p>cleat kit: the list as it opens with the kit&#x27;s description under it, the cursor on none, then q.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>on-none <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+  <i class="s3">▸</i> <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
+    <i class="s1">merge on top and never replace it; switch back here any</i>
+    <i class="s1">time.</i>
+
+
+
+
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+  <i class="s3">▸</i> <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
+    <i class="s1">merge on top and never replace it; switch back here any</i>
+    <i class="s1">time.</i>
+
+
+
+
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-models">kit-models</h2>
+<p>cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+  <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
+
+  <i class="s3">▸</i> worker  <i class="s0">‹ sonnet ›</i>  <i class="s1">(executes implementation chunks)</i>
+    scout   sonnet  <i class="s1">(read-only exploration)</i>
+
+  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+</pre></figure>
+<figure><figcaption>worker-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+  <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
+
+  <i class="s3">▸</i> worker  <i class="s0">‹ haiku ›</i>  <i class="s1">(executes implementation chunks)</i>
+    scout   sonnet  <i class="s1">(read-only exploration)</i>
+
+  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+</pre></figure>
+<figure><figcaption>scout-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+  <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
+
+    worker  haiku  <i class="s1">(executes implementation chunks)</i>
+  <i class="s3">▸</i> scout   <i class="s0">‹ inherit ›</i>  <i class="s1">(read-only exploration)</i>
+
+  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+  <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
+
+    worker  haiku  <i class="s1">(executes implementation chunks)</i>
+  <i class="s3">▸</i> scout   <i class="s0">‹ inherit ›</i>  <i class="s1">(read-only exploration)</i>
+
+  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="session-ctrl-c">session-ctrl-c</h2>
+<p>cleat session left with Ctrl-C: the list stays under the cursor.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<p>known today: <span class="k">breaks below until step 10</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+<b class="cur"> </b>   just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-list">session-list</h2>
+<p>cleat session: the list as it opens, the cursor on the second and on the last session, then q.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> <i class="s0">just now       0 KB</i> <i class="s1">11111111</i>  <i class="s0">Title 1 of the walk</i>
+    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>last <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
+    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
+  <i class="s3">▸</i> <i class="s0">3d ago         9 MB</i> <i class="s1">33333333</i>  <i class="s0">Title 3 of the walk</i>
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
+    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
+  <i class="s3">▸</i> <i class="s0">3d ago         9 MB</i> <i class="s1">33333333</i>  <i class="s0">Title 3 of the walk</i>
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-menu">session-menu</h2>
+<p>cleat session, enter on a session: its menu, the cursor on Delete, then Esc and the list again.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<p>known today: <span class="k">breaks origin until step 10</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+
+  <i class="s0">Title 2 of the walk</i>
+  <i class="s1">22222222-2222-4222-8222-222222222222  412 KB apparent</i>
+
+  <i class="s3">▸</i> <i class="s0">Rename</i>  <i class="s1">Give this session a name you will recognise</i>
+    Delete  <i class="s1">Move it to the trash (restorable for 30 days)</i>
+    Cancel  <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q back</i>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>on-delete <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+
+  <i class="s0">Title 2 of the walk</i>
+  <i class="s1">22222222-2222-4222-8222-222222222222  412 KB apparent</i>
+
+    Rename  <i class="s1">Give this session a name you will recognise</i>
+  <i class="s3">▸</i> <i class="s0">Delete</i>  <i class="s1">Move it to the trash (restorable for 30 days)</i>
+    Cancel  <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q back</i>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-trash">session-trash</h2>
+<p>cleat session, the trash behind the right arrow: its two sessions, the cursor on the second, the left arrow and the list again.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> <i class="s0">2d ago         1 MB</i> <i class="s1">44444444</i>  <i class="s0">Title 4 of the walk</i>
+    8d ago         3 MB <i class="s1">55555555</i>  Title 5 of the walk
+    <i class="s1">Trash: 2 items, kept 30 days</i>
+
+  <i class="s1">↑/↓ move  ⏎ restore  ← back  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+    2d ago         1 MB <i class="s1">44444444</i>  Title 4 of the walk
+  <i class="s3">▸</i> <i class="s0">8d ago         3 MB</i> <i class="s1">55555555</i>  <i class="s0">Title 5 of the walk</i>
+    <i class="s1">Trash: 2 items, kept 30 days</i>
+
+  <i class="s1">↑/↓ move  ⏎ restore  ← back  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> <i class="s0">just now       0 KB</i> <i class="s1">11111111</i>  <i class="s0">Title 1 of the walk</i>
+    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> <i class="s0">just now       0 KB</i> <i class="s1">11111111</i>  <i class="s0">Title 1 of the walk</i>
+    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
+    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
+    <i class="s1">3 sessions    → trash (2)</i>
+
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
 
 
 
@@ -5058,7 +5886,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     Allowed   9 hosts, HTTPS only. Was no control.
 
     <i class="s1">No box can read or change this file.</i>
-  <i class="s3">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch</i>
  <i class="s5">engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>

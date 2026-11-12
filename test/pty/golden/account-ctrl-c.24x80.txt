@@ -1,0 +1,34 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-ctrl-c
+about    cleat account left with Ctrl-C: the list stays under the cursor.
+command  cleat account
+window   24x80 (rows x columns)
+setup    two accounts, lab-a and work, both signed out
+known    breaks below until step 11
+steps    wait:switch or edit asks key:<DOWN> asks key:<CTRL-C> exit
+ended    exit 130, terminal sane
+
+=== end: main screen, cursor at row 5 col 1
+  1|
+  2|  Claude accounts (box main)
+  3|  /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
+  4|
+  5|   • default       shared     your own ~/.claude login
+  6|  ▸  lab-a         signed out a@example.com
+  7|     work          signed out b@example.com
+  8|
+  9|    no usage recorded for this account
+ 10|    never used in a box
+ 11|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-44 dim: /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
+  5 4-4 fg=green: •
+  5 31-54 dim: your own ~/.claude login
+  6 3-3 fg=cyan: ▸
+  6 6-29 bold: lab-a         signed out
+  7 31-43 dim: b@example.com
+  9 5-38 dim: no usage recorded for this account
+ 10 5-23 dim: never used in a box
+ 11 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close

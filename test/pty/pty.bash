@@ -44,9 +44,14 @@ _pty_setup() {
   # subject breaks one on purpose says which: PTY_RULES=0 for none,
   # PTY_MAX_WRAPS for lines it means to wrap, PTY_LINE_WRAPS=1 for the typed
   # choices and the typed list, whose lines are not folded to the window.
+  # PTY_KNOWN names rules a walk is known to break today, joined by commas.
+  # The walk must then break each of them: see SCENE_KNOWN below.
   PTY_RULES=1
   PTY_MAX_WRAPS=0
   PTY_LINE_WRAPS=0
+  PTY_KNOWN=""
+  # The bash that runs bin/cleat here, for what is known of one bash only.
+  PTY_BASH_MAJOR="$(bash -c 'printf %s "${BASH_VERSINFO[0]}"' 2>/dev/null || true)"
   PTY_CLI="$CLI"
   GLOBAL="$HOME/.config/cleat/config"
   BOX_FILE="$HOME/.config/cleat/egress-boxes/$(_pty_cname "$PROJECT")"
@@ -66,7 +71,8 @@ _pty_cname() {
 # Runs $PTY_CLI in a window of that size. rc 0 when every step was met and
 # every screen the program stopped on kept the rules of ptycheck.py frames.
 # A step that was not met prints why and the screen it stopped on (rc 1). A
-# broken rule prints the stop, the rule and the row (rc 4).
+# broken rule prints the stop, the rule and the row (rc 4). So does a rule
+# named in PTY_KNOWN that the walk did not break.
 pty_walk() {
   local size="$1" rc=0
   shift
@@ -81,9 +87,10 @@ pty_walk() {
     -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
   [ "$rc" = 0 ] || return "$rc"
   [ "${PTY_RULES:-1}" = 1 ] || return 0
-  local lw=()
+  local lw=() kn=()
   if [ "${PTY_LINE_WRAPS:-0}" = 1 ]; then lw=(--line-wraps); fi
-  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
+  if [ -n "${PTY_KNOWN:-}" ]; then kn=(--known "$PTY_KNOWN"); fi
+  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${kn[@]+"${kn[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
   fi
@@ -148,6 +155,90 @@ pty_dev_lines() {
     "allow = release-assets.githubusercontent.com" "allow = sh.rustup.rs"
 }
 
+# ── Seeds ───────────────────────────────────────────────────────────────────
+# Placeholder files a screen needs before it has anything to show. A scene
+# names one with SCENE_SEED and a walk by hand with walk.sh -s: the name
+# "sessions" calls pty_seed_sessions. A seed plants under $HOME, $PROJECT and
+# the config directory as they stand when it is called and leaves one line in
+# PTY_SEED_ABOUT for the golden file. Every id, name and address here is made
+# up. Nothing in a seed may differ from host to host or from run to run on
+# the screen: an age is planted in the middle of the span that prints it. A
+# size the screen reads from the file's length is a count of bytes. A size it
+# reads from du, which counts blocks and the directory around the file, sits
+# in the middle of the megabyte it rounds to: 1280 KB is 1 MB from 1024 KB
+# to 1535 KB.
+
+_pty_config_dir() { printf '%s' "${XDG_CONFIG_HOME:-$HOME/.config}/cleat"; }
+
+# The session directory's name for a project, as _derive_project_session_key
+# makes it for the box main.
+_pty_skey() {
+  local dir
+  dir="$(basename "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C sed 's/[^a-z0-9-]/-/g')"
+  printf '%s-%s' "$dir" "$(printf '%s' "$1" | _md5 | head -c 8)"
+}
+
+# One transcript of exactly <bytes> bytes with its title in the last record,
+# where cleat session reads it. Under 200 bytes it is as short as it gets.
+_pty_seed_transcript() {                 # <file> <uuid> <title> <bytes>
+  local first last pad
+  first="$(printf '{"type":"user","message":{"role":"user","content":"hi"},"sessionId":"%s"}' "$2")"
+  last="$(printf '{"type":"custom-title","customTitle":"%s","sessionId":"%s"}' "$3" "$2")"
+  pad=$(( $4 - ${#first} - ${#last} - 3 ))
+  {
+    printf '%s\n' "$first"
+    if [ "$pad" -gt 0 ]; then head -c "$pad" /dev/zero | LC_ALL=C tr '\0' x; fi
+    printf '\n%s\n' "$last"
+  } > "$1"
+}
+
+# Three sessions of the project and two in its trash.
+#   just now     0 KB  11111111  Title 1 of the walk
+#   2h ago     412 KB  22222222  Title 2 of the walk
+#   3d ago       9 MB  33333333  Title 3 of the walk
+#   trash: 2d ago 1 MB 44444444 Title 4, 8d ago 3 MB 55555555 Title 5
+# The first is dated an hour ahead: cleat reads an age below zero as "just
+# now", which a session written this second leaves after 90 seconds.
+pty_seed_sessions() {
+  local sdir trash now
+  sdir="$HOME/.claude/projects/$(_pty_skey "$PROJECT")"
+  trash="$(_pty_config_dir)/session-trash/${sdir##*/}"
+  now="$(date +%s)"
+  mkdir -p "$sdir" "$trash/$(( now - 216000 ))-44444444-4444-4444-8444-444444444444" \
+    "$trash/$(( now - 734400 ))-55555555-5555-4555-8555-555555555555"
+  _pty_seed_transcript "$sdir/11111111-1111-4111-8111-111111111111.jsonl" \
+    11111111-1111-4111-8111-111111111111 "Title 1 of the walk" 0
+  _pty_seed_transcript "$sdir/22222222-2222-4222-8222-222222222222.jsonl" \
+    22222222-2222-4222-8222-222222222222 "Title 2 of the walk" 421888
+  _pty_seed_transcript "$sdir/33333333-3333-4333-8333-333333333333.jsonl" \
+    33333333-3333-4333-8333-333333333333 "Title 3 of the walk" 9437184
+  _pty_seed_transcript "$trash/$(( now - 216000 ))-44444444-4444-4444-8444-444444444444/44444444-4444-4444-8444-444444444444.jsonl" \
+    44444444-4444-4444-8444-444444444444 "Title 4 of the walk" 1310720
+  _pty_seed_transcript "$trash/$(( now - 734400 ))-55555555-5555-4555-8555-555555555555/55555555-5555-4555-8555-555555555555.jsonl" \
+    55555555-5555-4555-8555-555555555555 "Title 5 of the walk" 3145728
+  python3 -c 'import os, sys, time
+now = time.time()
+for path, delta in zip(sys.argv[1::2], sys.argv[2::2]):
+    os.utime(path, (now + int(delta), now + int(delta)))' \
+    "$sdir/11111111-1111-4111-8111-111111111111.jsonl" 3600 \
+    "$sdir/22222222-2222-4222-8222-222222222222.jsonl" -9000 \
+    "$sdir/33333333-3333-4333-8333-333333333333.jsonl" -302400
+  PTY_SEED_ABOUT="three sessions of the project and two in its trash"
+}
+
+# Two stored accounts beside the shared login, neither signed in: no
+# credential is planted, only the address each was last seen under.
+pty_seed_accounts() {
+  local dir
+  dir="$(_pty_config_dir)/accounts"
+  mkdir -p "$dir/lab-a" "$dir/work"
+  chmod 700 "$dir" "$dir/lab-a" "$dir/work"
+  printf 'who\t%s\n' "a@example.com" > "$dir/lab-a/meta"
+  printf 'who\t%s\n' "b@example.com" > "$dir/work/meta"
+  chmod 600 "$dir/lab-a/meta" "$dir/work/meta"
+  PTY_SEED_ABOUT="two accounts, lab-a and work, both signed out"
+}
+
 # ── Golden frames ───────────────────────────────────────────────────────────
 # test/pty/scenes.bash names the scenes. A scene is walked once per window in
 # a scratch root of its own and its frames are written as text by
@@ -178,6 +269,23 @@ _pty_gold_out() {
   mkdir -p "$PTY_GOLD_OUT"
 }
 
+# What a scene of today is known to break (SCENE_KNOWN): words of the form
+# <rule>:<step> or <rule>@bash<major>:<step>. The rule is one of ptycheck.py
+# frames, the step is the step of the screen kit's plan that ends the fault
+# and takes the word out. A word with @bash3 holds only where bash 3 runs
+# cleat. The walk must break every rule that holds here and no other, so a
+# fault that is mended fails its scene until the word is gone.
+_pty_known_here() {                      # <SCENE_KNOWN>: the rules that hold here, joined by commas
+  local word rule when out=""
+  for word in $1; do
+    rule="${word%%:*}"
+    when=""
+    case "$rule" in *@*) when="${rule#*@}"; rule="${rule%%@*}" ;; esac
+    if [ -z "$when" ] || [ "$when" = "bash${PTY_BASH_MAJOR:-}" ]; then out="${out:+$out,}$rule"; fi
+  done
+  printf '%s' "$out"
+}
+
 # The windows of a scene, as its function sets them.
 pty_gold_sizes() {                       # <scene>
   _scene_reset
@@ -192,6 +300,7 @@ pty_gold_walk() {
   local scene="$1" size="$2" root rc=0 setup="" line
   local keep_home="$HOME" keep_project="$PROJECT" keep_global="$GLOBAL" keep_box="$BOX_FILE"
   local keep_cli="$PTY_CLI" keep_lw="$PTY_LINE_WRAPS" keep_json="$PTY_JSON" keep_tape="$PTY_TAPE"
+  local keep_known="$PTY_KNOWN"
   local stem="$PTY_GOLD_OUT/$scene.$size"
   _scene_reset
   "scene_${scene//-/_}"
@@ -216,6 +325,7 @@ pty_gold_walk() {
   PTY_JSON="$root/walk.json"
   PTY_TAPE="$root/walk.tape"
   PTY_LINE_WRAPS="$SCENE_LINE_WRAPS"
+  PTY_KNOWN="$(_pty_known_here "$SCENE_KNOWN")"
   PTY_CLI="$CLI"
   if [ "$SCENE_CLI" = validated ]; then pty_validated_cli || rc=8; fi
   if [ "${#SCENE_GLOBAL[@]}" -gt 0 ]; then
@@ -229,13 +339,23 @@ pty_gold_walk() {
     setup="${setup:+$setup. }${line%, }"
   fi
   if [ "$SCENE_CLI" = validated ]; then setup="${setup:+$setup. }a validated engine"; fi
+  if [ -n "$SCENE_SEED" ]; then
+    PTY_SEED_ABOUT=""
+    if ! declare -F "pty_seed_$SCENE_SEED" > /dev/null; then
+      echo "scene $scene names the seed $SCENE_SEED and test/pty/pty.bash has no pty_seed_$SCENE_SEED" > "$stem.log"
+      rc=6
+    elif ! "pty_seed_$SCENE_SEED" > "$stem.log" 2>&1; then
+      rc=6
+    fi
+    setup="${setup:+$setup. }$PTY_SEED_ABOUT"
+  fi
   if [ "$rc" = 0 ]; then
     pty_walk "$size" "${SCENE_CMD[@]}" -- "${SCENE_STEPS[@]}" > "$stem.log" 2>&1 || rc=$?
   fi
   if [ -f "$PTY_JSON" ]; then
     line="$(_pty_cname "$PROJECT")"
-    python3 "$PTYGOLD" render --scene "$scene" --about "$SCENE_ABOUT" --setup "$setup" --root "$root" \
-      --cksum "${line##*-}" "$PTY_JSON" > "$stem.txt" 2>> "$stem.log" || rc=7
+    python3 "$PTYGOLD" render --scene "$scene" --about "$SCENE_ABOUT" --setup "$setup" --known "$SCENE_KNOWN" \
+      --root "$root" --cksum "${line##*-}" "$PTY_JSON" > "$stem.txt" 2>> "$stem.log" || rc=7
   fi
   if [ -f "$PTY_TAPE" ]; then cp "$PTY_TAPE" "$stem.tape"; fi
   echo "$rc" > "$stem.rc"
@@ -243,6 +363,7 @@ pty_gold_walk() {
   unset XDG_CONFIG_HOME
   HOME="$keep_home"; PROJECT="$keep_project"; GLOBAL="$keep_global"; BOX_FILE="$keep_box"
   PTY_CLI="$keep_cli"; PTY_LINE_WRAPS="$keep_lw"; PTY_JSON="$keep_json"; PTY_TAPE="$keep_tape"
+  PTY_KNOWN="$keep_known"
   return 0
 }
 

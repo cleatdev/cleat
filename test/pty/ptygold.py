@@ -8,12 +8,14 @@ of the same walk give the same file byte for byte, so "look at the screens"
 is reading a diff. Python 3.9 standard library only.
 
 USAGE
-  ptygold.py render --scene NAME --about TEXT [--setup TEXT] [--root DIR] [--cksum HEX] <walk.json>
+  ptygold.py render --scene NAME --about TEXT [--setup TEXT] [--known WORDS] [--root DIR] [--cksum HEX] <walk.json>
       The golden text of one walk on stdout. --root is the scratch directory
       the walk ran in. Its path is printed as /tmp/cleatgold.XXXXXXXX, so it
       must be as long as that (23 characters) or a row that holds it would
       fold somewhere else. The name of a box's container ends in a checksum
-      of the path. --cksum names it and it is printed as zeros.
+      of the path. --cksum names it and it is printed as zeros. --known is
+      the scene's SCENE_KNOWN (below:7 restored@bash3:7): the rules of
+      ptycheck.py frames the walk breaks today and the step that ends each.
   ptygold.py gallery <golden dir>
       One self-contained HTML page with every frame of every golden file, in
       colour, on stdout.
@@ -25,7 +27,11 @@ USAGE
       One line per golden file: its scene, its window and its frames.
 
 THE FILE
-  scene, about, command, window, setup, steps, ended: one line each.
+  scene, about, command, window, setup, steps, ended: one line each. A walk
+  that is known to break a rule has the line known after setup. When that
+  rule is restored the line ended holds the exit status alone: how the
+  terminal was left is then what differs from one bash to the next. One
+  file has to hold for both.
   === NAME: <main|alt> screen, cursor hidden|cursor at row R col C
   then every row down to the last one in use as "  N|text"
   --- colour
@@ -59,10 +65,28 @@ def plain_words(text, root, cksum=""):
     return CNAME_RE.sub(lambda m: m.group(1) + "-00000000", text)
 
 
-def render(result, scene, about, setup, root, cksum=""):
+KNOWN_RE = re.compile(r"^([a-z]+)(?:@bash(\d+))?:(\d+)$")
+
+
+def known_words(spec):
+    """SCENE_KNOWN as a line for a person. Then whether it names restored."""
+    parts = []
+    restored = False
+    for word in spec.split():
+        m = KNOWN_RE.match(word)
+        if not m:
+            raise Bad("SCENE_KNOWN holds %r, which is not <rule>:<step> or <rule>@bash<major>:<step>" % word)
+        rule, bash, step = m.groups()
+        restored = restored or rule == "restored"
+        parts.append("%s%s until step %s" % (rule, " under bash %s only" % bash if bash else "", step))
+    return ", ".join(parts), restored
+
+
+def render(result, scene, about, setup, root, cksum="", known=""):
     if root and len(root) != len(ROOT_WORDS):
         raise Bad("the scratch root %s is %d characters long, a golden walk needs %d" % (
             root, len(root), len(ROOT_WORDS)))
+    known_line, restored_known = known_words(known)
     rows, cols = result["size"]
     cmd = ["cleat"] + [plain_words(a, root) for a in result["command"][1:]]
     out = [HEAD]
@@ -71,8 +95,13 @@ def render(result, scene, about, setup, root, cksum=""):
     out.append("command  %s\n" % " ".join(cmd))
     out.append("window   %dx%d (rows x columns)\n" % (rows, cols))
     out.append("setup    %s\n" % (setup or "no policy on disk"))
+    if known_line:
+        out.append("known    breaks %s\n" % known_line)
     out.append("steps    %s\n" % " ".join(result.get("steps", [])))
-    out.append("ended    %s\n" % verdict(result))
+    if restored_known and not result.get("error"):
+        out.append("ended    exit %s, the terminal as known says\n" % json.dumps(result.get("exit")))
+    else:
+        out.append("ended    %s\n" % verdict(result))
     for fr in result["frames"]:
         if fr["cursor_hidden"]:
             cur = "cursor hidden"
@@ -294,6 +323,8 @@ def cmd_gallery(argv):
         body.append('<h2 id="%s">%s</h2>\n<p>%s</p>\n<p><span class="k">%s</span> &nbsp; setup: <span class="k">%s</span></p>\n' % (
             html.escape(scene), html.escape(scene), html.escape(first.get("about", "")),
             html.escape(first.get("command", "")), html.escape(first.get("setup", ""))))
+        if first.get("known"):
+            body.append('<p>known today: <span class="k">%s</span></p>\n' % html.escape(first["known"]))
         for doc in group:
             body.append('<h3>%d columns by %d rows &nbsp; <span class="k">%s</span></h3>\n<div class="row">\n' % (
                 doc["size"][1], doc["size"][0], html.escape(doc.get("ended", ""))))
@@ -301,7 +332,8 @@ def cmd_gallery(argv):
                 body.append(frame_html(fr, doc["size"], classes))
                 frames += 1
             body.append("</div>\n")
-    intro = ("<p>Every golden frame of the egress editor and of cleat config, as the tests hold them. "
+    intro = ("<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, "
+             "as the tests hold them. "
              "%d frames of %d walks in %d scenes. The border of a frame is the edge of its window. "
              "Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>\n"
              "<p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>\n<nav>%s</nav>" % (
@@ -369,17 +401,18 @@ def cmd_frames(argv):
 
 
 def cmd_render(argv):
-    opts = {"--scene": None, "--about": "", "--setup": "", "--root": "", "--cksum": ""}
+    opts = {"--scene": None, "--about": "", "--setup": "", "--known": "", "--root": "", "--cksum": ""}
     while argv and argv[0] in opts:
         if len(argv) < 2:
             raise Bad("%s needs a value" % argv[0])
         opts[argv[0]] = argv[1]
         argv = argv[2:]
     if len(argv) != 1 or not opts["--scene"]:
-        raise Bad("render --scene NAME --about TEXT [--setup TEXT] [--root DIR] [--cksum HEX] <walk.json>")
+        raise Bad("render --scene NAME --about TEXT [--setup TEXT] [--known WORDS] [--root DIR] [--cksum HEX] <walk.json>")
     with open(argv[0], encoding="utf-8") as f:
         result = json.load(f)
-    sys.stdout.write(render(result, opts["--scene"], opts["--about"], opts["--setup"], opts["--root"], opts["--cksum"]))
+    sys.stdout.write(render(result, opts["--scene"], opts["--about"], opts["--setup"], opts["--root"], opts["--cksum"],
+                            opts["--known"]))
     return 0
 
 

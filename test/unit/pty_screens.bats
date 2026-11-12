@@ -2,17 +2,21 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # THE SCREENS WITHOUT EYES
 #
-# The egress editor, its typed form and cleat config, each walked in a real
-# terminal (test/pty/ptydrive.py) through every state a person can reach, at
-# several window sizes. What the walks show is judged four ways:
+# The egress editor, its typed form, cleat config, cleat kit, cleat session and
+# cleat account, each walked in a real terminal (test/pty/ptydrive.py) through
+# the states a person can reach, at several window sizes. What the walks show
+# is judged four ways:
 #
 #   golden frames   every kept screen as text with its colours, compared byte
 #                   for byte with the files in test/pty/golden. A change of a
 #                   word, a column or a colour fails here with a diff.
 #                   test/pty/golden.sh update accepts it, review shows it.
 #   the rules       every screen a walk stopped on, by ptycheck.py frames:
-#                   inside the window, no wrap, no scroll, the terminal given
-#                   back as it was. pty_walk applies them to every walk.
+#                   inside the window, no wrap, no scroll but the rows a frame
+#                   redrawn in place lacks, the terminal given back as it was.
+#                   pty_walk applies them to every walk. What a screen of
+#                   today is known to break is named by its scene
+#                   (SCENE_KNOWN) and must then be broken.
 #   on the way      what each redraw showed between two settled screens, by
 #                   ptycheck.py flicker: a whole-screen erase, a scroll, a
 #                   cell that went blank and came back.
@@ -71,7 +75,11 @@ EGRESS_KEY_SCENES="egress-front egress-custom egress-long"
 EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
-CONFIG_SCENES="config-global config-save config-project"
+CONFIG_SCENES="config-global config-save config-project config-ctrl-c"
+# The screens that are not on the screen kit yet, as they are today.
+KIT_SCENES="kit-list kit-models kit-ctrl-c"
+SESSION_SCENES="session-list session-menu session-trash session-ctrl-c"
+ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -87,13 +95,50 @@ CONFIG_SCENES="config-global config-save config-project"
   screens_match $CONFIG_SCENES
 }
 
+@test "screens: cleat kit, cleat session and cleat account draw their golden frames as they are today" {
+  # The before pictures of the screens that move onto the screen kit one
+  # step each. Sessions and accounts are planted by the seeds of
+  # test/pty/pty.bash. What a walk breaks today is named by its scene.
+  screens_match $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES
+}
+
+@test "screens: a scene that names a seed nobody wrote, or what it is known to break in no known form, fails with the reason" {
+  # Scenes of this test alone. Neither reaches a screen: the first stops
+  # before its walk, the second is refused when its frames are written.
+  scene_seedless() {
+    SCENE_ABOUT="A scene whose seed does not exist."
+    SCENE_SIZES="24x80"
+    SCENE_CMD=(--version)
+    SCENE_SEED=nobody
+    SCENE_STEPS=(exit)
+  }
+  scene_misnamed() {
+    SCENE_ABOUT="A scene that names a rule without the step that mends it."
+    SCENE_SIZES="24x80"
+    SCENE_CMD=(--version)
+    SCENE_KNOWN="below"
+    SCENE_STEPS=(exit)
+  }
+  _pty_gold_out
+  pty_gold_walk seedless 24x80
+  run pty_gold_walked seedless 24x80
+  assert_failure
+  assert_line "scene seedless at 24x80: the walk ended with status 6"
+  assert_line "scene seedless names the seed nobody and test/pty/pty.bash has no pty_seed_nobody"
+  pty_gold_walk misnamed 24x80
+  run pty_gold_walked misnamed 24x80
+  assert_failure
+  assert_line "scene misnamed at 24x80: the walk ended with status 7"
+  assert_line "ptygold: SCENE_KNOWN holds 'below', which is not <rule>:<step> or <rule>@bash<major>:<step>"
+}
+
 @test "screens: every scene has its golden files, no file is left over and the gallery shows what they hold" {
   # No walk here: the files against the list of scenes. A scene taken out of
   # test/pty/scenes.bash must take its files with it and a new one needs
   # them, both by test/pty/golden.sh update.
   local scene size want=""
   # A scene in no group would be walked and never compared.
-  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $CONFIG_SCENES"
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $CONFIG_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
   assert_success
   assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do

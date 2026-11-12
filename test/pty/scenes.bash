@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The scenes of the golden frames: every screen and state of the egress
-# editor, of its typed form and of cleat config, each as one walk.
+# editor, of its typed form and of cleat config, then cleat kit, cleat session
+# and cleat account as they are today, each as one walk.
 # Sourced by test/unit/pty_screens.bats after test/pty/pty.bash. bash 3.2 safe.
 #
 # A scene is a function named scene_<name with _ for ->. It sets:
@@ -15,19 +16,29 @@
 #                 engine check passes, which is what a Mac with Docker Desktop
 #                 shows. Without it the amber engine line takes a row
 #   SCENE_LINE_WRAPS  optional: 1 lets typed lines wrap (the typed form)
+#   SCENE_SEED    optional: the name of a seed of test/pty/pty.bash, planted in
+#                 the scratch home before the walk (sessions, accounts)
+#   SCENE_KNOWN   optional: the rules of ptycheck.py frames this walk breaks
+#                 today, as <rule>:<step> or <rule>@bash3:<step>. The step is
+#                 the one of the screen kit's plan that mends it and takes the
+#                 word out. The walk must break each of them, so a word cannot
+#                 stay after its fault is gone. Never add one for a new screen
 # A new scene goes in PTY_SCENES and gets its files from
 # test/pty/golden.sh update.
 #
-# Steps on a full screen use press: and frame. cleat config is redrawn in
-# place, so there every key is one key: step followed by asks. A frame is
-# kept only once the screen has settled: before a snap: of a prompt or a
-# question comes at:, which waits for the cursor to sit after its text. A
-# wait: is met as soon as the text is there, with the cursor still on its way.
+# Steps on a full screen use press: and frame. cleat config, cleat kit, cleat
+# session and cleat account are redrawn in place, so there every key is one
+# key: step followed by asks. A key that opens another screen there (a menu,
+# the trash, the models of a kit) is followed by wait: for the last line that
+# screen draws, which is its key hints. Then comes asks. A frame is kept only
+# once the screen has settled: before a snap: of a prompt or a question comes
+# at:, which waits for the cursor to sit after its text. A wait: is met as
+# soon as the text is there, with the cursor still on its way.
 #
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated typed-choices typed-list config-global config-save config-project"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated typed-choices typed-list config-global config-save config-project config-ctrl-c kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -38,6 +49,8 @@ _scene_reset() {
   SCENE_BOX=()
   SCENE_CLI=""
   SCENE_LINE_WRAPS=0
+  SCENE_SEED=""
+  SCENE_KNOWN=""
 }
 
 scene_egress_front() {
@@ -175,4 +188,105 @@ scene_config_project() {
   SCENE_CMD=(config --project)
   SCENE_STEPS=("wait:↑/↓ move" asks snap:opens "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks
     snap:env-ticked "key:<ENTER>" "wait:Create .cleat.env in" "at:? [Y/n]" snap:asks-for-env-file "key:n<ENTER>" exit)
+}
+
+# ── The screens that are not on the screen kit yet, as they are today ───────
+# The before pictures. Each of these screens moves onto the kit in a step of
+# its own and its files here are redrawn by that step. A walk left with
+# Ctrl-C keeps one frame, the screen as the shell gets it back.
+
+scene_config_ctrl_c() {
+  SCENE_ABOUT="cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(config)
+  SCENE_KNOWN="below:7 restored@bash3:7"
+  SCENE_STEPS=("wait:↑/↓ move" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
+}
+
+scene_kit_list() {
+  SCENE_ABOUT="cleat kit: the list as it opens with the kit's description under it, the cursor on none, then q."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(kit)
+  SCENE_STEPS=("wait:q cancel" asks snap:opens "key:<DOWN>" asks snap:on-none key:q exit)
+}
+
+scene_kit_models() {
+  SCENE_ABOUT="cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(kit)
+  SCENE_STEPS=("wait:q cancel" asks "key:<ENTER>" "wait:enable kit" asks snap:models "key:<RIGHT>" asks
+    snap:worker-changed "key:<DOWN>" asks "key:<LEFT>" asks snap:scout-changed key:q exit)
+}
+
+scene_kit_ctrl_c() {
+  SCENE_ABOUT="cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(kit)
+  SCENE_KNOWN="below:9 restored@bash3:9"
+  SCENE_STEPS=("wait:q cancel" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
+}
+
+scene_session_list() {
+  SCENE_ABOUT="cleat session: the list as it opens, the cursor on the second and on the last session, then q."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(session)
+  SCENE_SEED=sessions
+  SCENE_STEPS=("wait:rename or delete" asks snap:opens "key:<DOWN>" asks snap:second "key:<DOWN>" asks snap:last
+    key:q exit)
+}
+
+scene_session_menu() {
+  SCENE_ABOUT="cleat session, enter on a session: its menu, the cursor on Delete, then Esc and the list again."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(session)
+  SCENE_SEED=sessions
+  SCENE_KNOWN="origin:10"
+  SCENE_STEPS=("wait:rename or delete" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
+    "key:<DOWN>" asks snap:on-delete "key:<ESC>" "wait:rename or delete" asks snap:list-again key:q exit)
+}
+
+scene_session_trash() {
+  SCENE_ABOUT="cleat session, the trash behind the right arrow: its two sessions, the cursor on the second, the left arrow and the list again."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(session)
+  SCENE_SEED=sessions
+  SCENE_STEPS=("wait:rename or delete" asks "key:<RIGHT>" "wait:⏎ restore" asks snap:trash "key:<DOWN>" asks
+    snap:second "key:<LEFT>" "wait:rename or delete" asks snap:list-again key:q exit)
+}
+
+scene_session_ctrl_c() {
+  SCENE_ABOUT="cleat session left with Ctrl-C: the list stays under the cursor."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(session)
+  SCENE_SEED=sessions
+  SCENE_KNOWN="below:10"
+  SCENE_STEPS=("wait:rename or delete" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
+}
+
+scene_account_list() {
+  SCENE_ABOUT="cleat account: the list as it opens on the shared login, the cursor on each of the two stored accounts, then q."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_STEPS=("wait:switch or edit" asks snap:opens "key:<DOWN>" asks snap:lab-a "key:<DOWN>" asks snap:work
+    key:q exit)
+}
+
+scene_account_menu() {
+  SCENE_ABOUT="cleat account, enter on an account: its menu, the cursor on Rename, then Esc and the list again."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_KNOWN="origin:11"
+  SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
+    "key:<DOWN>" asks snap:on-rename "key:<ESC>" "wait:switch or edit" asks snap:list-again key:q exit)
+}
+
+scene_account_ctrl_c() {
+  SCENE_ABOUT="cleat account left with Ctrl-C: the list stays under the cursor."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_KNOWN="below:11"
+  SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
 }

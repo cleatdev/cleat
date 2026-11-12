@@ -1,4 +1,5 @@
 U+00B7  ·  ambiguous  middle dot
+U+2022  •  ambiguous  bullet
 U+2026  …  ambiguous  horizontal ellipsis
 U+2039  ‹  neutral    single left-pointing angle quotation mark
 U+203A  ›  neutral    single right-pointing angle quotation mark
@@ -12,5 +13,5 @@ U+25CB  ○  ambiguous  white circle
 U+25CF  ●  ambiguous  black circle
 U+2714  ✔  neutral    heavy check mark
 U+2718  ✘  neutral    heavy ballot x
-glyphs: 14 outside ASCII, 8 of ambiguous width, 0 refused
-wide: 34 of 320 screens break when ambiguous characters take two columns (1 at 20x70, 1 at 22x60, 12 at 23x60, 20 at 24x70)
+glyphs: 15 outside ASCII, 9 of ambiguous width, 0 refused
+wide: 34 of 355 screens break when ambiguous characters take two columns (1 at 20x70, 1 at 22x60, 12 at 23x60, 20 at 24x70)

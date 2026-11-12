@@ -8,8 +8,12 @@ escape sequence that arrives in two reads and what is left behind after Ctrl-C.
 | File | What it is |
 |---|---|
 | `ptydrive.py` | The driver and its terminal emulator. Python 3.9 standard library only, macOS and Linux |
-| `pty.bash` | The bats helpers: `pty_walk`, the `pty_*` readers, policy fixtures |
+| `pty.bash` | The bats helpers: `pty_walk`, the `pty_*` readers, policy fixtures, the seeds, the golden walks |
 | `walk.sh` | One walk by hand, with the docker stub and a scratch HOME set up for you |
+| `ptycheck.py` | Plays a recorded walk again and judges it: the rules every stopped screen must keep, what a redraw showed on its way, the characters, the same bytes through tmux |
+| `scenes.bash` | The scenes of the golden frames, one walk each |
+| `ptygold.py` | Writes the kept frames of a walk as text with their colours. Builds the gallery and the review page |
+| `golden.sh` | `check`, `update`, `review` and `gallery` for the files in `golden/` |
 | `keysweep.py` | Presses every key byte once, each right after a resize. Counts the ones a key reader took for Enter. For the bash 3.2 trap bug told in its header |
 | `pyte_compare.py` | Optional. Checks the emulator against pyte on recorded walks. Never run by the suite |
 
@@ -37,6 +41,7 @@ daemon, where a saved global policy is pushed into every running caged box.
 test/pty/walk.sh -g 'mode = strict' -g 'pack = npm' 24x80 egress main -- frame key:q exit   # a policy on disk, box scope
 test/pty/walk.sh -g 'mode = strict' -b 'pack = go' 24x80 egress main -- frame key:q exit     # the box's own file too
 test/pty/walk.sh -k 24x80 egress -- frame 'press:<DOWN>' 'key:<ENTER>' 'wait:Save?' 'key:y<ENTER>' exit   # keep the saved file
+test/pty/walk.sh -s sessions 24x80 session -- 'wait:rename or delete' asks key:q exit       # three made-up sessions first
 CLEAT_BIN=/path/to/other/cleat test/pty/walk.sh 24x80 egress -- frame key:q exit            # another binary
 PATH="$HOME/.local/opt/bash32-path:$PATH" test/pty/walk.sh 24x80 egress -- frame key:q exit # under bash 3.2
 ```
@@ -52,6 +57,7 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 | `wait:TEXT` | Waits until `TEXT` is on a row of the screen |
 | `gone:TEXT` | Waits until `TEXT` is on no row |
 | `at:TEXT` | Waits until the cursor sits right after `TEXT` on its row: a typed prompt with everything above it printed |
+| `asks` | Waits until the program has answered the last key and asks for the next. For a screen redrawn in place with no `ESC[J` at its end (`cleat config`, `kit`, `session`, `account`), where `frame` has nothing to count |
 | `snap:NAME` | Keeps the screen as it is now under `NAME` |
 | `press:KEYS` | Sends the keys one at a time and waits for a frame after each |
 | `key:KEYS` | Sends the keys and waits for nothing |
@@ -74,6 +80,10 @@ Which step after which key:
 - The typed choices and the typed list print their prompt last, below lines that were on the screen before. Use
   `at:` with the end of the prompt (`at:or q to cancel:`, `at:>`). A key sent while the lines above the prompt are
   still being printed is echoed by the terminal in the middle of them.
+- `cleat config`, `cleat kit`, `cleat session` and `cleat account` are redrawn in place and end no frame with
+  `ESC[J`. There every key is one `key:` step followed by `asks`. A key that opens another screen there (a menu,
+  the trash, the models of a kit) is followed by `wait:` for the last line that screen draws, its key hints, then
+  by `asks`.
 - A key that ends the program is `key:q`, then `exit`.
 
 A lone Esc is handled by the driver. bash only takes `ESC` as the Esc key when nothing follows it for a second, so
@@ -129,6 +139,67 @@ true 22 row minimum. One constant differs in that copy.
 
 A test that fails prints what the walk waited for and the screen it had. To look closer, run the same steps
 through `walk.sh`.
+
+## The rules every walk is judged by
+
+`pty_walk` hands the tape of every walk to `ptycheck.py frames`. A stop is the screen at the moment a key went out
+that the program had asked for, or the screen at the end. Every stop must keep the rules listed at the top of
+`ptycheck.py`: no row at the window's edge, no wrapped line, no scroll of the full screen, the cursor where a
+person expects it, the terminal given back as it was. A broken rule fails the walk with status 4 and names the
+stop, the rule and the row.
+
+A screen redrawn in place is a stop on the shell's own screen with the cursor hidden. Its frame is the rows from
+the cursor's row down to the last one in use. Three rules hold it:
+
+| Rule | What it asks |
+|---|---|
+| `origin` | The hidden cursor waits in column 1 of a line that is not empty, the frame's first line. The frame is at most the window's rows minus one, so a row of what was above always stays |
+| `scroll` | Since the stop before, the terminal scrolled by exactly the rows the frame lacks below it: max(0, the row the cursor waited on + the frame's height now - the window's rows), rows from 0. A frame that grew at the bottom of the window passes. One row more or one row less does not |
+| `moved` | The cursor's row now is its row before minus the rows scrolled |
+
+`scroll` and `moved` compare a stop with the one before when both are redrawn in place, the window kept its size
+and the cursor was not shown in between. A cursor shown since the stop before means the program printed lines and
+began a new frame under them, which may scroll as it opens.
+
+A walk that breaks a rule on purpose says so: `PTY_RULES=0` for none, `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for
+lines that may wrap. `PTY_KNOWN=below,restored` names rules a walk is known to break today. Each named rule must
+then be broken: it is reported and not counted. A named rule the walk keeps fails it, so a name cannot stay
+after its fault is mended.
+
+## Golden frames
+
+`scenes.bash` names the scenes. A scene is one walk of the real binary in a scratch root of its own, once per
+window size. Every `snap:` of it and the screen at the end are written as text with their colours and compared byte
+for byte with `golden/<scene>.<ROWSxCOLS>.txt` by `test/unit/pty_screens.bats`.
+
+```bash
+test/pty/golden.sh check     # walk every scene and compare
+test/pty/golden.sh update    # rewrite the files, glyphs.list and the gallery. Takes the suite's lock
+test/pty/golden.sh review    # one page with only the frames that differ from the last commit, old beside new
+```
+
+A change of looks is a diff of these files. Run `update`, read `review` and the diff line by line, then commit
+both. `golden/gallery.html` shows every frame in colour.
+
+To add a scene, write a function `scene_<name>` in `scenes.bash`, add its name to `PTY_SCENES` and to a group in
+`pty_screens.bats`, then run `update`. Beside the steps a scene may set:
+
+| Variable | What it does |
+|---|---|
+| `SCENE_GLOBAL`, `SCENE_BOX` | The lines of a policy on disk before the walk |
+| `SCENE_CLI=validated` | Walks the copy of the binary whose engine check passes |
+| `SCENE_LINE_WRAPS=1` | Lets typed lines wrap (the typed form) |
+| `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
+| `SCENE_KNOWN="<rule>:<step> ..."` | The rules this walk breaks today and the step of the screen kit's plan that mends each. `restored@bash3:7` holds only where bash 3 runs cleat. The golden file says it on a line `known`. Only for a screen that is older than the kit. Never add one for a new screen |
+
+The scenes of `cleat kit`, `cleat session` and `cleat account` and the four that end in Ctrl-C are the screens as
+they are today, before each moves onto the screen kit. What they are known to break:
+
+| Scene | Rule | Why |
+|---|---|---|
+| `config-ctrl-c`, `kit-ctrl-c` | `below`. Under bash 3.2 `restored` too | The block stays under the cursor. bash 3.2 leaves the terminal without echo |
+| `session-ctrl-c`, `account-ctrl-c` | `below` | The list stays under the cursor |
+| `session-menu`, `account-menu` | `origin` | The menu parks its hidden cursor on the empty line above its rows |
 
 ## What the emulator covers
 

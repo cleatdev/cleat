@@ -1210,8 +1210,10 @@ SH
 # Tests of the instrument, so a green run above means something: it sees a
 # terminal left dirty, it names what it cannot model, it says what it waited
 # for and it sends no key to a program that asks for none. The rules every
-# walk is judged by each refuse a small program that breaks them. The
-# flicker check sees what a redraw showed on its way.
+# walk is judged by each refuse a small program that breaks them. A screen
+# redrawn in place may grow by the rows it lacks and by no other number. A
+# rule a walk is known to break must be broken. The flicker check sees what
+# a redraw showed on its way.
 
 @test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
   # The subject is a terminal left dirty, which the rules exist to refuse.
@@ -1297,6 +1299,159 @@ SH
   run pty_walk 24x80 -c 'printf "\\033[?25lgone\\r\\n"' -- wait:gone exit
   assert_failure 4
   assert_output --partial "stop 1 (end, main 24x80): restored: exit 0, TERMINAL NOT SANE (cursor hidden)"
+}
+
+# A small screen redrawn in place, for the rules of such a screen. The
+# functions a test's own line of program calls, then that line, as
+# $TEST_TEMP/small.prog. Run by: pty_walk <size> "$TEST_TEMP/small.prog".
+#   paint <n>        a frame of n lines from the cursor's row, as the screen
+#                    kit paints one: each line with ESC[K after its text, a
+#                    newline between two lines and none after the last,
+#                    ESC[J, then the cursor back on the first line, column 1
+#   paint <n> nl     with a newline after the last line too, so the frame
+#                    takes one row more than it has lines
+#   paint <n> short  with the way back up one row short, so the cursor waits
+#                    on the second line
+#   leave <n>        from the first line of a frame of n lines to the line
+#                    under it, the cursor shown again
+small_screen() {                         # <program>
+  cat > "$TEST_TEMP/small.prog" <<'SH'
+paint() {
+  local n="$1" how="${2:-}" i=1 up out=""
+  while [ "$i" -le "$n" ]; do
+    out="${out}line $i of $n"$'\033[K'
+    if [ "$i" -lt "$n" ] || [ "$how" = nl ]; then out="${out}"$'\r\n'; fi
+    i=$(( i + 1 ))
+  done
+  out="${out}"$'\033[J\r'
+  up=$(( n - 1 ))
+  if [ "$how" = nl ]; then up="$n"; fi
+  if [ "$how" = short ]; then up=$(( n - 2 )); fi
+  if [ "$up" -gt 0 ]; then out="${out}"$'\033['"${up}A"; fi
+  printf '%s' "$out"
+}
+shell_lines() { local i=1; while [ "$i" -le "$1" ]; do printf 'shell line %d\r\n' "$i"; i=$(( i + 1 )); done; }
+hide() { printf '\033[?25l'; }
+key() { IFS= read -rsn1 _; }
+leave() { if [ "$1" -gt 1 ]; then printf '\033[%dB' "$(( $1 - 1 ))"; fi; printf '\r\n\033[?25h'; }
+SH
+  printf '%s\n' "$1" >> "$TEST_TEMP/small.prog"
+}
+
+@test "egress pty: the rules let a screen redrawn in place fill all but one row, grow by exactly the rows it lacks and begin again under printed lines" {
+  PTY_CLI=bash
+  # Nine lines under one line of the shell in a window of ten rows, drawn
+  # twice where they stand, then four: nothing scrolls and nothing moves.
+  small_screen 'shell_lines 1; hide; paint 9; key; paint 9; key; paint 4; key; leave 4'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x frame key:x exit
+  assert_success
+  run pty_check stops
+  assert_line --regexp '^stop 2 \(x, main 10x40\), cursor hidden, at [0-9]+ ms, 0 wraps, 0 scrolls$'
+  # Three lines from row 7, then six from the same row. Rows 7 to 12 do not
+  # exist in a window of ten, so the terminal scrolls by the two that are
+  # missing and the frame stands two rows higher. Drawn again it scrolls no
+  # more. A shorter frame after it leaves what is above alone.
+  small_screen 'shell_lines 6; hide; paint 3; key; paint 6; key; paint 6; key; paint 2; key; leave 2'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x frame key:x frame key:x exit
+  assert_success
+  run pty_check stops
+  assert_line --regexp '^stop 2 \(x, main 10x40\), cursor hidden, at [0-9]+ ms, 0 wraps, 2 scrolls$'
+  assert_line --regexp '^stop 3 \(x, main 10x40\), cursor hidden, at [0-9]+ ms, 0 wraps, 0 scrolls$'
+  assert_line --regexp '^stop 4 \(x, main 10x40\), cursor hidden, at [0-9]+ ms, 0 wraps, 0 scrolls$'
+  # The frame is left with its cursor shown, lines are printed under it and a
+  # new frame begins under those. It may scroll as it opens: it is no redraw
+  # of the frame above.
+  small_screen 'shell_lines 6; hide; paint 3; key; leave 3; printf "a receipt\r\nand its second line\r\n\r\n"; hide; paint 3; key; leave 3'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check stops
+  assert_line --regexp '^stop 2 \(x, main 10x40\), cursor hidden, at [0-9]+ ms, 0 wraps, 5 scrolls, cursor shown on the way$'
+}
+
+@test "egress pty: the rules refuse a screen redrawn in place that scrolls a row more or a row less than it lacks, is as tall as the window, is drawn a row lower, goes on under printed lines or parks its cursor off the start of its first line" {
+  PTY_CLI=bash
+  # A newline after the last line: six lines from row 7 lack two rows and
+  # the terminal scrolled three.
+  small_screen 'shell_lines 6; hide; paint 3 nl; key; paint 6 nl; key; leave 7'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 2 (x, main 10x40): scroll: a screen redrawn in place scrolled 3 rows where its height asks for 2"
+  # Drawn from the row above the one its cursor waited on: one row scrolled
+  # where two are missing. The frame is not where it was either.
+  small_screen 'shell_lines 6; hide; paint 3; key; printf "\033[1A"; paint 6; key; leave 6'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 2 (x, main 10x40): scroll: a screen redrawn in place scrolled 1 row where its height asks for 2"
+  assert_output --partial "stop 2 (x, main 10x40): moved: a screen redrawn in place moved 1 row up"
+  # Ten lines in a window of ten rows. Nothing scrolls. Nothing of what was
+  # above is left in view.
+  small_screen 'hide; paint 10; key; leave 10'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 10x40): origin: a screen redrawn in place is 10 rows tall in a window of 10, where 9 is the most that leaves a row of what was above"
+  # The way back up one row short. Three lines are too few for an eye that
+  # compares rows: the cursor's row says it.
+  small_screen 'shell_lines 1; hide; paint 3 short; key; paint 3 short; key; leave 2'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 2 (x, main 10x40): moved: a screen redrawn in place moved 1 row down"
+  # Lines printed under a frame and a second frame under those, the cursor
+  # never shown in between: to a person the screen jumped.
+  small_screen 'shell_lines 6; hide; paint 3; key; printf "\033[2B\r\na receipt\r\nand its second line\r\n\r\n"; paint 3; key; leave 3'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 2 (x, main 10x40): scroll: a screen redrawn in place scrolled 5 rows where its height asks for 0"
+  assert_output --partial "stop 2 (x, main 10x40): moved: a screen redrawn in place moved 6 rows down"
+  # The cursor back on the first line and not in its first column.
+  small_screen 'shell_lines 1; hide; printf "one\033[K\r\ntwo\033[K\033[J\033[1A"; key; printf "\r\033[1B\r\n\033[?25h"'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 10x40): origin: the hidden cursor of a screen redrawn in place waits at row 2 column 4, not in column 1: one"
+  # The cursor on an empty line above the frame, where the menus of cleat
+  # session and cleat account park it today.
+  small_screen 'shell_lines 1; hide; printf "\033[K\r\none\033[K\r\ntwo\033[K\033[J\r\033[2A"; key; printf "\033[2B\r\n\033[?25h"'
+  run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 10x40): origin: the hidden cursor of a screen redrawn in place waits on row 2, which is empty, not on the first line of its frame"
+}
+
+@test "egress pty: a rule a walk is known to break is reported and not counted, one it keeps fails the walk and what is known of one bash holds under that bash alone" {
+  PTY_CLI=bash
+  # Text left below the cursor at the end. Refused, then named as known.
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A\\r"' -- wait:three exit
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): below: text is left below the cursor on row 2: two"
+  PTY_KNOWN=below
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A\\r"' -- wait:three exit
+  assert_success
+  run pty_check frames --known below
+  assert_success
+  assert_line "walk.tape: stop 1 (end, main 24x80): known: below: text is left below the cursor on row 2: two"
+  assert_line "frames: 1 stops in 1 walk, 0 broken rules, 1 known"
+  # Another rule broken beside the known one is counted as ever.
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A"' -- wait:three exit
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): column: the cursor ends at column 6"
+  assert_output --partial "frames: 1 stops in 1 walk, 1 broken rule, 1 known"
+  # The fault is mended and the name stayed: that fails too, so a name
+  # cannot outlive what it excuses.
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\n"' -- wait:two exit
+  assert_failure 4
+  assert_output --partial "walk.tape: known: below is named as known and no stop of this walk breaks it. Take the name out."
+  # A name that is no rule excuses nothing.
+  PTY_KNOWN=bellow
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\n"' -- wait:two exit
+  assert_failure 4
+  assert_output --partial "ptycheck: --known takes rules of frames"
+  # What a scene names for one bash holds only where that bash runs cleat.
+  PTY_BASH_MAJOR=5
+  run _pty_known_here "below:7 restored@bash3:7"
+  assert_output "below"
+  PTY_BASH_MAJOR=3
+  run _pty_known_here "below:7 restored@bash3:7"
+  assert_output "below,restored"
+  run _pty_known_here ""
+  assert_output ""
 }
 
 @test "egress pty: the flicker check sees a whole-screen erase, a scroll and a row that went blank between two frames and nothing in a redraw that only overwrites" {

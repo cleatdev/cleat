@@ -8,10 +8,13 @@ person looking at the screen would have had to say. Python 3.9 standard
 library only. tmux is needed by the tmux command alone.
 
 USAGE
-  ptycheck.py frames  [--max-wraps N] [--line-wraps] <tape>...
+  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--known RULE,...] <tape>...
       Every screen the program stopped on (it asked for a key, or it ended)
       against the rules below. Exit 1 when one is broken. --line-wraps lets
       lines typed at on the shell's own screen reach the edge and wrap.
+      --known names rules these walks are known to break today. Each walk
+      must break every one of them: it is reported and not counted. A named
+      rule that a walk keeps is counted, so a name cannot outlive its fault.
   ptycheck.py flicker [--detail] [--expect erases=N,scrolls=N,cells=N] <tape>...
       What each redraw showed on its way from one stopped screen to the next:
       a whole-screen erase, a scroll, a cell that went blank and came back.
@@ -31,18 +34,28 @@ USAGE
       ptydrive.py, compared at every stop: rows, cursor, screen, attributes.
       Exit 1 on a difference, 2 when tmux is not on this host.
   ptycheck.py stops   <tape>
-      The stops of a tape, one line each. For a person reading a failure.
+      The stops of a tape, one line each: where the cursor is, what wrapped
+      and scrolled on the way, whether the screen was switched or the cursor
+      shown on the way. For a person reading a failure.
 
 THE RULES OF frames
   edge      no row reaches the window's last column
   wrap      no line ran past the last column and wrapped
-  scroll    the full screen never scrolls. A screen redrawn in place on the
-            shell's own screen (cleat config) scrolls only while it opens
+  scroll    the full screen never scrolls. A screen redrawn in place
+            scrolls by exactly the rows its frame lacks below it and by no
+            other number: max(0, the row its cursor waited on + the height
+            of the frame now - the rows of the window), rows from 0
   outside   no cursor address beyond the window
   cursor    a cursor that shows sits after the last thing printed: nothing to
             its right, nothing below it
   empty     the program never waits for a key on an empty full screen
-  moved     a screen redrawn in place draws every row where it was
+  origin    the hidden cursor of a screen redrawn in place waits in column 1
+            of a line that is not empty, the first line of its frame. From
+            there to the last row in use is at most the window's rows minus
+            one, so a row of what was above always stays
+  moved     a screen redrawn in place is drawn from the row its cursor
+            waited on: the cursor's row now is its row before minus the rows
+            scrolled
   broken    no U+FFFD on the screen: a character cut in half
   The last stop of a walk that ended, as well:
   ended     the program ended by itself
@@ -51,6 +64,15 @@ THE RULES OF frames
   colour    no colour or attribute left on for the shell's prompt
   column    the cursor at the start of a line
   below     nothing printed below the cursor
+
+A SCREEN REDRAWN IN PLACE
+  A stop on the shell's own screen with the cursor hidden. Its frame is the
+  rows from the cursor's row down to the last one in use. scroll and moved
+  compare it with the stop before when that was one too, the window kept its
+  size and the cursor was not shown in between. A cursor shown since the
+  stop before means the program printed lines or asked a question and began
+  a new frame under them, which may scroll as it opens. origin holds at
+  every such stop that does not follow a resize.
 
 A STOP
   The screen at the moment the driver sent a key the program had asked for,
@@ -126,6 +148,7 @@ class Stop:
         self.clears = 0
         self.switched = False
         self.resized = False
+        self.reopened = False           # the cursor was shown on the way here
         self.flicker = None
 
     def name(self):
@@ -156,6 +179,7 @@ class Replay:
         self.m_clears = emu.clears
         self.m_alt = emu.on_alt
         self.m_entered = emu.alt_entered
+        self.m_shows = emu.shows
         self.switched = False
         self.resized = False
         self.track = {}                # (r, c) -> [(value, chunk, ms), ...]
@@ -217,6 +241,7 @@ class Replay:
         st.clears = emu.clears - self.m_clears
         st.switched = self.switched or emu.on_alt != self.m_alt or emu.alt_entered != self.m_entered
         st.resized = self.resized
+        st.reopened = emu.shows != self.m_shows
         if self.journal is not None:
             self._settle()
             st.flicker = self.found
@@ -248,8 +273,7 @@ def frame_rules(rp, max_wraps=0, line_wraps=False):
     """The broken rules of one tape, as (stop, rule, words)."""
     bad = []
     tape = rp.tape
-    opened = False                      # a screen redrawn in place has drawn once
-    before = None                       # its stop before this one
+    before = None                       # the stop before, when it was redrawn in place
     for st in rp.stops:
         last = st.kind == "end"
         ended = last and tape.get("ended") == "exited" and not tape.get("error")
@@ -270,8 +294,30 @@ def frame_rules(rp, max_wraps=0, line_wraps=False):
         if not last:
             if st.scrolls and st.screen == "alt" and not st.switched:
                 bad.append((st, "scroll", "the full screen scrolled %d row%s" % (st.scrolls, "" if st.scrolls == 1 else "s")))
-            if st.scrolls and in_place and opened and not st.resized:
-                bad.append((st, "scroll", "a screen redrawn in place scrolled %d row%s" % (st.scrolls, "" if st.scrolls == 1 else "s")))
+            if in_place and not st.resized:
+                r, c = st.cursor
+                used = [n for n in range(st.rows) if st.widths[n]]
+                height = used[-1] - r + 1 if used and used[-1] >= r else 0
+                if c != 0:
+                    bad.append((st, "origin", "the hidden cursor of a screen redrawn in place waits at row %d column %d, not in column 1: %s" % (
+                        r + 1, c + 1, st.lines[r])))
+                elif not st.widths[r]:
+                    bad.append((st, "origin", "the hidden cursor of a screen redrawn in place waits on row %d, which is empty, not on the first line of its frame" % (r + 1)))
+                if height > st.rows - 1:
+                    bad.append((st, "origin", "a screen redrawn in place is %d rows tall in a window of %d, where %d is the most that leaves a row of what was above" % (
+                        height, st.rows, st.rows - 1)))
+                # A frame may grow. Drawn from the row its cursor waited on,
+                # it scrolls by the rows it lacks below and by no other
+                # number. Its first line is then that many rows higher.
+                if before is not None and before.rows == st.rows and not st.reopened:
+                    need = max(0, before.cursor[0] + height - st.rows)
+                    if st.scrolls != need:
+                        bad.append((st, "scroll", "a screen redrawn in place scrolled %d row%s where its height asks for %d" % (
+                            st.scrolls, "" if st.scrolls == 1 else "s", need)))
+                    k = r - (before.cursor[0] - st.scrolls)
+                    if k:
+                        bad.append((st, "moved", "a screen redrawn in place moved %d row%s %s" % (
+                            abs(k), "" if abs(k) == 1 else "s", "down" if k > 0 else "up")))
             if st.outside:
                 bad.append((st, "outside", "%d cursor address%s beyond the window" % (st.outside, "" if st.outside == 1 else "es")))
             if not st.cursor_hidden and not stale:
@@ -283,12 +329,6 @@ def frame_rules(rp, max_wraps=0, line_wraps=False):
                     bad.append((st, "cursor", "the cursor shows at row %d with text below it on row %d: %s" % (r + 1, below[0] + 1, st.lines[below[0]])))
             if st.screen == "alt" and not any(st.widths):
                 bad.append((st, "empty", "the program waits for a key on an empty full screen"))
-            if in_place and before is not None and not st.resized and before.rows == st.rows:
-                k = moved_by(before.lines, st.lines)
-                if k:
-                    bad.append((st, "moved", "a screen redrawn in place moved %d row%s %s" % (
-                        abs(k), "" if abs(k) == 1 else "s", "down" if k > 0 else "up")))
-            opened = opened or in_place
             before = st if in_place else None
         for n, line in enumerate(st.lines, 1):
             if "�" in line:
@@ -312,41 +352,51 @@ def frame_rules(rp, max_wraps=0, line_wraps=False):
     return bad
 
 
-def moved_by(old, new):
-    """How many rows a frame moved between two stops: the shift under which
-    most of its rows line up, when that is not zero. A screen redrawn in
-    place redraws every row where it was."""
-    rows = [i for i, line in enumerate(old) if line.strip()]
-    if len(rows) < 6:
-        return 0
-    best_k, best = 0, sum(1 for i in rows if new[i] == old[i])
-    for k in (-3, -2, -1, 1, 2, 3):
-        hits = sum(1 for i in rows if 0 <= i + k < len(new) and new[i + k] == old[i])
-        if hits > best:
-            best_k, best = k, hits
-    return best_k if best * 2 > len(rows) else 0
+RULES = ("edge", "wrap", "scroll", "outside", "cursor", "empty", "origin", "moved", "broken",
+         "ended", "restored", "colour", "column", "below")
 
 
 def cmd_frames(argv):
     max_wraps = 0
     line_wraps = False
-    while argv[:1] in (["--max-wraps"], ["--line-wraps"]):
+    known = []
+    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--known"]):
         if argv[0] == "--line-wraps":
             line_wraps = True
             argv = argv[1:]
+        elif argv[0] == "--known":
+            known = [k for k in argv[1].split(",") if k]
+            for k in known:
+                if k not in RULES:
+                    sys.stderr.write("ptycheck: --known takes rules of frames (%s), not %s\n" % (", ".join(RULES), k))
+                    return 2
+            argv = argv[2:]
         else:
             max_wraps = int(argv[1])
             argv = argv[2:]
-    total = bad_total = 0
+    total = bad_total = known_total = 0
     for path in argv:
         rp = Replay(path)
         bad = frame_rules(rp, max_wraps, line_wraps)
         total += len(rp.stops)
-        bad_total += len(bad)
         for st, rule, words in bad:
-            print("%s: %s: %s: %s" % (os.path.basename(path), st.name(), rule, words))
-    print("frames: %d stops in %d walk%s, %d broken rule%s" % (
-        total, len(argv), "" if len(argv) == 1 else "s", bad_total, "" if bad_total == 1 else "s"))
+            if rule in known:
+                known_total += 1
+                print("%s: %s: known: %s: %s" % (os.path.basename(path), st.name(), rule, words))
+            else:
+                bad_total += 1
+                print("%s: %s: %s: %s" % (os.path.basename(path), st.name(), rule, words))
+        # A rule named as known that this walk keeps: the fault is gone and
+        # the name must go with it.
+        broke = set(rule for _, rule, _ in bad)
+        for k in known:
+            if k not in broke:
+                bad_total += 1
+                print("%s: known: %s is named as known and no stop of this walk breaks it. Take the name out." % (
+                    os.path.basename(path), k))
+    print("frames: %d stops in %d walk%s, %d broken rule%s%s" % (
+        total, len(argv), "" if len(argv) == 1 else "s", bad_total, "" if bad_total == 1 else "s",
+        ", %d known" % known_total if known else ""))
     return 1 if bad_total else 0
 
 
@@ -770,8 +820,9 @@ def cmd_stops(argv):
     rp = Replay(argv[0], journal=True)
     for st in rp.stops:
         cur = "cursor hidden" if st.cursor_hidden else "cursor at row %d col %d" % (st.cursor[0] + 1, st.cursor[1] + 1)
-        print("%s, %s, at %d ms, %d wraps, %d scrolls%s" % (
-            st.name(), cur, st.ms, st.wraps, st.scrolls, ", screen switched" if st.switched else ""))
+        print("%s, %s, at %d ms, %d wraps, %d scrolls%s%s" % (
+            st.name(), cur, st.ms, st.wraps, st.scrolls, ", screen switched" if st.switched else "",
+            ", cursor shown on the way" if st.reopened else ""))
     return 0
 
 

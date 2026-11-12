@@ -20120,6 +20120,36 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_config_note_second_line" "both lines of the memory note carry the colour of its first" "$CLI" "$CONFIG_BATS"
 
+# ── The older screens as they are today (test/unit/pty_screens.bats) ──
+# cleat kit, cleat session and cleat account have golden frames from before
+# they move onto the screen kit, so a step that moves one shows every row it
+# changed. Each entry changes one colour or one word of one of them. Nothing
+# else walks these screens in a terminal.
+
+# The dot of the kit in effect turned from green to cyan. No character moved.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_draw()/,/^}$/{
+  s@marker="[$]{GREEN}@marker="${CYAN}@
+}
+SED
+try "vnext_screens_kit_colour_only" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The counter under the session list lost its plural.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_frame()/,/^}$/{
+  s@count="[$]{total} sessions"@count="${total} session"@
+}
+SED
+try "vnext_screens_session_one_word" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The bullet of the account a box uses turned from green to cyan.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_frame()/,/^}$/{
+  s@a="[$]{GREEN}@a="${CYAN}@
+}
+SED
+try "vnext_screens_account_colour_only" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

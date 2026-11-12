@@ -452,7 +452,7 @@ bottle_remove() {
   while kill -0 "$pid" 2>/dev/null; do wait "$pid" 2>/dev/null; done
   REMOVING=0
   # Judged by the tool's own last word, which it prints after the volume
-  # went, and not by the status of a wait that a signal may have ended.
+  # went. The status of a wait that a signal may have ended says nothing.
   if ! grep -q ' removed$' "$LOGS/bottle-down.out" 2>/dev/null; then
     say "  ! the bottle $BNAME could not be removed, see $LOGS/bottle-down.out. Its container or its volume may still be on your daemon. Remove them with: test/e2e/bottle.sh down $BNAME"
   fi

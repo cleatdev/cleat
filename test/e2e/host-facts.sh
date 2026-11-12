@@ -25,7 +25,7 @@
 #   - a word this script wrote itself (Apple Virtualization framework,
 #     VirtioFS, unknown and their like)
 #   - a count
-#   - a version, and only when it has the form of one. A text of any other
+#   - a version, only when it has the form of one. A text of any other
 #     form is replaced by a fixed phrase and is not printed
 # The shared folders are a count and whether they are Docker's default
 # five. A settings key is named only when this script knows it and its value

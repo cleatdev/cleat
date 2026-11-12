@@ -720,8 +720,8 @@ PY
 }
 
 @test "check: the skips it takes for a missing tool are read out of test.sh, so a tool another hand adds there counts here too" {
-  # The real test.sh has the line the list is read from, once, and the list
-  # in it is the one check.sh falls back on. A rewrite of that line fails here.
+  # The real test.sh has the line the list is read from, once. The list in
+  # it is the one check.sh falls back on. A rewrite of that line fails here.
   run sed -n 's/^.*file_tool_skip=.*grep -cE "\([^"]*\)".*$/\1/p' "$PROJECT_ROOT/test.sh"
   assert_success
   assert_output "$(sed -n 's/^TOOL_SKIPS_COPY="\(.*\)"$/\1/p' "$PROJECT_ROOT/test/e2e/check.sh")"
@@ -1179,7 +1179,7 @@ JSON
 # volume called after a person or another account's home. A string in the
 # settings file or a name the daemon gives itself may be a computer's name.
 # Not one of them is printed: a count, a word of the script's own or a version
-# of the form of one, and nothing else.
+# of the form of one. Nothing else.
 
 @test "host-facts: the shared folders are a count and never a name, in the output and in the record" {
   cat > "$TEST_TEMP/dd/settings-store.json" <<'JSON'

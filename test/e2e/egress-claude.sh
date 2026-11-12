@@ -971,14 +971,22 @@ EOF
 # The host names the stand-in found in the tool results of one turn.
 named_hosts() { printf '%s\n' "$OUT" | sed -n "s/^named $1: //p" | head -n 1; }
 # The docs page came back when the turn after its fetch carries text that
-# names a host besides the page's own. A person reads the hosts Claude lists.
-# With no model to list them the stand-in's report does.
+# names at least three hosts besides the page's own: it is the page about the
+# hosts Claude Code needs. One name is no page. The sentence Claude Code
+# refuses a fetch with names claude.ai ("Unable to verify if domain ... is
+# safe to fetch ... blocking claude.ai") and must never read as the page.
+# A person reads the hosts Claude lists. With no model to list them the
+# stand-in's report does.
+DOCS_MIN_HOSTS=3
 want_docs_page() {                       # <turn that carries the result>
-  local h others=""
+  local h n=0 others=""
   for h in $(named_hosts "$1"); do
-    [ "$h" = code.claude.com ] || others="$others $h"
+    if [ "$h" != code.claude.com ]; then others="$others $h"; n=$((n + 1)); fi
   done
-  [ -n "$others" ] || fail "WebFetch of the docs page brought back no text that names a host (turn $1 reads: $(turn_line "$1" | sed 's/^.* result=//' | cut -c1-80))"
+  if [ "$n" -lt "$DOCS_MIN_HOSTS" ]; then
+    fail "WebFetch of the docs page did not bring the page back: the result names $n host(s) besides the page's own and the page names at least $DOCS_MIN_HOSTS (turn $1 reads: $(turn_line "$1" | sed 's/^.* result=//' | cut -c1-90))"
+    return 0
+  fi
   remark "the docs page names$(printf '%s' "$others" | cut -c1-70)"
 }
 # Item 2, the third message. WebFetch is Claude Code's own client: it fetches

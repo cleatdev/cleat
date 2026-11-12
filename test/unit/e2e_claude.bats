@@ -442,6 +442,39 @@ line_of() {                              # <script> <function>...
   for f in "$@"; do grep "^$f() {" "$script"; done
 }
 
+# The check that the docs page came back, on a report of the stand-in.
+docs_page_of() {                         # <the stand-in's report>
+  {
+    printf '%s\n' 'fail() { echo "FAIL: $1"; }' 'remark() { echo "remark: $1"; }'
+    grep '^DOCS_MIN_HOSTS=' "$E2E/egress-claude.sh"
+    line_of "$E2E/egress-claude.sh" turn_line named_hosts
+    fn_of "$E2E/egress-claude.sh" want_docs_page
+    printf '%s\n' 'OUT="$(cat "$1")"' 'want_docs_page 1'
+  } > "$TEST_TEMP/docs.sh"
+  printf '%s\n' "$1" > "$TEST_TEMP/fm-report.txt"
+  run bash "$TEST_TEMP/docs.sh" "$TEST_TEMP/fm-report.txt"
+}
+
+@test "egress-claude: the sentence Claude Code refuses a fetch with is not the docs page, though it names a host" {
+  # What a WebFetch returns when Claude Code cannot check the domain: seen
+  # with the relay's address broken. It names claude.ai and is no page.
+  docs_page_of "turn 0 answer=WebFetch result=
+turn 1 answer=text result=Unable to verify if domain code.claude.com is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai.
+named 1: claude.ai code.claude.com"
+  assert_output --partial "FAIL: WebFetch of the docs page did not bring the page back: the result names 1 host(s) besides the page's own"
+  refute_output --partial "remark:"
+  # Two names are still no page of hosts. Neither is a result that names none.
+  docs_page_of "turn 1 answer=text result=some words
+named 1: api.anthropic.com claude.ai code.claude.com"
+  assert_output --partial "the result names 2 host(s) besides the page's own"
+  docs_page_of "turn 1 answer=text result=proxy refused the connection"
+  assert_output --partial "the result names 0 host(s) besides the page's own"
+  # The page: three names and more besides its own.
+  docs_page_of "turn 1 answer=text result=> ## Documentation Index
+named 1: api.anthropic.com claude.ai code.claude.com platform.claude.com"
+  assert_output "remark: the docs page names api.anthropic.com claude.ai platform.claude.com"
+}
+
 @test "egress-claude: every cleat command and every session in a terminal runs the guard first" {
   {
     printf '%s\n' 'guard() { echo "guard"; }' 'x() { echo "ran: $1"; }' 'docker() { :; }' 'box_end_claude() { :; }' 'has() { return 1; }'

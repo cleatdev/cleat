@@ -442,7 +442,7 @@ FAKE
   kill "$bg" 2>/dev/null || true
   assert_failure 2
   assert_output --partial "an earlier run is still going in mtbottle-t1"
-  run grep -c '^rm \|^run \|^start \|rm -rf\|tar ' "$BOTTLE_CALLS"
+  run grep -cE '^rm |^run |^start |rm -rf|tar ' "$BOTTLE_CALLS"
   assert_output "0"
 }
 
@@ -454,7 +454,7 @@ FAKE
   run "$BOTTLE_SH" up t1
   assert_success
   assert_output --partial "mtbottle-t1 was made from older-engine:0, not from stub-engine:1"
-  run grep -c '^rm \|^run ' "$BOTTLE_CALLS"
+  run grep -cE '^rm |^run ' "$BOTTLE_CALLS"
   assert_output "0"
   : > "$BOTTLE_CALLS"
   export BOTTLE_FAKE_SCRIPT="$TEST_TEMP/fake.sh"
@@ -467,7 +467,7 @@ FAKE
   run grep -c '^run -d .* stub-engine:1$' "$BOTTLE_CALLS"
   assert_output "1"
   # The volume, with the images inside, is kept.
-  run grep -c '^volume rm \|^volume create ' "$BOTTLE_CALLS"
+  run grep -cE '^volume rm |^volume create ' "$BOTTLE_CALLS"
   assert_output "0"
 }
 
@@ -538,7 +538,7 @@ FAKE
       assert_failure 2
       assert_output --partial "this engine holds a container this run did not make: bystander"
       # Asked what the engine holds and nothing after it: no event, no object.
-      run grep -c '^sudo \|^run \|^exec \|^rm \|^stop \|^build \|^volume ' "$BOTTLE_CALLS"
+      run grep -cE '^sudo |^run |^exec |^rm |^stop |^build |^volume ' "$BOTTLE_CALLS"
       assert_output "0"
     done
     if [ "$(id -u)" != 0 ]; then

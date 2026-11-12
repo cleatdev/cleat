@@ -1,4 +1,5 @@
 #!/bin/bash
+# portlint: linux-only, it runs inside the bottle
 # test/e2e/lib/engine-bottle.sh: takes the Docker engine of a bottle away and
 # brings it back. A bottle is the disposable Linux host test/e2e/bottle.sh
 # makes: dockerd runs as a plain process there, started by engine-init.

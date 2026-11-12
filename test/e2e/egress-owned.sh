@@ -1263,6 +1263,10 @@ c_O07() {
   want_not "saved, not verified on this launch" "the summary says the cage was not verified on this launch"
   want_line "Packs pinned at catalogue rev $O07_REV. Later additions wait for review." "the summary does not say the packs were pinned at catalogue rev $O07_REV"
   want_not "Refresh the image" "an image question was asked"
+  # This line of the manual step is read here and cannot fail here: the check
+  # for a newer Claude Code is switched off in the sandbox, as it is for every
+  # harness case. With it on the question depends on the version published
+  # that day. A second question of any wording fails the count below.
   want_not "Update the image before starting?" "the Claude update question was asked"
   want_not "Shim not listening" "the relay of the recreated box was not heard"
   want_questions 1 "questions when the recreate is accepted"

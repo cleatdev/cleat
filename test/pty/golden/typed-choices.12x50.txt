@@ -1,0 +1,72 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    typed-choices
+about    A window too small for the full screen: the typed choices, the review of one, a no and q.
+command  cleat egress
+window   12x50 (rows x columns)
+setup    no policy on disk
+steps    at:or q to cancel: snap:choices key:2<ENTER> at:Save? [Y/n] snap:review key:n<ENTER> wait:Not saved. at:or q to cancel: snap:not-saved key:q<ENTER> exit
+ended    exit 0, terminal sane
+
+=== choices: main screen, cursor at row 7 col 34
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|    1  No limits
+  4|    2  Development tools
+  5|    3  Claude only
+  6|    4  Custom
+  7|  Choose 1 to 4, or q to cancel:
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+
+=== review: main screen, cursor at row 12 col 17
+  1|    Allowed   49 hosts, HTTPS only. Was no
+  2|              control.
+  3|
+  4|  ! pypi, rust, ruby and apt-debian also reach
+  5|    other sites on the same server.
+  6|  ! Anyone can upload to github-raw,
+  7|    objects.githubusercontent.com,
+  8|    release-assets.githubusercontent.com and
+  9|    github-releases.githubusercontent.com.
+ 10|
+ 11|    No box can read or change this file.
+ 12|    Save? [Y/n]
+--- colour
+  4 3-3 fg=214: !
+  6 3-3 fg=214: !
+ 11 5-40 dim: No box can read or change this file.
+
+=== not-saved: main screen, cursor at row 12 col 34
+  1|    release-assets.githubusercontent.com and
+  2|    github-releases.githubusercontent.com.
+  3|
+  4|    No box can read or change this file.
+  5|    Save? [Y/n] n
+  6|  ▸ Not saved.
+  7|
+  8|    1  No limits
+  9|    2  Development tools
+ 10|    3  Claude only
+ 11|    4  Custom
+ 12|  Choose 1 to 4, or q to cancel:
+--- colour
+  4 5-40 dim: No box can read or change this file.
+  6 3-3 fg=blue: ▸
+
+=== end: main screen, cursor at row 12 col 1
+  1|
+  2|    No box can read or change this file.
+  3|    Save? [Y/n] n
+  4|  ▸ Not saved.
+  5|
+  6|    1  No limits
+  7|    2  Development tools
+  8|    3  Claude only
+  9|    4  Custom
+ 10|  Choose 1 to 4, or q to cancel: q
+ 11|  ▸ Nothing saved.
+--- colour
+  2 5-40 dim: No box can read or change this file.
+  4 3-3 fg=blue: ▸
+ 11 3-3 fg=blue: ▸

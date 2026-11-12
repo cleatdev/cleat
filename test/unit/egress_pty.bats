@@ -846,6 +846,9 @@ teardown() {
 }
 
 @test "egress pty: q, Ctrl-D, Ctrl-C and a hangup leave the typed choices and the typed list with nothing written" {
+  # The typed choices and the typed list print lines that are not folded to
+  # the window, so in these narrow windows some wrap. Known, see T4 finding 3.
+  PTY_LINE_WRAPS=1
   local before
   pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
   before="$(pty_home_sum)"
@@ -1027,6 +1030,9 @@ teardown() {
 }
 
 @test "egress pty: a shrink below the minimum drops to the typed choices, which save the same bytes and repair a file with no mode" {
+  # The typed choices and the typed list print lines that are not folded to
+  # the window, so in these narrow windows some wrap. Known, see T4 finding 3.
+  PTY_LINE_WRAPS=1
   # The full screen first, for the bytes to compare with.
   run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
@@ -1078,6 +1084,9 @@ teardown() {
 }
 
 @test "egress pty: the typed list carries the ticks of a shrunk Custom list and takes names typed from a small start" {
+  # The typed choices and the typed list print lines that are not folded to
+  # the window, so in these narrow windows some wrap. Known, see T4 finding 3.
+  PTY_LINE_WRAPS=1
   run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><SPACE>" resize:12x50 "key:<DOWN>" "wait:done saves. q leaves." "at:>" snap:typed "key:docs.rs<ENTER>" "wait:[✔] docs.rs" "at:>" "key:done<ENTER>" exit
   assert_success
   run pty_screen typed
@@ -1198,11 +1207,15 @@ SH
 }
 
 # ── The driver itself ───────────────────────────────────────────────────────
-# Two tests of the instrument, so a green run above means something: it sees
-# a terminal left dirty, it names what it cannot model, it says what it
-# waited for and it sends no key to a program that asks for none.
+# Tests of the instrument, so a green run above means something: it sees a
+# terminal left dirty, it names what it cannot model, it says what it waited
+# for and it sends no key to a program that asks for none. The rules every
+# walk is judged by each refuse a small program that breaks them. The
+# flicker check sees what a redraw showed on its way.
 
 @test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
+  # The subject is a terminal left dirty, which the rules exist to refuse.
+  PTY_RULES=0
   PTY_CLI=bash
   run pty_walk 24x80 -c 'printf "\033[?1049h\033[?25lstuck"; stty -echo' -- wait:stuck exit
   assert_success
@@ -1234,4 +1247,90 @@ SH
   PTYDRIVE_DEADLINE=1 run pty_walk 24x80 -c 'stty -echo; echo ready; sleep 30' -- wait:ready key:x
   assert_failure 1
   assert_line "ptydrive: the program did not ask for a key within 1 seconds: the terminal stayed in line mode with echo off"
+}
+
+@test "egress pty: the rules refuse a row at the edge, a wrapped line, a scrolled full screen, an address outside the window, text after the cursor and an empty full screen" {
+  PTY_CLI=bash
+  # Clean first: a program that keeps every rule passes.
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\n> "; read -rsn1 k; printf "\\r\\ndone\\r\\n"' -- "at:>" key:x exit
+  assert_success
+  run pty_walk 24x80 -c 'printf "%080d" 0; read -rsn1 k; printf "\\r\\n"' -- wait:0000 key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 24x80): edge: row 1 reaches column 80 of 80"
+  run pty_walk 24x80 -c 'printf "%081d" 0; read -rsn1 k; printf "\\r\\n"' -- wait:0000 key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 24x80): wrap: 1 line ran past the last column"
+  # The first stop on the full screen may follow lines printed as it opened.
+  # A scroll between two stops there is a frame taller than the window.
+  run pty_walk 24x80 -c 'printf "\\033[?1049h\\033[?25l\\033[Hfirst"; read -rsn1 k; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26; do printf "\\r\\nrow $i"; done; read -rsn1 k; printf "\\033[?25h\\033[?1049l"' -- wait:first key:x "wait:row 26" key:x exit
+  assert_failure 4
+  assert_output --partial "stop 2 (x, alt 24x80): scroll: the full screen scrolled 3 rows"
+  run pty_walk 24x80 -c 'printf "\\033[30;1Hlow"; read -rsn1 k; printf "\\r\\n"' -- wait:low key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 24x80): outside: 1 cursor address beyond the window"
+  run pty_walk 24x80 -c 'printf "name: old\\r"; read -rsn1 k; printf "\\r\\n"' -- "wait:name: old" key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 24x80): cursor: the cursor shows at row 1 column 1 with text to its right: name: old"
+  run pty_walk 24x80 -c 'printf "\\033[?1049h\\033[?25l"; read -rsn1 k; printf "\\033[?25h\\033[?1049lback\\r\\n"' -- key:x wait:back exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, alt 24x80): empty: the program waits for a key on an empty full screen"
+}
+
+@test "egress pty: the rules refuse a screen redrawn a row lower, half a character, colour left on, a prompt left mid line, text left below it and a hidden cursor" {
+  PTY_CLI=bash
+  # Eight rows redrawn in place, the second time one row lower.
+  run pty_walk 24x80 -c 'printf "\\033[?25l"; for i in 1 2 3 4 5 6 7 8; do printf "row $i\\r\\n"; done; read -rsn1 k; printf "\\033[7A\\033[2K\\r"; for i in 1 2 3 4 5 6 7 8; do printf "row $i\\033[K\\r\\n"; done; printf "again"; read -rsn1 k; printf "\\r\\n\\033[?25h"' -- "wait:row 8" key:x wait:again key:x exit
+  assert_failure 4
+  assert_output --partial "stop 2 (x, main 24x80): moved: a screen redrawn in place moved 1 row down"
+  run pty_walk 24x80 -c 'printf "cut \\342\\226 here"; read -rsn1 k; printf "\\r\\n"' -- wait:here key:x exit
+  assert_failure 4
+  assert_output --partial "broken: row 1 holds a character cut in half"
+  run pty_walk 24x80 -c 'printf "\\033[0;31mred\\r\\n"' -- wait:red exit
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): colour: left on for the shell: fg=red"
+  run pty_walk 24x80 -c 'printf "no newline"' -- "wait:no newline" exit
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): column: the cursor ends at column 11, so the shell's prompt starts mid line: no newline"
+  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A\\r"' -- wait:three exit
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): below: text is left below the cursor on row 2: two"
+  run pty_walk 24x80 -c 'printf "\\033[?25lgone\\r\\n"' -- wait:gone exit
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): restored: exit 0, TERMINAL NOT SANE (cursor hidden)"
+}
+
+@test "egress pty: the flicker check sees a whole-screen erase, a scroll and a row that went blank between two frames and nothing in a redraw that only overwrites" {
+  # The subjects break the rules on purpose. Only what the redraw showed counts here.
+  PTY_RULES=0
+  PTY_CLI=bash
+  local open='printf "\\033[?1049h\\033[?25l\\033[Hname: one\\033[K\\r\\nstate: up\\033[K\\r\\n\\033[J"; read -rsn1 k;'
+  local shut='read -rsn1 k; printf "\\033[?25h\\033[?1049l"'
+  # Every row written over in place, each cleared after its text: nothing shows.
+  run pty_walk 24x80 -c "$open"' printf "\\033[Hname: two\\033[K\\r\\nstate: up\\033[K\\r\\n\\033[J"; '"$shut" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check flicker --expect erases=0,scrolls=0,cells=0
+  assert_success
+  assert_line "flicker: 0 of 3 redraws showed something on the way: 0 whole-screen erases, 0 scrolled rows, 0 cells drawn more than once, 0 of them across two reads, the longest 0 ms"
+  # The same frame after an erase of the whole screen: the row that did not
+  # change went blank on the way. So did the rest.
+  run pty_walk 24x80 -c "$open"' printf "\\033[H\\033[2Jname: two\\033[K\\r\\nstate: up\\033[K\\r\\n\\033[J"; '"$shut" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check flicker --expect erases=0,scrolls=0,cells=0
+  assert_failure 1
+  assert_line --partial "after x, to stop 2 (x, alt 24x80): whole screen erased, 3 cells went blank and were drawn again, 13 cells changed and came back"
+  assert_line "flicker: erases: expected 0, found 1"
+  assert_line "flicker: cells: expected 0, found 16"
+  # A row erased first and drawn a moment later, in two writes: a terminal
+  # may show the gap. No erase of the whole screen.
+  run pty_walk 24x80 -c "$open"' printf "\\033[H\\033[2K"; sleep 0.2; printf "name: one\\r\\nstate: up\\033[K\\r\\n\\033[J"; '"$shut" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check flicker --expect erases=0,scrolls=0
+  assert_success
+  assert_line --regexp "to stop 2 \\(x, alt 24x80\\): 8 cells changed and came back, 8 of them across two reads, the longest (1[0-9][0-9]|[2-9][0-9][0-9]) ms"
+  # A frame one row taller than the window scrolls it.
+  run pty_walk 5x40 -c "$open"' printf "\\033[Ha\\r\\nb\\r\\nc\\r\\nd\\r\\ne\\r\\n\\033[J"; '"$shut" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check flicker --expect scrolls=0
+  assert_failure 1
+  assert_line "flicker: scrolls: expected 0, found 1"
 }

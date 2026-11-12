@@ -41,6 +41,11 @@ STEPS (one argument each, run in order)
   at:TEXT        wait until the cursor sits right after TEXT on its row, as it
                  does at a typed prompt once everything above it is printed.
                  After a key it first waits for the program to write something.
+  asks           wait until the program has answered the last key and asks
+                 for the next. For a screen redrawn in place with no ESC[J at
+                 its end (cleat config), where frame has nothing to count.
+                 Send one key, then asks: the cursor of such a screen is back
+                 where it was only when the redraw is whole.
   snap:NAME      keep the screen as it is now under NAME
   press:KEYS     send the keys one at a time and wait for a frame after each
   key:KEYS       send the keys and wait for nothing. A lone <ESC> is held
@@ -147,14 +152,19 @@ class Unmodelled(Exception):
         self.why = why
 
 
-def char_width(ch):
-    """Columns a character takes: 0 for a combining mark, 2 for a wide one."""
+def char_width(ch, ambiguous=1):
+    """Columns a character takes: 0 for a combining mark, 2 for a wide one.
+    `ambiguous` is what a character of East Asian width class A takes: 1 as
+    xterm, Terminal.app and iTerm2 ship, 2 with their wide setting turned on."""
     if unicodedata.combining(ch):
         return 0
     if unicodedata.category(ch) in ("Mn", "Me", "Cf"):
         return 0
-    if unicodedata.east_asian_width(ch) in ("W", "F"):
+    eaw = unicodedata.east_asian_width(ch)
+    if eaw in ("W", "F"):
         return 2
+    if eaw == "A":
+        return ambiguous
     return 1
 
 
@@ -168,6 +178,16 @@ class Grid:
         self.r = 0
         self.c = 0
         self.wrap = False              # the next character starts a new line
+        self.wraps = 0                 # lines that ran past the last column
+        self.scrolls = 0               # lines pushed off the top
+        self.journal = None            # a list here gets every cell change
+
+    def _set(self, r, c, cell):
+        """Every change of a cell. ptycheck.py reads the journal to see what a
+        cell showed between two frames."""
+        if self.journal is not None and self.cells[r][c] != cell:
+            self.journal.append((r, c, self.cells[r][c], cell))
+        self.cells[r][c] = cell
 
     def linefeed(self):
         if self.r < self.rows - 1:
@@ -175,14 +195,17 @@ class Grid:
         else:
             del self.cells[0]
             self.cells.append([BLANK] * self.cols)
+            self.scrolls += 1
+            if self.journal is not None:
+                self.journal.append(None)      # a scroll: every row moved
 
     def _split_wide(self, r, c):
         """Blank the other half of a wide character about to be overwritten."""
         row = self.cells[r]
         if row[c][0] == "" and c > 0:
-            row[c - 1] = BLANK
+            self._set(r, c - 1, BLANK)
         if c + 1 < self.cols and row[c + 1][0] == "" and row[c][0] != "":
-            row[c + 1] = BLANK
+            self._set(r, c + 1, BLANK)
 
     def put(self, ch, width, style):
         if width == 0:
@@ -191,18 +214,18 @@ class Grid:
                 if self.cells[self.r][c][0] == "" and c > 0:
                     c -= 1
                 text, st = self.cells[self.r][c]
-                self.cells[self.r][c] = (unicodedata.normalize("NFC", text + ch), st)
+                self._set(self.r, c, (unicodedata.normalize("NFC", text + ch), st))
             return
         if self.wrap or (width == 2 and self.c == self.cols - 1):
             self.c = 0
             self.wrap = False
+            self.wraps += 1
             self.linefeed()
-        row = self.cells[self.r]
         self._split_wide(self.r, self.c)
-        row[self.c] = (ch, style)
+        self._set(self.r, self.c, (ch, style))
         if width == 2 and self.c + 1 < self.cols:
             self._split_wide(self.r, self.c + 1)
-            row[self.c + 1] = ("", style)
+            self._set(self.r, self.c + 1, ("", style))
         if self.c + width >= self.cols:
             self.c = self.cols - 1
             self.wrap = True
@@ -210,9 +233,8 @@ class Grid:
             self.c += width
 
     def erase_line(self, r, start, end):
-        row = self.cells[r]
         for c in range(start, end):
-            row[c] = BLANK
+            self._set(r, c, BLANK)
 
     def resize(self, rows, cols):
         """What xterm does without reflow: columns are cut or added on the
@@ -264,8 +286,11 @@ def style_tags(style):
 
 
 class Emulator:
-    def __init__(self, rows, cols):
+    def __init__(self, rows, cols, ambiguous=1):
         self.rows, self.cols = rows, cols
+        self.ambiguous = ambiguous     # columns of a class A character
+        self.clears = 0                # CSI 2 J seen: the whole screen erased
+        self.outside = 0               # cursor addresses past the window
         self.main = Grid(rows, cols)
         self.alt = Grid(rows, cols)
         self.grid = self.main
@@ -290,7 +315,7 @@ class Emulator:
                 if ch == "\x1b":
                     self.state = ESC
                 elif ch >= " " and ch != "\x7f" and not ("\x80" <= ch <= "\x9f"):
-                    self.grid.put(ch, char_width(ch), self.style)
+                    self.grid.put(ch, char_width(ch, self.ambiguous), self.style)
                 else:
                     self._control(ch)
             elif self.state == ESC:
@@ -346,6 +371,8 @@ class Emulator:
         elif final == "H" and len(nums) <= 2:
             row = (nums[0] if nums else None) or 1
             col = (nums[1] if len(nums) > 1 else None) or 1
+            if row > g.rows or col > g.cols:
+                self.outside += 1
             g.r = max(0, min(row - 1, g.rows - 1))
             g.c = max(0, min(col - 1, g.cols - 1))
             g.wrap = False
@@ -363,6 +390,7 @@ class Emulator:
             elif what == 2:
                 for r in range(g.rows):
                     g.erase_line(r, 0, g.cols)
+                self.clears += 1
             else:
                 raise Unmodelled(seq, "an erase in display")
             g.wrap = False
@@ -499,6 +527,8 @@ NAMED = {
 }
 KEY_RE = re.compile(r"<[A-Z0-9-]+>")
 ESC_WAIT = 1.0      # bash reads the byte after an ESC for one second
+QUIET_SEEN = 0.03   # asks: how long the screen is still once /proc shows the program asleep
+QUIET_BLIND = 0.1   # asks: the same where nothing shows it (macOS)
 ESC_GIVE_UP = 3.0   # an ESC that draws nothing is taken as read after this
 
 
@@ -574,10 +604,16 @@ class Session:
         self.out_bytes = 0
         self.frames_at_send = 0
         self.out_at_send = None
+        self.cur_at_send = None
         self.esc_at = None
         self.esc_out = 0
 
+    def _ms(self):
+        """Milliseconds since the program started, for the tape."""
+        return int((time.monotonic() - self.t0) * 1000)
+
     def spawn(self):
+        self.t0 = time.monotonic()
         self.master, self.slave = os.openpty()
         set_winsize(self.slave, self.emu.rows, self.emu.cols)
         self.before = self._termios()
@@ -677,7 +713,7 @@ class Session:
                     got = True
                     self.raw.extend(data)
                     self.out_bytes += len(data)
-                    self.tape.append({"t": "out", "b64": base64.b64encode(data).decode("ascii")})
+                    self.tape.append({"t": "out", "ms": self._ms(), "b64": base64.b64encode(data).decode("ascii")})
                     self.emu.feed(data)
         else:
             time.sleep(min(timeout, 0.02))
@@ -768,6 +804,11 @@ class Session:
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)
         self.frames_at_send = self.emu.frames
         self.out_at_send = self.out_bytes
+        self.cur_at_send = (self.emu.on_alt, self.emu.grid.r, self.emu.grid.c)
+        # The screen as it stands here is one the program stopped on: it asked
+        # for a key. ptycheck.py judges every such screen.
+        self.tape.append({"t": "key", "ms": self._ms(), "asked": not at_once,
+                          "b64": base64.b64encode(data).decode("ascii")})
         while data:
             try:
                 n = os.write(self.master, data)
@@ -809,12 +850,51 @@ class Session:
             lambda: (mark is None or self.out_bytes > mark) and self.emu.before_cursor().endswith(text),
             "%r right before the cursor" % text)
 
+    def wait_asks(self):
+        """The program has answered the last key and waits for the next: it
+        wrote since the key went out, it asks (see _asking), a hidden cursor
+        is back where it was when the key went out and nothing more is on its
+        way. A screen redrawn in place parks its cursor at the same spot
+        after every redraw and leaves it while it draws, so a redraw half
+        done never passes. Where /proc shows the program asleep (Linux) the
+        quiet moment after that is short. Where nothing shows it (macOS) it
+        is QUIET_BLIND seconds."""
+        mark = self.out_at_send
+        quiet = QUIET_SEEN if self._proc_tells() else QUIET_BLIND
+        end = time.monotonic() + self.deadline
+        still_since = None
+        while True:
+            if self.rc is not None:
+                self.drain()
+                raise WalkError("the program ended with status %s while the walk waited for it to ask for a key" % self.rc)
+            g = self.emu.grid
+            parked = mark is None or not self.emu.cursor_hidden or (self.emu.on_alt, g.r, g.c) == self.cur_at_send
+            if self.pump(0.01):
+                still_since = None
+            elif (mark is None or self.out_bytes > mark) and parked and self.emu.idle() and self._asking():
+                now = time.monotonic()
+                if still_since is None:
+                    still_since = now
+                elif now - still_since >= quiet:
+                    return
+            else:
+                still_since = None
+            if time.monotonic() >= end:
+                raise WalkError("the program did not ask for a key within %g seconds of the last one" % self.deadline)
+
+    def _proc_tells(self):
+        try:
+            with open("/proc/%d/stat" % self.pid):
+                return True
+        except OSError:
+            return False
+
     def resize(self, rows, cols):
         if self.master is None:
             raise WalkError("a resize after the terminal was hung up")
         self._hold_after_esc()
         self.emu.resize(rows, cols)
-        self.tape.append({"t": "resize", "rows": rows, "cols": cols})
+        self.tape.append({"t": "resize", "ms": self._ms(), "rows": rows, "cols": cols})
         set_winsize(self.master, rows, cols)
         # The kernel signals the foreground process group on a change of
         # size. The explicit signal covers a size set to what it already was.
@@ -950,7 +1030,7 @@ class Walk:
             raise Usage("two frames named %s" % name)
         fr = self.sess.emu.frame(name, step)
         self.frames.append(fr)
-        self.sess.tape.append({"t": "snap", "name": name})
+        self.sess.tape.append({"t": "snap", "name": name, "step": step})
         if shown:
             self.say(fr, "kept as %s" % name)
         return fr
@@ -985,6 +1065,9 @@ class Walk:
             elif verb == "at" and arg:
                 sess.wait_prompt(arg)
                 self.look(step, n)
+            elif verb == "asks" and not arg:
+                sess.wait_asks()
+                self.look(step, n)
             elif verb == "snap" and arg:
                 self.snap(arg, n, self.show)
             elif verb == "press" and arg:
@@ -1012,7 +1095,7 @@ class Walk:
                 raise Usage("unknown step %r" % step)
 
 
-STEP_RE = re.compile(r"(frame|hangup|exit)$|(wait|gone|at|snap|press|key|raw):.|pause:\d+$|resize:\d+x\d+$", re.S)
+STEP_RE = re.compile(r"(frame|asks|hangup|exit)$|(wait|gone|at|snap|press|key|raw):.|pause:\d+$|resize:\d+x\d+$", re.S)
 
 
 def cmd_run(argv):
@@ -1072,7 +1155,7 @@ def cmd_run(argv):
     show = opts["frames"] or opts["json"] is None
     sess = Session(cmd, rows, cols, env, opts["cwd"], opts["deadline"])
     walk = Walk(sess, show)
-    result = {"command": cmd, "size": [rows, cols], "error": None, "frames": walk.frames}
+    result = {"command": cmd, "size": [rows, cols], "steps": steps, "error": None, "frames": walk.frames}
     rc = 0
     sess.spawn()
     try:
@@ -1099,7 +1182,9 @@ def cmd_run(argv):
             f.write(bytes(sess.raw))
     if opts["tape"]:
         with open(opts["tape"], "w") as f:
-            json.dump({"size": [rows, cols], "events": sess.tape}, f)
+            json.dump({"size": [rows, cols], "command": cmd, "steps": steps, "error": result["error"],
+                       "ended": result["ended"], "exit": result["exit"], "signal": result["signal"], "sane": result["sane"],
+                       "verdict": verdict_words(result), "events": sess.tape}, f)
     if opts["json"] == "-":
         json.dump(result, sys.stdout, ensure_ascii=False, indent=1)
         sys.stdout.write("\n")

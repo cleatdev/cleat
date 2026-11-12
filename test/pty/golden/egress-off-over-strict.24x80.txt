@@ -1,0 +1,207 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    egress-off-over-strict
+about    A strict policy on disk: the row it amounts to, its list, then No limits over it with the page break and the default no.
+command  cleat egress
+window   24x80 (rows x columns)
+setup    every box: mode = strict, pack = github, pack = npm, allow = docs.rs
+steps    frame snap:opens press:<RIGHT> snap:list press:<LEFT><UP><UP><UP> snap:no-limits key:<ENTER> wait:More below: any key goes on, q goes back. snap:review-first-page key:<ENTER> at:Turn egress control off for every new box? [y/N] snap:review-question key:<ENTER> frame snap:back key:q exit
+ended    exit 0, terminal sane
+
+=== opens: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|
+  5|    ○ No limits           any site, nothing blocked
+  6|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
+  7|    ○ Claude only         nothing but Claude Code itself
+  8|  ▸ ● Custom              pick services and sites yourself                now
+  9|
+ 10|      Pick services by group and add sites of your own.
+ 11|      Holds: 2 services and 1 site.
+ 12|
+ 13|
+ 14|
+ 15|  On save: 11 hosts allowed
+ 16|  ↑/↓ choose  ⏎ open  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  5 5-5 dim: ○
+  5 27-51 dim: any site, nothing blocked
+  6 5-5 dim: ○
+  6 27-73 dim: GitHub, npm, PyPI, apt and the usual registries
+  7 5-5 dim: ○
+  7 27-56 dim: nothing but Claude Code itself
+  8 3-3 fg=cyan: ▸
+  8 5-5 fg=green: ●
+  8 7-12 bold: Custom
+  8 75-77 dim: now
+ 10 7-55 dim: Pick services by group and add sites of your own.
+ 11 7-35 dim: Holds: 2 services and 1 site.
+ 15 3-10 dim: On save:
+ 16 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+
+=== list: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|
+  5|    Mode    strict     (only the hosts ticked below)
+  6|
+  7|  Services (space ticks, → opens)                                      1-4 of 5
+  8|    [/] Find a service
+  9|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+ 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 13|  Hosts (space ticks)
+ 14|    [✔] docs.rs                                         ! not checked
+ 15|    [+] Add a host
+ 16|
+ 17|      GitHub, GitLab, Bitbucket and Azure DevOps.
+ 18|      1 of 5 on. → picks them one by one.
+ 19|      ! Anyone can publish there. A token in the box
+ 20|        can push your code out.
+ 21|
+ 22|  On save: 11 hosts allowed
+ 23|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  5 24-52 dim: (only the hosts ticked below)
+  7 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
+  9 3-3 fg=cyan: ▸
+  9 6-6 fg=green: -
+  9 9-20 bold: Code hosting
+  9 72-77 dim: 1 of 5
+ 10 6-6 fg=green: -
+ 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12 6-6 dim: ·
+ 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 13 3-21 dim: Hosts (space ticks)
+ 14 6-6 fg=green: ✔
+ 14 57-69 fg=214: ! not checked
+ 17 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 18 7-41 dim: 1 of 5 on. → picks them one by one.
+ 19 7-52 fg=214: ! Anyone can publish there. A token in the box
+ 20 9-31 dim: can push your code out.
+ 22 3-10 dim: On save:
+ 23 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+
+=== no-limits: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|
+  5|  ▸ ● No limits           any site, nothing blocked
+  6|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
+  7|    ○ Claude only         nothing but Claude Code itself
+  8|    ○ Custom              pick services and sites yourself                now
+  9|
+ 10|      Boxes reach any site on any port.
+ 11|      Nothing is blocked and nothing is logged.
+ 12|
+ 13|
+ 14|
+ 15|  On save: no control for new boxes
+ 16|  ↑/↓ choose  ⏎ save  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-15 bold: No limits
+  6 5-5 dim: ○
+  6 27-73 dim: GitHub, npm, PyPI, apt and the usual registries
+  7 5-5 dim: ○
+  7 27-56 dim: nothing but Claude Code itself
+  8 5-5 dim: ○
+  8 27-77 dim: pick services and sites yourself                now
+ 10 7-39 dim: Boxes reach any site on any port.
+ 11 7-47 dim: Nothing is blocked and nothing is logged.
+ 15 3-10 dim: On save:
+ 16 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
+
+=== review-first-page: alt screen, cursor at row 23 col 1
+  1|
+  2|  Save what every box may reach?
+  3|
+  4|    Choice    No limits
+  5|    Mode      off, no control for new boxes
+  6|
+  7|  ! Nothing is limited with the mode off.
+  8|    The 2 services and 1 site ticked are not enforced.
+  9|
+ 10|  ! Turning egress control off for every new box on this machine
+ 11|
+ 12|    This is your global policy, so no new box is created with a gateway.
+ 13|    Every box you start from now on gets a real Docker network: its own
+ 14|    DNS resolver, any host, any port, your LAN and this machine. Nothing
+ 15|    is recorded.
+ 16|
+ 17|    Everything else about the cage is unchanged. No host credentials, no
+ 18|    home directory, the same read-only mounts and the same resource
+ 19|    limits.
+ 20|
+ 21|    Every box shares ~/.claude, so a box with egress off runs any MCP
+ 22|  More below: any key goes on, q goes back.
+--- colour
+  2 3-32 bold: Save what every box may reach?
+  7 3-3 fg=214: !
+ 10 3-3 fg=214: !
+ 10 5-64 bold: Turning egress control off for every new box on this machine
+ 22 3-43 dim: More below: any key goes on, q goes back.
+
+=== review-question: alt screen, cursor at row 2 col 54
+  1|    server another box writes into ~/.claude/.config.json.
+  2|    Turn egress control off for every new box? [y/N]
+
+=== back: alt screen, cursor hidden
+  1|  Cleat egress (what every box may reach)
+  2|  Claude Code's own 5 hosts are always allowed.
+  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|
+  5|  ▸ ● No limits           any site, nothing blocked
+  6|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
+  7|    ○ Claude only         nothing but Claude Code itself
+  8|    ○ Custom              pick services and sites yourself                now
+  9|
+ 10|      Boxes reach any site on any port.
+ 11|      Nothing is blocked and nothing is logged.
+ 12|
+ 13|
+ 14|
+ 15|  Not saved. Your changes are still here.
+ 16|  ↑/↓ choose  ⏎ save  q cancel
+--- colour
+  1 3-14 bold: Cleat egress
+  1 16-41 dim: (what every box may reach)
+  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-15 bold: No limits
+  6 5-5 dim: ○
+  6 27-73 dim: GitHub, npm, PyPI, apt and the usual registries
+  7 5-5 dim: ○
+  7 27-56 dim: nothing but Claude Code itself
+  8 5-5 dim: ○
+  8 27-77 dim: pick services and sites yourself                now
+ 10 7-39 dim: Boxes reach any site on any port.
+ 11 7-47 dim: Nothing is blocked and nothing is logged.
+ 15 3-41 dim: Not saved. Your changes are still here.
+ 16 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
+
+=== end: main screen, cursor at row 2 col 1
+  1|  ▸ Nothing saved.
+--- colour
+  1 3-3 fg=blue: ▸

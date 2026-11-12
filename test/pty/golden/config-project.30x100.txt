@@ -1,0 +1,222 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    config-project
+about    cleat config --project: the project scope with its memory note, env ticked, saved and the question about .cleat.env.
+command  cleat config --project
+window   30x100 (rows x columns)
+setup    no policy on disk
+steps    wait:↑/↓ move asks snap:opens key:<DOWN> asks key:<DOWN> asks key:<SPACE> asks snap:env-ticked key:<ENTER> wait:Create .cleat.env in at:? [Y/n] snap:asks-for-env-file key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resources)
+  3|
+  4|  Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5|  A project .cleat caps memory at 8 GB. Raise it in the global config.
+  6|
+  7|  Capabilities (space toggles host access)
+  8|  ▸ [·] git  Mount ~/.gitconfig (read-only) for commit identity
+  9|    [·] ssh  Mount ~/.ssh (read-only) and forward SSH agent
+ 10|    [·] env  Load env vars from ~/.config/cleat/env and .cleat.env
+ 11|    [·] hooks  Run the hooks in ~/.claude/settings.json on the host
+ 12|    [·] gh  GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13|    [·] docker  Host Docker socket (breaks sandbox) to test Docker apps
+ 14|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 15|
+ 16|  Resources (←/→ changes the value)
+ 17|    memory  default  (per-box RAM ceiling)
+ 18|    cpus    all  (core limit; all = no cap)
+ 19|
+ 20|
+ 21|
+ 22|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-41 dim: (capabilities + resources)
+  4 3-54 dim: Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5 3-70 dim: A project .cleat caps memory at 8 GB. Raise it in the global config.
+  7 3-14 dim: Capabilities
+  7 16-42 dim: (space toggles host access)
+  8 3-3 fg=cyan: ▸
+  8 6-6 dim: ·
+  8 9-11 bold: git
+  9 6-6 dim: ·
+  9 14-59 dim: Mount ~/.ssh (read-only) and forward SSH agent
+ 10 6-6 dim: ·
+ 10 14-66 dim: Load env vars from ~/.config/cleat/env and .cleat.env
+ 11 6-6 dim: ·
+ 11 16-67 dim: Run the hooks in ~/.claude/settings.json on the host
+ 12 6-6 dim: ·
+ 12 13-61 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13 6-6 dim: ·
+ 13 17-71 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 14 6-6 dim: ·
+ 14 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 16 3-11 dim: Resources
+ 16 13-35 dim: (←/→ changes the value)
+ 17 22-42 dim: (per-box RAM ceiling)
+ 18 18-43 dim: (core limit; all = no cap)
+ 22 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+
+=== env-ticked: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resources)
+  3|
+  4|  Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5|  A project .cleat caps memory at 8 GB. Raise it in the global config.
+  6|
+  7|  Capabilities (space toggles host access)
+  8|    [·] git  Mount ~/.gitconfig (read-only) for commit identity
+  9|    [·] ssh  Mount ~/.ssh (read-only) and forward SSH agent
+ 10|  ▸ [✔] env  Load env vars from ~/.config/cleat/env and .cleat.env
+ 11|    [·] hooks  Run the hooks in ~/.claude/settings.json on the host
+ 12|    [·] gh  GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13|    [·] docker  Host Docker socket (breaks sandbox) to test Docker apps
+ 14|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 15|
+ 16|  Resources (←/→ changes the value)
+ 17|    memory  default  (per-box RAM ceiling)
+ 18|    cpus    all  (core limit; all = no cap)
+ 19|
+ 20|
+ 21|
+ 22|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-41 dim: (capabilities + resources)
+  4 3-54 dim: Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5 3-70 dim: A project .cleat caps memory at 8 GB. Raise it in the global config.
+  7 3-14 dim: Capabilities
+  7 16-42 dim: (space toggles host access)
+  8 6-6 dim: ·
+  8 14-63 dim: Mount ~/.gitconfig (read-only) for commit identity
+  9 6-6 dim: ·
+  9 14-59 dim: Mount ~/.ssh (read-only) and forward SSH agent
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: ✔
+ 10 9-11 bold: env
+ 11 6-6 dim: ·
+ 11 16-67 dim: Run the hooks in ~/.claude/settings.json on the host
+ 12 6-6 dim: ·
+ 12 13-61 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13 6-6 dim: ·
+ 13 17-71 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 14 6-6 dim: ·
+ 14 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 16 3-11 dim: Resources
+ 16 13-35 dim: (←/→ changes the value)
+ 17 22-42 dim: (per-box RAM ceiling)
+ 18 18-43 dim: (core limit; all = no cap)
+ 22 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+
+=== asks-for-env-file: main screen, cursor at row 26 col 62
+  1|
+  2|  Cleat config (capabilities + resources)
+  3|
+  4|  Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5|  A project .cleat caps memory at 8 GB. Raise it in the global config.
+  6|
+  7|  Capabilities (space toggles host access)
+  8|    [·] git  Mount ~/.gitconfig (read-only) for commit identity
+  9|    [·] ssh  Mount ~/.ssh (read-only) and forward SSH agent
+ 10|  ▸ [✔] env  Load env vars from ~/.config/cleat/env and .cleat.env
+ 11|    [·] hooks  Run the hooks in ~/.claude/settings.json on the host
+ 12|    [·] gh  GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13|    [·] docker  Host Docker socket (breaks sandbox) to test Docker apps
+ 14|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 15|
+ 16|  Resources (←/→ changes the value)
+ 17|    memory  default  (per-box RAM ceiling)
+ 18|    cpus    all  (core limit; all = no cap)
+ 19|
+ 20|
+ 21|
+ 22|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+ 23|
+ 24|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat
+ 25|
+ 26|    Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n]
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-41 dim: (capabilities + resources)
+  4 3-54 dim: Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5 3-70 dim: A project .cleat caps memory at 8 GB. Raise it in the global config.
+  7 3-14 dim: Capabilities
+  7 16-42 dim: (space toggles host access)
+  8 6-6 dim: ·
+  8 14-63 dim: Mount ~/.gitconfig (read-only) for commit identity
+  9 6-6 dim: ·
+  9 14-59 dim: Mount ~/.ssh (read-only) and forward SSH agent
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: ✔
+ 10 9-11 bold: env
+ 11 6-6 dim: ·
+ 11 16-67 dim: Run the hooks in ~/.claude/settings.json on the host
+ 12 6-6 dim: ·
+ 12 13-61 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13 6-6 dim: ·
+ 13 17-71 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 14 6-6 dim: ·
+ 14 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 16 3-11 dim: Resources
+ 16 13-35 dim: (←/→ changes the value)
+ 17 22-42 dim: (per-box RAM ceiling)
+ 18 18-43 dim: (core limit; all = no cap)
+ 22 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+ 24 3-48 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat
+
+=== end: main screen, cursor at row 27 col 1
+  1|
+  2|  Cleat config (capabilities + resources)
+  3|
+  4|  Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5|  A project .cleat caps memory at 8 GB. Raise it in the global config.
+  6|
+  7|  Capabilities (space toggles host access)
+  8|    [·] git  Mount ~/.gitconfig (read-only) for commit identity
+  9|    [·] ssh  Mount ~/.ssh (read-only) and forward SSH agent
+ 10|  ▸ [✔] env  Load env vars from ~/.config/cleat/env and .cleat.env
+ 11|    [·] hooks  Run the hooks in ~/.claude/settings.json on the host
+ 12|    [·] gh  GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13|    [·] docker  Host Docker socket (breaks sandbox) to test Docker apps
+ 14|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 15|
+ 16|  Resources (←/→ changes the value)
+ 17|    memory  default  (per-box RAM ceiling)
+ 18|    cpus    all  (core limit; all = no cap)
+ 19|
+ 20|
+ 21|
+ 22|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+ 23|
+ 24|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat
+ 25|
+ 26|    Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] n
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-41 dim: (capabilities + resources)
+  4 3-54 dim: Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)
+  5 3-70 dim: A project .cleat caps memory at 8 GB. Raise it in the global config.
+  7 3-14 dim: Capabilities
+  7 16-42 dim: (space toggles host access)
+  8 6-6 dim: ·
+  8 14-63 dim: Mount ~/.gitconfig (read-only) for commit identity
+  9 6-6 dim: ·
+  9 14-59 dim: Mount ~/.ssh (read-only) and forward SSH agent
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: ✔
+ 10 9-11 bold: env
+ 11 6-6 dim: ·
+ 11 16-67 dim: Run the hooks in ~/.claude/settings.json on the host
+ 12 6-6 dim: ·
+ 12 13-61 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+ 13 6-6 dim: ·
+ 13 17-71 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 14 6-6 dim: ·
+ 14 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 16 3-11 dim: Resources
+ 16 13-35 dim: (←/→ changes the value)
+ 17 22-42 dim: (per-box RAM ceiling)
+ 18 18-43 dim: (core limit; all = no cap)
+ 22 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
+ 24 3-48 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat

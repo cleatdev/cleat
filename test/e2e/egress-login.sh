@@ -52,7 +52,9 @@
 # running and the stand-ins first on PATH for open, xdg-open and curl.
 #
 # What a run leaves under the home directory: the sandbox root (default
-# ~/.cleat-e2e-login) with the logs of every run under logs/. Nothing else.
+# ~/.cleat-e2e-login). It keeps the logs of every run under logs/ and the copy
+# of the CLI the neighbour made. No teardown removes it. Nothing is left
+# outside it.
 #
 # Written for bash 3.2 and BSD coreutils, like its neighbours.
 # ─────────────────────────────────────────────────────────────────────────────

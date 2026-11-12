@@ -530,6 +530,19 @@ probe_start() {
   docker exec -d -u coder "$CN" bash -c 'while :; do printf "%s %s\n" "$(date -u +%s)" "$(curl -s -o /dev/null -w %{http_code} --max-time 8 -x http://127.0.0.1:3128 https://example.com/)" >> /tmp/egress-probe.log; sleep 1; done'
 }
 probe_log() { docker exec "$CN" cat /tmp/egress-probe.log 2>/dev/null; }
+# The probe asks a host on the public internet, because the gateway refuses
+# every private address and so no container of the run can stand in for it.
+# When a request failed where none should, the gateway's own record of those
+# seconds goes into the case log: an allow row means it took the request, a
+# denial row code=upstream means it could not reach the host and neither row
+# means the request never arrived. The verdict stays a failure either way.
+probe_evidence() {
+  local held="$OUT" held_rc="$RC"
+  { printf -- '--- the gateway, its last 80 lines (one allow row per request it took)\n'
+    docker logs --tail 80 "$GW" 2>&1 | cut -c1-200; } >> "$CASE_LOG"
+  xcl egress log
+  OUT="$held"; RC="$held_rc"
+}
 box_epoch() { docker exec "$CN" date -u +%s 2>/dev/null; }
 
 # ── The states a case starts from ────────────────────────────────────────────
@@ -937,7 +950,10 @@ c_G08() {
   line="$(printf '%s\n' "$OUT" | awk -v w="$wake" 'NF == 2 && $1 >= w && $2 == 200 { n++ } END { print n + 0 }')"
   [ "$line" -ge 1 ] || fail "no request answered 200 after the thaw"
   late="$(printf '%s\n' "$OUT" | awk -v w="$wake" 'NF == 2 && $1 > w + 60 && $2 != 200 { n++ } END { print n + 0 }')"
-  [ "$late" = 0 ] || fail "$late requests failed later than a minute after the thaw"
+  if [ "$late" != 0 ]; then
+    fail "$late requests failed later than a minute after the thaw (the gateway's record of those seconds is in the case log)"
+    probe_evidence
+  fi
   probe_stop
   want_reach "after the thaw"
   session_kill
@@ -980,7 +996,10 @@ c_G09() {
     NF == 2 && $2 != 200 { ok = 0; for (i = 1; i <= k; i++) { split(w[i], r, ":"); if ($1 >= r[1] - 9 && $1 <= r[2]) ok = 1 } if (!ok) print $1 ":" $2 }' | tr '\n' ' ')"
   printf -- '--- the probe log: %s lines, windows%s, failed outside a window: %s\n%s\n' "$total" "$windows" "${bad:-none}" "$(printf '%s\n' "$OUT" | awk '$2 != 200' | tail -n 20)" >> "$CASE_LOG"
   [ "$total" -ge 60 ] || fail "the probe logged only $total requests over the night"
-  [ -z "$bad" ] || fail "requests failed outside every freeze and the ten seconds after it: $bad"
+  if [ -n "$bad" ]; then
+    fail "requests failed outside every freeze and the ten seconds after it: $bad"
+    probe_evidence
+  fi
   remark "$total requests, $(printf '%s\n' "$OUT" | awk '$2 != 200 { n++ } END { print n + 0 }') failed inside the freezes, relay starts $evening_relay then $morning_relay"
   probe_stop
   # The quit and reopen after the night, read before any cleat command.

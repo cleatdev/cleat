@@ -69,7 +69,7 @@ relay-dead-in-the-night~G09~FAIL~(driver)~~~the morning status does not read Shi
 remap-probe-unguarded~G10~FAIL~_wait_for_coder_remap~    got="$(docker exec "$cname" id -u coder 2>/dev/null)" || got=""~    got="$(docker exec "$cname" id -u coder 2>/dev/null)"~one failed read of the box (probe) as the session started and no session opened
 remap-told-unguarded~G10~FAIL~_wait_for_coder_remap~    | sed -n 's/^HOST_UID=//p' | head -1)" || told=""~    | sed -n 's/^HOST_UID=//p' | head -1)"~one failed read of the box (told) as the session started and no session opened && cleat ended with exit 1 right after its launch summary and no line that says why
 oom-on-any-137~G11~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  [[ "$oomkilled" == "true" || "$rc" == "137" ]] || return 0~stopped: the session end says Out of memory && killed: the session end says Out of memory
-gate-does-not-wait~G12~FAIL~_egress_shim_note~      -1) ;;~      -1) break ;;~says Shim not listening, though the relay beat inside the gate's wait
+gate-does-not-wait~G12~FAIL~_egress_shim_note~      -1) ;;~      -1) break ;;~says Shim not listening, though the relay beat inside the gate's wait && no question of the gate was answered with a relay it had heard
 BREAKS_END
 }
 BREAKS="$(breaks)"

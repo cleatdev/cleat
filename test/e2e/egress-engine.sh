@@ -1156,17 +1156,46 @@ c_G11() {
 # is restarted under a running box, so the box's relay is an old one that
 # beats every thirty seconds. To make the moment of the next beat a fact and
 # not luck, the relay's beat loop is halted (the relay itself goes on serving)
-# and the case sends the one beat, the way the relay sends its own, six
-# seconds after the launch began. The gate reaches its wait in about two
-# seconds and waits ten. A gate that does not wait prints its advisory at once.
+# and the case sends the one beat, the way the relay sends its own.
+#
+# When it sends it is a fact too. The session's docker writes down every
+# question the gate puts to the gateway about the relay, with its answer, and
+# passes both on unchanged. The beat goes out three seconds after the gate
+# first read -1, inside the ten it waits. So a run that passes has shown the
+# wait: the gate read -1, went on asking, was told an age once the beat had
+# come and opened the session with no advisory. A gate that does not wait
+# prints its advisory at that first -1 and is never told an age. A run where
+# the gate never read -1 fails as a premise that was not met, however slow the
+# machine was.
 box_beats_signal() {                     # <STOP|CONT>
   docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
     if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[c]leat-egress-shim --beats "; then kill -'"$1"' "${d#/proc/}" 2>/dev/null; fi
   done; exit 0' >/dev/null 2>&1
 }
 gw_shim_age() { docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | sed -n 's/^ok last_shim_seen //p' | tr -d '\r'; }
+g12_shim() {                             # <dir>
+  local real
+  real="$(command -v docker)"
+  mkdir -p "$1"
+  rm -f "$1/beat"
+  : > "$1/asked"
+  cat > "$1/docker" <<SHIM_END
+#!/bin/sh
+# The gate's questions about the relay, written down with their answers.
+case "\$*" in
+  exec\ $GW\ /usr/local/bin/gw-admin\ last_shim_seen*)
+    out="\$("$real" "\$@")"
+    rc=\$?
+    printf '%s %s\n' "\$(date -u +%s)" "\$out" >> "$1/asked"
+    [ -z "\$out" ] || printf '%s\n' "\$out"
+    exit \$rc ;;
+esac
+exec "$real" "\$@"
+SHIM_END
+  chmod 0755 "$1/docker"
+}
 c_G12() {
-  local age i=0 t0 took beat_pid
+  local shim="$ROOT/shim" age i=0 t0 took beat_pid first asks
   to_caged || { fail "the cage could not be brought up"; return 0; }
   box_beats_signal STOP
   x "the gateway restarted from outside under the running box" docker restart -t 2 "$GW"
@@ -1184,22 +1213,53 @@ c_G12() {
     fail "premise not met: the restarted gateway does not read as never having heard the relay, so the wait was not put to the test"
     return 0
   fi
-  ( sleep 6; docker exec -u coder "$CN" /usr/local/bin/cleat-egress-shim --beat ) >/dev/null 2>&1 &
+  g12_shim "$shim"
+  # The one beat, three seconds after the gate first read -1. Should the gate
+  # never ask, the beat goes out after a minute all the same, so the box is
+  # not left without one.
+  (
+    n=0
+    while [ "$n" -lt 300 ] && ! grep -q ' ok last_shim_seen -1$' "$shim/asked" 2>/dev/null; do sleep 0.2; n=$((n + 1)); done
+    sleep 3
+    docker exec -u coder "$CN" /usr/local/bin/cleat-egress-shim --beat
+    date -u +%s > "$shim/beat"
+  ) >/dev/null 2>&1 &
   beat_pid=$!
   t0=$SECONDS
+  SESSION_PATH="$shim:$PATH"
   if session_open t1; then
+    SESSION_PATH=""
     took=$((SECONDS - t0))
     launch_text "a launch while the restarted gateway had not heard the relay"
     want_not "Shim not listening" "a launch while the restarted gateway had not yet heard the relay says Shim not listening, though the relay beat inside the gate's wait"
     want_not "Egress refused" "the launch beside the restarted gateway says Egress refused"
     want_has "Egress:     strict" "the launch summary has no Egress row"
-    remark "the session opened $took s after the launch began, the beat came at 6 s"
   else
+    SESSION_PATH=""
+    took=""
     session_text "the launch that did not open"
     fail "no session opened beside the restarted gateway"
   fi
   wait "$beat_pid" 2>/dev/null
   box_beats_signal CONT
+  # What the gate asked and was told. The first answer is the premise.
+  first="$(sed -n '1s/^[0-9]* //p' "$shim/asked" 2>/dev/null)"
+  asks="$(grep -c . "$shim/asked" 2>/dev/null || true)"
+  OUT="$(cat "$shim/asked" 2>/dev/null)"
+  { printf -- '--- what the gate asked the gateway about the relay (epoch, answer), %s questions, the beat sent at %s\n' "$asks" "$(cat "$shim/beat" 2>/dev/null || echo never)"
+    printf '%s\n' "$OUT" | head -n 80; } >> "$CASE_LOG"
+  if [ "$first" != "ok last_shim_seen -1" ]; then
+    fail "premise not met: the gate's first reading of the relay was '${first:-no answer}', not -1, so its wait was not put to the test"
+  elif [ -n "$took" ]; then
+    # The session opened on a relay the gate had heard: one of its questions,
+    # after the -1, was answered with an age.
+    if grep -Eq ' ok last_shim_seen [0-9]+$' "$shim/asked" 2>/dev/null; then
+      remark "the gate read -1 and asked $asks times until it heard the relay, the beat came 3 s after its first question, the session opened $took s after the launch began"
+    else
+      fail "no question of the gate was answered with a relay it had heard, so the session did not open on the beat the gate waited for"
+    fi
+  fi
+  rm -rf "$shim"
   xcl egress status
   want_has "● Gateway healthy" "status does not read Gateway healthy after the launch"
   want_has "● Shim listening" "status does not read Shim listening after the launch"

@@ -415,7 +415,10 @@ case "$verb" in
     else
       printf 'bottle: the script named no logs directory, so only its output was kept\n'
     fi
-    verdict="$(grep -E '^(PASS|FAIL):' "$out_dir/run.out" | tail -n 1)"
+    # The last line of a case script starts PASS: or FAIL:. Some name what
+    # went wrong around the cases in brackets first: FAIL (setup): and
+    # FAIL (objects left behind): are endings of egress-real.sh.
+    verdict="$(grep -E '^(PASS|FAIL)( \([a-z ]*\))?:' "$out_dir/run.out" | tail -n 1)"
     printf '\n'
     if [ -n "$sig" ]; then
       printf 'bottle %s, %s: STOPPED by %s before its verdict\n' "${c#mtbottle-}" "$script" "$sig"

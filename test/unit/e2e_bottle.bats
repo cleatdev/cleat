@@ -353,6 +353,28 @@ FAKE
   assert_output --partial "NO VERDICT"
 }
 
+# egress-real.sh, egress-engine.sh, egress-owned.sh and bsd-leg.sh end a run
+# whose setup failed, or that left an object behind, with the reason in
+# brackets before the colon. That is a verdict and run must read it as one.
+@test "bottle: run reads a verdict that names its reason in brackets" {
+  _a_tree
+  export BOTTLE_FAKE_SCRIPT="$TEST_TEMP/fake.sh"
+  printf 'echo "FAIL  setup the image did not build"\necho "FAIL (setup): 0 ok, 0 failed, 0 known gaps still open. Cases run: 0, in 3s"\nexit 1\n' > "$BOTTLE_FAKE_SCRIPT"
+  run "$TREE_SH" run t1 test/e2e/egress-real.sh
+  assert_failure 1
+  assert_output --partial "bottle t1, test/e2e/egress-real.sh: FAIL (setup): 0 ok, 0 failed"
+  refute_output --partial "NO VERDICT"
+  printf 'echo "FAIL (objects left behind): 12 ok, 0 failed"\nexit 1\n' > "$BOTTLE_FAKE_SCRIPT"
+  run "$TREE_SH" run t1 test/e2e/egress-real.sh
+  assert_failure 1
+  assert_output --partial "bottle t1, test/e2e/egress-real.sh: FAIL (objects left behind): 12 ok, 0 failed"
+  # A case line that starts FAIL is no verdict.
+  printf 'echo "FAIL  E40   a case"\nexit 1\n' > "$BOTTLE_FAKE_SCRIPT"
+  run "$TREE_SH" run t1 test/e2e/egress-real.sh
+  assert_failure 1
+  assert_output --partial "NO VERDICT"
+}
+
 @test "bottle: run takes only a script inside this tree" {
   _a_tree
   local s

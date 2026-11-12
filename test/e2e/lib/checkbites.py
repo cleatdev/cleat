@@ -138,7 +138,7 @@ FIX = [
  ("R06 a test skipped for a missing tool passes the quick unit layer", C, '  elif [ "$tool" -gt "$budget" ]; then', '  elif false; then', "a unit test skipped for a missing tool"),
  ("R07 a skipped test is counted as passed", C, '"$((${ok:-0} - ${skip:-0}))"', '"${ok:-0}"', "a unit test skipped for a missing tool"),
  ("R08 a skip is not shown beside an ok", C, '    if [ "$skip" != 0 ]; then\n      L_DETAIL="$L_DETAIL, $skip skipped and not counted', '    if false; then\n      L_DETAIL="$L_DETAIL, $skip skipped and not counted', "a unit test skipped for a missing tool"),
- ("R09 the tool skips are another list than the one of test.sh", C, 'TOOL_SKIPS="needs jq|needs socat|', 'TOOL_SKIPS="needs jq|', "the ones test.sh counts against its budget"),
+ ("R09 the tool skips are a list of check.sh's own and not the one of test.sh", C, """  printf '%s' "${got:-$TOOL_SKIPS_COPY}\"""", """  printf '%s' "$TOOL_SKIPS_COPY\"""", "are read out of test.sh"),
  # The golden frames.
  ("R10 the quick check leaves pty_screens.bats out", C, 'PTY_FILES="egress_pty pty_screens"', 'PTY_FILES="egress_pty"', "the terminal layer runs pty_screens.bats too"),
  ("R11 the full check does not read the row of pty_screens", C, 'PTY_FILES="egress_pty pty_screens"', 'PTY_FILES="egress_pty"', "row for pty_screens is read too"),

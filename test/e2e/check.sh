@@ -105,9 +105,18 @@ takes_flag() { grep -q -e "$2" "$SELF_DIR/$1" 2>/dev/null; }
 PTY_FILES="egress_pty pty_screens"
 
 # A skip for a missing tool, as test.sh tells one from a skip for a fact of
-# the host (root, no UTF-8 locale and their like). The same list as in
-# test.sh: a test of the suite fails when the two differ.
-TOOL_SKIPS="needs jq|needs socat|socat is not installed|python3|perl|needs curl"
+# the host (root, no UTF-8 locale and their like). The list is read out of
+# test.sh itself, from the line that counts such skips, so a tool another
+# hand adds there counts here the same day. The copy is used only where
+# that line is not found. A test of the suite fails when this tree's
+# test.sh no longer has the line.
+TOOL_SKIPS_COPY="needs jq|needs socat|socat is not installed|python3|perl|needs curl"
+tool_skips() {
+  local got
+  got="$(sed -n 's/^.*file_tool_skip=.*grep -cE "\([^"]*\)".*$/\1/p' "$REPO/test.sh" 2>/dev/null | head -n 1)"
+  printf '%s' "${got:-$TOOL_SKIPS_COPY}"
+}
+TOOL_SKIPS="$(tool_skips)"
 # How many tests may skip for a missing tool before the unit layer fails.
 # 0 everywhere, 1 on macOS where inotifywait cannot exist: the numbers of
 # the CI legs. Taken from nowhere else, so a number left in the environment

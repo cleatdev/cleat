@@ -719,13 +719,23 @@ PY
   assert_line --regexp '^  unit +FAIL .*no test ran, 1 skipped'
 }
 
-@test "check: the skips it takes for a missing tool are the ones test.sh counts against its budget" {
-  # Two copies of one list. This fails when one is edited and the other is not.
-  list="$(sed -n 's/^TOOL_SKIPS="\(.*\)"$/\1/p' "$PROJECT_ROOT/test/e2e/check.sh")"
-  run test -n "$list"
+@test "check: the skips it takes for a missing tool are read out of test.sh, so a tool another hand adds there counts here too" {
+  # The real test.sh has the line the list is read from, once, and the list
+  # in it is the one check.sh falls back on. A rewrite of that line fails here.
+  run sed -n 's/^.*file_tool_skip=.*grep -cE "\([^"]*\)".*$/\1/p' "$PROJECT_ROOT/test.sh"
   assert_success
-  run grep -c -F -e "grep -cE \"$list\"" "$PROJECT_ROOT/test.sh"
-  assert_output "1"
+  assert_output "$(sed -n 's/^TOOL_SKIPS_COPY="\(.*\)"$/\1/p' "$PROJECT_ROOT/test/e2e/check.sh")"
+  # The stand-in suite has no such line, so the copy decides: a skip for
+  # tmux is a fact of the host there.
+  printf '1..2\nok 1 first\nok 2 second # skip needs tmux\n' > "$STUB/unit.out"
+  check --only unit
+  assert_success
+  assert_line --regexp '^  unit +ok .*1 skipped and not counted \(needs tmux\)$'
+  # A suite that counts tmux among its tools: the same skip fails the layer.
+  printf '%s\n' '# file_tool_skip=$(echo "$output" | grep "# skip" | grep -cE "needs jq|needs tmux" || true)' >> "$TREE/test.sh"
+  check --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL .*1 passed, but 1 skipped for a missing tool \(allowed: 0\): needs tmux$'
 }
 
 # ── check.sh: the golden frames ──────────────────────────────────────────────

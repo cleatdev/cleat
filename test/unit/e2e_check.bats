@@ -1277,10 +1277,19 @@ SH
 # prints for ls is what check.sh reads. They do not prove a bottle works
 # on an engine: test/unit/e2e_bottle.bats and a real run do that.
 
+# The stand-in tree as a git checkout with every file tracked: the real
+# bottle tool copies what git tracks and refuses a tree that is none.
+tree_as_checkout() {
+  git -C "$TREE" init -q
+  git -C "$TREE" add -A
+  git -C "$TREE" -c user.name=test -c user.email=test@example.com commit -q -m tree
+}
+
 real_bottle_setup() {
   [ -f "$PROJECT_ROOT/test/e2e/bottle.sh" ] || skip "test/e2e/bottle.sh is not in this tree"
   cp "$PROJECT_ROOT/test/e2e/bottle.sh" "$TREE/test/e2e/bottle.sh"
   cp -R "$PROJECT_ROOT/test/e2e/engine" "$TREE/test/e2e/engine"
+  tree_as_checkout
   cat > "$BIN/docker" <<'SH'
 #!/usr/bin/env bash
 printf 'docker %s\n' "$*" >> "$CALLS"
@@ -1298,11 +1307,17 @@ case "$1" in
     exit 0 ;;
   inspect)
     grep -qx "$last" "$STUB/containers" 2>/dev/null || exit 1
-    case "$*" in *" -f "*) echo 1 ;; esac
+    # The label question is answered with 1, the image question with the
+    # image the container was made from.
+    case "$*" in
+      *".Config.Image"*) cat "$STUB/image" 2>/dev/null ;;
+      *" -f "*) echo 1 ;;
+    esac
     exit 0 ;;
   image) exit 0 ;;
   volume) case "$2" in inspect) exit 1 ;; *) exit 0 ;; esac ;;
   run)
+    echo "$last" > "$STUB/image"
     while [ $# -gt 0 ]; do if [ "$1" = --name ]; then echo "$2" >> "$STUB/containers"; break; fi; shift; done
     exit 0 ;;
   rm) grep -vx "$last" "$STUB/containers" > "$STUB/containers.new"; mv "$STUB/containers.new" "$STUB/containers"; exit 0 ;;
@@ -1349,6 +1364,9 @@ SH
 @test "check with the real bottle tool: a bottle that is already there is read off the tool's own list and left alone" {
   real_bottle_setup
   echo mtbottle-check > "$STUB/containers"
+  # It was made from the image this tree asks for, which the tool names.
+  PATH="$BIN:$PATH" bash "$TREE/test/e2e/bottle.sh" build > "$STUB/image"
+  : > "$CALLS"
   check --only real
   assert_failure 1
   assert_line --regexp '^  real +FAIL .*a bottle named check is already there and was left alone'
@@ -1359,9 +1377,45 @@ SH
   : > "$CALLS"
   check --only real --keep-bottle
   assert_success
+  refute_output --partial "the bottle tool:"
   run cat "$CALLS"
   assert_line "docker start mtbottle-check"
   refute_line --partial "docker rm"
+}
+
+@test "check with the real bottle tool: a kept bottle made from another image is used and the person is told so" {
+  real_bottle_setup
+  echo mtbottle-check > "$STUB/containers"
+  echo "cleat-e2e-engine:000000000000" > "$STUB/image"
+  check --only real --keep-bottle
+  assert_success
+  assert_line --regexp '^  the bottle tool: mtbottle-check was made from cleat-e2e-engine:000000000000, not from cleat-e2e-engine:[0-9a-f]{12} which this tree asks for'
+  run cat "$CALLS"
+  refute_line --partial "docker rm"
+}
+
+@test "check with the real bottle tool: a tree that is no git checkout fails the layer with the tool's own words and copies nothing" {
+  real_bottle_setup
+  rm -rf "$TREE/.git"
+  # A checkout further up, where the temporary directory sits inside one,
+  # is not this tree's.
+  export GIT_CEILING_DIRECTORIES="$TEST_TEMP"
+  check --only real
+  assert_failure 1
+  assert_line --regexp '^  real +FAIL +[0-9]+s +bottle +this tree could not be copied into the bottle: refused: .* is not a git checkout'
+  run cat "$CALLS"
+  refute_line --partial "tar "
+  refute_line --partial "egress-real"
+  # The bottle this run made is removed all the same.
+  assert_line "docker rm -f mtbottle-check"
+}
+
+@test "check with the real bottle tool: a file git does not track stays behind and the person is told which" {
+  real_bottle_setup
+  echo "# new" > "$TREE/test/e2e/not-added-yet.sh"
+  check --only real
+  assert_success
+  assert_line --regexp '^  the bottle tool: 1 file\(s\) git does not track stayed behind .*test/e2e/not-added-yet\.sh'
 }
 
 # ── checkbites: the list of breaks that proves these tests bite ──────────────

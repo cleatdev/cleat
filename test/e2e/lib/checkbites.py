@@ -6,8 +6,8 @@
 #
 # A test that passes when the thing it guards is broken is worth nothing. For
 # each line of BREAKS this script breaks one place of check.sh, portlint.py,
-# host-facts.sh or engine-desktop-mac.sh, runs the one test that guards that
-# place and expects it to FAIL. A break that no test notices is printed as
+# host-facts.sh, engine-desktop-mac.sh or (for the seam the two share) of
+# bottle.sh, runs the one test that guards that place and expects it to FAIL. A break that no test notices is printed as
 # MISSED and the script ends with 1.
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
@@ -40,6 +40,7 @@ D = "test/e2e/lib/engine-desktop-mac.sh"
 C = "test/e2e/check.sh"
 P = "test/e2e/lib/portlint.py"
 H = "test/e2e/host-facts.sh"
+B = "test/e2e/bottle.sh"
 W = "test/pty/walk.sh"
 BREAKS = [
  ("M01 bottle run without --assume-validated", C, 'if [ "$assume" = 1 ] && takes_flag "$script" "--assume-validated"; then', 'if false; then', "every case but the five"),
@@ -176,6 +177,14 @@ FIX = [
  ("H22 the image named with --measure is printed", H, '"the mount table of a container of the image named with --measure"', '"the mount table of a container of $OPT_MEASURE"', "of a form nobody expected"),
  ("R29 what the bottle tool said while it copied stays in a log", C, '  bottle_said "$LOGS/bottle-push.out"\n', '', "what the bottle tool says while it starts and copies"),
  ("R30 what the bottle tool said while it started stays in a log", C, '  bottle_said "$LOGS/bottle-up.out"\n', '', "what the bottle tool says while it starts and copies"),
+ ("R31 a refusal of the bottle tool stays in a log", C, 'BOTTLE_WHY="this tree could not be copied into the bottle${why:+: $why}. See $LOGS/bottle-push.out"', 'BOTTLE_WHY="this tree could not be copied into the bottle, see $LOGS/bottle-push.out"', "no git checkout fails the layer with the tool's own words"),
+ ("R32 a tree that could not be copied is run all the same", C, '  if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then', '  if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli && false; then', "no git checkout fails the layer with the tool's own words"),
+ # The seam with the real bottle tool. Three of the four break the tool and
+ # not check.sh: what one prints is what the other reads.
+ ("S01 the bottle tool lists the status before the name", B, "--format '{{.Names}}  {{.Status}}'", "--format '{{.Status}}  {{.Names}}'", "read off the tool's own list"),
+ ("S02 the bottle tool's pull unpacks nothing", B, '"$(basename "$p")" | tar -xf - -C "$d" \\', '"$(basename "$p")" | cat > /dev/null \\', "the evidence of a failed run out"),
+ ("S03 check.sh hands exec the command before the name", C, 'bash "$BOTTLE" exec "$BNAME" "cd cli && ./test/e2e/$script $args"', 'bash "$BOTTLE" exec "cd cli && ./test/e2e/$script $args" "$BNAME"', "the evidence of a failed run out"),
+ ("S04 the bottle tool ends a removal with another word", B, "    printf '%s removed\\n' \"$c\" ;;", "    printf '%s is gone\\n' \"$c\" ;;", "the evidence of a failed run out"),
  # The driver for Docker Desktop.
  ("D17 crash kills a process of the same name outside Docker.app", D, '      if (index(path, "/Docker.app/Contents/") == 0) next\n', '', "outside Docker.app alone"),
  ("D18 crash matches a VM name anywhere in the path", D, 'if (index(base, want[i]) == 1) { print pid; next }', 'if (index(path, want[i])) { print pid; next }', "outside Docker.app alone"),

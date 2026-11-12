@@ -29,8 +29,10 @@
 #     check ends, also after a failure and after Ctrl-C
 #   - when your daemon holds the harness's box image (cleat-mtval), it is
 #     read once and copied into the bottle, so the bottle need not build it
-# A copy of this tree goes into the bottle. Which of its files go is the
-# bottle tool's to say, in the header of test/e2e/bottle.sh under push.
+# A copy of this tree goes into the bottle: the files git tracks and no
+# other, as the bottle tool's header says under push. So a layer that runs
+# in a bottle wants this tree to be a git checkout and fails with the tool's
+# own words where it is none. A file not added yet stays behind and is named.
 # A bottle that is already there is never touched: the check refuses it,
 # unless --keep-bottle says it is yours to use again.
 #
@@ -168,7 +170,9 @@ skipped fails its layer. A unit test skipped for a missing tool fails the
 unit layer (one such skip is allowed on macOS, as on the CI legs).
 
 A bottle is a privileged container on your daemon, capped at 3 GB and 4
-CPUs, with no host mount. Each new bottle builds the box image inside
+CPUs, with no host mount. Only the files git tracks are copied into it, so
+a layer that runs there fails in a tree that is no git checkout and a file
+you have not added yet stays behind. Each new bottle builds the box image inside
 itself (Debian's mirrors, the npm registry and GHCR), unless your daemon
 holds the harness's image cleat-mtval, which is then copied in. --keep-bottle
 keeps all of that for the next run.
@@ -358,9 +362,15 @@ bottle_exists() {
 bottle_said() {                          # <log>
   sed -n 's/^bottle: /  the bottle tool: /p' "$1" 2>/dev/null
 }
+# Why the bottle tool refused, in its own words: the first line it wrote of
+# its own. The row of a failed layer carries it, so "not a git checkout" or
+# "docker is not on PATH" is read in the table and not looked for in a log.
+bottle_refusal() {                       # <log>
+  sed -n 's/^bottle: //p' "$1" 2>/dev/null | head -n 1
+}
 
 bottle_prepare() {
-  local cap was_there=0
+  local cap was_there=0 why
   case "$BOTTLE_STATE" in up) return 0 ;; failed) return 1 ;; esac
   if [ ! -f "$BOTTLE" ]; then
     BOTTLE_STATE=failed BOTTLE_WHY="test/e2e/bottle.sh is not in this tree"
@@ -383,12 +393,17 @@ bottle_prepare() {
   BOTTLE_OURS=1
   BOTTLE_STATE=up
   if ! run_logged "$LOGS/bottle-up.out" bash "$BOTTLE" up "$BNAME"; then
-    BOTTLE_STATE=failed BOTTLE_WHY="the bottle did not start, see $LOGS/bottle-up.out"
+    why="$(bottle_refusal "$LOGS/bottle-up.out")"
+    BOTTLE_STATE=failed BOTTLE_WHY="the bottle did not start${why:+: $why}. See $LOGS/bottle-up.out"
     return 1
   fi
   bottle_said "$LOGS/bottle-up.out"
+  # The bottle tool copies the files git tracks and refuses a tree that is
+  # no git checkout. A file that was not added yet stays behind, which the
+  # tool says and bottle_said passes on.
   if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then
-    BOTTLE_STATE=failed BOTTLE_WHY="this tree could not be copied into the bottle, see $LOGS/bottle-push.out"
+    why="$(bottle_refusal "$LOGS/bottle-push.out")"
+    BOTTLE_STATE=failed BOTTLE_WHY="this tree could not be copied into the bottle${why:+: $why}. See $LOGS/bottle-push.out"
     return 1
   fi
   bottle_said "$LOGS/bottle-push.out"

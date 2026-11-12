@@ -222,6 +222,9 @@ fi
 say ""
 say "  logs: $WORK"
 if [ "$N_BAD" = 0 ] && [ "$N" -gt 0 ]; then
+  # Every break was caught, so the broken copies have done their work. The
+  # outputs of the runs stay as the evidence.
+  rm -f "$WORK"/cleat-*
   say "PASS: $N breaks, each caught by the cases it was made for"
   exit 0
 fi

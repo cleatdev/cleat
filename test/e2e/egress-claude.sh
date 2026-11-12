@@ -98,6 +98,10 @@ WRITTEN_FOR="2.1.322"
 # that is not one of Claude's. And the one host no case is ever given.
 ASKED_HOST="example.com"
 DENIED_HOST="example.org"
+# The core pack as the release gate knows it: the "5 hosts, 1 pack" of step
+# 2.25c. Written out here and not read from the CLI under test, so a CLI whose
+# core pack grew or lost a host is seen at the setup. In the order sort gives.
+GATE_HOSTS="api.anthropic.com claude.ai claude.com code.claude.com platform.claude.com"
 # The page item 2 and step 2.25c fetch. Its host is one of the core pack's.
 DOCS_URL="https://code.claude.com/docs/en/network-config"
 # The four settings spec 7.3 pairs with the hosts the core pack leaves out,
@@ -446,9 +450,9 @@ mark() {                                 # <box> <gateway>
   case "$M_OFF" in ""|*[!0-9]*) M_OFF=0 ;; esac
 }
 denied_rows() { docker exec -u 0 "$M_BOX" sh -c "tail -c +$((M_OFF + 1)) /run/cleat-egress/denials.log" 2>/dev/null; }
-denied_hosts() {
-  denied_rows | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
-}
+# The hosts the policy denied since the mark. A row of another code is no
+# denial of the policy: refusals_judge reads those.
+denied_hosts() { denied_policy_hosts ""; }
 allowed_hosts() {
   docker logs --since "$M_T0" "$M_GW" 2>&1 | awk '$2 == "allow" { for (i = 3; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' \
     | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
@@ -459,9 +463,40 @@ denied_policy_hosts() {                  # [<stamp of the box's clock>]
   denied_rows | E_T="${1:-}" awk '$2 == "code=policy" && (ENVIRON["E_T"] == "" || $1 <= ENVIRON["E_T"]) {
       for (i = 3; i <= NF; i++) if ($i ~ /^host=/) print substr($i, 6) }' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
 }
+# The rows since the mark that are no denial of the policy, as lines of
+# "<how many> <code>/<sub> <host>".
+other_refusals() {
+  denied_rows | awk '$2 ~ /^code=/ && $2 != "code=policy" {
+      h = "?"; for (i = 3; i <= NF; i++) if ($i ~ /^host=/) h = substr($i, 6)
+      n[substr($2, 6) "/" substr($3, 5) " " h]++ }
+    END { for (k in n) print n[k], k }' | LC_ALL=C sort
+}
+# What they mean for a case. "upstream" is the gateway failing to reach a
+# host the policy lists: the network between this engine and that host. The
+# policy let the connection through and cleat's own report does not count the
+# row, so it is said on the case line and fails nothing by itself. Whatever
+# the case needed of that host still fails it by its own check. Every other
+# code is the gateway refusing by a check of its own (the handshake, the
+# address, the port), which no case here asks for: it fails the case and the
+# line names the code.
+refusals_judge() {
+  local n code host
+  while read -r n code host; do
+    [ -n "$code" ] || continue
+    case "$code" in
+      upstream/*) remark "the gateway could not reach $host, $n connection(s): the network, no denial" ;;
+      *)
+        OUT="$(denied_rows | grep -v ' code=policy ' | tail -n 8)"
+        fail "the gateway refused $n connection(s) to $host for a reason that is not the policy's list ($code)"
+        ;;
+    esac
+  done <<EOF
+$(other_refusals)
+EOF
+}
 # Both lists into the case log and into A_HOSTS and D_HOSTS. A row can land a
 # moment after the request that made it, so a host that is waited for is
-# polled for.
+# polled for. Then the rows that are no denial of the policy are judged.
 A_HOSTS="" D_HOSTS=""
 hosts_read() {                           # [<host that must be among the denied>] [<host that must be among the allowed>]
   local i=0
@@ -473,6 +508,9 @@ hosts_read() {                           # [<host that must be among the denied>
   done
   if [ -z "${1:-}${2:-}" ]; then sleep 2; D_HOSTS="$(denied_hosts)"; A_HOSTS="$(allowed_hosts)"; fi
   printf -- '--- since the mark: allowed [%s] denied [%s]\n' "$A_HOSTS" "$D_HOSTS" >> "$CASE_LOG"
+  # The rows themselves are kept: the box and its log are gone after the run.
+  denied_rows | tail -n 40 | cut -c1-200 | sed 's/^/    row: /' >> "$CASE_LOG"
+  refusals_judge
 }
 # Every host the gateway let through is one of Claude Code's own or the one
 # the case asked for. The policy already says so. This reads it off the
@@ -625,7 +663,13 @@ words_squeezed_have() { LC_ALL=C tr -d ' \t\r\n' < "$S_TXT" 2>/dev/null | LC_ALL
 CASE_BLIND=""
 blind() {
   [ "$S_FIRST" = screen ] || return 1
-  CASE_BLIND="Claude Code's screen changed: it was running and the words its prompt carried on $WRITTEN_FOR never came"
+  if [ "$CLAUDE_VERSION" = "$WRITTEN_FOR" ]; then
+    # The same build the cases know: its screen cannot have changed by
+    # version. Still nothing was judged, so the case is no ok and no FAIL.
+    CASE_BLIND="Claude Code was running and the words of its prompt never came, on $WRITTEN_FOR itself, the version these cases know. Read cleat's launch and the engine's speed first"
+  else
+    CASE_BLIND="Claude Code's screen changed: it was running and the words its prompt carried on $WRITTEN_FOR never came"
+  fi
   return 0
 }
 # What every session of cleat's own must show: the Egress row with the count
@@ -723,6 +767,15 @@ resolved_hosts() {                       # <box>
     | grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
 }
 gw_match() { docker exec "$2" /usr/local/bin/gw-admin match "$1" 2>/dev/null || true; }   # <host> <gateway>
+# The core pack of the CLI under test is the gate's own. A pack that grew a
+# host would still read "N hosts, 1 pack" at every launch and prove less than
+# the gate asks.
+core_judge() {
+  [ "$CORE_HOSTS" = "$GATE_HOSTS" ] && return 0
+  OUT="the core pack of the CLI under test: ${CORE_HOSTS:-no host}"
+  fail "the core pack of the CLI under test is not the hosts of the release gate ($GATE_HOSTS)"
+  return 1
+}
 # The policy a box runs under is the core pack plus <extra>, in cleat's own
 # resolution and in what the running gateway answers.
 policy_live() {                          # <box> <gateway> <extra host or "">
@@ -827,6 +880,7 @@ EOF
   in_list api.anthropic.com "$CORE_HOSTS" || die "the core pack of the CLI under test does not hold api.anthropic.com"
   CASE_ID="setup"; CASE_LOG="$LOGS/setup.log"; CASE_FAIL=0
   rm -f "$LOGS/setup.fail"
+  core_judge || true
   # shellcheck disable=SC2046
   set -- $(sed -n -e 's/^pack = \([a-z0-9-]*\)$/\1/p' -e 's/^allow = \([a-z0-9.-]*\)$/\1/p' "$CFG" 2>/dev/null)
   if [ $# -gt 0 ]; then
@@ -836,7 +890,7 @@ EOF
   MAIN_POLICY=core
   policy_live "$CN" "$GW" "" || true
   if [ "$CASE_FAIL" -gt 0 ]; then
-    printf '%-5s %-5s %-76s %3ss\n' "FAIL" "setup" "the cage could not be put under the core pack alone" "$((SECONDS - t0))"
+    printf '%-5s %-5s %-76s %3ss\n' "FAIL" "setup" "the cage is not under the core pack of the release gate alone" "$((SECONDS - t0))"
     cat "$LOGS/setup.fail" 2>/dev/null
     return 1
   fi
@@ -1428,14 +1482,22 @@ if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ -n "$LEFT" ]; then verdict="FAIL"; why="${why}objects were left behind. "; rc=1; fi
 # A blind case proved nothing, so the run is no PASS. It is said apart from a
 # failure: the thing to do is to read Claude Code's new screen, not cleat.
+blind_words="Claude Code's screen changed"
 if [ "$N_BLIND" -gt 0 ]; then
   rc=1
   verdict="FAIL"
-  say "  blind:$BLIND_IDS. Claude Code's screen changed: the box carries ${CLAUDE_VERSION:-an unread version}, the cases were written against $WRITTEN_FOR."
-  say "  That is no failure of cleat. The cases must be read against the new screen before they say anything."
+  if [ "$CLAUDE_VERSION" = "$WRITTEN_FOR" ]; then
+    blind_words="the first words of Claude Code's screen never came"
+    say "  blind:$BLIND_IDS. Claude Code was running and the first words of its prompt never came. The box carries $WRITTEN_FOR,"
+    say "  the version the cases were written against, so its screen is the one they know. Nothing was judged."
+    say "  Read cleat's launch and the engine's speed before Claude Code."
+  else
+    say "  blind:$BLIND_IDS. Claude Code's screen changed: the box carries ${CLAUDE_VERSION:-an unread version}, the cases were written against $WRITTEN_FOR."
+    say "  That is no failure of cleat. The cases must be read against the new screen before they say anything."
+  fi
 fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
 say "  logs: $LOGS"
-say "$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind (Claude Code's screen changed), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
+say "$verdict: ${why}$N_OK ok, $N_FAIL failed, $N_BLIND blind ($blind_words), $N_KNOWN known gaps still open, $N_SKIP skipped for want of a key. Cases run: $N_RUN, in $((SECONDS - T_START))s. Claude Code ${CLAUDE_VERSION:-unread} in the box, cases written against $WRITTEN_FOR"
 exit "$rc"

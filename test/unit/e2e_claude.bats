@@ -293,6 +293,197 @@ report_of() {                            # <the report's lines>
   assert_output "count=[] hosts=[] more=[0]"
 }
 
+# The judge of that report, with the box's denial log read from a file. The
+# session ended at 10:00:30 by the box's clock.
+judge_of() {                             # <the report's lines> <the log's rows> <hosts the case asked for>
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
+  printf '%s\n' "$2" | grep -v '^$' > "$TEST_TEMP/rows.txt" || true
+  {
+    printf '%s\n' 'fail() { echo "FAIL: $1"; }' 'denied_rows() { cat "$ROWS"; }'
+    printf '%s\n' 'UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"' 'CASE_LOG=/dev/null' 'S_T1="2026-11-12T10:00:30Z"'
+    grep -E '^(in_list|want_eq)\(\) \{' "$E2E/egress-claude.sh"
+    fn_of "$E2E/egress-claude.sh" denied_policy_hosts report_read report_judge
+    printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_judge "$ASKED"' 'echo "judged"'
+  } > "$TEST_TEMP/judge.sh"
+  REPORT_END="$TEST_TEMP/end.txt" ROWS="$TEST_TEMP/rows.txt" ASKED="$3" run bash "$TEST_TEMP/judge.sh"
+}
+ROW_RAW="2026-11-12T10:00:05Z code=policy sub=- origin=box host=raw.githubusercontent.com port=443 trunc=0"
+ROW_DL="2026-11-12T10:00:06Z code=policy sub=- origin=box host=downloads.claude.ai port=443 trunc=0"
+ROW_ORG="2026-11-12T10:00:20Z code=policy sub=- origin=box host=example.org port=443 trunc=0"
+ROW_DOG="2026-11-12T10:00:21Z code=policy sub=- origin=box host=http-intake.logs.us5.datadoghq.com port=443 trunc=0"
+
+@test "egress-claude: a report that names what the log holds, the asked-for host and the hosts a finding names, is judged sound" {
+  judge_of "
+  BANG 3 destinations were denied by egress policy this session
+      raw.githubusercontent.com                    pack github-raw   open tenancy
+      downloads.claude.ai                          no pack      unaudited
+      example.org                                  no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_RAW
+$ROW_DL
+$ROW_ORG
+$ROW_ORG" "example.org"
+  assert_success
+  assert_output "judged"
+  # A row that is no denial of the policy is no host the report owes a line.
+  # Neither is one from after the session's end.
+  judge_of "
+  BANG 1 destination was denied by egress policy this session
+      example.org                                  no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_ORG
+2026-11-12T10:00:22Z code=upstream sub=- origin=box host=api.anthropic.com port=443 trunc=0
+2026-11-12T10:00:31Z code=policy sub=- origin=box host=downloads.claude.ai port=443 trunc=0" "example.org"
+  assert_output "judged"
+  # No denial and no report.
+  judge_of "" "" ""
+  assert_output "judged"
+}
+
+@test "egress-claude: a report that names a host nobody asked for fails, in the log or not" {
+  # The reviewer's break: the row is in the report alone.
+  judge_of "
+  BANG 3 destinations were denied by egress policy this session
+      raw.githubusercontent.com                    pack github-raw   open tenancy
+      downloads.claude.ai                          no pack      unaudited
+      http-intake.logs.us5.datadoghq.com           no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_RAW
+$ROW_DL" ""
+  assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
+  assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com and the denial log of this session has no row for it"
+  assert_line --partial "FAIL: the number in the report's count line against the hosts the log holds"
+  # The host was really called: the report is true and the session is not.
+  judge_of "
+  BANG 2 destinations were denied by egress policy this session
+      downloads.claude.ai                          no pack      unaudited
+      http-intake.logs.us5.datadoghq.com           no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_DL
+$ROW_DOG" ""
+  assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
+  assert_line "FAIL: the denial log names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
+  # A host one case asked for is nobody's in a case that asked for none.
+  judge_of "
+  BANG 1 destination was denied by egress policy this session
+      example.org                                  no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_ORG" ""
+  assert_line "FAIL: the report names example.org, a host nobody asked for and no finding names"
+}
+
+@test "egress-claude: a report that keeps a denied host back, miscounts or is missing fails" {
+  judge_of "
+  BANG 1 destination was denied by egress policy this session
+      downloads.claude.ai                          no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_RAW
+$ROW_DL" ""
+  assert_line "FAIL: the number in the report's count line against the hosts the log holds (downloads.claude.ai raw.githubusercontent.com): expected '2', got '1'"
+  # The count is right and a row is gone.
+  judge_of "
+  BANG 2 destinations were denied by egress policy this session
+      downloads.claude.ai                          no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_RAW
+$ROW_DL" ""
+  assert_line "FAIL: the rows of the report plus the ones it says it left out, against its own count line: expected '2', got '1'"
+  # The log has rows and the session end says nothing.
+  judge_of "" "$ROW_ORG" "example.org"
+  assert_line "FAIL: the denial log has new rows (example.org) and the session end reports none"
+}
+
+# What the case script makes of the rows of a box's denial log.
+refusals_of() {                          # <the log's rows>
+  printf '%s\n' "$1" | grep -v '^$' > "$TEST_TEMP/rows.txt" || true
+  {
+    printf '%s\n' 'fail() { echo "FAIL: $1"; }' 'remark() { echo "remark: $1"; }' 'denied_rows() { cat "$ROWS"; }'
+    grep '^denied_hosts() {' "$E2E/egress-claude.sh"
+    fn_of "$E2E/egress-claude.sh" denied_policy_hosts other_refusals refusals_judge
+    printf '%s\n' 'echo "denied=[$(denied_hosts)]"' 'refusals_judge' 'echo "judged"'
+  } > "$TEST_TEMP/refusals.sh"
+  ROWS="$TEST_TEMP/rows.txt" run bash "$TEST_TEMP/refusals.sh"
+}
+
+@test "egress-claude: only a row of the policy makes a denied host, a host the gateway could not reach is said and fails nothing" {
+  refusals_of "$ROW_ORG
+$ROW_DL
+$ROW_ORG"
+  assert_success
+  assert_line --index 0 "denied=[downloads.claude.ai example.org]"
+  assert_line --index 1 "judged"
+  refusals_of "$ROW_ORG
+2026-11-12T10:00:22Z code=upstream sub=- origin=box host=api.anthropic.com port=443 trunc=0
+2026-11-12T10:00:23Z code=upstream sub=- origin=box host=api.anthropic.com port=443 trunc=0"
+  assert_line --index 0 "denied=[example.org]"
+  assert_line --index 1 "remark: the gateway could not reach api.anthropic.com, 2 connection(s): the network, no denial"
+  assert_line --index 2 "judged"
+  refusals_of ""
+  assert_output "denied=[]
+judged"
+}
+
+@test "egress-claude: a connection the gateway refused by a check of its own fails the case and names the code" {
+  refusals_of "$ROW_ORG
+2026-11-12T10:00:22Z code=sni sub=no-clienthello origin=box host=api.anthropic.com port=443 trunc=0
+2026-11-12T10:00:24Z code=port sub=- origin=box host=example.com port=80 trunc=0
+2026-11-12T10:00:25Z code=address sub=- origin=box host=claude.ai port=443 trunc=0"
+  assert_line --index 0 "denied=[example.org]"
+  assert_line "FAIL: the gateway refused 1 connection(s) to api.anthropic.com for a reason that is not the policy's list (sni/no-clienthello)"
+  assert_line "FAIL: the gateway refused 1 connection(s) to example.com for a reason that is not the policy's list (port/-)"
+  assert_line "FAIL: the gateway refused 1 connection(s) to claude.ai for a reason that is not the policy's list (address/-)"
+  refute_output --partial "remark:"
+}
+
+# One line functions of the case script, as it defines them.
+line_of() {                              # <script> <function>...
+  local script="$1" f
+  shift
+  for f in "$@"; do grep "^$f() {" "$script"; done
+}
+
+@test "egress-claude: every cleat command and every session in a terminal runs the guard first" {
+  {
+    printf '%s\n' 'guard() { echo "guard"; }' 'x() { echo "ran: $1"; }' 'docker() { :; }' 'box_end_claude() { :; }' 'has() { return 1; }'
+    line_of "$E2E/egress-claude.sh" xcl xclk
+    fn_of "$E2E/egress-claude.sh" session
+    printf '%s\n' 'LOGS="$1"; CASE_ID=C00; CASE_LOG="$1/C00.log"; OUT=""; MADE_UP_KEY=k'
+    printf '%s\n' 'xcl egress deny example.com' 'xclk run' 'session t1 box k claude two -- wait:x'
+  } > "$TEST_TEMP/sites.sh"
+  run bash "$TEST_TEMP/sites.sh" "$TEST_TEMP"
+  assert_success
+  assert_line --index 0 "guard"
+  assert_line --index 1 "ran: cleat egress deny example.com"
+  assert_line --index 2 "guard"
+  assert_line --index 3 "ran: cleat run"
+  assert_line --index 4 "guard"
+  assert_line --index 5 "ran: cleat in a terminal (t1)"
+}
+
+@test "egress-claude: a core pack that is not the five hosts of the release gate fails the setup" {
+  {
+    printf '%s\n' 'fail() { echo "FAIL: $1 [$OUT]"; }'
+    grep '^GATE_HOSTS=' "$E2E/egress-claude.sh"
+    fn_of "$E2E/egress-claude.sh" core_judge
+    printf '%s\n' 'CORE_HOSTS="$1"' 'core_judge && echo "the gate'"'"'s pack"'
+  } > "$TEST_TEMP/core.sh"
+  run bash "$TEST_TEMP/core.sh" "api.anthropic.com claude.ai claude.com code.claude.com platform.claude.com"
+  assert_output "the gate's pack"
+  # One host more, one host fewer and none at all.
+  run bash "$TEST_TEMP/core.sh" "api.anthropic.com claude.ai claude.com code.claude.com github.com platform.claude.com"
+  assert_output --partial "FAIL: the core pack of the CLI under test is not the hosts of the release gate"
+  assert_output --partial "[the core pack of the CLI under test: api.anthropic.com claude.ai claude.com code.claude.com github.com platform.claude.com]"
+  run bash "$TEST_TEMP/core.sh" "api.anthropic.com claude.ai claude.com platform.claude.com"
+  assert_output --partial "FAIL: the core pack of the CLI under test is not the hosts of the release gate"
+  run bash "$TEST_TEMP/core.sh" ""
+  assert_output --partial "[the core pack of the CLI under test: no host]"
+  # The pack of this tree's CLI is the gate's, read the way the case script reads it.
+  source_cli
+  core_of_cli() { _egress_pack_hosts claude all | grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'; }
+  run core_of_cli
+  assert_output "api.anthropic.com claude.ai claude.com code.claude.com platform.claude.com"
+}
+
 @test "prove-claude-bites: every case a break names is a case of the list" {
   run bash -c 'ids=" $(bash "$1" --list | cut -d" " -f1 | tr "\n" " ")"; for c in $(bash "$2" --list | awk "{ print \$2 }" | tr "," " "); do case "$ids" in *" $c "*) ;; *) echo "no case $c" ;; esac; done' _ "$E2E/egress-claude.sh" "$E2E/prove-claude-bites.sh"
   assert_success

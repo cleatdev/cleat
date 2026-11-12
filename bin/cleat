@@ -8640,9 +8640,19 @@ _auth_callback_proxy() {
       # The prefix comes from _bounded_argv, which also bounds a stock macOS
       # with no timeout(1), and it execs, so $! below is still the process the
       # TERM trap has to reach.
+      #
+      # Which loopback the box listens on is asked FIRST, by a docker exec
+      # that has no -i and so reads nothing. The forward itself then runs
+      # once. The fallback used to be `docker exec -i ... TCP6 || docker exec
+      # -i ... TCP`: the first one read the browser's request off the socket
+      # while its socat in the box was being refused, so the second one
+      # connected with nothing left to send. A box that listens on 127.0.0.1
+      # alone, which Claude Code 2.1.322 does, got an empty request and the
+      # browser an empty reply, on every host that has socat. The python
+      # backend below never had this: it reads the request before it tries.
       _bounded_argv "$_ACP_WAIT_SECS"
       ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr" \
-        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
+        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
         2>>"${log_file:-/dev/null}" &
       _acp_child=$!
       # socat exits within milliseconds on EADDRINUSE, so a child still alive

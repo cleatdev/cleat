@@ -5710,6 +5710,15 @@ s@TCP6\\\\:localhost\\\\:@TCP6:localhost:@
 s@TCP\\\\:localhost\\\\:@TCP:localhost:@
 SED
 try "vnext_socat_colon_escape" "actually forwards, it is not an EXEC no-op"
+
+# The fallback between the two loopbacks back on the host, as two docker exec
+# -i joined by ||. The first one eats the browser's request. The paired test's
+# docker reads stdin the way the real one does, so the 127.0.0.1 leg then gets
+# nothing.
+cat > "$SED_TMP" << 'SED'
+s@docker exec \${cname} socat -u /dev/null TCP6\\\\:localhost\\\\:\${port} </dev/null 2>/dev/null && exec docker exec -i@docker exec -i@
+SED
+try "vnext_socat_asks_before_it_sends" "socat callback forward lost the request"
 fi
 
 # The backend must be a BACKGROUND child or bash defers the trap and the

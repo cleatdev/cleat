@@ -167,7 +167,9 @@ launch gate wants --full.
 
 A layer whose script is not in the tree fails. A terminal test that was
 skipped fails its layer. A unit test skipped for a missing tool fails the
-unit layer (one such skip is allowed on macOS, as on the CI legs).
+unit layer (one such skip is allowed on macOS, as on the CI legs). The facts
+layer is counted as ok only when it read a fact: on a machine with no
+Docker Desktop settings file its row reads as not run.
 
 A bottle is a privileged container on your daemon, capped at 3 GB and 4
 CPUs, with no host mount. Only the files git tracks are copied into it, so
@@ -694,7 +696,7 @@ l_claude() { run_script claude egress-claude.sh owned "$(layer_args claude)"; }
 l_login() { run_script login egress-login.sh owned "$(layer_args login)"; }
 
 l_facts() {
-  local rc=0 vmm share
+  local rc=0 vmm share why
   L_WHERE=here
   if [ ! -f "$SELF_DIR/host-facts.sh" ]; then
     L_RESULT=FAIL L_DETAIL="test/e2e/host-facts.sh is not in this tree"
@@ -712,6 +714,15 @@ l_facts() {
   fi
   vmm="$(awk -F'\t' '$1 == "vm manager" { print $2 }' "$LOGS/host-facts.tsv")"
   share="$(awk -F'\t' '$1 == "file sharing" { print $2 }' "$LOGS/host-facts.tsv")"
+  if [ "${vmm:-unknown}" = unknown ] && [ "${share:-unknown}" = unknown ]; then
+    # The script ran and read neither fact: no Docker Desktop settings file
+    # on this machine (every Linux host), or one whose keys it does not
+    # know. A layer that read nothing proved nothing. Its row reads as one
+    # that did not run and is never counted as ok.
+    why="$(awk -F'\t' '$1 == "vm manager" { print $3 }' "$LOGS/host-facts.tsv")"
+    L_RESULT=- L_DETAIL="neither the VM manager nor the file sharing kind could be read here (${why:-host-facts.sh gave no reason}), so this layer proved nothing"
+    return
+  fi
   L_RESULT=ok L_DETAIL="vm manager: ${vmm:-unknown}, file sharing: ${share:-unknown}"
 }
 

@@ -22,7 +22,10 @@ setup() {
   STUB="$TEST_TEMP/stub"
   BIN="$TEST_TEMP/bin"
   CALLS="$TEST_TEMP/calls.log"
-  mkdir -p "$TREE/test/e2e/lib" "$TREE/test/unit" "$TREE/test/pty" "$STUB" "$BIN" "$TEST_TEMP/work" "$TEST_TEMP/dd"
+  mkdir -p "$TREE/test/e2e/lib" "$TREE/test/unit" "$TREE/test/pty" "$STUB" "$BIN" "$TEST_TEMP/work" "$TEST_TEMP/dd" "$TEST_TEMP/dd-check"
+  # check.sh is handed a settings folder that gives both facts, so its facts
+  # layer has something to read. The host-facts tests use the empty one.
+  printf '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true}\n' > "$TEST_TEMP/dd-check/settings-store.json"
   : > "$CALLS"
   export STUB CALLS
   # The copy looks for the file that marks a throwaway engine in the test's
@@ -183,9 +186,9 @@ teardown() {
 }
 
 # check.sh from the tree of stand-ins, with the stand-in tools first in PATH
-# and Docker Desktop's settings looked for in an empty directory.
+# and Docker Desktop's settings looked for in the test's own directory.
 check() {
-  run env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+  run env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd-check" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
     bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" "$@"
 }
 
@@ -311,7 +314,7 @@ last_line() { printf '%s\n' "$output" | tail -n 1; }
   assert_line --regexp '^  pty +ok +[0-9]+s +here +2 passed in egress_pty$'
   assert_line --regexp '^  real +ok +[0-9]+s +bottle +3 ok, 0 failed, 0 known gaps still open'
   assert_line --regexp '^  bites +- +- +- +in the full check only$'
-  assert_line --regexp '^  facts +ok +[0-9]+s +here +vm manager: unknown, file sharing: unknown$'
+  assert_line --regexp '^  facts +ok +[0-9]+s +here +vm manager: Apple Virtualization framework, file sharing: VirtioFS$'
   assert_line "  Still for a person (the numbers are the items of test/e2e/COVERAGE.md):"
 }
 
@@ -487,7 +490,7 @@ SH
   ln -s "$TEST_TEMP/a tree" "$TREE"
   rm "$TEST_TEMP/work/cli"
   ln -s "$TEST_TEMP/a tree" "$TEST_TEMP/work/cli"
-  run env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+  run env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd-check" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
     bash "$TEST_TEMP/a tree/test/e2e/check.sh" --logs "$TEST_TEMP/some logs"
   assert_success
   run last_line
@@ -774,6 +777,28 @@ PY
   assert_line --regexp '^  facts +ok '
 }
 
+@test "check: a facts layer that read neither fact reads as not run and is never counted as ok" {
+  # No settings file, as on every Linux host: the script runs and has
+  # nothing to read.
+  rm "$TEST_TEMP/dd-check/settings-store.json"
+  check --only lint,facts
+  assert_success
+  assert_line --regexp '^  facts +- +- +here +neither the VM manager nor the file sharing kind could be read here \(no settings-store\.json or settings\.json in .*\), so this layer proved nothing$'
+  refute_output --partial "For the validation record"
+  run last_line
+  assert_output --regexp '^PASS: 1 layers ok, 9 not run\.'
+  # Alone it is no layer that ran.
+  check --only facts
+  assert_failure 1
+  run last_line
+  assert_output --regexp '^FAIL: no layer ran\.'
+  # A file whose keys the script does not know is the same: nothing was read.
+  printf '%s\n' '{"Cpus": 8, "MemoryMiB": 8192}' > "$TEST_TEMP/dd-check/settings-store.json"
+  check --only lint,facts
+  assert_success
+  assert_line --regexp '^  facts +- +- +here +neither the VM manager nor the file sharing kind could be read here \(settings-store\.json: UseVirtualizationFramework=absent UseLibkrun=absent\)'
+}
+
 # ── check.sh: what is still for a person ─────────────────────────────────────
 # The list drops an item only when the layer that proves it ran and passed in
 # this very run. Only the first item has such a layer.
@@ -852,7 +877,6 @@ mac_harness_output() {
 
 @test "check: the facts item stays on the list although the settings file gave both facts" {
   echo Darwin > "$STUB/uname"
-  printf '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true}\n' > "$TEST_TEMP/dd/settings-store.json"
   check --full --native
   assert_success
   assert_line --regexp '^    vm manager +Apple Virtualization framework$'

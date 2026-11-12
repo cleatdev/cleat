@@ -78,8 +78,16 @@ case "$1" in
         case "$3" in
           # The run itself: the script leaves its process id and takes over.
           *'exec /bin/bash "$@"'*)
-            echo $$ > "$S/run.pid"
             shift 6
+            if [ -n "${BOTTLE_STUB_LOSE_STREAM:-}" ]; then
+              # The docker client ends and the script in the bottle goes on.
+              /bin/sh "$BOTTLE_FAKE_SCRIPT" "$@" >/dev/null 2>&1 3>&- &
+              echo $! > "$S/run.pid"
+              i=0
+              while [ ! -f "$S/started" ] && [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+              exit 0
+            fi
+            echo $$ > "$S/run.pid"
             exec /bin/sh "$BOTTLE_FAKE_SCRIPT" "$@" ;;
           # A signal handed on to the script.
           *"ps -o pgid="*)
@@ -106,7 +114,7 @@ _not_a_bottle() { : > "$BOTTLE_STATE/c-mtbottle-$1"; }
 
 # A small checkout that holds the bottle script, for the verbs that copy a
 # tree in. The suite's own tree may be no checkout at all (a tarball, a copy
-# pushed into a bottle), and it is too big to send through tar in every test.
+# pushed into a bottle). It is also too big to send through tar in every test.
 # Files are added and never committed: git ls-files reads the index.
 _a_tree() {
   TREE="$TEST_TEMP/tree"
@@ -222,6 +230,28 @@ exec mtbottle-t1 sh -c mkdir -p /work && chown dev:dev /work"
 ./test/e2e/lib/engine-bottle.sh"
 }
 
+@test "bottle: push sends nothing of a submodule that is not initialized here, whatever its directory holds" {
+  # git lists such a submodule as one name, its directory. It cannot say
+  # which files under it are tracked. tar takes a directory with all that lies
+  # under it, so an env file in there went along.
+  _a_bottle t1
+  _a_tree
+  mkdir -p "$TREE/vendor/helper"
+  git -C "$TREE" update-index --add --cacheinfo 160000,d9faff0d7bc32e7adebc6552446f978118d3ab3b,vendor/helper
+  echo "TOKEN=not-for-a-privileged-container" > "$TREE/vendor/helper/.cleat.env"
+  echo code > "$TREE/vendor/helper/helper.sh"
+  run "$TREE_SH" push t1 "$TREE" src
+  assert_success
+  assert_output --partial "vendor/helper is a submodule that is not initialized here"
+  # Not the files and not the directory either.
+  run sh -c 'cd "$1" && find . | LC_ALL=C sort' _ "$BOTTLE_STATE/fs/work/src"
+  refute_output --partial "vendor"
+  refute_output --partial ".cleat.env"
+  # What git tracks arrived as before.
+  run cat "$BOTTLE_STATE/fs/work/src/bin/cleat"
+  assert_output "cli"
+}
+
 @test "bottle: push and run refuse a tree that is not a git checkout, before anything is copied" {
   _a_bottle t1
   local plain="$TEST_TEMP/plain"
@@ -285,7 +315,7 @@ FAKE
   # The bottle does not stay up with its memory cap on the daemon.
   run grep -c '^stop -t 20 mtbottle-t1$' "$BOTTLE_CALLS"
   assert_output "1"
-  # --keep, and BOTTLE_KEEP=1, leave it running.
+  # --keep leaves it running. So does BOTTLE_KEEP=1.
   : > "$BOTTLE_CALLS"
   run "$TREE_SH" run t1 --keep test/e2e/egress-real.sh
   assert_failure 1
@@ -350,10 +380,43 @@ FAKE
   assert_output "1"
 }
 
+@test "bottle: run ends a script whose output was lost while it still runs, and never reports a verdict for it" {
+  # The docker client can end while the script inside goes on: a Ctrl-C when
+  # the shell was started with that signal ignored, so no trap of it runs, or
+  # a connection to the daemon that dropped. Found with a Ctrl-C typed into a
+  # real terminal: run said NO VERDICT and left the case script freezing the
+  # engine in the bottle.
+  _a_tree
+  export BOTTLE_FAKE_SCRIPT="$TEST_TEMP/fake.sh"
+  cat > "$BOTTLE_FAKE_SCRIPT" <<'FAKE'
+trap ': > "$BOTTLE_STATE/cleaned"; exit 143' TERM
+: > "$BOTTLE_STATE/started"
+i=0
+while [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
+: > "$BOTTLE_STATE/ran-to-its-end"
+FAKE
+  BOTTLE_STUB_LOSE_STREAM=1 run "$TREE_SH" run t1 test/e2e/egress-real.sh
+  assert_failure 2
+  assert_output --partial "ended while it still runs there"
+  assert_output --partial "STOPPED before its verdict"
+  refute_output --partial "NO VERDICT"
+  refute_output --partial "PASS:"
+  run test -f "$BOTTLE_STATE/cleaned"
+  assert_success
+  run test -f "$BOTTLE_STATE/ran-to-its-end"
+  assert_failure
+  # Told to end by name, the process the script left its id for.
+  run grep -c ' _ /tmp/cleat-bottle-run.pid TERM$' "$BOTTLE_CALLS"
+  assert_output "1"
+}
+
 @test "bottle: run refuses while an earlier run is still going in the bottle" {
   # The next step of a run empties /work/cli, under the script that runs there.
+  # A bottle made from another image is made again by run, which would end
+  # that script with it. So the question comes before either.
   _a_tree
   _a_bottle t1
+  echo "older-engine:0" > "$BOTTLE_STATE/i-mtbottle-t1"
   sleep 30 3>&- &
   local bg=$!
   echo "$bg" > "$BOTTLE_STATE/run.pid"
@@ -361,7 +424,7 @@ FAKE
   kill "$bg" 2>/dev/null || true
   assert_failure 2
   assert_output --partial "an earlier run is still going in mtbottle-t1"
-  run grep -cE 'rm -rf|tar ' "$BOTTLE_CALLS"
+  run grep -cE '^rm |^run |^start |rm -rf|tar ' "$BOTTLE_CALLS"
   assert_output "0"
 }
 

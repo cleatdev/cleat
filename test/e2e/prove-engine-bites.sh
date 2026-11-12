@@ -44,7 +44,9 @@ ENGINE="$SELF_DIR/egress-engine.sh"
 CLI="$REPO/bin/cleat"
 REAL_DRIVER="$SELF_DIR/lib/engine-bottle.sh"
 
-# name ~ case ~ how the case must end ~ function ~ the whole old line ~ the whole new line ~ the words its failing line must hold
+# name ~ cases ~ how each case must end ~ function ~ the whole old line ~ the whole new line ~ the words its failing line must hold
+#   cases: one id, or several joined by commas. Then every one of them must
+#   end that way and hold the words.
 #   how it must end: FAIL.
 #   the words: one text, or several joined by " && " that must all be there,
 #   each on a line of its own among the lines the case printed under its FAIL.
@@ -57,7 +59,8 @@ stopped-reads-orphaned~G03~FAIL~_egress_gateway_state~  is_running "$gw" || { pr
 deny-saves-an-allow~G04~FAIL~_egress_cmd_edit~    if [[ "$verb" == allow ]]; then~    if true; then~example.com was denied while Docker was down and still answers
 down-save-says-nothing~G04~FAIL~_egress_apply_unasked_line~  echo -e "    ${DIM}Docker did not answer, so no running box was given the change. If one is running:${RESET} ${BOLD}cleat egress reload${RESET}"~  :~the deny saved while down does not say so
 summary-loses-its-egress-row~G04~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :~the resume summary has no Egress row
-resume-says-nothing~G04~FAIL~cmd_resume~  success "Session resumed"~  :~the resume after a quit does not say Session resumed
+resume-says-nothing~G04,G07,G09~FAIL~cmd_resume~  success "Session resumed"~  :~does not say Session resumed
+relay-never-heard~G04,G07,G09~FAIL~_egress_shim_alive~  [ "$_age" -le "$_EGRESS_SHIM_STALE" ]~  false~says Shim not listening
 down-says-nothing~G05~FAIL~_ensure_daemon~    error "Docker isn't running."~    :~cleat does not say Docker isn't running
 orphan-reads-healthy~G06~FAIL~_egress_gateway_state~  is_running "$cname" || { printf orphaned; return 0; }~  :~status reads Gateway healthy while the box is down
 resume-restarts-the-gateway~G07~FAIL~_egress_start_gateway~  if ! is_running "$gw"; then~  if docker restart "$gw" >/dev/null 2>&1; then~the resume replaced the gateway the daemon had started again
@@ -66,7 +69,7 @@ relay-dead-in-the-night~G09~FAIL~(driver)~~~the morning status does not read Shi
 remap-probe-unguarded~G10~FAIL~_wait_for_coder_remap~    got="$(docker exec "$cname" id -u coder 2>/dev/null)" || got=""~    got="$(docker exec "$cname" id -u coder 2>/dev/null)"~one failed read of the box (probe) as the session started and no session opened
 remap-told-unguarded~G10~FAIL~_wait_for_coder_remap~    | sed -n 's/^HOST_UID=//p' | head -1)" || told=""~    | sed -n 's/^HOST_UID=//p' | head -1)"~one failed read of the box (told) as the session started and no session opened && cleat ended with exit 1 right after its launch summary and no line that says why
 oom-on-any-137~G11~FAIL~_maybe_explain_oom~  [[ "$oomkilled" == "true" || ( "$rc" == "137" && "$running" == "true" ) ]] || return 0~  [[ "$oomkilled" == "true" || "$rc" == "137" ]] || return 0~stopped: the session end says Out of memory && killed: the session end says Out of memory
-gate-does-not-wait~G12~FAIL~_egress_shim_note~      -1) ;;~      -1) break ;;~says Shim not listening, though the relay beat inside the gate's wait
+gate-does-not-wait~G12~FAIL~_egress_shim_note~      -1) ;;~      -1) break ;;~says Shim not listening, though the relay beat inside the gate's wait && no question of the gate was answered with a relay it had heard
 BREAKS_END
 }
 BREAKS="$(breaks)"
@@ -162,24 +165,26 @@ while IFS='~' read -r name cases must fn old new words; do
     # that did not hold.
     said="$(awk -v c="$c" '$1 == "FAIL" && $2 == c { f = 1; next } f && /^      full evidence:/ { exit } f && /^      - / { print }' "$out")"
     why=""
+    c_ok=1
     case "$must" in
-      FAIL) case "$line" in FAIL*) ;; *) ok=0; why="$c must end $must and ended: ${line:-with no line}" ;; esac ;;
+      FAIL) case "$line" in FAIL*) ;; *) c_ok=0; why="$c must end $must and ended: ${line:-with no line}" ;; esac ;;
       *) die "the break table asks for an ending this script does not know: $must" ;;
     esac
-    if [ "$ok" = 1 ]; then
+    if [ "$c_ok" = 1 ]; then
       rest="$words"
       while [ -n "$rest" ]; do
         case "$rest" in
           *" && "*) w="${rest%% && *}"; rest="${rest#* && }" ;;
           *) w="$rest"; rest="" ;;
         esac
-        printf '%s\n' "$said" | grep -qF -- "$w" || { ok=0; why="$c failed, but no failing line of it holds: $w"; }
+        printf '%s\n' "$said" | grep -qF -- "$w" || { c_ok=0; why="$c failed, but no failing line of it holds: $w"; }
       done
     fi
-    if [ "$ok" = 1 ]; then
+    if [ "$c_ok" = 1 ]; then
       printf 'bites  %-28s %s\n' "$name" "$(printf '%s' "$line" | cut -c1-90)"
       printf '%s\n' "$said" | cut -c1-200
     else
+      ok=0
       printf 'NO BITE %-27s %s\n' "$name" "$why"
       printf '%s\n' "$said" | cut -c1-200
     fi

@@ -49,11 +49,14 @@
 #     ignores (an env file, an editor's settings, a scratch folder) and none of
 #     that belongs in a privileged container. A directory that is no git
 #     checkout is refused. A file you have not yet added stays behind, which
-#     push says.
+#     push says. So does a submodule that is not initialized in this checkout,
+#     whatever its directory holds.
 #   - run stops the bottle when the script has ended, so its memory cap does
 #     not sit on your daemon. Its volume keeps the images for the next run.
 #   - A Ctrl-C at run is handed to the script inside, which then removes what
-#     it made. run waits for that before it ends.
+#     it made. run waits for that before it ends. When the output of the
+#     script ends while it still runs (the docker client was ended some other
+#     way), the script is told to end as well.
 #
 # Environment:
 #   BOTTLE_MEM     memory cap of a new bottle (default 3g. The 80 cases of
@@ -175,10 +178,19 @@ do_up() {                                # <container> [again]
 # The files git tracks under <dir> that are there now, NUL separated. The
 # submodules come along (the unit suite needs its bats). A file that is tracked
 # and deleted in the work tree is left out, so tar never trips on it.
+#
+# A directory in that list is a submodule git did not walk into, because it is
+# not initialized in this checkout. Its directory may still hold files (a copy
+# of a tree, a restore from a backup) and git cannot say which of them are
+# tracked. tar would take all of them, so the directory is left out and named.
 tracked_files() {                        # <dir>
   git -C "$1" ls-files -z --recurse-submodules 2>/dev/null | (
     cd "$1" || exit 1
     while IFS= read -r -d '' f; do
+      if [ -d "$f" ] && [ ! -L "$f" ]; then
+        printf 'bottle: %s is a submodule that is not initialized here, so git cannot say which of its files are tracked. Nothing of it was copied (git submodule update --init sends it)\n' "$f" >&2
+        continue
+      fi
       if [ -e "$f" ] || [ -L "$f" ]; then printf '%s\0' "$f"; fi
     done
   )
@@ -205,8 +217,10 @@ do_push() {
     || die "could not prepare /work/$as in $c"
   # COPYFILE_DISABLE keeps a Mac's tar from adding ._ files. The reading side
   # is GNU tar, told not to complain about the header keys a Mac's tar writes.
+  # --no-recursion: tar takes the names it is given and never what lies under
+  # one of them, so nothing reaches the bottle that the list does not name.
   tracked_files "$src" \
-    | COPYFILE_DISABLE=1 tar -C "$src" --null -T - -cf - \
+    | COPYFILE_DISABLE=1 tar -C "$src" --no-recursion --null -T - -cf - \
     | docker exec -i -u dev "$c" tar --warning=no-unknown-keyword -xf - -C "/work/$as" \
     || die "the copy into $c failed"
   # What git does not track and does not ignore either is most likely a new
@@ -316,14 +330,20 @@ case "$verb" in
       || die "refused: git does not track $script, so it would not arrive in the bottle. git add it first."
     stamp="$(date -u +%Y%m%d-%H%M%S)"
     out_dir="${BOTTLE_LOGS:-${TMPDIR:-/tmp}/cleat-bottle}/${c#mtbottle-}/$stamp"
+    # One run at a time in a bottle. Asked before anything is done to it: the
+    # steps below may make the bottle again and they empty /work/cli, both
+    # under the script that runs there. A bottle that is stopped, or not there
+    # yet, holds no run.
+    in_pid="/tmp/cleat-bottle-run.pid"
+    if there "$c"; then
+      mine "$c"
+      if docker exec "$c" sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 1 ;; esac; kill -0 "$p" 2>/dev/null' _ "$in_pid" 2>/dev/null; then
+        die "refused: an earlier run is still going in $c. Wait for it, or end it: $0 root ${c#mtbottle-} 'kill -TERM -- -\$(cat $in_pid)'"
+      fi
+    fi
     mkdir -p "$out_dir" || die "cannot create $out_dir"
     do_up "$c" again
     mine "$c"
-    # One run at a time in a bottle: the next step empties /work/cli.
-    in_pid="/tmp/cleat-bottle-run.pid"
-    if docker exec "$c" sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 1 ;; esac; kill -0 "$p" 2>/dev/null' _ "$in_pid"; then
-      die "refused: an earlier run is still going in $c. Wait for it, or end it: $0 root ${c#mtbottle-} 'kill -TERM -- -\$(cat $in_pid)'"
-    fi
     do_push "$c" "$REPO" cli
     printf 'bottle: running %s in %s\n' "$script" "$c"
     # The script runs beside this shell, so a signal is acted on at once (bash
@@ -332,14 +352,21 @@ case "$verb" in
     # group, as root, because a script that stops an engine runs part of itself
     # under sudo. Then this waits for the script to remove what it made.
     sig=""
+    lost=0
+    hand_over() {                        # <signal name>
+      docker exec "$c" /bin/bash -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 0 ;; esac
+        if [ "$(ps -o pgid= -p "$p" 2>/dev/null | tr -d " ")" = "$p" ]; then kill -"$2" -- "-$p"; else kill -"$2" "$p"; fi' \
+        _ "$in_pid" "$1" >/dev/null 2>&1
+    }
+    going() {
+      docker exec "$c" sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 1 ;; esac; kill -0 "$p" 2>/dev/null' _ "$in_pid" 2>/dev/null
+    }
     # shellcheck disable=SC2317
     # (The traps below call it, which shellcheck reads as code nobody reaches.)
     forward() {                          # <signal name>
       sig="$1"
       printf '\nbottle: %s received. Handing it to the script in %s and waiting for it to clean up\n' "$1" "$c" >&2
-      docker exec "$c" /bin/bash -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 0 ;; esac
-        if [ "$(ps -o pgid= -p "$p" 2>/dev/null | tr -d " ")" = "$p" ]; then kill -"$2" -- "-$p"; else kill -"$2" "$p"; fi' \
-        _ "$in_pid" "$1" >/dev/null 2>&1
+      hand_over "$1"
     }
     trap 'forward INT' INT
     trap 'forward TERM' TERM HUP
@@ -352,17 +379,28 @@ case "$verb" in
     runner=$!
     wait "$runner"
     rc=$?
-    if [ -n "$sig" ]; then
-      # The wait above was cut short by the signal. The script is given five
-      # minutes to end: its teardown starts the engine again and removes a box.
+    # The output ended and no signal was seen here, yet the script still runs
+    # in the bottle: something ended the docker client that this shell could
+    # not trap. A Ctrl-C does that when the shell was started with that signal
+    # ignored, as the background job of another script is. A connection to the
+    # daemon that dropped does the same. The script must not go on alone with
+    # an engine it stops and freezes, so it is told to end.
+    if [ -z "$sig" ] && going; then
+      lost=1
+      printf '\nbottle: the output of the script in %s ended while it still runs there. Telling it to end and waiting for it to clean up\n' "$c" >&2
+      hand_over TERM
+    fi
+    if [ -n "$sig" ] || [ "$lost" = 1 ]; then
+      # The wait above was cut short. The script is given five minutes to
+      # end: its teardown starts the engine again and removes a box.
       wait "$runner" 2>/dev/null
       i=0
-      while [ "$i" -lt 300 ] && docker exec "$c" sh -c 'p="$(cat "$1" 2>/dev/null)"; case "$p" in ""|*[!0-9]*) exit 1 ;; esac; kill -0 "$p" 2>/dev/null' _ "$in_pid"; do
+      while [ "$i" -lt 300 ] && going; do
         sleep 1
         i=$((i + 1))
       done
       [ "$i" -lt 300 ] || printf 'bottle: the script in %s is still going after five minutes. End it: %s down %s\n' "$c" "$0" "${c#mtbottle-}" >&2
-      if [ "$sig" = INT ]; then rc=130; else rc=143; fi
+      case "$sig" in INT) rc=130 ;; "") rc=2 ;; *) rc=143 ;; esac
     fi
     trap - INT TERM HUP
     docker exec "$c" rm -f "$in_pid" >/dev/null 2>&1
@@ -377,6 +415,8 @@ case "$verb" in
     printf '\n'
     if [ -n "$sig" ]; then
       printf 'bottle %s, %s: STOPPED by %s before its verdict\n' "${c#mtbottle-}" "$script" "$sig"
+    elif [ "$lost" = 1 ]; then
+      printf 'bottle %s, %s: STOPPED before its verdict. Its output ended while it still ran, so it was told to end\n' "${c#mtbottle-}" "$script"
     elif [ -n "$verdict" ]; then
       printf 'bottle %s, %s: %s\n' "${c#mtbottle-}" "$script" "$verdict"
     else

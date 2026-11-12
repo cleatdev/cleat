@@ -2,6 +2,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # test/e2e/ci-legs.sh: the Linux legs of CI, run on the engine host of a
 # bottle before anything is pushed.
+# portlint: linux-only, it runs inside the bottle
 #
 #   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh                 suite, harness
 #   ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --all           every leg but lint

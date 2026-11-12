@@ -21030,8 +21030,11 @@ _wait_for_coder_remap() {
   # re-reads that same value on every restart, so a box carrying a different
   # number can never converge and polling for it just spends five seconds at the
   # front of every session before saying so.
+  # A read that fails (the engine went away in this second) means "cannot
+  # tell", like the probe below. Unguarded, pipefail and errexit ended the CLI
+  # right after its launch summary with no line that said why.
   told="$(docker inspect "$cname" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-    | sed -n 's/^HOST_UID=//p' | head -1)"
+    | sed -n 's/^HOST_UID=//p' | head -1)" || told=""
   case "$told" in
     ''|*[!0123456789]*) told="" ;;
   esac
@@ -21039,7 +21042,7 @@ _wait_for_coder_remap() {
     got="$told"; i=50
   fi
   while [ "$i" -lt 50 ]; do
-    got="$(docker exec "$cname" id -u coder 2>/dev/null)"
+    got="$(docker exec "$cname" id -u coder 2>/dev/null)" || got=""
     case "$got" in
       ''|*[!0-9]*) return 0 ;;
     esac
@@ -21743,6 +21746,12 @@ _handoff_tail_flags() {
 exec_claude() {
   local cname="$1"
   shift
+  # The box name once more, as a global, for the teardown below. The teardown
+  # also runs from the EXIT trap. When errexit ends the CLI inside this
+  # function, bash 4 and later run that trap after the function's locals are
+  # gone, so a teardown that read the local ended on "cname: unbound variable".
+  # bash 3.2 keeps the locals, which hid it on a stock Mac.
+  _EC_CNAME="$cname"
 
   # The egress gate, before the watchers, the image-paste shim drop, the remap
   # wait and the docker-access heal, each of which execs into the box. It is
@@ -21868,8 +21877,9 @@ exec_claude() {
     fi
     # Re-stamp the run dir on detach so the idle sweep's grace measures time since
     # THIS session let go, not since the container was created (see the attach
-    # touch above). Fail-soft.
-    touch "$CLEAT_RUN_DIR/${cname}" 2>/dev/null || true
+    # touch above). Fail-soft. The name comes from the global: this can run
+    # from the EXIT trap with the function's locals already gone.
+    [ -z "${_EC_CNAME:-}" ] || touch "$CLEAT_RUN_DIR/${_EC_CNAME}" 2>/dev/null || true
   }
 
   # The per-box watcher log (target of the redirects below), host-only beside

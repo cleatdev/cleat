@@ -19994,6 +19994,44 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
 
+# The remap wait reads the box twice as a session starts. Each read sat in a
+# bare assignment, so one that failed ended the CLI under errexit and pipefail
+# with no line that said why (engine case G10, finding F1b). Take each guard
+# away in turn.
+cat > "$SED_TMP" << 'SED'
+/^_wait_for_coder_remap()/,/^}$/{
+  s@ || got=""$@@
+}
+SED
+try "vnext_remap_probe_unguarded" "a docker read that failed as a session started ended cleat with no word"
+
+cat > "$SED_TMP" << 'SED'
+/^_wait_for_coder_remap()/,/^}$/{
+  s@ | head -1)" || told=""$@ | head -1)"@
+}
+SED
+try "vnext_remap_told_unguarded" "a docker read that failed as a session started ended cleat with no word"
+
+# The session teardown runs from the EXIT trap and read the box name from a
+# local of exec_claude, which bash 4 and later have dropped by then (finding
+# F1). The first entry is the fix reverted as it was. Its test can only fail
+# on bash 4 or later, where the bug lives, which is every runner of this
+# harness. The second drops the global the fix reads, so the teardown skips
+# its stamp, which the test sees on every bash.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    \[ -z "[$]{_EC_CNAME:-}" \] || touch "[$]CLEAT_RUN_DIR/[$]{_EC_CNAME}" 2>/dev/null || true$@    touch "$CLEAT_RUN_DIR/${cname}" 2>/dev/null || true@
+}
+SED
+try "vnext_session_teardown_reads_local" "a command that failed inside a session start ended cleat on a shell error"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  /^  _EC_CNAME="[$]cname"$/d
+}
+SED
+try "vnext_session_teardown_name_unset" "a command that failed inside a session start ended cleat on a shell error"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

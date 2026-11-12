@@ -110,7 +110,7 @@ PTY_FILES="egress_pty pty_screens"
 # hand adds there counts here the same day. The copy is used only where
 # that line is not found. A test of the suite fails when this tree's
 # test.sh no longer has the line.
-TOOL_SKIPS_COPY="needs jq|needs socat|socat is not installed|python3|perl|needs curl"
+TOOL_SKIPS_COPY="needs jq|needs socat|socat is not installed|python3|perl|needs curl|needs tmux"
 tool_skips() {
   local got
   got="$(sed -n 's/^.*file_tool_skip=.*grep -cE "\([^"]*\)".*$/\1/p' "$REPO/test.sh" 2>/dev/null | head -n 1)"
@@ -176,7 +176,9 @@ launch gate wants --full.
 
 A layer whose script is not in the tree fails. A terminal test that was
 skipped fails its layer. A unit test skipped for a missing tool fails the
-unit layer (one such skip is allowed on macOS, as on the CI legs). The facts
+unit layer (one such skip is allowed on macOS, as on the CI legs). The
+terminal layer wants python3 and tmux on this machine. A Mac has no tmux
+until you install it: brew install tmux. The facts
 layer is counted as ok only when it read a fact: on a machine with no
 Docker Desktop settings file its row reads as not run.
 

@@ -64,7 +64,11 @@ jobs:
         # branch of _clipboard_watcher is really executed; the macOS leg has
         # neither inotifywait nor fswatch and keeps covering the polling
         # fallback. Together the matrix exercises both watch paths.
-        run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq
+        # tmux: test/unit/pty_screens.bats draws every stopped screen in tmux
+        # as a second terminal. Without it that test skips with "needs tmux",
+        # which test.sh counts as a missing tool, so the budget of 0 below
+        # fails the job. Every suite leg installs it for that reason.
+        run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash version
         run: bash --version
       - name: Run full BATS suite
@@ -100,8 +104,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Install inotify-tools (exercise the inotifywait watcher branch)
-        run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq
+      - name: Install inotify-tools (exercise the inotifywait watcher branch) and tmux (the screen tests)
+        run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash and coreutils versions
         run: bash --version | head -1; cp --version | head -1
       - name: Run full BATS suite
@@ -214,7 +218,10 @@ jobs:
       - name: Tools the suite gates on (a missing one SKIPS tests, which reads as green)
         run: |
           brew list socat >/dev/null 2>&1 || brew install socat
-          for t in jq socat python3 perl curl; do
+          # tmux: the second terminal of test/unit/pty_screens.bats. A skip
+          # for it counts against the budget below like any missing tool.
+          brew list tmux >/dev/null 2>&1 || brew install tmux
+          for t in jq socat python3 perl curl tmux; do
             command -v "$t" >/dev/null || { echo "missing $t on this runner"; exit 1; }
           done
       - name: Run suite shard ${{ matrix.shard }}/4 via /bin/bash
@@ -378,8 +385,8 @@ jobs:
           submodules: recursive
       - name: Bash version and arch
         run: bash --version | head -1; uname -m
-      - name: Install inotify-tools (exercise the inotifywait watcher branch)
-        run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq
+      - name: Install inotify-tools (exercise the inotifywait watcher branch) and tmux (the screen tests)
+        run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Run full BATS suite
         env:
           TEST_MAX_SKIPPED: '0'
@@ -470,7 +477,7 @@ jobs:
       - name: Tools the suite gates on (inside WSL2)
         shell: wsl-bash {0}
         run: |
-          sudo apt-get update && sudo apt-get install -y jq socat inotify-tools
+          sudo apt-get update && sudo apt-get install -y jq socat inotify-tools tmux
       - name: Run suite shard ${{ matrix.shard }}/4 inside WSL2 (mock docker, no real daemon)
         shell: wsl-bash {0}
         # TEST_MAX_SKIPPED=0: with the tools installed above, a skip here means

@@ -725,14 +725,21 @@ PY
   run sed -n 's/^.*file_tool_skip=.*grep -cE "\([^"]*\)".*$/\1/p' "$PROJECT_ROOT/test.sh"
   assert_success
   assert_output "$(sed -n 's/^TOOL_SKIPS_COPY="\(.*\)"$/\1/p' "$PROJECT_ROOT/test/e2e/check.sh")"
-  # The stand-in suite has no such line, so the copy decides: a skip for
-  # tmux is a fact of the host there.
-  printf '1..2\nok 1 first\nok 2 second # skip needs tmux\n' > "$STUB/unit.out"
+  # The stand-in suite has no such line, so the copy decides. dig is a tool
+  # no list names yet: a skip for it is a fact of the host there.
+  printf '1..2\nok 1 first\nok 2 second # skip needs dig\n' > "$STUB/unit.out"
   check --only unit
   assert_success
-  assert_line --regexp '^  unit +ok .*1 skipped and not counted \(needs tmux\)$'
-  # A suite that counts tmux among its tools: the same skip fails the layer.
-  printf '%s\n' '# file_tool_skip=$(echo "$output" | grep "# skip" | grep -cE "needs jq|needs tmux" || true)' >> "$TREE/test.sh"
+  assert_line --regexp '^  unit +ok .*1 skipped and not counted \(needs dig\)$'
+  # A suite that counts dig among its tools: the same skip fails the layer.
+  printf '%s\n' '# file_tool_skip=$(echo "$output" | grep "# skip" | grep -cE "needs jq|needs dig" || true)' >> "$TREE/test.sh"
+  check --only unit
+  assert_failure 1
+  assert_line --regexp '^  unit +FAIL .*1 passed, but 1 skipped for a missing tool \(allowed: 0\): needs dig$'
+  # tmux is in the real list since the screen tests draw in it as a second
+  # terminal. So a skip for it fails the layer with the copy alone too.
+  sed -e '$d' "$TREE/test.sh" > "$TREE/test.sh.new" && mv "$TREE/test.sh.new" "$TREE/test.sh" && chmod +x "$TREE/test.sh"
+  printf '1..2\nok 1 first\nok 2 second # skip needs tmux\n' > "$STUB/unit.out"
   check --only unit
   assert_failure 1
   assert_line --regexp '^  unit +FAIL .*1 passed, but 1 skipped for a missing tool \(allowed: 0\): needs tmux$'

@@ -1,0 +1,30 @@
+# What fails or skips in the BSD userland leg (test/e2e/bsd-leg.sh) and does
+# not point at a GNU-ism a Mac would meet. One line each:
+#
+#   fail|<bats file>|<the whole name of the test>|<why>
+#   skip|<bats file or *>|<words of the skip reason>|<why>
+#
+# A listed test that fails is reported as known. A listed test that passes is
+# named so its line can go. A failure or a skip with no line here fails the
+# leg. No name may hold the bar character.
+#
+# musl: with LC_ALL=C a byte above 177 octal reads as a private wide character,
+# so a tr range written in octal never matches it. On macOS and on glibc the C
+# locale is one byte to one character and these lines hold.
+fail|config|config draw: every row stays one column short of the window|musl C locale, tr -d of an octal range (test/unit/config.bats, _cfg_widest)
+fail|config|config draw: a ring value is shown without a fork and a hand-written one is sanitized|musl C locale, tr of an octal range (bin/cleat, _config_value_display)
+fail|config|config editor: at 40 columns the footer and every frame stay one column short|musl C locale, tr -d of an octal range (test/unit/config.bats, _cfg_widest)
+fail|regressions|regression vNEXT: a config editor row wider than the window wrapped and the frame drifted a line per key|musl C locale, tr -d of an octal range in the test helper
+fail|regressions|regression vNEXT: a wide-character memory or cpus value made a config editor row wider than the window|musl C locale, tr of an octal range (bin/cleat, _config_value_display)
+fail|regressions|regression vNEXT: the config editor ran the non-ASCII mapping on every keypress|musl C locale, tr of an octal range (bin/cleat, _config_value_display)
+fail|regressions|regression v1.5.4: a C1 control spelled in UTF-8 never survives a render sanitizer|musl C locale, tr -d of an octal range (bin/cleat, _sanitize_repo_str)
+#
+# Code that only ever runs inside the box, where the tools are GNU by design.
+# These tests are marked Linux only (hb_require_linux looks for /proc) and a
+# Mac skips them. The leg has a Linux kernel under BSD tools, so they run.
+fail|handoff|box terminate waits for a refresh lock Claude holds and changes nothing when it outlasts the wait|box-side script, stat -c is right there (bin/cleat, the in-box terminate script)
+fail|handoff|box terminate removes a refresh lock only when it is older than the Claude stale bound|box-side script and a GNU touch -d in the test, both right for the box
+#
+# Skips a Mac takes too.
+skip|smoke|script(1) -qec form unavailable|BSD script(1) takes other arguments, on a Mac as here
+skip|*|inotifywait not installed|a Mac has no inotifywait, so the image has none

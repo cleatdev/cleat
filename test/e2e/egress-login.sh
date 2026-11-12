@@ -25,9 +25,9 @@
 # Case L01 is the one that uses the real Claude Code: its own sign-in, started
 # in the caged box and taken as far as it goes with a made-up code. That is one
 # request to the real token endpoint for each forward the host has, which the
-# endpoint refuses. When no answer comes back, one plain request with no token
-# goes from this host to the same name, to tell a host with no route to
-# Anthropic (the case is then skipped and counted apart) from a broken cage.
+# endpoint refuses. When its refusal does not come back, one plain request with
+# no token goes from this host to the same name, to tell a host with no route
+# to Anthropic (the case is then skipped and counted apart) from a broken cage.
 #
 # The cage is made and removed by the neighbour egress-real.sh, under a sandbox
 # root of this script's own, so the copy of the CLI, the image guard and the
@@ -786,22 +786,24 @@ c_L01() {
       "") fail "the host was never asked to open the sign-in URL the real Claude Code makes" ;;
       *) fail "the URL the host opened is not an authorize URL at claude.com with a loopback redirect: $(printf '%s' "$url" | cut -c1-120)" ;;
     esac
-    # The token endpoint. Any status it answers a made-up code with is its
-    # refusal: 400 today, a 429 on a busy day. No status at all is either the
-    # cage or this host's own network. One plain request tells which. A host
-    # that cannot reach Anthropic cannot judge the rest of this case: it is
-    # skipped and counted apart, never ok and never a product failure.
+    # The token endpoint. Any 4xx it answers a made-up code with is its
+    # refusal: 400 today, a 429 on a busy day. A 5xx is no refusal. The gateway
+    # answers with one when it cannot reach the endpoint, so it must not read
+    # as the endpoint's word. Anything but a 4xx is either the cage or this
+    # host's own network. One plain request tells which. A host that cannot
+    # reach Anthropic cannot judge the rest of this case: it is skipped and
+    # counted apart, never ok and never a product failure.
     status="$(printf '%s\n' "$OUT" | sed -n 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' | head -n 1)"
     counts1="$(gw_counts)"
     new="$(gw_allow_hosts_since "$rows0")"
     note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new, the token endpoint said: ${status:-nothing}"
     case "$status" in
-      [345][0-9][0-9]) said="$said${said:+ and }$status" ;;
+      4[0-9][0-9]) said="$said${said:+ and }$status" ;;
       *)
         if route_to_anthropic; then
-          fail "the token endpoint never answered the made-up code with a status. This host reaches platform.claude.com, so it is the cage or the forward and not the network (new allow rows: ${new:-none})"
+          fail "the token endpoint never refused the made-up code with a 4xx status (the sign-in reported: ${status:-no status}). This host reaches platform.claude.com, so it is the cage, the forward or an Anthropic that is failing and not this host's network (new allow rows: ${new:-none})"
         elif [ "$CASE_FAIL" = 0 ]; then
-          skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward"
+          skip_case route "no route to Anthropic from this host: the token endpoint could not be asked, on the $b forward (the sign-in reported: ${status:-no status})"
           return 0
         fi ;;
     esac

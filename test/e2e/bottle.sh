@@ -382,9 +382,9 @@ case "$verb" in
     # The output ended and no signal was seen here, yet the script still runs
     # in the bottle: something ended the docker client that this shell could
     # not trap. A Ctrl-C does that when the shell was started with that signal
-    # ignored (as the background job of another script is), and so does a
-    # connection to the daemon that dropped. The script must not go on alone
-    # with an engine it stops and freezes, so it is told to end.
+    # ignored, as the background job of another script is. A connection to the
+    # daemon that dropped does the same. The script must not go on alone with
+    # an engine it stops and freezes, so it is told to end.
     if [ -z "$sig" ] && going; then
       lost=1
       printf '\nbottle: the output of the script in %s ended while it still runs there. Telling it to end and waiting for it to clean up\n' "$c" >&2

@@ -114,7 +114,7 @@ _not_a_bottle() { : > "$BOTTLE_STATE/c-mtbottle-$1"; }
 
 # A small checkout that holds the bottle script, for the verbs that copy a
 # tree in. The suite's own tree may be no checkout at all (a tarball, a copy
-# pushed into a bottle), and it is too big to send through tar in every test.
+# pushed into a bottle). It is also too big to send through tar in every test.
 # Files are added and never committed: git ls-files reads the index.
 _a_tree() {
   TREE="$TEST_TEMP/tree"
@@ -231,7 +231,7 @@ exec mtbottle-t1 sh -c mkdir -p /work && chown dev:dev /work"
 }
 
 @test "bottle: push sends nothing of a submodule that is not initialized here, whatever its directory holds" {
-  # git lists such a submodule as one name, its directory, and cannot say
+  # git lists such a submodule as one name, its directory. It cannot say
   # which files under it are tracked. tar takes a directory with all that lies
   # under it, so an env file in there went along.
   _a_bottle t1
@@ -315,7 +315,7 @@ FAKE
   # The bottle does not stay up with its memory cap on the daemon.
   run grep -c '^stop -t 20 mtbottle-t1$' "$BOTTLE_CALLS"
   assert_output "1"
-  # --keep, and BOTTLE_KEEP=1, leave it running.
+  # --keep leaves it running. So does BOTTLE_KEEP=1.
   : > "$BOTTLE_CALLS"
   run "$TREE_SH" run t1 --keep test/e2e/egress-real.sh
   assert_failure 1

@@ -1166,27 +1166,47 @@ JSON
   refute_output --partial "Firstname"
 }
 
-@test "host-facts: a settings key the script does not know is counted, named only with --key-names and its string value is never printed" {
+@test "host-facts: a settings key the script does not know is counted and never named, with no switch, and a value is one of four words" {
   cat > "$TEST_TEMP/dd/settings-store.json" <<'JSON'
 {
   "UseVirtualizationFramework": true,
+  "UseLibkrun": "firstname-macbook",
+  "UseGrpcfuse": 4711,
   "VirtualMachineName": "firstname-macbook",
+  "AcmeCorpVirtualDisk": true,
   "VmmHelperCount": 3
 }
 JSON
+  facts --no-docker --tsv "$TEST_TEMP/facts.tsv"
+  assert_success
+  assert_line --regexp '^  related keys +UseGrpcfuse=a-number UseLibkrun=a-string UseVirtualizationFramework=true and 3 this script does not know$'
+  # The names come from a command the person runs. It is the script's own
+  # words: the folder with a tilde, the file by its name.
+  assert_line --partial "3 of those keys are not known to this script and their names are not printed"
+  assert_line --regexp "^      grep -Eio '.*virtual\\|vmm\\|krun.*' ~/Library/Group\\\\ Containers/group\\.com\\.docker/settings-store\\.json\$"
+  for word in VirtualMachineName AcmeCorp VmmHelperCount firstname-macbook 4711; do
+    refute_output --partial "$word"
+    run grep -c -e "$word" "$TEST_TEMP/facts.tsv"
+    assert_output "0"
+    facts --no-docker
+  done
+  # No switch names them. The one there was is refused.
+  facts --no-docker --key-names
+  assert_failure 2
+  refute_output --partial "VirtualMachineName"
+  # A file whose keys are all known prints no such command.
+  printf '%s\n' '{"UseVirtualizationFramework": true}' > "$TEST_TEMP/dd/settings-store.json"
   facts --no-docker
   assert_success
-  assert_line --regexp '^  related keys +UseVirtualizationFramework=true and 2 this script does not know \(--key-names names them\)$'
-  refute_output --partial "VirtualMachineName"
-  refute_output --partial "VmmHelperCount"
-  refute_output --partial "firstname-macbook"
-  facts --no-docker --key-names --tsv "$TEST_TEMP/facts.tsv"
-  assert_success
-  assert_line --partial "keys this script does not know, for your eyes before they go anywhere: VirtualMachineName=a-string VmmHelperCount=3"
-  refute_output --partial "firstname-macbook"
-  # The names are for the terminal. The record never holds one.
-  run grep -c -e "VirtualMachineName" -e "VmmHelperCount" -e "firstname" "$TEST_TEMP/facts.tsv"
-  assert_output "0"
+  assert_line --regexp '^  related keys +UseVirtualizationFramework=true$'
+  refute_output --partial "grep -Eio"
+}
+
+@test "host-facts: a --tsv file that cannot be written fails without its path" {
+  facts --no-docker --tsv "$TEST_TEMP/firstname.lastname/no-such-folder/facts.tsv"
+  assert_failure 2
+  assert_output --partial "cannot write the file named with --tsv"
+  refute_output --partial "firstname"
 }
 
 @test "host-facts: no path of this machine is printed, whatever the home directory and the settings folder are called" {
@@ -1473,6 +1493,12 @@ case "$1" in
     [ -f "$STUB/docker.hangs" ] && sleep 30
     [ -f "$STUB/vm.alive" ]
     exit ;;
+  ps)
+    # The containers the engine holds, one name a line. None unless a test
+    # writes some.
+    [ -f "$STUB/docker-ps.fails" ] && exit 1
+    cat "$STUB/containers.list" 2>/dev/null
+    exit 0 ;;
   desktop)
     printf 'docker %s\n' "$*" >> "$CALLS"
     case "$2" in
@@ -1672,6 +1698,36 @@ driver() {
   assert_success
   kill -KILL "$other" "$helper" 2>/dev/null || true
   wait "$other" "$helper" 2>/dev/null || true
+}
+
+@test "desktop driver: stop and crash refuse while Docker Desktop holds a container the caller did not name and send or signal nothing" {
+  driver_setup
+  printf 'cleat-e2ecage-1\ncleat-e2ecage-1-gw\nsomebodys-database\n' > "$STUB/containers.list"
+  export CLEAT_E2E_ENGINE_MINE="cleat-e2ecage-1 cleat-e2ecage-1-gw"
+  for v in stop crash; do
+    driver "$v"
+    assert_failure 2
+    assert_line --partial "refused: this Docker Desktop holds a container the caller did not name as its own: somebodys-database"
+    assert_line --partial "$v ends every container on the Mac. Nothing was done."
+  done
+  # A list that cannot be read is no leave either.
+  : > "$STUB/docker-ps.fails"
+  for v in stop crash; do
+    driver "$v"
+    assert_failure 2
+    assert_line --partial "refused: docker did not answer the container listing"
+  done
+  rm "$STUB/docker-ps.fails"
+  # Nothing was sent and the VM still runs.
+  run cat "$CALLS"
+  assert_output ""
+  run kill -0 "$(cat "$STUB/vm.pid")"
+  assert_success
+  # With every container named the verb does its work.
+  export CLEAT_E2E_ENGINE_MINE="cleat-e2ecage-1 somebodys-database cleat-e2ecage-1-gw"
+  driver crash
+  assert_success
+  assert_line --partial "crashed: SIGKILL to"
 }
 
 @test "desktop driver: start opens the application when it does not run" {

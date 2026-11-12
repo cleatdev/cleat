@@ -165,9 +165,14 @@ FIX = [
  # host-facts.sh: what never reaches the record.
  ("H11 the shared folders are printed by name", H, "fact \"shared folders\" \"$n_dirs, not Docker's default list (their names are not printed)\" \"$shown: FilesharingDirectories\"", "fact \"shared folders\" \"$(printf '%s' \"$dirs\" | tr '\\n' ' ')\" \"$shown: FilesharingDirectories\"", "the shared folders are a count and never a name"),
  ("H12 five folders of any name are called the default", H, "if [ \"$(printf '%s\\n' \"$dirs\" | tr '\\n' ' ')\" = \"$(printf '%s\\n' \"$DEFAULT_SHARED\" | tr ' ' '\\n' | LC_ALL=C sort | tr '\\n' ' ')\" ]; then", 'if [ "$n_dirs" = 5 ]; then', "the shared folders are a count and never a name"),
- ("H13 the string value of a settings key is carried", H, "sed -e 's/:[[:space:]]*\".*$/:a-string/' -e 's/[[:space:]]*:[[:space:]]*/=/'", "sed -e 's/[[:space:]]*:[[:space:]]*/=/'", "a settings key the script does not know is counted"),
- ("H14 a key the script does not know is named without being asked", H, 'if is_known_key "${kv%%=*}"; then', 'if true; then', "a settings key the script does not know is counted"),
- ("H15 the names of unknown keys go into the record", H, '    say "  keys this script does not know, for your eyes before they go anywhere:${others}"', '    fact "unknown keys" "${others# }" "$shown"', "a settings key the script does not know is counted"),
+ ("H13 the string value of a settings key is carried", H, "-e 's/:[[:space:]]*\".*$/:a-string/' ", "", "is counted and never named, with no switch"),
+ ("H14 a key the script does not know is named in the row", H, 'if is_known_key "${kv%%=*}"; then', 'if true; then', "is counted and never named, with no switch"),
+ ("H15 the keys the script does not know are printed under the row", H, '    say "      grep -Eio \'$RELATED_KEYS\' ~/Library/Group\\\\ Containers/group.com.docker/$shown"', '    say "      $(printf \'%s\' "$related" | tr \'\\n\' \' \')"', "is counted and never named, with no switch"),
+ ("H23 the number of a settings key is carried", H, "-e 's/:[[:space:]]*[0-9][0-9]*$/:a-number/' ", "", "is counted and never named, with no switch"),
+ ("H24 the command for the key names carries the path of the settings file", H, '~/Library/Group\\\\ Containers/group.com.docker/$shown"', '$settings"', "is counted and never named, with no switch"),
+ ("H25 a switch names the keys the script does not know", H, '    --no-docker) OPT_NO_DOCKER=1 ;;\n', '    --no-docker) OPT_NO_DOCKER=1 ;;\n    --key-names) ;;\n', "is counted and never named, with no switch"),
+ ("H26 a file that cannot be written is named by its path", H, 'die "cannot write the file named with --tsv"', 'die "cannot write $OPT_TSV"', "cannot be written fails without its path"),
+ ("H27 the shell names the file that cannot be written", H, 'printf \'%s\' "$FACTS" 2>/dev/null > "$OPT_TSV"', 'printf \'%s\' "$FACTS" > "$OPT_TSV"', "cannot be written fails without its path"),
  ("H16 the path of the settings file is printed", H, 'shown="${settings##*/}"', 'shown="$settings"', "no path of this machine is printed"),
  ("H17 the settings folder is named by its path", H, 'fact "vm manager" "unknown" "no settings-store.json or settings.json in $DD_WHERE"', 'fact "vm manager" "unknown" "no settings-store.json or settings.json under $DD_DIR"', "no path of this machine is printed"),
  ("H18 the path of the app is printed", H, 'fact "docker desktop" "unknown" "no Docker.app/Contents/Info.plist with a version that defaults can read"', 'fact "docker desktop" "unknown" "no $DD_APP/Contents/Info.plist that defaults can read"', "no path of this machine is printed"),
@@ -188,6 +193,10 @@ FIX = [
  # The driver for Docker Desktop.
  ("D17 crash kills a process of the same name outside Docker.app", D, '      if (index(path, "/Docker.app/Contents/") == 0) next\n', '', "outside Docker.app alone"),
  ("D18 crash matches a VM name anywhere in the path", D, 'if (index(base, want[i]) == 1) { print pid; next }', 'if (index(path, want[i])) { print pid; next }', "outside Docker.app alone"),
+ ("D19 stop does not ask whose containers the engine holds", D, '    guard stop\n', '', "holds a container the caller did not name"),
+ ("D20 crash does not ask whose containers the engine holds", D, '    guard crash\n', '', "holds a container the caller did not name"),
+ ("D21 a list that cannot be read is taken for an empty one", D, "docker ps -a --format '{{.Names}}' || rc=2", "docker ps -a --format '{{.Names}}' || rc=0", "holds a container the caller did not name"),
+ ("D22 a container the caller named is taken for somebody's", D, '    case "$mine" in *" $n "*) ;; *) OTHERS="$OTHERS $n" ;; esac\n  done\n  [ -z "$OTHERS" ]\n}\n# The guard of the two verbs', '    OTHERS="$OTHERS $n"\n  done\n  [ -z "$OTHERS" ]\n}\n# The guard of the two verbs', "holds a container the caller did not name"),
  # The lint.
  ("P13 a program inside a quoted command substitution is not read", P, '''            if c == "'":\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', '''            if c == "'" and not stack:\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', "inside a quoted command substitution"),
  ("P14 the same, seen by the self-test", P, '''            if c == "'":\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', '''            if c == "'" and not stack:\n                in_s = True\n            elif c == '"':\n                stack.append("d")''', "each rule finds the line"),

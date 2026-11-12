@@ -5,7 +5,6 @@
 # Settings window to copy them down.
 #
 #   ./test/e2e/host-facts.sh [--tsv <file>] [--no-docker] [--measure <image>]
-#                              [--key-names]
 #
 # It prints the host OS, the Docker Desktop version, the virtual machine
 # manager, the file sharing implementation and how many folders are shared.
@@ -29,11 +28,12 @@
 #   - a version, and only when it has the form of one. A text of any other
 #     form is replaced by a fixed phrase and is not printed
 # The shared folders are a count and whether they are Docker's default
-# five. A settings key is named only when this script knows it. The others
-# are counted. --key-names prints the names of those others on the terminal
-# and never into the --tsv file: a name is text out of Docker Desktop's
-# file, so read it before it goes anywhere. The value of such a key is
-# printed when it is true, false or a number and never when it is a string.
+# five. A settings key is named only when this script knows it and its value
+# is one of four words: true, false, a-number, a-string. The others are
+# counted and never named, with no switch: a name is text out of Docker
+# Desktop's file and this script cannot know what it holds. Where there are
+# such keys it prints the one command that shows their names, for you to run
+# and read on your own terminal.
 #
 # UNVERIFIED: NEVER RUN ON macOS. What each reading rests on:
 #   the file    ~/Library/Group Containers/group.com.docker/settings-store.json
@@ -58,7 +58,7 @@
 # UseLibkrun is not the key of Docker VMM, such a Mac reads as the Apple
 # Virtualization framework. The row "related keys" prints the keys this
 # script knows as they are written and counts the others that name a VM
-# manager (--key-names names them). --measure reads the file sharing kind
+# manager (the command it prints then names them). --measure reads the file sharing kind
 # from the VM itself. Trust those two over the rows above them until a Mac
 # run has compared this output with Settings once (General for the virtual
 # machine manager and the file sharing choice, Resources for the shared
@@ -71,13 +71,12 @@ set -u
 say() { printf '%s\n' "$*"; }
 die() { printf 'host-facts: %s\n' "$*" >&2; exit 2; }
 
-OPT_TSV="" OPT_MEASURE="" OPT_NO_DOCKER=0 OPT_KEY_NAMES=0
+OPT_TSV="" OPT_MEASURE="" OPT_NO_DOCKER=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --tsv) [ $# -ge 2 ] || die "--tsv needs a file"; OPT_TSV="$2"; shift ;;
     --measure) [ $# -ge 2 ] || die "--measure needs an image name"; OPT_MEASURE="$2"; shift ;;
     --no-docker) OPT_NO_DOCKER=1 ;;
-    --key-names) OPT_KEY_NAMES=1 ;;
     --help|-h) awk 'NR >= 2 { print } NR > 2 && /^# ──/ { exit }' "$0"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -147,11 +146,13 @@ dd_list() {                              # <file> <key in lower case>
 }
 
 # Every key of the file that could name a VM manager or a file sharing kind,
-# one a line as name=value. A name is letters only. A value is true, false
-# or a number. A string value is never carried: it reads "a-string".
+# one a line as name=value. A name is letters only. A value is true or
+# false. A string and a number are never carried: they read "a-string" and
+# "a-number".
+RELATED_KEYS='"[A-Za-z]*(virtual|vmm|krun|qemu|hyperkit|grpcfuse|virtiofs|rosetta)[A-Za-z]*"'
 dd_related() {                           # <file>
-  LC_ALL=C grep -iEo '"[A-Za-z]*(virtual|vmm|krun|qemu|hyperkit|grpcfuse|virtiofs|rosetta)[A-Za-z]*"[[:space:]]*:[[:space:]]*(true|false|"[^"]*"|[0-9]+)' "$1" 2>/dev/null \
-    | LC_ALL=C sed -e 's/:[[:space:]]*".*$/:a-string/' -e 's/[[:space:]]*:[[:space:]]*/=/' | LC_ALL=C tr -d '"' | LC_ALL=C sort
+  LC_ALL=C grep -iEo "$RELATED_KEYS"'[[:space:]]*:[[:space:]]*(true|false|"[^"]*"|[0-9]+)' "$1" 2>/dev/null \
+    | LC_ALL=C sed -e 's/:[[:space:]]*".*$/:a-string/' -e 's/:[[:space:]]*[0-9][0-9]*$/:a-number/' -e 's/[[:space:]]*:[[:space:]]*/=/' | LC_ALL=C tr -d '"' | LC_ALL=C sort
 }
 is_known_key() {                         # <name>
   local low
@@ -264,27 +265,28 @@ else
   fi
 
   # The keys this script knows, as they are written. The others that name a
-  # VM manager or a file sharing kind are counted.
-  known="" n_other=0 others=""
+  # VM manager or a file sharing kind are counted and never named.
+  known="" n_other=0
   while IFS= read -r kv; do
     [ -n "$kv" ] || continue
     if is_known_key "${kv%%=*}"; then
       known="$known $kv"
     else
       n_other=$((n_other + 1))
-      others="$others $kv"
     fi
   done <<EOF_RELATED
 $related
 EOF_RELATED
   if [ -n "$known" ] || [ "$n_other" -gt 0 ]; then
-    if [ "$n_other" -gt 0 ]; then known="$known and $n_other this script does not know (--key-names names them)"; fi
+    if [ "$n_other" -gt 0 ]; then known="$known and $n_other this script does not know"; fi
     fact "related keys" "${known# }" "$shown, the keys that name a VM manager or a file sharing kind"
   fi
-  if [ "$OPT_KEY_NAMES" = 1 ] && [ "$n_other" -gt 0 ]; then
-    # On the terminal only. FACTS is not touched, so the --tsv file never
-    # holds a name this script did not know.
-    say "  keys this script does not know, for your eyes before they go anywhere:${others}"
+  if [ "$n_other" -gt 0 ]; then
+    # A name out of the file is text this script did not write, so it prints
+    # none. The command is its own words: the folder is spelled with a tilde
+    # and the file by one of its two names.
+    say "  ! $n_other of those keys are not known to this script and their names are not printed. To read them on your own terminal:"
+    say "      grep -Eio '$RELATED_KEYS' ~/Library/Group\\ Containers/group.com.docker/$shown"
   fi
 fi
 
@@ -341,6 +343,8 @@ if [ -n "$OPT_MEASURE" ]; then
 fi
 
 if [ -n "$OPT_TSV" ]; then
-  printf '%s' "$FACTS" > "$OPT_TSV" || die "cannot write $OPT_TSV"
+  # The shell's own complaint would carry the path, so it is sent away
+  # before the file is opened: redirections are taken left to right.
+  printf '%s' "$FACTS" 2>/dev/null > "$OPT_TSV" || die "cannot write the file named with --tsv"
 fi
 exit 0

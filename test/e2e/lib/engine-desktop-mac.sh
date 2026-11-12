@@ -14,6 +14,14 @@
 # a runner that is thrown away after the job. That is the only place this
 # driver is meant to run.
 #
+# A SECOND RULE BESIDE THAT FILE. stop and crash end every container Docker
+# Desktop runs. So each of the two first lists the containers and refuses
+# when one is there that the caller did not name as its own in
+# CLEAT_E2E_ENGINE_MINE (container names, space separated). That is the rule
+# of the bottle's driver beside this one and egress-engine.sh names its box
+# and its gateway there. An engine that holds no container needs no names.
+# So the file alone arms nothing while somebody's container is on the Mac.
+#
 # UNVERIFIED: NEVER RUN ON macOS. It was written on Linux. Its logic is tested
 # there against stand-ins (test/unit/e2e_check.bats), which proves what it
 # does with the answers it expects and not that a Mac gives those answers.
@@ -94,10 +102,13 @@ fi
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 
 # A command that may never return, ended after a bound. 124 when it was.
+# What it prints goes to the file BOUNDED_OUT names, which is nowhere unless
+# a caller sets it for one call.
+BOUNDED_OUT=/dev/null
 bounded() {                              # <secs> <command...>
   local secs="$1" p i=0
   shift
-  "$@" > /dev/null 2>&1 < /dev/null &
+  "$@" > "$BOUNDED_OUT" 2> /dev/null < /dev/null &
   p=$!
   while kill -0 "$p" 2>/dev/null; do
     if [ "$i" -ge $((secs * 5)) ]; then
@@ -128,6 +139,36 @@ wait_up() {                              # <secs>: 0 once the engine answers
     sleep 1
   done
   return 0
+}
+
+# The containers Docker Desktop holds that the caller did not name as its
+# own, in OTHERS. 0 when there is none, 1 when there is one, 2 when the list
+# could not be read.
+OTHERS=""
+others() {
+  local list n tmp rc=0 mine=" ${CLEAT_E2E_ENGINE_MINE:-} "
+  OTHERS=""
+  tmp="$(mktemp "${TMPDIR:-/tmp}/cleat-e2e-desktop.XXXXXX")" || return 2
+  BOUNDED_OUT="$tmp"
+  bounded "$ANSWER_BOUND" docker ps -a --format '{{.Names}}' || rc=2
+  BOUNDED_OUT=/dev/null
+  list="$(cat "$tmp" 2>/dev/null)"
+  rm -f "$tmp"
+  [ "$rc" = 0 ] || return 2
+  for n in $list; do
+    case "$mine" in *" $n "*) ;; *) OTHERS="$OTHERS $n" ;; esac
+  done
+  [ -z "$OTHERS" ]
+}
+# The guard of the two verbs that end every container. It runs before
+# anything is sent or signalled.
+guard() {                                # <verb>
+  local rc=0
+  others || rc=$?
+  [ "$rc" != 2 ] || die "refused: docker did not answer the container listing, so nobody can say whose containers this Docker Desktop holds. Nothing was done"
+  [ "$rc" = 0 ] || die "refused: this Docker Desktop holds a container the caller did not name as its own:$OTHERS
+  $1 ends every container on the Mac. Nothing was done.
+  Name each container that is yours in CLEAT_E2E_ENGINE_MINE, or remove the others first."
 }
 
 # The process ids that hold the VM, on one line. Empty when none was found.
@@ -174,6 +215,7 @@ case "$verb" in
 
   stop)
     engine_answers || { echo "the engine was already down"; exit 0; }
+    guard stop
     how="the quit Apple event" why=""
     rc=0
     bounded 30 osascript -e "tell application id \"$APP_ID\" to quit" || rc=$?
@@ -192,6 +234,7 @@ case "$verb" in
     ;;
 
   crash)
+    guard crash
     pids="$(vm_pids)"
     [ -n "$pids" ] || die "found no process that holds the VM (looked inside Docker.app for: $VM_NAMES). What runs of Docker Desktop: $(desktop_procs)"
     # shellcheck disable=SC2086

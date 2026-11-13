@@ -10,16 +10,19 @@ The unit suite runs against a recording stub. `test/integration/egress.bats` run
 on a real engine. This is the wider one: 80 cases, each a property a user or an attacker would
 meet, checked on the real gateway image with real sockets and real hosts.
 
-Round two put six neighbours beside it, for what those 80 cases may not do on a daemon that
-holds somebody's boxes and for what they cannot do with nobody signed in. `COVERAGE.md` beside
+Round two put five case scripts and four tools beside it, for what those 80 cases may not do on
+a daemon that holds somebody's boxes and for what they cannot do with nobody signed in. `COVERAGE.md` beside
 this file maps every step of the manual release test to the test that proves it now and lists
 the eight things a person still does.
 
 **Where all of this has run.** On Linux on arm64 and nowhere else. Nothing here has run on
 macOS, in CI or on amd64. The 80 cases ran from inside a Cleat box against Docker Desktop's
 engine on 2026-11-10. In round two every case script passed once or twice on the merged tree on
-the Linux engine of a bottle, started by hand. The numbers below are from those runs. A number
-with no run behind it is marked as a sum or as never measured.
+the Linux engine of a bottle, started by hand. The 80 cases, the engine cases and the owned
+cases ran on the final tree. The Claude cases, the sign-in cases, the BSD quick set and the
+quick check ran five commits earlier, on a tree whose CLI, box image files and Claude and
+sign-in scripts are the same bytes. The numbers below are from those runs. A number with no run
+behind it is marked as a sum or as never measured.
 
 ## The scripts
 
@@ -131,16 +134,19 @@ run only this repository's tests there. What is done to keep that small:
 | The volume `mtbottle-<name>-data`, which holds the images built and pulled inside | stays, so the next run is faster | `bottle.sh down <name>` |
 | The logs the script named, under `$TMPDIR/cleat-bottle/<name>/<time>` (or `BOTTLE_LOGS`) | stay | by hand |
 
-`check.sh` removes its bottle and the volume when it ends, also after a failure and after
-Ctrl-C, unless `--keep-bottle` says otherwise.
+`check.sh` removes its bottle and the volume when it ends, also after a failure and after one
+Ctrl-C, unless `--keep-bottle` says otherwise. Where that is known to go wrong is told under
+check.sh below.
 
 **What has run and what has not.** The header of `bottle.sh` says the 80 cases want
-`BOTTLE_MEM=6g`. In round two they passed under the default 3g cap: all 80 once and 75 of them
-in each nested run of `check.sh`. What needs more is shellcheck on `bin/cleat` (see
-ci-legs.sh). The case runs of round two used a helper bottle
-of the same shape kept outside this tree. This tree's own `bottle.sh run` has run end to end
-only nested, on the Linux engine inside such a bottle. The image was last built from
-`engine/Dockerfile` as it stood before tmux was added to it. `bottle.sh` is written for bash
+`BOTTLE_MEM=6g`. In round two they passed under a 3 GB cap: all 80 once on the engine track's
+own branch and 75 of them in each nested run of `check.sh`. The runs of the merged tree were in
+a helper bottle capped at 6 GB. What needs more is shellcheck on `bin/cleat` (see ci-legs.sh).
+The case runs of round two used a helper bottle kept outside this tree, of another image. On
+the merged tree only the harness has been started through this tree's `bottle.sh run`, by
+`check.sh`, nested. The other five command lines above have not run as written. The image was
+last built from `engine/Dockerfile` as it stood before tmux was added to it, so the size in the
+table is of that older image. `bottle.sh` is written for bash
 3.2 and BSD tar and its unit tests run under both (`test/unit/e2e_bottle.bats`, 22 tests). It
 has never been started from a Mac shell against Docker Desktop.
 
@@ -176,7 +182,7 @@ inside a bottle. Nothing was timed on a Mac.
 
 | Mode | Time | What the time is |
 |---|---|---|
-| Quick | 23 minutes 44 seconds | Measured once on the merged tree: lint 6 s, unit 886 s (926 tests in 14 egress files), pty 96 s (53 tests), real 435 s (75 cases, 72 ok and 3 known gaps) |
+| Quick | 23 minutes 44 seconds | Measured once on the merged tree, five commits before its final one: lint 6 s, unit 886 s (926 tests in 14 egress files), pty 96 s (53 tests), real 435 s (75 cases, 72 ok and 3 known gaps) |
 | Quick, earlier runs | 28 minutes 16 seconds, 27 minutes 23 seconds | The first under load from another job in the same VM. The second with a bottle that built the box image itself, which costs about four and a half minutes |
 | Full | never measured | `--full` has never run whole anywhere. Its parts, each measured alone in a bottle, add up to about 70 minutes: the whole suite 38 minutes, the 80 cases 14, the engine cases 8, the owned cases 3, the Claude cases 2, the sign-in cases 3 and prove-bites 1 to 2. That is a sum and not a measurement |
 
@@ -203,10 +209,12 @@ Mac has no tmux until you install it: `brew install tmux`. Not run by `check.sh`
 `test/mutation_regressions.sh` (hours) and `test/integration` (CI runs it on engines of its
 own).
 
-Two small things it does not handle well yet, both seen with a stand-in for the bottle tool
-and neither a wrong verdict. One Ctrl-C typed while the box image is copied into a new bottle
-does not stop the check: it goes on to run the cases and a second Ctrl-C ends it. While the
-bottle is being removed no signal ends the check, so a removal that hangs needs `kill -9`.
+Three small things it does not handle well yet, all seen with a stand-in for the bottle tool.
+The first two give no wrong verdict. One Ctrl-C typed while the box image is copied into a new
+bottle does not stop the check: it goes on to run the cases and a second Ctrl-C ends it. While
+the bottle is being removed no signal ends the check, so a removal that hangs needs `kill -9`.
+A removal that failed is said in a line above the table and the last line still reads `PASS`,
+with the bottle possibly left on your daemon. `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
 Docker Desktop driver bite: it breaks one place at a time (148 breaks) and expects the test
@@ -251,7 +259,8 @@ Docker VM your boxes share and a memory cap on the bottle does not protect them.
 reads the machine's free memory first and does not start below 13 GB available or under a cap
 of its own below 11 GB. At a 6 GB cap the kernel once killed shellcheck and the bottle's
 dockerd with it. That guard was run with a stand-in for the linter and not with the real one
-after it was written.
+after it was written. The lint line for `bin/cleat` has not run on the merged tree. It last ran
+on a branch that held neither of the two fixes.
 
 Two things a CI runner gives for free and this script arranges: each leg starts with SIGINT at
 its default (a command a script starts in the background begins with it ignored, which breaks
@@ -609,9 +618,10 @@ Desktop on a throwaway macOS runner. It was written on Linux, its header names w
 guess and it has never run. `--check` says whether this engine may be used and stops.
 
 What it has not met: Docker Desktop. Not the code its quit gives a session, not the order it
-ends containers in, not its VM, not cleat starting it, not a real sleep. Items 6 and 7 of the
-short list stay with a person until a macOS runner has run these cases green once. The script
-is written for bash 3.2 and BSD tools so that the Mac driver can run it. No case of it has run
+ends containers in, not its VM, not cleat starting it, not a real sleep. Item 6 of the short
+list stays with a person until a macOS runner has run these cases green once. Item 7 stays
+after that too: the runner's step leaves G08 out and a halt is not a sleep. The script is
+written for bash 3.2 and BSD tools so that the Mac driver can run it. No case of it has run
 under bash 3.2 or with BSD tools.
 
 `prove-engine-bites.sh` makes 18 breaks and checks each fails the case it was made for on the
@@ -752,11 +762,13 @@ list and the planted lines with the tree and needs no engine. The unit suite run
 
 Where it stands on the merged tree. The quick set passed once: `PASS: 7 ok, 0 failed, 3 tests
 known as noise`, 391 s. After that B13 was changed to run both terminal files and passed by
-itself (53 tests). B20 ran once and found two tests that took a Linux kernel to mean GNU tools.
-Both were repaired and passed by themselves in the leg's image. B20 has not run whole since.
-B30 and B31 last ran on the track's own branch, before the merge: 72 ok, 0 failed and 3 known
-gaps of 75 cases, then 6 of 6 broken copies caught. So the full set has not passed whole on
-the merged tree. It has only been built on arm64.
+itself (53 tests). B02, B03 and B10 to B12 have not run in the image as it is now. B20 ran once
+and found two tests that took a Linux kernel to mean GNU tools. Both were repaired and passed
+by themselves in the leg's image. B20 has not run whole since. B30 and B31 last ran on the
+track's own branch, before the merge: 72 ok, 0 failed and 3 known gaps of 75 cases, then 6 of 6
+broken copies caught. So the full set has never ended in PASS in one run: its one whole run, on
+the track's branch, failed in B30 on E40 before that case's repair. It has only been built on
+arm64.
 
 ## The helpers in lib
 
@@ -826,8 +838,8 @@ ever run, because nothing was pushed.
   with the Docker Desktop driver, which was built blind.
 - `e2e-egress-linux` runs the harness and `prove-bites.sh` on the Linux runner's own daemon
   with `--assume-validated`. Then it writes the owned-engine file and runs the owned, Claude
-  and sign-in cases through `check.sh --full --native`, the quick check in a bottle and the
-  engine cases in that bottle. It installs socat before the sign-in step. The Claude step
+  and sign-in cases through `check.sh --full --native`, three layers of the quick check in a
+  bottle (lint, real, facts) and the engine cases in that bottle. It installs socat before the sign-in step. The Claude step
   should stay advisory for as long as the image does not pin Claude Code: a new Claude Code
   can turn it red or blind with no change in the repository.
 

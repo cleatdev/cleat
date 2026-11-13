@@ -7,7 +7,9 @@ maps each step to the automated test that proves it now, then lists the little t
 a person.
 
 First written on 2026-11-10. Rewritten on 2026-11-13 against the tree that carries round two:
-seven tracks of work that automated most of what the first version left to a person or left open.
+seven tracks of work that put a case on a real Linux engine beside most of what the first version
+left to a person, left open or proved by unit tests alone. Four verdicts of 139 moved and no item
+of the short list was retired.
 
 **Read this before any number below.** No test this file names has run on this tree on macOS, in
 CI or on amd64. Everything ran on Linux on arm64: the unit suite in a Cleat box and in Linux
@@ -28,23 +30,31 @@ below means the test exists and passed where it could run.
 | Left to a person, on the short list below | 10 |
 | Open: not automated and not on the short list | 9 |
 
-Of the 95 automated steps, 76 name a case of the harness that runs on any engine
-(`test/e2e/egress-real.sh`). 10 rest on unit tests and have had a case in a bottle beside
-them since round two. The other 9 have no real-engine case: 4 rest on unit tests (one of
-them with a walk in a pseudo-terminal beside), 3 on a CI job alone and 2 on the
-terminal tests. (The first version of this file gave 12, 4 and 3 for those three, counted by
-hand. These counts follow the words of each row, so a script can repeat them.) The
-17 steps a person still touches fold into the same 8 items as before. Each item is shorter
-now and none was retired whole.
+Of the 95 automated steps, 76 rest on the harness that runs on any engine
+(`test/e2e/egress-real.sh`): 74 name a case of it and 2 its guards and its
+image build (0.4, 0.5). 10 rest on unit tests and have had a case in a bottle
+beside them since round two. The other 9 have no real-engine case: 4 rest on unit tests
+(one of them with a walk in a pseudo-terminal beside), 3 on a CI job alone and
+2 on the terminal tests. No CI job has run on this tree. (The first version of this file
+gave 12, 4 and 3 for those three, counted by hand. These counts follow the words of each row, so
+a script can repeat them.)
+
+The 17 steps a person still touches fold into the same 8 items as before. None was retired.
+Item 3 is shorter. Item 2 is shorter once egress control has shipped. Item 5 names more keys than
+before and item 4 one more sign-in.
 
 What moved in round two, step by step:
 
 - 2.25b went from a person to automated but for one part. Its automated half is the sign-in cases
-  (L01 to L04, L11), which use stand-ins and have run in a bottle, by hand.
+  (L01 to L04, L11), which use stand-ins and have run in a bottle, by hand. Nothing in the suite
+  stands behind that half and no CI job has run it, so it is proof of the same kind as the three
+  steps of the next line.
 - 2.24-pre, 2.24-down and 2.25e went from open to a case in a bottle, by hand (O01, O08, C05).
 - Nothing else changed its verdict. Many rows gained a real-engine case beside the unit tests
-  they had. Items 6 and 7 of the short list (Docker Desktop quit and reopened, a sleep) stay with
-  a person for every release until a macOS runner has run the engine cases green once.
+  they had. Item 6 of the short list (Docker Desktop quit and reopened) stays with a person for
+  every release until a macOS runner has run the engine cases green once. Item 7 (a sleep) stays
+  whatever that run shows: the runner's step leaves G08 out and a halt of processes is not a
+  sleep.
 
 Six things keep these numbers honest:
 
@@ -56,22 +66,31 @@ Six things keep these numbers honest:
 - Every case script passed on the merged tree on one Linux engine in a bottle, started by hand,
   once or twice each: the 80 cases of the harness (76 ok, 4 known gaps), the 12 engine cases, the
   18 owned cases, the Claude cases (9 ok, 2 known gaps, 5 never run for want of a key), the
-  sign-in cases (9 ok, 2 known gaps) and the quick set of the BSD leg (7 ok). One or two runs
-  say nothing about how steady a case is. The bottle of those runs was a helper of the same
-  shape kept outside this tree. The tree's own `bottle.sh run` has run end to end only nested,
-  inside such a bottle. It has never been started from a Mac.
+  sign-in cases (9 ok, 2 known gaps) and the quick set of the BSD leg (7 ok). The 80 cases, the
+  engine cases and the owned cases ran on the final tree. The Claude cases, the sign-in cases,
+  the BSD quick set and the quick check ran five commits earlier, on a tree whose CLI, box image
+  files and Claude and sign-in scripts are the same bytes. One or two runs say nothing about how
+  steady a case is. The bottle of those runs was a helper kept outside this tree: the same kind
+  of container from another image, capped at 6 GB where `bottle.sh` gives 3 GB. The tree's own
+  `bottle.sh run` has run end to end only nested, inside such a bottle. It has never been
+  started from a Mac.
 - The CI workflow holds two jobs for this work, `e2e-egress-macos` and `e2e-egress-linux`, with
   steps for the harness, the engine cases, the owned cases, the Claude cases and the sign-in
   cases. Both jobs are advisory and neither has ever run, because nothing was pushed.
 - Five of the Claude cases (C20 to C24) wait on a real Anthropic API key. They have never run
   and no row counts them as proof.
-- The harness and its neighbours were run by bash 3.2.57 with FreeBSD's tools in a container
-  (`test/e2e/bsd-leg.sh`), which is a stand-in for a Mac's shell and tools and not a Mac. Its
-  quick set passed on the merged tree. Its full set has not passed whole there: the unit case
-  B20 found two tests that took a Linux kernel to mean GNU tools, both repaired and run again by
-  themselves. The two real-engine cases B30 and B31 last ran on the track's own branch, before
-  the merge: B30 with the harness that carries the E40 fix read 72 ok, 0 failed and 3 known gaps
-  of 75 cases, B31 caught 6 of 6 broken copies.
+- The unit suite, 75 of the harness's 80 cases and `prove-bites.sh` were run by bash 3.2.57 with
+  FreeBSD's tools in a container (`test/e2e/bsd-leg.sh`), which is a stand-in for a Mac's shell
+  and tools and not a Mac. The engine, owned, Claude and sign-in scripts have not run there. Its
+  quick set passed once on the merged tree, before case B13 gained the screen tests and its
+  image gained tmux. After that B01 and B13 ran and passed. The other five quick cases have not
+  run in the image as it is now. Its full set has never ended in PASS in one run, on any tree.
+  Its one whole run, on the track's own branch, failed in B30 on case E40 before that case was
+  repaired. Since then: on the merged tree the unit case B20 found two tests that took a Linux
+  kernel to mean GNU tools, both repaired and run again by themselves. The two real-engine cases
+  B30 and B31 last ran on the track's own branch, before the merge: B30 with the harness that
+  carries the E40 fix read 72 ok, 0 failed and 3 known gaps of 75 cases, B31 caught 6 of 6
+  broken copies.
 - From inside a box a `cleat start` after a stop sometimes makes the container again, because
   the engine reports bind sources that box cannot see. A case that meets this says so in its
   remark and leaves out the half that needed the same container (E62, E64, E71, E79). In a
@@ -84,8 +103,10 @@ Six things keep these numbers honest:
 - `E24` and its like are cases of `test/e2e/egress-real.sh`. `./test/e2e/egress-real.sh --list`
   prints all 80 with what each proves. They run on any engine and touch only what they made.
 - `G01` and its like are cases of `test/e2e/egress-engine.sh`: the engine goes away under a
-  caged session. They stop and kill a Docker daemon, so they run only inside a bottle or on a
-  throwaway runner, never on a developer's daemon. `--list` prints all 12.
+  caged session. The session they hold open is the real Claude Code with nobody signed in, at
+  its first screen. No case sends it a message. They stop and kill a Docker daemon, so they run
+  only inside a bottle or on a throwaway runner, never on a developer's daemon. `--list` prints
+  all 12.
 - `O01` and its like are cases of `test/e2e/egress-owned.sh`: the idle sweep, the hooks escape
   and a box made by the last release. They reach across the whole daemon, so they run only
   inside a bottle or on a throwaway runner. `--list` prints all 18.
@@ -108,6 +129,9 @@ Six things keep these numbers honest:
 - `` `egress_ui.bats` "name" `` is a unit test in `test/unit/`, run by `./test.sh` against a
   recording Docker stub.
 - `CI integration` is a case of `test/integration/egress.bats`, which runs on a real engine in CI.
+- `CI` with a job name is a job of `.github/workflows/test.yml`. None has run on this tree:
+  nothing was pushed. Where a row rests on a CI job alone (0.1s, 0.1x, 2.31) its proof is the first
+  push.
 - `pty` is `test/unit/egress_pty.bats`, which drives the editor through a pseudo-terminal and
   reads the screen with an emulator. `pty_screens.bats` beside it holds the screens as golden
   frames. `stale as written` marks a manual step that walks the editor as it was before the
@@ -153,7 +177,7 @@ The verdicts:
 | 1.3b | What a session gets: four settings, the proxy, no way round it, sudo and npm working | E19, E31, E12, E16. `entrypoint.bats` "entrypoint: a caged box names itself in /etc/hosts so sudo stays quiet", `entrypoint.bats` "entrypoint: chowns ~/.npm so npm can write its cache". `cleat shell` itself needs a terminal, so the harness reads the session environment from the CLI | automated |
 | 1.3c | `why`, `test`, `log` and `status` agree | E21, E22, E04 | automated |
 | 1.3d | What Claude does at a denial | Residue 3. Model behaviour, recorded and not judged. C23 would keep the model's words with a real API key. It has never run | a person |
-| 1.4a | The session-end report names the denied host and no paired host | E24 (the report over the real gateway's rows: this session alone, three hosts shown, the rest counted). Wording: `egress_ui.bats` "egress report: the session end report shows at most three denied hosts and counts the rest", `egress_ui.bats` "egress report: the session end report reads only the bytes appended during the session". The report at the end of a session of cleat's own, read off the terminal, with nobody signed in, on a Linux engine in a bottle, by hand: C08 (a denied curl in a Bash turn, by script against a stand-in for the model), C06, C07 and C11 (nobody asks for a host). Each compares the count line with the hosts the policy denied in the box's log during that session and fails on a row for a host that was neither asked for nor named by finding T2-1. Known gap T2-1 (C07): Claude Code calls two hosts by itself at every start, so the count reads 3 where the manual step says 1. `DISABLE_TELEMETRY` is guarded by C02 alone. All four paired settings in a tool turn: C08. Whether a signed-in Claude Code calls a paired host: residue 3 | automated, one part for a person |
+| 1.4a | The session-end report names the denied host and no paired host | E24 (the report over the real gateway's rows: this session alone, three hosts shown, the rest counted). Wording: `egress_ui.bats` "egress report: the session end report shows at most three denied hosts and counts the rest", `egress_ui.bats` "egress report: the session end report reads only the bytes appended during the session". The report at the end of a session of cleat's own, read off the terminal, with nobody signed in, on a Linux engine in a bottle, by hand: C08 (a denied curl in a Bash turn, by script against a stand-in for the model), C06, C07 and C11 (nobody asks for a host). Each compares the count line with the hosts the policy denied in the box's log during that session and fails on a row for a host that was neither asked for nor named by finding T2-1. Known gap T2-1 (C07): Claude Code calls two hosts by itself at every start, so the count reads 3 where the first version of this list said 1. The manual step takes any number. `DISABLE_TELEMETRY` is guarded by C02 alone. All four paired settings in a tool turn: C08. Whether a signed-in Claude Code calls a paired host: residue 3 | automated, one part for a person |
 | 1.4b | After a stop: the log, a quiet status, the objects that stay | E22, E62 | automated |
 | 2.0 | Sitting 2 starts on the right commit and image | Scaffolding. The harness compares the image's `docker/` hash on every run | scaffolding |
 | 2.1 | An engine off the validated list refuses and creates nothing | E90. `egress_engine.bats` "egress engine: an allowlisted but unvalidated engine refuses and names the checklist". CI `test-integration` runs `egress.bats` on its refusal branch | automated |
@@ -178,9 +202,9 @@ The verdicts:
 | 2.11-repo2 | The second apt repository is refused by its own pack (extra) | E76 covers the path with another package. The `docker-ce-cli` row of `why` is not asserted | automated |
 | 2.12 | `cleat rm` leaves nothing | E69 | automated |
 | 2.13a | The editor at 80x24, scripted | pty. Stale: the step walks the editor as it was before the front screen and the grouped list. The screens of today at 24x80: `pty_screens.bats` "screens: the egress editor draws its golden frames in every window" | automated |
-| 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every screen the editor stopped on for a key by rules: nothing wraps, nothing scrolls. At the end the terminal is given back. Both files run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test: a held arrow key, Option+Left on the list and in a prompt, how fast a key is answered. Those and the look in a real terminal: residue 5 | automated, one part for a person |
+| 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every screen the editor stopped on for a key by rules: nothing wraps, nothing scrolls. At the end the terminal is given back. Both files run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test in a terminal: a held arrow key, an Option chord, how fast a key is answered. A unit test holds that a chord closes no prompt (`egress_ui.bats` "egress picker: a prompt edits its line a key at a time"). Residue 5 has the held arrow and one Option+Left on the front screen. Nobody presses a chord on the Custom list or in a prompt. The look in a real terminal: residue 5 | automated, one part for a person |
 | 2.14a | Every other picker ignores chords, `cleat config` holds its frame at 80 and 50 columns | Not the egress editor, so not `egress_pty.bats`. `config.bats` "_read_keypress: arrows in either form, Esc alone or twice, chords and longer sequences", `config.bats` "config draw: every row stays one column short of the window" (at 40, 60 and 80 columns), `config.bats` "config draw: a cut row ends in an ellipsis and a wide window cuts nothing", `regressions.bats` "regression v1.2.0: stray arrows and unknown escape sequences never cancel the pickers". In a pseudo-terminal: `pty_screens.bats` "screens: cleat config draws its golden frames in every window" walks `cleat config` at 80, 70 and 100 columns. No walk has 50 columns | automated |
-| 2.14b | The same under real keys | Unit tests as 2.14a. `pty_screens.bats` walks `cleat config` in a pseudo-terminal at 80, 70 and 100 columns under arrows, Space, Enter and Esc. No walk sends an Option chord or Page Up. No walk has `cleat config` at 50 columns. The kit, sessions and accounts pickers have no walk at all. Real keys in a real terminal: residue 5 | automated, one part for a person |
+| 2.14b | The same under real keys | Unit tests as 2.14a. `pty_screens.bats` walks `cleat config` in a pseudo-terminal at 80, 70 and 100 columns under arrows, Space, Enter and Esc. No walk sends an Option chord or Page Up. No walk has `cleat config` at 50 columns. The kit, sessions and accounts pickers have no walk at all. Residue 5 has `cleat config` with one Option+Left and at 50 columns and one arrow in the kit picker. It has no step for Page Up, for the kit's models screen or for the sessions picker: those rest on the unit tests of the shared key reader alone | automated, one part for a person |
 | 2.14-brew | The same reader under Homebrew bash (extra) | Unit tests as 2.14a, run under bash 5 by CI `test-linux` | automated |
 | 2.15-pre | A running caged box with a session | Scaffolding. Harness setup | scaffolding |
 | 2.15a | `packs`, `--list`, `help` and the status rows (extra) | `smoke.bats` "smoke: cleat egress packs lists every pack", `smoke.bats` "smoke: cleat egress status and --list after a save do not trip set -u". E04 | automated |
@@ -233,7 +257,7 @@ The verdicts:
 | 2.24-clean | Cleanup of the upgrade scenario | Scaffolding | scaffolding |
 | 2.25a | The policy is exactly the core pack | E05 (the core hosts are in every rendered policy and nothing unlisted is) | automated |
 | 2.25b | A login through the cage | With stand-ins for the browser and for Claude Code, on a Linux engine in a bottle, by hand: L02 (the pin, `cleat login`, the callback forward, the harvest, `Auth saved to account lab-a`, the credential in that account alone), L03 and L04 (the forward on socat and on both loopbacks), L11 (the bridge off). With the real Claude Code and a made-up code: L01 (its own sign-in up to the token endpoint's refusal, reached through the gateway, with no host allowed for it outside the core five). The socat halves run only where the host has socat and print `skip` elsewhere. The real sign-in: residue 4 | automated, one part for a person |
-| 2.25c | A tool turn and a WebFetch with only the core hosts | Residue 2. By script against a stand-in for the model, with nobody signed in, on a Linux engine in a bottle, by hand: C11 reads the launch line `Egress:     strict  ·  5 hosts, 1 pack`, a Bash turn that counts `ls -la`, the WebFetch of `https://code.claude.com/docs/en/network-config` (an allow row for `code.claude.com`, the page's text names hosts), no allowed host outside the core pack and a report at `/exit` that names none of the step's three hosts. C04 fetches the same page headless. No case checks what a login changes: `/status`, `/mcp`, Remote Control, the tool list and the report of a signed-in session, which are four of the step's six items | a person |
+| 2.25c | A tool turn and a WebFetch with only the core hosts | Residue 2 for the tool turn and the WebFetch, residue 4 for `/status`, residue 3 for the report. `/mcp`, Remote Control and the tool list are on no item: item 2 says when to run this step by hand. By script against a stand-in for the model, with nobody signed in, on a Linux engine in a bottle, by hand: C11 reads the launch line `Egress:     strict  ·  5 hosts, 1 pack`, a Bash turn that counts `ls -la`, the WebFetch of `https://code.claude.com/docs/en/network-config` (an allow row for `code.claude.com`, the page's text names hosts), no allowed host outside the core pack and a report at `/exit` that names none of the step's three hosts. C04 fetches the same page headless. No case checks what a login changes: four of the step's six items (`/status`, `/mcp`, Remote Control, the tool list) and the report of a signed-in session | a person |
 | 2.25d | The same after a live account switch | Residue 4, its second half. Needs a second login. L05 runs its setup alone, with stand-ins and no session open: the two pins, each login in its own store, a login the box refreshed kept at every switch. None of the step's own lines (the disclosure, `Hand over? [Y/n]`, the reopened session, `/status`, the tool turn and the WebFetch after the switch) has a real-engine case. The logic of the handoff is unit tests in `handoff.bats` | a person |
 | 2.14-acct | The accounts picker under real keys | Unit tests as 2.14a. The pickers share one key reader (`_read_keypress`). No walk and no item of the short list presses a real key in the accounts picker itself. The kit picker under your keys: residue 5 | automated, one part for a person |
 | 2.25e | WebSearch with a deny in place (extra) | With a stand-in for the model and nobody signed in, on a Linux engine in a bottle, by hand: C05. With the deny the real Claude Code does not tell the model about WebSearch, a call by name is refused and no search request leaves Claude Code. Without the deny all three read the other way, so the case sees. What the API does with a request that carries no search tool is its contract and no test here shows it. C24 would read the API's own count with a real API key and has never run | a case in a bottle, by hand |
@@ -244,7 +268,7 @@ The verdicts:
 | 2.27d | Ready for sitting 3 | Scaffolding | scaffolding |
 | 2.28a | Sweep: an orphaned gateway is stopped (extra) | In the suite: `egress_gateway.bats` "egress: the idle sweep stops a gateway whose box is stopped", `egress_gateway.bats` "egress: the idle sweep never stops the gateway of the box being launched". With the sweep really on, on a Linux engine in a bottle, by hand: O09 (the gateway of a stopped box is stopped and the one of the box being launched keeps its start time) and O17 (a box idle past the grace is not stopped by its own launch and is stopped by a launch of another box). Host side on GNU tools only. The harness of 80 cases never turns the sweep on: it walks every gateway on the daemon | automated |
 | 2.28b | Sweep: a gateway with no box is removed (extra) | In the suite: `egress_gateway.bats` "egress: the idle sweep removes an orphaned gateway with its volume". On a Linux engine in a bottle, by hand: O10 (gone with its volume and its rendered policy. Nothing goes while the sweep is switched off). Host side on GNU tools only | automated |
-| 2.28c | Sweep: an idle detached caged box is stopped with its gateway (extra) | In the suite: `idle_sweep.bats` "sweep: stops an idle, detached box past the grace window", `egress_gateway.bats` "egress: the idle sweep never stops a gateway whose box is running". On a Linux engine in a bottle, by hand: O11 (left alone inside the grace, stopped with its gateway after it, its session marker removed. The minute's wait is replaced by moving a file's time back) and O16 (a box with Claude Code working in it is left alone however old its stamp). Host side on GNU tools only | automated |
+| 2.28c | Sweep: an idle detached caged box is stopped with its gateway (extra) | In the suite: `idle_sweep.bats` "sweep: stops an idle, detached box past the grace window", `egress_gateway.bats` "egress: the idle sweep never stops a gateway whose box is running". On a Linux engine in a bottle, by hand: O11 (left alone inside the grace, stopped with its gateway after it, its session marker removed. The minute's wait is replaced by moving a file's time back) and O16 (a box with a Claude Code process running in it, nobody signed in, is left alone however old its stamp). Host side on GNU tools only | automated |
 | 2.28d | Sweep: a gateway inside a create window is left alone (extra) | In the suite: `egress_gateway.bats` "egress: the idle sweep skips a gateway inside the create window". On a Linux engine in a bottle, by hand: O18 holds the create where the manual step sweeps, right after its marker is written and before its gateway exists. O12 holds it later, at the `docker run` of the box. O13: a create that died is cleaned up once the window is over. Host side on GNU tools only | automated |
 | 2.28-clean | Cleanup of the sweep scenario | Scaffolding | scaffolding |
 | 2.29 | `cleat run` on a stopped box and `upgrade-claude` leave no second gateway (extra) | E82. `egress_gateway.bats` "egress: teardown removes the gateway before the box at every removal family", `regressions.bats` "regression vNEXT: the Claude Code upgrade recreate removed a caged box before the capability refusal" | automated |
@@ -253,7 +277,7 @@ The verdicts:
 | 3.0 | Sitting 3 starts on the right commit and image | Scaffolding | scaffolding |
 | 3.1a | A caged session and its readings before the quit | Residue 6. On a Linux engine in a bottle, by hand: G01 opens the session it then takes the engine from. It does not read the step's launch lines one by one. On Docker Desktop itself: the last step of CI `e2e-egress-macos` runs G01 to G07 and G10 with the driver `lib/engine-desktop-mac.sh`. First real run owed: the driver was written blind and the job has never run. That holds for 3.1b to 3.1e and 3.2 as well | a person |
 | 3.1b | Docker Desktop quit: the session ends with no out-of-memory line | Residue 6. The rule itself: `regressions.bats` "regression vNEXT: a session ended by a box stop was reported as out of memory". On a Linux engine in a bottle, by hand: G11 ends a session with code 137 twice (a docker stop and a docker kill of the box from outside, the engine up) and reads no out-of-memory line. G01 does it for a quit of the engine, which ends the session with 255 there and so never asks the rule. The rule's second read of the box is proven by the unit regression alone: with that line cut out G11 still passes in a bottle. Which code a Docker Desktop quit gives a session is not known from any of this | a person |
-| 3.1-down | While Docker is down cleat says so and never says refused (extra) | `egress_ui.bats` "egress status: status exits 0 on a refused engine, with the gateway down and with Docker down", `egress_ui.bats` "egress log: a down daemon is a daemon error, and a missing gateway says so". On a Linux engine in a bottle, by hand: G02, the engine really down, ten commands | automated |
+| 3.1-down | While Docker is down cleat says so and never says refused (extra) | `egress_ui.bats` "egress status: status exits 0 on a refused engine, with the gateway down and with Docker down", `egress_ui.bats` "egress log: a down daemon is a daemon error, and a missing gateway says so". On a Linux engine in a bottle, by hand: G02, the engine really down, eleven commands | automated |
 | 3.1c | After the reopen every state is named before any cleat command | Residue 6. The states themselves: E62 (both stopped), E79 (orphaned). On a Linux engine in a bottle, by hand: G03 (both stopped after a quit) and G06 (the gateway back alone after the machine died: orphaned on every read while its health goes from starting to healthy, never healthy while the box is down). Which of the two shapes a Docker Desktop quit leaves is not known from this | a person |
 | 3.1d | The resume brings the gateway up first with no advisory | Residue 6. The logic: E62, E79. On a Linux engine in a bottle, by hand: G04 (after a quit: `Session resumed`, the `Egress:` row, the gateway first, no advisory, a deny saved while Docker was down in force) and G07 (the same beside the gateway the daemon started again). `reply with just ok` is in neither | a person |
 | 3.1e | A second quit, cleat starts Docker Desktop itself | Residue 6, once is enough. G05 proves the other half only, in a bottle, by hand: an engine that is not cleat's to start gets the command that starts it. The branch for an engine cleat can start has never run | a person |
@@ -275,11 +299,13 @@ The verdicts:
 
 ## What a person still does
 
-Eight items, as before. Round two retired none of them whole. It made items 2, 3 and 5 shorter
-and put a script beside items 1, 4, 6, 7 and 8 that does not replace them yet. The old list took
-about fifteen minutes at the keyboard. Nobody has timed the new one. Item 1 runs unattended for
-about twenty minutes first, so start it and come back. Items 6 and 7 stop Docker Desktop and
-sleep the Mac, so save your work in every box before them and do them last.
+Eight items, as before. Round two retired none of them. It made item 3 shorter and item 2
+shorter once egress control has shipped. Item 5 names more keys than the first version did,
+because the first review showed which keys no test holds. It put a script beside items 1, 4, 6,
+7 and 8 that does not replace them yet. The old list took about fifteen minutes at the keyboard.
+Nobody has timed the new one. Item 1 runs unattended for about twenty minutes first, so start it
+and come back. Items 6 and 7 stop Docker Desktop and sleep the Mac, so save your work in every
+box before them and do them last.
 
 ### After a small change
 
@@ -299,10 +325,15 @@ capped at 3 GB of memory and 4 CPUs, with no host mount and no published port. A
 cannot run otherwise, so treat what runs inside it as able to reach that VM. In a Linux run
 its memory peaked at 2.3 GB of the 3 GB cap, counting the file cache, while the box image was
 copied in. The cases themselves used about 350 MB. One image stays on your daemon afterwards,
-`cleat-e2e-engine` (about 900 MB). The container and its volume are removed when the check
-ends, also after a failure and after Ctrl-C. Your boxes and your saved policy are asked
-nothing. One image of yours is read when your daemon holds it: `cleat-mtval`, the harness's box
-image, which is copied into the bottle to save a build.
+`cleat-e2e-engine` (about 900 MB). That size and the memory peak were measured before tmux went
+into the image. The image as it is now has never been built, so your first check builds it for
+the first time. The container and its volume are removed when the check ends, also after a
+failure and after one Ctrl-C. That was seen on Linux. Two things are known. A Ctrl-C typed while
+the box image is copied in does not stop the check. A removal that fails is said in a line above
+the table and the last line still reads `PASS`. `./test/e2e/bottle.sh ls` shows a bottle that
+stayed and `./test/e2e/bottle.sh down check` removes it. Your boxes and your saved policy are
+asked nothing. One image of yours is read when your daemon holds it: `cleat-mtval`, the
+harness's box image, which is copied into the bottle to save a build.
 
 What a green quick check says: the cage's logic holds on a Linux engine. It says nothing
 about Docker Desktop on your Mac. The eight items below are untouched by it. Its own list
@@ -345,12 +376,12 @@ Define `rc` again in every new terminal window you use.
 
 ### 1. The harness on the Mac itself
 
-Before you go to the Mac you can run the same two commands under bash 3.2.57 and FreeBSD's
-tools against a Linux engine, in a bottle:
+Before you go to the Mac you can run prove-bites and 75 of the harness's 80 cases under bash
+3.2.57 and FreeBSD's tools against a Linux engine, in a bottle:
 `./test/e2e/bottle.sh run e2e test/e2e/bsd-leg.sh --full --assume-validated`. A GNU-only form
 in the harness or in the CLI then ends there and not on the Mac after twenty minutes. That leg
-is a stand-in for a Mac's shell and tools. Its full set has not passed whole on the merged tree
-yet (see the six things above) and it replaces nothing below.
+is a stand-in for a Mac's shell and tools. Its full set has never ended in PASS in one run (see
+the six things above) and it replaces nothing below.
 
 ```bash
 ./test/e2e/prove-bites.sh
@@ -402,14 +433,25 @@ the path of its own traffic. Cases C01 and C06 show that the API answers Claude 
 the cage, but only as far as its own 401 to a made-up key. A whole answer on a real login is
 yours.
 
-The old item had two more messages. They are run by script now: the real Claude Code runs the
-Bash turn (C03, C08) and the WebFetch of the docs page (C04, C11) in the cage against a
-stand-in for the model, with nobody signed in. Those cases have run on a Linux engine in a
-bottle, by hand. Case E15 makes the first check from a plain script and runs on the Mac in
-item 1. So the script shows the tools in the cage. It does not show what a login changes or
-what a model makes of the page. Send the two here as well before the first release that ships
-egress control and before one that changes what a session carries into the box (the paired
-settings, the core pack, the relay):
+The old item had two more messages. A script can send them now. Start it yourself at every
+release, because nothing else does: the quick check leaves it out, the full check has never run
+whole and no CI job has run.
+
+```bash
+./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
+```
+
+Pass: the last line starts `PASS: 9 ok, 0 failed, 0 blind`, with 2 known gaps and 5 skipped for
+want of a key. About two minutes once the bottle holds the box image. First run of this command
+line owed: the cases passed when the script was started inside a helper bottle. In that run the
+real Claude Code runs the Bash turn (C03, C08) and the WebFetch of the docs page (C04, C11) in
+the cage against a stand-in for the model, with nobody signed in.
+
+Case E15 makes the first check from a plain script and runs on the Mac in item 1. So the script
+shows the tools in the cage. It does not show what a login changes or what a model makes of the
+page. Send the two here as well before the first release that ships egress control and before
+one that changes what a session carries into the box (the paired settings, the core pack, the
+relay):
 
 ```
 Use the Bash tool to run: node -e 'fetch("https://example.com/").then(r => console.log("status", r.status))'
@@ -419,11 +461,11 @@ Use the WebFetch tool to fetch https://code.claude.com/docs/en/network-config an
 Pass: the first prints `status 200`. The second lists hostnames. Without the variable the first
 reads `fetch failed`.
 
-Four lines of manual step 2.25c need a login and are in no case and in no item: `/status`
-naming the login, `/mcp` listing no claude.ai connector, Remote Control refusing and no
-Artifact tool in the tool list. The old list left them out as well. Run step 2.25c of the
-manual script before the first release that ships egress control and when a release changes
-the four paired settings.
+Four lines of manual step 2.25c need a login and are in no case. `/status` naming the login is
+in item 4. The other three are in no item: `/mcp` listing no claude.ai connector, Remote Control
+refusing and no Artifact tool in the tool list. The old list left those three out as well. Run
+step 2.25c of the manual script before the first release that ships egress control and when a
+release changes the four paired settings.
 
 Keep the session open.
 
@@ -453,16 +495,22 @@ in the line reads `3 destinations`. A signed-in session was not measured. That i
 open for your ruling. Until it is ruled on, rows for those three hosts are expected. Any other
 row for a host you did not ask for is a fail.
 
-What the cases hold now, with nobody signed in, on a Linux engine in a bottle, by hand:
+What the cases hold when you have run the command of item 2, with nobody signed in, on a Linux
+engine in a bottle:
 
 - The 403 from the proxy in a Bash turn: C03 and C08, by script against a stand-in for the model.
-- The report after `/exit`: C08 reads the count line, the row for `example.org` and the line
+- The report after `/exit`: C08 reads the count line and the line
   `cleat egress log     every denial with timestamps` off the terminal and compares the count
-  with the box's denial log.
+  with the box's denial log. It reads the row for `example.org` when the report shows it. The
+  report shows three hosts. When Claude Code's own calls fill them the case passes on the count
+  and the log and says so in its remark.
 - Every host the report names was asked for: C06, C07, C08 and C11 fail on a row for any host
   but the asked-for one and the three of finding T2-1. C07 is a known gap until T2-1 is ruled on.
 - No line says `Shim not listening`: C06 to C11 read the whole text of every session, the
   launch included.
+
+At a release where that command was not run, read these four lines yourself in the session of
+item 2, as the first version of this list had them.
 
 ### 4. A sign-in through the cage
 
@@ -575,7 +623,8 @@ their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped 
 rules (nothing wraps, nothing scrolls), check at the end that the terminal is given back, count
 from the bytes what each redraw showed on its way and draw the same bytes through tmux as a
 second emulator. They read an emulator and a docker stand-in, never your terminal. What they do
-not hold:
+not hold is listed below. The first two were shown by the first review on the track's own branch
+and were not made again on the merged tree.
 
 - Time. A quarter of a second added to every redraw of the egress editor passes every test.
 - A held key. With echo left on in the egress editor the whole suite still passes.
@@ -585,12 +634,14 @@ not hold:
 - A line that wraps after the program ended. The two rules for wrapping leave out the screen a
   save leaves behind. Three such wraps stand in the golden files as they are today.
 - The kit, sessions and accounts pickers. They have no walk.
-- The look on the validated engine. 113 of the 121 golden frames of the full-screen editor draw
-  the amber line `A caged box will not start on this engine`, which takes a row, because the
-  docker stand-in answers as an engine the product refuses. A Mac with Docker Desktop never
-  shows that line. Only eight frames show the editor as your Mac draws it: the front screen,
-  the list, the review and the end at 24x80 and at 22x60. The Custom list with an open group,
-  find, add, a long policy and box scope are never drawn as the validated engine draws them.
+- The look on the validated engine. 113 of the 121 golden frames of the full-screen editor come
+  from walks against the docker stand-in, which answers as an engine the product refuses. 83 of
+  them draw the amber line `A caged box will not start on this engine`, which takes a row. The
+  other 30 are reviews and the screens a walk ends on, which do not draw it. A Mac with Docker
+  Desktop never shows that line. Only eight frames are walked as your Mac draws them: the front
+  screen, the list, the review and the end at 24x80 and at 22x60. The Custom list with an open
+  group, find, add, a long policy and box scope are never drawn as the validated engine draws
+  them.
 
 To see every screen without a walk, open `test/pty/golden/gallery.html`. After a change to a
 screen, `test/pty/golden.sh review` shows only the frames that changed.
@@ -692,7 +743,12 @@ Nine steps have no proof from automation and no place on the short list. None is
 
 Three steps left this list in round two for a case that runs only in a bottle, by hand: a box
 made by the last release (2.24-pre, O01), the last release driving a caged box (2.24-down, O08)
-and WebSearch with a deny in place (2.25e, C05, with a stand-in for the model).
+and WebSearch with a deny in place (2.25e, C05, with a stand-in for the model). C05 is one of the
+cases the command of item 2 starts.
+
+The first version of this file said to run steps 2.24 of the manual script before the first
+release that ships egress control. That still stands. O01 to O08 have met one Linux engine in a
+bottle. No script has upgraded a box that the last release made on Docker Desktop.
 
 Four groups of steps reach across the daemon: the idle sweep (2.28a to 2.28d, it walks every
 gateway), the hooks escape (2.20-hooks, it runs host commands), a box of the last release

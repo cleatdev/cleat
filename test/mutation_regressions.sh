@@ -5710,6 +5710,15 @@ s@TCP6\\\\:localhost\\\\:@TCP6:localhost:@
 s@TCP\\\\:localhost\\\\:@TCP:localhost:@
 SED
 try "vnext_socat_colon_escape" "actually forwards, it is not an EXEC no-op"
+
+# The fallback between the two loopbacks back on the host, as two docker exec
+# -i joined by ||. The first one eats the browser's request. The paired test's
+# docker reads stdin the way the real one does, so the 127.0.0.1 leg then gets
+# nothing.
+cat > "$SED_TMP" << 'SED'
+s@docker exec \${cname} socat -u /dev/null TCP6\\\\:localhost\\\\:\${port} </dev/null 2>/dev/null && exec docker exec -i@docker exec -i@
+SED
+try "vnext_socat_asks_before_it_sends" "socat callback forward lost the request"
 fi
 
 # The backend must be a BACKGROUND child or bash defers the trap and the
@@ -19994,6 +20003,43 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
 
+# The remap wait reads the box twice as a session starts. Each read sat in a
+# bare assignment, so one that failed ended the CLI under errexit and pipefail
+# with no line that said why (engine case G10, finding F1b). Take each guard
+# away in turn.
+cat > "$SED_TMP" << 'SED'
+/^_wait_for_coder_remap()/,/^}$/{
+  s@ || got=""$@@
+}
+SED
+try "vnext_remap_probe_unguarded" "a docker read that failed as a session started ended cleat with no word"
+
+cat > "$SED_TMP" << 'SED'
+/^_wait_for_coder_remap()/,/^}$/{
+  s@ | head -1)" || told=""$@ | head -1)"@
+}
+SED
+try "vnext_remap_told_unguarded" "a docker read that failed as a session started ended cleat with no word"
+
+# The session teardown runs from the EXIT trap and read the box name from a
+# local of exec_claude, which bash 4 and later have dropped by then (finding
+# F1). The first entry is the fix reverted as it was. Its test can only fail
+# on bash 4 or later, where the bug lives, which is every runner of this
+# harness. The second drops the global the fix reads, so the teardown skips
+# its stamp, which the test sees on every bash.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    \[ -z "[$]{_EC_CNAME:-}" \] || touch "[$]CLEAT_RUN_DIR/[$]{_EC_CNAME}" 2>/dev/null || true$@    touch "$CLEAT_RUN_DIR/${cname}" 2>/dev/null || true@
+}
+SED
+try "vnext_session_teardown_reads_local" "a command that failed inside a session start ended cleat on a shell error"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  /^  _EC_CNAME="[$]cname"$/d
+}
+SED
+try "vnext_session_teardown_name_unset" "a command that failed inside a session start ended cleat on a shell error"
 # ── The screens without eyes (test/unit/pty_screens.bats) ──
 # Each entry changes what a screen draws or how it draws it: a colour, a
 # column, a word, what a redraw shows on its way, a character. The tests

@@ -482,8 +482,10 @@ EOF
   assert_output --partial "bind=127.0.0.1"
   # Inside a SYSTEM: parameter both ',' and ':' are socat separators, so the
   # exact escaped words are what must reach socat, not merely the substrings.
-  assert_output --partial 'SYSTEM:docker exec -i mybox socat -\,ignoreeof TCP6\:localhost\:45001'
-  assert_output --partial '|| docker exec -i mybox socat -\,ignoreeof TCP\:localhost\:45001'
+  # The first docker exec only asks whether the box listens on ::1. It has no
+  # -i, so it reads none of the browser's request (see the vNEXT test below).
+  assert_output --partial 'SYSTEM:docker exec mybox socat -u /dev/null TCP6\:localhost\:45001 </dev/null 2>/dev/null && exec docker exec -i mybox socat -\,ignoreeof TCP6\:localhost\:45001'
+  assert_output --partial '|| exec docker exec -i mybox socat -\,ignoreeof TCP\:localhost\:45001'
 
   local argv; argv="$(cat "$TEST_TEMP/socat.argv")"
   local before="${argv%%TCP6*}"
@@ -581,6 +583,59 @@ DOCKEOF
   case "$reply" in
     *OK*) : ;;
     *) echo "REGRESSION: the forward returned nothing usable: '$reply'"; return 1 ;;
+  esac
+}
+
+@test "regression vNEXT: the socat callback forward lost the request of a box that listens on 127.0.0.1 alone" {
+  # The fallback from ::1 to 127.0.0.1 was two `docker exec -i` joined by `||`
+  # on the host. The first read the browser's request off the socket while its
+  # socat in the box was refused, so the second connected with nothing left to
+  # send. Claude Code 2.1.322 listens on 127.0.0.1 alone, so on every host with
+  # socat the callback arrived empty and the browser got an empty reply. Found
+  # on a real engine by test/e2e/egress-login.sh, case L03.
+  #
+  # The test above could not see it: its docker answers the 127.0.0.1 leg
+  # without reading a request and refuses the ::1 leg without reading one. This
+  # docker behaves as the real one does. With -i it takes what is on stdin,
+  # whether the command in the box works or not. Without -i it reads nothing.
+  command -v socat >/dev/null 2>&1 || skip "socat is not installed on this host"
+  mkdir -p "$TEST_TEMP/bin"
+  cat > "$TEST_TEMP/bin/docker" <<'DOCKEOF'
+#!/usr/bin/env bash
+[ "$1" = exec ] || exit 1
+shift
+interactive=0
+if [ "$1" = -i ]; then interactive=1; shift; fi
+[ "$1" = mybox ] && [ "$2" = socat ] || exit 1
+target="${!#}"
+line=""
+[ "$interactive" = 1 ] && IFS= read -r -t 2 line
+case "$target" in
+  TCP6:localhost:45006) exit 1 ;;
+  TCP:localhost:45006)
+    case "$line" in
+      "GET /callback"*) printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK' ;;
+      *) exit 1 ;;
+    esac ;;
+  *) exit 1 ;;
+esac
+DOCKEOF
+  chmod +x "$TEST_TEMP/bin/docker"
+  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45006 mybox "$TEST_TEMP/plog6" &
+  local ppid=$!
+  local i connected=0
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if exec 9<>/dev/tcp/127.0.0.1/45006 2>/dev/null; then connected=1; break; fi
+    sleep 0.3
+  done
+  [ "$connected" = 1 ] || { kill "$ppid" 2>/dev/null; echo "proxy never bound the port"; return 1; }
+  printf 'GET /callback?code=x HTTP/1.0\r\n\r\n' >&9
+  local reply; reply="$(_portable_timeout 5 cat <&9)"
+  exec 9<&- 2>/dev/null || true
+  kill "$ppid" 2>/dev/null || true; wait "$ppid" 2>/dev/null || true
+  case "$reply" in
+    *OK*) : ;;
+    *) echo "REGRESSION: the request never reached the 127.0.0.1 leg: '$reply'"; return 1 ;;
   esac
 }
 
@@ -13179,5 +13234,89 @@ _screen_guard_copy() {                   # <line>...
     '}'
   run _screen_guard "$TEST_TEMP/cleat-more" paint
   assert_output ""
+  assert_success
+}
+
+# ── A command that fails in the second a session starts (engine cases, F1) ───
+# Found on a real engine by test/e2e/egress-engine.sh, case G10: the daemon
+# going away right after the launch summary ended cleat with exit 1 and, on
+# bash 4 and later, a shell error as its last line.
+
+@test "regression vNEXT: a docker read that failed as a session started ended cleat with no word" {
+  # The remap wait reads the box twice before the session opens: what the box
+  # was told at create (docker inspect) and what it runs as (docker exec id).
+  # Each sat in a bare assignment, so a read that failed ended the real binary
+  # under errexit and pipefail right after the launch summary. The stub fails
+  # each read in turn. The session must still be handed to Claude.
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/home/.claude" "$TEST_TEMP/xdg/cleat"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  local stub="$TEST_TEMP/failstub" which
+  mkdir -p "$stub"
+  cat > "$stub/docker" << STUB
+#!/usr/bin/env bash
+case "\$FAIL_READ:\$*" in
+  probe:exec\ *\ id\ -u\ coder|told:inspect\ cleat-*\ --format\ *Config.Env*)
+    printf '%s\n' "\$*" >> "$TEST_TEMP/failed.calls"
+    exit 1 ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+STUB
+  chmod +x "$stub/docker"
+  cd "$TEST_TEMP/project"
+  for which in probe told; do
+    : > "$DOCKER_CALLS"
+    : > "$TEST_TEMP/failed.calls"
+    run _portable_timeout 30 env FAIL_READ="$which" PATH="$stub:$MOCK_BIN:$PATH" HOME="$TEST_TEMP/home" \
+      XDG_CONFIG_HOME="$TEST_TEMP/xdg" DOCKER_CALLS="$DOCKER_CALLS" \
+      DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+      "$CLI" start </dev/null
+    assert_success
+    assert_output --partial "Session ended"
+    refute_output --partial "unbound variable"
+    # The read this round fails was really asked for, so something was tested.
+    run grep -c . "$TEST_TEMP/failed.calls"
+    refute_output "0"
+    run grep -c '^docker exec -it ' "$DOCKER_CALLS"
+    assert_output "1"
+  done
+}
+
+@test "regression vNEXT: a command that failed inside a session start ended cleat on a shell error" {
+  # exec_claude's teardown runs from the EXIT trap and read the box name from
+  # the function's local. When errexit ends the CLI inside that function, bash 4
+  # and later run the trap with the locals gone: the last line a user read was
+  # "cname: unbound variable" and the run directory was not stamped again, so
+  # the idle sweep measured its grace from the wrong time. bash 3.2 keeps the
+  # locals. The real source runs here with strict mode on and one command of
+  # the session start fails after the trap is set. That command sets the
+  # stamp back first, so a teardown that stamps again is seen on every bash.
+  mkdir -p "$TEST_TEMP/home/.claude" "$TEST_TEMP/xdg/cleat"
+  touch -t 201001010000 "$TEST_TEMP/ref"
+  cat > "$TEST_TEMP/f1_spawner.sh" <<EOF
+export PATH="$MOCK_BIN:\$PATH"
+source "$CLI"
+_host_clip_cmd() { echo ""; }
+_host_open_cmd() { echo ""; }
+_wait_for_coder_remap() {
+  printf '%s\n' "\$CLEAT_RUN_DIR/\$1" > "$TEST_TEMP/rundir"
+  touch -t 200001010000 "\$CLEAT_RUN_DIR/\$1"
+  return 1
+}
+exec_claude cleat-app-1234abcd --dangerously-skip-permissions
+echo "the failed command did not end the shell"
+EOF
+  run _portable_timeout 30 env HOME="$TEST_TEMP/home" XDG_CONFIG_HOME="$TEST_TEMP/xdg" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+    bash "$TEST_TEMP/f1_spawner.sh" </dev/null
+  assert_failure 1
+  refute_output --partial "unbound variable"
+  refute_output --partial "the failed command did not end the shell"
+  local dir
+  dir="$(cat "$TEST_TEMP/rundir")"
+  run test -d "$dir"
+  assert_success
+  run test "$dir" -nt "$TEST_TEMP/ref"
   assert_success
 }

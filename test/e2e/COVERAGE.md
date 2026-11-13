@@ -442,11 +442,12 @@ and leave this session as it is.
 ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
 ```
 
-Pass: the last line starts `PASS: 9 ok, 0 failed, 0 blind`, with 2 known gaps and 5 skipped for
-want of a key. About two minutes once the bottle holds the box image. First run of this command
-line owed: the cases passed when the script was started inside a helper bottle. In that run the
-real Claude Code runs the Bash turn (C03, C08) and the WebFetch of the docs page (C04, C11) in
-the cage against a stand-in for the model, with nobody signed in.
+Pass: the script's verdict line starts `PASS: 9 ok, 0 failed, 0 blind` and names 2 known gaps
+and 5 skipped for want of a key. The bottle tool prints that line once more near the end, after
+`bottle e2e, test/e2e/egress-claude.sh:`. About two minutes once the bottle holds the box image.
+First run of this command line owed: the cases passed when the script was started inside a
+helper bottle. In that run the real Claude Code runs the Bash turn (C03, C08) and the WebFetch
+of the docs page (C04, C11) in the cage against a stand-in for the model, with nobody signed in.
 
 Case E15 makes the first check from a plain script and runs on the Mac in item 1. So the script
 shows the tools in the cage. It does not show what a login changes or what a model makes of the

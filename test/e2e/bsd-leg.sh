@@ -75,7 +75,7 @@ B03|quick|egress-real.sh lists its cases there as it does on this host
 B10|quick|unit: helpers.bats and config.bats
 B11|quick|unit: the egress files but for the two of the editor
 B12|quick|unit: smoke.bats, the real binary under strict mode
-B13|quick|terminal: egress_pty.bats, the real binary in a pseudo-terminal
+B13|quick|terminal: egress_pty.bats and pty_screens.bats, the real binary in a pseudo-terminal
 B20|full|unit: every other file of the suite, egress_ui.bats among them
 B30|full|real engine: egress-real.sh there, run by bash 3.2 and BSD tools against this engine
 B31|full|real engine: prove-bites.sh there, the harness against broken copies of the CLI
@@ -860,16 +860,20 @@ c_B11() {
 c_B12() { unit_case smoke; }
 
 # The terminal tests wait on a screen, so they run alone: one lane, no neighbour.
+# The golden frames of the screens (pty_screens.bats) are terminal tests too
+# and run here wherever the tree has the file.
 c_B13() {
-  local keep="$LANES"
+  local keep="$LANES" names
   LANES="$LANE0"
-  unit_case egress_pty
+  names="egress_pty $(unit_names pty_screens)"
+  # shellcheck disable=SC2086
+  unit_case $names
   LANES="$keep"
 }
 
 c_B20() {
   local names
-  names="$(unit_names '*' | grep -v -x -E 'helpers|config|smoke|egress_.*'; unit_names egress_ui)"
+  names="$(unit_names '*' | grep -v -x -E 'helpers|config|smoke|egress_.*|pty_screens'; unit_names egress_ui)"
   # shellcheck disable=SC2086
   unit_case $names
 }

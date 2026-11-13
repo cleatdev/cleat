@@ -32,8 +32,10 @@ RUN sh /tmp/build-bash32.sh
 FROM ${BASE}
 # What a Mac with the developer tools has and the suite uses: git, python3,
 # perl, curl, jq, socat, ps and pgrep, tar (bsdtar here as there) and file.
+# tmux is what the macOS CI leg installs for the screen tests, which draw
+# every stopped screen in it as a second terminal.
 # The docker client is for the one case that talks to a real engine.
-RUN apk add --no-cache git python perl curl jq socat procps libarchive-progs file \
+RUN apk add --no-cache git python perl curl jq socat procps libarchive-progs file tmux \
       docker-cli docker-cli-buildx
 COPY --from=bash32 /opt/bash-3.2/bin/bash /usr/bin/bash
 COPY locale /usr/bin/locale

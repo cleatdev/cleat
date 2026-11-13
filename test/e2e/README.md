@@ -10,13 +10,257 @@ The unit suite runs against a recording stub. `test/integration/egress.bats` run
 on a real engine. This is the wider one: 80 cases, each a property a user or an attacker would
 meet, checked on the real gateway image with real sockets and real hosts.
 
-`COVERAGE.md` beside this file maps every step of the manual release test to the test that
-proves it now and lists the eight things a person still does.
+Round two put six neighbours beside it, for what those 80 cases may not do on a daemon that
+holds somebody's boxes and for what they cannot do with nobody signed in. `COVERAGE.md` beside
+this file maps every step of the manual release test to the test that proves it now and lists
+the eight things a person still does.
 
-`prove-bites.sh` is its companion. It runs `egress-real.sh` against deliberately broken copies
-of the CLI and checks that each one is caught.
+**Where all of this has run.** On Linux on arm64 and nowhere else. Nothing here has run on
+macOS, in CI or on amd64. The 80 cases ran from inside a Cleat box against Docker Desktop's
+engine on 2026-11-10. In round two every case script passed once or twice on the merged tree on
+the Linux engine of a bottle, started by hand. The numbers below are from those runs. A number
+with no run behind it is marked as a sum or as never measured.
 
-## Run it
+## The scripts
+
+| Script | Ids | Cases | What it proves | Its bite script |
+|---|---|---|---|---|
+| `egress-real.sh` | E | 80 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host | `prove-bites.sh`, 6 broken copies |
+| `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
+| `egress-owned.sh` | O | 18 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 31 breaks |
+| `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 18 breaks |
+| `egress-login.sh` | L | 11 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 22 breaks |
+| `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
+
+Every case script answers `--list` (the ids and what each proves), `--only <ids>` and `--help`.
+Each prints one line per case, a line `  logs: <dir>` and a last line that starts `PASS:` or
+`FAIL:`. The exit status is 0 only when every case passed and nothing of the run was left.
+
+The tools around them:
+
+| File | What it is |
+|---|---|
+| `bottle.sh` | Makes a bottle: a disposable Linux host with a Docker engine of its own, as one container on your daemon. See The bottle |
+| `engine/` | The image of a bottle (`Dockerfile`) and the program that starts its engine (`engine-init`) |
+| `check.sh` | The one command. Runs the layers of proof and prints one table, the list for a person and one verdict. See One command |
+| `ci-legs.sh` | The Linux legs of CI, run on the engine host of a bottle before anything is pushed |
+| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. First real run on macOS owed |
+| `lib/` | Helpers. See The helpers in lib |
+
+## Which scripts need an engine of their own
+
+Three scripts do things no script may do on a daemon that holds somebody's work. Each refuses
+to start unless the file `/etc/cleat-e2e-owned-engine` exists. That file says: this engine was
+made for a test and holds nothing of value. The image of a bottle has it. A CI job on a
+throwaway runner creates it in a step. **Never create it on your Mac.** Nothing in `bin/cleat`
+reads it.
+
+| Script | Why it needs its own engine | How it refuses |
+|---|---|---|
+| `egress-engine.sh`, `prove-engine-bites.sh` | It stops and kills the Docker daemon, which ends every container on it | `refused: /etc/cleat-e2e-owned-engine is missing`, exit 2, with the bottle command to use. With the file in place it still stops before each engine event when the engine holds a container that is not the box or the gateway this run made. It names the container and touches nothing of it |
+| `egress-owned.sh`, `prove-owned-bites.sh` | It turns the idle sweep on, which stops boxes and gateways across the daemon. It takes the image name `cleat` itself, because the released CLI knows no other. It creates a box with the hooks capability, which runs host commands | The same refusal, exit 2. With the file in place it stops before it creates anything on a daemon that holds one container it did not make |
+| `bsd-leg.sh` | It pulls an image under a real name (`chimeralinux/chimera`) and its last two cases start cages | The same refusal, exit 2 |
+
+`ci-legs.sh` asks for the file in its integration, engine and owned legs. `lib/engine-bottle.sh`
+and `lib/engine-desktop-mac.sh`, the two drivers that take an engine away, refuse without it
+too. Each of them also refuses to stop, crash or freeze an engine that holds a container its
+caller did not name as its own.
+
+`egress-real.sh`, `egress-claude.sh` and `egress-login.sh` need no engine of their own. They
+stop no daemon, act on no container but the ones they made and refuse to start beside a caged
+box of yours that is running. `check.sh` still runs the Claude and sign-in cases in a bottle,
+because they leave a sandbox under the home directory and ask Anthropic's hosts.
+
+Do not run two of these scripts on one engine at the same time. `egress-engine.sh`,
+`egress-claude.sh` and `egress-login.sh` each make their cage through `egress-real.sh`, which
+refuses to start beside a caged box that is not its own. One after the other is fine.
+
+## The bottle
+
+`bottle.sh` makes a disposable Linux host with its own Docker engine, as one container on the
+daemon you already have. Everything a test does to Docker then happens inside it.
+
+```bash
+./test/e2e/bottle.sh run e2e test/e2e/egress-real.sh --assume-validated
+./test/e2e/bottle.sh run e2e test/e2e/egress-engine.sh --assume-validated
+./test/e2e/bottle.sh run e2e test/e2e/egress-owned.sh --assume-validated
+./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
+./test/e2e/bottle.sh run e2e test/e2e/egress-login.sh --assume-validated --need-socat
+./test/e2e/bottle.sh run e2e test/e2e/bsd-leg.sh
+```
+
+`run <name> <script> [args]` makes the bottle, copies this tree in, runs a script of the tree
+there, copies its logs out, prints its verdict and stops the bottle. `--assume-validated` is
+needed because the engine inside a bottle reads as `engine-linux`, which the shipped CLI does
+not cage on. The other verbs: `build`, `up`, `push`, `seed` (copy an image your daemon holds
+into the bottle), `exec`, `root`, `pull`, `engine` (what `lib/engine-bottle.sh` does to the
+engine inside), `pause`, `down` and `ls`. `bottle.sh --help` lists them.
+
+**The image.** `engine/Dockerfile` is Debian bookworm with docker-ce and the tools the Linux CI
+legs install: socat, jq, inotify-tools, python3, tmux and shellcheck. Its user `dev` has uid
+1001, which is neither 1000 nor root, so a box there remaps its user as it does on a Mac and
+the socket's owner check has a real subject. It holds `/etc/cleat-e2e-owned-engine`. The image
+is named `cleat-e2e-engine:<hash>` for what it was built from, so an edit of `engine/` is a new
+image and never a stale one. `BOTTLE_IMAGE=<image>` uses an image you name and builds none.
+
+**What privileged means.** A bottle runs with `--privileged`, because a Docker engine cannot
+run inside a container otherwise. A privileged container is not a wall: treat what runs inside
+it as able to reach the VM your daemon runs in, which on a Mac is the VM your boxes share. So
+run only this repository's tests there. What is done to keep that small:
+
+- A bottle gets no host mount and no published port. Its only storage is a named volume of
+  its own for the inner `/var/lib/docker`.
+- It is capped: memory (`BOTTLE_MEM`, default 3g), CPUs (`BOTTLE_CPUS`, default 4) and 8192
+  processes.
+- Only the files git tracks are copied in. A work tree also holds what git ignores (an env
+  file, an editor's settings, a scratch folder) and none of that belongs in a privileged
+  container. A directory that is no git checkout is refused. A file you have not added yet
+  stays behind, which `push` says. So does a submodule that is not initialized, so run
+  `git submodule update --init` first when the script needs bats.
+- Every verb that touches a container first checks the label `mt.bottle=1` on it and refuses
+  anything else. Nothing here prunes.
+- A Ctrl-C at `run` is handed to the script inside, which removes what it made first. A script
+  whose output is lost while it still runs is told to end too.
+
+**What it leaves on your machine.**
+
+| What | After `run` | Removed by |
+|---|---|---|
+| The image `cleat-e2e-engine:<hash>`, about 900 MB | stays | `docker rmi` by hand |
+| The container `mtbottle-<name>` | stopped, so its memory cap does not sit on your daemon. `--keep` leaves it running | `bottle.sh down <name>` |
+| The volume `mtbottle-<name>-data`, which holds the images built and pulled inside | stays, so the next run is faster | `bottle.sh down <name>` |
+| The logs the script named, under `$TMPDIR/cleat-bottle/<name>/<time>` (or `BOTTLE_LOGS`) | stay | by hand |
+
+`check.sh` removes its bottle and the volume when it ends, also after a failure and after
+Ctrl-C, unless `--keep-bottle` says otherwise.
+
+**What has run and what has not.** The header of `bottle.sh` says the 80 cases want
+`BOTTLE_MEM=6g`. In round two they passed under the default 3g cap: all 80 once and 75 of them
+in each nested run of `check.sh`. What needs more is shellcheck on `bin/cleat` (see
+ci-legs.sh). The case runs of round two used a helper bottle
+of the same shape kept outside this tree. This tree's own `bottle.sh run` has run end to end
+only nested, on the Linux engine inside such a bottle. The image was last built from
+`engine/Dockerfile` as it stood before tmux was added to it. `bottle.sh` is written for bash
+3.2 and BSD tar and its unit tests run under both (`test/unit/e2e_bottle.bats`, 22 tests). It
+has never been started from a Mac shell against Docker Desktop.
+
+## One command: check.sh
+
+```bash
+./test/e2e/check.sh            # the quick check, after a small change
+./test/e2e/check.sh --full     # every layer, before a release
+```
+
+It runs the layers of proof one after another, then prints one table, the list of what still
+needs a person and one last line that starts `PASS:` or `FAIL:`. `--list` prints the layers:
+
+| Layer | Quick | Where | What |
+|---|---|---|---|
+| lint | yes | here | The test scripts are portable and parse (`lib/portlint.py`, shellcheck when it is installed) |
+| unit | yes | here | Unit tests against the docker stub. Quick: the egress files. Full: all of `./test.sh` |
+| pty | yes | here | The screens in a pseudo-terminal: `egress_pty.bats` and `pty_screens.bats`. Wants python3 and tmux |
+| bites | no | engine | `prove-bites.sh` |
+| real | yes | engine | `egress-real.sh`. Quick: all but the five cases that wait minutes (E76 E78 E79 E80 E84) |
+| engine | no | bottle | `egress-engine.sh` |
+| owned | no | owned | `egress-owned.sh` |
+| claude | no | owned | `egress-claude.sh` |
+| login | no | owned | `egress-login.sh`, always with `--need-socat` |
+| facts | yes | here | `host-facts.sh`. Counted as ok only when it read a fact, so on Linux its row reads as not run |
+
+"here" is this machine with no Docker at all. "engine" is the bottle, or this machine's own
+daemon with `--native`. "owned" is the bottle, or this machine's daemon only where
+`/etc/cleat-e2e-owned-engine` exists, which is a CI runner. "bottle" is the bottle, always.
+
+**What each mode costs.** All of it measured on Linux on arm64, with the check itself nested
+inside a bottle. Nothing was timed on a Mac.
+
+| Mode | Time | What the time is |
+|---|---|---|
+| Quick | 23 minutes 44 seconds | Measured once on the merged tree: lint 6 s, unit 886 s (926 tests in 14 egress files), pty 96 s (53 tests), real 435 s (75 cases, 72 ok and 3 known gaps) |
+| Quick, earlier runs | 28 minutes 16 seconds, 27 minutes 23 seconds | The first under load from another job in the same VM. The second with a bottle that built the box image itself, which costs about four and a half minutes |
+| Full | never measured | `--full` has never run whole anywhere. Its parts, each measured alone in a bottle, add up to about 70 minutes: the whole suite 38 minutes, the 80 cases 14, the engine cases 8, the owned cases 3, the Claude cases 2, the sign-in cases 3 and prove-bites 1 to 2. That is a sum and not a measurement |
+
+The quick check leaves out prove-bites, the scripts that need an engine of their own and the
+five harness cases that wait minutes on the relay healing itself. A change to the relay, its
+supervisor or the launch gate wants `--full`.
+
+What it takes from your machine is what a bottle takes (see above), capped at 3 GB and 4 CPUs.
+In one Linux run the bottle's memory peaked at 2.3 GB of the cap, counting the file cache,
+while the box image was copied in. The cases themselves used about 350 MB. When your daemon
+holds the harness's box image `cleat-mtval`, it is read once and copied into the bottle to
+save a build. A bottle that is already there is refused unless `--keep-bottle` says it is yours
+to use again.
+
+`--native` runs prove-bites and the harness on this machine's own daemon and not in a bottle.
+On a Mac that is the run on the validated engine, which a release needs once. The harness
+refuses to start beside a caged box of yours that is running. `check.sh --full --native` is
+written to be item 1 of the short list in one command. It has never run on a Mac. Until it
+has, type the two commands `COVERAGE.md` gives.
+
+What fails a layer: a script that is not in the tree, a terminal test that was skipped and a
+unit test skipped for a missing tool (one such skip is allowed on macOS, as on the CI legs). A
+Mac has no tmux until you install it: `brew install tmux`. Not run by `check.sh`:
+`test/mutation_regressions.sh` (hours) and `test/integration` (CI runs it on engines of its
+own).
+
+Two small things it does not handle well yet, both seen with a stand-in for the bottle tool
+and neither a wrong verdict. One Ctrl-C typed while the box image is copied into a new bottle
+does not stop the check: it goes on to run the cases and a second Ctrl-C ends it. While the
+bottle is being removed no signal ends the check, so a removal that hangs needs `kill -9`.
+
+`lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
+Docker Desktop driver bite: it breaks one place at a time (148 breaks) and expects the test
+that guards it to fail. It takes minutes and needs no Docker. `--check` only says whether every
+break still finds its text and runs in the suite.
+
+## The Linux legs of CI before a push: ci-legs.sh
+
+`ci-legs.sh` runs on the engine host of a bottle. A bottle is a Linux host with a real engine,
+bash 5, GNU coreutils and a user whose uid is not 1000, which is the kind of host the ubuntu
+jobs of `.github/workflows/test.yml` run on. So it is a local stand-in for those jobs. It is no
+stand-in for the macOS legs, the WSL2 leg, the ubuntu 22.04 leg, an amd64 runner or the
+mutation shards.
+
+```bash
+./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh                 # suite, harness
+./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --all           # every leg but lint
+BOTTLE_MEM=12g ./test/e2e/bottle.sh run ci test/e2e/ci-legs.sh --only lint
+```
+
+| Leg | When | The CI job it stands in for | What it runs |
+|---|---|---|---|
+| suite | default | `test-linux` | `TEST_MAX_SKIPPED=0 CLEAT_GATEWAY_TESTS=1 ./test.sh`, the owned-engine file moved aside for the leg |
+| harness | default | `e2e-egress-linux`, first step | `./test/e2e/egress-real.sh --assume-validated` |
+| integration | `--all` | `test-integration` | `./test/integration/run.sh`. It needs the owned-engine file because it builds an image under the name `cleat`, which it gives back afterwards |
+| bites | `--all` | `e2e-egress-linux` | `./test/e2e/prove-bites.sh --assume-validated` |
+| engine | `--all` | a step of `e2e-egress-linux` | `./test/e2e/egress-engine.sh --assume-validated` |
+| owned | `--all` | a step of `e2e-egress-linux` | `./test/e2e/egress-owned.sh --assume-validated` |
+| lint | by name only | `lint` | Every shellcheck line of the workflow file, read from it |
+
+One line per leg (`ok`, `FAIL`, `skip`), then `PASS:` or `FAIL:`. A leg that was asked for and
+did not run fails the run: a skip is never a pass. `--which` prints the legs a set of options
+selects and runs none.
+
+`--all` ran once on the merged tree, on the engine host of a helper bottle: `PASS: 6 ok, 0
+failed, 0 skipped. Legs run: 6, in 3800s`, which is 63 minutes. The suite took 2309 s (4738 of
+4738), the harness 771 s, integration 39 s, bites 69 s, engine 466 s and owned 146 s.
+
+**The lint leg runs only when it is named.** The lint job's line for `bin/cleat` makes
+shellcheck 0.9.0 hold 9.8 GB for 42 seconds (measured on arm64). A bottle is a container of the
+Docker VM your boxes share and a memory cap on the bottle does not protect them. So the leg
+reads the machine's free memory first and does not start below 13 GB available or under a cap
+of its own below 11 GB. At a 6 GB cap the kernel once killed shellcheck and the bottle's
+dockerd with it. That guard was run with a stand-in for the linter and not with the real one
+after it was written.
+
+Two things a CI runner gives for free and this script arranges: each leg starts with SIGINT at
+its default (a command a script starts in the background begins with it ignored, which breaks
+four tests of the suite and the Ctrl-C teardown of every case script) and the suite runs with
+the owned-engine file out of sight.
+
+## egress-real.sh, the 80 cases (E)
+
+### Run it
 
 On the Mac, outside any box, from the `cli` checkout:
 
@@ -55,7 +299,7 @@ If the host reads something else it stops and says what to set.
 
 `CLEAT_E2E_CREATED_LOG=<file>` appends every object the run creates to that file as it is created.
 
-## The copy it tests
+### The copy it tests
 
 The script never runs the tree's `bin/cleat` itself. It runs a copy with these edits, each one
 proven to change exactly one line:
@@ -75,7 +319,7 @@ says which of the two happened:
 The gateway is the image the CLI pins by digest, pulled by the CLI's own path if it is not
 there yet. The box image is built by the script from the tree's `docker/` directory.
 
-## What it creates and what it removes
+### What it creates and what it removes
 
 | Object | Name | Removed |
 |---|---|---|
@@ -110,7 +354,7 @@ it recorded before it started. An object of the run that is still there fails th
 else that moved is printed as a warning that names it, because you may be working on the same
 machine.
 
-## The guards
+### The guards
 
 They all run before anything is created. Several run again before every cleat command.
 
@@ -136,7 +380,7 @@ They all run before anything is created. Several run again before every cleat co
   Development tools set.
 - **One run per root.** A lock in the root refuses a second run.
 
-## What it proves
+### What it proves
 
 `./test/e2e/egress-real.sh --list` prints all 80. By group:
 
@@ -217,7 +461,12 @@ leaves off (E18). They are plain cases now and fail the run if the property is l
 A marked case that could not reach the condition its gap needs prints `ok` with a remark and no
 `HOLDS now`. E80 does that when the relay's next heartbeat arrives before its read.
 
-## Reading the output
+E40 (a listed name that resolves to a private address is refused) failed in a bottle until
+round two. It now asks the gateway's own resolver which of six candidate names resolves to a
+private address there and says which in its remark. With no such name at all it fails and says
+that its premise was not met. An unproven premise never reads ok.
+
+### Reading the output
 
 One line per case: the verdict, the id, what it proves, the seconds it took.
 
@@ -262,7 +511,7 @@ gateway healthy, the base policy live. It heals through cleat's own verbs. A cas
 not fail because an earlier one broke something. If the cage cannot be healed, the case that
 needed it fails and says so.
 
-## Proving it bites
+### Proving it bites
 
 A harness that passes on a good tree says little until it has been seen to fail on a bad one.
 
@@ -298,18 +547,25 @@ because the last one it tested was a broken one.
 
 Run it after any change to `egress-real.sh`.
 
-## What a run does not cover
+### What a run of the 80 cases does not cover
 
-`COVERAGE.md` has the full account, step by step. In short:
+`COVERAGE.md` has the full account, step by step. In short, with the neighbour that now takes
+each on where there is one:
 
-- A real Claude Code session. No case logs in, so the core pack is never exercised by Claude.
-- The terminal screens. The editor is the job of `test/unit/egress_pty.bats`. The session-end
-  report is called as a function over the real log (E24), never printed by a real session.
+- A real Claude Code session. No case of this script starts one. `egress-claude.sh` does, with
+  nobody signed in. A signed-in session stays with a person.
+- The terminal screens. The editor is the job of `test/unit/egress_pty.bats` and
+  `test/unit/pty_screens.bats`. The session-end report is called as a function over the real
+  log (E24). `egress-claude.sh` reads it off a terminal at the end of a session of cleat's own.
 - `cleat start` runs up to the point where it would open a session, then stops because the run
   has no terminal. Everything before that point is the product's own start path.
-- An older CLI driving a caged box. It needs a second CLI and the `cleat` image.
+- An older CLI driving a caged box. `egress-owned.sh` (O01 to O08) runs the released CLI and
+  its image, in a bottle.
 - The idle sweep. The harness keeps it switched off: it walks every gateway on the daemon.
-- A box created with the hooks capability and its escape variable.
+  `egress-owned.sh` (O09 to O13, O16 to O18) turns it on, in a bottle.
+- A box created with the hooks capability and its escape variable. `egress-owned.sh` (O14), in
+  a bottle.
+- The engine going away. `egress-engine.sh`, in a bottle.
 - An impostor gateway that also carries a lying `gw-admin`. The red team showed the gate still
   refuses it and that `cleat egress status` is fooled (stage 3, F1).
 - A box started with plain `docker start` behind cleat's back (stage 3, F2).
@@ -318,36 +574,263 @@ Run it after any change to `egress-real.sh`.
   tunnels against the gateway's memory ceiling.
 - A listed name that resolves to a public address its owner controls. That is the documented
   residual of an allowlist by name.
-- The box user's uid. From inside a box the engine maps the box user to 0. On a Mac it is 501.
+- The box user's uid on a Mac. From inside a box the engine maps the box user to 0. In a bottle
+  it is 1001, so the half of E77 that cuts the box off from a socket it does not own has run
+  there. On a Mac it is 501.
+
+## egress-engine.sh, the engine going away (G)
+
+Twelve cases. The session in the box is the real Claude Code, not signed in, held at its first
+screen in a pseudo-terminal by `lib/ptyhold.py`. The cage is made and removed by
+`egress-real.sh` under a sandbox root of this script's own (`~/.cleat-e2e-engine`). About eight
+minutes.
+
+- **G01 to G05, a quit.** The session ends by itself with an exit line and no `Out of memory`.
+  While Docker is down every cleat command says so and none says refused. After the reopen
+  status says `Gateway stopped` and names its fix. The resume brings the gateway up first with
+  no relay alarm and a deny saved while Docker was down is in force. A launch while Docker is
+  down, on an engine that is not cleat's to start, names the command that starts it.
+- **G06 and G07, the machine dies.** The daemon, every shim and every container process are
+  killed and what a reboot empties is emptied. Status says `Gateway orphaned` on every read,
+  never healthy. The resume keeps the gateway the daemon started again.
+- **G08 and G09, a halt in place of a sleep.** Every process of the engine is halted for two
+  minutes (G08) and three times for 25 seconds with a quit and a reopen after them (G09). A
+  halt is not a sleep: the clocks run on, open connections stay answered and no network goes
+  away. G09 is a smoke test of a night's events and not a night.
+- **G10 to G12.** A docker read that fails as a session starts no longer ends cleat with a
+  shell error. A box stopped or killed from outside ends its session with code 137 and no
+  `Out of memory`. A launch while a restarted gateway has not heard the relay yet waits for its
+  beat and warns of nothing.
+
+How the engine is taken away is a driver's business: a program that takes the verbs `state`,
+`stop`, `crash`, `start`, `freeze <secs>` and `describe`. The default is `lib/engine-bottle.sh`,
+for the Linux engine of a bottle. `lib/engine-desktop-mac.sh` is a second one for Docker
+Desktop on a throwaway macOS runner. It was written on Linux, its header names what in it is a
+guess and it has never run. `--check` says whether this engine may be used and stops.
+
+What it has not met: Docker Desktop. Not the code its quit gives a session, not the order it
+ends containers in, not its VM, not cleat starting it, not a real sleep. Items 6 and 7 of the
+short list stay with a person until a macOS runner has run these cases green once. The script
+is written for bash 3.2 and BSD tools so that the Mac driver can run it. No case of it has run
+under bash 3.2 or with BSD tools.
+
+`prove-engine-bites.sh` makes 18 breaks and checks each fails the case it was made for on the
+line it was made for. About twenty minutes.
+
+## egress-owned.sh, a daemon of its own (O)
+
+Eighteen cases, about three minutes once the images are there.
+
+- **O01 to O08, a box of the last release.** The released CLI (v1.5.4, fetched by its pinned
+  bytes and run unedited) makes a box from the image it pulls itself. This tree's CLI then
+  launches it unasked while no policy is saved, says it keeps its network when a policy is
+  saved, refuses it off a terminal, asks its one question over the released image and over
+  this tree's image, keeps the box on a no and recreates it caged on a yes. The released CLI
+  on a caged box lists the gateway as a box and recreates the box uncaged.
+- **O09 to O13 and O16 to O18, the idle sweep, really switched on.** The gateway of a stopped
+  box is stopped. A gateway whose box is gone is removed with its volume and its rendered
+  policy. A detached caged box is left alone inside the grace and stopped after it. A create in
+  flight is left alone at both ends of its window. A box with Claude Code working in it is
+  never stopped. A launch never sweeps its own box.
+- **O14, the hooks escape.** Over an existing caged box: one recreate question, the claim void
+  on every surface, a host hook that really runs on an event the caged box wrote.
+- **O15** records what the engine reports as the source of a bind made through a symlink. It
+  judges nothing.
+
+The terminal cases answer cleat's questions through `lib/ptyask.py`. The host side of these
+cases is proven on GNU tools only. They also ran once under bash 3.2.57, which proves the shell
+and not the tools. The cases move file times with Python where the manual step waits a minute.
+
+What a run takes from the network: the first run on a new engine fetches the tag archive of
+the last release from github.com (not when this tree is a checkout that has the tag, not with
+`--released <dir>`), the released image and the gateway image from ghcr.io and the packages the
+build of this tree's image wants. A later run asks github.com and ghcr.io nothing. Every run
+asks example.com and example.org from inside its boxes.
+
+`prove-owned-bites.sh` makes 31 breaks for seventeen of the cases (O15 has none). About twelve
+minutes. `--check` says whether every break still applies and needs no engine.
+
+## egress-claude.sh, Claude Code with nobody signed in (C)
+
+Sixteen cases, eleven of which run without a key, about two minutes. It needs python3 and no
+login. It makes its cage through `egress-real.sh` under `~/.cleat-e2e-claude`, under the core
+pack alone: Claude Code's own five hosts, the `5 hosts, 1 pack` of the release gate. A case
+that needs one host more says which.
+
+Three ways in:
+
+- **A made-up key.** Claude Code is given an API key that opens nothing. Its API answers 401.
+  A 401 is an answer: the request went through the relay, the gateway and TLS to the real host
+  (C01, C02, C06).
+- **A stand-in for the model.** `lib/fakemodel.py` runs inside the box on 127.0.0.1 and answers
+  turn N with step N of a script, so the real Claude Code runs its real Bash and WebFetch tools
+  in the real cage (C03, C04, C05, C08, C09, C11). It shows what happens between "the model
+  asked for a tool" and "the tool ran in the box". It cannot show what a model would ask for.
+- **A terminal.** `lib/ttydrive.py` runs cleat itself in a pseudo-terminal and types, so the
+  session is opened and ended by cleat's own code and the report after it is cleat's own (C06
+  to C11).
+
+A case ends `ok`, `FAIL`, `known`, `skip` (no API key) or `blind`: Claude Code was running and
+the first words of its prompt never came. A blind case proved nothing, so the run is no PASS.
+The cases wait for words of Claude Code's screen and the image does not pin Claude Code. The
+last line names the Claude Code in the box and the one the cases were written against
+(2.1.322). Read a blind or failed case against that before reading cleat. The merged tree met
+2.1.323 and no case went blind.
+
+Two known gaps, both findings about the product for the maintainer to rule on: C07 (a session
+that asks for nothing ends with a denial report, T2-1) and C10 (the Bypass Permissions warning
+at every launch on a host whose settings lack one key, T2-2).
+
+**C20 to C24 have never run.** `CLEAT_E2E_ANTHROPIC_API_KEY=<key> ./test/e2e/egress-claude.sh
+--only C20,C21,C22,C23,C24` would run the five cases that talk to the real model. What they
+assert is a guess until a key is given once. That the key reaches no file and no log is proven
+for a key the API refuses and not for one it takes. Run them once in a bottle and search the
+sandbox for the key before trusting that.
+
+Two directories stay under the home directory after a run and no teardown removes them:
+`~/.cleat-e2e-claude` (a copy of the CLI and the logs of every run) and
+`~/.cleat-e2e-claude-bites` (the outputs of the last bite run). In a bottle they go with the
+bottle.
+
+`prove-claude-bites.sh` makes 18 breaks. About eighteen minutes. `--check` needs no engine.
+
+## egress-login.sh, a sign-in with no account (L)
+
+Eleven cases, about two and a half minutes. Nobody signs in. No real credential is read, made
+or sent. Three stand-ins under `lib/` make that possible:
+
+| Stand-in | In place of | What it does |
+|---|---|---|
+| `fake-browser.sh` | `open` on the host | Never loads the page. It calls the loopback `redirect_uri` of the URL it was handed, with a made-up code, as a browser does last. One request, where a real browser opens more than one connection |
+| `fake-claude.py` | Claude Code in the box, for `claude auth login` alone | Listens, hands the URL to `$BROWSER`, takes the callback and writes a placeholder credential with made-up values |
+| `fake-curl.sh` | curl on the host | Answers the two questions cleat asks Anthropic about a login (whose it is, how much it has used) from a directory and sends nothing |
+
+L01 alone uses the real Claude Code: its own sign-in, started in the caged box and taken as far
+as it goes with a made-up code. That is one request to the real token endpoint for each
+forward the host has, which the endpoint refuses. It fails on any host allowed for the sign-in
+outside the core five.
+
+The callback forward has two backends: socat where the host has it, python3 where it has not.
+**A host with no socat, which is a stock Mac, cannot run the socat forward.** A case that needs
+it prints `skip` and never `ok` and the last line counts those apart. `--need-socat` turns such
+a run into `FAIL`, which is how `check.sh`, CI and a release run start it. The same flag fails
+a run whose real sign-in (L01) was skipped for want of a route to Anthropic.
+
+Two known gaps, L09 and L10 (finding R02): the forward hands the host's browser whatever the
+box answers the callback with. The fix is the maintainer's decision.
+
+What a run leaves under the home directory: `~/.cleat-e2e-login` (the logs of every run and
+the copy of the CLI) and, after the bite script, `~/.cleat-e2e-login-bites`. No teardown
+removes them. In a bottle they go with the bottle.
+
+`prove-login-bites.sh` makes 22 rows, two of them in the stand-in Claude Code and not in the
+CLI. About eleven minutes. `--check` needs no engine.
+
+## bsd-leg.sh, bash 3.2 and BSD tools without a Mac (B)
+
+It answers one question before anything is pushed: is there a GNU-only form in what a Mac will
+run? It builds an image under `lib/bsd-userland/` (Chimera Linux: FreeBSD's sed, stat, date,
+mktemp, wc, grep, find, tr and xargs, the one true awk, bsdtar and tmux, with bash 3.2.57 built
+from source and the tools a Mac lacks removed), copies the tree in and runs the tests there.
+
+| Set | Cases | Time | What |
+|---|---|---|---|
+| Quick (default) | B01 B02 B03 B10 B11 B12 B13 | about six minutes, two more when the image is built first | The userland's own facts, three planted GNU-only lines that must fail, the egress unit files, the smoke tests and the terminal tests |
+| `--full` adds | B20 B30 B31 | about half an hour in all | The rest of the unit suite, `egress-real.sh` and `prove-bites.sh` |
+
+What a green run says: nothing the tests ran needed a flag a BSD tool refuses, an unpadded
+count from `wc`, a tool a Mac lacks or a bash newer than 3.2. What it cannot say, because the
+leg is not a Mac: the kernel is Linux, so every `_is_macos` branch stays dark. The file system
+tells `File` from `file`. The regex library takes `\+` and `\|`, which Apple's sed does not.
+FreeBSD's tools are newer than Apple's and take more (`date +%N`, `find -printf`). The first
+Mac run stays necessary. This leg makes it shorter.
+
+What fails there for a reason a Mac does not have is listed, one line each with its reason, in
+`lib/bsd-userland/known-noise.txt`: nine tests in two classes. Such a test is reported as known
+and never fails the run. A skip that file does not list fails the run. `--check` compares that
+list and the planted lines with the tree and needs no engine. The unit suite runs it.
+
+Where it stands on the merged tree. The quick set passed once: `PASS: 7 ok, 0 failed, 3 tests
+known as noise`, 391 s. After that B13 was changed to run both terminal files and passed by
+itself (53 tests). B20 ran once and found two tests that took a Linux kernel to mean GNU tools.
+Both were repaired and passed by themselves in the leg's image. B20 has not run whole since.
+B30 and B31 last ran on the track's own branch, before the merge: 72 ok, 0 failed and 3 known
+gaps of 75 cases, then 6 of 6 broken copies caught. So the full set has not passed whole on
+the merged tree. It has only been built on arm64.
+
+## The helpers in lib
+
+Three small programs give a case a pseudo-terminal. (A fourth, of the sign-in track, was
+dropped for `ptyhold.py`.) None of them rebuilds a screen. `test/pty/ptydrive.py` is the tool
+for a screen that is read cell by cell and it stops on bytes it does not model, which a live
+Claude Code session writes by the thousand.
+
+| Helper | What it is for | Used by |
+|---|---|---|
+| `ptyhold.py` | Holds one command in a pseudo-terminal and keeps every byte it printed, while something else ends it, such as the engine going away. It presses a key only when the case writes one to a named pipe | `egress-engine.sh`, `egress-login.sh` |
+| `ptyask.py` | Runs one command in a pseudo-terminal and answers what it asks: `--answer TEXT=REPLY` types a reply when a text shows. It can also run a command or hang the terminal up at a text | `egress-owned.sh` |
+| `ttydrive.py` | Drives a full-screen program that is not Cleat's own, which means Claude Code, step by step: wait for words, type, press keys. It keeps the words with the escape sequences taken out and can hide a secret from every file it writes | `egress-claude.sh` |
+
+The rest:
+
+| File | What it is |
+|---|---|
+| `probe.py` | The adversary's tool of `egress-real.sh`. It runs inside the caged box as box root and never on the host |
+| `engine-bottle.sh` | The driver that takes the engine of a bottle away: `stop`, `crash`, `start`, `freeze <secs>`, `state`, `describe`. Linux only |
+| `engine-desktop-mac.sh` | The same six verbs for Docker Desktop on a throwaway macOS runner. Never run. It refuses without the owned-engine file and while the engine holds a container its caller did not name |
+| `fakemodel.py` | The scripted stand-in for the model, inside the box |
+| `fake-browser.sh`, `fake-claude.py`, `fake-curl.sh` | The three stand-ins of the sign-in cases |
+| `portlint.py` | Fails the suite on a form a Mac lacks in the scripts a Mac run executes. A script that runs on Linux only says so with the header line `# portlint: linux-only, <why>` |
+| `checkbites.py` | Proves the tests of `check.sh` and its neighbours bite |
+| `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
+
+The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
+(22 tests), `e2e_check.bats` (94), `e2e_claude.bats` (36), `e2e_login.bats` (29),
+`e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
 
 ## macOS
 
-Both scripts are written for bash 3.2 and BSD coreutils and were developed on Linux under bash
-3.2.57, against the Mac's Docker Desktop reached from inside a box. As of 2026-11-10 they have
-**not** been run on macOS itself. What that leaves unproven:
+Every script here but the three marked Linux only (`ci-legs.sh`, `lib/engine-bottle.sh`,
+`lib/probe.py`) is written for bash 3.2 and BSD coreutils. `lib/portlint.py` holds them to that
+by rules and the BSD leg runs most of them under bash 3.2.57 with FreeBSD's tools. **None of
+them has run on macOS itself.** What that leaves unproven:
 
-- The BSD forms of `sed`, `awk`, `diff`, `date`, `find`, `cut` and `mktemp` they use.
-- The Docker endpoint pin. The docker CLI finds its context under HOME, so the script reads
+- The BSD forms of `sed`, `awk`, `diff`, `date`, `find`, `cut` and `mktemp` as Apple ships
+  them, where they differ from FreeBSD's.
+- The Docker endpoint pin. The docker CLI finds its context under HOME, so the harness reads
   the endpoint before it moves HOME and exports it as `DOCKER_HOST`.
 - The engine reading as `desktop-macos`, which is the only path where the validated line is
   the shipped one.
 - `cleat start` on a Mac with no terminal, with the Keychain stand-in in place.
 - A stop and start that keeps the same container. From inside a box cleat sometimes reads the
   box's bind sources as gone and recreates it. A case that meets this passes, says which
-  happened and leaves out the half that needed the same container (in E62, E64, E71, E79).
-- The socket's owner. E03 expects the box user's uid, which is 0 from inside a box. For the
-  same reason the half of E77 that cuts the box off from its own socket has never run.
+  happened and leaves out the half that needed the same container (in E62, E64, E71, E79). In
+  a bottle those halves ran.
+- The socket's owner on a Mac. E03 expects the box user's uid, which is 0 from inside a box,
+  1001 in a bottle and 501 on a Mac.
+- `bottle.sh`, `check.sh` and `host-facts.sh` started from a Mac shell against Docker Desktop.
+- Python: the terminal helpers use the standard library of Python 3.9 and later. They have run
+  on Linux only.
 
 The first Mac run is the one to watch. It is item 1 of the short list in `COVERAGE.md`.
 
 ## CI
 
-`.github/workflows/test.yml` has two jobs for this directory. Both are advisory and, as of
-2026-11-10, neither has ever run.
+`.github/workflows/test.yml` has two jobs for this directory. Both are advisory and neither has
+ever run, because nothing was pushed.
 
 - `e2e-egress-macos` installs Docker Desktop on a macOS Intel runner, checks that the engine
-  reads as `desktop-macos`, then runs the harness with nothing patched, `prove-bites.sh` and
-  the integration file's allowing branch.
+  reads as `desktop-macos`, then runs the harness with nothing patched, `prove-bites.sh`,
+  `host-facts.sh` and the integration file's allowing branch. Its last step writes the
+  owned-engine file on that throwaway runner and runs G01 to G07 and G10 of `egress-engine.sh`
+  with the Docker Desktop driver, which was built blind.
 - `e2e-egress-linux` runs the harness and `prove-bites.sh` on the Linux runner's own daemon
-  with `--assume-validated`. It covers the cage's logic on an engine the product does not
-  validate yet.
+  with `--assume-validated`. Then it writes the owned-engine file and runs the owned, Claude
+  and sign-in cases through `check.sh --full --native`, the quick check in a bottle and the
+  engine cases in that bottle. It installs socat before the sign-in step. The Claude step
+  should stay advisory for as long as the image does not pin Claude Code: a new Claude Code
+  can turn it red or blind with no change in the repository.
+
+The suite legs install tmux, which the screen tests need. Whether this project may run Docker
+Desktop in CI under Docker's terms is the maintainer's decision, to be taken before the first
+push.

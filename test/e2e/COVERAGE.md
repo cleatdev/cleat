@@ -820,11 +820,11 @@ drop the mark.
   colours and weights, judge every settled screen by rules, count from the bytes what each
   redraw showed on its way and draw the same bytes through tmux as a second emulator. They do
   not see the font of Terminal.app, a colour scheme, what a terminal paints between two reads,
-  how fast a key is answered or what a held key leaves behind. Most golden frames draw an
-  engine the product refuses (item 5). Known and counted, not fixed: `cleat config` blanks the
-  rows it redraws on every key. Every review opens on an erased screen. A host name of 67
-  characters or more wraps in the review at 80 columns. 34 of 320 screens break in a terminal
-  set to draw ambiguous-width characters wide.
+  how fast a key is answered or what a held key leaves behind. Most golden frames of the egress
+  editor are walked on an engine the product refuses (item 5). Known and counted, not fixed:
+  `cleat config` blanks the rows it redraws on every key. Every review opens on an erased
+  screen. A host name of 67 characters or more wraps in the review at 80 columns. 34 of 320
+  screens break in a terminal set to draw ambiguous-width characters wide.
 - The host side of the owned cases on a Mac. They run on a Linux engine in a bottle with GNU
   tools on the host side, also in their run under bash 3.2.57. The one place the sweep cases
   lean on that differs on a Mac is the read of a file's time (`_path_mtime`), which takes its

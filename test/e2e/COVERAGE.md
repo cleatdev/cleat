@@ -178,7 +178,7 @@ The verdicts:
 | 2.11-repo2 | The second apt repository is refused by its own pack (extra) | E76 covers the path with another package. The `docker-ce-cli` row of `why` is not asserted | automated |
 | 2.12 | `cleat rm` leaves nothing | E69 | automated |
 | 2.13a | The editor at 80x24, scripted | pty. Stale: the step walks the editor as it was before the front screen and the grouped list. The screens of today at 24x80: `pty_screens.bats` "screens: the egress editor draws its golden frames in every window" | automated |
-| 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every stopped screen by rules: nothing wraps, nothing scrolls, the terminal is given back. Both run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test: a held arrow key, Option+Left on the list and in a prompt, how fast a key is answered. Those and the look in a real terminal: residue 5 | automated, one part for a person |
+| 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every screen the editor stopped on for a key by rules: nothing wraps, nothing scrolls. At the end the terminal is given back. Both files run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test: a held arrow key, Option+Left on the list and in a prompt, how fast a key is answered. Those and the look in a real terminal: residue 5 | automated, one part for a person |
 | 2.14a | Every other picker ignores chords, `cleat config` holds its frame at 80 and 50 columns | Not the egress editor, so not `egress_pty.bats`. `config.bats` "_read_keypress: arrows in either form, Esc alone or twice, chords and longer sequences", `config.bats` "config draw: every row stays one column short of the window" (at 40, 60 and 80 columns), `config.bats` "config draw: a cut row ends in an ellipsis and a wide window cuts nothing", `regressions.bats` "regression v1.2.0: stray arrows and unknown escape sequences never cancel the pickers". In a pseudo-terminal: `pty_screens.bats` "screens: cleat config draws its golden frames in every window" walks `cleat config` at 80, 70 and 100 columns. No walk has 50 columns | automated |
 | 2.14b | The same under real keys | Unit tests as 2.14a. `pty_screens.bats` walks `cleat config` in a pseudo-terminal at 80, 70 and 100 columns under arrows, Space, Enter and Esc. No walk sends an Option chord or Page Up. No walk has `cleat config` at 50 columns. The kit, sessions and accounts pickers have no walk at all. Real keys in a real terminal: residue 5 | automated, one part for a person |
 | 2.14-brew | The same reader under Homebrew bash (extra) | Unit tests as 2.14a, run under bash 5 by CI `test-linux` | automated |
@@ -571,16 +571,19 @@ draws: a held arrow can flash `^[[B` in the frame until the next redraw. Write d
 see either.
 
 Why these keys stay yours. The terminal tests hold 180 frames of both editors as text with
-their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on by rules
-(nothing wraps, nothing scrolls, the terminal is given back), count from the bytes what each
-redraw showed on its way and draw the same bytes through tmux as a second emulator. They read
-an emulator and a docker stand-in, never your terminal. What they do not hold:
+their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on for a key by
+rules (nothing wraps, nothing scrolls), check at the end that the terminal is given back, count
+from the bytes what each redraw showed on its way and draw the same bytes through tmux as a
+second emulator. They read an emulator and a docker stand-in, never your terminal. What they do
+not hold:
 
 - Time. A quarter of a second added to every redraw of the egress editor passes every test.
 - A held key. With echo left on in the egress editor the whole suite still passes.
 - An Option chord. No walk sends one and the driver has no such key. A unit test of the key
   reader holds it and no test in a terminal does.
 - `cleat config` at 50 columns. The walks have 80, 70 and 100.
+- A line that wraps after the program ended. The two rules for wrapping leave out the screen a
+  save leaves behind. Three such wraps stand in the golden files as they are today.
 - The kit, sessions and accounts pickers. They have no walk.
 - The look on the validated engine. 113 of the 121 golden frames of the full-screen editor draw
   the amber line `A caged box will not start on this engine`, which takes a row, because the

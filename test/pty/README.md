@@ -252,7 +252,8 @@ earlier run has that earlier run compared. Nothing checks either.
 A scene sets `SCENE_CLI=validated` to walk the copy of the binary whose engine check passes. Only
 `egress-validated` does. Every other egress scene is walked against the docker stand-in, which answers as an
 engine the product refuses, so the amber line `A caged box will not start on this engine` takes a row there.
-113 of the 121 frames of the full-screen editor carry that line. A Mac with Docker Desktop never shows it.
+83 of the 121 frames of the full-screen editor carry that line: every frame of those walks but the reviews and
+the end screens. A Mac with Docker Desktop never shows it.
 
 The walks keep the config directory outside `HOME`. Cleat shortens a path under `HOME` to `~` with
 `${path/#${HOME}/~}`, which bash 3.2 does and bash 5 does not, so a path under `HOME` is drawn two ways and no
@@ -315,8 +316,9 @@ pane never starts.
 
 ## What these tests cannot see
 
-They read an emulator fed by a pseudo-terminal, with a docker stand-in. Shown by breaking the product and
-watching both files pass:
+They read an emulator fed by a pseudo-terminal, with a docker stand-in. The first two below were shown by
+breaking the product and watching both files pass. The first review showed them on the track's own branch and
+they were not made again on the merged tree.
 
 - **Time.** A quarter of a second added to every redraw of the egress editor passes every test.
 - **A held key.** With echo left on in the egress editor a held arrow prints `^[[B` into the frame and the

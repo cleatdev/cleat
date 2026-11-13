@@ -63,13 +63,13 @@ reads it.
 
 `ci-legs.sh` asks for the file in its integration, engine and owned legs. `lib/engine-bottle.sh`
 and `lib/engine-desktop-mac.sh`, the two drivers that take an engine away, refuse without it
-too. Each of them also refuses to stop, crash or freeze an engine that holds a container its
-caller did not name as its own.
+too. Each of them also refuses to end the containers of an engine that holds one its caller
+did not name as its own.
 
 `egress-real.sh`, `egress-claude.sh` and `egress-login.sh` need no engine of their own. They
 stop no daemon, act on no container but the ones they made and refuse to start beside a caged
-box of yours that is running. `check.sh` still runs the Claude and sign-in cases in a bottle,
-because they leave a sandbox under the home directory and ask Anthropic's hosts.
+box of yours that is running. `check.sh` still runs the Claude and sign-in cases only in a
+bottle or on a throwaway runner: its table of layers treats them like the owned cases.
 
 Do not run two of these scripts on one engine at the same time. `egress-engine.sh`,
 `egress-claude.sh` and `egress-login.sh` each make their cage through `egress-real.sh`, which

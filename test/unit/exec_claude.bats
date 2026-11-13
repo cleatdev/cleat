@@ -658,7 +658,7 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
 
 @test "relaunch drains typeahead before the relaunch" {
   rl_setup
-  _handoff_drain_typeahead() { echo drain >> "$TEST_TEMP/drain"; }
+  _ui_drain() { echo drain >> "$TEST_TEMP/drain"; }
   printf '143 ready\n0\n' > "$HB_PLAN"
   run exec_claude "$CN" --dangerously-skip-permissions
   assert_success

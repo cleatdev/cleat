@@ -5,9 +5,14 @@
 # Every test here runs bin/cleat as a program (never sourced) inside a pty,
 # sends it real key bytes and asserts on the screen a person would see, then
 # on the bytes of the file it saved. The sourced tests in egress_ui.bats call
-# the editor's functions with canned keys. They cannot see the terminal: the
-# alternate screen, echo, the cursor, a resize signal, an escape sequence
-# that arrives in two reads, what is left behind after Ctrl-C.
+# the editor's functions with canned keys. They cannot see the terminal:
+# where a frame is drawn and what it leaves in the scrollback, echo, the
+# cursor, a resize signal, an escape sequence that arrives in two reads, what
+# is left behind after Ctrl-C.
+#
+# The editor is drawn in place under the command line: one blank line, then
+# its frame, redrawn from its own first line on every key. A walk starts on
+# the window's first row, so row 1 is that blank line and the title is row 2.
 #
 # test/pty/ptydrive.py drives the pty and resolves the output into a screen
 # grid. A walk waits for a whole frame or for a text, never for a fixed time.
@@ -35,10 +40,15 @@ teardown() {
 @test "egress pty: the front screen opens on No limits with every row, its pane and the On save line" {
   run pty_walk 24x80 egress -- frame snap:front key:q exit
   assert_success
+  # On the shell's own screen, under one blank line.
   run pty_screen front
-  assert_output "alt 24x80"
+  assert_output "main 24x80"
   run pty_cursor front
   assert_output --partial "hidden"
+  run pty_row front 1
+  assert_output ""
+  run pty_row front 2
+  assert_output "  Cleat egress (what every box may reach)"
   run pty_frame front
   assert_line --index 0 "  Cleat egress (what every box may reach)"
   assert_line --index 1 "  Claude Code's own 5 hosts are always allowed."
@@ -53,13 +63,25 @@ teardown() {
   assert_line --index 10 "  ↑/↓ choose  ⏎ save  q cancel"
   # The chosen row's mark is green, the mark of what is saved is dim and the
   # engine line is amber.
-  run pty_styles front 5
-  assert_line "r5 c5-5 [fg=green] ●"
-  assert_line "r5 c75-77 [dim] now"
-  run pty_styles front 3
+  run pty_styles front 6
+  assert_line "r6 c5-5 [fg=green] ●"
+  assert_line "r6 c75-77 [dim] now"
+  run pty_styles front 4
   assert_output --partial "[fg=214] ! A caged box"
+  # After q the frame stays in the scrollback, as cleat config's does: its
+  # sixteen lines, one blank line, the closing line and the cursor under it.
   run pty_frame end
+  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line --index 10 "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_line --index 11 "  ▸ Nothing saved."
+  run pty_row end 17
+  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  run pty_row end 18
+  assert_output ""
+  run pty_row end 19
   assert_output "  ▸ Nothing saved."
+  run pty_cursor end
+  assert_output "20 1 shown"
   run pty_verdict
   assert_output "exit 0, terminal sane"
 }
@@ -91,9 +113,9 @@ teardown() {
   assert_line "  ↑/↓ choose  ⏎ open  q cancel"
   # The last row is the end: one more down moves nothing. The mark of what
   # is saved never left No limits.
-  run pty_row bottom 8
+  run pty_row bottom 9
   assert_output "  ▸ ● Custom              pick services and sites yourself"
-  run pty_row bottom 5
+  run pty_row bottom 6
   assert_output "    ○ No limits           any site, nothing blocked                       now"
 }
 
@@ -109,14 +131,29 @@ teardown() {
   assert_line "    Added     17 services and 6 hosts (the Development tools set)"
   assert_line "    Allowed   49 hosts, HTTPS only. Was no control."
   assert_line "    Save? [Y/n]"
+  # The review took the frame's place: its own blank line is the one the
+  # editor opened with and nothing of the frame is left under the question.
+  run pty_row review 1
+  assert_output ""
+  run pty_row review 2
+  assert_output "  Save what every box may reach?"
+  refute_line --partial "Cleat egress"
+  refute_line --partial "On save:"
   # The question is typed at, so the cursor is back and sits after it.
   run pty_cursor review
   assert_output "15 17 shown"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+  # The saved lines stand directly under the answer and the review stays
+  # above them in the scrollback.
   run pty_frame end
+  assert_line --index 0 "  Save what every box may reach?"
+  run pty_row end 15
+  assert_output "    Save? [Y/n]"
+  run pty_row end 16
   # bash 3.2 prints the path with ~ for HOME and later shells print it whole.
-  assert_line --index 0 --regexp '^  ✔ Saved to .*/\.config/cleat/config$'
+  assert_output --regexp '^  ✔ Saved to .*/\.config/cleat/config$'
+  run pty_frame end
   # The stub's engine is one cleat has not validated, so the save says what
   # that means, folded so that an 80 column window wraps nothing.
   assert_line "    Saved. Boxes on this machine will refuse to start until you switch engine"
@@ -155,7 +192,8 @@ teardown() {
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_frame end
-  assert_output "  ▸ Nothing saved."
+  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line --index 11 "  ▸ Nothing saved."
   run pty_home_sum
   assert_output "$before"
 }
@@ -221,9 +259,19 @@ teardown() {
   before="$(pty_home_sum)"
   # The editor opens on the row for what is saved. Enter there has nothing
   # to save and the file keeps its bytes.
-  run pty_walk 24x80 egress -- frame "key:<ENTER>" exit
+  run pty_walk 24x80 egress -- frame snap:front "key:<ENTER>" exit
   assert_success
+  # Decided while the frame still stands: it stays, with one blank line and
+  # the closing line under it, as after a cancel. No review took its place.
   run pty_frame end
+  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line "  ▸ ● Any site, logged    set by cleat egress open --always               now"
+  refute_line --partial "Save what every box may reach?"
+  run pty_row end 18
+  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  run pty_row end 19
+  assert_output ""
+  run pty_row end 20
   assert_output "  ▸ Nothing to save."
   run pty_verdict
   assert_output "exit 0, terminal sane"
@@ -238,7 +286,7 @@ teardown() {
   run pty_frame custom
   assert_line "  ▸ ● Custom              pick services and sites yourself"
   assert_line "  On save: 7 hosts allowed, was any host"
-  run pty_row list 5
+  run pty_row list 6
   assert_output "    Mode    strict     (only the hosts ticked below)"
   run pty_frame review
   assert_line "    Choice    Custom"
@@ -269,7 +317,7 @@ teardown() {
   assert_line "      A list here limits this box alone."
   assert_line "      Every other box stays unlimited."
   assert_line "  ↑/↓ choose  ⏎ open  q cancel"
-  run pty_row bottom 6
+  run pty_row bottom 7
   assert_output "  ▸ ● Custom              pick services and sites yourself"
   run pty_verdict
   assert_output "exit 0, terminal sane"
@@ -290,7 +338,7 @@ teardown() {
 @test "egress pty: Custom for a box under no limits saves a list in force for that box alone" {
   run pty_walk 24x80 egress main -- frame "press:<DOWN><ENTER>" snap:list "press:<SPACE>" snap:ticked "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
   assert_success
-  run pty_row list 5
+  run pty_row list 6
   assert_output "    Mode    strict     (only the hosts ticked below)"
   run pty_frame ticked
   assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
@@ -495,8 +543,9 @@ teardown() {
   run pty_frame typing
   assert_line "      An empty line shows the groups again. Esc goes back."
   assert_line "  Find a service > git"
+  # The frame is 23 lines under the blank line, so its last line is row 24.
   run pty_cursor typing
-  assert_output "23 23 shown"
+  assert_output "24 23 shown"
   run pty_frame found
   assert_line "  Services matching \"git\" (space ticks)                                 4 of 26"
   assert_line "  ▸ [·] github            git, gh and tarballs"
@@ -547,7 +596,13 @@ teardown() {
   run pty_frame list
   assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
   assert_line "    [✔] docs.rs                                         ! not checked"
-  run pty_frame end
+  # The list is 23 lines in a window of 24, so the two lines printed under
+  # it scroll its top away: its last line, a blank line, the closing line.
+  run pty_row end 21
+  assert_output "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  run pty_row end 22
+  assert_output ""
+  run pty_row end 23
   assert_output "  ▸ Nothing to save."
   run pty_home_sum
   assert_output "$before"
@@ -692,14 +747,28 @@ teardown() {
   assert_success
   run pty_verdict
   assert_output "exit 0, terminal sane"
-  run pty_frame end
+  run pty_row end 17
+  assert_output "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  run pty_row end 18
+  assert_output ""
+  run pty_row end 19
   assert_output "  ▸ Nothing saved."
   run pty_home_sum
   assert_output "$before"
+  # Ctrl-C leaves the frame where it stood and the cursor under it, one blank
+  # line between, with nothing printed: the shell's prompt comes next.
   run pty_walk 24x80 egress -- frame "press:<UP>" "key:<CTRL-C>" exit
   assert_success
   run pty_verdict
   assert_output "exit 130, terminal sane"
+  run pty_row end 2
+  assert_output "  Cleat egress (what every box may reach)"
+  run pty_row end 17
+  assert_output "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  run pty_row end 18
+  assert_output ""
+  run pty_cursor end
+  assert_output "19 1 shown"
   run pty_home_sum
   assert_output "$before"
   run pty_walk 24x80 egress -- frame "press:<UP>" hangup exit
@@ -720,7 +789,13 @@ teardown() {
     assert_success
     run pty_verdict
     assert_output "exit 0, terminal sane"
-    run pty_frame end
+    # 23 lines in a window of 24: the lines printed under the frame scroll
+    # its top away. Its last line, a blank line, the closing line.
+    run pty_row end 21
+    assert_output --partial "  ↑/↓ move  space tick  "
+    run pty_row end 22
+    assert_output ""
+    run pty_row end 23
     assert_output "  ▸ Nothing saved."
     run pty_home_sum
     assert_output "$before"
@@ -794,18 +869,28 @@ teardown() {
   refute_output --partial "x.example.com"
   run pty_frame back2
   assert_line "  ▸ [+] Add a host"
-  run pty_frame end
+  run pty_row end 22
+  assert_output ""
+  run pty_row end 23
   assert_output "  ▸ Nothing to save."
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_home_sum
   assert_output "$before"
-  # Ctrl-C with a line half typed: the cursor is showing and echo is off at
-  # that moment. Both are put right.
+  # Ctrl-C with a line half typed: the cursor is showing on the frame's last
+  # line and echo is off at that moment. Both are put right and the cursor
+  # ends under the frame with one blank line between, the typed text still
+  # on the line it was typed on.
   run pty_walk 24x80 egress -- frame "press:<ENTER><UP>" "key:<SPACE>" "wait:Find a service >" key:git "wait:Find a service > git" "key:<CTRL-C>" exit
   assert_success
   run pty_verdict
   assert_output "exit 130, terminal sane"
+  run pty_row end 22
+  assert_output "  Find a service > git"
+  run pty_row end 23
+  assert_output ""
+  run pty_cursor end
+  assert_output "24 1 shown"
   run pty_walk 24x80 egress -- frame "press:<ENTER><UP>" "key:<SPACE>" "wait:Find a service >" key:git "wait:Find a service > git" hangup exit
   assert_success
   run pty_field ended
@@ -915,7 +1000,7 @@ teardown() {
       assert_output "fits"
     done
     run pty_screen list
-    assert_output "alt $size"
+    assert_output "main $size"
     run pty_verdict
     assert_output "exit 0, terminal sane"
   done
@@ -946,19 +1031,19 @@ teardown() {
   assert_line "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
 }
 
-@test "egress pty: at 60x22 on a validated engine the full screen opens with no engine line and saves" {
+@test "egress pty: at 60x22 on a validated engine the editor is drawn with no engine line and saves" {
   pty_validated_cli
   run pty_walk 22x60 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list "press:<RIGHT>" snap:group "press:<LEFT><LEFT>" "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
   assert_success
   run pty_screen front
-  assert_output "alt 22x60"
+  assert_output "main 22x60"
   run pty_frame front
   refute_output --partial "A caged box will not start"
-  run pty_row front 3
-  assert_output ""
   run pty_row front 4
+  assert_output ""
+  run pty_row front 5
   assert_output "  ▸ ● No limits            now"
-  run pty_row front 15
+  run pty_row front 16
   assert_output "  ↑/↓ choose  ⏎ save  q cancel"
   run pty_frame group
   assert_line "  Code hosting (space ticks)                       1-3 of 6"
@@ -995,7 +1080,7 @@ teardown() {
   assert_line "  Services (space ticks, → opens)"
   assert_line "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
   run pty_screen group
-  assert_output "alt 30x100"
+  assert_output "main 30x100"
   run pty_frame group
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
   assert_line "  Hosts (space ticks)                                                                      1-3 of 6"
@@ -1033,16 +1118,21 @@ teardown() {
   # The typed choices and the typed list print lines that are not folded to
   # the window, so in these narrow windows some wrap. Known, see T4 finding 3.
   PTY_LINE_WRAPS=1
-  # The full screen first, for the bytes to compare with.
+  # The drawn editor first, for the bytes to compare with.
   run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
-  cp "$GLOBAL" "$TEST_TEMP/full-screen"
+  cp "$GLOBAL" "$TEST_TEMP/drawn"
   rm "$GLOBAL"
-  run pty_walk 24x80 egress -- frame "press:<DOWN>" snap:full resize:10x40 "key:<DOWN>" "wait:or q to cancel:" snap:typed "key:2<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" snap:drawn resize:10x40 "key:<DOWN>" "at:or q to cancel:" snap:typed "key:2<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
-  run pty_screen full
-  assert_output "alt 24x80"
-  # The typed choices are on the shell's own screen with the cursor showing.
+  # A frame stood before the shrink: its title under the blank line and the
+  # cursor hidden.
+  run pty_row drawn 2
+  assert_output "  Cleat egress (what every box may reach)"
+  run pty_cursor drawn
+  assert_output --partial "hidden"
+  # The typed choices come with the cursor showing. The frame was erased
+  # first: nothing of it stands above the choices or under the question.
   run pty_screen typed
   assert_output "main 10x40"
   run pty_cursor typed
@@ -1053,16 +1143,16 @@ teardown() {
   assert_line "    3  Claude only"
   assert_line "    4  Custom"
   assert_line "  Choose 1 to 4, or q to cancel:"
-  run pty_field alt_entered
-  assert_output 1
+  refute_line --partial "On save:"
+  refute_line --partial "↑/↓ choose"
   run pty_verdict
   assert_output "exit 0, terminal sane"
-  run cmp "$GLOBAL" "$TEST_TEMP/full-screen"
+  run cmp "$GLOBAL" "$TEST_TEMP/drawn"
   assert_success
   run cat "$GLOBAL"
   assert_output "$(pty_dev_lines)"
   # Claude only typed in a window too small from the start writes what its
-  # row on the full screen writes.
+  # row in the drawn editor writes.
   rm "$GLOBAL"
   run pty_walk 10x40 egress -- "wait:or q to cancel:" "key:3<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
@@ -1106,8 +1196,11 @@ teardown() {
   assert_success
   run pty_screen choices
   assert_output "main 15x70"
-  run pty_field alt_entered
+  # No frame was ever drawn and the cursor was never hidden.
+  run pty_field frames_drawn
   assert_output 0
+  run pty_cursor choices
+  assert_output --partial "shown"
   run pty_frame choices
   assert_line "    4  Custom"
   run pty_verdict
@@ -1179,7 +1272,7 @@ teardown() {
   assert_output "exit 0, terminal sane"
 }
 
-@test "egress pty: the editor draws on the alternate screen and gives the shell's screen back as it was" {
+@test "egress pty: the editor is drawn under the shell's lines, which stay above it, and it stays in the scrollback when it closes" {
   cat > "$TEST_TEMP/shell-then-cleat" <<SH
 #!/usr/bin/env bash
 printf 'the shell line one\nthe shell line two\n'
@@ -1187,21 +1280,102 @@ exec "$CLI" "\$@"
 SH
   chmod +x "$TEST_TEMP/shell-then-cleat"
   PTY_CLI="$TEST_TEMP/shell-then-cleat"
-  run pty_walk 24x80 egress -- frame snap:editor "press:<DOWN><RIGHT>" snap:list key:q exit
+  # A window of 40 rows, so the list has room under the two lines.
+  run pty_walk 40x80 egress -- frame snap:editor "press:<DOWN><RIGHT>" snap:list key:q exit
   assert_success
+  # The shell's own screen, the two lines, one blank line, the title.
   run pty_screen editor
-  assert_output "alt 24x80"
-  run pty_frame editor
-  refute_output --partial "the shell line"
-  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_output "main 40x80"
+  run pty_row editor 1
+  assert_output "the shell line one"
+  run pty_row editor 2
+  assert_output "the shell line two"
+  run pty_row editor 3
+  assert_output ""
+  run pty_row editor 4
+  assert_output "  Cleat egress (what every box may reach)"
+  # The list is taller than the front screen and is drawn from the same row.
   run pty_screen list
-  assert_output "alt 24x80"
+  assert_output "main 40x80"
+  run pty_row list 2
+  assert_output "the shell line two"
+  run pty_row list 4
+  assert_output "  Cleat egress (what every box may reach)"
+  run pty_row list 8
+  assert_output "    Mode    strict     (only the hosts ticked below)"
+  # The alternate screen was never entered, which the rule screen holds for
+  # every walk of this file as well.
   run pty_field alt_entered
-  assert_output 1
-  run pty_screen end
-  assert_output "main 24x80"
+  assert_output 0
+  # After q everything is still there: the shell's lines, the last frame, a
+  # blank line and the closing line.
   run pty_frame end
-  assert_output "$(printf '%s\n' "the shell line one" "the shell line two" "  ▸ Nothing saved.")"
+  assert_line --index 0 "the shell line one"
+  assert_line --index 1 "the shell line two"
+  assert_line --index 2 "  Cleat egress (what every box may reach)"
+  assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
+  assert_line "  ▸ Nothing saved."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "egress pty: started on the window's last row the editor scrolls the terminal by the rows each taller frame lacks and by no other number" {
+  # The shell's lines fill the window, so the editor opens on its last row.
+  # On a validated engine the front screen is 15 lines, the Custom list 22
+  # and the hosts of a service with seven of them 19.
+  pty_validated_cli
+  local real="$PTY_CLI" i
+  {
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf '%s\n' 'i=1; while [ "$i" -le 23 ]; do printf "the shell line %d\n" "$i"; i=$((i + 1)); done'
+    printf 'exec "%s" "$@"\n' "$real"
+  } > "$TEST_TEMP/low-cleat"
+  chmod +x "$TEST_TEMP/low-cleat"
+  PTY_CLI="$TEST_TEMP/low-cleat"
+  run pty_walk 24x80 egress -- frame snap:front "press:<DOWN>" snap:dev "press:<DOWN><DOWN><ENTER>" snap:list \
+    "press:<DOWN>" snap:list-again "press:<DOWN><DOWN><DOWN><RIGHT><RIGHT>" snap:hosts "press:<ESC><ESC>" snap:back key:q exit
+  assert_success
+  # The front screen: 15 lines and the blank line above them take the last
+  # 16 rows, so 8 of the shell's lines stay above it.
+  run pty_row front 8
+  assert_output "the shell line 23"
+  run pty_row front 9
+  assert_output ""
+  run pty_row front 10
+  assert_output "  Cleat egress (what every box may reach)"
+  run pty_row front 24
+  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  # A key that does not change the height scrolls nothing.
+  run pty_row dev 10
+  assert_output "  Cleat egress (what every box may reach)"
+  # Custom is 7 lines taller: the terminal scrolls by those 7 rows, once.
+  run pty_row list 1
+  assert_output "the shell line 23"
+  run pty_row list 2
+  assert_output ""
+  run pty_row list 3
+  assert_output "  Cleat egress (what every box may reach)"
+  run pty_row list 24
+  assert_output "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  run pty_row list-again 3
+  assert_output "  Cleat egress (what every box may reach)"
+  # A shorter frame is drawn from the same row and clears what the taller
+  # one left below it. Nothing scrolls back.
+  run pty_row hosts 3
+  assert_output "  Cleat egress (what every box may reach)"
+  run pty_row hosts 21
+  assert_output "  ↑/↓ move  space tick  ← back  ⏎ save"
+  run pty_row hosts 22
+  assert_output ""
+  run pty_row hosts 24
+  assert_output ""
+  # Back to the list: it fits where it stood, so no row scrolls.
+  run pty_row back 3
+  assert_output "  Cleat egress (what every box may reach)"
+  # The rows scrolled by all the redraws of the walk: the 7 of the list.
+  run pty_check flicker
+  assert_line --partial "scrolled 7 rows"
+  assert_line --regexp "^flicker: 1 of [0-9]+ redraws showed something on the way: 0 whole-screen erases, 7 scrolled rows, 0 cells drawn more than once"
   run pty_verdict
   assert_output "exit 0, terminal sane"
 }
@@ -1210,10 +1384,13 @@ SH
 # Tests of the instrument, so a green run above means something: it sees a
 # terminal left dirty, it names what it cannot model, it says what it waited
 # for and it sends no key to a program that asks for none. The rules every
-# walk is judged by each refuse a small program that breaks them. A screen
-# redrawn in place may grow by the rows it lacks and by no other number. A
-# rule a walk is known to break must be broken. The flicker check sees what
-# a redraw showed on its way.
+# walk is judged by each refuse a small program that breaks them. No walk of
+# cleat may take the whole screen: the rule screen refuses the alternate
+# screen, a cursor address and a whole-screen erase. Only a small program
+# of these tests can ask to be let off it. A screen redrawn in place may grow
+# by the rows it lacks and by no other number. A rule a walk is known to
+# break must be broken. The flicker check sees what a redraw showed on its
+# way.
 
 @test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
   # The subject is a terminal left dirty, which the rules exist to refuse.
@@ -1245,14 +1422,54 @@ SH
   run pty_field exit
   assert_output null
   # A key is only sent to a program that asks for one. Line mode with echo
-  # off is a full-screen program between two keys, so this one never asks.
+  # off is a screen between two keys, so this one never asks.
   PTYDRIVE_DEADLINE=1 run pty_walk 24x80 -c 'stty -echo; echo ready; sleep 30' -- wait:ready key:x
   assert_failure 1
   assert_line "ptydrive: the program did not ask for a key within 1 seconds: the terminal stayed in line mode with echo off"
 }
 
+@test "egress pty: the rules refuse the alternate screen, a cursor address and a whole-screen erase in every walk, and only a small program of the instrument is let off" {
+  PTY_CLI=bash
+  # Each small program breaks the rule screen and no other.
+  run pty_walk 24x80 -c 'printf "\\033[?1049h\\033[?25lfull"; read -rsn1 k; printf "\\033[?25h\\033[?1049l"' -- wait:full key:x exit
+  assert_failure 4
+  assert_line "walk.tape: stop 1 (x, alt 24x80): screen: the program entered the alternate screen (ESC[?1049h). A screen is drawn in place under the command line"
+  assert_line "frames: 2 stops in 1 walk, 1 broken rule"
+  run pty_walk 24x80 -c 'printf "\\033[Hhome\\r\\n> "; read -rsn1 k; printf "\\r\\n"' -- "at:>" key:x exit
+  assert_failure 4
+  assert_line "walk.tape: stop 1 (x, main 24x80): screen: the program put the cursor at an address 1 time (ESC[H or ESC[<row>;<col>H). A screen is drawn from the row its cursor waits on"
+  assert_line "frames: 2 stops in 1 walk, 1 broken rule"
+  run pty_walk 24x80 -c 'printf "one\\r\\n\\033[2;1Htwo\\r\\n\\033[3;1H> "; read -rsn1 k; printf "\\r\\n"' -- "at:>" key:x exit
+  assert_failure 4
+  assert_line --partial "screen: the program put the cursor at an address 2 times"
+  assert_line "frames: 2 stops in 1 walk, 1 broken rule"
+  run pty_walk 24x80 -c 'printf "\\033[2Jwiped\\r\\n> "; read -rsn1 k; printf "\\r\\n"' -- "at:>" key:x exit
+  assert_failure 4
+  assert_line "walk.tape: stop 1 (x, main 24x80): screen: the program erased the whole screen 1 time (ESC[2J). A screen erases its own rows and no other"
+  assert_line "frames: 2 stops in 1 walk, 1 broken rule"
+  # After the last key as well: what a program writes on its way out counts.
+  run pty_walk 24x80 -c 'printf "> "; read -rsn1 k; printf "\\033[2J\\033[Hbye\\r\\n"' -- "at:>" key:x exit
+  assert_failure 4
+  assert_line --partial "stop 2 (end, main 24x80): screen: the program erased the whole screen 1 time"
+  assert_line --partial "stop 2 (end, main 24x80): screen: the program put the cursor at an address 1 time"
+  # The tests of the instrument run small programs that take the whole
+  # screen on purpose. They say so and are let off this one rule.
+  PTY_FULL_SCREEN=1
+  run pty_walk 24x80 -c 'printf "\\033[?1049h\\033[?25l\\033[H\\033[2Jfull"; read -rsn1 k; printf "\\033[?25h\\033[?1049l"' -- wait:full key:x exit
+  assert_success
+  # Only a program run by bash is let off. A walk of cleat, or of a script
+  # that runs cleat, is refused before it starts.
+  PTY_CLI="$CLI"
+  run pty_walk 24x80 egress -- frame key:q exit
+  assert_failure 5
+  assert_output --partial "PTY_FULL_SCREEN is for the small programs of the instrument's own tests"
+}
+
 @test "egress pty: the rules refuse a row at the edge, a wrapped line, a scrolled full screen, an address outside the window, text after the cursor and an empty full screen" {
   PTY_CLI=bash
+  # Three of these small programs take the whole screen or put the cursor at
+  # an address on purpose. Their subject is another rule.
+  PTY_FULL_SCREEN=1
   # Clean first: a program that keeps every rule passes.
   run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\n> "; read -rsn1 k; printf "\\r\\ndone\\r\\n"' -- "at:>" key:x exit
   assert_success

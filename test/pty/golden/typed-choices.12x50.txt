@@ -1,6 +1,6 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    typed-choices
-about    A window too small for the full screen: the typed choices, the review of one, a no and q.
+about    A window too small for the drawn editor: the typed choices, the review of one, a no and q.
 command  cleat egress
 window   12x50 (rows x columns)
 setup    no policy on disk

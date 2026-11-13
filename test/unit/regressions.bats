@@ -19,6 +19,7 @@ load "../setup"
 load "../lib/handoff_helpers"
 load "../lib/egress_fixtures"
 load "../lib/egress_shim"
+load "../pty/pty"
 
 setup() {
   _common_setup
@@ -12169,7 +12170,11 @@ _unknown_pack_editor() {                 # <rows>
   before="$(cat "$CLEAT_GLOBAL_CONFIG")"
   run _egress_editor "" <<< "y"
   assert_failure
-  refute_output --partial $'\033[?1049h'
+  # No frame was drawn: a region hides the cursor as it opens, every frame it
+  # paints ends in ESC[J and its first line is the title.
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
+  refute_output --partial "Cleat egress"
   refute_output --partial "Saved to"
   run _plain "$output"
   assert_output --partial "Unknown egress pack in $CLEAT_GLOBAL_CONFIG: slack"
@@ -12195,7 +12200,9 @@ _unknown_pack_editor() {                 # <rows>
   # The inherited file is the one at fault: the error names it.
   run _egress_editor main <<< "y"
   assert_failure
-  refute_output --partial $'\033[?1049h'
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
+  refute_output --partial "Cleat egress"
   run _plain "$output"
   assert_output --partial "Unknown egress pack in $CLEAT_GLOBAL_CONFIG: slack"
   # The box's own file.
@@ -12206,7 +12213,9 @@ _unknown_pack_editor() {                 # <rows>
   printf '[egress]\nmode = strict\npack = jira\n' > "$_EGRESS_BOXES_DIR/$cn"
   run _egress_editor main <<< "y"
   assert_failure
-  refute_output --partial $'\033[?1049h'
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
+  refute_output --partial "Cleat egress"
   run _plain "$output"
   assert_output --partial "Unknown egress pack in"
   assert_output --partial ": jira"
@@ -12215,7 +12224,12 @@ _unknown_pack_editor() {                 # <rows>
   _ui_key() { _UI_KEY=QUIT; }
   run _egress_editor main
   assert_success
-  assert_output --partial $'\033[?1049h'
+  # It drew: the cursor hidden as the region opens, a frame painted, its
+  # first line the title.
+  assert_output --partial $'\033[?25l'
+  assert_output --partial $'\033[J'
+  run _plain "$output"
+  assert_output --partial "  Cleat egress (what box main may reach)"
 }
 
 # ── A policy write reaches only the boxes this config directory caged (F1l) ──
@@ -12965,13 +12979,13 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_close _ui_colours _ui_echo_off _ui_echo_restore _ui_exit _ui_fit _ui_fold _ui_handover _ui_key _ui_line _ui_measure _ui_open _ui_paint _ui_restore _ui_resume _ui_trap_arg"
-# Who reads a key, for good: the kit's reader, the decoder of an escape
-# sequence under it and the hook relay, which reads a pipe.
-SCREEN_READS="_ui_key _read_esc_rest _hook_read_chunk"
-# Who calls stty, for good: the kit's echo pair, the window's size and the
-# reset after a session.
-SCREEN_STTY="_ui_echo_off _ui_echo_restore _term_size _restore_terminal"
+SCREEN_KIT="_ui_begin _ui_can_draw _ui_close _ui_colours _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_line _ui_measure _ui_open _ui_page _ui_paint _ui_pause _ui_restore _ui_resume _ui_rows_of _ui_terminal _ui_trap_arg _ui_under"
+# Who reads a key, for good: the kit's reader, its typed field, the decoder
+# of an escape sequence under both and the hook relay, which reads a pipe.
+SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
+# Who calls stty, for good: the kit's echo pair, its drain of typed-ahead
+# keys, the window's size and the reset after a session.
+SCREEN_STTY="_ui_echo_off _ui_echo_restore _ui_drain _term_size _restore_terminal"
 # Who writes an escape sequence or calls tput besides the kit, for good. None
 # is a screen: a progress line rewritten in place (spin, spin_stop,
 # _ensure_daemon, _do_pull), the terminal reset (exec_claude,
@@ -12983,17 +12997,9 @@ SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_term
 # what it still does by its own hand. The step that moves a screen onto the
 # kit deletes its lines. Never add one: build the screen on the kit.
 SCREEN_NOT_YET="
-read _egress_prompt_line
 read _read_keypress
 read cmd_nuke
-stty _handoff_drain_typeahead
-esc _egress_frame_build
-esc _egress_phys_lines
-esc _egress_prompt_echo
-esc _egress_prompt_line
 esc _egress_review_fold
-esc _egress_review_show
-esc _egress_tui_review
 esc _config_picker_draw
 esc _config_picker_tui
 esc _kit_models_draw
@@ -13104,10 +13110,30 @@ _screen_guard_copy() {                   # <line>...
   _screen_guard_copy '_new_count() {' '  local a' '  read -N 3 a' '}'
   run _screen_guard "$TEST_TEMP/cleat-more" keys
   assert_output "_new_count reads a key. Only the screen kit may."
+  # The option that makes it a key reader after another option's argument,
+  # whatever that argument is: a number, a variable, a quoted byte, a word.
+  local body
+  for body in 'read -u 3 -n 1 k' 'read -u $fd -n 1 k' "read -d \$'\\n' -rsn1 k" 'read -a parts -n 3' 'read -e -i def -p "? " k' 'IFS= read -r -u "$fd" -t 2 k || true'; do
+    _screen_guard_copy '_new_late() {' "  $body" '}'
+    run _screen_guard "$TEST_TEMP/cleat-more" keys
+    assert_failure
+    assert_output "_new_late reads a key. Only the screen kit may."
+  done
+  # A read that goes on with a backslash hides its options on the next line.
+  _screen_guard_copy '_new_split() {' '  local k' '  IFS= read \' '    -rsn1 k' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_split reads a key. Only the screen kit may."
   # A key read through another program needs the terminal out of line mode.
   _screen_guard_copy '_new_raw() {' '  stty -icanon min 1' '  dd bs=1 count=1 2>/dev/null' '}'
   run _screen_guard "$TEST_TEMP/cleat-more" keys
   assert_output "_new_raw calls stty. Only the screen kit may."
+  # stty by a path, then with its input named right after it.
+  _screen_guard_copy '_new_path() {' '  /bin/stty -echo' '  dd bs=1 count=1 2>/dev/null' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_path calls stty. Only the screen kit may."
+  _screen_guard_copy '_new_from() {' '  stty</dev/tty' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" keys
+  assert_output "_new_from calls stty. Only the screen kit may."
   # A menu somebody else draws.
   _screen_guard_copy '_new_pick() {' '  local x' '  select x in a b; do break; done' '}'
   run _screen_guard "$TEST_TEMP/cleat-more" keys
@@ -13156,6 +13182,11 @@ _screen_guard_copy() {                   # <line>...
     '  readlink "$1" || true' \
     '  spread -n 1 || true' \
     '  echo "$n ${stty:-} ${select:-}"' \
+    '  IFS= read -r line < <(sort -n "$1" | head -n 1) || true' \
+    '  read -r line <<< "$(cut -s -f1 "$1")"' \
+    '  if read -r line && [ -n "$line" ]; then sort -t: "$1"; fi' \
+    '  warn "cleat could not read the file -n times, so it stops." \' \
+    '    "$n"' \
     '}'
   run _screen_guard "$TEST_TEMP/cleat-more" keys
   assert_output ""
@@ -13174,7 +13205,10 @@ _screen_guard_copy() {                   # <line>...
 @test "regression vNEXT: the guard of the one painter names a new painter in every spelling, a function that takes the kit's prefix and a name its list no longer needs" {
   local body
   # Every spelling of the escape byte, then tput.
-  for body in "printf '\\033[2K'" 'echo -e "\e[1mloud\e[0m"' "printf '\\x1b[H'" "printf '%s' \$'\\e[J'" 'printf "\E[0m"' 'tput cup 0 0'; do
+  for body in "printf '\\033[2K'" 'echo -e "\e[1mloud\e[0m"' "printf '\\x1b[H'" "printf '%s' \$'\\e[J'" 'printf "\E[0m"' 'tput cup 0 0' \
+    "printf '\\33[2K'" 'echo -e "\0033[2J"' "printf '%b' '\\0033[2K'" "echo \$'\\33[2J'" "printf '%s' \$'\\c[[2J'" \
+    "printf '\\u001b[2K'" "printf '\\U0000001b[2K'" "printf '\\x1B[2K'" '/usr/bin/tput cup 0 0' 'tput</dev/tty cup 0 0' \
+    "printf '%s' '$(printf '\033')[2K'"; do
     _screen_guard_copy '_new_paint() {' "  $body" '}'
     run _screen_guard "$TEST_TEMP/cleat-more" paint
     assert_failure
@@ -13231,10 +13265,216 @@ _screen_guard_copy() {                   # <line>...
     '  echo -e "  ${BOLD}loud${RESET} ${DIM}quiet${RESET}"' \
     '  printf "%s\n\t%s\n" "$1" "${AMBER}"' \
     '  output="$(input 2>/dev/null)"' \
+    '  echo "port 8033 of 133 and \\334 are numbers"' \
+    '  echo "${tput:-} ${output}"' \
     '}'
   run _screen_guard "$TEST_TEMP/cleat-more" paint
   assert_output ""
   assert_success
+}
+
+# ── No full screen ──────────────────────────────────────────────────────────
+# A screen of cleat is drawn in place under the command line and stays in the
+# scrollback. The egress editor was the one screen that took the whole
+# terminal, on the alternate screen, which made it the one that did not look
+# like the others. Two halves hold that it stays gone. The rule screen of
+# test/pty/ptycheck.py reads the bytes a real terminal received in every walk
+# of every screen. This half reads the source and names the line.
+
+# The lines of code in <file>... that enter the alternate screen, put the
+# cursor at an address or erase the whole screen, as "<file>:<line>: <text>".
+# A comment line is no code.
+_full_screen_lines() {                   # <file>...
+  awk '
+    FNR == 1 { name = FILENAME; sub(/.*\//, "", name) }
+    /^[ \t]*#/ { next }
+    /1049h|\[2J|\[H|;1H|smcup|tput[ \t]+cup|tput[ \t]+clear|(^|[;&|(]|then|do|else)[ \t]*clear([ \t;&|)]|$)/ { print name ":" FNR ": " $0 }
+  ' "$@"
+}
+
+@test "regression vNEXT: no line of code takes the whole screen: no alternate screen, no cursor address and no whole-screen erase" {
+  run _full_screen_lines "$CLI" \
+    "$PROJECT_ROOT/install.sh" \
+    "$PROJECT_ROOT/coverage.sh" \
+    "$PROJECT_ROOT/docker/entrypoint.sh" \
+    "$PROJECT_ROOT/docker/open-bridge" \
+    "$PROJECT_ROOT/docker/clip" \
+    "$PROJECT_ROOT/docker/clip-daemon" \
+    "$PROJECT_ROOT/docker/cleat-egress-shim"
+  assert_output ""
+  assert_success
+  # The alternate screen is named on one line of the CLI, which leaves it and
+  # never enters: the reset after a session, for what Claude Code left on.
+  run grep -c '1049' "$CLI"
+  assert_output 1
+  run bash -c 'sed -n "/^_restore_terminal() {\$/,/^}\$/p" "$1" | grep -c "1049l"' _ "$CLI"
+  assert_output 1
+  # Each way of taking the screen is named with its line.
+  local body
+  for body in "printf '\\033[?1049h\\033[?25l'" "printf '\\033[2J'" "printf '\\033[H'" "printf '\\033[%d;1H' 5" \
+    'tput smcup' 'tput cup 0 0' 'tput clear' 'clear' 'if true; then clear; fi'; do
+    _screen_guard_copy '_new_screen() {' "  $body" '}'
+    run _full_screen_lines "$TEST_TEMP/cleat-more"
+    assert_equal "${#lines[@]}" 1
+    assert_output --partial "cleat-more:"
+    assert_output --partial "$body"
+  done
+  # A comment, a word that holds clear and the reset's own line are quiet.
+  _screen_guard_copy '_new_quiet() {' "  # printf '\\033[2J' and tput clear, as the editor did until 2026-11" \
+    '  _clear_line "$1"' '  echo "all clear; nothing to do"' '  cleared=1' "  printf '\\033[?1049l'" '}'
+  run _full_screen_lines "$TEST_TEMP/cleat-more"
+  assert_output ""
+}
+
+# ── The egress editor in place, in a real terminal ──────────────────────────
+# Walks of the real binary under a pty (test/pty/pty.bash), as in
+# egress_pty.bats. Each is a fault the editor had while it was a full screen
+# and would have kept in place.
+
+@test "regression vNEXT: a key typed before the save question is on the screen does not answer it" {
+  # Enter twice in one write on Development tools saved the policy with the
+  # review never read: Save? [Y/n] takes an empty line for yes and the second
+  # Enter was in the terminal's queue before the question was printed. A
+  # paste that holds two newlines did the same. On the engine of this test
+  # that save made every box refuse to start. What was typed at the frame is
+  # now dropped before the first read under printed lines.
+  _pty_setup
+  local before
+  before="$(pty_home_sum)"
+  # asks, after at: the question is not only printed, the program has
+  # settled on it and waits for a key.
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "raw:<ENTER><ENTER>" "at:Save? [Y/n]" asks snap:waits \
+    "key:n<ENTER>" frame snap:back key:q exit
+  assert_success
+  # The question is the last line on the screen and still waits.
+  run pty_frame waits
+  assert_line "  Save what every box may reach?"
+  assert_line "    Save? [Y/n]"
+  refute_line --partial "Saved to"
+  refute_line --partial "Not saved."
+  # The answer was the one typed at it, a no. The frame came back.
+  run pty_frame back
+  assert_line "  Not saved. Your changes are still here."
+  run pty_home_sum
+  assert_output "$before"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: a key typed before the pause of a long review is on the screen does not page on and one typed at the pause does not answer the question" {
+  # No limits over a strict policy: a review of 24 lines in a window of 24
+  # rows, shown in two pages, then a question whose answer turns egress
+  # control off. Two Enters in one write: the first is the save key, the
+  # second was typed before the pause line was there. Then, once the pause
+  # waits, x and Enter in one write: x pages on and the Enter was typed
+  # before the question.
+  #
+  # After each at: comes asks, which waits until the program has settled and
+  # asks for a key. Every key step but the first write waits for the same.
+  # So no step depends on how fast the program is. Where the pause does
+  # not wait, the program has settled on the question by the time the frame
+  # is kept: the pause line is gone from it. Where the question does not
+  # wait, the last Enter opens a second review and the walk never ends.
+  _pty_setup
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  local before
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<UP><UP><UP>" "raw:<ENTER><ENTER>" \
+    "at:More below: any key goes on, q goes back." asks snap:pause "key:x<ENTER>" \
+    "at:Turn egress control off for every new box? [y/N]" asks snap:question "key:<ENTER>" frame snap:back key:q exit
+  assert_success
+  # The pause waits with the question not yet printed.
+  run pty_frame pause
+  assert_line "  More below: any key goes on, q goes back."
+  refute_line --partial "Turn egress control off for every new box?"
+  # The question waits with no answer under it. The page above it was not
+  # wiped: the lines of the first page are still on the screen. The pause
+  # line is gone.
+  run pty_frame question
+  assert_line "    Turn egress control off for every new box? [y/N]"
+  assert_line "  Save what every box may reach?"
+  refute_line --partial "Not changed."
+  refute_line --partial "More below"
+  # Its own Enter is the default no and the frame comes back.
+  run pty_frame back
+  assert_line "  ▸ Not changed."
+  assert_line "  Not saved. Your changes are still here."
+  run pty_home_sum
+  assert_output "$before"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: a terminal that takes no escape sequence gets the typed choices and no frame" {
+  # TERM dumb or empty: an editor's shell buffer, some CI terminals. Every
+  # escape sequence prints as text there, so a frame would be 16 lines of
+  # noise drawn again on every key. The typed form runs, as in a window too
+  # small.
+  _pty_setup
+  local term
+  for term in dumb ""; do
+    if [ -z "$term" ]; then
+      # An empty TERM is set by a wrapper: the driver names a terminal itself.
+      printf '%s\n' '#!/usr/bin/env bash' 'export TERM=' "exec \"$CLI\" \"\$@\"" > "$TEST_TEMP/no-term"
+      chmod +x "$TEST_TEMP/no-term"
+      PTY_CLI="$TEST_TEMP/no-term"
+    else
+      PTY_TERM="$term"
+    fi
+    PTY_LINE_WRAPS=1
+    run pty_walk 24x80 egress -- "at:or q to cancel:" snap:typed "key:q<ENTER>" exit
+    assert_success
+    run pty_frame typed
+    assert_line "    1  No limits           any site, nothing blocked"
+    assert_line "  Choose 1 to 4, or q to cancel:"
+    # No region was opened: the cursor shows and no frame was painted, from
+    # the first byte to the last.
+    run pty_cursor typed
+    assert_output --partial "shown"
+    run pty_field frames_drawn
+    assert_output 0
+    run pty_verdict
+    assert_output "exit 0, terminal sane"
+  done
+}
+
+@test "regression vNEXT: back from printed lines a screen turns the terminal's echo off again" {
+  # Echo is on while a question is typed at and must be off again once the
+  # frame stands: a key that arrives while a frame is drawn is otherwise
+  # echoed into it, so a held arrow prints its bytes over the rows. The kit's
+  # own program here: a frame, printed lines with a typed answer in its
+  # place, the frame again. It then waits in a plain read, which leaves the
+  # terminal's modes as the kit set them. Inside a key read bash turns echo
+  # off itself, so the real editor cannot show this.
+  _pty_setup
+  cat > "$TEST_TEMP/kit-screen" <<SH
+source "$CLI"
+_ui_colours
+_ui_open
+_ui_begin; _ui_line "  A frame"; _ui_line "  its second line"; _ui_paint
+_ui_key
+_ui_handover
+printf '  Printed lines.\\n    Sure? [y/N] '
+IFS= read -r ans
+_ui_resume
+_ui_begin; _ui_line "  A frame again"; _ui_line "  its second line"; _ui_paint
+IFS= read -r line
+_ui_close keep
+SH
+  PTY_CLI=bash
+  run pty_walk 24x80 "$TEST_TEMP/kit-screen" -- frame key:x "at:Sure? [y/N]" snap:question "key:n<ENTER>" \
+    "wait:A frame again" snap:back "raw:<ENTER>" exit
+  assert_success
+  run pty_echo question
+  assert_output "on"
+  run pty_frame back
+  assert_line "  A frame again"
+  run pty_cursor back
+  assert_output --partial "hidden"
+  run pty_echo back
+  assert_output "off"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
 }
 
 # ── A command that fails in the second a session starts (engine cases, F1) ───

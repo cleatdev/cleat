@@ -202,7 +202,7 @@ The verdicts:
 | 2.11-repo2 | The second apt repository is refused by its own pack (extra) | E76 covers the path with another package. The `docker-ce-cli` row of `why` is not asserted | automated |
 | 2.12 | `cleat rm` leaves nothing | E69 | automated |
 | 2.13a | The editor at 80x24, scripted | pty. Stale: the step walks the editor as it was before the front screen and the grouped list. The screens of today at 24x80: `pty_screens.bats` "screens: the egress editor draws its golden frames in every window" | automated |
-| 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every screen the editor stopped on for a key by rules: nothing wraps, nothing scrolls. At the end the terminal is given back. Both files run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test in a terminal: a held arrow key, an Option chord, how fast a key is answered. A unit test holds that a chord closes no prompt (`egress_ui.bats` "egress picker: a prompt edits its line a key at a time"). Residue 5 has the held arrow and one Option+Left on the front screen. Nobody presses a chord on the Custom list or in a prompt. The look in a real terminal: residue 5 | automated, one part for a person |
+| 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every screen the editor stopped on for a key by rules: nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller frame lacks. At the end the terminal is given back. Both files run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test in a terminal: a held arrow key, an Option chord, how fast a key is answered. A unit test holds that a chord closes no prompt (`egress_ui.bats` "egress picker: a prompt edits its line a key at a time"). Residue 5 has the held arrow and one Option+Left on the front screen. Nobody presses a chord on the Custom list or in a prompt. The look in a real terminal: residue 5 | automated, one part for a person |
 | 2.14a | Every other picker ignores chords, `cleat config` holds its frame at 80 and 50 columns | Not the egress editor, so not `egress_pty.bats`. `config.bats` "_read_keypress: arrows in either form, Esc alone or twice, chords and longer sequences", `config.bats` "config draw: every row stays one column short of the window" (at 40, 60 and 80 columns), `config.bats` "config draw: a cut row ends in an ellipsis and a wide window cuts nothing", `regressions.bats` "regression v1.2.0: stray arrows and unknown escape sequences never cancel the pickers". In a pseudo-terminal: `pty_screens.bats` "screens: cleat config draws its golden frames in every window" walks `cleat config` at 80, 70 and 100 columns. No walk has 50 columns | automated |
 | 2.14b | The same under real keys | Unit tests as 2.14a. `pty_screens.bats` walks `cleat config` in a pseudo-terminal at 80, 70 and 100 columns under arrows, Space, Enter and Esc. No walk sends an Option chord or Page Up. No walk has `cleat config` at 50 columns. The kit, sessions and accounts pickers have no walk at all. Residue 5 has `cleat config` with one Option+Left and at 50 columns and one arrow in the kit picker. It has no step for Page Up, for the kit's models screen or for the sessions picker: those rest on the unit tests of the shared key reader alone | automated, one part for a person |
 | 2.14-brew | The same reader under Homebrew bash (extra) | Unit tests as 2.14a, run under bash 5 by CI `test-linux` | automated |
@@ -614,15 +614,36 @@ Pass:
 - In `rc kit` the Down arrow moves one row and Esc prints `Cancelled.`
 - Every symbol is drawn, with no empty box where `▸ ✔ ✘ ⏎ ‹ › ● ○ · … ← ↑ → ↓` should be. The
   dim text is readable in your colour scheme. Nothing blinks under a key in `rc egress`.
+- `rc egress` is drawn under the command line that started it, with one blank line above its
+  title, and never takes the whole terminal. After `q` the last frame is still there, with one
+  blank line and `▸ Nothing saved.` under it.
+
+Since 2026-11-13 the egress editor is drawn in place, as `rc config` is. What a real terminal
+does with that is yours, because the emulator of the tests cuts a line on a resize where
+Terminal.app, iTerm2 and tmux re-wrap it. Five minutes, in Terminal.app and in iTerm2:
+
+1. `rc egress` typed on the first row of a window of 24 rows (after `clear`), then from the last
+   row of a taller one. Down to Custom, Enter, Right on a group, Right on a service, Esc twice.
+   From the first row nothing scrolls. From the last row the terminal scrolls once when a taller
+   screen opens and the title stays in view.
+2. Narrow and widen the window on the front screen, in Custom, inside `Find a service >` and at
+   `Save? [Y/n]`. Make it shorter than the frame and taller again. The next key draws a whole
+   frame. Rows of the old frame may stay above it after a narrowing inside a prompt.
+3. Ctrl-C from the front screen, from a prompt and at `Save? [Y/n]`. The frame stays, the
+   prompt comes back under it and what you type is echoed.
+4. Down to Development tools, then Enter twice as fast as you can. `Save? [Y/n]` waits. Answer n.
+5. Paste a host name with a newline at its end into `Add a host >`.
+6. The same inside tmux.
 
 Two things you may see that are known findings and not a fail of this item. `rc config` clears
 each row before it draws it again, on every key. It also echoes a key that arrives while it
 draws: a held arrow can flash `^[[B` in the frame until the next redraw. Write down whether you
 see either.
 
-Why these keys stay yours. The terminal tests hold 180 frames of both editors as text with
+Why these keys stay yours. The terminal tests hold 224 frames of the screens as text with
 their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on for a key by
-rules (nothing wraps, nothing scrolls), check at the end that the terminal is given back, count
+rules (nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller
+frame lacks), check at the end that the terminal is given back, count
 from the bytes what each redraw showed on its way and draw the same bytes through tmux as a
 second emulator. They read an emulator and a docker stand-in, never your terminal. What they do
 not hold is listed below. The first two were shown by the first review on the track's own branch
@@ -635,15 +656,17 @@ and were not made again on the merged tree.
 - `cleat config` at 50 columns. The walks have 80, 70 and 100.
 - A line that wraps after the program ended. The two rules for wrapping leave out the screen a
   save leaves behind. Three such wraps stand in the golden files as they are today.
-- The kit, sessions and accounts pickers. They have no walk.
-- The look on the validated engine. 113 of the 121 golden frames of the full-screen editor come
-  from walks against the docker stand-in, which answers as an engine the product refuses. 83 of
+- The kit, sessions and accounts pickers beyond one walk of each view at 24x80: the list, a
+  menu, the trash and Ctrl-C.
+- The look on the validated engine. 114 of the 134 golden frames of the egress editor come
+  from walks against the docker stand-in, which answers as an engine the product refuses. 95 of
   them draw the amber line `A caged box will not start on this engine`, which takes a row. The
-  other 30 are reviews and the screens a walk ends on, which do not draw it. A Mac with Docker
-  Desktop never shows that line. Only eight frames are walked as your Mac draws them: the front
-  screen, the list, the review and the end at 24x80 and at 22x60. The Custom list with an open
-  group, find, add, a long policy and box scope are never drawn as the validated engine draws
-  them.
+  other 19 are reviews and the screens after a save, which do not draw it. A Mac with Docker
+  Desktop never shows that line. Twenty frames are walked as your Mac draws them: the front
+  screen, the list, the review and the end at 24x80 and at 22x60, and since 2026-11-13 the walk
+  `egress-mac` at 24x80 through the front screen, Custom, the Mode row, a group, a service's
+  hosts, find, the matches, a host refused, the review, a no and the save. A long policy and
+  box scope are never drawn as the validated engine draws them.
 
 To see every screen without a walk, open `test/pty/golden/gallery.html`. After a change to a
 screen, `test/pty/golden.sh review` shows only the frames that changed.
@@ -824,9 +847,10 @@ drop the mark.
   not see the font of Terminal.app, a colour scheme, what a terminal paints between two reads,
   how fast a key is answered or what a held key leaves behind. Most golden frames of the egress
   editor are walked on an engine the product refuses (item 5). Known and counted, not fixed:
-  `cleat config` blanks the rows it redraws on every key. Every review opens on an erased
-  screen. A host name of 67 characters or more wraps in the review at 80 columns. 34 of 320
-  screens break in a terminal set to draw ambiguous-width characters wide.
+  `cleat config` blanks the rows it redraws on every key. A host name of 67 characters or
+  more wraps in the review at 80 columns. 34 of 402 screens break in a terminal set to draw
+  ambiguous-width characters wide. Gone since 2026-11-13: every review opened on an erased
+  screen. The editor is drawn in place now and a review takes the place of its frame alone.
 - The host side of the owned cases on a Mac. They run on a Linux engine in a bottle with GNU
   tools on the host side, also in their run under bash 3.2.57. The one place the sweep cases
   lean on that differs on a Mac is the read of a file's time (`_path_mtime`), which takes its

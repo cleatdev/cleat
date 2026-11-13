@@ -10859,7 +10859,7 @@ try "vnext_handoff_t0_line" "waiting while the ticket reads requested" "$CLI" "$
 # Typeahead is drained before a relaunch. Drop the call.
 cat > "$SED_TMP" << 'SED'
 /^exec_claude()/,/^}$/{
-  /_handoff_drain_typeahead$/d
+  /^      _ui_drain$/d
 }
 SED
 try "vnext_handoff_drain" "drains typeahead" "$CLI" "$EXEC_CLAUDE_BATS"
@@ -11694,8 +11694,8 @@ try "v150_safe_str_no_sed" "one invalid byte does not kill the picker" "$CLI" "$
 # Typeahead is drained before the handover question, or a buffered Enter from
 # the picker answers it yes and a running session is restarted unasked.
 cat > "$SED_TMP" << 'SED'
-/^      _handoff_drain_typeahead$/{
-  s@^      _handoff_drain_typeahead$@      :@
+/^_account_handoff()/,/^}$/{
+  s@^      _ui_drain$@      :@
 }
 SED
 try "v150_handoff_drains_before_ask" "a keystroke typed before the question is not an answer to it" "$CLI" "$HANDOFF_BATS"
@@ -17111,7 +17111,7 @@ try "vnext_egress_key_forks" "a keypress forks nothing and calls docker nothing"
 # The engine is probed once, when the editor opens.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_build()/,/^}$/{
-  s@^  _UI_F=\$'\\033\[H'$@  _EGE_ENGINE=""; _egress_editor_engine; _UI_F=$'\\033[H'@
+  s@^  _ui_begin$@  _EGE_ENGINE=""; _egress_editor_engine; _ui_begin@
 }
 SED
 try "vnext_egress_engine_once" "the egress editor probed the engine with docker on every key"
@@ -17263,42 +17263,46 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_hosts_give_way" "host rows give way to pack rows in a short window" "$CLI" "$EGRESS_UI_BATS"
 
-# The full screen: taken and given back, on every exit, Ctrl-C included.
+# In place: the alternate screen put back. The editor was a full screen there
+# until 2026-11, the one screen that did not look like the others.
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  s@^  printf '\\033\[?1049h\\033\[?25l\\033\[H\\033\[2J'$@  printf '\\033[?25l\\033[H\\033[2J'@
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\033[?1049h\\n\\033[?25l'@
 }
 SED
-try "vnext_egress_alt_screen" "the editor takes the alternate screen and gives it back" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_alt_screen" "the editor is drawn in place under one blank line" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  s@^    trap '_ui_restore; echo ""; exit 130' INT TERM HUP$@    trap 'echo ""; exit 130' INT TERM HUP@
+  s@^    trap '_ui_restore; exit 130' INT TERM HUP$@    trap 'exit 130' INT TERM HUP@
 }
 SED
 try "vnext_egress_interrupt_restores" "an interrupt restores the cursor, echo and the screen" "$CLI" "$EGRESS_UI_BATS"
 
+# The painter no longer erased what a taller frame left below.
 cat > "$SED_TMP" << 'SED'
-/^_egress_frame_build()/,/^}$/{
-  /^  _UI_F+=\$'\\033\[J'$/d
+/^_ui_paint()/,/^}$/{
+  s@printf '%s%s\\033\[J\\r%s'@printf '%s%s\\r%s'@
 }
 SED
-try "vnext_egress_frame_clears" "every frame starts at the top left and clears what is below it" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_frame_clears" "every frame is painted from the row the cursor waits on" "$CLI" "$EGRESS_UI_BATS"
 
-# Prompts and the review draw inside the full screen, never under a list.
+# A typed field is the frame's last line, never a line printed under it.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_echo()/,/^}$/{
-  s@^  printf '\\033\[%d;1H\\033\[K  %s%s%s %s' "\$_UI_N" @  printf '\\n  %s%s%s %s' @
+/^_ui_field_echo()/,/^}$/{
+  s@^    printf '\\033\[%dB\\r\\033\[K  %s%s%s %s\\033\[?25h' \$(( _UI_DRAWN - 1 )) @    printf '\\n  %s%s%s %s\\033[?25h' @
 }
 SED
 try "vnext_egress_prompt_in_frame" "a prompt draws inside the frame, never under it" "$CLI" "$EGRESS_UI_BATS"
 
+# The review takes the frame's place: the frame is erased first. Left
+# standing, the review was printed over its title.
 cat > "$SED_TMP" << 'SED'
-/^_egress_tui_review()/,/^}$/{
-  /^  printf '\\033\[H\\033\[2J'$/d
+/^_ui_handover()/,/^}$/{
+  /^  _ui_gone$/d
 }
 SED
-try "vnext_egress_review_own_screen" "the review has a screen of its own and a no brings the list back" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_review_own_screen" "the review takes the frame's place as printed lines" "$CLI" "$EGRESS_UI_BATS"
 
 # The editor never opens when a save would be refused.
 cat > "$SED_TMP" << 'SED'
@@ -17389,9 +17393,9 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_consequence_effective" "a box that follows every box into off asks, default no" "$CLI" "$EGRESS_UI_BATS"
 
-# The review is paged on the full screen.
+# A review longer than the window is shown a page at a time.
 cat > "$SED_TMP" << 'SED'
-/^_egress_review_show()/,/^}$/{
+/^_ui_page()/,/^}$/{
   s@^  room=\$(( _UI_ROWS - 3 ))$@  room=999@
 }
 SED
@@ -17449,28 +17453,30 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_entry_mode_off" "the editor opens under a refused capability when what it loads is off" "$CLI" "$EGRESS_UI_BATS"
 
-# The full screen: leaving it before a save's result, on a fallback, on any
-# exit, and Ctrl-C that only exits at the top level.
+# The region: closed before a save's result, on a fallback, on any exit, and
+# Ctrl-C that only exits at the top level.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
   /^        if _egress_tui_review; then$/{n;d;}
 }
 SED
-try "vnext_egress_save_leaves_first" "a save leaves the full screen first" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_save_leaves_first" "a save closes the region first" "$CLI" "$EGRESS_UI_BATS"
 
+# With nothing to save the region closes under its frame before the note.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  /^        if \[ "\$_EGS_OUT" = none \]; then$/{n;d;}
+  /^        if _egress_save_nothing; then$/{n;d;}
 }
 SED
-try "vnext_egress_none_leaves" "a save leaves the full screen first" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_none_leaves" "a save closes the region first" "$CLI" "$EGRESS_UI_BATS"
 
+# A window that got too small: the frame is erased before the typed picker.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  /^    if ! _egress_measure; then$/{n;d;}
+  /^    if ! _egress_measure || ! _egress_draw "\$_EG_CUR"; then$/{n;d;}
 }
 SED
-try "vnext_egress_typed_fallback_leaves" "a resize to a window too small runs the typed picker on the normal screen" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_typed_fallback_leaves" "a resize to a window too small erases the frame and runs the typed picker" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
@@ -17479,9 +17485,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_winch_trap" "a resize signal is measured at the next key" "$CLI" "$EGRESS_UI_BATS"
 
+# A resize while no field was open is measured before the field draws.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  /^    _egress_measure || return 1$/d
+/^_ui_field()/,/^}$/{
+  /^  if \[ "\$_UI_WINCH" = 1 \]; then$/,/^  fi$/{
+    /^    _ui_measure$/d
+  }
 }
 SED
 try "vnext_egress_prompt_resize" "a resize during a prompt ends it" "$CLI" "$EGRESS_UI_BATS"
@@ -17571,7 +17580,7 @@ try "vnext_egress_typed_meaning" "a 21 row terminal refuses the TUI and the text
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_tui_review()/,/^}$/{
-  /^    _ui_key$/d
+  s@^  if \[ "\$_EGS_OUT" = refused \]; then _ui_pause "    Press any key to go back."; fi$@  :@
 }
 SED
 try "vnext_egress_refusal_waits" "a refused save stays on screen until a key" "$CLI" "$EGRESS_UI_BATS"
@@ -17590,9 +17599,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_was_open" "leaving open for strict says what the box had" "$CLI" "$EGRESS_UI_BATS"
 
+# The handoff's line said Cancelled a second time, directly under the
+# editor's own closing line. After a save with nothing to change too.
 cat > "$SED_TMP" << 'SED'
 /^_egress_config_handoff()/,/^}$/{
-  s@^        if \[ "\${_EGS_OUT:-}" = none \]; then$@        if false; then@
+  s@^        echo -e "  Egress control is on with the Claude Code hosts only."$@        echo -e "  Cancelled. Egress control is on with the Claude Code hosts only."@
 }
 SED
 try "vnext_egress_handoff_none" "a save with nothing to change after the config row turned egress on" "$CLI" "$EGRESS_UI_BATS"
@@ -17607,22 +17618,22 @@ try "vnext_egress_offbox_redeny_regr" "a pack shown off for a box stayed allowed
 # ── The editor's prompts, footer and containers pack (2026-09-30) ──
 # Esc goes back from a prompt at once, leaving what is typed next unread.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
+/^_ui_field()/,/^}$/{
   s@^        \[ -z "[$]_ESC_REST" \] && { rc=1; break; } ;;$@        : ;;@
 }
 SED
 try "vnext_egress_prompt_esc_regr" "Esc did not leave the egress editor's add-a-host prompt"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  s@^      [$]'\\177'|[$]'\\b') _EG_IN="[$]{_EG_IN%?}" ;;$@      $'\\177'|$'\\b') ;;@
+/^_ui_field()/,/^}$/{
+  s@^      [$]'\\177'|[$]'\\b') _UI_IN="[$]{_UI_IN%?}" ;;$@      $'\\177'|$'\\b') ;;@
 }
 SED
 try "vnext_egress_prompt_backspace" "a prompt edits its line a key at a time" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  s@^      [$]'\\025') _EG_IN="" ;;$@      $'\\025') ;;@
+/^_ui_field()/,/^}$/{
+  s@^      [$]'\\025') _UI_IN="" ;;$@      $'\\025') ;;@
 }
 SED
 try "vnext_egress_prompt_ctrl_u" "a prompt edits its line a key at a time" "$CLI" "$EGRESS_UI_BATS"
@@ -17635,22 +17646,22 @@ SED
 try "vnext_egress_prompt_seq_rest" "a prompt edits its line a key at a time" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
+/^_ui_field()/,/^}$/{
   /^      \[\[:cntrl:\]\]) ;;$/d
 }
 SED
 try "vnext_egress_prompt_cntrl" "a prompt edits its line a key at a time" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_echo()/,/^}$/{
+/^_ui_field_echo()/,/^}$/{
   /^  if \[ "[$]{#t}" -gt "[$]room" \]; then/d
 }
 SED
 try "vnext_egress_prompt_scroll" "a long typed line keeps its end in view and never wraps" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_echo()/,/^}$/{
-  s@ "[$]_UI_N" "[$]_UI_B"@ "$((_UI_N + 1))" "$_UI_B"@
+/^_ui_field_echo()/,/^}$/{
+  s@ \$(( _UI_DRAWN - 1 )) "[$]_UI_B"@ $(( _UI_DRAWN )) "$_UI_B"@
 }
 SED
 try "vnext_egress_prompt_echo_row" "a prompt draws inside the frame, never under it" "$CLI" "$EGRESS_UI_BATS"
@@ -17714,50 +17725,55 @@ try "vnext_egress_key_ss3" "the key reader tells Esc from arrows, chords and lon
 
 # A key outside plain ASCII shows as ?, so a paste never loses a character.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  /^            \[ "[$]{#_EG_IN}" -lt 253 \] && _EG_IN="[$]_EG_IN?"$/d
+/^_ui_field()/,/^}$/{
+  /^            \[ "[$]{#_UI_IN}" -lt 253 \] && _UI_IN="[$]_UI_IN?"$/d
 }
 SED
 try "vnext_egress_prompt_placeholder" "a key that is not plain ASCII shows as" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  s@^            if \[ "[$]{_EG_PP\[2\]:-}" != "✘ Only plain ASCII can be typed here\." \]; then$@            if true; then@
+/^_ui_field()/,/^}$/{
+  s@^            if \[ -z "[$]_UI_NOTE" \]; then$@            if true; then@
 }
 SED
 try "vnext_egress_prompt_refusal_once" "a key that is not plain ASCII shows as" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  s@-lt 253 \] && _EG_IN="[$]_EG_IN[$]c"@-lt 99999 ] \&\& _EG_IN="$_EG_IN$c"@
+/^_ui_field()/,/^}$/{
+  s@-lt 253 \] && _UI_IN="[$]_UI_IN[$]c"@-lt 99999 ] \&\& _UI_IN="$_UI_IN$c"@
 }
 SED
 try "vnext_egress_prompt_cap" "a prompt holds 253 characters" "$CLI" "$EGRESS_UI_BATS"
 
+# The cursor was shown before it reached the field's row: for an instant it
+# stood on the title with the whole frame to its right and below it.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  /^  printf '\\033\[?25h'$/d
+/^_ui_field_echo()/,/^}$/{
+  s@^    printf '\\033\[%dB\\r\\033\[K  %s%s%s %s\\033\[?25h' @    printf '\\033[?25h\\033[%dB\\r\\033[K  %s%s%s %s' @
 }
 SED
 try "vnext_egress_prompt_cursor_on" "a prompt holds 253 characters" "$CLI" "$EGRESS_UI_BATS"
 
+# The frame after a field went back up with the cursor still showing.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  /^  printf '\\033\[?25l'$/d
+/^_ui_paint()/,/^}$/{
+  s@^    pre=\$'\\033\[?25l\\r'$@    pre=$'\\r'@
 }
 SED
 try "vnext_egress_prompt_cursor_off" "a prompt holds 253 characters" "$CLI" "$EGRESS_UI_BATS"
 
+# A resize while typing: a window that no longer holds the screen ends the field.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  /^      _egress_measure || { rc=1; break; }$/d
+/^_ui_field()/,/^}$/{
+  s@^      if ! "\$2" || ! _ui_paint; then rc=1; break; fi$@      "$2" || true; _ui_paint || true@
 }
 SED
 try "vnext_egress_prompt_resize_measure" "a resize while typing ends the prompt" "$CLI" "$EGRESS_UI_BATS"
 
+# A resize while typing: the frame is drawn again at the new size.
 cat > "$SED_TMP" << 'SED'
-/^_egress_prompt_line()/,/^}$/{
-  /^      _egress_draw "[$]_EG_CUR"$/d
+/^_ui_field()/,/^}$/{
+  s@^      if ! "\$2" || ! _ui_paint; then rc=1; break; fi$@      if ! "$2"; then rc=1; break; fi@
 }
 SED
 try "vnext_egress_prompt_resize_redraw" "a resize while typing ends the prompt" "$CLI" "$EGRESS_UI_BATS"
@@ -18964,7 +18980,7 @@ try "vnext_egress_uir12_typed_nolimits_repairs" "No limits typed over lists with
 # the risk lines too: without the fold the test that counts them fails.
 cat > "$SED_TMP" << 'SED'
 /^_egress_review_show()/,/^}$/{
-  s@^  rest="\$_EGFOLD"\$'\\n'$@  rest="$1"$'\\n'@
+  s@^  _ui_page "\$_EGFOLD"$@  _ui_page "$1"@
 }
 SED
 try "vnext_egress_uir12_review_every_line" "the first line names the choice" "$CLI" "$EGRESS_UI_BATS"
@@ -19785,26 +19801,25 @@ try "vnext_egress_gateway_here_host_mnt" "names this directory's policy folder b
 # (test/pty/README.md) and need python3.
 EGRESS_PTY_BATS="$REPO_ROOT/test/unit/egress_pty.bats"
 
-# The editor never took the alternate screen, so it drew over the shell's lines.
+# The editor took the alternate screen again: the shell's lines left the
+# window while it was open and nothing of it stayed in the scrollback.
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?25l@
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\033[?1049h\\n\\033[?25l'@
 }
 SED
-try "vnext_egress_pty_alt_screen_enter" "the editor draws on the alternate screen" "$CLI" "$EGRESS_PTY_BATS"
+try "vnext_egress_pty_alt_screen_enter" "the editor is drawn under the shell's lines" "$CLI" "$EGRESS_PTY_BATS"
 
-# A way out left the terminal on the alternate screen.
-cat > "$SED_TMP" << 'SED'
-/^_ui_restore()/,/^}$/{
-  s@printf '\\033[[]?25h\\033[[]?1049l'@printf '\\033[?25h'@
-}
-SED
-try "vnext_egress_pty_alt_screen_leave" "leave the front screen with nothing written" "$CLI" "$EGRESS_PTY_BATS"
+# vnext_egress_pty_alt_screen_leave stood here: a way out that left the
+# terminal on the alternate screen. No screen enters it since 2026-11, so
+# there is nothing to leave. What a signal's way out must still do is held
+# by vnext_ui_restore_under_frame, vnext_ui_restore_shows_cursor and the two
+# entries below.
 
-# The frames were drawn with the cursor showing, parked under the legend.
+# The frames were drawn with the cursor showing, parked on the title.
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?1049h@
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\n'@
 }
 SED
 try "vnext_egress_pty_cursor_hidden_in_frames" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
@@ -19815,7 +19830,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  _ui_echo_restore$@  :@
 }
 SED
-try "vnext_egress_pty_echo_back_on_exit" "leave the review question with nothing written" "$CLI" "$EGRESS_PTY_BATS"
+try "vnext_egress_pty_echo_back_on_exit" "leave the front screen with nothing written" "$CLI" "$EGRESS_PTY_BATS"
 
 # The EXIT trap no longer gave the terminal back, so Ctrl-C left all three wrong.
 cat > "$SED_TMP" << 'SED'
@@ -19850,12 +19865,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_pty_winch_trap" "a resize redraws the front screen" "$CLI" "$EGRESS_PTY_BATS"
 
-# A window shrunk below the minimum got the typed choices on the alternate
-# screen, with no echo and no cursor.
+# A window shrunk below the minimum got the typed choices with the region
+# still open: no echo and no cursor.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  /^    if ! _egress_measure; then$/,/^    fi$/{
-    s@^      _ui_close$@      :@
+  /^    if ! _egress_measure || ! _egress_draw "\$_EG_CUR"; then$/,/^    fi$/{
+    s@^      _ui_close erase$@      :@
   }
 }
 SED
@@ -20095,15 +20110,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_screens_config_erase_per_key" "a key in cleat config never erases the whole screen" "$CLI" "$PTY_SCREENS_BATS"
 
-# Every frame of the full screen was drawn after an erase of the whole
-# screen: each key blanked it on the way.
+# Every line of a frame was erased before its text was written, as cleat
+# config still does: each key blanked the rows on the way.
 cat > "$SED_TMP" << 'SED'
-/^_ui_paint()/,/^}$/{
-  s@printf '%s' "[$]_UI_F"@printf '\\033[2J%s' "$_UI_F"@
+/^_ui_line()/,/^}$/{
+  s@^  _UI_F+="\$1\${_UI_K}"$@  _UI_F+=$'\\033[2K'"$1"@
 }
 SED
 try "vnext_screens_egress_erase_per_frame" "no key on the front screen, the list, a group" "$CLI" "$PTY_SCREENS_BATS"
-try "vnext_screens_egress_erase_in_prompts" "the prompts and the review of the egress editor never scroll" "$CLI" "$PTY_SCREENS_BATS"
+
+# The pause of a long review wiped the whole screen again before the next
+# page, as it did on the alternate screen, which kept no scrollback.
+cat > "$SED_TMP" << 'SED'
+/^_ui_hold()/,/^}$/{
+  s@^  printf '\\r\\033\[K'$@  printf '\\033[2J'@
+}
+SED
+try "vnext_screens_egress_erase_in_prompts" "the prompts and the review of the egress editor never erase the whole screen" "$CLI" "$PTY_SCREENS_BATS"
 
 # The tick of a capability became a character the screens had not drawn.
 cat > "$SED_TMP" << 'SED'
@@ -20120,7 +20143,7 @@ try "vnext_screens_new_glyph" "the characters outside ASCII are the listed ones"
 # rewrites only its own tracked files.
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  s@printf '\\033[[]?1049h\\033[[]?25l@printf '\\033[?1049h\\033[?7l\\033[?25l@
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\n\\033[?7l\\033[?25l'@
 }
 SED
 try "vnext_screens_unmodelled_sequence" "tmux draws every stopped screen" "$CLI" "$PTY_SCREENS_BATS"
@@ -20195,6 +20218,216 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_screens_account_colour_only" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# ── The egress editor in place (the screen kit, 2026-11) ──
+# One entry for each thing the region must do. The sourced tests read the
+# bytes, the walks under a pty read what a terminal made of them.
+
+# The cursor went up one row short after a frame, so the next frame was
+# drawn a row lower and left its old title above it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_paint()/,/^}$/{
+  s@up=\$'\\033\['"\$(( _UI_N - 1 ))A"@up=$'\\033['"$(( _UI_N - 2 ))A"@
+}
+SED
+try "vnext_ui_paint_up_one_short" "every frame is painted from the row the cursor waits on" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_pty_paint_up_one_short" "each row of the front screen shows its own pane" "$CLI" "$EGRESS_PTY_BATS"
+
+# A frame taller than the window less one row was painted: it pushes its own
+# first line out of the window and the way back up is lost.
+cat > "$SED_TMP" << 'SED'
+/^_ui_paint()/,/^}$/{
+  /^  \[ "\$_UI_N" -le \$(( _UI_ROWS - 1 )) \] || return 1$/d
+}
+SED
+try "vnext_ui_paint_cap" "one taller than the window less a row is never painted" "$CLI" "$EGRESS_UI_BATS"
+
+# The blank line above the title was printed twice.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\n\\n\\033[?25l'@
+}
+SED
+try "vnext_ui_open_blank_twice" "a region opens with one blank line and the cursor hidden" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_pty_open_blank_twice" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
+
+# Back from printed lines the frame was drawn with no blank line above it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_resume()/,/^}$/{
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\033[?25l'@
+}
+SED
+try "vnext_ui_resume_blank_line" "the review takes the frame's place as printed lines" "$CLI" "$EGRESS_UI_BATS"
+
+# A signal or an exit showed the cursor where it stood, on the frame's first
+# line: the shell's prompt was printed over the title.
+cat > "$SED_TMP" << 'SED'
+/^_ui_restore()/,/^}$/{
+  s@^  if \[ "\$_UI_AT" = lines \]; then printf '\\n'; else _ui_under; fi$@  if [ "$_UI_AT" = lines ]; then printf '\\n'; fi@
+}
+SED
+try "vnext_ui_restore_under_frame" "an interrupt restores the cursor, echo and the screen" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_pty_restore_under_frame" "leave the Custom list" "$CLI" "$EGRESS_PTY_BATS"
+
+# A signal's way out no longer showed the cursor. In the real binary main's
+# own exit trap shows it again, so only the bytes of the kit can tell.
+cat > "$SED_TMP" << 'SED'
+/^_ui_restore()/,/^}$/{
+  /^  printf '\\033\[?25h'$/d
+}
+SED
+try "vnext_ui_restore_shows_cursor" "closing puts the cursor under the frame or erases it" "$CLI" "$EGRESS_UI_BATS"
+
+# Closing with the frame kept left the cursor on the frame's first line.
+cat > "$SED_TMP" << 'SED'
+/^_ui_close()/,/^}$/{
+  s@^  if \[ "\${1:-keep}" = erase \]; then _ui_gone; else _ui_under; fi$@  if [ "${1:-keep}" = erase ]; then _ui_gone; fi@
+}
+SED
+try "vnext_ui_close_keep_under_frame" "closing puts the cursor under the frame or erases it" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_pty_close_keep_under_frame" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
+
+# The erase from a typed field went up one row short and left the title.
+cat > "$SED_TMP" << 'SED'
+/^_ui_gone()/,/^}$/{
+  s@^    prompt) printf '\\033\[?25l\\r\\033\[%dA\\033\[J' "\$_UI_DRAWN" ;;$@    prompt) printf '\\033[?25l\\r\\033[%dA\\033[J' "$(( _UI_DRAWN - 1 ))" ;;@
+}
+SED
+try "vnext_ui_gone_from_field" "closing puts the cursor under the frame or erases it" "$CLI" "$EGRESS_UI_BATS"
+
+# Nothing to save was decided after the frame was erased: enter with nothing
+# changed left one line and no frame, where q leaves the frame.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s@^        if _egress_save_nothing; then$@        if false; then@
+}
+SED
+try "vnext_ui_nothing_to_save_before_frame_goes" "a save closes the region first" "$CLI" "$EGRESS_UI_BATS"
+
+# A key typed before the save question was on the screen answered it: Enter
+# twice saved a policy with the review never read.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_review()/,/^}$/{
+  /^    if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_ui_drain_before_save_question" "a key typed before the save question is on the screen does not answer it"
+try "vnext_ui_drain_before_save_question_ui" "what was typed at the frame is dropped right before the review asks" "$CLI" "$EGRESS_UI_BATS"
+
+# The same for a question whose default is no.
+cat > "$SED_TMP" << 'SED'
+/^_egress_ask_no()/,/^}$/{
+  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_ui_drain_before_no_question" "a key typed before the pause of a long review is on the screen does not page on"
+try "vnext_ui_drain_before_no_question_ui" "what was typed at the frame is dropped right before the review asks" "$CLI" "$EGRESS_UI_BATS"
+
+# The same for the pause of a long review.
+cat > "$SED_TMP" << 'SED'
+/^_ui_hold()/,/^}$/{
+  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_ui_drain_before_pause" "a key typed before the pause of a long review is on the screen does not page on"
+try "vnext_ui_drain_before_pause_ui" "a frame gives way to printed lines erased" "$CLI" "$EGRESS_UI_BATS"
+
+# A key typed at a pause answered the question printed under the next page.
+cat > "$SED_TMP" << 'SED'
+/^_ui_page()/,/^}$/{
+  /^      _UI_DRAIN=1$/d
+}
+SED
+try "vnext_ui_drain_after_pause" "a key typed before the pause of a long review is on the screen does not page on"
+
+# The handover no longer marked what was typed at the frame to be dropped.
+cat > "$SED_TMP" << 'SED'
+/^_ui_handover()/,/^}$/{
+  /^  _UI_DRAIN=1$/d
+}
+SED
+try "vnext_ui_handover_marks_drain" "a frame gives way to printed lines erased" "$CLI" "$EGRESS_UI_BATS"
+
+# Back from printed lines the terminal's echo stayed on: a key that arrived
+# while a frame was drawn was echoed into it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_resume()/,/^}$/{
+  /^  _ui_echo_off$/d
+}
+SED
+try "vnext_ui_resume_echo_off" "back from printed lines a screen turns the terminal's echo off again"
+
+# A terminal that takes no escape sequence got a frame of them as text.
+cat > "$SED_TMP" << 'SED'
+/^_ui_terminal()/,/^}$/{
+  s@^  case "\${TERM:-}" in ""|dumb) return 1 ;; esac$@  :@
+}
+SED
+try "vnext_ui_terminal_dumb" "a terminal that takes no escape sequence gets the typed choices and no frame"
+try "vnext_ui_terminal_dumb_ui" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+
+# A window whose size was never told got a frame sized by a guess.
+cat > "$SED_TMP" << 'SED'
+/^_ui_terminal()/,/^}$/{
+  s@^  _term_measured$@  return 0@
+}
+SED
+try "vnext_ui_terminal_unmeasured" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+
+# The measured reading fell back to tput and the guess like the other one.
+cat > "$SED_TMP" << 'SED'
+/^_term_size()/,/^}$/{
+  s@^    if \[\[ -n "\$rows" && -n "\$cols" \]\]; then printf '%s %s' "\$rows" "\$cols"; fi$@    printf '%s %s' "${rows:-24}" "${cols:-80}"@
+}
+SED
+try "vnext_ui_term_measured" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+
+# A window narrower than a screen asked for was drawn on all the same.
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  /^  \[ "\$_UI_COLS" -ge "\${1:-1}" \] || return 1$/d
+}
+SED
+try "vnext_ui_can_draw_columns" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+
+# The editor asked the window's size alone and no longer the kit whether a
+# screen can be drawn at all.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s@^  if ! _ui_can_draw "\$_EGRESS_MIN_COLS" \$(( _EGRESS_CHROME_LINES + _EGRESS_PANE_LINES + _EGRESS_MIN_PAGE + 1 )) || ! _egress_measure; then$@  if ! _egress_measure; then@
+}
+SED
+try "vnext_ui_editor_asks_can_draw" "a terminal the kit cannot draw on gets the typed choices and no frame" "$CLI" "$EGRESS_UI_BATS"
+
+# tput fails in a terminal with no cursor capability and was the last
+# command of its list: every command that showed the cursor ended there
+# with status 1.
+cat > "$SED_TMP" << 'SED'
+s@^_cursor_show() { _is_tty && { command -v tput &>/dev/null && tput cnorm 2>/dev/null; } || true; return 0; }$@_cursor_show() { _is_tty \&\& { command -v tput \&>/dev/null \&\& tput cnorm 2>/dev/null; }; return 0; }@
+SED
+try "vnext_cursor_show_no_capability" "a terminal that takes no escape sequence gets the typed choices and no frame"
+
+# The source half of the rule that no screen takes the whole terminal.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^  printf '\\n\\033\[?25l'$@  printf '\\033[?1049h\\n\\033[?25l'@
+}
+SED
+try "vnext_ui_no_full_screen_source" "no line of code takes the whole screen"
+
+# The guards of the one key reader and the one painter bite: a reader and a
+# painter in a new function at the end of the file.
+cat > "$SED_TMP" << 'SED'
+$a\
+_new_menu_of_mine() { local k; IFS= read -rsn1 k; printf '%s' "$k"; }
+SED
+try "vnext_ui_guard_new_reader" "a key is read and stty is called by the screen kit alone"
+
+cat > "$SED_TMP" << 'SED'
+$a\
+_new_painter_of_mine() { printf '\\033[2K%s' "$1"; }
+SED
+try "vnext_ui_guard_new_painter" "an escape sequence is written by the screen kit alone"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

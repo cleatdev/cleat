@@ -14,6 +14,9 @@ USAGE
   ptydrive.py get <result.json> styles <name> [<n>] the styled runs of a frame
   ptydrive.py get <result.json> cursor <name>       "<row> <col> shown|hidden"
   ptydrive.py get <result.json> screen <name>       "main|alt <rows>x<cols>"
+  ptydrive.py get <result.json> echo <name>         "on" or "off": whether the
+                                                    terminal echoed typed keys
+                                                    when the frame was kept
   ptydrive.py get <result.json> fits <name>         "fits", or the rows that reach
                                                     the window's last column
   ptydrive.py get <result.json> verdict             "exit 0, terminal sane"
@@ -34,8 +37,9 @@ OPTIONS OF run
   --raw FILE         save the raw bytes the program wrote
 
 STEPS (one argument each, run in order)
-  frame          wait for a whole full-screen frame drawn after the last key.
-                 Cleat's editors end every frame with ESC[J, so this is exact.
+  frame          wait for a whole frame drawn after the last key. A screen
+                 on Cleat's screen kit ends every frame with ESC[J, so this
+                 is exact.
   wait:TEXT      wait until TEXT is on a row of the screen
   gone:TEXT      wait until TEXT is on no row
   at:TEXT        wait until the cursor sits right after TEXT on its row, as it
@@ -79,15 +83,17 @@ WHEN A KEY IS SENT
       acts on Ctrl-D, Ctrl-U and Backspace and the program never sees them.
   So press: and key: wait until the terminal shows the program asking: it is
   in key-at-a-time mode (ICANON off), or it echoes what is typed, which is a
-  typed line prompt. Line mode with echo off is a full-screen program between
-  two keys. There the driver waits. Where /proc tells (Linux) the program must
+  typed line prompt. Line mode with echo off is a screen between two keys.
+  There the driver waits. Where /proc tells (Linux) the program must
   also be asleep, which is what blocked in a read looks like. A program that
   never asks within the deadline fails the step with those words.
 
 RESULT
   frames: name, step, screen (main or alt), rows, cols, lines (one string per
   row, right-stripped), widths (columns in use per row), cursor [row, col]
-  from 0, cursor_hidden, styles.
+  from 0, cursor_hidden, styles. A frame kept by snap: also has echo and
+  line_mode: whether the terminal echoed typed keys and read a line at a
+  time at that moment (null when it could not be asked).
   A last frame named "end" is always taken.
   exit: the exit status, 128 + n after signal n, null when it never ended.
   sane: true when the program ended with the terminal as it found it: off the
@@ -303,6 +309,7 @@ class Emulator:
         self.saved_style = PLAIN
         self.modes = {}                # private modes other than 25 and 1049
         self.alt_entered = 0
+        self.addressed = 0             # CSI H seen: the cursor put at an address
         self.shows = 0                 # CSI ? 25 h seen: the cursor shown
         self.frames = 0                # CSI J seen: whole frames drawn
         self.state = GROUND
@@ -377,6 +384,7 @@ class Emulator:
             col = (nums[1] if len(nums) > 1 else None) or 1
             if row > g.rows or col > g.cols:
                 self.outside += 1
+            self.addressed += 1
             g.r = max(0, min(row - 1, g.rows - 1))
             g.c = max(0, min(col - 1, g.cols - 1))
             g.wrap = False
@@ -979,6 +987,7 @@ class Session:
             "termios_same": None,
             "termios_diff": "",
             "alt_entered": self.emu.alt_entered,
+            "frames_drawn": self.emu.frames,
             "sane": None,
         }
         if self.stopped:
@@ -1053,6 +1062,11 @@ class Walk:
         if any(fr["name"] == name for fr in self.frames):
             raise Usage("two frames named %s" % name)
         fr = self.sess.emu.frame(name, step)
+        # How the terminal stood for typed keys at this moment. Not on the
+        # tape, which replays the screen alone.
+        lflag = self.sess._lflag() if self.sess.rc is None else None
+        fr["echo"] = None if lflag is None else bool(lflag & termios.ECHO)
+        fr["line_mode"] = None if lflag is None else bool(lflag & termios.ICANON)
         self.frames.append(fr)
         self.sess.tape.append({"t": "snap", "name": name, "step": step})
         if shown:
@@ -1226,7 +1240,7 @@ def cmd_run(argv):
 
 def cmd_get(argv):
     if len(argv) < 2:
-        raise Usage("get <result.json> frame|row|styles|cursor|screen|fits|verdict|field|names ...")
+        raise Usage("get <result.json> frame|row|styles|cursor|screen|echo|fits|verdict|field|names ...")
     with open(argv[0], encoding="utf-8") as f:
         result = json.load(f)
     what, rest = argv[1], argv[2:]
@@ -1259,6 +1273,9 @@ def cmd_get(argv):
     elif what == "screen" and len(rest) == 1:
         fr = frame(rest[0])
         out.write("%s %dx%d\n" % (fr["screen"], fr["rows"], fr["cols"]))
+    elif what == "echo" and len(rest) == 1:
+        echo = frame(rest[0]).get("echo")
+        out.write("%s\n" % ("unknown" if echo is None else "on" if echo else "off"))
     elif what == "fits" and len(rest) == 1:
         # Cleat cuts every line one column short of the window, so a row that
         # reaches the last column is a line that was not measured.
@@ -1276,7 +1293,7 @@ def cmd_get(argv):
         v = result[rest[0]]
         out.write((v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)) + "\n")
     else:
-        raise Usage("get <result.json> frame|row|styles|cursor|screen|fits|verdict|field|names ...")
+        raise Usage("get <result.json> frame|row|styles|cursor|screen|echo|fits|verdict|field|names ...")
     return 0
 
 

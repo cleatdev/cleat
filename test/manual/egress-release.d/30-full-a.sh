@@ -219,7 +219,8 @@ p30_gw_watch() {
 }
 # p30_stty_part FILE: the stty -a block the --wrap-stty wrapper printed after the TUI.
 p30_stty_part() { awk '/speed [0-9]+ baud/ { on = 1 } on { print } /__MT_TTY_END__/ { exit }' "$1"; }
-# p30_rawseq RAW: which cursor sequence came last, whether the last alternate screen was left.
+# p30_rawseq RAW: which cursor sequence came last and whether the alternate screen was ever
+# entered. Since 2026-11-13 the editor is drawn in place and never enters it (alt_on=0).
 p30_rawseq() {
   LC_ALL=C awk 'BEGIN { RS = "\033" } NR > 1 {
       if (substr($0, 1, 5) == "[?25h") last = "h"
@@ -1508,8 +1509,7 @@ st_2_13a() {
   expect_not_match "icanon is not off (no -icanon)" '(^|[[:space:]])-icanon([[:space:]]|$)'
   run_cmd -q -t 30 -- p30_rawseq "$ra"
   expect_contains "the last cursor sequence shows the cursor (ESC [?25h)" "last25=h"
-  expect_contains "the alternate screen was entered" "alt_on=1"
-  expect_contains "the alternate screen was left" "alt_off=1"
+  expect_contains "the editor never took the alternate screen: it is drawn in place" "alt_on=0"
   p30_item_end 10
 
   p30_item_begin "11. Save"

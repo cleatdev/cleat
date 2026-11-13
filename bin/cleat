@@ -363,8 +363,13 @@ _is_tty() { [[ -t 1 ]]; }
 # human but corrupts any output meant to be captured: `cd "$(cleat fork path
 # feat-a)"` got the path plus a newline plus \033[?12l\033[?25h and failed with
 # "no such file or directory". Found on a host run 2026-07-31.
-_cursor_hide() { _is_tty && { command -v tput &>/dev/null && tput civis 2>/dev/null; }; return 0; }
-_cursor_show() { _is_tty && { command -v tput &>/dev/null && tput cnorm 2>/dev/null; }; return 0; }
+#
+# The list ends in `|| true`. tput fails in a terminal that has no such
+# capability (TERM dumb, an empty TERM) and it is the last command of both
+# lists, where strict mode takes a failure for the script's: every command
+# that hid or showed the cursor ended there with status 1 and no word.
+_cursor_hide() { _is_tty && { command -v tput &>/dev/null && tput civis 2>/dev/null; } || true; return 0; }
+_cursor_show() { _is_tty && { command -v tput &>/dev/null && tput cnorm 2>/dev/null; } || true; return 0; }
 
 # Stricter than _is_tty (which checks stdout alone): BOTH stdin and stdout must be
 # a real terminal. Used only by the one place Cleat deliberately BLOCKS for a
@@ -419,12 +424,17 @@ _has_unicode() {
 # whose window size was never set reports "0 0" with rc 0, and a leading-zero
 # value would be read as octal by (( )) and kill the binary under `set -e`.
 _term_size() {
-  local rows="" cols="" sz
+  local rows="" cols="" sz want="${1:-}"
   sz="$(stty size 2>/dev/null || true)"
   set -- $sz
   rows="${1:-}"; cols="${2:-}"
   case "$rows" in ''|0*|*[!0-9]*) rows="" ;; esac
   case "$cols" in ''|0*|*[!0-9]*) cols="" ;; esac
+  # Asked for what was measured: the live reading alone, or nothing.
+  if [[ "$want" == measured ]]; then
+    if [[ -n "$rows" && -n "$cols" ]]; then printf '%s %s' "$rows" "$cols"; fi
+    return 0
+  fi
   if [[ -z "$rows" || -z "$cols" ]] && command -v tput >/dev/null 2>&1; then
     [[ -n "$rows" ]] || rows="$(tput lines 2>/dev/null || true)"
     [[ -n "$cols" ]] || cols="$(tput cols 2>/dev/null || true)"
@@ -432,6 +442,15 @@ _term_size() {
     case "$cols" in ''|0*|*[!0-9]*) cols="" ;; esac
   fi
   printf '%s %s' "${rows:-24}" "${cols:-80}"
+}
+
+# Whether the terminal told its size: stty size gave two numbers above zero.
+# _term_size hides a failed measurement behind 24 80 on purpose, which costs
+# nothing where a guess only cuts a row short. A screen drawn in place must
+# know the difference: a frame taller than the real window walks down a row
+# on every key.
+_term_measured() {
+  [[ -n "$(_term_size measured)" ]]
 }
 
 # One row's worth of sanitized title, for the line-oriented render sites.
@@ -675,10 +694,23 @@ _read_esc_rest() {
 # the cut, the fold, the colours, the key reader, the way into a screen and
 # out of it, the echo pair and the resize flag. The editor runs on all of it.
 # cleat session and cleat account use the echo pair, cleat config the cut.
-# The alternate screen is still entered: _ui_open is the editor's full screen
-# as it was, under the name the screens will share.
+#
+# A screen is a region on the shell's own screen, under the command line: the
+# lines from its frame's first line down. It is drawn in place and stays in
+# the scrollback. No alternate screen, no cursor address, no whole-screen
+# erase. Every sequence a region writes: ESC[K, ESC[J, ESC[<n>A, ESC[<n>B,
+# ESC[?25l, ESC[?25h and colours.
+#
+# Four things hold a region together. No line is wider than the window minus
+# one column, so none wraps. No frame is taller than the window minus one
+# row: drawn from any row it then scrolls the terminal by the rows it lacks
+# and its first line stays in view, so the way back up is always the frame's
+# own height. While a key is awaited the cursor is hidden in column 1 of the
+# frame's first line. The one exception is a typed field, where it stands
+# after the typed text on the frame's last line. Nothing else prints while a
+# frame stands.
 
-# 1 while a region is open: set by _ui_open, cleared by _ui_restore.
+# 1 while a region is open: set by _ui_open, cleared when it closes.
 _UI_ON=0
 # The window as _ui_measure read it.
 _UI_ROWS=24
@@ -692,6 +724,29 @@ _UI_OLD_EXIT=""
 _UI_EXIT_SET=0
 # The terminal's state as _ui_echo_off found it. Empty when nothing is saved.
 _UI_STTY=""
+# The frame being built and its line count.
+_UI_F=""
+_UI_N=0
+# The lines of the frame that stands on the screen.
+_UI_DRAWN=0
+# Where the cursor waits while a region is open. top: hidden, in column 1 of
+# the frame's first line. prompt: shown, after the typed text on the frame's
+# last line. lines: printed lines took the frame's place and the cursor is
+# wherever they left it. none: no frame stands and the cursor is in column 1
+# of an empty row under a blank line, as a region opens.
+_UI_AT=none
+# 1 when printed lines took a frame's place: the next read from the keyboard
+# first drops what was typed before, which was typed at the frame.
+_UI_DRAIN=0
+# A typed field: its label while it is open, the text typed into it and the
+# note it leaves for the screen's pane.
+_UI_FIELD=""
+_UI_IN=""
+_UI_NOTE=""
+# What a field takes from the keyboard: printable ASCII, listed rather than a
+# range, which can collate in a UTF-8 locale. A wide character would wrap the
+# line.
+_UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~'
 
 # The colours as bytes, once: the frame is written with %s, which would print
 # a \033 spelling as it is.
@@ -758,8 +813,29 @@ _ui_echo_restore() {
 # The command of an EXIT trap out of what `trap -p EXIT` printed.
 _ui_trap_arg() { _UI_OLD_EXIT="${2:-}"; }
 
-# Takes the terminal: the alternate screen, the cursor hidden, echo off. Its
-# traps give all of it back on Ctrl-C or on any exit, however abrupt. A resize
+# Whether a person sits at a terminal a region can be drawn on: stdin and
+# stdout are one, it takes escape sequences (TERM is set and not dumb) and it
+# told its size. A function, so a test that has no terminal can say yes.
+_ui_terminal() {
+  _is_interactive || return 1
+  case "${TERM:-}" in ""|dumb) return 1 ;; esac
+  _term_measured
+}
+
+# The one spelling of "a person at a window that can hold this": a terminal
+# as above with at least <columns> by <rows>. It measures the window. The
+# caller runs its typed form or its plain list when this says no.
+_ui_can_draw() {                         # <min columns> <min rows>
+  _ui_terminal || return 1
+  _ui_measure
+  [ "$_UI_COLS" -ge "${1:-1}" ] || return 1
+  [ "$_UI_ROWS" -ge "${2:-1}" ] || return 1
+  return 0
+}
+
+# Opens a region: echo off, the cursor hidden, one blank line under the
+# command line. The frame's first line is the row under that blank. Its traps
+# give the terminal back on Ctrl-C or on any exit, however abrupt. A resize
 # only sets a flag and the next key measures again. The key reader is not
 # interrupted by it (bash 3.2.57 and 5.2). A key is the next moment anything
 # would be drawn anyway.
@@ -774,14 +850,17 @@ _ui_open() {
   local t=""
   _UI_ON=1
   _UI_WINCH=0
+  _UI_AT=none
+  _UI_DRAWN=0
+  _UI_DRAIN=0
   trap '((_UI_WINCH = 1))' WINCH
-  # A strict-mode exit inside the editor must not leave the terminal on the
-  # alternate screen with no cursor and no echo, so the EXIT trap gives it
-  # back. Ctrl-C only exits: on bash 4 and later the trap runs inside the key
-  # reader, which puts back its own echo-off state as it unwinds, after any
-  # restore the trap made. The EXIT trap runs after that. Only at the top
-  # level: in a subshell the EXIT trap belongs to whoever made the subshell,
-  # so there the interrupt restores itself.
+  # A strict-mode exit inside a screen must not leave the terminal with no
+  # cursor and no echo, so the EXIT trap gives it back. Ctrl-C only exits: on
+  # bash 4 and later the trap runs inside the key reader, which puts back its
+  # own echo-off state as it unwinds, after any restore the trap made. The
+  # EXIT trap runs after that. Only at the top level: in a subshell the EXIT
+  # trap belongs to whoever made the subshell, so there the interrupt
+  # restores itself.
   _UI_OLD_EXIT=""
   _UI_EXIT_SET=0
   if [ "$BASH_SUBSHELL" = 0 ]; then
@@ -791,31 +870,74 @@ _ui_open() {
     trap 'exit 130' INT TERM HUP
     _UI_EXIT_SET=1
   else
-    trap '_ui_restore; echo ""; exit 130' INT TERM HUP
+    trap '_ui_restore; exit 130' INT TERM HUP
   fi
   _ui_echo_off
-  printf '\033[?1049h\033[?25l\033[H\033[2J'
+  printf '\n\033[?25l'
 }
 
-# The EXIT trap's half: the terminal back, then a fresh line under it.
+# The EXIT trap's half: the terminal back.
 _ui_exit() {
-  [ "$_UI_ON" = 1 ] || return 0
   _ui_restore
-  echo ""
 }
 
-# Gives the terminal back, once: the normal screen, the cursor and echo.
+# The cursor from the frame that stands to the row under it, one blank line
+# between, so the frame stays in the scrollback. Nothing when no frame stands.
+_ui_under() {
+  case "$_UI_AT" in
+    top)
+      if [ "$_UI_DRAWN" -gt 1 ]; then
+        printf '\033[%dB\r\n\n' $(( _UI_DRAWN - 1 ))
+      elif [ "$_UI_DRAWN" = 1 ]; then
+        printf '\r\n\n'
+      fi ;;
+    prompt) printf '\r\n\n' ;;
+  esac
+  _UI_AT=none
+  _UI_DRAWN=0
+  return 0
+}
+
+# The frame that stands erased, the cursor on the blank line the region
+# opened with: what prints next brings its own blank line, as it would with
+# no screen before it. From a typed field the cursor goes back to the frame's
+# first line first. Before any frame the cursor only steps back onto that
+# blank line. Nothing when printed lines already took the frame's place.
+_ui_gone() {
+  case "$_UI_AT" in
+    prompt) printf '\033[?25l\r\033[%dA\033[J' "$_UI_DRAWN" ;;
+    top|none) printf '\r\033[1A\033[J' ;;
+  esac
+  _UI_AT=lines
+  _UI_DRAWN=0
+  return 0
+}
+
+# Gives the terminal back, once, when a signal or an exit ends a screen: the
+# cursor under the frame that stands with one blank line between, or on a
+# fresh line under printed lines, where it may stand after a question. Then
+# the cursor shown and echo as it was.
 _ui_restore() {
   [ "$_UI_ON" = 1 ] || return 0
   _UI_ON=0
-  printf '\033[?25h\033[?1049l'
+  if [ "$_UI_AT" = lines ]; then printf '\n'; else _ui_under; fi
+  printf '\033[?25h'
   _ui_echo_restore
   return 0
 }
 
-# Leaves the full screen for good: the terminal back, every trap it set undone.
-_ui_close() {
-  _ui_restore
+# The one way out of a region. keep: the cursor under the frame with one
+# blank line between, so the frame stays in the scrollback. erase: the frame
+# cleared and the cursor on the blank line the region opened with. Under
+# printed lines neither writes anything. Then the cursor, echo and every trap
+# as they were. Nothing when no region is open.
+_ui_close() {                            # keep | erase
+  [ "$_UI_ON" = 1 ] || return 0
+  _UI_ON=0
+  if [ "${1:-keep}" = erase ]; then _ui_gone; else _ui_under; fi
+  _UI_AT=none
+  printf '\033[?25h'
+  _ui_echo_restore
   trap - INT TERM HUP WINCH
   if [ "$_UI_EXIT_SET" = 1 ]; then
     if [ -n "$_UI_OLD_EXIT" ]; then trap -- "$_UI_OLD_EXIT" EXIT; else trap - EXIT; fi
@@ -824,31 +946,227 @@ _ui_close() {
   return 0
 }
 
-# The frame gives way to printed lines and a typed answer: the cursor shown,
-# echo back. The region stays open and so do its traps.
+# The frame gives way to printed lines and a typed answer: erased, the cursor
+# shown, echo back. What was typed at the frame is dropped before the next
+# read, so a key pressed before a question is on the screen never answers
+# it. The region stays open and so do its traps.
 _ui_handover() {
+  _ui_gone
+  _UI_DRAIN=1
   printf '\033[?25h'
   _ui_echo_restore
   return 0
 }
 
-# Back from printed lines: echo off, the cursor hidden. The next paint draws
-# the frame again.
+# Back from printed lines: echo off, the cursor hidden, one blank line. The
+# next paint starts a new frame under it.
 _ui_resume() {
   _ui_echo_off
-  printf '\033[?25l'
+  printf '\n\033[?25l'
+  _UI_AT=none
+  _UI_DRAWN=0
+  _UI_DRAIN=0
   return 0
 }
 
-# One frame line: cleared to the end, then a newline. _UI_N counts them.
+# Drops what is in the terminal's queue: what was typed before a question or
+# a pause was on the screen is no answer to it. Neither Linux n_tty nor the
+# BSD tty flushes pending input when a mode changes, so the queue is read
+# empty. Never `read -t 0`. Nothing off a terminal, so a piped answer is kept.
+_ui_drain() {
+  local saved
+  _UI_DRAIN=0
+  _is_interactive || return 0
+  saved="$(stty -g </dev/tty 2>/dev/null)" || return 0
+  { stty -icanon min 0 time 0 && dd bs=4096 count=64 of=/dev/null 2>/dev/null; } </dev/tty 2>/dev/null || true
+  stty "$saved" </dev/tty 2>/dev/null || true
+  return 0
+}
+
+# Starts an empty frame.
+_ui_begin() {
+  _UI_F=""
+  _UI_N=0
+}
+
+# One frame line: its text, then cleared to the end. A newline before every
+# line but the first, so the last one ends no line and a frame of N lines
+# takes N rows. _UI_N counts them.
 _ui_line() {
-  _UI_F+="$1${_UI_K}"$'\n'
+  if [ "$_UI_N" -gt 0 ]; then _UI_F+=$'\n'; fi
+  _UI_F+="$1${_UI_K}"
   _UI_N=$((_UI_N + 1))
 }
 
-# Writes the frame in _UI_F: one printf, so no half of a frame is ever shown.
+# Writes the frame in _UI_F from the row the cursor waits on: one printf, so
+# no half of a frame is ever shown. Every line, what a taller frame left
+# below erased, then the cursor back in column 1 of the first line. From a
+# typed field the cursor is hidden and taken back to the first line in the
+# same write. rc 1 with nothing written when the frame has more lines than
+# the window has rows minus one: such a frame would push its own first line
+# out of the window and the way back up would be lost.
 _ui_paint() {
-  printf '%s' "$_UI_F"
+  local pre="" up=""
+  [ "$_UI_N" -le $(( _UI_ROWS - 1 )) ] || return 1
+  if [ "$_UI_AT" = prompt ]; then
+    pre=$'\033[?25l\r'
+    if [ "$_UI_DRAWN" -gt 1 ]; then pre+=$'\033['"$(( _UI_DRAWN - 1 ))A"; fi
+  fi
+  if [ "$_UI_N" -gt 1 ]; then up=$'\033['"$(( _UI_N - 1 ))A"; fi
+  printf '%s%s\033[J\r%s' "$pre" "$_UI_F" "$up"
+  _UI_AT=top
+  _UI_DRAWN="$_UI_N"
+  return 0
+}
+
+# A typed field inside a screen: the frame with <label> where the key hints
+# were and what is typed after it, into _UI_IN, trimmed. <frame function>
+# builds the frame into _UI_F and returns 1 when the window cannot hold it.
+# Read a key at a time with echo off, so Esc can go back: Enter ends the
+# line, Backspace takes one character back, Ctrl-U clears the line, an arrow
+# or any other key sequence is ignored. A character outside ASCII shows as ?
+# and leaves a note in _UI_NOTE for the screen's pane. rc 1 on Esc, at end of
+# input, or when a resize leaves a window too small for the screen. After a
+# key only the field's row is written. A key runs no subshell.
+_ui_field() {                            # <label> <frame function>
+  local c rc=0
+  _UI_IN=""
+  _UI_NOTE=""
+  # A resize while no field was open: measure first.
+  if [ "$_UI_WINCH" = 1 ]; then
+    _UI_WINCH=0
+    _ui_measure
+  fi
+  _UI_FIELD="$1"
+  if ! "$2" || ! _ui_paint; then
+    _UI_FIELD=""
+    return 1
+  fi
+  while :; do
+    _ui_field_echo
+    if ! IFS= read -rsn1 c 2>/dev/null; then rc=1; break; fi
+    case "$c" in
+      "") break ;;
+      $'\e')
+        # Esc alone goes back. An arrow, another key sequence or an Alt
+        # chord is read whole and dropped, so none of it lands in the line.
+        _read_esc_rest
+        [ -z "$_ESC_REST" ] && { rc=1; break; } ;;
+      $'\177'|$'\b') _UI_IN="${_UI_IN%?}" ;;
+      $'\025') _UI_IN="" ;;
+      $'\004') [ -z "$_UI_IN" ] && { rc=1; break; } ;;
+      [[:cntrl:]]) ;;
+      *)
+        case "$_UI_TYPABLE" in
+          *"$c"*) [ "${#_UI_IN}" -lt 253 ] && _UI_IN="$_UI_IN$c" ;;
+          *)
+            # Anything else shows as ?, which no host holds, so what is on
+            # the line is what is taken: a paste of bücher.de never quietly
+            # becomes bcher.de.
+            [ "${#_UI_IN}" -lt 253 ] && _UI_IN="$_UI_IN?"
+            # The frame is drawn again only when the note first shows, so a
+            # long paste is not a redraw a byte.
+            if [ -z "$_UI_NOTE" ]; then
+              _UI_NOTE="Only plain ASCII can be typed here."
+              if ! "$2" || ! _ui_paint; then rc=1; break; fi
+            fi ;;
+        esac ;;
+    esac
+    if [ "$_UI_WINCH" = 1 ]; then
+      _UI_WINCH=0
+      _ui_measure
+      if ! "$2" || ! _ui_paint; then rc=1; break; fi
+    fi
+  done
+  _UI_FIELD=""
+  if [ "$rc" = 1 ]; then
+    _UI_IN=""
+    return 1
+  fi
+  _UI_IN="${_UI_IN#"${_UI_IN%%[![:space:]]*}"}"
+  _UI_IN="${_UI_IN%"${_UI_IN##*[![:space:]]}"}"
+  return 0
+}
+
+# The field's row, written again after a key: the label, then what is typed,
+# its end kept when it is wider than the window. From the frame's first line
+# the cursor goes down to the frame's last line and is shown in the same
+# write that puts it after the text, so it never shows on the title. After
+# that it stays on this row and only this row is written.
+_ui_field_echo() {
+  local room t="$_UI_IN"
+  room=$(( _UI_COLS - 1 - 2 - ${#_UI_FIELD} - 2 ))
+  [ "$room" -lt 2 ] && room=2
+  if [ "${#t}" -gt "$room" ]; then t="…${t:$(( ${#t} - room + 1 ))}"; fi
+  if [ "$_UI_AT" = prompt ]; then
+    printf '\r\033[K  %s%s%s %s' "$_UI_B" "$_UI_FIELD" "$_UI_R" "$t"
+  elif [ "$_UI_DRAWN" -gt 1 ]; then
+    printf '\033[%dB\r\033[K  %s%s%s %s\033[?25h' $(( _UI_DRAWN - 1 )) "$_UI_B" "$_UI_FIELD" "$_UI_R" "$t"
+  else
+    printf '\r\033[K  %s%s%s %s\033[?25h' "$_UI_B" "$_UI_FIELD" "$_UI_R" "$t"
+  fi
+  _UI_AT=prompt
+}
+
+# <text> on the cursor's row with no newline, one key into _UI_KEY, then the
+# row erased with the cursor in its first column. Typed-ahead keys are
+# dropped first when printed lines took a frame's place.
+_ui_hold() {                             # <text>
+  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
+  printf '%s' "$1"
+  _ui_key
+  printf '\r\033[K'
+}
+
+# A line that waits for one key under printed lines: a blank line, <text>,
+# the key into _UI_KEY, then both gone and the cursor back where it was. It
+# is for a reason a person must read before a frame comes back and may push
+# it out of a short window.
+_ui_pause() {                            # <text>
+  printf '\n'
+  _ui_hold "$1"
+  printf '\033[1A'
+}
+
+# How many rows <line> takes at the window's width into _UI_T, colour codes
+# not counted.
+_ui_rows_of() {                          # <line>
+  local t="$1" pre
+  while :; do
+    case "$t" in
+      *$'\033['*) pre="${t%%$'\033['*}"; t="${t#*$'\033['}"; t="$pre${t#*m}" ;;
+      *) break ;;
+    esac
+  done
+  _UI_T=$(( (${#t} + _UI_COLS - 1) / _UI_COLS ))
+  [ "$_UI_T" -lt 1 ] && _UI_T=1
+  return 0
+}
+
+# Printed lines longer than the window, a page at a time: the window's rows
+# minus three, then a dim line that waits for a key, is erased and gives way
+# to the next page under what is already there. Nothing is wiped, so the
+# whole text stays in the scrollback. The question and one spare row stay
+# free below the last page. What is typed at a pause is no answer to what
+# comes after it, so the next read drops it. rc 1 when q or Esc ends a page.
+_ui_page() {                             # <text>
+  local rest="$1"$'\n' line room used=0 n
+  room=$(( _UI_ROWS - 3 ))
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    _ui_rows_of "$line"
+    n="$_UI_T"
+    if [ $(( used + n )) -gt "$room" ] && [ "$used" -gt 0 ]; then
+      _ui_hold "  ${_UI_D}More below: any key goes on, q goes back.${_UI_R}"
+      _UI_DRAIN=1
+      case "$_UI_KEY" in QUIT|ESC) return 1 ;; esac
+      used=0
+    fi
+    printf '%s\n' "$line"
+    used=$(( used + n ))
+  done
+  return 0
 }
 
 # The key reader of a screen, in this shell: _UI_KEY gets exactly the words
@@ -15828,9 +16146,13 @@ _egress_inherit_uncaged_note() {         # <box> <cname>
 }
 
 # ── The editor (6.1, 6.4) ──────────────────────────────────────────────────
-# A full-screen editor on the terminal's alternate screen. Nothing it draws is
-# left in the scrollback, and a prompt, a refusal or the save review takes the
-# place of the list instead of stacking a copy of it underneath. Keys are only
+# An editor drawn in place under the command line, on the screen kit: one
+# frame, redrawn from its own first line on every key, that stays in the
+# scrollback when the editor closes. A prompt or a refusal is part of the
+# frame. The save review takes the frame's place as printed lines and a no
+# brings the frame back under them. Until 2026-11 this was a full screen on
+# the terminal's alternate screen, the one screen that did not look like the
+# others (concept/48). Keys are only
 # what _read_keypress emits (6.1, no letter hotkeys): up and down move, space
 # ticks the row or opens its prompt, left and right turn the mode on the mode
 # row and right opens a pack's hosts, enter reviews and saves from any row, q
@@ -15840,21 +16162,17 @@ _egress_inherit_uncaged_note() {         # <box> <cname>
 
 # Every drawn line is a physical line and these count them. A frame is
 # _EGRESS_CHROME_LINES - 1 + _EG_E + _EG_PAGE + _EG_HV + _EGRESS_PANE_LINES
-# lines, never more than the window's rows minus one, so drawing it can never
-# scroll the screen it is drawn on. Change the frame and change these in the
-# same commit: they are counted, never guessed.
+# lines, never more than the window's rows minus one, so drawing it from any
+# row can never push its own first line out of the window. Change the frame
+# and change these in the same commit: they are counted, never guessed.
 _EGRESS_CHROME_LINES=14   # thirteen fixed lines: title, subtitle, blank, mode
                           # row, blank, packs header, find row, hosts header,
                           # add row, blank, blank over the footer, status,
                           # legend. Plus one row kept free.
 _EGRESS_PANE_LINES=4      # the detail pane under the lists, padded
 _EGRESS_HOST_VIEW=3       # most host rows shown at once, scrolling
-_EGRESS_MIN_PAGE=3        # fewest pack rows that still get the full screen
-_EGRESS_MIN_COLS=60       # narrowest window that gets the full screen
-# What a prompt takes from the keyboard: printable ASCII, listed rather than a
-# range, which can collate in a UTF-8 locale. A host name, a pack name and a
-# name's part are all ASCII. A wide character would wrap the line.
-_EGRESS_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~'
+_EGRESS_MIN_PAGE=3        # fewest pack rows that still get the drawn editor
+_EGRESS_MIN_COLS=60       # narrowest window that gets the drawn editor
 _EGRESS_ROW_ADD="+add"
 _EGRESS_ROW_FILTER="+filter"
 _EG_E=0
@@ -15865,7 +16183,6 @@ _EG_CUR=0
 _EG_FIRST=0
 _EG_HFIRST=0
 _EG_SCREEN=list
-_EG_PROMPT=""
 _EG_ACT=""
 _EG_FCUR=0
 _EGE_FRONT=0
@@ -16267,7 +16584,7 @@ _egress_editor_load() {                  # <box or empty>
     _EGE_OPEN_WHY="$_EG_OPEN_WHY"
   fi
   _egress_editor_warning
-  _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0; _EG_SCREEN=list; _EG_PROMPT=""
+  _EG_CUR=0; _EG_FIRST=0; _EG_HFIRST=0; _EG_SCREEN=list; _UI_FIELD=""
   _egress_front_load
   _ui_measure
   _egress_measure || true
@@ -17542,13 +17859,13 @@ _egress_front_key() {
 
 # ── The frame ──
 
-# The whole frame into _UI_F, from the top-left corner down, every line cut to
-# one column short of the window so none can wrap, then the rest of the screen
-# cleared. At most _UI_ROWS - 1 lines (_egress_measure).
+# The whole frame into _UI_F, from its first line down, every line cut to one
+# column short of the window so none can wrap. At most _UI_ROWS - 1 lines
+# (_egress_measure). The kit's painter writes it from the row the cursor
+# waits on and clears what a taller frame left below.
 _egress_frame_build() {                  # <cursor index>
   local cur="${1:-$_EG_CUR}" w t
-  _UI_F=$'\033[H'
-  _UI_N=0
+  _ui_begin
   w=$(( _EG_COLS - 1 ))
   if [ -n "$_EGE_BOX" ]; then t="(what box $_EGE_BOXS may reach)"; else t="(what every box may reach)"; fi
   _ui_fit "$t" $(( w - 15 ))
@@ -17565,7 +17882,6 @@ _egress_frame_build() {                  # <cursor index>
     hosts) _egress_frame_hosts ;;
     *) _egress_frame_list "$cur" ;;
   esac
-  _UI_F+=$'\033[J'
   return 0
 }
 
@@ -17668,7 +17984,7 @@ _egress_frame_list() {                   # <cursor index>
     _ui_line "    [+] Add a host"
   fi
   _ui_line ""
-  if [ -n "$_EG_PROMPT" ]; then _EGP=("${_EG_PP[@]}"); else _egress_pane_set "${_EGR[$cur]}" "${_EGRI[$cur]}"; fi
+  if [ -n "$_UI_FIELD" ]; then _EGP=("${_EG_PP[@]}"); else _egress_pane_set "${_EGR[$cur]}" "${_EGRI[$cur]}"; fi
   _egress_pane_lines
   # One blank line over the footer, however full the pane is.
   _ui_line ""
@@ -17856,7 +18172,7 @@ _egress_frame_hosts() {
     n=$((n + 1))
   done
   _ui_line ""
-  if [ -n "$_EG_PROMPT" ]; then _EGP=("${_EG_PP[@]}"); else _egress_hosts_pane "${_EGH[$_EG_HCUR]:-}"; fi
+  if [ -n "$_UI_FIELD" ]; then _EGP=("${_EG_PP[@]}"); else _egress_hosts_pane "${_EGH[$_EG_HCUR]:-}"; fi
   _egress_pane_lines
   _ui_line ""
   _egress_status_line
@@ -18030,17 +18346,27 @@ _egress_legend_line() {                  # <row> <cache index>
   _egress_legend_put "$t"
 }
 _egress_legend_put() {                   # <legend>
-  if [ -n "$_EG_PROMPT" ]; then
-    _ui_line "  ${_UI_B}${_EG_PROMPT}${_UI_R} "
+  if [ -n "$_UI_FIELD" ]; then
+    _ui_line "  ${_UI_B}${_UI_FIELD}${_UI_R} "
   else
     _ui_line "  ${_UI_D}${1}${_UI_R}"
   fi
 }
 
-# Draws a frame: built in this shell, written in one printf.
+# Draws a frame: built in this shell, written in one printf. rc 1 with
+# nothing written when the window cannot hold it.
 _egress_draw() {                         # <cursor index>
   _egress_frame_build "${1:-$_EG_CUR}"
   _ui_paint
+}
+
+# The frame of a typed field, for _ui_field: measured, the field's note as a
+# refusal in the pane, then built. rc 1 when the window is too small for the
+# editor, so the loop can fall back to the typed picker.
+_egress_field_frame() {
+  _egress_measure || return 1
+  if [ -n "$_UI_NOTE" ]; then _egress_prompt_refusal "$_UI_NOTE"; fi
+  _egress_frame_build "$_EG_CUR"
 }
 
 # ── The pane: four lines on the row under the cursor ──
@@ -18566,7 +18892,7 @@ _egress_pane_text() {                    # <row>
   done
 }
 
-# ── The full screen ──
+# ── The region ──
 # The way in and the way out are the kit's: _ui_open, _ui_close, _ui_handover
 # and _ui_resume.
 
@@ -18580,82 +18906,9 @@ _egress_cursor_to() {                    # <row>
   return 1
 }
 
-# A prompt inside the frame: the pane shows _EG_PP and the last line the
-# label with what is typed after it, into _EG_IN, trimmed. Read a key at a
-# time with echo off, so Esc can go back: Enter ends the line, Backspace takes
-# one character back, Ctrl-U clears the line, an arrow or any other key
-# sequence is ignored. rc 1 on Esc, at end of input, or when a resize leaves a
-# window too small for the editor, so the loop can fall back. A key runs no
-# subshell.
-_egress_prompt_line() {                  # <label>
-  local c rc=0
-  _EG_IN=""
-  # A resize while the prompt was closed: measure first.
-  if [ "$_UI_WINCH" = 1 ]; then
-    _UI_WINCH=0
-    _ui_measure
-    _egress_measure || return 1
-  fi
-  _EG_PROMPT="$1"
-  _egress_draw "$_EG_CUR"
-  printf '\033[?25h'
-  while :; do
-    _egress_prompt_echo
-    if ! IFS= read -rsn1 c 2>/dev/null; then rc=1; break; fi
-    case "$c" in
-      "") break ;;
-      $'\e')
-        # Esc alone goes back. An arrow, another key sequence or an Alt
-        # chord is read whole and dropped, so none of it lands in the line.
-        _read_esc_rest
-        [ -z "$_ESC_REST" ] && { rc=1; break; } ;;
-      $'\177'|$'\b') _EG_IN="${_EG_IN%?}" ;;
-      $'\025') _EG_IN="" ;;
-      $'\004') [ -z "$_EG_IN" ] && { rc=1; break; } ;;
-      [[:cntrl:]]) ;;
-      *)
-        case "$_EGRESS_TYPABLE" in
-          *"$c"*) [ "${#_EG_IN}" -lt 253 ] && _EG_IN="$_EG_IN$c" ;;
-          *)
-            # Anything else shows as ?, which no host holds, so what is on
-            # the line is what is taken: a paste of bücher.de never quietly
-            # becomes bcher.de.
-            [ "${#_EG_IN}" -lt 253 ] && _EG_IN="$_EG_IN?"
-            # The frame is drawn again only when the refusal first shows, so
-            # a long paste is not a redraw a byte.
-            if [ "${_EG_PP[2]:-}" != "✘ Only plain ASCII can be typed here." ]; then
-              _egress_prompt_refusal "Only plain ASCII can be typed here."
-              _egress_draw "$_EG_CUR"
-            fi ;;
-        esac ;;
-    esac
-    if [ "$_UI_WINCH" = 1 ]; then
-      _UI_WINCH=0
-      _ui_measure
-      _egress_measure || { rc=1; break; }
-      _egress_draw "$_EG_CUR"
-    fi
-  done
-  printf '\033[?25l'
-  _EG_PROMPT=""
-  if [ "$rc" = 1 ]; then
-    _EG_IN=""
-    return 1
-  fi
-  _EG_IN="${_EG_IN#"${_EG_IN%%[![:space:]]*}"}"
-  _EG_IN="${_EG_IN%"${_EG_IN##*[![:space:]]}"}"
-  return 0
-}
-
-# The prompt's line, drawn again after a key: the label, then what is typed,
-# its end kept when it is wider than the window. The cursor stays after it.
-_egress_prompt_echo() {
-  local room t="$_EG_IN"
-  room=$(( _EG_COLS - 1 - 2 - ${#_EG_PROMPT} - 2 ))
-  [ "$room" -lt 2 ] && room=2
-  if [ "${#t}" -gt "$room" ]; then t="…${t:$(( ${#t} - room + 1 ))}"; fi
-  printf '\033[%d;1H\033[K  %s%s%s %s' "$_UI_N" "$_UI_B" "$_EG_PROMPT" "$_UI_R" "$t"
-}
+# A prompt inside the frame is the kit's typed field, _ui_field: the pane
+# shows _EG_PP and the frame's last line the label with what is typed after
+# it, into _UI_IN, trimmed. Its frame is _egress_field_frame.
 
 # A refusal into the prompt's pane, lines 3 and 4, in red. Its own two lines
 # when they fit, so a "Did you mean" stays whole, else wrapped to the width.
@@ -18681,8 +18934,8 @@ _egress_filter_prompt() {
     label="Find a service >"
     _EG_PP=("Shows only services whose name contains some text." "Ticked services outside the match stay ticked." "An empty line shows the groups again. Esc goes back." "")
   fi
-  _egress_prompt_line "$label" || return 0
-  in="$(printf '%s' "$_EG_IN" | LC_ALL=C tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz' | LC_ALL=C tr -cd 'abcdefghijklmnopqrstuvwxyz0123456789-')"
+  _ui_field "$label" _egress_field_frame || return 0
+  in="$(printf '%s' "$_UI_IN" | LC_ALL=C tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz' | LC_ALL=C tr -cd 'abcdefghijklmnopqrstuvwxyz0123456789-')"
   _EGE_FILTER="${in:0:16}"
   _EG_FIRST=0
   # A filter shows packs from every group, so it leaves the group it was
@@ -18730,16 +18983,16 @@ _egress_add_prompt() {
   local h
   _EG_PP=("Its exact name, like registry.example.com." "HTTPS only, no wildcards. Esc goes back." "" "")
   while :; do
-    _egress_prompt_line "Add a host >" || return 1
-    [ -n "$_EG_IN" ] || return 1
-    if h="$(_egress_valid_host "$_EG_IN")"; then
+    _ui_field "Add a host >" _egress_field_frame || return 1
+    [ -n "$_UI_IN" ] || return 1
+    if h="$(_egress_valid_host "$_UI_IN")"; then
       _egress_host_add "$h"
       _egress_cursor_to "host:$h" || true
       _EGE_MSG="Added $h. A name on a private address is always blocked."
       _EGE_MSGC="$_UI_D"
       return 0
     fi
-    _egress_prompt_refusal "$(_egress_add_refusal "$_EG_IN")"
+    _egress_prompt_refusal "$(_egress_add_refusal "$_UI_IN")"
   done
 }
 
@@ -18755,9 +19008,9 @@ _egress_fill_prompt() {
   case "$part" in site) ex=acme ;; region) ex=eu-west-1 ;; *) ex=name ;; esac
   _EG_PP=("Type only the {$part} part, like $ex." "Letters, digits and dashes. Esc goes back." "" "")
   while :; do
-    _egress_prompt_line "{$part} >" || return 1
-    [ -n "$_EG_IN" ] || return 1
-    lab="$(printf '%s' "$_EG_IN" | LC_ALL=C tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')"
+    _ui_field "{$part} >" _egress_field_frame || return 1
+    [ -n "$_UI_IN" ] || return 1
+    lab="$(printf '%s' "$_UI_IN" | LC_ALL=C tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')"
     case "$lab" in
       *[!abcdefghijklmnopqrstuvwxyz0123456789-]*)
         _egress_prompt_refusal "Only letters, digits and dashes, like $ex. No dot: the rest of the name is fixed."
@@ -18782,24 +19035,24 @@ _egress_fill_prompt() {
   done
 }
 
-# The save review in place of the list. rc 0 on a yes, and the caller leaves
-# the full screen and writes. On a no the list comes back as it was, and after
-# a refusal once a key is pressed, so the reason can be read first.
+# The save review in place of the frame: the frame is erased and the review
+# is printed where it stood, so it stays in the scrollback. rc 0 on a yes,
+# and the caller closes the region and writes under the answer. On a no the
+# frame comes back under the declined review as it was. After a refusal it
+# comes back once a key is pressed: the frame can push the reason out of a
+# short window before it is read.
 _egress_tui_review() {
   local rc=0
-  printf '\033[H\033[2J'
   _ui_handover
   _egress_save_review 0 || rc=1
-  if [ "$rc" = 1 ] && [ "$_EGS_OUT" = refused ]; then
-    printf '\n    Press any key to go back.'
-    _ui_key
-  fi
+  [ "$rc" = 1 ] || return 0
+  if [ "$_EGS_OUT" = refused ]; then _ui_pause "    Press any key to go back."; fi
   _ui_resume
   if [ "$_EGS_OUT" = no ] && [ -z "$_EGE_MSG" ]; then
     _EGE_MSG="Not saved. Your changes are still here."
     _EGE_MSGC="$_UI_D"
   fi
-  return "$rc"
+  return 1
 }
 
 # Whether every pack id the editor would load is one this Cleat knows: the
@@ -18852,7 +19105,9 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
   # on the plain choices with the list behind Custom. Otherwise it opens on
   # the list. Esc there cancels.
   if [ "${3:-}" = front ]; then _EGE_FRONT=1; fi
-  if ! _egress_measure; then
+  # A terminal that takes no escape sequence or told no size gets the typed
+  # picker, as a window too small for the editor does.
+  if ! _ui_can_draw "$_EGRESS_MIN_COLS" $(( _EGRESS_CHROME_LINES + _EGRESS_PANE_LINES + _EGRESS_MIN_PAGE + 1 )) || ! _egress_measure; then
     _egress_picker_text "$box"
     return $?
   fi
@@ -18863,33 +19118,36 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
       _UI_WINCH=0
       _ui_measure
     fi
-    if ! _egress_measure; then
-      _ui_close
+    # A window that got too small: the frame is erased and the typed picker
+    # goes on under the blank line the editor opened with.
+    if ! _egress_measure || ! _egress_draw "$_EG_CUR"; then
+      _ui_close erase
       _egress_picker_text "$box"
       return $?
     fi
-    _egress_draw "$_EG_CUR"
     _ui_key
     _egress_tui_key
     case "$_EG_ACT" in
       cancel)
         _EGS_OUT=""
-        _ui_close
+        _ui_close keep
         info "Nothing saved."
         return 0 ;;
       find) _egress_filter_prompt || true ;;
       add) _egress_add_prompt || true ;;
       fill) _egress_fill_prompt || true ;;
       save)
-        if _egress_tui_review; then
-          _ui_close
-          _egress_save_commit || rc=$?
-          return "$rc"
-        fi
-        if [ "$_EGS_OUT" = none ]; then
-          _ui_close
+        # Decided while the frame still stands: with nothing to save it
+        # stays, as it does after a cancel.
+        if _egress_save_nothing; then
+          _ui_close keep
           info "Nothing to save."
           return 0
+        fi
+        if _egress_tui_review; then
+          _ui_close keep
+          _egress_save_commit || rc=$?
+          return "$rc"
         fi ;;
     esac
   done
@@ -19183,22 +19441,31 @@ _egress_save_risks() {
   return 0
 }
 
-# The review (6.4 Screen 5): what the save changes and each risk it adds,
-# then one question, one acknowledgement and never one per tick. Off and open
-# keep their own default-no confirmations (6.5, 6.6), asked here whatever
-# <assume_yes> says: done in the typed editor answers Save and nothing else.
-# On the full screen the text is shown a page at a time when it is longer
-# than the window, so nothing scrolls away before the question.
-# rc 0 to go ahead. rc 1 with _EGS_OUT none (nothing to save), no or refused,
-# and nothing written in any of them.
-_egress_save_review() {                  # <assume_yes>
-  local yes="${1:-0}" text refusal q="" ans
+# Whether a save has nothing to write: the plan is worked out and _EGS_OUT is
+# none when it would change no byte of the file. The drawn editor asks this
+# while its frame still stands, the review asks it first.
+_egress_save_nothing() {
   _EGS_OUT=""
   _egress_save_plan
   if [ "$_EGS_PLAN" = write ] && ! _egress_save_changed; then
     _EGS_OUT=none
-    return 1
+    return 0
   fi
+  return 1
+}
+
+# The review (6.4 Screen 5): what the save changes and each risk it adds,
+# then one question, one acknowledgement and never one per tick. Off and open
+# keep their own default-no confirmations (6.5, 6.6), asked here whatever
+# <assume_yes> says: done in the typed editor answers Save and nothing else.
+# In the drawn editor the text is shown a page at a time when it is longer
+# than the window, so nothing scrolls away before it is read. A key typed
+# before the question is on the screen is dropped: it was typed at the frame.
+# rc 0 to go ahead. rc 1 with _EGS_OUT none (nothing to save), no or refused,
+# and nothing written in any of them.
+_egress_save_review() {                  # <assume_yes>
+  local yes="${1:-0}" text refusal q="" ans
+  _egress_save_nothing && return 1
   # The head ends in a blank line, which the substitution drops: put it back.
   text="$(_egress_save_head)"$'\n'
   # Checked before anything is asked or written (M9d): a stopped, off or
@@ -19260,6 +19527,7 @@ _egress_save_review() {                  # <assume_yes>
   if [ -z "$q" ]; then
     # The one question a typed done answers.
     [ "$yes" -eq 1 ] && return 0
+    if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
     printf '    Save? [Y/n] '
     IFS= read -r ans || ans="n"
     case "$ans" in ""|y|Y|yes|YES) return 0 ;; esac
@@ -19297,24 +19565,10 @@ _egress_save_head() {
 # ask theirs through it, and so does the editor's review.
 _egress_ask_no() {                       # <question>
   local ans
+  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
   printf '%s' "$1"
   IFS= read -r ans || ans=""
   case "$ans" in y|Y|yes|YES) ;; *) info "Not changed."; return 1 ;; esac
-  return 0
-}
-
-# How many rows <line> takes at the window's width, into _EGN, colour codes
-# not counted.
-_egress_phys_lines() {                   # <line>
-  local t="$1" pre
-  while :; do
-    case "$t" in
-      *$'\033['*) pre="${t%%$'\033['*}"; t="${t#*$'\033['}"; t="$pre${t#*m}" ;;
-      *) break ;;
-    esac
-  done
-  _EGN=$(( (${#t} + _EG_COLS - 1) / _EG_COLS ))
-  [ "$_EGN" -lt 1 ] && _EGN=1
   return 0
 }
 
@@ -19379,35 +19633,17 @@ _egress_review_fold() {                  # <text>
   return 0
 }
 
-# Review text. Off the full screen it prints as it is, folded to the window.
-# On it, a text longer than the window is shown a page at a time with a key
-# between pages, since the alternate screen keeps no scrollback. rc 1 when q
-# or Esc ends a page.
+# Review text, folded to the window. With no region open it prints as it
+# is. In the drawn editor a text longer than the window is shown a page at a
+# time with a key between pages (_ui_page), each page under the one before.
+# rc 1 when q or Esc ends a page.
 _egress_review_show() {                  # <text>
-  local rest line room used=0
   _egress_review_fold "$1"
-  rest="$_EGFOLD"$'\n'
   if [ "${_UI_ON:-0}" != 1 ]; then
     printf '%s\n' "$_EGFOLD"
     return 0
   fi
-  # The question and one spare row stay free below the last page.
-  room=$(( _UI_ROWS - 3 ))
-  while [ -n "$rest" ]; do
-    line="${rest%%$'\n'*}"
-    rest="${rest#*$'\n'}"
-    _egress_phys_lines "$line"
-    if [ $(( used + _EGN )) -gt "$room" ] && [ "$used" -gt 0 ]; then
-      printf '%s\n' "  ${_UI_D}More below: any key goes on, q goes back.${_UI_R}"
-      _ui_key
-      case "$_UI_KEY" in QUIT|ESC) return 1 ;; esac
-      printf '\033[H\033[2J'
-      used=0
-    fi
-    printf '%s\n' "$line"
-    used=$(( used + _EGN ))
-  done
-  return 0
+  _ui_page "$_EGFOLD"
 }
 
 # Does what the review agreed to and says what happened. Every write goes
@@ -19532,7 +19768,7 @@ _egress_front_asks() {
 # it sets exactly what that row sets and goes to the same review and the same
 # save. Custom goes on into the typed picker (_EGFT=list). q and end of input
 # leave with nothing saved. A no at the review asks again. No limits with no
-# policy on disk has nothing to write, as on the full screen.
+# policy on disk has nothing to write, as in the drawn editor.
 _EGFT=""
 _egress_front_text() {
   local in i n="${#_EGFR[@]}" id label again=0
@@ -19591,10 +19827,10 @@ _egress_front_text() {
   done
 }
 
-# The typed picker: for a window too small for the full screen, and for anyone
+# The typed picker: for a window too small for the drawn editor and for anyone
 # who prefers typing. A pack name ticks it, a host name adds it, -name drops
 # either, "mode <m>" sets the mode, "done" saves after the same review, "q"
-# leaves. The same state and the same writer as the full screen.
+# leaves. The same state and the same writer as the drawn editor.
 _egress_picker_text() {                  # <box or empty>
   local box="$1" in p h i ix
   [ -n "${_EGE_FILE:-}" ] || _egress_editor_load "$box"
@@ -19789,7 +20025,7 @@ _egress_entry_mode() {                   # <box or empty>
 # The editor entry. It never opens when a save would be refused: the same
 # check the writer makes, for the mode a save of what it loads would leave.
 # A box or a policy that is off opens, and a save that turns it on is still
-# refused at the review. Then the full screen when the window can hold it,
+# refused at the review. Then the drawn editor when the window can hold it,
 # the typed picker otherwise.
 _egress_editor() {                       # <box or empty>
   local box="$1" rc=0
@@ -19902,7 +20138,7 @@ _egress_config_enable() {                # [<file whose Saved line is shown>]
   fi
 }
 
-# Whether a full-screen editor can open here. A function, so a test can say yes.
+# Whether an editor can open here at all. A function, so a test can say yes.
 _egress_have_tty() { [[ -t 0 && -t 1 ]]; }
 
 # The handoff at the end of the config editor's save. Empty does nothing.
@@ -19917,12 +20153,8 @@ _egress_config_handoff() {               # <on|off|empty> [<saved file>]
       _egress_picker_tui "" "" front || true
       _cursor_show
       if [ "${_EGE_SAVED:-0}" != 1 ]; then
-        # A save with nothing to change is not a cancel.
-        if [ "${_EGS_OUT:-}" = none ]; then
-          echo -e "  Egress control is on with the Claude Code hosts only."
-        else
-          echo -e "  Cancelled. Egress control is on with the Claude Code hosts only."
-        fi
+        # The editor has said how it closed, on the line above this one.
+        echo -e "  Egress control is on with the Claude Code hosts only."
         echo -e "  ${DIM}Add what your boxes need with ${BOLD}cleat egress${RESET}${DIM}, or turn it off from this row.${RESET}"
       fi ;;
     off)
@@ -21788,19 +22020,6 @@ _handoff_t1_await() {
   return 0
 }
 
-# Throw away what was typed during the wait. Neither Linux n_tty nor the BSD tty
-# flushes pending input when docker's raw mode turns ICANON off, so a stray
-# `continue` typed before the relaunch would otherwise be sent at once. Never
-# `read -t 0`.
-_handoff_drain_typeahead() {
-  _is_interactive || return 0
-  local saved
-  saved="$(stty -g </dev/tty 2>/dev/null)" || return 0
-  { stty -icanon min 0 time 0 && dd bs=4096 count=64 of=/dev/null 2>/dev/null; } </dev/tty 2>/dev/null || true
-  stty "$saved" </dev/tty 2>/dev/null || true
-  return 0
-}
-
 # The session ids of the box that are reopening after a switch: every ticket
 # that parses, is within the age bound and whose exec id has a live kind=claude
 # marker. cmd_resume adds these to its live set so it never reopens a
@@ -22235,7 +22454,9 @@ exec_claude() {
     _exec_claude_prepare_account "$cname" || true
     if [[ $_ec_relaunch -eq 1 ]]; then
       _handoff_say_t1 "$_ec_to" "$_ec_flags"
-      _handoff_drain_typeahead
+      # What was typed during the wait is thrown away: a stray `continue`
+      # typed before the relaunch would otherwise be sent at once.
+      _ui_drain
     fi
     if [[ "$_EC_INT" == "1" ]]; then
       if [[ $_ec_relaunch -eq 1 ]]; then _ec_note=interrupted; else _ec_note=cancelled; fi
@@ -33208,7 +33429,7 @@ _account_handoff() {
       # to yes here, so that stray keystroke silently handed over a running
       # session: Claude was stopped and restarted with nobody having answered.
       # The drain is _is_interactive-gated and a no-op without a tty.
-      _handoff_drain_typeahead
+      _ui_drain
       _ask_yn _ans "$(_handoff_question_prompt "$N" "$now")"
       if ! _handoff_yn_yes "$_ans" "$now"; then _handoff_say_result Q2 "$box" "$old"; return 0; fi
     fi
@@ -35782,7 +36003,7 @@ _config_editor_save() {
   if [[ "$show_gen" == "1" && "$gen_on" == "1" ]]; then
     _config_generate_project "$project" "$mem_w" "$cpu_w" "${final_caps[@]+"${final_caps[@]}"}"
   fi
-  # Last, because it can open a full-screen editor and nothing may draw after.
+  # Last, because it can open the egress editor, which draws under these lines.
   # $11 is the Egress row's request: on, off or empty. The Saved line above
   # already names the file the handoff writes, so it does not print another.
   _egress_config_handoff "${11:-}" "$config_file"

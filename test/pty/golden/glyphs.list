@@ -14,4 +14,4 @@ U+25CF  ●  ambiguous  black circle
 U+2714  ✔  neutral    heavy check mark
 U+2718  ✘  neutral    heavy ballot x
 glyphs: 15 outside ASCII, 9 of ambiguous width, 0 refused
-wide: 34 of 355 screens break when ambiguous characters take two columns (1 at 20x70, 1 at 22x60, 12 at 23x60, 20 at 24x70)
+wide: 34 of 402 screens break when ambiguous characters take two columns (1 at 20x70, 1 at 22x60, 12 at 23x60, 20 at 24x70)

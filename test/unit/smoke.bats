@@ -3393,9 +3393,16 @@ SH
       K=(RIGHT RIGHT RIGHT LEFT DOWN DOWN SPACE RIGHT DOWN SPACE LEFT ENTER QUIT)
       KI=0
       _ui_key() { _UI_KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
+      # No terminal here, so the kit would hand the typed picker. The loop of
+      # the drawn editor is what strict mode must reach: say yes for it. The
+      # real answer runs under strict mode in every walk of egress_pty.bats.
+      _ui_terminal() { return 0; }
       _egress_picker_tui "" < /dev/null
+      # The keys were read by the loop, so it ran: the typed picker reads none.
+      [ "$KI" -ge 12 ]
       KI=0
       _egress_picker_tui main < /dev/null
+      [ "$KI" -ge 12 ]
       _EGE_FILE=""
       _egress_picker_text "" <<< "$(printf "npm\n-npm\ngo\nmode off\nmode strict\n-docs.rs\nx.example.com\ndone\n")"
       echo "WALKED $walked"
@@ -3427,6 +3434,9 @@ allow = x.example.com"
       _term_rows() { echo 30; }
       _term_cols() { echo 100; }
       _ui_key() { _UI_KEY="${K[$KI]:-QUIT}"; KI=$((KI + 1)); }
+      # No terminal here, so the kit would hand the typed choices. The drawn
+      # front screen is what strict mode must reach: say yes for it.
+      _ui_terminal() { return 0; }
       # Every row the screen can have, drawn and keyed: a file that says open
       # and holds a block has the fifth row. A box has its own two.
       printf "[egress]\nmode = open\npack = npm\ndeny = a.example.com\n" > "$XDG_CONFIG_HOME/cleat/config"

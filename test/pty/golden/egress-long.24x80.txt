@@ -7,350 +7,401 @@ setup    every box: mode = strict, pack = github, pack = npm, allow = docs.rs, a
 steps    frame snap:opens press:<RIGHT> snap:list press:<DOWN><DOWN><DOWN><DOWN><DOWN> snap:first-site press:<DOWN><DOWN><DOWN><DOWN> snap:long-name press:<SPACE> snap:long-name-unticked press:<SPACE><DOWN><DOWN><DOWN> snap:last-site press:<DOWN> snap:add-row key:q exit
 ended    exit 0, terminal sane
 
-=== opens: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    ○ No limits           any site, nothing blocked
-  6|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
-  7|    ○ Claude only         nothing but Claude Code itself
-  8|  ▸ ● Custom              pick services and sites yourself                now
-  9|
- 10|      Pick services by group and add sites of your own.
- 11|      Holds: 2 services and 8 sites.
- 12|
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    ○ No limits           any site, nothing blocked
+  7|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
+  8|    ○ Claude only         nothing but Claude Code itself
+  9|  ▸ ● Custom              pick services and sites yourself                now
+ 10|
+ 11|      Pick services by group and add sites of your own.
+ 12|      Holds: 2 services and 8 sites.
  13|
  14|
- 15|  On save: 18 hosts allowed
- 16|  ↑/↓ choose  ⏎ open  q cancel
+ 15|
+ 16|  On save: 18 hosts allowed
+ 17|  ↑/↓ choose  ⏎ open  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 5-5 dim: ○
-  5 27-51 dim: any site, nothing blocked
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
   6 5-5 dim: ○
-  6 27-73 dim: GitHub, npm, PyPI, apt and the usual registries
+  6 27-51 dim: any site, nothing blocked
   7 5-5 dim: ○
-  7 27-56 dim: nothing but Claude Code itself
-  8 3-3 fg=cyan: ▸
-  8 5-5 fg=green: ●
-  8 7-12 bold: Custom
-  8 75-77 dim: now
- 10 7-55 dim: Pick services by group and add sites of your own.
- 11 7-36 dim: Holds: 2 services and 8 sites.
- 15 3-10 dim: On save:
- 16 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+  7 27-73 dim: GitHub, npm, PyPI, apt and the usual registries
+  8 5-5 dim: ○
+  8 27-56 dim: nothing but Claude Code itself
+  9 3-3 fg=cyan: ▸
+  9 5-5 fg=green: ●
+  9 7-12 bold: Custom
+  9 75-77 dim: now
+ 11 7-55 dim: Pick services by group and add sites of your own.
+ 12 7-36 dim: Holds: 2 services and 8 sites.
+ 16 3-10 dim: On save:
+ 17 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
 
-=== list: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    strict     (only the hosts ticked below)
-  6|
-  7|  Services (space ticks, → opens)                                      1-4 of 5
-  8|    [/] Find a service
-  9|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+=== list: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services (space ticks, → opens)                                      1-4 of 5
+  9|    [/] Find a service
+ 10|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+ 11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 14|  Hosts (space ticks)                                                  1-1 of 8
+ 15|    [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      GitHub, GitLab, Bitbucket and Azure DevOps.
+ 19|      1 of 5 on. → picks them one by one.
+ 20|      ! Anyone can publish there. A token in the box
+ 21|        can push your code out.
+ 22|
+ 23|  On save: 18 hosts allowed
+ 24|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: -
+ 10 9-20 bold: Code hosting
+ 10 72-77 dim: 1 of 5
+ 11 6-6 fg=green: -
+ 11 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 12 6-6 dim: ·
+ 12 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 13 6-6 dim: ·
+ 13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 14 3-79 dim: Hosts (space ticks)                                                  1-1 of 8
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 18 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 19 7-41 dim: 1 of 5 on. → picks them one by one.
+ 20 7-52 fg=214: ! Anyone can publish there. A token in the box
+ 21 9-31 fg=214: can push your code out.
+ 23 3-10 dim: On save:
+ 24 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+
+=== first-site: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services (space ticks, → opens)                                      2-5 of 5
+  9|    [/] Find a service
  10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 13|  Hosts (space ticks)                                                  1-1 of 8
- 14|    [✔] docs.rs                                         ! not checked
- 15|    [+] Add a host
- 16|
- 17|      GitHub, GitLab, Bitbucket and Azure DevOps.
- 18|      1 of 5 on. → picks them one by one.
- 19|      ! Anyone can publish there. A token in the box
- 20|        can push your code out.
- 21|
- 22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14|  Hosts (space ticks)                                                  1-1 of 8
+ 15|  ▸ [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      docs.rs
+ 19|      ! Cleat has not checked what else answers here.
+ 20|      Added by you. Space unticks it, saving drops it.
+ 21|      A name on a private address is always blocked.
+ 22|
+ 23|  On save: 18 hosts allowed
+ 24|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
-  9 3-3 fg=cyan: ▸
-  9 6-6 fg=green: -
-  9 9-20 bold: Code hosting
-  9 72-77 dim: 1 of 5
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
  10 6-6 fg=green: -
  10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
  11 6-6 dim: ·
  11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  12 6-6 dim: ·
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 13 3-79 dim: Hosts (space ticks)                                                  1-1 of 8
- 14 6-6 fg=green: ✔
- 14 57-69 fg=214: ! not checked
- 17 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
- 18 7-41 dim: 1 of 5 on. → picks them one by one.
- 19 7-52 fg=214: ! Anyone can publish there. A token in the box
- 20 9-31 fg=214: can push your code out.
- 22 3-10 dim: On save:
- 23 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
-
-=== first-site: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    strict     (only the hosts ticked below)
-  6|
-  7|  Services (space ticks, → opens)                                      2-5 of 5
-  8|    [/] Find a service
-  9|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
- 11|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 12|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13|  Hosts (space ticks)                                                  1-1 of 8
- 14|  ▸ [✔] docs.rs                                         ! not checked
- 15|    [+] Add a host
- 16|
- 17|      docs.rs
- 18|      ! Cleat has not checked what else answers here.
- 19|      Added by you. Space unticks it, saving drops it.
- 20|      A name on a private address is always blocked.
- 21|
- 22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
-  9 6-6 fg=green: -
-  9 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10 6-6 dim: ·
- 10 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
- 11 6-6 dim: ·
- 11 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 12 6-6 dim: ·
- 12 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13 3-79 dim: Hosts (space ticks)                                                  1-1 of 8
- 14 3-3 fg=cyan: ▸
- 14 6-6 fg=green: ✔
- 14 9-15 bold: docs.rs
- 14 57-69 fg=214: ! not checked
- 17 7-13 dim: docs.rs
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Added by you. Space unticks it, saving drops it.
- 20 7-52 dim: A name on a private address is always blocked.
- 22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
-
-=== long-name: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    strict     (only the hosts ticked below)
-  6|
-  7|  Services (space ticks, → opens)                                      2-5 of 5
-  8|    [/] Find a service
-  9|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
- 11|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 12|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13|  Hosts (space ticks)                                                  5-5 of 8
- 14|  ▸ [✔] artifacts.build-cache.eu-central-1.internal.re… ! not checked
- 15|    [+] Add a host
- 16|
- 17|      artifacts.build-cache.eu-central-1.internal.registry.example-company.com
- 18|      ! Cleat has not checked what else answers here.
- 19|      Added by you. Space unticks it, saving drops it.
- 20|      A name on a private address is always blocked.
- 21|
- 22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
-  9 6-6 fg=green: -
-  9 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10 6-6 dim: ·
- 10 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
- 11 6-6 dim: ·
- 11 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 12 6-6 dim: ·
- 12 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13 3-79 dim: Hosts (space ticks)                                                  5-5 of 8
- 14 3-3 fg=cyan: ▸
- 14 6-6 fg=green: ✔
- 14 9-55 bold: artifacts.build-cache.eu-central-1.internal.re…
- 14 57-69 fg=214: ! not checked
- 17 7-78 dim: artifacts.build-cache.eu-central-1.internal.registry.example-company.com
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Added by you. Space unticks it, saving drops it.
- 20 7-52 dim: A name on a private address is always blocked.
- 22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
-
-=== long-name-unticked: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    strict     (only the hosts ticked below)
-  6|
-  7|  Services (space ticks, → opens)                                      2-5 of 5
-  8|    [/] Find a service
-  9|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
- 11|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 12|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13|  Hosts (space ticks)                                                  5-5 of 8
- 14|  ▸ [·] artifacts.build-cache.eu-central-1.internal.re… ! not checked
- 15|    [+] Add a host
- 16|
- 17|      artifacts.build-cache.eu-central-1.internal.registry.example-company.com
- 18|      ! Cleat has not checked what else answers here.
- 19|      Unticked. Saving drops it. Space ticks it again.
- 20|      A name on a private address is always blocked.
- 21|
- 22|  On save: 17 hosts allowed, was 18
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
-  9 6-6 fg=green: -
-  9 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10 6-6 dim: ·
- 10 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
- 11 6-6 dim: ·
- 11 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 12 6-6 dim: ·
- 12 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13 3-79 dim: Hosts (space ticks)                                                  5-5 of 8
- 14 3-3 fg=cyan: ▸
- 14 6-6 dim: ·
- 14 9-55 bold: artifacts.build-cache.eu-central-1.internal.re…
- 14 57-69 fg=214: ! not checked
- 17 7-78 dim: artifacts.build-cache.eu-central-1.internal.registry.example-company.com
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Unticked. Saving drops it. Space ticks it again.
- 20 7-52 dim: A name on a private address is always blocked.
- 22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
-
-=== last-site: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    strict     (only the hosts ticked below)
-  6|
-  7|  Services (space ticks, → opens)                                      2-5 of 5
-  8|    [/] Find a service
-  9|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
- 11|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 12|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13|  Hosts (space ticks)                                                  8-8 of 8
- 14|  ▸ [✔] mirror.example.net                              ! not checked
- 15|    [+] Add a host
- 16|
- 17|      mirror.example.net
- 18|      ! Cleat has not checked what else answers here.
- 19|      Added by you. Space unticks it, saving drops it.
- 20|      A name on a private address is always blocked.
- 21|
- 22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
-  9 6-6 fg=green: -
-  9 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10 6-6 dim: ·
- 10 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
- 11 6-6 dim: ·
- 11 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 12 6-6 dim: ·
- 12 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13 3-79 dim: Hosts (space ticks)                                                  8-8 of 8
- 14 3-3 fg=cyan: ▸
- 14 6-6 fg=green: ✔
- 14 9-26 bold: mirror.example.net
- 14 57-69 fg=214: ! not checked
- 17 7-24 dim: mirror.example.net
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Added by you. Space unticks it, saving drops it.
- 20 7-52 dim: A name on a private address is always blocked.
- 22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
-
-=== add-row: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    strict     (only the hosts ticked below)
-  6|
-  7|  Services (space ticks, → opens)                                      2-5 of 5
-  8|    [/] Find a service
-  9|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
- 11|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 12|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13|  Hosts (space ticks)                                                  8-8 of 8
- 14|    [✔] mirror.example.net                              ! not checked
- 15|  ▸ [+] Add a host
- 16|
- 17|      Add one host by its exact name.
- 18|      Like registry.example.com. HTTPS only, no wildcards.
- 19|      A name on a private address is always blocked.
- 20|      Space asks for the name.
- 21|
- 22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
-  9 6-6 fg=green: -
-  9 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
- 10 6-6 dim: ·
- 10 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
- 11 6-6 dim: ·
- 11 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 12 6-6 dim: ·
- 12 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 13 3-79 dim: Hosts (space ticks)                                                  8-8 of 8
- 14 6-6 fg=green: ✔
- 14 57-69 fg=214: ! not checked
+ 13 6-6 dim: ·
+ 13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14 3-79 dim: Hosts (space ticks)                                                  1-1 of 8
  15 3-3 fg=cyan: ▸
- 15 9-18 bold: Add a host
- 17 7-37 dim: Add one host by its exact name.
- 18 7-58 dim: Like registry.example.com. HTTPS only, no wildcards.
- 19 7-52 dim: A name on a private address is always blocked.
- 20 7-30 dim: Space asks for the name.
- 22 3-10 dim: On save:
- 23 3-56 dim: ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
+ 15 6-6 fg=green: ✔
+ 15 9-15 bold: docs.rs
+ 15 57-69 fg=214: ! not checked
+ 18 7-13 dim: docs.rs
+ 19 7-53 fg=214: ! Cleat has not checked what else answers here.
+ 20 7-54 dim: Added by you. Space unticks it, saving drops it.
+ 21 7-52 dim: A name on a private address is always blocked.
+ 23 3-10 dim: On save:
+ 24 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
 
-=== end: main screen, cursor at row 2 col 1
-  1|  ▸ Nothing saved.
+=== long-name: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services (space ticks, → opens)                                      2-5 of 5
+  9|    [/] Find a service
+ 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14|  Hosts (space ticks)                                                  5-5 of 8
+ 15|  ▸ [✔] artifacts.build-cache.eu-central-1.internal.re… ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      artifacts.build-cache.eu-central-1.internal.registry.example-company.com
+ 19|      ! Cleat has not checked what else answers here.
+ 20|      Added by you. Space unticks it, saving drops it.
+ 21|      A name on a private address is always blocked.
+ 22|
+ 23|  On save: 18 hosts allowed
+ 24|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
 --- colour
-  1 3-3 fg=blue: ▸
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
+ 10 6-6 fg=green: -
+ 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12 6-6 dim: ·
+ 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 13 6-6 dim: ·
+ 13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14 3-79 dim: Hosts (space ticks)                                                  5-5 of 8
+ 15 3-3 fg=cyan: ▸
+ 15 6-6 fg=green: ✔
+ 15 9-55 bold: artifacts.build-cache.eu-central-1.internal.re…
+ 15 57-69 fg=214: ! not checked
+ 18 7-78 dim: artifacts.build-cache.eu-central-1.internal.registry.example-company.com
+ 19 7-53 fg=214: ! Cleat has not checked what else answers here.
+ 20 7-54 dim: Added by you. Space unticks it, saving drops it.
+ 21 7-52 dim: A name on a private address is always blocked.
+ 23 3-10 dim: On save:
+ 24 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+
+=== long-name-unticked: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services (space ticks, → opens)                                      2-5 of 5
+  9|    [/] Find a service
+ 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14|  Hosts (space ticks)                                                  5-5 of 8
+ 15|  ▸ [·] artifacts.build-cache.eu-central-1.internal.re… ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      artifacts.build-cache.eu-central-1.internal.registry.example-company.com
+ 19|      ! Cleat has not checked what else answers here.
+ 20|      Unticked. Saving drops it. Space ticks it again.
+ 21|      A name on a private address is always blocked.
+ 22|
+ 23|  On save: 17 hosts allowed, was 18
+ 24|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
+ 10 6-6 fg=green: -
+ 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12 6-6 dim: ·
+ 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 13 6-6 dim: ·
+ 13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14 3-79 dim: Hosts (space ticks)                                                  5-5 of 8
+ 15 3-3 fg=cyan: ▸
+ 15 6-6 dim: ·
+ 15 9-55 bold: artifacts.build-cache.eu-central-1.internal.re…
+ 15 57-69 fg=214: ! not checked
+ 18 7-78 dim: artifacts.build-cache.eu-central-1.internal.registry.example-company.com
+ 19 7-53 fg=214: ! Cleat has not checked what else answers here.
+ 20 7-54 dim: Unticked. Saving drops it. Space ticks it again.
+ 21 7-52 dim: A name on a private address is always blocked.
+ 23 3-10 dim: On save:
+ 24 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+
+=== last-site: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services (space ticks, → opens)                                      2-5 of 5
+  9|    [/] Find a service
+ 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14|  Hosts (space ticks)                                                  8-8 of 8
+ 15|  ▸ [✔] mirror.example.net                              ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      mirror.example.net
+ 19|      ! Cleat has not checked what else answers here.
+ 20|      Added by you. Space unticks it, saving drops it.
+ 21|      A name on a private address is always blocked.
+ 22|
+ 23|  On save: 18 hosts allowed
+ 24|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
+ 10 6-6 fg=green: -
+ 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12 6-6 dim: ·
+ 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 13 6-6 dim: ·
+ 13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14 3-79 dim: Hosts (space ticks)                                                  8-8 of 8
+ 15 3-3 fg=cyan: ▸
+ 15 6-6 fg=green: ✔
+ 15 9-26 bold: mirror.example.net
+ 15 57-69 fg=214: ! not checked
+ 18 7-24 dim: mirror.example.net
+ 19 7-53 fg=214: ! Cleat has not checked what else answers here.
+ 20 7-54 dim: Added by you. Space unticks it, saving drops it.
+ 21 7-52 dim: A name on a private address is always blocked.
+ 23 3-10 dim: On save:
+ 24 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+
+=== add-row: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services (space ticks, → opens)                                      2-5 of 5
+  9|    [/] Find a service
+ 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14|  Hosts (space ticks)                                                  8-8 of 8
+ 15|    [✔] mirror.example.net                              ! not checked
+ 16|  ▸ [+] Add a host
+ 17|
+ 18|      Add one host by its exact name.
+ 19|      Like registry.example.com. HTTPS only, no wildcards.
+ 20|      A name on a private address is always blocked.
+ 21|      Space asks for the name.
+ 22|
+ 23|  On save: 18 hosts allowed
+ 24|  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
+ 10 6-6 fg=green: -
+ 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 12 6-6 dim: ·
+ 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 13 6-6 dim: ·
+ 13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 14 3-79 dim: Hosts (space ticks)                                                  8-8 of 8
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 16 3-3 fg=cyan: ▸
+ 16 9-18 bold: Add a host
+ 18 7-37 dim: Add one host by its exact name.
+ 19 7-58 dim: Like registry.example.com. HTTPS only, no wildcards.
+ 20 7-52 dim: A name on a private address is always blocked.
+ 21 7-30 dim: Space asks for the name.
+ 23 3-10 dim: On save:
+ 24 3-56 dim: ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
+
+=== end: main screen, cursor at row 24 col 1
+  1|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  2|
+  3|    Mode    strict     (only the hosts ticked below)
+  4|
+  5|  Services (space ticks, → opens)                                      2-5 of 5
+  6|    [/] Find a service
+  7|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+  8|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+  9|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 10|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 11|  Hosts (space ticks)                                                  8-8 of 8
+ 12|    [✔] mirror.example.net                              ! not checked
+ 13|  ▸ [+] Add a host
+ 14|
+ 15|      Add one host by its exact name.
+ 16|      Like registry.example.com. HTTPS only, no wildcards.
+ 17|      A name on a private address is always blocked.
+ 18|      Space asks for the name.
+ 19|
+ 20|  On save: 18 hosts allowed
+ 21|  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
+ 22|
+ 23|  ▸ Nothing saved.
+--- colour
+  1 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  3 24-52 dim: (only the hosts ticked below)
+  5 3-79 dim: Services (space ticks, → opens)                                      2-5 of 5
+  7 6-6 fg=green: -
+  7 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
+  8 6-6 dim: ·
+  8 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+  9 6-6 dim: ·
+  9 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 10 6-6 dim: ·
+ 10 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
+ 11 3-79 dim: Hosts (space ticks)                                                  8-8 of 8
+ 12 6-6 fg=green: ✔
+ 12 57-69 fg=214: ! not checked
+ 13 3-3 fg=cyan: ▸
+ 13 9-18 bold: Add a host
+ 15 7-37 dim: Add one host by its exact name.
+ 16 7-58 dim: Like registry.example.com. HTTPS only, no wildcards.
+ 17 7-52 dim: A name on a private address is always blocked.
+ 18 7-30 dim: Space asks for the name.
+ 20 3-10 dim: On save:
+ 21 3-56 dim: ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
+ 23 3-3 fg=blue: ▸

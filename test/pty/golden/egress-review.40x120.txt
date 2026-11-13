@@ -7,7 +7,7 @@ setup    no policy on disk
 steps    frame press:<DOWN> key:<ENTER> at:Save? [Y/n] snap:review-development-tools key:n<ENTER> frame snap:not-saved press:<DOWN> key:<ENTER> at:Save? [Y/n] snap:review-claude-only key:<ENTER> exit
 ended    exit 0, terminal sane
 
-=== review-development-tools: alt screen, cursor at row 14 col 17
+=== review-development-tools: main screen, cursor at row 14 col 17
   1|
   2|  Save what every box may reach?
   3|
@@ -28,64 +28,136 @@ ended    exit 0, terminal sane
  10 3-3 fg=214: !
  13 5-40 dim: No box can read or change this file.
 
-=== not-saved: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not identify
-  4|
-  5|    ○ No limits           any site, nothing blocked                       now
-  6|  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries
-  7|    ○ Claude only         nothing but Claude Code itself
-  8|    ○ Custom              pick services and sites yourself
-  9|
- 10|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 11|      other everyday tools over HTTPS. Nothing else.
- 12|      ! Not a wall for data: a token in the box can still
- 13|        push through them.
- 14|
- 15|  Not saved. Your changes are still here.
- 16|  ↑/↓ choose  → customise  ⏎ save  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
-  5 5-5 dim: ○
-  5 27-77 dim: any site, nothing blocked                       now
-  6 3-3 fg=cyan: ▸
-  6 5-5 fg=green: ●
-  6 7-23 bold: Development tools
-  7 5-5 dim: ○
-  7 27-56 dim: nothing but Claude Code itself
-  8 5-5 dim: ○
-  8 27-58 dim: pick services and sites yourself
- 10 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 11 7-52 dim: other everyday tools over HTTPS. Nothing else.
- 12 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 13 9-26 fg=214: push through them.
- 15 3-41 dim: Not saved. Your changes are still here.
- 16 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
-
-=== review-claude-only: alt screen, cursor at row 9 col 17
+=== not-saved: main screen, cursor hidden
   1|
   2|  Save what every box may reach?
   3|
-  4|    Choice    Claude only
+  4|    Choice    Development tools
   5|    Mode      strict, only the hosts ticked
-  6|    Allowed   5 hosts, HTTPS only. Was no control.
-  7|
-  8|    No box can read or change this file.
-  9|    Save? [Y/n]
+  6|    Added     17 services and 6 hosts (the Development tools set)
+  7|    Allowed   49 hosts, HTTPS only. Was no control.
+  8|
+  9|  ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10|  ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11|    github-releases.githubusercontent.com.
+ 12|
+ 13|    No box can read or change this file.
+ 14|    Save? [Y/n] n
+ 15|  ▸ Not saved.
+ 16|
+ 17|  Cleat egress (what every box may reach)
+ 18|  Claude Code's own 5 hosts are always allowed.
+ 19|  ! A caged box will not start on this engine: an engine cleat could not identify
+ 20|
+ 21|    ○ No limits           any site, nothing blocked                       now
+ 22|  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries
+ 23|    ○ Claude only         nothing but Claude Code itself
+ 24|    ○ Custom              pick services and sites yourself
+ 25|
+ 26|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 27|      other everyday tools over HTTPS. Nothing else.
+ 28|      ! Not a wall for data: a token in the box can still
+ 29|        push through them.
+ 30|
+ 31|  Not saved. Your changes are still here.
+ 32|  ↑/↓ choose  → customise  ⏎ save  q cancel
 --- colour
   2 3-32 bold: Save what every box may reach?
-  8 5-40 dim: No box can read or change this file.
+  9 3-3 fg=214: !
+ 10 3-3 fg=214: !
+ 13 5-40 dim: No box can read or change this file.
+ 15 3-3 fg=blue: ▸
+ 17 3-14 bold: Cleat egress
+ 17 16-41 dim: (what every box may reach)
+ 18 3-47 dim: Claude Code's own 5 hosts are always allowed.
+ 19 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
+ 21 5-5 dim: ○
+ 21 27-77 dim: any site, nothing blocked                       now
+ 22 3-3 fg=cyan: ▸
+ 22 5-5 fg=green: ●
+ 22 7-23 bold: Development tools
+ 23 5-5 dim: ○
+ 23 27-56 dim: nothing but Claude Code itself
+ 24 5-5 dim: ○
+ 24 27-58 dim: pick services and sites yourself
+ 26 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 27 7-52 dim: other everyday tools over HTTPS. Nothing else.
+ 28 7-57 fg=214: ! Not a wall for data: a token in the box can still
+ 29 9-26 fg=214: push through them.
+ 31 3-41 dim: Not saved. Your changes are still here.
+ 32 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
 
-=== end: main screen, cursor at row 4 col 1
-  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
-  2|    Saved. Boxes on this machine will refuse to start until you switch engine
-  3|    or run cleat egress off. Validated: Docker Desktop on macOS.
+=== review-claude-only: main screen, cursor at row 24 col 17
+  1|
+  2|  Save what every box may reach?
+  3|
+  4|    Choice    Development tools
+  5|    Mode      strict, only the hosts ticked
+  6|    Added     17 services and 6 hosts (the Development tools set)
+  7|    Allowed   49 hosts, HTTPS only. Was no control.
+  8|
+  9|  ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10|  ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11|    github-releases.githubusercontent.com.
+ 12|
+ 13|    No box can read or change this file.
+ 14|    Save? [Y/n] n
+ 15|  ▸ Not saved.
+ 16|
+ 17|  Save what every box may reach?
+ 18|
+ 19|    Choice    Claude only
+ 20|    Mode      strict, only the hosts ticked
+ 21|    Allowed   5 hosts, HTTPS only. Was no control.
+ 22|
+ 23|    No box can read or change this file.
+ 24|    Save? [Y/n]
 --- colour
-  1 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
-  2 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine
-  3 5-28 fg=214: or run cleat egress off.
-  3 30-64 dim: Validated: Docker Desktop on macOS.
+  2 3-32 bold: Save what every box may reach?
+  9 3-3 fg=214: !
+ 10 3-3 fg=214: !
+ 13 5-40 dim: No box can read or change this file.
+ 15 3-3 fg=blue: ▸
+ 17 3-32 bold: Save what every box may reach?
+ 23 5-40 dim: No box can read or change this file.
+
+=== end: main screen, cursor at row 28 col 1
+  1|
+  2|  Save what every box may reach?
+  3|
+  4|    Choice    Development tools
+  5|    Mode      strict, only the hosts ticked
+  6|    Added     17 services and 6 hosts (the Development tools set)
+  7|    Allowed   49 hosts, HTTPS only. Was no control.
+  8|
+  9|  ! pypi, rust, ruby and apt-debian also reach other sites on the same server.
+ 10|  ! Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+ 11|    github-releases.githubusercontent.com.
+ 12|
+ 13|    No box can read or change this file.
+ 14|    Save? [Y/n] n
+ 15|  ▸ Not saved.
+ 16|
+ 17|  Save what every box may reach?
+ 18|
+ 19|    Choice    Claude only
+ 20|    Mode      strict, only the hosts ticked
+ 21|    Allowed   5 hosts, HTTPS only. Was no control.
+ 22|
+ 23|    No box can read or change this file.
+ 24|    Save? [Y/n]
+ 25|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+ 26|    Saved. Boxes on this machine will refuse to start until you switch engine
+ 27|    or run cleat egress off. Validated: Docker Desktop on macOS.
+--- colour
+  2 3-32 bold: Save what every box may reach?
+  9 3-3 fg=214: !
+ 10 3-3 fg=214: !
+ 13 5-40 dim: No box can read or change this file.
+ 15 3-3 fg=blue: ▸
+ 17 3-32 bold: Save what every box may reach?
+ 23 5-40 dim: No box can read or change this file.
+ 25 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+ 26 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine
+ 27 5-28 fg=214: or run cleat egress off.
+ 27 30-64 dim: Validated: Docker Desktop on macOS.

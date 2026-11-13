@@ -8,10 +8,14 @@ person looking at the screen would have had to say. Python 3.9 standard
 library only. tmux is needed by the tmux command alone.
 
 USAGE
-  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--known RULE,...] <tape>...
+  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--known RULE,...] <tape>...
       Every screen the program stopped on (it asked for a key, or it ended)
       against the rules below. Exit 1 when one is broken. --line-wraps lets
       lines typed at on the shell's own screen reach the edge and wrap.
+      --full-screen is for a program that takes the whole screen on purpose:
+      it turns the rule screen off. No screen of cleat does and no walk of
+      cleat may pass it. The tests of this instrument run small programs
+      that do.
       --known names rules these walks are known to break today. Each walk
       must break every one of them: it is reported and not counted. A named
       rule that a walk keeps is counted, so a name cannot outlive its fault.
@@ -39,6 +43,11 @@ USAGE
       shown on the way. For a person reading a failure.
 
 THE RULES OF frames
+  screen    no full screen: the program never enters the alternate screen
+            (ESC[?1049h), never puts the cursor at an address (ESC[H,
+            ESC[<row>;<col>H) and never erases the whole screen (ESC[2J). A
+            screen of cleat is drawn in place under the command line and
+            stays in the scrollback
   edge      no row reaches the window's last column
   wrap      no line ran past the last column and wrapped
   scroll    the full screen never scrolls. A screen redrawn in place
@@ -146,6 +155,8 @@ class Stop:
         self.scrolls = 0
         self.outside = 0
         self.clears = 0
+        self.addressed = 0
+        self.entered = 0
         self.switched = False
         self.resized = False
         self.reopened = False           # the cursor was shown on the way here
@@ -177,6 +188,7 @@ class Replay:
         self.m_scrolls = emu.main.scrolls + emu.alt.scrolls
         self.m_outside = emu.outside
         self.m_clears = emu.clears
+        self.m_addressed = emu.addressed
         self.m_alt = emu.on_alt
         self.m_entered = emu.alt_entered
         self.m_shows = emu.shows
@@ -239,6 +251,8 @@ class Replay:
         st.scrolls = emu.main.scrolls + emu.alt.scrolls - self.m_scrolls
         st.outside = emu.outside - self.m_outside
         st.clears = emu.clears - self.m_clears
+        st.addressed = emu.addressed - self.m_addressed
+        st.entered = emu.alt_entered - self.m_entered
         st.switched = self.switched or emu.on_alt != self.m_alt or emu.alt_entered != self.m_entered
         st.resized = self.resized
         st.reopened = emu.shows != self.m_shows
@@ -269,13 +283,24 @@ class Replay:
 
 # ── frames ──────────────────────────────────────────────────────────────────
 
-def frame_rules(rp, max_wraps=0, line_wraps=False):
+def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
     """The broken rules of one tape, as (stop, rule, words)."""
     bad = []
     tape = rp.tape
     before = None                       # the stop before, when it was redrawn in place
     for st in rp.stops:
         last = st.kind == "end"
+        # No full screen, whatever the stop: what the program wrote on its
+        # way here is in the tape.
+        if not full_screen:
+            if st.entered:
+                bad.append((st, "screen", "the program entered the alternate screen (ESC[?1049h). A screen is drawn in place under the command line"))
+            if st.addressed:
+                bad.append((st, "screen", "the program put the cursor at an address %d time%s (ESC[H or ESC[<row>;<col>H). A screen is drawn from the row its cursor waits on" % (
+                    st.addressed, "" if st.addressed == 1 else "s")))
+            if st.clears:
+                bad.append((st, "screen", "the program erased the whole screen %d time%s (ESC[2J). A screen erases its own rows and no other" % (
+                    st.clears, "" if st.clears == 1 else "s")))
         ended = last and tape.get("ended") == "exited" and not tape.get("error")
         in_place = st.screen == "main" and st.cursor_hidden
         # Lines typed at on the shell's own screen: the typed choices and the
@@ -352,17 +377,21 @@ def frame_rules(rp, max_wraps=0, line_wraps=False):
     return bad
 
 
-RULES = ("edge", "wrap", "scroll", "outside", "cursor", "empty", "origin", "moved", "broken",
+RULES = ("screen", "edge", "wrap", "scroll", "outside", "cursor", "empty", "origin", "moved", "broken",
          "ended", "restored", "colour", "column", "below")
 
 
 def cmd_frames(argv):
     max_wraps = 0
     line_wraps = False
+    full_screen = False
     known = []
-    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--known"]):
+    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--known"]):
         if argv[0] == "--line-wraps":
             line_wraps = True
+            argv = argv[1:]
+        elif argv[0] == "--full-screen":
+            full_screen = True
             argv = argv[1:]
         elif argv[0] == "--known":
             known = [k for k in argv[1].split(",") if k]
@@ -377,7 +406,7 @@ def cmd_frames(argv):
     total = bad_total = known_total = 0
     for path in argv:
         rp = Replay(path)
-        bad = frame_rules(rp, max_wraps, line_wraps)
+        bad = frame_rules(rp, max_wraps, line_wraps, full_screen)
         total += len(rp.stops)
         for st, rule, words in bad:
             if rule in known:

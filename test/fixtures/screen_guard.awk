@@ -7,13 +7,18 @@
 # `name() {` at column 1 to `}` at column 1. A comment line is skipped. Prints
 # one line for each thing it finds, the kind first:
 #
-#   read <function>   a read whose options hold n, N, s, t or p: a key, a
-#                     silent line, a wait or a prompt
-#   stty <function>   a call of stty. A key read through any other program
-#                     (dd, head -c) needs the terminal out of line mode first
+#   read <function>   a read with n, N, s, t or p in any cluster of options
+#                     before its command ends: a key, a silent line, a wait
+#                     or a prompt. Also a read whose line goes on with a
+#                     backslash, whose options are on the next line
+#   stty <function>   a call of stty, by its name or by a path. A key read
+#                     through any other program (dd, head -c) needs the
+#                     terminal out of line mode first
 #   menu <function>   bash select, dialog, whiptail, fzf or gum
-#   esc <function>    an escape byte in any spelling (\033, \e, \x1b, $'\e',
-#                     the byte itself) or a call of tput
+#   esc <function>    an escape byte in any spelling: octal with or without
+#                     leading zeros (\033, \33, \0033), \e, \E, \x1b, \c[,
+#                     \u001b and \U0000001b, the byte itself. Or a call of
+#                     tput, by its name or by a path
 #   kit <function> <in|out>
 #                     a function named _ui_, defined inside the kit's block
 #                     or outside it
@@ -45,26 +50,28 @@ function here() { return (cur == "" ? "(top)" : cur) }
 
 END { print "banners " (opened + 0) " " (closed + 0) }
 
-function scan(line,   rest, opts, o, hit) {
-  # read, then its options one cluster at a time. An option's own argument
-  # (a number, a quoted text) is stepped over.
+function scan(line,   rest, opts, n, i, word, hit) {
+  # read, then every word up to the end of its command: a separator or a
+  # redirection. Quoted text is one word, so nothing inside it counts and an
+  # option's own argument is stepped over whatever it is. A word that starts
+  # with a dash is a cluster of options.
   rest = line
-  while (match(rest, /(^|[^A-Za-z0-9_.\/-])read[ \t]+-/)) {
+  gsub(/\$'[^']*'|"[^"]*"|'[^']*'/, "Q", rest)
+  while (match(rest, /(^|[^A-Za-z0-9_.\/-])read([ \t]|\\$)/)) {
     rest = substr(rest, RSTART + RLENGTH - 1)
     opts = rest
+    if (match(opts, /[;|&<>)]/)) opts = substr(opts, 1, RSTART - 1)
     hit = 0
-    while (match(opts, /^-[A-Za-z0-9]+[ \t]*/)) {
-      o = substr(opts, 1, RLENGTH)
-      if (o ~ /^-[A-Za-z0-9]*[nNstp]/) hit = 1
-      opts = substr(opts, RLENGTH + 1)
-      if (match(opts, /^([0-9.]+|"[^"]*"|'[^']*')[ \t]+/)) opts = substr(opts, RLENGTH + 1)
-    }
+    n = split(opts, word, /[ \t]+/)
+    for (i = 1; i <= n; i++) if (word[i] ~ /^-[A-Za-z0-9]*[nNstp]/) hit = 1
+    # Its options are on the next line: it cannot be read, so it is named.
+    if (opts ~ /\\$/) hit = 1
     if (hit) print "read " here()
   }
-  if (line ~ /(^|[^A-Za-z0-9_.\/-])stty([ \t]|$)/) print "stty " here()
+  if (line ~ /(^|[^A-Za-z0-9_.-])stty([ \t<>;|&)]|$)/) print "stty " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*(dialog|whiptail|fzf|gum)([ \t]|$)/) print "menu " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*select[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in([ \t]|$)/) print "menu " here()
-  if (line ~ /\\033|\\e|\\E|\\[xX]1[bB]|\\u001[bB]|\033/ || line ~ /(^|[^A-Za-z0-9_.\/-])tput[ \t]/) {
+  if (line ~ /\\033|\\0*33([^0-9]|$)|\\e|\\E|\\[xX]1[bB]|\\c\[|\\[uU]0*1[bB]|\033/ || line ~ /(^|[^A-Za-z0-9_.-])tput([ \t<>;|&)]|$)/) {
     if (cur == "" && line ~ /^(BOLD|DIM|RED|GREEN|YELLOW|AMBER|BLUE|CYAN|UNDERLINE|RESET)='\\033\[[0-9;]*m'$/) return
     print "esc " here()
   }

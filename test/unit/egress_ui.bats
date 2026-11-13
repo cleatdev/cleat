@@ -108,16 +108,22 @@ _ups() { local i; for ((i = 0; i < $1; i++)); do printf 'UP '; done; }
 _plainw() {
   sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | sed 's/▸/>/g; s/✔/v/g; s/·/./g; s/‹/</g; s/›/>/g; s/…/~/g; s/✘/x/g; s/↑/^/g; s/↓/v/g; s/←/</g; s/→/>/g; s/⏎/E/g; s/●/o/g; s/○/o/g'
 }
-_widest() { _plainw | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'; }
-# The most lines any page of a paged review printed.
+# The widest row of what was written. A carriage return starts a row again:
+# a frame ends with one and every write of a typed field's row starts with one.
+_widest() { tr '\r' '\n' | _plainw | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'; }
+# The lines of a painted frame. Its last line ends in no newline, so wc -l
+# would count one too few.
+_frame_lines() { grep -c ''; }
+# The most rows any page of a paged review took, its pause line counted. A
+# page ends where that line is erased.
 _review_page_max() {
   local rest="$1" page m=0 n
   while :; do
-    page="${rest%%$'\033[H\033[2J'*}"
+    page="${rest%%$'\r\033[K'*}"
     n="$(printf '%s' "$page" | grep -c '')"
     if [ "$n" -gt "$m" ]; then m="$n"; fi
     [ "$page" = "$rest" ] && break
-    rest="${rest#*$'\033[H\033[2J'}"
+    rest="${rest#*$'\r\033[K'}"
   done
   echo "$m"
 }
@@ -174,7 +180,10 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   assert_success
   assert_output --partial "Choose 1 to 4, or q to cancel:"
   assert_output --partial "(typed, what every box may reach)"
-  refute_output --partial $'\033[?1049h'
+  # No frame was drawn: a region hides the cursor as it opens and every
+  # frame it paints ends in ESC[J.
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
   run _plain "$output"
   assert_output --partial "Mode strict (only the hosts ticked below)"
 }
@@ -217,13 +226,13 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _rows_of 24
   _egress_editor_load ""
   _egress_measure
-  run bash -c 'wc -l' < <(_egress_draw 0)
-  assert_output --regexp '^ *23$'
+  run _frame_lines < <(_egress_draw 0)
+  assert_output 23
   _rows_of 40
   _ui_measure
   _egress_measure
-  run bash -c 'wc -l' < <(_egress_draw 5)
-  assert_output --regexp '^ *39$'
+  run _frame_lines < <(_egress_draw 5)
+  assert_output 39
   # With host rows and the engine line, the page gives way and the frame keeps
   # its height.
   mkdir -p "$CLEAT_CONFIG_DIR"
@@ -231,16 +240,16 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _rows_of 24
   _egress_editor_load ""
   _egress_measure
-  run bash -c 'wc -l' < <(_egress_draw 0)
-  assert_output --regexp '^ *23$'
+  run _frame_lines < <(_egress_draw 0)
+  assert_output 23
   # A pack's hosts, scrolled in a short window, keep the same height.
   _validated
   _rows_of 18
   _egress_editor_load ""
   _egress_ix_of docs
   _egress_hosts_open "$_EGX"
-  run bash -c 'wc -l' < <(_egress_draw)
-  assert_output --regexp '^ *17$'
+  run _frame_lines < <(_egress_draw)
+  assert_output 17
 }
 
 @test "egress draw: the frame is the same height whichever row the cursor is on" {
@@ -253,7 +262,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   local i n want=""
   i=0
   while [ "$i" -lt "${#_EGR[@]}" ]; do
-    n="$(_egress_draw "$i" | wc -l | tr -d ' ')"
+    n="$(_egress_draw "$i" | _frame_lines)"
     [ -n "$want" ] || want="$n"
     assert_equal "$n" "$want"
     i=$((i + 1))
@@ -261,15 +270,33 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   assert_equal "$want" 29
 }
 
-@test "egress draw: every frame starts at the top left and clears what is below it" {
+@test "egress draw: every frame is painted from the row the cursor waits on, clears what is below it and goes back to its first line" {
   _rows_of 30
   _egress_editor_load ""
   _egress_measure
   _egress_frame_build 0
-  run printf '%s' "${_UI_F:0:3}"
-  assert_output $'\033[H'
+  assert_equal "$_UI_N" 29
+  # The frame itself is its lines and nothing else: it begins with the
+  # title's margin, never with a cursor address. Its last line ends in no
+  # newline, so 29 lines take 29 rows.
+  run printf '%s' "${_UI_F:0:2}"
+  assert_output "  "
   run printf '%s' "${_UI_F: -3}"
-  assert_output $'\033[J'
+  assert_output $'\033[K'
+  run grep -c '' <<< "$_UI_F"
+  assert_output 29
+  # The painter writes it in one piece: the lines, what a taller frame left
+  # below erased, a carriage return and 28 rows up, back on the title.
+  _egress_draw 0 > "$TEST_TEMP/frame"
+  run tail -c 9 "$TEST_TEMP/frame"
+  assert_output $'\033[J\r\033[28A'
+  run head -c 2 "$TEST_TEMP/frame"
+  assert_output "  "
+  run grep -c $'\033\\[J' "$TEST_TEMP/frame"
+  assert_output 1
+  # No cursor address and no whole-screen erase anywhere in it.
+  run grep -c $'\033\\[H\\|\033\\[[0-9;]*H\\|\033\\[2J' "$TEST_TEMP/frame"
+  assert_output 0
 }
 
 @test "egress ui: the editor cache agrees with the catalogue helpers for every pack" {
@@ -326,8 +353,8 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_pane_set() { _EGP=("$long" "! $long" "✘ $long" ""); }
   run _widest < <(_egress_draw 0)
   assert [ "$output" -lt 80 ]
-  run bash -c 'wc -l' < <(_egress_draw 0)
-  assert_output --regexp '^ *29$'
+  run _frame_lines < <(_egress_draw 0)
+  assert_output 29
   run _plain "$(_egress_draw 0)"
   assert_output --partial "x…"
 }
@@ -343,7 +370,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   run printf '%s' "$_EGE_FILTER"
   assert_output "a"
   local lines
-  lines="$(_egress_draw 0 | wc -l | tr -d ' ')"
+  lines="$(_egress_draw 0 | _frame_lines)"
   assert_equal "$lines" "$(( _EGRESS_CHROME_LINES - 1 + _EGRESS_PANE_LINES + _EG_PAGE + _EG_HV + _EG_E ))"
 }
 
@@ -453,7 +480,10 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   # substitution, any command run in a child process (a subshell, a pipeline,
   # a process substitution) and any command that is not a builtin, a keyword
   # or a function. BASHPID marks a child on bash 4 and later, BASH_SUBSHELL
-  # the rest on 3.2. The stub's call log records docker.
+  # the rest on 3.2. The stub's call log records docker. The kit runs a frame
+  # function handed to it by name as "$2". The trap sees those words twice:
+  # in _ui_field, where it is given that function's second argument, then on
+  # the way into the frame function. Any other "$2" is recorded.
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
   local words box log="$TEST_TEMP/forks" me i j n
@@ -468,6 +498,10 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
     local w="${BASH_COMMAND%% *}"
     case "$w" in *=*) return 0 ;; esac
+    if [ "$w" = '"$2"' ]; then
+      declare -F "${1:-}" >/dev/null 2>&1 && return 0
+      [ "${FUNCNAME[2]:-}" = _ui_field ] && return 0
+    fi
     declare -F "$w" >/dev/null 2>&1 && return 0
     case "$words" in *" $w "*) return 0 ;; esac
     printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
@@ -543,7 +577,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
       if [ "$KI" = 0 ]; then
         : > "$DOCKER_CALLS"
         set -T
-        trap '_fd_trap' DEBUG
+        trap '_fd_trap "${2:-}"' DEBUG
       fi
       _UI_KEY="${K[$KI]:-QUIT}"
       KI=$((KI + 1))
@@ -855,16 +889,29 @@ allow = registry.yarnpkg.com"
   _egress_editor_load ""
   _egress_measure
   _egress_add_prompt <<< $'*.bad\ndocs.rs' > "$TEST_TEMP/out"
-  # Everything written is a frame: it starts at the top left, and nothing is
-  # printed after the last one.
-  run head -c 3 "$TEST_TEMP/out"
-  assert_output $'\033[H'
+  # Everything written is a frame or the field's row: it starts with the
+  # title's margin and no cursor address is in it.
+  run head -c 2 "$TEST_TEMP/out"
+  assert_output "  "
+  run grep -c $'\033\\[[0-9;]*H' "$TEST_TEMP/out"
+  assert_output 0
   run _plain "$(cat "$TEST_TEMP/out")"
   assert_output --partial "  Add a host > "
-  # The line is drawn again on the frame's last line after every key. Only
-  # there, with the cursor left after what is typed.
-  run sort -u < <(grep -ao $'\033''\[[0-9]*;1H' "$TEST_TEMP/out")
-  assert_output $'\033[29;1H'
+  # The field's row is the frame's last line, 28 rows under its first. The
+  # cursor goes down there by a relative move, once for every frame drawn:
+  # the prompt as it opens, the refusal, then the prompt again.
+  run sort -u < <(grep -ao $'\033''\[[0-9]*B' "$TEST_TEMP/out")
+  assert_output $'\033[28B'
+  run grep -ac $'\033\\[28B' "$TEST_TEMP/out"
+  assert_output 2
+  # After a key only that row is written again: a carriage return, the row
+  # cleared, the label and the text. Nothing is printed under the frame.
+  run grep -ac $'\r\033\\[K  .*Add a host >' "$TEST_TEMP/out"
+  refute_output 0
+  # Each frame that follows a field first hides the cursor and goes back up
+  # the same 28 rows.
+  run grep -ac $'\033\\[?25l\r\033\\[28A' "$TEST_TEMP/out"
+  assert_output 1
 }
 
 @test "egress picker: Esc goes back from every prompt and changes nothing" {
@@ -886,7 +933,7 @@ allow = registry.yarnpkg.com"
   assert_equal "$rest" "later.example.com"
   run printf '%s' "$_EGE_HOSTS"
   assert_output ""
-  run printf '%s' "$_EG_PROMPT"
+  run printf '%s' "$_UI_FIELD"
   assert_output ""
   # Find a pack: the filter stays as it was.
   _EGE_FILTER=git
@@ -999,26 +1046,34 @@ allow = registry.yarnpkg.com"
   _egress_add_prompt < <(printf '%s\033' "$(printf '例%.0s' $(seq 1 40))") > "$TEST_TEMP/out" || true
   # The frame is drawn twice, when the prompt opens and when the refusal
   # first shows, not once a byte: a long paste stays cheap, which bash 3.2
-  # needs.
-  run grep -o $'\033\\[H' "$TEST_TEMP/out"
+  # needs. Every frame ends in one ESC[J.
+  run grep -ao $'\033\\[J' "$TEST_TEMP/out"
   assert_equal "${#lines[@]}" 2
-  # A refusal draws the frame again from the top left, so split there too.
-  o="$(cat "$TEST_TEMP/out")"
-  o="${o//$'\033[29;1H'/$'\n'}"
-  run _widest < <(_plainw <<< "${o//$'\033[H'/$'\n'}")
+  # Every row written, the field's own after each key among them.
+  run _widest < "$TEST_TEMP/out"
   assert [ "$output" -lt 60 ]
+  assert [ "$output" -gt 40 ]
 }
 
 @test "egress picker: a prompt holds 253 characters, shows the cursor while typing and hides it after" {
   _rows_of 30
   _egress_editor_load ""
   _egress_measure
-  _egress_prompt_line "Add a host >" < <(printf '%s\n' "$(printf 'a%.0s' $(seq 1 300))") > "$TEST_TEMP/out"
-  assert_equal "${#_EG_IN}" 253
-  run grep -c $'\033\\[?25h' "$TEST_TEMP/out"
+  _ui_field "Add a host >" _egress_field_frame < <(printf '%s\n' "$(printf 'a%.0s' $(seq 1 300))") > "$TEST_TEMP/out"
+  assert_equal "${#_UI_IN}" 253
+  # Shown once, in the one write that takes it down to the field's row and
+  # puts it after the label: it never shows on the title.
+  run grep -ac $'\033\\[?25h' "$TEST_TEMP/out"
   assert_output "1"
-  run tail -c 6 "$TEST_TEMP/out"
-  assert_output $'\033[?25l'
+  run grep -ac $'\033\\[28B\r\033\\[K  .*Add a host >.*\033\\[?25h' "$TEST_TEMP/out"
+  assert_output "1"
+  # The field leaves it on that row. The frame that follows hides it before
+  # it goes back up, in the same write.
+  assert_equal "$_UI_AT" prompt
+  _egress_draw 0 > "$TEST_TEMP/next"
+  run head -c 12 "$TEST_TEMP/next"
+  assert_output $'\033[?25l\r\033[28A'
+  assert_equal "$_UI_AT" top
 }
 
 @test "egress picker: a resize while typing ends the prompt when the window is too small and redraws it when not" {
@@ -1028,10 +1083,10 @@ allow = registry.yarnpkg.com"
   _egress_measure
   # The resize arrives after the second key, while the prompt waits for the
   # third: the check after that key must see it.
-  eval "$(declare -f _egress_prompt_echo | sed '1s/_egress_prompt_echo/_eg_echo_real/')"
+  eval "$(declare -f _ui_field_echo | sed '1s/_ui_field_echo/_eg_echo_real/')"
   _EG_NECHO=0
   _EG_TO=15
-  _egress_prompt_echo() {
+  _ui_field_echo() {
     _EG_NECHO=$((_EG_NECHO + 1))
     if [ "$_EG_NECHO" = 3 ]; then
       _UI_WINCH=1
@@ -1045,7 +1100,10 @@ allow = registry.yarnpkg.com"
   run printf '%s' "$_EGE_HOSTS"
   assert_output ""
   # Grown to 40 rows: the frame is drawn again and the line moves to its
-  # last row. The name goes in.
+  # last row. The name goes in. A region of its own, as the editor's loop
+  # closes the one whose prompt ended.
+  _UI_AT=none
+  _UI_DRAWN=0
   _ui_measure() { _UI_ROWS=30; _UI_COLS=110; }
   _ui_measure
   _egress_measure
@@ -1054,8 +1112,12 @@ allow = registry.yarnpkg.com"
   _egress_add_prompt < <(printf 'docs.rs\n') > "$TEST_TEMP/out"
   run printf '%s' "$_EGE_HOSTS"
   assert_output "docs.rs"
-  run grep -c $'\033\\[39;1H' "$TEST_TEMP/out"
-  refute_output "0"
+  # The frame of 39 lines is drawn from the old one's first line, 28 rows up
+  # from the field. The field's row is then 38 rows under it.
+  run grep -ac $'\033\\[?25l\r\033\\[28A' "$TEST_TEMP/out"
+  assert_output "1"
+  run grep -ac $'\033\\[38B' "$TEST_TEMP/out"
+  assert_output "1"
 }
 
 @test "egress picker: a prompt edits its line a key at a time" {
@@ -1090,12 +1152,14 @@ allow = registry.yarnpkg.com"
     _egress_editor_load ""
     _egress_measure
     _egress_add_prompt < <(printf '%s\033' "$long") > "$TEST_TEMP/out" || true
-    # Each redraw of the line, one per row.
+    # Each write of the field's row starts with a carriage return and
+    # clears the row. The last one holds the end of the name.
     o="$(cat "$TEST_TEMP/out")"
-    run _plainw <<< "${o##*$'\033[29;1H'}"
+    run _plainw <<< "${o##*$'\r\033[K'}"
     assert_output --regexp "Add a host > ~a+\.example\.com$"
-    run _widest < <(_plainw <<< "${o//$'\033[29;1H'/$'\n'}")
+    run _widest < "$TEST_TEMP/out"
     assert [ "$output" -lt "$c" ]
+    assert [ "$output" -ge $(( c - 2 )) ]
   done
 }
 
@@ -1106,23 +1170,30 @@ allow = registry.yarnpkg.com"
   local words log="$TEST_TEMP/forks"
   words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
   : > "$log"
+  # The field runs its frame function as "$2". The trap sees those words in
+  # _ui_field, where it is given that second argument, then on the way into
+  # the frame function. Any other "$2" is recorded.
   _fd_trap() {
     case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
     local w="${BASH_COMMAND%% *}"
     case "$w" in *=*) return 0 ;; esac
+    if [ "$w" = '"$2"' ]; then
+      declare -F "${1:-}" >/dev/null 2>&1 && return 0
+      [ "${FUNCNAME[2]:-}" = _ui_field ] && return 0
+    fi
     declare -F "$w" >/dev/null 2>&1 && return 0
     case "$words" in *" $w "*) return 0 ;; esac
     printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
   }
   printf 'docs.rx\177s\033[Dz\025docs.rs\n' > "$TEST_TEMP/in"
   set -T
-  trap '_fd_trap' DEBUG
-  _egress_prompt_line "Add a host >" < "$TEST_TEMP/in" > "$TEST_TEMP/out"
+  trap '_fd_trap "${2:-}"' DEBUG
+  _ui_field "Add a host >" _egress_field_frame < "$TEST_TEMP/in" > "$TEST_TEMP/out"
   trap - DEBUG
   set +T
   run cat "$log"
   assert_output ""
-  run printf '%s' "$_EG_IN"
+  run printf '%s' "$_UI_IN"
   assert_output "docs.rs"
 }
 
@@ -1151,7 +1222,7 @@ allow = registry.yarnpkg.com"
   assert_output --regexp "^[1-9][0-9]* 0$"
 }
 
-@test "egress picker: the review has a screen of its own and a no brings the list back" {
+@test "egress picker: the review takes the frame's place as printed lines and a no brings the frame back under it" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
   _egress_editor_load ""
@@ -1159,15 +1230,27 @@ allow = registry.yarnpkg.com"
   gh="$(_row_index pack:github)"
   _keys $(_downs "$gh") SPACE ENTER QUIT
   run _egress_picker_tui "" <<< "n"
-  local drawn="$output"
+  local drawn="$output" review
   run _plain "$drawn"
   assert_output --partial "Save what every box may reach?"
   assert_output --partial "Not saved. Your changes are still here."
   assert_output --partial "Nothing saved."
-  # The review is drawn on a cleared screen, not under the list: once when the
-  # editor took the screen and once for the review.
-  run grep -c $'\033\\[H\033\\[2J' <<< "$drawn"
-  assert_output "2"
+  # No screen is wiped. The frame alone is erased, once, from the blank line
+  # it opened under. Then the cursor is shown for the question.
+  run grep -c $'\033\\[2J\\|\033\\[H' <<< "$drawn"
+  assert_output "0"
+  run grep -c $'\r\033\\[1A\033\\[J\033\\[?25h' <<< "$drawn"
+  assert_output "1"
+  # The review is printed where the frame stood, not under it: what follows
+  # the erase begins with the review's own blank line and its first words.
+  review="${drawn#*$'\r\033[1A\033[J\033[?25h'}"
+  run _plain "${review:0:60}"
+  assert_output --partial $'\n'"  Save what every box may reach?"
+  refute_output --partial "Cleat egress"
+  # After the no: the line that says so, one blank line, the cursor hidden
+  # and the frame again under the declined review.
+  run _plain "${review#*Save? \[Y/n\] }"
+  assert_output --partial "  ▸ Not saved."$'\n\n\033[?25l'"  Cleat egress (what every box may reach)"
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
 }
@@ -1193,15 +1276,29 @@ allow = registry.yarnpkg.com"
   assert_output "5"
 }
 
-@test "egress picker: the editor takes the alternate screen and gives it back" {
+@test "egress picker: the editor is drawn in place under one blank line and leaves its frame above the closing line" {
   _rows_of 30
   _keys DOWN QUIT
   run _egress_picker_tui ""
-  assert_output --partial $'\033[?1049h'
-  assert_output --partial $'\033[?1049l'
-  # The last thing written is outside it.
-  run _plain "${output##*$'\033[?1049l'}"
-  assert_output --partial "Nothing saved."
+  # Never the alternate screen, a cursor address or a whole-screen erase.
+  refute_output --partial $'\033[?1049'
+  refute_output --partial $'\033[H'
+  refute_output --partial $'\033[2J'
+  # It opens with one blank line and the cursor hidden, then the title.
+  run _plain "${output:0:80}"
+  assert_output --partial $'\n\033[?25l'"  Cleat egress (what every box may reach)"
+  assert_equal "${output:0:7}" $'\n\033[?25l'
+  # It closes under its frame of 29 lines: 28 rows down from the title, a
+  # blank line, the cursor shown, then the closing line. The frame is not
+  # erased.
+  _keys DOWN QUIT
+  run _egress_picker_tui ""
+  local drawn="$output"
+  assert_output --partial $'\033[28B\r\n\n\033[?25h'
+  run grep -c $'\r\033\\[1A\033\\[J' <<< "$drawn"
+  assert_output "0"
+  run _plain "${drawn##*$'\033[?25h'}"
+  assert_output "  ▸ Nothing saved."
 }
 
 @test "egress picker: an interrupt restores the cursor, echo and the screen" {
@@ -1211,10 +1308,250 @@ allow = registry.yarnpkg.com"
   run _egress_picker_tui ""
   assert_equal "$status" 130
   assert_output --partial "ECHO RESTORED"
+  # The frame stays where it is and the cursor is put under it, one blank
+  # line between, before it is shown: 28 rows down from the title of a frame
+  # of 29 lines. Nothing is drawn after that and no closing line is printed.
+  assert_output --partial $'\033[28B\r\n\n\033[?25h'
+  run grep -c $'\033\\[?25h' <<< "$output"
+  assert_output "1"
   run _plain "${output##*$'\033[?25h'}"
   refute_output --partial "Cleat egress"
-  run grep -c $'\033\\[?1049l' <<< "$output"
-  assert_output "1"
+  refute_output --partial "Nothing saved."
+}
+
+# ── The screen kit's region, by its bytes ───────────────────────────────────
+# What the kit writes when a region opens, paints, gives way to printed lines
+# and closes. The egress editor is the first screen on it. A real terminal
+# sees the same bytes in egress_pty.bats.
+
+@test "screen kit: a region opens with one blank line and the cursor hidden, and comes back from printed lines the same way" {
+  run _ui_open
+  assert_output $'\n\033[?25l'
+  _UI_AT=lines
+  _UI_DRAWN=7
+  _UI_DRAIN=1
+  _ui_resume > "$TEST_TEMP/out"
+  run cat "$TEST_TEMP/out"
+  assert_output $'\n\033[?25l'
+  # No frame stands and nothing is left to drop.
+  assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN" "none 0 0"
+}
+
+@test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line, and one taller than the window less a row is never painted" {
+  _ui_colours
+  _UI_ROWS=5
+  _UI_AT=none
+  _UI_DRAWN=0
+  _ui_begin
+  _ui_line a
+  _ui_line b
+  _ui_line c
+  _ui_line d
+  # Four lines in a window of five rows: the most it holds. No newline after
+  # the last line and three rows up, never four.
+  run _ui_paint
+  assert_success
+  assert_output $'a\033[K\nb\033[K\nc\033[K\nd\033[K\033[J\r\033[3A'
+  # A fifth line would push the first out of the window: nothing is written.
+  _ui_line e
+  run _ui_paint
+  assert_failure
+  assert_output ""
+  # One line is its own first line: no way up is written, since a terminal
+  # reads a zero as one.
+  _ui_begin
+  _ui_line only
+  run _ui_paint
+  assert_output $'only\033[K\033[J\r'
+  # After a typed field the cursor stands on the last line of the frame
+  # before, shown. The paint hides it and goes up that frame's height first.
+  _UI_AT=prompt
+  _UI_DRAWN=4
+  _ui_begin
+  _ui_line a
+  _ui_line b
+  run _ui_paint
+  assert_output $'\033[?25l\r\033[3Aa\033[K\nb\033[K\033[J\r\033[1A'
+}
+
+@test "screen kit: closing puts the cursor under the frame or erases it, from wherever the cursor waits, and an exit does the same as keep" {
+  # keep: down to the last line, a blank line, the cursor shown.
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
+  run _ui_close keep
+  assert_output $'\033[4B\r\n\n\033[?25h'
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=1
+  run _ui_close keep
+  assert_output $'\r\n\n\033[?25h'
+  # From a typed field the cursor is on the last line already.
+  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
+  run _ui_close keep
+  assert_output $'\r\n\n\033[?25h'
+  # Under printed lines, or before any frame, there is nothing to step over.
+  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
+  run _ui_close keep
+  assert_output $'\033[?25h'
+  _UI_ON=1; _UI_AT=none; _UI_DRAWN=0
+  run _ui_close keep
+  assert_output $'\033[?25h'
+  # erase: back onto the blank line the region opened with, everything from
+  # there down cleared. From a field the cursor is hidden first and goes up
+  # the frame's height.
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
+  run _ui_close erase
+  assert_output $'\r\033[1A\033[J\033[?25h'
+  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
+  run _ui_close erase
+  assert_output $'\033[?25l\r\033[5A\033[J\033[?25h'
+  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
+  run _ui_close erase
+  assert_output $'\033[?25h'
+  # A signal or an exit: the frame stays, as after keep. Under printed lines
+  # the cursor may stand after a question, so it gets a line of its own.
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
+  run _ui_restore
+  assert_output $'\033[4B\r\n\n\033[?25h'
+  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
+  run _ui_restore
+  assert_output $'\r\n\n\033[?25h'
+  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
+  run _ui_restore
+  assert_output $'\n\033[?25h'
+  # Once: with no region open neither writes a byte.
+  _UI_ON=0; _UI_AT=top; _UI_DRAWN=5
+  run _ui_restore
+  assert_output ""
+  run _ui_close keep
+  assert_output ""
+}
+
+@test "screen kit: a frame gives way to printed lines erased, with the cursor shown and what was typed at it marked to be dropped" {
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5; _UI_DRAIN=0
+  _ui_handover > "$TEST_TEMP/out"
+  run cat "$TEST_TEMP/out"
+  assert_output $'\r\033[1A\033[J\033[?25h'
+  assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_ON" "lines 0 1 1"
+  # A pause under printed lines: a blank line, the text, the key, then the
+  # text and the blank line gone again. It drops typed-ahead keys first.
+  _ui_drain() { _UI_DRAIN=0; printf 'DRAINED'; }
+  _keys OTHER
+  run _ui_pause "    Press any key to go back."
+  assert_output $'\nDRAINED    Press any key to go back.\r\033[K\033[1A'
+  # With nothing marked, nothing is dropped: a piped answer is kept.
+  _UI_DRAIN=0
+  _keys OTHER
+  run _ui_pause "    Press any key to go back."
+  assert_output $'\n    Press any key to go back.\r\033[K\033[1A'
+}
+
+@test "screen kit: a screen is drawn only for a person at a terminal that takes escape sequences, told its size and is large enough" {
+  # The real check, from the file: test/setup.bash answers yes for every
+  # other test, which has no terminal.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  stty() { echo "30 100"; }
+  TERM=xterm-256color
+  run _ui_can_draw 60 22
+  assert_success
+  # The window is measured on the way.
+  _ui_can_draw 60 22
+  assert_equal "$_UI_ROWS $_UI_COLS" "30 100"
+  # Smaller than asked, by a column or by a row.
+  run _ui_can_draw 100 30
+  assert_success
+  run _ui_can_draw 101 30
+  assert_failure
+  run _ui_can_draw 100 31
+  assert_failure
+  # A terminal that prints every escape sequence as text.
+  TERM=dumb
+  run _ui_can_draw 60 22
+  assert_failure
+  TERM=""
+  run _ui_can_draw 60 22
+  assert_failure
+  unset TERM
+  run _ui_can_draw 60 22
+  assert_failure
+  TERM=xterm-256color
+  # A size that was never told: stty says 0 0, or nothing. _term_size still
+  # answers 24 80 for the rows that only cut a line short.
+  stty() { echo "0 0"; }
+  run _term_measured
+  assert_failure
+  run _ui_can_draw 60 22
+  assert_failure
+  run _term_size
+  assert_output --regexp '^[1-9][0-9]* [1-9][0-9]*$'
+  stty() { return 1; }
+  run _ui_can_draw 60 22
+  assert_failure
+  stty() { echo "30 100"; }
+  run _term_measured
+  assert_success
+  # No person: a pipe on either side.
+  _is_interactive() { return 1; }
+  run _ui_can_draw 60 22
+  assert_failure
+}
+
+@test "egress picker: a terminal the kit cannot draw on gets the typed choices and no frame" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _rows_of 30
+  _ui_terminal() { return 1; }
+  _keys QUIT
+  run _egress_picker_tui "" "" front <<< "q"
+  assert_success
+  assert_output --partial "Choose 1 to 4, or q to cancel:"
+  assert_output --partial "Nothing saved."
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
+  # The same terminal with the kit's yes draws the frame.
+  _ui_terminal() { return 0; }
+  _keys QUIT
+  run _egress_picker_tui "" "" front <<< "q"
+  assert_output --partial $'\033[?25l'
+  refute_output --partial "Choose 1 to 4"
+}
+
+@test "egress picker: what was typed at the frame is dropped right before the review asks, and nothing is dropped where no frame gave way" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30
+  _ui_drain() { _UI_DRAIN=0; printf 'DRAINED\n'; }
+  # Development tools from nothing: the question with the default yes.
+  _keys DOWN ENTER QUIT
+  run _egress_picker_tui "" "" front <<< "n"
+  local drawn="$output"
+  run _plain "$drawn"
+  assert_output --partial "    No box can read or change this file."$'\n'"DRAINED"$'\n'"    Save? [Y/n] "
+  run grep -c DRAINED <<< "$drawn"
+  assert_output 1
+  # No limits over a policy in force: the question with the default no.
+  _dev_file
+  _keys UP ENTER QUIT
+  run _egress_picker_tui "" "" front <<< "n"
+  drawn="$output"
+  run _plain "$drawn"
+  assert_output --partial "DRAINED"$'\n'"    Turn egress control off for every new box? [y/N] "
+  run grep -c DRAINED <<< "$drawn"
+  assert_output 1
+  # A long review in a short window: once before each pause and once before
+  # the question, since a key typed at a pause is no answer either.
+  _rows_of 23 80
+  _dev_file
+  _keys UP ENTER OTHER QUIT
+  run _egress_picker_tui "" "" front <<< "n"
+  drawn="$output"
+  run _plain "$drawn"
+  assert_output --partial "DRAINED"$'\n'"  More below: any key goes on, q goes back."
+  assert_output --partial "DRAINED"$'\n'"    Turn egress control off for every new box? [y/N] "
+  # The typed form asks the same questions with no frame before them: a
+  # piped answer must reach them, so nothing is dropped.
+  _rows_of 15 80
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  run _egress_picker_tui "" "" front <<< $'2\nn\nq'
+  assert_output --partial "Save? [Y/n]"
+  refute_output --partial "DRAINED"
 }
 
 @test "egress picker: the editor key reader decodes every sequence as _read_keypress does" {
@@ -1242,8 +1579,12 @@ allow = registry.yarnpkg.com"
   _keys QUIT
   run _egress_editor ""
   assert_failure
-  refute_output --partial $'\033[?1049h'
+  # No frame was drawn: a region hides the cursor as it opens, every frame it
+  # paints ends in ESC[J and its first line is the title.
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
   run _plain "$output"
+  refute_output --partial "Cleat egress ("
   assert_output --partial "Egress control cannot be saved while the docker capability is on."
   assert_output --partial "hands the box your Docker daemon"
   assert_output --partial "It is on in your global config. Turn it off:  cleat config --disable docker"
@@ -1272,7 +1613,10 @@ allow = registry.yarnpkg.com"
   _set_box main
   run _egress_editor ""
   assert_success
-  assert_output --partial $'\033[?1049h'
+  assert_output --partial $'\033[?25l'
+  assert_output --partial $'\033[J'
+  run _plain "$output"
+  assert_output --partial "  Cleat egress (what every box may reach)"
 }
 
 @test "egress picker: the config row's off opens the editor even under a refused capability" {
@@ -1581,9 +1925,17 @@ allow = extra.example.com"
   assert_output --partial "More below: any key goes on, q goes back."
   assert_output --partial "line 1"
   assert_output --partial "line 20"
-  # No page is taller than the window less the question's rows.
+  # Nothing is wiped between pages: the pause line alone is erased, twice,
+  # and the next page goes on under what is already there.
+  refute_output --partial $'\033[2J'
+  refute_output --partial $'\033[H'
+  run grep -c $'More below: any key goes on, q goes back\\..*\r\033\\[K' <<< "$output"
+  assert_output "2"
+  # No page is taller than the window less the question's rows: nine lines
+  # and the pause line.
+  run _egress_review_show "$text"
   run _review_page_max "$output"
-  assert [ "$output" -le 10 ]
+  assert_output "10"
   # q on a page is a no.
   _keys QUIT
   run _egress_review_show "$text"
@@ -1730,7 +2082,7 @@ allow = extra.example.com"
   assert_output ""
 }
 
-@test "egress picker: a save leaves the full screen first, so what it did stays on the screen" {
+@test "egress picker: a save closes the region first, so what it did is printed under the answer and stays on the screen" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
   _egress_editor_load ""
@@ -1739,18 +2091,26 @@ allow = extra.example.com"
   _keys $(_downs "$gh") SPACE ENTER
   run _egress_picker_tui "" <<< "y"
   assert_success
-  assert_output --partial $'\033[?1049l'
-  run _plain "${output##*$'\033[?1049l'}"
-  assert_output --partial "Saved to"
-  # Nothing changed: the note is outside the full screen too.
+  # The saved lines are printed straight after the question: the region
+  # closes under printed lines with no move and no erase. The cursor was
+  # shown when the review took the frame's place.
+  run _plain "${output##*Save? \[Y/n\] }"
+  assert_output --regexp $'^\033\\[\\?25h  ✔ Saved to '
+  refute_output --partial $'\033[J'
+  refute_output --partial "Cleat egress"
+  # Nothing changed: that is known while the frame still stands, so the
+  # frame stays and the note is printed under it. No review, no erase.
   _keys ENTER
   run _egress_picker_tui ""
-  assert_output --partial $'\033[?1049l'
-  run _plain "${output##*$'\033[?1049l'}"
-  assert_output --partial "Nothing to save."
+  local drawn="$output"
+  assert_output --partial $'\033[28B\r\n\n\033[?25h'
+  run grep -c $'\r\033\\[1A\033\\[J' <<< "$drawn"
+  assert_output "0"
+  run _plain "${drawn##*$'\033[?25h'}"
+  assert_output "  ▸ Nothing to save."
 }
 
-@test "egress picker: a resize to a window too small runs the typed picker on the normal screen" {
+@test "egress picker: a resize to a window too small erases the frame and runs the typed picker under the blank line" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
   _keys DOWN DOWN SPACE OTHER DOWN
@@ -1760,12 +2120,17 @@ allow = extra.example.com"
   }
   run _egress_picker_tui "" <<< "q"
   local drawn="$output"
-  run _plain "${drawn##*$'\033[?1049l'}"
-  assert_output --partial "(typed, what every box may reach)"
-  # The tick made on the full screen carried over.
-  assert_output --regexp "\[✔\] github"
-  run grep -c $'\033\\[?1049l' <<< "$drawn"
+  # The frame is erased from the blank line it opened under and the cursor
+  # is shown, once. The typed picker is all that is printed after it.
+  run grep -c $'\r\033\\[1A\033\\[J\033\\[?25h' <<< "$drawn"
   assert_output "1"
+  run grep -c $'\033\\[?25h' <<< "$drawn"
+  assert_output "1"
+  run _plain "${drawn##*$'\033[?25h'}"
+  assert_output --partial "(typed, what every box may reach)"
+  refute_output --partial $'\033[J'
+  # The tick made in the drawn editor carried over.
+  assert_output --regexp "\[✔\] github"
 }
 
 @test "egress picker: a resize signal is measured at the next key" {
@@ -1782,11 +2147,15 @@ allow = extra.example.com"
 
 @test "egress picker: an exit from inside the editor gives the terminal back, and the caller's exit trap" {
   # Strict mode can end the editor anywhere. The EXIT trap it sets restores
-  # the screen, the cursor and echo, then runs the trap the caller had.
+  # the cursor and echo, then runs the trap the caller had. With a frame
+  # standing the cursor is first put under it, one blank line between: here
+  # a frame of three lines, so two rows down.
   run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open >/dev/null; false' _ "$CLI"
   assert_failure
-  assert_output --partial $'\033[?1049l'
-  assert_output --partial "CALLER-EXIT"
+  assert_output $'\033[?25h'"CALLER-EXIT"
+  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_colours; _ui_open >/dev/null; _ui_begin; _ui_line a; _ui_line b; _ui_line c; _ui_paint >/dev/null; false' _ "$CLI"
+  assert_failure
+  assert_output $'\033[2B\r\n\n\033[?25h'"CALLER-EXIT"
   # A clean leave puts the caller's trap back as it was.
   run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open >/dev/null; _ui_close >/dev/null; trap -p EXIT; trap - EXIT' _ "$CLI"
   assert_output --partial "echo CALLER-EXIT"
@@ -1902,12 +2271,20 @@ pack = npm"
   _keys QUIT
   run _egress_editor main
   assert_success
-  assert_output --partial $'\033[?1049h'
+  # It drew: the cursor hidden as the region opens, a frame painted, its
+  # first line the title.
+  assert_output --partial $'\033[?25l'
+  assert_output --partial $'\033[J'
+  run _plain "$output"
+  assert_output --partial "  Cleat egress (what box main may reach)"
   printf '[caps]\ndocker\n[egress]\nmode = off\n' > "$CLEAT_GLOBAL_CONFIG"
   _keys QUIT
   run _egress_editor ""
   assert_success
-  assert_output --partial $'\033[?1049h'
+  assert_output --partial $'\033[?25l'
+  assert_output --partial $'\033[J'
+  run _plain "$output"
+  assert_output --partial "  Cleat egress (what every box may reach)"
   # With no policy anywhere the editor is for turning it on: refused.
   printf '[caps]\ndocker\n' > "$CLEAT_GLOBAL_CONFIG"
   run _egress_editor ""
@@ -2122,7 +2499,10 @@ More tools"
   run _egress_config_handoff on
   run _plain "$output"
   assert_output --partial "▸ ● Claude only"
-  assert_output --partial "Cancelled. Egress control is on with the Claude Code hosts only."
+  # The editor says how it closed, under its frame. The handoff's own line
+  # follows it and does not say Cancelled a second time.
+  assert_output --partial "  ▸ Nothing saved."$'\n'"  Egress control is on with the Claude Code hosts only."
+  refute_output --partial "Cancelled."
 }
 
 @test "egress front: down then enter from a fresh state saves exactly the Development tools lines" {
@@ -2548,8 +2928,12 @@ pack = npm"
   _egress_frame_build
   assert_equal "$_UI_N" 16
   assert [ "$_UI_N" -le $(( _UI_ROWS - 1 )) ]
-  assert_equal "${_UI_F:0:3}" $'\033[H'
-  assert_equal "${_UI_F: -3}" $'\033[J'
+  # Its lines and nothing else: the title's margin first, no newline after
+  # the last line, so 16 lines take 16 rows.
+  assert_equal "${_UI_F:0:2}" "  "
+  assert_equal "${_UI_F: -3}" $'\033[K'
+  run grep -c '' <<< "$_UI_F"
+  assert_output 16
   # With the warning line the list needs 23 rows. So does this.
   _egress_editor_engine() { _EGE_ENGINE=down; }
   _rows_of 23 60
@@ -3304,13 +3688,13 @@ c|Files|Files of anyone|pypi aws maven"
   assert_equal "$n" 5
   # A refused host name whose reason runs over two lines: both are red.
   _egress_cursor_to "$_EGRESS_ROW_ADD"
-  _EG_PROMPT="Add a host >"
+  _UI_FIELD="Add a host >"
   _egress_prompt_refusal "$(_egress_add_refusal foo_bar.com)"
   _egress_frame_build
   run printf '%s' "$_UI_F"
   assert_line "      ${red}✘ Each part between dots is letters, digits and dashes.${r}${k}"
   assert_line "      ${red}  It cannot be empty or start or end with a dash.${r}${k}"
-  _EG_PROMPT=""
+  _UI_FIELD=""
   # The edges of the rule, on made-up lines: an indent alone is no warning
   # and a warning ends where its indent does.
   _egress_pane_set() { _EGP=("Plain words." "  Indented under plain words." "! A warning." "Plain words after it."); }
@@ -3586,7 +3970,10 @@ c|Files|Files of anyone|pypi aws maven"
   _rows_of 21 80
   run _egress_picker_tui "" "" front <<< "q"
   assert_success
-  refute_output --partial $'\033[?1049h'
+  # No frame was drawn: a region hides the cursor as it opens and every
+  # frame it paints ends in ESC[J. The typed choices do neither.
+  refute_output --partial $'\033[?25l'
+  refute_output --partial $'\033[J'
   assert_output --partial "Nothing saved."
   refute_output --partial "(typed,"
   run _plain "$output"
@@ -3644,7 +4031,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_line --index 0 "  Cleat egress (typed, what every box may reach)"
 }
 
-@test "egress typed choices: a typed number saves the same bytes as the same row on the full screen" {
+@test "egress typed choices: a typed number saves the same bytes as the same row of the drawn editor" {
   mkdir -p "$CLEAT_CONFIG_DIR" "$_EGRESS_BOXES_DIR"
   _validated
   local bf full="$TEST_TEMP/full"
@@ -4503,7 +4890,7 @@ objects.githubusercontent.com"
   _validated
   _rows_of 21 80
   # Lists with no mode line stop every launch. No limits is how the choices
-  # repair that, typed as on the full screen: a real save, never Nothing
+  # repair that, typed as in the drawn editor: a real save, never Nothing
   # saved.
   printf '[egress]\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
   run _egress_picker_tui "" "" front <<< $'1\ny'
@@ -5171,7 +5558,9 @@ _ncaps() { echo "${#KNOWN_CAPS[@]}"; }
   _egress_picker_tui() { _EGE_SAVED=0; }
   _keys $(_downs $(( $(_ncaps) + 2 ))) SPACE ENTER
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
-  assert_output --partial "Cancelled. Egress control is on with the Claude Code hosts only."
+  # The editor says how it closed. The handoff's line does not say it again.
+  assert_output --partial "  Egress control is on with the Claude Code hosts only."
+  refute_output --partial "Cancelled. Egress control is on"
   run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
   assert_output "mode = strict"
 }

@@ -7,170 +7,174 @@ setup    every box: mode = strict, pack = github, pack = npm, allow = docs.rs. b
 steps    frame snap:opens press:<UP> snap:same-as-every-box press:<DOWN><RIGHT> snap:list press:<DOWN><DOWN><SPACE> snap:group-ticked key:<ENTER> at:Save? [Y/n] snap:review key:<ENTER> exit
 ended    exit 0, terminal sane
 
-=== opens: alt screen, cursor hidden
-  1|  Cleat egress (what box main may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    ○ Same as every box   follow what every box may reach
-  6|  ▸ ● Custom              pick services and sites yourself                now
-  7|
-  8|      Pick services by group and add sites of your own.
-  9|      Holds: 1 service.
- 10|
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what box main may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    ○ Same as every box   follow what every box may reach
+  7|  ▸ ● Custom              pick services and sites yourself                now
+  8|
+  9|      Pick services by group and add sites of your own.
+ 10|      Holds: 1 service.
  11|
  12|
- 13|  On save: 14 hosts allowed
- 14|  ↑/↓ choose  ⏎ open  q cancel
+ 13|
+ 14|  On save: 14 hosts allowed
+ 15|  ↑/↓ choose  ⏎ open  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-40 dim: (what box main may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 5-5 dim: ○
-  5 27-57 dim: follow what every box may reach
+  2 3-14 bold: Cleat egress
+  2 16-40 dim: (what box main may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 5-5 dim: ○
+  6 27-57 dim: follow what every box may reach
+  7 3-3 fg=cyan: ▸
+  7 5-5 fg=green: ●
+  7 7-12 bold: Custom
+  7 75-77 dim: now
+  9 7-55 dim: Pick services by group and add sites of your own.
+ 10 7-23 dim: Holds: 1 service.
+ 14 3-10 dim: On save:
+ 15 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+
+=== same-as-every-box: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what box main may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|  ▸ ● Same as every box   follow what every box may reach
+  7|    ○ Custom              pick services and sites yourself                now
+  8|
+  9|      This box follows what every box may reach.
+ 10|      Today that is: a list of 11 hosts.
+ 11|
+ 12|
+ 13|
+ 14|  On save: 11 hosts allowed, was 14
+ 15|  ↑/↓ choose  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-40 dim: (what box main may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
-  6 7-12 bold: Custom
-  6 75-77 dim: now
-  8 7-55 dim: Pick services by group and add sites of your own.
-  9 7-23 dim: Holds: 1 service.
- 13 3-10 dim: On save:
- 14 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+  6 7-23 bold: Same as every box
+  7 5-5 dim: ○
+  7 27-77 dim: pick services and sites yourself                now
+  9 7-48 dim: This box follows what every box may reach.
+ 10 7-40 dim: Today that is: a list of 11 hosts.
+ 14 3-10 dim: On save:
+ 15 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
 
-=== same-as-every-box: alt screen, cursor hidden
-  1|  Cleat egress (what box main may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|  ▸ ● Same as every box   follow what every box may reach
-  6|    ○ Custom              pick services and sites yourself                now
+=== list: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what box main may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    inherit    (same as every box: strict)
   7|
-  8|      This box follows what every box may reach.
-  9|      Today that is: a list of 11 hosts.
- 10|
- 11|
- 12|
- 13|  On save: 11 hosts allowed, was 14
- 14|  ↑/↓ choose  ⏎ save  q cancel
+  8|  Services (space ticks, → opens)                                      1-4 of 5
+  9|    [/] Find a service
+ 10|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+ 11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
+ 12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
+ 13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 14|  Hosts (space ticks)
+ 15|    [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      GitHub, GitLab, Bitbucket and Azure DevOps.
+ 19|      1 of 5 on. → picks them one by one.
+ 20|      ! Anyone can publish there. A token in the box
+ 21|        can push your code out.
+ 22|
+ 23|  On save: 14 hosts allowed
+ 24|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-40 dim: (what box main may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 3-3 fg=cyan: ▸
-  5 5-5 fg=green: ●
-  5 7-23 bold: Same as every box
-  6 5-5 dim: ○
-  6 27-77 dim: pick services and sites yourself                now
-  8 7-48 dim: This box follows what every box may reach.
-  9 7-40 dim: Today that is: a list of 11 hosts.
- 13 3-10 dim: On save:
- 14 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
-
-=== list: alt screen, cursor hidden
-  1|  Cleat egress (what box main may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    inherit    (same as every box: strict)
-  6|
-  7|  Services (space ticks, → opens)                                      1-4 of 5
-  8|    [/] Find a service
-  9|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
- 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
- 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
- 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 13|  Hosts (space ticks)
- 14|    [✔] docs.rs                                         ! not checked
- 15|    [+] Add a host
- 16|
- 17|      GitHub, GitLab, Bitbucket and Azure DevOps.
- 18|      1 of 5 on. → picks them one by one.
- 19|      ! Anyone can publish there. A token in the box
- 20|        can push your code out.
- 21|
- 22|  On save: 14 hosts allowed
- 23|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-40 dim: (what box main may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-50 dim: (same as every box: strict)
-  7 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
-  9 3-3 fg=cyan: ▸
-  9 6-6 fg=green: -
-  9 9-20 bold: Code hosting
-  9 72-77 dim: 1 of 5
+  2 3-14 bold: Cleat egress
+  2 16-40 dim: (what box main may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-50 dim: (same as every box: strict)
+  8 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
+ 10 3-3 fg=cyan: ▸
  10 6-6 fg=green: -
- 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
- 11 6-6 dim: ·
- 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 10 9-20 bold: Code hosting
+ 10 72-77 dim: 1 of 5
+ 11 6-6 fg=green: -
+ 11 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
  12 6-6 dim: ·
- 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 13 3-21 dim: Hosts (space ticks)
- 14 6-6 fg=green: ✔
- 14 57-69 fg=214: ! not checked
- 17 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
- 18 7-41 dim: 1 of 5 on. → picks them one by one.
- 19 7-52 fg=214: ! Anyone can publish there. A token in the box
- 20 9-31 fg=214: can push your code out.
- 22 3-10 dim: On save:
- 23 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 12 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
+ 13 6-6 dim: ·
+ 13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 14 3-21 dim: Hosts (space ticks)
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 18 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 19 7-41 dim: 1 of 5 on. → picks them one by one.
+ 20 7-52 fg=214: ! Anyone can publish there. A token in the box
+ 21 9-31 fg=214: can push your code out.
+ 23 3-10 dim: On save:
+ 24 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 
-=== group-ticked: alt screen, cursor hidden
-  1|  Cleat egress (what box main may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine cleat could not ident…
-  4|
-  5|    Mode    inherit    (same as every box: strict)
-  6|
-  7|  Services (space ticks, → opens)                                      1-4 of 5
-  8|    [/] Find a service
-  9|    [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
- 10|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
- 11|  ▸ [✔] System packages     apt for Debian and Ubuntu, Homebrew        5 of 5
- 12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 13|  Hosts (space ticks)
- 14|    [✔] docs.rs                                         ! not checked
- 15|    [+] Add a host
- 16|
- 17|      apt for Debian and Ubuntu. Homebrew too.
- 18|      5 of 5 on. → picks them one by one.
- 19|      ! The Debian server also answers for other sites.
- 20|        Homebrew's hosts hold files anyone uploaded.
- 21|
- 22|  On save: 23 hosts allowed, was 14
- 23|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+=== group-ticked: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what box main may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    inherit    (same as every box: strict)
+  7|
+  8|  Services (space ticks, → opens)                                      1-4 of 5
+  9|    [/] Find a service
+ 10|    [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+ 11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
+ 12|  ▸ [✔] System packages     apt for Debian and Ubuntu, Homebrew        5 of 5
+ 13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
+ 14|  Hosts (space ticks)
+ 15|    [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|      apt for Debian and Ubuntu. Homebrew too.
+ 19|      5 of 5 on. → picks them one by one.
+ 20|      ! The Debian server also answers for other sites.
+ 21|        Homebrew's hosts hold files anyone uploaded.
+ 22|
+ 23|  On save: 23 hosts allowed, was 14
+ 24|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-40 dim: (what box main may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
-  5 24-50 dim: (same as every box: strict)
-  7 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
-  9 6-6 fg=green: -
-  9 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+  2 3-14 bold: Cleat egress
+  2 16-40 dim: (what box main may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-50 dim: (same as every box: strict)
+  8 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
  10 6-6 fg=green: -
- 10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
- 11 3-3 fg=cyan: ▸
- 11 6-6 fg=green: ✔
- 11 9-23 bold: System packages
- 11 72-77 dim: 5 of 5
- 12 6-6 dim: ·
- 12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 13 3-21 dim: Hosts (space ticks)
- 14 6-6 fg=green: ✔
- 14 57-69 fg=214: ! not checked
- 17 7-46 dim: apt for Debian and Ubuntu. Homebrew too.
- 18 7-41 dim: 5 of 5 on. → picks them one by one.
- 19 7-55 fg=214: ! The Debian server also answers for other sites.
- 20 9-52 fg=214: Homebrew's hosts hold files anyone uploaded.
- 22 3-10 dim: On save:
- 23 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 10 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
+ 11 6-6 fg=green: -
+ 11 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
+ 12 3-3 fg=cyan: ▸
+ 12 6-6 fg=green: ✔
+ 12 9-23 bold: System packages
+ 12 72-77 dim: 5 of 5
+ 13 6-6 dim: ·
+ 13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
+ 14 3-21 dim: Hosts (space ticks)
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 18 7-46 dim: apt for Debian and Ubuntu. Homebrew too.
+ 19 7-41 dim: 5 of 5 on. → picks them one by one.
+ 20 7-55 fg=214: ! The Debian server also answers for other sites.
+ 21 9-52 fg=214: Homebrew's hosts hold files anyone uploaded.
+ 23 3-10 dim: On save:
+ 24 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
 
-=== review: alt screen, cursor at row 14 col 17
+=== review: main screen, cursor at row 14 col 17
   1|
   2|  Save what box main may reach?
   3|
@@ -191,12 +195,30 @@ ended    exit 0, terminal sane
  11 3-3 fg=214: !
  13 5-40 dim: No box can read or change this file.
 
-=== end: main screen, cursor at row 4 col 1
-  1|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
-  2|    Saved. Boxes on this machine will refuse to start until you switch engine
-  3|    or run cleat egress off. Validated: Docker Desktop on macOS.
+=== end: main screen, cursor at row 18 col 1
+  1|
+  2|  Save what box main may reach?
+  3|
+  4|    Choice    Custom
+  5|    Mode      inherit, same as every box: strict
+  6|    Added     apt-debian, apt-image-extras, apt-ubuntu, debian-mirror and
+  7|              homebrew
+  8|    Allowed   23 hosts, HTTPS only. Was 14.
+  9|
+ 10|  ! apt-debian also reaches other sites on the same server.
+ 11|  ! Anyone can upload to homebrew.
+ 12|
+ 13|    No box can read or change this file.
+ 14|    Save? [Y/n]
+ 15|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
+ 16|    Saved. Boxes on this machine will refuse to start until you switch engine
+ 17|    or run cleat egress off. Validated: Docker Desktop on macOS.
 --- colour
-  1 3-79 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
-  2 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine
-  3 5-28 fg=214: or run cleat egress off.
-  3 30-64 dim: Validated: Docker Desktop on macOS.
+  2 3-31 bold: Save what box main may reach?
+ 10 3-3 fg=214: !
+ 11 3-3 fg=214: !
+ 13 5-40 dim: No box can read or change this file.
+ 15 3-79 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000
+ 16 5-77 fg=214: Saved. Boxes on this machine will refuse to start until you switch engine
+ 17 5-28 fg=214: or run cleat egress off.
+ 17 30-64 dim: Validated: Docker Desktop on macOS.

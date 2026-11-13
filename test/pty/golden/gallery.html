@@ -27,7 +27,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 211 frames of 41 walks in 25 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 224 frames of 43 walks in 27 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-list">account-list</a><br>
@@ -38,10 +38,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#config-save">config-save</a><br>
 <a href="#egress-add">egress-add</a><br>
 <a href="#egress-box">egress-box</a><br>
+<a href="#egress-ctrl-c">egress-ctrl-c</a><br>
 <a href="#egress-custom">egress-custom</a><br>
 <a href="#egress-find">egress-find</a><br>
 <a href="#egress-front">egress-front</a><br>
 <a href="#egress-long">egress-long</a><br>
+<a href="#egress-mac">egress-mac</a><br>
 <a href="#egress-off-over-strict">egress-off-over-strict</a><br>
 <a href="#egress-review">egress-review</a><br>
 <a href="#egress-validated">egress-validated</a><br>
@@ -1592,7 +1594,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>120 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>add-row <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -1630,9 +1633,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>prompt <span>alt screen, cursor at row 23 col 16</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>prompt <span>main screen, cursor at row 24 col 16</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -1670,9 +1673,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>refused <span>alt screen, cursor at row 23 col 16</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>refused <span>main screen, cursor at row 24 col 16</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -1710,9 +1713,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>added <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>added <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -1750,9 +1753,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>review <span>alt screen, cursor at row 12 col 17</span></figcaption><pre style="width:120ch">
+<figure><figcaption>review <span>main screen, cursor at row 12 col 17</span></figcaption><pre style="width:120ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Custom
@@ -1792,22 +1794,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:120ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Custom
+    Mode      strict, only the hosts ticked
+    Added     docs.rs
+    Allowed   6 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> Cleat has not checked docs.rs.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1835,7 +1837,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>add-row <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -1857,9 +1860,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>prompt <span>alt screen, cursor at row 23 col 16</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>prompt <span>main screen, cursor at row 24 col 16</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -1881,9 +1884,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s0">Add a host &gt;</i> <b class="cur"> </b>
-</pre></figure>
-<figure><figcaption>refused <span>alt screen, cursor at row 23 col 16</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s0">Add a host &gt;</i> <b class="cur"> </b></pre></figure>
+<figure><figcaption>refused <span>main screen, cursor at row 24 col 16</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -1905,9 +1908,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s0">Add a host &gt;</i> <b class="cur"> </b>
-</pre></figure>
-<figure><figcaption>added <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s0">Add a host &gt;</i> <b class="cur"> </b></pre></figure>
+<figure><figcaption>added <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -1929,9 +1932,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">Added docs.rs. A name on a private address is always blocked.</i>
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>review <span>alt screen, cursor at row 12 col 17</span></figcaption><pre style="width:80ch">
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>review <span>main screen, cursor at row 12 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Custom
@@ -1955,22 +1957,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Custom
+    Mode      strict, only the hosts ticked
+    Added     docs.rs
+    Allowed   6 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> Cleat has not checked docs.rs.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1985,7 +1987,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <p><span class="k">cleat egress main</span> &nbsp; setup: <span class="k">every box: mode = strict, pack = github, pack = npm, allow = docs.rs. box main: pack = go</span></p>
 <h3>120 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2023,9 +2026,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>same-as-every-box <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>same-as-every-box <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2063,9 +2066,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2103,9 +2106,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>group-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2143,9 +2146,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>review <span>alt screen, cursor at row 13 col 17</span></figcaption><pre style="width:120ch">
+<figure><figcaption>review <span>main screen, cursor at row 13 col 17</span></figcaption><pre style="width:120ch">
   <i class="s0">Save what box main may reach?</i>
 
     Choice    Custom
@@ -2185,23 +2187,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
+<figure><figcaption>end <span>main screen, cursor at row 17 col 1</span></figcaption><pre style="width:120ch">
+  <i class="s0">Save what box main may reach?</i>
+
+    Choice    Custom
+    Mode      inherit, same as every box: strict
+    Added     apt-debian, apt-image-extras, apt-ubuntu, debian-mirror and homebrew
+    Allowed   23 hosts, HTTPS only. Was 14.
+
+  <i class="s5">!</i> apt-debian also reaches other sites on the same server.
+  <i class="s5">!</i> Anyone can upload to homebrew.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -2228,7 +2230,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2250,9 +2253,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>same-as-every-box <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>same-as-every-box <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2274,9 +2277,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2298,9 +2301,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 14 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>group-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2322,9 +2325,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 23 hosts allowed, was 14
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>review <span>alt screen, cursor at row 14 col 17</span></figcaption><pre style="width:80ch">
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>review <span>main screen, cursor at row 14 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what box main may reach?</i>
 
     Choice    Custom
@@ -2348,7 +2350,21 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
+<figure><figcaption>end <span>main screen, cursor at row 18 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Save what box main may reach?</i>
+
+    Choice    Custom
+    Mode      inherit, same as every box: strict
+    Added     apt-debian, apt-image-extras, apt-ubuntu, debian-mirror and
+              homebrew
+    Allowed   23 hosts, HTTPS only. Was 14.
+
+  <i class="s5">!</i> apt-debian also reaches other sites on the same server.
+  <i class="s5">!</i> Anyone can upload to homebrew.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/egress-boxes/cleat-proj-00000000</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
@@ -2357,28 +2373,45 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 </pre></figure>
+</div>
+<h2 id="egress-ctrl-c">egress-ctrl-c</h2>
+<p>The editor left with Ctrl-C from the Custom list: the frame stays, one blank line under it and no closing line.</p>
+<p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+      <i class="s1">0 of 5 on. → picks them one by one.</i>
+      <i class="s5">! Anyone can publish there. A token in the box</i>
+        <i class="s5">can push your code out.</i>
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+
+<b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-custom">egress-custom</h2>
 <p>Custom: the groups, a group ticked, a group opened, a service ticked, a service&#x27;s hosts and the three modes.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>120 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>groups <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>groups <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2416,9 +2449,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>group-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2456,9 +2489,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>group-open <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>group-open <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2496,9 +2529,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>service-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>service-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2536,9 +2569,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>service-hosts <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2576,9 +2609,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>group-partly <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>group-partly <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2616,9 +2649,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>mode-second <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>mode-second <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2656,9 +2689,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>mode-third <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>mode-third <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -2696,35 +2729,34 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:120ch">  <i class="s4">▸</i> Nothing saved.
+<figure><figcaption>end <span>main screen, cursor at row 27 col 1</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
+
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">New boxes get a normal network: any host, any port.</i>
+      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+      <i class="s1">refuses to start until cleat egress off recreates it.</i>
+      <i class="s1">Saving asks you to confirm.</i>
+
+  <i class="s1">On save:</i> no control for new boxes
+  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+
+  <i class="s4">▸</i> Nothing saved.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -2741,7 +2773,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>groups <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>groups <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2763,9 +2796,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>group-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2787,9 +2820,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>group-open <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>group-open <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2811,9 +2844,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>service-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>service-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2835,9 +2868,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>service-hosts <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2859,9 +2892,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>group-partly <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>group-partly <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2883,9 +2916,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>mode-second <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>mode-second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2907,9 +2940,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Saving here keeps mode strict.</i>
 
   <i class="s1">On save:</i> keeps strict, 21 hosts allowed
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>mode-third <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>mode-third <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -2931,36 +2964,36 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
+  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">New boxes get a normal network: any host, any port.</i>
+      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+      <i class="s1">refuses to start until cleat egress off recreates it.</i>
+      <i class="s1">Saving asks you to confirm.</i>
+
+  <i class="s1">On save:</i> no control for new boxes
   <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">▸</i> Nothing saved.
-<b class="cur"> </b>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-</pre></figure>
+  <i class="s4">▸</i> Nothing saved.
+<b class="cur"> </b></pre></figure>
 </div>
 <h3>60 columns by 23 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>groups <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>groups <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -2981,9 +3014,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>group-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3004,9 +3037,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>group-open <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>group-open <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3027,9 +3060,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  q cancel</i>
-</pre></figure>
-<figure><figcaption>service-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>service-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3050,9 +3083,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  q cancel</i>
-</pre></figure>
-<figure><figcaption>service-hosts <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3073,9 +3106,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>group-partly <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>group-partly <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3096,9 +3129,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>mode-second <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>mode-second <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3119,9 +3152,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Saving here keeps mode strict.</i>
 
   <i class="s1">On save:</i> keeps strict, 21 hosts allowed
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>mode-third <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>mode-third <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3142,38 +3175,38 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
+  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:60ch">  <i class="s5">! A caged box will not start on this engine: an engine c…</i>
+
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+
+  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+    [/] Find a service
+    [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">New boxes get a normal network: any host, any port.</i>
+      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+      <i class="s1">refuses to start until cleat egress off recreates it.</i>
+      <i class="s1">Saving asks you to confirm.</i>
+
+  <i class="s1">On save:</i> no control for new boxes
   <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:60ch">  <i class="s4">▸</i> Nothing saved.
-<b class="cur"> </b>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-</pre></figure>
+  <i class="s4">▸</i> Nothing saved.
+<b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-find">egress-find</h2>
 <p>Find a service: its row, the prompt with text typed, the matches and one of them ticked.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>120 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>find-row <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>find-row <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3211,9 +3244,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>prompt <span>alt screen, cursor at row 23 col 20</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>prompt <span>main screen, cursor at row 24 col 20</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3251,9 +3284,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>typed <span>alt screen, cursor at row 23 col 23</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>typed <span>main screen, cursor at row 24 col 23</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3291,9 +3324,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>matches <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>matches <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3331,9 +3364,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>match-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>match-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3371,34 +3404,33 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:120ch">  <i class="s4">▸</i> Nothing saved.
+<figure><figcaption>end <span>main screen, cursor at row 26 col 1</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services matching &quot;git&quot; (space ticks)                                                                         4 of 26</i>
+    [/] Find a service           <i class="s1">git</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
+    [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+      <i class="s1">Reaches this service and nothing else.</i>
+      <i class="s1">A token in the box can still push your code out.</i>
+
+
+  <i class="s1">On save:</i> 9 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+
+  <i class="s4">▸</i> Nothing saved.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -3416,7 +3448,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>find-row <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>find-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3438,9 +3471,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space find a service  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>prompt <span>alt screen, cursor at row 23 col 20</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space find a service  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>prompt <span>main screen, cursor at row 24 col 20</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3462,9 +3495,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s0">Find a service &gt;</i> <b class="cur"> </b>
-</pre></figure>
-<figure><figcaption>typed <span>alt screen, cursor at row 23 col 23</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s0">Find a service &gt;</i> <b class="cur"> </b></pre></figure>
+<figure><figcaption>typed <span>main screen, cursor at row 24 col 23</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3486,9 +3519,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s0">Find a service &gt;</i> git<b class="cur"> </b>
-</pre></figure>
-<figure><figcaption>matches <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s0">Find a service &gt;</i> git<b class="cur"> </b></pre></figure>
+<figure><figcaption>matches <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3510,9 +3543,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
   <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
-
 </pre></figure>
-<figure><figcaption>match-ticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>match-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3534,39 +3567,39 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s1">On save:</i> 9 hosts allowed, was no control
   <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">▸</i> Nothing saved.
-<b class="cur"> </b>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
+    [/] Find a service           <i class="s1">git</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
+    [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+      <i class="s1">Reaches this service and nothing else.</i>
+      <i class="s1">A token in the box can still push your code out.</i>
 
 
+  <i class="s1">On save:</i> 9 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-</pre></figure>
+  <i class="s4">▸</i> Nothing saved.
+<b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-front">egress-front</h2>
 <p>The front screen with no policy on disk, then each of its four choices with its pane, legend and On save line.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>120 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>no-limits <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>no-limits <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3604,9 +3637,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>development-tools <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>development-tools <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3644,9 +3677,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>claude-only <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>claude-only <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3684,9 +3717,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>custom <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>custom <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -3724,28 +3757,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:120ch">  <i class="s4">▸</i> Nothing saved.
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:120ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
+
+    <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
+    <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
+    <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
+
+      <i class="s1">Pick services by group and add sites of your own.</i>
+      <i class="s1">Nothing picked yet.</i>
+
+
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+
+  <i class="s4">▸</i> Nothing saved.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -3769,7 +3801,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>no-limits <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>no-limits <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3791,9 +3824,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>development-tools <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>development-tools <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3815,9 +3848,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>claude-only <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>claude-only <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3839,9 +3872,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>custom <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>custom <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -3863,28 +3896,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">▸</i> Nothing saved.
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
+    <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
+    <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
+
+      <i class="s1">Pick services by group and add sites of your own.</i>
+      <i class="s1">Nothing picked yet.</i>
+
+
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+
+  <i class="s4">▸</i> Nothing saved.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -3892,7 +3924,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>60 columns by 23 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>no-limits <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>no-limits <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3913,9 +3946,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>development-tools <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>development-tools <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3936,9 +3969,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>claude-only <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>claude-only <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3959,9 +3992,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>custom <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>custom <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -3982,28 +4015,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:60ch">  <i class="s4">▸</i> Nothing saved.
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine c…</i>
+
+    <i class="s1">○</i> No limits            <i class="s1">now</i>
+    <i class="s1">○</i> Development tools
+    <i class="s1">○</i> Claude only
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>
+
+      <i class="s1">Pick services by group and add sites of your own.</i>
+      <i class="s1">Nothing picked yet.</i>
+
+
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+
+  <i class="s4">▸</i> Nothing saved.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 </pre></figure>
@@ -4013,7 +4045,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">every box: mode = strict, pack = github, pack = npm, allow = docs.rs, allow = crates.io, allow = static.crates.io, allow = index.crates.io, allow = artifacts.build-cache.eu-central-1.internal.registry.example-company.com, allow = pkg.example.org, allow = cdn.example.org, allow = mirror.example.net</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4035,9 +4068,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4059,9 +4092,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>first-site <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>first-site <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4083,9 +4116,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>long-name <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>long-name <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4107,9 +4140,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>long-name-unticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>long-name-unticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4131,9 +4164,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 17 hosts allowed, was 18
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>last-site <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>last-site <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4155,9 +4188,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>add-row <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4179,36 +4212,36 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
+  <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+    [/] Find a service
+    [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)                                                  8-8 of 8</i>
+    [<i class="s2">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
+
+      <i class="s1">Add one host by its exact name.</i>
+      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+      <i class="s1">A name on a private address is always blocked.</i>
+      <i class="s1">Space asks for the name.</i>
+
+  <i class="s1">On save:</i> 18 hosts allowed
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">▸</i> Nothing saved.
-<b class="cur"> </b>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-</pre></figure>
+  <i class="s4">▸</i> Nothing saved.
+<b class="cur"> </b></pre></figure>
 </div>
 <h3>60 columns by 23 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4229,9 +4262,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4252,9 +4285,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>first-site <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>first-site <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4275,9 +4308,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>long-name <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>long-name <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4298,9 +4331,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>long-name-unticked <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>long-name-unticked <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4321,9 +4354,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 17 hosts allowed, was 18
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>last-site <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>last-site <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4344,9 +4377,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>add-row <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4367,22 +4400,315 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
+  <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:60ch">  <i class="s5">! A caged box will not start on this engine: an engine c…</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+    [/] Find a service
+    [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
+  <i class="s1">Hosts (space ticks)                              8-8 of 8</i>
+    [<i class="s2">✔</i>] mirror.example.n… <i class="s5">! not checked</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
+
+      <i class="s1">Add one host by its exact name.</i>
+      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+      <i class="s1">A name on a private address is always blocked.</i>
+      <i class="s1">Space asks for the name.</i>
+
+  <i class="s1">On save:</i> 18 hosts allowed
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i>
+
+  <i class="s4">▸</i> Nothing saved.
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="egress-mac">egress-mac</h2>
+<p>The editor as a Mac with Docker Desktop shows it in a window of 24 rows: the front screen, Custom, the Mode row, a group, a service&#x27;s hosts, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save.</p>
+<p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">a validated engine</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>front <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    <i class="s1">○</i> No limits           <i class="s1">any site, nothing blocked                       now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Development tools</i>   GitHub, npm, PyPI, apt and the usual registries
+    <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
+    <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
+
+      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+      <i class="s5">! Not a wall for data: a token in the box can still</i>
+        <i class="s5">push through them.</i>
+
+  <i class="s1">On save:</i> 49 hosts allowed, was no control
+  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+
+
+
+
+
+
+
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:60ch">  <i class="s4">▸</i> Nothing saved.
+<figure><figcaption>custom <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+      <i class="s1">0 of 5 on. → picks them one by one.</i>
+      <i class="s5">! Anyone can publish there. A token in the box</i>
+        <i class="s5">can push your code out.</i>
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+</pre></figure>
+<figure><figcaption>mode-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">strict</i> ›   <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+    [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">Boxes reach only the hosts ticked below, over HTTPS.</i>
+      <i class="s1">Everything else is blocked and logged.</i>
+      <i class="s1">The agent cannot change this list from inside a box.</i>
+      <i class="s1">A project&#x27;s .cleat file cannot change it either.</i>
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+</pre></figure>
+<figure><figcaption>group <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">System packages (space ticks)</i>
+    [/] Find a service
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
+    [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
+    [<i class="s1">·</i>] apt-ubuntu        <i class="s1">apt-get on Ubuntu</i>
+    [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
+    [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">deb.debian.org</i>
+      <i class="s5">! This also reaches other sites on the same server.</i>
+      <i class="s1">Checked 2026-09-21.</i>
+
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+</pre></figure>
+<figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+  <i class="s0">apt-ubuntu</i> <i class="s1">(apt-get on Ubuntu)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">archive.ubuntu.com</i>                      <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
+    [<i class="s2">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
+
+      <i class="s1">apt on an Ubuntu base</i>
+      <i class="s1">Reaches this service and nothing else.</i>
+      <i class="s1">It comes with the service: one tick for all 3.</i>
+      <i class="s1">Checked 2026-09-21.</i>
+
+  <i class="s1">On save:</i> 8 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  ← back  ⏎ save</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>find-typed <span>main screen, cursor at row 23 col 23</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
+    [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">Shows only services whose name contains some text.</i>
+      <i class="s1">Ticked services outside the match stay ticked.</i>
+      <i class="s1">An empty line shows the groups again. Esc goes back.</i>
+
+
+  <i class="s1">On save:</i> 8 hosts allowed, was no control
+  <i class="s0">Find a service &gt;</i> git<b class="cur"> </b>
+</pre></figure>
+<figure><figcaption>matches <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
+    [/] Find a service           <i class="s1">git</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
+    [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
+  <i class="s1">Hosts (space ticks)</i>
+    [+] Add a host
+
+      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+      <i class="s1">Reaches this service and nothing else.</i>
+      <i class="s1">A token in the box can still push your code out.</i>
+
+
+  <i class="s1">On save:</i> 8 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+
+</pre></figure>
+<figure><figcaption>refused <span>main screen, cursor at row 23 col 16</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+    [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+  <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
+
+      <i class="s1">Its exact name, like registry.example.com.</i>
+      <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
+      <i class="s6">✘ Letters, digits, dots and dashes only. No spaces.</i>
+
+
+  <i class="s1">On save:</i> 8 hosts allowed, was no control
+  <i class="s0">Add a host &gt;</i> <b class="cur"> </b>
+</pre></figure>
+<figure><figcaption>added <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+    [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
+    [+] Add a host
+
+      <i class="s1">docs.rs</i>
+      <i class="s5">! Cleat has not checked what else answers here.</i>
+      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+      <i class="s1">A name on a private address is always blocked.</i>
+
+  <i class="s1">Added docs.rs. A name on a private address is always blocked.</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>review <span>main screen, cursor at row 12 col 17</span></figcaption><pre style="width:80ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Custom
+    Mode      strict, only the hosts ticked
+    Added     apt-ubuntu and docs.rs
+    Allowed   9 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> Cleat has not checked docs.rs.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>declined <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services (space ticks, → opens)</i>
+    [/] Find a service
+    [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
+    [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
+    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
+    [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
+  <i class="s1">Hosts (space ticks)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
+    [+] Add a host
+
+      <i class="s1">docs.rs</i>
+      <i class="s5">! Cleat has not checked what else answers here.</i>
+      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+      <i class="s1">A name on a private address is always blocked.</i>
+
+  <i class="s1">Not saved. Your changes are still here.</i>
+  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 15 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Custom
+    Mode      strict, only the hosts ticked
+    Added     apt-ubuntu and docs.rs
+    Allowed   9 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> Cleat has not checked docs.rs.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] y
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+    Applies to the next box you start.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -4394,11 +4720,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="egress-off-over-strict">egress-off-over-strict</h2>
-<p>A strict policy on disk: the row it amounts to, its list, then No limits over it with the page break and the default no.</p>
+<p>A strict policy on disk: the row it amounts to, its list, then No limits over it with the pause of a long review and the default no.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">every box: mode = strict, pack = github, pack = npm, allow = docs.rs</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4420,9 +4747,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4444,9 +4771,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 11 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>no-limits <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>no-limits <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4468,9 +4795,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>review-first-page <span>alt screen, cursor at row 23 col 1</span></figcaption><pre style="width:80ch">
+<figure><figcaption>review-first-page <span>main screen, cursor at row 22 col 44</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    No limits
@@ -4491,34 +4817,63 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     limits.
 
     Every box shares ~/.claude, so a box with egress off runs any MCP
-  <i class="s1">More below: any key goes on, q goes back.</i>
-<b class="cur"> </b>
+  <i class="s1">More below: any key goes on, q goes back.</i><b class="cur"> </b>
+
 </pre></figure>
-<figure><figcaption>review-question <span>alt screen, cursor at row 2 col 54</span></figcaption><pre style="width:80ch">    server another box writes into ~/.claude/.config.json.
+<figure><figcaption>review-question <span>main screen, cursor at row 23 col 54</span></figcaption><pre style="width:80ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    No limits
+    Mode      off, no control for new boxes
+
+  <i class="s5">!</i> Nothing is limited with the mode off.
+    The 2 services and 1 site ticked are not enforced.
+
+  <i class="s5">!</i> <i class="s0">Turning egress control off for every new box on this machine</i>
+
+    This is your global policy, so no new box is created with a gateway.
+    Every box you start from now on gets a real Docker network: its own
+    DNS resolver, any host, any port, your LAN and this machine. Nothing
+    is recorded.
+
+    Everything else about the cage is unchanged. No host credentials, no
+    home directory, the same read-only mounts and the same resource
+    limits.
+
+    Every box shares ~/.claude, so a box with egress off runs any MCP
+    server another box writes into ~/.claude/.config.json.
     Turn egress control off for every new box? [y/N] <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 </pre></figure>
-<figure><figcaption>back <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>back <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">    home directory, the same read-only mounts and the same resource
+    limits.
+
+    Every box shares ~/.claude, so a box with egress off runs any MCP
+    server another box writes into ~/.claude/.config.json.
+    Turn egress control off for every new box? [y/N]
+  <i class="s4">▸</i> Not changed.
+
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked
+    <i class="s1">○</i> Development tools   <i class="s1">GitHub, npm, PyPI, apt and the usual registries</i>
+    <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
+    <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
+
+      <i class="s1">Boxes reach any site on any port.</i>
+      <i class="s1">Nothing is blocked and nothing is logged.</i>
+
+
+
+  <i class="s1">Not saved. Your changes are still here.</i>
+  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">    Every box shares ~/.claude, so a box with egress off runs any MCP
+    server another box writes into ~/.claude/.config.json.
+    Turn egress control off for every new box? [y/N]
+  <i class="s4">▸</i> Not changed.
+
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4535,44 +4890,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Not saved. Your changes are still here.</i>
   <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
 
-
-
-
-
-
-
-</pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 2 col 1</span></figcaption><pre style="width:80ch">  <i class="s4">▸</i> Nothing saved.
-<b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-</pre></figure>
+  <i class="s4">▸</i> Nothing saved.
+<b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-review">egress-review</h2>
 <p>The review of Development tools, a no that comes back with the changes, the review of Claude only and the saved lines.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>120 columns by 40 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>review-development-tools <span>alt screen, cursor at row 14 col 17</span></figcaption><pre style="width:120ch">
+<figure><figcaption>review-development-tools <span>main screen, cursor at row 14 col 17</span></figcaption><pre style="width:120ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Development tools
@@ -4612,7 +4938,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>not-saved <span>alt screen, cursor hidden</span></figcaption><pre style="width:120ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:120ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Development tools
+    Mode      strict, only the hosts ticked
+    Added     17 services and 6 hosts (the Development tools set)
+    Allowed   49 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
+  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
@@ -4635,24 +4977,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 </pre></figure>
-<figure><figcaption>review-claude-only <span>alt screen, cursor at row 9 col 17</span></figcaption><pre style="width:120ch">
+<figure><figcaption>review-claude-only <span>main screen, cursor at row 24 col 17</span></figcaption><pre style="width:120ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Development tools
+    Mode      strict, only the hosts ticked
+    Added     17 services and 6 hosts (the Development tools set)
+    Allowed   49 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
+  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Claude only
@@ -4676,50 +5017,35 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:120ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 28 col 1</span></figcaption><pre style="width:120ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Development tools
+    Mode      strict, only the hosts ticked
+    Added     17 services and 6 hosts (the Development tools set)
+    Allowed   49 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
+  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com, release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Claude only
+    Mode      strict, only the hosts ticked
+    Allowed   5 hosts, HTTPS only. Was no control.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -4735,7 +5061,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>review-development-tools <span>alt screen, cursor at row 15 col 17</span></figcaption><pre style="width:80ch">
+<figure><figcaption>review-development-tools <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Development tools
@@ -4759,7 +5085,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>not-saved <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
+    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
@@ -4774,16 +5108,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">push through them.</i>
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>review-claude-only <span>main screen, cursor at row 16 col 17</span></figcaption><pre style="width:80ch">  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
+    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
 
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
 
-
-
-
-
-
-</pre></figure>
-<figure><figcaption>review-claude-only <span>alt screen, cursor at row 9 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Claude only
@@ -4799,34 +5132,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
-
-
-
-
-
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
+    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Claude only
+    Mode      strict, only the hosts ticked
+    Allowed   5 hosts, HTTPS only. Was no control.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on macOS.</i>
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -4834,7 +5160,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>60 columns by 23 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>review-development-tools <span>alt screen, cursor at row 18 col 17</span></figcaption><pre style="width:60ch">
+<figure><figcaption>review-development-tools <span>main screen, cursor at row 18 col 17</span></figcaption><pre style="width:60ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Development tools
@@ -4857,7 +5183,14 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>not-saved <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>not-saved <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
@@ -4872,15 +5205,14 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">push through them.</i>
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>review-claude-only <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
 
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
 
-
-
-
-
-</pre></figure>
-<figure><figcaption>review-claude-only <span>alt screen, cursor at row 9 col 17</span></figcaption><pre style="width:60ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Claude only
@@ -4896,34 +5228,28 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
-
-
-
-
-
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 6 col 1</span></figcaption><pre style="width:60ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 21 col 1</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n] n
+  <i class="s4">▸</i> Not saved.
+
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Claude only
+    Mode      strict, only the hosts ticked
+    Allowed   5 hosts, HTTPS only. Was no control.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     <i class="s5">Saved. Boxes on this machine will refuse to start until</i>
 <i class="s5">you switch engine</i>
     <i class="s5">or run cleat egress off.</i> <i class="s1">Validated: Docker Desktop on ma</i>
 <i class="s1">cOS.</i>
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 </pre></figure>
 </div>
@@ -4932,7 +5258,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">a validated engine</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>front <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>front <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>           any site, nothing blocked                       <i class="s1">now</i>
@@ -4954,9 +5281,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
@@ -4978,9 +5305,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>review <span>alt screen, cursor at row 15 col 17</span></figcaption><pre style="width:80ch">
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>review <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Development tools
@@ -5004,24 +5330,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 3 col 1</span></figcaption><pre style="width:80ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 18 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Development tools
+    Mode      strict, only the hosts ticked
+    Added     17 services and 6 hosts (the Development tools set)
+    Allowed   49 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> pypi, rust, ruby and apt-debian also reach other sites on the same server.
+  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
+    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     Applies to the next box you start.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -5031,7 +5357,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>60 columns by 22 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>front <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>front <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">No limits</i>            <i class="s1">now</i>
@@ -5051,9 +5378,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-
 </pre></figure>
-<figure><figcaption>list <span>alt screen, cursor hidden</span></figcaption><pre style="width:60ch">  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+<figure><figcaption>list <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
@@ -5073,9 +5400,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
         <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
-</pre></figure>
-<figure><figcaption>review <span>alt screen, cursor at row 18 col 17</span></figcaption><pre style="width:60ch">
+  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+<figure><figcaption>review <span>main screen, cursor at row 18 col 17</span></figcaption><pre style="width:60ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Development tools
@@ -5097,27 +5423,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 3 col 1</span></figcaption><pre style="width:60ch">  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+<figure><figcaption>end <span>main screen, cursor at row 21 col 1</span></figcaption><pre style="width:60ch">
+  <i class="s0">Save what every box may reach?</i>
+
+    Choice    Development tools
+    Mode      strict, only the hosts ticked
+    Added     17 services and 6 hosts (the Development
+              tools set)
+    Allowed   49 hosts, HTTPS only. Was no control.
+
+  <i class="s5">!</i> pypi, rust, ruby and apt-debian also reach other sites
+    on the same server.
+  <i class="s5">!</i> Anyone can upload to github-raw,
+    objects.githubusercontent.com,
+    release-assets.githubusercontent.com and
+    github-releases.githubusercontent.com.
+
+    <i class="s1">No box can read or change this file.</i>
+    Save? [Y/n]
+  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     Applies to the next box you start.
 <b class="cur"> </b>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 </pre></figure>
 </div>
 <h2 id="kit-ctrl-c">kit-ctrl-c</h2>
@@ -5670,7 +5996,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="typed-choices">typed-choices</h2>
-<p>A window too small for the full screen: the typed choices, the review of one, a no and q.</p>
+<p>A window too small for the drawn editor: the typed choices, the review of one, a no and q.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>70 columns by 20 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">

@@ -7,146 +7,183 @@ setup    no policy on disk
 steps    frame snap:no-limits press:<DOWN> snap:development-tools press:<DOWN> snap:claude-only press:<DOWN> snap:custom key:q exit
 ended    exit 0, terminal sane
 
-=== no-limits: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine c…
-  4|
-  5|  ▸ ● No limits            now
-  6|    ○ Development tools
-  7|    ○ Claude only
-  8|    ○ Custom
-  9|
- 10|      Boxes reach any site on any port, as before.
- 11|      Nothing is blocked and nothing is logged.
- 12|
+=== no-limits: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine c…
+  5|
+  6|  ▸ ● No limits            now
+  7|    ○ Development tools
+  8|    ○ Claude only
+  9|    ○ Custom
+ 10|
+ 11|      Boxes reach any site on any port, as before.
+ 12|      Nothing is blocked and nothing is logged.
  13|
  14|
- 15|  On save: no control for new boxes
- 16|  ↑/↓ choose  ⏎ save  q cancel
+ 15|
+ 16|  On save: no control for new boxes
+ 17|  ↑/↓ choose  ⏎ save  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
-  5 3-3 fg=cyan: ▸
-  5 5-5 fg=green: ●
-  5 7-15 bold: No limits
-  5 28-30 dim: now
-  6 5-5 dim: ○
-  7 5-5 dim: ○
-  8 5-5 dim: ○
- 10 7-50 dim: Boxes reach any site on any port, as before.
- 11 7-47 dim: Nothing is blocked and nothing is logged.
- 15 3-10 dim: On save:
- 16 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
-
-=== development-tools: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine c…
-  4|
-  5|    ○ No limits            now
-  6|  ▸ ● Development tools
-  7|    ○ Claude only
-  8|    ○ Custom
-  9|
- 10|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 11|      other everyday tools over HTTPS. Nothing else.
- 12|      ! Not a wall for data: a token in the box can still
- 13|        push through them.
- 14|
- 15|  On save: 49 hosts allowed, was no control
- 16|  ↑/↓ choose  → customise  ⏎ save  q cancel
---- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
-  5 5-5 dim: ○
-  5 28-30 dim: now
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
-  6 7-23 bold: Development tools
+  6 7-15 bold: No limits
+  6 28-30 dim: now
   7 5-5 dim: ○
   8 5-5 dim: ○
- 10 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 11 7-52 dim: other everyday tools over HTTPS. Nothing else.
- 12 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 13 9-26 fg=214: push through them.
- 15 3-10 dim: On save:
- 16 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
+  9 5-5 dim: ○
+ 11 7-50 dim: Boxes reach any site on any port, as before.
+ 12 7-47 dim: Nothing is blocked and nothing is logged.
+ 16 3-10 dim: On save:
+ 17 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
 
-=== claude-only: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine c…
-  4|
-  5|    ○ No limits            now
-  6|    ○ Development tools
-  7|  ▸ ● Claude only
-  8|    ○ Custom
-  9|
- 10|      Boxes reach Claude Code's own service and nothing
- 11|      else. No git push, no npm install, no downloads.
- 12|      Web search still works. It runs on Anthropic's side.
- 13|
- 14|
- 15|  On save: 5 hosts allowed, was no control
- 16|  ↑/↓ choose  → customise  ⏎ save  q cancel
+=== development-tools: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine c…
+  5|
+  6|    ○ No limits            now
+  7|  ▸ ● Development tools
+  8|    ○ Claude only
+  9|    ○ Custom
+ 10|
+ 11|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 12|      other everyday tools over HTTPS. Nothing else.
+ 13|      ! Not a wall for data: a token in the box can still
+ 14|        push through them.
+ 15|
+ 16|  On save: 49 hosts allowed, was no control
+ 17|  ↑/↓ choose  → customise  ⏎ save  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
-  5 5-5 dim: ○
-  5 28-30 dim: now
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 5-5 dim: ○
+  6 28-30 dim: now
   7 3-3 fg=cyan: ▸
   7 5-5 fg=green: ●
-  7 7-17 bold: Claude only
+  7 7-23 bold: Development tools
   8 5-5 dim: ○
- 10 7-55 dim: Boxes reach Claude Code's own service and nothing
- 11 7-54 dim: else. No git push, no npm install, no downloads.
- 12 7-58 dim: Web search still works. It runs on Anthropic's side.
- 15 3-10 dim: On save:
- 16 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
+  9 5-5 dim: ○
+ 11 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 12 7-52 dim: other everyday tools over HTTPS. Nothing else.
+ 13 7-57 fg=214: ! Not a wall for data: a token in the box can still
+ 14 9-26 fg=214: push through them.
+ 16 3-10 dim: On save:
+ 17 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
 
-=== custom: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
-  2|  Claude Code's own 5 hosts are always allowed.
-  3|  ! A caged box will not start on this engine: an engine c…
-  4|
-  5|    ○ No limits            now
-  6|    ○ Development tools
-  7|    ○ Claude only
-  8|  ▸ ● Custom
-  9|
- 10|      Pick services by group and add sites of your own.
- 11|      Nothing picked yet.
- 12|
- 13|
+=== claude-only: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine c…
+  5|
+  6|    ○ No limits            now
+  7|    ○ Development tools
+  8|  ▸ ● Claude only
+  9|    ○ Custom
+ 10|
+ 11|      Boxes reach Claude Code's own service and nothing
+ 12|      else. No git push, no npm install, no downloads.
+ 13|      Web search still works. It runs on Anthropic's side.
  14|
- 15|  On save: 5 hosts allowed, was no control
- 16|  ↑/↓ choose  ⏎ open  q cancel
+ 15|
+ 16|  On save: 5 hosts allowed, was no control
+ 17|  ↑/↓ choose  → customise  ⏎ save  q cancel
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
-  2 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  3 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
-  5 5-5 dim: ○
-  5 28-30 dim: now
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 5-5 dim: ○
+  6 28-30 dim: now
   7 5-5 dim: ○
   8 3-3 fg=cyan: ▸
   8 5-5 fg=green: ●
-  8 7-12 bold: Custom
- 10 7-55 dim: Pick services by group and add sites of your own.
- 11 7-25 dim: Nothing picked yet.
- 15 3-10 dim: On save:
- 16 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+  8 7-17 bold: Claude only
+  9 5-5 dim: ○
+ 11 7-55 dim: Boxes reach Claude Code's own service and nothing
+ 12 7-54 dim: else. No git push, no npm install, no downloads.
+ 13 7-58 dim: Web search still works. It runs on Anthropic's side.
+ 16 3-10 dim: On save:
+ 17 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
 
-=== end: main screen, cursor at row 2 col 1
-  1|  ▸ Nothing saved.
+=== custom: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine c…
+  5|
+  6|    ○ No limits            now
+  7|    ○ Development tools
+  8|    ○ Claude only
+  9|  ▸ ● Custom
+ 10|
+ 11|      Pick services by group and add sites of your own.
+ 12|      Nothing picked yet.
+ 13|
+ 14|
+ 15|
+ 16|  On save: 5 hosts allowed, was no control
+ 17|  ↑/↓ choose  ⏎ open  q cancel
 --- colour
-  1 3-3 fg=blue: ▸
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  6 5-5 dim: ○
+  6 28-30 dim: now
+  7 5-5 dim: ○
+  8 5-5 dim: ○
+  9 3-3 fg=cyan: ▸
+  9 5-5 fg=green: ●
+  9 7-12 bold: Custom
+ 11 7-55 dim: Pick services by group and add sites of your own.
+ 12 7-25 dim: Nothing picked yet.
+ 16 3-10 dim: On save:
+ 17 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+
+=== end: main screen, cursor at row 20 col 1
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine c…
+  5|
+  6|    ○ No limits            now
+  7|    ○ Development tools
+  8|    ○ Claude only
+  9|  ▸ ● Custom
+ 10|
+ 11|      Pick services by group and add sites of your own.
+ 12|      Nothing picked yet.
+ 13|
+ 14|
+ 15|
+ 16|  On save: 5 hosts allowed, was no control
+ 17|  ↑/↓ choose  ⏎ open  q cancel
+ 18|
+ 19|  ▸ Nothing saved.
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  6 5-5 dim: ○
+  6 28-30 dim: now
+  7 5-5 dim: ○
+  8 5-5 dim: ○
+  9 3-3 fg=cyan: ▸
+  9 5-5 fg=green: ●
+  9 7-12 bold: Custom
+ 11 7-55 dim: Pick services by group and add sites of your own.
+ 12 7-25 dim: Nothing picked yet.
+ 16 3-10 dim: On save:
+ 17 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+ 19 3-3 fg=blue: ▸

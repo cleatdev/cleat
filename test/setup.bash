@@ -287,6 +287,15 @@ source_cli() {
   # /var/run/docker.sock. Tests exercising the missing-socket guard override
   # this to return 1, and the engine-aware tests override _docker_context_endpoint.
   _host_sock_is_live() { return 0; }
+  # A sourced test has no terminal: stdin and stdout are files and the size
+  # is never told. The screen kit asks _ui_terminal before it draws a screen
+  # and gives the typed form when the answer is no, so the default here says
+  # yes and a screen draws into the test's output. The window's size stays
+  # the test's own (_term_rows, _term_cols), so a window too small still
+  # falls to the typed form. The real check is walked in a real terminal
+  # (egress_pty.bats) and a test of the check itself takes the function's
+  # text from the file.
+  _ui_terminal() { return 0; }
   # NOTE: _docker_pool_is_vm is deliberately NOT defaulted here. It is DERIVED
   # from _is_macos + _is_docker_desktop, and the prune "ready:" VM-advisory tests
   # stub those two and expect the derived value to follow. A blanket default here

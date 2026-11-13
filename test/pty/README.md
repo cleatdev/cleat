@@ -2,8 +2,13 @@
 
 `test/unit/egress_pty.bats` runs `bin/cleat` as a program inside a pseudo-terminal, sends it real key bytes and
 asserts on the screen a person would see. The sourced tests call the editor's functions with canned keys. This
-layer is the only one that sees the terminal itself: the alternate screen, echo, the cursor, a resize signal, an
-escape sequence that arrives in two reads and what is left behind after Ctrl-C.
+layer is the only one that sees the terminal itself: where a frame is drawn and what it leaves in the scrollback,
+echo, the cursor, a resize signal, an escape sequence that arrives in two reads and what is left behind after
+Ctrl-C.
+
+Every screen of cleat is drawn in place under the command line, on the screen kit of `bin/cleat` (the `_ui_`
+functions). No screen takes the whole terminal. The rule `screen` holds every walk of both files to that. The
+egress editor was a full screen on the terminal's alternate screen until 2026-11.
 
 `test/unit/pty_screens.bats` is its neighbour, the screens without eyes. It walks the egress editor, its typed
 form and `cleat config` through every state a person can reach at several window sizes and judges what the walks
@@ -35,12 +40,15 @@ test/pty/walk.sh 24x80 egress -- frame 'press:<DOWN><RIGHT>' 'press:<SPACE>' key
 Every step prints the screen it left, between pipes so blank edges show:
 
 ```
-===== after press:<DOWN> (step 2) [alt screen 24x80, cursor hidden] =====
+===== after press:<DOWN> (step 2) [main screen 24x80, cursor hidden] =====
+|
 |  Cleat egress (what every box may reach)
 |  Claude Code's own 5 hosts are always allowed.
 ...
 ===== end: exited, exit 0, terminal sane =====
 ```
+
+A walk starts on the window's first row, so row 1 is the blank line a screen opens with and its title is row 2.
 
 `walk.sh` puts the docker stub first in `PATH`, points `HOME` at a fresh scratch directory and runs the command in
 an empty project. Use it for every hand run. Running `ptydrive.py` on `bin/cleat` without it reaches the real Docker
@@ -62,11 +70,11 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 
 | Step | What it does |
 |---|---|
-| `frame` | Waits for a whole full-screen frame drawn after the last key. Cleat's editors end every frame with `ESC[J`, so this is exact |
+| `frame` | Waits for a whole frame drawn after the last key. A screen on the screen kit ends every frame with `ESC[J`, so this is exact. The egress editor is on the kit |
 | `wait:TEXT` | Waits until `TEXT` is on a row of the screen |
 | `gone:TEXT` | Waits until `TEXT` is on no row |
 | `at:TEXT` | Waits until the cursor sits right after `TEXT` on its row: a typed prompt with everything above it printed |
-| `asks` | Waits until the program has answered the last key and asks for the next. For a screen redrawn in place with no `ESC[J` at its end (`cleat config`, `kit`, `session`, `account`), where `frame` has nothing to count |
+| `asks` | Waits until the program has answered the last key and asks for the next. For a screen that is not on the screen kit yet and ends no frame with `ESC[J` (`cleat config`, `kit`, `session`, `account`), where `frame` has nothing to count |
 | `snap:NAME` | Keeps the screen as it is now under `NAME` |
 | `press:KEYS` | Sends the keys one at a time and waits for a frame after each |
 | `key:KEYS` | Sends the keys and waits for nothing |
@@ -101,6 +109,10 @@ after `<ESC>` the driver sends nothing more until that second is over and the pr
 
 A resize is noticed by the editor when the next key comes, so a resize step is followed by a key.
 
+`at:` is met the moment the cursor sits after the text, also when the program goes on at once: a question that a
+typed-ahead key answers is on the screen for an instant. A test whose subject is that the program waits there
+follows `at:` with `asks`, which is met only once the program has settled and asks for a key.
+
 A key is sent when the program asks for one. A person presses a key a long moment after the screen has settled. The
 driver is faster. In the instant between the last byte of a frame and the program's read two things differ. Ctrl-C
 is noted by bash and then waits for the next key. The terminal is in line mode, where it acts on Ctrl-D, Ctrl-U and
@@ -128,8 +140,9 @@ passes on a fifth of one core.
 - `pty_walk <ROWSxCOLS> [<cleat argument>...] -- <step>...` runs `$PTY_CLI` (the real `bin/cleat`) under the pty with
   the docker stub and the isolated `HOME` of `_common_setup`, in an empty project.
 - `pty_frame <name>` prints every row of a frame, `pty_row <name> <n>` one row, `pty_styles <name> [<n>]` the styled
-  runs (`r5 c5-5 [fg=green] ●`), `pty_cursor <name>` the cursor (`15 17 shown`), `pty_screen <name>` the screen in
-  use and its size (`alt 24x80`), `pty_fits <name>` says `fits` unless a row reaches the window's last column.
+  runs (`r6 c5-5 [fg=green] ●`), `pty_cursor <name>` the cursor (`15 17 shown`), `pty_screen <name>` the screen in
+  use and its size (`main 24x80`), `pty_fits <name>` says `fits` unless a row reaches the window's last column,
+  `pty_echo <name>` says `on` or `off`: whether the terminal echoed typed keys when the frame was kept.
 - `pty_verdict` is one line: the exit status and how the terminal was left. `terminal sane` means off the alternate
   screen, cursor shown, no mouse or paste mode left on and the pty's termios equal to what it was before the
   program started. After a hangup there is no terminal to judge, so it reads `terminal not judged`.
@@ -141,14 +154,16 @@ passes on a fifth of one core.
 `pty_walk` also judges every screen the walk stopped on by the rules of `ptycheck.py frames` (see The rules). A
 walk that breaks one fails, whatever the test asserts. A test whose subject breaks a rule on purpose says which:
 `PTY_RULES=0` for none, `PTY_LINE_WRAPS=1` for the typed form, `PTY_MAX_WRAPS=<n>` for lines it means to wrap.
-`pty_check <command>` runs `ptycheck.py` on the tape of the last walk.
+`pty_check <command>` runs `ptycheck.py` on the tape of the last walk. `PTY_TERM=dumb` tells the program it runs in
+that terminal, where the driver otherwise says `xterm-256color`.
 
 The repo's rules hold here as everywhere: `run` and `assert_*` only, one assertion per line, never
 `[ a ] && [ b ]`. When python3 is missing every test skips with `python3 is not on this host`, which `test.sh`
 counts as a tool skip. A host with no UTF-8 locale skips as an environment fact.
 
 The stub answers no engine probe, so the editor shows its amber engine line on every host and its smallest
-window is 23 rows. `pty_validated_cli` switches a test to a copy of the binary whose engine check passes, for the
+window is 23 rows. The line is row 4 of a frame, under the blank line, the title and the line about Claude Code's
+hosts. `pty_validated_cli` switches a test to a copy of the binary whose engine check passes, for the
 true 22 row minimum. One constant differs in that copy.
 
 A test that fails prints what the walk waited for and the screen it had. To look closer, run the same steps
@@ -158,23 +173,30 @@ through `walk.sh`.
 
 `pty_walk` hands the tape of every walk to `ptycheck.py frames`. A stop is the screen at the moment a key went out
 that the program had asked for, or the screen at the end. Every stop must keep the rules listed at the top of
-`ptycheck.py`: no row at the window's edge, no wrapped line, no scroll of the full screen, the cursor where a
-person expects it, the terminal given back as it was. A broken rule fails the walk with status 4 and names the
+`ptycheck.py`: never the whole screen, no row at the window's edge, no wrapped line, the cursor where a person
+expects it, the terminal given back as it was. A broken rule fails the walk with status 4 and names the
 stop, the rule and the row.
 
 | Rule | What it refuses |
 |---|---|
+| `screen` | the whole terminal taken: the alternate screen entered (`ESC[?1049h`), the cursor put at an address (`ESC[H`, `ESC[<row>;<col>H`), the whole screen erased (`ESC[2J`). What the program wrote on its way to a stop counts, the last stop too |
 | `edge` | a row that reaches the window's last column |
 | `wrap` | a line that ran past the last column and wrapped |
-| `scroll` | a full screen that scrolls. For a screen redrawn in place see below |
+| `scroll` | a full screen that scrolls (only a small program of the instrument's own tests has one). For a screen redrawn in place see below |
 | `outside` | a cursor address beyond the window |
 | `cursor` | a showing cursor with text to its right or below it |
-| `empty` | a wait for a key on an empty full screen |
+| `empty` | a wait for a key on an empty full screen (again a small program alone) |
 | `broken` | U+FFFD on the screen: a character cut in half |
 | `ended`, `restored`, `colour`, `column`, `below` | at the end: the program was killed, the alternate screen or a hidden cursor or a mode left on, colour left on for the shell, the prompt mid line, text below the cursor |
 
 `edge` and `wrap` are not applied to the screen left after the program ended. So a line a save prints may wrap
 and break no rule. Three such wraps stand in the golden files as they are today.
+
+No walk of cleat can be let off the rule `screen`. The tests of the instrument run small programs that take the
+whole screen on purpose (`PTY_CLI=bash`). Only those may set `PTY_FULL_SCREEN=1`, which passes `--full-screen` to
+`ptycheck.py frames`. `pty_walk` refuses it for anything else with status 5 before the walk starts. The source
+half of the rule is a test in `regressions.bats`: no line of code in `bin/cleat` or the shipped scripts enters
+the alternate screen, puts the cursor at an address or erases the whole screen.
 
 A screen redrawn in place is a stop on the shell's own screen with the cursor hidden. Its frame is the rows from
 the cursor's row down to the last one in use. Three rules hold it:
@@ -198,7 +220,7 @@ after its fault is mended.
 
 `test/unit/pty_screens.bats` walks every scene of `scenes.bash` and compares each kept frame with its file in
 `golden/`, byte for byte: the rows, then the colour and weight of every run of characters. A change of a word, a
-column or a colour fails with a diff. There are 25 scenes, 41 files and 211 frames:
+column or a colour fails with a diff. There are 27 scenes, 43 files and 224 frames:
 
 | Scene | Windows | What it walks |
 |---|---|---|
@@ -211,7 +233,9 @@ column or a colour fails with a diff. There are 25 scenes, 41 files and 211 fram
 | `egress-long` | 24x80, 23x60 | Eight sites and a 71 character host name |
 | `egress-box` | 24x80, 40x120 | Box scope |
 | `egress-validated` | 24x80, 22x60 | The editor on a validated engine, which is what a Mac with Docker Desktop shows |
-| `typed-choices`, `typed-list` | 20x70, 12x50 | The typed form in windows too small for the full screen |
+| `egress-mac` | 24x80 | The same engine through every screen: the front screen, Custom, the Mode row, a group, a service's hosts, find, the matches, a host refused, the review, a no with the frame again and the save |
+| `egress-ctrl-c` | 24x80 | The editor left with Ctrl-C from the Custom list |
+| `typed-choices`, `typed-list` | 20x70, 12x50 | The typed form in windows too small for the drawn editor |
 | `config-global`, `config-save`, `config-project` | 24x80, 30x100, 24x70 | `cleat config` under arrows, Space, Enter and Esc |
 | `kit-list`, `kit-models` | 24x80 | `cleat kit` and its models screen as they are today |
 | `session-list`, `session-menu`, `session-trash` | 24x80 | `cleat session`: the list, a session's menu, the trash |
@@ -227,12 +251,13 @@ window   24x80 (rows x columns)
 steps    frame snap:no-limits press:<DOWN> snap:development-tools ...
 ended    exit 0, terminal sane
 
-=== no-limits: alt screen, cursor hidden
-  1|  Cleat egress (what every box may reach)
+=== no-limits: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
   ...
 --- colour
-  1 3-14 bold: Cleat egress
-  1 16-41 dim: (what every box may reach)
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
 ```
 
 Each `===` line opens a frame and says which screen it is on and where the cursor is. The rows follow as
@@ -259,11 +284,11 @@ environment the four comparing tests copy their frames there and compare nothing
 tapes and frames of a run for a look afterwards. The directory must be empty at the start: one that holds an
 earlier run has that earlier run compared. Nothing checks either.
 
-A scene sets `SCENE_CLI=validated` to walk the copy of the binary whose engine check passes. Only
-`egress-validated` does. Every other egress scene is walked against the docker stand-in, which answers as an
+A scene sets `SCENE_CLI=validated` to walk the copy of the binary whose engine check passes. `egress-validated`
+and `egress-mac` do. Every other egress scene is walked against the docker stand-in, which answers as an
 engine the product refuses, so the amber line `A caged box will not start on this engine` takes a row there.
-83 of the 121 frames of the full-screen editor carry that line: every frame of those walks but the reviews and
-the end screens. A Mac with Docker Desktop never shows it.
+95 of the 134 frames of the editor carry that line: every frame of those walks but the reviews, the frames after
+a save and the screens of the two validated scenes. A Mac with Docker Desktop never shows it.
 
 The walks keep the config directory outside `HOME`. Cleat shortens a path under `HOME` to `~` with
 `${path/#${HOME}/~}`, which bash 3.2 does and bash 5 does not, so a path under `HOME` is drawn two ways and no
@@ -335,8 +360,12 @@ scroll, a cell that went blank and came back. `--expect erases=N,scrolls=N,cells
 tests hold the counts of today:
 
 - The front screen, the list, a group and a service's hosts under keys: 0 erases, 0 scrolls, 0 cells drawn twice.
-- The prompts and the reviews: 14 whole-screen erases, each where a review opens. 0 scrolls. The cells are not
-  counted there.
+  Every walk starts on the window's first row and the editor holds a frame to the window's rows minus one, so no
+  frame lacks a row. `egress_pty.bats` starts the editor on the last row: 7 rows scrolled when Custom opens and
+  no other.
+- The prompts and the reviews: 0 whole-screen erases. Until 2026-11 there were 14, one where each review opened
+  on the alternate screen. The rows scrolled and the cells are not counted there: a review is printed lines,
+  which scroll the terminal as any printed text does.
 - `cleat config`: 0 whole-screen erases and 0 scrolls. The cells are not counted there. It blanks every row it
   redraws on every key, which is a known finding.
 
@@ -345,16 +374,17 @@ time: a slow redraw passes.
 
 ## The characters
 
-`golden/glyphs.list` holds every character outside ASCII that reaches a screen: 14 of them, 8 of ambiguous
+`golden/glyphs.list` holds every character outside ASCII that reaches a screen: 15 of them, 9 of ambiguous
 width, none wide. A new one fails the test. The last line of the list counts the screens that break in a
 terminal set to draw ambiguous-width characters two columns wide (a setting of Terminal.app and iTerm2, off by
-default): 34 of 320. Whether a font has the 14 characters is not checked by anything.
+default): 34 of 402. Drawn in place such a screen does not only wrap a row: its frame walks down a row on every
+key. Whether a font has the 15 characters is not checked by anything.
 
 ## tmux as a second emulator
 
 Every other test here trusts the emulator of `ptydrive.py`. The last test of `pty_screens.bats` feeds the bytes
 of every walk to tmux, a second emulator that shares no code with it. It compares rows, cursor, screen and
-attributes at every stop. On Linux that was 350 stopped screens in 30 walks with no difference, in tmux 3.3a.
+attributes at every stop. On Linux that was 445 stopped screens in 43 walks with no difference, in tmux 3.3a.
 
 **CI must install tmux.** With no tmux on the host that test skips with `needs tmux`. `test.sh` counts that as
 a skip for a missing tool, so a suite leg that runs with `TEST_MAX_SKIPPED=0` fails. That is meant: a runner
@@ -379,11 +409,17 @@ they were not made again on the merged tree.
 - **`cleat config` at 50 columns** and in a window under 21 rows. The walks have 80, 70 and 100 columns.
 - **The kit, sessions and accounts pickers** beyond the frames of their scenes: one list, one menu, the trash
   and Ctrl-C each, at 24x80 only.
-- **The look on the validated engine**, but for the eight frames of `egress-validated`.
+- **The look on the validated engine**, but for the frames of `egress-validated` and `egress-mac`.
 - **What the machine reports.** The stand-in names no box, no VM size and no core count, so the two note rows
   of `cleat config` are blank in every golden file.
 - **A window after a resize** as a golden frame. The resize is held by assertions in `egress_pty.bats` and by
   the rules.
+- **A terminal that re-wraps lines on a resize.** The emulator cuts them, as xterm does. Terminal.app, iTerm2
+  and tmux re-wrap, which matters for a screen drawn in place: a window narrowed while a typed prompt is open can
+  leave rows of the old frame above the new one.
+- **A terminal's echo between two keys of the real editor.** Inside a key read bash turns echo off itself, so a
+  walk of the editor reads `off` whatever the kit did. A small program on the kit that waits in a plain read
+  holds it (`regressions.bats`).
 - **A font, a colour scheme and macOS.** Neither file has run on a Mac. `/tmp` being a link there, the locale
   names and tmux from brew are handled in code that no Mac has run yet.
 
@@ -392,20 +428,21 @@ they were not made again on the merged tree.
 ## Mutation entries
 
 The entries named `vnext_egress_pty_*` in `test/mutation_regressions.sh` break one terminal behaviour each in
-`bin/cleat` and expect a test of `egress_pty.bats` to fail: the restore on each exit path, the alternate screen,
-the escape reader's one second, the resize signal, the bytes of the arrows. `vnext_egress_pty_rule_frame_scrolls`
-breaks a thing no assertion looks at and the rules must catch. The ten entries named `vnext_screens_*` break
+`bin/cleat` and expect a test of `egress_pty.bats` to fail: the restore on each exit path, the alternate screen
+put back, the blank line above the title, the cursor left on the title, the way back up one row short, the
+escape reader's one second, the resize signal, the bytes of the arrows. `vnext_egress_pty_rule_frame_scrolls`
+breaks a thing no assertion looks at and the rules must catch. The entries named `vnext_screens_*` break
 one thing a test of `pty_screens.bats` must see: a colour, one column, a word, the window of a long list, a
-whole-screen erase in each of three places, a new character and an escape sequence the emulator does not model.
-Run one by its name:
+row erased before its text, a whole-screen erase, a new character and an escape sequence the emulator does not
+model. The entries named `vnext_ui_*` break the screen kit's region one thing at a time. Run one by its name:
 
 ```bash
 test/mutation_regressions.sh vnext_egress_pty_alt_screen_enter
 test/mutation_regressions.sh vnext_screens_egress_colour_only
 ```
 
-A change to `_egress_frame_front`, `_egress_frame_build`, `_egress_frame_list`, `_egress_draw`,
-`_egress_tui_enter`, `_config_picker_draw` or `_EGRESS_CHROME_LINES` can leave one of these entries with a sed
-that matches nothing. Run them by name after such a change. The tools themselves (`ptycheck.py`, `ptygold.py`,
+A change to `_egress_frame_front`, `_egress_frame_build`, `_egress_frame_list`, `_egress_draw`, `_ui_open`,
+`_ui_paint`, `_ui_field`, `_config_picker_draw` or `_EGRESS_CHROME_LINES` can leave one of these entries with a
+sed that matches nothing. Run them by name after such a change. The tools themselves (`ptycheck.py`, `ptygold.py`,
 `ptydrive.py`) are not targets of the mutation harness. Three tests of `egress_pty.bats` hold that the rules and
 the flicker check see what they claim to see, on small programs that break one thing each.

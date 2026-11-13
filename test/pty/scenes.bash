@@ -26,19 +26,21 @@
 # A new scene goes in PTY_SCENES and gets its files from
 # test/pty/golden.sh update.
 #
-# Steps on a full screen use press: and frame. cleat config, cleat kit, cleat
-# session and cleat account are redrawn in place, so there every key is one
-# key: step followed by asks. A key that opens another screen there (a menu,
-# the trash, the models of a kit) is followed by wait: for the last line that
-# screen draws, which is its key hints. Then comes asks. A frame is kept only
-# once the screen has settled: before a snap: of a prompt or a question comes
-# at:, which waits for the cursor to sit after its text. A wait: is met as
-# soon as the text is there, with the cursor still on its way.
+# The egress editor is on the screen kit, whose every frame ends in ESC[J, so
+# its steps use press: and frame. cleat config, cleat kit, cleat session and
+# cleat account are not on the kit yet and end no frame that way, so there
+# every key is one key: step followed by asks. A key that opens another
+# screen there (a menu, the trash, the models of a kit) is followed by wait:
+# for the last line that screen draws, which is its key hints. Then comes
+# asks. A frame is kept only once the screen has settled: before a snap: of a
+# prompt or a question comes at:, which waits for the cursor to sit after its
+# text. A wait: is met as soon as the text is there, with the cursor still on
+# its way.
 #
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated typed-choices typed-list config-global config-save config-project config-ctrl-c kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c typed-choices typed-list config-global config-save config-project config-ctrl-c kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -99,7 +101,7 @@ scene_egress_review() {
 }
 
 scene_egress_off_over_strict() {
-  SCENE_ABOUT="A strict policy on disk: the row it amounts to, its list, then No limits over it with the page break and the default no."
+  SCENE_ABOUT="A strict policy on disk: the row it amounts to, its list, then No limits over it with the pause of a long review and the default no."
   SCENE_SIZES="24x80"
   SCENE_CMD=(egress)
   SCENE_GLOBAL=("mode = strict" "pack = github" "pack = npm" "allow = docs.rs")
@@ -141,8 +143,30 @@ scene_egress_validated() {
     "key:<ENTER>" exit)
 }
 
+scene_egress_mac() {
+  SCENE_ABOUT="The editor as a Mac with Docker Desktop shows it in a window of 24 rows: the front screen, Custom, the Mode row, a group, a service's hosts, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(egress)
+  SCENE_CLI=validated
+  SCENE_STEPS=(frame "press:<DOWN>" snap:front "press:<DOWN><DOWN><ENTER>" snap:custom "press:<UP><UP>" snap:mode-row
+    "press:<DOWN><DOWN><DOWN><DOWN><RIGHT>" snap:group "press:<DOWN><DOWN><SPACE><RIGHT>" snap:service-hosts
+    "press:<LEFT><LEFT><UP><UP><UP>" "key:<SPACE>" "at:Find a service >" "key:git" "at:Find a service > git"
+    snap:find-typed "key:<ENTER>" frame snap:matches "press:<UP>" "key:<SPACE>" "at:Find a service >" "key:<ENTER>"
+    frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" "key:<SPACE>" "at:Add a host >"
+    "key:not a host<ENTER>" "wait:✘" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs" "at:Add a host > docs.rs"
+    "key:<ENTER>" frame snap:added "key:<ENTER>" "at:Save? [Y/n]" snap:review "key:n<ENTER>" frame snap:declined
+    "key:<ENTER>" "at:Save? [Y/n]" "key:y<ENTER>" exit)
+}
+
+scene_egress_ctrl_c() {
+  SCENE_ABOUT="The editor left with Ctrl-C from the Custom list: the frame stays, one blank line under it and no closing line."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(egress)
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER>" "key:<CTRL-C>" exit)
+}
+
 scene_typed_choices() {
-  SCENE_ABOUT="A window too small for the full screen: the typed choices, the review of one, a no and q."
+  SCENE_ABOUT="A window too small for the drawn editor: the typed choices, the review of one, a no and q."
   SCENE_SIZES="20x70 12x50"
   SCENE_CMD=(egress)
   SCENE_LINE_WRAPS=1

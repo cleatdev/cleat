@@ -1535,7 +1535,7 @@ hb_render_copy() {
   # having answered: Claude was stopped and restarted under the user.
   local order="$TEST_TEMP/ask-order"
   : > "$order"
-  _handoff_drain_typeahead() { echo "drain" >> "$order"; }
+  _ui_drain() { echo "drain" >> "$order"; }
   _ask_yn() { echo "ask" >> "$order"; eval "$1=n"; }
   _is_interactive() { return 0; }
   # Enough of the probe for the question to be reached, and nothing past it.

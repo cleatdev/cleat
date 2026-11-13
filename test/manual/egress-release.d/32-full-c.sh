@@ -1819,9 +1819,10 @@ st_2_27c() {
   xsnap editor
   expect_match "the editor opened" 'Cleat egress'
   OUT="$tr"
-  # q cancels the editor (bin/cleat:17053, _EGS_OUT empty), so the handoff prints the Cancelled form.
-  # The variant without it follows only a save that had nothing to change (bin/cleat:17848).
-  expect_contains "q: Cancelled. Egress control is on with the Claude Code hosts only." "Cancelled. Egress control is on with the Claude Code hosts only."   # bin/cleat:17850
+  # q cancels the editor, which says so itself under its frame (Nothing saved.). Since 2026-11-13
+  # the handoff's own line follows it and no longer starts with a second Cancelled.
+  expect_contains "q: the editor's own closing line" "Nothing saved."   # _egress_picker_tui
+  expect_contains "q: Egress control is on with the Claude Code hosts only." "  Egress control is on with the Claude Code hosts only."   # _egress_config_handoff
   cl -- egress --list
   expect_match "the policy was written before the editor opened: strict" '^  Mode:     strict'   # bin/cleat:14294
   s=$(LC_ALL=C grep -E -e 'Saved to|Egress control is on|Choose what boxes|Cancelled\. Egress|Add what your boxes need' "$tr" 2>/dev/null | sed -e 's/^ *//' | head -n 8)

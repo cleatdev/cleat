@@ -46,10 +46,17 @@ _pty_setup() {
   # choices and the typed list, whose lines are not folded to the window.
   # PTY_KNOWN names rules a walk is known to break today, joined by commas.
   # The walk must then break each of them: see SCENE_KNOWN below.
+  # PTY_FULL_SCREEN=1 is for the tests of the instrument alone, whose small
+  # programs take the whole screen on purpose. No walk of cleat may set it:
+  # the rule screen holds every one of them to the shell's own screen.
+  # PTY_TERM names the terminal the program is told it runs in. Empty is
+  # the driver's own, xterm-256color.
   PTY_RULES=1
   PTY_MAX_WRAPS=0
   PTY_LINE_WRAPS=0
   PTY_KNOWN=""
+  PTY_FULL_SCREEN=0
+  PTY_TERM=""
   # The bash that runs bin/cleat here, for what is known of one bash only.
   PTY_BASH_MAJOR="$(bash -c 'printf %s "${BASH_VERSINFO[0]}"' 2>/dev/null || true)"
   PTY_CLI="$CLI"
@@ -72,7 +79,8 @@ _pty_cname() {
 # every screen the program stopped on kept the rules of ptycheck.py frames.
 # A step that was not met prints why and the screen it stopped on (rc 1). A
 # broken rule prints the stop, the rule and the row (rc 4). So does a rule
-# named in PTY_KNOWN that the walk did not break.
+# named in PTY_KNOWN that the walk did not break. rc 5 with nothing run when
+# a walk of anything but bash asks to be let off the rule screen.
 pty_walk() {
   local size="$1" rc=0
   shift
@@ -80,17 +88,26 @@ pty_walk() {
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do args+=("$1"); shift; done
   [ $# -gt 0 ] && shift
   rm -f "$PTY_JSON" "$PTY_TAPE"
+  # The rule screen is turned off for a small program run by bash and for
+  # nothing else: no walk of cleat can ask to be let off it.
+  if [ "${PTY_FULL_SCREEN:-0}" = 1 ] && [ "${PTY_CLI##*/}" != bash ]; then
+    echo "pty_walk: PTY_FULL_SCREEN is for the small programs of the instrument's own tests (PTY_CLI=bash). A screen of cleat is drawn in place and no walk of it may turn the rule screen off." >&2
+    return 5
+  fi
+  local te=()
+  if [ -n "${PTY_TERM:-}" ]; then te=(--env "TERM=$PTY_TERM"); fi
   env PATH="$MOCK_BIN:$PATH" HOME="$HOME" LC_ALL="$PTY_LOCALE" LANG="$PTY_LOCALE" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
     python3 "$PTYDRIVE" run --size "$size" --cwd "$PROJECT" --json "$PTY_JSON" --tape "$PTY_TAPE" \
-    -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
+    ${te[@]+"${te[@]}"} -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
   [ "$rc" = 0 ] || return "$rc"
   [ "${PTY_RULES:-1}" = 1 ] || return 0
-  local lw=() kn=()
+  local lw=() kn=() fs=()
   if [ "${PTY_LINE_WRAPS:-0}" = 1 ]; then lw=(--line-wraps); fi
   if [ -n "${PTY_KNOWN:-}" ]; then kn=(--known "$PTY_KNOWN"); fi
-  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${kn[@]+"${kn[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
+  if [ "${PTY_FULL_SCREEN:-0}" = 1 ]; then fs=(--full-screen); fi
+  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${kn[@]+"${kn[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
   fi
@@ -105,6 +122,7 @@ pty_row() { python3 "$PTYDRIVE" get "$PTY_JSON" row "$1" "$2"; }         # one r
 pty_styles() { python3 "$PTYDRIVE" get "$PTY_JSON" styles "$@"; }        # the styled runs of a frame or a row
 pty_cursor() { python3 "$PTYDRIVE" get "$PTY_JSON" cursor "$1"; }        # "<row> <col> shown|hidden"
 pty_screen() { python3 "$PTYDRIVE" get "$PTY_JSON" screen "$1"; }        # "main|alt <rows>x<cols>"
+pty_echo() { python3 "$PTYDRIVE" get "$PTY_JSON" echo "$1"; }            # "on" or "off" when the frame was kept
 pty_fits() { python3 "$PTYDRIVE" get "$PTY_JSON" fits "$1"; }            # "fits" or the rows at the edge
 pty_verdict() { python3 "$PTYDRIVE" get "$PTY_JSON" verdict; }           # "exit 0, terminal sane"
 pty_field() { python3 "$PTYDRIVE" get "$PTY_JSON" field "$1"; }

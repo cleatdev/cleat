@@ -12,8 +12,10 @@
 #                   word, a column or a colour fails here with a diff.
 #                   test/pty/golden.sh update accepts it, review shows it.
 #   the rules       every screen a walk stopped on, by ptycheck.py frames:
-#                   inside the window, no wrap, no scroll but the rows a frame
-#                   redrawn in place lacks, the terminal given back as it was.
+#                   never the whole screen (no alternate screen, no cursor
+#                   address, no whole-screen erase), inside the window, no
+#                   wrap, no scroll but the rows a frame redrawn in place
+#                   lacks, the terminal given back as it was.
 #                   pty_walk applies them to every walk. What a screen of
 #                   today is known to break is named by its scene
 #                   (SCENE_KNOWN) and must then be broken.
@@ -69,10 +71,10 @@ screens_walked() {
   done
 }
 
-# The scenes of the full screen in two groups. Those walked by keys alone,
+# The scenes of the egress editor in two groups. Those walked by keys alone,
 # where every redraw is one frame. Then those that open a prompt or a review.
-EGRESS_KEY_SCENES="egress-front egress-custom egress-long"
-EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated"
+EGRESS_KEY_SCENES="egress-front egress-custom egress-long egress-ctrl-c"
+EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac"
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
 CONFIG_SCENES="config-global config-save config-project config-ctrl-c"
@@ -161,6 +163,16 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
 # the bytes alone, never on how fast the host is.
 
 @test "screens: no key on the front screen, the list, a group or a service's hosts erases the screen, scrolls it or draws a cell twice" {
+  # A frame drawn in place scrolls the terminal by the rows it lacks below
+  # it and by no other number. The sum for these walks, written out: each
+  # starts on the window's first row, so the blank line is row 1 and every
+  # frame begins on row 2. The editor holds a frame to the window's rows
+  # minus one (the front screen 17 lines, the list 23 at 24 rows and 22 at 23
+  # rows, both less at 40 rows), so the tallest ends on the last row: 0 rows
+  # lacking in each of the 9 walks, 0 in all. A frame that grows at the
+  # bottom of a window is walked in egress_pty.bats, where the editor starts
+  # on the last row. The rules scroll and moved hold every stop of every
+  # walk to the same sum.
   screens_walked $EGRESS_KEY_SCENES
   run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $EGRESS_KEY_SCENES)
   assert_success
@@ -168,13 +180,18 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
   assert_line --regexp "^flicker: 0 of 1[0-9][0-9] redraws showed something on the way"
 }
 
-@test "screens: the prompts and the review of the egress editor never scroll and erase the screen only where a review opens" {
-  # Every review opens with an erase of the whole screen and stays blank until
-  # its text is folded: 14 of them in these walks. A number that drops means
-  # that was fixed. One that grows means another screen began to do it.
+@test "screens: the prompts and the review of the egress editor never erase the whole screen" {
+  # Until 2026-11 every review opened with an erase of the whole screen and
+  # stayed blank until its text was folded: 14 of them in these walks. A
+  # review now takes the place of the frame alone and a page of a long one
+  # goes on under the page before it. The printed lines of a review and the
+  # frame that comes back under one scroll the terminal as any printed text
+  # does, so the rows scrolled are not counted here. The rules scroll and
+  # moved hold every frame of these walks to the rows it lacks.
   screens_walked $EGRESS_ASK_SCENES
-  run python3 "$PTYCHECK" flicker --expect erases=14,scrolls=0 $(pty_gold_tapes $EGRESS_ASK_SCENES)
+  run python3 "$PTYCHECK" flicker --expect erases=0 $(pty_gold_tapes $EGRESS_ASK_SCENES)
   assert_success
+  assert_line --regexp "^flicker: [0-9]+ of [1-9][0-9]+ redraws showed something on the way: 0 whole-screen erases"
 }
 
 @test "screens: a key in cleat config never erases the whole screen and never scrolls it" {

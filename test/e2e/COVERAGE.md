@@ -435,7 +435,8 @@ yours.
 
 The old item had two more messages. A script can send them now. Start it yourself at every
 release, because nothing else does: the quick check leaves it out, the full check has never run
-whole and no CI job has run.
+whole and no CI job has run. It runs from the `cli` checkout, so use another terminal window
+and leave this session as it is.
 
 ```bash
 ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated

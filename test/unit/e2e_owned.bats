@@ -25,6 +25,18 @@ teardown() {
   _common_teardown
 }
 
+# ci-legs.sh runs only on a Linux host with GNU env (--default-signal) and
+# setsid: a bottle or a CI runner. Anywhere else it refuses before it does
+# anything. This prints the words of that refusal on this host, or nothing
+# where the script runs. A Mac is refused for not being Linux. A Linux kernel
+# under other tools (the BSD userland leg, an older coreutils) is refused
+# for the tool it lacks.
+ci_refusal() {
+  if [ "$(uname -s)" != Linux ]; then printf 'this script is for a Linux engine host'; return 0; fi
+  if ! env --default-signal=INT true 2>/dev/null; then printf 'env has no --default-signal here'; return 0; fi   # portable: a probe, the tests branch on its answer
+  if ! command -v setsid >/dev/null 2>&1; then printf 'setsid is not on PATH'; fi
+}
+
 @test "owned cases: --list names every case and asks docker nothing" {
   run "$PROJECT_ROOT/test/e2e/egress-owned.sh" --list
   assert_success
@@ -124,18 +136,20 @@ harness"
 # Asked for by name, the leg reads what the machine has available first. The
 # reading the test hands in can only be smaller than the real one, so on any
 # machine the leg sees 4000 MB at most. It must not start the linter then. On
-# a host that is not Linux the script does not run at all, which keeps the
-# linter just as far away.
+# a host the script refuses (see ci_refusal) it does not run at all, which
+# keeps the linter just as far away.
 @test "ci legs: the lint leg named does not start the linter where the machine has too little memory available" {
+  local refusal
+  refusal="$(ci_refusal)"
   export CLEAT_E2E_CI_ROOT="$TEST_TEMP/ci"
   CLEAT_E2E_LINT_MEM_AVAILABLE_MB=4000 run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only lint
   assert_failure
-  if [ "$(uname -s)" = Linux ]; then
+  if [ -z "$refusal" ]; then
     assert_output --partial "FAIL  lint"
     assert_output --partial "not run: 4000 MB of memory are available on this machine (MemAvailable). shellcheck on bin/cleat wants 11000 and 2000 must stay"
     assert_line --partial "FAIL: 0 ok, 1 failed, 0 skipped."
   else
-    assert_output --partial "this script is for a Linux engine host"
+    assert_output --partial "$refusal"
   fi
   run grep -c '^shellcheck' "$OWNED_CALLS"
   assert_output "0"
@@ -153,9 +167,11 @@ harness"
 # the leg, so --all on the wrong host never reads as a pass.
 @test "ci legs: a leg that was asked for and skipped fails the run" {
   if [ -f /etc/cleat-e2e-owned-engine ]; then skip "this host is an owned test engine"; fi
+  local refusal
+  refusal="$(ci_refusal)"
   export CLEAT_E2E_CI_ROOT="$TEST_TEMP/ci"
   run "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only integration,owned
-  if [ "$(uname -s)" = Linux ]; then
+  if [ -z "$refusal" ]; then
     assert_failure 1
     assert_line --partial "skip  integration"
     assert_line --partial "skip  owned"
@@ -163,7 +179,7 @@ harness"
     assert_line --partial "  skipped: integration owned"
   else
     assert_failure 2
-    assert_output --partial "this script is for a Linux engine host"
+    assert_output --partial "$refusal"
   fi
   run grep -c -e '^docker run' -e '^docker build' -e '^docker rmi' "$OWNED_CALLS"
   assert_output "0"

@@ -40,8 +40,9 @@ gave 12, 4 and 3 for those three, counted by hand. These counts follow the words
 a script can repeat them.)
 
 The 17 steps a person still touches fold into the same 8 items as before. None was retired.
-Item 3 is shorter. Item 2 is shorter once egress control has shipped. Item 5 names more keys than
-before and item 4 one more sign-in.
+Item 2 trades two typed messages for one command once egress control has shipped. Item 3 has
+fewer lines to read at a release where that command was run. Item 5 names more keys than before
+and item 4 one more sign-in.
 
 What moved in round two, step by step:
 
@@ -72,8 +73,9 @@ Six things keep these numbers honest:
   files and Claude and sign-in scripts are the same bytes. One or two runs say nothing about how
   steady a case is. The bottle of those runs was a helper kept outside this tree: the same kind
   of container from another image, capped at 6 GB where `bottle.sh` gives 3 GB. The tree's own
-  `bottle.sh run` has run end to end only nested, inside such a bottle. It has never been
-  started from a Mac.
+  `bottle.sh run` has run end to end only nested, inside such a bottle. On the merged tree it
+  started the harness alone, so every `bottle.sh run` line in this file is a first run as
+  written. It has never been started from a Mac.
 - The CI workflow holds two jobs for this work, `e2e-egress-macos` and `e2e-egress-linux`, with
   steps for the harness, the engine cases, the owned cases, the Claude cases and the sign-in
   cases. Both jobs are advisory and neither has ever run, because nothing was pushed.
@@ -81,7 +83,10 @@ Six things keep these numbers honest:
   and no row counts them as proof.
 - The unit suite, 75 of the harness's 80 cases and `prove-bites.sh` were run by bash 3.2.57 with
   FreeBSD's tools in a container (`test/e2e/bsd-leg.sh`), which is a stand-in for a Mac's shell
-  and tools and not a Mac. The engine, owned, Claude and sign-in scripts have not run there. Its
+  and tools and not a Mac. The engine, owned, Claude and sign-in scripts have not run there. Nine unit
+  tests fail there for reasons a Mac does not have and the leg forgives them by name
+  (`lib/bsd-userland/known-noise.txt`). One of them is a test row 2.14a rests on, `config draw:
+  every row stays one column short of the window`, so that leg says nothing about it. Its
   quick set passed once on the merged tree, before case B13 gained the screen tests and its
   image gained tmux. After that B01 and B13 ran and passed. The other five quick cases have not
   run in the image as it is now. Its full set has never ended in PASS in one run, on any tree.
@@ -299,8 +304,9 @@ The verdicts:
 
 ## What a person still does
 
-Eight items, as before. Round two retired none of them. It made item 3 shorter and item 2
-shorter once egress control has shipped. Item 5 names more keys than the first version did,
+Eight items, as before. Round two retired none of them. Item 2 trades two typed messages for
+one command once egress control has shipped. Item 3 has fewer lines to read at a release where
+that command was run. Item 5 names more keys than the first version did,
 because the first review showed which keys no test holds. It put a script beside items 1, 4, 6,
 7 and 8 that does not replace them yet. The old list took about fifteen minutes at the keyboard.
 Nobody has timed the new one. Item 1 runs unattended for about twenty minutes first, so start it
@@ -451,9 +457,9 @@ of the docs page (C04, C11) in the cage against a stand-in for the model, with n
 
 Case E15 makes the first check from a plain script and runs on the Mac in item 1. So the script
 shows the tools in the cage. It does not show what a login changes or what a model makes of the
-page. Send the two here as well before the first release that ships egress control and before
+page. Send the two here as well before the first release that ships egress control, before
 one that changes what a session carries into the box (the paired settings, the core pack, the
-relay):
+relay) and at any release where the command above was not run:
 
 ```
 Use the Bash tool to run: node -e 'fetch("https://example.com/").then(r => console.log("status", r.status))'
@@ -590,7 +596,8 @@ rc egress
 ```
 
 Hold the Down arrow for three seconds and let go. Press Option+Left once. Then Down to Custom,
-Enter, Space on a group, Right to open it, Left to go back and `q`.
+Enter, Space on a group, Right to open it, Left to go back and `q`. Make the window 80 columns
+by 24 rows and walk `rc egress` once more the same way, without the held arrow.
 
 ```bash
 rc config        # Down, Option+Left, Esc
@@ -608,6 +615,8 @@ Pass:
 - The cursor stops the moment you let go of the arrow. In `rc egress` no key text such as
   `^[[B` shows in the frame.
 - Option+Left does nothing in either screen and closes neither.
+- In `rc egress` no row wraps and no redraw leaves a character behind, on the Custom list and
+  inside the open group, at your own window size and at 80 by 24.
 - At 50 columns every long row of the `rc config` frame ends in `…` and does not wrap, the
   footer too. The frame never moves. The two lines above the frame may wrap: they are drawn
   once.

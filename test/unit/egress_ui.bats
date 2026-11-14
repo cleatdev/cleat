@@ -5504,13 +5504,37 @@ allow = docs.rs"
   mkdir -p "$CLEAT_CONFIG_DIR"
   run _egress_picker_text "" <<< $'npm\nq'
   assert_success
+  # The closing line every screen prints after a cancel. No key is echoed
+  # off a terminal, so it stands on the prompt's own line.
+  run _plain "$output"
+  assert_line "  >   ▸ Cancelled."
+  refute_output --partial "saved."
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
   _EGE_FILE=""
+  # The end of input leaves as q does, with the same line under the prompt.
   run _egress_picker_text "" <<< $'npm'
   assert_success
+  run _plain "$output"
+  assert_line "  ▸ Cancelled."
+  refute_output --partial "saved."
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
+}
+
+@test "egress typed picker: the title is the editor's own for every box and for one box, with no word about how it is drawn" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  run _egress_picker_text "" <<< "q"
+  assert_success
+  run _plain "$output"
+  assert_line "  Cleat egress (what every box may reach)"
+  refute_output --partial "typed"
+  _EGE_FILE=""
+  run _egress_picker_text main <<< "q"
+  assert_success
+  run _plain "$output"
+  assert_line "  Cleat egress (what box main may reach)"
+  refute_output --partial "typed"
 }
 
 @test "egress typed picker: a bad host is refused with its reason" {

@@ -20692,6 +20692,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_typed_title" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
 
+# The same in the title of one box's typed list.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@[$]{DIM}(what box [$]{_EGE_BOXS} may reach)@${DIM}(typed, what box ${_EGE_BOXS} may reach)@
+}
+SED
+try "vnext_egress_typed_box_title" "the title is the editor's own for every box and for one box" "$CLI" "$EGRESS_UI_BATS"
+
 # The closing line after q said Nothing saved. again, where every other
 # screen says Cancelled. The drawn editor, the typed choices, the typed list.
 cat > "$SED_TMP" << 'SED'
@@ -20715,6 +20723,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_typed_list_closing_word" "leave the typed choices and the typed list with nothing written" "$CLI" "$EGRESS_PTY_BATS"
+
+# The end of input said Nothing saved. again, in the typed choices and in
+# the typed list. It leaves as q does, so it prints the line q prints.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@IFS= read -r in || { echo ""; info "Cancelled\."; return 0; }@IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }@
+}
+SED
+try "vnext_egress_typed_eof_closing_word" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@IFS= read -r in || { echo ""; info "Cancelled\."; return 0; }@IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }@
+}
+SED
+try "vnext_egress_typed_list_eof_closing_word" "egress typed picker: q and end of input save nothing" "$CLI" "$EGRESS_UI_BATS"
 
 # A service's hosts named neither Esc nor q again.
 cat > "$SED_TMP" << 'SED'

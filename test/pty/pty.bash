@@ -41,14 +41,16 @@ _pty_setup() {
   PTY_JSON="$TEST_TEMP/walk.json"
   PTY_TAPE="$TEST_TEMP/walk.tape"
   # Every walk is judged by the rules of ptycheck.py frames. A test whose
-  # subject breaks one on purpose says which: PTY_RULES=0 for none,
-  # PTY_MAX_WRAPS for lines it means to wrap, PTY_LINE_WRAPS=1 for the typed
-  # choices and the typed list, whose lines are not folded to the window.
-  # PTY_KNOWN names rules a walk is known to break today, joined by commas.
-  # The walk must then break each of them: see SCENE_KNOWN below.
-  # PTY_FULL_SCREEN=1 is for the tests of the instrument alone, whose small
-  # programs take the whole screen on purpose. No walk of cleat may set it:
-  # the rule screen holds every one of them to the shell's own screen.
+  # subject breaks one on purpose says which: PTY_MAX_WRAPS for lines it
+  # means to wrap, PTY_LINE_WRAPS=1 for the typed choices and the typed list,
+  # whose lines are not folded to the window. PTY_KNOWN names rules a walk is
+  # known to break today, joined by commas. The walk must then break each of
+  # them: see SCENE_KNOWN below.
+  # PTY_RULES=0 (no rule at all) and PTY_FULL_SCREEN=1 (every rule but
+  # screen) are for the tests of the instrument alone, whose small programs
+  # leave a terminal dirty or take the whole screen on purpose. No walk of
+  # cleat may set either or name screen in PTY_KNOWN: the rule screen holds
+  # every one of them to the shell's own screen.
   # PTY_TERM names the terminal the program is told it runs in. Empty is
   # the driver's own, xterm-256color.
   PTY_RULES=1
@@ -80,7 +82,8 @@ _pty_cname() {
 # A step that was not met prints why and the screen it stopped on (rc 1). A
 # broken rule prints the stop, the rule and the row (rc 4). So does a rule
 # named in PTY_KNOWN that the walk did not break. rc 5 with nothing run when
-# a walk of anything but bash asks to be let off the rule screen.
+# a walk of anything but bash asks to be let off the rule screen, by any of
+# the three ways there are.
 pty_walk() {
   local size="$1" rc=0
   shift
@@ -89,10 +92,22 @@ pty_walk() {
   [ $# -gt 0 ] && shift
   rm -f "$PTY_JSON" "$PTY_TAPE"
   # The rule screen is turned off for a small program run by bash and for
-  # nothing else: no walk of cleat can ask to be let off it.
-  if [ "${PTY_FULL_SCREEN:-0}" = 1 ] && [ "${PTY_CLI##*/}" != bash ]; then
-    echo "pty_walk: PTY_FULL_SCREEN is for the small programs of the instrument's own tests (PTY_CLI=bash). A screen of cleat is drawn in place and no walk of it may turn the rule screen off." >&2
-    return 5
+  # nothing else. No walk of cleat can ask to be let off it: not alone, not
+  # with every other rule and not as a rule it is known to break.
+  if [ "${PTY_CLI##*/}" != bash ]; then
+    if [ "${PTY_FULL_SCREEN:-0}" = 1 ]; then
+      echo "pty_walk: PTY_FULL_SCREEN is for the small programs of the instrument's own tests (PTY_CLI=bash). A screen of cleat is drawn in place and no walk of it may turn the rule screen off." >&2
+      return 5
+    fi
+    if [ "${PTY_RULES:-1}" != 1 ]; then
+      echo "pty_walk: PTY_RULES=0 is for the small programs of the instrument's own tests (PTY_CLI=bash). It turns every rule off and the rule screen with them, which no walk of cleat may do." >&2
+      return 5
+    fi
+    case ",${PTY_KNOWN:-}," in
+      *,screen,*)
+        echo "pty_walk: screen is no rule a walk of cleat may be known to break (PTY_KNOWN). A screen of cleat is drawn in place." >&2
+        return 5 ;;
+    esac
   fi
   local te=()
   if [ -n "${PTY_TERM:-}" ]; then te=(--env "TERM=$PTY_TERM"); fi

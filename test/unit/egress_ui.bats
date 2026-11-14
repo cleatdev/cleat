@@ -1325,16 +1325,39 @@ allow = registry.yarnpkg.com"
 # sees the same bytes in egress_pty.bats.
 
 @test "screen kit: a region opens with one blank line and the cursor hidden, and comes back from printed lines the same way" {
+  # Echo goes off before the first byte is written. A test has no terminal
+  # to turn it off on, so the half that does it says that it ran.
+  _ui_echo_off() { printf 'ECHO OFF,'; }
   run _ui_open
-  assert_output $'\n\033[?25l'
+  assert_output $'ECHO OFF,\n\033[?25l'
   _UI_AT=lines
   _UI_DRAWN=7
   _UI_DRAIN=1
   _ui_resume > "$TEST_TEMP/out"
   run cat "$TEST_TEMP/out"
-  assert_output $'\n\033[?25l'
+  assert_output $'ECHO OFF,\n\033[?25l'
   # No frame stands and nothing is left to drop.
   assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN" "none 0 0"
+}
+
+@test "screen kit: a region holds the interrupt and the resize while it is open and leaves neither behind when it closes" {
+  # What runs after a screen (a save that talks to Docker, the command that
+  # opened the editor from cleat config) must not meet the screen's own
+  # traps: they belong to a screen that is gone.
+  _probe() {
+    _ui_open > /dev/null
+    trap -p INT TERM HUP WINCH
+    echo "closed:"
+    _ui_close "$1" > /dev/null
+    trap -p INT TERM HUP WINCH
+  }
+  local how
+  for how in keep erase; do
+    run _probe "$how"
+    assert_output --partial "exit 130"
+    assert_output --partial "((_UI_WINCH = 1))"
+    assert_equal "${output##*closed:}" ""
+  done
 }
 
 @test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line, and one taller than the window less a row is never painted" {

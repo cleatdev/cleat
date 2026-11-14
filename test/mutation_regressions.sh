@@ -20429,6 +20429,41 @@ _new_painter_of_mine() { printf '\\033[2K%s' "$1"; }
 SED
 try "vnext_ui_guard_new_painter" "an escape sequence is written by the screen kit alone"
 
+# A region that opens with echo left on: a key that arrives between two
+# reads is echoed into the frame.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _ui_echo_off$/d
+}
+SED
+try "vnext_ui_open_echo_off" "a region opens with one blank line and the cursor hidden" "$CLI" "$EGRESS_UI_BATS"
+
+# A closed region that leaves its signal traps behind for whatever runs
+# after the screen.
+cat > "$SED_TMP" << 'SED'
+/^_ui_close()/,/^}$/{
+  /^  trap - INT TERM HUP WINCH$/d
+}
+SED
+try "vnext_ui_close_drops_traps" "a region holds the interrupt and the resize while it is open" "$CLI" "$EGRESS_UI_BATS"
+
+# The drain, wrong both ways. First it empties the terminal's queue although
+# the program's input is no terminal. Then it reads nothing from the queue
+# at all.
+cat > "$SED_TMP" << 'SED'
+/^_ui_drain()/,/^}$/{
+  /^  _is_interactive || return 0$/d
+}
+SED
+try "vnext_ui_drain_off_terminal" "the kit's drain drops what was typed at the terminal" "$CLI" "$EGRESS_PTY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_drain()/,/^}$/{
+  /^  { stty -icanon min 0 time 0 /d
+}
+SED
+try "vnext_ui_drain_reads_queue" "the kit's drain drops what was typed at the terminal" "$CLI" "$EGRESS_PTY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

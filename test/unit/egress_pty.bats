@@ -1380,6 +1380,42 @@ SH
   assert_output "exit 0, terminal sane"
 }
 
+@test "egress pty: the kit's drain drops what was typed at the terminal and leaves it there when the program's input is no terminal" {
+  # A program whose input is a pipe gets its answers from the pipe. What
+  # waits in the terminal's queue then belongs to whoever reads the terminal
+  # next and the drain must not touch it. With its input at the terminal
+  # the same call drops what was typed before. A small program on the kit:
+  # each half reads one key, so the rest of that write waits in the queue,
+  # then drains and reads a line.
+  _pty_setup
+  cat > "$TEST_TEMP/kit-drain" <<SH
+source "$CLI"
+printf 'one> '
+IFS= read -rsn1 k
+printf '\n'
+_ui_drain < /dev/null
+IFS= read -r a
+printf 'kept:%s\n' "\$a"
+printf 'two> '
+IFS= read -rsn1 k
+printf '\n'
+_ui_drain
+printf 'ask> '
+IFS= read -r b
+printf 'answer:%s\n' "\$b"
+SH
+  PTY_CLI=bash
+  run pty_walk 24x80 "$TEST_TEMP/kit-drain" -- "at:one>" asks "raw:xab<ENTER>" "wait:kept:ab" \
+    "at:two>" asks "raw:xcd<ENTER>" "at:ask>" asks snap:ask "key:ef<ENTER>" "wait:answer:ef" exit
+  assert_success
+  # The second half waited for an answer of its own: cd was dropped.
+  run pty_frame ask
+  assert_line "kept:ab"
+  refute_line --partial "answer:"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
 # ── The driver itself ───────────────────────────────────────────────────────
 # Tests of the instrument, so a green run above means something: it sees a
 # terminal left dirty, it names what it cannot model, it says what it waited
@@ -1463,6 +1499,23 @@ SH
   run pty_walk 24x80 egress -- frame key:q exit
   assert_failure 5
   assert_output --partial "PTY_FULL_SCREEN is for the small programs of the instrument's own tests"
+  # The two other ways off the rule are shut to a walk of cleat as well:
+  # every rule turned off and the rule named as one the walk is known to
+  # break.
+  PTY_FULL_SCREEN=0
+  PTY_RULES=0
+  run pty_walk 24x80 egress -- frame key:q exit
+  assert_failure 5
+  assert_output --partial "PTY_RULES=0 is for the small programs of the instrument's own tests"
+  PTY_RULES=1
+  PTY_KNOWN=below,screen
+  run pty_walk 24x80 egress -- frame key:q exit
+  assert_failure 5
+  assert_output --partial "screen is no rule a walk of cleat may be known to break"
+  # With none of the three asked for the same walk runs and keeps the rule.
+  PTY_KNOWN=""
+  run pty_walk 24x80 egress -- frame key:q exit
+  assert_success
 }
 
 @test "egress pty: the rules refuse a row at the edge, a wrapped line, a scrolled full screen, an address outside the window, text after the cursor and an empty full screen" {

@@ -153,7 +153,8 @@ passes on a fifth of one core.
 
 `pty_walk` also judges every screen the walk stopped on by the rules of `ptycheck.py frames` (see The rules). A
 walk that breaks one fails, whatever the test asserts. A test whose subject breaks a rule on purpose says which:
-`PTY_RULES=0` for none, `PTY_LINE_WRAPS=1` for the typed form, `PTY_MAX_WRAPS=<n>` for lines it means to wrap.
+`PTY_LINE_WRAPS=1` for the typed form, `PTY_MAX_WRAPS=<n>` for lines it means to wrap. `PTY_RULES=0` turns every
+rule off, for a small program of the instrument's own tests alone (`PTY_CLI=bash`).
 `pty_check <command>` runs `ptycheck.py` on the tape of the last walk. `PTY_TERM=dumb` tells the program it runs in
 that terminal, where the driver otherwise says `xterm-256color`.
 
@@ -194,9 +195,11 @@ and break no rule. Three such wraps stand in the golden files as they are today.
 
 No walk of cleat can be let off the rule `screen`. The tests of the instrument run small programs that take the
 whole screen on purpose (`PTY_CLI=bash`). Only those may set `PTY_FULL_SCREEN=1`, which passes `--full-screen` to
-`ptycheck.py frames`. `pty_walk` refuses it for anything else with status 5 before the walk starts. The source
-half of the rule is a test in `regressions.bats`: no line of code in `bin/cleat` or the shipped scripts enters
-the alternate screen, puts the cursor at an address or erases the whole screen.
+`ptycheck.py frames`, or `PTY_RULES=0`, which turns every rule off. For anything else `pty_walk` refuses both with
+status 5 before the walk starts. It refuses `screen` in `PTY_KNOWN` the same way, so no scene can list the rule
+as one it is known to break. The source half of the rule is a test in `regressions.bats`: no line of code in
+`bin/cleat` or the shipped scripts enters the alternate screen, puts the cursor at an address or erases the whole
+screen.
 
 A screen redrawn in place is a stop on the shell's own screen with the cursor hidden. Its frame is the rows from
 the cursor's row down to the last one in use. Three rules hold it:
@@ -211,8 +214,9 @@ the cursor's row down to the last one in use. Three rules hold it:
 and the cursor was not shown in between. A cursor shown since the stop before means the program printed lines and
 began a new frame under them, which may scroll as it opens.
 
-A walk that breaks a rule on purpose says so: `PTY_RULES=0` for none, `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for
-lines that may wrap. `PTY_KNOWN=below,restored` names rules a walk is known to break today. Each named rule must
+A walk that breaks a rule on purpose says so: `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for lines that may wrap,
+`PTY_RULES=0` for no rule at all where the walk is a small program run by bash. `PTY_KNOWN=below,restored` names
+rules a walk is known to break today. Each named rule must
 then be broken: it is reported and not counted. A named rule the walk keeps fails it, so a name cannot stay
 after its fault is mended.
 

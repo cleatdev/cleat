@@ -70,7 +70,7 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 
 | Step | What it does |
 |---|---|
-| `frame` | Waits for a whole frame drawn after the last key. A screen on the screen kit ends every frame with `ESC[J`, so this is exact. The egress editor is on the kit |
+| `frame` | Waits for a whole frame drawn after the last key. A screen on the screen kit ends every frame with `ESC[J`, so this is exact for a frame. The egress editor is on the kit. The erase of a frame is an `ESC[J` too (a close that erases, a frame that gives way to printed lines), so `frame` and `press:` are met by it as well and `frames_drawn` counts it. After a key that makes the frame give way, wait for the text that follows it |
 | `wait:TEXT` | Waits until `TEXT` is on a row of the screen |
 | `gone:TEXT` | Waits until `TEXT` is on no row |
 | `at:TEXT` | Waits until the cursor sits right after `TEXT` on its row: a typed prompt with everything above it printed |

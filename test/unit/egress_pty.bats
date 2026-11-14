@@ -561,6 +561,28 @@ teardown() {
   assert_output "exit 0, terminal sane"
 }
 
+@test "egress pty: Backspace and Ctrl-U take typed text off the field's row and leave nothing of it behind" {
+  # After a key only the field's row is written again, erased first. Without
+  # the erase a line that got shorter kept its old end on the screen: github
+  # less three characters still read github with the cursor after git.
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" "key:<SPACE>" "at:Find a service >" "key:github" "at:Find a service > github" "key:<BS><BS><BS>" "at:Find a service > git" asks snap:shorter "key:<CTRL-U>" "at:Find a service >" asks snap:cleared "key:lab" "at:Find a service > lab" "key:<ENTER>" frame snap:found "press:<ESC>" key:q exit
+  assert_success
+  run pty_frame shorter
+  assert_line "  Find a service > git"
+  run pty_cursor shorter
+  assert_output "24 23 shown"
+  run pty_frame cleared
+  assert_line "  Find a service >"
+  run pty_cursor cleared
+  assert_output "24 20 shown"
+  # What is taken is what the row showed: lab with nothing of github.
+  run pty_frame found
+  assert_line "  Services matching \"lab\" (space ticks)                                 1 of 26"
+  assert_line "  ▸ [·] gitlab            git and the GitLab API"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
 @test "egress pty: add a host refuses a bad name, takes a good one and saves it" {
   run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:row "key:<SPACE>" "wait:Add a host >" "key:not a host<ENTER>" "wait:✘" snap:refused "key:<CTRL-U>docs.rs" "wait:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
   assert_success
@@ -923,6 +945,51 @@ teardown() {
   run pty_home_sum
   assert_output "$before"
   run pty_walk 24x80 egress -- frame "press:<ENTER><DOWN><SPACE>" "key:<ENTER>" "wait:Save? [Y/n]" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "egress pty: q and a hangup leave the pause of a long review and the pause after a refused save with nothing written" {
+  # Ctrl-C at the two pauses is a regression test of its own: on bash 3.2 it
+  # left the terminal out of line mode. Here the other ways out of a line
+  # that waits for one key under printed lines.
+  local before
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  # q at the pause of a long review is a no: the frame comes back with the
+  # change still on it and the question is never asked.
+  run pty_walk 24x80 egress -- frame "press:<UP><UP><UP>" "key:<ENTER>" "at:More below: any key goes on, q goes back." asks key:q "wait:Not saved. Your changes are still here." asks snap:back key:q exit
+  assert_success
+  run pty_frame back
+  assert_line "  ▸ ● No limits           any site, nothing blocked"
+  refute_output --partial "Turn egress control off for every new box?"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  run pty_walk 24x80 egress -- frame "press:<UP><UP><UP>" "key:<ENTER>" "at:More below: any key goes on, q goes back." asks hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_home_sum
+  assert_output "$before"
+  # A save the docker capability refuses. Any key at its pause brings the
+  # frame back under the reason, q as much as another.
+  printf '%s\n' "[egress]" "mode = off" "[caps]" "docker" > "$GLOBAL"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "at:Press any key to go back." asks key:q "gone:Press any key to go back." "wait:q cancel" asks snap:back key:q exit
+  assert_success
+  run pty_frame back
+  assert_line --partial "Egress control cannot be saved while the docker capability is on."
+  assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" "at:Press any key to go back." asks hangup exit
   assert_success
   run pty_field ended
   assert_output "exited after the hangup"

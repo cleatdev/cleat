@@ -12161,7 +12161,7 @@ _unknown_pack_editor() {                 # <rows>
   _daemon_up() { return 1; }
 }
 
-@test "regression vNEXT: the full-screen egress editor opened on an unknown pack id, hid it and saved it back" {
+@test "regression vNEXT: the drawn egress editor opened on an unknown pack id, hid it and saved it back" {
   # Every other surface refused the file. The editor drew no row for slack,
   # counted the hosts without it and saved the id back, so the one screen
   # that could not see the fault was the one that kept it.
@@ -13475,6 +13475,87 @@ SH
   assert_output "off"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: Ctrl-C at a pause under printed lines left the terminal out of line mode on bash 3.2" {
+  # A pause under printed lines reads one key with read -rsn1, for which bash
+  # takes the terminal out of line mode itself. bash 3.2 runs the interrupt's
+  # trap inside that read and exits without putting the modes back. bash 4
+  # and later put them back. The handover to printed lines had given echo
+  # back and forgotten the terminal's saved state with it, so the way out
+  # could only say stty echo. After Ctrl-C at More below or at Press any key
+  # to go back the shell took a line a key at a time. A region now keeps the
+  # state it found until it closes.
+  _pty_setup
+  local before
+  # The kit's own program first, the same under every bash: a frame, printed
+  # lines in its place, then the terminal as bash 3.2 leaves it when an
+  # interrupt ends its read of one key, then the interrupt.
+  cat > "$TEST_TEMP/kit-pause" <<SH
+source "$CLI"
+_ui_colours
+_ui_open
+_ui_begin; _ui_line "  A frame"; _ui_line "  its second line"; _ui_paint
+_ui_key
+_ui_handover
+printf '  Printed lines.\\n'
+stty -icanon -echo min 1 time 0
+kill -INT \$\$
+sleep 5
+SH
+  PTY_CLI=bash
+  run pty_walk 24x80 "$TEST_TEMP/kit-pause" -- frame key:x "wait:Printed lines." exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # The editor's two pauses, where bash 3.2 itself is what leaves the modes
+  # behind. The pause of a long review first.
+  PTY_CLI="$CLI"
+  pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<UP><UP><UP>" "key:<ENTER>" \
+    "at:More below: any key goes on, q goes back." asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  # A save the docker capability refuses, then the pause under its reason.
+  printf '%s\n' "[egress]" "mode = off" "[caps]" "docker" > "$GLOBAL"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" "key:<ENTER>" \
+    "at:Press any key to go back." asks snap:refused "key:<CTRL-C>" exit
+  assert_success
+  run pty_frame refused
+  assert_line --partial "Egress control cannot be saved while the docker capability is on."
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: the spinner in a terminal with no cursor capability ended the command with status 1 and no word" {
+  # The other half of the fault the typed choices met: tput civis fails
+  # where tput cnorm does (TERM dumb, an empty TERM) and was the last command
+  # of its list too. A command that starts the spinner ended there under
+  # strict mode, before the line the spinner ends on. cleat rebuild spins
+  # from its first line to its last.
+  _pty_setup
+  local term
+  for term in dumb ""; do
+    if [ -z "$term" ]; then
+      # An empty TERM is set by a wrapper: the driver names a terminal itself.
+      printf '%s\n' '#!/usr/bin/env bash' 'export TERM=' "exec \"$CLI\" \"\$@\"" > "$TEST_TEMP/no-term"
+      chmod +x "$TEST_TEMP/no-term"
+      PTY_CLI="$TEST_TEMP/no-term"
+    else
+      PTY_TERM="$term"
+    fi
+    run pty_walk 24x80 rebuild -- "wait:Image rebuilt" exit
+    assert_success
+    run pty_verdict
+    assert_output "exit 0, terminal sane"
+  done
 }
 
 # ── A command that fails in the second a session starts (engine cases, F1) ───

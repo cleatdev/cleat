@@ -19278,14 +19278,14 @@ SED
 try "vnext_egress_push_workspace_host_mnt" "the workspace a push checks is the box's own mount" "$CLI" "$EGRESS_GATEWAY_BATS"
 
 # The editor never opens on a pack id it has no row for (catalogue 8.3). The
-# check gone, on the full screen and on the typed path. Then the box's own
+# check gone, on the drawn editor and on the typed path. Then the box's own
 # file left unread, and the check passing every id.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
   s@^  _egress_editor_packs_known "[$]box" || return 1$@  :@
 }
 SED
-try "vnext_egress_editor_unknown_pack_tui" "the full-screen egress editor opened on an unknown pack id"
+try "vnext_egress_editor_unknown_pack_tui" "the drawn egress editor opened on an unknown pack id"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
@@ -20463,6 +20463,109 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_drain_reads_queue" "the kit's drain drops what was typed at the terminal" "$CLI" "$EGRESS_PTY_BATS"
+
+# The handover to printed lines forgot the terminal's saved state with the
+# echo it gave back, so the way out could only say stty echo: Ctrl-C at a
+# pause on bash 3.2 left the terminal out of line mode. First the handover
+# that forgets, then the restore that forgets whatever it is told.
+cat > "$SED_TMP" << 'SED'
+/^_ui_handover()/,/^}$/{
+  s@^  _ui_echo_restore keep$@  _ui_echo_restore@
+}
+SED
+try "vnext_ui_handover_keeps_tty_state" "Ctrl-C at a pause under printed lines left the terminal out of line mode"
+try "vnext_ui_handover_keeps_tty_state_ui" "printed lines get echo back while the region keeps" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_restore()/,/^}$/{
+  s@^  \[ "\${1:-}" = keep \] || _UI_STTY=""$@  _UI_STTY=""@
+}
+SED
+try "vnext_ui_echo_restore_keep" "Ctrl-C at a pause under printed lines left the terminal out of line mode"
+try "vnext_ui_echo_restore_keep_ui" "printed lines get echo back while the region keeps" "$CLI" "$EGRESS_UI_BATS"
+
+# The handover gave no echo back: the answer to a question was typed blind.
+cat > "$SED_TMP" << 'SED'
+/^_ui_handover()/,/^}$/{
+  /^  _ui_echo_restore keep$/d
+}
+SED
+try "vnext_ui_handover_echo_back" "back from printed lines a screen turns the terminal's echo off again"
+
+# The way out ran a second time: it is called by a signal's trap and again
+# by the exit that trap ends in.
+cat > "$SED_TMP" << 'SED'
+/^_ui_restore()/,/^}$/{
+  /^  _UI_ON=0$/d
+}
+SED
+try "vnext_ui_restore_once" "printed lines get echo back while the region keeps" "$CLI" "$EGRESS_UI_BATS"
+
+# A region that opens after another kept what that one left behind: where
+# its cursor waited, its frame's height, its typed-ahead mark, its resize.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _UI_AT=none$/d
+}
+SED
+try "vnext_ui_open_resets_place" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _UI_DRAWN=0$/d
+}
+SED
+try "vnext_ui_open_resets_height" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _UI_DRAIN=0$/d
+}
+SED
+try "vnext_ui_open_resets_drain" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _UI_WINCH=0$/d
+}
+SED
+try "vnext_ui_open_resets_resize" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+
+# The other half of the cursor helpers' fault: tput civis was the last
+# command of its list, so the spinner ended a command with status 1 in a
+# terminal with no cursor capability.
+cat > "$SED_TMP" << 'SED'
+s@^_cursor_hide() { _is_tty && { command -v tput &>/dev/null && tput civis 2>/dev/null; } || true; return 0; }$@_cursor_hide() { _is_tty \&\& { command -v tput \&>/dev/null \&\& tput civis 2>/dev/null; }; return 0; }@
+SED
+try "vnext_cursor_hide_no_capability" "the spinner in a terminal with no cursor capability ended the command"
+
+# The field's row written again after a key with no erase first: a line
+# that got shorter kept its old end on the screen.
+cat > "$SED_TMP" << 'SED'
+/^_ui_field_echo()/,/^}$/{
+  s@^    printf '\\r\\033\[K  %s%s%s %s' "\$_UI_B" "\$_UI_FIELD" "\$_UI_R" "\$t"$@    printf '\\r  %s%s%s %s' "$_UI_B" "$_UI_FIELD" "$_UI_R" "$t"@
+}
+SED
+try "vnext_ui_field_row_erased" "Backspace and Ctrl-U take typed text off the field's row" "$CLI" "$EGRESS_PTY_BATS"
+
+# q at a pause paged on: the rest of a long review and its question came
+# where the frame should have come back. The walk of the real editor.
+cat > "$SED_TMP" << 'SED'
+/^_ui_page()/,/^}$/{
+  /^      case "\$_UI_KEY" in QUIT|ESC) return 1 ;; esac$/d
+}
+SED
+try "vnext_ui_page_q_goes_back_pty" "q and a hangup leave the pause of a long review" "$CLI" "$EGRESS_PTY_BATS"
+
+# The pause after a refused save gone: the frame came back at once and
+# could push the reason out of a short window before it was read. The walk
+# of the real editor waits at the pause's own line.
+cat > "$SED_TMP" << 'SED'
+/^_egress_tui_review()/,/^}$/{
+  s@^  if \[ "\$_EGS_OUT" = refused \]; then _ui_pause "    Press any key to go back."; fi$@  :@
+}
+SED
+try "vnext_egress_refusal_waits_pty" "q and a hangup leave the pause of a long review" "$CLI" "$EGRESS_PTY_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

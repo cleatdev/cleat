@@ -39,7 +39,11 @@ OPTIONS OF run
 STEPS (one argument each, run in order)
   frame          wait for a whole frame drawn after the last key. A screen
                  on Cleat's screen kit ends every frame with ESC[J, so this
-                 is exact.
+                 is exact for a frame. The erase of a frame is an ESC[J too
+                 (a close that erases, a frame that gives way to printed
+                 lines): frame and press: are met by it as well. After a key
+                 that makes the frame give way, wait for the text that
+                 follows it.
   wait:TEXT      wait until TEXT is on a row of the screen
   gone:TEXT      wait until TEXT is on no row
   at:TEXT        wait until the cursor sits right after TEXT on its row, as it
@@ -91,9 +95,9 @@ WHEN A KEY IS SENT
 RESULT
   frames: name, step, screen (main or alt), rows, cols, lines (one string per
   row, right-stripped), widths (columns in use per row), cursor [row, col]
-  from 0, cursor_hidden, styles. A frame kept by snap: also has echo and
-  line_mode: whether the terminal echoed typed keys and read a line at a
-  time at that moment (null when it could not be asked).
+  from 0, cursor_hidden, styles. A frame kept by snap: also has echo:
+  whether the terminal echoed typed keys at that moment (null when it could
+  not be asked).
   A last frame named "end" is always taken.
   exit: the exit status, 128 + n after signal n, null when it never ended.
   sane: true when the program ended with the terminal as it found it: off the
@@ -1066,7 +1070,6 @@ class Walk:
         # tape, which replays the screen alone.
         lflag = self.sess._lflag() if self.sess.rc is None else None
         fr["echo"] = None if lflag is None else bool(lflag & termios.ECHO)
-        fr["line_mode"] = None if lflag is None else bool(lflag & termios.ICANON)
         self.frames.append(fr)
         self.sess.tape.append({"t": "snap", "name": name, "step": step})
         if shown:

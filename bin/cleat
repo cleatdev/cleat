@@ -790,6 +790,15 @@ _ui_measure() {
 # leave the user's terminal unable to echo after the picker exited. So the
 # saved state is written once and cleared only by the restore, which is what
 # pairs them.
+#
+# A region that gives way to printed lines puts the state back and keeps it
+# (keep). Echo is on for the typed answer and the region's way out still
+# holds what the terminal was when it opened. That carries weight too: a
+# pause under printed lines reads one key with read -rsn1, for which bash
+# takes the terminal out of line mode itself. bash 3.2 runs the interrupt's
+# trap inside that read and exits without putting the modes back. With
+# nothing saved the way out could only say stty echo, which left a terminal
+# that takes a line a key at a time.
 _ui_echo_off() {
   _is_tty || { _UI_STTY=""; return 0; }
   if [[ -z "${_UI_STTY:-}" ]]; then
@@ -799,14 +808,14 @@ _ui_echo_off() {
   return 0
 }
 
-_ui_echo_restore() {
+_ui_echo_restore() {                     # [keep]
   _is_tty || return 0
   if [[ -n "${_UI_STTY:-}" ]]; then
     stty "$_UI_STTY" 2>/dev/null || stty echo 2>/dev/null || true
   else
     stty echo 2>/dev/null || true
   fi
-  _UI_STTY=""
+  [ "${1:-}" = keep ] || _UI_STTY=""
   return 0
 }
 
@@ -916,7 +925,8 @@ _ui_gone() {
 # Gives the terminal back, once, when a signal or an exit ends a screen: the
 # cursor under the frame that stands with one blank line between, or on a
 # fresh line under printed lines, where it may stand after a question. Then
-# the cursor shown and echo as it was.
+# the cursor shown and the terminal's modes as the region found them, under
+# a frame and under printed lines alike.
 _ui_restore() {
   [ "$_UI_ON" = 1 ] || return 0
   _UI_ON=0
@@ -949,12 +959,14 @@ _ui_close() {                            # keep | erase
 # The frame gives way to printed lines and a typed answer: erased, the cursor
 # shown, echo back. What was typed at the frame is dropped before the next
 # read, so a key pressed before a question is on the screen never answers
-# it. The region stays open and so do its traps.
+# it. The region stays open and so do its traps. So does the terminal's
+# saved state: whatever reads a key under the printed lines, a pause as much
+# as a question, the way out puts the terminal back as the region found it.
 _ui_handover() {
   _ui_gone
   _UI_DRAIN=1
   printf '\033[?25h'
-  _ui_echo_restore
+  _ui_echo_restore keep
   return 0
 }
 

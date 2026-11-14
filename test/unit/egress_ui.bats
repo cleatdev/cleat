@@ -1340,6 +1340,21 @@ allow = registry.yarnpkg.com"
   assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN" "none 0 0"
 }
 
+@test "screen kit: a region that opens after another starts with no frame standing, nothing to drop and no resize pending" {
+  # What the region before left behind is not this one's. A frame's height
+  # kept from it would send the first close up over rows this region never
+  # drew. A resize it never answered would measure again for no reason.
+  _ui_echo_off() { :; }
+  _probe() {
+    _UI_AT=top; _UI_DRAWN=7; _UI_DRAIN=1; _UI_WINCH=1
+    _ui_open > /dev/null
+    echo "$_UI_ON $_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_WINCH"
+    _ui_close keep > /dev/null
+  }
+  run _probe
+  assert_output "1 none 0 0 0"
+}
+
 @test "screen kit: a region holds the interrupt and the resize while it is open and leaves neither behind when it closes" {
   # What runs after a screen (a save that talks to Docker, the command that
   # opened the editor from cleat config) must not meet the screen's own
@@ -1464,6 +1479,49 @@ allow = registry.yarnpkg.com"
   _keys OTHER
   run _ui_pause "    Press any key to go back."
   assert_output $'\n    Press any key to go back.\r\033[K\033[1A'
+}
+
+@test "screen kit: printed lines get echo back while the region keeps the terminal's saved state for its way out" {
+  # Whatever reads a key under printed lines, the way out must put back the
+  # whole state the region found and not echo alone. A pause reads one key,
+  # for which bash takes the terminal out of line mode. bash 3.2 leaves it
+  # so when an interrupt ends that read. Every call of stty is written down
+  # in its order, with a word between the steps.
+  _is_tty() { return 0; }
+  stty() {
+    echo "stty $*" >> "$TEST_TEMP/stty.log"
+    case "$1" in -g) echo "SAVED-STATE" ;; esac
+  }
+  _say() { echo "$1" >> "$TEST_TEMP/stty.log"; }
+  _probe() {
+    _ui_open
+    _ui_handover
+    _say "under printed lines the region holds [$_UI_STTY]"
+    # A signal's way out, in a shell of its own, twice: the saved state and
+    # nothing the second time.
+    ( _ui_restore; _ui_restore; _say "after the way out [$_UI_ON] [$_UI_STTY]" )
+    # Back to a frame: echo off and no second save, which would take the
+    # state of that moment for the terminal's own.
+    _ui_resume
+    _say "printed lines again, then the close"
+    _ui_handover
+    _ui_close keep
+    _say "closed with [$_UI_STTY]"
+  }
+  run _probe
+  run cat "$TEST_TEMP/stty.log"
+  assert_line --index 0 "stty -g"
+  assert_line --index 1 "stty -echo"
+  assert_line --index 2 "stty SAVED-STATE"
+  assert_line --index 3 "under printed lines the region holds [SAVED-STATE]"
+  assert_line --index 4 "stty SAVED-STATE"
+  assert_line --index 5 "after the way out [0] []"
+  assert_line --index 6 "stty -echo"
+  assert_line --index 7 "printed lines again, then the close"
+  assert_line --index 8 "stty SAVED-STATE"
+  assert_line --index 9 "stty SAVED-STATE"
+  assert_line --index 10 "closed with []"
+  assert_equal "${#lines[@]}" 11
 }
 
 @test "screen kit: a screen is drawn only for a person at a terminal that takes escape sequences, told its size and is large enough" {

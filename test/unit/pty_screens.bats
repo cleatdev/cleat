@@ -186,10 +186,17 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
   # review now takes the place of the frame alone and a page of a long one
   # goes on under the page before it. The printed lines of a review and the
   # frame that comes back under one scroll the terminal as any printed text
-  # does, so the rows scrolled are not counted here. The rules scroll and
-  # moved hold every frame of these walks to the rows it lacks.
+  # does. The sum for these walks, written out: 52 rows in four places. A
+  # frame that comes back under a declined review lacks 9 rows at 24x80 and
+  # 13 at 23x60 (egress-review) and 13 in the walk of the mockups
+  # (egress-mac). The frame after the paged confirmation of No limits lacks
+  # 17 (egress-off-over-strict). Nothing else scrolls in these walks: each
+  # review ends inside the window and no key inside a field moves a row. A
+  # review that gains or loses a line moves this sum by the rows the frame
+  # under it then lacks. The rules scroll and moved hold every frame of
+  # these walks to the rows it lacks.
   screens_walked $EGRESS_ASK_SCENES
-  run python3 "$PTYCHECK" flicker --expect erases=0 $(pty_gold_tapes $EGRESS_ASK_SCENES)
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=52 $(pty_gold_tapes $EGRESS_ASK_SCENES)
   assert_success
   assert_line --regexp "^flicker: [0-9]+ of [1-9][0-9]+ redraws showed something on the way: 0 whole-screen erases"
 }

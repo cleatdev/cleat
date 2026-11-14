@@ -615,7 +615,7 @@ Pass:
 - Every symbol is drawn, with no empty box where `▸ ✔ ✘ ⏎ ‹ › ● ○ · … ← ↑ → ↓` should be. The
   dim text is readable in your colour scheme. Nothing blinks under a key in `rc egress`.
 - `rc egress` is drawn under the command line that started it, with one blank line above its
-  title, and never takes the whole terminal. After `q` the last frame is still there, with one
+  title. It never takes the whole terminal. After `q` the last frame is still there, with one
   blank line and `▸ Nothing saved.` under it.
 
 Since 2026-11-13 the egress editor is drawn in place, as `rc config` is. What a real terminal
@@ -630,7 +630,11 @@ Terminal.app, iTerm2 and tmux re-wrap it. Five minutes, in Terminal.app and in i
    `Save? [Y/n]`. Make it shorter than the frame and taller again. The next key draws a whole
    frame. Rows of the old frame may stay above it after a narrowing inside a prompt.
 3. Ctrl-C from the front screen, from a prompt and at `Save? [Y/n]`. The frame stays, the
-   prompt comes back under it and what you type is echoed.
+   prompt comes back under it and what you type is echoed. Then Ctrl-C at a pause: with a
+   strict policy saved, `rc egress` in a window of 24 rows, up to No limits, Enter, Ctrl-C at
+   `More below: any key goes on, q goes back.` Type `echo ok` at the shell: the letters show
+   as you type them and nothing runs before Enter. The tests hold this under bash 3.2 on Linux
+   and no test has held it under the bash of a Mac.
 4. Down to Development tools, then Enter twice as fast as you can. `Save? [Y/n]` waits. Answer n.
 5. Paste a host name with a newline at its end into `Add a host >`.
 6. The same inside tmux.
@@ -663,10 +667,10 @@ and were not made again on the merged tree.
   them draw the amber line `A caged box will not start on this engine`, which takes a row. The
   other 19 are reviews and the screens after a save, which do not draw it. A Mac with Docker
   Desktop never shows that line. Twenty frames are walked as your Mac draws them: the front
-  screen, the list, the review and the end at 24x80 and at 22x60, and since 2026-11-13 the walk
-  `egress-mac` at 24x80 through the front screen, Custom, the Mode row, a group, a service's
-  hosts, find, the matches, a host refused, the review, a no and the save. A long policy and
-  box scope are never drawn as the validated engine draws them.
+  screen, the list, the review and the end at 24x80 and at 22x60. The rest are the walk
+  `egress-mac`, there since 2026-11-13: at 24x80 through the front screen, Custom, the Mode
+  row, a group, a service's hosts, find, the matches, a host refused, the review, a no and the
+  save. A long policy and box scope are never drawn as the validated engine draws them.
 
 To see every screen without a walk, open `test/pty/golden/gallery.html`. After a change to a
 screen, `test/pty/golden.sh review` shows only the frames that changed.

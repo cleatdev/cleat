@@ -2798,7 +2798,10 @@ EOF
   run cleat_bin fork run
   assert_success
   local out
-  out="$(cleat_bin fork path 2>/dev/null)"
+  # A terminal is named for tput on purpose. With none (CI, a container) tput
+  # prints nothing, so a cursor sequence written off a terminal would not
+  # show here at all.
+  out="$(TERM=xterm cleat_bin fork path 2>/dev/null)"
   case "$out" in
     *$'\033'*) echo "escape on stdout:"; printf '%s' "$out" | od -c | tail -4; return 1 ;;
   esac
@@ -2813,7 +2816,8 @@ EOF
   mkdir -p "$TEST_TEMP/project"
   cd "$TEST_TEMP/project"
   local out
-  out="$(cleat_bin fork list 2>/dev/null)"
+  # A terminal is named for tput, as in the test above.
+  out="$(TERM=xterm cleat_bin fork list 2>/dev/null)"
   case "$out" in
     *$'\033'"[?25h"*|*$'\033'"[?12l"*|*$'\033'"[?25l"*)
       echo "cursor escape on stdout:"; printf '%s' "$out" | od -c | tail -4; return 1 ;;

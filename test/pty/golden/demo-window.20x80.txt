@@ -1,0 +1,233 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    demo-window
+about    The demo with nine projects in a window of 20 rows: six are shown with a counter at the right edge, the window follows the cursor down to the last row and stays put on the way back up.
+command  test/pty/demo-screen.bash 9
+window   20x80 (rows x columns)
+setup    made-up projects, no file read
+steps    frame snap:top press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN> snap:follows press:<DOWN><DOWN><DOWN> snap:last-row press:<UP><UP><UP> snap:stays-put key:q exit
+ended    exit 0, terminal sane
+
+=== top: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)                                   1-6 of 9
+  7|  ▸ [✔] api-server     ~/work/api-server             setup
+  8|    [✔] web            ~/work/web
+  9|    [✔] docs           ~/work/docs                   ! changed
+ 10|    [✖] old-site       ~/work/old-site               gone
+ 11|    [✔] infra          ~/work/infra
+ 12|    [✔] mobile         ~/work/mobile
+ 13|    [+] Another project
+ 14|
+ 15|    Its .cleat runs 2 setup lines once in every new box.
+ 16|    Forgetting a project makes Cleat ask again at its next start.
+ 17|
+ 18|
+ 19|  On save: 8 trusted, 1 forgotten
+ 20|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-78 dim: Projects (space toggles, → opens)                                   1-6 of 9
+  7 3-3 fg=cyan: ▸
+  7 6-6 fg=green: ✔
+  7 9-18 bold: api-server
+  7 54-58 dim: setup
+  8 6-6 fg=green: ✔
+  8 24-33 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 24-34 dim: ~/work/docs
+  9 54-62 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 24-57 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 24-35 dim: ~/work/infra
+ 12 6-6 fg=green: ✔
+ 12 24-36 dim: ~/work/mobile
+ 15 5-56 dim: Its .cleat runs 2 setup lines once in every new box.
+ 16 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 19 3-10 dim: On save:
+ 20 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== follows: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)                                   2-7 of 9
+  7|    [✔] web            ~/work/web
+  8|    [✔] docs           ~/work/docs                   ! changed
+  9|    [✖] old-site       ~/work/old-site               gone
+ 10|    [✔] infra          ~/work/infra
+ 11|    [✔] mobile         ~/work/mobile
+ 12|  ▸ [✔] data-pipeline  ~/work/data-pipeline
+ 13|    [+] Another project
+ 14|
+ 15|    Its .cleat asks for nothing beyond the defaults.
+ 16|    Forgetting a project makes Cleat ask again at its next start.
+ 17|
+ 18|
+ 19|  On save: 8 trusted, 1 forgotten
+ 20|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-78 dim: Projects (space toggles, → opens)                                   2-7 of 9
+  7 6-6 fg=green: ✔
+  7 24-33 dim: ~/work/web
+  8 6-6 fg=green: ✔
+  8 24-34 dim: ~/work/docs
+  8 54-62 fg=214: ! changed
+  9 6-6 fg=red: ✖
+  9 24-57 dim: ~/work/old-site               gone
+ 10 6-6 fg=green: ✔
+ 10 24-35 dim: ~/work/infra
+ 11 6-6 fg=green: ✔
+ 11 24-36 dim: ~/work/mobile
+ 12 3-3 fg=cyan: ▸
+ 12 6-6 fg=green: ✔
+ 12 9-21 bold: data-pipeline
+ 15 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 16 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 19 3-10 dim: On save:
+ 20 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== last-row: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)                                   4-9 of 9
+  7|    [✖] old-site       ~/work/old-site               gone
+  8|    [✔] infra          ~/work/infra
+  9|    [✔] mobile         ~/work/mobile
+ 10|    [✔] data-pipeline  ~/work/data-pipeline
+ 11|    [✔] design-system  ~/work/design-system
+ 12|    [✔] playground     ~/work/playground
+ 13|  ▸ [+] Another project
+ 14|
+ 15|    Trusts one more project: Cleat then starts it without asking.
+ 16|
+ 17|
+ 18|
+ 19|  On save: 8 trusted, 1 forgotten
+ 20|  ↑/↓ move  space type the name  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-78 dim: Projects (space toggles, → opens)                                   4-9 of 9
+  7 6-6 fg=red: ✖
+  7 24-57 dim: ~/work/old-site               gone
+  8 6-6 fg=green: ✔
+  8 24-35 dim: ~/work/infra
+  9 6-6 fg=green: ✔
+  9 24-36 dim: ~/work/mobile
+ 10 6-6 fg=green: ✔
+ 10 24-43 dim: ~/work/data-pipeline
+ 11 6-6 fg=green: ✔
+ 11 24-43 dim: ~/work/design-system
+ 12 6-6 fg=green: ✔
+ 12 24-40 dim: ~/work/playground
+ 13 3-3 fg=cyan: ▸
+ 13 9-23 bold: Another project
+ 15 5-65 dim: Trusts one more project: Cleat then starts it without asking.
+ 19 3-10 dim: On save:
+ 20 3-49 dim: ↑/↓ move  space type the name  ⏎ save  q cancel
+
+=== stays-put: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)                                   4-9 of 9
+  7|    [✖] old-site       ~/work/old-site               gone
+  8|    [✔] infra          ~/work/infra
+  9|    [✔] mobile         ~/work/mobile
+ 10|  ▸ [✔] data-pipeline  ~/work/data-pipeline
+ 11|    [✔] design-system  ~/work/design-system
+ 12|    [✔] playground     ~/work/playground
+ 13|    [+] Another project
+ 14|
+ 15|    Its .cleat asks for nothing beyond the defaults.
+ 16|    Forgetting a project makes Cleat ask again at its next start.
+ 17|
+ 18|
+ 19|  On save: 8 trusted, 1 forgotten
+ 20|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-78 dim: Projects (space toggles, → opens)                                   4-9 of 9
+  7 6-6 fg=red: ✖
+  7 24-57 dim: ~/work/old-site               gone
+  8 6-6 fg=green: ✔
+  8 24-35 dim: ~/work/infra
+  9 6-6 fg=green: ✔
+  9 24-36 dim: ~/work/mobile
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: ✔
+ 10 9-21 bold: data-pipeline
+ 11 6-6 fg=green: ✔
+ 11 24-43 dim: ~/work/design-system
+ 12 6-6 fg=green: ✔
+ 12 24-40 dim: ~/work/playground
+ 15 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 16 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 19 3-10 dim: On save:
+ 20 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== end: main screen, cursor at row 20 col 1
+  1|  ! A demo of the screen kit. It reads no file and saves nothing.
+  2|
+  3|  Projects (space toggles, → opens)                                   4-9 of 9
+  4|    [✖] old-site       ~/work/old-site               gone
+  5|    [✔] infra          ~/work/infra
+  6|    [✔] mobile         ~/work/mobile
+  7|  ▸ [✔] data-pipeline  ~/work/data-pipeline
+  8|    [✔] design-system  ~/work/design-system
+  9|    [✔] playground     ~/work/playground
+ 10|    [+] Another project
+ 11|
+ 12|    Its .cleat asks for nothing beyond the defaults.
+ 13|    Forgetting a project makes Cleat ask again at its next start.
+ 14|
+ 15|
+ 16|  On save: 8 trusted, 1 forgotten
+ 17|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+ 18|
+ 19|  ▸ Cancelled.
+--- colour
+  1 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  3 3-78 dim: Projects (space toggles, → opens)                                   4-9 of 9
+  4 6-6 fg=red: ✖
+  4 24-57 dim: ~/work/old-site               gone
+  5 6-6 fg=green: ✔
+  5 24-35 dim: ~/work/infra
+  6 6-6 fg=green: ✔
+  6 24-36 dim: ~/work/mobile
+  7 3-3 fg=cyan: ▸
+  7 6-6 fg=green: ✔
+  7 9-21 bold: data-pipeline
+  8 6-6 fg=green: ✔
+  8 24-43 dim: ~/work/design-system
+  9 6-6 fg=green: ✔
+  9 24-40 dim: ~/work/playground
+ 12 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 13 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 16 3-10 dim: On save:
+ 17 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+ 19 3-3 fg=blue: ▸

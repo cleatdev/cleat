@@ -4,6 +4,7 @@ about    cleat account: the list as it opens on the shared login, the cursor on 
 command  cleat account
 window   24x80 (rows x columns)
 setup    two accounts, lab-a and work, both signed out
+known    breaks title until step 11, foot until step 11
 steps    wait:switch or edit asks snap:opens key:<DOWN> asks snap:lab-a key:<DOWN> asks snap:work key:q exit
 ended    exit 0, terminal sane
 

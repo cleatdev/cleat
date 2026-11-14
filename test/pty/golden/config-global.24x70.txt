@@ -4,6 +4,7 @@ about    cleat config: as it opens, a capability ticked, the cursor moved, memor
 command  cleat config
 window   24x70 (rows x columns)
 setup    no policy on disk
+known    breaks title until step 7
 steps    wait:↑/↓ move asks snap:opens key:<SPACE> asks snap:git-ticked key:<DOWN> asks snap:on-ssh key:<UP> asks snap:back-on-git key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks snap:on-unsafe-rm key:<DOWN> asks key:<RIGHT> asks snap:memory-changed key:<LEFT> asks key:<LEFT> asks snap:memory-left key:<DOWN> asks key:<RIGHT> asks snap:cpus-changed key:<DOWN> asks key:<SPACE> asks snap:egress-ticked key:<DOWN> asks key:<SPACE> asks snap:last-row-ticked key:<ESC> exit
 ended    exit 0, terminal sane
 

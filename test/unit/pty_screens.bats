@@ -2,10 +2,10 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # THE SCREENS WITHOUT EYES
 #
-# The egress editor, its typed form, cleat config, cleat kit, cleat session and
-# cleat account, each walked in a real terminal (test/pty/ptydrive.py) through
-# the states a person can reach, at several window sizes. What the walks show
-# is judged four ways:
+# The egress editor, its typed form, the screen kit's demo screen, cleat
+# config, cleat kit, cleat session and cleat account, each walked in a real
+# terminal (test/pty/ptydrive.py) through the states a person can reach, at
+# several window sizes. What the walks show is judged these ways:
 #
 #   golden frames   every kept screen as text with its colours, compared byte
 #                   for byte with the files in test/pty/golden. A change of a
@@ -15,7 +15,10 @@
 #                   never the whole screen (no alternate screen, no cursor
 #                   address, no whole-screen erase), inside the window, no
 #                   wrap, no scroll but the rows a frame redrawn in place
-#                   lacks, the terminal given back as it was.
+#                   lacks, the terminal given back as it was. Then the
+#                   grammar every screen keeps, read off its cells: the
+#                   margin, the title, the marks, a warning in one colour
+#                   on every line of it, the foot.
 #                   pty_walk applies them to every walk. What a screen of
 #                   today is known to break is named by its scene
 #                   (SCENE_KNOWN) and must then be broken.
@@ -28,6 +31,10 @@
 #   the key hints   every item of the last line of every screen, against the
 #                   list in test/pty/golden/keys.list: one word for a key on
 #                   every screen, so a new item is a decision.
+#   the screens     every screen the kit lists (_UI_SCREENS) has scenes of
+#                   its own name: its states, one walk that ends in Ctrl-C
+#                   and one in a window too small. Each scene opens on the
+#                   title the list holds for the name it gives.
 #
 # The scenes are in test/pty/scenes.bash. A scene is walked once per run of
 # this file, whichever tests read it. See test/pty/README.md.
@@ -77,14 +84,27 @@ screens_walked() {
 # The scenes of the egress editor in two groups. Those walked by keys alone,
 # where every redraw is one frame. Then those that open a prompt or a review.
 EGRESS_KEY_SCENES="egress-front egress-custom egress-long egress-ctrl-c"
-EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac"
+EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac egress-typed-host"
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
+# The screen kit's demo screen, test/pty/demo-screen.bash. Those walked by
+# keys alone first, then the typed field, the resize and the typed form.
+DEMO_KEY_SCENES="demo-trust demo-window demo-project demo-ctrl-c"
+DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-small"
 CONFIG_SCENES="config-global config-save config-project config-ctrl-c"
+# cleat config handing over to the egress editor: two screens in one walk.
+HANDOFF_SCENES="config-egress-off"
 # The screens that are not on the screen kit yet, as they are today.
 KIT_SCENES="kit-list kit-models kit-ctrl-c"
 SESSION_SCENES="session-list session-menu session-trash session-ctrl-c"
 ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
+# THE LIST THAT ONLY SHRINKS. The scenes of the screens that are not on the
+# screen kit yet: each names no screen (SCENE_SCREEN) and breaks the title
+# rule of a screen's grammar. The step that moves a screen onto the kit
+# gives its scenes the screen's name, adds the walk in a window too small and
+# takes its group out of this line. Never add one: a new screen is built on
+# the kit.
+NOT_ON_KIT_SCENES="$CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -96,8 +116,17 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
   screens_match $TYPED_SCENES
 }
 
+@test "screens: the screen kit's demo screen draws its golden frames in every window" {
+  # What each builder of the kit draws in a real terminal, on a screen made
+  # of nothing else: the title, a context line, a warning in the head, a
+  # label with its counter, rows with every kind of tick, tags, value rows,
+  # table rows, the pane with a warning and a refusal on two lines each,
+  # the status line, the key hints and a typed field.
+  screens_match $DEMO_SCENES
+}
+
 @test "screens: cleat config draws its golden frames in every window" {
-  screens_match $CONFIG_SCENES
+  screens_match $CONFIG_SCENES $HANDOFF_SCENES
 }
 
 @test "screens: cleat kit, cleat session and cleat account draw their golden frames as they are today" {
@@ -143,7 +172,7 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
   # them, both by test/pty/golden.sh update.
   local scene size want=""
   # A scene in no group would be walked and never compared.
-  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $CONFIG_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
   assert_success
   assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do
@@ -158,6 +187,117 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
   python3 "$PTYGOLD" gallery "$PTY_GOLDEN_DIR" > "$TEST_TEMP/gallery.html"
   run cmp "$TEST_TEMP/gallery.html" "$PTY_GOLDEN_DIR/gallery.html"
   assert_success
+}
+
+# ── Every screen is known and walked ────────────────────────────────────────
+# A region opens only under a name the kit's list holds (_UI_SCREENS, bin/cleat)
+# and this holds that every name on it is walked. The two lists are compared,
+# never their text: the names bin/cleat has and the one the demo adds on one
+# side, what the scenes say they walk on the other. Then each walk is asked
+# what it really opened on, so a scene cannot name one screen and walk
+# another.
+
+# One line a scene: its name, the screen it names (- for none), its form
+# (drawn or typed) and whether a step of it presses Ctrl-C.
+scenes_table() {
+  local scene
+  for scene in $PTY_SCENES; do
+    _scene_reset
+    "scene_${scene//-/_}"
+    case " ${SCENE_STEPS[*]} " in
+      *"<CTRL-C>"*) printf '%s %s %s ctrl-c\n' "$scene" "${SCENE_SCREEN:--}" "${SCENE_FORM:-drawn}" ;;
+      *) printf '%s %s %s keys\n' "$scene" "${SCENE_SCREEN:--}" "${SCENE_FORM:-drawn}" ;;
+    esac
+  done
+}
+
+# What is wrong between the kit's list of screens and the scenes, one line
+# each. Nothing when they agree. <list> is name:Title lines, <table> the
+# lines of scenes_table, <not yet> the scenes of the screens not on the kit.
+screens_coverage() {                     # <list> <table> <not yet>
+  local list="$1" table="$2" notyet=" $3 " line name scene screen form how
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    set -- $line
+    scene="$1"; screen="$2"
+    case "$notyet" in
+      *" $scene "*)
+        if [ "$screen" != - ]; then echo "$scene names the screen $screen and is on the list of scenes whose screen is not on the kit yet. Take it off that list."; fi ;;
+      *)
+        if [ "$screen" = - ]; then
+          echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
+        elif ! printf '%s\n' "$list" | grep -q "^$screen:."; then
+          echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
+        fi ;;
+    esac
+  done <<< "$table"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    name="${line%%:*}"
+    if ! printf '%s\n' "$table" | grep -q "^[^ ]* $name drawn "; then echo "The screen $name has no scene that walks it drawn."; fi
+    if ! printf '%s\n' "$table" | grep -q "^[^ ]* $name [a-z]* ctrl-c\$"; then echo "The screen $name has no scene that ends in Ctrl-C."; fi
+    if ! printf '%s\n' "$table" | grep -q "^[^ ]* $name typed "; then echo "The screen $name has no scene in a window too small for it (SCENE_FORM=typed)."; fi
+  done <<< "$list"
+}
+
+@test "screens: every screen the kit lists has scenes of its own name, one that ends in Ctrl-C and one in a window too small. Every scene opens on the screen it names" {
+  local cli_list all_list table name title scene size form line
+  # The kit's own list, then the list as the demo has it: the same lines and
+  # the demo's own after them.
+  run bash -c 'source "$1"; printf "%s\n" "$_UI_SCREENS"' _ "$CLI"
+  assert_success
+  cli_list="$output"
+  assert_line "egress:Cleat egress"
+  run bash -c 'source "$1"; printf "%s\n" "$_UI_SCREENS"' _ "$PTY_DEMO"
+  assert_success
+  all_list="$output"
+  assert_equal "$all_list" "$cli_list"$'\n'"trust:Cleat trust"
+  table="$(scenes_table)"
+  run screens_coverage "$all_list" "$table" "$NOT_ON_KIT_SCENES"
+  assert_output ""
+  # The check itself: a screen with no scene, a scene that names a screen
+  # nobody listed, a scene with no name, one whose screen moved onto the kit
+  # and stayed on the list of those that have not.
+  run screens_coverage "$all_list"$'\n'"status:Cleat status" "$table" "$NOT_ON_KIT_SCENES"
+  assert_line --index 0 "The screen status has no scene that walks it drawn."
+  assert_line --index 1 "The screen status has no scene that ends in Ctrl-C."
+  assert_line --index 2 "The screen status has no scene in a window too small for it (SCENE_FORM=typed)."
+  assert_equal "${#lines[@]}" 3
+  run screens_coverage "$cli_list" "$table" "$NOT_ON_KIT_SCENES"
+  assert_line --index 0 "demo-trust names the screen trust, which _UI_SCREENS does not hold."
+  run screens_coverage "$all_list" "$table" "$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
+  assert_line --index 0 "config-global names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
+  run screens_coverage "$all_list" "$table" "$NOT_ON_KIT_SCENES egress-front"
+  assert_output "egress-front names the screen egress and is on the list of scenes whose screen is not on the kit yet. Take it off that list."
+  run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^demo-ctrl-c ' | grep -v '^demo-small ')" "$NOT_ON_KIT_SCENES"
+  assert_line --index 0 "The screen trust has no scene that ends in Ctrl-C."
+  assert_line --index 1 "The screen trust has no scene in a window too small for it (SCENE_FORM=typed)."
+  # What each walk really opened on: the title the list holds for the name
+  # its scene gives, on the row the hidden cursor waits on. A typed form
+  # shows it on a row above its prompt.
+  screens_walked $PTY_SCENES
+  while IFS= read -r line; do
+    set -- $line
+    scene="$1"; name="$2"; form="$3"
+    [ "$name" != - ] || continue
+    title="$(printf '%s\n' "$all_list" | sed -n "s/^$name://p")"
+    if [ "$form" = typed ]; then
+      run python3 "$PTYCHECK" opens --typed "$title" $(pty_gold_tapes "$scene")
+    else
+      run python3 "$PTYCHECK" opens "$title" $(pty_gold_tapes "$scene")
+    fi
+    assert_success
+  done <<< "$table"
+  # A scene that names one screen and walks another is told so.
+  run python3 "$PTYCHECK" opens "Cleat trust" $(pty_gold_tapes egress-front)
+  assert_failure
+  assert_line --partial 'opens on another screen than "Cleat trust". The cursor waits on: Cleat egress (what every box may reach)'
+  run python3 "$PTYCHECK" opens --typed "Cleat egress" $(pty_gold_tapes egress-front)
+  assert_failure
+  assert_line --partial "opens on a drawn screen (the cursor is hidden), not on a typed form"
+  run python3 "$PTYCHECK" opens "Cleat egress" $(pty_gold_tapes typed-choices)
+  assert_failure
+  assert_line --partial "opens with the cursor shown, so on no drawn screen"
 }
 
 # ── On the way from one screen to the next ──────────────────────────────────
@@ -212,6 +352,49 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
   assert_success
 }
 
+@test "screens: no key on the screen kit's demo screen erases the screen, scrolls it or draws a cell twice" {
+  # A screen made of the builders alone: every frame is one write of lines
+  # that each end in an erase to the end of the line, so no row is ever
+  # blank on its way. Each walk starts on the window's first row and the
+  # tallest frame ends on the last (15 lines under the blank line at 16
+  # rows, 19 at 20 rows), so no frame lacks a row: 0 in all.
+  screens_walked $DEMO_KEY_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $DEMO_KEY_SCENES)
+  assert_success
+  assert_line --regexp "^flicker: 0 of [1-9][0-9] redraws showed something on the way"
+}
+
+@test "screens: the screen kit's demo screen leaves at a hangup with status 130 and at Ctrl-C from its second level and from its typed field, with nothing written" {
+  # A window closed under a screen ends it as Ctrl-C does: the region's trap
+  # exits with 130 and its exit trap gives the terminal back. After a hangup
+  # there is no terminal left to judge.
+  PTY_CLI="$PTY_DEMO"
+  local before
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 -- frame "press:<SPACE><DOWN>" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_verdict
+  assert_output "exit 130, terminal not judged"
+  run pty_walk 24x80 -- frame "press:<RIGHT><DOWN>" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_walk 24x80 -- frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN>" "key:<SPACE>" "at:Project path >" "key:~/wo" \
+    "at:Project path > ~/wo" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # The frame stays above the shell's prompt, one blank line between, and
+  # no closing line is printed.
+  run pty_frame end
+  assert_line "  Project path > ~/wo"
+  refute_output --partial "Cancelled."
+  run pty_home_sum
+  assert_output "$before"
+}
+
 # ── The characters ──────────────────────────────────────────────────────────
 
 # The table of ptycheck.py glyphs over every walk, then how many screens
@@ -238,6 +421,19 @@ screens_glyphs() {
   # one column everywhere. test/pty/golden.sh update accepts the new list.
   run diff -u "$PTY_GOLDEN_DIR/glyphs.list" "$TEST_TEMP/glyphs.list"
   assert_success
+}
+
+@test "screens: no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters two columns wide" {
+  # The builders budget every such character two columns (the dot of an
+  # empty tick box, an arrow in a label or a key hint, the ellipsis of a
+  # cut), so a screen made of them wraps no row where a Terminal.app or an
+  # iTerm2 is set to draw them wide. The editor's rows move onto the
+  # builders in a later step. Until then its screens are the ones the last
+  # line of glyphs.list counts.
+  screens_walked $DEMO_SCENES
+  run python3 "$PTYCHECK" wide $(pty_gold_tapes $DEMO_SCENES)
+  assert_success
+  assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
 }
 
 # ── The key hints ───────────────────────────────────────────────────────────
@@ -272,7 +468,19 @@ screens_keys() {
   # fails here on a host with no tmux too.
   screens_walked $PTY_SCENES
   command -v tmux >/dev/null 2>&1 || skip "needs tmux"
-  run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes $PTY_SCENES)
+  # Every scene but the one that resizes its window: after a resize of the
+  # shell's own screen tmux folds the lines again where xterm and the
+  # driver cut them, so what was drawn before it is no screen of cleat's to
+  # answer for and those stops are not compared.
+  local scene rest=""
+  for scene in $PTY_SCENES; do
+    if [ "$scene" != demo-resize ]; then rest="$rest $scene"; fi
+  done
+  run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes $rest)
   assert_success
   assert_line --regexp "^tmux: [1-9][0-9]+ stops compared in [0-9]+ walks, 0 not compared, 0 differences$"
+  # The resize scene: each of its four stops comes after the first resize.
+  run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes demo-resize)
+  assert_success
+  assert_output "tmux: 0 stops compared in 1 walk, 4 not compared, 0 differences"
 }

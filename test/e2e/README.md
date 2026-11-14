@@ -163,7 +163,7 @@ needs a person and one last line that starts `PASS:` or `FAIL:`. `--list` prints
 | Layer | Quick | Where | What |
 |---|---|---|---|
 | lint | yes | here | The test scripts are portable and parse (`lib/portlint.py`, shellcheck when it is installed) |
-| unit | yes | here | Unit tests against the docker stub. Quick: the egress files. Full: all of `./test.sh` |
+| unit | yes | here | Unit tests against the docker stub. Quick: the egress files and `ui_kit.bats`, the screen kit the editor is drawn by. Full: all of `./test.sh` |
 | pty | yes | here | The screens in a pseudo-terminal: `egress_pty.bats` and `pty_screens.bats`. Wants python3 and tmux |
 | bites | no | engine | `prove-bites.sh` |
 | real | yes | engine | `egress-real.sh`. Quick: all but the five cases that wait minutes (E76 E78 E79 E80 E84) |
@@ -217,7 +217,7 @@ A removal that failed is said in a line above the table and the last line still 
 with the bottle possibly left on your daemon. `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (148 breaks) and expects the test
+Docker Desktop driver bite: it breaks one place at a time (149 breaks) and expects the test
 that guards it to fail. It takes minutes and needs no Docker. `--check` only says whether every
 break still finds its text and runs in the suite.
 

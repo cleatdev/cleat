@@ -4,7 +4,7 @@ about    cleat session left with Ctrl-C: the list stays under the cursor.
 command  cleat session
 window   24x80 (rows x columns)
 setup    three sessions of the project and two in its trash
-known    breaks below until step 10
+known    breaks title until step 10, below until step 10
 steps    wait:rename or delete asks key:<DOWN> asks key:<CTRL-C> exit
 ended    exit 130, terminal sane
 

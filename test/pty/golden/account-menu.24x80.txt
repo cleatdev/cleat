@@ -4,7 +4,7 @@ about    cleat account, enter on an account: its menu, the cursor on Rename, the
 command  cleat account
 window   24x80 (rows x columns)
 setup    two accounts, lab-a and work, both signed out
-known    breaks origin until step 11, keys until step 11
+known    breaks title until step 11, foot until step 11, origin until step 11, keys until step 11
 steps    wait:switch or edit asks key:<DOWN> asks key:<ENTER> wait:⏎ choose asks snap:menu key:<DOWN> asks snap:on-rename key:<ESC> wait:switch or edit asks snap:list-again key:q exit
 ended    exit 0, terminal sane
 

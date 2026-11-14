@@ -8,7 +8,7 @@ of the same walk give the same file byte for byte, so "look at the screens"
 is reading a diff. Python 3.9 standard library only.
 
 USAGE
-  ptygold.py render --scene NAME --about TEXT [--setup TEXT] [--known WORDS] [--root DIR] [--cksum HEX] <walk.json>
+  ptygold.py render --scene NAME --about TEXT [--setup TEXT] [--known WORDS] [--root DIR] [--cksum HEX] [--program WORDS] <walk.json>
       The golden text of one walk on stdout. --root is the scratch directory
       the walk ran in. Its path is printed as /tmp/cleatgold.XXXXXXXX, so it
       must be as long as that (23 characters) or a row that holds it would
@@ -16,6 +16,8 @@ USAGE
       of the path. --cksum names it and it is printed as zeros. --known is
       the scene's SCENE_KNOWN (below:7 restored@bash3:7): the rules of
       ptycheck.py frames the walk breaks today and the step that ends each.
+      --program is what the line command names in place of cleat, for a walk
+      of a program that is no command of cleat (the screen kit's demo).
   ptygold.py gallery <golden dir>
       One self-contained HTML page with every frame of every golden file, in
       colour, on stdout.
@@ -82,13 +84,13 @@ def known_words(spec):
     return ", ".join(parts), restored
 
 
-def render(result, scene, about, setup, root, cksum="", known=""):
+def render(result, scene, about, setup, root, cksum="", known="", program=""):
     if root and len(root) != len(ROOT_WORDS):
         raise Bad("the scratch root %s is %d characters long, a golden walk needs %d" % (
             root, len(root), len(ROOT_WORDS)))
     known_line, restored_known = known_words(known)
     rows, cols = result["size"]
-    cmd = ["cleat"] + [plain_words(a, root) for a in result["command"][1:]]
+    cmd = [program or "cleat"] + [plain_words(a, root) for a in result["command"][1:]]
     out = [HEAD]
     out.append("scene    %s\n" % scene)
     out.append("about    %s\n" % about)
@@ -401,18 +403,18 @@ def cmd_frames(argv):
 
 
 def cmd_render(argv):
-    opts = {"--scene": None, "--about": "", "--setup": "", "--known": "", "--root": "", "--cksum": ""}
+    opts = {"--scene": None, "--about": "", "--setup": "", "--known": "", "--root": "", "--cksum": "", "--program": ""}
     while argv and argv[0] in opts:
         if len(argv) < 2:
             raise Bad("%s needs a value" % argv[0])
         opts[argv[0]] = argv[1]
         argv = argv[2:]
     if len(argv) != 1 or not opts["--scene"]:
-        raise Bad("render --scene NAME --about TEXT [--setup TEXT] [--known WORDS] [--root DIR] [--cksum HEX] <walk.json>")
+        raise Bad("render --scene NAME --about TEXT [--setup TEXT] [--known WORDS] [--root DIR] [--cksum HEX] [--program WORDS] <walk.json>")
     with open(argv[0], encoding="utf-8") as f:
         result = json.load(f)
     sys.stdout.write(render(result, opts["--scene"], opts["--about"], opts["--setup"], opts["--root"], opts["--cksum"],
-                            opts["--known"]))
+                            opts["--known"], opts["--program"]))
     return 0
 
 

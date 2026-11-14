@@ -12979,7 +12979,7 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_begin _ui_can_draw _ui_close _ui_colours _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_line _ui_measure _ui_open _ui_page _ui_paint _ui_pause _ui_restore _ui_resume _ui_rows_of _ui_terminal _ui_trap_arg _ui_under"
+SCREEN_KIT="_ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
@@ -13438,6 +13438,49 @@ _full_screen_lines() {                   # <file>...
   done
 }
 
+@test "regression vNEXT: a screen that opened a region without asking for the colours ended on an unbound variable under strict mode" {
+  # Every line of a frame ends in an erase that is one of the kit's colour
+  # variables. The egress editor loaded them as it started and nothing else
+  # did, so the next screen on the kit that forgot the call met an unbound
+  # variable at its first line and strict mode ended the command there, with
+  # no word a person could act on. A region loads them when it opens. The
+  # real file under its own strict mode, with the region's bytes in a pipe.
+  run bash -c 'source "$1"; _ui_open egress > /dev/null; _ui_begin; _ui_line "  A frame"; _ui_paint; _ui_close keep > /dev/null; echo; echo "drawn to the end"' _ "$CLI"
+  assert_success
+  assert_output --partial "  A frame"$'\033[K'
+  assert_line "drawn to the end"
+  refute_output --partial "unbound variable"
+}
+
+@test "regression vNEXT: a screen whose window was closed ended with status 1, where a signal ends it with 130" {
+  # A hangup ends a screen as Ctrl-C does: the region's trap exits with 130
+  # and its exit trap gives the terminal back. After a hangup the terminal
+  # is gone, so the bytes that put the cursor under the frame cannot be
+  # written. Strict mode took the failed write for the command's own and
+  # the editor ended with status 1. Whatever started cleat then read an
+  # error where it should read an interrupt. The way out lets its writes fail.
+  _pty_setup
+  local before
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 egress -- frame "press:<DOWN>" hangup exit
+  assert_success
+  run pty_field ended
+  assert_output "exited after the hangup"
+  run pty_verdict
+  assert_output "exit 130, terminal not judged"
+  # From the list behind Custom and from a typed field too.
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER>" hangup exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal not judged"
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" "key:<SPACE>" "at:Find a service >" hangup exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal not judged"
+  run pty_home_sum
+  assert_output "$before"
+}
+
 @test "regression vNEXT: back from printed lines a screen turns the terminal's echo off again" {
   # Echo is on while a question is typed at and must be off again once the
   # frame stands: a key that arrives while a frame is drawn is otherwise
@@ -13449,8 +13492,8 @@ _full_screen_lines() {                   # <file>...
   _pty_setup
   cat > "$TEST_TEMP/kit-screen" <<SH
 source "$CLI"
-_ui_colours
-_ui_open
+_UI_SCREENS="probe:A frame"
+_ui_open probe
 _ui_begin; _ui_line "  A frame"; _ui_line "  its second line"; _ui_paint
 _ui_key
 _ui_handover
@@ -13493,8 +13536,8 @@ SH
   # interrupt ends its read of one key, then the interrupt.
   cat > "$TEST_TEMP/kit-pause" <<SH
 source "$CLI"
-_ui_colours
-_ui_open
+_UI_SCREENS="probe:A frame"
+_ui_open probe
 _ui_begin; _ui_line "  A frame"; _ui_line "  its second line"; _ui_paint
 _ui_key
 _ui_handover

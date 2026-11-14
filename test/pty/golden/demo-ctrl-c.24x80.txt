@@ -1,0 +1,51 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    demo-ctrl-c
+about    The demo left with Ctrl-C: the frame stays, one blank line under it and no closing line.
+command  test/pty/demo-screen.bash
+window   24x80 (rows x columns)
+setup    made-up projects, no file read
+steps    frame press:<DOWN> key:<CTRL-C> exit
+ended    exit 130, terminal sane
+
+=== end: main screen, cursor at row 21 col 1
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|    [✔] api-server  ~/work/api-server             setup
+  8|  ▸ [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|    [+] Another project
+ 13|
+ 14|    Its .cleat asks for nothing beyond the defaults.
+ 15|    Forgetting a project makes Cleat ask again at its next start.
+ 16|
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 6-6 fg=green: ✔
+  7 21-55 dim: ~/work/api-server             setup
+  8 3-3 fg=cyan: ▸
+  8 6-6 fg=green: ✔
+  8 9-11 bold: web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 14 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 15 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 18 3-10 dim: On save:
+ 19 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel

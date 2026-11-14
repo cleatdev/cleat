@@ -11,6 +11,8 @@
 PTYDRIVE="$PROJECT_ROOT/test/pty/ptydrive.py"
 PTYCHECK="$PROJECT_ROOT/test/pty/ptycheck.py"
 PTYGOLD="$PROJECT_ROOT/test/pty/ptygold.py"
+# The worked example of a screen on the screen kit. No command of cleat.
+PTY_DEMO="$PROJECT_ROOT/test/pty/demo-screen.bash"
 PTY_GOLDEN_DIR="$PROJECT_ROOT/test/pty/golden"
 
 # A UTF-8 locale this host has. The plain ones first, so a walk reads the
@@ -118,11 +120,16 @@ pty_walk() {
     ${te[@]+"${te[@]}"} -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
   [ "$rc" = 0 ] || return "$rc"
   [ "${PTY_RULES:-1}" = 1 ] || return 0
-  local lw=() kn=() fs=()
+  local lw=() kn=() fs=() gr=()
   if [ "${PTY_LINE_WRAPS:-0}" = 1 ]; then lw=(--line-wraps); fi
   if [ -n "${PTY_KNOWN:-}" ]; then kn=(--known "$PTY_KNOWN"); fi
   if [ "${PTY_FULL_SCREEN:-0}" = 1 ]; then fs=(--full-screen); fi
-  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${kn[@]+"${kn[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
+  # The grammar of a screen (margin, title, mark, warning, foot) holds every
+  # walk of anything but a small program run by bash. There is no switch for
+  # it: a screen that is not made of the screen kit's builders yet names the
+  # rules it breaks in PTY_KNOWN and must then break each.
+  if [ "${PTY_CLI##*/}" != bash ]; then gr=(--grammar); fi
+  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${gr[@]+"${gr[@]}"} ${kn[@]+"${kn[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
   fi
@@ -333,7 +340,7 @@ pty_gold_walk() {
   local scene="$1" size="$2" root rc=0 setup="" line
   local keep_home="$HOME" keep_project="$PROJECT" keep_global="$GLOBAL" keep_box="$BOX_FILE"
   local keep_cli="$PTY_CLI" keep_lw="$PTY_LINE_WRAPS" keep_json="$PTY_JSON" keep_tape="$PTY_TAPE"
-  local keep_known="$PTY_KNOWN"
+  local keep_known="$PTY_KNOWN" program=()
   local stem="$PTY_GOLD_OUT/$scene.$size"
   _scene_reset
   "scene_${scene//-/_}"
@@ -361,6 +368,12 @@ pty_gold_walk() {
   PTY_KNOWN="$(_pty_known_here "$SCENE_KNOWN")"
   PTY_CLI="$CLI"
   if [ "$SCENE_CLI" = validated ]; then pty_validated_cli || rc=8; fi
+  # The screen kit's demo is a program of its own, which sources bin/cleat
+  # for the kit. The golden file names it where it would name cleat.
+  if [ "$SCENE_CLI" = demo ]; then
+    PTY_CLI="$PTY_DEMO"
+    program=(--program "test/pty/demo-screen.bash")
+  fi
   if [ "${#SCENE_GLOBAL[@]}" -gt 0 ]; then
     pty_policy "$GLOBAL" "${SCENE_GLOBAL[@]}"
     setup="every box: $(printf '%s, ' "${SCENE_GLOBAL[@]}")"
@@ -372,6 +385,7 @@ pty_gold_walk() {
     setup="${setup:+$setup. }${line%, }"
   fi
   if [ "$SCENE_CLI" = validated ]; then setup="${setup:+$setup. }a validated engine"; fi
+  if [ "$SCENE_CLI" = demo ]; then setup="made-up projects, no file read"; fi
   if [ -n "$SCENE_SEED" ]; then
     PTY_SEED_ABOUT=""
     if ! declare -F "pty_seed_$SCENE_SEED" > /dev/null; then
@@ -388,7 +402,7 @@ pty_gold_walk() {
   if [ -f "$PTY_JSON" ]; then
     line="$(_pty_cname "$PROJECT")"
     python3 "$PTYGOLD" render --scene "$scene" --about "$SCENE_ABOUT" --setup "$setup" --known "$SCENE_KNOWN" \
-      --root "$root" --cksum "${line##*-}" "$PTY_JSON" > "$stem.txt" 2>> "$stem.log" || rc=7
+      --root "$root" --cksum "${line##*-}" ${program[@]+"${program[@]}"} "$PTY_JSON" > "$stem.txt" 2>> "$stem.log" || rc=7
   fi
   if [ -f "$PTY_TAPE" ]; then cp "$PTY_TAPE" "$stem.tape"; fi
   echo "$rc" > "$stem.rc"

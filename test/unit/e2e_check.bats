@@ -767,6 +767,20 @@ PY
   assert_line --regexp '^  unit +FAIL .*1 passed, but 1 skipped for a missing tool \(allowed: 0\): needs tmux$'
 }
 
+# ── check.sh: the screen kit ─────────────────────────────────────────────────
+
+@test "check quick: the unit layer runs ui_kit.bats too where the tree has it, the screen kit the egress editor is drawn by" {
+  # The tests of the kit's region stood in egress_ui.bats, which the quick
+  # check runs, until the kit got a file of its own. A tree without that
+  # file is the row of every other test here: three files.
+  : > "$TREE/test/unit/ui_kit.bats"
+  check --only unit
+  assert_success
+  assert_line --regexp '^  unit +ok +[0-9]+s +here +2 passed in 4 egress files$'
+  run cat "$CALLS"
+  assert_line "test.sh egress_alpha.bats egress_beta.bats ui_kit.bats e2e_gamma.bats"
+}
+
 # ── check.sh: the golden frames ──────────────────────────────────────────────
 
 @test "check quick: the terminal layer runs pty_screens.bats too where the tree has it and the unit layer leaves it out" {

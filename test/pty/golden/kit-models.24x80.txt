@@ -4,7 +4,7 @@ about    cleat kit, enter on a kit: its models printed under the list, the worke
 command  cleat kit
 window   24x80 (rows x columns)
 setup    no policy on disk
-known    breaks keys until step 9
+known    breaks title until step 9, keys until step 9
 steps    wait:q cancel asks key:<ENTER> wait:enable kit asks snap:models key:<RIGHT> asks snap:worker-changed key:<DOWN> asks key:<LEFT> asks snap:scout-changed key:q exit
 ended    exit 0, terminal sane
 

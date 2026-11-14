@@ -304,6 +304,47 @@ source_cli() {
   # body: host-local as `return 1` (the docker-cap socket tests), VM as `return 0`.
 }
 
+# The keys of a screen's test: ui_keys <word>... The one seam for every screen
+# on the screen kit. It replaces the kit's key reader, _ui_key, which then
+# hands the words out one a read: UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC
+# OTHER. A screen that reads a key any other way gets none of them.
+#
+# The words and the place in them are files, $TEST_TEMP/keys and
+# $TEST_TEMP/kp, so a screen under `run` and one called in the test's own
+# shell read the same stream. A test may read kp for how many keys a screen
+# asked for.
+#
+# Once the words are spent every read is answered QUIT, since a screen leaves
+# on q. That answer is bounded. A screen that ignores q would otherwise read
+# QUIT for ever and its test would hang until somebody killed the run. After
+# UI_KEYS_SPARE such reads the seam says so and ends the shell with status
+# 97: the test fails with the reason in its output.
+#
+# _read_keypress is replaced with the same stream for the screens that are
+# not on the kit yet and read their keys in a command substitution. That
+# reader cannot end its caller, so only the kit's reader is bounded.
+UI_KEYS_SPARE=20
+ui_keys() {
+  printf '%s\n' "$@" > "$TEST_TEMP/keys"
+  echo 0 > "$TEST_TEMP/kp"
+  _UI_KEYS_COUNT=$#
+  _read_keypress() {
+    local n
+    n="$(cat "$TEST_TEMP/kp")"
+    echo $(( n + 1 )) > "$TEST_TEMP/kp"
+    sed -n "$(( n + 1 ))p" "$TEST_TEMP/keys" | grep . || echo QUIT
+  }
+  _ui_key() {
+    local n
+    n="$(cat "$TEST_TEMP/kp")"
+    if [ "$n" -ge $(( _UI_KEYS_COUNT + UI_KEYS_SPARE )) ]; then
+      echo "ui_keys: the screen read $UI_KEYS_SPARE keys after its $_UI_KEYS_COUNT were spent. Each was answered q and it never left. A screen leaves on q." >&2
+      exit 97
+    fi
+    _UI_KEY="$(_read_keypress)"
+  }
+}
+
 # A host with no jq. A function override is the reliable mocking level here
 # (testing rule 5): PATH surgery cannot hide jq from `command -v` without
 # rebuilding a minimal PATH that cmd_run would then be missing half of.

@@ -1,0 +1,128 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    demo-resize
+about    The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased and the typed form goes on under the blank line.
+command  test/pty/demo-screen.bash
+window   24x80 (rows x columns)
+setup    made-up projects, no file read
+steps    frame snap:before resize:18x60 press:<DOWN> snap:smaller resize:12x40 key:<DOWN> at:> snap:typed-form key:q<ENTER> exit
+ended    exit 0, terminal sane
+
+=== before: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|  ▸ [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|    [+] Another project
+ 13|
+ 14|    Its .cleat runs 2 setup lines once in every new box.
+ 15|    Forgetting a project makes Cleat ask again at its next start.
+ 16|
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 3-3 fg=cyan: ▸
+  7 6-6 fg=green: ✔
+  7 9-18 bold: api-server
+  7 51-55 dim: setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 14 5-56 dim: Its .cleat runs 2 setup lines once in every new box.
+ 15 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 18 3-10 dim: On save:
+ 19 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== smaller: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves …
+  5|
+  6|  Projects (space toggles, → opens)               1-4 of 5
+  7|    [✔] api-server  ~/work/api-server           setup
+  8|  ▸ [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                 ! changed
+ 10|    [✖] old-site    ~/work/old-site             gone
+ 11|    [+] Another project
+ 12|
+ 13|    Its .cleat asks for nothing beyond the defaults.
+ 14|    Forgetting a project makes Cleat ask again at its nex…
+ 15|
+ 16|
+ 17|  On save: 4 trusted, 1 forgotten
+ 18|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-58 fg=214: ! A demo of the screen kit. It reads no file and saves …
+  6 3-58 dim: Projects (space toggles, → opens)               1-4 of 5
+  7 6-6 fg=green: ✔
+  7 21-53 dim: ~/work/api-server           setup
+  8 3-3 fg=cyan: ▸
+  8 6-6 fg=green: ✔
+  8 9-11 bold: web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 49-57 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-52 dim: ~/work/old-site             gone
+ 13 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 14 5-58 dim: Forgetting a project makes Cleat ask again at its nex…
+ 17 3-10 dim: On save:
+ 18 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== typed-form: main screen, cursor at row 10 col 5
+  1|
+  2|  Cleat trust (projects whose .cleat y…
+  3|   1 [✔] api-server  ~/work/api-server
+  4|   2 [✔] web         ~/work/web
+  5|   3 [✔] docs        ~/work/docs
+  6|   4 [✖] old-site    ~/work/old-site
+  7|   5 [✔] infra       ~/work/infra
+  8|  A number ticks or unticks a row.
+  9|  done saves. q leaves.
+ 10|  >
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-39 dim: (projects whose .cleat y…
+  8 3-34 dim: A number ticks or unticks a row.
+  9 3-23 dim: done saves. q leaves.
+
+=== end: main screen, cursor at row 12 col 1
+  1|
+  2|  Cleat trust (projects whose .cleat y…
+  3|   1 [✔] api-server  ~/work/api-server
+  4|   2 [✔] web         ~/work/web
+  5|   3 [✔] docs        ~/work/docs
+  6|   4 [✖] old-site    ~/work/old-site
+  7|   5 [✔] infra       ~/work/infra
+  8|  A number ticks or unticks a row.
+  9|  done saves. q leaves.
+ 10|  > q
+ 11|  ▸ Cancelled.
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-39 dim: (projects whose .cleat y…
+  8 3-34 dim: A number ticks or unticks a row.
+  9 3-23 dim: done saves. q leaves.
+ 11 3-3 fg=blue: ▸

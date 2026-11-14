@@ -76,23 +76,17 @@ _trusted_setup_project() {
 
 # ── The editor (6.1, 6.4) ────────────────────────────────────────────────────
 
-# A scripted key stream. The config editor reads keys through _read_keypress
-# in a command substitution, so the position lives in a file. The egress
-# editor reads through _ui_key in its own shell, from the same stream.
-# When the stream runs out it answers QUIT, so a test can never spin.
+# A scripted key stream: ui_keys of test/setup.bash, the one seam of every
+# screen's tests. The config editor reads keys through _read_keypress in a
+# command substitution, so the position lives in a file. The egress editor
+# reads through _ui_key in its own shell, from the same stream. When the
+# stream runs out it answers QUIT, a bounded number of times: a screen that
+# ignores q fails its test where it used to hang it.
 # Both editors cut their rows to the window, so a test that never set a width
 # gets 80 columns rather than whatever terminal bats runs in. 80 is what every
 # run without a terminal already measured (./test.sh, the harness and CI).
 _keys() {
-  printf '%s\n' "$@" > "$TEST_TEMP/keys"
-  echo 0 > "$TEST_TEMP/kp"
-  _read_keypress() {
-    local n
-    n="$(cat "$TEST_TEMP/kp")"
-    echo $(( n + 1 )) > "$TEST_TEMP/kp"
-    sed -n "$(( n + 1 ))p" "$TEST_TEMP/keys" | grep . || echo QUIT
-  }
-  _ui_key() { _UI_KEY="$(_read_keypress)"; }
+  ui_keys "$@"
   [ -n "${_WIDTH_SET:-}" ] || _term_cols() { echo 80; }
 }
 # A window of <rows> rows and 110 columns, or <cols>. eval, because inside a
@@ -1458,262 +1452,6 @@ allow = registry.yarnpkg.com"
   refute_output --partial "Cancelled."
 }
 
-# ── The screen kit's region, by its bytes ───────────────────────────────────
-# What the kit writes when a region opens, paints, gives way to printed lines
-# and closes. The egress editor is the first screen on it. A real terminal
-# sees the same bytes in egress_pty.bats.
-
-@test "screen kit: a region opens with one blank line and the cursor hidden and comes back from printed lines the same way" {
-  # Echo goes off before the first byte is written. A test has no terminal
-  # to turn it off on, so the half that does it says that it ran.
-  _ui_echo_off() { printf 'ECHO OFF,'; }
-  run _ui_open
-  assert_output $'ECHO OFF,\n\033[?25l'
-  _UI_AT=lines
-  _UI_DRAWN=7
-  _UI_DRAIN=1
-  _ui_resume > "$TEST_TEMP/out"
-  run cat "$TEST_TEMP/out"
-  assert_output $'ECHO OFF,\n\033[?25l'
-  # No frame stands and nothing is left to drop.
-  assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN" "none 0 0"
-}
-
-@test "screen kit: a region that opens after another starts with no frame standing, nothing to drop and no resize pending" {
-  # What the region before left behind is not this one's. A frame's height
-  # kept from it would send the first close up over rows this region never
-  # drew. A resize it never answered would measure again for no reason.
-  _ui_echo_off() { :; }
-  _probe() {
-    _UI_AT=top; _UI_DRAWN=7; _UI_DRAIN=1; _UI_WINCH=1
-    _ui_open > /dev/null
-    echo "$_UI_ON $_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_WINCH"
-    _ui_close keep > /dev/null
-  }
-  run _probe
-  assert_output "1 none 0 0 0"
-}
-
-@test "screen kit: a region holds the interrupt and the resize while it is open and leaves neither behind when it closes" {
-  # What runs after a screen (a save that talks to Docker, the command that
-  # opened the editor from cleat config) must not meet the screen's own
-  # traps: they belong to a screen that is gone.
-  _probe() {
-    _ui_open > /dev/null
-    trap -p INT TERM HUP WINCH
-    echo "closed:"
-    _ui_close "$1" > /dev/null
-    trap -p INT TERM HUP WINCH
-  }
-  local how
-  for how in keep erase; do
-    run _probe "$how"
-    assert_output --partial "exit 130"
-    assert_output --partial "((_UI_WINCH = 1))"
-    assert_equal "${output##*closed:}" ""
-  done
-}
-
-@test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line while one taller than the window less a row is never painted" {
-  _ui_colours
-  _UI_ROWS=5
-  _UI_AT=none
-  _UI_DRAWN=0
-  _ui_begin
-  _ui_line a
-  _ui_line b
-  _ui_line c
-  _ui_line d
-  # Four lines in a window of five rows: the most it holds. No newline after
-  # the last line and three rows up, never four.
-  run _ui_paint
-  assert_success
-  assert_output $'a\033[K\nb\033[K\nc\033[K\nd\033[K\033[J\r\033[3A'
-  # A fifth line would push the first out of the window: nothing is written.
-  _ui_line e
-  run _ui_paint
-  assert_failure
-  assert_output ""
-  # One line is its own first line: no way up is written, since a terminal
-  # reads a zero as one.
-  _ui_begin
-  _ui_line only
-  run _ui_paint
-  assert_output $'only\033[K\033[J\r'
-  # After a typed field the cursor stands on the last line of the frame
-  # before, shown. The paint hides it and goes up that frame's height first.
-  _UI_AT=prompt
-  _UI_DRAWN=4
-  _ui_begin
-  _ui_line a
-  _ui_line b
-  run _ui_paint
-  assert_output $'\033[?25l\r\033[3Aa\033[K\nb\033[K\033[J\r\033[1A'
-}
-
-@test "screen kit: closing puts the cursor under the frame or erases it, from wherever the cursor waits, as an exit does when the frame is kept" {
-  # keep: down to the last line, a blank line, the cursor shown.
-  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
-  run _ui_close keep
-  assert_output $'\033[4B\r\n\n\033[?25h'
-  _UI_ON=1; _UI_AT=top; _UI_DRAWN=1
-  run _ui_close keep
-  assert_output $'\r\n\n\033[?25h'
-  # From a typed field the cursor is on the last line already.
-  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
-  run _ui_close keep
-  assert_output $'\r\n\n\033[?25h'
-  # Under printed lines, or before any frame, there is nothing to step over.
-  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
-  run _ui_close keep
-  assert_output $'\033[?25h'
-  _UI_ON=1; _UI_AT=none; _UI_DRAWN=0
-  run _ui_close keep
-  assert_output $'\033[?25h'
-  # erase: back onto the blank line the region opened with, everything from
-  # there down cleared. From a field the cursor is hidden first and goes up
-  # the frame's height.
-  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
-  run _ui_close erase
-  assert_output $'\r\033[1A\033[J\033[?25h'
-  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
-  run _ui_close erase
-  assert_output $'\033[?25l\r\033[5A\033[J\033[?25h'
-  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
-  run _ui_close erase
-  assert_output $'\033[?25h'
-  # A signal or an exit: the frame stays, as after keep. Under printed lines
-  # the cursor may stand after a question, so it gets a line of its own.
-  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
-  run _ui_restore
-  assert_output $'\033[4B\r\n\n\033[?25h'
-  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
-  run _ui_restore
-  assert_output $'\r\n\n\033[?25h'
-  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
-  run _ui_restore
-  assert_output $'\n\033[?25h'
-  # Once: with no region open neither writes a byte.
-  _UI_ON=0; _UI_AT=top; _UI_DRAWN=5
-  run _ui_restore
-  assert_output ""
-  run _ui_close keep
-  assert_output ""
-}
-
-@test "screen kit: a frame gives way to printed lines erased, with the cursor shown and what was typed at it marked to be dropped" {
-  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5; _UI_DRAIN=0
-  _ui_handover > "$TEST_TEMP/out"
-  run cat "$TEST_TEMP/out"
-  assert_output $'\r\033[1A\033[J\033[?25h'
-  assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_ON" "lines 0 1 1"
-  # A pause under printed lines: a blank line, the text, the key, then the
-  # text and the blank line gone again. It drops typed-ahead keys first.
-  _ui_drain() { _UI_DRAIN=0; printf 'DRAINED'; }
-  _keys OTHER
-  run _ui_pause "    Press any key to go back."
-  assert_output $'\nDRAINED    Press any key to go back.\r\033[K\033[1A'
-  # With nothing marked, nothing is dropped: a piped answer is kept.
-  _UI_DRAIN=0
-  _keys OTHER
-  run _ui_pause "    Press any key to go back."
-  assert_output $'\n    Press any key to go back.\r\033[K\033[1A'
-}
-
-@test "screen kit: printed lines get echo back while the region keeps the terminal's saved state for its way out" {
-  # Whatever reads a key under printed lines, the way out must put back the
-  # whole state the region found and not echo alone. A pause reads one key,
-  # for which bash takes the terminal out of line mode. bash 3.2 leaves it
-  # so when an interrupt ends that read. Every call of stty is written down
-  # in its order, with a word between the steps.
-  _is_tty() { return 0; }
-  stty() {
-    echo "stty $*" >> "$TEST_TEMP/stty.log"
-    case "$1" in -g) echo "SAVED-STATE" ;; esac
-  }
-  _say() { echo "$1" >> "$TEST_TEMP/stty.log"; }
-  _probe() {
-    _ui_open
-    _ui_handover
-    _say "under printed lines the region holds [$_UI_STTY]"
-    # A signal's way out, in a shell of its own, twice: the saved state and
-    # nothing the second time.
-    ( _ui_restore; _ui_restore; _say "after the way out [$_UI_ON] [$_UI_STTY]" )
-    # Back to a frame: echo off and no second save, which would take the
-    # state of that moment for the terminal's own.
-    _ui_resume
-    _say "printed lines again, then the close"
-    _ui_handover
-    _ui_close keep
-    _say "closed with [$_UI_STTY]"
-  }
-  run _probe
-  run cat "$TEST_TEMP/stty.log"
-  assert_line --index 0 "stty -g"
-  assert_line --index 1 "stty -echo"
-  assert_line --index 2 "stty SAVED-STATE"
-  assert_line --index 3 "under printed lines the region holds [SAVED-STATE]"
-  assert_line --index 4 "stty SAVED-STATE"
-  assert_line --index 5 "after the way out [0] []"
-  assert_line --index 6 "stty -echo"
-  assert_line --index 7 "printed lines again, then the close"
-  assert_line --index 8 "stty SAVED-STATE"
-  assert_line --index 9 "stty SAVED-STATE"
-  assert_line --index 10 "closed with []"
-  assert_equal "${#lines[@]}" 11
-}
-
-@test "screen kit: a screen is drawn only for a person at a terminal that takes escape sequences, told its size and is large enough" {
-  # The real check, from the file: test/setup.bash answers yes for every
-  # other test, which has no terminal.
-  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
-  _is_interactive() { return 0; }
-  stty() { echo "30 100"; }
-  TERM=xterm-256color
-  run _ui_can_draw 60 22
-  assert_success
-  # The window is measured on the way.
-  _ui_can_draw 60 22
-  assert_equal "$_UI_ROWS $_UI_COLS" "30 100"
-  # Smaller than asked, by a column or by a row.
-  run _ui_can_draw 100 30
-  assert_success
-  run _ui_can_draw 101 30
-  assert_failure
-  run _ui_can_draw 100 31
-  assert_failure
-  # A terminal that prints every escape sequence as text.
-  TERM=dumb
-  run _ui_can_draw 60 22
-  assert_failure
-  TERM=""
-  run _ui_can_draw 60 22
-  assert_failure
-  unset TERM
-  run _ui_can_draw 60 22
-  assert_failure
-  TERM=xterm-256color
-  # A size that was never told: stty says 0 0, or nothing. _term_size still
-  # answers 24 80 for the rows that only cut a line short.
-  stty() { echo "0 0"; }
-  run _term_measured
-  assert_failure
-  run _ui_can_draw 60 22
-  assert_failure
-  run _term_size
-  assert_output --regexp '^[1-9][0-9]* [1-9][0-9]*$'
-  stty() { return 1; }
-  run _ui_can_draw 60 22
-  assert_failure
-  stty() { echo "30 100"; }
-  run _term_measured
-  assert_success
-  # No person: a pipe on either side.
-  _is_interactive() { return 1; }
-  run _ui_can_draw 60 22
-  assert_failure
-}
-
 @test "egress picker: a terminal the kit cannot draw on gets the typed choices and no frame" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
@@ -2274,7 +2012,7 @@ allow = extra.example.com"
   # On bash 4 and later an INT trap runs inside the key reader, which puts
   # back its echo-off state after the trap: a restore in the trap was undone.
   # So the interrupt only exits and the EXIT trap restores, after the reader.
-  run bash -c 'source "$1"; _ui_open >/dev/null; trap -p INT; trap -p EXIT' _ "$CLI"
+  run bash -c 'source "$1"; _ui_open egress >/dev/null; trap -p INT; trap -p EXIT' _ "$CLI"
   assert_output --partial "trap -- 'exit 130' SIGINT"
   assert_output --partial "_ui_exit"
 }
@@ -2370,14 +2108,14 @@ allow = extra.example.com"
   # the cursor and echo, then runs the trap the caller had. With a frame
   # standing the cursor is first put under it, one blank line between: here
   # a frame of three lines, so two rows down.
-  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open >/dev/null; false' _ "$CLI"
+  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open egress >/dev/null; false' _ "$CLI"
   assert_failure
   assert_output $'\033[?25h'"CALLER-EXIT"
-  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_colours; _ui_open >/dev/null; _ui_begin; _ui_line a; _ui_line b; _ui_line c; _ui_paint >/dev/null; false' _ "$CLI"
+  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open egress >/dev/null; _ui_begin; _ui_line a; _ui_line b; _ui_line c; _ui_paint >/dev/null; false' _ "$CLI"
   assert_failure
   assert_output $'\033[2B\r\n\n\033[?25h'"CALLER-EXIT"
   # A clean leave puts the caller's trap back as it was.
-  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open >/dev/null; _ui_close >/dev/null; trap -p EXIT; trap - EXIT' _ "$CLI"
+  run bash -c 'source "$1"; trap "echo CALLER-EXIT" EXIT; _ui_open egress >/dev/null; _ui_close >/dev/null; trap -p EXIT; trap - EXIT' _ "$CLI"
   assert_output --partial "echo CALLER-EXIT"
   refute_output --partial "_ui_exit"
 }

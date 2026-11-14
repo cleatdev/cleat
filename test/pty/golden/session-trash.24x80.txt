@@ -4,6 +4,7 @@ about    cleat session, the trash behind the right arrow: its two sessions, the 
 command  cleat session
 window   24x80 (rows x columns)
 setup    three sessions of the project and two in its trash
+known    breaks title until step 10
 steps    wait:rename or delete asks key:<RIGHT> wait:⏎ restore asks snap:trash key:<DOWN> asks snap:second key:<LEFT> wait:rename or delete asks snap:list-again key:q exit
 ended    exit 0, terminal sane
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The scenes of the golden frames: every screen and state of the egress
-# editor, of its typed form and of cleat config, then cleat kit, cleat session
-# and cleat account as they are today, each as one walk.
+# editor, of its typed form, of the screen kit's demo screen and of cleat
+# config, then cleat kit, cleat session and cleat account as they are today,
+# each as one walk.
 # Sourced by test/unit/pty_screens.bats after test/pty/pty.bash. bash 3.2 safe.
 #
 # A scene is a function named scene_<name with _ for ->. It sets:
@@ -23,6 +24,17 @@
 #                 the one of the screen kit's plan that mends it and takes the
 #                 word out. The walk must break each of them, so a word cannot
 #                 stay after its fault is gone. Never add one for a new screen
+#   SCENE_SCREEN  the name its screen has in _UI_SCREENS of bin/cleat (egress),
+#                 or in the list the demo adds its own to (trust). The first
+#                 screen the walk stops on shows the title that list holds for
+#                 the name. Empty only for a screen that is not on the screen
+#                 kit yet: test/unit/pty_screens.bats names those scenes and
+#                 the step that moves the screen names it here
+#   SCENE_FORM    optional: "typed" for a walk in a window too small for the
+#                 drawn screen, which gets its typed form. Every screen has
+#                 one such scene and one that ends in Ctrl-C
+#   SCENE_CLI     also "demo": the walk runs test/pty/demo-screen.bash, the
+#                 worked example of a screen on the kit. It runs no command of cleat
 # A new scene goes in PTY_SCENES and gets its files from
 # test/pty/golden.sh update.
 #
@@ -40,7 +52,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c typed-choices typed-list config-global config-save config-project config-ctrl-c kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-ctrl-c demo-small config-global config-save config-project config-ctrl-c config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -53,9 +65,12 @@ _scene_reset() {
   SCENE_LINE_WRAPS=0
   SCENE_SEED=""
   SCENE_KNOWN=""
+  SCENE_SCREEN=""
+  SCENE_FORM=""
 }
 
 scene_egress_front() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="The front screen with no policy on disk, then each of its four choices with its pane, legend and On save line."
   SCENE_SIZES="24x80 40x120 23x60"
   SCENE_CMD=(egress)
@@ -64,6 +79,7 @@ scene_egress_front() {
 }
 
 scene_egress_custom() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="Custom: the groups, a group ticked, a group opened, a service ticked, a service's hosts and the three modes."
   SCENE_SIZES="24x80 40x120 23x60"
   SCENE_CMD=(egress)
@@ -74,6 +90,7 @@ scene_egress_custom() {
 }
 
 scene_egress_find() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="Find a service: its row, the prompt with text typed, the matches and one of them ticked."
   SCENE_SIZES="24x80 40x120"
   SCENE_CMD=(egress)
@@ -83,6 +100,7 @@ scene_egress_find() {
 }
 
 scene_egress_add() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="Add a host: its row, the prompt, a name refused, a name taken, the review of it and the saved line."
   SCENE_SIZES="24x80 40x120"
   SCENE_CMD=(egress)
@@ -93,6 +111,7 @@ scene_egress_add() {
 }
 
 scene_egress_review() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="The review of Development tools, a no that comes back with the changes, the review of Claude only and the saved lines."
   SCENE_SIZES="24x80 40x120 23x60"
   SCENE_CMD=(egress)
@@ -101,6 +120,7 @@ scene_egress_review() {
 }
 
 scene_egress_off_over_strict() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="A strict policy on disk: the row it amounts to, its list, then No limits over it with the pause of a long review and the default no."
   SCENE_SIZES="24x80"
   SCENE_CMD=(egress)
@@ -112,6 +132,7 @@ scene_egress_off_over_strict() {
 }
 
 scene_egress_long() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="A long policy: eight sites and a host name of 71 characters. The windows of both lists as the cursor goes down, the name cut in its row and shown in the pane."
   SCENE_SIZES="24x80 23x60"
   SCENE_CMD=(egress)
@@ -125,6 +146,7 @@ scene_egress_long() {
 }
 
 scene_egress_box() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="One box under a strict policy: its two choices, its list in the inherit mode, a group ticked and the review."
   SCENE_SIZES="24x80 40x120"
   SCENE_CMD=(egress main)
@@ -135,6 +157,7 @@ scene_egress_box() {
 }
 
 scene_egress_validated() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="On an engine cleat has validated, as on a Mac with Docker Desktop: no engine line, down to the 22 row minimum."
   SCENE_SIZES="24x80 22x60"
   SCENE_CMD=(egress)
@@ -144,6 +167,7 @@ scene_egress_validated() {
 }
 
 scene_egress_mac() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="The editor as a Mac with Docker Desktop shows it in a window of 24 rows, screen by screen as the mockups of the screen kit have it: the front screen, Custom, the Mode row, a group, a service ticked and its hosts, the tick taken off again, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save."
   SCENE_SIZES="24x80"
   SCENE_CMD=(egress)
@@ -159,6 +183,7 @@ scene_egress_mac() {
 }
 
 scene_egress_ctrl_c() {
+  SCENE_SCREEN=egress
   SCENE_ABOUT="The editor left with Ctrl-C from the Custom list: the frame stays, one blank line under it and no closing line."
   SCENE_SIZES="24x80"
   SCENE_CMD=(egress)
@@ -166,6 +191,8 @@ scene_egress_ctrl_c() {
 }
 
 scene_typed_choices() {
+  SCENE_SCREEN=egress
+  SCENE_FORM=typed
   SCENE_ABOUT="A window too small for the drawn editor: the typed choices, the review of one, a no and q."
   SCENE_SIZES="20x70 12x50"
   SCENE_CMD=(egress)
@@ -175,6 +202,8 @@ scene_typed_choices() {
 }
 
 scene_typed_list() {
+  SCENE_SCREEN=egress
+  SCENE_FORM=typed
   SCENE_ABOUT="The typed list behind choice 4: a service ticked by name, a name refused, then done with its review and saved lines."
   SCENE_SIZES="20x70"
   SCENE_CMD=(egress)
@@ -184,10 +213,94 @@ scene_typed_list() {
     "key:done<ENTER>" exit)
 }
 
+scene_egress_typed_host() {
+  SCENE_ABOUT="A service with a host that has a part to type: found by its name, its hosts, the cursor on that host with the key hint that says so, the prompt for the part and the host a typed name makes."
+  SCENE_SCREEN=egress
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(egress)
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" "key:<SPACE>" "at:Find a service >" "key:atlas<ENTER>" frame
+    "press:<RIGHT>" snap:its-hosts "press:<DOWN><DOWN><DOWN><DOWN>" snap:typed-host "key:<SPACE>" "at:{site} >"
+    snap:prompt "key:acme<ENTER>" frame snap:added key:q exit)
+}
+
+# ── The demo screen of the screen kit ───────────────────────────────────────
+# test/pty/demo-screen.bash is a screen made of nothing but the kit's
+# builders: the worked example a new screen copies. It is no command of
+# cleat, reads no file and saves nothing. Its golden files are what each
+# builder draws in a real terminal and its walks are the three kinds every
+# screen has: every state, one that ends in Ctrl-C and one in a window too
+# small. A screen on the kit ends every frame with ESC[J, so its steps are
+# press: and frame.
+
+scene_demo_trust() {
+  SCENE_ABOUT="The screen kit's demo, no command of cleat: a list as it opens, a tick taken off, the row whose .cleat changed with its amber pane, the row that is gone with its red pane, the row that adds one, then enter. Then the same in the smallest window that holds it, where the list gets a window and its texts are cut."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="24x80 16x54"
+  SCENE_STEPS=(frame snap:opens "press:<SPACE>" snap:unticked "press:<DOWN><DOWN>" snap:changed "press:<DOWN>" snap:gone
+    "press:<DOWN><DOWN>" snap:add-row "key:<ENTER>" exit)
+}
+
+scene_demo_window() {
+  SCENE_ABOUT="The demo with nine projects in a window of 20 rows: six are shown with a counter at the right edge, the window follows the cursor down to the last row and stays put on the way back up."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="20x80"
+  SCENE_CMD=(9)
+  SCENE_STEPS=(frame snap:top "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:follows "press:<DOWN><DOWN><DOWN>" snap:last-row
+    "press:<UP><UP><UP>" snap:stays-put key:q exit)
+}
+
+scene_demo_project() {
+  SCENE_ABOUT="The demo's second level, opened with the right arrow: a project's own screen under its name, the memory turned up to 8g with its amber note and no arrow left to turn, the cpus row, a setup line under the cursor, then esc back to the list."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="24x80"
+  SCENE_STEPS=(frame "press:<RIGHT>" snap:project "press:<RIGHT>" snap:memory-4g "press:<RIGHT>" snap:memory-8g "press:<DOWN>" snap:cpus
+    "press:<DOWN>" snap:setup-line "press:<ESC>" snap:list-again key:q exit)
+}
+
+scene_demo_field() {
+  SCENE_ABOUT="The demo's typed field: the prompt in place of the key hints, a path refused in red on both of its lines, a path taken and its row added with a note for one frame."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="24x80"
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN>" "key:<SPACE>" "at:Project path >" snap:prompt "key:site<ENTER>" "wait:✖"
+    "at:Project path >" snap:refused "key:~/work/site" "at:Project path > ~/work/site" snap:typed "key:<ENTER>" frame snap:added
+    key:q exit)
+}
+
+scene_demo_resize() {
+  SCENE_ABOUT="The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased and the typed form goes on under the blank line."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="24x80"
+  SCENE_STEPS=(frame snap:before "resize:18x60" "press:<DOWN>" snap:smaller "resize:12x40" "key:<DOWN>" "at:>" snap:typed-form
+    "key:q<ENTER>" exit)
+}
+
+scene_demo_ctrl_c() {
+  SCENE_ABOUT="The demo left with Ctrl-C: the frame stays, one blank line under it and no closing line."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="24x80"
+  SCENE_STEPS=(frame "press:<DOWN>" "key:<CTRL-C>" exit)
+}
+
+scene_demo_small() {
+  SCENE_ABOUT="The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done."
+  SCENE_SCREEN=trust
+  SCENE_FORM=typed
+  SCENE_CLI=demo
+  SCENE_SIZES="12x40"
+  SCENE_STEPS=("at:>" snap:typed-form "key:1<ENTER>" "wait:[·] api-server" "at:>" snap:unticked "key:done<ENTER>" exit)
+}
+
 scene_config_global() {
   SCENE_ABOUT="cleat config: as it opens, a capability ticked, the cursor moved, memory and cpus changed, the Egress row and the last row ticked, then Esc."
   SCENE_SIZES="24x80 30x100 24x70"
   SCENE_CMD=(config)
+  SCENE_KNOWN="title:7"
   SCENE_STEPS=("wait:↑/↓ move" asks snap:opens "key:<SPACE>" asks snap:git-ticked "key:<DOWN>" asks snap:on-ssh
     "key:<UP>" asks snap:back-on-git
     "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks
@@ -200,6 +313,7 @@ scene_config_save() {
   SCENE_ABOUT="cleat config saved with enter: the saved line, the question before ./.cleat is written and a no."
   SCENE_SIZES="24x80 30x100"
   SCENE_CMD=(config)
+  SCENE_KNOWN="title:7"
   SCENE_STEPS=("wait:↑/↓ move" asks "key:<SPACE>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks
     "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<RIGHT>" asks "key:<DOWN>" asks
     "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks snap:before-enter "key:<ENTER>"
@@ -210,8 +324,20 @@ scene_config_project() {
   SCENE_ABOUT="cleat config --project: the project scope with its memory note, env ticked, saved and the question about .cleat.env."
   SCENE_SIZES="24x80 30x100"
   SCENE_CMD=(config --project)
+  SCENE_KNOWN="title:7"
   SCENE_STEPS=("wait:↑/↓ move" asks snap:opens "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks
     snap:env-ticked "key:<ENTER>" "wait:Create .cleat.env in" "at:? [Y/n]" snap:asks-for-env-file "key:n<ENTER>" exit)
+}
+
+scene_config_egress_off() {
+  SCENE_ABOUT="cleat config with a strict policy on disk: the Egress row turned off and saved, which opens the egress editor on its flat list with the mode on off, then the find row with the key hint a list of packs has."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(config)
+  SCENE_GLOBAL=("mode = strict" "pack = npm")
+  SCENE_KNOWN="title:7"
+  SCENE_STEPS=("wait:↑/↓ move" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks
+    "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks snap:egress-row-off
+    "key:<ENTER>" frame snap:editor-on-off "press:<DOWN>" snap:find-a-pack key:q exit)
 }
 
 # ── The screens that are not on the screen kit yet, as they are today ───────
@@ -220,13 +346,16 @@ scene_config_project() {
 # Ctrl-C keeps one frame, the screen as the shell gets it back. The key hints
 # of cleat kit start with another word than move and the two menus end with
 # q back, which the rule keys names until the step that gives each the words
-# every screen has.
+# every screen has. None of them is made of the kit's builders, so each
+# breaks a rule of a screen's grammar: the first line of none is a bold name
+# with a dim parenthesis (title) and cleat account has no blank line above
+# its key hints (foot). The scenes of cleat config above name the same.
 
 scene_config_ctrl_c() {
   SCENE_ABOUT="cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo."
   SCENE_SIZES="24x80"
   SCENE_CMD=(config)
-  SCENE_KNOWN="below:7 restored@bash3:7"
+  SCENE_KNOWN="title:7 below:7 restored@bash3:7"
   SCENE_STEPS=("wait:↑/↓ move" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
 }
 
@@ -234,7 +363,7 @@ scene_kit_list() {
   SCENE_ABOUT="cleat kit: the list as it opens with the kit's description under it, the cursor on none, then q."
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="keys:9"
+  SCENE_KNOWN="title:9 keys:9"
   SCENE_STEPS=("wait:q cancel" asks snap:opens "key:<DOWN>" asks snap:on-none key:q exit)
 }
 
@@ -242,7 +371,7 @@ scene_kit_models() {
   SCENE_ABOUT="cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q."
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="keys:9"
+  SCENE_KNOWN="title:9 keys:9"
   SCENE_STEPS=("wait:q cancel" asks "key:<ENTER>" "wait:enable kit" asks snap:models "key:<RIGHT>" asks
     snap:worker-changed "key:<DOWN>" asks "key:<LEFT>" asks snap:scout-changed key:q exit)
 }
@@ -251,7 +380,7 @@ scene_kit_ctrl_c() {
   SCENE_ABOUT="cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo."
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="keys:9 below:9 restored@bash3:9"
+  SCENE_KNOWN="title:9 keys:9 below:9 restored@bash3:9"
   SCENE_STEPS=("wait:q cancel" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
 }
 
@@ -260,6 +389,7 @@ scene_session_list() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
+  SCENE_KNOWN="title:10"
   SCENE_STEPS=("wait:rename or delete" asks snap:opens "key:<DOWN>" asks snap:second "key:<DOWN>" asks snap:last
     key:q exit)
 }
@@ -269,7 +399,7 @@ scene_session_menu() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
-  SCENE_KNOWN="origin:10 keys:10"
+  SCENE_KNOWN="title:10 origin:10 keys:10"
   SCENE_STEPS=("wait:rename or delete" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
     "key:<DOWN>" asks snap:on-delete "key:<ESC>" "wait:rename or delete" asks snap:list-again key:q exit)
 }
@@ -279,6 +409,7 @@ scene_session_trash() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
+  SCENE_KNOWN="title:10"
   SCENE_STEPS=("wait:rename or delete" asks "key:<RIGHT>" "wait:⏎ restore" asks snap:trash "key:<DOWN>" asks
     snap:second "key:<LEFT>" "wait:rename or delete" asks snap:list-again key:q exit)
 }
@@ -288,7 +419,7 @@ scene_session_ctrl_c() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
-  SCENE_KNOWN="below:10"
+  SCENE_KNOWN="title:10 below:10"
   SCENE_STEPS=("wait:rename or delete" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
 }
 
@@ -297,6 +428,7 @@ scene_account_list() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
+  SCENE_KNOWN="title:11 foot:11"
   SCENE_STEPS=("wait:switch or edit" asks snap:opens "key:<DOWN>" asks snap:lab-a "key:<DOWN>" asks snap:work
     key:q exit)
 }
@@ -306,7 +438,7 @@ scene_account_menu() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
-  SCENE_KNOWN="origin:11 keys:11"
+  SCENE_KNOWN="title:11 foot:11 origin:11 keys:11"
   SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
     "key:<DOWN>" asks snap:on-rename "key:<ESC>" "wait:switch or edit" asks snap:list-again key:q exit)
 }
@@ -316,6 +448,6 @@ scene_account_ctrl_c() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
-  SCENE_KNOWN="below:11"
+  SCENE_KNOWN="title:11 foot:11 below:11"
   SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
 }

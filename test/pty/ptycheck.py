@@ -8,7 +8,7 @@ person looking at the screen would have had to say. Python 3.9 standard
 library only. tmux is needed by the tmux command alone.
 
 USAGE
-  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--known RULE,...] <tape>...
+  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--grammar] [--known RULE,...] <tape>...
       Every screen the program stopped on (it asked for a key, or it ended)
       against the rules below. Exit 1 when one is broken. --line-wraps lets
       lines typed at on the shell's own screen reach the edge and wrap.
@@ -16,6 +16,11 @@ USAGE
       it turns the rule screen off. No screen of cleat does and no walk of
       cleat may pass it. The tests of this instrument run small programs
       that do.
+      --grammar adds the five rules of a screen's grammar (margin, title,
+      mark, warning, foot). pty_walk passes it for every walk of anything
+      but a small program run by bash. A screen that is not made of the
+      screen kit's builders yet names the rules it breaks with --known,
+      until the step that moves it.
       --known names rules these walks are known to break today. Each walk
       must break every one of them: it is reported and not counted. A named
       rule that a walk keeps is counted, so a name cannot outlive its fault.
@@ -41,6 +46,12 @@ USAGE
       The same bytes through tmux, a second emulator that shares no code with
       ptydrive.py, compared at every stop: rows, cursor, screen, attributes.
       Exit 1 on a difference, 2 when tmux is not on this host.
+  ptycheck.py opens   [--typed] <title> <tape>...
+      Whether each walk opened on the screen it names: at its first stop the
+      hidden cursor waits on a row that starts with <title> in column 3.
+      With --typed the walk is one of the typed form: the cursor shows and a
+      row above it starts with <title>. Exit 1 with the walk and what it
+      opened on when one does not.
   ptycheck.py stops   <tape>
       The stops of a tape, one line each: where the cursor is, what wrapped
       and scrolled on the way, whether the screen was switched or the cursor
@@ -74,6 +85,23 @@ THE RULES OF frames
             "↑/↓ move" and end with "q cancel" or "q close": one word for
             a key on every screen. The key hints are the last row of the
             frame when all of it is dim. Its items are two spaces apart
+  With --grammar, for a screen redrawn in place, read off its cells:
+  margin    columns 1 and 2 are blank on every row of the frame
+  title     the row the cursor waits on, the frame's first, holds a bold
+            run from column 3, then nothing or one space and one dim run in
+            a parenthesis
+  mark      at most one ▸ in the frame. It is cyan and in column 3. ✔ and ●
+            are green wherever they stand, · inside a box and ○ are dim, ✖
+            is red
+  warning   from a "! " to the end of its row everything is amber. Where the
+            "! " starts its row, each row right under it that starts two
+            columns further right is amber from its first character to its
+            last: a warning is one colour on every line of it. The same for
+            "✖ " and red
+  foot      the last row of the frame is dim from column 3 to its end (the
+            key hints), or it holds a bold run from column 3 that ends in
+            " >" (a typed field). The row above it is empty, or it is a
+            status line that starts in column 3 with an empty row above it
   The last stop of a walk that ended, as well:
   ended     the program ended by itself
   restored  off the alternate screen, cursor showing, no mouse or paste mode
@@ -317,7 +345,102 @@ def key_hints(st):
     return [item for item in re.split(r" {2,}", st.lines[used[-1]].strip()) if item]
 
 
-def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
+AMBER = "214"
+
+
+def row_cells(st, n):
+    """The cells of row n that show a character, as (column, text, style),
+    columns from 0."""
+    return [(c, cell[0], cell[1]) for c, cell in enumerate(st.cells[n])
+            if cell[0] not in (" ", "") and visible(cell) is not None]
+
+
+def grammar_rules(st, top, last):
+    """The broken rules of a screen's grammar at one stop, as (rule, words).
+    The frame is the rows top to last, from 0. They are statements about
+    cells and their colours, so a screen nobody wrote an assertion for is
+    held to them."""
+    bad = []
+    rows = [row_cells(st, n) for n in range(top, last + 1)]
+
+    def words(i):
+        return st.lines[top + i].strip()
+
+    # margin: nothing in the first two columns.
+    for i, cells in enumerate(rows):
+        if cells and cells[0][0] < 2:
+            bad.append(("margin", "row %d has text in column %d, where columns 1 and 2 are blank: %s" % (
+                top + i + 1, cells[0][0] + 1, st.lines[top + i])))
+    # title: bold from column 3, then nothing or a dim parenthesis.
+    cells = rows[0]
+    bold = [c for c in cells if c[2][1] and not c[2][2] and not c[2][0]]
+    rest = cells[len(bold):]
+    if not bold or cells[:len(bold)] != bold or bold[0][0] != 2:
+        bad.append(("title", "the first row of the frame does not start with a bold run in column 3: %s" % words(0)))
+    elif rest:
+        text = "".join(c[1] for c in rest)
+        dim = all(c[2][2] and not c[2][1] and not c[2][0] for c in rest)
+        if not dim or not text.startswith("(") or text[-1] not in ")…" or rest[0][0] != bold[-1][0] + 2:
+            bad.append(("title", "after its bold name the first row of the frame holds something other than one space and one dim run in a parenthesis: %s" % words(0)))
+    # mark: one cursor. Every mark in its colour.
+    cursors = 0
+    for i, cells in enumerate(rows):
+        line = st.cells[top + i]
+        for c, text, style in cells:
+            fg, isbold, isdim = style[0], style[1], style[2]
+            where = "row %d column %d" % (top + i + 1, c + 1)
+            if text == "▸":
+                cursors += 1
+                if c != 2 or fg != "cyan":
+                    bad.append(("mark", "the ▸ at %s is not cyan in column 3: %s" % (where, words(i))))
+            elif text in ("✔", "●") and fg != "green":
+                bad.append(("mark", "the %s at %s is not green: %s" % (text, where, words(i))))
+            elif text == "✖" and fg != "red":
+                bad.append(("mark", "the ✖ at %s is not red: %s" % (where, words(i))))
+            elif text == "○" and (not isdim or fg):
+                bad.append(("mark", "the ○ at %s is not dim: %s" % (where, words(i))))
+            elif text == "·" and 0 < c < len(line) - 1 and line[c - 1][0] == "[" and line[c + 1][0] == "]" and (not isdim or fg):
+                bad.append(("mark", "the · in the box at %s is not dim: %s" % (where, words(i))))
+    if cursors > 1:
+        bad.append(("mark", "the frame holds %d ▸, where one row at most is under the cursor" % cursors))
+    # warning: one colour from the mark to the end and on every line of it.
+    for i, cells in enumerate(rows):
+        line = st.cells[top + i]
+        for k, (c, text, style) in enumerate(cells):
+            if text not in ("!", "✖"):
+                continue
+            if c + 2 >= len(line) or line[c + 1][0] != " " or line[c + 2][0] in (" ", ""):
+                continue
+            if c > 0 and line[c - 1][0] not in (" ", ""):
+                continue
+            want, name = (AMBER, "amber") if text == "!" else ("red", "red")
+            off = [x for x in cells[k:] if x[2][0] != want]
+            if off:
+                bad.append(("warning", "row %d holds \"%s \" and is not %s from there to its end (column %d is not): %s" % (
+                    top + i + 1, text, name, off[0][0] + 1, words(i))))
+            if k != 0:
+                continue
+            j = i + 1
+            while j < len(rows) and rows[j] and rows[j][0][0] == c + 2:
+                off = [x for x in rows[j] if x[2][0] != want]
+                if off:
+                    bad.append(("warning", "row %d goes on with the \"%s \" of row %d and is not %s on all of it (column %d is not): %s" % (
+                        top + j + 1, text, top + i + 1, name, off[0][0] + 1, words(j))))
+                j += 1
+    # foot: the key hints or a typed field, under a blank or a status line.
+    cells = rows[-1]
+    hints = all(x[2][2] and not x[2][1] and not x[2][0] for x in cells) and cells[0][0] == 2
+    label = [x for x in cells if x[2][1]]
+    field = bool(label) and cells[:len(label)] == label and label[0][0] == 2 and label[-1][1] == ">"
+    if not hints and not field:
+        bad.append(("foot", "the last row of the frame is neither dim from column 3 to its end nor a typed field (a bold label that ends in \" >\"): %s" % words(len(rows) - 1)))
+    if len(rows) >= 2 and rows[-2]:
+        if rows[-2][0][0] != 2 or (len(rows) >= 3 and rows[-3]):
+            bad.append(("foot", "the row above the last row of the frame is neither empty nor a status line in column 3 with an empty row above it: %s" % words(len(rows) - 2)))
+    return bad
+
+
+def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=False):
     """The broken rules of one tape, as (stop, rule, words)."""
     bad = []
     tape = rp.tape
@@ -387,6 +510,10 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
                     if hints[-1] not in KEYS_LAST:
                         bad.append((st, "keys", "the key hints end with \"%s\", not with \"%s\": %s" % (
                             hints[-1], "\" or \"".join(KEYS_LAST), "  ".join(hints))))
+                # The grammar of a screen made of the kit's builders.
+                if grammar and height:
+                    for rule, said in grammar_rules(st, r, used[-1]):
+                        bad.append((st, rule, said))
             if st.outside:
                 bad.append((st, "outside", "%d cursor address%s beyond the window" % (st.outside, "" if st.outside == 1 else "es")))
             if not st.cursor_hidden and not stale:
@@ -422,20 +549,24 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
 
 
 RULES = ("screen", "edge", "wrap", "scroll", "outside", "cursor", "empty", "origin", "moved", "broken",
-         "keys", "ended", "restored", "colour", "column", "below")
+         "keys", "margin", "title", "mark", "warning", "foot", "ended", "restored", "colour", "column", "below")
 
 
 def cmd_frames(argv):
     max_wraps = 0
     line_wraps = False
     full_screen = False
+    grammar = False
     known = []
-    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--known"]):
+    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--grammar"], ["--known"]):
         if argv[0] == "--line-wraps":
             line_wraps = True
             argv = argv[1:]
         elif argv[0] == "--full-screen":
             full_screen = True
+            argv = argv[1:]
+        elif argv[0] == "--grammar":
+            grammar = True
             argv = argv[1:]
         elif argv[0] == "--known":
             known = [k for k in argv[1].split(",") if k]
@@ -450,7 +581,7 @@ def cmd_frames(argv):
     total = bad_total = known_total = 0
     for path in argv:
         rp = Replay(path)
-        bad = frame_rules(rp, max_wraps, line_wraps, full_screen)
+        bad = frame_rules(rp, max_wraps, line_wraps, full_screen, grammar)
         total += len(rp.stops)
         for st, rule, words in bad:
             if rule in known:
@@ -907,6 +1038,39 @@ def cmd_tmux(argv):
     return 1 if bad else 0
 
 
+# ── opens ───────────────────────────────────────────────────────────────────
+
+def cmd_opens(argv):
+    typed = argv[:1] == ["--typed"]
+    if typed:
+        argv = argv[1:]
+    if len(argv) < 2:
+        sys.stderr.write("ptycheck: opens [--typed] <title> <tape>...\n")
+        return 2
+    title = "  " + argv[0]
+    bad = 0
+    for path in argv[1:]:
+        st = Replay(path).stops[0]
+        r = st.cursor[0]
+        name = os.path.basename(path)
+        if typed:
+            if st.cursor_hidden:
+                bad += 1
+                print("%s: opens on a drawn screen (the cursor is hidden), not on a typed form: %s" % (name, st.lines[r].strip()))
+            elif not any(line.startswith(title) for line in st.lines[:r + 1]):
+                bad += 1
+                print("%s: opens on a typed form with no row that starts with \"%s\"" % (name, argv[0]))
+        elif not st.cursor_hidden:
+            bad += 1
+            print("%s: opens with the cursor shown, so on no drawn screen: %s" % (name, st.lines[r].strip()))
+        elif not st.lines[r].startswith(title):
+            bad += 1
+            print("%s: opens on another screen than \"%s\". The cursor waits on: %s" % (name, argv[0], st.lines[r].strip()))
+    print("opens: %d walk%s, %d that opened on another screen than \"%s\"%s" % (
+        len(argv) - 1, "" if len(argv) == 2 else "s", bad, argv[0], " (typed form)" if typed else ""))
+    return 1 if bad else 0
+
+
 def cmd_stops(argv):
     rp = Replay(argv[0], journal=True)
     for st in rp.stops:
@@ -919,7 +1083,7 @@ def cmd_stops(argv):
 
 def main(argv):
     cmds = {"frames": cmd_frames, "flicker": cmd_flicker, "glyphs": cmd_glyphs, "keys": cmd_keys,
-            "wide": cmd_wide, "tmux": cmd_tmux, "stops": cmd_stops}
+            "wide": cmd_wide, "tmux": cmd_tmux, "opens": cmd_opens, "stops": cmd_stops}
     if len(argv) < 3 or argv[1] not in cmds:
         sys.stdout.write(__doc__)
         return 0 if len(argv) > 1 and argv[1] in ("-h", "--help", "help") else 2

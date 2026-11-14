@@ -644,7 +644,7 @@ each row before it draws it again, on every key. It also echoes a key that arriv
 draws: a held arrow can flash `^[[B` in the frame until the next redraw. Write down whether you
 see either.
 
-Why these keys stay yours. The terminal tests hold 224 frames of the screens as text with
+Why these keys stay yours. The terminal tests hold 270 frames of the screens as text with
 their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on for a key by
 rules (nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller
 frame lacks), check at the end that the terminal is given back, count
@@ -852,7 +852,7 @@ drop the mark.
   how fast a key is answered or what a held key leaves behind. Most golden frames of the egress
   editor are walked on an engine the product refuses (item 5). Known and counted, not fixed:
   `cleat config` blanks the rows it redraws on every key. A host name of 67 characters or
-  more wraps in the review at 80 columns. 21 of 403 screens break in a terminal set to draw
+  more wraps in the review at 80 columns. 21 of 482 screens break in a terminal set to draw
   ambiguous-width characters wide. Gone since 2026-11-13: every review opened on an erased
   screen. The editor is drawn in place now and a review takes the place of its frame alone.
 - The host side of the owned cases on a Mac. They run on a Linux engine in a bottle with GNU

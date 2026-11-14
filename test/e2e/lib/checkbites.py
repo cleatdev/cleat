@@ -82,6 +82,7 @@ BREAKS = [
  ("M25 the quick check runs the full-only layers", C, '''if [ "$MODE" = quick ] && [ "$2" != yes ]; then printf 'in the full check only'; fi''', ':', "check quick: the lint"),
  ("M26 the evidence of a failed bottle run is not pulled", C, 'bash "$BOTTLE" pull "$BNAME" "$inlogs" "$LOGS/$id-evidence" > /dev/null 2>&1 < /dev/null || true', ':', "a failed harness turns"),
  ("M27 the tree is not copied into the bottle", C, 'if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then', 'if false; then', "check quick: the lint"),
+ ("M28 the quick check leaves the screen kit's file out", C, '"$REPO"/test/unit/egress_*.bats "$REPO"/test/unit/ui_kit.bats "$REPO"/test/unit/e2e_*.bats', '"$REPO"/test/unit/egress_*.bats "$REPO"/test/unit/e2e_*.bats', "the unit layer runs ui_kit.bats too"),
  ("P01 the sed -i rule finds nothing", P, '("sed-in-place", CMD + r"sed\\s+"', '("sed-in-place", CMD + r"sedx\\s+"', "a GNU-ism planted"),
  ("P02 the same, seen by the self-test", P, '("sed-in-place", CMD + r"sed\\s+"', '("sed-in-place", CMD + r"sedx\\s+"', "each rule finds the line"),
  ("P11 anything after || passes for the BSD twin", P, '"stat-c": r"\\|\\|\\s*stat\\s+" + SHORT + r"-f\\b",', '"stat-c": r"\\|\\|",', "each rule finds the line"),

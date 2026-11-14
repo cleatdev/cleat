@@ -11,9 +11,15 @@ functions). No screen takes the whole terminal. The rule `screen` holds every wa
 egress editor was a full screen on the terminal's alternate screen until 2026-11.
 
 `test/unit/pty_screens.bats` is its neighbour, the screens without eyes. It walks the egress editor, its typed
-form and `cleat config` through every state a person can reach at several window sizes and judges what the walks
-show four ways: golden frames, rules on every stopped screen, what each redraw showed on its way and the
-characters. See Golden frames and the sections after it.
+form, the screen kit's demo screen, `cleat config`, `cleat kit`, `cleat session` and `cleat account` through the
+states a person can reach at several window sizes and judges what the walks show these ways: golden frames,
+rules on every stopped screen, what each redraw showed on its way, the characters, the key hints and whether
+every screen the kit lists is walked. See Golden frames and the sections after it.
+
+`test/unit/ui_kit.bats` holds the kit itself with no terminal: the bytes and the widths of every builder a
+frame is made of, the region, the helpers, the loop and the key seam of every screen's tests (`ui_keys` in
+`test/setup.bash`). What it cannot see, a real terminal drawing those bytes, is what the walks of the demo
+screen are for.
 
 Both files read an emulator and a docker stand-in, never a real terminal and never a real engine. What that
 leaves to a person is said at the end, under What these tests cannot see.
@@ -23,9 +29,10 @@ leaves to a person is said at the end, under What these tests cannot see.
 | `ptydrive.py` | The driver and its terminal emulator. Python 3.9 standard library only, macOS and Linux |
 | `pty.bash` | The bats helpers: `pty_walk`, the `pty_*` readers, policy fixtures, the seeds, the golden helpers |
 | `walk.sh` | One walk by hand, with the docker stub and a scratch HOME set up for you |
-| `ptycheck.py` | Plays a recorded walk again and judges it: `frames` (the rules on every stopped screen), `flicker` (what each redraw showed on its way), `glyphs`, `keys` (every item of the key hints), `wide`, `tmux` (the same bytes through tmux), `stops` |
+| `ptycheck.py` | Plays a recorded walk again and judges it: `frames` (the rules on every stopped screen), `flicker` (what each redraw showed on its way), `glyphs`, `keys` (every item of the key hints), `wide`, `tmux` (the same bytes through tmux), `opens` (whether a walk opened on the screen its scene names), `stops` |
 | `ptygold.py` | A walk as golden text, the gallery page, the review page |
 | `scenes.bash` | The scenes of the golden frames. A new screen or state is a new `snap:` there |
+| `demo-screen.bash` | The worked example of a screen on the kit: a list, a second level, a typed field and a typed form made of nothing but the builders. No command of cleat. Walked by the `demo-*` scenes. See The demo screen |
 | `golden.sh` | `check`, `update`, `review`, `gallery` |
 | `golden/` | The golden frames, `glyphs.list`, `keys.list` and `gallery.html`. Written by `golden.sh update`, never by hand |
 | `keysweep.py` | Presses every key byte once, each right after a resize. Counts the ones a key reader took for Enter. For the bash 3.2 trap bug told in its header |
@@ -225,6 +232,27 @@ every walk. The items between them are held by `golden/keys.list` (see The key h
 menus of `cleat session` and `cleat account` are older than the kit and break the rule today. Their scenes say
 so with `SCENE_KNOWN` and the step that gives each the words every screen has.
 
+Five more rules read the grammar of such a screen off its cells: where things stand and what colour they have.
+`pty_walk` asks for them (`ptycheck.py frames --grammar`) on every walk of anything but a small program run by
+bash and there is no switch that turns them off. They are statements about cells, so a screen nobody wrote an
+assertion for is held to them from the day it is walked:
+
+| Rule | What it asks |
+|---|---|
+| `margin` | Columns 1 and 2 are blank on every row of the frame |
+| `title` | The frame's first row, the one the cursor waits on, holds a bold run from column 3, then nothing or one space and one dim run in a parenthesis |
+| `mark` | At most one `▸` in the frame. It is cyan and in column 3. `✔` and `●` are green wherever they stand, `·` inside a box and `○` are dim, `✖` is red |
+| `warning` | From a `! ` to the end of its row everything is amber. Where the `! ` starts its row, each row right under it that starts two columns further right is amber from its first character to its last: a warning is one colour on every line of it. The same for `✖ ` and red |
+| `foot` | The last row of the frame is dim from column 3 to its end (the key hints), or it holds a bold run from column 3 that ends in ` >` (a typed field). The row above it is empty, or it is a status line in column 3 with an empty row above it |
+
+The demo screen is made of the kit's builders and keeps all five in every window. The egress editor keeps them
+too as it is drawn today, before its rows move onto the builders. `cleat config`, `cleat kit`, `cleat session`
+and `cleat account` are older than the kit: the first row of none is a bold name with a dim parenthesis and
+`cleat account` has no blank row above its key hints. Their scenes name `title` and `foot` in `SCENE_KNOWN`
+with the step that moves each screen. Two tests of `egress_pty.bats` hold the rules themselves on a small
+program that draws a frame as the builders make one, then the same frame with one line broken for every way a
+rule can break.
+
 A walk that breaks a rule on purpose says so: `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for lines that may wrap,
 `PTY_RULES=0` for no rule at all where the walk is a small program run by bash. `PTY_KNOWN=below,restored` names
 rules a walk is known to break today. Each named rule must
@@ -235,7 +263,7 @@ after its fault is mended.
 
 `test/unit/pty_screens.bats` walks every scene of `scenes.bash` and compares each kept frame with its file in
 `golden/`, byte for byte: the rows, then the colour and weight of every run of characters. A change of a word, a
-column or a colour fails with a diff. There are 27 scenes, 43 files and 224 frames:
+column or a colour fails with a diff. There are 36 scenes, 53 files and 270 frames:
 
 | Scene | Windows | What it walks |
 |---|---|---|
@@ -250,8 +278,16 @@ column or a colour fails with a diff. There are 27 scenes, 43 files and 224 fram
 | `egress-validated` | 24x80, 22x60 | The editor on a validated engine, which is what a Mac with Docker Desktop shows |
 | `egress-mac` | 24x80 | The same engine through every screen: the front screen, Custom, the Mode row, a group, a service's hosts, find, the matches, a host refused, the review, a no with the frame again and the save |
 | `egress-ctrl-c` | 24x80 | The editor left with Ctrl-C from the Custom list |
+| `egress-typed-host` | 24x80 | A service with a host that has a part to type: the key hint `space type the name`, the prompt for the part and the host a typed name makes |
 | `typed-choices`, `typed-list` | 20x70, 12x50 | The typed form in windows too small for the drawn editor |
+| `demo-trust` | 24x80, 16x54 | The demo screen: its list, a tick taken off, the amber pane, the red pane, the row that adds one, then the same in the smallest window that holds it |
+| `demo-window` | 20x80 | Nine rows in a window of 20: the list's window follows the cursor, with its counter at the right edge |
+| `demo-project` | 24x80 | The demo's second level: value rows, the amber note, table rows, Esc back |
+| `demo-field` | 24x80 | The demo's typed field: the prompt, a refusal in red on both of its lines, a path taken |
+| `demo-resize` | 24x80 | The demo resized to 18x60, then to 12x40, where its typed form takes over |
+| `demo-ctrl-c`, `demo-small` | 24x80, 12x40 | The demo left with Ctrl-C and its typed form in a window too small |
 | `config-global`, `config-save`, `config-project` | 24x80, 30x100, 24x70 | `cleat config` under arrows, Space, Enter and Esc |
+| `config-egress-off` | 24x80 | The Egress row of `cleat config` turned off over a strict policy and saved: the editor opens on its flat list, with the key hint `space find a pack` |
 | `kit-list`, `kit-models` | 24x80 | `cleat kit` and its models screen as they are today |
 | `session-list`, `session-menu`, `session-trash` | 24x80 | `cleat session`: the list, a session's menu, the trash |
 | `account-list`, `account-menu` | 24x80 | `cleat account`: the list and an account's menu |
@@ -302,8 +338,8 @@ earlier run has that earlier run compared. Nothing checks either.
 A scene sets `SCENE_CLI=validated` to walk the copy of the binary whose engine check passes. `egress-validated`
 and `egress-mac` do. Every other egress scene is walked against the docker stand-in, which answers as an
 engine the product refuses, so the amber line `A caged box will not start on this engine` takes a row there.
-95 of the 134 frames of the editor carry that line: every frame of those walks but the reviews, the frames after
-a save and the screens of the two validated scenes. A Mac with Docker Desktop never shows it.
+100 of the 139 frames of the editor carry that line: every frame of those walks but the reviews, the frames
+after a save and the screens of the two validated scenes. A Mac with Docker Desktop never shows it.
 
 The walks keep the config directory outside `HOME`. Cleat shortens a path under `HOME` to `~` with
 `${path/#${HOME}/~}`, which bash 3.2 does and bash 5 does not, so a path under `HOME` is drawn two ways and no
@@ -316,6 +352,9 @@ To add a scene, write a function `scene_<name>` in `scenes.bash`, add its name t
 |---|---|
 | `SCENE_GLOBAL`, `SCENE_BOX` | The lines of a policy on disk before the walk |
 | `SCENE_CLI=validated` | Walks the copy of the binary whose engine check passes |
+| `SCENE_CLI=demo` | Walks `test/pty/demo-screen.bash` and no command of cleat. `SCENE_CMD` is then the demo's own argument, the number of rows it makes up |
+| `SCENE_SCREEN=<name>` | The name the scene's screen has in `_UI_SCREENS` of `bin/cleat` (`egress`), or in the list the demo adds its own to (`trust`). The first screen the walk stops on must show the title that list holds for the name. Empty only for a screen that is not on the kit yet |
+| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form. Every screen on the kit has one such scene and one that ends in Ctrl-C |
 | `SCENE_LINE_WRAPS=1` | Lets typed lines wrap (the typed form) |
 | `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
 | `SCENE_KNOWN="<rule>:<step> ..."` | The rules this walk breaks today and the step of the screen kit's plan that mends each. `restored@bash3:7` holds only where bash 3 runs cleat. The golden file says it on a line `known`. Only for a screen that is older than the kit. Never add one for a new screen |
@@ -328,6 +367,49 @@ they are today, before each moves onto the screen kit. What they are known to br
 | `config-ctrl-c`, `kit-ctrl-c` | `below`. Under bash 3.2 `restored` too | The block stays under the cursor. bash 3.2 leaves the terminal without echo |
 | `session-ctrl-c`, `account-ctrl-c` | `below` | The list stays under the cursor |
 | `session-menu`, `account-menu` | `origin` | The menu parks its hidden cursor on the empty line above its rows |
+| every scene of `cleat config`, `cleat kit`, `cleat session` and `cleat account` | `title` | The first row of the frame is no bold name with a dim parenthesis |
+| the three scenes of `cleat account` | `foot` | No blank row above the key hints |
+| the three scenes of `cleat kit`, `session-menu`, `account-menu` | `keys` | Words of their own for a key every screen has |
+
+## The demo screen
+
+`test/pty/demo-screen.bash` is the worked example of a screen on the kit: a list of made-up projects with tick
+boxes, tags and a pane, a second level with value rows and table rows, a typed field and a typed form. It
+sources the real `bin/cleat` for the kit, runs under the strict mode that file sets, reads no file and saves
+nothing. It is no command of cleat. It is in the tree for two reasons: the suite walks a screen made of nothing
+but the builders, in a real terminal. And the next screen has something to copy. Its header lists the eight
+steps of adding a screen and marks where the file does each.
+
+```bash
+CLEAT_BIN=test/pty/demo-screen.bash test/pty/walk.sh 24x80 -- frame 'press:<DOWN><DOWN>' 'press:<RIGHT>' key:q exit
+CLEAT_BIN=test/pty/demo-screen.bash test/pty/walk.sh 20x80 9 -- frame 'press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>' key:q exit
+```
+
+A screen on the kit ends every frame with `ESC[J`, so its walks use `frame` and `press:`. The demo's scenes
+are the three kinds of walk every screen on the kit has: its states (`demo-trust`, `demo-window`,
+`demo-project`, `demo-field`, `demo-resize`), one that ends in Ctrl-C (`demo-ctrl-c`) and one in a window too
+small for it (`demo-small`). Its golden files are what each builder draws: the title, a context line, a warning
+in the head, a label with its counter, rows with every kind of tick, tags, value rows, table rows, the pane
+with a warning and a refusal on two lines each, the status line, the key hints and a typed field. Beside them
+`pty_screens.bats` holds that no key on it erases, scrolls or draws a cell twice, that none of its screens
+breaks where ambiguous-width characters are drawn wide and that a hangup, Ctrl-C from the second level and
+Ctrl-C from the typed field each end it with status 130 and nothing written. `smoke.bats` runs its typed form
+off a terminal to the end of input.
+
+## Every screen is known and walked
+
+A region opens only under a name the kit's list holds (`_UI_SCREENS` in `bin/cleat`, one `name:Title` a line):
+`_ui_open` refuses any other. One test of `pty_screens.bats` compares that list with the scenes, the two lists
+and never their text. Every name on it has a scene that walks the screen drawn, one that ends in Ctrl-C and
+one in a window too small (`SCENE_FORM=typed`). Every scene names a screen the list holds. Then each walk is
+asked what it really opened on (`ptycheck.py opens`): at its first stop the hidden cursor waits on a row that
+starts with the title the list holds for the scene's name, or for a typed form a row above the prompt does.
+So a scene cannot name one screen and walk another.
+
+The scenes of the screens that are not on the kit yet name no screen. They are listed by group in
+`NOT_ON_KIT_SCENES` of `pty_screens.bats`, a list that only shrinks: the step that moves a screen gives its
+scenes the screen's name, adds the walk in a window too small and takes its group off the list. A scene on
+that list that names a screen fails the test, so a group cannot stay after its screen has moved.
 
 ## What the emulator covers
 
@@ -392,27 +474,36 @@ time: a slow redraw passes.
 `golden/glyphs.list` holds every character outside ASCII that reaches a screen: 15 of them, 9 of ambiguous
 width, none wide. A new one fails the test. The last line of the list counts the screens that break in a
 terminal set to draw ambiguous-width characters two columns wide (a setting of Terminal.app and iTerm2, off by
-default): 21 of 403. It was 34 of 402 while the editor's pane stood two columns further right: at 60 columns a
-pane line with an arrow in it then reached the edge. Drawn in place such a screen does not only wrap a row: its
+default): 21 of 482. It was 34 of 402 while the editor's pane stood two columns further right: at 60 columns a
+pane line with an arrow in it then reached the edge. None of the 21 is a screen of the demo. The kit's builders
+budget every such character two columns (the dot of an empty tick box, an arrow in a label or a key hint, the
+ellipsis of a cut), so a screen made of them wraps nowhere under that setting. A test holds the demo's 51
+stopped screens to 0. The 21 are the editor's at 70 columns and leave when its rows move onto the builders. Drawn in place such a screen does not only wrap a row: its
 frame walks down a row on every key. Whether a font has the 15 characters is not checked by anything. The
 editor's mark for what is refused is `✖` (U+2716), the one `error` prints. It was `✘` (U+2718).
 
 ## The key hints
 
-`golden/keys.list` holds every item of the key hints of every walked screen, sorted, one a line: 22 of them
+`golden/keys.list` holds every item of the key hints of every walked screen, sorted, one a line: 24 of them
 today. `ptycheck.py keys <tape>...` prints the list and a test of `pty_screens.bats` compares it with the file,
 as another does for the characters. `golden.sh update` rewrites it, so a new item is a line of a diff a person
 reads. The list is closed on purpose: before a new item goes in, look for the word the key already has (`move`,
 `toggle`, `change`, `open`, `save`, `back`, `cancel`, `close`). An action row says what it asks for (`space
-find a service`, `space add a host`) and Enter says what it does on that row. Five of the 22 are words of the
+find a service`, `space add a host`) and Enter says what it does on that row. Five of the 24 are words of the
 screens that are not on the kit yet (`↑/↓ navigate`, `⏎/→ select`, `←/→ change model`, `q back`, `← back`).
-Each leaves the list with the step that moves its screen.
+Each leaves the list with the step that moves its screen. Two items the editor shows had no walk that stopped
+on their row and so were not on the list: `space type the name` (a host with a part to type) and `space find a
+pack` (the flat list behind the Egress row of `cleat config`). The scenes `egress-typed-host` and
+`config-egress-off` stop there now.
 
 ## tmux as a second emulator
 
 Every other test here trusts the emulator of `ptydrive.py`. The last test of `pty_screens.bats` feeds the bytes
 of every walk to tmux, a second emulator that shares no code with it. It compares rows, cursor, screen and
-attributes at every stop. On Linux that was 446 stopped screens in 43 walks with no difference, in tmux 3.3a.
+attributes at every stop. On Linux that was 531 stopped screens in 52 walks with no difference, in tmux 3.3a.
+The scene `demo-resize` is compared apart and none of its four stops is: each comes after a resize of the
+shell's own screen, where tmux folds the lines again and xterm and the driver cut them. What stood there before
+the resize is no screen of cleat's to answer for.
 
 **CI must install tmux.** With no tmux on the host that test skips with `needs tmux`. `test.sh` counts that as
 a skip for a missing tool, so a suite leg that runs with `TEST_MAX_SKIPPED=0` fails. That is meant: a runner
@@ -440,8 +531,9 @@ they were not made again on the merged tree.
 - **The look on the validated engine**, but for the frames of `egress-validated` and `egress-mac`.
 - **What the machine reports.** The stand-in names no box, no VM size and no core count, so the two note rows
   of `cleat config` are blank in every golden file.
-- **A window after a resize** as a golden frame. The resize is held by assertions in `egress_pty.bats` and by
-  the rules.
+- **A window of the editor after a resize** as a golden frame. Its resize is held by assertions in
+  `egress_pty.bats` and by the rules. The demo's is a golden frame (`demo-resize`), in the driver's emulator
+  alone.
 - **A terminal that re-wraps lines on a resize.** The emulator cuts them, as xterm does. Terminal.app, iTerm2
   and tmux re-wrap, which matters for a screen drawn in place: a window narrowed while a typed prompt is open can
   leave rows of the old frame above the new one.
@@ -465,7 +557,11 @@ row erased before its text, a whole-screen erase, a new character and an escape 
 model. The entries named `vnext_ui_*` break the screen kit's region one thing at a time. Two of them,
 `vnext_ui_keys_q_quit` and `vnext_ui_keys_first_item`, change a word of the front screen's key hints that no
 assertion of their test reads: the rule `keys` must catch them. `vnext_screens_new_key_hint` draws an item
-`keys.list` does not hold. Run one by its name:
+`keys.list` does not hold. The entries named `vnext_ui_rule_*` do the same for the grammar: each changes a
+colour or a column of one builder (`_ui_note`, `_ui_title`, `_ui_row`, `_ui_pane`, `_ui_warn`, `_ui_keys`) and
+names a test whose assertions read no colour, so the rules `margin`, `title`, `mark`, `warning` and `foot` must
+catch it in the walks of the demo. `vnext_screens_demo_*` break what only the demo's golden frames or its walks
+see. Every other rule a builder keeps has its entry against `test/unit/ui_kit.bats`. Run one by its name:
 
 ```bash
 test/mutation_regressions.sh vnext_egress_pty_alt_screen_enter
@@ -473,8 +569,8 @@ test/mutation_regressions.sh vnext_screens_egress_colour_only
 ```
 
 A change to `_egress_frame_front`, `_egress_frame_build`, `_egress_frame_list`, `_egress_legend_line`, `_egress_draw`, `_ui_open`,
-`_ui_paint`, `_ui_field`, `_config_picker_draw` or `_EGRESS_CHROME_LINES` can leave one of these entries with a
-sed that matches nothing. Run them by name after such a change. The tools themselves (`ptycheck.py`, `ptygold.py`,
+`_ui_paint`, `_ui_field`, `_config_picker_draw`, `_EGRESS_CHROME_LINES` or any builder of the kit can leave one of
+these entries with a sed that matches nothing. Run them by name after such a change. The tools themselves (`ptycheck.py`, `ptygold.py`,
 `ptydrive.py`) are not targets of the mutation harness. The tests of `egress_pty.bats` whose titles say `the
 rules` or `the flicker check` hold that each sees what it claims to see, on small programs that break one thing
 each.

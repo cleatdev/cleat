@@ -81,6 +81,7 @@ EGRESS_REQUIRE_BATS="$REPO_ROOT/test/unit/egress_require.bats"
 EGRESS_GATEWAY_BATS="$REPO_ROOT/test/unit/egress_gateway.bats"
 EGRESS_ENGINE_BATS="$REPO_ROOT/test/unit/egress_engine.bats"
 EGRESS_UI_BATS="$REPO_ROOT/test/unit/egress_ui.bats"
+UI_KIT_BATS="$REPO_ROOT/test/unit/ui_kit.bats"
 EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
 EGRESS_BROKER_BATS="$REPO_ROOT/test/unit/egress_broker.bats"
@@ -20240,7 +20241,7 @@ cat > "$SED_TMP" << 'SED'
   /^  \[ "\$_UI_N" -le \$(( _UI_ROWS - 1 )) \] || return 1$/d
 }
 SED
-try "vnext_ui_paint_cap" "one taller than the window less a row is never painted" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_paint_cap" "one taller than the window less a row is never painted" "$CLI" "$UI_KIT_BATS"
 
 # The blank line above the title was printed twice.
 cat > "$SED_TMP" << 'SED'
@@ -20248,7 +20249,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  printf '\\n\\033\[?25l'$@  printf '\\n\\n\\033[?25l'@
 }
 SED
-try "vnext_ui_open_blank_twice" "a region opens with one blank line and the cursor hidden" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_open_blank_twice" "a region opens with one blank line and the cursor hidden" "$CLI" "$UI_KIT_BATS"
 try "vnext_egress_pty_open_blank_twice" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
 
 # Back from printed lines the frame was drawn with no blank line above it.
@@ -20276,7 +20277,7 @@ cat > "$SED_TMP" << 'SED'
   /^  printf '\\033\[?25h'$/d
 }
 SED
-try "vnext_ui_restore_shows_cursor" "closing puts the cursor under the frame or erases it" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_restore_shows_cursor" "closing puts the cursor under the frame or erases it" "$CLI" "$UI_KIT_BATS"
 
 # Closing with the frame kept left the cursor on the frame's first line.
 cat > "$SED_TMP" << 'SED'
@@ -20284,7 +20285,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  if \[ "\${1:-keep}" = erase \]; then _ui_gone; else _ui_under; fi$@  if [ "${1:-keep}" = erase ]; then _ui_gone; fi@
 }
 SED
-try "vnext_ui_close_keep_under_frame" "closing puts the cursor under the frame or erases it" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_close_keep_under_frame" "closing puts the cursor under the frame or erases it" "$CLI" "$UI_KIT_BATS"
 try "vnext_egress_pty_close_keep_under_frame" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
 
 # The erase from a typed field went up one row short and left the title.
@@ -20293,7 +20294,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    prompt) printf '\\033\[?25l\\r\\033\[%dA\\033\[J' "\$_UI_DRAWN" ;;$@    prompt) printf '\\033[?25l\\r\\033[%dA\\033[J' "$(( _UI_DRAWN - 1 ))" ;;@
 }
 SED
-try "vnext_ui_gone_from_field" "closing puts the cursor under the frame or erases it" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_gone_from_field" "closing puts the cursor under the frame or erases it" "$CLI" "$UI_KIT_BATS"
 
 # Nothing to save was decided after the frame was erased: enter with nothing
 # changed left one line and no frame, where q leaves the frame.
@@ -20330,7 +20331,7 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_drain_before_pause" "a key typed before the pause of a long review is on the screen does not page on"
-try "vnext_ui_drain_before_pause_ui" "a frame gives way to printed lines erased" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_drain_before_pause_ui" "a frame gives way to printed lines erased" "$CLI" "$UI_KIT_BATS"
 
 # A key typed at a pause answered the question printed under the next page.
 cat > "$SED_TMP" << 'SED'
@@ -20346,7 +20347,7 @@ cat > "$SED_TMP" << 'SED'
   /^  _UI_DRAIN=1$/d
 }
 SED
-try "vnext_ui_handover_marks_drain" "a frame gives way to printed lines erased" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_handover_marks_drain" "a frame gives way to printed lines erased" "$CLI" "$UI_KIT_BATS"
 
 # Back from printed lines the terminal's echo stayed on: a key that arrived
 # while a frame was drawn was echoed into it.
@@ -20364,7 +20365,7 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_terminal_dumb" "a terminal that takes no escape sequence gets the typed choices and no frame"
-try "vnext_ui_terminal_dumb_ui" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_terminal_dumb_ui" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$UI_KIT_BATS"
 
 # A window whose size was never told got a frame sized by a guess.
 cat > "$SED_TMP" << 'SED'
@@ -20372,7 +20373,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  _term_measured$@  return 0@
 }
 SED
-try "vnext_ui_terminal_unmeasured" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_terminal_unmeasured" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$UI_KIT_BATS"
 
 # The measured reading fell back to tput and the guess like the other one.
 cat > "$SED_TMP" << 'SED'
@@ -20380,7 +20381,7 @@ cat > "$SED_TMP" << 'SED'
   s@^    if \[\[ -n "\$rows" && -n "\$cols" \]\]; then printf '%s %s' "\$rows" "\$cols"; fi$@    printf '%s %s' "${rows:-24}" "${cols:-80}"@
 }
 SED
-try "vnext_ui_term_measured" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_term_measured" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$UI_KIT_BATS"
 
 # A window narrower than a screen asked for was drawn on all the same.
 cat > "$SED_TMP" << 'SED'
@@ -20388,7 +20389,7 @@ cat > "$SED_TMP" << 'SED'
   /^  \[ "\$_UI_COLS" -ge "\${1:-1}" \] || return 1$/d
 }
 SED
-try "vnext_ui_can_draw_columns" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_can_draw_columns" "a screen is drawn only for a person at a terminal that takes escape sequences" "$CLI" "$UI_KIT_BATS"
 
 # The editor asked the window's size alone and no longer the kit whether a
 # screen can be drawn at all.
@@ -20436,7 +20437,7 @@ cat > "$SED_TMP" << 'SED'
   /^  _ui_echo_off$/d
 }
 SED
-try "vnext_ui_open_echo_off" "a region opens with one blank line and the cursor hidden" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_open_echo_off" "a region opens with one blank line and the cursor hidden" "$CLI" "$UI_KIT_BATS"
 
 # A closed region that leaves its signal traps behind for whatever runs
 # after the screen.
@@ -20445,7 +20446,7 @@ cat > "$SED_TMP" << 'SED'
   /^  trap - INT TERM HUP WINCH$/d
 }
 SED
-try "vnext_ui_close_drops_traps" "a region holds the interrupt and the resize while it is open" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_close_drops_traps" "a region holds the interrupt and the resize while it is open" "$CLI" "$UI_KIT_BATS"
 
 # The drain, wrong both ways. First it empties the terminal's queue although
 # the program's input is no terminal. Then it reads nothing from the queue
@@ -20474,7 +20475,7 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_handover_keeps_tty_state" "Ctrl-C at a pause under printed lines left the terminal out of line mode"
-try "vnext_ui_handover_keeps_tty_state_ui" "printed lines get echo back while the region keeps" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_handover_keeps_tty_state_ui" "printed lines get echo back while the region keeps" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_echo_restore()/,/^}$/{
@@ -20482,7 +20483,7 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_echo_restore_keep" "Ctrl-C at a pause under printed lines left the terminal out of line mode"
-try "vnext_ui_echo_restore_keep_ui" "printed lines get echo back while the region keeps" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_echo_restore_keep_ui" "printed lines get echo back while the region keeps" "$CLI" "$UI_KIT_BATS"
 
 # The handover gave no echo back: the answer to a question was typed blind.
 cat > "$SED_TMP" << 'SED'
@@ -20499,7 +20500,7 @@ cat > "$SED_TMP" << 'SED'
   /^  _UI_ON=0$/d
 }
 SED
-try "vnext_ui_restore_once" "printed lines get echo back while the region keeps" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_restore_once" "printed lines get echo back while the region keeps" "$CLI" "$UI_KIT_BATS"
 
 # A region that opens after another kept what that one left behind: where
 # its cursor waited, its frame's height, its typed-ahead mark, its resize.
@@ -20508,28 +20509,28 @@ cat > "$SED_TMP" << 'SED'
   /^  _UI_AT=none$/d
 }
 SED
-try "vnext_ui_open_resets_place" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_open_resets_place" "a region that opens after another starts with no frame standing" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
   /^  _UI_DRAWN=0$/d
 }
 SED
-try "vnext_ui_open_resets_height" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_open_resets_height" "a region that opens after another starts with no frame standing" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
   /^  _UI_DRAIN=0$/d
 }
 SED
-try "vnext_ui_open_resets_drain" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_open_resets_drain" "a region that opens after another starts with no frame standing" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
   /^  _UI_WINCH=0$/d
 }
 SED
-try "vnext_ui_open_resets_resize" "a region that opens after another starts with no frame standing" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_open_resets_resize" "a region that opens after another starts with no frame standing" "$CLI" "$UI_KIT_BATS"
 
 # The other half of the cursor helpers' fault: tput civis was the last
 # command of its list, so the spinner ended a command with status 1 in a
@@ -20816,6 +20817,989 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_screens_new_key_hint" "the key hints of every screen hold the listed items" "$CLI" "$PTY_SCREENS_BATS"
+
+# ── The screen kit's builders, helpers and loop (2026-11) ──
+# One entry for each rule a builder keeps, caught by test/unit/ui_kit.bats,
+# which reads the bytes and the widths of what the kit builds. The tests of
+# the region moved there from egress_ui.bats and their entries above name
+# that file now.
+
+# A region opened under any name, so a screen no test knows of could be drawn.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^  if \[ "\$listed" = 0 \] || \[ -z "\${1:-}" \]; then$@  if false; then@
+}
+SED
+try "vnext_ui_open_refuses_unknown" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+
+# The start of a name, or no name at all, opened a region.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^    case "\$line" in "\${1:-}:"?\*) listed=1 ;; esac$@    case "$line" in "${1:-}"*) listed=1 ;; esac@
+}
+SED
+try "vnext_ui_open_whole_name" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+
+# A line of the list with no title named a screen: its walks would be held
+# to an empty title, which every row starts with.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^    case "\$line" in "\${1:-}:"?\*) listed=1 ;; esac$@    case "$line" in "${1:-}:"*) listed=1 ;; esac@
+}
+SED
+try "vnext_ui_open_title_needed" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+
+# No name at all opened a region where the list held a line with no name.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^  if \[ "\$listed" = 0 \] || \[ -z "\${1:-}" \]; then$@  if [ "$listed" = 0 ]; then@
+}
+SED
+try "vnext_ui_open_name_needed" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+
+# A screen's name taken out of the list: the editor no longer opens.
+cat > "$SED_TMP" << 'SED'
+s@^_UI_SCREENS="egress:Cleat egress"$@_UI_SCREENS=""@
+SED
+try "vnext_ui_screens_name_gone" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_screens_name_gone_editor" "the editor is drawn in place under one blank line" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_screens_name_gone_pty" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
+
+# A region no longer loaded the colours: a screen that never asked for them
+# ended on an unbound variable under strict mode.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _ui_colours$/d
+}
+SED
+try "vnext_ui_open_loads_colours" "a screen that opened a region without asking for the colours"
+try "vnext_ui_open_loads_colours_ui" "a region loads the colours itself" "$CLI" "$UI_KIT_BATS"
+
+# The name a region opened under was not kept.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  /^  _UI_NAME="\$1"$/d
+}
+SED
+try "vnext_ui_open_keeps_name" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+
+# The widest line was the window's whole width: a character in the last
+# column makes a terminal wrap or eat the erase after it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_begin()/,/^}$/{
+  s@^  _UI_W=\$(( _UI_COLS - 1 ))$@  _UI_W="$_UI_COLS"@
+}
+SED
+try "vnext_ui_begin_widest_line" "the title is its name in bold at column 3" "$CLI" "$UI_KIT_BATS"
+
+# The two-column budget taken out of the cut: a title in Chinese was cut by
+# its characters and ran twice as wide as its room.
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit()/,/^}$/{
+  s@^      wide="\${wide//\$_UI_NARROW_PAT/}" ;;$@      wide="" ;;@
+}
+SED
+try "vnext_ui_fit_wide_budget" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+# A text was counted by its characters alone.
+cat > "$SED_TMP" << 'SED'
+/^_ui_width()/,/^}$/{
+  s@^  _UI_T=\$(( \${#1} + \${#wide} ))$@  _UI_T="${#1}"@
+}
+SED
+try "vnext_ui_width_counts_characters" "a text is budgeted one column for a character every terminal draws narrow" "$CLI" "$UI_KIT_BATS"
+
+# One of the six narrow glyphs was budgeted two columns, then a glyph of
+# ambiguous width one.
+cat > "$SED_TMP" << 'SED'
+s@^_UI_NARROW_PAT='\[▸✔✖‹›⏎\]'$@_UI_NARROW_PAT='[▸✔✖‹›]'@
+SED
+try "vnext_ui_narrow_glyph_budgeted_wide" "a text is budgeted one column for a character every terminal draws narrow" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_UI_NARROW_PAT='\[▸✔✖‹›⏎\]'$@_UI_NARROW_PAT='[▸✔✖‹›⏎…]'@
+SED
+try "vnext_ui_ambiguous_glyph_budgeted_narrow" "a text is budgeted one column for a character every terminal draws narrow" "$CLI" "$UI_KIT_BATS"
+
+# The cut of a wide text kept one column too many beside the ellipsis.
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit_walk()/,/^}$/{
+  s@^    if \[ \$(( mid + \${#wide} )) -le "\$room" \]; then lo="\$mid"; else hi=\$(( mid - 1 )); fi$@    if [ $(( mid + ${#wide} )) -le $(( room + 1 )) ]; then lo="$mid"; else hi=$(( mid - 1 )); fi@
+}
+SED
+try "vnext_ui_fit_walk_room" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+# A cut from the left fell back to a cut at the end: a path lost its last
+# part, the one that tells it apart.
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit()/,/^}$/{
+  s@^  elif \[ -n "\$wide" \] || \[ "\${3:-}" = left \]; then$@  elif [ -n "$wide" ]; then@
+}
+SED
+try "vnext_ui_fit_left" "a path is cut from its left and keeps its last part" "$CLI" "$UI_KIT_BATS"
+
+# A builder's cut left no column for the second half of a wide ellipsis.
+cat > "$SED_TMP" << 'SED'
+/^_ui_cut()/,/^}$/{
+  s@^    _ui_fit "\$1" \$(( \$2 - 1 )) "\${3:-}"$@    _ui_fit "$1" "$2" "${3:-}"@
+}
+SED
+try "vnext_ui_cut_ellipsis_column" "a builder's cut leaves one column more for the ellipsis" "$CLI" "$UI_KIT_BATS"
+
+# A text was padded by its bytes, as printf pads it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_pad()/,/^}$/{
+  s@^  _UI_T="\$1\$pad"$@  printf -v _UI_T '%-*s' "$2" "$1"@
+}
+SED
+try "vnext_ui_pad_bytes" "a text is padded by its characters" "$CLI" "$UI_KIT_BATS"
+
+# A list's window started at the cursor on every key, never showed the row
+# the cursor went down to, then showed rows past the last.
+cat > "$SED_TMP" << 'SED'
+/^_ui_window()/,/^}$/{
+  s@^  \[ "\$cur" -lt "\$first" \] && first="\$cur"$@  first="$cur"@
+}
+SED
+try "vnext_ui_window_stays_put" "a list's window follows the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_window()/,/^}$/{
+  /^  \[ "\$cur" -ge \$(( first + _UI_PAGE )) \] && first=\$(( cur - _UI_PAGE + 1 ))$/d
+}
+SED
+try "vnext_ui_window_follows_down" "a list's window follows the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_window()/,/^}$/{
+  /^  \[ "\$first" -gt "\$last" \] && first="\$last"$/d
+}
+SED
+try "vnext_ui_window_past_last" "a list's window follows the cursor" "$CLI" "$UI_KIT_BATS"
+
+# A directory that only starts as the home directory does was shown with a
+# tilde, then every path while the home directory is the root.
+cat > "$SED_TMP" << 'SED'
+/^_ui_path()/,/^}$/{
+  s@^    "\$home"/\*) _UI_T="~\${1#"\$home"}" ;;$@    "$home"*) _UI_T="~${1#"$home"}" ;;@
+}
+SED
+try "vnext_ui_path_sibling" "a path shows the home directory as a tilde" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_path()/,/^}$/{
+  /^  \[ -n "\$home" \] || return 0$/d
+}
+SED
+try "vnext_ui_path_home_root" "a path shows the home directory as a tilde" "$CLI" "$UI_KIT_BATS"
+
+# The title's name lost its bold, then its parenthesis the dim.
+cat > "$SED_TMP" << 'SED'
+/^_ui_title()/,/^}$/{
+  s@\${_UI_B}\${name}\${_UI_R}@${name}@
+}
+SED
+try "vnext_ui_title_name_bold" "the title is its name in bold at column 3" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_title()/,/^}$/{
+  s@^    _ui_line "  \${_UI_B}\${name}\${_UI_R} \${_UI_D}\${what}\${_UI_R}"$@    _ui_line "  ${_UI_B}${name}${_UI_R} ${what}"@
+}
+SED
+try "vnext_ui_title_what_dim" "the title is its name in bold at column 3" "$CLI" "$UI_KIT_BATS"
+
+# A parenthesis the window cut down to its ellipsis alone was drawn: a dim
+# mark after the name, which is no parenthesis.
+cat > "$SED_TMP" << 'SED'
+/^_ui_title()/,/^}$/{
+  s@^    case "\$_UI_T" in "("\*) what="\$_UI_T" ;; esac$@    what="$_UI_T"@
+}
+SED
+try "vnext_ui_title_lone_ellipsis" "the title is its name in bold at column 3" "$CLI" "$UI_KIT_BATS"
+
+# A warning in the head was dim, then lost its mark.
+cat > "$SED_TMP" << 'SED'
+/^_ui_warn()/,/^}$/{
+  s@^  _ui_line "  \${_UI_A}\${_UI_T}\${_UI_R}"$@  _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"@
+}
+SED
+try "vnext_ui_warn_amber" "a context line is dim at column 3" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_warn()/,/^}$/{
+  s@^  _ui_cut "! \$1" @  _ui_cut "$1" @
+}
+SED
+try "vnext_ui_warn_mark" "a context line is dim at column 3" "$CLI" "$UI_KIT_BATS"
+
+# A path cut from its left ate the word in front of it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_note()/,/^}$/{
+  s@^        if \[ \$(( room - _UI_T )) -ge 5 \]; then room=\$(( room - _UI_T )); else head=""; fi ;;$@        head="" ;;@
+}
+SED
+try "vnext_ui_note_keeps_word" "a context line is dim at column 3" "$CLI" "$UI_KIT_BATS"
+
+# A label's counter reached the window's last column, was placed by the
+# label's characters and stood one space from its label.
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^    pad=\$(( _UI_W - 2 - wl - _UI_T ))$@    pad=$(( _UI_W - 1 - wl - _UI_T ))@
+}
+SED
+try "vnext_ui_label_counter_edge" "a section label is dim and its counter stands at the right edge" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^    wl="\$_UI_T"$@    wl="${#left}"@
+}
+SED
+try "vnext_ui_label_counter_budget" "a section label is dim and its counter stands at the right edge" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^    if \[ "\$pad" -ge 2 \]; then$@    if [ "$pad" -ge 1 ]; then@
+}
+SED
+try "vnext_ui_label_counter_gap" "a section label is dim and its counter stands at the right edge" "$CLI" "$UI_KIT_BATS"
+
+# A row's marks lost their colours: the cursor's cyan, the dim of an empty
+# box, the red of a blocked one, the green of the radio dot.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@lead="  \${_UI_C}▸\${_UI_R} "@lead="  ▸ "@
+}
+SED
+try "vnext_ui_row_cursor_cyan" "the row under the cursor has the cyan mark at column 3" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@off) mark="\[\${_UI_D}·\${_UI_R}\] "@off) mark="[·] "@
+}
+SED
+try "vnext_ui_row_box_dim" "a row's mark is a tick box at columns 5 to 7" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@no) mark="\[\${_UI_E}✖@no) mark="[${_UI_G}✖@
+}
+SED
+try "vnext_ui_row_box_red" "a row's mark is a tick box at columns 5 to 7" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@radio-on) mark="\${_UI_G}●@radio-on) mark="${_UI_D}●@
+}
+SED
+try "vnext_ui_row_radio_green" "a row's mark is a tick box at columns 5 to 7" "$CLI" "$UI_KIT_BATS"
+
+# The name under the cursor lost its bold, the description off the cursor
+# its dim and the one under the cursor kept it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    _ui_line "\${lead}\${mark}\${_UI_B}\${name}\${_UI_R}\${desc}\${pad}\${tag}"$@    _ui_line "${lead}${mark}${name}${desc}${pad}${tag}"@
+}
+SED
+try "vnext_ui_row_name_bold" "the row under the cursor has the cyan mark at column 3" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    _ui_line "\${lead}\${mark}\${name}\${_UI_D}\${desc}\${_UI_R}"$@    _ui_line "${lead}${mark}${name}${desc}"@
+}
+SED
+try "vnext_ui_row_description_dim" "the row under the cursor has the cyan mark at column 3" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    _ui_line "\${lead}\${mark}\${_UI_B}\${name}\${_UI_R}\${desc}\${pad}\${tag}"$@    _ui_line "${lead}${mark}${_UI_B}${name}${_UI_R}${_UI_D}${desc}${_UI_R}${pad}${tag}"@
+}
+SED
+try "vnext_ui_row_description_under_cursor" "the row under the cursor has the cyan mark at column 3" "$CLI" "$UI_KIT_BATS"
+
+# A name longer than its column was not cut and a name with nothing after it
+# was padded all the same.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    _ui_cut "\$name" "\$namew"$@    _UI_T="$name"@
+}
+SED
+try "vnext_ui_row_name_cut" "a name is padded to the longest of its list and cut to it" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^  if \[ "\$namew" -gt 0 \] && { \[ -n "\$desc" \] || \[ -n "\$tag" \]; }; then$@  if [ "$namew" -gt 0 ]; then@
+}
+SED
+try "vnext_ui_row_name_padded_alone" "a name is padded to the longest of its list and cut to it" "$CLI" "$UI_KIT_BATS"
+
+# A tag after an exclamation mark was dim, a description ran into the tag's
+# column and the tag of a row whose description was cut stood a column left.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@case "\$tag" in "! "\*) tagc="\$_UI_A" ;;@case "$tag" in "! "*) tagc="$_UI_D" ;;@
+}
+SED
+try "vnext_ui_row_tag_amber" "a tag stands at its column for the whole list" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^        _ui_cut "\$desc" \$(( tagcol - at - 3 ))$@        _ui_cut "$desc" $(( tagcol - at - 1 ))@
+}
+SED
+try "vnext_ui_row_description_before_tag" "a tag stands at its column for the whole list" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^      at=\$(( at + 2 + \${#desc} ))$@      at=$(( at + 2 + _UI_T ))@
+}
+SED
+try "vnext_ui_row_tag_column_after_cut" "a tag stands at its column for the whole list" "$CLI" "$UI_KIT_BATS"
+
+# The dot of an empty box was not charged to its row: where it is drawn two
+# columns wide a row that reached the edge wrapped.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^\(    off) .*\); spare=1 ;;$@\1; spare=0 ;;@
+}
+SED
+try "vnext_ui_row_dot_column" "the dot of an empty tick box is charged to the end of its row" "$CLI" "$UI_KIT_BATS"
+
+# A value moved a column under the cursor, drew an arrow that turns nothing,
+# lost its bold and left its hint where the value ended.
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  s@\${label}  \${l} \${_UI_B}@${label} ${l} ${_UI_B}@
+}
+SED
+try "vnext_ui_value_column" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  s@^    if \[ "\${7:-0}" = 1 \]; then l="‹"; fi$@    l="‹"@
+}
+SED
+try "vnext_ui_value_arrow_turns" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  s@\${_UI_B}\${value}\${_UI_R}@${value}@
+}
+SED
+try "vnext_ui_value_bold" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  /^    if \[ "\${#value}" -lt "\$valuew" \]; then printf -v pad '%\*s' \$(( valuew - \${#value} )) ""; fi$/d
+}
+SED
+try "vnext_ui_value_hint_column" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+# A table row's free text lost its bold under the cursor and its columns
+# their dim off it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_table()/,/^}$/{
+  s@text="  \${_UI_B}\${text}\${_UI_R}"@text="  ${text}"@
+}
+SED
+try "vnext_ui_table_text_bold" "a table row has its columns dim and its free text last" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_table()/,/^}$/{
+  s@^    _ui_line "    \${_UI_D}\${cols}\${_UI_R}\${text}"$@    _ui_line "    ${cols}${text}"@
+}
+SED
+try "vnext_ui_table_columns_dim" "a table row has its columns dim and its free text last" "$CLI" "$UI_KIT_BATS"
+
+# A style of a free line drew nothing.
+cat > "$SED_TMP" << 'SED'
+/^_ui_text()/,/^}$/{
+  s@^      bold) c="\$_UI_B" ;;$@      bold) c="" ;;@
+}
+SED
+try "vnext_ui_text_style" "a free line holds its texts one after the other" "$CLI" "$UI_KIT_BATS"
+
+# The amber carry taken out of the pane: the second line of a warning was
+# dim, which read as a new sentence. Then a refusal that was not red.
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  s@^      "  "\*) if \[ "\$prev" = "\$_UI_E" \] || \[ "\$prev" = "\$_UI_A" \]; then c="\$prev"; else c="\$_UI_D"; fi ;;$@      "  "*) c="$_UI_D" ;;@
+}
+SED
+try "vnext_ui_pane_colour_carry" "a warning in the pane is amber on every line of it" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  s@^      "✖ "\*) c="\$_UI_E" ;;$@      "✖ "*) c="$_UI_D" ;;@
+}
+SED
+try "vnext_ui_pane_refusal_red" "a warning in the pane is amber on every line of it" "$CLI" "$UI_KIT_BATS"
+
+# The pane took a line less when it had less to say, so the foot moved with
+# the cursor. Then it lost the blank line above it and stood at column 3.
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  s@^    if \[ -n "\$_UI_T" \]; then _ui_line "    \${c}\${_UI_T}\${_UI_R}"; else _ui_line ""; fi$@    if [ -n "$_UI_T" ]; then _ui_line "    ${c}${_UI_T}${_UI_R}"; fi@
+}
+SED
+try "vnext_ui_pane_fixed_height" "the pane is a blank line and a fixed number of dim lines" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  /^  _ui_line ""$/d
+}
+SED
+try "vnext_ui_pane_blank_above" "the pane is a blank line and a fixed number of dim lines" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  s@_ui_line "    \${c}\${_UI_T}\${_UI_R}"@_ui_line "  ${c}${_UI_T}${_UI_R}"@
+}
+SED
+try "vnext_ui_pane_column" "the pane is a blank line and a fixed number of dim lines" "$CLI" "$UI_KIT_BATS"
+
+# The label of the status line was not dim.
+cat > "$SED_TMP" << 'SED'
+/^_ui_status()/,/^}$/{
+  s@^      _ui_line "  \${_UI_D}\${label}\${_UI_R} \${_UI_T}"$@      _ui_line "  ${label} ${_UI_T}"@
+}
+SED
+try "vnext_ui_status_label_dim" "the status line says what enter would do after a dim label" "$CLI" "$UI_KIT_BATS"
+
+# Key hints wider than the window were cut with esc back still named, gave
+# no line to a typed field, stood one space apart and were not dim.
+cat > "$SED_TMP" << 'SED'
+/^_ui_keys()/,/^}$/{
+  /^  if \[ "\$_UI_T" -gt \$(( _UI_W - 2 )) \]; then line="\$short"; fi$/d
+}
+SED
+try "vnext_ui_keys_esc_back_first" "the key hints are dim items two spaces apart" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_keys()/,/^}$/{
+  s@^  if \[ -n "\$_UI_FIELD" \]; then$@  if false; then@
+}
+SED
+try "vnext_ui_keys_field_label" "the key hints are dim items two spaces apart" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_keys()/,/^}$/{
+  s@line="\${line:+\$line  }\$item"@line="${line:+$line }$item"@
+}
+SED
+try "vnext_ui_keys_two_spaces" "the key hints are dim items two spaces apart" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_keys()/,/^}$/{
+  s@^  _ui_line "  \${_UI_D}\${_UI_T}\${_UI_R}"$@  _ui_line "  ${_UI_T}"@
+}
+SED
+try "vnext_ui_keys_dim" "the key hints are dim items two spaces apart" "$CLI" "$UI_KIT_BATS"
+
+# The loop kept what an earlier screen decided, went on with no frame, went
+# on with a frame too tall for the window, never measured after a resize,
+# measured on every key and ended on a key function's failed test.
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  /^  _UI_ACT=""$/d
+}
+SED
+try "vnext_ui_loop_stale_decision" "the loop draws a frame, reads a key and hands it to the screen" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s@^    "\$1" || return 1$@    "$1" || true@
+}
+SED
+try "vnext_ui_loop_no_frame" "the loop ends with status 1 and nothing drawn" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s@^    _ui_paint || return 1$@    _ui_paint || true@
+}
+SED
+try "vnext_ui_loop_frame_too_tall" "the loop ends with status 1 and nothing drawn" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  /^    _ui_resized || true$/d
+}
+SED
+try "vnext_ui_loop_resize" "the loop measures the window again once" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_resized()/,/^}$/{
+  /^  _UI_WINCH=0$/d
+}
+SED
+try "vnext_ui_resized_once" "the loop measures the window again once" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s@^    "\$2" || true$@    "$2" || return 1@
+}
+SED
+try "vnext_ui_loop_key_function_status" "a key function that ends on a failed test does not end the loop" "$CLI" "$UI_KIT_BATS"
+
+# The pager counted every line as one row: a review with host names wider
+# than the window printed its head out of the window before it paused. Then
+# colour codes counted as columns.
+cat > "$SED_TMP" << 'SED'
+/^_ui_rows_of()/,/^}$/{
+  s@^  _UI_T=\$(( (\${#t} + _UI_COLS - 1) / _UI_COLS ))$@  _UI_T=1@
+}
+SED
+try "vnext_ui_rows_of_one_row" "a long text pauses by the rows its lines take on the screen" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_rows_of_one_row_alone" "a printed line takes as many rows as the window's width gives it" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_rows_of()/,/^}$/{
+  s@^  while :; do$@  while false; do@
+}
+SED
+try "vnext_ui_rows_of_colour_codes" "a printed line takes as many rows as the window's width gives it" "$CLI" "$UI_KIT_BATS"
+
+# The key seam of the tests answered q for ever: a screen that ignores q
+# hung its test where it must fail it.
+cat > "$SED_TMP" << 'SED'
+s@^      exit 97$@      :@
+SED
+try "vnext_ui_keys_seam_bound" "the key seam of the tests hands out its words in order" "$SETUP_BASH" "$UI_KIT_BATS"
+
+# ── Lines of the kit a sweep found unguarded (2026-11) ──
+# Each line of the kit's new functions was taken out once, in a copy, with
+# test/unit/ui_kit.bats run against it. These are the lines whose loss no
+# test saw then and a test sees now.
+
+# What one text was budgeted beyond its characters stayed for the next: a
+# text of ASCII after a title in Chinese was cut although it fits, by the
+# count, by the cut and by a builder's cut.
+cat > "$SED_TMP" << 'SED'
+/^_ui_width()/,/^}$/{
+  /^  local wide=""$/d
+}
+SED
+try "vnext_ui_width_stale_count" "a text is budgeted one column for a character every terminal draws narrow" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit()/,/^}$/{
+  /^  local wide=""$/d
+}
+SED
+try "vnext_ui_fit_stale_count" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_cut()/,/^}$/{
+  /^  local wide=""$/d
+}
+SED
+try "vnext_ui_cut_stale_count" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+# The cut budgeted a glyph every terminal draws narrow two columns: a text
+# of them that fits its room to the column was cut.
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit()/,/^}$/{
+  s@^      wide="\${wide//\$_UI_NARROW_PAT/}" ;;$@      ;;@
+}
+SED
+try "vnext_ui_fit_narrow_glyph" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_cut()/,/^}$/{
+  s@^      wide="\${wide//\$_UI_NARROW_PAT/}" ;;$@      ;;@
+}
+SED
+try "vnext_ui_cut_narrow_glyph" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit_walk()/,/^}$/{
+  /^    wide="\${wide\/\/\$_UI_NARROW_PAT\/}"$/d
+}
+SED
+try "vnext_ui_fit_walk_narrow_glyph" "a text with a CJK character or a glyph of ambiguous width is cut by its budget" "$CLI" "$UI_KIT_BATS"
+
+# A cut from the left in a room of more columns than the text has
+# characters counted from before the text's start and kept too little.
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit_walk()/,/^}$/{
+  /^  \[ "\$hi" -gt "\$n" \] && hi="\$n"$/d
+}
+SED
+try "vnext_ui_fit_walk_more_room_than_text" "a path is cut from its left and keeps its last part" "$CLI" "$UI_KIT_BATS"
+
+# Less than no room gave a page counted backwards, then a cursor before the
+# first row a window that starts before it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_window()/,/^}$/{
+  /^  \[ "\$room" -lt 0 \] && room=0$/d
+}
+SED
+try "vnext_ui_window_no_room" "a list's window follows the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_window()/,/^}$/{
+  /^  \[ "\$first" -lt 0 \] && first=0$/d
+}
+SED
+try "vnext_ui_window_before_first" "a list's window follows the cursor" "$CLI" "$UI_KIT_BATS"
+
+# A name with no width did not take its columns out of what follows it: a
+# description or a tag after it ran past the window's edge.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  /^    room=\$(( room - _UI_T ))$/d
+}
+SED
+try "vnext_ui_row_name_no_width_room" "a row with a CJK description, a long tag and any mark is never wider" "$CLI" "$UI_KIT_BATS"
+
+# A description in front of a tag with no column was cut by a count that was
+# not the tag's: a long one pushed its tag out of the window.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  /^      _ui_width "\$tag"$/d
+}
+SED
+try "vnext_ui_row_tag_no_column_room" "a tag stands at its column for the whole list" "$CLI" "$UI_KIT_BATS"
+
+# A second sweep added one to one whole number of the same functions at a
+# time. What it showed loose is held by a row, a table row, a free line and
+# a status line that end in the last column a line may have.
+
+# A path of four columns kept the word in front of it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_note()/,/^}$/{
+  s@^        if \[ \$(( room - _UI_T )) -ge 5 \]; then room=\$(( room - _UI_T )); else head=""; fi ;;$@        if [ $(( room - _UI_T )) -ge 6 ]; then room=$(( room - _UI_T )); else head=""; fi ;;@
+}
+SED
+try "vnext_ui_note_word_needs_five" "a context line is dim at column 3" "$CLI" "$UI_KIT_BATS"
+
+# The room of a row was counted from another column than its name starts in:
+# with no mark, after a box of each kind and after a dot. Then a dot of
+# ambiguous width was charged two columns.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^  local lead mark="" col=5 spare=0 at room extra pad="" tagc=""$@  local lead mark="" col=6 spare=0 at room extra pad="" tagc=""@
+}
+SED
+try "vnext_ui_row_room_no_mark" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    some) mark="\[\${_UI_G}-\${_UI_R}\] "; col=9 ;;$@    some) mark="[${_UI_G}-${_UI_R}] "; col=10 ;;@
+}
+SED
+try "vnext_ui_row_room_some" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    no) mark="\[\${_UI_E}✖\${_UI_R}\] "; col=9 ;;$@    no) mark="[${_UI_E}✖${_UI_R}] "; col=10 ;;@
+}
+SED
+try "vnext_ui_row_room_no" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    add) mark="\[+\] "; col=9 ;;$@    add) mark="[+] "; col=10 ;;@
+}
+SED
+try "vnext_ui_row_room_add" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    find) mark="\[/\] "; col=9 ;;$@    find) mark="[/] "; col=10 ;;@
+}
+SED
+try "vnext_ui_row_room_find" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    radio-on) mark="\${_UI_G}●\${_UI_R} "; col=7; spare=1 ;;$@    radio-on) mark="${_UI_G}●${_UI_R} "; col=8; spare=1 ;;@
+}
+SED
+try "vnext_ui_row_room_radio_on" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    radio-off) mark="\${_UI_D}○\${_UI_R} "; col=7; spare=1 ;;$@    radio-off) mark="${_UI_D}○${_UI_R} "; col=8; spare=1 ;;@
+}
+SED
+try "vnext_ui_row_room_radio_off" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    radio-on) mark="\${_UI_G}●\${_UI_R} "; col=7; spare=1 ;;$@    radio-on) mark="${_UI_G}●${_UI_R} "; col=7; spare=2 ;;@
+}
+SED
+try "vnext_ui_row_dot_charged_twice" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    radio-off) mark="\${_UI_D}○\${_UI_R} "; col=7; spare=1 ;;$@    radio-off) mark="${_UI_D}○${_UI_R} "; col=7; spare=2 ;;@
+}
+SED
+try "vnext_ui_row_ring_charged_twice" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
+
+# In a window too narrow for the name's column a number stood where the name
+# does.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  /^      _ui_pad "\$name" \$(( namew - extra ))$/d
+}
+SED
+try "vnext_ui_row_name_narrow_window" "a name is padded to the longest of its list and cut to it" "$CLI" "$UI_KIT_BATS"
+
+# A tag's column was counted from where a name with no width starts, not from
+# where it ends.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  /^    at=\$(( at + \${#name} ))$/d
+}
+SED
+try "vnext_ui_row_tag_column_after_name" "a tag stands at its column for the whole list" "$CLI" "$UI_KIT_BATS"
+
+# A tag column that leaves a description no room drew the description and
+# moved the tag.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    if \[ -n "\$tag" \] && \[ "\$tagcol" -gt \$(( at + 2 )) \]; then$@    if [ -n "$tag" ] \&\& [ "$tagcol" -gt $(( at + 3 )) ]; then@
+}
+SED
+try "vnext_ui_row_tag_column_no_room" "a tag stands at its column for the whole list" "$CLI" "$UI_KIT_BATS"
+
+# A description that fits its row to the column was cut a column early: before
+# a tag column at the window's edge, before one beyond it, before a tag with
+# no column and with no tag at all. Then the tag after it was.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^      if \[ \$(( tagcol - at - 3 )) -lt \$(( room - 2 )) \]; then$@      if [ $(( tagcol - at - 3 )) -lt $(( room - 3 )) ]; then@
+}
+SED
+try "vnext_ui_row_description_edge_column" "a description and a tag that end in the last column a line may have are whole" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^        _ui_cut "\$desc" \$(( room - 2 ))$@        _ui_cut "$desc" $(( room - 3 ))@
+}
+SED
+try "vnext_ui_row_description_edge_far_column" "a description and a tag that end in the last column a line may have are whole" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^      _ui_cut "\$desc" \$(( room - 4 - _UI_T ))$@      _ui_cut "$desc" $(( room - 5 - _UI_T ))@
+}
+SED
+try "vnext_ui_row_description_edge_tag" "a description and a tag that end in the last column a line may have are whole" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^      _ui_cut "\$desc" \$(( room - 2 ))$@      _ui_cut "$desc" $(( room - 3 ))@
+}
+SED
+try "vnext_ui_row_description_edge_alone" "a description and a tag that end in the last column a line may have are whole" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^      room=\$(( room - 2 - _UI_T ))$@      room=$(( room - 3 - _UI_T ))@
+}
+SED
+try "vnext_ui_row_tag_edge_after_description" "a description and a tag that end in the last column a line may have are whole" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^      room=\$(( room - 2 ))$@      room=$(( room - 3 ))@
+}
+SED
+try "vnext_ui_row_tag_edge_no_column" "a description and a tag that end in the last column a line may have are whole" "$CLI" "$UI_KIT_BATS"
+
+# A label's column wider than the window was not cut to it, then a number
+# stood where the label does.
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  /^  \[ "\$labelw" -gt "\$room" \] && labelw="\$room"$/d
+}
+SED
+try "vnext_ui_value_label_narrow_window" "a frame of every builder is never wider than the window less one column" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  /^    _ui_pad "\$label" \$(( labelw - extra ))$/d
+}
+SED
+try "vnext_ui_value_label_is_the_label" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  /^    room=\$(( room - labelw ))$/d
+}
+SED
+try "vnext_ui_value_label_room" "a frame of every builder is never wider than the window less one column" "$CLI" "$UI_KIT_BATS"
+
+# The columns of a table row that fit to the column were cut a column early.
+cat > "$SED_TMP" << 'SED'
+/^_ui_table()/,/^}$/{
+  s@^  _ui_cut "\$2" \$(( _UI_W - 4 ))$@  _ui_cut "$2" $(( _UI_W - 5 ))@
+}
+SED
+try "vnext_ui_table_columns_edge" "a table row has its columns dim and its free text last" "$CLI" "$UI_KIT_BATS"
+
+# A free line left its last column empty where a text of one character fits,
+# then drew a text after one that was cut.
+cat > "$SED_TMP" << 'SED'
+/^_ui_text()/,/^}$/{
+  s@^  while \[ \$# -ge 2 \] && \[ "\$room" -gt 0 \]; do$@  while [ $# -ge 2 ] \&\& [ "$room" -gt 1 ]; do@
+}
+SED
+try "vnext_ui_text_last_column" "a free line holds its texts one after the other" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_text()/,/^}$/{
+  /^    if \[ "\$_UI_T" != "\$2" \]; then break; fi$/d
+}
+SED
+try "vnext_ui_text_after_a_cut" "a free line holds its texts one after the other" "$CLI" "$UI_KIT_BATS"
+
+# A status label that fits to the column was cut a column early, then one
+# longer than the window was not cut at all.
+cat > "$SED_TMP" << 'SED'
+/^_ui_status()/,/^}$/{
+  s@^    _ui_cut "\$label" \$(( _UI_W - 2 ))$@    _ui_cut "$label" $(( _UI_W - 3 ))@
+}
+SED
+try "vnext_ui_status_label_edge" "the status line says what enter would do after a dim label" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_status()/,/^}$/{
+  /^    label="\$_UI_T"$/d
+}
+SED
+try "vnext_ui_status_label_cut" "the status line says what enter would do after a dim label" "$CLI" "$UI_KIT_BATS"
+
+# The loop and the question whether the window was resized said no with
+# another status than 1.
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s@^    "\$1" || return 1$@    "$1" || return 2@
+}
+SED
+try "vnext_ui_loop_no_frame_status" "the loop ends with status 1 and nothing drawn" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s@^    _ui_paint || return 1$@    _ui_paint || return 2@
+}
+SED
+try "vnext_ui_loop_too_tall_status" "the loop ends with status 1 and nothing drawn" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_resized()/,/^}$/{
+  s@^  \[ "\$_UI_WINCH" = 1 \] || return 1$@  [ "$_UI_WINCH" = 1 ] || return 2@
+}
+SED
+try "vnext_ui_resized_status" "the loop measures the window again once" "$CLI" "$UI_KIT_BATS"
+
+
+# ── The grammar of a screen, read off a real terminal (2026-11) ──
+# Each of these changes a colour or a column of a builder that no assertion
+# of its test reads: the walks of the screen kit's demo there are judged by
+# the rules of test/pty/ptycheck.py frames alone (margin, title, mark,
+# warning, foot), which must name the fault.
+
+# A context line one column into the margin.
+cat > "$SED_TMP" << 'SED'
+/^_ui_note()/,/^}$/{
+  s@_ui_line "  \${_UI_D}\${head}\${_UI_T}\${_UI_R}"@_ui_line " ${_UI_D}${head}${_UI_T}${_UI_R}"@
+}
+SED
+try "vnext_ui_rule_margin" "no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters" "$CLI" "$PTY_SCREENS_BATS"
+
+# A title whose name is not bold.
+cat > "$SED_TMP" << 'SED'
+/^_ui_title()/,/^}$/{
+  s@\${_UI_B}\${name}\${_UI_R}@${name}@
+}
+SED
+try "vnext_ui_rule_title" "no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters" "$CLI" "$PTY_SCREENS_BATS"
+
+# A cursor mark that is not cyan.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@lead="  \${_UI_C}▸\${_UI_R} "@lead="  ▸ "@
+}
+SED
+try "vnext_ui_rule_mark" "no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters" "$CLI" "$PTY_SCREENS_BATS"
+
+# The second line of a warning in the pane dim, which is the orange line the
+# maintainer saw. Then a warning in the head that is not amber.
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  s@^      "  "\*) if \[ "\$prev" = "\$_UI_E" \] || \[ "\$prev" = "\$_UI_A" \]; then c="\$prev"; else c="\$_UI_D"; fi ;;$@      "  "*) c="$_UI_D" ;;@
+}
+SED
+try "vnext_ui_rule_warning" "no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters" "$CLI" "$PTY_SCREENS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_warn()/,/^}$/{
+  s@^  _ui_line "  \${_UI_A}\${_UI_T}\${_UI_R}"$@  _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"@
+}
+SED
+try "vnext_ui_rule_warning_head" "no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters" "$CLI" "$PTY_SCREENS_BATS"
+
+# Key hints that are not dim.
+cat > "$SED_TMP" << 'SED'
+/^_ui_keys()/,/^}$/{
+  s@^  _ui_line "  \${_UI_D}\${_UI_T}\${_UI_R}"$@  _ui_line "  ${_UI_T}"@
+}
+SED
+try "vnext_ui_rule_foot" "no screen of the screen kit's demo breaks in a terminal that draws ambiguous-width characters" "$CLI" "$PTY_SCREENS_BATS"
+
+# The golden frames of the demo see a colour and a column of a builder: the
+# free text of a table row that lost its bold under the cursor, a hint that
+# left its column.
+cat > "$SED_TMP" << 'SED'
+/^_ui_table()/,/^}$/{
+  s@text="  \${_UI_B}\${text}\${_UI_R}"@text="  ${text}"@
+}
+SED
+try "vnext_screens_demo_colour_only" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  /^    if \[ "\${#value}" -lt "\$valuew" \]; then printf -v pad '%\*s' \$(( valuew - \${#value} )) ""; fi$/d
+}
+SED
+try "vnext_screens_demo_one_column" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The title the list holds for a screen is what its walks open on.
+cat > "$SED_TMP" << 'SED'
+s@^_UI_SCREENS="egress:Cleat egress"$@_UI_SCREENS="egress:Cleat Egress"@
+SED
+try "vnext_screens_title_in_list" "every screen the kit lists has scenes of its own name" "$CLI" "$PTY_SCREENS_BATS"
+
+# The way out of a screen took a write to a terminal that is gone for the
+# command's own failure: after a hangup the editor ended with status 1.
+cat > "$SED_TMP" << 'SED'
+/^_ui_restore()/,/^}$/{
+  s@^  } 2>/dev/null || true$@  }@
+}
+SED
+try "vnext_ui_restore_dead_terminal" "a screen whose window was closed ended with status 1"
+try "vnext_ui_restore_dead_terminal_demo" "the screen kit's demo screen leaves at a hangup with status 130" "$CLI" "$PTY_SCREENS_BATS"
+
+# A hangup no longer ended a screen with status 130.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^    trap 'exit 130' INT TERM HUP$@    trap 'exit 130' INT TERM@
+}
+SED
+try "vnext_ui_hangup_status" "the screen kit's demo screen leaves at a hangup with status 130" "$CLI" "$PTY_SCREENS_BATS"
+
+# The loop never measured the window after a resize: the demo went on
+# drawing frames for the window it opened in.
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  /^    _ui_resized || true$/d
+}
+SED
+try "vnext_screens_demo_resize" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

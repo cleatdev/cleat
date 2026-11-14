@@ -27,15 +27,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 224 frames of 43 walks in 27 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 270 frames of 53 walks in 36 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-list">account-list</a><br>
 <a href="#account-menu">account-menu</a><br>
 <a href="#config-ctrl-c">config-ctrl-c</a><br>
+<a href="#config-egress-off">config-egress-off</a><br>
 <a href="#config-global">config-global</a><br>
 <a href="#config-project">config-project</a><br>
 <a href="#config-save">config-save</a><br>
+<a href="#demo-ctrl-c">demo-ctrl-c</a><br>
+<a href="#demo-field">demo-field</a><br>
+<a href="#demo-project">demo-project</a><br>
+<a href="#demo-resize">demo-resize</a><br>
+<a href="#demo-small">demo-small</a><br>
+<a href="#demo-trust">demo-trust</a><br>
+<a href="#demo-window">demo-window</a><br>
 <a href="#egress-add">egress-add</a><br>
 <a href="#egress-box">egress-box</a><br>
 <a href="#egress-ctrl-c">egress-ctrl-c</a><br>
@@ -46,6 +54,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#egress-mac">egress-mac</a><br>
 <a href="#egress-off-over-strict">egress-off-over-strict</a><br>
 <a href="#egress-review">egress-review</a><br>
+<a href="#egress-typed-host">egress-typed-host</a><br>
 <a href="#egress-validated">egress-validated</a><br>
 <a href="#kit-ctrl-c">kit-ctrl-c</a><br>
 <a href="#kit-list">kit-list</a><br>
@@ -59,7 +68,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="account-ctrl-c">account-ctrl-c</h2>
 <p>cleat account left with Ctrl-C: the list stays under the cursor.</p>
 <p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
-<p>known today: <span class="k">breaks below until step 11</span></p>
+<p>known today: <span class="k">breaks title until step 11, foot until step 11, below until step 11</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
@@ -90,6 +99,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="account-list">account-list</h2>
 <p>cleat account: the list as it opens on the shared login, the cursor on each of the two stored accounts, then q.</p>
 <p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
+<p>known today: <span class="k">breaks title until step 11, foot until step 11</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -192,7 +202,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="account-menu">account-menu</h2>
 <p>cleat account, enter on an account: its menu, the cursor on Rename, then Esc and the list again.</p>
 <p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
-<p>known today: <span class="k">breaks origin until step 11, keys until step 11</span></p>
+<p>known today: <span class="k">breaks title until step 11, foot until step 11, origin until step 11, keys until step 11</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -295,7 +305,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="config-ctrl-c">config-ctrl-c</h2>
 <p>cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks below until step 7, restored under bash 3 only until step 7</span></p>
+<p>known today: <span class="k">breaks title until step 7, below until step 7, restored under bash 3 only until step 7</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
 <div class="row">
 <figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
@@ -323,9 +333,113 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
 </div>
+<h2 id="config-egress-off">config-egress-off</h2>
+<p>cleat config with a strict policy on disk: the Egress row turned off and saved, which opens the egress editor on its flat list with the mode on off, then the find row with the key hint a list of packs has.</p>
+<p><span class="k">cleat config</span> &nbsp; setup: <span class="k">every box: mode = strict, pack = npm</span></p>
+<p>known today: <span class="k">breaks title until step 7</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>egress-row-off <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
+    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
+    memory  default  <i class="s1">(per-box RAM ceiling)</i>
+    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Egress</i>  off      on save, confirm on the next screen
+
+    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
+
+
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+</pre></figure>
+<figure><figcaption>editor-on-off <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+  <i class="s3">▸</i> Mode  ‹ <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+
+  <i class="s1">Packs (space toggles)                                               1-5 of 26</i>
+    [/] Find a pack
+    [<i class="s2">✔</i>] npm               <i class="s1">npm, pnpm and yarn</i>
+    [<i class="s1">·</i>] github            <i class="s1">git, gh and tarballs</i>
+    [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
+  <i class="s1">Hosts (space toggles)</i>
+    [+] Add a host
+
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
+
+  <i class="s1">On save:</i> no control for new boxes
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>find-a-pack <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    off        <i class="s1">(no control for new boxes)</i>
+
+  <i class="s1">Packs (space toggles)                                               1-5 of 26</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a pack</i>
+    [<i class="s2">✔</i>] npm               <i class="s1">npm, pnpm and yarn</i>
+    [<i class="s1">·</i>] github            <i class="s1">git, gh and tarballs</i>
+    [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
+  <i class="s1">Hosts (space toggles)</i>
+    [+] Add a host
+
+    <i class="s1">Shows only the packs whose name contains some text.</i>
+    <i class="s1">Ticked packs outside the match stay ticked.</i>
+    <i class="s1">Space asks for the text.</i>
+
+
+  <i class="s1">On save:</i> no control for new boxes
+  <i class="s1">↑/↓ move  space find a pack  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    off        <i class="s1">(no control for new boxes)</i>
+
+  <i class="s1">Packs (space toggles)                                               1-5 of 26</i>
+  <i class="s3">▸</i> [/] <i class="s0">Find a pack</i>
+    [<i class="s2">✔</i>] npm               <i class="s1">npm, pnpm and yarn</i>
+    [<i class="s1">·</i>] github            <i class="s1">git, gh and tarballs</i>
+    [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
+    [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
+  <i class="s1">Hosts (space toggles)</i>
+    [+] Add a host
+
+    <i class="s1">Shows only the packs whose name contains some text.</i>
+    <i class="s1">Ticked packs outside the match stay ticked.</i>
+    <i class="s1">Space asks for the text.</i>
+
+
+  <i class="s1">On save:</i> no control for new boxes
+  <i class="s1">↑/↓ move  space find a pack  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
 <h2 id="config-global">config-global</h2>
 <p>cleat config: as it opens, a capability ticked, the cursor moved, memory and cpus changed, the Egress row and the last row ticked, then Esc.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
@@ -1196,6 +1310,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="config-project">config-project</h2>
 <p>cleat config --project: the project scope with its memory note, env ticked, saved and the question about .cleat.env.</p>
 <p><span class="k">cleat config --project</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
@@ -1421,6 +1536,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="config-save">config-save</h2>
 <p>cleat config saved with enter: the saved line, the question before ./.cleat is written and a no.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>before-enter <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
@@ -1587,6 +1703,835 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Write this .cleat? <i class="s1">[y/N]</i> n
   <i class="s4">▸</i> Skipped .cleat
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="demo-ctrl-c">demo-ctrl-c</h2>
+<p>The demo left with Ctrl-C: the frame stays, one blank line under it and no closing line.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 21 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">web</i>         ~/work/web
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+<b class="cur"> </b>
+
+
+</pre></figure>
+</div>
+<h2 id="demo-field">demo-field</h2>
+<p>The demo&#x27;s typed field: the prompt in place of the key hints, a path refused in red on both of its lines, a path taken and its row added with a note for one frame.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>prompt <span>main screen, cursor at row 19 col 18</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
+
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s0">Project path &gt;</i> <b class="cur"> </b>
+
+
+
+
+</pre></figure>
+<figure><figcaption>refused <span>main screen, cursor at row 19 col 18</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
+    <i class="s6">✖ site is no path Cleat can find.</i>
+      <i class="s6">It starts with neither / nor ~/.</i>
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s0">Project path &gt;</i> <b class="cur"> </b>
+
+
+
+
+</pre></figure>
+<figure><figcaption>typed <span>main screen, cursor at row 19 col 29</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">The path of a project, like ~/work/site. Esc goes back.</i>
+    <i class="s6">✖ site is no path Cleat can find.</i>
+      <i class="s6">It starts with neither / nor ~/.</i>
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s0">Project path &gt;</i> ~/work/site<b class="cur"> </b>
+
+
+
+
+</pre></figure>
+<figure><figcaption>added <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">site</i>        ~/work/site
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">Added site.</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">site</i>        ~/work/site
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">Added site.</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+</pre></figure>
+</div>
+<h2 id="demo-project">demo-project</h2>
+<p>The demo&#x27;s second level, opened with the right arrow: a project&#x27;s own screen under its name, the memory turned up to 8g with its amber note and no arrow left to turn, the cpus row, a setup line under the cursor, then esc back to the list.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>project <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">api-server</i> <i class="s1">(what its .cleat asks for)</i>
+  <i class="s1">~/work/api-server/.cleat</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory    <i class="s0">default</i> ›  <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit)</i>
+
+  <i class="s1">Setup (run once in a new box)</i>
+    <i class="s1">1</i>  sudo apt-get update
+    <i class="s1">2</i>  sudo apt-get install -y ripgrep
+
+    <i class="s1">The most memory a box of this project may use.</i>
+
+
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>memory-4g <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">api-server</i> <i class="s1">(what its .cleat asks for)</i>
+  <i class="s1">~/work/api-server/.cleat</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">4g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit)</i>
+
+  <i class="s1">Setup (run once in a new box)</i>
+    <i class="s1">1</i>  sudo apt-get update
+    <i class="s1">2</i>  sudo apt-get install -y ripgrep
+
+    <i class="s1">The most memory a box of this project may use.</i>
+
+
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>memory-8g <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">api-server</i> <i class="s1">(what its .cleat asks for)</i>
+  <i class="s1">~/work/api-server/.cleat</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">8g</i>         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit)</i>
+
+  <i class="s1">Setup (run once in a new box)</i>
+    <i class="s1">1</i>  sudo apt-get update
+    <i class="s1">2</i>  sudo apt-get install -y ripgrep
+
+    <i class="s5">! A box that grows to 8g can starve a small Docker VM,</i>
+      <i class="s5">which then stops processes inside it.</i>
+
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>cpus <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">api-server</i> <i class="s1">(what its .cleat asks for)</i>
+  <i class="s1">~/work/api-server/.cleat</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> cpus      <i class="s0">all</i> ›      <i class="s1">(core limit)</i>
+
+  <i class="s1">Setup (run once in a new box)</i>
+    <i class="s1">1</i>  sudo apt-get update
+    <i class="s1">2</i>  sudo apt-get install -y ripgrep
+
+    <i class="s1">How many cores a box of this project may use.</i>
+
+
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>setup-line <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">api-server</i> <i class="s1">(what its .cleat asks for)</i>
+  <i class="s1">~/work/api-server/.cleat</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit)</i>
+
+  <i class="s1">Setup (run once in a new box)</i>
+  <i class="s3">▸</i> 1  <i class="s0">sudo apt-get update</i>
+    <i class="s1">2</i>  sudo apt-get install -y ripgrep
+
+    <i class="s1">Runs once as the coder user when a box is made.</i>
+    <i class="s1">Cleat showed this line before it ran it the first time.</i>
+
+  <i class="s1">↑/↓ move  ⏎ save  esc back  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 22 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+</pre></figure>
+</div>
+<h2 id="demo-resize">demo-resize</h2>
+<p>The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased and the typed form goes on under the blank line.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>before <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>smaller <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves …</i>
+
+  <i class="s1">Projects (space toggles, → opens)               1-4 of 5</i>
+    [<i class="s2">✔</i>] api-server  <i class="s1">~/work/api-server           setup</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">web</i>         ~/work/web
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                 <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site             gone</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its nex…</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>typed-form <span>main screen, cursor at row 10 col 5</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat y…</i>
+   1 [✔] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat y…</i>
+   1 [✔] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; q
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="demo-small">demo-small</h2>
+<p>The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>40 columns by 12 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>typed-form <span>main screen, cursor at row 10 col 5</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat y…</i>
+   1 [✔] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; <b class="cur"> </b>
+
+</pre></figure>
+<figure><figcaption>unticked <span>main screen, cursor at row 12 col 5</span></figcaption><pre style="width:40ch">  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; 1
+
+   1 [·] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; <b class="cur"> </b></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:40ch">  &gt; 1
+
+   1 [·] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; done
+  <i class="s2">✔ Kept 3 of 5. A demo writes nothing.</i>
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="demo-trust">demo-trust</h2>
+<p>The screen kit&#x27;s demo, no command of cleat: a list as it opens, a tick taken off, the row whose .cleat changed with its amber pane, the row that is gone with its red pane, the row that adds one, then enter. Then the same in the smallest window that holds it, where the list gets a window and its texts are cut.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>unticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs</i>        ~/work/docs                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s5">! Its .cleat changed since you approved it. Cleat asks</i>
+      <i class="s5">again at its next start, whatever you choose here.</i>
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>gone <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+  <i class="s3">▸</i> [<i class="s6">✖</i>] <i class="s0">old-site</i>    ~/work/old-site               <i class="s1">gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s6">✖ ~/work/old-site is gone, so its tick cannot be put back.</i>
+      <i class="s6">The row leaves the list at the next save.</i>
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">Trusts one more project: Cleat then starts it without asking.</i>
+
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space type the name  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 22 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+    [<i class="s1">·</i>] api-server  <i class="s1">~/work/api-server             setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">Trusts one more project: Cleat then starts it without asking.</i>
+
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space type the name  ⏎ save  q cancel</i>
+
+  <i class="s2">✔ Kept 3 of 5. A demo writes nothing.</i>
+<b class="cur"> </b>
+
+</pre></figure>
+</div>
+<h3>54 columns by 16 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:54ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and …</i>
+
+  <i class="s1">Projects (space toggles, → opens)         1-2 of 5</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>  ~/work/api-server     <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new…</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at i…</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>unticked <span>main screen, cursor hidden</span></figcaption><pre style="width:54ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and …</i>
+
+  <i class="s1">Projects (space toggles, → opens)         1-2 of 5</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">api-server</i>  ~/work/api-server     <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new…</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at i…</i>
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>changed <span>main screen, cursor hidden</span></figcaption><pre style="width:54ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and …</i>
+
+  <i class="s1">Projects (space toggles, → opens)         2-3 of 5</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs</i>        ~/work/docs           <i class="s5">! changed</i>
+    [+] Another project
+
+    <i class="s5">! Its .cleat changed since you approved it. Cle…</i>
+      <i class="s5">again at its next start, whatever you choose …</i>
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>gone <span>main screen, cursor hidden</span></figcaption><pre style="width:54ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and …</i>
+
+  <i class="s1">Projects (space toggles, → opens)         3-4 of 5</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>           <i class="s5">! changed</i>
+  <i class="s3">▸</i> [<i class="s6">✖</i>] <i class="s0">old-site</i>    ~/work/old-site       <i class="s1">gone</i>
+    [+] Another project
+
+    <i class="s6">✖ ~/work/old-site is gone, so its tick cannot b…</i>
+      <i class="s6">The row leaves the list at the next save.</i>
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:54ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and …</i>
+
+  <i class="s1">Projects (space toggles, → opens)         4-5 of 5</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">Trusts one more project: Cleat then starts it w…</i>
+
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space type the name  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:54ch">  <i class="s5">! A demo of the screen kit. It reads no file and …</i>
+
+  <i class="s1">Projects (space toggles, → opens)         4-5 of 5</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site       gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">Trusts one more project: Cleat then starts it w…</i>
+
+
+
+  <i class="s1">On save:</i> 3 trusted, 2 forgotten
+  <i class="s1">↑/↓ move  space type the name  ⏎ save  q cancel</i>
+
+  <i class="s2">✔ Kept 3 of 5. A demo writes nothing.</i>
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="demo-window">demo-window</h2>
+<p>The demo with nine projects in a window of 20 rows: six are shown with a counter at the right edge, the window follows the cursor down to the last row and stays put on the way back up.</p>
+<p><span class="k">test/pty/demo-screen.bash 9</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 20 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>top <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)                                   1-6 of 9</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>     ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web            <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs           <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra          <i class="s1">~/work/infra</i>
+    [<i class="s2">✔</i>] mobile         <i class="s1">~/work/mobile</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 8 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>follows <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)                                   2-7 of 9</i>
+    [<i class="s2">✔</i>] web            <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs           <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra          <i class="s1">~/work/infra</i>
+    [<i class="s2">✔</i>] mobile         <i class="s1">~/work/mobile</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 8 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>last-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
+    [<i class="s6">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra          <i class="s1">~/work/infra</i>
+    [<i class="s2">✔</i>] mobile         <i class="s1">~/work/mobile</i>
+    [<i class="s2">✔</i>] data-pipeline  <i class="s1">~/work/data-pipeline</i>
+    [<i class="s2">✔</i>] design-system  <i class="s1">~/work/design-system</i>
+    [<i class="s2">✔</i>] playground     <i class="s1">~/work/playground</i>
+  <i class="s3">▸</i> [+] <i class="s0">Another project</i>
+
+    <i class="s1">Trusts one more project: Cleat then starts it without asking.</i>
+
+
+
+  <i class="s1">On save:</i> 8 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space type the name  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>stays-put <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
+    [<i class="s6">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra          <i class="s1">~/work/infra</i>
+    [<i class="s2">✔</i>] mobile         <i class="s1">~/work/mobile</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
+    [<i class="s2">✔</i>] design-system  <i class="s1">~/work/design-system</i>
+    [<i class="s2">✔</i>] playground     <i class="s1">~/work/playground</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 8 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)                                   4-9 of 9</i>
+    [<i class="s6">✖</i>] old-site       <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra          <i class="s1">~/work/infra</i>
+    [<i class="s2">✔</i>] mobile         <i class="s1">~/work/mobile</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">data-pipeline</i>  ~/work/data-pipeline
+    [<i class="s2">✔</i>] design-system  <i class="s1">~/work/design-system</i>
+    [<i class="s2">✔</i>] playground     <i class="s1">~/work/playground</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat asks for nothing beyond the defaults.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 8 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-add">egress-add</h2>
@@ -5253,6 +6198,132 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 </div>
+<h2 id="egress-typed-host">egress-typed-host</h2>
+<p>A service with a host that has a part to type: found by its name, its hosts, the cursor on that host with the key hint that says so, the prompt for the part and the host a typed name makes.</p>
+<p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>its-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+  <i class="s0">atlassian</i> <i class="s1">(Bitbucket and Atlassian)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">id.atlassian.com</i>                        <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] api.atlassian.com                       <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] bitbucket.org                           <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] api.bitbucket.org                       <i class="s1">comes with the service</i>
+    [+] {site}.atlassian.net                    <i class="s5">! not checked</i>
+
+    <i class="s1">Atlassian sign-in</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">It comes with the service: one tick for all 4.</i>
+    <i class="s1">Checked 2026-09-21.</i>
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>typed-host <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+  <i class="s0">atlassian</i> <i class="s1">(Bitbucket and Atlassian)</i>
+    [<i class="s1">·</i>] id.atlassian.com                        <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] api.atlassian.com                       <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] bitbucket.org                           <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] api.bitbucket.org                       <i class="s1">comes with the service</i>
+  <i class="s3">▸</i> [+] <i class="s0">{site}.atlassian.net</i>                    <i class="s5">! not checked</i>
+
+    <i class="s1">Your Jira or Confluence site, typed by you</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Space asks for the part in braces.</i>
+    <i class="s1">It is saved as a host of your own.</i>
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space type the name  ⏎ save  esc back  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>prompt <span>main screen, cursor at row 19 col 12</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+  <i class="s0">atlassian</i> <i class="s1">(Bitbucket and Atlassian)</i>
+    [<i class="s1">·</i>] id.atlassian.com                        <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] api.atlassian.com                       <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] bitbucket.org                           <i class="s1">comes with the service</i>
+    [<i class="s1">·</i>] api.bitbucket.org                       <i class="s1">comes with the service</i>
+  <i class="s3">▸</i> [+] <i class="s0">{site}.atlassian.net</i>                    <i class="s5">! not checked</i>
+
+    <i class="s1">Type only the {site} part, like acme.</i>
+    <i class="s1">Letters, digits and dashes. Esc goes back.</i>
+
+
+
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s0">{site} &gt;</i> <b class="cur"> </b>
+
+
+
+
+</pre></figure>
+<figure><figcaption>added <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services matching &quot;atlas&quot; (space toggles)                             1 of 26</i>
+    [/] Find a service           <i class="s1">atlas</i>
+    [<i class="s1">·</i>] atlassian         <i class="s1">Bitbucket and Atlassian</i>
+  <i class="s1">Hosts (space toggles)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">acme.atlassian.net</i>                              <i class="s5">! not checked</i>
+    [+] Add a host
+
+    <i class="s1">acme.atlassian.net</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+
+  <i class="s1">Added acme.atlassian.net as a host of your own.</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
+  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
+  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
+
+    Mode    strict     <i class="s1">(only the hosts ticked below)</i>
+
+  <i class="s1">Services matching &quot;atlas&quot; (space toggles)                             1 of 26</i>
+    [/] Find a service           <i class="s1">atlas</i>
+    [<i class="s1">·</i>] atlassian         <i class="s1">Bitbucket and Atlassian</i>
+  <i class="s1">Hosts (space toggles)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">acme.atlassian.net</i>                              <i class="s5">! not checked</i>
+    [+] Add a host
+
+    <i class="s1">acme.atlassian.net</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+
+  <i class="s1">Added acme.atlassian.net as a host of your own.</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
 <h2 id="egress-validated">egress-validated</h2>
 <p>On an engine cleat has validated, as on a Mac with Docker Desktop: no engine line, down to the 22 row minimum.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">a validated engine</span></p>
@@ -5449,7 +6520,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="kit-ctrl-c">kit-ctrl-c</h2>
 <p>cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks keys until step 9, below until step 9, restored under bash 3 only until step 9</span></p>
+<p>known today: <span class="k">breaks title until step 9, keys until step 9, below until step 9, restored under bash 3 only until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
 <div class="row">
 <figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
@@ -5480,7 +6551,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="kit-list">kit-list</h2>
 <p>cleat kit: the list as it opens with the kit&#x27;s description under it, the cursor on none, then q.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks keys until step 9</span></p>
+<p>known today: <span class="k">breaks title until step 9, keys until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -5559,7 +6630,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="kit-models">kit-models</h2>
 <p>cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks keys until step 9</span></p>
+<p>known today: <span class="k">breaks title until step 9, keys until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
@@ -5662,7 +6733,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="session-ctrl-c">session-ctrl-c</h2>
 <p>cleat session left with Ctrl-C: the list stays under the cursor.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks below until step 10</span></p>
+<p>known today: <span class="k">breaks title until step 10, below until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
@@ -5693,6 +6764,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="session-list">session-list</h2>
 <p>cleat session: the list as it opens, the cursor on the second and on the last session, then q.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<p>known today: <span class="k">breaks title until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -5795,7 +6867,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="session-menu">session-menu</h2>
 <p>cleat session, enter on a session: its menu, the cursor on Delete, then Esc and the list again.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks origin until step 10, keys until step 10</span></p>
+<p>known today: <span class="k">breaks title until step 10, origin until step 10, keys until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -5898,6 +6970,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="session-trash">session-trash</h2>
 <p>cleat session, the trash behind the right arrow: its two sessions, the cursor on the second, the left arrow and the list again.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<p>known today: <span class="k">breaks title until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">

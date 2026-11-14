@@ -1,0 +1,1651 @@
+#!/usr/bin/env bats
+# ── The screen kit ───────────────────────────────────────────────────────────
+#
+# Every screen of cleat that reads keys is built on the functions named _ui_
+# in bin/cleat. This file holds the kit by its bytes and by its widths, with
+# no screen in between: the region (open, paint, close, the way to printed
+# lines and back), the builders a frame is made of, the width rule, the
+# helpers, the loop and the key seam every screen's tests use.
+#
+# A real terminal sees the same bytes in egress_pty.bats and pty_screens.bats,
+# where test/pty/demo-screen.bash is walked: a screen made of nothing but the
+# kit. The source guards that keep every other function from drawing or
+# reading a key are in regressions.bats.
+load "../setup"
+
+setup() {
+  _common_setup
+  source_cli
+  # The kit counts characters, which bash does in the locale it runs in. A
+  # person's terminal is UTF-8, so the tests are too, in a locale this host
+  # has. A test that holds a character outside ASCII to a width needs it.
+  KIT_LOCALE="$(_kit_utf8_locale)"
+  if [ -n "$KIT_LOCALE" ]; then
+    LC_ALL="$KIT_LOCALE"
+    export LC_ALL
+  fi
+  _window 24 80
+}
+teardown() { _common_teardown; }
+
+# A UTF-8 locale this host has, the plain ones first, as test/pty/pty.bash
+# picks it: Linux ships C.utf8 and a Mac en_US.UTF-8.
+_kit_utf8_locale() {
+  local all pick
+  all="$(locale -a 2>/dev/null || true)"
+  for pick in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+    if printf '%s\n' "$all" | grep -x "$pick" >/dev/null; then
+      printf '%s' "$pick"
+      return 0
+    fi
+  done
+  printf '%s\n' "$all" | grep -iE '\.(utf-?8)$' | head -1 || true
+}
+# For a test that counts a character outside ASCII: a host with no UTF-8
+# locale skips it, as an environment fact.
+_utf8() {
+  [ -n "$KIT_LOCALE" ] || skip "no UTF-8 locale available on this host"
+}
+
+# A window of <rows> by <columns>, measured, with the colours loaded. eval,
+# because inside a nested definition $1 is the inner function's own argument.
+_window() {
+  eval "_term_rows() { echo $1; }; _term_cols() { echo $2; }"
+  _ui_measure
+  _ui_colours
+}
+
+# The frame built so far with a word for each colour and no erase: <b> bold,
+# <d> dim, <g> green, <a> amber, <e> red, <c> cyan and <0> the reset.
+_shown() {
+  local f="$_UI_F" k=$'\033[K' b=$'\033[1m' d=$'\033[2m' r=$'\033[0m' g=$'\033[0;32m' a=$'\033[38;5;214m' e=$'\033[0;31m' c=$'\033[0;36m'
+  f="${f//"$k"/}"
+  f="${f//"$b"/<b>}"
+  f="${f//"$d"/<d>}"
+  f="${f//"$r"/<0>}"
+  f="${f//"$g"/<g>}"
+  f="${f//"$a"/<a>}"
+  f="${f//"$e"/<e>}"
+  f="${f//"$c"/<c>}"
+  printf '%s\n' "$f"
+}
+# The same with every colour out: the rows as a terminal shows them.
+_rows() {
+  printf '%s\n' "$_UI_F" | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g'
+}
+# The columns <line> takes in a terminal, by this file's own table and never
+# by the kit's: one a character, two for a CJK character. With wide the eight
+# glyphs of ambiguous width take two as well, as in a Terminal.app or an
+# iTerm2 that is set to draw them so. Every character outside ASCII a test of
+# this file draws is in one of the two lists or is one column everywhere.
+_cols() {                                # <line> [wide]
+  local t="$1" cjk amb n
+  cjk="${t//[!日本語の設定中文字]/}"
+  amb="${t//[!·…●○←→↑↓é]/}"
+  n=$(( ${#t} + ${#cjk} ))
+  if [ "${2:-}" = wide ]; then n=$(( n + ${#amb} )); fi
+  echo "$n"
+}
+# The widest row of the frame built so far into MAXW. Into MAXW_WIDE goes
+# what it is where ambiguous glyphs are drawn wide.
+_frame_widths() {
+  local line cjk amb n
+  MAXW=0
+  MAXW_WIDE=0
+  while IFS= read -r line; do
+    cjk="${line//[!日本語の設定中文字]/}"
+    amb="${line//[!·…●○←→↑↓é]/}"
+    n=$(( ${#line} + ${#cjk} ))
+    if [ "$n" -gt "$MAXW" ]; then MAXW="$n"; fi
+    n=$(( n + ${#amb} ))
+    if [ "$n" -gt "$MAXW_WIDE" ]; then MAXW_WIDE="$n"; fi
+  done < <(_rows)
+}
+# The widest row of the frame built so far, printed.
+_widest() {                              # [wide]
+  _frame_widths
+  if [ "${1:-}" = wide ]; then echo "$MAXW_WIDE"; else echo "$MAXW"; fi
+}
+# One line of the frame built so far, from 1, as _shown draws it.
+_shown_line() { _shown | sed -n "${1}p"; }
+# <n> times <character> into RUN: a text of a known length.
+_run_of() {                              # <n> <character>
+  printf -v RUN '%*s' "$1" ""
+  RUN="${RUN// /$2}"
+}
+
+# ── The screen kit's region, by its bytes ───────────────────────────────────
+# What the kit writes when a region opens, paints, gives way to printed lines
+# and closes. A real terminal sees the same bytes in egress_pty.bats.
+
+@test "screen kit: a region opens with one blank line and the cursor hidden and comes back from printed lines the same way" {
+  # Echo goes off before the first byte is written. A test has no terminal
+  # to turn it off on, so the half that does it says that it ran.
+  _ui_echo_off() { printf 'ECHO OFF,'; }
+  run _ui_open egress
+  assert_output $'ECHO OFF,\n\033[?25l'
+  _UI_AT=lines
+  _UI_DRAWN=7
+  _UI_DRAIN=1
+  _ui_resume > "$TEST_TEMP/out"
+  run cat "$TEST_TEMP/out"
+  assert_output $'ECHO OFF,\n\033[?25l'
+  # No frame stands and nothing is left to drop.
+  assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN" "none 0 0"
+}
+
+@test "screen kit: a region that opens after another starts with no frame standing, nothing to drop and no resize pending" {
+  # What the region before left behind is not this one's. A frame's height
+  # kept from it would send the first close up over rows this region never
+  # drew. A resize it never answered would measure again for no reason.
+  _ui_echo_off() { :; }
+  _probe() {
+    _UI_AT=top; _UI_DRAWN=7; _UI_DRAIN=1; _UI_WINCH=1
+    _ui_open egress > /dev/null
+    echo "$_UI_ON $_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_WINCH"
+    _ui_close keep > /dev/null
+  }
+  run _probe
+  assert_output "1 none 0 0 0"
+}
+
+@test "screen kit: a region holds the interrupt and the resize while it is open and leaves neither behind when it closes" {
+  # What runs after a screen (a save that talks to Docker, the command that
+  # opened the editor from cleat config) must not meet the screen's own
+  # traps: they belong to a screen that is gone.
+  _probe() {
+    _ui_open egress > /dev/null
+    trap -p INT TERM HUP WINCH
+    echo "closed:"
+    _ui_close "$1" > /dev/null
+    trap -p INT TERM HUP WINCH
+  }
+  local how
+  for how in keep erase; do
+    run _probe "$how"
+    assert_output --partial "exit 130"
+    assert_output --partial "((_UI_WINCH = 1))"
+    assert_equal "${output##*closed:}" ""
+  done
+}
+
+@test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line while one taller than the window less a row is never painted" {
+  _UI_ROWS=5
+  _UI_AT=none
+  _UI_DRAWN=0
+  _ui_begin
+  _ui_line a
+  _ui_line b
+  _ui_line c
+  _ui_line d
+  # Four lines in a window of five rows: the most it holds. No newline after
+  # the last line and three rows up, never four.
+  run _ui_paint
+  assert_success
+  assert_output $'a\033[K\nb\033[K\nc\033[K\nd\033[K\033[J\r\033[3A'
+  # A fifth line would push the first out of the window: nothing is written.
+  _ui_line e
+  run _ui_paint
+  assert_failure
+  assert_output ""
+  # One line is its own first line: no way up is written, since a terminal
+  # reads a zero as one.
+  _ui_begin
+  _ui_line only
+  run _ui_paint
+  assert_output $'only\033[K\033[J\r'
+  # After a typed field the cursor stands on the last line of the frame
+  # before, shown. The paint hides it and goes up that frame's height first.
+  _UI_AT=prompt
+  _UI_DRAWN=4
+  _ui_begin
+  _ui_line a
+  _ui_line b
+  run _ui_paint
+  assert_output $'\033[?25l\r\033[3Aa\033[K\nb\033[K\033[J\r\033[1A'
+}
+
+@test "screen kit: closing puts the cursor under the frame or erases it, from wherever the cursor waits, as an exit does when the frame is kept" {
+  # keep: down to the last line, a blank line, the cursor shown.
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
+  run _ui_close keep
+  assert_output $'\033[4B\r\n\n\033[?25h'
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=1
+  run _ui_close keep
+  assert_output $'\r\n\n\033[?25h'
+  # From a typed field the cursor is on the last line already.
+  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
+  run _ui_close keep
+  assert_output $'\r\n\n\033[?25h'
+  # Under printed lines, or before any frame, there is nothing to step over.
+  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
+  run _ui_close keep
+  assert_output $'\033[?25h'
+  _UI_ON=1; _UI_AT=none; _UI_DRAWN=0
+  run _ui_close keep
+  assert_output $'\033[?25h'
+  # erase: back onto the blank line the region opened with, everything from
+  # there down cleared. From a field the cursor is hidden first and goes up
+  # the frame's height.
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
+  run _ui_close erase
+  assert_output $'\r\033[1A\033[J\033[?25h'
+  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
+  run _ui_close erase
+  assert_output $'\033[?25l\r\033[5A\033[J\033[?25h'
+  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
+  run _ui_close erase
+  assert_output $'\033[?25h'
+  # A signal or an exit: the frame stays, as after keep. Under printed lines
+  # the cursor may stand after a question, so it gets a line of its own.
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
+  run _ui_restore
+  assert_output $'\033[4B\r\n\n\033[?25h'
+  _UI_ON=1; _UI_AT=prompt; _UI_DRAWN=5
+  run _ui_restore
+  assert_output $'\r\n\n\033[?25h'
+  _UI_ON=1; _UI_AT=lines; _UI_DRAWN=0
+  run _ui_restore
+  assert_output $'\n\033[?25h'
+  # Once: with no region open neither writes a byte.
+  _UI_ON=0; _UI_AT=top; _UI_DRAWN=5
+  run _ui_restore
+  assert_output ""
+  run _ui_close keep
+  assert_output ""
+}
+
+@test "screen kit: a frame gives way to printed lines erased, with the cursor shown and what was typed at it marked to be dropped" {
+  _UI_ON=1; _UI_AT=top; _UI_DRAWN=5; _UI_DRAIN=0
+  _ui_handover > "$TEST_TEMP/out"
+  run cat "$TEST_TEMP/out"
+  assert_output $'\r\033[1A\033[J\033[?25h'
+  assert_equal "$_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_ON" "lines 0 1 1"
+  # A pause under printed lines: a blank line, the text, the key, then the
+  # text and the blank line gone again. It drops typed-ahead keys first.
+  _ui_drain() { _UI_DRAIN=0; printf 'DRAINED'; }
+  ui_keys OTHER
+  run _ui_pause "    Press any key to go back."
+  assert_output $'\nDRAINED    Press any key to go back.\r\033[K\033[1A'
+  # With nothing marked, nothing is dropped: a piped answer is kept.
+  _UI_DRAIN=0
+  ui_keys OTHER
+  run _ui_pause "    Press any key to go back."
+  assert_output $'\n    Press any key to go back.\r\033[K\033[1A'
+}
+
+@test "screen kit: printed lines get echo back while the region keeps the terminal's saved state for its way out" {
+  # Whatever reads a key under printed lines, the way out must put back the
+  # whole state the region found and not echo alone. A pause reads one key,
+  # for which bash takes the terminal out of line mode. bash 3.2 leaves it
+  # so when an interrupt ends that read. Every call of stty is written down
+  # in its order, with a word between the steps.
+  _is_tty() { return 0; }
+  stty() {
+    echo "stty $*" >> "$TEST_TEMP/stty.log"
+    case "$1" in -g) echo "SAVED-STATE" ;; esac
+  }
+  _say() { echo "$1" >> "$TEST_TEMP/stty.log"; }
+  _probe() {
+    _ui_open egress
+    _ui_handover
+    _say "under printed lines the region holds [$_UI_STTY]"
+    # A signal's way out, in a shell of its own, twice: the saved state and
+    # nothing the second time.
+    ( _ui_restore; _ui_restore; _say "after the way out [$_UI_ON] [$_UI_STTY]" )
+    # Back to a frame: echo off and no second save, which would take the
+    # state of that moment for the terminal's own.
+    _ui_resume
+    _say "printed lines again, then the close"
+    _ui_handover
+    _ui_close keep
+    _say "closed with [$_UI_STTY]"
+  }
+  run _probe
+  run cat "$TEST_TEMP/stty.log"
+  assert_line --index 0 "stty -g"
+  assert_line --index 1 "stty -echo"
+  assert_line --index 2 "stty SAVED-STATE"
+  assert_line --index 3 "under printed lines the region holds [SAVED-STATE]"
+  assert_line --index 4 "stty SAVED-STATE"
+  assert_line --index 5 "after the way out [0] []"
+  assert_line --index 6 "stty -echo"
+  assert_line --index 7 "printed lines again, then the close"
+  assert_line --index 8 "stty SAVED-STATE"
+  assert_line --index 9 "stty SAVED-STATE"
+  assert_line --index 10 "closed with []"
+  assert_equal "${#lines[@]}" 11
+}
+
+@test "screen kit: a screen is drawn only for a person at a terminal that takes escape sequences, told its size and is large enough" {
+  # The real check, from the file: test/setup.bash answers yes for every
+  # other test, which has no terminal. The real size readers too, since this
+  # file's setup pins the window.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p; /^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  stty() { echo "30 100"; }
+  TERM=xterm-256color
+  run _ui_can_draw 60 22
+  assert_success
+  # The window is measured on the way.
+  _ui_can_draw 60 22
+  assert_equal "$_UI_ROWS $_UI_COLS" "30 100"
+  # Smaller than asked, by a column or by a row.
+  run _ui_can_draw 100 30
+  assert_success
+  run _ui_can_draw 101 30
+  assert_failure
+  run _ui_can_draw 100 31
+  assert_failure
+  # A terminal that prints every escape sequence as text.
+  TERM=dumb
+  run _ui_can_draw 60 22
+  assert_failure
+  TERM=""
+  run _ui_can_draw 60 22
+  assert_failure
+  unset TERM
+  run _ui_can_draw 60 22
+  assert_failure
+  TERM=xterm-256color
+  # A size that was never told: stty says 0 0, or nothing. _term_size still
+  # answers 24 80 for the rows that only cut a line short.
+  stty() { echo "0 0"; }
+  run _term_measured
+  assert_failure
+  run _ui_can_draw 60 22
+  assert_failure
+  run _term_size
+  assert_output --regexp '^[1-9][0-9]* [1-9][0-9]*$'
+  stty() { return 1; }
+  run _ui_can_draw 60 22
+  assert_failure
+  stty() { echo "30 100"; }
+  run _term_measured
+  assert_success
+  # No person: a pipe on either side.
+  _is_interactive() { return 1; }
+  run _ui_can_draw 60 22
+  assert_failure
+}
+
+
+# ── A region has a name ─────────────────────────────────────────────────────
+
+@test "screen kit: a region opens under a name the list of screens holds and under no other, with nothing written when it is refused" {
+  _ui_echo_off() { printf 'ECHO OFF,'; }
+  # The editor's name is listed.
+  run _ui_open egress
+  assert_success
+  assert_output $'ECHO OFF,\n\033[?25l'
+  # A name that is not: one line that says so, no blank line, no hidden
+  # cursor, echo left alone and no trap set.
+  _probe() {
+    trap -p INT TERM HUP WINCH EXIT > "$TEST_TEMP/traps.before"
+    _ui_open "$@"
+    echo "rc=$? on=$_UI_ON"
+    trap -p INT TERM HUP WINCH EXIT > "$TEST_TEMP/traps.after"
+    if cmp -s "$TEST_TEMP/traps.before" "$TEST_TEMP/traps.after"; then echo "the traps are as they were"; else echo "a trap was set"; fi
+  }
+  run _probe nobody
+  assert_line --index 0 --partial "cleat has no screen named 'nobody'."
+  assert_line --index 1 "rc=1 on=0"
+  assert_line --index 2 "the traps are as they were"
+  assert_equal "${#lines[@]}" 3
+  refute_output --partial "ECHO OFF"
+  refute_output --partial $'\033[?25l'
+  # No name at all, the start of a name, a name with its title and a title.
+  run _probe
+  assert_line --index 1 "rc=1 on=0"
+  run _probe egr
+  assert_line --index 1 "rc=1 on=0"
+  run _probe "egress:Cleat egress"
+  assert_line --index 1 "rc=1 on=0"
+  run _probe "Cleat egress"
+  assert_line --index 1 "rc=1 on=0"
+  # A screen adds its line and opens. The name it opened under is kept.
+  _UI_SCREENS="$_UI_SCREENS"$'\n'"trust:Cleat trust"
+  _ui_open trust > /dev/null
+  assert_equal "$_UI_ON $_UI_NAME" "1 trust"
+  _ui_close keep > /dev/null
+  run _ui_open egress
+  assert_success
+  # A line with no title names no screen, alone or between two others.
+  _UI_SCREENS="bare:"
+  run _probe bare
+  assert_line --index 1 "rc=1 on=0"
+  _UI_SCREENS="egress:Cleat egress"$'\n'"bare:"$'\n'"trust:Cleat trust"
+  run _probe bare
+  assert_line --index 1 "rc=1 on=0"
+  run _ui_open trust
+  assert_success
+  # A line with no name gives no name at all a screen neither.
+  _UI_SCREENS="egress:Cleat egress"$'\n'":No name"
+  run _probe
+  assert_line --index 1 "rc=1 on=0"
+  run _probe ""
+  assert_line --index 1 "rc=1 on=0"
+}
+
+@test "screen kit: a region loads the colours itself, so a screen that never asked for them has every one of them and the erase of a line" {
+  unset _UI_B _UI_D _UI_R _UI_G _UI_A _UI_E _UI_C _UI_K
+  _ui_open egress > /dev/null
+  assert_equal "$_UI_B$_UI_D$_UI_R" $'\033[1m\033[2m\033[0m'
+  assert_equal "$_UI_G$_UI_A$_UI_E$_UI_C" $'\033[0;32m\033[38;5;214m\033[0;31m\033[0;36m'
+  assert_equal "$_UI_K" $'\033[K'
+  _ui_close keep > /dev/null
+}
+
+# ── The width rule ──────────────────────────────────────────────────────────
+# A character of printable ASCII and six glyphs take one column in every
+# terminal. Every other character is budgeted two: a CJK character takes two
+# and a glyph of ambiguous width takes two where a terminal is set to draw it
+# wide. So what the kit cuts to a width fits that width in any of them.
+
+@test "screen kit: a text is budgeted one column for a character every terminal draws narrow and two for any other" {
+  _utf8
+  local c i all=' !"#$%&'"'"'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~'
+  assert_equal "${#all}" 95
+  # Every printable ASCII character, each alone, then all of them.
+  for ((i = 0; i < ${#all}; i++)); do
+    c="${all:i:1}"
+    _ui_width "$c"
+    assert_equal "$c $_UI_T" "$c 1"
+  done
+  _ui_width "$all"
+  assert_equal "$_UI_T" 95
+  # The six glyphs that are one column everywhere.
+  for c in "▸" "✔" "✖" "‹" "›" "⏎"; do
+    _ui_width "$c"
+    assert_equal "$c $_UI_T" "$c 1"
+  done
+  # The eight of ambiguous width and a CJK character.
+  for c in "·" "…" "●" "○" "←" "→" "↑" "↓" "日" "é"; do
+    _ui_width "$c"
+    assert_equal "$c $_UI_T" "$c 2"
+  done
+  # A text is the sum of its characters. An empty one is nothing.
+  _ui_width "↑/↓ move  ⏎ save"
+  assert_equal "$_UI_T" 18
+  _ui_width "日本語 config"
+  assert_equal "$_UI_T" 13
+  _ui_width ""
+  assert_equal "$_UI_T" 0
+  # What one text was budgeted beyond its characters is not the next one's.
+  _ui_width "日本語"
+  _ui_width "config"
+  assert_equal "$_UI_T" 6
+}
+
+@test "screen kit: a text of ASCII is cut by its characters with the ellipsis in its last column" {
+  _utf8
+  _ui_fit "Mount ~/.ssh (read-only)" 24
+  assert_equal "$_UI_T" "Mount ~/.ssh (read-only)"
+  _ui_fit "Mount ~/.ssh (read-only)" 23
+  assert_equal "$_UI_T" "Mount ~/.ssh (read-onl…"
+  _ui_fit "Mount ~/.ssh (read-only)" 2
+  assert_equal "$_UI_T" "M…"
+  _ui_fit "Mount ~/.ssh (read-only)" 1
+  assert_equal "$_UI_T" "…"
+  _ui_fit "Mount ~/.ssh (read-only)" 0
+  assert_equal "$_UI_T" ""
+  _ui_fit "Mount ~/.ssh (read-only)" -3
+  assert_equal "$_UI_T" ""
+  _ui_fit "" 5
+  assert_equal "$_UI_T" ""
+  # A pattern character in the text is a character.
+  _ui_fit "a*b?c[d]e\\f" 6
+  assert_equal "$_UI_T" "a*b?c…"
+}
+
+@test "screen kit: a text with a CJK character or a glyph of ambiguous width is cut by its budget and never through a character" {
+  _utf8
+  # Six characters and twelve columns.
+  _ui_fit "日本語の設定" 12
+  assert_equal "$_UI_T" "日本語の設定"
+  # One column short: five would leave no room for the ellipsis, so four.
+  _ui_fit "日本語の設定" 11
+  assert_equal "$_UI_T" "日本語の設…"
+  _ui_fit "日本語の設定" 10
+  assert_equal "$_UI_T" "日本語の…"
+  _ui_fit "日本語の設定" 9
+  assert_equal "$_UI_T" "日本語の…"
+  _ui_fit "日本語の設定" 3
+  assert_equal "$_UI_T" "日…"
+  _ui_fit "日本語の設定" 2
+  assert_equal "$_UI_T" "…"
+  # ASCII and CJK together: each by its own width.
+  _ui_fit "Title 日本語 of the walk" 12
+  assert_equal "$_UI_T" "Title 日本…"
+  # An arrow counts two, so a text of twenty characters needs twenty-one.
+  _ui_fit "0 of 5 on. → opens." 20
+  assert_equal "$_UI_T" "0 of 5 on. → opens."
+  _ui_fit "0 of 5 on. → opens." 19
+  assert_equal "$_UI_T" "0 of 5 on. → open…"
+  # The six glyphs every terminal draws narrow are one column in a cut as
+  # in a count: a text of them that fits its room to the column is whole,
+  # whoever cuts it. A cut text keeps as many as its room has columns.
+  _ui_fit "✔ saved ⏎" 9
+  assert_equal "$_UI_T" "✔ saved ⏎"
+  _ui_cut "‹ 8g › ✖" 8
+  assert_equal "$_UI_T" "‹ 8g › ✖"
+  _ui_fit "▸✔✖‹›⏎ 日本語" 8
+  assert_equal "$_UI_T" "▸✔✖‹›⏎ …"
+  _ui_fit "日本語 ▸✔✖‹›⏎" 8 left
+  assert_equal "$_UI_T" "… ▸✔✖‹›⏎"
+  # What one text was budgeted beyond its characters is not the next one's:
+  # a text of ASCII that fits to the column after a title in Chinese.
+  _ui_fit "日本語の設定" 12
+  _ui_fit "ten chars." 10
+  assert_equal "$_UI_T" "ten chars."
+  _ui_cut "日本語の設定" 12
+  _ui_cut "ten chars." 10
+  assert_equal "$_UI_T" "ten chars."
+  # Whatever the width, what comes back is never wider than it, in a
+  # terminal that draws the ambiguous glyphs wide either.
+  local w
+  for w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+    _ui_fit "Title 日本語 → of the walk" "$w"
+    run _cols "$_UI_T"
+    assert_equal "$w $(( output <= w ))" "$w 1"
+    _ui_cut "Title 日本語 → of the walk" "$w"
+    run _cols "$_UI_T" wide
+    assert_equal "$w $(( output <= w ))" "$w 1"
+  done
+}
+
+@test "screen kit: a path is cut from its left and keeps its last part" {
+  _utf8
+  _ui_fit "/Users/sam/work/api-server/.cleat" 40 left
+  assert_equal "$_UI_T" "/Users/sam/work/api-server/.cleat"
+  _ui_fit "/Users/sam/work/api-server/.cleat" 20 left
+  assert_equal "$_UI_T" "…k/api-server/.cleat"
+  _ui_fit "/Users/sam/work/api-server/.cleat" 1 left
+  assert_equal "$_UI_T" "…"
+  _ui_fit "/Users/sam/work/api-server/.cleat" 0 left
+  assert_equal "$_UI_T" ""
+  # By the budget: a CJK directory is two columns a character.
+  _ui_fit "/Users/sam/日本語/.cleat" 14 left
+  assert_equal "$_UI_T" "…日本語/.cleat"
+  _ui_fit "/Users/sam/日本語/.cleat" 13 left
+  assert_equal "$_UI_T" "…本語/.cleat"
+  _ui_fit "/Users/sam/日本語/.cleat" 12 left
+  assert_equal "$_UI_T" "…本語/.cleat"
+  _ui_fit "/Users/sam/日本語/.cleat" 11 left
+  assert_equal "$_UI_T" "…語/.cleat"
+  # A room of more columns than the text has characters: six characters of
+  # two columns each in eleven columns keep their last five.
+  _ui_fit "日本語の設定" 11 left
+  assert_equal "$_UI_T" "…本語の設定"
+}
+
+@test "screen kit: a builder's cut leaves one column more for the ellipsis and touches no text that fits" {
+  _utf8
+  _ui_cut "Mount ~/.ssh (read-only)" 24
+  assert_equal "$_UI_T" "Mount ~/.ssh (read-only)"
+  # Cut, it ends one column before the room does: where a terminal draws
+  # the ellipsis two columns wide the text still ends inside the room.
+  _ui_cut "Mount ~/.ssh (read-only)" 23
+  assert_equal "$_UI_T" "Mount ~/.ssh (read-on…"
+  run _cols "$_UI_T" wide
+  assert_output 23
+  _ui_cut "/Users/sam/work/api-server/.cleat" 20 left
+  assert_equal "$_UI_T" "…/api-server/.cleat"
+  # Two columns hold nothing but the ellipsis and one column holds nothing.
+  _ui_cut "Mount ~/.ssh (read-only)" 2
+  assert_equal "$_UI_T" "…"
+  _ui_cut "Mount ~/.ssh (read-only)" 1
+  assert_equal "$_UI_T" ""
+}
+
+@test "screen kit: a text is padded by its characters, so a name of three characters and seven bytes lines up with a name of ASCII" {
+  _utf8
+  _ui_pad "git" 9
+  assert_equal "$_UI_T" "git      "
+  # Three characters, seven bytes: printf pads it by its bytes, two short.
+  local name="é日é" bytes
+  bytes="$(printf '%s' "$name" | LC_ALL=C wc -c | tr -d ' ')"
+  assert_equal "${#name} $bytes" "3 7"
+  _ui_pad "$name" 9
+  assert_equal "${#_UI_T}" 9
+  assert_equal "$_UI_T" "é日é      "
+  # A text as wide as the column or wider is left as it is.
+  _ui_pad "unsafe-rm" 9
+  assert_equal "$_UI_T" "unsafe-rm"
+  _ui_pad "unsafe-rm" 4
+  assert_equal "$_UI_T" "unsafe-rm"
+  _ui_pad "" 3
+  assert_equal "$_UI_T" "   "
+  _ui_pad "x" 0
+  assert_equal "$_UI_T" "x"
+}
+
+@test "screen kit: a list's window follows the cursor, stays put while the cursor is inside it and never shows a row past the last" {
+  # Nine rows in a room of four, the cursor going down from the first.
+  local first=0 cur want
+  want="0 0 0 0 1 2 3 4 5"
+  for cur in 0 1 2 3 4 5 6 7 8; do
+    _ui_window "$cur" 9 4 "$first"
+    first="$_UI_FIRST"
+    assert_equal "$cur $_UI_FIRST $_UI_PAGE" "$cur ${want%% *} 4"
+    want="${want#* }"
+  done
+  # Back up: the window stays where it is until the cursor leaves it.
+  want="5 5 5 5 4 3 2 1 0"
+  for cur in 8 7 6 5 4 3 2 1 0; do
+    _ui_window "$cur" 9 4 "$first"
+    first="$_UI_FIRST"
+    assert_equal "$cur $_UI_FIRST $_UI_PAGE" "$cur ${want%% *} 4"
+    want="${want#* }"
+  done
+  # A list that fits is shown whole from its first row.
+  _ui_window 2 3 10 0
+  assert_equal "$_UI_FIRST $_UI_PAGE" "0 3"
+  # A list that got shorter, or a window that got taller: no row past the
+  # last, so the window moves back.
+  _ui_window 4 5 4 5
+  assert_equal "$_UI_FIRST $_UI_PAGE" "1 4"
+  _ui_window 8 9 7 5
+  assert_equal "$_UI_FIRST $_UI_PAGE" "2 7"
+  # One line of room, an empty list and no room at all.
+  _ui_window 6 9 1 0
+  assert_equal "$_UI_FIRST $_UI_PAGE" "6 1"
+  _ui_window 0 0 5 0
+  assert_equal "$_UI_FIRST $_UI_PAGE" "0 0"
+  _ui_window 3 9 0 0
+  assert_equal "$_UI_PAGE" 0
+  # A window shorter than the lines that are no rows: less than no room is
+  # no room, never a page counted backwards.
+  _ui_window 3 9 -2 0
+  assert_equal "$_UI_PAGE" 0
+  # A cursor before the first row, as a list that lost its last row may
+  # leave it: the window starts at the first row, never before it.
+  _ui_window -1 3 2 0
+  assert_equal "$_UI_FIRST $_UI_PAGE" "0 2"
+  # With no first row handed over the window starts at the top.
+  _ui_window 1 9 4
+  assert_equal "$_UI_FIRST $_UI_PAGE" "0 4"
+}
+
+@test "screen kit: a path shows the home directory as a tilde on every bash and no other directory so" {
+  HOME=/Users/sam
+  _ui_path "/Users/sam/.config/cleat/config"
+  assert_equal "$_UI_T" "~/.config/cleat/config"
+  _ui_path "/Users/sam"
+  assert_equal "$_UI_T" "~"
+  # Not a directory that only starts as the home directory does.
+  _ui_path "/Users/samantha/.cleat"
+  assert_equal "$_UI_T" "/Users/samantha/.cleat"
+  _ui_path "/tmp/proj/.cleat"
+  assert_equal "$_UI_T" "/tmp/proj/.cleat"
+  _ui_path "./.cleat"
+  assert_equal "$_UI_T" "./.cleat"
+  # A home directory written with a slash at its end.
+  HOME=/Users/sam/
+  _ui_path "/Users/sam/.cleat"
+  assert_equal "$_UI_T" "~/.cleat"
+  # No home directory, or the root: every path is then shown whole.
+  HOME=/
+  _ui_path "/etc/cleat"
+  assert_equal "$_UI_T" "/etc/cleat"
+  HOME=""
+  _ui_path "/etc/cleat"
+  assert_equal "$_UI_T" "/etc/cleat"
+  # A home directory with a pattern character in its name is that name.
+  HOME="/Users/s*m"
+  _ui_path "/Users/sam/.cleat"
+  assert_equal "$_UI_T" "/Users/sam/.cleat"
+  _ui_path "/Users/s*m/.cleat"
+  assert_equal "$_UI_T" "~/.cleat"
+}
+
+# ── The builders, by their bytes ────────────────────────────────────────────
+# _shown prints the frame with a word for each colour: <b> bold, <d> dim,
+# <g> green, <a> amber, <e> red, <c> cyan, <0> the reset.
+
+@test "screen kit: the title is its name in bold at column 3 and what the screen edits dim in a parenthesis" {
+  _utf8
+  _ui_begin
+  _ui_title "Cleat trust" "projects whose .cleat you approved"
+  run _shown
+  assert_output "  <b>Cleat trust<0> <d>(projects whose .cleat you approved)<0>"
+  # A second screen about one thing has that thing as its title and may say
+  # nothing more.
+  _ui_begin
+  _ui_title "Title 1 of the walk"
+  run _shown
+  assert_output "  <b>Title 1 of the walk<0>"
+  # In a narrow window the parenthesis is cut, inside its dim.
+  _window 24 40
+  _ui_begin
+  _ui_title "Cleat trust" "projects whose .cleat you approved"
+  run _shown
+  assert_output "  <b>Cleat trust<0> <d>(projects whose .cleat …<0>"
+  run _widest wide
+  assert_output 39
+  # A name longer than the window is cut and nothing follows it.
+  _ui_begin
+  _ui_title "A session title that is far longer than a window of forty columns" "proj"
+  run _shown
+  assert_output "  <b>A session title that is far longer …<0>"
+  # A name that leaves the parenthesis two columns: cut to them it would be
+  # its ellipsis alone, a dim mark with no parenthesis, so it is left out.
+  # With three columns it opens.
+  local name="Title of thirty-four characters ok"
+  assert_equal "${#name}" 34
+  _ui_begin
+  _ui_title "$name" "proj"
+  run _shown
+  assert_output "  <b>Title of thirty-four characters ok<0>"
+  _ui_begin
+  _ui_title "${name:0:33}" "proj"
+  run _shown
+  assert_output "  <b>Title of thirty-four characters o<0> <d>(…<0>"
+}
+
+@test "screen kit: a context line is dim at column 3, cut at its end or from its left. A warning in the head is amber from its mark to its end" {
+  _utf8
+  _ui_begin
+  _ui_note "Scope: global (~/.config/cleat/config)"
+  _ui_note ""
+  _ui_warn "Docker is not running. The engine is checked at launch."
+  run _shown
+  assert_line --index 0 "  <d>Scope: global (~/.config/cleat/config)<0>"
+  assert_line --index 1 "  <a>! Docker is not running. The engine is checked at launch.<0>"
+  # The empty context line is an empty line of the frame, erased like any.
+  assert_equal "$_UI_N" 3
+  assert_equal "$_UI_F" $'  \033[2mScope: global (~/.config/cleat/config)\033[0m\033[K\n\033[K\n  \033[38;5;214m! Docker is not running. The engine is checked at launch.\033[0m\033[K'
+  _window 24 40
+  _ui_begin
+  _ui_note "File: /Users/sam/work/api-server/.cleat" left
+  _ui_note "Scope: global (~/.config/cleat/config)"
+  _ui_warn "Docker is not running. The engine is checked at launch."
+  run _shown
+  # The word in front of the path stays and the path loses its start.
+  assert_line --index 0 "  <d>File: …rs/sam/work/api-server/.cleat<0>"
+  assert_line --index 1 "  <d>Scope: global (~/.config/cleat/conf…<0>"
+  assert_line --index 2 "  <a>! Docker is not running. The engine…<0>"
+  run _widest wide
+  assert_output 39
+  # A text with no such word is cut from its left as a whole. So is one in
+  # a window that would leave the path under five columns.
+  _ui_begin
+  _ui_note "/Users/sam/work/a-project-with-a-long-name/api-server/.cleat" left
+  run _rows
+  assert_output "  …-with-a-long-name/api-server/.cleat"
+  _window 24 20
+  _ui_begin
+  _ui_note "A long word here: /Users/sam/.cleat" left
+  run _rows
+  assert_output "  …sers/sam/.cleat"
+  # Five columns for the path keep the word, four do not.
+  _window 24 14
+  _ui_begin
+  _ui_note "File: /Users/sam/.cleat" left
+  run _rows
+  assert_output "  File: …eat"
+  _window 24 13
+  _ui_begin
+  _ui_note "File: /Users/sam/.cleat" left
+  run _rows
+  assert_output "  …m/.cleat"
+}
+
+@test "screen kit: a section label is dim and its counter stands at the right edge, one column short of the window" {
+  _utf8
+  _ui_begin
+  _ui_label "Projects (space toggles)"
+  _ui_label "Projects (space toggles)" "1-4 of 9"
+  run _shown
+  assert_line --index 0 "  <d>Projects (space toggles)<0>"
+  assert_line --index 1 "  <d>Projects (space toggles)                                             1-4 of 9<0>"
+  run _widest
+  assert_output 79
+  # An arrow in the label is budgeted two columns, so its counter ends one
+  # column earlier and still inside the window where the arrow is drawn wide.
+  _ui_begin
+  _ui_label "Services (space toggles, → opens)" "1-4 of 5"
+  run _widest
+  assert_output 78
+  run _widest wide
+  assert_output 79
+  # Fewer than two columns between them: the counter is left out.
+  _window 24 37
+  _ui_begin
+  _ui_label "Projects (space toggles)" "1-4 of 9"
+  run _shown
+  assert_output "  <d>Projects (space toggles)  1-4 of 9<0>"
+  _window 24 36
+  _ui_begin
+  _ui_label "Projects (space toggles)" "1-4 of 9"
+  run _shown
+  assert_output "  <d>Projects (space toggles)<0>"
+  # Narrower than the label itself: it is cut.
+  _window 24 20
+  _ui_begin
+  _ui_label "Projects (space toggles)" "1-4 of 9"
+  run _shown
+  assert_output "  <d>Projects (space…<0>"
+}
+
+@test "screen kit: a row's mark is a tick box at columns 5 to 7, a dot at column 5 or nothing, each in its colour, with the name after it" {
+  _utf8
+  _ui_begin
+  _ui_row 0 on git 0
+  _ui_row 0 off git 0
+  _ui_row 0 some git 0
+  _ui_row 0 no git 0
+  _ui_row 0 add "Add a host" 0
+  _ui_row 0 find "Find a service" 0
+  _ui_row 0 radio-on Custom 0
+  _ui_row 0 radio-off Custom 0
+  _ui_row 0 none Rename 0
+  run _shown
+  assert_line --index 0 "    [<g>✔<0>] git"
+  assert_line --index 1 "    [<d>·<0>] git"
+  assert_line --index 2 "    [<g>-<0>] git"
+  assert_line --index 3 "    [<e>✖<0>] git"
+  assert_line --index 4 "    [+] Add a host"
+  assert_line --index 5 "    [/] Find a service"
+  assert_line --index 6 "    <g>●<0> Custom"
+  assert_line --index 7 "    <d>○<0> Custom"
+  assert_line --index 8 "    Rename"
+  assert_equal "$_UI_N" 9
+  # The name's column: 9 after a box, 7 after a dot, 5 with no mark.
+  run _rows
+  assert_line --index 0 "    [✔] git"
+  assert_line --index 6 "    ● Custom"
+  assert_line --index 8 "    Rename"
+}
+
+@test "screen kit: the row under the cursor has the cyan mark at column 3, its name bold and its description without the dim. Nothing moves" {
+  _utf8
+  _ui_begin
+  _ui_row 0 off ssh 9 "Mount ~/.ssh (read-only) and forward SSH agent"
+  _ui_row 1 off ssh 9 "Mount ~/.ssh (read-only) and forward SSH agent"
+  _ui_row 1 radio-on "Development tools" 20 "GitHub, npm, PyPI"
+  _ui_row 1 none Rename 6 "Give this session a name"
+  run _shown
+  assert_line --index 0 "    [<d>·<0>] ssh      <d>  Mount ~/.ssh (read-only) and forward SSH agent<0>"
+  assert_line --index 1 "  <c>▸<0> [<d>·<0>] <b>ssh      <0>  Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line --index 2 "  <c>▸<0> <g>●<0> <b>Development tools   <0>  GitHub, npm, PyPI"
+  assert_line --index 3 "  <c>▸<0> <b>Rename<0>  Give this session a name"
+  # The same columns on and off the cursor, but for the mark.
+  run _rows
+  assert_line --index 0 "    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line --index 1 "  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
+}
+
+@test "screen kit: a name is padded to the longest of its list and cut to it. With no width it is as long as it is" {
+  _utf8
+  _ui_begin
+  _ui_row 0 off git 9 "Mount ~/.gitconfig"
+  _ui_row 0 off unsafe-rm 9 "Disarm the rm prompt"
+  _ui_row 0 off "a-name-longer-than-nine" 9 "Its description"
+  _ui_row 0 off "Also write these to this project's .cleat" 0
+  _ui_row 0 off "a-name-longer-than-nine" 9
+  run _rows
+  assert_line --index 0 "    [·] git        Mount ~/.gitconfig"
+  assert_line --index 1 "    [·] unsafe-rm  Disarm the rm prompt"
+  assert_line --index 2 "    [·] a-name-…   Its description"
+  assert_line --index 3 "    [·] Also write these to this project's .cleat"
+  assert_line --index 4 "    [·] a-name-…"
+  # No row ends in spaces: a name is padded only when something follows it.
+  run grep -c ' $' <<< "$(_rows)"
+  assert_output 0
+  # A name outside ASCII is padded by its characters: three characters and
+  # seven bytes line up with three of ASCII.
+  _ui_begin
+  _ui_row 0 none "é日é" 9 "who"
+  _ui_row 0 none "abc" 9 "who"
+  run _rows
+  assert_line --index 0 "    é日é        who"
+  assert_line --index 1 "    abc        who"
+  # A window too narrow for the name's column: the name is cut to what is
+  # left and is still the name, in Chinese and in ASCII, with no room for
+  # its description.
+  _window 24 20
+  _ui_begin
+  _ui_row 0 on "日本語の設定" 12 "a description"
+  _ui_row 0 on "a-name-longer-than-its-column" 12 "a description"
+  run _rows
+  assert_line --index 0 --partial "    [✔] 日本語の…"
+  assert_line --index 1 "    [✔] a-name-lo…"
+  refute_output --partial "a description"
+  run _widest wide
+  assert_output 19
+}
+
+@test "screen kit: a tag stands at its column for the whole list, dim or amber after an exclamation mark. The description ends before it" {
+  _utf8
+  _ui_begin
+  _ui_row 0 off npm 8 "the registry" "5 of 5" 40
+  _ui_row 0 on github 8 "GitHub's own hosts" "! broad" 40
+  _ui_row 1 off npm 8 "the registry" "5 of 5" 40
+  _ui_row 1 on github 8 "GitHub's own hosts" "! broad" 40
+  _ui_row 0 off npm 8 "a description that is far too long for the room it has" "5 of 5" 40
+  _ui_row 0 off example.org 22 "" "blocked" 32
+  run _shown
+  # Off the cursor the description and a dim tag are one dim run.
+  assert_line --index 0 "    [<d>·<0>] npm     <d>  the registry         5 of 5<0>"
+  assert_line --index 1 "    [<g>✔<0>] github  <d>  GitHub's own hosts<0>   <a>! broad<0>"
+  # Under the cursor the description loses its dim and the tag keeps its colour.
+  assert_line --index 2 "  <c>▸<0> [<d>·<0>] <b>npm     <0>  the registry         <d>5 of 5<0>"
+  assert_line --index 3 "  <c>▸<0> [<g>✔<0>] <b>github  <0>  GitHub's own hosts   <a>! broad<0>"
+  assert_line --index 5 "    [<d>·<0>] example.org            <d>blocked<0>"
+  # The tag's column is 40 in every row and a description that would reach
+  # it is cut two columns before it.
+  run _rows
+  assert_line --index 0 "    [·] npm       the registry         5 of 5"
+  assert_line --index 1 "    [✔] github    GitHub's own hosts   ! broad"
+  assert_line --index 4 "    [·] npm       a description that…  5 of 5"
+  assert_line --index 5 "    [·] example.org            blocked"
+  # A description that was cut leaves its tag in the same column.
+  run bash -c 'while IFS= read -r l; do t="${l%%5 of 5*}"; [ "$t" = "$l" ] || echo "${#t}"; done' < <(_rows)
+  assert_output "39
+39
+39"
+  # With no column the tag follows two columns after what stands before it.
+  _ui_begin
+  _ui_row 0 none work 0 "" "now"
+  _ui_row 1 none default 8 "your own ~/.claude login" "now"
+  run _shown
+  assert_line --index 0 "    work  <d>now<0>"
+  assert_line --index 1 "  <c>▸<0> <b>default <0>  your own ~/.claude login  <d>now<0>"
+  # The column holds for a name with no width, counted from where that name
+  # ends. A column that leaves a description no room draws none.
+  _ui_begin
+  _ui_row 0 none work 0 "" "now" 20
+  _ui_row 0 none work 6 "a description" "now" 14
+  _ui_row 0 none work 6 "a description" "now" 18
+  run _rows
+  assert_line --index 0 "    work           now"
+  assert_line --index 1 "    work     now"
+  assert_line --index 2 "    work    a …  now"
+  # A description too long for the row is cut by what its tag takes, an
+  # arrow in the tag counted two columns, so the tag is shown whole.
+  _window 24 50
+  _ui_begin
+  _ui_row 0 none work 8 "a description that is far too long for the room it has" "now"
+  _ui_row 1 off work 8 "a description that is far too long for the room it has" "! broad → wide"
+  run _rows
+  assert_line --index 0 "    work      a description that is far to…  now"
+  assert_line --index 1 "  ▸ [·] work      a descripti…  ! broad → wide"
+  run _widest wide
+  assert_output 49
+}
+
+@test "screen kit: a row with a CJK description, a long tag and any mark is never wider than the window less one column, in a terminal that draws ambiguous glyphs wide either" {
+  _utf8
+  local w mark on
+  for w in 20 24 31 40 47 52 60 61 70 79 80 100; do
+    _window 24 "$w"
+    _ui_begin
+    for mark in on off some no add find radio-on radio-off none; do
+      for on in 0 1; do
+        _ui_row "$on" "$mark" "api-server" 12 "日本語の設定 → a description 中文字 that runs on and on past the edge of any window" "! broad: 日本語" 50
+        _ui_row "$on" "$mark" "日本語の設定" 12 "a description that runs on and on past the edge of any window there is to draw it in"
+        _ui_row "$on" "$mark" "a name with no width that runs on and on past the edge 日本語 of any window there is" 0
+        _ui_row "$on" "$mark" "api-server" 12 "" "a tag with no column that runs on and on → past the edge of any window there is to draw"
+        # A name as long as it is takes its own columns out of what follows it.
+        _ui_row "$on" "$mark" "api-server" 0 "a description after a name with no width that runs on and on past the edge of any window"
+        _ui_row "$on" "$mark" "日本語" 0 "" "a tag after a name with no width that runs on and on → past the edge of any window there is"
+      done
+    done
+    _frame_widths
+    assert_equal "$w $(( MAXW <= w - 1 )) $(( MAXW_WIDE <= w - 1 ))" "$w 1 1"
+    assert_equal "$_UI_N" 108
+  done
+}
+
+@test "screen kit: the dot of an empty tick box is charged to the end of its row, so only a row that would reach the edge is cut for it" {
+  _utf8
+  # Seventy-one characters after a box: with a tick they end at column 79 of
+  # a window of 80. With a dot, which may be drawn two columns wide, the row
+  # is cut. A shorter name is not touched by either.
+  local name="a-name-of-exactly-seventy-one-characters-that-ends-at-the-edge-of-windo"
+  assert_equal "${#name}" 71
+  _ui_begin
+  _ui_row 0 on "$name" 0
+  _ui_row 0 off "$name" 0
+  _ui_row 0 off "${name:0:70}" 0
+  run _rows
+  assert_line --index 0 "    [✔] $name"
+  assert_line --index 1 "    [·] ${name:0:68}…"
+  assert_line --index 2 "    [·] ${name:0:70}"
+  run _widest wide
+  assert_output 79
+}
+
+@test "screen kit: a name that ends in the last column a line may have is whole after every mark and one character more is cut" {
+  _utf8
+  # A row that fits is not touched. The name starts in column 9 after a box,
+  # 7 after a dot and 5 with no mark and may end in column 79 of a window of
+  # 80. A dot of ambiguous width costs the row its last column.
+  local spec mark col spare room
+  for spec in "on 9 0" "off 9 1" "some 9 0" "no 9 0" "add 9 0" "find 9 0" "radio-on 7 1" "radio-off 7 1" "none 5 0"; do
+    set -- $spec
+    mark="$1"; col="$2"; spare="$3"
+    room=$(( 79 - col + 1 - spare ))
+    _run_of "$room" x
+    _ui_begin
+    _ui_row 0 "$mark" "$RUN" 0
+    _ui_row 1 "$mark" "$RUN" 0
+    _ui_row 0 "$mark" "${RUN}y" 0
+    run _rows
+    assert_equal "$mark ${lines[0]:$(( col - 1 ))}" "$mark $RUN"
+    assert_equal "$mark ${lines[1]:$(( col - 1 ))}" "$mark $RUN"
+    assert_equal "$mark ${lines[2]:$(( col - 1 ))}" "$mark ${RUN:0:$(( room - 2 ))}…"
+  done
+}
+
+@test "screen kit: a description and a tag that end in the last column a line may have are whole and one character more is cut, the description first" {
+  _utf8
+  local d67 d68 d66 d62 d63 t67 t68 t61 t62 t55 t56
+  _run_of 67 d; d67="$RUN"
+  _run_of 68 d; d68="$RUN"
+  _run_of 66 d; d66="$RUN"
+  _run_of 62 d; d62="$RUN"
+  _run_of 63 d; d63="$RUN"
+  _run_of 67 t; t67="$RUN"
+  _run_of 68 t; t68="$RUN"
+  _run_of 61 t; t61="$RUN"
+  _run_of 62 t; t62="$RUN"
+  _run_of 55 t; t55="$RUN"
+  _run_of 56 t; t56="$RUN"
+  _ui_begin
+  # A description alone: the name's column is 5 to 10, it starts in 13.
+  _ui_row 0 none work 6 "$d67"
+  _ui_row 0 none work 6 "$d68"
+  # A tag whose column is beyond the window takes nothing from it.
+  _ui_row 0 none work 6 "$d67" "now" 100
+  # A tag whose column is the one after the last: the description ends one
+  # column before it, as before any tag.
+  _ui_row 0 none work 6 "$d66" "now" 80
+  _ui_row 0 none work 6 "$d67" "now" 80
+  # A tag with no column, after a description and alone.
+  _ui_row 0 none work 6 "$d62" "now"
+  _ui_row 0 none work 6 "$d63" "now"
+  _ui_row 0 none work 6 "" "$t67"
+  _ui_row 0 none work 6 "" "$t68"
+  # A long tag takes the room from its description before it is cut itself.
+  _ui_row 0 none work 6 "desc" "$t61"
+  _ui_row 0 none work 6 "desc" "$t62"
+  # A tag at its column.
+  _ui_row 0 none work 6 "desc" "$t55" 25
+  _ui_row 0 none work 6 "desc" "$t56" 25
+  run _rows
+  assert_line --index 0 "    work    $d67"
+  assert_line --index 1 "    work    ${d68:0:65}…"
+  assert_line --index 2 "    work    $d67"
+  assert_line --index 3 "    work    $d66"
+  assert_line --index 4 "    work    ${d67:0:64}…"
+  assert_line --index 5 "    work    $d62  now"
+  assert_line --index 6 "    work    ${d63:0:60}…  now"
+  assert_line --index 7 "    work    $t67"
+  assert_line --index 8 "    work    ${t68:0:65}…"
+  assert_line --index 9 "    work    desc  $t61"
+  assert_line --index 10 "    work    d…  $t62"
+  assert_line --index 11 "    work    desc        $t55"
+  assert_line --index 12 "    work    desc        ${t56:0:53}…"
+  run _widest wide
+  assert_output 79
+}
+
+@test "screen kit: a value keeps its column on and off the cursor, with an arrow drawn only where it turns the value and the hint at one column" {
+  _utf8
+  _ui_begin
+  _ui_value 0 memory 6 default 7 "per-box RAM ceiling"
+  _ui_value 0 cpus 6 all 7 "core limit; all = no cap"
+  _ui_value 1 memory 6 8g 7 "per-box RAM ceiling" 1 1
+  _ui_value 1 cpus 6 all 7 "core limit; all = no cap" 0 1
+  _ui_value 1 cpus 6 4 7 "core limit; all = no cap" 1 0
+  _ui_value 1 cpus 6 4 7 "" 0 0
+  _ui_value 0 Mode 4 strict 7 "only the hosts ticked below"
+  _ui_value 1 Mode 4 strict 7 "only the hosts ticked below" 0 1
+  run _shown
+  assert_line --index 0 "    memory    default    <d>(per-box RAM ceiling)<0>"
+  assert_line --index 1 "    cpus      all        <d>(core limit; all = no cap)<0>"
+  assert_line --index 2 "  <c>▸<0> memory  ‹ <b>8g<0> ›       <d>(per-box RAM ceiling)<0>"
+  assert_line --index 3 "  <c>▸<0> cpus      <b>all<0> ›      <d>(core limit; all = no cap)<0>"
+  assert_line --index 4 "  <c>▸<0> cpus    ‹ <b>4<0>          <d>(core limit; all = no cap)<0>"
+  assert_line --index 5 "  <c>▸<0> cpus      <b>4<0>"
+  # The editor's Mode row, as it stands today.
+  assert_line --index 6 "    Mode    strict     <d>(only the hosts ticked below)<0>"
+  assert_line --index 7 "  <c>▸<0> Mode    <b>strict<0> ›   <d>(only the hosts ticked below)<0>"
+  # In a narrow window the hint is cut inside its parenthesis and a value
+  # longer than its column is cut to it.
+  _window 24 40
+  _ui_begin
+  _ui_value 0 memory 6 default 7 "per-box RAM ceiling"
+  _ui_value 1 memory 6 "a-value-far-too-long" 7 "per-box RAM ceiling" 1 1
+  run _rows
+  assert_line --index 0 "    memory    default    (per-box RA…)"
+  assert_line --index 1 "  ▸ memory  ‹ a-val… ›   (per-box R…)"
+  run _widest wide
+  assert_output 39
+  # A window too narrow for the label's column: the label is cut to what is
+  # left and is still the label, in ASCII and in Chinese.
+  _window 24 20
+  _ui_begin
+  _ui_value 1 "a-long-label" 12 "a-value" 7 "hint" 1 1
+  _ui_value 0 "日本語の設定中文字" 12 "a-value" 7 "hint"
+  run _rows
+  assert_line --index 0 --partial "  ▸ a-long-…"
+  assert_line --index 1 --partial "    日本語…"
+  run _widest wide
+  assert_output 19
+}
+
+@test "screen kit: a table row has its columns dim and its free text last, which is bold under the cursor and the part that is cut" {
+  _utf8
+  _ui_begin
+  _ui_table 0 "2h ago       412 KB 22222222" "Title 2 of the walk"
+  _ui_table 1 "just now       0 KB 11111111" "Title 1 of the walk"
+  _ui_table 0 "3d ago         9 MB 33333333" ""
+  run _shown
+  assert_line --index 0 "    <d>2h ago       412 KB 22222222<0>  Title 2 of the walk"
+  assert_line --index 1 "  <c>▸<0> just now       0 KB 11111111  <b>Title 1 of the walk<0>"
+  assert_line --index 2 "    <d>3d ago         9 MB 33333333<0>"
+  # A title in Chinese is cut by two columns a character.
+  _window 24 50
+  _ui_begin
+  _ui_table 1 "just now       0 KB 11111111" "日本語の設定 中文字 日本語の設定"
+  _ui_table 0 "just now       0 KB 11111111" "A title of ASCII that is cut by its characters"
+  run _rows
+  assert_line --index 0 "  ▸ just now       0 KB 11111111  日本語の設定 …"
+  assert_line --index 1 "    just now       0 KB 11111111  A title of AS…"
+  run _widest wide
+  assert_equal "$(( output <= 49 ))" 1
+  # Columns that end in the last column a line may have are whole and leave
+  # the free text no room. One character more and they are cut.
+  _window 24 80
+  _run_of 75 c
+  _ui_begin
+  _ui_table 0 "$RUN" "free"
+  _ui_table 0 "${RUN}c" "free"
+  run _rows
+  assert_line --index 0 "    $RUN"
+  assert_line --index 1 "    ${RUN:0:73}…"
+}
+
+@test "screen kit: a free line holds its texts one after the other, each in its style. The line is cut where the window ends" {
+  _utf8
+  _ui_begin
+  _ui_text plain "Mode  " bold "strict" dim "  (only the hosts ticked below)"
+  _ui_text amber "! " red "✖ " green "ok " cyan "▸ " other "words"
+  _ui_text
+  run _shown
+  assert_line --index 0 "  Mode  <b>strict<0><d>  (only the hosts ticked below)<0>"
+  assert_line --index 1 "  <a>! <0><e>✖ <0><g>ok <0><c>▸ <0>words"
+  assert_equal "$_UI_N" 3
+  _window 24 30
+  _ui_begin
+  _ui_text plain "Mode  " bold "strict" dim "  (only the hosts ticked below)" bold "never drawn"
+  run _shown
+  assert_output "  Mode  <b>strict<0><d>  (only the h…<0>"
+  run _widest wide
+  assert_output 29
+  # A text of one character takes the last column a line may have. Nothing
+  # is drawn after it.
+  _window 24 80
+  _run_of 76 a
+  _ui_begin
+  _ui_text plain "$RUN" bold "b" dim "c"
+  run _shown
+  assert_output "  $RUN<b>b<0>"
+  # A text that was cut is the last one drawn. A cut in front of a character
+  # of two columns leaves one column after its ellipsis, where a text of one
+  # character would fit and is not drawn.
+  _ui_begin
+  _ui_text plain "${RUN:0:74}日本語" bold "b"
+  run _shown
+  assert_output "  ${RUN:0:74}…"
+}
+
+@test "screen kit: the pane is a blank line and a fixed number of dim lines at column 5, however many it is handed" {
+  _utf8
+  _ui_begin
+  _ui_pane 4 "GitHub, GitLab, Bitbucket and Azure DevOps." "0 of 5 on."
+  run _shown
+  assert_line --index 0 "    <d>GitHub, GitLab, Bitbucket and Azure DevOps.<0>"
+  assert_line --index 1 "    <d>0 of 5 on.<0>"
+  # The blank above and two empty lines below: five lines whatever it says,
+  # so the foot does not move when the cursor does.
+  assert_equal "$_UI_N" 5
+  assert_equal "$_UI_F" $'\033[K\n    \033[2mGitHub, GitLab, Bitbucket and Azure DevOps.\033[0m\033[K\n    \033[2m0 of 5 on.\033[0m\033[K\n\033[K\n\033[K'
+  # A line more than its number is not drawn and a pane of no lines is
+  # nothing at all, not even the blank.
+  _ui_begin
+  _ui_pane 2 one two three four
+  assert_equal "$_UI_N" 3
+  run _rows
+  refute_output --partial "three"
+  _ui_begin
+  _ui_pane 0 one two
+  assert_equal "$_UI_N" 0
+  # An empty line in the middle stays where it is.
+  _ui_begin
+  _ui_pane 3 one "" three
+  run _rows
+  assert_equal "${lines[0]}" "    one"
+  assert_equal "${lines[1]}" "    three"
+  assert_equal "$_UI_N" 4
+  # Cut four columns short of the edge.
+  _window 24 30
+  _ui_begin
+  _ui_pane 1 "GitHub, GitLab, Bitbucket and Azure DevOps."
+  run _rows
+  assert_line "    GitHub, GitLab, Bitbuck…"
+}
+
+@test "screen kit: a warning in the pane is amber on every line of it, a refusal red. An indent under any other line is plain words" {
+  _utf8
+  _ui_begin
+  _ui_pane 7 "Boxes reach GitHub and npm over HTTPS." \
+    "! Not a wall for data: a token in the box can still" \
+    "  push through them." \
+    "  And a third line of the same warning." \
+    "Dim again after it." \
+    "  An indent under plain words is dim." \
+    "!No space after the mark is no warning."
+  run _shown
+  assert_line --index 0 "    <d>Boxes reach GitHub and npm over HTTPS.<0>"
+  assert_line --index 1 "    <a>! Not a wall for data: a token in the box can still<0>"
+  assert_line --index 2 "    <a>  push through them.<0>"
+  assert_line --index 3 "    <a>  And a third line of the same warning.<0>"
+  assert_line --index 4 "    <d>Dim again after it.<0>"
+  assert_line --index 5 "    <d>  An indent under plain words is dim.<0>"
+  assert_line --index 6 "    <d>!No space after the mark is no warning.<0>"
+  # A refusal is red by the same rule and its second line stays red.
+  _ui_begin
+  _ui_pane 4 "✖ That is no host name: it holds a space." "  Type a name like docs.rs." "Esc goes back." "  ! not a warning: it does not start its line"
+  run _shown
+  assert_line --index 0 "    <e>✖ That is no host name: it holds a space.<0>"
+  assert_line --index 1 "    <e>  Type a name like docs.rs.<0>"
+  assert_line --index 2 "    <d>Esc goes back.<0>"
+  assert_line --index 3 "    <d>  ! not a warning: it does not start its line<0>"
+  # An empty line ends a warning: the indent after it is plain words.
+  _ui_begin
+  _ui_pane 3 "! A warning of one line." "" "  An indent after a gap."
+  run _shown
+  assert_line --index 0 "    <a>! A warning of one line.<0>"
+  assert_line --index 1 "    <d>  An indent after a gap.<0>"
+}
+
+@test "screen kit: the status line says what enter would do after a dim label, or is a dim note with no label" {
+  _utf8
+  _ui_begin
+  _ui_status "On save:" "49 hosts allowed, was no control"
+  _ui_status "" "3 sessions  → trash (2)"
+  _ui_status "On save:" ""
+  _ui_status "" ""
+  run _shown
+  assert_line --index 0 "  <d>On save:<0> 49 hosts allowed, was no control"
+  assert_line --index 1 "  <d>3 sessions  → trash (2)<0>"
+  assert_line --index 2 "  <d>On save:<0>"
+  assert_equal "$_UI_N" 4
+  _window 24 30
+  _ui_begin
+  _ui_status "On save:" "49 hosts allowed, was no control"
+  _ui_status "" "Not saved. Your changes are still here."
+  run _shown
+  assert_line --index 0 "  <d>On save:<0> 49 hosts allowed…"
+  assert_line --index 1 "  <d>Not saved. Your changes a…<0>"
+  run _widest wide
+  assert_output 29
+  # A label that ends in the last column a line may have is whole, with no
+  # room for its text. One character more and it is cut.
+  _window 24 80
+  _run_of 77 L
+  _ui_begin
+  _ui_status "$RUN" "text"
+  _ui_status "${RUN}L" "text"
+  _ui_status "${RUN:0:75}" "t"
+  run _rows
+  assert_line --index 0 "  $RUN"
+  assert_line --index 1 "  ${RUN:0:75}…"
+  assert_line --index 2 "  ${RUN:0:75} t"
+}
+
+@test "screen kit: the key hints are dim items two spaces apart that lose esc back before anything else and give their line to a typed field" {
+  _utf8
+  _ui_begin
+  _ui_keys "↑/↓ move" "space toggle" "⏎ save" "esc back" "q cancel"
+  run _shown
+  assert_output "  <d>↑/↓ move  space toggle  ⏎ save  esc back  q cancel<0>"
+  # The line is 50 characters and budgeted 52 for its two arrows: it needs a
+  # window of 55 columns. One column less and esc back is not named. Esc
+  # works all the same.
+  _window 24 55
+  _ui_begin
+  _ui_keys "↑/↓ move" "space toggle" "⏎ save" "esc back" "q cancel"
+  run _rows
+  assert_output "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
+  _window 24 54
+  _ui_begin
+  _ui_keys "↑/↓ move" "space toggle" "⏎ save" "esc back" "q cancel"
+  run _rows
+  assert_output "  ↑/↓ move  space toggle  ⏎ save  q cancel"
+  # Too narrow for that as well: it is cut.
+  _window 24 40
+  _ui_begin
+  _ui_keys "↑/↓ move" "space toggle" "⏎ save" "esc back" "q cancel"
+  run _rows
+  assert_output "  ↑/↓ move  space toggle  ⏎ save  q…"
+  run _widest wide
+  assert_output 39
+  # While a field is open its label stands there in bold, with one space
+  # after it for what is typed.
+  _window 24 80
+  _UI_FIELD="Find a service >"
+  _ui_begin
+  _ui_keys "↑/↓ move" "space toggle" "⏎ save" "esc back" "q cancel"
+  _UI_FIELD=""
+  run _shown
+  assert_output "  <b>Find a service ><0> "
+}
+
+# A frame of every builder, for what holds for all of them.
+_every_builder() {
+  _ui_begin
+  _ui_title "Cleat trust" "projects whose .cleat you approved 日本語の設定"
+  _ui_note "File: /Users/sam/.config/cleat/trusted/日本語の設定/projects" left
+  _ui_note "Scope: global → every box · 日本語"
+  _ui_warn "A caged box will not start on this engine: an engine cleat could not identify → 日本語"
+  _ui_blank
+  _ui_label "Projects (space toggles, → opens)" "1-4 of 9"
+  _ui_label "Projects (space toggles, → opens) ← ↑ ↓ and more words than any window holds 日本語"
+  _ui_row 1 off api-server 12 "~/work/api-server → 日本語の設定 and more words than any window holds" "! changed 日本語" 60
+  _ui_row 0 radio-off "Development tools" 20 "GitHub, npm, PyPI, apt and the usual registries · 中文字" "now" 70
+  _ui_value 1 memory 6 "8g" 7 "per-box RAM ceiling → 日本語の設定 and more words than any window holds" 1 1
+  _ui_value 0 "日本語の設定" 6 "中文字" 7 "a hint"
+  _ui_table 0 "just now       0 KB 11111111" "日本語の設定 → a title that runs on past the edge of the window 中文字"
+  _ui_text plain "Mode  " bold "strict → 日本語" dim "  (only the hosts ticked below and more words than a window holds)"
+  _ui_pane 3 "! Not a wall for data → 日本語の設定: a token in the box can still push through them all" \
+    "  push through them · 中文字 and more words than any window holds at any width at all" \
+    "✖ That is no host name ← 日本語の設定 and more words than any window holds at any width"
+  _ui_blank
+  _ui_status "On save:" "49 hosts allowed → 日本語の設定, was no control and more words than any window holds"
+  _ui_status "" "3 sessions  → trash (2) 日本語の設定 and more words than any window holds at any width"
+  # A label wider than a narrow window leaves it, on a value row and on the
+  # status line.
+  _ui_value 1 "a-label-longer-than-a-narrow-window-is-wide" 43 "8g → 日本語" 9 "a hint" 1 1
+  _ui_status "A label that is far longer than the window it stands in at any width there is to draw it in → 日本語:" "and its text"
+  _ui_keys "↑/↓ move" "space toggle" "←/→ change" "→ open" "⏎ rename or delete" "esc back" "q cancel"
+}
+
+@test "screen kit: a frame of every builder is never wider than the window less one column, at any width and in a terminal that draws ambiguous glyphs wide" {
+  _utf8
+  local w
+  for w in 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 \
+    51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 \
+    90 100 120 160 200; do
+    _window 24 "$w"
+    _every_builder
+    assert_equal "$_UI_W" "$(( w - 1 ))"
+    _frame_widths
+    assert_equal "$w $(( MAXW <= w - 1 )) $(( MAXW_WIDE <= w - 1 ))" "$w 1 1"
+  done
+}
+
+@test "screen kit: every builder adds one line that ends in an erase to the end of the line, the pane its lines and a blank. None of them writes a column 1 or 2" {
+  _utf8
+  _every_builder
+  # Twenty calls, one of them a pane of three lines under its blank.
+  assert_equal "$_UI_N" 23
+  run grep -c '' <<< "$_UI_F"
+  assert_output 23
+  # Every line ends in ESC[K and no line holds an erase before its text.
+  run grep -c $'\033\\[K$' <<< "$_UI_F"
+  assert_output 23
+  run grep -c $'\033\\[K.' <<< "$_UI_F"
+  assert_output 0
+  run grep -c $'\033\\[2K' <<< "$_UI_F"
+  assert_output 0
+  # The margin: no line has a character in its first two columns.
+  run bash -c 'grep -v "^  " | grep -c .' < <(_rows)
+  assert_output 0
+}
+
+@test "screen kit: a frame of every builder runs no subprocess and no command substitution" {
+  _utf8
+  local words log="$TEST_TEMP/forks"
+  words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
+  : > "$log"
+  _fd_trap() {
+    case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
+    local w="${BASH_COMMAND%% *}"
+    case "$w" in *=*) return 0 ;; esac
+    declare -F "$w" >/dev/null 2>&1 && return 0
+    case "$words" in *" $w "*) return 0 ;; esac
+    printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
+  }
+  set -T
+  trap '_fd_trap' DEBUG
+  _every_builder
+  _ui_window 3 9 4 0
+  _ui_path "$HOME/.config/cleat/config"
+  _ui_pad git 9
+  trap - DEBUG
+  set +T
+  run cat "$log"
+  assert_output ""
+}
+
+# ── The loop ────────────────────────────────────────────────────────────────
+
+# A screen of three lines for the loop's tests: its frame function and its
+# key function, each of which writes down that it ran.
+_loop_frame() {
+  echo "frame ${_UI_COLS}" >> "$TEST_TEMP/loop.log"
+  _ui_begin
+  _ui_title "A list" "of $LOOP_N rows"
+  _ui_blank
+  _ui_keys "↑/↓ move" "⏎ save" "q cancel"
+}
+_loop_key() {
+  echo "key $_UI_KEY" >> "$TEST_TEMP/loop.log"
+  case "$_UI_KEY" in
+    DOWN) LOOP_N=$(( LOOP_N + 1 )) ;;
+    ENTER) _UI_ACT=save ;;
+    QUIT|ESC) _UI_ACT=cancel ;;
+  esac
+}
+
+@test "screen kit: the loop draws a frame, reads a key and hands it to the screen until the screen says how it ends" {
+  LOOP_N=0
+  # What an earlier screen decided is not this one's.
+  _UI_ACT=stale
+  ui_keys DOWN DOWN ENTER
+  _ui_loop _loop_frame _loop_key > "$TEST_TEMP/out"
+  assert_equal "$? $_UI_ACT $LOOP_N" "0 save 2"
+  run cat "$TEST_TEMP/loop.log"
+  assert_output "frame 80
+key DOWN
+frame 80
+key DOWN
+frame 80
+key ENTER"
+  # Three frames were painted, each whole: its title, the erase of what is
+  # below and the way back up its two rows.
+  run grep -c $'\033\\[J\r\033\\[2A' "$TEST_TEMP/out"
+  assert_output 3
+  run cat "$TEST_TEMP/out"
+  assert_output --partial "of 0 rows"
+  assert_output --partial "of 2 rows"
+  # q ends it as well and end of the keys is q.
+  ui_keys
+  _ui_loop _loop_frame _loop_key > /dev/null
+  assert_equal "$_UI_ACT" cancel
+}
+
+@test "screen kit: the loop ends with status 1 and nothing drawn when the screen cannot build its frame or the frame is taller than the window less one row" {
+  LOOP_N=0
+  ui_keys DOWN ENTER
+  _no_frame() { return 1; }
+  run _ui_loop _no_frame _loop_key
+  assert_failure 1
+  assert_output ""
+  # No key was read: there was no frame to press one at.
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
+  # Three lines in a window of three rows: one too many.
+  _window 3 80
+  run _ui_loop _loop_frame _loop_key
+  assert_failure 1
+  assert_output ""
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
+  _window 4 80
+  run _ui_loop _loop_frame _loop_key
+  assert_success
+}
+
+@test "screen kit: the loop measures the window again once after the terminal said it was resized and draws the next frame at that size" {
+  LOOP_N=0
+  _ui_measure() { echo "measured" >> "$TEST_TEMP/loop.log"; _UI_ROWS=30; _UI_COLS=100; }
+  _UI_WINCH=1
+  ui_keys DOWN ENTER
+  _ui_loop _loop_frame _loop_key > /dev/null
+  run cat "$TEST_TEMP/loop.log"
+  assert_output "measured
+frame 100
+key DOWN
+frame 100
+key ENTER"
+  assert_equal "$_UI_WINCH $_UI_W" "0 99"
+  # Asked alone: yes once, then no until the terminal says so again.
+  _UI_WINCH=1
+  run _ui_resized
+  assert_success
+  _ui_resized
+  run _ui_resized
+  assert_failure 1
+}
+
+@test "screen kit: a key function that ends on a failed test does not end the loop" {
+  # The last command of a key function is often a test that is false. Under
+  # strict mode that must not end the screen.
+  _short_key() { [ "$_UI_KEY" = QUIT ] && _UI_ACT=cancel; }
+  LOOP_N=0
+  ui_keys DOWN DOWN QUIT
+  _ui_loop _loop_frame _short_key > /dev/null
+  assert_equal "$_UI_ACT" cancel
+  run cat "$TEST_TEMP/kp"
+  assert_output 3
+}
+
+# ── The key reader and the seam every screen's tests use ────────────────────
+
+@test "screen kit: the key reader names every key by its word and reads the end of input as q, never as enter" {
+  _one() { _ui_key; echo "$_UI_KEY"; }
+  run _one <<< $'\e[A'
+  assert_output UP
+  run _one <<< $'\e[B'
+  assert_output DOWN
+  run _one <<< $'\e[C'
+  assert_output RIGHT
+  run _one <<< $'\e[D'
+  assert_output LEFT
+  run _one <<< $'\eOA'
+  assert_output UP
+  run _one <<< $'\eOD'
+  assert_output LEFT
+  run _one <<< " "
+  assert_output SPACE
+  run _one <<< ""
+  assert_output ENTER
+  run _one <<< "q"
+  assert_output QUIT
+  run _one <<< "Q"
+  assert_output QUIT
+  run _one <<< "x"
+  assert_output OTHER
+  run _one <<< $'\e[5~'
+  assert_output OTHER
+  # Enter saves on most screens, so the end of input must never read as it.
+  run _one < /dev/null
+  assert_output QUIT
+}
+
+@test "screen kit: the key seam of the tests hands out its words in order, then q. It ends a screen that never leaves on q instead of hanging" {
+  ui_keys DOWN SPACE ENTER
+  _three() { _ui_key; printf '%s ' "$_UI_KEY"; _ui_key; printf '%s ' "$_UI_KEY"; _ui_key; printf '%s ' "$_UI_KEY"; _ui_key; printf '%s' "$_UI_KEY"; }
+  run _three
+  assert_output "DOWN SPACE ENTER QUIT"
+  # The place in the words is a file, so a screen under run and one in the
+  # test's own shell read one stream and a test can ask how many were read.
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
+  # A screen that ignores q: it reads its two words, then q twenty times,
+  # and is ended with the reason. The loop here stops by itself after a
+  # hundred reads, which the old seam would have answered q a hundred times.
+  _deaf() {
+    local i=0
+    while [ "$i" -lt 100 ]; do _ui_key; i=$(( i + 1 )); done
+    echo "read $i keys and is still there"
+  }
+  ui_keys DOWN DOWN
+  run _deaf
+  assert_failure 97
+  assert_output "ui_keys: the screen read 20 keys after its 2 were spent. Each was answered q and it never left. A screen leaves on q."
+  run cat "$TEST_TEMP/kp"
+  assert_output 22
+  # A screen that leaves on the last spare q is no fault.
+  _slow() {
+    local i=0
+    while [ "$i" -lt 22 ]; do _ui_key; i=$(( i + 1 )); done
+    echo "left on $_UI_KEY"
+  }
+  ui_keys DOWN DOWN
+  run _slow
+  assert_success
+  assert_output "left on QUIT"
+}
+
+# ── Printed lines a page at a time ──────────────────────────────────────────
+
+@test "screen kit: a printed line takes as many rows as the window's width gives it, colour codes not counted" {
+  _window 10 20
+  _ui_rows_of "exactly twenty chars"
+  assert_equal "$_UI_T" 1
+  _ui_rows_of "exactly twenty chars."
+  assert_equal "$_UI_T" 2
+  _ui_rows_of "forty characters make two rows of twenty"
+  assert_equal "$_UI_T" 2
+  _ui_rows_of "forty-one characters make three rows of 2"
+  assert_equal "$_UI_T" 3
+  _ui_rows_of ""
+  assert_equal "$_UI_T" 1
+  # Twenty characters in colour are twenty columns.
+  _ui_rows_of $'\033[2mexactly\033[0m \033[38;5;214mtwenty\033[0m chars'
+  assert_equal "$_UI_T" 1
+}
+
+@test "screen kit: a long text pauses by the rows its lines take on the screen, so a line wider than the window never pushes the head out before the pause" {
+  # A window of ten rows and twenty columns: a page is seven rows. Each line
+  # here is 45 characters, three rows. Two lines are six rows and a third
+  # would make nine, so the pause comes after two lines and not after seven.
+  _window 10 20
+  local line="a host name of forty-five characters to wrap." text="" i
+  assert_equal "${#line}" 45
+  for i in 1 2 3 4 5; do text="${text}${text:+$'\n'}$i $line"; done
+  _ui_drain() { _UI_DRAIN=0; }
+  ui_keys OTHER OTHER OTHER
+  run _ui_page "$text"
+  assert_success
+  local paged="$output"
+  run grep -c "a host name" <<< "${paged%%More below*}"
+  assert_output 2
+  # Five lines, two a page: two pauses and all five lines printed.
+  run grep -o "More below: any key goes on, q goes back." <<< "$paged"
+  assert_equal "${#lines[@]}" 2
+  run grep -c "a host name" <<< "$paged"
+  assert_output 5
+  # q at a pause goes back with the rest unprinted.
+  ui_keys QUIT
+  run _ui_page "$text"
+  assert_failure
+  refute_output --partial "3 a host name"
+}

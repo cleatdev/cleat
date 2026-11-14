@@ -4,7 +4,7 @@ about    cleat config left with Ctrl-C: the block stays under the cursor. Under 
 command  cleat config
 window   24x80 (rows x columns)
 setup    no policy on disk
-known    breaks below until step 7, restored under bash 3 only until step 7
+known    breaks title until step 7, below until step 7, restored under bash 3 only until step 7
 steps    wait:↑/↓ move asks key:<DOWN> asks key:<CTRL-C> exit
 ended    exit 130, the terminal as known says
 

@@ -1824,6 +1824,189 @@ keys: 8 items in the key hints of 1 walk"
   assert_output "keys: 0 items in the key hints of 1 walk"
 }
 
+# A screen made of lines, for the rules of a screen's grammar. The program is
+# one call of frame: every argument a line, drawn as the screen kit paints a
+# frame, then one key and the way out. B D A E G C are bold, dim, amber, red,
+# green and cyan and R resets, so a line reads as the builders write it.
+# Into $TEST_TEMP/grammar.prog. Run by: pty_walk <size> "$TEST_TEMP/grammar.prog".
+grammar_screen() {                       # <line>...
+  {
+    cat <<'SH'
+B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'; A=$'\033[38;5;214m'; E=$'\033[0;31m'; G=$'\033[0;32m'; C=$'\033[0;36m'
+frame() {
+  local out="" n=$# first=1 line
+  for line in "$@"; do
+    if [ "$first" = 0 ]; then out="${out}"$'\r\n'; fi
+    first=0
+    out="${out}${line}"$'\033[K'
+  done
+  out="${out}"$'\033[J\r'
+  if [ "$n" -gt 1 ]; then out="${out}"$'\033['"$(( n - 1 ))A"; fi
+  printf '\n\033[?25l%s' "$out"
+  IFS= read -rsn1 _
+  if [ "$n" -gt 1 ]; then printf '\033[%dB' "$(( n - 1 ))"; fi
+  printf '\r\n\n\033[?25h'
+}
+SH
+    printf 'frame'
+    printf ' "%s"' "$@"
+    printf '\n'
+  } > "$TEST_TEMP/grammar.prog"
+}
+
+# The lines of a screen that keeps every rule: a title, a context line, a
+# warning in the head, a label with a counter, a row of every mark, a tag
+# after an exclamation mark, a pane with a warning and a refusal of two lines
+# each, a status line and the key hints. A test changes one line of it.
+grammar_lines() {
+  GL=(
+    '  ${B}Cleat trust${R} ${D}(projects whose .cleat you approved)${R}'
+    '  ${D}File: ~/.config/cleat/trusted · every box${R}'
+    '  ${A}! A demo of the screen kit.${R}'
+    ''
+    '  ${D}Projects (space toggles)                 1-4 of 9${R}'
+    '  ${C}▸${R} [${G}✔${R}] ${B}api-server${R}  ~/work/api-server   ${A}! changed${R}'
+    '    [${D}·${R}] web         ${D}~/work/web${R}'
+    '    [${G}-${R}] docs        ${D}~/work/docs          now${R}'
+    '    [${E}✖${R}] old-site    ${D}~/work/old-site${R}'
+    '    ${G}●${R} Custom        ${D}pick them yourself${R}'
+    '    ${D}○${R} Claude only'
+    ''
+    '    ${A}! Its .cleat changed since you approved it.${R}'
+    '    ${A}  Cleat asks again at its next start.${R}'
+    '    ${E}✖ That is no path.${R}'
+    '    ${E}  It starts with neither / nor ~/.${R}'
+    '    ${D}Sure! No warning in the middle of words.${R}'
+    ''
+    '  ${D}On save:${R} 3 trusted, 2 forgotten'
+    '  ${D}↑/↓ move  space toggle  ⏎ save  q cancel${R}'
+  )
+}
+
+@test "egress pty: the rules of a screen's grammar pass a frame made as the builders make one and hold every walk of anything but a small program to them" {
+  PTY_CLI=bash
+  grammar_lines
+  grammar_screen "${GL[@]}"
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  assert_output "frames: 2 stops in 1 walk, 0 broken rules"
+  # A typed field in place of the key hints: a bold label that ends in " >".
+  GL[19]='  ${B}Project path >${R} ~/work/si'
+  grammar_screen "${GL[@]}"
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  # A screen with no status line and no pane keeps them as well.
+  grammar_screen '  ${B}Title 1 of the walk${R}' '  ${D}0 KB apparent${R}' '' '  ${C}▸${R} ${B}Rename${R}  Give it a name' '' '  ${D}↑/↓ move  ⏎ choose  esc back  q close${R}'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  # The same broken frame is quiet without the option, which a walk of a
+  # small program run by bash gets. Under any other name the walk is held
+  # to the grammar with no switch to turn it off. A rule named as known is
+  # reported and not counted.
+  grammar_lines
+  GL[1]=' ${D}File: one column too far left${R}'
+  grammar_screen "${GL[@]}"
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x exit
+  assert_success
+  run pty_check frames
+  assert_success
+  printf '#!/usr/bin/env bash\nexec bash "%s"\n' "$TEST_TEMP/grammar.prog" > "$TEST_TEMP/a-screen"
+  chmod +x "$TEST_TEMP/a-screen"
+  PTY_CLI="$TEST_TEMP/a-screen"
+  run pty_walk 24x80 -- frame key:x exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 24x80): margin: row 3 has text in column 2, where columns 1 and 2 are blank:  File: one column too far left"
+  PTY_KNOWN=margin
+  run pty_walk 24x80 -- frame key:x exit
+  assert_success
+}
+
+@test "egress pty: the rules of a screen's grammar refuse text in the margin, a title that is no bold name with a dim parenthesis, a mark out of its colour or its column, a warning or a refusal that is not one colour on every line of it and a foot that is no key hints under a blank line" {
+  PTY_CLI=bash
+  # One line of the good screen changed, the walk, then what the rules say.
+  _broken() {                            # <index> <line>
+    grammar_lines
+    GL[$1]="$2"
+    grammar_screen "${GL[@]}"
+    pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x exit || return 9
+    python3 "$PTYCHECK" frames --grammar "$PTY_TAPE"
+  }
+  # margin: a character in column 1 or 2.
+  run _broken 6 ' x  [${D}·${R}] web'
+  assert_failure 1
+  assert_line "walk.tape: stop 1 (x, main 24x80): margin: row 8 has text in column 2, where columns 1 and 2 are blank:  x  [·] web"
+  assert_line "frames: 2 stops in 1 walk, 1 broken rule"
+  # title: not bold, bold from another column, words after the name that
+  # are no dim parenthesis, a parenthesis that is not dim.
+  run _broken 0 '  Cleat trust ${D}(projects whose .cleat you approved)${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): title: the first row of the frame does not start with a bold run in column 3: Cleat trust (projects whose .cleat you approved)"
+  run _broken 0 '    ${B}Cleat trust${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): title: the first row of the frame does not start with a bold run in column 3: Cleat trust"
+  run _broken 0 '  ${B}Cleat trust${R} ${D}projects whose .cleat you approved${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): title: after its bold name the first row of the frame holds something other than one space and one dim run in a parenthesis: Cleat trust projects whose .cleat you approved"
+  run _broken 0 '  ${B}Cleat trust${R} (projects whose .cleat you approved)'
+  assert_line --partial "title: after its bold name the first row of the frame holds something other than one space and one dim run in a parenthesis"
+  run _broken 0 '  ${B}Cleat trust${R}  ${D}(two spaces before it)${R}'
+  assert_line --partial "title: after its bold name the first row of the frame holds something other than one space and one dim run in a parenthesis"
+  # A parenthesis that was cut ends in the ellipsis and passes.
+  run _broken 0 '  ${B}Cleat trust${R} ${D}(projects whose .cleat …${R}'
+  assert_success
+  # mark: a second cursor, a cursor out of its colour or its column, a tick
+  # and a dot out of theirs.
+  run _broken 7 '  ${C}▸${R} [${G}-${R}] docs'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the frame holds 2 ▸, where one row at most is under the cursor"
+  run _broken 5 '  ▸ [${G}✔${R}] ${B}api-server${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the ▸ at row 7 column 3 is not cyan in column 3: ▸ [✔] api-server"
+  run _broken 5 '    ${C}▸${R} ${B}api-server${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the ▸ at row 7 column 5 is not cyan in column 3: ▸ api-server"
+  run _broken 5 '  ${C}▸${R} [✔] ${B}api-server${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the ✔ at row 7 column 6 is not green: ▸ [✔] api-server"
+  run _broken 6 '    [·] web'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the · in the box at row 8 column 6 is not dim: [·] web"
+  run _broken 8 '    [✖] old-site'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the ✖ at row 10 column 6 is not red: [✖] old-site"
+  run _broken 9 '    ● Custom'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the ● at row 11 column 5 is not green: ● Custom"
+  run _broken 10 '    ○ Claude only'
+  assert_line "walk.tape: stop 1 (x, main 24x80): mark: the ○ at row 12 column 5 is not dim: ○ Claude only"
+  # A middle dot outside a box is a word like any other, as on the good
+  # screen's second line.
+  # warning: the text after the mark in another colour, the line that goes
+  # on dim, the same for a refusal, a tag after an exclamation mark that is
+  # not amber to the end of its row.
+  run _broken 12 '    ${A}!${R} ${D}Its .cleat changed since you approved it.${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): warning: row 14 holds \"! \" and is not amber from there to its end (column 7 is not): ! Its .cleat changed since you approved it."
+  run _broken 13 '    ${D}  Cleat asks again at its next start.${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): warning: row 15 goes on with the \"! \" of row 14 and is not amber on all of it (column 7 is not): Cleat asks again at its next start."
+  run _broken 14 '    ${E}✖${R} That is no path.'
+  assert_line "walk.tape: stop 1 (x, main 24x80): warning: row 16 holds \"✖ \" and is not red from there to its end (column 7 is not): ✖ That is no path."
+  run _broken 15 '    ${D}  It starts with neither / nor ~/.${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): warning: row 17 goes on with the \"✖ \" of row 16 and is not red on all of it (column 7 is not): It starts with neither / nor ~/."
+  run _broken 5 '  ${C}▸${R} [${G}✔${R}] ${B}api-server${R}  ~/work/api-server   ${D}! changed${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): warning: row 7 holds \"! \" and is not amber from there to its end (column 41 is not): ▸ [✔] api-server  ~/work/api-server   ! changed"
+  run _broken 2 '  ${A}! A demo of the screen kit.${R} ${D}→ shows more.${R}'
+  assert_line --partial "warning: row 4 holds \"! \" and is not amber from there to its end (column 31 is not)"
+  # foot: a last row that is neither dim key hints nor a field, a row
+  # right above the key hints that is no status line, a status line with no
+  # blank line above it.
+  run _broken 19 '  ↑/↓ move  space toggle  ⏎ save  q cancel'
+  assert_line "walk.tape: stop 1 (x, main 24x80): foot: the last row of the frame is neither dim from column 3 to its end nor a typed field (a bold label that ends in \" >\"): ↑/↓ move  space toggle  ⏎ save  q cancel"
+  run _broken 19 '    ${D}↑/↓ move  space toggle  ⏎ save  q cancel${R}'
+  assert_line --partial "foot: the last row of the frame is neither dim from column 3 to its end nor a typed field"
+  run _broken 19 '  ${B}Project path${R} ~/work/si'
+  assert_line --partial "foot: the last row of the frame is neither dim from column 3 to its end nor a typed field"
+  run _broken 18 '    ${D}On save:${R} 3 trusted, 2 forgotten'
+  assert_line "walk.tape: stop 1 (x, main 24x80): foot: the row above the last row of the frame is neither empty nor a status line in column 3 with an empty row above it: On save: 3 trusted, 2 forgotten"
+  run _broken 17 '    ${D}A pane line with no blank line under it.${R}'
+  assert_line "walk.tape: stop 1 (x, main 24x80): foot: the row above the last row of the frame is neither empty nor a status line in column 3 with an empty row above it: On save: 3 trusted, 2 forgotten"
+}
+
 @test "egress pty: a rule a walk is known to break is reported and not counted, one it keeps fails the walk and what is known of one bash holds under that bash alone" {
   PTY_CLI=bash
   # Text left below the cursor at the end. Refused, then named as known.

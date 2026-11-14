@@ -3904,3 +3904,36 @@ SH
   run grep -c 'egress' "$DOCKER_CALLS"
   assert_output "0"
 }
+
+# ── The screen kit under strict mode ────────────────────────────────────────
+
+@test "smoke: the screen kit's demo screen gets its typed form off a terminal and leaves at the end of input with nothing written" {
+  # test/pty/demo-screen.bash is a screen made of nothing but the kit. It
+  # sources the real bin/cleat and runs under the strict mode that file
+  # sets, so an unbound variable in the kit ends it here. With no terminal
+  # it prints its typed form, where the end of input is q and never done.
+  local before
+  before="$(cd "$TEST_TEMP" && find . -type f | LC_ALL=C sort)"
+  run cleat_bin_at "$PROJECT_ROOT/test/pty/demo-screen.bash" < /dev/null
+  assert_success
+  assert_line --partial "Cleat trust"
+  assert_line "   1 [✔] api-server  ~/work/api-server"
+  assert_line --partial "Cancelled."
+  refute_output --partial "Kept"
+  refute_output --partial $'\033[?25l'
+  refute_output --partial "unbound variable"
+  run bash -c 'cd "$1" && find . -type f | LC_ALL=C sort' _ "$TEST_TEMP"
+  assert_output "$before"
+  # A tick taken off and done on a pipe: what a save would keep, in words.
+  run cleat_bin_at "$PROJECT_ROOT/test/pty/demo-screen.bash" <<< $'2\ndone'
+  assert_success
+  assert_line "   2 [·] web         ~/work/web"
+  assert_line --partial "Kept 3 of 5. A demo writes nothing."
+  # More projects than it has made up, a count that is no number.
+  run cleat_bin_at "$PROJECT_ROOT/test/pty/demo-screen.bash" 40 < /dev/null
+  assert_success
+  assert_line "   9 [✔] playground     ~/work/playground"
+  run cleat_bin_at "$PROJECT_ROOT/test/pty/demo-screen.bash" many < /dev/null
+  assert_success
+  assert_line "   5 [✔] infra       ~/work/infra"
+}

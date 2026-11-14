@@ -1,0 +1,232 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    egress-typed-host
+about    A service with a host that has a part to type: found by its name, its hosts, the cursor on that host with the key hint that says so, the prompt for the part and the host a typed name makes.
+command  cleat egress
+window   24x80 (rows x columns)
+setup    no policy on disk
+steps    frame press:<DOWN><DOWN><DOWN><ENTER><UP> key:<SPACE> at:Find a service > key:atlas<ENTER> frame press:<RIGHT> snap:its-hosts press:<DOWN><DOWN><DOWN><DOWN> snap:typed-host key:<SPACE> at:{site} > snap:prompt key:acme<ENTER> frame snap:added key:q exit
+ended    exit 0, terminal sane
+
+=== its-hosts: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|  atlassian (Bitbucket and Atlassian)
+  7|  ▸ [·] id.atlassian.com                        comes with the service
+  8|    [·] api.atlassian.com                       comes with the service
+  9|    [·] bitbucket.org                           comes with the service
+ 10|    [·] api.bitbucket.org                       comes with the service
+ 11|    [+] {site}.atlassian.net                    ! not checked
+ 12|
+ 13|    Atlassian sign-in
+ 14|    Reaches this service and nothing else.
+ 15|    It comes with the service: one tick for all 4.
+ 16|    Checked 2026-09-21.
+ 17|
+ 18|  On save: 5 hosts allowed, was no control
+ 19|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 3-11 bold: atlassian
+  6 13-37 dim: (Bitbucket and Atlassian)
+  7 3-3 fg=cyan: ▸
+  7 6-6 dim: ·
+  7 9-24 bold: id.atlassian.com
+  7 49-70 dim: comes with the service
+  8 6-6 dim: ·
+  8 49-70 dim: comes with the service
+  9 6-6 dim: ·
+  9 49-70 dim: comes with the service
+ 10 6-6 dim: ·
+ 10 49-70 dim: comes with the service
+ 11 49-61 fg=214: ! not checked
+ 13 5-21 dim: Atlassian sign-in
+ 14 5-42 dim: Reaches this service and nothing else.
+ 15 5-50 dim: It comes with the service: one tick for all 4.
+ 16 5-23 dim: Checked 2026-09-21.
+ 18 3-10 dim: On save:
+ 19 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+
+=== typed-host: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|  atlassian (Bitbucket and Atlassian)
+  7|    [·] id.atlassian.com                        comes with the service
+  8|    [·] api.atlassian.com                       comes with the service
+  9|    [·] bitbucket.org                           comes with the service
+ 10|    [·] api.bitbucket.org                       comes with the service
+ 11|  ▸ [+] {site}.atlassian.net                    ! not checked
+ 12|
+ 13|    Your Jira or Confluence site, typed by you
+ 14|    ! Cleat has not checked what else answers here.
+ 15|    Space asks for the part in braces.
+ 16|    It is saved as a host of your own.
+ 17|
+ 18|  On save: 5 hosts allowed, was no control
+ 19|  ↑/↓ move  space type the name  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 3-11 bold: atlassian
+  6 13-37 dim: (Bitbucket and Atlassian)
+  7 6-6 dim: ·
+  7 49-70 dim: comes with the service
+  8 6-6 dim: ·
+  8 49-70 dim: comes with the service
+  9 6-6 dim: ·
+  9 49-70 dim: comes with the service
+ 10 6-6 dim: ·
+ 10 49-70 dim: comes with the service
+ 11 3-3 fg=cyan: ▸
+ 11 9-28 bold: {site}.atlassian.net
+ 11 49-61 fg=214: ! not checked
+ 13 5-46 dim: Your Jira or Confluence site, typed by you
+ 14 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 15 5-38 dim: Space asks for the part in braces.
+ 16 5-38 dim: It is saved as a host of your own.
+ 18 3-10 dim: On save:
+ 19 3-59 dim: ↑/↓ move  space type the name  ⏎ save  esc back  q cancel
+
+=== prompt: main screen, cursor at row 19 col 12
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|  atlassian (Bitbucket and Atlassian)
+  7|    [·] id.atlassian.com                        comes with the service
+  8|    [·] api.atlassian.com                       comes with the service
+  9|    [·] bitbucket.org                           comes with the service
+ 10|    [·] api.bitbucket.org                       comes with the service
+ 11|  ▸ [+] {site}.atlassian.net                    ! not checked
+ 12|
+ 13|    Type only the {site} part, like acme.
+ 14|    Letters, digits and dashes. Esc goes back.
+ 15|
+ 16|
+ 17|
+ 18|  On save: 5 hosts allowed, was no control
+ 19|  {site} >
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 3-11 bold: atlassian
+  6 13-37 dim: (Bitbucket and Atlassian)
+  7 6-6 dim: ·
+  7 49-70 dim: comes with the service
+  8 6-6 dim: ·
+  8 49-70 dim: comes with the service
+  9 6-6 dim: ·
+  9 49-70 dim: comes with the service
+ 10 6-6 dim: ·
+ 10 49-70 dim: comes with the service
+ 11 3-3 fg=cyan: ▸
+ 11 9-28 bold: {site}.atlassian.net
+ 11 49-61 fg=214: ! not checked
+ 13 5-41 dim: Type only the {site} part, like acme.
+ 14 5-46 dim: Letters, digits and dashes. Esc goes back.
+ 18 3-10 dim: On save:
+ 19 3-10 bold: {site} >
+
+=== added: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services matching "atlas" (space toggles)                             1 of 26
+  9|    [/] Find a service           atlas
+ 10|    [·] atlassian         Bitbucket and Atlassian
+ 11|  Hosts (space toggles)
+ 12|  ▸ [✔] acme.atlassian.net                              ! not checked
+ 13|    [+] Add a host
+ 14|
+ 15|    acme.atlassian.net
+ 16|    ! Cleat has not checked what else answers here.
+ 17|    Added by you. Space unticks it, saving drops it.
+ 18|    A name on a private address is always blocked.
+ 19|
+ 20|  Added acme.atlassian.net as a host of your own.
+ 21|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services matching "atlas" (space toggles)                             1 of 26
+  9 34-38 dim: atlas
+ 10 6-6 dim: ·
+ 10 27-49 dim: Bitbucket and Atlassian
+ 11 3-23 dim: Hosts (space toggles)
+ 12 3-3 fg=cyan: ▸
+ 12 6-6 fg=green: ✔
+ 12 9-26 bold: acme.atlassian.net
+ 12 57-69 fg=214: ! not checked
+ 15 5-22 dim: acme.atlassian.net
+ 16 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 17 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 18 5-50 dim: A name on a private address is always blocked.
+ 20 3-49 dim: Added acme.atlassian.net as a host of your own.
+ 21 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+
+=== end: main screen, cursor at row 24 col 1
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services matching "atlas" (space toggles)                             1 of 26
+  9|    [/] Find a service           atlas
+ 10|    [·] atlassian         Bitbucket and Atlassian
+ 11|  Hosts (space toggles)
+ 12|  ▸ [✔] acme.atlassian.net                              ! not checked
+ 13|    [+] Add a host
+ 14|
+ 15|    acme.atlassian.net
+ 16|    ! Cleat has not checked what else answers here.
+ 17|    Added by you. Space unticks it, saving drops it.
+ 18|    A name on a private address is always blocked.
+ 19|
+ 20|  Added acme.atlassian.net as a host of your own.
+ 21|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+ 22|
+ 23|  ▸ Cancelled.
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-79 dim: Services matching "atlas" (space toggles)                             1 of 26
+  9 34-38 dim: atlas
+ 10 6-6 dim: ·
+ 10 27-49 dim: Bitbucket and Atlassian
+ 11 3-23 dim: Hosts (space toggles)
+ 12 3-3 fg=cyan: ▸
+ 12 6-6 fg=green: ✔
+ 12 9-26 bold: acme.atlassian.net
+ 12 57-69 fg=214: ! not checked
+ 15 5-22 dim: acme.atlassian.net
+ 16 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 17 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 18 5-50 dim: A name on a private address is always blocked.
+ 20 3-49 dim: Added acme.atlassian.net as a host of your own.
+ 21 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+ 23 3-3 fg=blue: ▸

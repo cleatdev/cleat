@@ -4,6 +4,7 @@ about    cleat config saved with enter: the saved line, the question before ./.c
 command  cleat config
 window   24x80 (rows x columns)
 setup    no policy on disk
+known    breaks title until step 7
 steps    wait:↑/↓ move asks key:<SPACE> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<RIGHT> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<SPACE> asks snap:before-enter key:<ENTER> wait:Write this .cleat? [y/N] at:Write this .cleat? [y/N] snap:asks-to-write key:n<ENTER> exit
 ended    exit 0, terminal sane
 

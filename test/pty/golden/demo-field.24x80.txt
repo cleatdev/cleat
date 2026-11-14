@@ -1,0 +1,236 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    demo-field
+about    The demo's typed field: the prompt in place of the key hints, a path refused in red on both of its lines, a path taken and its row added with a note for one frame.
+command  test/pty/demo-screen.bash
+window   24x80 (rows x columns)
+setup    made-up projects, no file read
+steps    frame press:<DOWN><DOWN><DOWN><DOWN><DOWN> key:<SPACE> at:Project path > snap:prompt key:site<ENTER> wait:✖ at:Project path > snap:refused key:~/work/site at:Project path > ~/work/site snap:typed key:<ENTER> frame snap:added key:q exit
+ended    exit 0, terminal sane
+
+=== prompt: main screen, cursor at row 19 col 18
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|    [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|  ▸ [+] Another project
+ 13|
+ 14|    The path of a project, like ~/work/site. Esc goes back.
+ 15|
+ 16|
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  Project path >
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 6-6 fg=green: ✔
+  7 21-55 dim: ~/work/api-server             setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 12 3-3 fg=cyan: ▸
+ 12 9-23 bold: Another project
+ 14 5-59 dim: The path of a project, like ~/work/site. Esc goes back.
+ 18 3-10 dim: On save:
+ 19 3-16 bold: Project path >
+
+=== refused: main screen, cursor at row 19 col 18
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|    [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|  ▸ [+] Another project
+ 13|
+ 14|    The path of a project, like ~/work/site. Esc goes back.
+ 15|    ✖ site is no path Cleat can find.
+ 16|      It starts with neither / nor ~/.
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  Project path >
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 6-6 fg=green: ✔
+  7 21-55 dim: ~/work/api-server             setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 12 3-3 fg=cyan: ▸
+ 12 9-23 bold: Another project
+ 14 5-59 dim: The path of a project, like ~/work/site. Esc goes back.
+ 15 5-37 fg=red: ✖ site is no path Cleat can find.
+ 16 7-38 fg=red: It starts with neither / nor ~/.
+ 18 3-10 dim: On save:
+ 19 3-16 bold: Project path >
+
+=== typed: main screen, cursor at row 19 col 29
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|    [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|  ▸ [+] Another project
+ 13|
+ 14|    The path of a project, like ~/work/site. Esc goes back.
+ 15|    ✖ site is no path Cleat can find.
+ 16|      It starts with neither / nor ~/.
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  Project path > ~/work/site
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 6-6 fg=green: ✔
+  7 21-55 dim: ~/work/api-server             setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 12 3-3 fg=cyan: ▸
+ 12 9-23 bold: Another project
+ 14 5-59 dim: The path of a project, like ~/work/site. Esc goes back.
+ 15 5-37 fg=red: ✖ site is no path Cleat can find.
+ 16 7-38 fg=red: It starts with neither / nor ~/.
+ 18 3-10 dim: On save:
+ 19 3-16 bold: Project path >
+
+=== added: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|    [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|  ▸ [✔] site        ~/work/site
+ 13|    [+] Another project
+ 14|
+ 15|    Its .cleat asks for nothing beyond the defaults.
+ 16|    Forgetting a project makes Cleat ask again at its next start.
+ 17|
+ 18|
+ 19|  Added site.
+ 20|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 6-6 fg=green: ✔
+  7 21-55 dim: ~/work/api-server             setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 12 3-3 fg=cyan: ▸
+ 12 6-6 fg=green: ✔
+ 12 9-12 bold: site
+ 15 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 16 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 19 3-13 dim: Added site.
+ 20 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== end: main screen, cursor at row 23 col 1
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|    [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|  ▸ [✔] site        ~/work/site
+ 13|    [+] Another project
+ 14|
+ 15|    Its .cleat asks for nothing beyond the defaults.
+ 16|    Forgetting a project makes Cleat ask again at its next start.
+ 17|
+ 18|
+ 19|  Added site.
+ 20|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+ 21|
+ 22|  ▸ Cancelled.
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 6-6 fg=green: ✔
+  7 21-55 dim: ~/work/api-server             setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 12 3-3 fg=cyan: ▸
+ 12 6-6 fg=green: ✔
+ 12 9-12 bold: site
+ 15 5-52 dim: Its .cleat asks for nothing beyond the defaults.
+ 16 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 19 3-13 dim: Added site.
+ 20 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+ 22 3-3 fg=blue: ▸

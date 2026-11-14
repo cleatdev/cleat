@@ -66,7 +66,7 @@ OWNED_MARK="/etc/cleat-e2e-owned-engine"
 # does on the Mac use it.
 LAYERS='
 lint|yes|here|the test scripts are portable and parse (portlint, shellcheck when it is installed)
-unit|yes|here|unit tests against the docker stub (quick: the egress files, full: all of ./test.sh)
+unit|yes|here|unit tests against the docker stub (quick: the egress files and the file of the screen kit, full: all of ./test.sh)
 pty|yes|here|the egress editor in a real pseudo-terminal (egress_pty.bats, and pty_screens.bats where the tree has it)
 bites|no|engine|the harness fails on broken copies of the CLI (prove-bites.sh)
 real|yes|engine|the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
@@ -535,7 +535,11 @@ l_unit() {
     fi
     return
   fi
-  for f in "$REPO"/test/unit/egress_*.bats "$REPO"/test/unit/e2e_*.bats; do
+  # ui_kit.bats holds the screen kit, the engine the egress editor is drawn
+  # by. Its tests of the region stood in egress_ui.bats until the kit got a
+  # file of its own, so the quick check keeps running them where the tree
+  # has that file.
+  for f in "$REPO"/test/unit/egress_*.bats "$REPO"/test/unit/ui_kit.bats "$REPO"/test/unit/e2e_*.bats; do
     [ -f "$f" ] || continue
     # The terminal files belong to the next layer.
     case " $PTY_FILES " in *" $(basename "$f" .bats) "*) continue ;; esac

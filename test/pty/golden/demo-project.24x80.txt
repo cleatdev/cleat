@@ -1,0 +1,260 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    demo-project
+about    The demo's second level, opened with the right arrow: a project's own screen under its name, the memory turned up to 8g with its amber note and no arrow left to turn, the cpus row, a setup line under the cursor, then esc back to the list.
+command  test/pty/demo-screen.bash
+window   24x80 (rows x columns)
+setup    made-up projects, no file read
+steps    frame press:<RIGHT> snap:project press:<RIGHT> snap:memory-4g press:<RIGHT> snap:memory-8g press:<DOWN> snap:cpus press:<DOWN> snap:setup-line press:<ESC> snap:list-again key:q exit
+ended    exit 0, terminal sane
+
+=== project: main screen, cursor hidden
+  1|
+  2|  api-server (what its .cleat asks for)
+  3|  ~/work/api-server/.cleat
+  4|
+  5|  Resources (←/→ changes the value)
+  6|  ▸ memory    default ›  (per-box RAM ceiling)
+  7|    cpus      all        (core limit)
+  8|
+  9|  Setup (run once in a new box)
+ 10|    1  sudo apt-get update
+ 11|    2  sudo apt-get install -y ripgrep
+ 12|
+ 13|    The most memory a box of this project may use.
+ 14|
+ 15|
+ 16|  ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+--- colour
+  2 3-12 bold: api-server
+  2 14-39 dim: (what its .cleat asks for)
+  3 3-26 dim: ~/work/api-server/.cleat
+  5 3-35 dim: Resources (←/→ changes the value)
+  6 3-3 fg=cyan: ▸
+  6 15-21 bold: default
+  6 26-46 dim: (per-box RAM ceiling)
+  7 26-37 dim: (core limit)
+  9 3-31 dim: Setup (run once in a new box)
+ 10 5-5 dim: 1
+ 11 5-5 dim: 2
+ 13 5-50 dim: The most memory a box of this project may use.
+ 16 3-50 dim: ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+
+=== memory-4g: main screen, cursor hidden
+  1|
+  2|  api-server (what its .cleat asks for)
+  3|  ~/work/api-server/.cleat
+  4|
+  5|  Resources (←/→ changes the value)
+  6|  ▸ memory  ‹ 4g ›       (per-box RAM ceiling)
+  7|    cpus      all        (core limit)
+  8|
+  9|  Setup (run once in a new box)
+ 10|    1  sudo apt-get update
+ 11|    2  sudo apt-get install -y ripgrep
+ 12|
+ 13|    The most memory a box of this project may use.
+ 14|
+ 15|
+ 16|  ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+--- colour
+  2 3-12 bold: api-server
+  2 14-39 dim: (what its .cleat asks for)
+  3 3-26 dim: ~/work/api-server/.cleat
+  5 3-35 dim: Resources (←/→ changes the value)
+  6 3-3 fg=cyan: ▸
+  6 15-16 bold: 4g
+  6 26-46 dim: (per-box RAM ceiling)
+  7 26-37 dim: (core limit)
+  9 3-31 dim: Setup (run once in a new box)
+ 10 5-5 dim: 1
+ 11 5-5 dim: 2
+ 13 5-50 dim: The most memory a box of this project may use.
+ 16 3-50 dim: ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+
+=== memory-8g: main screen, cursor hidden
+  1|
+  2|  api-server (what its .cleat asks for)
+  3|  ~/work/api-server/.cleat
+  4|
+  5|  Resources (←/→ changes the value)
+  6|  ▸ memory  ‹ 8g         (per-box RAM ceiling)
+  7|    cpus      all        (core limit)
+  8|
+  9|  Setup (run once in a new box)
+ 10|    1  sudo apt-get update
+ 11|    2  sudo apt-get install -y ripgrep
+ 12|
+ 13|    ! A box that grows to 8g can starve a small Docker VM,
+ 14|      which then stops processes inside it.
+ 15|
+ 16|  ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+--- colour
+  2 3-12 bold: api-server
+  2 14-39 dim: (what its .cleat asks for)
+  3 3-26 dim: ~/work/api-server/.cleat
+  5 3-35 dim: Resources (←/→ changes the value)
+  6 3-3 fg=cyan: ▸
+  6 15-16 bold: 8g
+  6 26-46 dim: (per-box RAM ceiling)
+  7 26-37 dim: (core limit)
+  9 3-31 dim: Setup (run once in a new box)
+ 10 5-5 dim: 1
+ 11 5-5 dim: 2
+ 13 5-58 fg=214: ! A box that grows to 8g can starve a small Docker VM,
+ 14 7-43 fg=214: which then stops processes inside it.
+ 16 3-50 dim: ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+
+=== cpus: main screen, cursor hidden
+  1|
+  2|  api-server (what its .cleat asks for)
+  3|  ~/work/api-server/.cleat
+  4|
+  5|  Resources (←/→ changes the value)
+  6|    memory    8g         (per-box RAM ceiling)
+  7|  ▸ cpus      all ›      (core limit)
+  8|
+  9|  Setup (run once in a new box)
+ 10|    1  sudo apt-get update
+ 11|    2  sudo apt-get install -y ripgrep
+ 12|
+ 13|    How many cores a box of this project may use.
+ 14|
+ 15|
+ 16|  ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+--- colour
+  2 3-12 bold: api-server
+  2 14-39 dim: (what its .cleat asks for)
+  3 3-26 dim: ~/work/api-server/.cleat
+  5 3-35 dim: Resources (←/→ changes the value)
+  6 26-46 dim: (per-box RAM ceiling)
+  7 3-3 fg=cyan: ▸
+  7 15-17 bold: all
+  7 26-37 dim: (core limit)
+  9 3-31 dim: Setup (run once in a new box)
+ 10 5-5 dim: 1
+ 11 5-5 dim: 2
+ 13 5-49 dim: How many cores a box of this project may use.
+ 16 3-50 dim: ↑/↓ move  ←/→ change  ⏎ save  esc back  q cancel
+
+=== setup-line: main screen, cursor hidden
+  1|
+  2|  api-server (what its .cleat asks for)
+  3|  ~/work/api-server/.cleat
+  4|
+  5|  Resources (←/→ changes the value)
+  6|    memory    8g         (per-box RAM ceiling)
+  7|    cpus      all        (core limit)
+  8|
+  9|  Setup (run once in a new box)
+ 10|  ▸ 1  sudo apt-get update
+ 11|    2  sudo apt-get install -y ripgrep
+ 12|
+ 13|    Runs once as the coder user when a box is made.
+ 14|    Cleat showed this line before it ran it the first time.
+ 15|
+ 16|  ↑/↓ move  ⏎ save  esc back  q cancel
+--- colour
+  2 3-12 bold: api-server
+  2 14-39 dim: (what its .cleat asks for)
+  3 3-26 dim: ~/work/api-server/.cleat
+  5 3-35 dim: Resources (←/→ changes the value)
+  6 26-46 dim: (per-box RAM ceiling)
+  7 26-37 dim: (core limit)
+  9 3-31 dim: Setup (run once in a new box)
+ 10 3-3 fg=cyan: ▸
+ 10 8-26 bold: sudo apt-get update
+ 11 5-5 dim: 2
+ 13 5-51 dim: Runs once as the coder user when a box is made.
+ 14 5-59 dim: Cleat showed this line before it ran it the first time.
+ 16 3-38 dim: ↑/↓ move  ⏎ save  esc back  q cancel
+
+=== list-again: main screen, cursor hidden
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|  ▸ [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|    [+] Another project
+ 13|
+ 14|    Its .cleat runs 2 setup lines once in every new box.
+ 15|    Forgetting a project makes Cleat ask again at its next start.
+ 16|
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 3-3 fg=cyan: ▸
+  7 6-6 fg=green: ✔
+  7 9-18 bold: api-server
+  7 51-55 dim: setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 14 5-56 dim: Its .cleat runs 2 setup lines once in every new box.
+ 15 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 18 3-10 dim: On save:
+ 19 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+
+=== end: main screen, cursor at row 22 col 1
+  1|
+  2|  Cleat trust (projects whose .cleat you approved)
+  3|  File: ~/.config/cleat/trusted
+  4|  ! A demo of the screen kit. It reads no file and saves nothing.
+  5|
+  6|  Projects (space toggles, → opens)
+  7|  ▸ [✔] api-server  ~/work/api-server             setup
+  8|    [✔] web         ~/work/web
+  9|    [✔] docs        ~/work/docs                   ! changed
+ 10|    [✖] old-site    ~/work/old-site               gone
+ 11|    [✔] infra       ~/work/infra
+ 12|    [+] Another project
+ 13|
+ 14|    Its .cleat runs 2 setup lines once in every new box.
+ 15|    Forgetting a project makes Cleat ask again at its next start.
+ 16|
+ 17|
+ 18|  On save: 4 trusted, 1 forgotten
+ 19|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+ 20|
+ 21|  ▸ Cancelled.
+--- colour
+  2 3-13 bold: Cleat trust
+  2 15-50 dim: (projects whose .cleat you approved)
+  3 3-31 dim: File: ~/.config/cleat/trusted
+  4 3-65 fg=214: ! A demo of the screen kit. It reads no file and saves nothing.
+  6 3-35 dim: Projects (space toggles, → opens)
+  7 3-3 fg=cyan: ▸
+  7 6-6 fg=green: ✔
+  7 9-18 bold: api-server
+  7 51-55 dim: setup
+  8 6-6 fg=green: ✔
+  8 21-30 dim: ~/work/web
+  9 6-6 fg=green: ✔
+  9 21-31 dim: ~/work/docs
+  9 51-59 fg=214: ! changed
+ 10 6-6 fg=red: ✖
+ 10 21-54 dim: ~/work/old-site               gone
+ 11 6-6 fg=green: ✔
+ 11 21-32 dim: ~/work/infra
+ 14 5-56 dim: Its .cleat runs 2 setup lines once in every new box.
+ 15 5-65 dim: Forgetting a project makes Cleat ask again at its next start.
+ 18 3-10 dim: On save:
+ 19 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
+ 21 3-3 fg=blue: ▸

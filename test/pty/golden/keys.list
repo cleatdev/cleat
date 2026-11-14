@@ -3,8 +3,10 @@ q back
 q cancel
 q close
 space add a host
+space find a pack
 space find a service
 space toggle
+space type the name
 ← back
 ←/→ change
 ←/→ change model
@@ -20,4 +22,4 @@ space toggle
 ⏎ save
 ⏎ switch or edit
 ⏎/→ select
-keys: 22 items in the key hints of 43 walks
+keys: 24 items in the key hints of 53 walks

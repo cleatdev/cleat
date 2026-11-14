@@ -4,6 +4,7 @@ about    cleat config --project: the project scope with its memory note, env tic
 command  cleat config --project
 window   24x80 (rows x columns)
 setup    no policy on disk
+known    breaks title until step 7
 steps    wait:↑/↓ move asks snap:opens key:<DOWN> asks key:<DOWN> asks key:<SPACE> asks snap:env-ticked key:<ENTER> wait:Create .cleat.env in at:? [Y/n] snap:asks-for-env-file key:n<ENTER> exit
 ended    exit 0, terminal sane
 

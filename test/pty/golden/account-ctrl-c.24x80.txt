@@ -4,7 +4,7 @@ about    cleat account left with Ctrl-C: the list stays under the cursor.
 command  cleat account
 window   24x80 (rows x columns)
 setup    two accounts, lab-a and work, both signed out
-known    breaks below until step 11
+known    breaks title until step 11, foot until step 11, below until step 11
 steps    wait:switch or edit asks key:<DOWN> asks key:<CTRL-C> exit
 ended    exit 130, terminal sane
 

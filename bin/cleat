@@ -747,6 +747,32 @@ _UI_NOTE=""
 # range, which can collate in a UTF-8 locale. A wide character would wrap the
 # line.
 _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~'
+# The screens that are built on the kit, one name:Title a line. _ui_open
+# refuses a name that is not here, so no region opens without one. The title
+# is what the first line of that screen starts with. A test walks every
+# screen named here and holds the walk to that title. A new screen adds its
+# line. A screen that moves onto the kit adds its line in the same change.
+_UI_SCREENS="egress:Cleat egress"
+# The name the open region was opened under.
+_UI_NAME=""
+# The widest a line may be: the window's columns minus one. The last column
+# is never written, since a character there makes a terminal wrap or eat the
+# erase that follows it. Set when a frame begins.
+_UI_W=79
+# What the key function of a screen decided. _ui_loop runs until it is set.
+_UI_ACT=""
+# The result of a helper: a text cut or padded, a path, a number of columns.
+_UI_T=""
+# A list's window, by _ui_window: the first row shown and how many are.
+_UI_FIRST=0
+_UI_PAGE=0
+# The characters that take one column in every terminal are ASCII and these
+# six glyphs. Every other character is budgeted two columns, which is what a
+# CJK character takes and what the glyphs of ambiguous width (· … ● ○ ← → ↑
+# ↓) take in a Terminal.app or an iTerm2 set to draw them wide. So no line
+# the kit builds can wrap there or in front of a title in Chinese. Listed,
+# never a range, which can collate in a UTF-8 locale.
+_UI_NARROW_PAT='[▸✔✖‹›⏎]'
 
 # The colours as bytes, once: the frame is written with %s, which would print
 # a \033 spelling as it is.
@@ -855,8 +881,27 @@ _ui_can_draw() {                         # <min columns> <min rows>
 # in front of the read it interrupted. That read then split its key on freed
 # memory. About six byte values in every process came back empty, which a
 # screen takes for Enter. An arithmetic command drops nothing.
-_ui_open() {
-  local t=""
+#
+# A region opens under the name of its screen. A name _UI_SCREENS does not
+# hold is refused with nothing written, so a screen cannot be drawn that no
+# test knows of. The colours are loaded here, so a screen never has to
+# remember them: under strict mode a frame line without them ended the
+# command on an unbound variable.
+_ui_open() {                             # <screen name>
+  local t="" rest="$_UI_SCREENS"$'\n' line listed=0
+  # Listed is a line that is the name, a colon and a title. Line by line: a
+  # line with no title names no screen, wherever in the list it stands.
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    case "$line" in "${1:-}:"?*) listed=1 ;; esac
+  done
+  if [ "$listed" = 0 ] || [ -z "${1:-}" ]; then
+    error "cleat has no screen named '${1:-}'. A screen is listed in _UI_SCREENS before it opens."
+    return 1
+  fi
+  _UI_NAME="$1"
+  _ui_colours
   _UI_ON=1
   _UI_WINCH=0
   _UI_AT=none
@@ -927,11 +972,19 @@ _ui_gone() {
 # fresh line under printed lines, where it may stand after a question. Then
 # the cursor shown and the terminal's modes as the region found them, under
 # a frame and under printed lines alike.
+#
+# After a hangup the terminal is gone and takes no byte, so these writes
+# fail. Strict mode took that failure for the command's own: a screen whose
+# window was closed ended with status 1, where a signal ends it with 130.
+# The writes are let fail. The two lines keep their own indent so that what
+# names them finds them.
 _ui_restore() {
   [ "$_UI_ON" = 1 ] || return 0
   _UI_ON=0
+  {
   if [ "$_UI_AT" = lines ]; then printf '\n'; else _ui_under; fi
   printf '\033[?25h'
+  } 2>/dev/null || true
   _ui_echo_restore
   return 0
 }
@@ -995,10 +1048,12 @@ _ui_drain() {
   return 0
 }
 
-# Starts an empty frame.
+# Starts an empty frame. The widest line is taken from the window as it was
+# last measured, so every builder of this frame cuts to the same edge.
 _ui_begin() {
   _UI_F=""
   _UI_N=0
+  _UI_W=$(( _UI_COLS - 1 ))
 }
 
 # One frame line: its text, then cleared to the end. A newline before every
@@ -1206,19 +1261,130 @@ _ui_key() {
   return 0
 }
 
+# The columns <text> is budgeted, into _UI_T: one for a character of ASCII
+# and for the six glyphs every terminal draws one column wide, two for any
+# other. No subshell: a frame asks for every row. A text of ASCII, which
+# most are, is told by one match and costs nothing more.
+_ui_width() {                            # <text>
+  local wide=""
+  case "$1" in
+    *[![:ascii:]]*)
+      wide="${1//[[:ascii:]]/}"
+      wide="${wide//$_UI_NARROW_PAT/}" ;;
+  esac
+  _UI_T=$(( ${#1} + ${#wide} ))
+}
+
 # One line of text cut to <width> columns into _UI_T, with … where it was
-# cut. Empty when not one column is left. It counts characters, so every text
-# it gets is ASCII: the glyphs of a row sit in fixed prefixes of known width
-# and a value read from a file shows each byte outside ASCII as ? first. No
-# subshell: a frame calls it for every row.
-_ui_fit() {                              # <text> <width>
+# cut, at its end or with left at its start (a path keeps its last part).
+# Empty when not one column is left. The columns are the budget of
+# _ui_width, so a text of ASCII is cut by its characters and a title in
+# Chinese by twice as many. The … itself is counted as one column here. The
+# builders of a frame leave one more for it (_ui_cut). No subshell: a frame
+# calls it for every row.
+_ui_fit() {                              # <text> <width> [left]
+  local wide=""
+  case "$1" in
+    *[![:ascii:]]*)
+      wide="${1//[[:ascii:]]/}"
+      wide="${wide//$_UI_NARROW_PAT/}" ;;
+  esac
   if (( $2 < 1 )); then
     _UI_T=""
-  elif (( ${#1} <= $2 )); then
+  elif (( ${#1} + ${#wide} <= $2 )); then
     _UI_T="$1"
+  elif [ -n "$wide" ] || [ "${3:-}" = left ]; then
+    _ui_fit_walk "$1" "$2" "${3:-}"
   else
     _UI_T="${1:0:$(( $2 - 1 ))}…"
   fi
+  return 0
+}
+
+# The cut of _ui_fit for a text that holds a character budgeted two columns
+# and for a cut from the left: the most characters whose budget fits beside
+# the …, found by halving and never through a character. A character costs
+# one column or two, so that many is at least half the room and at most all
+# of it, or all the text has where the room is more than its characters. A
+# text that does not fit has more characters than half the room. A walk a
+# character at a time took 30 ms for one long title, on every key.
+_ui_fit_walk() {                         # <text> <width> [left]
+  local t="$1" room=$(( $2 - 1 )) n="${#1}" lo hi mid part wide
+  lo=$(( room / 2 ))
+  hi="$room"
+  [ "$hi" -gt "$n" ] && hi="$n"
+  while [ "$lo" -lt "$hi" ]; do
+    mid=$(( (lo + hi + 1) / 2 ))
+    if [ "${3:-}" = left ]; then part="${t:$(( n - mid ))}"; else part="${t:0:$mid}"; fi
+    wide="${part//[[:ascii:]]/}"
+    wide="${wide//$_UI_NARROW_PAT/}"
+    if [ $(( mid + ${#wide} )) -le "$room" ]; then lo="$mid"; else hi=$(( mid - 1 )); fi
+  done
+  if [ "${3:-}" = left ]; then _UI_T="…${t:$(( n - lo ))}"; else _UI_T="${t:0:$lo}…"; fi
+  return 0
+}
+
+# The cut a builder makes: a text that fits <room> is not touched and one
+# that does not is cut to one column less. The … is a glyph of ambiguous
+# width, so where such glyphs are drawn wide it takes two columns.
+_ui_cut() {                              # <text> <room> [left]
+  local wide=""
+  case "$1" in
+    *[![:ascii:]]*)
+      wide="${1//[[:ascii:]]/}"
+      wide="${wide//$_UI_NARROW_PAT/}" ;;
+  esac
+  if (( ${#1} + ${#wide} <= $2 )); then
+    _UI_T="$1"
+  else
+    _ui_fit "$1" $(( $2 - 1 )) "${3:-}"
+  fi
+  return 0
+}
+
+# <text> followed by spaces to <width> columns, into _UI_T. By characters,
+# never printf '%-Ns', which pads by bytes on every bash: a name of three
+# characters and seven bytes got no padding at all. A padded column holds
+# ASCII, so a character is a column. A text as wide as that or wider is left
+# as it is.
+_ui_pad() {                              # <text> <width>
+  local n=$(( $2 - ${#1} )) pad=""
+  if [ "$n" -gt 0 ]; then printf -v pad '%*s' "$n" ""; fi
+  _UI_T="$1$pad"
+}
+
+# A list's window: the first row shown into _UI_FIRST and how many rows are
+# shown into _UI_PAGE, for a list of <total> rows with the cursor on row
+# <cursor> (from 0), <room> lines to show them in and <first> the first row
+# shown in the frame before. The window follows the cursor and stays put
+# while the cursor is inside it. It never shows a row past the last.
+_ui_window() {                           # <cursor> <total> <room> <first>
+  local cur="$1" total="$2" room="$3" first="${4:-0}" last
+  [ "$room" -lt 0 ] && room=0
+  _UI_PAGE="$room"
+  [ "$total" -lt "$room" ] && _UI_PAGE="$total"
+  [ "$cur" -lt "$first" ] && first="$cur"
+  [ "$cur" -ge $(( first + _UI_PAGE )) ] && first=$(( cur - _UI_PAGE + 1 ))
+  last=$(( total - _UI_PAGE ))
+  [ "$first" -gt "$last" ] && first="$last"
+  [ "$first" -lt 0 ] && first=0
+  _UI_FIRST="$first"
+  return 0
+}
+
+# <path> with ~ for the home directory, into _UI_T. The same on every bash:
+# ${path/#$HOME/~} shows ~ on bash 3.2 and the whole path on bash 5, which
+# expands the tilde again.
+_ui_path() {                             # <path>
+  local home="${HOME:-}"
+  while [ "$home" != "${home%/}" ]; do home="${home%/}"; done
+  _UI_T="$1"
+  [ -n "$home" ] || return 0
+  case "$1" in
+    "$home") _UI_T="~" ;;
+    "$home"/*) _UI_T="~${1#"$home"}" ;;
+  esac
+  return 0
 }
 
 # <text> wrapped at its spaces to <width> into _UI_FOLD, at most <max> lines,
@@ -1247,6 +1413,415 @@ _ui_fold() {                             # <text> <width> <max>
     _ui_fit "${_UI_FOLD[${#_UI_FOLD[@]}-1]}" "$w"
     _UI_FOLD[${#_UI_FOLD[@]}-1]="$_UI_T"
   fi
+  return 0
+}
+
+# ── The builders ──
+# What a frame is made of. A screen's frame function calls _ui_begin, then
+# these in the order of a screen: the title, the context lines, a warning, a
+# blank, labels and rows, the pane, a blank, the status line, the key hints.
+# Each adds one line to the frame (the pane adds its own) and counts it.
+# Each takes plain text, counts its columns (_ui_width), cuts it to the
+# window and only then adds colour, so no line a screen builds can be wider
+# than _UI_W and none can wrap. A screen never writes an escape sequence and
+# never colours a text itself. A row's own glyph of ambiguous width (the dot
+# of an empty tick box, a radio dot) is charged to the last text of its row.
+
+# The title line: <name> in bold at column 3, then <what> dim in a
+# parenthesis. The first line of every frame. A second screen about one
+# thing has that thing as its name and may leave <what> out. A parenthesis
+# the window cuts down to its … alone is left out: a dim mark after the name
+# would say nothing.
+_ui_title() {                            # <name> [<what>]
+  local name what=""
+  _ui_cut "$1" $(( _UI_W - 2 ))
+  name="$_UI_T"
+  if [ -n "${2:-}" ]; then
+    _ui_width "$name"
+    _ui_cut "($2)" $(( _UI_W - 3 - _UI_T ))
+    case "$_UI_T" in "("*) what="$_UI_T" ;; esac
+  fi
+  if [ -n "$what" ]; then
+    _ui_line "  ${_UI_B}${name}${_UI_R} ${_UI_D}${what}${_UI_R}"
+  else
+    _ui_line "  ${_UI_B}${name}${_UI_R}"
+  fi
+}
+
+# A context line under the title: dim, at column 3. With left the text is
+# cut at its start, which keeps the last part of a path. A word and a colon
+# in front of the path (File: ~/a/long/path) stay where they are and the
+# path is cut after them, while the window leaves the path five columns.
+_ui_note() {                             # <text> [left]
+  local head="" room=$(( _UI_W - 2 ))
+  if [ "${2:-}" = left ]; then
+    case "$1" in
+      *": "*)
+        head="${1%%: *}: "
+        _ui_width "$head"
+        if [ $(( room - _UI_T )) -ge 5 ]; then room=$(( room - _UI_T )); else head=""; fi ;;
+    esac
+    _ui_cut "${1#"$head"}" "$room" left
+  else
+    _ui_cut "$1" "$room"
+  fi
+  if [ -n "$head$_UI_T" ]; then _ui_line "  ${_UI_D}${head}${_UI_T}${_UI_R}"; else _ui_line ""; fi
+}
+
+# A warning in the head: "! " and <text>, amber to the end of the line. For
+# what the screen cannot do as it shows it.
+_ui_warn() {                             # <text>
+  _ui_cut "! $1" $(( _UI_W - 2 ))
+  _ui_line "  ${_UI_A}${_UI_T}${_UI_R}"
+}
+
+# An empty line.
+_ui_blank() {
+  _ui_line ""
+}
+
+# A section label: dim, at column 3. <counter> (1-4 of 5) stands at the right
+# edge when a list is cut by the window. It is left out when fewer than two
+# columns would part it from the label.
+_ui_label() {                            # <text> [<counter>]
+  local left="$1" right="${2:-}" pad wl
+  if [ -n "$right" ]; then
+    _ui_width "$left"
+    wl="$_UI_T"
+    _ui_width "$right"
+    pad=$(( _UI_W - 2 - wl - _UI_T ))
+    if [ "$pad" -ge 2 ]; then
+      printf -v pad '%*s' "$pad" ""
+      _ui_line "  ${_UI_D}${left}${pad}${right}${_UI_R}"
+      return 0
+    fi
+  fi
+  _ui_cut "$left" $(( _UI_W - 2 ))
+  _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
+}
+
+# A row of a list. <on> is 1 on the row under the cursor: ▸ in cyan at
+# column 3, the name bold and the description without its dim. <mark> is one
+# of
+#   on off some no   a tick box at columns 5 to 7: [✔] green, [·] dim,
+#                    [-] green for some of it, [✖] red for what is blocked
+#   add find         an action row: [+] and [/]
+#   radio-on radio-off   a dot at column 5: ● green, ○ dim
+#   none             no mark
+# The name starts at column 9 after a box, 7 after a dot and 5 with no mark.
+# It is padded to <name width>, the longest name of its list. A longer name
+# is cut to it. With a width of 0 the name is as long as it is. The
+# description starts two columns after the name column, dim. The tag is dim,
+# or amber when it starts with "! ". It stands at <tag column> (from 1), so
+# one column holds the tags of a whole list. The description ends one column
+# before it. Without a column the tag follows two columns after what stands
+# before it. What does not fit the window is cut with …, the tag last.
+_ui_row() {                              # <on> <mark> <name> <name width> [<description> [<tag> [<tag column>]]]
+  local on="$1" name="$3" namew="$4" desc="${5:-}" tag="${6:-}" tagcol="${7:-0}"
+  local lead mark="" col=5 spare=0 at room extra pad="" tagc=""
+  if [ "$on" = 1 ]; then lead="  ${_UI_C}▸${_UI_R} "; else lead="    "; fi
+  case "$2" in
+    on) mark="[${_UI_G}✔${_UI_R}] "; col=9 ;;
+    off) mark="[${_UI_D}·${_UI_R}] "; col=9; spare=1 ;;
+    some) mark="[${_UI_G}-${_UI_R}] "; col=9 ;;
+    no) mark="[${_UI_E}✖${_UI_R}] "; col=9 ;;
+    add) mark="[+] "; col=9 ;;
+    find) mark="[/] "; col=9 ;;
+    radio-on) mark="${_UI_G}●${_UI_R} "; col=7; spare=1 ;;
+    radio-off) mark="${_UI_D}○${_UI_R} "; col=7; spare=1 ;;
+  esac
+  # at: the column the next text starts in. room: the columns that are left
+  # for it and for everything after it, by the budget of _ui_width.
+  at="$col"
+  room=$(( _UI_W - col + 1 - spare ))
+  if [ "$namew" -gt 0 ]; then
+    [ "$namew" -gt "$room" ] && namew="$room"
+    _ui_cut "$name" "$namew"
+    name="$_UI_T"
+  else
+    _ui_cut "$name" "$room"
+    name="$_UI_T"
+  fi
+  _ui_width "$name"
+  if [ "$namew" -gt 0 ] && { [ -n "$desc" ] || [ -n "$tag" ]; }; then
+    # Padded by its characters, so the next column lines up. What a name
+    # outside ASCII is budgeted beyond its characters is taken from the end
+    # of the row. A row with no room for that pads the name by its budget.
+    extra=$(( _UI_T - ${#name} ))
+    if [ $(( room - namew - extra )) -ge 0 ]; then
+      _ui_pad "$name" "$namew"
+      room=$(( room - namew - extra ))
+    else
+      _ui_pad "$name" $(( namew - extra ))
+      room=$(( room - namew ))
+    fi
+    name="$_UI_T"
+    at=$(( at + namew ))
+  else
+    room=$(( room - _UI_T ))
+    at=$(( at + ${#name} ))
+  fi
+  if [ -n "$desc" ]; then
+    if [ -n "$tag" ] && [ "$tagcol" -gt $(( at + 2 )) ]; then
+      # It ends one column before the tag's.
+      if [ $(( tagcol - at - 3 )) -lt $(( room - 2 )) ]; then
+        _ui_cut "$desc" $(( tagcol - at - 3 ))
+      else
+        _ui_cut "$desc" $(( room - 2 ))
+      fi
+    elif [ -n "$tag" ]; then
+      _ui_width "$tag"
+      _ui_cut "$desc" $(( room - 4 - _UI_T ))
+    else
+      _ui_cut "$desc" $(( room - 2 ))
+    fi
+    desc="$_UI_T"
+    if [ -n "$desc" ]; then
+      # The tag's column is counted by characters, as a terminal draws a
+      # description of ASCII and its …. The room by the budget.
+      _ui_width "$desc"
+      room=$(( room - 2 - _UI_T ))
+      at=$(( at + 2 + ${#desc} ))
+      desc="  $desc"
+    fi
+  fi
+  if [ -n "$tag" ]; then
+    if [ "$tagcol" -gt "$at" ]; then
+      room=$(( room - tagcol + at ))
+      printf -v pad '%*s' $(( tagcol - at )) ""
+    else
+      room=$(( room - 2 ))
+      pad="  "
+    fi
+    _ui_cut "$tag" "$room"
+    tag="$_UI_T"
+    case "$tag" in "! "*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
+    [ -n "$tag" ] || pad=""
+  fi
+  if [ "$on" = 1 ]; then
+    if [ -n "$tag" ]; then tag="${tagc}${tag}${_UI_R}"; fi
+    _ui_line "${lead}${mark}${_UI_B}${name}${_UI_R}${desc}${pad}${tag}"
+  elif [ -z "$desc" ]; then
+    if [ -n "$tag" ]; then tag="${tagc}${tag}${_UI_R}"; fi
+    _ui_line "${lead}${mark}${name}${pad}${tag}"
+  elif [ -z "$tag" ]; then
+    _ui_line "${lead}${mark}${name}${_UI_D}${desc}${_UI_R}"
+  elif [ "$tagc" = "$_UI_D" ]; then
+    _ui_line "${lead}${mark}${name}${_UI_D}${desc}${pad}${tag}${_UI_R}"
+  else
+    _ui_line "${lead}${mark}${name}${_UI_D}${desc}${_UI_R}${pad}${tagc}${tag}${_UI_R}"
+  fi
+  return 0
+}
+
+# A value row: the label at column 5 padded to <label width>, then the value
+# at one column whether or not the cursor is on the row, padded to <value
+# width>, then a dim hint in a parenthesis at one column. On the row under
+# the cursor the value is bold with ‹ two columns before it and › one space
+# after it. <left> and <right> are 1 where that arrow changes the value, so
+# an arrow that would turn nothing is not drawn.
+_ui_value() {                            # <on> <label> <label width> <value> <value width> [<hint> [<left> <right>]]
+  local on="$1" label labelw="$3" value valuew="$5" hint="${6:-}" l=" " r=" " pad="" room extra
+  # What is left once the margin, the mark, two columns, the ‹, one column
+  # and the › one space after the value have theirs.
+  room=$(( _UI_W - 4 - 4 - 2 ))
+  [ "$labelw" -gt "$room" ] && labelw="$room"
+  _ui_cut "$2" "$labelw"
+  label="$_UI_T"
+  _ui_width "$label"
+  # Padded by its characters, as a name is in a row.
+  extra=$(( _UI_T - ${#label} ))
+  if [ $(( room - labelw - extra )) -ge 0 ]; then
+    _ui_pad "$label" "$labelw"
+    room=$(( room - labelw - extra ))
+  else
+    _ui_pad "$label" $(( labelw - extra ))
+    room=$(( room - labelw ))
+  fi
+  label="$_UI_T"
+  [ "$valuew" -gt "$room" ] && valuew="$room"
+  _ui_cut "$4" "$valuew"
+  value="$_UI_T"
+  if [ -n "$hint" ]; then
+    # After the value's column: two columns and the two brackets. The column
+    # is counted by characters, as a terminal draws a value of ASCII and its
+    # …. What the value is budgeted beyond them is taken from the hint.
+    _ui_width "$value"
+    _ui_cut "$hint" $(( room - valuew - 2 - 2 - _UI_T + ${#value} ))
+    hint="$_UI_T"
+  fi
+  if [ -n "$hint" ]; then
+    if [ "${#value}" -lt "$valuew" ]; then printf -v pad '%*s' $(( valuew - ${#value} )) ""; fi
+    hint="${pad}  ${_UI_D}(${hint})${_UI_R}"
+  fi
+  if [ "$on" = 1 ]; then
+    if [ "${7:-0}" = 1 ]; then l="‹"; fi
+    if [ "${8:-0}" = 1 ]; then r=" ›"; elif [ -n "$hint" ]; then r="  "; else r=""; fi
+    _ui_line "  ${_UI_C}▸${_UI_R} ${label}  ${l} ${_UI_B}${value}${_UI_R}${r}${hint}"
+  else
+    if [ -n "$hint" ]; then hint="  ${hint}"; fi
+    _ui_line "    ${label}    ${value}${hint}"
+  fi
+  return 0
+}
+
+# A table row: a row whose free text comes last, as a session's title does.
+# <columns> is what stands before it, one padded text of ASCII, dim. The
+# free text follows two columns later in the default colour and is the part
+# that is cut. On the row under the cursor the columns lose their dim and
+# the free text is bold.
+_ui_table() {                            # <on> <columns> <free text>
+  local on="$1" cols text
+  _ui_cut "$2" $(( _UI_W - 4 ))
+  cols="$_UI_T"
+  _ui_width "$cols"
+  _ui_cut "${3:-}" $(( _UI_W - 4 - _UI_T - 2 ))
+  text="$_UI_T"
+  if [ "$on" = 1 ]; then
+    if [ -n "$text" ]; then text="  ${_UI_B}${text}${_UI_R}"; fi
+    _ui_line "  ${_UI_C}▸${_UI_R} ${cols}${text}"
+  else
+    if [ -n "$text" ]; then text="  ${text}"; fi
+    _ui_line "    ${_UI_D}${cols}${_UI_R}${text}"
+  fi
+  return 0
+}
+
+# A free line at column 3, for what no other builder fits: pairs of a style
+# and a text, one after the other with nothing between. A style is one of
+# plain bold dim amber red green cyan. The line is counted and cut like any
+# other: what does not fit is cut where the window ends.
+_ui_text() {                             # <style> <text> [<style> <text>]...
+  local room=$(( _UI_W - 2 )) out="" c
+  while [ $# -ge 2 ] && [ "$room" -gt 0 ]; do
+    case "$1" in
+      bold) c="$_UI_B" ;;
+      dim) c="$_UI_D" ;;
+      amber) c="$_UI_A" ;;
+      red) c="$_UI_E" ;;
+      green) c="$_UI_G" ;;
+      cyan) c="$_UI_C" ;;
+      *) c="" ;;
+    esac
+    _ui_cut "$2" "$room"
+    if [ -n "$_UI_T" ]; then
+      if [ -n "$c" ]; then out+="${c}${_UI_T}${_UI_R}"; else out+="$_UI_T"; fi
+    fi
+    # A text that was cut is the last one drawn.
+    if [ "$_UI_T" != "$2" ]; then break; fi
+    _ui_width "$_UI_T"
+    room=$(( room - _UI_T ))
+    shift 2
+  done
+  if [ -n "$out" ]; then _ui_line "  $out"; else _ui_line ""; fi
+  return 0
+}
+
+# The pane: a blank line, then <number of lines> lines at column 5 that say
+# what the row under the cursor is. Dim. A line that starts with "! " is a
+# warning and amber, one that starts with "✖ " a refusal and red. A line
+# that goes on with either starts two columns further right and keeps that
+# colour: dim there read as a new sentence. Under any other line an indent is
+# plain words. A key hint is never part of a warning. A line left out is an
+# empty line, so the foot does not move when the cursor does. A line more
+# than the number is not drawn.
+_ui_pane() {                             # <number of lines> [<line>]...
+  local n="$1" i=0 t c prev=""
+  [ "$n" -gt 0 ] || return 0
+  shift
+  _ui_line ""
+  while [ "$i" -lt "$n" ]; do
+    t="${1:-}"
+    [ $# -gt 0 ] && shift
+    case "$t" in
+      "! "*) c="$_UI_A" ;;
+      "✖ "*) c="$_UI_E" ;;
+      "  "*) if [ "$prev" = "$_UI_E" ] || [ "$prev" = "$_UI_A" ]; then c="$prev"; else c="$_UI_D"; fi ;;
+      *) c="$_UI_D" ;;
+    esac
+    prev="$c"
+    _ui_cut "$t" $(( _UI_W - 4 ))
+    if [ -n "$_UI_T" ]; then _ui_line "    ${c}${_UI_T}${_UI_R}"; else _ui_line ""; fi
+    i=$(( i + 1 ))
+  done
+  return 0
+}
+
+# The status line, at column 3 right above the key hints. With a label (On
+# save:) the label is dim and the text says in the default colour what enter
+# would do. Without one the text is a dim note: what a list holds, or a word
+# for one frame.
+_ui_status() {                           # <label> <text>
+  local label="${1:-}" text="${2:-}"
+  if [ -n "$label" ]; then
+    _ui_cut "$label" $(( _UI_W - 2 ))
+    label="$_UI_T"
+    _ui_width "$label"
+    _ui_cut "$text" $(( _UI_W - 3 - _UI_T ))
+    if [ -n "$_UI_T" ]; then
+      _ui_line "  ${_UI_D}${label}${_UI_R} ${_UI_T}"
+    else
+      _ui_line "  ${_UI_D}${label}${_UI_R}"
+    fi
+  else
+    _ui_cut "$text" $(( _UI_W - 2 ))
+    if [ -n "$_UI_T" ]; then _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"; else _ui_line ""; fi
+  fi
+  return 0
+}
+
+# The key hints, the last line of a frame: dim at column 3, one argument an
+# item (key words), two spaces between items. The order is the caller's: the
+# keys that move, the keys of the row, enter, esc, q. A line wider than the
+# window first loses esc back, which works where it is not named, then it is
+# cut. While a typed field is open its label stands here in bold and the
+# typed text follows it.
+_ui_keys() {                             # <item>...
+  local line="" short="" item
+  if [ -n "$_UI_FIELD" ]; then
+    _ui_line "  ${_UI_B}${_UI_FIELD}${_UI_R} "
+    return 0
+  fi
+  for item in "$@"; do
+    line="${line:+$line  }$item"
+    if [ "$item" != "esc back" ]; then short="${short:+$short  }$item"; fi
+  done
+  _ui_width "$line"
+  if [ "$_UI_T" -gt $(( _UI_W - 2 )) ]; then line="$short"; fi
+  _ui_cut "$line" $(( _UI_W - 2 ))
+  _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
+  return 0
+}
+
+# ── The loop ──
+
+# rc 0 once after the terminal said it was resized, with the window measured
+# again. Asked before a frame is built, so nothing is drawn on the signal
+# itself: a key is the next moment anything would be drawn anyway.
+_ui_resized() {
+  [ "$_UI_WINCH" = 1 ] || return 1
+  _UI_WINCH=0
+  _ui_measure
+  return 0
+}
+
+# The loop of an ordinary screen, between _ui_open and _ui_close. <frame
+# function> builds the frame from the builders and returns 1 when the window
+# cannot hold the screen. <key function> reads _UI_KEY: it moves the cursor,
+# changes what is shown or sets _UI_ACT to say how the screen ends. Neither
+# prints anything and neither runs a command: what they need was loaded into
+# arrays before. rc 0 with _UI_ACT set. rc 1 when the window got too small,
+# with the frame still standing: the caller closes the region with erase and
+# runs its typed form.
+_ui_loop() {                             # <frame function> <key function>
+  _UI_ACT=""
+  while [ -z "$_UI_ACT" ]; do
+    _ui_resized || true
+    "$1" || return 1
+    _ui_paint || return 1
+    _ui_key
+    "$2" || true
+  done
   return 0
 }
 
@@ -19142,7 +19717,7 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
     return $?
   fi
   if [ "$_EGE_FRONT" = 1 ]; then _egress_front_open; fi
-  _ui_open
+  _ui_open egress || return 1
   while :; do
     if [ "$_UI_WINCH" = 1 ]; then
       _UI_WINCH=0

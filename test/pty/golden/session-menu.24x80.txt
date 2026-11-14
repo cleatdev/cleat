@@ -4,7 +4,7 @@ about    cleat session, enter on a session: its menu, the cursor on Delete, then
 command  cleat session
 window   24x80 (rows x columns)
 setup    three sessions of the project and two in its trash
-known    breaks origin until step 10, keys until step 10
+known    breaks title until step 10, origin until step 10, keys until step 10
 steps    wait:rename or delete asks key:<DOWN> asks key:<ENTER> wait:⏎ choose asks snap:menu key:<DOWN> asks snap:on-delete key:<ESC> wait:rename or delete asks snap:list-again key:q exit
 ended    exit 0, terminal sane
 

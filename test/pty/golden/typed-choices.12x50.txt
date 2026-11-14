@@ -65,7 +65,7 @@ ended    exit 0, terminal sane
   8|    3  Claude only
   9|    4  Custom
  10|  Choose 1 to 4, or q to cancel: q
- 11|  ▸ Nothing saved.
+ 11|  ▸ Cancelled.
 --- colour
   2 5-40 dim: No box can read or change this file.
   4 3-3 fg=blue: ▸

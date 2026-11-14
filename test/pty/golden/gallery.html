@@ -192,7 +192,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="account-menu">account-menu</h2>
 <p>cleat account, enter on an account: its menu, the cursor on Rename, then Esc and the list again.</p>
 <p><span class="k">cleat account</span> &nbsp; setup: <span class="k">two accounts, lab-a and work, both signed out</span></p>
-<p>known today: <span class="k">breaks origin until step 11</span></p>
+<p>known today: <span class="k">breaks origin until step 11, keys until step 11</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -1601,20 +1601,20 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Add one host by its exact name.</i>
-      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
-      <i class="s1">Space asks for the name.</i>
+    <i class="s1">Add one host by its exact name.</i>
+    <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i>
@@ -1641,18 +1641,18 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Its exact name, like registry.example.com.</i>
-      <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
+    <i class="s1">Its exact name, like registry.example.com.</i>
+    <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
 
 
 
@@ -1681,19 +1681,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Its exact name, like registry.example.com.</i>
-      <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-      <i class="s6">✘ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s1">Its exact name, like registry.example.com.</i>
+    <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
+    <i class="s6">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -1721,24 +1721,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">docs.rs</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">docs.rs</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">Added docs.rs. A name on a private address is always blocked.</i>
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -1844,20 +1844,20 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Add one host by its exact name.</i>
-      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
-      <i class="s1">Space asks for the name.</i>
+    <i class="s1">Add one host by its exact name.</i>
+    <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i></pre></figure>
@@ -1868,18 +1868,18 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Its exact name, like registry.example.com.</i>
-      <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
+    <i class="s1">Its exact name, like registry.example.com.</i>
+    <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
 
 
 
@@ -1892,19 +1892,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Its exact name, like registry.example.com.</i>
-      <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-      <i class="s6">✘ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s1">Its exact name, like registry.example.com.</i>
+    <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
+    <i class="s6">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -1916,23 +1916,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    1-4 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">docs.rs</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">docs.rs</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">Added docs.rs. A name on a private address is always blocked.</i>
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>review <span>main screen, cursor at row 12 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
@@ -1995,13 +1995,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Same as every box   <i class="s1">follow what every box may reach</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Holds: 1 service.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Holds: 1 service.</i>
 
 
 
   <i class="s1">On save:</i> 14 hosts allowed
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -2035,13 +2035,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Same as every box</i>   follow what every box may reach
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
-      <i class="s1">This box follows what every box may reach.</i>
-      <i class="s1">Today that is: a list of 11 hosts.</i>
+    <i class="s1">This box follows what every box may reach.</i>
+    <i class="s1">Today that is: a list of 11 hosts.</i>
 
 
 
   <i class="s1">On save:</i> 11 hosts allowed, was 14
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -2074,24 +2074,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    inherit    <i class="s1">(same as every box: strict)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 14 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2114,24 +2114,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    inherit    <i class="s1">(same as every box: strict)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">-</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
-      <i class="s1">5 of 5 on. → picks them one by one.</i>
-      <i class="s5">! The Debian server also answers for other sites.</i>
-        <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
+    <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
+    <i class="s1">5 of 5 on. → picks them one by one.</i>
+    <i class="s5">! The Debian server also answers for other sites.</i>
+      <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 23 hosts allowed, was 14
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2238,13 +2238,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Same as every box   <i class="s1">follow what every box may reach</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Holds: 1 service.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Holds: 1 service.</i>
 
 
 
   <i class="s1">On save:</i> 14 hosts allowed
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -2262,13 +2262,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Same as every box</i>   follow what every box may reach
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
-      <i class="s1">This box follows what every box may reach.</i>
-      <i class="s1">Today that is: a list of 11 hosts.</i>
+    <i class="s1">This box follows what every box may reach.</i>
+    <i class="s1">Today that is: a list of 11 hosts.</i>
 
 
 
   <i class="s1">On save:</i> 11 hosts allowed, was 14
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -2285,23 +2285,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    inherit    <i class="s1">(same as every box: strict)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 14 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what box main may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -2309,23 +2309,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    inherit    <i class="s1">(same as every box: strict)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    1-4 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
-      <i class="s1">5 of 5 on. → picks them one by one.</i>
-      <i class="s5">! The Debian server also answers for other sites.</i>
-        <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
+    <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
+    <i class="s1">5 of 5 on. → picks them one by one.</i>
+    <i class="s5">! The Debian server also answers for other sites.</i>
+      <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 23 hosts allowed, was 14
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>review <span>main screen, cursor at row 14 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what box main may reach?</i>
 
@@ -2385,23 +2385,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">0 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">0 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 <b class="cur"> </b></pre></figure>
 </div>
@@ -2417,23 +2417,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">0 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">0 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2457,23 +2457,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">5 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">5 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2497,23 +2497,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)</i>
+  <i class="s1">System packages (space toggles)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
     [<i class="s1">·</i>] apt-ubuntu        <i class="s1">apt-get on Ubuntu</i>
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">deb.debian.org</i>
-      <i class="s5">! This also reaches other sites on the same server.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">deb.debian.org</i>
+    <i class="s5">! This also reaches other sites on the same server.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2537,23 +2537,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)</i>
+  <i class="s1">System packages (space toggles)</i>
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s1">apt-get on Debian</i>             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">apt-ubuntu</i>        apt-get on Ubuntu
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">archive.ubuntu.com, security.ubuntu.com and ports.ubuntu.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">archive.ubuntu.com, security.ubuntu.com and ports.ubuntu.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
 
 
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2580,13 +2580,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s2">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
     [<i class="s2">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
 
-      <i class="s1">apt on an Ubuntu base</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">It comes with the service: one tick for all 3.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">apt on an Ubuntu base</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">It comes with the service: one tick for all 3.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  ← back  ⏎ save</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2617,23 +2617,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! The Debian server also answers for other sites.</i>
-        <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
+    <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! The Debian server also answers for other sites.</i>
+      <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2655,25 +2655,25 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Open lets a box reach any host. Each one is logged.</i>
-      <i class="s1">It is set per box: cleat egress open &lt;box&gt;.</i>
-      <i class="s1">For every box, type cleat egress open --always.</i>
-      <i class="s1">Saving here keeps mode strict.</i>
+    <i class="s1">Open lets a box reach any host. Each one is logged.</i>
+    <i class="s1">It is set per box: cleat egress open &lt;box&gt;.</i>
+    <i class="s1">For every box, type cleat egress open --always.</i>
+    <i class="s1">Saving here keeps mode strict.</i>
 
   <i class="s1">On save:</i> keeps strict, 21 hosts allowed
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2695,25 +2695,25 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">New boxes get a normal network: any host, any port.</i>
-      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
-      <i class="s1">refuses to start until cleat egress off recreates it.</i>
-      <i class="s1">Saving asks you to confirm.</i>
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2735,27 +2735,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not identify</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">New boxes get a normal network: any host, any port.</i>
-      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
-      <i class="s1">refuses to start until cleat egress off recreates it.</i>
-      <i class="s1">Saving asks you to confirm.</i>
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
 
 
@@ -2780,23 +2780,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">0 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">0 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -2804,23 +2804,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">5 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">5 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>group-open <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -2828,23 +2828,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)</i>
+  <i class="s1">System packages (space toggles)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
     [<i class="s1">·</i>] apt-ubuntu        <i class="s1">apt-get on Ubuntu</i>
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">deb.debian.org</i>
-      <i class="s5">! This also reaches other sites on the same server.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">deb.debian.org</i>
+    <i class="s5">! This also reaches other sites on the same server.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>service-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -2852,23 +2852,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)</i>
+  <i class="s1">System packages (space toggles)</i>
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s1">apt-get on Debian</i>             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">apt-ubuntu</i>        apt-get on Ubuntu
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">archive.ubuntu.com, security.ubuntu.com and ports.ubuntu.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">archive.ubuntu.com, security.ubuntu.com and ports.ubuntu.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
 
 
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -2879,13 +2879,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s2">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
     [<i class="s2">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
 
-      <i class="s1">apt on an Ubuntu base</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">It comes with the service: one tick for all 3.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">apt on an Ubuntu base</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">It comes with the service: one tick for all 3.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  ← back  ⏎ save</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -2900,94 +2900,94 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">System packages</i>     apt for Debian and Ubuntu, Homebrew        <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! The Debian server also answers for other sites.</i>
-        <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
+    <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! The Debian server also answers for other sites.</i>
+      <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>mode-second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Open lets a box reach any host. Each one is logged.</i>
-      <i class="s1">It is set per box: cleat egress open &lt;box&gt;.</i>
-      <i class="s1">For every box, type cleat egress open --always.</i>
-      <i class="s1">Saving here keeps mode strict.</i>
+    <i class="s1">Open lets a box reach any host. Each one is logged.</i>
+    <i class="s1">It is set per box: cleat egress open &lt;box&gt;.</i>
+    <i class="s1">For every box, type cleat egress open --always.</i>
+    <i class="s1">Saving here keeps mode strict.</i>
 
   <i class="s1">On save:</i> keeps strict, 21 hosts allowed
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>mode-third <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">New boxes get a normal network: any host, any port.</i>
-      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
-      <i class="s1">refuses to start until cleat egress off recreates it.</i>
-      <i class="s1">Saving asks you to confirm.</i>
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">New boxes get a normal network: any host, any port.</i>
-      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
-      <i class="s1">refuses to start until cleat egress off recreates it.</i>
-      <i class="s1">Saving asks you to confirm.</i>
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h3>60 columns by 23 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
@@ -2999,22 +2999,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">0 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">0 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>group-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -3022,22 +3022,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">5 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">5 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>group-open <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -3045,22 +3045,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)                    1-4 of 5</i>
+  <i class="s1">System packages (space toggles)                  1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras
     [<i class="s1">·</i>] apt-ubuntu
     [<i class="s1">·</i>] debian-mirror
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">deb.debian.org</i>
-      <i class="s5">! This also reaches other sites on the same server.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">deb.debian.org</i>
+    <i class="s5">! This also reaches other sites on the same server.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
 
   <i class="s1">On save:</i> 18 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>service-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -3068,22 +3068,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)                    1-4 of 5</i>
+  <i class="s1">System packages (space toggles)                  1-4 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">apt-ubuntu</i>
     [<i class="s1">·</i>] debian-mirror
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">archive.ubuntu.com, security.ubuntu.com and 1 more</i>
-      <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">archive.ubuntu.com, security.ubuntu.com and 1 more</i>
+    <i class="s1">Reaches this service and nothing else.</i>
 
 
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -3094,13 +3094,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s2">✔</i>] security.ubuntu.com       <i class="s1">comes with the service</i>
     [<i class="s2">✔</i>] ports.ubuntu.com          <i class="s1">comes with the service</i>
 
-      <i class="s1">apt on an Ubuntu base</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">It comes with the service: one tick for all 3.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">apt on an Ubuntu base</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">It comes with the service: one tick for all 3.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  ← back  ⏎ save</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -3114,90 +3114,90 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-4 of 5</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">System packages</i>     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! The Debian server also answers for other sites.</i>
-        <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
+    <i class="s1">apt for Debian and Ubuntu. Homebrew too.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! The Debian server also answers for other sites.</i>
+      <i class="s5">Homebrew&#x27;s hosts hold files anyone uploaded.</i>
 
   <i class="s1">On save:</i> 21 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>mode-second <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">open</i> ›     <i class="s1">(per box only, not saved here)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-4 of 5</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Open lets a box reach any host. Each one is logged.</i>
-      <i class="s1">It is set per box: cleat egress open &lt;box&gt;.</i>
-      <i class="s1">For every box, type cleat egress open --always.</i>
-      <i class="s1">Saving here keeps mode strict.</i>
+    <i class="s1">Open lets a box reach any host. Each one is logged.</i>
+    <i class="s1">It is set per box: cleat egress open &lt;box&gt;.</i>
+    <i class="s1">For every box, type cleat egress open --always.</i>
+    <i class="s1">Saving here keeps mode strict.</i>
 
   <i class="s1">On save:</i> keeps strict, 21 hosts allowed
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>mode-third <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-4 of 5</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">New boxes get a normal network: any host, any port.</i>
-      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
-      <i class="s1">refuses to start until cleat egress off recreates it.</i>
-      <i class="s1">Saving asks you to confirm.</i>
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:60ch">  <i class="s5">! A caged box will not start on this engine: an engine c…</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-4 of 5</i>
     [/] Find a service
     [<i class="s2">✔</i>] Code hosting        <i class="s1">5 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">0 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">1 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">New boxes get a normal network: any host, any port.</i>
-      <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
-      <i class="s1">refuses to start until cleat egress off recreates it.</i>
-      <i class="s1">Saving asks you to confirm.</i>
+    <i class="s1">New boxes get a normal network: any host, any port.</i>
+    <i class="s1">Nothing is blocked or logged. A box made with a cage</i>
+    <i class="s1">refuses to start until cleat egress off recreates it.</i>
+    <i class="s1">Saving asks you to confirm.</i>
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-find">egress-find</h2>
@@ -3212,19 +3212,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">Space asks for the text.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">Space asks for the text.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -3252,19 +3252,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">An empty line shows the groups again. Esc goes back.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">An empty line shows the groups again. Esc goes back.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -3292,19 +3292,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">An empty line shows the groups again. Esc goes back.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">An empty line shows the groups again. Esc goes back.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -3332,22 +3332,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                                                         4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                       4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -3372,22 +3372,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                                                         4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                       4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
   <i class="s1">On save:</i> 9 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -3412,24 +3412,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                                                         4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                       4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
   <i class="s1">On save:</i> 9 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
 
 
@@ -3455,19 +3455,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">Space asks for the text.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">Space asks for the text.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -3479,19 +3479,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">An empty line shows the groups again. Esc goes back.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">An empty line shows the groups again. Esc goes back.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -3503,19 +3503,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">An empty line shows the groups again. Esc goes back.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">An empty line shows the groups again. Esc goes back.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
@@ -3527,22 +3527,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 </pre></figure>
 <figure><figcaption>match-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
@@ -3551,46 +3551,46 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
   <i class="s1">On save:</i> 9 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could not ident…</i>
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
   <i class="s1">On save:</i> 9 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-front">egress-front</h2>
@@ -3608,13 +3608,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach any site on any port, as before.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port, as before.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -3648,13 +3648,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -3688,13 +3688,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Claude only</i>         nothing but Claude Code itself
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
-      <i class="s1">else. No git push, no npm install, no downloads.</i>
-      <i class="s1">Web search still works. It runs on Anthropic&#x27;s side.</i>
+    <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
+    <i class="s1">else. No git push, no npm install, no downloads.</i>
+    <i class="s1">Web search still works. It runs on Anthropic&#x27;s side.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -3728,13 +3728,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Nothing picked yet.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Nothing picked yet.</i>
 
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -3768,15 +3768,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Nothing picked yet.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Nothing picked yet.</i>
 
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
 
 
@@ -3811,13 +3811,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach any site on any port, as before.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port, as before.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -3835,13 +3835,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -3859,13 +3859,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Claude only</i>         nothing but Claude Code itself
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
-      <i class="s1">else. No git push, no npm install, no downloads.</i>
-      <i class="s1">Web search still works. It runs on Anthropic&#x27;s side.</i>
+    <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
+    <i class="s1">else. No git push, no npm install, no downloads.</i>
+    <i class="s1">Web search still works. It runs on Anthropic&#x27;s side.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -3883,13 +3883,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Nothing picked yet.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Nothing picked yet.</i>
 
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -3907,15 +3907,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Nothing picked yet.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Nothing picked yet.</i>
 
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
 
 
@@ -3934,13 +3934,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
 
-      <i class="s1">Boxes reach any site on any port, as before.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port, as before.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -3957,13 +3957,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -3980,13 +3980,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Claude only</i>
     <i class="s1">○</i> Custom
 
-      <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
-      <i class="s1">else. No git push, no npm install, no downloads.</i>
-      <i class="s1">Web search still works. It runs on Anthropic&#x27;s side.</i>
+    <i class="s1">Boxes reach Claude Code&#x27;s own service and nothing</i>
+    <i class="s1">else. No git push, no npm install, no downloads.</i>
+    <i class="s1">Web search still works. It runs on Anthropic&#x27;s side.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -4003,13 +4003,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Nothing picked yet.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Nothing picked yet.</i>
 
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -4026,15 +4026,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Nothing picked yet.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Nothing picked yet.</i>
 
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
 
 
@@ -4055,13 +4055,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Holds: 2 services and 8 sites.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Holds: 2 services and 8 sites.</i>
 
 
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -4076,23 +4076,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-  <i class="s1">Hosts (space ticks)                                                  1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                1-1 of 8</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>first-site <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4100,23 +4100,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    2-5 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                1-1 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">docs.rs</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">docs.rs</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>long-name <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4124,23 +4124,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    2-5 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.re…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.example-company.com</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.example-company.com</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>long-name-unticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4148,23 +4148,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    2-5 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.re…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.example-company.com</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Unticked. Saving drops it. Space ticks it again.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.example-company.com</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Unticked. Saving drops it. Space ticks it again.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 17 hosts allowed, was 18
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>last-site <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4172,23 +4172,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    2-5 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                8-8 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">mirror.example.net</i>                              <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">mirror.example.net</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">mirror.example.net</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4196,20 +4196,20 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    2-5 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Add one host by its exact name.</i>
-      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
-      <i class="s1">Space asks for the name.</i>
+    <i class="s1">Add one host by its exact name.</i>
+    <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i></pre></figure>
@@ -4217,25 +4217,25 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      2-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    2-5 of 5</i>
     [/] Find a service
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                                                8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Add one host by its exact name.</i>
-      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
-      <i class="s1">Space asks for the name.</i>
+    <i class="s1">Add one host by its exact name.</i>
+    <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h3>60 columns by 23 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
@@ -4250,13 +4250,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>               <i class="s1">now</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Holds: 2 services and 8 sites.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Holds: 2 services and 8 sites.</i>
 
 
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -4270,22 +4270,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-3 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-3 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        <i class="s1">1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
-  <i class="s1">Hosts (space ticks)                              1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                            1-1 of 8</i>
     [<i class="s2">✔</i>] docs.rs           <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>first-site <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4293,22 +4293,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                3-5 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space ticks)                              1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                            1-1 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>           <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">docs.rs</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">docs.rs</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>long-name <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4316,22 +4316,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                3-5 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space ticks)                              5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                            5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">artifacts.build-…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">artifacts.build-cache.eu-central-1.internal.registry…</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.e…</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>long-name-unticked <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4339,22 +4339,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                3-5 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space ticks)                              5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                            5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">artifacts.build-cache.eu-central-1.internal.registry…</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Unticked. Saving drops it. Space ticks it again.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">artifacts.build-cache.eu-central-1.internal.registry.e…</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Unticked. Saving drops it. Space ticks it again.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 17 hosts allowed, was 18
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>last-site <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4362,22 +4362,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                3-5 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space ticks)                              8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                            8-8 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">mirror.example.n…</i> <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">mirror.example.net</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">mirror.example.net</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>add-row <span>main screen, cursor hidden</span></figcaption><pre style="width:60ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4385,19 +4385,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                3-5 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space ticks)                              8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                            8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.n… <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Add one host by its exact name.</i>
-      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
-      <i class="s1">Space asks for the name.</i>
+    <i class="s1">Add one host by its exact name.</i>
+    <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i></pre></figure>
@@ -4405,28 +4405,28 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  3-5 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                3-5 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space ticks)                              8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                            8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.n… <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Add one host by its exact name.</i>
-      <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
-      <i class="s1">Space asks for the name.</i>
+    <i class="s1">Add one host by its exact name.</i>
+    <i class="s1">Like registry.example.com. HTTPS only, no wildcards.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">Space asks for the name.</i>
 
   <i class="s1">On save:</i> 18 hosts allowed
   <i class="s1">↑/↓ move  space add a host  ⏎ save  esc back  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-mac">egress-mac</h2>
-<p>The editor as a Mac with Docker Desktop shows it in a window of 24 rows: the front screen, Custom, the Mode row, a group, a service&#x27;s hosts, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save.</p>
+<p>The editor as a Mac with Docker Desktop shows it in a window of 24 rows, screen by screen as the mockups of the screen kit have it: the front screen, Custom, the Mode row, a group, a service ticked and its hosts, the tick taken off again, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save.</p>
 <p><span class="k">cleat egress</span> &nbsp; setup: <span class="k">a validated engine</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
@@ -4439,13 +4439,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -4460,47 +4460,47 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">0 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">0 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 </pre></figure>
 <figure><figcaption>mode-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
 
-  <i class="s3">▸</i> <i class="s0">Mode</i>    <i class="s0">strict</i> ›   <i class="s1">(only the hosts ticked below)</i>
+  <i class="s3">▸</i> Mode    <i class="s0">strict</i> ›   <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Boxes reach only the hosts ticked below, over HTTPS.</i>
-      <i class="s1">Everything else is blocked and logged.</i>
-      <i class="s1">The agent cannot change this list from inside a box.</i>
-      <i class="s1">A project&#x27;s .cleat file cannot change it either.</i>
+    <i class="s1">Boxes reach only the hosts ticked below, over HTTPS.</i>
+    <i class="s1">Everything else is blocked and logged.</i>
+    <i class="s1">The agent cannot change this list from inside a box.</i>
+    <i class="s1">A project&#x27;s .cleat file cannot change it either.</i>
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  → change mode  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  → change  ⏎ save  esc back  q cancel</i>
 </pre></figure>
 <figure><figcaption>group <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
@@ -4508,23 +4508,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space ticks)</i>
+  <i class="s1">System packages (space toggles)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        apt-get on Debian             <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras  <i class="s1">Docker&#x27;s apt repository</i>
     [<i class="s1">·</i>] apt-ubuntu        <i class="s1">apt-get on Ubuntu</i>
     [<i class="s1">·</i>] debian-mirror     <i class="s1">Debian archive, no security</i>
     [<i class="s1">·</i>] homebrew          <i class="s1">brew install</i>                  <i class="s5">! anyone can upload</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">deb.debian.org</i>
-      <i class="s5">! This also reaches other sites on the same server.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">deb.debian.org</i>
+    <i class="s5">! This also reaches other sites on the same server.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
 
   <i class="s1">On save:</i> 5 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 </pre></figure>
 <figure><figcaption>service-hosts <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
@@ -4535,13 +4535,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s2">✔</i>] security.ubuntu.com                     <i class="s1">comes with the service</i>
     [<i class="s2">✔</i>] ports.ubuntu.com                        <i class="s1">comes with the service</i>
 
-      <i class="s1">apt on an Ubuntu base</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">It comes with the service: one tick for all 3.</i>
-      <i class="s1">Checked 2026-09-21.</i>
+    <i class="s1">apt on an Ubuntu base</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">It comes with the service: one tick for all 3.</i>
+    <i class="s1">Checked 2026-09-21.</i>
 
   <i class="s1">On save:</i> 8 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  ← back  ⏎ save</i>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i>
 
 
 
@@ -4556,22 +4556,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a service</i>
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">Shows only services whose name contains some text.</i>
-      <i class="s1">Ticked services outside the match stay ticked.</i>
-      <i class="s1">An empty line shows the groups again. Esc goes back.</i>
+    <i class="s1">Shows only services whose name contains some text.</i>
+    <i class="s1">Ticked services outside the match stay ticked.</i>
+    <i class="s1">An empty line shows the groups again. Esc goes back.</i>
 
 
-  <i class="s1">On save:</i> 8 hosts allowed, was no control
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
   <i class="s0">Find a service &gt;</i> git<b class="cur"> </b>
 </pre></figure>
 <figure><figcaption>matches <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -4580,22 +4580,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space ticks)                                 4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] github-raw        <i class="s1">raw files from any repo</i>       <i class="s5">! anyone can upload</i>
     [<i class="s1">·</i>] gitlab            <i class="s1">git and the GitLab API</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [+] Add a host
 
-      <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
-      <i class="s1">Reaches this service and nothing else.</i>
-      <i class="s1">A token in the box can still push your code out.</i>
+    <i class="s1">github.com, api.github.com, codeload.github.com and uploads.github.com</i>
+    <i class="s1">Reaches this service and nothing else.</i>
+    <i class="s1">A token in the box can still push your code out.</i>
 
 
-  <i class="s1">On save:</i> 8 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel</i>
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i>
 
 </pre></figure>
 <figure><figcaption>refused <span>main screen, cursor at row 23 col 16</span></figcaption><pre style="width:80ch">
@@ -4604,22 +4604,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
-      <i class="s1">Its exact name, like registry.example.com.</i>
-      <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
-      <i class="s6">✘ Letters, digits, dots and dashes only. No spaces.</i>
+    <i class="s1">Its exact name, like registry.example.com.</i>
+    <i class="s1">HTTPS only, no wildcards. Esc goes back.</i>
+    <i class="s6">✖ Letters, digits, dots and dashes only. No spaces.</i>
 
 
-  <i class="s1">On save:</i> 8 hosts allowed, was no control
+  <i class="s1">On save:</i> 5 hosts allowed, was no control
   <i class="s0">Add a host &gt;</i> <b class="cur"> </b>
 </pre></figure>
 <figure><figcaption>added <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -4628,31 +4628,31 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">docs.rs</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">docs.rs</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">Added docs.rs. A name on a private address is always blocked.</i>
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>review <span>main screen, cursor at row 12 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Custom
     Mode      strict, only the hosts ticked
-    Added     apt-ubuntu and docs.rs
-    Allowed   9 hosts, HTTPS only. Was no control.
+    Added     docs.rs
+    Allowed   6 hosts, HTTPS only. Was no control.
 
   <i class="s5">!</i> Cleat has not checked docs.rs.
 
@@ -4676,31 +4676,31 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
     [<i class="s1">·</i>] Code hosting        <i class="s1">GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5</i>
     [<i class="s1">·</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8</i>
-    [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        1 of 5</i>
+    [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">docs.rs</i>
-      <i class="s5">! Cleat has not checked what else answers here.</i>
-      <i class="s1">Added by you. Space unticks it, saving drops it.</i>
-      <i class="s1">A name on a private address is always blocked.</i>
+    <i class="s1">docs.rs</i>
+    <i class="s5">! Cleat has not checked what else answers here.</i>
+    <i class="s1">Added by you. Space unticks it, saving drops it.</i>
+    <i class="s1">A name on a private address is always blocked.</i>
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ move  space tick  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 15 col 1</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
     Choice    Custom
     Mode      strict, only the hosts ticked
-    Added     apt-ubuntu and docs.rs
-    Allowed   9 hosts, HTTPS only. Was no control.
+    Added     docs.rs
+    Allowed   6 hosts, HTTPS only. Was no control.
 
   <i class="s5">!</i> Cleat has not checked docs.rs.
 
@@ -4734,13 +4734,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
   <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">Custom</i>              pick services and sites yourself                <i class="s1">now</i>
 
-      <i class="s1">Pick services by group and add sites of your own.</i>
-      <i class="s1">Holds: 2 services and 1 site.</i>
+    <i class="s1">Pick services by group and add sites of your own.</i>
+    <i class="s1">Holds: 2 services and 1 site.</i>
 
 
 
   <i class="s1">On save:</i> 11 hosts allowed
-  <i class="s1">↑/↓ choose  ⏎ open  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ open  q cancel</i>
 
 
 
@@ -4755,23 +4755,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                                      1-4 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                                    1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-  <i class="s1">Hosts (space ticks)</i>
+  <i class="s1">Hosts (space toggles)</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">1 of 5 on. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">1 of 5 on. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 11 hosts allowed
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>no-limits <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
@@ -4782,13 +4782,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
-      <i class="s1">Boxes reach any site on any port.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -4861,13 +4861,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
-      <i class="s1">Boxes reach any site on any port.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">    Every box shares ~/.claude, so a box with egress off runs any MCP
     server another box writes into ~/.claude/.config.json.
     Turn egress control off for every new box? [y/N]
@@ -4882,15 +4882,15 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself                now</i>
 
-      <i class="s1">Boxes reach any site on any port.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="egress-review">egress-review</h2>
@@ -4963,13 +4963,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i>
 
 
 
@@ -5102,13 +5102,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>review-claude-only <span>main screen, cursor at row 16 col 17</span></figcaption><pre style="width:80ch">  <i class="s5">!</i> Anyone can upload to github-raw, objects.githubusercontent.com,
     release-assets.githubusercontent.com and
     github-releases.githubusercontent.com.
@@ -5199,13 +5199,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
 
-      <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
-      <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
-      <i class="s5">! Not a wall for data: a token in the box can still</i>
-        <i class="s5">push through them.</i>
+    <i class="s1">Boxes reach GitHub, GitLab, npm, PyPI, apt and the</i>
+    <i class="s1">other everyday tools over HTTPS. Nothing else.</i>
+    <i class="s5">! Not a wall for data: a token in the box can still</i>
+      <i class="s5">push through them.</i>
 
   <i class="s1">Not saved. Your changes are still here.</i>
-  <i class="s1">↑/↓ choose  → customise  ⏎ save  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>review-claude-only <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:60ch">    release-assets.githubusercontent.com and
     github-releases.githubusercontent.com.
 
@@ -5267,13 +5267,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only         <i class="s1">nothing but Claude Code itself</i>
     <i class="s1">○</i> Custom              <i class="s1">pick services and sites yourself</i>
 
-      <i class="s1">Boxes reach any site on any port, as before.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port, as before.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -5288,24 +5288,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)</i>
+  <i class="s1">Services (space toggles, → opens)</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        GitHub, GitLab, Bitbucket, Azure DevOps    <i class="s1">5 of 5</i>
     [<i class="s2">✔</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     8 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        3 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s2">-</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 1 of 4</i>
-  <i class="s1">Hosts (space ticks)                                                  1-1 of 6</i>
+  <i class="s1">Hosts (space toggles)                                                1-1 of 6</i>
     [<i class="s2">✔</i>] objects.githubusercontent.com                   <i class="s5">! anyone can upload</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">5 of 5 on and 3 sites. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">5 of 5 on and 3 sites. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel</i></pre></figure>
 <figure><figcaption>review <span>main screen, cursor at row 15 col 17</span></figcaption><pre style="width:80ch">
   <i class="s0">Save what every box may reach?</i>
 
@@ -5366,13 +5366,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">○</i> Claude only
     <i class="s1">○</i> Custom
 
-      <i class="s1">Boxes reach any site on any port, as before.</i>
-      <i class="s1">Nothing is blocked and nothing is logged.</i>
+    <i class="s1">Boxes reach any site on any port, as before.</i>
+    <i class="s1">Nothing is blocked and nothing is logged.</i>
 
 
 
   <i class="s1">On save:</i> no control for new boxes
-  <i class="s1">↑/↓ choose  ⏎ save  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
 
 
 
@@ -5385,22 +5385,22 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services (space ticks, → opens)                  1-3 of 5</i>
+  <i class="s1">Services (space toggles, → opens)                1-3 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
     [<i class="s2">✔</i>] Package registries  <i class="s1">8 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">3 of 5</i>
-  <i class="s1">Hosts (space ticks)                              1-1 of 6</i>
+  <i class="s1">Hosts (space toggles)                            1-1 of 6</i>
     [<i class="s2">✔</i>] objects.githubus… <i class="s5">! anyone can upload</i>
     [+] Add a host
 
-      <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
-      <i class="s1">5 of 5 on and 3 sites. → picks them one by one.</i>
-      <i class="s5">! Anyone can publish there. A token in the box</i>
-        <i class="s5">can push your code out.</i>
+    <i class="s1">GitHub, GitLab, Bitbucket and Azure DevOps.</i>
+    <i class="s1">5 of 5 on and 3 sites. → picks them one by one.</i>
+    <i class="s5">! Anyone can publish there. A token in the box</i>
+      <i class="s5">can push your code out.</i>
 
   <i class="s1">On save:</i> 49 hosts allowed, was no control
-  <i class="s1">↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel</i></pre></figure>
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>review <span>main screen, cursor at row 18 col 17</span></figcaption><pre style="width:60ch">
   <i class="s0">Save what every box may reach?</i>
 
@@ -5449,7 +5449,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="kit-ctrl-c">kit-ctrl-c</h2>
 <p>cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks below until step 9, restored under bash 3 only until step 9</span></p>
+<p>known today: <span class="k">breaks keys until step 9, below until step 9, restored under bash 3 only until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
 <div class="row">
 <figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
@@ -5480,6 +5480,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="kit-list">kit-list</h2>
 <p>cleat kit: the list as it opens with the kit&#x27;s description under it, the cursor on none, then q.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks keys until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -5558,6 +5559,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="kit-models">kit-models</h2>
 <p>cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<p>known today: <span class="k">breaks keys until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
@@ -5793,7 +5795,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="session-menu">session-menu</h2>
 <p>cleat session, enter on a session: its menu, the cursor on Delete, then Esc and the list again.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks origin until step 10</span></p>
+<p>known today: <span class="k">breaks origin until step 10, keys until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
@@ -6078,7 +6080,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     3  Claude only
     4  Custom
   Choose 1 to 4, or q to cancel: q
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h3>50 columns by 12 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
@@ -6129,7 +6131,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     3  Claude only
     4  Custom
   Choose 1 to 4, or q to cancel: q
-  <i class="s4">▸</i> Nothing saved.
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="typed-list">typed-list</h2>
@@ -6145,7 +6147,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     4  Custom
   Choose 1 to 4, or q to cancel: 4
 
-  <i class="s0">Cleat egress</i> <i class="s1">(typed, what every box may reach)</i>
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could n</i>
 <i class="s5">ot identify</i>
@@ -6160,7 +6162,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <figure><figcaption>ticked <span>main screen, cursor at row 20 col 5</span></figcaption><pre style="width:70ch">    4  Custom
   Choose 1 to 4, or q to cancel: 4
 
-  <i class="s0">Cleat egress</i> <i class="s1">(typed, what every box may reach)</i>
+  <i class="s0">Cleat egress</i> <i class="s1">(what every box may reach)</i>
   <i class="s1">Claude Code&#x27;s own 5 hosts are always allowed.</i>
   <i class="s5">! A caged box will not start on this engine: an engine cleat could n</i>
 <i class="s5">ot identify</i>
@@ -6189,7 +6191,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">-name drops either. mode strict or mode off sets the mode.</i>
   <i class="s1">done saves. q leaves.</i>
   &gt; not a host
-    <i class="s6">✘</i> Letters, digits, dots and dashes only. No spaces.
+    <i class="s6">✖</i> Letters, digits, dots and dashes only. No spaces.
 
   Mode strict <i class="s1">(only the hosts ticked below)</i>
     [✔] github           git, gh and tarballs

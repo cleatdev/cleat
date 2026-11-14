@@ -1642,7 +1642,7 @@ st_2_26() {
   p32_ed_begin
   xp_snap ed
   xp_send "q"
-  xp_wait ns 'Nothing saved' 20
+  xp_wait ns 'Cancelled' 20
   xp_eof 30
   clt --prog -n other-editor -T 300 --env "DOCKER_CONTEXT=$other" -- egress
   xsnap ed
@@ -1819,13 +1819,13 @@ st_2_27c() {
   xsnap editor
   expect_match "the editor opened" 'Cleat egress'
   OUT="$tr"
-  # q cancels the editor, which says so itself under its frame (Nothing saved.). Since 2026-11-13
+  # q cancels the editor, which says so itself under its frame (Cancelled.). Since 2026-11-13
   # the handoff's own line follows it and no longer starts with a second Cancelled.
-  expect_contains "q: the editor's own closing line" "Nothing saved."   # _egress_picker_tui
+  expect_contains "q: the editor's own closing line" "▸ Cancelled."   # _egress_picker_tui
   expect_contains "q: Egress control is on with the Claude Code hosts only." "  Egress control is on with the Claude Code hosts only."   # _egress_config_handoff
   cl -- egress --list
   expect_match "the policy was written before the editor opened: strict" '^  Mode:     strict'   # bin/cleat:14294
-  s=$(LC_ALL=C grep -E -e 'Saved to|Egress control is on|Choose what boxes|Cancelled\. Egress|Add what your boxes need' "$tr" 2>/dev/null | sed -e 's/^ *//' | head -n 8)
+  s=$(LC_ALL=C grep -E -e 'Saved to|Egress control is on|Choose what boxes|Cancelled\.|Add what your boxes need' "$tr" 2>/dev/null | sed -e 's/^ *//' | head -n 8)
   p32_ask_record c-clear T2 "Read these lines, which cleat config printed:
 $s" "Do they read clearly? The policy was written before the editor opened, so the cancel still leaves it on."
   hdr "cleat config --project has no Egress row"

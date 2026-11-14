@@ -284,8 +284,8 @@ p30_ed_addp() {
   xp_wait "addp$P30_KN" 'Add a host >' 20
   xp_sleep 300
 }
-# p30_ed_quit: Esc on the list cancels after a second: Nothing saved, then the end.
-p30_ed_quit() { xp_send "<esc>"; xp_wait nothing 'Nothing saved' 20; xp_eof 30; }
+# p30_ed_quit: Esc on the list cancels after a second: Cancelled, then the end.
+p30_ed_quit() { xp_send "<esc>"; xp_wait nothing 'Cancelled' 20; xp_eof 30; }
 
 # ---- the pickers' program pieces (2.14a, 2.14-brew): each redraw ends with ESC [ <n> A ----
 p30_pk_begin() { xp_new; xp_wait open "$1" 120; xp_wait d0 '\x1b\[[0-9]+A' 30; xp_sleep 200; P30_KN=0; }
@@ -1279,8 +1279,8 @@ st_2_13a() {
   if p30_is_int "$rt"; then expect_eq "no third warning line (a blank row under the subtitle)" "$(p30_rowtext "$f" $((rt + 1)))" ""
   else expect_eq "no third warning line (a blank row under the subtitle)" "${rt:-no subtitle}" "a blank row"; fi
   expect_match "the Mode row" '▸ Mode  ‹ strict ›' "$f"                                          # bin/cleat:16057
-  expect_match "Packs with 1-5 of 26 on the same row" 'Packs \(space ticks\) +1-5 of 26$' "$f"  # bin/cleat:16070-16078
-  expect_match "Hosts" 'Hosts \(space ticks\)' "$f"
+  expect_match "Packs with 1-5 of 26 on the same row" 'Packs \(space toggles\) +1-5 of 26$' "$f"  # bin/cleat:16070-16078
+  expect_match "Hosts" 'Hosts \(space toggles\)' "$f"
   expect_match "example.com ticked" '\[✔\] example\.com' "$f"
   expect_match "the add row" '\[\+\] Add a host' "$f"
   if [ "$saved" = 1 ]; then
@@ -1295,8 +1295,8 @@ st_2_13a() {
     expect_eq "exactly one blank row right above On save (blank)" "$(p30_rowtext "$f" $((ro - 1)))" ""
     expect_ne "exactly one blank row right above On save (the pane's last line above it)" "$(p30_rowtext "$f" $((ro - 2)))" ""
     expect_eq "the four-line pane between the add row and On save" "$((ro - ra))" "7"     # bin/cleat:16127-16133
-    expect_match "the key legend under On save" '↑/↓ move  ←/→ change mode  ⏎ save  q cancel' "$f"   # bin/cleat:16372
-    expect_eq "the legend is the row under On save" "$(p30_rowno "$f" '↑/↓ move  ←/→ change mode')" "$((ro + 1))"
+    expect_match "the key legend under On save" '↑/↓ move  ←/→ change  ⏎ save  q cancel' "$f"   # bin/cleat:16372
+    expect_eq "the legend is the row under On save" "$(p30_rowno "$f" '↑/↓ move  ←/→ change')" "$((ro + 1))"
   else
     check_fail "the On save row and the add row are on screen" "both rows" "On save ${ro:-missing}, add ${ra:-missing}"
   fi
@@ -1339,7 +1339,7 @@ st_2_13a() {
   p30_ed_quit
   p30_ed_run ed-containers
   xsnap filtered
-  expect_match "the filtered list header" 'Packs matching "cont" \(space ticks\)'                 # bin/cleat:16070
+  expect_match "the filtered list header" 'Packs matching "cont" \(space toggles\)'                 # bin/cleat:16070
   r=$(p30_rowno "$OUT" '\[·\] containers')
   expect_match "containers is listed unticked" '\[·\] containers'
   rl=$(p30_rowtext "$OUT" "$r")
@@ -1435,9 +1435,9 @@ st_2_13a() {
     check_note "the locale is not UTF-8, so bash 4 or later reads the paste a byte at a time"
     expect_match "the paste shows b??cher.de (bash 4 or later outside a UTF-8 locale)" '^  Add a host > b\?\?cher\.de$'
   fi
-  expect_match "the pane refuses non-ASCII" '✘ Only plain ASCII can be typed here\.'             # bin/cleat:16851
+  expect_match "the pane refuses non-ASCII" '✖ Only plain ASCII can be typed here\.'             # bin/cleat:16851
   xsnap enter6
-  expect_match "Enter refuses it" '✘ Hostname only: no path, query, percent sign or brackets\.'  # bin/cleat:16940
+  expect_match "Enter refuses it" '✖ Hostname only: no path, query, percent sign or brackets\.'  # bin/cleat:16940
   expect_match "the prompt is empty again" '^  Add a host >$'
   xsnap back6
   expect_not_match "nothing was added" 'cher\.de'
@@ -1448,7 +1448,7 @@ st_2_13a() {
   p30_ed_key "<opt-left>" optl7
   p30_ed_quit
   p30_ed_run ed-optleft
-  expect_count "the editor closed once, at the Esc after Option+Left" 'Nothing saved\.' eq 1
+  expect_count "the editor closed once, at the Esc after Option+Left" 'Cancelled\.' eq 1
   xsnap optl7
   expect_match "after Option+Left the editor is still open" 'Cleat egress \(what every box may reach\)'
   expect_match "the cursor is still on the Mode row" '▸ Mode'
@@ -1480,17 +1480,17 @@ st_2_13a() {
   xp_quiet 1000 rz
   xp_mark k9
   xp_send "<down>"
-  xp_wait typed9 'typed, what every box may reach' 20
+  xp_wait typed9 'A host name adds it\.' 20
   xp_wait tprompt 'done saves\. q leaves\.' 10
   xp_sleep 300
   xp_send "q<enter>"
-  xp_wait ns9 'Nothing saved' 10
+  xp_wait ns9 'Cancelled' 10
   xp_eof 30
   p30_ed_run ed-resize
   sp=$(xquiet rz); bytes="${sp%% *}"
   expect_eq "nothing redraws on the resize itself (bytes in the second after it)" "$bytes" "0"
-  expect_contains "the next key drops to the typed form" "Cleat egress (typed, what every box may reach)"   # bin/cleat:17545
-  expect_contains "q in the typed form: Nothing saved" "▸ Nothing saved."                     # bin/cleat:17593
+  expect_contains "the next key drops to the typed form" "A host name adds it."   # bin/cleat:17545
+  expect_contains "q in the typed form: Cancelled" "▸ Cancelled."                     # bin/cleat:17593
   check_note "the redraw waits for a key after a resize"
   p30_item_end 9
 
@@ -1571,10 +1571,10 @@ st_2_13a() {
   xp_mark k12
   xp_send "<esc>"
   xp_quiet 5000 esc
-  xp_wait ns12 'Nothing saved' 5
+  xp_wait ns12 'Cancelled' 5
   xp_eof 15
   p30_ed_run ed-esc
-  expect_contains "Esc on the list: Nothing saved" "▸ Nothing saved."   # bin/cleat:17056
+  expect_contains "Esc on the list: Cancelled" "▸ Cancelled."   # bin/cleat:17056
   sp=$(xquiet esc); ms="${sp##* }"
   record_value step13.esc_ms "$ms" "milliseconds from Esc to the end (about a second expected)"
   p30_item_end 12
@@ -1617,7 +1617,7 @@ st_2_13b() {
 4. Move to [/] Find a pack, press space, type cont, press Enter. The cursor is on containers. The right arrow shows its hosts, the left arrow comes back to the list. Read the pane under the list: one tick reaches five other GitHub hosts as well.
 5. Move to [+] Add a host (the last row), press space, type abc, then Option+Left, Option+Right, the left and right arrows: the prompt stays open and still reads abc.
 6. Press Esc (back on the list), then Esc again on the list.
-Never save in this pass: never Enter on the list." "The cursor stops when you let go. The editor never closes on Option+Left. The prompt keeps abc. The last Esc prints: ▸ Nothing saved." "Did the editor behave as described?"
+Never save in this pass: never Enter on the list." "The cursor stops when you let go. The editor never closes on Option+Left. The prompt keeps abc. The last Esc prints: ▸ Cancelled." "Did the editor behave as described?"
     r=$?
     [ "$r" = 5 ] || break
   done
@@ -1627,7 +1627,7 @@ Never save in this pass: never Enter on the list." "The cursor stops when you le
   while :; do
     t_run t1 eg-smoke "cleat egress"
     ask editor-resize T1 "Click T1 (the editor is open at 24 rows) and drag the window shorter than 22 rows. Nothing redraws yet: a resize only sets a flag. Press the down arrow (never q, Esc, Enter or space here). The typed form appears. Type q and press Enter." \
-      "Cleat egress (typed, what every box may reach), then after q: ▸ Nothing saved." "Did it drop to the typed form and leave with Nothing saved?"
+      "The typed list, which ends with: done saves. q leaves. Then after q: ▸ Cancelled." "Did it drop to the typed form and leave with Cancelled?"
     r=$?
     p30_t1_size 24 80 || say_do T1 "Drag T1 back to 24 rows (stty size prints 24 80)."
     [ "$r" = 5 ] || break
@@ -1928,7 +1928,7 @@ st_2_14_brew() {
     check_note "the locale is not UTF-8, so Homebrew bash reads the paste a byte at a time"
     expect_match "Homebrew bash: the paste shows b??cher.de (a byte at a time outside UTF-8)" '^  Add a host > b\?\?cher\.de$'
   fi
-  expect_match "Homebrew bash: non-ASCII refused" '✘ Only plain ASCII can be typed here\.'
+  expect_match "Homebrew bash: non-ASCII refused" '✖ Only plain ASCII can be typed here\.'
   xsnap b-optl
   expect_match "Homebrew bash: Option+Left on the list leaves it open" 'Cleat egress \(what every box may reach\)'
   hdr "cleat config under Homebrew bash"

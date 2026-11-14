@@ -92,7 +92,7 @@ ended    exit 0, terminal sane
  16|    3  Claude only
  17|    4  Custom
  18|  Choose 1 to 4, or q to cancel: q
- 19|  ▸ Nothing saved.
+ 19|  ▸ Cancelled.
 --- colour
   4 3-3 fg=214: !
   6 3-3 fg=214: !

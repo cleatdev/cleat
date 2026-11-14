@@ -12189,7 +12189,7 @@ _unknown_pack_editor() {                 # <rows>
   run _egress_editor "" <<< $'4\ndone\ny'
   assert_failure
   refute_output --partial "Choose 1 to 4"
-  refute_output --partial "(typed,"
+  refute_output --partial "Cleat egress"
   refute_output --partial "Saved to"
   run _plain "$output"
   assert_output --partial "Unknown egress pack in $CLEAT_GLOBAL_CONFIG: slack"

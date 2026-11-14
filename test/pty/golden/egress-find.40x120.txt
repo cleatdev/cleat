@@ -15,19 +15,19 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)
+  8|  Services (space toggles, → opens)
   9|  ▸ [/] Find a service
  10|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  11|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
  12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  14|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 15|  Hosts (space ticks)
+ 15|  Hosts (space toggles)
  16|    [+] Add a host
  17|
- 18|      Shows only services whose name contains some text.
- 19|      Ticked services outside the match stay ticked.
- 20|      Space asks for the text.
+ 18|    Shows only services whose name contains some text.
+ 19|    Ticked services outside the match stay ticked.
+ 20|    Space asks for the text.
  21|
  22|
  23|  On save: 5 hosts allowed, was no control
@@ -38,7 +38,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-33 dim: Services (space ticks, → opens)
+  8 3-35 dim: Services (space toggles, → opens)
   9 3-3 fg=cyan: ▸
   9 9-22 bold: Find a service
  10 6-6 dim: ·
@@ -51,10 +51,10 @@ ended    exit 0, terminal sane
  13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  14 6-6 dim: ·
  14 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 15 3-21 dim: Hosts (space ticks)
- 18 7-56 dim: Shows only services whose name contains some text.
- 19 7-52 dim: Ticked services outside the match stay ticked.
- 20 7-30 dim: Space asks for the text.
+ 15 3-23 dim: Hosts (space toggles)
+ 18 5-54 dim: Shows only services whose name contains some text.
+ 19 5-50 dim: Ticked services outside the match stay ticked.
+ 20 5-28 dim: Space asks for the text.
  23 3-10 dim: On save:
  24 3-60 dim: ↑/↓ move  space find a service  ⏎ save  esc back  q cancel
 
@@ -66,19 +66,19 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)
+  8|  Services (space toggles, → opens)
   9|  ▸ [/] Find a service
  10|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  11|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
  12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  14|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 15|  Hosts (space ticks)
+ 15|  Hosts (space toggles)
  16|    [+] Add a host
  17|
- 18|      Shows only services whose name contains some text.
- 19|      Ticked services outside the match stay ticked.
- 20|      An empty line shows the groups again. Esc goes back.
+ 18|    Shows only services whose name contains some text.
+ 19|    Ticked services outside the match stay ticked.
+ 20|    An empty line shows the groups again. Esc goes back.
  21|
  22|
  23|  On save: 5 hosts allowed, was no control
@@ -89,7 +89,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-33 dim: Services (space ticks, → opens)
+  8 3-35 dim: Services (space toggles, → opens)
   9 3-3 fg=cyan: ▸
   9 9-22 bold: Find a service
  10 6-6 dim: ·
@@ -102,10 +102,10 @@ ended    exit 0, terminal sane
  13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  14 6-6 dim: ·
  14 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 15 3-21 dim: Hosts (space ticks)
- 18 7-56 dim: Shows only services whose name contains some text.
- 19 7-52 dim: Ticked services outside the match stay ticked.
- 20 7-58 dim: An empty line shows the groups again. Esc goes back.
+ 15 3-23 dim: Hosts (space toggles)
+ 18 5-54 dim: Shows only services whose name contains some text.
+ 19 5-50 dim: Ticked services outside the match stay ticked.
+ 20 5-56 dim: An empty line shows the groups again. Esc goes back.
  23 3-10 dim: On save:
  24 3-18 bold: Find a service >
 
@@ -117,19 +117,19 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)
+  8|  Services (space toggles, → opens)
   9|  ▸ [/] Find a service
  10|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  11|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
  12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  14|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 15|  Hosts (space ticks)
+ 15|  Hosts (space toggles)
  16|    [+] Add a host
  17|
- 18|      Shows only services whose name contains some text.
- 19|      Ticked services outside the match stay ticked.
- 20|      An empty line shows the groups again. Esc goes back.
+ 18|    Shows only services whose name contains some text.
+ 19|    Ticked services outside the match stay ticked.
+ 20|    An empty line shows the groups again. Esc goes back.
  21|
  22|
  23|  On save: 5 hosts allowed, was no control
@@ -140,7 +140,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-33 dim: Services (space ticks, → opens)
+  8 3-35 dim: Services (space toggles, → opens)
   9 3-3 fg=cyan: ▸
   9 9-22 bold: Find a service
  10 6-6 dim: ·
@@ -153,10 +153,10 @@ ended    exit 0, terminal sane
  13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  14 6-6 dim: ·
  14 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 15 3-21 dim: Hosts (space ticks)
- 18 7-56 dim: Shows only services whose name contains some text.
- 19 7-52 dim: Ticked services outside the match stay ticked.
- 20 7-58 dim: An empty line shows the groups again. Esc goes back.
+ 15 3-23 dim: Hosts (space toggles)
+ 18 5-54 dim: Shows only services whose name contains some text.
+ 19 5-50 dim: Ticked services outside the match stay ticked.
+ 20 5-56 dim: An empty line shows the groups again. Esc goes back.
  23 3-10 dim: On save:
  24 3-18 bold: Find a service >
 
@@ -168,29 +168,29 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services matching "git" (space ticks)                                                                         4 of 26
+  8|  Services matching "git" (space toggles)                                                                       4 of 26
   9|    [/] Find a service           git
  10|  ▸ [·] github            git, gh and tarballs
  11|    [·] github-objects    LFS and release downloads     ! anyone can upload
  12|    [·] github-raw        raw files from any repo       ! anyone can upload
  13|    [·] gitlab            git and the GitLab API
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      github.com, api.github.com, codeload.github.com and uploads.github.com
- 18|      Reaches this service and nothing else.
- 19|      A token in the box can still push your code out.
+ 17|    github.com, api.github.com, codeload.github.com and uploads.github.com
+ 18|    Reaches this service and nothing else.
+ 19|    A token in the box can still push your code out.
  20|
  21|
  22|  On save: 5 hosts allowed, was no control
- 23|  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-119 dim: Services matching "git" (space ticks)                                                                         4 of 26
+  8 3-119 dim: Services matching "git" (space toggles)                                                                       4 of 26
   9 34-36 dim: git
  10 3-3 fg=cyan: ▸
  10 6-6 dim: ·
@@ -203,12 +203,12 @@ ended    exit 0, terminal sane
  12 57-75 fg=214: ! anyone can upload
  13 6-6 dim: ·
  13 27-48 dim: git and the GitLab API
- 14 3-21 dim: Hosts (space ticks)
- 17 7-76 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
- 18 7-44 dim: Reaches this service and nothing else.
- 19 7-54 dim: A token in the box can still push your code out.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-74 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
+ 18 5-42 dim: Reaches this service and nothing else.
+ 19 5-52 dim: A token in the box can still push your code out.
  22 3-10 dim: On save:
- 23 3-63 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 
 === match-ticked: main screen, cursor hidden
   1|
@@ -218,29 +218,29 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services matching "git" (space ticks)                                                                         4 of 26
+  8|  Services matching "git" (space toggles)                                                                       4 of 26
   9|    [/] Find a service           git
  10|  ▸ [✔] github            git, gh and tarballs
  11|    [·] github-objects    LFS and release downloads     ! anyone can upload
  12|    [·] github-raw        raw files from any repo       ! anyone can upload
  13|    [·] gitlab            git and the GitLab API
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      github.com, api.github.com, codeload.github.com and uploads.github.com
- 18|      Reaches this service and nothing else.
- 19|      A token in the box can still push your code out.
+ 17|    github.com, api.github.com, codeload.github.com and uploads.github.com
+ 18|    Reaches this service and nothing else.
+ 19|    A token in the box can still push your code out.
  20|
  21|
  22|  On save: 9 hosts allowed, was no control
- 23|  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-119 dim: Services matching "git" (space ticks)                                                                         4 of 26
+  8 3-119 dim: Services matching "git" (space toggles)                                                                       4 of 26
   9 34-36 dim: git
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: ✔
@@ -253,12 +253,12 @@ ended    exit 0, terminal sane
  12 57-75 fg=214: ! anyone can upload
  13 6-6 dim: ·
  13 27-48 dim: git and the GitLab API
- 14 3-21 dim: Hosts (space ticks)
- 17 7-76 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
- 18 7-44 dim: Reaches this service and nothing else.
- 19 7-54 dim: A token in the box can still push your code out.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-74 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
+ 18 5-42 dim: Reaches this service and nothing else.
+ 19 5-52 dim: A token in the box can still push your code out.
  22 3-10 dim: On save:
- 23 3-63 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 
 === end: main screen, cursor at row 26 col 1
   1|
@@ -268,31 +268,31 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services matching "git" (space ticks)                                                                         4 of 26
+  8|  Services matching "git" (space toggles)                                                                       4 of 26
   9|    [/] Find a service           git
  10|  ▸ [✔] github            git, gh and tarballs
  11|    [·] github-objects    LFS and release downloads     ! anyone can upload
  12|    [·] github-raw        raw files from any repo       ! anyone can upload
  13|    [·] gitlab            git and the GitLab API
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      github.com, api.github.com, codeload.github.com and uploads.github.com
- 18|      Reaches this service and nothing else.
- 19|      A token in the box can still push your code out.
+ 17|    github.com, api.github.com, codeload.github.com and uploads.github.com
+ 18|    Reaches this service and nothing else.
+ 19|    A token in the box can still push your code out.
  20|
  21|
  22|  On save: 9 hosts allowed, was no control
- 23|  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
  24|
- 25|  ▸ Nothing saved.
+ 25|  ▸ Cancelled.
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-119 dim: Services matching "git" (space ticks)                                                                         4 of 26
+  8 3-119 dim: Services matching "git" (space toggles)                                                                       4 of 26
   9 34-36 dim: git
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: ✔
@@ -305,10 +305,10 @@ ended    exit 0, terminal sane
  12 57-75 fg=214: ! anyone can upload
  13 6-6 dim: ·
  13 27-48 dim: git and the GitLab API
- 14 3-21 dim: Hosts (space ticks)
- 17 7-76 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
- 18 7-44 dim: Reaches this service and nothing else.
- 19 7-54 dim: A token in the box can still push your code out.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-74 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
+ 18 5-42 dim: Reaches this service and nothing else.
+ 19 5-52 dim: A token in the box can still push your code out.
  22 3-10 dim: On save:
- 23 3-63 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
  25 3-3 fg=blue: ▸

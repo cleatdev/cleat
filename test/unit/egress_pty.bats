@@ -57,10 +57,10 @@ teardown() {
   assert_line --index 4 "    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries"
   assert_line --index 5 "    ○ Claude only         nothing but Claude Code itself"
   assert_line --index 6 "    ○ Custom              pick services and sites yourself"
-  assert_line --index 7 "      Boxes reach any site on any port, as before."
-  assert_line --index 8 "      Nothing is blocked and nothing is logged."
+  assert_line --index 7 "    Boxes reach any site on any port, as before."
+  assert_line --index 8 "    Nothing is blocked and nothing is logged."
   assert_line --index 9 "  On save: no control for new boxes"
-  assert_line --index 10 "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_line --index 10 "  ↑/↓ move  ⏎ save  q cancel"
   # The chosen row's mark is green, the mark of what is saved is dim and the
   # engine line is amber.
   run pty_styles front 6
@@ -72,14 +72,14 @@ teardown() {
   # sixteen lines, one blank line, the closing line and the cursor under it.
   run pty_frame end
   assert_line --index 0 "  Cleat egress (what every box may reach)"
-  assert_line --index 10 "  ↑/↓ choose  ⏎ save  q cancel"
-  assert_line --index 11 "  ▸ Nothing saved."
+  assert_line --index 10 "  ↑/↓ move  ⏎ save  q cancel"
+  assert_line --index 11 "  ▸ Cancelled."
   run pty_row end 17
-  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_output "  ↑/↓ move  ⏎ save  q cancel"
   run pty_row end 18
   assert_output ""
   run pty_row end 19
-  assert_output "  ▸ Nothing saved."
+  assert_output "  ▸ Cancelled."
   run pty_cursor end
   assert_output "20 1 shown"
   run pty_verdict
@@ -92,25 +92,25 @@ teardown() {
   run pty_frame dev
   assert_line "    ○ No limits           any site, nothing blocked                       now"
   assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
-  assert_line "      Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
-  assert_line "      other everyday tools over HTTPS. Nothing else."
-  assert_line "      ! Not a wall for data: a token in the box can still"
-  assert_line "        push through them."
+  assert_line "    Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
+  assert_line "    other everyday tools over HTTPS. Nothing else."
+  assert_line "    ! Not a wall for data: a token in the box can still"
+  assert_line "      push through them."
   assert_line "  On save: 49 hosts allowed, was no control"
-  assert_line "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  assert_line "  ↑/↓ move  → open  ⏎ save  q cancel"
   run pty_frame claude
   assert_line "  ▸ ● Claude only         nothing but Claude Code itself"
-  assert_line "      Boxes reach Claude Code's own service and nothing"
-  assert_line "      else. No git push, no npm install, no downloads."
-  assert_line "      Web search still works. It runs on Anthropic's side."
+  assert_line "    Boxes reach Claude Code's own service and nothing"
+  assert_line "    else. No git push, no npm install, no downloads."
+  assert_line "    Web search still works. It runs on Anthropic's side."
   assert_line "  On save: 5 hosts allowed, was no control"
-  assert_line "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  assert_line "  ↑/↓ move  → open  ⏎ save  q cancel"
   run pty_frame custom
   assert_line "  ▸ ● Custom              pick services and sites yourself"
-  assert_line "      Pick services by group and add sites of your own."
-  assert_line "      Nothing picked yet."
+  assert_line "    Pick services by group and add sites of your own."
+  assert_line "    Nothing picked yet."
   assert_line "  On save: 5 hosts allowed, was no control"
-  assert_line "  ↑/↓ choose  ⏎ open  q cancel"
+  assert_line "  ↑/↓ move  ⏎ open  q cancel"
   # The last row is the end: one more down moves nothing. The mark of what
   # is saved never left No limits.
   run pty_row bottom 9
@@ -193,7 +193,7 @@ teardown() {
   assert_output "exit 0, terminal sane"
   run pty_frame end
   assert_line --index 0 "  Cleat egress (what every box may reach)"
-  assert_line --index 11 "  ▸ Nothing saved."
+  assert_line --index 11 "  ▸ Nothing to save."
   run pty_home_sum
   assert_output "$before"
 }
@@ -210,7 +210,7 @@ teardown() {
   assert_line "  ▸ ● No limits           any site, nothing blocked"
   assert_line "    ○ Custom              pick services and sites yourself                now"
   # No limits is not what is saved here, so its pane does not say as before.
-  assert_line "      Boxes reach any site on any port."
+  assert_line "    Boxes reach any site on any port."
   assert_line "  On save: no control for new boxes"
   run pty_frame page
   assert_line "    Choice    No limits"
@@ -249,7 +249,7 @@ teardown() {
   assert_success
   run pty_frame open
   assert_line "  ▸ ● Custom              pick services and sites yourself                now"
-  assert_line "      Holds: 2 services and 1 site."
+  assert_line "    Holds: 2 services and 1 site."
   assert_line "  On save: 11 hosts allowed"
 }
 
@@ -268,7 +268,7 @@ teardown() {
   assert_line "  ▸ ● Any site, logged    set by cleat egress open --always               now"
   refute_line --partial "Save what every box may reach?"
   run pty_row end 18
-  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_output "  ↑/↓ move  ⏎ save  q cancel"
   run pty_row end 19
   assert_output ""
   run pty_row end 20
@@ -281,7 +281,7 @@ teardown() {
   assert_success
   run pty_frame open
   assert_line "  ▸ ● Any site, logged    set by cleat egress open --always               now"
-  assert_line "      Saving keeps it. Saving another row ends it."
+  assert_line "    Saving keeps it. Saving another row ends it."
   assert_line "  On save: keeps open, any host for every box"
   run pty_frame custom
   assert_line "  ▸ ● Custom              pick services and sites yourself"
@@ -307,16 +307,16 @@ teardown() {
   assert_line --index 0 "  Cleat egress (what box main may reach)"
   assert_line --index 3 "  ▸ ● Same as every box   follow what every box may reach                 now"
   assert_line --index 4 "    ○ Custom              pick services and sites yourself"
-  assert_line --index 5 "      This box follows what every box may reach."
-  assert_line --index 6 "      Today that is: No limits."
+  assert_line --index 5 "    This box follows what every box may reach."
+  assert_line --index 6 "    Today that is: No limits."
   assert_line --index 7 "  On save: no control, every box is off"
-  assert_line --index 8 "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_line --index 8 "  ↑/↓ move  ⏎ save  q cancel"
   run pty_frame custom
   assert_line "  ▸ ● Custom              pick services and sites yourself"
-  assert_line "      Nothing picked yet."
-  assert_line "      A list here limits this box alone."
-  assert_line "      Every other box stays unlimited."
-  assert_line "  ↑/↓ choose  ⏎ open  q cancel"
+  assert_line "    Nothing picked yet."
+  assert_line "    A list here limits this box alone."
+  assert_line "    Every other box stays unlimited."
+  assert_line "  ↑/↓ move  ⏎ open  q cancel"
   run pty_row bottom 7
   assert_output "  ▸ ● Custom              pick services and sites yourself"
   run pty_verdict
@@ -331,7 +331,7 @@ teardown() {
   run pty_frame off
   assert_line "    ○ Same as every box   follow what every box may reach"
   assert_line "  ▸ ● Custom              pick services and sites yourself                now"
-  assert_line "      This box has no limits today: its mode is off."
+  assert_line "    This box has no limits today: its mode is off."
   assert_line "  On save: no control, any host"
 }
 
@@ -366,7 +366,7 @@ teardown() {
   assert_success
   run pty_frame same
   assert_line "  ▸ ● Same as every box   follow what every box may reach                 now"
-  assert_line "      Today that is: a list of 11 hosts."
+  assert_line "    Today that is: a list of 11 hosts."
   assert_line "  On save: 11 hosts allowed"
   run pty_frame list
   assert_line "    Mode    inherit    (same as every box: strict)"
@@ -386,7 +386,7 @@ teardown() {
   assert_success
   run pty_frame open
   assert_line "  ▸ ● Custom              pick services and sites yourself                now"
-  assert_line "      1 host you blocked stays blocked."
+  assert_line "    1 host you blocked stays blocked."
   assert_line "  On save: 10 hosts allowed"
   run pty_frame same
   assert_line "  ▸ ● Same as every box   follow what every box may reach"
@@ -410,7 +410,7 @@ teardown() {
   run pty_frame list
   assert_line "    Mode    strict     (only the hosts ticked below)"
   assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
-  assert_line "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"
   run pty_frame back
   assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
   assert_line "  On save: 49 hosts allowed, was no control"
@@ -418,7 +418,7 @@ teardown() {
   # not moved: only the right arrow turns it.
   run pty_frame moderow
   assert_line "  ▸ Mode    strict ›   (only the hosts ticked below)"
-  assert_line "  ↑/↓ move  → change mode  ⏎ save  esc back  q cancel"
+  assert_line "  ↑/↓ move  → change  ⏎ save  esc back  q cancel"
   run pty_frame back2
   assert_line "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries"
   assert_line "  On save: 49 hosts allowed, was no control"
@@ -434,12 +434,12 @@ teardown() {
   assert_success
   run pty_frame empty
   assert_line "  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
-  assert_line "      0 of 5 on. → picks them one by one."
+  assert_line "    0 of 5 on. → picks them one by one."
   assert_line "  On save: 5 hosts allowed, was no control"
   run pty_frame on
   assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
-  assert_line "      5 of 5 on. → picks them one by one."
-  assert_line "      ! Anyone can publish there. A token in the box"
+  assert_line "    5 of 5 on. → picks them one by one."
+  assert_line "    ! Anyone can publish there. A token in the box"
   assert_line "  On save: 18 hosts allowed, was no control"
   run pty_frame off
   assert_line "  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
@@ -455,9 +455,9 @@ teardown() {
   run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><SPACE><RIGHT>" snap:inside "press:<DOWN><DOWN><SPACE>" snap:unticked "press:<ESC>" snap:groups "press:<ESC>" snap:front "key:<ENTER>" frame "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
   run pty_frame inside
-  assert_line "  Package registries (space ticks)                                     1-5 of 8"
+  assert_line "  Package registries (space toggles)                                   1-5 of 8"
   assert_line "  ▸ [✔] npm               npm, pnpm and yarn"
-  assert_line "  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel"
+  assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"
   run pty_frame unticked
   assert_line "    [✔] npm               npm, pnpm and yarn"
   assert_line "  ▸ [·] go                go get and go mod"
@@ -466,10 +466,10 @@ teardown() {
   # group it left, then to the front screen with Custom holding the edit.
   run pty_frame groups
   assert_line "  ▸ [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     7 of 8"
-  assert_line "      7 of 8 on. → picks them one by one."
+  assert_line "    7 of 8 on. → picks them one by one."
   run pty_frame front
   assert_line "  ▸ ● Custom              pick services and sites yourself"
-  assert_line "      Holds: 7 services. Not saved yet."
+  assert_line "    Holds: 7 services. Not saved yet."
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run cat "$GLOBAL"
@@ -483,11 +483,11 @@ teardown() {
   assert_success
   run pty_frame dev
   assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
-  assert_line "      5 of 5 on and 3 sites. → picks them one by one."
+  assert_line "    5 of 5 on and 3 sites. → picks them one by one."
   assert_line "    [✔] objects.githubusercontent.com                   ! anyone can upload"
   run pty_frame off
   assert_line "  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
-  assert_line "      0 of 5 on. → picks them one by one."
+  assert_line "    0 of 5 on. → picks them one by one."
   assert_line "  On save: 33 hosts allowed, was no control"
   refute_line --partial "[✔] objects.githubusercontent.com"
   run pty_frame review
@@ -505,13 +505,13 @@ teardown() {
   assert_success
   run pty_frame service
   assert_line "  ▸ [·] github-objects    LFS and release downloads     ! anyone can upload"
-  assert_line "      No host is on until you pick one: right arrow."
-  assert_line "  ↑/↓ move  → its hosts  ⏎ save  esc back  q cancel"
+  assert_line "    No host is on until you pick one: right arrow."
+  assert_line "  ↑/↓ move  → open  ⏎ save  esc back  q cancel"
   run pty_frame hosts
   assert_line "  github-objects (LFS and release downloads)"
   assert_line "  ▸ [·] objects.githubusercontent.com           ! anyone can upload"
-  assert_line "      ! Anyone can upload here. Data can leave through it."
-  assert_line "  ↑/↓ move  space tick  ← back  ⏎ save"
+  assert_line "    ! Anyone can upload here. Data can leave through it."
+  assert_line "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
   run pty_frame ticked
   assert_line "  ▸ [✔] objects.githubusercontent.com           ! anyone can upload"
   assert_line "    [·] release-assets.githubusercontent.com    ! anyone can upload"
@@ -520,10 +520,10 @@ teardown() {
   # read partly on with not one whole service ticked.
   run pty_frame back
   assert_line "  ▸ [-] github-objects    LFS and release downloads     ! anyone can upload"
-  assert_line "      1 of 3 hosts on: right arrow."
+  assert_line "    1 of 3 hosts on: right arrow."
   run pty_frame groups
   assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
-  assert_line "      0 of 5 on and 1 site. → picks them one by one."
+  assert_line "    0 of 5 on and 1 site. → picks them one by one."
   run pty_frame review
   assert_line "    Added     objects.githubusercontent.com"
   assert_line "  ! Anyone can upload to objects.githubusercontent.com."
@@ -541,13 +541,13 @@ teardown() {
   assert_line "  ↑/↓ move  space find a service  ⏎ save  esc back  q cancel"
   # What is typed shows on the last line of the frame, with the cursor after it.
   run pty_frame typing
-  assert_line "      An empty line shows the groups again. Esc goes back."
+  assert_line "    An empty line shows the groups again. Esc goes back."
   assert_line "  Find a service > git"
   # The frame is 23 lines under the blank line, so its last line is row 24.
   run pty_cursor typing
   assert_output "24 23 shown"
   run pty_frame found
-  assert_line "  Services matching \"git\" (space ticks)                                 4 of 26"
+  assert_line "  Services matching \"git\" (space toggles)                               4 of 26"
   assert_line "  ▸ [·] github            git, gh and tarballs"
   assert_line "    [·] gitlab            git and the GitLab API"
   refute_line --partial "Package registries"
@@ -555,7 +555,7 @@ teardown() {
   assert_line "  ▸ [✔] github            git, gh and tarballs"
   assert_line "  On save: 9 hosts allowed, was no control"
   run pty_frame groups
-  assert_line "  Services (space ticks, → opens)"
+  assert_line "  Services (space toggles, → opens)"
   assert_line "    [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
   run pty_verdict
   assert_output "exit 0, terminal sane"
@@ -577,20 +577,20 @@ teardown() {
   assert_output "24 20 shown"
   # What is taken is what the row showed: lab with nothing of github.
   run pty_frame found
-  assert_line "  Services matching \"lab\" (space ticks)                                 1 of 26"
+  assert_line "  Services matching \"lab\" (space toggles)                               1 of 26"
   assert_line "  ▸ [·] gitlab            git and the GitLab API"
   run pty_verdict
   assert_output "exit 0, terminal sane"
 }
 
 @test "egress pty: add a host refuses a bad name, takes a good one and saves it" {
-  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:row "key:<SPACE>" "wait:Add a host >" "key:not a host<ENTER>" "wait:✘" snap:refused "key:<CTRL-U>docs.rs" "wait:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
+  run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:row "key:<SPACE>" "wait:Add a host >" "key:not a host<ENTER>" "wait:✖" snap:refused "key:<CTRL-U>docs.rs" "wait:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "wait:Save? [Y/n]" snap:review "key:<ENTER>" exit
   assert_success
   run pty_frame row
   assert_line "  ▸ [+] Add a host"
   assert_line "  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel"
   run pty_frame refused
-  assert_line "      ✘ Letters, digits, dots and dashes only. No spaces."
+  assert_line "    ✖ Letters, digits, dots and dashes only. No spaces."
   run pty_frame added
   assert_line "  ▸ [✔] docs.rs                                         ! not checked"
   assert_line "  Added docs.rs. A name on a private address is always blocked."
@@ -613,7 +613,7 @@ teardown() {
   assert_line "  On save: 49 hosts allowed, was 11"
   run pty_frame custom
   assert_line "  ▸ ● Custom              pick services and sites yourself                now"
-  assert_line "      Holds: 2 services and 1 site."
+  assert_line "    Holds: 2 services and 1 site."
   assert_line "  On save: 11 hosts allowed"
   run pty_frame list
   assert_line "  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5"
@@ -621,7 +621,7 @@ teardown() {
   # The list is 23 lines in a window of 24, so the two lines printed under
   # it scroll its top away: its last line, a blank line, the closing line.
   run pty_row end 21
-  assert_output "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  assert_output "  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"
   run pty_row end 22
   assert_output ""
   run pty_row end 23
@@ -631,11 +631,11 @@ teardown() {
 }
 
 @test "egress pty: under Development tools no pane says Cleat never ticks what the choice ticked" {
-  run pty_walk 34x80 egress -- frame "press:<DOWN><RIGHT><RIGHT><DOWN>" snap:objects "press:<DOWN>" snap:raw "press:<UP><RIGHT>" snap:hosts key:q frame key:q exit
+  run pty_walk 34x80 egress -- frame "press:<DOWN><RIGHT><RIGHT><DOWN>" snap:objects "press:<DOWN>" snap:raw "press:<UP><RIGHT>" snap:hosts "key:<ESC>" frame key:q exit
   assert_success
   run pty_frame objects
   assert_line "  ▸ [-] github-objects    LFS and release downloads     ! anyone can upload"
-  assert_line "      3 of 3 hosts on: right arrow."
+  assert_line "    3 of 3 hosts on: right arrow."
   refute_line --partial "No host is on until you pick one"
   refute_line --partial "Cleat never ticks this for you"
   run pty_frame raw
@@ -770,11 +770,11 @@ teardown() {
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_row end 17
-  assert_output "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  assert_output "  ↑/↓ move  → open  ⏎ save  q cancel"
   run pty_row end 18
   assert_output ""
   run pty_row end 19
-  assert_output "  ▸ Nothing saved."
+  assert_output "  ▸ Cancelled."
   run pty_home_sum
   assert_output "$before"
   # Ctrl-C leaves the frame where it stood and the cursor under it, one blank
@@ -786,7 +786,7 @@ teardown() {
   run pty_row end 2
   assert_output "  Cleat egress (what every box may reach)"
   run pty_row end 17
-  assert_output "  ↑/↓ choose  → customise  ⏎ save  q cancel"
+  assert_output "  ↑/↓ move  → open  ⏎ save  q cancel"
   run pty_row end 18
   assert_output ""
   run pty_cursor end
@@ -814,11 +814,11 @@ teardown() {
     # 23 lines in a window of 24: the lines printed under the frame scroll
     # its top away. Its last line, a blank line, the closing line.
     run pty_row end 21
-    assert_output --partial "  ↑/↓ move  space tick  "
+    assert_output --partial "  ↑/↓ move  space toggle  "
     run pty_row end 22
     assert_output ""
     run pty_row end 23
-    assert_output "  ▸ Nothing saved."
+    assert_output "  ▸ Cancelled."
     run pty_home_sum
     assert_output "$before"
   done
@@ -840,20 +840,20 @@ teardown() {
   done
 }
 
-@test "egress pty: Esc and q step out of a service's hosts one screen at a time and only the front screen leaves" {
+@test "egress pty: Esc steps out of a service's hosts one screen at a time and q leaves the whole editor from there" {
   local before
   pty_policy "$GLOBAL" "mode = strict" "pack = github" "pack = npm" "allow = docs.rs"
   before="$(pty_home_sum)"
-  run pty_walk 24x80 egress -- frame "press:<ENTER><RIGHT><RIGHT>" snap:hosts "press:q" snap:group "press:<RIGHT><ESC>" snap:group2 "press:<ESC>" snap:groups "press:<ESC>" snap:front "key:<ESC>" exit
+  run pty_walk 24x80 egress -- frame "press:<ENTER><RIGHT><RIGHT>" snap:hosts "press:<ESC>" snap:group "press:<RIGHT><LEFT>" snap:group2 "press:<ESC>" snap:groups "press:<ESC>" snap:front "key:<ESC>" exit
   assert_success
   run pty_frame hosts
   assert_line "  github (git, gh and tarballs)"
   assert_line "  ▸ [✔] github.com                              comes with the service"
-  assert_line "  ↑/↓ move  space tick  ← back  ⏎ save"
-  # q on a service's hosts goes back to the group, as Esc does. It does not
-  # leave the editor.
+  assert_line "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
+  # Esc on a service's hosts goes back to the group and so does the left
+  # arrow. Neither leaves the editor.
   run pty_frame group
-  assert_line "  Code hosting (space ticks)                                           1-4 of 6"
+  assert_line "  Code hosting (space toggles)                                         1-4 of 6"
   assert_line "  ▸ [✔] github            git, gh and tarballs"
   run pty_frame group2
   assert_line "  ▸ [✔] github            git, gh and tarballs"
@@ -863,6 +863,22 @@ teardown() {
   assert_line "  ▸ ● Custom              pick services and sites yourself                now"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  # q on a service's hosts leaves the whole editor, as it does from every
+  # other depth: one meaning for the key on every screen. It went one screen
+  # back until 2026-11. The frame of the hosts stays, with its tick taken
+  # off, then a blank line and the closing line. Nothing is written.
+  run pty_walk 24x80 egress -- frame "press:<ENTER><RIGHT><RIGHT><SPACE>" snap:hosts key:q exit
+  assert_success
+  run pty_frame hosts
+  assert_line "  ▸ [·] github.com                              comes with the service"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_frame end
+  assert_line "  github (git, gh and tarballs)"
+  assert_line "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
+  assert_line "  ▸ Cancelled."
   run pty_home_sum
   assert_output "$before"
 }
@@ -876,7 +892,7 @@ teardown() {
   assert_success
   run pty_frame back
   assert_line "  ▸ [/] Find a service"
-  assert_line "  Services (space ticks, → opens)                                      1-4 of 5"
+  assert_line "  Services (space toggles, → opens)                                    1-4 of 5"
   run pty_cursor back
   assert_output --partial "hidden"
   run pty_verdict
@@ -1009,13 +1025,13 @@ teardown() {
   run pty_screen typed
   assert_output "main 10x40"
   run pty_frame end
-  assert_line "  ▸ Nothing saved."
+  assert_line "  ▸ Cancelled."
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_walk 10x40 egress -- "wait:or q to cancel:" "key:<CTRL-D>" exit
   assert_success
   run pty_frame end
-  assert_line "  ▸ Nothing saved."
+  assert_line "  ▸ Cancelled."
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_walk 10x40 egress -- "wait:or q to cancel:" "key:<CTRL-C>" exit
@@ -1040,7 +1056,7 @@ teardown() {
   run pty_screen list
   assert_output "main 20x70"
   run pty_frame end
-  assert_line "  ▸ Nothing saved."
+  assert_line "  ▸ Cancelled."
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run pty_walk 20x70 egress -- "wait:or q to cancel:" "key:4<ENTER>" "wait:done saves. q leaves." "at:>" "key:pypi<ENTER>" "wait:[✔] pypi" "at:>" "key:<CTRL-C>" exit
@@ -1092,10 +1108,12 @@ teardown() {
   assert_line "  ▸ ● No limits            now"
   assert_line "    ○ Development tools"
   run pty_frame list
-  assert_line "  Services (space ticks, → opens)                  1-3 of 5"
+  assert_line "  Services (space toggles, → opens)                1-3 of 5"
   assert_line "  ▸ [✔] Code hosting        5 of 5"
   assert_line "    [✔] objects.githubus… ! anyone can upload"
-  assert_line "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  # The key hints of a group are one item too long for esc back at 60
+  # columns, so it is not named there. Esc goes back all the same.
+  assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
 }
 
 @test "egress pty: at 60x22 on a validated engine the editor is drawn with no engine line and saves" {
@@ -1111,10 +1129,10 @@ teardown() {
   run pty_row front 5
   assert_output "  ▸ ● No limits            now"
   run pty_row front 16
-  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_output "  ↑/↓ move  ⏎ save  q cancel"
   run pty_frame group
-  assert_line "  Code hosting (space ticks)                       1-3 of 6"
-  assert_line "  ↑/↓ move  space tick  → its hosts  ⏎ save  q cancel"
+  assert_line "  Code hosting (space toggles)                     1-3 of 6"
+  assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
   run pty_fits list
   assert_output "fits"
   run pty_fits group
@@ -1132,7 +1150,7 @@ teardown() {
 @test "egress pty: a resize redraws the front screen, the list, a group, a service's hosts and a prompt at the new size" {
   # The window is measured again after the resize signal, when the next key
   # comes. Every assertion below is a row that only exists at the new size.
-  run pty_walk 24x80 egress -- frame snap:before resize:23x60 "press:<DOWN>" snap:narrow resize:40x120 "press:<RIGHT>" snap:tall resize:30x100 "press:<RIGHT>" snap:group resize:24x80 "press:<RIGHT>" snap:hosts resize:23x60 "press:<DOWN>" snap:hosts60 key:q frame key:q exit
+  run pty_walk 24x80 egress -- frame snap:before resize:23x60 "press:<DOWN>" snap:narrow resize:40x120 "press:<RIGHT>" snap:tall resize:30x100 "press:<RIGHT>" snap:group resize:24x80 "press:<RIGHT>" snap:hosts resize:23x60 "press:<DOWN>" snap:hosts60 "key:<ESC>" frame key:q exit
   assert_success
   run pty_frame before
   assert_line "  ▸ ● No limits           any site, nothing blocked                       now"
@@ -1144,13 +1162,13 @@ teardown() {
   assert_output "fits"
   run pty_frame tall
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
-  assert_line "  Services (space ticks, → opens)"
+  assert_line "  Services (space toggles, → opens)"
   assert_line "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
   run pty_screen group
   assert_output "main 30x100"
   run pty_frame group
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
-  assert_line "  Hosts (space ticks)                                                                      1-3 of 6"
+  assert_line "  Hosts (space toggles)                                                                    1-3 of 6"
   run pty_fits group
   assert_output "fits"
   run pty_frame hosts
@@ -1159,6 +1177,8 @@ teardown() {
   run pty_frame hosts60
   assert_line "  ! A caged box will not start on this engine: an engine c…"
   assert_line "  ▸ [✔] api.github.com            comes with the service"
+  # The key hints of a service's hosts name Esc and q at 60 columns too.
+  assert_line "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
   run pty_fits hosts60
   assert_output "fits"
   run pty_verdict
@@ -1175,7 +1195,7 @@ teardown() {
   assert_output "fits"
   run pty_frame after
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
-  assert_line "  Services matching \"git\" (space ticks)                                                     4 of 26"
+  assert_line "  Services matching \"git\" (space toggles)                                                   4 of 26"
   assert_line "  Not saved. Your changes are still here."
   run pty_verdict
   assert_output "exit 0, terminal sane"
@@ -1211,7 +1231,7 @@ teardown() {
   assert_line "    4  Custom"
   assert_line "  Choose 1 to 4, or q to cancel:"
   refute_line --partial "On save:"
-  refute_line --partial "↑/↓ choose"
+  refute_line --partial "↑/↓ move"
   run pty_verdict
   assert_output "exit 0, terminal sane"
   run cmp "$GLOBAL" "$TEST_TEMP/drawn"
@@ -1339,7 +1359,7 @@ teardown() {
   assert_output "exit 0, terminal sane"
 }
 
-@test "egress pty: the editor is drawn under the shell's lines, which stay above it, and it stays in the scrollback when it closes" {
+@test "egress pty: the editor is drawn under the shell's lines, which stay above it, then stays in the scrollback when it closes" {
   cat > "$TEST_TEMP/shell-then-cleat" <<SH
 #!/usr/bin/env bash
 printf 'the shell line one\nthe shell line two\n'
@@ -1381,7 +1401,7 @@ SH
   assert_line --index 1 "the shell line two"
   assert_line --index 2 "  Cleat egress (what every box may reach)"
   assert_line "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
-  assert_line "  ▸ Nothing saved."
+  assert_line "  ▸ Cancelled."
   run pty_verdict
   assert_output "exit 0, terminal sane"
 }
@@ -1411,7 +1431,7 @@ SH
   run pty_row front 10
   assert_output "  Cleat egress (what every box may reach)"
   run pty_row front 24
-  assert_output "  ↑/↓ choose  ⏎ save  q cancel"
+  assert_output "  ↑/↓ move  ⏎ save  q cancel"
   # A key that does not change the height scrolls nothing.
   run pty_row dev 10
   assert_output "  Cleat egress (what every box may reach)"
@@ -1423,7 +1443,7 @@ SH
   run pty_row list 3
   assert_output "  Cleat egress (what every box may reach)"
   run pty_row list 24
-  assert_output "  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
+  assert_output "  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"
   run pty_row list-again 3
   assert_output "  Cleat egress (what every box may reach)"
   # A shorter frame is drawn from the same row and clears what the taller
@@ -1431,7 +1451,7 @@ SH
   run pty_row hosts 3
   assert_output "  Cleat egress (what every box may reach)"
   run pty_row hosts 21
-  assert_output "  ↑/↓ move  space tick  ← back  ⏎ save"
+  assert_output "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
   run pty_row hosts 22
   assert_output ""
   run pty_row hosts 24
@@ -1531,7 +1551,7 @@ SH
   assert_line "ptydrive: the program did not ask for a key within 1 seconds: the terminal stayed in line mode with echo off"
 }
 
-@test "egress pty: the rules refuse the alternate screen, a cursor address and a whole-screen erase in every walk, and only a small program of the instrument is let off" {
+@test "egress pty: the rules refuse the alternate screen, a cursor address and a whole-screen erase in every walk and let only a small program of the instrument off" {
   PTY_CLI=bash
   # Each small program breaks the rule screen and no other.
   run pty_walk 24x80 -c 'printf "\\033[?1049h\\033[?25lfull"; read -rsn1 k; printf "\\033[?25h\\033[?1049l"' -- wait:full key:x exit
@@ -1651,6 +1671,9 @@ SH
 #                    on the second line
 #   leave <n>        from the first line of a frame of n lines to the line
 #                    under it, the cursor shown again
+#   hints <text> [bold|plain]
+#                    a frame of three lines whose last is <text>: dim, as the
+#                    key hints of a screen are, or bold, or in no colour
 small_screen() {                         # <program>
   cat > "$TEST_TEMP/small.prog" <<'SH'
 paint() {
@@ -1671,6 +1694,12 @@ shell_lines() { local i=1; while [ "$i" -le "$1" ]; do printf 'shell line %d\r\n
 hide() { printf '\033[?25l'; }
 key() { IFS= read -rsn1 _; }
 leave() { if [ "$1" -gt 1 ]; then printf '\033[%dB' "$(( $1 - 1 ))"; fi; printf '\r\n\033[?25h'; }
+hints() {
+  local sgr=$'\033[2m'
+  if [ "${2:-}" = bold ]; then sgr=$'\033[1m'; fi
+  if [ "${2:-}" = plain ]; then sgr=""; fi
+  printf '  A screen\033[K\r\n\033[K\r\n  %s%s\033[0m\033[K\033[J\r\033[2A' "$sgr" "$1"
+}
 SH
   printf '%s\n' "$1" >> "$TEST_TEMP/small.prog"
 }
@@ -1750,6 +1779,49 @@ SH
   run pty_walk 10x40 "$TEST_TEMP/small.prog" -- frame key:x exit
   assert_failure 4
   assert_output --partial "stop 1 (x, main 10x40): origin: the hidden cursor of a screen redrawn in place waits on row 2, which is empty, not on the first line of its frame"
+}
+
+@test "egress pty: the rules hold the key hints of a screen redrawn in place to the first and the last item every screen has and the keys command lists every item" {
+  PTY_CLI=bash
+  # The key hints of a screen that would save something, then those of a
+  # list that only shows.
+  small_screen 'hide; hints "↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"; key; hints "↑/↓ move  ⏎ rename or delete  q close"; key; leave 3'
+  run pty_walk 10x80 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check keys
+  assert_output "esc back
+q cancel
+q close
+space toggle
+↑/↓ move
+→ open
+⏎ rename or delete
+⏎ save
+keys: 8 items in the key hints of 1 walk"
+  # Another word for the keys that move.
+  small_screen 'hide; hints "↑/↓ choose  ⏎ save  q cancel"; key; leave 3'
+  run pty_walk 10x80 "$TEST_TEMP/small.prog" -- frame key:x exit
+  assert_failure 4
+  assert_output --partial 'stop 1 (x, main 10x80): keys: the key hints start with "↑/↓ choose", not with "↑/↓ move": ↑/↓ choose  ⏎ save  q cancel'
+  # A second meaning for q.
+  small_screen 'hide; hints "↑/↓ move  ⏎ choose  q back"; key; leave 3'
+  run pty_walk 10x80 "$TEST_TEMP/small.prog" -- frame key:x exit
+  assert_failure 4
+  assert_output --partial 'stop 1 (x, main 10x80): keys: the key hints end with "q back", not with "q cancel" or "q close": ↑/↓ move  ⏎ choose  q back'
+  # Another word for leaving, then key hints that name no way out at all.
+  small_screen 'hide; hints "↑/↓ move  ⏎ save  q quit"; key; hints "↑/↓ move  space toggle  ⏎ save"; key; leave 3'
+  run pty_walk 10x80 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_failure 4
+  assert_output --partial 'stop 1 (x, main 10x80): keys: the key hints end with "q quit", not with "q cancel" or "q close"'
+  assert_output --partial 'stop 2 (x, main 10x80): keys: the key hints end with "⏎ save", not with "q cancel" or "q close"'
+  # The label of a typed field is bold and a line in no colour is no key
+  # hint row: neither is read as key hints, so neither breaks the rule and
+  # no item of theirs is listed.
+  small_screen 'hide; hints "Find a service > git" bold; key; hints "any words  at all" plain; key; leave 3'
+  run pty_walk 10x80 "$TEST_TEMP/small.prog" -- frame key:x frame key:x exit
+  assert_success
+  run pty_check keys
+  assert_output "keys: 0 items in the key hints of 1 walk"
 }
 
 @test "egress pty: a rule a walk is known to break is reported and not counted, one it keeps fails the walk and what is known of one bash holds under that bash alone" {

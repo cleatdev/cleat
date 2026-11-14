@@ -3,7 +3,8 @@
 #
 #   test/pty/golden.sh check     walk every scene and compare with test/pty/golden
 #   test/pty/golden.sh update    walk every scene and rewrite test/pty/golden:
-#                                the frames, the list of characters and the gallery
+#                                the frames, the list of characters, the list
+#                                of key hints and the gallery
 #   test/pty/golden.sh review    one page with only the frames that differ from
 #                                the last commit, the old beside the new
 #   test/pty/golden.sh gallery   build the gallery again from the files as they are
@@ -20,7 +21,7 @@ BATS="$ROOT/test/bats/bin/bats"
 SCREENS="$ROOT/test/unit/pty_screens.bats"
 
 usage() {
-  sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 gallery() {
@@ -43,7 +44,7 @@ case "${1:-}" in
     trap 'rm -rf "$tmp"; _drop_test_lock' EXIT
     # Only the tests that hold a golden file write one. A walk that fails or
     # breaks a rule fails its test here too. Then nothing is replaced.
-    if ! PTY_GOLDEN_WRITE="$tmp" "$BATS" --filter 'golden frames|characters outside ASCII' "$SCREENS"; then
+    if ! PTY_GOLDEN_WRITE="$tmp" "$BATS" --filter 'golden frames|characters outside ASCII|key hints of every screen' "$SCREENS"; then
       echo "golden.sh: a walk failed, so test/pty/golden is as it was" >&2
       exit 1
     fi
@@ -52,9 +53,10 @@ case "${1:-}" in
       exit 1
     fi
     mkdir -p "$GOLDEN"
-    rm -f "$GOLDEN"/*.txt "$GOLDEN"/glyphs.list
+    rm -f "$GOLDEN"/*.txt "$GOLDEN"/glyphs.list "$GOLDEN"/keys.list
     cp "$tmp"/*.txt "$GOLDEN"/
     if [ -f "$tmp/glyphs.list" ]; then cp "$tmp/glyphs.list" "$GOLDEN/glyphs.list"; fi
+    if [ -f "$tmp/keys.list" ]; then cp "$tmp/keys.list" "$GOLDEN/keys.list"; fi
     gallery
     echo "golden.sh: wrote $(find "$GOLDEN" -name '*.txt' | wc -l | tr -d ' ') files and the gallery. Read: test/pty/golden.sh review"
     ;;

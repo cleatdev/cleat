@@ -54,13 +54,13 @@ ended    exit 0, terminal sane
  23|    ○ Claude only         nothing but Claude Code itself
  24|    ○ Custom              pick services and sites yourself
  25|
- 26|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 27|      other everyday tools over HTTPS. Nothing else.
- 28|      ! Not a wall for data: a token in the box can still
- 29|        push through them.
+ 26|    Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 27|    other everyday tools over HTTPS. Nothing else.
+ 28|    ! Not a wall for data: a token in the box can still
+ 29|      push through them.
  30|
  31|  Not saved. Your changes are still here.
- 32|  ↑/↓ choose  → customise  ⏎ save  q cancel
+ 32|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
   2 3-32 bold: Save what every box may reach?
   9 3-3 fg=214: !
@@ -80,12 +80,12 @@ ended    exit 0, terminal sane
  23 27-56 dim: nothing but Claude Code itself
  24 5-5 dim: ○
  24 27-58 dim: pick services and sites yourself
- 26 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 27 7-52 dim: other everyday tools over HTTPS. Nothing else.
- 28 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 29 9-26 fg=214: push through them.
+ 26 5-54 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 27 5-50 dim: other everyday tools over HTTPS. Nothing else.
+ 28 5-55 fg=214: ! Not a wall for data: a token in the box can still
+ 29 7-24 fg=214: push through them.
  31 3-41 dim: Not saved. Your changes are still here.
- 32 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
+ 32 3-36 dim: ↑/↓ move  → open  ⏎ save  q cancel
 
 === review-claude-only: main screen, cursor at row 24 col 17
   1|

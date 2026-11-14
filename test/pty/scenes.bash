@@ -87,7 +87,7 @@ scene_egress_add() {
   SCENE_SIZES="24x80 40x120"
   SCENE_CMD=(egress)
   SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:add-row "key:<SPACE>"
-    "at:Add a host >" snap:prompt "key:not a host<ENTER>" "wait:✘" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs"
+    "at:Add a host >" snap:prompt "key:not a host<ENTER>" "wait:✖" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs"
     "at:Add a host > docs.rs" "key:<ENTER>" frame snap:added "key:<ENTER>" "at:Save? [Y/n]" snap:review
     "key:<ENTER>" exit)
 }
@@ -144,16 +144,16 @@ scene_egress_validated() {
 }
 
 scene_egress_mac() {
-  SCENE_ABOUT="The editor as a Mac with Docker Desktop shows it in a window of 24 rows: the front screen, Custom, the Mode row, a group, a service's hosts, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save."
+  SCENE_ABOUT="The editor as a Mac with Docker Desktop shows it in a window of 24 rows, screen by screen as the mockups of the screen kit have it: the front screen, Custom, the Mode row, a group, a service ticked and its hosts, the tick taken off again, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save."
   SCENE_SIZES="24x80"
   SCENE_CMD=(egress)
   SCENE_CLI=validated
   SCENE_STEPS=(frame "press:<DOWN>" snap:front "press:<DOWN><DOWN><ENTER>" snap:custom "press:<UP><UP>" snap:mode-row
     "press:<DOWN><DOWN><DOWN><DOWN><RIGHT>" snap:group "press:<DOWN><DOWN><SPACE><RIGHT>" snap:service-hosts
-    "press:<LEFT><LEFT><UP><UP><UP>" "key:<SPACE>" "at:Find a service >" "key:git" "at:Find a service > git"
+    "press:<SPACE><LEFT><LEFT><UP><UP><UP>" "key:<SPACE>" "at:Find a service >" "key:git" "at:Find a service > git"
     snap:find-typed "key:<ENTER>" frame snap:matches "press:<UP>" "key:<SPACE>" "at:Find a service >" "key:<ENTER>"
     frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" "key:<SPACE>" "at:Add a host >"
-    "key:not a host<ENTER>" "wait:✘" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs" "at:Add a host > docs.rs"
+    "key:not a host<ENTER>" "wait:✖" "at:Add a host >" snap:refused "key:<CTRL-U>docs.rs" "at:Add a host > docs.rs"
     "key:<ENTER>" frame snap:added "key:<ENTER>" "at:Save? [Y/n]" snap:review "key:n<ENTER>" frame snap:declined
     "key:<ENTER>" "at:Save? [Y/n]" "key:y<ENTER>" exit)
 }
@@ -180,7 +180,7 @@ scene_typed_list() {
   SCENE_CMD=(egress)
   SCENE_LINE_WRAPS=1
   SCENE_STEPS=("at:or q to cancel:" "key:4<ENTER>" "wait:done saves. q leaves." "at:>" snap:list
-    "key:github<ENTER>" "wait:[✔] github" "at:>" snap:ticked "key:not a host<ENTER>" "wait:✘" "at:>" snap:refused
+    "key:github<ENTER>" "wait:[✔] github" "at:>" snap:ticked "key:not a host<ENTER>" "wait:✖" "at:>" snap:refused
     "key:done<ENTER>" exit)
 }
 
@@ -217,7 +217,10 @@ scene_config_project() {
 # ── The screens that are not on the screen kit yet, as they are today ───────
 # The before pictures. Each of these screens moves onto the kit in a step of
 # its own and its files here are redrawn by that step. A walk left with
-# Ctrl-C keeps one frame, the screen as the shell gets it back.
+# Ctrl-C keeps one frame, the screen as the shell gets it back. The key hints
+# of cleat kit start with another word than move and the two menus end with
+# q back, which the rule keys names until the step that gives each the words
+# every screen has.
 
 scene_config_ctrl_c() {
   SCENE_ABOUT="cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo."
@@ -231,6 +234,7 @@ scene_kit_list() {
   SCENE_ABOUT="cleat kit: the list as it opens with the kit's description under it, the cursor on none, then q."
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
+  SCENE_KNOWN="keys:9"
   SCENE_STEPS=("wait:q cancel" asks snap:opens "key:<DOWN>" asks snap:on-none key:q exit)
 }
 
@@ -238,6 +242,7 @@ scene_kit_models() {
   SCENE_ABOUT="cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q."
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
+  SCENE_KNOWN="keys:9"
   SCENE_STEPS=("wait:q cancel" asks "key:<ENTER>" "wait:enable kit" asks snap:models "key:<RIGHT>" asks
     snap:worker-changed "key:<DOWN>" asks "key:<LEFT>" asks snap:scout-changed key:q exit)
 }
@@ -246,7 +251,7 @@ scene_kit_ctrl_c() {
   SCENE_ABOUT="cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo."
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="below:9 restored@bash3:9"
+  SCENE_KNOWN="keys:9 below:9 restored@bash3:9"
   SCENE_STEPS=("wait:q cancel" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
 }
 
@@ -264,7 +269,7 @@ scene_session_menu() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
-  SCENE_KNOWN="origin:10"
+  SCENE_KNOWN="origin:10 keys:10"
   SCENE_STEPS=("wait:rename or delete" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
     "key:<DOWN>" asks snap:on-delete "key:<ESC>" "wait:rename or delete" asks snap:list-again key:q exit)
 }
@@ -301,7 +306,7 @@ scene_account_menu() {
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
-  SCENE_KNOWN="origin:11"
+  SCENE_KNOWN="origin:11 keys:11"
   SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
     "key:<DOWN>" asks snap:on-rename "key:<ESC>" "wait:switch or edit" asks snap:list-again key:q exit)
 }

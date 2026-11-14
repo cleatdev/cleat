@@ -18,13 +18,13 @@ ended    exit 0, terminal sane
   8|    ○ Claude only
   9|  ▸ ● Custom               now
  10|
- 11|      Pick services by group and add sites of your own.
- 12|      Holds: 2 services and 8 sites.
+ 11|    Pick services by group and add sites of your own.
+ 12|    Holds: 2 services and 8 sites.
  13|
  14|
  15|
  16|  On save: 18 hosts allowed
- 17|  ↑/↓ choose  ⏎ open  q cancel
+ 17|  ↑/↓ move  ⏎ open  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
@@ -37,10 +37,10 @@ ended    exit 0, terminal sane
   9 5-5 fg=green: ●
   9 7-12 bold: Custom
   9 28-30 dim: now
- 11 7-55 dim: Pick services by group and add sites of your own.
- 12 7-36 dim: Holds: 2 services and 8 sites.
+ 11 5-53 dim: Pick services by group and add sites of your own.
+ 12 5-34 dim: Holds: 2 services and 8 sites.
  16 3-10 dim: On save:
- 17 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+ 17 3-28 dim: ↑/↓ move  ⏎ open  q cancel
 
 === list: main screen, cursor hidden
   1|
@@ -50,29 +50,29 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                  1-3 of 5
+  8|  Services (space toggles, → opens)                1-3 of 5
   9|    [/] Find a service
  10|  ▸ [-] Code hosting        1 of 5
  11|    [-] Package registries  1 of 8
  12|    [·] System packages     0 of 5
- 13|  Hosts (space ticks)                              1-1 of 8
+ 13|  Hosts (space toggles)                            1-1 of 8
  14|    [✔] docs.rs           ! not checked
  15|    [+] Add a host
  16|
- 17|      GitHub, GitLab, Bitbucket and Azure DevOps.
- 18|      1 of 5 on. → picks them one by one.
- 19|      ! Anyone can publish there. A token in the box
- 20|        can push your code out.
+ 17|    GitHub, GitLab, Bitbucket and Azure DevOps.
+ 18|    1 of 5 on. → picks them one by one.
+ 19|    ! Anyone can publish there. A token in the box
+ 20|      can push your code out.
  21|
  22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  → open  ⏎ save  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space ticks, → opens)                  1-3 of 5
+  8 3-59 dim: Services (space toggles, → opens)                1-3 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: -
  10 9-20 bold: Code hosting
@@ -81,15 +81,15 @@ ended    exit 0, terminal sane
  11 29-34 dim: 1 of 8
  12 6-6 dim: ·
  12 29-34 dim: 0 of 5
- 13 3-59 dim: Hosts (space ticks)                              1-1 of 8
+ 13 3-59 dim: Hosts (space toggles)                            1-1 of 8
  14 6-6 fg=green: ✔
  14 27-39 fg=214: ! not checked
- 17 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
- 18 7-41 dim: 1 of 5 on. → picks them one by one.
- 19 7-52 fg=214: ! Anyone can publish there. A token in the box
- 20 9-31 fg=214: can push your code out.
+ 17 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 18 5-39 dim: 1 of 5 on. → picks them one by one.
+ 19 5-50 fg=214: ! Anyone can publish there. A token in the box
+ 20 7-29 fg=214: can push your code out.
  22 3-10 dim: On save:
- 23 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 23 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
 
 === first-site: main screen, cursor hidden
   1|
@@ -99,46 +99,46 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                  3-5 of 5
+  8|  Services (space toggles, → opens)                3-5 of 5
   9|    [/] Find a service
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space ticks)                              1-1 of 8
+ 13|  Hosts (space toggles)                            1-1 of 8
  14|  ▸ [✔] docs.rs           ! not checked
  15|    [+] Add a host
  16|
- 17|      docs.rs
- 18|      ! Cleat has not checked what else answers here.
- 19|      Added by you. Space unticks it, saving drops it.
- 20|      A name on a private address is always blocked.
+ 17|    docs.rs
+ 18|    ! Cleat has not checked what else answers here.
+ 19|    Added by you. Space unticks it, saving drops it.
+ 20|    A name on a private address is always blocked.
  21|
  22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space ticks, → opens)                  3-5 of 5
+  8 3-59 dim: Services (space toggles, → opens)                3-5 of 5
  10 6-6 dim: ·
  10 29-34 dim: 0 of 5
  11 6-6 dim: ·
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space ticks)                              1-1 of 8
+ 13 3-59 dim: Hosts (space toggles)                            1-1 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 fg=green: ✔
  14 9-15 bold: docs.rs
  14 27-39 fg=214: ! not checked
- 17 7-13 dim: docs.rs
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Added by you. Space unticks it, saving drops it.
- 20 7-52 dim: A name on a private address is always blocked.
+ 17 5-11 dim: docs.rs
+ 18 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 19 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 20 5-50 dim: A name on a private address is always blocked.
  22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === long-name: main screen, cursor hidden
   1|
@@ -148,46 +148,46 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                  3-5 of 5
+  8|  Services (space toggles, → opens)                3-5 of 5
   9|    [/] Find a service
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space ticks)                              5-5 of 8
+ 13|  Hosts (space toggles)                            5-5 of 8
  14|  ▸ [✔] artifacts.build-… ! not checked
  15|    [+] Add a host
  16|
- 17|      artifacts.build-cache.eu-central-1.internal.registry…
- 18|      ! Cleat has not checked what else answers here.
- 19|      Added by you. Space unticks it, saving drops it.
- 20|      A name on a private address is always blocked.
+ 17|    artifacts.build-cache.eu-central-1.internal.registry.e…
+ 18|    ! Cleat has not checked what else answers here.
+ 19|    Added by you. Space unticks it, saving drops it.
+ 20|    A name on a private address is always blocked.
  21|
  22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space ticks, → opens)                  3-5 of 5
+  8 3-59 dim: Services (space toggles, → opens)                3-5 of 5
  10 6-6 dim: ·
  10 29-34 dim: 0 of 5
  11 6-6 dim: ·
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space ticks)                              5-5 of 8
+ 13 3-59 dim: Hosts (space toggles)                            5-5 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 fg=green: ✔
  14 9-25 bold: artifacts.build-…
  14 27-39 fg=214: ! not checked
- 17 7-59 dim: artifacts.build-cache.eu-central-1.internal.registry…
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Added by you. Space unticks it, saving drops it.
- 20 7-52 dim: A name on a private address is always blocked.
+ 17 5-59 dim: artifacts.build-cache.eu-central-1.internal.registry.e…
+ 18 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 19 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 20 5-50 dim: A name on a private address is always blocked.
  22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === long-name-unticked: main screen, cursor hidden
   1|
@@ -197,46 +197,46 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                  3-5 of 5
+  8|  Services (space toggles, → opens)                3-5 of 5
   9|    [/] Find a service
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space ticks)                              5-5 of 8
+ 13|  Hosts (space toggles)                            5-5 of 8
  14|  ▸ [·] artifacts.build-… ! not checked
  15|    [+] Add a host
  16|
- 17|      artifacts.build-cache.eu-central-1.internal.registry…
- 18|      ! Cleat has not checked what else answers here.
- 19|      Unticked. Saving drops it. Space ticks it again.
- 20|      A name on a private address is always blocked.
+ 17|    artifacts.build-cache.eu-central-1.internal.registry.e…
+ 18|    ! Cleat has not checked what else answers here.
+ 19|    Unticked. Saving drops it. Space ticks it again.
+ 20|    A name on a private address is always blocked.
  21|
  22|  On save: 17 hosts allowed, was 18
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space ticks, → opens)                  3-5 of 5
+  8 3-59 dim: Services (space toggles, → opens)                3-5 of 5
  10 6-6 dim: ·
  10 29-34 dim: 0 of 5
  11 6-6 dim: ·
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space ticks)                              5-5 of 8
+ 13 3-59 dim: Hosts (space toggles)                            5-5 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 dim: ·
  14 9-25 bold: artifacts.build-…
  14 27-39 fg=214: ! not checked
- 17 7-59 dim: artifacts.build-cache.eu-central-1.internal.registry…
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Unticked. Saving drops it. Space ticks it again.
- 20 7-52 dim: A name on a private address is always blocked.
+ 17 5-59 dim: artifacts.build-cache.eu-central-1.internal.registry.e…
+ 18 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 19 5-52 dim: Unticked. Saving drops it. Space ticks it again.
+ 20 5-50 dim: A name on a private address is always blocked.
  22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === last-site: main screen, cursor hidden
   1|
@@ -246,46 +246,46 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                  3-5 of 5
+  8|  Services (space toggles, → opens)                3-5 of 5
   9|    [/] Find a service
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space ticks)                              8-8 of 8
+ 13|  Hosts (space toggles)                            8-8 of 8
  14|  ▸ [✔] mirror.example.n… ! not checked
  15|    [+] Add a host
  16|
- 17|      mirror.example.net
- 18|      ! Cleat has not checked what else answers here.
- 19|      Added by you. Space unticks it, saving drops it.
- 20|      A name on a private address is always blocked.
+ 17|    mirror.example.net
+ 18|    ! Cleat has not checked what else answers here.
+ 19|    Added by you. Space unticks it, saving drops it.
+ 20|    A name on a private address is always blocked.
  21|
  22|  On save: 18 hosts allowed
- 23|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space ticks, → opens)                  3-5 of 5
+  8 3-59 dim: Services (space toggles, → opens)                3-5 of 5
  10 6-6 dim: ·
  10 29-34 dim: 0 of 5
  11 6-6 dim: ·
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space ticks)                              8-8 of 8
+ 13 3-59 dim: Hosts (space toggles)                            8-8 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 fg=green: ✔
  14 9-25 bold: mirror.example.n…
  14 27-39 fg=214: ! not checked
- 17 7-24 dim: mirror.example.net
- 18 7-53 fg=214: ! Cleat has not checked what else answers here.
- 19 7-54 dim: Added by you. Space unticks it, saving drops it.
- 20 7-52 dim: A name on a private address is always blocked.
+ 17 5-22 dim: mirror.example.net
+ 18 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 19 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 20 5-50 dim: A name on a private address is always blocked.
  22 3-10 dim: On save:
- 23 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 23 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === add-row: main screen, cursor hidden
   1|
@@ -295,19 +295,19 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                  3-5 of 5
+  8|  Services (space toggles, → opens)                3-5 of 5
   9|    [/] Find a service
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space ticks)                              8-8 of 8
+ 13|  Hosts (space toggles)                            8-8 of 8
  14|    [✔] mirror.example.n… ! not checked
  15|  ▸ [+] Add a host
  16|
- 17|      Add one host by its exact name.
- 18|      Like registry.example.com. HTTPS only, no wildcards.
- 19|      A name on a private address is always blocked.
- 20|      Space asks for the name.
+ 17|    Add one host by its exact name.
+ 18|    Like registry.example.com. HTTPS only, no wildcards.
+ 19|    A name on a private address is always blocked.
+ 20|    Space asks for the name.
  21|
  22|  On save: 18 hosts allowed
  23|  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
@@ -317,22 +317,22 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space ticks, → opens)                  3-5 of 5
+  8 3-59 dim: Services (space toggles, → opens)                3-5 of 5
  10 6-6 dim: ·
  10 29-34 dim: 0 of 5
  11 6-6 dim: ·
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space ticks)                              8-8 of 8
+ 13 3-59 dim: Hosts (space toggles)                            8-8 of 8
  14 6-6 fg=green: ✔
  14 27-39 fg=214: ! not checked
  15 3-3 fg=cyan: ▸
  15 9-18 bold: Add a host
- 17 7-37 dim: Add one host by its exact name.
- 18 7-58 dim: Like registry.example.com. HTTPS only, no wildcards.
- 19 7-52 dim: A name on a private address is always blocked.
- 20 7-30 dim: Space asks for the name.
+ 17 5-35 dim: Add one host by its exact name.
+ 18 5-56 dim: Like registry.example.com. HTTPS only, no wildcards.
+ 19 5-50 dim: A name on a private address is always blocked.
+ 20 5-28 dim: Space asks for the name.
  22 3-10 dim: On save:
  23 3-56 dim: ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
 
@@ -341,43 +341,43 @@ ended    exit 0, terminal sane
   2|
   3|    Mode    strict     (only the hosts ticked below)
   4|
-  5|  Services (space ticks, → opens)                  3-5 of 5
+  5|  Services (space toggles, → opens)                3-5 of 5
   6|    [/] Find a service
   7|    [·] System packages     0 of 5
   8|    [·] Cloud               0 of 3
   9|    [·] More tools          0 of 4
- 10|  Hosts (space ticks)                              8-8 of 8
+ 10|  Hosts (space toggles)                            8-8 of 8
  11|    [✔] mirror.example.n… ! not checked
  12|  ▸ [+] Add a host
  13|
- 14|      Add one host by its exact name.
- 15|      Like registry.example.com. HTTPS only, no wildcards.
- 16|      A name on a private address is always blocked.
- 17|      Space asks for the name.
+ 14|    Add one host by its exact name.
+ 15|    Like registry.example.com. HTTPS only, no wildcards.
+ 16|    A name on a private address is always blocked.
+ 17|    Space asks for the name.
  18|
  19|  On save: 18 hosts allowed
  20|  ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
  21|
- 22|  ▸ Nothing saved.
+ 22|  ▸ Cancelled.
 --- colour
   1 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
   3 24-52 dim: (only the hosts ticked below)
-  5 3-59 dim: Services (space ticks, → opens)                  3-5 of 5
+  5 3-59 dim: Services (space toggles, → opens)                3-5 of 5
   7 6-6 dim: ·
   7 29-34 dim: 0 of 5
   8 6-6 dim: ·
   8 29-34 dim: 0 of 3
   9 6-6 dim: ·
   9 29-34 dim: 0 of 4
- 10 3-59 dim: Hosts (space ticks)                              8-8 of 8
+ 10 3-59 dim: Hosts (space toggles)                            8-8 of 8
  11 6-6 fg=green: ✔
  11 27-39 fg=214: ! not checked
  12 3-3 fg=cyan: ▸
  12 9-18 bold: Add a host
- 14 7-37 dim: Add one host by its exact name.
- 15 7-58 dim: Like registry.example.com. HTTPS only, no wildcards.
- 16 7-52 dim: A name on a private address is always blocked.
- 17 7-30 dim: Space asks for the name.
+ 14 5-35 dim: Add one host by its exact name.
+ 15 5-56 dim: Like registry.example.com. HTTPS only, no wildcards.
+ 16 5-50 dim: A name on a private address is always blocked.
+ 17 5-28 dim: Space asks for the name.
  19 3-10 dim: On save:
  20 3-56 dim: ↑/↓ move  space add a host  ⏎ save  esc back  q cancel
  22 3-3 fg=blue: ▸

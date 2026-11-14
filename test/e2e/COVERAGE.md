@@ -612,11 +612,11 @@ Pass:
   footer too. The frame never moves. The two lines above the frame may wrap: they are drawn
   once.
 - In `rc kit` the Down arrow moves one row and Esc prints `Cancelled.`
-- Every symbol is drawn, with no empty box where `▸ ✔ ✘ ⏎ ‹ › ● ○ · … ← ↑ → ↓` should be. The
+- Every symbol is drawn, with no empty box where `▸ ✔ ✖ ⏎ ‹ › ● ○ · … ← ↑ → ↓` should be. The
   dim text is readable in your colour scheme. Nothing blinks under a key in `rc egress`.
 - `rc egress` is drawn under the command line that started it, with one blank line above its
   title. It never takes the whole terminal. After `q` the last frame is still there, with one
-  blank line and `▸ Nothing saved.` under it.
+  blank line and `▸ Cancelled.` under it.
 
 Since 2026-11-13 the egress editor is drawn in place, as `rc config` is. What a real terminal
 does with that is yours, because the emulator of the tests cuts a line on a resize where
@@ -852,7 +852,7 @@ drop the mark.
   how fast a key is answered or what a held key leaves behind. Most golden frames of the egress
   editor are walked on an engine the product refuses (item 5). Known and counted, not fixed:
   `cleat config` blanks the rows it redraws on every key. A host name of 67 characters or
-  more wraps in the review at 80 columns. 34 of 402 screens break in a terminal set to draw
+  more wraps in the review at 80 columns. 21 of 403 screens break in a terminal set to draw
   ambiguous-width characters wide. Gone since 2026-11-13: every review opened on an erased
   screen. The editor is drawn in place now and a review takes the place of its frame alone.
 - The host side of the owned cases on a Mac. They run on a Linux engine in a bottle with GNU

@@ -340,8 +340,8 @@ p31_ed_begin() {
   xp_wait open 'Cleat egress' 120
   xp_wait f0 '\x1b\[J' 30
 }
-# p31_ed_quit: Esc on the list cancels after a second: Nothing saved, then the end.
-p31_ed_quit() { xp_send "<esc>"; xp_wait nothing 'Nothing saved' 20; xp_eof 30; }
+# p31_ed_quit: Esc on the list cancels after a second: Cancelled, then the end.
+p31_ed_quit() { xp_send "<esc>"; xp_wait nothing 'Cancelled' 20; xp_eof 30; }
 
 # ---- pipelines, run only through run_cmd or val ----
 # The last relay pid in the box's shim log (the one 2.16a kills).
@@ -1796,10 +1796,10 @@ st_2_21e() {
   xp_snap npmrow
   p31_ed_quit
   clt --prog -n e-rows -T 300 -- egress main
-  expect_contains "Esc on the box editor: Nothing saved" "▸ Nothing saved."   # bin/cleat:17056
+  expect_contains "Esc on the box editor: Cancelled" "▸ Cancelled."   # bin/cleat:17056
   o="$OUT"
   xsnap rows
-  record_value step21e.hosts "$(LC_ALL=C sed -n '/Hosts (space ticks)/,/Add a host/p' "$OUT" 2>/dev/null | tr '\n' '|')" "the Hosts block"
+  record_value step21e.hosts "$(LC_ALL=C sed -n '/Hosts (space toggles)/,/Add a host/p' "$OUT" 2>/dev/null | tr '\n' '|')" "the Hosts block"
   xsnap npmrow
   expect_match "Find a pack shows the npm row" '\] npm '   # bin/cleat:16070,16144-16162
   record_value step21e.npmrow "$(LC_ALL=C grep -E '\] npm ' "$OUT" 2>/dev/null | head -n 1)" "the npm row with registry.npmjs.org blocked for this box"
@@ -1842,7 +1842,7 @@ st_2_21e() {
   p31_ed_begin
   p31_ed_quit
   clt --prog -n e-esc -T 300 -- egress main
-  expect_contains "Esc: Nothing saved" "▸ Nothing saved."   # bin/cleat:17056
+  expect_contains "Esc: Cancelled" "▸ Cancelled."   # bin/cleat:17056
   record_value step21e.exit_esc "rc $RC" "the Esc exit"
   p31_ed_begin
   xp_send "<ctrl-c>"

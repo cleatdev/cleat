@@ -49,13 +49,13 @@ ended    exit 0, terminal sane
  14|    ○ Claude only
  15|    ○ Custom
  16|
- 17|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 18|      other everyday tools over HTTPS. Nothing else.
- 19|      ! Not a wall for data: a token in the box can still
- 20|        push through them.
+ 17|    Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 18|    other everyday tools over HTTPS. Nothing else.
+ 19|    ! Not a wall for data: a token in the box can still
+ 20|      push through them.
  21|
  22|  Not saved. Your changes are still here.
- 23|  ↑/↓ choose  → customise  ⏎ save  q cancel
+ 23|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
   4 5-40 dim: No box can read or change this file.
   6 3-3 fg=blue: ▸
@@ -70,12 +70,12 @@ ended    exit 0, terminal sane
  13 7-23 bold: Development tools
  14 5-5 dim: ○
  15 5-5 dim: ○
- 17 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 18 7-52 dim: other everyday tools over HTTPS. Nothing else.
- 19 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 20 9-26 fg=214: push through them.
+ 17 5-54 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 18 5-50 dim: other everyday tools over HTTPS. Nothing else.
+ 19 5-55 fg=214: ! Not a wall for data: a token in the box can still
+ 20 7-24 fg=214: push through them.
  22 3-41 dim: Not saved. Your changes are still here.
- 23 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
+ 23 3-36 dim: ↑/↓ move  → open  ⏎ save  q cancel
 
 === review-claude-only: main screen, cursor at row 15 col 17
   1|    release-assets.githubusercontent.com and

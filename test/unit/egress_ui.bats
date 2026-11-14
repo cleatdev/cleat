@@ -106,7 +106,7 @@ _ups() { local i; for ((i = 0; i < $1; i++)); do printf 'UP '; done; }
 # because some awks count bytes. The tick of a group with some of its packs
 # on is an ASCII hyphen already, [-], so it passes through as it is.
 _plainw() {
-  sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | sed 's/▸/>/g; s/✔/v/g; s/·/./g; s/‹/</g; s/›/>/g; s/…/~/g; s/✘/x/g; s/↑/^/g; s/↓/v/g; s/←/</g; s/→/>/g; s/⏎/E/g; s/●/o/g; s/○/o/g'
+  sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | sed 's/▸/>/g; s/✔/v/g; s/·/./g; s/‹/</g; s/›/>/g; s/…/~/g; s/✖/x/g; s/↑/^/g; s/↓/v/g; s/←/</g; s/→/>/g; s/⏎/E/g; s/●/o/g; s/○/o/g'
 }
 # The widest row of what was written. A carriage return starts a row again:
 # a frame ends with one and every write of a typed field's row starts with one.
@@ -179,7 +179,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   run _egress_editor "" <<< $'4\nq'
   assert_success
   assert_output --partial "Choose 1 to 4, or q to cancel:"
-  assert_output --partial "(typed, what every box may reach)"
+  assert_output --partial "(what every box may reach)"
   # No frame was drawn: a region hides the cursor as it opens and every
   # frame it paints ends in ESC[J.
   refute_output --partial $'\033[?25l'
@@ -204,7 +204,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _keys QUIT
   run _egress_editor "" <<< $'4\nq'
   assert_output --partial "Choose 1 to 4, or q to cancel:"
-  assert_output --partial "(typed, what every box may reach)"
+  assert_output --partial "done saves. q leaves."
 }
 
 @test "egress measure: host rows give way to pack rows in a short window" {
@@ -350,13 +350,100 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_measure
   local long
   long="$(printf 'x%.0s' $(seq 1 200))"
-  _egress_pane_set() { _EGP=("$long" "! $long" "✘ $long" ""); }
+  _egress_pane_set() { _EGP=("$long" "! $long" "✖ $long" ""); }
   run _widest < <(_egress_draw 0)
   assert [ "$output" -lt 80 ]
+  # A cut line ends on the last column but one: the pane's width is the
+  # window's less the four columns before it. Two columns short and the
+  # pane still counted from column 7, where it stood until 2026-11.
+  assert_output 79
   run _frame_lines < <(_egress_draw 0)
   assert_output 29
   run _plain "$(_egress_draw 0)"
   assert_output --partial "x…"
+  # The pane starts at column 5, where the name of a row starts. Read with
+  # each glyph as one ASCII character: the cut is ~ and the error mark x.
+  run _plainw <<< "$(_egress_draw 0)"
+  assert_line "    $(printf 'x%.0s' $(seq 1 74))~"
+  assert_line "    ! $(printf 'x%.0s' $(seq 1 72))~"
+  assert_line "    x $(printf 'x%.0s' $(seq 1 72))~"
+}
+
+@test "egress draw: a block of your own shows the error mark every command prints, red on its row and in a service's hosts, plain in the typed list" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  local red=$'\033[0;31m' r=$'\033[0m' npm
+  printf '[egress]\nmode = strict\npack = npm\ndeny = api.github.com\ndeny = registry.yarnpkg.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  _egress_editor_load ""
+  _egress_measure
+  # A host row of the list. One mark for what is refused, on every screen:
+  # the heavy x of error, where the editor alone drew a ballot x.
+  _egress_frame_build 0
+  run printf '%s' "$_UI_F"
+  assert_output --partial "    [${red}✖${r}] api.github.com"
+  refute_output --partial "✘"
+  # The same host among a service's hosts, where it can be added on its own.
+  npm="$(_row_index pack:npm)"
+  _egress_hosts_open "${_EGRI[$npm]}"
+  _EG_HCUR=0
+  _egress_frame_build
+  run printf '%s' "$_UI_F"
+  assert_output --partial "    [${red}✖${r}] registry.yarnpkg.com"
+  refute_output --partial "✘"
+  _EG_SCREEN=list
+  # The typed list prints the mark too, with a refused name under it.
+  run _egress_picker_text "" <<< $'not a host\nq'
+  assert_success
+  run _plain "$output"
+  assert_line "    [✖] api.github.com  blocked"
+  assert_line "  >     ✖ Letters, digits, dots and dashes only. No spaces."
+  refute_output --partial "✘"
+}
+
+@test "egress draw: a refusal keeps its own two lines while each fits the pane beside the mark and is folded once one does not" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 30 80
+  _egress_editor_load ""
+  _egress_measure
+  local fit over
+  # The pane holds 75 columns from column 5 of a window of 80, the mark and
+  # its space take two: 73 for the words. One more and the reason is folded.
+  fit="$(printf 'y%.0s' $(seq 1 73))"
+  over="${fit}y"
+  _EG_PP=("" "" "" "")
+  _egress_prompt_refusal "$fit"$'\n'"Did you mean:  docs.rs"
+  assert_equal "${_EG_PP[2]}" "✖ $fit"
+  assert_equal "${_EG_PP[3]}" "  Did you mean:  docs.rs"
+  # Drawn, the first line ends on the last column but one and is not cut.
+  _egress_cursor_to "$_EGRESS_ROW_ADD"
+  _UI_FIELD="Add a host >"
+  _egress_frame_build
+  _UI_FIELD=""
+  run _plainw <<< "$_UI_F"
+  assert_line "    x $fit"
+  run _widest <<< "$_UI_F"
+  assert_output 79
+  _egress_prompt_refusal "$over and more words"$'\n'"Did you mean:  docs.rs"
+  assert_equal "${_EG_PP[2]}" "✖ $over"
+  assert_equal "${_EG_PP[3]}" "  and more words Did you mean: docs.rs"
+}
+
+@test "egress draw: the Mode label keeps the default weight under the cursor, as a label of cleat config does. Only its value is bold" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  local b=$'\033[1m' c=$'\033[0;36m' d=$'\033[2m' r=$'\033[0m' k=$'\033[K'
+  _egress_editor_load ""
+  _egress_measure
+  _egress_frame_build 0
+  run printf '%s' "$_UI_F"
+  assert_line "  ${c}▸${r} Mode  ‹ ${b}strict${r} ›   ${d}(only the hosts ticked below)${r}${k}"
+  # Off the cursor the row is the same words in the same columns.
+  _egress_frame_build 1
+  run printf '%s' "$_UI_F"
+  assert_line "    Mode    strict     ${d}(only the hosts ticked below)${r}${k}"
 }
 
 @test "egress ui: a label carrying a newline draws one physical row" {
@@ -604,7 +691,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
       assert_output --partial "esc back  q cancel"
       # The list it keyed was the grouped one, drilled into and left.
       assert_output --partial "> [-] Code hosting"
-      assert_output --partial "  Package registries (space ticks)"
+      assert_output --partial "  Package registries (space toggles)"
       assert_output --partial "> [.] github-objects"
       assert_equal "$KI" "${#K[@]}"
     fi
@@ -614,7 +701,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
       assert_output --partial "> o Custom"
       assert_output --partial "> [v] Code hosting"
       assert_output --partial "> [.] Code hosting"
-      assert_output --partial "  Cloud (space ticks)"
+      assert_output --partial "  Cloud (space toggles)"
       assert_equal "$KI" "${#K[@]}"
     fi
   done
@@ -657,7 +744,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   run _egress_picker_tui "" <<< "APT"
   run _plain "$output"
   assert_output --partial "[/] Find a pack           apt"
-  assert_output --partial "Packs matching \"apt\" (space ticks)"
+  assert_output --partial "Packs matching \"apt\" (space toggles)"
   assert_output --partial "3 of 26"
 }
 
@@ -666,7 +753,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _keys OTHER OTHER DOWN QUIT
   run _egress_picker_tui ""
   assert_success
-  run grep -c "Nothing saved" <<< "$output"
+  run grep -c "Cancelled" <<< "$output"
   assert_output "1"
   run cat "$TEST_TEMP/kp"
   assert_output "4"
@@ -678,13 +765,13 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _keys DOWN DOWN SPACE RIGHT DOWN SPACE LEFT QUIT
   run _egress_picker_tui ""
   assert_success
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
   # Esc ends the editor itself, before the stream could run out.
   _keys ESC DOWN DOWN
   run _egress_picker_tui ""
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   run cat "$TEST_TEMP/kp"
   assert_output "1"
   run test -e "$CLEAT_GLOBAL_CONFIG"
@@ -832,11 +919,63 @@ pack = github"
   assert_output --partial "go (go get and go mod)"
   assert_output --partial "comes with the pack"
   assert_output --partial "[✔] proxy.golang.org"
-  # q on the hosts goes back to the list, and a second q leaves.
-  _keys $(_downs "$go") RIGHT QUIT QUIT
+  # q on the hosts leaves the whole editor, as it does from any depth: the
+  # key after it is never read. It went back to the list until 2026-11.
+  _keys $(_downs "$go") RIGHT QUIT DOWN
   run _egress_picker_tui ""
-  run grep -c "Nothing saved" <<< "$output"
+  run grep -c "Cancelled" <<< "$output"
   assert_output "1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "$(( go + 2 ))"
+  # Esc and the left arrow go one level back, to the list, where the editor
+  # carries on. q asks to leave from where it stands.
+  _egress_hosts_open "${_EGRI[$go]}"
+  _UI_KEY=ESC
+  _egress_tui_key
+  assert_equal "$_EG_SCREEN|$_EG_ACT" "list|"
+  _egress_hosts_open "${_EGRI[$go]}"
+  _UI_KEY=LEFT
+  _egress_tui_key
+  assert_equal "$_EG_SCREEN|$_EG_ACT" "list|"
+  _egress_hosts_open "${_EGRI[$go]}"
+  _UI_KEY=QUIT
+  _egress_tui_key
+  assert_equal "$_EG_SCREEN|$_EG_ACT" "hosts|cancel"
+}
+
+@test "egress picker: the key hints of a service's hosts name Esc and q and say what space asks for on a host with a part to type" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  _egress_editor_load ""
+  _egress_measure
+  local at i=0
+  at="$(_row_index pack:atlassian)"
+  _egress_hosts_open "${_EGRI[$at]}"
+  # A host that comes with the service: space toggles the service.
+  assert_equal "${_EGH[0]%%:*}" def
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "  ^/v move  space toggle  E save  esc back  q cancel"
+  # A host with a part to type: space asks for it.
+  while [ "$i" -lt "${#_EGH[@]}" ]; do
+    case "${_EGH[i]}" in tpl:*) _EG_HCUR="$i" ;; esac
+    i=$((i + 1))
+  done
+  assert_equal "${_EGH[$_EG_HCUR]%%:*}" tpl
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "  ^/v move  space type the name  E save  esc back  q cancel"
+  # Esc is named only where the line then still ends one column short of
+  # the window. Counted on plain ASCII, which every locale counts alike: 16
+  # characters and the 10 of the item, after the margin of 2, end on column
+  # 28, so a window of 29 columns is the first that names it.
+  _EG_COLS=28
+  _egress_legend_back "x move  q cancel"
+  assert_equal "$_EGT" "x move  q cancel"
+  _EG_COLS=29
+  _egress_legend_back "x move  q cancel"
+  assert_equal "$_EGT" "x move  esc back  q cancel"
 }
 
 @test "egress picker: a host added on its own from a pack's hosts is saved as a host of yours" {
@@ -981,7 +1120,7 @@ allow = registry.yarnpkg.com"
   assert_success
   run _plain "$output"
   refute_output --partial "Added"
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
 }
 
 @test "egress picker: Esc twice is Esc while Esc with an arrow or a letter types nothing" {
@@ -1234,7 +1373,7 @@ allow = registry.yarnpkg.com"
   run _plain "$drawn"
   assert_output --partial "Save what every box may reach?"
   assert_output --partial "Not saved. Your changes are still here."
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   # No screen is wiped. The frame alone is erased, once, from the blank line
   # it opened under. Then the cursor is shown for the question.
   run grep -c $'\033\\[2J\\|\033\\[H' <<< "$drawn"
@@ -1298,7 +1437,7 @@ allow = registry.yarnpkg.com"
   run grep -c $'\r\033\\[1A\033\\[J' <<< "$drawn"
   assert_output "0"
   run _plain "${drawn##*$'\033[?25h'}"
-  assert_output "  ▸ Nothing saved."
+  assert_output "  ▸ Cancelled."
 }
 
 @test "egress picker: an interrupt restores the cursor, echo and the screen" {
@@ -1316,7 +1455,7 @@ allow = registry.yarnpkg.com"
   assert_output "1"
   run _plain "${output##*$'\033[?25h'}"
   refute_output --partial "Cleat egress"
-  refute_output --partial "Nothing saved."
+  refute_output --partial "Cancelled."
 }
 
 # ── The screen kit's region, by its bytes ───────────────────────────────────
@@ -1324,7 +1463,7 @@ allow = registry.yarnpkg.com"
 # and closes. The egress editor is the first screen on it. A real terminal
 # sees the same bytes in egress_pty.bats.
 
-@test "screen kit: a region opens with one blank line and the cursor hidden, and comes back from printed lines the same way" {
+@test "screen kit: a region opens with one blank line and the cursor hidden and comes back from printed lines the same way" {
   # Echo goes off before the first byte is written. A test has no terminal
   # to turn it off on, so the half that does it says that it ran.
   _ui_echo_off() { printf 'ECHO OFF,'; }
@@ -1375,7 +1514,7 @@ allow = registry.yarnpkg.com"
   done
 }
 
-@test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line, and one taller than the window less a row is never painted" {
+@test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line while one taller than the window less a row is never painted" {
   _ui_colours
   _UI_ROWS=5
   _UI_AT=none
@@ -1412,7 +1551,7 @@ allow = registry.yarnpkg.com"
   assert_output $'\033[?25l\r\033[3Aa\033[K\nb\033[K\033[J\r\033[1A'
 }
 
-@test "screen kit: closing puts the cursor under the frame or erases it, from wherever the cursor waits, and an exit does the same as keep" {
+@test "screen kit: closing puts the cursor under the frame or erases it, from wherever the cursor waits, as an exit does when the frame is kept" {
   # keep: down to the last line, a blank line, the cursor shown.
   _UI_ON=1; _UI_AT=top; _UI_DRAWN=5
   run _ui_close keep
@@ -1583,7 +1722,7 @@ allow = registry.yarnpkg.com"
   run _egress_picker_tui "" "" front <<< "q"
   assert_success
   assert_output --partial "Choose 1 to 4, or q to cancel:"
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   refute_output --partial $'\033[?25l'
   refute_output --partial $'\033[J'
   # The same terminal with the kit's yes draws the frame.
@@ -1594,7 +1733,7 @@ allow = registry.yarnpkg.com"
   refute_output --partial "Choose 1 to 4"
 }
 
-@test "egress picker: what was typed at the frame is dropped right before the review asks, and nothing is dropped where no frame gave way" {
+@test "egress picker: what was typed at the frame is dropped right before the review asks while nothing is dropped where no frame gave way" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30
@@ -2208,7 +2347,7 @@ allow = extra.example.com"
   run grep -c $'\033\\[?25h' <<< "$drawn"
   assert_output "1"
   run _plain "${drawn##*$'\033[?25h'}"
-  assert_output --partial "(typed, what every box may reach)"
+  assert_output --partial "  Cleat egress (what every box may reach)"
   refute_output --partial $'\033[J'
   # The tick made in the drawn editor carried over.
   assert_output --regexp "\[✔\] github"
@@ -2551,8 +2690,8 @@ More tools"
   run _plain "$output"
   assert_output --partial "  ▸ ● Custom              pick services and sites yourself                now"
   assert_output --partial "    ○ No limits           any site, nothing blocked"
-  assert_output --partial "↑/↓ choose  ⏎ open  q cancel"
-  assert_output --partial "Nothing saved."
+  assert_output --partial "↑/↓ move  ⏎ open  q cancel"
+  assert_output --partial "Cancelled."
 }
 
 @test "egress front: the global editor and a box's editor both open on the choices" {
@@ -2582,8 +2721,9 @@ More tools"
   assert_output --partial "▸ ● Claude only"
   # The editor says how it closed, under its frame. The handoff's own line
   # follows it and does not say Cancelled a second time.
-  assert_output --partial "  ▸ Nothing saved."$'\n'"  Egress control is on with the Claude Code hosts only."
-  refute_output --partial "Cancelled."
+  assert_output --partial "  ▸ Cancelled."$'\n'"  Egress control is on with the Claude Code hosts only."
+  run grep -c "Cancelled" <<< "$output"
+  assert_output "1"
 }
 
 @test "egress front: down then enter from a fresh state saves exactly the Development tools lines" {
@@ -2690,7 +2830,7 @@ allow = docs.rs" ;;
   run _plain "${output##*y/N}"
   assert_output --partial "▸ ● No limits"
   assert_output --partial "Not saved. Your changes are still here."
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
 }
 
 @test "egress front: enter on No limits with no policy on disk asks nothing and writes no file" {
@@ -2700,7 +2840,7 @@ allow = docs.rs" ;;
   _keys ENTER DOWN ENTER
   run _egress_picker_tui "" "" front <<< "y"
   assert_success
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Nothing to save."
   refute_output --partial "Save what every box may reach?"
   run cat "$TEST_TEMP/kp"
   assert_output "1"
@@ -2824,7 +2964,7 @@ pack = npm"
   _keys DOWN RIGHT DOWN ESC OTHER QUIT
   run _egress_picker_tui "" "" front
   assert_success
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   run cat "$TEST_TEMP/kp"
   assert_output "6"
   _keys DOWN RIGHT QUIT DOWN
@@ -3047,12 +3187,12 @@ pack = npm"
       nolimits)
         assert_output --partial "Nothing is blocked and nothing is logged."
         refute_output --partial "you blocked"
-        assert_output --partial "↑/↓ choose  ⏎ save  q cancel" ;;
+        assert_output --partial "↑/↓ move  ⏎ save  q cancel" ;;
       dev)
         assert_output --partial "! Not a wall for data: a token in the box can still"
         assert_output --partial "1 host you blocked stays blocked."
         assert_output --partial "On save: 48 hosts allowed, was 6"
-        assert_output --partial "↑/↓ choose  → customise  ⏎ save  q cancel" ;;
+        assert_output --partial "↑/↓ move  → open  ⏎ save  q cancel" ;;
       claude)
         assert_output --partial "Web search still works. It runs on Anthropic's side."
         assert_output --partial "1 host you blocked stays blocked."
@@ -3110,8 +3250,8 @@ pack = npm"
   # that had nothing to do with the line above it.
   local esc=$'\033' amber=$'\033[38;5;214m' r=$'\033[0m' k=$'\033[K'
   run printf '%s' "$_UI_F"
-  assert_line "      ${amber}! Not a wall for data: a token in the box can still${r}${k}"
-  assert_line "      ${amber}  push through them.${r}${k}"
+  assert_line "    ${amber}! Not a wall for data: a token in the box can still${r}${k}"
+  assert_line "    ${amber}  push through them.${r}${k}"
   # The key that opens the list is the footer's to name. Inside the warning
   # it took the warning's colour and read as a part of it.
   refute_output --partial "shows every service"
@@ -3155,10 +3295,10 @@ group:more
 +add"
   _egress_cursor_to group:code
   run _plain "$(_egress_draw)"
-  assert_output --partial "Services (space ticks, → opens)"
+  assert_output --partial "Services (space toggles, → opens)"
   assert_output --partial "    [/] Find a service"
-  assert_output --partial "↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel"
-  refute_output --partial "Packs (space ticks)"
+  assert_output --partial "↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"
+  refute_output --partial "Packs (space toggles)"
   _egress_cursor_to "$_EGRESS_ROW_FILTER"
   run _plain "$(_egress_draw)"
   assert_output --partial "  ▸ [/] Find a service"
@@ -3171,7 +3311,7 @@ group:more
   assert_output --partial "pack:github"
   refute_output --partial "group:"
   run _plain "$(_egress_draw 1)"
-  assert_output --partial "Packs (space ticks)"
+  assert_output --partial "Packs (space toggles)"
   assert_output --partial "  ▸ [/] Find a pack"
   assert_output --partial "Shows only the packs whose name contains some text."
   assert_output --partial "↑/↓ move  space find a pack  ⏎ save  q cancel"
@@ -3497,7 +3637,7 @@ pack:astral
   assert_output "pack:npm"
   # The pack rows the list always had, under the group's name.
   run _plain "$(_egress_draw)"
-  assert_output --partial "  Package registries (space ticks)"
+  assert_output --partial "  Package registries (space toggles)"
   assert_output --partial "  ▸ [·] npm               npm, pnpm and yarn"
   assert_output --partial "    [·] pypi              pip, uv and poetry            ! reaches other sites"
   refute_output --partial "Code hosting"
@@ -3578,7 +3718,7 @@ pack:gitlab
   run _list_row
   assert_output "pack:github"
   run _plain "$(_egress_draw)"
-  assert_output --partial "Services matching \"git\" (space ticks)"
+  assert_output --partial "Services matching \"git\" (space toggles)"
   assert_output --partial "4 of 26"
   assert_output --partial "    [/] Find a service           git"
   assert_output --partial "  ▸ [·] github            git, gh and tarballs"
@@ -3760,8 +3900,8 @@ c|Files|Files of anyone|pypi aws maven"
       "  "*)
         assert_equal "${_EGP[2]:0:2}" "! "
         run printf '%s' "$_UI_F"
-        assert_line "      ${amber}${_EGP[2]}${r}${k}"
-        assert_line "      ${amber}${_EGP[3]}${r}${k}"
+        assert_line "    ${amber}${_EGP[2]}${r}${k}"
+        assert_line "    ${amber}${_EGP[3]}${r}${k}"
         n=$((n + 1)) ;;
     esac
     g=$((g + 1))
@@ -3773,17 +3913,17 @@ c|Files|Files of anyone|pypi aws maven"
   _egress_prompt_refusal "$(_egress_add_refusal foo_bar.com)"
   _egress_frame_build
   run printf '%s' "$_UI_F"
-  assert_line "      ${red}✘ Each part between dots is letters, digits and dashes.${r}${k}"
-  assert_line "      ${red}  It cannot be empty or start or end with a dash.${r}${k}"
+  assert_line "    ${red}✖ Each part between dots is letters, digits and dashes.${r}${k}"
+  assert_line "    ${red}  It cannot be empty or start or end with a dash.${r}${k}"
   _UI_FIELD=""
   # The edges of the rule, on made-up lines: an indent alone is no warning
   # and a warning ends where its indent does.
   _egress_pane_set() { _EGP=("Plain words." "  Indented under plain words." "! A warning." "Plain words after it."); }
   _egress_frame_build
   run printf '%s' "$_UI_F"
-  assert_line "      ${dim}  Indented under plain words.${r}${k}"
-  assert_line "      ${amber}! A warning.${r}${k}"
-  assert_line "      ${dim}Plain words after it.${r}${k}"
+  assert_line "    ${dim}  Indented under plain words.${r}${k}"
+  assert_line "    ${amber}! A warning.${r}${k}"
+  assert_line "    ${dim}Plain words after it.${r}${k}"
 }
 
 @test "egress groups: no line of the grouped list is as wide as the window, on the groups, in a group and under a filter" {
@@ -3812,9 +3952,9 @@ c|Files|Files of anyone|pypi aws maven"
     assert [ "$output" -lt "$c" ]
     # Every view was in it.
     run _plain "$frames"
-    assert_output --partial "Services (space ticks, → opens)"
-    assert_output --partial "More tools (space ticks)"
-    assert_output --partial "Services matching \"a\" (space ticks)"
+    assert_output --partial "Services (space toggles, → opens)"
+    assert_output --partial "More tools (space toggles)"
+    assert_output --partial "Services matching \"a\" (space toggles)"
   done
   # The words beside a label are drawn at 78 columns and more, as a pack's
   # purpose is. The count is drawn at every width.
@@ -3850,7 +3990,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_output --partial "    ○ Custom              pick services and sites yourself"
   assert_output --partial "This box follows what every box may reach."
   assert_output --partial "Today that is: a list of 6 hosts."
-  assert_output --partial "↑/↓ choose  ⏎ save  q cancel"
+  assert_output --partial "↑/↓ move  ⏎ save  q cancel"
   assert_line --regexp 'Same as every box .* now'
   refute_line --regexp 'Custom .* now'
   refute_output --partial "○ No limits"
@@ -3870,7 +4010,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_equal "$(_front_row)" custom
   run _plain "$(_egress_draw)"
   assert_line --regexp 'Custom .* now'
-  assert_output --partial "↑/↓ choose  ⏎ open  q cancel"
+  assert_output --partial "↑/↓ move  ⏎ open  q cancel"
   assert_output --partial "Holds: 1 service."
   printf '[egress]\nmode = strict\n' > "$bf"
   _egress_editor_load main
@@ -4055,8 +4195,8 @@ c|Files|Files of anyone|pypi aws maven"
   # frame it paints ends in ESC[J. The typed choices do neither.
   refute_output --partial $'\033[?25l'
   refute_output --partial $'\033[J'
-  assert_output --partial "Nothing saved."
-  refute_output --partial "(typed,"
+  assert_output --partial "Cancelled."
+  refute_output --partial "done saves. q leaves."
   run _plain "$output"
   assert_output --partial "  Cleat egress (what every box may reach)
     1  No limits           any site, nothing blocked
@@ -4069,13 +4209,13 @@ c|Files|Files of anyone|pypi aws maven"
   # End of input leaves the same way, whatever was typed before it.
   run _egress_picker_tui "" "" front < /dev/null
   assert_success
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
   # A box has its two rows.
   run _egress_picker_tui main "" front <<< "q"
   assert_success
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   run _plain "$output"
   assert_output --partial "  Cleat egress (what box main may reach)
     1  Same as every box   follow what every box may reach
@@ -4086,7 +4226,7 @@ c|Files|Files of anyone|pypi aws maven"
   run _egress_picker_tui "" "" front <<< $'5\n0\ndev\n\nq'
   assert_success
   assert_output --partial "Type the number of a row."
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   refute_output --partial "Save what"
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
@@ -4095,7 +4235,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_success
   run _plain "$output"
   assert_output --partial "Choose 1 to 4, or q to cancel: "
-  assert_output --partial "  Cleat egress (typed, what every box may reach)"
+  assert_output --partial "  Cleat egress (what every box may reach)"
   assert_output --partial "Mode strict (only the hosts ticked below)"
   assert_output --partial "done saves. q leaves."
   # Narrower than 78 columns the words beside a label go, as on the screen.
@@ -4109,7 +4249,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_success
   refute_output --partial "Choose 1"
   run _plain "$output"
-  assert_line --index 0 "  Cleat egress (typed, what every box may reach)"
+  assert_line --index 0 "  Cleat egress (what every box may reach)"
 }
 
 @test "egress typed choices: a typed number saves the same bytes as the same row of the drawn editor" {
@@ -4199,7 +4339,7 @@ deny = x.example.com"
   run _egress_picker_tui "" "" front <<< $'2\nn\nq'
   assert_success
   assert_output --partial "Not saved."
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Cancelled."
   run bash -c 'printf "%s\n" "$1" | grep -c "Choose 1 to 4"' _ "$output"
   assert_output 2
   run test -e "$CLEAT_GLOBAL_CONFIG"
@@ -4212,7 +4352,7 @@ deny = x.example.com"
   # No limits with nothing on disk has nothing to write, yes or no.
   run _egress_picker_tui "" "" front <<< $'1\ny'
   assert_success
-  assert_output --partial "Nothing saved."
+  assert_output --partial "Nothing to save."
   run test -e "$CLEAT_GLOBAL_CONFIG"
   assert_failure
   # A window that shrank while the list was up carries on with the typed
@@ -4270,7 +4410,7 @@ deny = x.example.com"
   _front_key RIGHT
   _EG_CUR=0
   run _plain "$(_egress_draw)"
-  assert_output --partial "↑/↓ move  → change mode  ⏎ save  esc back  q cancel"
+  assert_output --partial "↑/↓ move  → change  ⏎ save  esc back  q cancel"
   assert_output --partial "▸ Mode    strict ›"
   refute_output --partial "←"
   refute_output --partial "‹"
@@ -4319,7 +4459,7 @@ deny = x.example.com"
   _egress_measure
   assert_equal "$_EG_CUR $_EGE_MODE" "0 strict"
   run _plain "$(_egress_draw)"
-  assert_output --partial "↑/↓ move  ←/→ change mode  ⏎ save  q cancel"
+  assert_output --partial "↑/↓ move  ←/→ change  ⏎ save  q cancel"
   assert_output --partial "▸ Mode  ‹ strict ›"
   _front_key LEFT
   assert_equal "$_EG_SCREEN $_EGE_MODE" "list off"
@@ -4519,8 +4659,8 @@ deny = x.example.com"
   _egress_front_open
   _front_key DOWN
   run _plainw <<< "$(_egress_draw)"
-  assert_output --partial "      A list here limits this box alone.
-      Every other box stays unlimited."
+  assert_output --partial "    A list here limits this box alone.
+    Every other box stays unlimited."
   # Entering the list is where the box gets a mode of its own.
   assert_equal "$_EGE_MODE" inherit
   _front_key ENTER
@@ -5026,26 +5166,26 @@ pack = npm"
   _front_key UP
   assert_equal "$(_front_row)" nolimits
   run _plainw <<< "$(_egress_draw)"
-  assert_line "      Boxes reach any site on any port."
+  assert_line "    Boxes reach any site on any port."
   refute_output --partial "as before"
   # With no limits saved, it is as before.
   rm -f "$CLEAT_GLOBAL_CONFIG"
   _egress_editor_load ""
   _egress_front_open
   run _plainw <<< "$(_egress_draw)"
-  assert_line "      Boxes reach any site on any port, as before."
+  assert_line "    Boxes reach any site on any port, as before."
   # Development tools holds more than registries. It says tools.
   _front_key DOWN
   run _plainw <<< "$(_egress_draw)"
-  assert_line "      Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
-  assert_line "      other everyday tools over HTTPS. Nothing else."
+  assert_line "    Boxes reach GitHub, GitLab, npm, PyPI, apt and the"
+  assert_line "    other everyday tools over HTTPS. Nothing else."
   refute_output --partial "registries over HTTPS"
   # A box that follows a list of the user's own is told how much that is.
   printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\n' > "$CLEAT_GLOBAL_CONFIG"
   _egress_editor_load main
   _egress_front_open
   run _plainw <<< "$(_egress_draw)"
-  assert_line "      Today that is: a list of 11 hosts."
+  assert_line "    Today that is: a list of 11 hosts."
   assert_output --partial "On save: 11 hosts allowed"
   refute_output --partial "Today that is: Custom."
   # A choice with a name keeps its name.
@@ -5053,7 +5193,7 @@ pack = npm"
   _egress_editor_load main
   _egress_front_open
   run _plainw <<< "$(_egress_draw)"
-  assert_line "      Today that is: Claude only."
+  assert_line "    Today that is: Claude only."
 }
 
 @test "egress groups: a box's group counts are the same before a save and after it" {

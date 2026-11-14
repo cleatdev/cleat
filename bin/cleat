@@ -17744,7 +17744,7 @@ _egress_group_back() {
 
 # One key on the list or on a pack's hosts. No subshell, no docker call, no
 # catalogue read. Moves _EG_CUR and sets _EG_ACT when the key asks for more
-# than a redraw: save, cancel, find, add or fill.
+# than a redraw: save, cancel, nothing, find, add or fill.
 _egress_tui_key() {
   local row last
   _EG_ACT=""
@@ -17816,6 +17816,8 @@ _egress_hosts_open() {                   # <cache index>
   return 0
 }
 
+# One key on a service's hosts. Esc and left go one level back, to the list.
+# q leaves the whole editor from any depth, as on every screen.
 _egress_hosts_key() {
   local last row
   last=$(( ${#_EGH[@]} - 1 ))
@@ -17823,7 +17825,8 @@ _egress_hosts_key() {
   case "$_UI_KEY" in
     UP) [ "$_EG_HCUR" -gt 0 ] && _EG_HCUR=$((_EG_HCUR - 1)) ;;
     DOWN) [ "$_EG_HCUR" -lt "$last" ] && _EG_HCUR=$((_EG_HCUR + 1)) ;;
-    LEFT|QUIT|ESC) _EG_SCREEN=list ;;
+    LEFT|ESC) _EG_SCREEN=list ;;
+    QUIT) _EG_ACT=cancel ;;
     SPACE)
       case "$row" in
         def:*) _egress_toggle "pack:${_EGC_P[$_EG_HPIX]}" ;;
@@ -17838,8 +17841,8 @@ _egress_hosts_key() {
 # One key on the front screen. Up and down move and choose, with no wrap.
 # Right or space opens the list on a choice that has one to show, enter saves
 # the choice and on Custom opens the list, q and Esc cancel. Enter on No
-# limits with no policy on disk has nothing to write, so it leaves as a
-# cancel does and no file appears.
+# limits with no policy on disk has nothing to write, so it leaves with no
+# review and no file appears (_EG_ACT=nothing).
 _egress_front_key() {
   local last id
   last=$(( ${#_EGFR[@]} - 1 ))
@@ -17861,7 +17864,7 @@ _egress_front_key() {
       case "$id" in
         custom) _egress_front_list ;;
         nolimits)
-          if [ "$_EGE_ORIG_MODE" = absent ] && [ -z "$_EGE_CANON" ]; then _EG_ACT=cancel; else _EG_ACT=save; fi ;;
+          if [ "$_EGE_ORIG_MODE" = absent ] && [ -z "$_EGE_CANON" ]; then _EG_ACT=nothing; else _EG_ACT=save; fi ;;
         *) _EG_ACT=save ;;
       esac ;;
     QUIT|ESC) _EG_ACT=cancel ;;
@@ -17912,7 +17915,7 @@ _egress_frame_list() {                   # <cursor index>
     # Left turns nothing in a list the front screen opened, so no ‹ there.
     t="‹"
     if [ "$_EGE_FRONT" = 1 ]; then t=" "; fi
-    _ui_line "  ${_UI_C}▸${_UI_R} ${_UI_B}Mode${_UI_R}  ${t} ${_UI_B}${_EGE_MODE}${_UI_R} ›${v}${_UI_D}(${_UI_T})${_UI_R}"
+    _ui_line "  ${_UI_C}▸${_UI_R} Mode  ${t} ${_UI_B}${_EGE_MODE}${_UI_R} ›${v}${_UI_D}(${_UI_T})${_UI_R}"
   else
     printf -v v '%*s' $(( 11 - ${#_EGE_MODE} )) ""
     _ui_line "    Mode    ${_EGE_MODE}${v}${_UI_D}(${_UI_T})${_UI_R}"
@@ -17927,7 +17930,7 @@ _egress_frame_list() {                   # <cursor index>
   fi
   [ "$first" -gt $(( npk > _EG_PAGE ? npk - _EG_PAGE : 0 )) ] && first=$(( npk > _EG_PAGE ? npk - _EG_PAGE : 0 ))
   _EG_FIRST="$first"
-  if [ -n "$_EGE_FILTER" ]; then left="Packs matching \"$_EGE_FILTER\" (space ticks)"; else left="Packs (space ticks)"; fi
+  if [ -n "$_EGE_FILTER" ]; then left="Packs matching \"$_EGE_FILTER\" (space toggles)"; else left="Packs (space toggles)"; fi
   if [ "$_EGE_GROUPED" = 1 ]; then _egress_group_head; left="$_EGT"; find="Find a service"; fi
   right=""
   if [ "$npk" -gt "$_EG_PAGE" ]; then
@@ -17974,7 +17977,7 @@ _egress_frame_list() {                   # <cursor index>
   fi
   [ "$hfirst" -gt $(( nhs > _EG_HV ? nhs - _EG_HV : 0 )) ] && hfirst=$(( nhs > _EG_HV ? nhs - _EG_HV : 0 ))
   _EG_HFIRST="$hfirst"
-  left="Hosts (space ticks)"
+  left="Hosts (space toggles)"
   if [ "$nhs" -gt "$_EG_HV" ]; then
     right="$(( hfirst + 1 ))-$(( hfirst + _EG_HV )) of $nhs"
     pad=$(( w - 2 - ${#left} - ${#right} ))
@@ -18089,11 +18092,11 @@ _egress_group_line() {                   # <group index> <1 on the cursor row>
 # packs, or the packs a filter admits.
 _egress_group_head() {
   if [ -n "$_EGE_FILTER" ]; then
-    _EGT="Services matching \"$_EGE_FILTER\" (space ticks)"
+    _EGT="Services matching \"$_EGE_FILTER\" (space toggles)"
   elif [ -n "$_EGE_GROUP" ]; then
-    _EGT="${_EGG_LABEL[$_EGE_GROUP]:-} (space ticks)"
+    _EGT="${_EGG_LABEL[$_EGE_GROUP]:-} (space toggles)"
   else
-    _EGT="Services (space ticks, → opens)"
+    _EGT="Services (space toggles, → opens)"
   fi
   return 0
 }
@@ -18108,7 +18111,7 @@ _egress_host_line() {                    # <host> <1 on the cursor row>
   _egress_host_state "$h"
   _egress_host_risk "$h"
   case "$_EGS" in
-    blocked|gblock) tick="[${_UI_E}✘${_UI_R}] " ;;
+    blocked|gblock) tick="[${_UI_E}✖${_UI_R}] " ;;
     own|every) tick="[${_UI_G}✔${_UI_R}] " ;;
     *) tick="[${_UI_D}·${_UI_R}] " ;;
   esac
@@ -18163,7 +18166,7 @@ _egress_frame_hosts() {
       opt:*)
         _egress_host_state "$h"
         case "$_EGS" in
-          blocked|gblock) tick="[${_UI_E}✘${_UI_R}] " ;;
+          blocked|gblock) tick="[${_UI_E}✖${_UI_R}] " ;;
           own|every) tick="[${_UI_G}✔${_UI_R}] " ;;
           *) tick="[${_UI_D}·${_UI_R}] " ;;
         esac
@@ -18189,10 +18192,12 @@ _egress_frame_hosts() {
   _ui_line ""
   _egress_status_line
   case "${_EGH[$_EG_HCUR]:-}" in
-    tpl:*) t="↑/↓ move  space type the name  ← back  ⏎ save" ;;
-    *) t="↑/↓ move  space tick  ← back  ⏎ save" ;;
+    tpl:*) t="↑/↓ move  space type the name  ⏎ save  q cancel" ;;
+    *) t="↑/↓ move  space toggle  ⏎ save  q cancel" ;;
   esac
-  _egress_legend_put "$t"
+  # A service's hosts are a level below the list however the list was opened.
+  _egress_legend_back "$t"
+  _egress_legend_put "$_EGT"
 }
 
 # The front screen, in place of the list: one row a choice, a green dot on
@@ -18239,25 +18244,26 @@ _egress_frame_front() {
   _ui_line ""
   _egress_status_line
   case "${_EGFR[$_EG_FCUR]:-}" in
-    dev|claude) t="↑/↓ choose  → customise  ⏎ save  q cancel" ;;
-    custom) t="↑/↓ choose  ⏎ open  q cancel" ;;
-    *) t="↑/↓ choose  ⏎ save  q cancel" ;;
+    dev|claude) t="↑/↓ move  → open  ⏎ save  q cancel" ;;
+    custom) t="↑/↓ move  ⏎ open  q cancel" ;;
+    *) t="↑/↓ move  ⏎ save  q cancel" ;;
   esac
   _egress_legend_put "$t"
   return 0
 }
 
-# The pane's four lines, from _EGP: indented, dim, amber for a line that
-# starts with !, red for one that starts with ✘, each cut to the window. A
-# warning or a refusal is one colour on every line of it.
+# The pane's four lines, from _EGP: at column 5, where a row's name starts,
+# dim, amber for a line that starts with !, red for one that starts with ✖,
+# each cut to the window. A warning or a refusal is one colour on every line
+# of it.
 _egress_pane_lines() {
   local i=0 t c w prev=""
-  w=$(( _EG_COLS - 1 - 6 ))
+  w=$(( _EG_COLS - 1 - 4 ))
   while [ "$i" -lt "$_EGRESS_PANE_LINES" ]; do
     t="${_EGP[i]:-}"
     case "$t" in
       "!"*) c="$_UI_A" ;;
-      "✘"*) c="$_UI_E" ;;
+      "✖"*) c="$_UI_E" ;;
       # A line indented under a warning or a refusal goes on with it, so it
       # keeps that colour: amber under amber, red under red. Dim there read
       # as a new sentence. Under any other line an indent is plain words.
@@ -18266,10 +18272,10 @@ _egress_pane_lines() {
     esac
     prev="$c"
     case "$t" in
-      "✘"*) _ui_fit "${t#✘}" $(( w - 1 )); t="✘${_UI_T}" ;;
+      "✖"*) _ui_fit "${t#✖}" $(( w - 1 )); t="✖${_UI_T}" ;;
       *) _ui_fit "$t" "$w"; t="$_UI_T" ;;
     esac
-    if [ -n "$t" ]; then _ui_line "      ${c}${t}${_UI_R}"; else _ui_line ""; fi
+    if [ -n "$t" ]; then _ui_line "    ${c}${t}${_UI_R}"; else _ui_line ""; fi
     i=$((i + 1))
   done
 }
@@ -18334,28 +18340,40 @@ _egress_save_words() {
   return 0
 }
 
-# The last line: the keys for the row, or the prompt waiting for a line.
+# The last line: the keys for the row, or the prompt waiting for a line. The
+# words are the ones every screen uses, one for a key: move, toggle, change,
+# open, save, back, cancel. test/pty/golden/keys.list holds every item a
+# walked screen shows.
 _egress_legend_line() {                  # <row> <cache index>
   local t
   case "$1" in
-    mode) t="↑/↓ move  ←/→ change mode  ⏎ save  q cancel" ;;
+    mode) t="↑/↓ move  ←/→ change  ⏎ save  q cancel" ;;
     "$_EGRESS_ROW_FILTER") t="↑/↓ move  space find a pack  ⏎ save  q cancel" ;;
     "$_EGRESS_ROW_ADD") t="↑/↓ move  space add a host  ⏎ save  q cancel" ;;
     pack:*)
       if [ "${_EGC_CNT[$2]}" = 0 ]; then
-        t="↑/↓ move  → its hosts  ⏎ save  q cancel"
+        t="↑/↓ move  → open  ⏎ save  q cancel"
       else
-        t="↑/↓ move  space tick  → its hosts  ⏎ save  q cancel"
+        t="↑/↓ move  space toggle  → open  ⏎ save  q cancel"
       fi ;;
-    group:*) t="↑/↓ move  space tick  → open  ⏎ save  q cancel" ;;
-    *) t="↑/↓ move  space tick  ⏎ save  q cancel" ;;
+    group:*) t="↑/↓ move  space toggle  → open  ⏎ save  q cancel" ;;
+    *) t="↑/↓ move  space toggle  ⏎ save  q cancel" ;;
   esac
   if [ "$_EGE_GROUPED" = 1 ] && [ "$1" = "$_EGRESS_ROW_FILTER" ]; then t="↑/↓ move  space find a service  ⏎ save  q cancel"; fi
   # Entered from the front screen, left goes back, so only right is the ring's.
-  if [ "$_EGE_FRONT" = 1 ] && [ "$1" = mode ]; then t="↑/↓ move  → change mode  ⏎ save  q cancel"; fi
-  # Entered from the front screen, Esc goes back to it: said where it fits.
-  if [ "$_EGE_FRONT" = 1 ] && [ $(( ${#t} + 12 )) -lt "$_EG_COLS" ]; then t="${t%q cancel}esc back  q cancel"; fi
-  _egress_legend_put "$t"
+  if [ "$_EGE_FRONT" = 1 ] && [ "$1" = mode ]; then t="↑/↓ move  → change  ⏎ save  q cancel"; fi
+  # Entered from the front screen, Esc goes back to it.
+  _EGT="$t"
+  if [ "$_EGE_FRONT" = 1 ]; then _egress_legend_back "$t"; fi
+  _egress_legend_put "$_EGT"
+}
+# Esc goes one level back: named before q cancel where the line then still
+# ends one column short of the window. Esc works where it is not named. Into
+# _EGT.
+_egress_legend_back() {                  # <legend>
+  _EGT="$1"
+  if [ $(( ${#1} + 12 )) -lt "$_EG_COLS" ]; then _EGT="${1%q cancel}esc back  q cancel"; fi
+  return 0
 }
 _egress_legend_put() {                   # <legend>
   if [ -n "$_UI_FIELD" ]; then
@@ -18383,7 +18401,7 @@ _egress_field_frame() {
 
 # ── The pane: four lines on the row under the cursor ──
 # Plain text into _EGP[0..3]. A line that starts with ! is drawn amber, one
-# that starts with ✘ red. A line that goes on with either starts with two
+# that starts with ✖ red. A line that goes on with either starts with two
 # spaces and is drawn in the same colour, so it holds the warning's own words
 # and never a key hint. No subshell: everything it reads is in the cache.
 _egress_pane_set() {                     # <row> [<cache index>]
@@ -18926,16 +18944,16 @@ _egress_cursor_to() {                    # <row>
 # when they fit, so a "Did you mean" stays whole, else wrapped to the width.
 _egress_prompt_refusal() {               # <text>
   local w l1 l2=""
-  w=$(( _EG_COLS - 1 - 6 - 2 ))
+  w=$(( _EG_COLS - 1 - 4 - 2 ))
   l1="${1%%$'\n'*}"
   case "$1" in *$'\n'*) l2="${1#*$'\n'}"; l2="${l2%%$'\n'*}" ;; esac
   if [ "${#l1}" -le "$w" ] && [ "${#l2}" -le "$w" ]; then
-    _EG_PP[2]="✘ $l1"
+    _EG_PP[2]="✖ $l1"
     _EG_PP[3]="  $l2"
     return 0
   fi
   _ui_fold "${1//$'\n'/ }" "$w" 2
-  _EG_PP[2]="✘ ${_UI_FOLD[0]:-}"
+  _EG_PP[2]="✖ ${_UI_FOLD[0]:-}"
   _EG_PP[3]="  ${_UI_FOLD[1]:-}"
 }
 
@@ -19143,7 +19161,14 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
       cancel)
         _EGS_OUT=""
         _ui_close keep
-        info "Nothing saved."
+        info "Cancelled."
+        return 0 ;;
+      # Enter where there is nothing to write: the save key was pressed, so
+      # the line is the one a save with nothing changed prints.
+      nothing)
+        _EGS_OUT=""
+        _ui_close keep
+        info "Nothing to save."
         return 0 ;;
       find) _egress_filter_prompt || true ;;
       add) _egress_add_prompt || true ;;
@@ -19812,11 +19837,11 @@ _egress_front_text() {
     else
       printf '  Choose 1 to %d, or q to cancel: ' "$n"
     fi
-    IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }
+    IFS= read -r in || { echo ""; info "Cancelled."; return 0; }
     in="${in#"${in%%[![:space:]]*}"}"
     in="${in%"${in##*[![:space:]]}"}"
     case "$in" in
-      q|quit) info "Nothing saved."; return 0 ;;
+      q|quit) info "Cancelled."; return 0 ;;
       [1-9]) ;;
       *) in=0 ;;
     esac
@@ -19828,7 +19853,7 @@ _egress_front_text() {
     _egress_front_apply "$id"
     if [ "$id" = custom ]; then _egress_front_own_list; _EGFT=list; return 0; fi
     if [ "$id" = nolimits ] && [ "$_EGE_ORIG_MODE" = absent ] && [ -z "$_EGE_CANON" ]; then
-      info "Nothing saved."
+      info "Nothing to save."
       return 0
     fi
     if _egress_save_screen 0; then return 0; fi
@@ -19853,9 +19878,9 @@ _egress_picker_text() {                  # <box or empty>
   fi
   echo ""
   if [ -n "$_EGE_BOX" ]; then
-    echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(typed, what box ${_EGE_BOXS} may reach)${RESET}"
+    echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(what box ${_EGE_BOXS} may reach)${RESET}"
   else
-    echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(typed, what every box may reach)${RESET}"
+    echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(what every box may reach)${RESET}"
   fi
   echo -e "  ${DIM}Claude Code's own ${_EGE_NCORE} hosts are always allowed.${RESET}"
   if [ -n "$_EGE_WARN" ]; then echo -e "  ${AMBER}${_EGE_WARN}${RESET}"; fi
@@ -19885,7 +19910,7 @@ _egress_picker_text() {                  # <box or empty>
           _egress_risk_tag "$_EGK"
           case "$_EGS" in
             own|every) printf '    [✔] %s  %s\n' "$h" "$_EGT" ;;
-            blocked|gblock) printf '    [✘] %s  blocked\n' "$h" ;;
+            blocked|gblock) printf '    [✖] %s  blocked\n' "$h" ;;
           esac ;;
       esac
       i=$((i + 1))
@@ -19902,12 +19927,12 @@ _egress_picker_text() {                  # <box or empty>
     fi
     echo -e "  ${DIM}done saves. q leaves.${RESET}"
     printf '  > '
-    IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }
+    IFS= read -r in || { echo ""; info "Cancelled."; return 0; }
     in="${in#"${in%%[![:space:]]*}"}"
     in="${in%"${in##*[![:space:]]}"}"
     case "$in" in
       "") continue ;;
-      q|quit) info "Nothing saved."; return 0 ;;
+      q|quit) info "Cancelled."; return 0 ;;
       done|save)
         if _egress_save_screen 1; then return 0; fi
         [ "$_EGS_OUT" = none ] && return 0
@@ -19951,7 +19976,7 @@ _egress_picker_text() {                  # <box or empty>
         elif h="$(_egress_valid_host "$in")"; then
           _egress_host_add "$h"
         else
-          _egress_add_refusal "$in" | while IFS= read -r p; do echo -e "    ${RED}✘${RESET} $p"; done
+          _egress_add_refusal "$in" | while IFS= read -r p; do echo -e "    ${RED}✖${RESET} $p"; done
         fi ;;
     esac
   done

@@ -4,7 +4,7 @@ about    cleat kit left with Ctrl-C: the list stays under the cursor. Under bash
 command  cleat kit
 window   24x80 (rows x columns)
 setup    no policy on disk
-known    breaks below until step 9, restored under bash 3 only until step 9
+known    breaks keys until step 9, below until step 9, restored under bash 3 only until step 9
 steps    wait:q cancel asks key:<DOWN> asks key:<CTRL-C> exit
 ended    exit 130, the terminal as known says
 

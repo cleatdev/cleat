@@ -4,6 +4,7 @@ about    cleat kit: the list as it opens with the kit's description under it, th
 command  cleat kit
 window   24x80 (rows x columns)
 setup    no policy on disk
+known    breaks keys until step 9
 steps    wait:q cancel asks snap:opens key:<DOWN> asks snap:on-none key:q exit
 ended    exit 0, terminal sane
 

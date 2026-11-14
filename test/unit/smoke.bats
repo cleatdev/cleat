@@ -3505,7 +3505,7 @@ q"
   assert_output --partial "BOX QUIT at key 17 of 17"
   assert_output --partial "Choose 1 to 4, or q to cancel:"
   assert_output --partial "Choose 1 or 2, or q to cancel:"
-  assert_output --partial "(typed, what box main may reach)"
+  assert_output --partial "mode strict, off or inherit sets it."
   assert_output --partial "DONE"
   run cat "$XDG_CONFIG_HOME/cleat/config"
   assert_output "[egress]

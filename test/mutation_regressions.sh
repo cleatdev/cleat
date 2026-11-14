@@ -18270,7 +18270,7 @@ try "vnext_egress_front_custom_in_force" "what was ticked under Custom is still 
 # Enter on No limits with nothing on disk writes no file.
 cat > "$SED_TMP" << 'SED'
 /^_egress_front_key()/,/^}$/{
-  s@^          if \[ "\$_EGE_ORIG_MODE" = absent \] && \[ -z "\$_EGE_CANON" \]; then _EG_ACT=cancel; else _EG_ACT=save; fi ;;$@          _EG_ACT=save ;;@
+  s@^          if \[ "\$_EGE_ORIG_MODE" = absent \] && \[ -z "\$_EGE_CANON" \]; then _EG_ACT=nothing; else _EG_ACT=save; fi ;;$@          _EG_ACT=save ;;@
 }
 SED
 try "vnext_egress_front_fresh_enter" "enter on No limits with no policy on disk" "$CLI" "$EGRESS_UI_BATS"
@@ -20566,6 +20566,232 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_refusal_waits_pty" "q and a hangup leave the pause of a long review" "$CLI" "$EGRESS_PTY_BATS"
+
+# ── The egress words and columns (the screen kit, 2026-11) ──
+# One word for a key on every screen, the pane where a row's name starts,
+# one mark for what is refused and one meaning for q. Each entry takes one
+# of them back. The key hints are held three ways: by the rule keys of
+# ptycheck.py frames on every walk, by test/pty/golden/keys.list and by the
+# golden frames.
+
+# q in a service's hosts went one screen back again, where it leaves the
+# whole editor from every other depth.
+cat > "$SED_TMP" << 'SED'
+/^_egress_hosts_key()/,/^}$/{
+  s@^    LEFT|ESC) _EG_SCREEN=list ;;$@    LEFT|QUIT|ESC) _EG_SCREEN=list ;;@
+}
+SED
+try "vnext_egress_hosts_q_leaves" "right on a pack opens its hosts and space there ticks the pack" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_hosts_q_leaves_pty" "Esc steps out of a service's hosts one screen at a time" "$CLI" "$EGRESS_PTY_BATS"
+
+# The left arrow stopped going back from a service's hosts, the one key
+# that did before the footer named Esc.
+cat > "$SED_TMP" << 'SED'
+/^_egress_hosts_key()/,/^}$/{
+  s@^    LEFT|ESC) _EG_SCREEN=list ;;$@    ESC) _EG_SCREEN=list ;;@
+}
+SED
+try "vnext_egress_hosts_left_goes_back" "right on a pack opens its hosts and space there ticks the pack" "$CLI" "$EGRESS_UI_BATS"
+
+# Enter on No limits with nothing on disk said Cancelled. as if the save
+# key had been q.
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_key()/,/^}$/{
+  s@then _EG_ACT=nothing; else _EG_ACT=save; fi ;;$@then _EG_ACT=cancel; else _EG_ACT=save; fi ;;@
+}
+SED
+try "vnext_egress_fresh_enter_words" "enter on No limits with no policy on disk asks nothing" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_fresh_enter_words_pty" "enter on No limits with no policy on disk writes no file" "$CLI" "$EGRESS_PTY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^      info "Nothing to save\."$@      info "Cancelled."@
+}
+SED
+try "vnext_egress_typed_fresh_enter_words" "No limits with no policy on disk writes no file" "$CLI" "$EGRESS_UI_BATS"
+
+# The pane back at column 7, two columns right of where a row's name starts.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pane_lines()/,/^}$/{
+  s@_ui_line "    [$]{c}[$]{t}[$]{_UI_R}"@_ui_line "      ${c}${t}${_UI_R}"@
+}
+SED
+try "vnext_egress_pane_column" "a pane line longer than the width is cut with an ellipsis" "$CLI" "$EGRESS_UI_BATS"
+
+# The pane counted its width from column 7 still, so a long line was cut two
+# columns short of the window.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pane_lines()/,/^}$/{
+  s@^  w=[$](( _EG_COLS - 1 - 4 ))$@  w=$(( _EG_COLS - 1 - 6 ))@
+}
+SED
+try "vnext_egress_pane_width" "a pane line longer than the width is cut with an ellipsis" "$CLI" "$EGRESS_UI_BATS"
+
+# A refusal was folded two columns before it had to be.
+cat > "$SED_TMP" << 'SED'
+/^_egress_prompt_refusal()/,/^}$/{
+  s@^  w=[$](( _EG_COLS - 1 - 4 - 2 ))$@  w=$(( _EG_COLS - 1 - 6 - 2 ))@
+}
+SED
+try "vnext_egress_refusal_width" "a refusal keeps its own two lines while each fits the pane" "$CLI" "$EGRESS_UI_BATS"
+
+# The Mode label bold under the cursor again, the one label of the editor
+# that changed its weight with the cursor.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_list()/,/^}$/{
+  s@▸[$]{_UI_R} Mode  [$]{t} @▸${_UI_R} ${_UI_B}Mode${_UI_R}  ${t} @
+}
+SED
+try "vnext_egress_mode_label_weight" "the Mode label keeps the default weight under the cursor" "$CLI" "$EGRESS_UI_BATS"
+
+# The ballot x again where the editor shows what is refused: a second mark
+# beside the one error prints. On a blocked host's row, in a service's
+# hosts, on a refusal in the pane and in the typed list.
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_line()/,/^}$/{
+  s@✖@✘@
+}
+SED
+try "vnext_egress_error_mark_row" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@✖@✘@
+}
+SED
+try "vnext_egress_error_mark_hosts" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@\[✖\] %s  blocked@[✘] %s  blocked@
+}
+SED
+try "vnext_egress_error_mark_typed_row" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@[$]{RED}✖[$]{RESET} [$]p@${RED}✘${RESET} $p@
+}
+SED
+try "vnext_egress_error_mark_typed_refusal" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
+
+# The refusal in the pane began with the ballot x, which the pane does not
+# know as a refusal: it was drawn dim.
+cat > "$SED_TMP" << 'SED'
+/^_egress_prompt_refusal()/,/^}$/{
+  s@_EG_PP\[2\]="✖ @_EG_PP[2]="✘ @
+}
+SED
+try "vnext_egress_error_mark_refusal" "a line indented under a warning or a refusal keeps its colour" "$CLI" "$EGRESS_UI_BATS"
+
+# The typed list said typed in its title again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@[$]{DIM}(what every box may reach)@${DIM}(typed, what every box may reach)@
+}
+SED
+try "vnext_egress_typed_title" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
+
+# The closing line after q said Nothing saved. again, where every other
+# screen says Cancelled. The drawn editor, the typed choices, the typed list.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s@^        info "Cancelled\."$@        info "Nothing saved."@
+}
+SED
+try "vnext_egress_closing_word" "the editor is drawn in place under one blank line and leaves its frame above the closing line" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_closing_word_pty" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@q|quit) info "Cancelled\."; return 0 ;;@q|quit) info "Nothing saved."; return 0 ;;@
+}
+SED
+try "vnext_egress_typed_closing_word" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_text()/,/^}$/{
+  s@q|quit) info "Cancelled\."; return 0 ;;@q|quit) info "Nothing saved."; return 0 ;;@
+}
+SED
+try "vnext_egress_typed_list_closing_word" "leave the typed choices and the typed list with nothing written" "$CLI" "$EGRESS_PTY_BATS"
+
+# A service's hosts named neither Esc nor q again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@^  _egress_legend_back "[$]t"$@  _EGT="${t%  q cancel}"@
+}
+SED
+try "vnext_egress_hosts_legend" "Esc steps out of a service's hosts one screen at a time" "$CLI" "$EGRESS_PTY_BATS"
+try "vnext_egress_hosts_legend_ui" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
+
+# A host with a part to type said toggle, which space does not do there.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@space type the name  ⏎ save  q cancel"@space toggle  ⏎ save  q cancel"@
+}
+SED
+try "vnext_egress_hosts_legend_type" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
+
+# esc back named where the key hints then reach the window's last column.
+# No assertion reads that: the rule edge does, at 60 columns.
+cat > "$SED_TMP" << 'SED'
+/^_egress_legend_back()/,/^}$/{
+  s@^  if \[ [$](( [$]{#1} + 12 )) -lt "[$]_EG_COLS" \]; then@  if true; then@
+}
+SED
+try "vnext_egress_legend_back_fits" "every screen stays inside the window at 80x24" "$CLI" "$EGRESS_PTY_BATS"
+try "vnext_egress_legend_back_fits_ui" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
+
+# esc back named one column early: the line then ends on the window's last
+# column, which is never written.
+cat > "$SED_TMP" << 'SED'
+/^_egress_legend_back()/,/^}$/{
+  s@^  if \[ [$](( [$]{#1} + 12 )) -lt "[$]_EG_COLS" \]; then@  if [ $(( ${#1} + 11 )) -lt "$_EG_COLS" ]; then@
+}
+SED
+try "vnext_egress_legend_back_one_column" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
+
+# The words of a key hint and of a label as they were.
+cat > "$SED_TMP" << 'SED'
+/^_egress_legend_line()/,/^}$/{
+  s@^    mode) t="↑/↓ move  ←/→ change  @    mode) t="↑/↓ move  ←/→ change mode  @
+}
+SED
+try "vnext_egress_legend_words" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_head()/,/^}$/{
+  s@Services (space toggles, → opens)@Services (space ticks, → opens)@
+}
+SED
+try "vnext_egress_label_words" "the list behind the front screen has a row a group" "$CLI" "$EGRESS_UI_BATS"
+
+# The rule keys. The front screen named q another way, then the keys that
+# move. The test's own assertions read neither row: the rule does, at the
+# stop on Development tools.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@dev|claude) t="↑/↓ move  → open  ⏎ save  q cancel"@dev|claude) t="↑/↓ move  → open  ⏎ save  q quit"@
+}
+SED
+try "vnext_ui_keys_q_quit" "the Custom list opens on its first group" "$CLI" "$EGRESS_PTY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@dev|claude) t="↑/↓ move  @dev|claude) t="↑/↓ choose  @
+}
+SED
+try "vnext_ui_keys_first_item" "the Custom list opens on its first group" "$CLI" "$EGRESS_PTY_BATS"
+
+# A key hint no screen had shown: the list of test/pty/golden/keys.list is
+# closed and a new item is a decision.
+cat > "$SED_TMP" << 'SED'
+/^_egress_legend_line()/,/^}$/{
+  s@space add a host  @space add a site  @
+}
+SED
+try "vnext_screens_new_key_hint" "the key hints of every screen hold the listed items" "$CLI" "$PTY_SCREENS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

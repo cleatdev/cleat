@@ -1,10 +1,10 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    egress-mac
-about    The editor as a Mac with Docker Desktop shows it in a window of 24 rows: the front screen, Custom, the Mode row, a group, a service's hosts, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save.
+about    The editor as a Mac with Docker Desktop shows it in a window of 24 rows, screen by screen as the mockups of the screen kit have it: the front screen, Custom, the Mode row, a group, a service ticked and its hosts, the tick taken off again, find with text typed, the matches, a host refused, a host added, the review, a no with the frame again and the save.
 command  cleat egress
 window   24x80 (rows x columns)
 setup    a validated engine
-steps    frame press:<DOWN> snap:front press:<DOWN><DOWN><ENTER> snap:custom press:<UP><UP> snap:mode-row press:<DOWN><DOWN><DOWN><DOWN><RIGHT> snap:group press:<DOWN><DOWN><SPACE><RIGHT> snap:service-hosts press:<LEFT><LEFT><UP><UP><UP> key:<SPACE> at:Find a service > key:git at:Find a service > git snap:find-typed key:<ENTER> frame snap:matches press:<UP> key:<SPACE> at:Find a service > key:<ENTER> frame press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN> key:<SPACE> at:Add a host > key:not a host<ENTER> wait:✘ at:Add a host > snap:refused key:<CTRL-U>docs.rs at:Add a host > docs.rs key:<ENTER> frame snap:added key:<ENTER> at:Save? [Y/n] snap:review key:n<ENTER> frame snap:declined key:<ENTER> at:Save? [Y/n] key:y<ENTER> exit
+steps    frame press:<DOWN> snap:front press:<DOWN><DOWN><ENTER> snap:custom press:<UP><UP> snap:mode-row press:<DOWN><DOWN><DOWN><DOWN><RIGHT> snap:group press:<DOWN><DOWN><SPACE><RIGHT> snap:service-hosts press:<SPACE><LEFT><LEFT><UP><UP><UP> key:<SPACE> at:Find a service > key:git at:Find a service > git snap:find-typed key:<ENTER> frame snap:matches press:<UP> key:<SPACE> at:Find a service > key:<ENTER> frame press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN> key:<SPACE> at:Add a host > key:not a host<ENTER> wait:✖ at:Add a host > snap:refused key:<CTRL-U>docs.rs at:Add a host > docs.rs key:<ENTER> frame snap:added key:<ENTER> at:Save? [Y/n] snap:review key:n<ENTER> frame snap:declined key:<ENTER> at:Save? [Y/n] key:y<ENTER> exit
 ended    exit 0, terminal sane
 
 === front: main screen, cursor hidden
@@ -17,13 +17,13 @@ ended    exit 0, terminal sane
   7|    ○ Claude only         nothing but Claude Code itself
   8|    ○ Custom              pick services and sites yourself
   9|
- 10|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 11|      other everyday tools over HTTPS. Nothing else.
- 12|      ! Not a wall for data: a token in the box can still
- 13|        push through them.
+ 10|    Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 11|    other everyday tools over HTTPS. Nothing else.
+ 12|    ! Not a wall for data: a token in the box can still
+ 13|      push through them.
  14|
  15|  On save: 49 hosts allowed, was no control
- 16|  ↑/↓ choose  → customise  ⏎ save  q cancel
+ 16|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
@@ -37,12 +37,12 @@ ended    exit 0, terminal sane
   7 27-56 dim: nothing but Claude Code itself
   8 5-5 dim: ○
   8 27-58 dim: pick services and sites yourself
- 10 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 11 7-52 dim: other everyday tools over HTTPS. Nothing else.
- 12 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 13 9-26 fg=214: push through them.
+ 10 5-54 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 11 5-50 dim: other everyday tools over HTTPS. Nothing else.
+ 12 5-55 fg=214: ! Not a wall for data: a token in the box can still
+ 13 7-24 fg=214: push through them.
  15 3-10 dim: On save:
- 16 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
+ 16 3-36 dim: ↑/↓ move  → open  ⏎ save  q cancel
 
 === custom: main screen, cursor hidden
   1|
@@ -51,29 +51,29 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services (space ticks, → opens)
+  7|  Services (space toggles, → opens)
   8|    [/] Find a service
   9|  ▸ [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      GitHub, GitLab, Bitbucket and Azure DevOps.
- 18|      0 of 5 on. → picks them one by one.
- 19|      ! Anyone can publish there. A token in the box
- 20|        can push your code out.
+ 17|    GitHub, GitLab, Bitbucket and Azure DevOps.
+ 18|    0 of 5 on. → picks them one by one.
+ 19|    ! Anyone can publish there. A token in the box
+ 20|      can push your code out.
  21|
  22|  On save: 5 hosts allowed, was no control
- 23|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-33 dim: Services (space ticks, → opens)
+  7 3-35 dim: Services (space toggles, → opens)
   9 3-3 fg=cyan: ▸
   9 6-6 dim: ·
   9 9-20 bold: Code hosting
@@ -86,13 +86,13 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-21 dim: Hosts (space ticks)
- 17 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
- 18 7-41 dim: 0 of 5 on. → picks them one by one.
- 19 7-52 fg=214: ! Anyone can publish there. A token in the box
- 20 9-31 fg=214: can push your code out.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 18 5-39 dim: 0 of 5 on. → picks them one by one.
+ 19 5-50 fg=214: ! Anyone can publish there. A token in the box
+ 20 7-29 fg=214: can push your code out.
  22 3-10 dim: On save:
- 23 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 23 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 
 === mode-row: main screen, cursor hidden
   1|
@@ -101,32 +101,31 @@ ended    exit 0, terminal sane
   4|
   5|  ▸ Mode    strict ›   (only the hosts ticked below)
   6|
-  7|  Services (space ticks, → opens)
+  7|  Services (space toggles, → opens)
   8|    [/] Find a service
   9|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      Boxes reach only the hosts ticked below, over HTTPS.
- 18|      Everything else is blocked and logged.
- 19|      The agent cannot change this list from inside a box.
- 20|      A project's .cleat file cannot change it either.
+ 17|    Boxes reach only the hosts ticked below, over HTTPS.
+ 18|    Everything else is blocked and logged.
+ 19|    The agent cannot change this list from inside a box.
+ 20|    A project's .cleat file cannot change it either.
  21|
  22|  On save: 5 hosts allowed, was no control
- 23|  ↑/↓ move  → change mode  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  → change  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 3-3 fg=cyan: ▸
-  5 5-8 bold: Mode
   5 13-18 bold: strict
   5 24-52 dim: (only the hosts ticked below)
-  7 3-33 dim: Services (space ticks, → opens)
+  7 3-35 dim: Services (space toggles, → opens)
   9 6-6 dim: ·
   9 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10 6-6 dim: ·
@@ -137,13 +136,13 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-21 dim: Hosts (space ticks)
- 17 7-58 dim: Boxes reach only the hosts ticked below, over HTTPS.
- 18 7-44 dim: Everything else is blocked and logged.
- 19 7-58 dim: The agent cannot change this list from inside a box.
- 20 7-54 dim: A project's .cleat file cannot change it either.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-56 dim: Boxes reach only the hosts ticked below, over HTTPS.
+ 18 5-42 dim: Everything else is blocked and logged.
+ 19 5-56 dim: The agent cannot change this list from inside a box.
+ 20 5-52 dim: A project's .cleat file cannot change it either.
  22 3-10 dim: On save:
- 23 3-53 dim: ↑/↓ move  → change mode  ⏎ save  esc back  q cancel
+ 23 3-48 dim: ↑/↓ move  → change  ⏎ save  esc back  q cancel
 
 === group: main screen, cursor hidden
   1|
@@ -152,29 +151,29 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  System packages (space ticks)
+  7|  System packages (space toggles)
   8|    [/] Find a service
   9|  ▸ [·] apt-debian        apt-get on Debian             ! reaches other sites
  10|    [·] apt-image-extras  Docker's apt repository
  11|    [·] apt-ubuntu        apt-get on Ubuntu
  12|    [·] debian-mirror     Debian archive, no security
  13|    [·] homebrew          brew install                  ! anyone can upload
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      deb.debian.org
- 18|      ! This also reaches other sites on the same server.
- 19|      Checked 2026-09-21.
+ 17|    deb.debian.org
+ 18|    ! This also reaches other sites on the same server.
+ 19|    Checked 2026-09-21.
  20|
  21|
  22|  On save: 5 hosts allowed, was no control
- 23|  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-31 dim: System packages (space ticks)
+  7 3-33 dim: System packages (space toggles)
   9 3-3 fg=cyan: ▸
   9 6-6 dim: ·
   9 9-18 bold: apt-debian
@@ -188,12 +187,12 @@ ended    exit 0, terminal sane
  13 6-6 dim: ·
  13 27-38 dim: brew install
  13 57-75 fg=214: ! anyone can upload
- 14 3-21 dim: Hosts (space ticks)
- 17 7-20 dim: deb.debian.org
- 18 7-57 fg=214: ! This also reaches other sites on the same server.
- 19 7-25 dim: Checked 2026-09-21.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-18 dim: deb.debian.org
+ 18 5-55 fg=214: ! This also reaches other sites on the same server.
+ 19 5-23 dim: Checked 2026-09-21.
  22 3-10 dim: On save:
- 23 3-63 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 23 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 
 === service-hosts: main screen, cursor hidden
   1|
@@ -205,13 +204,13 @@ ended    exit 0, terminal sane
   7|    [✔] security.ubuntu.com                     comes with the service
   8|    [✔] ports.ubuntu.com                        comes with the service
   9|
- 10|      apt on an Ubuntu base
- 11|      Reaches this service and nothing else.
- 12|      It comes with the service: one tick for all 3.
- 13|      Checked 2026-09-21.
+ 10|    apt on an Ubuntu base
+ 11|    Reaches this service and nothing else.
+ 12|    It comes with the service: one tick for all 3.
+ 13|    Checked 2026-09-21.
  14|
  15|  On save: 8 hosts allowed, was no control
- 16|  ↑/↓ move  space tick  ← back  ⏎ save
+ 16|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
@@ -226,12 +225,12 @@ ended    exit 0, terminal sane
   7 49-70 dim: comes with the service
   8 6-6 fg=green: ✔
   8 49-70 dim: comes with the service
- 10 7-27 dim: apt on an Ubuntu base
- 11 7-44 dim: Reaches this service and nothing else.
- 12 7-52 dim: It comes with the service: one tick for all 3.
- 13 7-25 dim: Checked 2026-09-21.
+ 10 5-25 dim: apt on an Ubuntu base
+ 11 5-42 dim: Reaches this service and nothing else.
+ 12 5-50 dim: It comes with the service: one tick for all 3.
+ 13 5-23 dim: Checked 2026-09-21.
  15 3-10 dim: On save:
- 16 3-38 dim: ↑/↓ move  space tick  ← back  ⏎ save
+ 16 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === find-typed: main screen, cursor at row 23 col 23
   1|
@@ -240,45 +239,45 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services (space ticks, → opens)
+  7|  Services (space toggles, → opens)
   8|  ▸ [/] Find a service
   9|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11|    [-] System packages     apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [+] Add a host
  16|
- 17|      Shows only services whose name contains some text.
- 18|      Ticked services outside the match stay ticked.
- 19|      An empty line shows the groups again. Esc goes back.
+ 17|    Shows only services whose name contains some text.
+ 18|    Ticked services outside the match stay ticked.
+ 19|    An empty line shows the groups again. Esc goes back.
  20|
  21|
- 22|  On save: 8 hosts allowed, was no control
+ 22|  On save: 5 hosts allowed, was no control
  23|  Find a service > git
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-33 dim: Services (space ticks, → opens)
+  7 3-35 dim: Services (space toggles, → opens)
   8 3-3 fg=cyan: ▸
   8 9-22 bold: Find a service
   9 6-6 dim: ·
   9 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10 6-6 dim: ·
  10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11 6-6 fg=green: -
- 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  12 6-6 dim: ·
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-21 dim: Hosts (space ticks)
- 17 7-56 dim: Shows only services whose name contains some text.
- 18 7-52 dim: Ticked services outside the match stay ticked.
- 19 7-58 dim: An empty line shows the groups again. Esc goes back.
+ 14 3-23 dim: Hosts (space toggles)
+ 17 5-54 dim: Shows only services whose name contains some text.
+ 18 5-50 dim: Ticked services outside the match stay ticked.
+ 19 5-56 dim: An empty line shows the groups again. Esc goes back.
  22 3-10 dim: On save:
  23 3-18 bold: Find a service >
 
@@ -289,28 +288,28 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services matching "git" (space ticks)                                 4 of 26
+  7|  Services matching "git" (space toggles)                               4 of 26
   8|    [/] Find a service           git
   9|  ▸ [·] github            git, gh and tarballs
  10|    [·] github-objects    LFS and release downloads     ! anyone can upload
  11|    [·] github-raw        raw files from any repo       ! anyone can upload
  12|    [·] gitlab            git and the GitLab API
- 13|  Hosts (space ticks)
+ 13|  Hosts (space toggles)
  14|    [+] Add a host
  15|
- 16|      github.com, api.github.com, codeload.github.com and uploads.github.com
- 17|      Reaches this service and nothing else.
- 18|      A token in the box can still push your code out.
+ 16|    github.com, api.github.com, codeload.github.com and uploads.github.com
+ 17|    Reaches this service and nothing else.
+ 18|    A token in the box can still push your code out.
  19|
  20|
- 21|  On save: 8 hosts allowed, was no control
- 22|  ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 21|  On save: 5 hosts allowed, was no control
+ 22|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services matching "git" (space ticks)                                 4 of 26
+  7 3-79 dim: Services matching "git" (space toggles)                               4 of 26
   8 34-36 dim: git
   9 3-3 fg=cyan: ▸
   9 6-6 dim: ·
@@ -323,12 +322,12 @@ ended    exit 0, terminal sane
  11 57-75 fg=214: ! anyone can upload
  12 6-6 dim: ·
  12 27-48 dim: git and the GitLab API
- 13 3-21 dim: Hosts (space ticks)
- 16 7-76 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
- 17 7-44 dim: Reaches this service and nothing else.
- 18 7-54 dim: A token in the box can still push your code out.
+ 13 3-23 dim: Hosts (space toggles)
+ 16 5-74 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
+ 17 5-42 dim: Reaches this service and nothing else.
+ 18 5-52 dim: A token in the box can still push your code out.
  21 3-10 dim: On save:
- 22 3-63 dim: ↑/↓ move  space tick  → its hosts  ⏎ save  esc back  q cancel
+ 22 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 
 === refused: main screen, cursor at row 23 col 16
   1|
@@ -337,45 +336,45 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services (space ticks, → opens)
+  7|  Services (space toggles, → opens)
   8|    [/] Find a service
   9|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11|    [-] System packages     apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|  ▸ [+] Add a host
  16|
- 17|      Its exact name, like registry.example.com.
- 18|      HTTPS only, no wildcards. Esc goes back.
- 19|      ✘ Letters, digits, dots and dashes only. No spaces.
+ 17|    Its exact name, like registry.example.com.
+ 18|    HTTPS only, no wildcards. Esc goes back.
+ 19|    ✖ Letters, digits, dots and dashes only. No spaces.
  20|
  21|
- 22|  On save: 8 hosts allowed, was no control
+ 22|  On save: 5 hosts allowed, was no control
  23|  Add a host >
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-33 dim: Services (space ticks, → opens)
+  7 3-35 dim: Services (space toggles, → opens)
   9 6-6 dim: ·
   9 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10 6-6 dim: ·
  10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11 6-6 fg=green: -
- 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  12 6-6 dim: ·
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-21 dim: Hosts (space ticks)
+ 14 3-23 dim: Hosts (space toggles)
  15 3-3 fg=cyan: ▸
  15 9-18 bold: Add a host
- 17 7-48 dim: Its exact name, like registry.example.com.
- 18 7-46 dim: HTTPS only, no wildcards. Esc goes back.
- 19 7-57 fg=red: ✘ Letters, digits, dots and dashes only. No spaces.
+ 17 5-46 dim: Its exact name, like registry.example.com.
+ 18 5-44 dim: HTTPS only, no wildcards. Esc goes back.
+ 19 5-55 fg=red: ✖ Letters, digits, dots and dashes only. No spaces.
  22 3-10 dim: On save:
  23 3-14 bold: Add a host >
 
@@ -386,51 +385,51 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services (space ticks, → opens)
+  7|  Services (space toggles, → opens)
   8|    [/] Find a service
   9|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11|    [-] System packages     apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|  ▸ [✔] docs.rs                                         ! not checked
  16|    [+] Add a host
  17|
- 18|      docs.rs
- 19|      ! Cleat has not checked what else answers here.
- 20|      Added by you. Space unticks it, saving drops it.
- 21|      A name on a private address is always blocked.
+ 18|    docs.rs
+ 19|    ! Cleat has not checked what else answers here.
+ 20|    Added by you. Space unticks it, saving drops it.
+ 21|    A name on a private address is always blocked.
  22|
  23|  Added docs.rs. A name on a private address is always blocked.
- 24|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 24|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-33 dim: Services (space ticks, → opens)
+  7 3-35 dim: Services (space toggles, → opens)
   9 6-6 dim: ·
   9 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10 6-6 dim: ·
  10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11 6-6 fg=green: -
- 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  12 6-6 dim: ·
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-21 dim: Hosts (space ticks)
+ 14 3-23 dim: Hosts (space toggles)
  15 3-3 fg=cyan: ▸
  15 6-6 fg=green: ✔
  15 9-15 bold: docs.rs
  15 57-69 fg=214: ! not checked
- 18 7-13 dim: docs.rs
- 19 7-53 fg=214: ! Cleat has not checked what else answers here.
- 20 7-54 dim: Added by you. Space unticks it, saving drops it.
- 21 7-52 dim: A name on a private address is always blocked.
+ 18 5-11 dim: docs.rs
+ 19 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 20 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 21 5-50 dim: A name on a private address is always blocked.
  23 3-63 dim: Added docs.rs. A name on a private address is always blocked.
- 24 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 24 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === review: main screen, cursor at row 12 col 17
   1|
@@ -438,8 +437,8 @@ ended    exit 0, terminal sane
   3|
   4|    Choice    Custom
   5|    Mode      strict, only the hosts ticked
-  6|    Added     apt-ubuntu and docs.rs
-  7|    Allowed   9 hosts, HTTPS only. Was no control.
+  6|    Added     docs.rs
+  7|    Allowed   6 hosts, HTTPS only. Was no control.
   8|
   9|  ! Cleat has not checked docs.rs.
  10|
@@ -457,51 +456,51 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services (space ticks, → opens)
+  7|  Services (space toggles, → opens)
   8|    [/] Find a service
   9|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11|    [-] System packages     apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|  ▸ [✔] docs.rs                                         ! not checked
  16|    [+] Add a host
  17|
- 18|      docs.rs
- 19|      ! Cleat has not checked what else answers here.
- 20|      Added by you. Space unticks it, saving drops it.
- 21|      A name on a private address is always blocked.
+ 18|    docs.rs
+ 19|    ! Cleat has not checked what else answers here.
+ 20|    Added by you. Space unticks it, saving drops it.
+ 21|    A name on a private address is always blocked.
  22|
  23|  Not saved. Your changes are still here.
- 24|  ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 24|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-33 dim: Services (space ticks, → opens)
+  7 3-35 dim: Services (space toggles, → opens)
   9 6-6 dim: ·
   9 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  10 6-6 dim: ·
  10 29-77 dim: npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
- 11 6-6 fg=green: -
- 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        1 of 5
+ 11 6-6 dim: ·
+ 11 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  12 6-6 dim: ·
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-21 dim: Hosts (space ticks)
+ 14 3-23 dim: Hosts (space toggles)
  15 3-3 fg=cyan: ▸
  15 6-6 fg=green: ✔
  15 9-15 bold: docs.rs
  15 57-69 fg=214: ! not checked
- 18 7-13 dim: docs.rs
- 19 7-53 fg=214: ! Cleat has not checked what else answers here.
- 20 7-54 dim: Added by you. Space unticks it, saving drops it.
- 21 7-52 dim: A name on a private address is always blocked.
+ 18 5-11 dim: docs.rs
+ 19 5-51 fg=214: ! Cleat has not checked what else answers here.
+ 20 5-52 dim: Added by you. Space unticks it, saving drops it.
+ 21 5-50 dim: A name on a private address is always blocked.
  23 3-41 dim: Not saved. Your changes are still here.
- 24 3-50 dim: ↑/↓ move  space tick  ⏎ save  esc back  q cancel
+ 24 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
 
 === end: main screen, cursor at row 15 col 1
   1|
@@ -509,8 +508,8 @@ ended    exit 0, terminal sane
   3|
   4|    Choice    Custom
   5|    Mode      strict, only the hosts ticked
-  6|    Added     apt-ubuntu and docs.rs
-  7|    Allowed   9 hosts, HTTPS only. Was no control.
+  6|    Added     docs.rs
+  7|    Allowed   6 hosts, HTTPS only. Was no control.
   8|
   9|  ! Cleat has not checked docs.rs.
  10|

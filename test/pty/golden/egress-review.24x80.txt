@@ -47,13 +47,13 @@ ended    exit 0, terminal sane
  15|    ○ Claude only         nothing but Claude Code itself
  16|    ○ Custom              pick services and sites yourself
  17|
- 18|      Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 19|      other everyday tools over HTTPS. Nothing else.
- 20|      ! Not a wall for data: a token in the box can still
- 21|        push through them.
+ 18|    Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 19|    other everyday tools over HTTPS. Nothing else.
+ 20|    ! Not a wall for data: a token in the box can still
+ 21|      push through them.
  22|
  23|  Not saved. Your changes are still here.
- 24|  ↑/↓ choose  → customise  ⏎ save  q cancel
+ 24|  ↑/↓ move  → open  ⏎ save  q cancel
 --- colour
   1 3-3 fg=214: !
   5 5-40 dim: No box can read or change this file.
@@ -71,12 +71,12 @@ ended    exit 0, terminal sane
  15 27-56 dim: nothing but Claude Code itself
  16 5-5 dim: ○
  16 27-58 dim: pick services and sites yourself
- 18 7-56 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
- 19 7-52 dim: other everyday tools over HTTPS. Nothing else.
- 20 7-57 fg=214: ! Not a wall for data: a token in the box can still
- 21 9-26 fg=214: push through them.
+ 18 5-54 dim: Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+ 19 5-50 dim: other everyday tools over HTTPS. Nothing else.
+ 20 5-55 fg=214: ! Not a wall for data: a token in the box can still
+ 21 7-24 fg=214: push through them.
  23 3-41 dim: Not saved. Your changes are still here.
- 24 3-43 dim: ↑/↓ choose  → customise  ⏎ save  q cancel
+ 24 3-36 dim: ↑/↓ move  → open  ⏎ save  q cancel
 
 === review-claude-only: main screen, cursor at row 16 col 17
   1|  ! Anyone can upload to github-raw, objects.githubusercontent.com,

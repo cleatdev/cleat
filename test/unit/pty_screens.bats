@@ -25,6 +25,9 @@
 #   the characters  every character outside ASCII and what a terminal that
 #                   draws ambiguous ones wide makes of the screens, then the
 #                   same bytes through tmux, a second terminal emulator.
+#   the key hints   every item of the last line of every screen, against the
+#                   list in test/pty/golden/keys.list: one word for a key on
+#                   every screen, so a new item is a decision.
 #
 # The scenes are in test/pty/scenes.bash. A scene is walked once per run of
 # this file, whichever tests read it. See test/pty/README.md.
@@ -234,6 +237,33 @@ screens_glyphs() {
   # A new character is a decision: does Terminal.app's font have it, is it
   # one column everywhere. test/pty/golden.sh update accepts the new list.
   run diff -u "$PTY_GOLDEN_DIR/glyphs.list" "$TEST_TEMP/glyphs.list"
+  assert_success
+}
+
+# ── The key hints ───────────────────────────────────────────────────────────
+
+# Every item of the key hints of every walk, by ptycheck.py keys.
+screens_keys() {
+  python3 "$PTYCHECK" keys $(pty_gold_tapes $PTY_SCENES)
+}
+
+@test "screens: the key hints of every screen hold the listed items and no other" {
+  # The rule keys of ptycheck.py frames holds the first and the last item of
+  # every screen redrawn in place. This holds the ones between them: a key
+  # has one word on every screen (move, toggle, change, open, save, back,
+  # cancel, close) or says what its row asks for.
+  screens_walked $PTY_SCENES
+  screens_keys > "$TEST_TEMP/keys.list"
+  run screens_keys
+  assert_success
+  assert_line --regexp "^keys: [1-9][0-9]* items in the key hints of [1-9][0-9]* walks$"
+  if [ -n "${PTY_GOLDEN_WRITE:-}" ]; then
+    cp "$TEST_TEMP/keys.list" "$PTY_GOLDEN_WRITE/keys.list"
+    return 0
+  fi
+  # A new item is a decision: is there a word for that key already.
+  # test/pty/golden.sh update accepts the new list.
+  run diff -u "$PTY_GOLDEN_DIR/keys.list" "$TEST_TEMP/keys.list"
   assert_success
 }
 

@@ -18,13 +18,13 @@ ended    exit 0, terminal sane
   8|    ○ Claude only         nothing but Claude Code itself
   9|  ▸ ● Custom              pick services and sites yourself                now
  10|
- 11|      Pick services by group and add sites of your own.
- 12|      Holds: 2 services and 1 site.
+ 11|    Pick services by group and add sites of your own.
+ 12|    Holds: 2 services and 1 site.
  13|
  14|
  15|
  16|  On save: 11 hosts allowed
- 17|  ↑/↓ choose  ⏎ open  q cancel
+ 17|  ↑/↓ move  ⏎ open  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
@@ -40,10 +40,10 @@ ended    exit 0, terminal sane
   9 5-5 fg=green: ●
   9 7-12 bold: Custom
   9 75-77 dim: now
- 11 7-55 dim: Pick services by group and add sites of your own.
- 12 7-35 dim: Holds: 2 services and 1 site.
+ 11 5-53 dim: Pick services by group and add sites of your own.
+ 12 5-33 dim: Holds: 2 services and 1 site.
  16 3-10 dim: On save:
- 17 3-30 dim: ↑/↓ choose  ⏎ open  q cancel
+ 17 3-28 dim: ↑/↓ move  ⏎ open  q cancel
 
 === list: main screen, cursor hidden
   1|
@@ -53,30 +53,30 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space ticks, → opens)                                      1-4 of 5
+  8|  Services (space toggles, → opens)                                    1-4 of 5
   9|    [/] Find a service
  10|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
  11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
  12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 14|  Hosts (space ticks)
+ 14|  Hosts (space toggles)
  15|    [✔] docs.rs                                         ! not checked
  16|    [+] Add a host
  17|
- 18|      GitHub, GitLab, Bitbucket and Azure DevOps.
- 19|      1 of 5 on. → picks them one by one.
- 20|      ! Anyone can publish there. A token in the box
- 21|        can push your code out.
+ 18|    GitHub, GitLab, Bitbucket and Azure DevOps.
+ 19|    1 of 5 on. → picks them one by one.
+ 20|    ! Anyone can publish there. A token in the box
+ 21|      can push your code out.
  22|
  23|  On save: 11 hosts allowed
- 24|  ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 24|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-79 dim: Services (space ticks, → opens)                                      1-4 of 5
+  8 3-79 dim: Services (space toggles, → opens)                                    1-4 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: -
  10 9-20 bold: Code hosting
@@ -87,15 +87,15 @@ ended    exit 0, terminal sane
  12 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  13 6-6 dim: ·
  13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 14 3-21 dim: Hosts (space ticks)
+ 14 3-23 dim: Hosts (space toggles)
  15 6-6 fg=green: ✔
  15 57-69 fg=214: ! not checked
- 18 7-49 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
- 19 7-41 dim: 1 of 5 on. → picks them one by one.
- 20 7-52 fg=214: ! Anyone can publish there. A token in the box
- 21 9-31 fg=214: can push your code out.
+ 18 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
+ 19 5-39 dim: 1 of 5 on. → picks them one by one.
+ 20 5-50 fg=214: ! Anyone can publish there. A token in the box
+ 21 7-29 fg=214: can push your code out.
  23 3-10 dim: On save:
- 24 3-58 dim: ↑/↓ move  space tick  → open  ⏎ save  esc back  q cancel
+ 24 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 
 === no-limits: main screen, cursor hidden
   1|
@@ -108,13 +108,13 @@ ended    exit 0, terminal sane
   8|    ○ Claude only         nothing but Claude Code itself
   9|    ○ Custom              pick services and sites yourself                now
  10|
- 11|      Boxes reach any site on any port.
- 12|      Nothing is blocked and nothing is logged.
+ 11|    Boxes reach any site on any port.
+ 12|    Nothing is blocked and nothing is logged.
  13|
  14|
  15|
  16|  On save: no control for new boxes
- 17|  ↑/↓ choose  ⏎ save  q cancel
+ 17|  ↑/↓ move  ⏎ save  q cancel
 --- colour
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
@@ -129,10 +129,10 @@ ended    exit 0, terminal sane
   8 27-56 dim: nothing but Claude Code itself
   9 5-5 dim: ○
   9 27-77 dim: pick services and sites yourself                now
- 11 7-39 dim: Boxes reach any site on any port.
- 12 7-47 dim: Nothing is blocked and nothing is logged.
+ 11 5-37 dim: Boxes reach any site on any port.
+ 12 5-45 dim: Nothing is blocked and nothing is logged.
  16 3-10 dim: On save:
- 17 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
+ 17 3-28 dim: ↑/↓ move  ⏎ save  q cancel
 
 === review-first-page: main screen, cursor at row 22 col 44
   1|
@@ -212,13 +212,13 @@ ended    exit 0, terminal sane
  15|    ○ Claude only         nothing but Claude Code itself
  16|    ○ Custom              pick services and sites yourself                now
  17|
- 18|      Boxes reach any site on any port.
- 19|      Nothing is blocked and nothing is logged.
+ 18|    Boxes reach any site on any port.
+ 19|    Nothing is blocked and nothing is logged.
  20|
  21|
  22|
  23|  Not saved. Your changes are still here.
- 24|  ↑/↓ choose  ⏎ save  q cancel
+ 24|  ↑/↓ move  ⏎ save  q cancel
 --- colour
   7 3-3 fg=blue: ▸
   9 3-14 bold: Cleat egress
@@ -234,10 +234,10 @@ ended    exit 0, terminal sane
  15 27-56 dim: nothing but Claude Code itself
  16 5-5 dim: ○
  16 27-77 dim: pick services and sites yourself                now
- 18 7-39 dim: Boxes reach any site on any port.
- 19 7-47 dim: Nothing is blocked and nothing is logged.
+ 18 5-37 dim: Boxes reach any site on any port.
+ 19 5-45 dim: Nothing is blocked and nothing is logged.
  23 3-41 dim: Not saved. Your changes are still here.
- 24 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
+ 24 3-28 dim: ↑/↓ move  ⏎ save  q cancel
 
 === end: main screen, cursor at row 24 col 1
   1|    Every box shares ~/.claude, so a box with egress off runs any MCP
@@ -254,15 +254,15 @@ ended    exit 0, terminal sane
  12|    ○ Claude only         nothing but Claude Code itself
  13|    ○ Custom              pick services and sites yourself                now
  14|
- 15|      Boxes reach any site on any port.
- 16|      Nothing is blocked and nothing is logged.
+ 15|    Boxes reach any site on any port.
+ 16|    Nothing is blocked and nothing is logged.
  17|
  18|
  19|
  20|  Not saved. Your changes are still here.
- 21|  ↑/↓ choose  ⏎ save  q cancel
+ 21|  ↑/↓ move  ⏎ save  q cancel
  22|
- 23|  ▸ Nothing saved.
+ 23|  ▸ Cancelled.
 --- colour
   4 3-3 fg=blue: ▸
   6 3-14 bold: Cleat egress
@@ -278,8 +278,8 @@ ended    exit 0, terminal sane
  12 27-56 dim: nothing but Claude Code itself
  13 5-5 dim: ○
  13 27-77 dim: pick services and sites yourself                now
- 15 7-39 dim: Boxes reach any site on any port.
- 16 7-47 dim: Nothing is blocked and nothing is logged.
+ 15 5-37 dim: Boxes reach any site on any port.
+ 16 5-45 dim: Nothing is blocked and nothing is logged.
  20 3-41 dim: Not saved. Your changes are still here.
- 21 3-30 dim: ↑/↓ choose  ⏎ save  q cancel
+ 21 3-28 dim: ↑/↓ move  ⏎ save  q cancel
  23 3-3 fg=blue: ▸

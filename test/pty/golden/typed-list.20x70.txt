@@ -4,7 +4,7 @@ about    The typed list behind choice 4: a service ticked by name, a name refuse
 command  cleat egress
 window   20x70 (rows x columns)
 setup    no policy on disk
-steps    at:or q to cancel: key:4<ENTER> wait:done saves. q leaves. at:> snap:list key:github<ENTER> wait:[✔] github at:> snap:ticked key:not a host<ENTER> wait:✘ at:> snap:refused key:done<ENTER> exit
+steps    at:or q to cancel: key:4<ENTER> wait:done saves. q leaves. at:> snap:list key:github<ENTER> wait:[✔] github at:> snap:ticked key:not a host<ENTER> wait:✖ at:> snap:refused key:done<ENTER> exit
 ended    exit 0, terminal sane
 
 === list: main screen, cursor at row 18 col 5
@@ -16,7 +16,7 @@ ended    exit 0, terminal sane
   6|    4  Custom
   7|  Choose 1 to 4, or q to cancel: 4
   8|
-  9|  Cleat egress (typed, what every box may reach)
+  9|  Cleat egress (what every box may reach)
  10|  Claude Code's own 5 hosts are always allowed.
  11|  ! A caged box will not start on this engine: an engine cleat could n
  12|ot identify
@@ -30,7 +30,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   9 3-14 bold: Cleat egress
-  9 16-48 dim: (typed, what every box may reach)
+  9 16-41 dim: (what every box may reach)
  10 3-47 dim: Claude Code's own 5 hosts are always allowed.
  11 3-70 fg=214: ! A caged box will not start on this engine: an engine cleat could n
  12 1-11 fg=214: ot identify
@@ -43,7 +43,7 @@ ended    exit 0, terminal sane
   1|    4  Custom
   2|  Choose 1 to 4, or q to cancel: 4
   3|
-  4|  Cleat egress (typed, what every box may reach)
+  4|  Cleat egress (what every box may reach)
   5|  Claude Code's own 5 hosts are always allowed.
   6|  ! A caged box will not start on this engine: an engine cleat could n
   7|ot identify
@@ -62,7 +62,7 @@ ended    exit 0, terminal sane
  20|  >
 --- colour
   4 3-14 bold: Cleat egress
-  4 16-48 dim: (typed, what every box may reach)
+  4 16-41 dim: (what every box may reach)
   5 3-47 dim: Claude Code's own 5 hosts are always allowed.
   6 3-70 fg=214: ! A caged box will not start on this engine: an engine cleat could n
   7 1-11 fg=214: ot identify
@@ -88,7 +88,7 @@ ended    exit 0, terminal sane
  10|  -name drops either. mode strict or mode off sets the mode.
  11|  done saves. q leaves.
  12|  > not a host
- 13|    ✘ Letters, digits, dots and dashes only. No spaces.
+ 13|    ✖ Letters, digits, dots and dashes only. No spaces.
  14|
  15|  Mode strict (only the hosts ticked below)
  16|    [✔] github           git, gh and tarballs
@@ -105,7 +105,7 @@ ended    exit 0, terminal sane
   9 3-47 dim: A service name ticks it. A host name adds it.
  10 3-60 dim: -name drops either. mode strict or mode off sets the mode.
  11 3-23 dim: done saves. q leaves.
- 13 5-5 fg=red: ✘
+ 13 5-5 fg=red: ✖
  15 15-43 dim: (only the hosts ticked below)
  17 3-47 dim: A service name ticks it. A host name adds it.
  18 3-60 dim: -name drops either. mode strict or mode off sets the mode.

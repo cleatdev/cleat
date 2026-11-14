@@ -23,11 +23,11 @@ leaves to a person is said at the end, under What these tests cannot see.
 | `ptydrive.py` | The driver and its terminal emulator. Python 3.9 standard library only, macOS and Linux |
 | `pty.bash` | The bats helpers: `pty_walk`, the `pty_*` readers, policy fixtures, the seeds, the golden helpers |
 | `walk.sh` | One walk by hand, with the docker stub and a scratch HOME set up for you |
-| `ptycheck.py` | Plays a recorded walk again and judges it: `frames` (the rules on every stopped screen), `flicker` (what each redraw showed on its way), `glyphs`, `wide`, `tmux` (the same bytes through tmux), `stops` |
+| `ptycheck.py` | Plays a recorded walk again and judges it: `frames` (the rules on every stopped screen), `flicker` (what each redraw showed on its way), `glyphs`, `keys` (every item of the key hints), `wide`, `tmux` (the same bytes through tmux), `stops` |
 | `ptygold.py` | A walk as golden text, the gallery page, the review page |
 | `scenes.bash` | The scenes of the golden frames. A new screen or state is a new `snap:` there |
 | `golden.sh` | `check`, `update`, `review`, `gallery` |
-| `golden/` | The golden frames, `glyphs.list` and `gallery.html`. Written by `golden.sh update`, never by hand |
+| `golden/` | The golden frames, `glyphs.list`, `keys.list` and `gallery.html`. Written by `golden.sh update`, never by hand |
 | `keysweep.py` | Presses every key byte once, each right after a resize. Counts the ones a key reader took for Enter. For the bash 3.2 trap bug told in its header |
 | `pyte_compare.py` | Optional. Checks the emulator against pyte on recorded walks. Never run by the suite |
 
@@ -214,6 +214,17 @@ the cursor's row down to the last one in use. Three rules hold it:
 and the cursor was not shown in between. A cursor shown since the stop before means the program printed lines and
 began a new frame under them, which may scroll as it opens.
 
+One more rule reads the words of such a screen:
+
+| Rule | What it asks |
+|---|---|
+| `keys` | The key hints start with `↑/↓ move` and end with `q cancel` or `q close`. The key hints are the last row of the frame when all of it is dim. Its items are two spaces apart. A typed field has a bold label on that row and is not read as key hints |
+
+A key has one word on every screen, so a person learns it once. The rule holds the two ends of the line on
+every walk. The items between them are held by `golden/keys.list` (see The key hints). `cleat kit` and the
+menus of `cleat session` and `cleat account` are older than the kit and break the rule today. Their scenes say
+so with `SCENE_KNOWN` and the step that gives each the words every screen has.
+
 A walk that breaks a rule on purpose says so: `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for lines that may wrap,
 `PTY_RULES=0` for no rule at all where the walk is a small program run by bash. `PTY_KNOWN=below,restored` names
 rules a walk is known to break today. Each named rule must
@@ -273,7 +284,7 @@ script and no outside link. A test holds the gallery equal to the text files.
 
 ```bash
 test/pty/golden.sh check      # the same as the test
-test/pty/golden.sh update     # accept what the screens draw now: the frames, glyphs.list and the gallery
+test/pty/golden.sh update     # accept what the screens draw now: the frames, glyphs.list, keys.list and the gallery
 test/pty/golden.sh review     # one page with only the frames that changed since the last commit, old beside new
 test/pty/golden.sh gallery    # build the gallery again from the files as they are
 ```
@@ -381,14 +392,27 @@ time: a slow redraw passes.
 `golden/glyphs.list` holds every character outside ASCII that reaches a screen: 15 of them, 9 of ambiguous
 width, none wide. A new one fails the test. The last line of the list counts the screens that break in a
 terminal set to draw ambiguous-width characters two columns wide (a setting of Terminal.app and iTerm2, off by
-default): 34 of 402. Drawn in place such a screen does not only wrap a row: its frame walks down a row on every
-key. Whether a font has the 15 characters is not checked by anything.
+default): 21 of 403. It was 34 of 402 while the editor's pane stood two columns further right: at 60 columns a
+pane line with an arrow in it then reached the edge. Drawn in place such a screen does not only wrap a row: its
+frame walks down a row on every key. Whether a font has the 15 characters is not checked by anything. The
+editor's mark for what is refused is `✖` (U+2716), the one `error` prints. It was `✘` (U+2718).
+
+## The key hints
+
+`golden/keys.list` holds every item of the key hints of every walked screen, sorted, one a line: 22 of them
+today. `ptycheck.py keys <tape>...` prints the list and a test of `pty_screens.bats` compares it with the file,
+as another does for the characters. `golden.sh update` rewrites it, so a new item is a line of a diff a person
+reads. The list is closed on purpose: before a new item goes in, look for the word the key already has (`move`,
+`toggle`, `change`, `open`, `save`, `back`, `cancel`, `close`). An action row says what it asks for (`space
+find a service`, `space add a host`) and Enter says what it does on that row. Five of the 22 are words of the
+screens that are not on the kit yet (`↑/↓ navigate`, `⏎/→ select`, `←/→ change model`, `q back`, `← back`).
+Each leaves the list with the step that moves its screen.
 
 ## tmux as a second emulator
 
 Every other test here trusts the emulator of `ptydrive.py`. The last test of `pty_screens.bats` feeds the bytes
 of every walk to tmux, a second emulator that shares no code with it. It compares rows, cursor, screen and
-attributes at every stop. On Linux that was 445 stopped screens in 43 walks with no difference, in tmux 3.3a.
+attributes at every stop. On Linux that was 446 stopped screens in 43 walks with no difference, in tmux 3.3a.
 
 **CI must install tmux.** With no tmux on the host that test skips with `needs tmux`. `test.sh` counts that as
 a skip for a missing tool, so a suite leg that runs with `TEST_MAX_SKIPPED=0` fails. That is meant: a runner
@@ -438,15 +462,19 @@ escape reader's one second, the resize signal, the bytes of the arrows. `vnext_e
 breaks a thing no assertion looks at and the rules must catch. The entries named `vnext_screens_*` break
 one thing a test of `pty_screens.bats` must see: a colour, one column, a word, the window of a long list, a
 row erased before its text, a whole-screen erase, a new character and an escape sequence the emulator does not
-model. The entries named `vnext_ui_*` break the screen kit's region one thing at a time. Run one by its name:
+model. The entries named `vnext_ui_*` break the screen kit's region one thing at a time. Two of them,
+`vnext_ui_keys_q_quit` and `vnext_ui_keys_first_item`, change a word of the front screen's key hints that no
+assertion of their test reads: the rule `keys` must catch them. `vnext_screens_new_key_hint` draws an item
+`keys.list` does not hold. Run one by its name:
 
 ```bash
 test/mutation_regressions.sh vnext_egress_pty_alt_screen_enter
 test/mutation_regressions.sh vnext_screens_egress_colour_only
 ```
 
-A change to `_egress_frame_front`, `_egress_frame_build`, `_egress_frame_list`, `_egress_draw`, `_ui_open`,
+A change to `_egress_frame_front`, `_egress_frame_build`, `_egress_frame_list`, `_egress_legend_line`, `_egress_draw`, `_ui_open`,
 `_ui_paint`, `_ui_field`, `_config_picker_draw` or `_EGRESS_CHROME_LINES` can leave one of these entries with a
 sed that matches nothing. Run them by name after such a change. The tools themselves (`ptycheck.py`, `ptygold.py`,
-`ptydrive.py`) are not targets of the mutation harness. Three tests of `egress_pty.bats` hold that the rules and
-the flicker check see what they claim to see, on small programs that break one thing each.
+`ptydrive.py`) are not targets of the mutation harness. The tests of `egress_pty.bats` whose titles say `the
+rules` or `the flicker check` hold that each sees what it claims to see, on small programs that break one thing
+each.

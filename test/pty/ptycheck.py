@@ -29,6 +29,10 @@ USAGE
   ptycheck.py glyphs  <tape>...
       Every character outside ASCII that reached a stopped screen, with its
       East Asian width class. Exit 1 on a wide, combining or broken one.
+  ptycheck.py keys    <tape>...
+      Every item of the key hints of every screen redrawn in place, one a
+      line, sorted, then how many there are. test/pty/golden/keys.list is
+      this list for the scenes: a new item is a decision. Always exit 0.
   ptycheck.py wide    <tape>...
       The same bytes in a terminal that draws ambiguous-width characters two
       columns wide (a setting of Terminal.app and iTerm2). One summary line
@@ -66,6 +70,10 @@ THE RULES OF frames
             waited on: the cursor's row now is its row before minus the rows
             scrolled
   broken    no U+FFFD on the screen: a character cut in half
+  keys      the key hints of a screen redrawn in place start with
+            "↑/↓ move" and end with "q cancel" or "q close": one word for
+            a key on every screen. The key hints are the last row of the
+            frame when all of it is dim. Its items are two spaces apart
   The last stop of a walk that ended, as well:
   ended     the program ended by itself
   restored  off the alternate screen, cursor showing, no mouse or paste mode
@@ -283,6 +291,32 @@ class Replay:
 
 # ── frames ──────────────────────────────────────────────────────────────────
 
+KEYS_FIRST = "↑/↓ move"
+KEYS_LAST = ("q cancel", "q close")
+
+
+def key_hints(st):
+    """The items of the key hints of a screen redrawn in place, or None when
+    this stop shows none. The key hints are the last row in use at or below
+    the row the cursor waits on, when every character of it is dim and
+    nothing else. A typed field has a bold label there and a question is no
+    screen redrawn in place, so neither is read as key hints."""
+    if st.screen != "main" or not st.cursor_hidden or st.resized:
+        return None
+    used = [n for n in range(st.rows) if st.widths[n]]
+    if not used or used[-1] < st.cursor[0]:
+        return None
+    row = st.cells[used[-1]]
+    shown = [cell for cell in row if visible(cell) is not None and cell[0] != " "]
+    if not shown:
+        return None
+    for _, style in shown:
+        fg, bold, dim, underline = style
+        if not dim or bold or underline or fg:
+            return None
+    return [item for item in re.split(r" {2,}", st.lines[used[-1]].strip()) if item]
+
+
 def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
     """The broken rules of one tape, as (stop, rule, words)."""
     bad = []
@@ -343,6 +377,16 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
                     if k:
                         bad.append((st, "moved", "a screen redrawn in place moved %d row%s %s" % (
                             abs(k), "" if abs(k) == 1 else "s", "down" if k > 0 else "up")))
+                # One word for a key on every screen: the hints start with
+                # the keys that move and end with the key that leaves.
+                hints = key_hints(st)
+                if hints is not None:
+                    if hints[0] != KEYS_FIRST:
+                        bad.append((st, "keys", "the key hints start with \"%s\", not with \"%s\": %s" % (
+                            hints[0], KEYS_FIRST, "  ".join(hints))))
+                    if hints[-1] not in KEYS_LAST:
+                        bad.append((st, "keys", "the key hints end with \"%s\", not with \"%s\": %s" % (
+                            hints[-1], "\" or \"".join(KEYS_LAST), "  ".join(hints))))
             if st.outside:
                 bad.append((st, "outside", "%d cursor address%s beyond the window" % (st.outside, "" if st.outside == 1 else "es")))
             if not st.cursor_hidden and not stale:
@@ -378,7 +422,7 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False):
 
 
 RULES = ("screen", "edge", "wrap", "scroll", "outside", "cursor", "empty", "origin", "moved", "broken",
-         "ended", "restored", "colour", "column", "below")
+         "keys", "ended", "restored", "colour", "column", "below")
 
 
 def cmd_frames(argv):
@@ -583,6 +627,24 @@ def cmd_glyphs(argv):
     print("glyphs: %d outside ASCII, %d of ambiguous width, %d refused" % (
         len(seen), len(amb), len([ch for ch in seen if glyph_bad(ch)])))
     return rc
+
+
+# ── keys ────────────────────────────────────────────────────────────────────
+
+def cmd_keys(argv):
+    seen = set()
+    for path in argv:
+        rp = Replay(path)
+        for st in rp.stops:
+            if st.kind == "end":
+                continue
+            for item in key_hints(st) or []:
+                seen.add(item)
+    for item in sorted(seen):
+        print(item)
+    print("keys: %d item%s in the key hints of %d walk%s" % (
+        len(seen), "" if len(seen) == 1 else "s", len(argv), "" if len(argv) == 1 else "s"))
+    return 0
 
 
 # ── wide ────────────────────────────────────────────────────────────────────
@@ -856,8 +918,8 @@ def cmd_stops(argv):
 
 
 def main(argv):
-    cmds = {"frames": cmd_frames, "flicker": cmd_flicker, "glyphs": cmd_glyphs, "wide": cmd_wide,
-            "tmux": cmd_tmux, "stops": cmd_stops}
+    cmds = {"frames": cmd_frames, "flicker": cmd_flicker, "glyphs": cmd_glyphs, "keys": cmd_keys,
+            "wide": cmd_wide, "tmux": cmd_tmux, "stops": cmd_stops}
     if len(argv) < 3 or argv[1] not in cmds:
         sys.stdout.write(__doc__)
         return 0 if len(argv) > 1 and argv[1] in ("-h", "--help", "help") else 2

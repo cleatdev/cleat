@@ -36483,12 +36483,12 @@ _config_ring() {                         # <mem|cpu> <current> <custom pin> <sto
     if [[ "$kind" == mem ]]; then
       _CFG_MEM[i]="$stop"
       _CFG_MEM_D[i]="$shown"
+      # Its first line, then what is left of it without that line and the
+      # newline after it: nothing for a stop that brings no note.
       note="$(_config_mem_note "$stop" "$_CFG_VM_GB")"
       _CFG_MEM_N1[i]="${note%%$'\n'*}"
-      case "$note" in
-        *$'\n'*) _CFG_MEM_N2[i]="${note#*$'\n'}" ;;
-        *) _CFG_MEM_N2[i]="" ;;
-      esac
+      note="${note#"${_CFG_MEM_N1[i]}"}"
+      _CFG_MEM_N2[i]="${note#$'\n'}"
     else
       _CFG_CPU[i]="$stop"
       _CFG_CPU_D[i]="$shown"
@@ -36567,15 +36567,14 @@ _config_value_display() {                # <value>
 # drawn from 19 rows up. Project scope is 18 lines (19 with the line about an
 # ignored [egress] section). It is drawn from 15 rows up (16).
 _config_measure() {
-  local n="${#_CFG_CAP[@]}" fixed spare least="$_CONFIG_MIN_CAPS"
+  local n="${#_CFG_CAP[@]}" fixed spare
   fixed=$(( _CONFIG_CHROME_LINES + ${#_CFG_CTX[@]} + _EGRESS_CONFIG_ROW_LINES * _CFG_SHOW_EG + _CONFIG_GEN_ROW_LINES * _CFG_SHOW_GEN ))
   spare=$(( _UI_ROWS - 1 - fixed - n ))
   _CFG_PAGE="$n"
   _CFG_NOTE=0
   if [ "$spare" -lt 0 ]; then
-    if [ "$n" -lt "$least" ]; then least="$n"; fi
     _CFG_PAGE=$(( n + spare ))
-    [ "$_CFG_PAGE" -ge "$least" ] || return 1
+    [ "$_CFG_PAGE" -ge "$_CONFIG_MIN_CAPS" ] || return 1
     return 0
   fi
   # The note speaks for the stop memory is on, wherever the cursor is.
@@ -36614,10 +36613,9 @@ _config_frame() {
   local n="${#_CFG_CAP[@]}" i head mark label counter
   _config_measure || return 1
   # The capability rows a short window shows follow the cursor. On a row
-  # below them the window shows their end.
-  i="$_CFG_CUR"
-  if [ "$i" -ge "$n" ]; then i=$(( n - 1 )); fi
-  _ui_window "$i" "$n" "$_CFG_PAGE" "$_CFG_FIRST"
+  # below them the window shows their end: the kit's window never shows a
+  # row past the last.
+  _ui_window "$_CFG_CUR" "$n" "$_CFG_PAGE" "$_CFG_FIRST"
   _CFG_FIRST="$_UI_FIRST"
   _ui_begin
   _ui_title "Cleat config" "$_CFG_WHAT"
@@ -36878,7 +36876,6 @@ _config_load() {                         # <config file> <scope> <project>
   # enter, and then only by the egress flow the save hands off to.
   _CFG_EG_WAS=0
   _CFG_EG_VALID=1
-  _CFG_EG_WORDS=""
   if [[ "$_CFG_SHOW_EG" == 1 ]]; then
     eg_state="$(_egress_config_row_state)"
     if [[ "${eg_state%%|*}" == "1" ]]; then _CFG_EG_WAS=1; fi

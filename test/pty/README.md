@@ -576,8 +576,9 @@ they were not made again on the merged tree.
 - **What the machine reports.** The stand-in names no box. It names no VM size and no core count unless a
   scene's seed plants them. One scene does (`config-note`, a VM of 8 GB with 4 cores). So the memory note of `cleat
   config` is in its golden files as the warning alone: its two milder forms are held by `config.bats`.
-- **`cleat config` under a resize** as a golden frame or a walk of the suite. A window made too small while
-  it stands is held by one sourced test of `config.bats`. It was walked by hand on both bash versions.
+- **`cleat config` under a resize** as a golden frame. One walk of `regressions.bats` narrows its window, then
+  shortens it, then makes it too short. One sourced test of `config.bats` holds what the typed form takes
+  over. Both read the driver's emulator, which cuts a line where Terminal.app, iTerm2 and tmux fold it again.
 - **A window of the editor after a resize** as a golden frame. Its resize is held by assertions in
   `egress_pty.bats` and by the rules. The demo's two are golden frames (`demo-resize`, `demo-narrow`), in the
   driver's emulator alone.

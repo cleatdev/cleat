@@ -611,6 +611,69 @@ _cfg_lines() {                           # [<row>]
   refute_output --partial "The last row writes"
   run _cfg_lines 0
   assert_output "19"
+  # A policy in force is a tick on that row as the editor opens.
+  CFG_MORE="[egress]
+mode = strict
+pack = npm"
+  _cfg_load global
+  run _cfg_rows 0
+  assert_line "    [✔] Egress     strict   6 hosts, 2 packs.  cleat egress edits the list"
+}
+
+@test "config load: every capability has its tick or none, the last row's tick is drawn and a second load starts from the files alone" {
+  _cfg_window 30 80
+  _cfg_load here "git,env"
+  # One entry a capability, in their order: a frame reads each under strict
+  # mode, where a missing one ends the editor.
+  assert_equal "${#_CFG_ON[@]}" "${#KNOWN_CAPS[@]}"
+  assert_equal "${_CFG_ON[*]}" "1 0 1 0 0 0 0"
+  assert_equal "${#_CFG_DESC[@]}" "${#KNOWN_CAPS[@]}"
+  _config_ticked
+  _config_ticked
+  assert_equal "$_CFG_T" "git,env"
+  # What a person changed, then the last row ticked.
+  _CFG_GEN=1
+  run _cfg_rows $(( ${#KNOWN_CAPS[@]} + 3 ))
+  assert_line "  ▸ [✔] Also write these to this project's .cleat"
+  # An [egress] section that does not resolve: its row takes no tick.
+  CFG_MORE="[egress]
+allow = a.example"
+  _cfg_load here
+  assert_equal "$_CFG_EG_VALID" 0
+  assert_equal "$_CFG_EG_ON" 0
+  # Loaded again with a policy in force: the row is ticked and can be turned.
+  CFG_MORE="[egress]
+mode = strict"
+  _cfg_load here
+  assert_equal "$_CFG_EG_VALID" 1
+  assert_equal "$_CFG_EG_WAS" 1
+  assert_equal "$_CFG_EG_ON" 1
+  _CFG_CUR=5
+  _CFG_FIRST=2
+  _CFG_GEN=1
+  _CFG_VALW=30
+  # Loaded again for another file: nothing of the load before is left.
+  CFG_MORE=""
+  _cfg_load project ssh
+  assert_equal "$_CFG_CUR" 0
+  assert_equal "$_CFG_FIRST" 0
+  assert_equal "$_CFG_GEN" 0
+  assert_equal "$_CFG_SHOW_GEN" 0
+  assert_equal "$_CFG_SHOW_EG" 0
+  assert_equal "$_CFG_EG_WAS" 0
+  assert_equal "$_CFG_EG_ON" 0
+  assert_equal "$_CFG_VALW" 7
+  assert_equal "${_CFG_ON[*]}" "0 1 0 0 0 0 0"
+  assert_equal "${#_CFG_DESC[@]}" "${#KNOWN_CAPS[@]}"
+  run _cfg_lines 0
+  assert_output "18"
+  # The name column is never narrower than the word Egress, which stands in
+  # it: with two short capabilities alone the row keeps its name whole.
+  KNOWN_CAPS=(git ssh)
+  _cfg_load global
+  run _cfg_rows 0
+  assert_line "  ▸ [·] git     Mount ~/.gitconfig (read-only) for commit identity"
+  assert_line "    [·] Egress  off      new boxes reach your whole network"
 }
 
 @test "config frame: one row carries the cursor and a value under it keeps its column between two arrows" {
@@ -1589,6 +1652,14 @@ mode = open"
   assert_equal "${_CFG_MEM[_CFG_MI]}" default
   run _cfg_lines "$n"
   assert_output "22"
+  # The same in one shell, as the editor's loop has it: the frame after a
+  # stop with a note keeps no line of it.
+  _config_turn mem prev
+  _config_frame
+  assert_equal "$_UI_N" 25
+  _config_turn mem next
+  _config_frame
+  assert_equal "$_UI_N" 22
 }
 
 # The note is one thing said over two lines, so both carry one colour. The
@@ -1780,12 +1851,16 @@ allow = a.example"
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[caps]\nssh\n' > "$CLEAT_GLOBAL_CONFIG"
   _cfg_window 24 80
-  # Up at the first row stays there. git on, ssh off, hooks on, then enter.
-  ui_keys UP UP SPACE DOWN SPACE DOWN DOWN SPACE ENTER
+  # Up at the first row stays there: git on. Down twice and up once is the
+  # second row: ssh off. Then hooks on and enter.
+  ui_keys UP UP SPACE DOWN DOWN UP SPACE DOWN DOWN SPACE ENTER
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
   assert_success
   assert_output --partial "Saved to"
   refute_output --partial "Cancelled."
+  # The region is closed before the saved line: the cursor under the frame
+  # with one blank line between and shown again.
+  assert_output --partial $'\n\n\033[?25h'
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
   assert_output "git
 hooks"
@@ -1812,8 +1887,9 @@ hooks"
   _cfg_window 30 80
   for (( i = 0; i < n; i++ )); do downs="$downs DOWN"; done
   # Memory: left from default is the last stop, 8g. Then right twice is 4g
-  # and space is 6g. Cpus: right is 1, left twice goes round to 8.
-  ui_keys $downs LEFT RIGHT RIGHT SPACE DOWN RIGHT LEFT LEFT ENTER
+  # and space is 6g. Cpus: right is 1, space is 2, left three times goes
+  # round to 8.
+  ui_keys $downs LEFT RIGHT RIGHT SPACE DOWN RIGHT SPACE LEFT LEFT LEFT ENTER
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
   assert_success
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources memory
@@ -1962,11 +2038,17 @@ cpus = 8"
     fi
   }
   _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" > "$TEST_TEMP/out" <<< "done"
+  # The region is closed with its frame erased: up onto the blank line it
+  # opened with, everything below cleared, the cursor shown again.
+  run cat "$TEST_TEMP/out"
+  assert_output --partial $'\r\033[1A\033[J\033[?25h'
   run _cfg_plain < "$TEST_TEMP/out"
   # The frame is erased and the typed form shows the edits, then saves them.
+  # The typed form's own closing line is the last: the editor adds none.
   assert_output --partial "    [✔] git"
   assert_output --partial "Resources: memory=4g  cpus=all"
   assert_output --partial "Saved to"
+  refute_output --partial "Cancelled."
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
   assert_output "git"
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources memory

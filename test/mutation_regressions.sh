@@ -4487,18 +4487,18 @@ try "vnext_config_measure_context" "project scope is drawn from 15 rows, 16 with
 # The window of capabilities stood still while the cursor left it.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^  _ui_window "[$]i" "[$]n" "[$]_CFG_PAGE" "[$]_CFG_FIRST"$@  _ui_window 0 "$n" "$_CFG_PAGE" 0@
+  s@^  _ui_window "[$]_CFG_CUR" "[$]n" "[$]_CFG_PAGE" "[$]_CFG_FIRST"$@  _ui_window 0 "$n" "$_CFG_PAGE" 0@
 }
 SED
 try "vnext_config_window_follows" "the window of capabilities follows the cursor" "$CLI" "$CONFIG_BATS"
 
-# From a row below the capabilities the window showed the list's start.
+# The window forgot where it stood: it jumped back as the cursor went up.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^  if \[ "[$]i" -ge "[$]n" \]; then i=[$](( n - 1 )); fi$@  if [ "$i" -ge "$n" ]; then i=0; fi@
+  s@^  _CFG_FIRST="[$]_UI_FIRST"$@  _CFG_FIRST=0@
 }
 SED
-try "vnext_config_window_end" "the window of capabilities follows the cursor" "$CLI" "$CONFIG_BATS"
+try "vnext_config_window_stays_put" "the window of capabilities follows the cursor" "$CLI" "$CONFIG_BATS"
 
 # In a narrow window the label kept all its words and the counter of the
 # window of capabilities had no room: nothing said that the list goes on.
@@ -22419,6 +22419,113 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_config_resize_measures" "cleat config made narrower or shorter while it stood wrapped its rows"
+
+# Lines of the editor a sweep found no test of config.bats holding (one line
+# out at a time). Each has its assertion now and its entry here.
+
+# The ticks had no entry for a capability the file does not hold: under strict
+# mode a frame that reads one ends the editor.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^    _CFG_ON+=(0)$/d
+}
+SED
+try "vnext_config_load_ticks_array" "every capability has its tick or none, the last row" "$CLI" "$CONFIG_BATS"
+
+# A second load kept the cursor of the first.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^  _CFG_CUR=0$/d
+}
+SED
+try "vnext_config_load_starts_clean" "every capability has its tick or none, the last row" "$CLI" "$CONFIG_BATS"
+
+# A second load kept the tick of a policy the first one found.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^  _CFG_EG_WAS=0$/d
+}
+SED
+try "vnext_config_load_egress_reset" "every capability has its tick or none, the last row" "$CLI" "$CONFIG_BATS"
+
+# The name column was as narrow as the longest capability, the word Egress
+# not counted.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  _CFG_NAMEW=6 .*$@  _CFG_NAMEW=0@
+}
+SED
+try "vnext_config_load_name_column" "every capability has its tick or none, the last row" "$CLI" "$CONFIG_BATS"
+
+# The last row never showed its tick.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^    if \[ "[$]_CFG_GEN" = 1 \]; then mark=on; else mark=off; fi$@    mark=off@
+}
+SED
+try "vnext_config_frame_last_row_tick" "every capability has its tick or none, the last row" "$CLI" "$CONFIG_BATS"
+
+# A policy in force was no tick on the Egress row as the editor opened.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@then _CFG_EG_WAS=1; fi$@then _CFG_EG_WAS=0; fi@
+}
+SED
+try "vnext_config_load_egress_tick" "global scope outside a project has the Egress row" "$CLI" "$CONFIG_BATS"
+
+# The up arrow did nothing. Space on the cpus row did nothing.
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^    UP) .*$@    UP) : ;;@
+}
+SED
+try "vnext_config_key_up_moves" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  /^    SPACE)$/,/^      esac ;;$/{
+    s@^        cpus) _config_turn cpu next ;;$@        cpus) : ;;@
+  }
+}
+SED
+try "vnext_config_key_space_on_cpus" "the arrows turn a value both ways round its ring, space steps it forward and the last row" "$CLI" "$CONFIG_BATS"
+
+# The frame after a stop with a note kept the note's lines, empty.
+cat > "$SED_TMP" << 'SED'
+/^_config_measure()/,/^}$/{
+  /^  _CFG_NOTE=0$/d
+}
+SED
+try "vnext_config_note_reset" "it speaks for the stop memory is on, wherever the cursor is" "$CLI" "$CONFIG_BATS"
+
+# The region stayed open over the saved line: no blank line under the frame
+# and no cursor.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^  _ui_close keep$@  :@
+}
+SED
+try "vnext_config_close_keeps_frame" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
+
+# A window made too small: the frame was kept above the typed form, then the
+# editor went on after the typed form had ended and printed a second closing
+# line.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^    _ui_close erase$@    _ui_close keep@
+}
+SED
+try "vnext_config_handover_erases" "a window made too small while it stands hands what was ticked" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  /_config_picker_text "[$]config_file" "[$]scope" "[$]project" editor$/{
+    n
+    d
+  }
+}
+SED
+try "vnext_config_handover_returns" "a window made too small while it stands hands what was ticked" "$CLI" "$CONFIG_BATS"
 
 # The screens: a key of cleat config drew a cell twice (the frame painted
 # twice), the note's line lost its amber in a real terminal.

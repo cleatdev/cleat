@@ -14050,6 +14050,12 @@ ssh"
   run pty_frame typed
   assert_line "  \"project\" writes ./.cleat too. \"done\" to save, \"q\" to cancel"
   refute_output --partial "↑/↓ move"
+  # The region is closed under the typed form: the cursor shows at its
+  # prompt and what is typed there is echoed.
+  run pty_cursor typed
+  assert_output --partial "shown"
+  run pty_echo typed
+  assert_output "on"
   run pty_verdict
   assert_output "exit 0, terminal sane"
 }

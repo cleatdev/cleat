@@ -20264,7 +20264,7 @@ try "vnext_ui_resume_blank_line" "the review takes the frame's place as printed 
 # line: the shell's prompt was printed over the title.
 cat > "$SED_TMP" << 'SED'
 /^_ui_restore()/,/^}$/{
-  s@^  if \[ "\$_UI_AT" = lines \]; then printf '\\n'; else _ui_under; fi$@  if [ "$_UI_AT" = lines ]; then printf '\\n'; fi@
+  s@^    if \[ "\$_UI_AT" = lines \]; then printf '\\n'; else _ui_under; fi$@    if [ "$_UI_AT" = lines ]; then printf '\\n'; fi@
 }
 SED
 try "vnext_ui_restore_under_frame" "an interrupt restores the cursor, echo and the screen" "$CLI" "$EGRESS_UI_BATS"
@@ -20274,7 +20274,7 @@ try "vnext_egress_pty_restore_under_frame" "leave the Custom list" "$CLI" "$EGRE
 # own exit trap shows it again, so only the bytes of the kit can tell.
 cat > "$SED_TMP" << 'SED'
 /^_ui_restore()/,/^}$/{
-  /^  printf '\\033\[?25h'$/d
+  /^    printf '\\033\[?25h'$/d
 }
 SED
 try "vnext_ui_restore_shows_cursor" "closing puts the cursor under the frame or erases it" "$CLI" "$UI_KIT_BATS"
@@ -21800,6 +21800,119 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_screens_demo_resize" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# ── The window as it is and a screen's least width ──
+# Found by the check of the builders: a screen kept drawing in a window made
+# narrower than it had asked for. The kit could not see a window under 40
+# columns at all.
+
+# The kit asked the size readers with their floor, so a window of 30
+# columns was one of 40 to it and a screen that asks for 40 was drawn there.
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  s@^  _UI_COLS="\$(_term_cols real)"$@  _UI_COLS="$(_term_cols)"@
+}
+SED
+try "vnext_ui_measure_real_cols" "the window is held as the terminal told it" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_window_under_40_columns" "the screen kit took a window under 40 columns for one of 40"
+try "vnext_screens_demo_under_40_columns" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  s@^  _UI_ROWS="\$(_term_rows real)"$@  _UI_ROWS="$(_term_rows)"@
+}
+SED
+try "vnext_ui_measure_real_rows" "the window is held as the terminal told it" "$CLI" "$UI_KIT_BATS"
+
+# The word real no longer left the floor out of a reader.
+cat > "$SED_TMP" << 'SED'
+/^_term_cols()/,/^}$/{
+  s@^  if \[\[ "\${1:-}" != real \]\] && (( c < 40 )); then c=40; fi$@  if (( c < 40 )); then c=40; fi@
+}
+SED
+try "vnext_term_cols_real_no_floor" "the window is held as the terminal told it" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_term_rows()/,/^}$/{
+  s@^  if \[\[ "\${1:-}" != real \]\] && (( r < 5 )); then r=5; fi$@  if (( r < 5 )); then r=5; fi@
+}
+SED
+try "vnext_term_rows_real_no_floor" "the window is held as the terminal told it" "$CLI" "$UI_KIT_BATS"
+
+# The floor went for every caller: the screens that lay their rows out for
+# 40 columns at least were handed a window of 10.
+cat > "$SED_TMP" << 'SED'
+/^_term_cols()/,/^}$/{
+  /^  if \[\[ "\${1:-}" != real \]\] && (( c < 40 )); then c=40; fi$/d
+}
+SED
+try "vnext_term_cols_floor_stays" "_term_rows and _term_cols clamp a tiny terminal" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_term_rows()/,/^}$/{
+  /^  if \[\[ "\${1:-}" != real \]\] && (( r < 5 )); then r=5; fi$/d
+}
+SED
+try "vnext_term_rows_floor_stays" "_term_rows and _term_cols clamp a tiny terminal" "$CLI" "$SESSIONS_BATS"
+
+# A frame was painted in a window narrower than its screen had asked for:
+# the demo went on drawing at 53 columns with q cancel cut out of its hints.
+cat > "$SED_TMP" << 'SED'
+/^_ui_paint()/,/^}$/{
+  /^  \[ "\$_UI_COLS" -ge "\$_UI_MIN_COLS" \] || return 1$/d
+}
+SED
+try "vnext_ui_paint_min_cols" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_window_made_too_narrow" "a screen went on drawing in a window made narrower than it asked for"
+try "vnext_screens_demo_narrowed" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# At exactly the columns a screen asked for its frame was refused too.
+cat > "$SED_TMP" << 'SED'
+/^_ui_paint()/,/^}$/{
+  s@^  \[ "\$_UI_COLS" -ge "\$_UI_MIN_COLS" \] || return 1$@  [ "$_UI_COLS" -gt "$_UI_MIN_COLS" ] || return 1@
+}
+SED
+try "vnext_ui_paint_min_cols_exact" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+
+# A yes kept no number, so nothing held the region to it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  /^  _UI_MIN_COLS="\${1:-1}"$/d
+}
+SED
+try "vnext_ui_can_draw_keeps_min_cols" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+
+# A no kept the number it was asked with, for a screen that never opened.
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  s@^  _ui_measure$@  _ui_measure; _UI_MIN_COLS="${1:-1}"@
+}
+SED
+try "vnext_ui_can_draw_no_keeps_nothing" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+
+# A region that closed left its number to whatever opens next.
+cat > "$SED_TMP" << 'SED'
+/^_ui_close()/,/^}$/{
+  /^  _UI_MIN_COLS=0$/d
+}
+SED
+try "vnext_ui_close_drops_min_cols" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+
+# A value row under the cursor drew an arrow when its arrow arguments were
+# left out, the left one and the right one.
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  s@^    if \[ "\${7:-0}" = 1 \]; then l="‹"; fi$@    if [ "${7:-1}" = 1 ]; then l="‹"; fi@
+}
+SED
+try "vnext_ui_value_no_left_arrow_unasked" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  s@^    if \[ "\${8:-0}" = 1 \]; then r=" ›"; elif@    if [ "${8:-1}" = 1 ]; then r=" ›"; elif@
+}
+SED
+try "vnext_ui_value_no_right_arrow_unasked" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

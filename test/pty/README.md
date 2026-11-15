@@ -245,13 +245,22 @@ assertion for is held to them from the day it is walked:
 | `warning` | From a `! ` to the end of its row everything is amber. Where the `! ` starts its row, each row right under it that starts two columns further right is amber from its first character to its last: a warning is one colour on every line of it. The same for `✖ ` and red |
 | `foot` | The last row of the frame is dim from column 3 to its end (the key hints), or it holds a bold run from column 3 that ends in ` >` (a typed field). The row above it is empty, or it is a status line in column 3 with an empty row above it |
 
+The five hold a frame while a typed field is open on its last line too. The cursor shows there, after the
+field's label, so the frame is told another way: its first row is the row the hidden cursor waited on at the
+stop before, less the rows the terminal scrolled since. Its last row is the field's. The pane above an open
+field is where a refusal stands, which is why the rules must read it. What a person typed after the label is
+their own text and is read as no mark. A stop is taken for a field only when its row starts with a bold label
+that ends in `>` in column 3 and the stop before was the same screen. A question under printed lines is none
+and is not judged by the grammar. One limit: a walk whose very first stop is an open field has no stop before
+it, so that one stop is held by its golden frame alone. No screen of cleat opens on a field.
+
 The demo screen is made of the kit's builders and keeps all five in every window. The egress editor keeps them
 too as it is drawn today, before its rows move onto the builders. `cleat config`, `cleat kit`, `cleat session`
 and `cleat account` are older than the kit: the first row of none is a bold name with a dim parenthesis and
 `cleat account` has no blank row above its key hints. Their scenes name `title` and `foot` in `SCENE_KNOWN`
-with the step that moves each screen. Two tests of `egress_pty.bats` hold the rules themselves on a small
+with the step that moves each screen. Three tests of `egress_pty.bats` hold the rules themselves on a small
 program that draws a frame as the builders make one, then the same frame with one line broken for every way a
-rule can break.
+rule can break, then a frame with a typed field open and a line broken above it.
 
 A walk that breaks a rule on purpose says so: `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for lines that may wrap,
 `PTY_RULES=0` for no rule at all where the walk is a small program run by bash. `PTY_KNOWN=below,restored` names
@@ -263,7 +272,7 @@ after its fault is mended.
 
 `test/unit/pty_screens.bats` walks every scene of `scenes.bash` and compares each kept frame with its file in
 `golden/`, byte for byte: the rows, then the colour and weight of every run of characters. A change of a word, a
-column or a colour fails with a diff. There are 36 scenes, 53 files and 270 frames:
+column or a colour fails with a diff. There are 37 scenes, 55 files and 276 frames:
 
 | Scene | Windows | What it walks |
 |---|---|---|
@@ -285,7 +294,9 @@ column or a colour fails with a diff. There are 36 scenes, 53 files and 270 fram
 | `demo-project` | 24x80 | The demo's second level: value rows, the amber note, table rows, Esc back |
 | `demo-field` | 24x80 | The demo's typed field: the prompt, a refusal in red on both of its lines, a path taken |
 | `demo-resize` | 24x80 | The demo resized to 18x60, then to 12x40, where its typed form takes over |
-| `demo-ctrl-c`, `demo-small` | 24x80, 12x40 | The demo left with Ctrl-C and its typed form in a window too small |
+| `demo-narrow` | 24x80 | The demo made 24x53, one column under the 54 it asked for with rows to spare: no frame is drawn there and its typed form takes over |
+| `demo-ctrl-c` | 24x80 | The demo left with Ctrl-C |
+| `demo-small` | 12x40, 24x30 | The demo's typed form in a window too small, then in one of 30 columns, which is narrower than any screen of cleat asks for: its lines are cut or folded and none wraps |
 | `config-global`, `config-save`, `config-project` | 24x80, 30x100, 24x70 | `cleat config` under arrows, Space, Enter and Esc |
 | `config-egress-off` | 24x80 | The Egress row of `cleat config` turned off over a strict policy and saved: the editor opens on its flat list, with the key hint `space find a pack` |
 | `kit-list`, `kit-models` | 24x80 | `cleat kit` and its models screen as they are today |
@@ -387,14 +398,24 @@ CLEAT_BIN=test/pty/demo-screen.bash test/pty/walk.sh 20x80 9 -- frame 'press:<DO
 
 A screen on the kit ends every frame with `ESC[J`, so its walks use `frame` and `press:`. The demo's scenes
 are the three kinds of walk every screen on the kit has: its states (`demo-trust`, `demo-window`,
-`demo-project`, `demo-field`, `demo-resize`), one that ends in Ctrl-C (`demo-ctrl-c`) and one in a window too
-small for it (`demo-small`). Its golden files are what each builder draws: the title, a context line, a warning
+`demo-project`, `demo-field`, `demo-resize`, `demo-narrow`), one that ends in Ctrl-C (`demo-ctrl-c`) and one in
+a window too small for it (`demo-small`). Its golden files are what each builder draws: the title, a context line, a warning
 in the head, a label with its counter, rows with every kind of tick, tags, value rows, table rows, the pane
 with a warning and a refusal on two lines each, the status line, the key hints and a typed field. Beside them
 `pty_screens.bats` holds that no key on it erases, scrolls or draws a cell twice, that none of its screens
 breaks where ambiguous-width characters are drawn wide and that a hangup, Ctrl-C from the second level and
 Ctrl-C from the typed field each end it with status 130 and nothing written. `smoke.bats` runs its typed form
 off a terminal to the end of input.
+
+**A window too narrow.** The demo asks `_ui_can_draw 54 16` once. The kit keeps the 54: while the region is
+open `_ui_paint` writes no frame in a window with fewer columns, so the loop ends and the demo runs its typed
+form, as it does when the window gets too short. A frame function holds the rows of its own views and never
+the columns. `demo-narrow` walks it one column under the number. The kit reads the window as the terminal
+tells it, with no least size of its own: until 2026-11-15 it took any window under 40 columns for one of 40, so
+a screen that asked for 40 was drawn in a window of 30 with every row wrapped. `demo-small` at 24x30 walks a
+window that narrow. The builders themselves keep a line inside the window from 11 columns up. Under that the
+part of a row that is never cut is wider than the window (8 columns, 10 on a value row with both arrows), which
+`ui_kit.bats` holds at both edges. A screen's own least width is what keeps a frame out of such a window.
 
 ## Every screen is known and walked
 
@@ -474,10 +495,11 @@ time: a slow redraw passes.
 `golden/glyphs.list` holds every character outside ASCII that reaches a screen: 15 of them, 9 of ambiguous
 width, none wide. A new one fails the test. The last line of the list counts the screens that break in a
 terminal set to draw ambiguous-width characters two columns wide (a setting of Terminal.app and iTerm2, off by
-default): 21 of 482. It was 34 of 402 while the editor's pane stood two columns further right: at 60 columns a
+default): 21 of 486. It was 34 of 402 while the editor's pane stood two columns further right: at 60 columns a
 pane line with an arrow in it then reached the edge. None of the 21 is a screen of the demo. The kit's builders
 budget every such character two columns (the dot of an empty tick box, an arrow in a label or a key hint, the
-ellipsis of a cut), so a screen made of them wraps nowhere under that setting. A test holds the demo's 51
+ellipsis of a cut), so a frame made of them wraps no row under that setting in a window of 11 columns or more
+(see The demo screen for what is narrower). A test holds the demo's 55
 stopped screens to 0. The 21 are the editor's at 70 columns and leave when its rows move onto the builders. Drawn in place such a screen does not only wrap a row: its
 frame walks down a row on every key. Whether a font has the 15 characters is not checked by anything. The
 editor's mark for what is refused is `✖` (U+2716), the one `error` prints. It was `✘` (U+2718).
@@ -500,10 +522,10 @@ pack` (the flat list behind the Egress row of `cleat config`). The scenes `egres
 
 Every other test here trusts the emulator of `ptydrive.py`. The last test of `pty_screens.bats` feeds the bytes
 of every walk to tmux, a second emulator that shares no code with it. It compares rows, cursor, screen and
-attributes at every stop. On Linux that was 531 stopped screens in 52 walks with no difference, in tmux 3.3a.
-The scene `demo-resize` is compared apart and none of its four stops is: each comes after a resize of the
-shell's own screen, where tmux folds the lines again and xterm and the driver cut them. What stood there before
-the resize is no screen of cleat's to answer for.
+attributes at every stop. On Linux that was 534 stopped screens in 53 walks with no difference, in tmux 3.3a.
+The scenes `demo-resize` and `demo-narrow` are compared apart and none of their seven stops is: each comes after
+a resize of the shell's own screen, where tmux folds the lines again and xterm and the driver cut them. What
+stood there before the resize is no screen of cleat's to answer for.
 
 **CI must install tmux.** With no tmux on the host that test skips with `needs tmux`. `test.sh` counts that as
 a skip for a missing tool, so a suite leg that runs with `TEST_MAX_SKIPPED=0` fails. That is meant: a runner
@@ -561,7 +583,11 @@ assertion of their test reads: the rule `keys` must catch them. `vnext_screens_n
 colour or a column of one builder (`_ui_note`, `_ui_title`, `_ui_row`, `_ui_pane`, `_ui_warn`, `_ui_keys`) and
 names a test whose assertions read no colour, so the rules `margin`, `title`, `mark`, `warning` and `foot` must
 catch it in the walks of the demo. `vnext_screens_demo_*` break what only the demo's golden frames or its walks
-see. Every other rule a builder keeps has its entry against `test/unit/ui_kit.bats`. Run one by its name:
+see. Two of them take out what holds a screen to the window it asked for: `vnext_screens_demo_narrowed` lets a
+frame be painted in a window narrower than that (the walk `demo-narrow` must catch it) and
+`vnext_screens_demo_under_40_columns` makes the kit read a window under 40 columns as one of 40 again
+(`demo-small` at 24x30 must). Every other rule a builder keeps has its entry against `test/unit/ui_kit.bats`.
+Run one by its name:
 
 ```bash
 test/mutation_regressions.sh vnext_egress_pty_alt_screen_enter

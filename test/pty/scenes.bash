@@ -52,7 +52,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-ctrl-c demo-small config-global config-save config-project config-ctrl-c config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-save config-project config-ctrl-c config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -279,6 +279,14 @@ scene_demo_resize() {
     "key:q<ENTER>" exit)
 }
 
+scene_demo_narrow() {
+  SCENE_ABOUT="The demo in a window made too narrow for it with rows to spare: 24x80 made 24x53, one column under the 54 its key hints need. The next key draws no frame there: the frame is erased and the typed form goes on under the blank line."
+  SCENE_SCREEN=trust
+  SCENE_CLI=demo
+  SCENE_SIZES="24x80"
+  SCENE_STEPS=(frame snap:before "resize:24x53" "key:<DOWN>" "at:>" snap:typed-form "key:q<ENTER>" exit)
+}
+
 scene_demo_ctrl_c() {
   SCENE_ABOUT="The demo left with Ctrl-C: the frame stays, one blank line under it and no closing line."
   SCENE_SCREEN=trust
@@ -288,11 +296,11 @@ scene_demo_ctrl_c() {
 }
 
 scene_demo_small() {
-  SCENE_ABOUT="The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done."
+  SCENE_ABOUT="The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done. Then the same in a window of 30 columns, narrower than any screen of cleat asks for, where the typed form cuts and folds its lines and wraps none."
   SCENE_SCREEN=trust
   SCENE_FORM=typed
   SCENE_CLI=demo
-  SCENE_SIZES="12x40"
+  SCENE_SIZES="12x40 24x30"
   SCENE_STEPS=("at:>" snap:typed-form "key:1<ENTER>" "wait:[·] api-server" "at:>" snap:unticked "key:done<ENTER>" exit)
 }
 

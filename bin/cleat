@@ -480,23 +480,29 @@ _sessions_safe_title() {
 # 40 columns wide makes every row wrap, which is what actually destroys a
 # fixed-height redraw. So callers that care must ask _term_size themselves and
 # refuse, the way cmd_sessions does before it ever opens the picker.
+#
+# Asked with the word real the floor is left out and a window of 30 columns
+# is 30 columns. The screen kit asks so. It draws in place, where a row one
+# column too wide walks the frame down the window, so it must be able to
+# refuse a window narrower than a screen asked for. The 200 stays for it
+# too, since a line shorter than its window wraps nowhere.
 _term_cols() {
   local c
   c="$(_term_size)"
   c="${c#* }"
   case "$c" in ''|0*|*[!0-9]*) c=80 ;; esac
-  (( c < 40 ))  && c=40
+  if [[ "${1:-}" != real ]] && (( c < 40 )); then c=40; fi
   (( c > 200 )) && c=200
   printf '%s' "$c"
 }
 
-# Terminal height, same contract.
+# Terminal height, same contract: never under 5 rows unless asked with real.
 _term_rows() {
   local r
   r="$(_term_size)"
   r="${r%% *}"
   case "$r" in ''|0*|*[!0-9]*) r=24 ;; esac
-  (( r < 5 ))   && r=5
+  if [[ "${1:-}" != real ]] && (( r < 5 )); then r=5; fi
   (( r > 200 )) && r=200
   printf '%s' "$r"
 }
@@ -702,19 +708,25 @@ _read_esc_rest() {
 # ESC[?25l, ESC[?25h and colours.
 #
 # Four things hold a region together. No line is wider than the window minus
-# one column, so none wraps. No frame is taller than the window minus one
-# row: drawn from any row it then scrolls the terminal by the rows it lacks
-# and its first line stays in view, so the way back up is always the frame's
-# own height. While a key is awaited the cursor is hidden in column 1 of the
-# frame's first line. The one exception is a typed field, where it stands
-# after the typed text on the frame's last line. Nothing else prints while a
-# frame stands.
+# one column, so none wraps: the builders cut every line to it and no frame
+# is painted in a window narrower than its screen asked for. No frame is
+# taller than the window minus one row: drawn from any row it then scrolls
+# the terminal by the rows it lacks and its first line stays in view, so the
+# way back up is always the frame's own height. While a key is awaited the
+# cursor is hidden in column 1 of the frame's first line. The one exception
+# is a typed field, where it stands after the typed text on the frame's last
+# line. Nothing else prints while a frame stands.
 
 # 1 while a region is open: set by _ui_open, cleared when it closes.
 _UI_ON=0
-# The window as _ui_measure read it.
+# The window as _ui_measure read it: its rows and columns as the terminal
+# told them, 200 at most and never raised to a number a layout would like.
 _UI_ROWS=24
 _UI_COLS=80
+# The fewest columns the screen can be drawn in, as it said when it asked
+# _ui_can_draw. No frame is painted in a window narrower than that. 0 when no
+# screen said: a region that closes takes its number with it.
+_UI_MIN_COLS=0
 # 1 after the terminal said it was resized. The next key measures again.
 _UI_WINCH=0
 # The key _ui_key read: UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC OTHER.
@@ -755,9 +767,12 @@ _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_
 _UI_SCREENS="egress:Cleat egress"
 # The name the open region was opened under.
 _UI_NAME=""
-# The widest a line may be: the window's columns minus one. The last column
-# is never written, since a character there makes a terminal wrap or eat the
-# erase that follows it. Set when a frame begins.
+# The widest a line may be: the window's columns minus one, as _ui_measure
+# read them (199 at most). The last column is never written, since a
+# character there makes a terminal wrap or eat the erase that follows it.
+# Set when a frame begins. The builders keep every line inside it from a
+# window of 11 columns up. See the banner of the builders for what is
+# narrower.
 _UI_W=79
 # What the key function of a screen decided. _ui_loop runs until it is set.
 _UI_ACT=""
@@ -789,9 +804,15 @@ _ui_colours() {
 
 # The window, measured when a screen opens and again after the terminal says
 # it was resized (SIGWINCH), never on a key. A function, so a test can set it.
+#
+# The window as it is (real): _term_rows and _term_cols otherwise answer no
+# fewer than 5 rows and 40 columns, the least a layout of rows can use. With
+# that floor the kit took a window of 30 columns for one of 40. A screen
+# that asked for 40 was drawn there, every row cut to 39 columns wrapped and
+# the frame walked down the window a row on every key.
 _ui_measure() {
-  _UI_ROWS="$(_term_rows)"
-  _UI_COLS="$(_term_cols)"
+  _UI_ROWS="$(_term_rows real)"
+  _UI_COLS="$(_term_cols real)"
 }
 
 # The terminal's own echo off for as long as a screen reads keys, then back
@@ -860,11 +881,18 @@ _ui_terminal() {
 # The one spelling of "a person at a window that can hold this": a terminal
 # as above with at least <columns> by <rows>. It measures the window. The
 # caller runs its typed form or its plain list when this says no.
+#
+# A yes keeps <columns> for the region that opens next. A window narrowed
+# under it while the screen stands gets no frame (_ui_paint), so the loop
+# ends and the caller runs its typed form, as it would have had the window
+# been that narrow from the start. The rows are the frame function's to
+# hold: only it knows how tall each of its views is.
 _ui_can_draw() {                         # <min columns> <min rows>
   _ui_terminal || return 1
   _ui_measure
   [ "$_UI_COLS" -ge "${1:-1}" ] || return 1
   [ "$_UI_ROWS" -ge "${2:-1}" ] || return 1
+  _UI_MIN_COLS="${1:-1}"
   return 0
 }
 
@@ -976,14 +1004,13 @@ _ui_gone() {
 # After a hangup the terminal is gone and takes no byte, so these writes
 # fail. Strict mode took that failure for the command's own: a screen whose
 # window was closed ended with status 1, where a signal ends it with 130.
-# The writes are let fail. The two lines keep their own indent so that what
-# names them finds them.
+# The writes are let fail.
 _ui_restore() {
   [ "$_UI_ON" = 1 ] || return 0
   _UI_ON=0
   {
-  if [ "$_UI_AT" = lines ]; then printf '\n'; else _ui_under; fi
-  printf '\033[?25h'
+    if [ "$_UI_AT" = lines ]; then printf '\n'; else _ui_under; fi
+    printf '\033[?25h'
   } 2>/dev/null || true
   _ui_echo_restore
   return 0
@@ -993,10 +1020,12 @@ _ui_restore() {
 # blank line between, so the frame stays in the scrollback. erase: the frame
 # cleared and the cursor on the blank line the region opened with. Under
 # printed lines neither writes anything. Then the cursor, echo and every trap
-# as they were. Nothing when no region is open.
+# as they were. The columns the screen asked for go with it: they are no
+# other screen's. Nothing when no region is open.
 _ui_close() {                            # keep | erase
   [ "$_UI_ON" = 1 ] || return 0
   _UI_ON=0
+  _UI_MIN_COLS=0
   if [ "${1:-keep}" = erase ]; then _ui_gone; else _ui_under; fi
   _UI_AT=none
   printf '\033[?25h'
@@ -1071,10 +1100,14 @@ _ui_line() {
 # typed field the cursor is hidden and taken back to the first line in the
 # same write. rc 1 with nothing written when the frame has more lines than
 # the window has rows minus one: such a frame would push its own first line
-# out of the window and the way back up would be lost.
+# out of the window and the way back up would be lost. The same when the
+# window has fewer columns than the screen asked for (_ui_can_draw): its
+# builders would cut the key that leaves out of the key hints. Under a
+# builder's own least width a row would wrap.
 _ui_paint() {
   local pre="" up=""
   [ "$_UI_N" -le $(( _UI_ROWS - 1 )) ] || return 1
+  [ "$_UI_COLS" -ge "$_UI_MIN_COLS" ] || return 1
   if [ "$_UI_AT" = prompt ]; then
     pre=$'\033[?25l\r'
     if [ "$_UI_DRAWN" -gt 1 ]; then pre+=$'\033['"$(( _UI_DRAWN - 1 ))A"; fi
@@ -1422,10 +1455,15 @@ _ui_fold() {                             # <text> <width> <max>
 # blank, labels and rows, the pane, a blank, the status line, the key hints.
 # Each adds one line to the frame (the pane adds its own) and counts it.
 # Each takes plain text, counts its columns (_ui_width), cuts it to the
-# window and only then adds colour, so no line a screen builds can be wider
-# than _UI_W and none can wrap. A screen never writes an escape sequence and
-# never colours a text itself. A row's own glyph of ambiguous width (the dot
-# of an empty tick box, a radio dot) is charged to the last text of its row.
+# window and only then adds colour. So from a window of 11 columns up no
+# line a screen builds is wider than _UI_W and none wraps. Under 11 columns
+# the part of a row that is never cut (the margin, the cursor's mark and a
+# tick box: 8 columns, 10 on a value row with both arrows) is wider than the
+# window itself. No frame belongs there. What keeps one out is the screen's
+# own least width, which it hands to _ui_can_draw and _ui_paint then holds.
+# A screen never writes an escape sequence and never colours a text itself.
+# A row's own glyph of ambiguous width (the dot of an empty tick box, a
+# radio dot) is charged to the last text of its row.
 
 # The title line: <name> in bold at column 3, then <what> dim in a
 # parenthesis. The first line of every frame. A second screen about one

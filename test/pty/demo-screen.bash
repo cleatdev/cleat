@@ -104,7 +104,10 @@ _trustpick_pane() {
 
 # 3. The frame function: the kit's builders in the order of a screen. It
 # writes no escape sequence and colours nothing itself. rc 1 when the window
-# cannot hold the screen, which sends the caller to the typed form.
+# has too few rows for the view it draws, which sends the caller to the typed
+# form. It does not ask about the columns: the kit holds the number the
+# screen handed to _ui_can_draw and paints no frame in a window narrower
+# than that.
 _trustpick_frame() {
   case "$TP_VIEW" in
     project) _trustpick_frame_project ;;
@@ -307,27 +310,43 @@ _trustpick_kept() {
   TP_KEPT="$kept"
 }
 
+# A dim line of the typed form, folded at its spaces to the window.
+_trustpick_say() {                       # <text>
+  local i=0
+  _ui_fold "$1" $(( _UI_COLS - 3 )) 4
+  # _UI_FOLD is the kit's own name: _ui_fold filled it a line ago.
+  # shellcheck disable=SC2153
+  while [ "$i" -lt "${#_UI_FOLD[@]}" ]; do
+    echo -e "  ${DIM}${_UI_FOLD[i]}${RESET}"
+    i=$(( i + 1 ))
+  done
+}
+
 # 1. The typed form: the same title, the rows as numbered lines and a prompt
 # that takes a line. What a pipe, CI and a window too small get. The end of
 # input leaves as q does and never saves.
 _trustpick_text() {
-  local in i mark w=$(( _UI_COLS - 1 ))
+  local in i mark room w=$(( _UI_COLS - 1 ))
   echo ""
-  # Printed lines are cut to the window like the lines of a frame, so the
-  # typed form wraps nothing in the narrowest window there is.
+  # Printed lines are cut or folded to the window like the lines of a frame.
+  # A typed form is what a window too narrow for the screen gets, so it must
+  # not wrap in one. It is walked at 40 columns and at 30.
   _ui_fit "(projects whose .cleat you approved)" $(( w - 14 ))
   echo -e "  ${BOLD}Cleat trust${RESET} ${DIM}${_UI_T}${RESET}"
   while :; do
     i=0
     while [ "$i" -lt "$TP_N" ]; do
-      case "${TP_MARK[i]}" in on) mark="[✔]" ;; no) mark="[✖]" ;; *) mark="[·]" ;; esac
+      # The dot of an empty box is a glyph of ambiguous width: a row that
+      # has one gives up a column for the terminals that draw it wide.
+      room=$(( w - 9 ))
+      case "${TP_MARK[i]}" in on) mark="[✔]" ;; no) mark="[✖]" ;; *) mark="[·]"; room=$(( w - 10 )) ;; esac
       _ui_pad "${TP_NAME[i]}" "$TP_NAMEW"
-      _ui_fit "$_UI_T  ${TP_PATH[i]}" $(( w - 9 ))
+      _ui_cut "$_UI_T  ${TP_PATH[i]}" "$room"
       printf '  %2d %s %s\n' $(( i + 1 )) "$mark" "$_UI_T"
       i=$(( i + 1 ))
     done
-    echo -e "  ${DIM}A number ticks or unticks a row.${RESET}"
-    echo -e "  ${DIM}done saves. q leaves.${RESET}"
+    _trustpick_say "A number ticks or unticks a row."
+    _trustpick_say "done saves. q leaves."
     printf '  > '
     IFS= read -r in || { echo ""; info "Cancelled."; return 0; }
     in="${in#"${in%%[![:space:]]*}"}"
@@ -348,7 +367,7 @@ _trustpick_text() {
         off) TP_MARK[$(( in - 1 ))]=on ;;
       esac
     else
-      echo -e "  ${DIM}Type the number of a row, done or q.${RESET}"
+      _trustpick_say "Type the number of a row, done or q."
     fi
     echo ""
   done
@@ -361,7 +380,8 @@ demo_trust_pick() {
   # Fifteen lines at most, a project's screen, which need sixteen rows: a
   # frame leaves one row of what was above it. Fifty-four columns hold the
   # widest key hints, which must never be cut: they end in the key that
-  # leaves.
+  # leaves. The kit keeps that number while the region is open, so a window
+  # narrowed under it ends the loop below as one too short does.
   if ! _ui_can_draw 54 16; then
     _trustpick_text
     return 0

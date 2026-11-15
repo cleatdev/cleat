@@ -27,7 +27,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 270 frames of 53 walks in 36 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 276 frames of 55 walks in 37 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-list">account-list</a><br>
@@ -39,6 +39,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#config-save">config-save</a><br>
 <a href="#demo-ctrl-c">demo-ctrl-c</a><br>
 <a href="#demo-field">demo-field</a><br>
+<a href="#demo-narrow">demo-narrow</a><br>
 <a href="#demo-project">demo-project</a><br>
 <a href="#demo-resize">demo-resize</a><br>
 <a href="#demo-small">demo-small</a><br>
@@ -1861,6 +1862,84 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <b class="cur"> </b>
 </pre></figure>
 </div>
+<h2 id="demo-narrow">demo-narrow</h2>
+<p>The demo in a window made too narrow for it with rows to spare: 24x80 made 24x53, one column under the 54 its key hints need. The next key draws no frame there: the frame is erased and the typed form goes on under the blank line.</p>
+<p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>before <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+  <i class="s1">File: ~/.config/cleat/trusted</i>
+  <i class="s5">! A demo of the screen kit. It reads no file and saves nothing.</i>
+
+  <i class="s1">Projects (space toggles, → opens)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">api-server</i>  ~/work/api-server             <i class="s1">setup</i>
+    [<i class="s2">✔</i>] web         <i class="s1">~/work/web</i>
+    [<i class="s2">✔</i>] docs        <i class="s1">~/work/docs</i>                   <i class="s5">! changed</i>
+    [<i class="s6">✖</i>] old-site    <i class="s1">~/work/old-site               gone</i>
+    [<i class="s2">✔</i>] infra       <i class="s1">~/work/infra</i>
+    [+] Another project
+
+    <i class="s1">Its .cleat runs 2 setup lines once in every new box.</i>
+    <i class="s1">Forgetting a project makes Cleat ask again at its next start.</i>
+
+
+  <i class="s1">On save:</i> 4 trusted, 1 forgotten
+  <i class="s1">↑/↓ move  space toggle  → open  ⏎ save  q cancel</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>typed-form <span>main screen, cursor at row 10 col 5</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+   1 [✔] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whose .cleat you approved)</i>
+   1 [✔] api-server  ~/work/api-server
+   2 [✔] web         ~/work/web
+   3 [✔] docs        ~/work/docs
+   4 [✖] old-site    ~/work/old-site
+   5 [✔] infra       ~/work/infra
+  <i class="s1">A number ticks or unticks a row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; q
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
 <h2 id="demo-project">demo-project</h2>
 <p>The demo&#x27;s second level, opened with the right arrow: a project&#x27;s own screen under its name, the memory turned up to 8g with its amber note and no arrow left to turn, the cpus row, a setup line under the cursor, then esc back to the list.</p>
 <p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
@@ -2138,7 +2217,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="demo-small">demo-small</h2>
-<p>The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done.</p>
+<p>The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done. Then the same in a window of 30 columns, narrower than any screen of cleat asks for, where the typed form cuts and folds its lines and wraps none.</p>
 <p><span class="k">test/pty/demo-screen.bash</span> &nbsp; setup: <span class="k">made-up projects, no file read</span></p>
 <h3>40 columns by 12 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
@@ -2178,6 +2257,81 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   &gt; done
   <i class="s2">✔ Kept 3 of 5. A demo writes nothing.</i>
 <b class="cur"> </b></pre></figure>
+</div>
+<h3>30 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>typed-form <span>main screen, cursor at row 11 col 5</span></figcaption><pre style="width:30ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whos…</i>
+   1 [✔] api-server  ~/work…
+   2 [✔] web         ~/work…
+   3 [✔] docs        ~/work…
+   4 [✖] old-site    ~/work…
+   5 [✔] infra       ~/work…
+  <i class="s1">A number ticks or unticks a</i>
+  <i class="s1">row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>unticked <span>main screen, cursor at row 21 col 5</span></figcaption><pre style="width:30ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whos…</i>
+   1 [✔] api-server  ~/work…
+   2 [✔] web         ~/work…
+   3 [✔] docs        ~/work…
+   4 [✖] old-site    ~/work…
+   5 [✔] infra       ~/work…
+  <i class="s1">A number ticks or unticks a</i>
+  <i class="s1">row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; 1
+
+   1 [·] api-server  ~/wor…
+   2 [✔] web         ~/work…
+   3 [✔] docs        ~/work…
+   4 [✖] old-site    ~/work…
+   5 [✔] infra       ~/work…
+  <i class="s1">A number ticks or unticks a</i>
+  <i class="s1">row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; <b class="cur"> </b>
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:30ch">
+  <i class="s0">Cleat trust</i> <i class="s1">(projects whos…</i>
+   1 [✔] api-server  ~/work…
+   2 [✔] web         ~/work…
+   3 [✔] docs        ~/work…
+   4 [✖] old-site    ~/work…
+   5 [✔] infra       ~/work…
+  <i class="s1">A number ticks or unticks a</i>
+  <i class="s1">row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; 1
+
+   1 [·] api-server  ~/wor…
+   2 [✔] web         ~/work…
+   3 [✔] docs        ~/work…
+   4 [✖] old-site    ~/work…
+   5 [✔] infra       ~/work…
+  <i class="s1">A number ticks or unticks a</i>
+  <i class="s1">row.</i>
+  <i class="s1">done saves. q leaves.</i>
+  &gt; done
+  <i class="s2">✔ Kept 3 of 5. A demo writ…</i>
+<b class="cur"> </b>
+</pre></figure>
 </div>
 <h2 id="demo-trust">demo-trust</h2>
 <p>The screen kit&#x27;s demo, no command of cleat: a list as it opens, a tick taken off, the row whose .cleat changed with its amber pane, the row that is gone with its red pane, the row that adds one, then enter. Then the same in the smallest window that holds it, where the list gets a window and its texts are cut.</p>

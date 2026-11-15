@@ -153,12 +153,19 @@ _run_of() {                              # <n> <character>
   # What runs after a screen (a save that talks to Docker, the command that
   # opened the editor from cleat config) must not meet the screen's own
   # traps: they belong to a screen that is gone.
+  #
+  # A signal the shell was started with ignored can be neither trapped nor
+  # reset, by this shell or by any: a suite started under nohup has the
+  # hangup so. Its line (trap -- '' SIGHUP) stood before the region opened,
+  # is no trap of the region's and is not counted as left behind. Written to
+  # a file first: bash 3.2 prints no trap from inside a pipe.
   _probe() {
     _ui_open egress > /dev/null
     trap -p INT TERM HUP WINCH
     echo "closed:"
     _ui_close "$1" > /dev/null
-    trap -p INT TERM HUP WINCH
+    trap -p INT TERM HUP WINCH > "$TEST_TEMP/traps.after"
+    grep -v "^trap -- '' SIG" "$TEST_TEMP/traps.after" || true
   }
   local how
   for how in keep erase; do
@@ -167,6 +174,10 @@ _run_of() {                              # <n> <character>
     assert_output --partial "((_UI_WINCH = 1))"
     assert_equal "${output##*closed:}" ""
   done
+  # The filter lets nothing of the region's through: a trap that is set
+  # reads trap -- 'exit 130' SIGINT, never with an empty command.
+  run grep -c "^trap -- '' SIG" <<< "trap -- 'exit 130' SIGINT"
+  assert_output 0
 }
 
 @test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line while one taller than the window less a row is never painted" {
@@ -367,6 +378,120 @@ _run_of() {                              # <n> <character>
   _is_interactive() { return 1; }
   run _ui_can_draw 60 22
   assert_failure
+}
+
+@test "screen kit: the window is held as the terminal told it, so a screen that asks for 40 columns is refused in a window of 39, as it opens and after a resize" {
+  # Through the real size readers, from the file, with a stand-in for stty:
+  # this file's setup pins the window by replacing them, with numbers the
+  # real ones never answer. They answer no fewer than 40 columns and 5 rows,
+  # the least a layout of rows can use. The kit took a window of 30 columns
+  # for one of 40 through them: a screen that asked for 40 was drawn there
+  # with every row wrapped. cleat config, cleat kit and cleat session ask
+  # for 40.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p; /^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  TERM=xterm-256color
+  stty() { echo "24 39"; }
+  run _ui_can_draw 40 10
+  assert_failure
+  run _ui_can_draw 39 10
+  assert_success
+  _ui_measure
+  assert_equal "$_UI_ROWS $_UI_COLS" "24 39"
+  # The readers themselves still answer the floor to every other caller.
+  run _term_cols
+  assert_output 40
+  run _term_cols real
+  assert_output 39
+  stty() { echo "24 40"; }
+  run _ui_can_draw 40 10
+  assert_success
+  # The rows the same way: 4 are 4 and not 5.
+  stty() { echo "4 100"; }
+  run _ui_can_draw 40 5
+  assert_failure
+  run _ui_can_draw 40 4
+  assert_success
+  _ui_measure
+  assert_equal "$_UI_ROWS $_UI_COLS" "4 100"
+  run _term_rows
+  assert_output 5
+  run _term_rows real
+  assert_output 4
+  # A window made narrower while a screen stands: the next key measures it
+  # as it is, so the screen's frame function can tell and so can the kit.
+  stty() { echo "24 80"; }
+  _ui_can_draw 40 10
+  stty() { echo "24 30"; }
+  _UI_WINCH=1
+  _ui_resized
+  assert_equal "$_UI_ROWS $_UI_COLS" "24 30"
+  _ui_begin
+  assert_equal "$_UI_W" 29
+  # Wider than any layout gains from: 200 at most, in both.
+  stty() { echo "900 900"; }
+  _ui_measure
+  assert_equal "$_UI_ROWS $_UI_COLS" "200 200"
+  # A size that was never told still reads as 24 by 80 here. _ui_can_draw
+  # refuses such a terminal before it measures.
+  stty() { echo "0 0"; }
+  tput() { return 1; }
+  _ui_measure
+  assert_equal "$_UI_ROWS $_UI_COLS" "24 80"
+}
+
+@test "screen kit: no frame is painted in a window narrower than the screen asked for, from its yes until its region closes" {
+  # A screen hands its least width to _ui_can_draw once. The kit keeps it:
+  # a window narrowed under it while the screen stands gets no frame, the
+  # loop ends with status 1 and the caller runs its typed form. Before, a
+  # frame function had to remember the columns itself. The demo screen did
+  # not: it went on drawing at 53 columns with the key that leaves cut out
+  # of its key hints.
+  _ui_echo_off() { :; }
+  LOOP_N=0
+  assert_equal "$_UI_MIN_COLS" 0
+  # A no keeps no number.
+  _window 24 53
+  run _ui_can_draw 54 4
+  assert_failure
+  _ui_can_draw 54 4 || true
+  assert_equal "$_UI_MIN_COLS" 0
+  # A yes keeps the columns asked for.
+  _window 24 80
+  _ui_can_draw 54 4
+  assert_equal "$_UI_MIN_COLS" 54
+  _ui_open egress > /dev/null
+  # At exactly that many columns the frame is painted.
+  _window 24 54
+  _loop_frame
+  run _ui_paint
+  assert_success
+  assert_output --partial "A list"
+  # One column fewer: nothing is written.
+  _window 24 53
+  _loop_frame
+  run _ui_paint
+  assert_failure 1
+  assert_output ""
+  # The loop ends there with nothing drawn and no key read.
+  ui_keys DOWN ENTER
+  run _ui_loop _loop_frame _loop_key
+  assert_failure 1
+  assert_output ""
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
+  # A typed field ends the same way, with nothing typed.
+  ui_keys
+  run _ui_field "Name >" _loop_frame
+  assert_failure 1
+  assert_output ""
+  # The number goes with the region: the next one is held to its own.
+  _ui_close erase > /dev/null
+  assert_equal "$_UI_MIN_COLS" 0
+  _loop_frame
+  run _ui_paint
+  assert_success
+  assert_output --partial "A list"
 }
 
 
@@ -1103,6 +1228,9 @@ _run_of() {                              # <n> <character>
   _ui_value 1 cpus 6 4 7 "" 0 0
   _ui_value 0 Mode 4 strict 7 "only the hosts ticked below"
   _ui_value 1 Mode 4 strict 7 "only the hosts ticked below" 0 1
+  # The two arrow arguments left out, with a hint and with none: no arrow.
+  _ui_value 1 cpus 6 4 7 "core limit"
+  _ui_value 1 cpus 6 4 7
   run _shown
   assert_line --index 0 "    memory    default    <d>(per-box RAM ceiling)<0>"
   assert_line --index 1 "    cpus      all        <d>(core limit; all = no cap)<0>"
@@ -1113,6 +1241,8 @@ _run_of() {                              # <n> <character>
   # The editor's Mode row, as it stands today.
   assert_line --index 6 "    Mode    strict     <d>(only the hosts ticked below)<0>"
   assert_line --index 7 "  <c>▸<0> Mode    <b>strict<0> ›   <d>(only the hosts ticked below)<0>"
+  assert_line --index 8 "  <c>▸<0> cpus      <b>4<0>          <d>(core limit)<0>"
+  assert_line --index 9 "  <c>▸<0> cpus      <b>4<0>"
   # In a narrow window the hint is cut inside its parenthesis and a value
   # longer than its column is cut to it.
   _window 24 40
@@ -1375,10 +1505,10 @@ _every_builder() {
   _ui_keys "↑/↓ move" "space toggle" "←/→ change" "→ open" "⏎ rename or delete" "esc back" "q cancel"
 }
 
-@test "screen kit: a frame of every builder is never wider than the window less one column, at any width and in a terminal that draws ambiguous glyphs wide" {
+@test "screen kit: a frame of every builder is never wider than the window less one column, from a window of 11 columns up and in a terminal that draws ambiguous glyphs wide" {
   _utf8
   local w
-  for w in 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 \
+  for w in 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 \
     51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 80 81 82 83 84 85 \
     90 100 120 160 200; do
     _window 24 "$w"
@@ -1387,6 +1517,21 @@ _every_builder() {
     _frame_widths
     assert_equal "$w $(( MAXW <= w - 1 )) $(( MAXW_WIDE <= w - 1 ))" "$w 1 1"
   done
+  # Under 11 columns the part of a row that is never cut is wider than the
+  # window itself: the margin, the mark, both arrows and their spaces are 10
+  # columns on a value row and the margin, the mark and a tick box 8 on a
+  # row. No builder can mend that. A screen's own least width, which it
+  # hands to _ui_can_draw, keeps a frame out of such a window.
+  _window 24 10
+  _ui_begin
+  _ui_value 1 memory 6 8g 7 "" 1 1
+  run _widest
+  assert_output 10
+  _window 24 8
+  _ui_begin
+  _ui_row 1 on git 3 "a description"
+  run _widest
+  assert_output 8
 }
 
 @test "screen kit: every builder adds one line that ends in an erase to the end of the line, the pane its lines and a blank. None of them writes a column 1 or 2" {

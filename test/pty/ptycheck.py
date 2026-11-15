@@ -85,7 +85,8 @@ THE RULES OF frames
             "↑/↓ move" and end with "q cancel" or "q close": one word for
             a key on every screen. The key hints are the last row of the
             frame when all of it is dim. Its items are two spaces apart
-  With --grammar, for a screen redrawn in place, read off its cells:
+  With --grammar, for a screen redrawn in place and for the frame that
+  stands above an open typed field, read off its cells:
   margin    columns 1 and 2 are blank on every row of the frame
   title     the row the cursor waits on, the frame's first, holds a bold
             run from column 3, then nothing or one space and one dim run in
@@ -118,6 +119,17 @@ A SCREEN REDRAWN IN PLACE
   stop before means the program printed lines or asked a question and began
   a new frame under them, which may scroll as it opens. origin holds at
   every such stop that does not follow a resize.
+
+A TYPED FIELD
+  A stop with the cursor shown on a row that starts with a bold label ending
+  in ">" in column 3, when the stop before was the same screen redrawn in
+  place or a field of it and the window kept its size. The frame is the rows
+  from the row the hidden cursor waited on, less what the terminal scrolled
+  since, down to the field's row. The grammar holds it as it holds any other
+  frame: the pane above an open field is where a refusal stands. What was
+  typed into the field is no mark of the screen's and is not read as one. A
+  walk whose very first stop is an open field has no stop before to tell
+  where the frame begins, so that one stop is not judged.
 
 A STOP
   The screen at the moment the driver sent a key the program had asked for,
@@ -355,6 +367,14 @@ def row_cells(st, n):
             if cell[0] not in (" ", "") and visible(cell) is not None]
 
 
+def field_row(st, n):
+    """Whether row n is a typed field: a bold label from column 3 that ends
+    in ">", then at most the typed text in the default colour."""
+    cells = row_cells(st, n)
+    label = [x for x in cells if x[2][1]]
+    return bool(label) and cells[:len(label)] == label and label[0][0] == 2 and label[-1][1] == ">"
+
+
 def grammar_rules(st, top, last):
     """The broken rules of a screen's grammar at one stop, as (rule, words).
     The frame is the rows top to last, from 0. They are statements about
@@ -362,6 +382,9 @@ def grammar_rules(st, top, last):
     held to them."""
     bad = []
     rows = [row_cells(st, n) for n in range(top, last + 1)]
+    # A typed field on the last row: what a person typed after its label is
+    # their own text and no mark of the screen's.
+    field = field_row(st, last)
 
     def words(i):
         return st.lines[top + i].strip()
@@ -406,6 +429,8 @@ def grammar_rules(st, top, last):
     # warning: one colour from the mark to the end and on every line of it.
     for i, cells in enumerate(rows):
         line = st.cells[top + i]
+        if field and i == len(rows) - 1:
+            continue
         for k, (c, text, style) in enumerate(cells):
             if text not in ("!", "✖"):
                 continue
@@ -430,8 +455,6 @@ def grammar_rules(st, top, last):
     # foot: the key hints or a typed field, under a blank or a status line.
     cells = rows[-1]
     hints = all(x[2][2] and not x[2][1] and not x[2][0] for x in cells) and cells[0][0] == 2
-    label = [x for x in cells if x[2][1]]
-    field = bool(label) and cells[:len(label)] == label and label[0][0] == 2 and label[-1][1] == ">"
     if not hints and not field:
         bad.append(("foot", "the last row of the frame is neither dim from column 3 to its end nor a typed field (a bold label that ends in \" >\"): %s" % words(len(rows) - 1)))
     if len(rows) >= 2 and rows[-2]:
@@ -445,6 +468,7 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=Fa
     bad = []
     tape = rp.tape
     before = None                       # the stop before, when it was redrawn in place
+    top = None                          # the first row of the frame that stands, from 0
     for st in rp.stops:
         last = st.kind == "end"
         # No full screen, whatever the stop: what the program wrote on its
@@ -514,6 +538,20 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=Fa
                 if grammar and height:
                     for rule, said in grammar_rules(st, r, used[-1]):
                         bad.append((st, rule, said))
+            # A typed field: the frame stands with the cursor shown on its
+            # last line, after the field's label. Its first line is the row
+            # the hidden cursor waited on at the stop before, less the rows
+            # the terminal scrolled since. The frame above the field is held
+            # to the same grammar: the pane above an open field is where a
+            # refusal stands.
+            fielded = False
+            if grammar and plain and not st.resized and top is not None:
+                first = top - st.scrolls
+                if 0 <= first < st.cursor[0] and field_row(st, st.cursor[0]):
+                    fielded = True
+                    top = first
+                    for rule, said in grammar_rules(st, first, st.cursor[0]):
+                        bad.append((st, rule, said))
             if st.outside:
                 bad.append((st, "outside", "%d cursor address%s beyond the window" % (st.outside, "" if st.outside == 1 else "es")))
             if not st.cursor_hidden and not stale:
@@ -526,6 +564,10 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=Fa
             if st.screen == "alt" and not any(st.widths):
                 bad.append((st, "empty", "the program waits for a key on an empty full screen"))
             before = st if in_place else None
+            if in_place and not st.resized:
+                top = st.cursor[0]
+            elif not fielded:
+                top = None
         for n, line in enumerate(st.lines, 1):
             if "�" in line:
                 bad.append((st, "broken", "row %d holds a character cut in half: %s" % (n, line)))

@@ -13481,6 +13481,121 @@ _full_screen_lines() {                   # <file>...
   assert_output "$before"
 }
 
+@test "regression vNEXT: a screen went on drawing in a window made narrower than it asked for, with the key that leaves cut out of its key hints" {
+  # A screen on the kit asks once whether its window can hold it and falls
+  # to its typed form when the window gets too small later. Too short was
+  # noticed, by the frame's own count of rows. Too narrow was nobody's: the
+  # builders cut every line to the window, so the screen kit's demo, made
+  # 53 columns wide where it asks for 54, went on drawing with its key hints
+  # cut to "q can…". The kit now keeps the columns a screen asked for and
+  # paints no frame in a window narrower than that. Found by the hostile
+  # check of the builders.
+  _pty_setup
+  PTY_CLI="$PTY_DEMO"
+  # At exactly the columns it asked for the frame is drawn, whole.
+  run pty_walk 24x80 -- frame resize:24x54 "press:<DOWN>" snap:at-54 key:q exit
+  assert_success
+  run pty_frame at-54
+  assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
+  # One column fewer, with rows to spare: the frame is erased and the typed
+  # form goes on under the blank line.
+  run pty_walk 24x80 -- frame resize:24x53 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_frame typed
+  assert_line --index 0 "  Cleat trust (projects whose .cleat you approved)"
+  assert_line "  A number ticks or unticks a row."
+  refute_output --partial "↑/↓ move"
+  refute_output --partial "On save:"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # From the second level and from an open typed field the same.
+  run pty_walk 24x80 -- frame "press:<RIGHT>" resize:24x53 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_frame typed
+  assert_line "  A number ticks or unticks a row."
+  refute_output --partial "esc back"
+  run pty_walk 24x80 -- frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN>" "key:<SPACE>" "at:Project path >" resize:24x53 \
+    "key:x" "at:>" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_frame typed
+  assert_line "  A number ticks or unticks a row."
+  refute_output --partial "Project path >"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: the screen kit took a window under 40 columns for one of 40 and drew a screen that asks for 40 there" {
+  # The kit read the window through _term_cols, which answers 40 for
+  # anything narrower: the least the older screens lay their rows out for.
+  # So a screen that asked _ui_can_draw for 40 columns, as cleat config,
+  # cleat kit and cleat session do, got a yes in a window of 30. Every row
+  # was cut to 39 columns there and wrapped. Drawn in place, the frame then
+  # walked down the window a row on every key. The kit now reads the window
+  # as the terminal tells it. A small screen made of the builders that asks
+  # for 40 columns, in a real terminal.
+  _pty_setup
+  cat > "$TEST_TEMP/kit-screen" <<SH
+source "$CLI"
+_UI_SCREENS="probe:A probe"
+_frame() {
+  _ui_begin
+  _ui_title "A probe" "it asks for forty columns"
+  _ui_blank
+  _ui_row 1 on first 6 "a description that is long enough to be cut at the edge"
+  _ui_row 0 off second 6 "another description that is long enough to be cut"
+  _ui_blank
+  _ui_keys "↑/↓ move" "⏎ save" "q cancel"
+}
+_key() {
+  case "\$_UI_KEY" in QUIT|ESC|ENTER) _UI_ACT=leave ;; esac
+  return 0
+}
+if ! _ui_can_draw 40 8; then
+  echo "  typed, \$_UI_COLS columns"
+  exit 0
+fi
+_ui_open probe
+if ! _ui_loop _frame _key; then
+  _ui_close erase
+  echo ""
+  echo "  typed, \$_UI_COLS columns"
+  exit 0
+fi
+_ui_close keep
+echo "  drawn, \$_UI_COLS columns"
+SH
+  PTY_CLI=bash
+  # One column under what it asks for: no frame.
+  run pty_walk 24x39 "$TEST_TEMP/kit-screen" -- "wait:typed" exit
+  assert_success
+  run pty_frame end
+  assert_line "  typed, 39 columns"
+  refute_output --partial "A probe"
+  # At 40 it is drawn and every row ends inside the window.
+  run pty_walk 24x40 "$TEST_TEMP/kit-screen" -- frame snap:drawn key:q exit
+  assert_success
+  run pty_frame drawn
+  assert_line "  A probe (it asks for forty columns)"
+  assert_line "  ↑/↓ move  ⏎ save  q cancel"
+  run pty_fits drawn
+  assert_output "fits"
+  run pty_frame end
+  assert_line "  drawn, 40 columns"
+  # Narrowed to 30 while it stands: the next key draws no frame there.
+  run pty_walk 24x40 "$TEST_TEMP/kit-screen" -- frame resize:24x30 "key:<DOWN>" "wait:typed" exit
+  assert_success
+  run pty_frame end
+  assert_line "  typed, 30 columns"
+  refute_output --partial "A probe"
+  # A window of 30 columns from the start, as the checker walked it.
+  run pty_walk 24x30 "$TEST_TEMP/kit-screen" -- "wait:typed" exit
+  assert_success
+  run pty_frame end
+  assert_line "  typed, 30 columns"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
 @test "regression vNEXT: back from printed lines a screen turns the terminal's echo off again" {
   # Echo is on while a question is typed at and must be off again once the
   # frame stands: a key that arrives while a frame is drawn is otherwise

@@ -2007,6 +2007,120 @@ grammar_lines() {
   assert_line "walk.tape: stop 1 (x, main 24x80): foot: the row above the last row of the frame is neither empty nor a status line in column 3 with an empty row above it: On save: 3 trusted, 2 forgotten"
 }
 
+# The good screen, one key, then the same frame painted again with a typed
+# field open on its last line, as the screen kit opens one: the frame from
+# the row the cursor waits on, then the cursor down to the last line and
+# shown after the label and what was typed. <index> <line> changes one line
+# of the frame under the field. <typed> is what stands after the label.
+# With GRAMMAR_FIELD_GROWS=1 three lines are printed above the region, so the
+# first frame ends on the last row of a window of 24. The frame under the
+# field is then one pane line taller: the terminal scrolls a row as it is
+# painted and the frame's first line is one row higher than the row the
+# hidden cursor waited on.
+grammar_field_screen() {                 # <typed> [<index> <line>]
+  local good i field lead=""
+  grammar_lines
+  good=("${GL[@]}")
+  GL[19]='  ${B}Project path >${R} '"$1"
+  if [ -n "${2:-}" ]; then GL[$2]="$3"; fi
+  if [ "${GRAMMAR_FIELD_GROWS:-0}" = 1 ]; then
+    lead='printf "one\\r\\ntwo\\r\\nthree\\r\\n"'
+    GL=("${GL[@]:0:17}" '    ${D}One more line of the pane.${R}' "${GL[@]:17}")
+  fi
+  field="${GL[${#GL[@]}-1]}"
+  {
+    printf '%s\n' "$lead"
+    cat <<'SH'
+B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'; A=$'\033[38;5;214m'; E=$'\033[0;31m'; G=$'\033[0;32m'; C=$'\033[0;36m'
+paint() {
+  local out="" first=1 line
+  for line in "$@"; do
+    if [ "$first" = 0 ]; then out="${out}"$'\r\n'; fi
+    first=0
+    out="${out}${line}"$'\033[K'
+  done
+  printf '%s\033[J\r\033[%dA' "$out" "$(( $# - 1 ))"
+}
+printf '\n\033[?25l'
+SH
+    printf 'paint'
+    printf ' "%s"' "${good[@]}"
+    printf '\nIFS= read -rsn1 _\npaint'
+    printf ' "%s"' "${GL[@]}"
+    printf '\nprintf '"'"'\\033[%%dB\\r\\033[K%%s\\033[?25h'"'"' %d "%s"\n' "$(( ${#GL[@]} - 1 ))" "$field"
+    printf 'IFS= read -rsn1 _\nprintf '"'"'\\r\\n\\n'"'"'\n'
+  } > "$TEST_TEMP/grammar.prog"
+}
+
+@test "egress pty: the rules of a screen's grammar hold the frame above an open typed field, where a refusal stands. Nothing typed into the field is taken for a mark" {
+  PTY_CLI=bash
+  # The frame under a field kept every rule: three stops, the frame, the
+  # field and the end.
+  grammar_field_screen '~/work/si'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  assert_output "frames: 3 stops in 1 walk, 0 broken rules"
+  # Until 2026-11 the rules ran only where the cursor was hidden, so this
+  # frame was judged by nobody: text in the margin and a refusal that goes
+  # on dim, both above the field.
+  grammar_field_screen '~/work/si' 1 ' ${D}File: one column too far left${R}'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_failure 1
+  assert_line "walk.tape: stop 2 (y, main 24x80): margin: row 3 has text in column 2, where columns 1 and 2 are blank:  File: one column too far left"
+  assert_line "frames: 3 stops in 1 walk, 1 broken rule"
+  grammar_field_screen '~/work/si' 15 '    ${D}  It starts with neither / nor ~/.${R}'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_failure 1
+  assert_line "walk.tape: stop 2 (y, main 24x80): warning: row 17 goes on with the \"✖ \" of row 16 and is not red on all of it (column 7 is not): It starts with neither / nor ~/."
+  # The title and the marks of that frame the same way.
+  grammar_field_screen '~/work/si' 0 '  Cleat trust'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_failure 1
+  assert_line "walk.tape: stop 2 (y, main 24x80): title: the first row of the frame does not start with a bold run in column 3: Cleat trust"
+  # What a person typed is their own text: an exclamation mark and a space
+  # in it start no warning.
+  grammar_field_screen '! not a warning'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ! not a warning" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  # A frame under a field that is taller than the frame before it, drawn
+  # where the window ends: the terminal scrolls a row and the frame is read
+  # from one row higher than the hidden cursor waited on. Read from that
+  # row itself its second line would be taken for a title that is not bold.
+  GRAMMAR_FIELD_GROWS=1 grammar_field_screen '~/work/si'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:y exit
+  assert_success
+  run pty_check stops
+  assert_line --regexp "^stop 2 \\(y, main 24x80\\), cursor at row 24 col 27, at [0-9]+ ms, 0 wraps, 1 scrolls, cursor shown on the way$"
+  run pty_check frames --grammar
+  assert_success
+  assert_output "frames: 3 stops in 1 walk, 0 broken rules"
+  GRAMMAR_FIELD_GROWS=1 grammar_field_screen '~/work/si' 0 '  Cleat trust'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_failure 1
+  assert_line "walk.tape: stop 2 (y, main 24x80): title: the first row of the frame does not start with a bold run in column 3: Cleat trust"
+  # A row under the frame that is no field (its label is not bold) is a
+  # question on printed lines and is not read as a frame: nothing is judged
+  # and nothing is refused.
+  grammar_field_screen 'yes' 19 '  Project path > '
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path >" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  assert_output "frames: 3 stops in 1 walk, 0 broken rules"
+}
+
 @test "egress pty: a rule a walk is known to break is reported and not counted, one it keeps fails the walk and what is known of one bash holds under that bash alone" {
   PTY_CLI=bash
   # Text left below the cursor at the end. Refused, then named as known.

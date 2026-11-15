@@ -88,9 +88,11 @@ EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict e
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
 # The screen kit's demo screen, test/pty/demo-screen.bash. Those walked by
-# keys alone first, then the typed field, the resize and the typed form.
+# keys alone first, then the typed field, the two resizes (one to a window
+# that still holds the screen and on to one too short, one to a window too
+# narrow) and the typed form.
 DEMO_KEY_SCENES="demo-trust demo-window demo-project demo-ctrl-c"
-DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-small"
+DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-narrow demo-small"
 CONFIG_SCENES="config-global config-save config-project config-ctrl-c"
 # cleat config handing over to the egress editor: two screens in one walk.
 HANDOFF_SCENES="config-egress-off"
@@ -468,19 +470,23 @@ screens_keys() {
   # fails here on a host with no tmux too.
   screens_walked $PTY_SCENES
   command -v tmux >/dev/null 2>&1 || skip "needs tmux"
-  # Every scene but the one that resizes its window: after a resize of the
+  # Every scene but the two that resize their window: after a resize of the
   # shell's own screen tmux folds the lines again where xterm and the
   # driver cut them, so what was drawn before it is no screen of cleat's to
   # answer for and those stops are not compared.
   local scene rest=""
   for scene in $PTY_SCENES; do
-    if [ "$scene" != demo-resize ]; then rest="$rest $scene"; fi
+    case "$scene" in
+      demo-resize|demo-narrow) ;;
+      *) rest="$rest $scene" ;;
+    esac
   done
   run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes $rest)
   assert_success
   assert_line --regexp "^tmux: [1-9][0-9]+ stops compared in [0-9]+ walks, 0 not compared, 0 differences$"
-  # The resize scene: each of its four stops comes after the first resize.
-  run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes demo-resize)
+  # The resize scenes: every stop of theirs comes after the first resize,
+  # four in the one and three in the other.
+  run env LC_ALL="$PTY_LOCALE" python3 "$PTYCHECK" tmux $(pty_gold_tapes demo-resize demo-narrow)
   assert_success
-  assert_output "tmux: 0 stops compared in 1 walk, 4 not compared, 0 differences"
+  assert_output "tmux: 0 stops compared in 2 walks, 7 not compared, 0 differences"
 }

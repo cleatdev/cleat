@@ -3151,23 +3151,39 @@ QUIT"
 # echo returns 1 and strict mode ends `cleat config` halfway through a frame
 # with its unsaved toggles. The editor drew its memory note from a process
 # substitution, whose child was still running while the note's lines were
-# written. Found on bash 3.2 in a pseudo-terminal. Here every write fails
-# while the note's process is alive, which is the same race made certain.
+# written. Found on bash 3.2 in a pseudo-terminal. The editor now reads every
+# note whole as it loads, before its first frame. Here every write fails
+# while a note's process is alive, which is the same race made certain.
 @test "regression vNEXT: the config editor wrote its memory note while the process making it still ran" {
   _config_mem_note() {
     : > "$TEST_TEMP/note-alive"
-    printf 'note: first line\n      second line\n'
-    sleep 1
+    builtin printf 'first line\nsecond line\n'
+    sleep 0.3
     rm -f "$TEST_TEMP/note-alive"
   }
-  echo() {
+  printf() {
     if [ -e "$TEST_TEMP/note-alive" ]; then return 1; fi
-    builtin echo "$@"
+    builtin printf "$@"
   }
-  run _config_picker_draw 0 "" 8g all 0 0
+  _box_scope=""
+  printf '[resources]\nmemory = 8g\n' > "$CLEAT_GLOBAL_CONFIG"
+  _term_rows() { echo 30; }
+  _term_cols() { echo 80; }
+  ui_keys QUIT
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
   assert_success
-  assert_output --partial "note: first line"
+  assert_output --partial "Cleat config"
+  assert_output --partial "first line"
   assert_output --partial "second line"
+}
+
+# The widest row of what a screen wrote, in columns. A frame ends in a
+# carriage return and no newline, so carriage returns become line ends first.
+# Then escapes out and every UTF-8 continuation byte, so a C-locale awk counts
+# one byte per column.
+_frames_widest() {
+  tr '\r' '\n' | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | LC_ALL=C tr -d '\200-\277' \
+    | LC_ALL=C awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'
 }
 
 # Pre-existing in v1.5.4. At 80 columns (Terminal.app's default) the unsafe-rm
@@ -3176,32 +3192,46 @@ QUIT"
 # one line lower and left a copy of the Capabilities header behind. An [egress]
 # section that does not resolve wrapped the Egress row as well (84 columns).
 # Measured at 60 columns too: both rows now fit whole at 80, so 80 alone would
-# stop telling a cut row from an uncut one.
+# stop telling a cut row from an uncut one. Every line of a frame is cut by
+# the screen kit's builders now, the Scope line with its long test path too.
+# The window is 19 rows, where the capabilities get a window of their own and
+# its counter stands at the right edge: the one text of a frame that ends in
+# the last column a line may have.
 @test "regression vNEXT: a config editor row wider than the window wrapped and the frame drifted a line per key" {
   printf '[egress]\nallow = a.example\n' > "$CLEAT_GLOBAL_CONFIG"
   _box_scope=""
-  _read_keypress() {
-    local n
-    n="$(cat "$TEST_TEMP/kp" 2>/dev/null || echo 0)"
-    echo $(( n + 1 )) > "$TEST_TEMP/kp"
-    case "$n" in 0|1|2) echo DOWN ;; *) echo QUIT ;; esac
-  }
+  _term_rows() { echo 19; }
   local cols
   for cols in 60 80; do
     eval "_term_cols() { echo $cols; }"
-    rm -f "$TEST_TEMP/kp"
+    ui_keys DOWN DOWN DOWN DOWN DOWN DOWN QUIT
     run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
     assert_success
     assert_output --partial "[egress] does not resolve"
-    # From the first frame down: the Scope line above it names a long test path
-    # and is drawn once, outside the counted region. Escapes out, then every
-    # UTF-8 continuation byte, so a C-locale awk counts one byte per column.
-    run awk '/Capabilities/ { f = 1 } f' <<< "$output"
     assert_output --partial "unsafe-rm"
-    run env LC_ALL=C awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' \
-      < <(printf '%s\n' "$output" | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | LC_ALL=C tr -d '\200-\277')
-    assert [ "$output" -lt "$cols" ]
+    assert_output --partial "Scope: global ("
+    assert_output --partial "2-7 of 7"
+    run _frames_widest <<< "$output"
+    assert_output "$(( cols - 1 ))"
   done
+}
+
+# A cleat config file under the test's own directory with <memory> and <cpus>
+# as its [resources], loaded as the drawn editor loads it. Project scope: the
+# values of a project's .cleat are the ones a box can write.
+_config_loaded_with() {                  # <memory> <cpus>
+  mkdir -p "$TEST_TEMP/cfg-proj"
+  printf '[resources]\nmemory = %s\ncpus = %s\n' "$1" "$2" > "$TEST_TEMP/cfg-proj/.cleat"
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _config_load "$TEST_TEMP/cfg-proj/.cleat" project "$TEST_TEMP/cfg-proj"
+}
+# The frame of the loaded editor with the cursor on <row>, as it would be
+# painted, one line a row.
+_config_frame_at() {                     # <row>
+  _CFG_CUR="$1"
+  _config_frame || return 1
+  printf '%s\n' "$_UI_F"
 }
 
 # Pre-existing in v1.5.4. A memory or cpus value comes from a .cleat the box can
@@ -3212,8 +3242,13 @@ QUIT"
 # byte is a column.
 @test "regression vNEXT: a wide-character memory or cpus value made a config editor row wider than the window" {
   local wide="ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴ" c
+  _term_rows() { echo 24; }
+  _term_cols() { echo 60; }
+  _ui_measure
+  _ui_colours
+  _config_loaded_with "$wide" "$wide"
   for c in 0 "${#KNOWN_CAPS[@]}" $(( ${#KNOWN_CAPS[@]} + 1 )); do
-    run _config_picker_draw "$c" "" "$wide" "$wide" 0 0 "" 0 "" 60
+    run _config_frame_at "$c"
     assert_success
     refute_output --partial "Ａ"
     local frame="$output"
@@ -3222,8 +3257,7 @@ QUIT"
     assert_output "2"
     # Every byte left above ASCII belongs to a one-column glyph now, so this
     # count is the width.
-    run env LC_ALL=C awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' \
-      < <(printf '%s\n' "$frame" | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | LC_ALL=C tr -d '\200-\277')
+    run _frames_widest <<< "$frame"
     assert [ "$output" -lt 60 ]
   done
 }
@@ -3232,22 +3266,31 @@ QUIT"
 # every key, so each key ran the sanitizer and a tr for the memory value and the
 # cpus value: two more forks a key for values that are ASCII. A ring value is
 # now drawn as it is. Only a hand-written value with any other character pays
-# for the pipeline.
+# for the pipeline. It pays once, as the editor loads.
 @test "regression vNEXT: the config editor ran the non-ASCII mapping on every keypress" {
   local log="$TEST_TEMP/mapped" c ncaps="${#KNOWN_CAPS[@]}"
   _sanitize_repo_str() { printf '%s\n' "$1" >> "$log"; printf '%s' "$1"; }
   : > "$log"
-  for (( c = 0; c <= ncaps + 3; c++ )); do
-    run _config_picker_draw "$c" "" 8g 4 1 0 24 1 "1|strict" 80
-    assert_success
-    run _config_picker_draw "$c" "" default all 0 0 "" 0 "" 80
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  _ui_measure
+  _ui_colours
+  _config_loaded_with 8g 4
+  for (( c = 0; c <= ncaps + 1; c++ )); do
+    run _config_frame_at "$c"
     assert_success
   done
   run cat "$log"
   assert_output ""
-  # A hand-written value with a byte outside ASCII is still mapped.
-  run _config_picker_draw "$ncaps" "" "8ｇ" 4 0 0 "" 0 "" 80
-  assert_output --partial "‹ 8??? ›"
+  # A hand-written value with a byte outside ASCII is still mapped: once as
+  # the editor loads and never again, however many frames are drawn.
+  _config_loaded_with "8ｇ" 4
+  for (( c = 0; c <= ncaps + 1; c++ )); do
+    run _config_frame_at "$c"
+    assert_success
+  done
+  run _config_frame_at "$ncaps"
+  assert_output --partial "8???"
   run cat "$log"
   assert_output "8ｇ"
 }
@@ -9366,17 +9409,29 @@ _c13_mode() {
   assert_output --partial "memory  m]0;PWN"
   assert_output --partial "cpus    c]0;PWN"
   refute_output --partial "$hostile"
-  run _config_picker_draw 0 "" "m${hostile}" "c${hostile}"
-  assert_output --partial "memory  m]0;PWN"
-  assert_output --partial "cpus    c]0;PWN"
-  refute_output --partial "$hostile"
-  run _config_picker_draw "$ncaps" "" "m${hostile}" "c${hostile}"
-  assert_output --partial "‹ m]0;PWN ›"
-  refute_output --partial "$hostile"
-  run _config_picker_draw "$(( ncaps + 1 ))" "" "m${hostile}" "c${hostile}"
-  assert_output --partial "‹ c]0;PWN ›"
-  refute_output --partial "$hostile"
+  # The drawn editor, loaded from that file as it loads it.
   _box_scope=""
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  _ui_measure
+  _ui_colours
+  _config_load "$TEST_TEMP/proj/.cleat" project "$TEST_TEMP/proj"
+  run _config_frame_at 0
+  run _plain "$output"
+  assert_output --partial "memory    m]0;PWN"
+  assert_output --partial "cpus      c]0;PWN"
+  run _config_frame_at 0
+  refute_output --partial "$hostile"
+  run _config_frame_at "$ncaps"
+  run _plain "$output"
+  assert_output --partial "‹ m]0;PWN ›"
+  run _config_frame_at "$ncaps"
+  refute_output --partial "$hostile"
+  run _config_frame_at "$(( ncaps + 1 ))"
+  run _plain "$output"
+  assert_output --partial "‹ c]0;PWN ›"
+  run _config_frame_at "$(( ncaps + 1 ))"
+  refute_output --partial "$hostile"
   run _config_picker_text "$TEST_TEMP/proj/.cleat" project "$TEST_TEMP/proj" <<< "q"
   assert_output --partial "memory=m]0;PWN"
   assert_output --partial "cpus=c]0;PWN"
@@ -9984,14 +10039,9 @@ _c19_star_project() {
 
 @test "regression v1.5.4: a star cap glob-expanded into workspace file names in the picker" {
   _c19_star_project
-  # Cursor starts on the git row: SPACE turns git off, ENTER saves. The key
-  # reader runs in a command substitution, so its position lives in a file.
-  _read_keypress() {
-    local n
-    n="$(cat "$TEST_TEMP/kp" 2>/dev/null || echo 0)"
-    echo $(( n + 1 )) > "$TEST_TEMP/kp"
-    case "$n" in 0) echo SPACE ;; *) echo ENTER ;; esac
-  }
+  # Cursor starts on the git row: SPACE turns git off, ENTER saves. The keys
+  # come through the seam of every screen's tests, whose place lives in a file.
+  ui_keys SPACE ENTER
   run _config_picker_tui "$C19_PROJ/.cleat" project "$C19_PROJ"
   assert_success
   run cat "$TEST_TEMP/kp"
@@ -13000,8 +13050,6 @@ SCREEN_NOT_YET="
 read _read_keypress
 read cmd_nuke
 esc _egress_review_fold
-esc _config_picker_draw
-esc _config_picker_tui
 esc _kit_models_draw
 esc _kit_models_tui
 esc _kit_picker_draw
@@ -13799,4 +13847,209 @@ EOF
   assert_success
   run test "$dir" -nt "$TEST_TEMP/ref"
   assert_success
+}
+
+# ── cleat config on the screen kit ──────────────────────────────────────────
+# cleat config had the look the other screens were given and the weakest
+# engine of them all: no trap, no saved terminal state, a counted cursor-up
+# and a key reader in a subshell. It is a screen on the kit now. These hold
+# what that mended.
+
+@test "regression vNEXT: Ctrl-C in cleat config left its frame under the cursor and, under bash 3.2, a terminal that did not echo" {
+  # cleat config set no trap and saved no terminal state. Ctrl-C ended it
+  # with the cursor on the first line of its block, so the shell's prompt
+  # was printed over that line and the rest of the frame hung under it.
+  # bash 3.2 dies inside its one-key read without putting the terminal
+  # back: no echo and no line mode until the person typed reset. On the kit
+  # the region's traps put the cursor under the frame and the terminal back
+  # as it was. The walk is judged by the rules of the pty tests, which hold
+  # that nothing is under the cursor at the end and the terminal echoes.
+  _pty_setup
+  local before
+  before="$(pty_home_sum)"
+  # The steps wait for the key hints and for the next key to be asked for,
+  # which holds for the editor as it was drawn before too: there this walk
+  # ends in "Under the cursor at the end" and, under bash 3.2, in a terminal
+  # that does not echo.
+  run pty_walk 24x80 config -- "wait:q cancel" asks "key:<SPACE>" asks "key:<DOWN>" asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # The frame stays above the prompt with one blank line between and no
+  # closing line. Nothing was saved.
+  run pty_frame end
+  assert_line "  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line "  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
+  refute_output --partial "Cancelled."
+  refute_output --partial "Saved to"
+  run pty_cursor end
+  assert_output "24 1 shown"
+  run pty_row end 23
+  assert_output ""
+  run pty_row end 22
+  assert_output "  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: the end of input saved what was ticked in cleat config" {
+  # The older screens read their keys through _read_keypress, which answers
+  # the end of input with ENTER. In cleat config enter saves, so an input
+  # that ended under the editor wrote a half-made edit to the config. The
+  # kit's reader answers the end of input as q. The real reader runs here:
+  # one space, which ticks git, then nothing more to read.
+  _box_scope=""
+  printf '[caps]\nssh\n' > "$CLEAT_GLOBAL_CONFIG"
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" < <(printf ' ')
+  assert_success
+  # The tick was taken: the last frame shows it. Then the editor left.
+  run _plain "$output"
+  assert_output --partial "[✔] git"
+  assert_output --partial "Cancelled."
+  refute_output --partial "Saved to"
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+ssh"
+}
+
+@test "regression vNEXT: the saved line of cleat config named the whole path under bash 4 and later, where bash 3.2 showed ~" {
+  # The line was printed with ${file/#$HOME/~}. bash 3.2 puts a ~ there.
+  # bash 4 and later expand the tilde in the replacement again, back to the
+  # home directory, so the same save read ~/.config/cleat/config on a Mac's
+  # own bash and the whole path everywhere else. The screen kit's _ui_path
+  # shows ~ on every bash. This test runs under both.
+  _box_scope=""
+  mkdir -p "$HOME/.config/cleat" "$HOME/work/app" "$TEST_TEMP/elsewhere"
+  run _config_editor_save "$HOME/.config/cleat/config" global "" "git" default default 0 0
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Saved to ~/.config/cleat/config"
+  # A box's save says which box, after the same path.
+  run _config_editor_save "$HOME/work/app/.cleat" project "$HOME/work/app" "git" default default 0 0 "" review
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Saved to ~/work/app/.cleat (box review)"
+  # A file outside the home directory is named whole.
+  run _config_editor_save "$TEST_TEMP/elsewhere/.cleat" project "$TEST_TEMP/elsewhere" "git" default default 0 0
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Saved to $TEST_TEMP/elsewhere/.cleat"
+}
+
+@test "regression vNEXT: the typed config editor's line for egress off was 82 columns and wrapped inside a word at 80" {
+  # Terminal.app opens at 80 columns. The one line of the typed form that
+  # says how to turn egress on ended "cleat egre" there with "ss" on a row
+  # of its own. That row also made the typed form 21 rows tall, so in the
+  # window of 18 rows that gets it for want of one row its title had left
+  # the window before the prompt was reached. No line of it reaches the
+  # last column of 80 now. The files are under the test's home, so the Scope
+  # line is as short on every host.
+  _box_scope=""
+  mkdir -p "$HOME/.config/cleat" "$HOME/work/app"
+  CLEAT_GLOBAL_CONFIG="$HOME/.config/cleat/config"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" global "$HOME/work/app" <<< "q"
+  assert_success
+  assert_output --partial "Egress: off (new boxes reach your whole network).  Turn it on: cleat egress"
+  # Colours out and its two characters outside ASCII made plain, so a byte
+  # is a column for any awk.
+  local form
+  form="$(sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<< "$output")"
+  form="${form//·/.}"
+  form="${form//▸/>}"
+  run awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' <<< "$form"
+  assert [ "$output" -lt 80 ]
+  # Nineteen rows down to its prompt, the title on the second. Under the
+  # command line that is twenty, so a window of 18 rows still shows the title.
+  run grep -c '' <<< "$form"
+  assert_output "19"
+}
+
+@test "regression vNEXT: cleat config drew its frame in a terminal that takes no escape sequence" {
+  # TERM dumb or empty: an editor's shell buffer, some CI terminals. cleat
+  # config asked only whether stdin and stdout were a terminal, so there it
+  # wrote its erase and cursor sequences as text, 18 lines of them on every
+  # key. It asks the screen kit now, which gives such a terminal the typed
+  # form, as it gives it to a window too small.
+  _pty_setup
+  local term
+  for term in dumb ""; do
+    if [ -z "$term" ]; then
+      # An empty TERM is set by a wrapper: the driver names a terminal itself.
+      printf '%s\n' '#!/usr/bin/env bash' 'export TERM=' "exec \"$CLI\" \"\$@\"" > "$TEST_TEMP/no-term"
+      chmod +x "$TEST_TEMP/no-term"
+      PTY_CLI="$TEST_TEMP/no-term"
+    else
+      PTY_TERM="$term"
+    fi
+    PTY_LINE_WRAPS=1
+    run pty_walk 30x80 config -- "at:>" snap:typed "key:q<ENTER>" exit
+    assert_success
+    run pty_frame typed
+    assert_line "  Cleat config (capabilities + resources + egress)"
+    assert_line "  \"project\" writes ./.cleat too. \"done\" to save, \"q\" to cancel"
+    # No region was opened: the cursor shows and no frame was painted, from
+    # the first byte to the last.
+    run pty_cursor typed
+    assert_output --partial "shown"
+    run pty_field frames_drawn
+    assert_output 0
+    run pty_verdict
+    assert_output "exit 0, terminal sane"
+  done
+}
+
+@test "regression vNEXT: Enter twice in cleat config answered the question its save asks before it was on the screen" {
+  # With env ticked the save of cleat config asks whether to create
+  # .cleat.env. An empty answer is yes there. The second Enter of a fast or a
+  # bouncing key was already in the terminal's queue when the question was
+  # printed and answered it: a file was written in the project that nobody
+  # was asked about. The egress editor drops such keys before its review
+  # since it is drawn in place. The questions after a save of cleat config do
+  # the same now that its frame is the kit's.
+  _pty_setup
+  run pty_walk 24x80 config -- frame "press:<DOWN><DOWN><SPACE>" "raw:<ENTER><ENTER>" "at:? [Y/n]" asks snap:waits \
+    "key:n<ENTER>" exit
+  assert_success
+  # The question waits under the saved line, with nothing answered.
+  run pty_frame waits
+  assert_line --partial "Create .cleat.env in"
+  refute_output --partial "Created"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run test -e "$PROJECT/.cleat.env"
+  assert_failure
+}
+
+@test "regression vNEXT: cleat config made narrower or shorter while it stood wrapped its rows and walked down the window" {
+  # cleat config read the window's width once, as it opened. It never read
+  # the height. Narrowed from 100 columns to 50 its rows wrapped and every key
+  # drew the frame lower, with copies of its header left behind. Under 21
+  # rows the block scrolled on every key. The screen kit measures again at
+  # the first key after a resize: the frame is drawn for the window as it
+  # is. In a window too small for it the frame is erased and the typed form
+  # goes on with what was ticked. The rules of the walk hold every stop
+  # to no wrap and to a frame that stays where it was.
+  _pty_setup
+  run pty_walk 24x100 config -- frame "press:<SPACE>" resize:24x50 "press:<DOWN>" snap:narrow "press:<DOWN>" \
+    resize:19x50 "press:<DOWN>" snap:short key:q exit
+  assert_success
+  run pty_frame narrow
+  assert_line "  ▸ [·] ssh        Mount ~/.ssh (read-only) an…"
+  assert_line "  ↑/↓ move  ⏎ save  q cancel"
+  run pty_frame short
+  assert_line "  Capabilities (space toggles)           2-4 of 7"
+  assert_line "  ▸ [·] hooks      Run the hooks in ~/.claude/…"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # Too short for any frame: the typed form, with the tick taken over.
+  PTY_LINE_WRAPS=1
+  run pty_walk 24x80 config -- frame "press:<SPACE>" resize:12x80 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_frame typed
+  assert_line "  \"project\" writes ./.cleat too. \"done\" to save, \"q\" to cancel"
+  refute_output --partial "↑/↓ move"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
 }

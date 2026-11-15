@@ -14,4 +14,4 @@ U+25CF  ●  ambiguous  black circle
 U+2714  ✔  neutral    heavy check mark
 U+2716  ✖  neutral    heavy multiplication x
 glyphs: 15 outside ASCII, 9 of ambiguous width, 0 refused
-wide: 21 of 486 screens break when ambiguous characters take two columns (1 at 20x70, 20 at 24x70)
+wide: 1 of 542 screens break when ambiguous characters take two columns (1 at 20x70)

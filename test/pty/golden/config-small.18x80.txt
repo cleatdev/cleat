@@ -1,0 +1,131 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    config-small
+about    cleat config in a window of 18 rows, one too few for the drawn editor: its typed form under the same title, a capability ticked by its name, then q.
+command  cleat config
+window   18x80 (rows x columns)
+setup    no policy on disk
+steps    at:> snap:typed-form key:git<ENTER> wait:git enabled at:> snap:git-enabled key:q<ENTER> exit
+ended    exit 0, terminal sane
+
+=== typed-form: main screen, cursor at row 18 col 5
+  1|  Cleat config (capabilities + resources + egress)
+  2|
+  3|  Scope: global (~/.config/cleat/config)
+  4|
+  5|    [·] git     Mount ~/.gitconfig (read-only) for commit identity
+  6|    [·] ssh     Mount ~/.ssh (read-only) and forward SSH agent
+  7|    [·] env     Load env vars from ~/.config/cleat/env and .cleat.env
+  8|    [·] hooks     Run the hooks in ~/.claude/settings.json on the host
+  9|    [·] gh     GitHub CLI auth (persists across rm/nuke/rebuild)
+ 10|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+ 11|    [·] unsafe-rm     Disarm the rm delete-safety prompt (global/CLI only)
+ 12|
+ 13|  Resources: memory=default  cpus=all
+ 14|  Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
+ 15|
+ 16|  Capabilities: type a name to flip. Resources: "memory 4g", "cpus 2"
+ 17|  "project" writes ./.cleat too. "done" to save, "q" to cancel
+ 18|  >
+--- colour
+  1 3-14 bold: Cleat config
+  1 16-50 dim: (capabilities + resources + egress)
+  3 3-40 dim: Scope: global (~/.config/cleat/config)
+  5 6-6 dim: ·
+  5 9-11 bold: git
+  6 6-6 dim: ·
+  6 9-11 bold: ssh
+  7 6-6 dim: ·
+  7 9-11 bold: env
+  8 6-6 dim: ·
+  8 9-13 bold: hooks
+  9 6-6 dim: ·
+  9 9-10 bold: gh
+ 10 6-6 dim: ·
+ 10 9-14 bold: docker
+ 11 6-6 dim: ·
+ 11 9-17 bold: unsafe-rm
+ 13 3-37 dim: Resources: memory=default  cpus=all
+ 14 3-77 dim: Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
+ 16 3-69 dim: Capabilities: type a name to flip. Resources: "memory 4g", "cpus 2"
+ 17 3-62 dim: "project" writes ./.cleat too. "done" to save, "q" to cancel
+
+=== git-enabled: main screen, cursor at row 18 col 5
+  1|  Scope: global (~/.config/cleat/config)
+  2|
+  3|    [·] git     Mount ~/.gitconfig (read-only) for commit identity
+  4|    [·] ssh     Mount ~/.ssh (read-only) and forward SSH agent
+  5|    [·] env     Load env vars from ~/.config/cleat/env and .cleat.env
+  6|    [·] hooks     Run the hooks in ~/.claude/settings.json on the host
+  7|    [·] gh     GitHub CLI auth (persists across rm/nuke/rebuild)
+  8|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+  9|    [·] unsafe-rm     Disarm the rm delete-safety prompt (global/CLI only)
+ 10|
+ 11|  Resources: memory=default  cpus=all
+ 12|  Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
+ 13|
+ 14|  Capabilities: type a name to flip. Resources: "memory 4g", "cpus 2"
+ 15|  "project" writes ./.cleat too. "done" to save, "q" to cancel
+ 16|  > git
+ 17|  ✔ git enabled
+ 18|  >
+--- colour
+  1 3-40 dim: Scope: global (~/.config/cleat/config)
+  3 6-6 dim: ·
+  3 9-11 bold: git
+  4 6-6 dim: ·
+  4 9-11 bold: ssh
+  5 6-6 dim: ·
+  5 9-11 bold: env
+  6 6-6 dim: ·
+  6 9-13 bold: hooks
+  7 6-6 dim: ·
+  7 9-10 bold: gh
+  8 6-6 dim: ·
+  8 9-14 bold: docker
+  9 6-6 dim: ·
+  9 9-17 bold: unsafe-rm
+ 11 3-37 dim: Resources: memory=default  cpus=all
+ 12 3-77 dim: Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
+ 14 3-69 dim: Capabilities: type a name to flip. Resources: "memory 4g", "cpus 2"
+ 15 3-62 dim: "project" writes ./.cleat too. "done" to save, "q" to cancel
+ 17 3-15 fg=green: ✔ git enabled
+
+=== end: main screen, cursor at row 18 col 1
+  1|    [·] git     Mount ~/.gitconfig (read-only) for commit identity
+  2|    [·] ssh     Mount ~/.ssh (read-only) and forward SSH agent
+  3|    [·] env     Load env vars from ~/.config/cleat/env and .cleat.env
+  4|    [·] hooks     Run the hooks in ~/.claude/settings.json on the host
+  5|    [·] gh     GitHub CLI auth (persists across rm/nuke/rebuild)
+  6|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+  7|    [·] unsafe-rm     Disarm the rm delete-safety prompt (global/CLI only)
+  8|
+  9|  Resources: memory=default  cpus=all
+ 10|  Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
+ 11|
+ 12|  Capabilities: type a name to flip. Resources: "memory 4g", "cpus 2"
+ 13|  "project" writes ./.cleat too. "done" to save, "q" to cancel
+ 14|  > git
+ 15|  ✔ git enabled
+ 16|  > q
+ 17|  ▸ Cancelled.
+--- colour
+  1 6-6 dim: ·
+  1 9-11 bold: git
+  2 6-6 dim: ·
+  2 9-11 bold: ssh
+  3 6-6 dim: ·
+  3 9-11 bold: env
+  4 6-6 dim: ·
+  4 9-13 bold: hooks
+  5 6-6 dim: ·
+  5 9-10 bold: gh
+  6 6-6 dim: ·
+  6 9-14 bold: docker
+  7 6-6 dim: ·
+  7 9-17 bold: unsafe-rm
+  9 3-37 dim: Resources: memory=default  cpus=all
+ 10 3-77 dim: Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
+ 12 3-69 dim: Capabilities: type a name to flip. Resources: "memory 4g", "cpus 2"
+ 13 3-62 dim: "project" writes ./.cleat too. "done" to save, "q" to cancel
+ 15 3-15 fg=green: ✔ git enabled
+ 17 3-3 fg=blue: ▸

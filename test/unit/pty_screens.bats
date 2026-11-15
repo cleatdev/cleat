@@ -3,9 +3,10 @@
 # THE SCREENS WITHOUT EYES
 #
 # The egress editor, its typed form, the screen kit's demo screen, cleat
-# config, cleat kit, cleat session and cleat account, each walked in a real
-# terminal (test/pty/ptydrive.py) through the states a person can reach, at
-# several window sizes. What the walks show is judged these ways:
+# config and its typed form, cleat kit, cleat session and cleat account, each
+# walked in a real terminal (test/pty/ptydrive.py) through the states a person
+# can reach, at several window sizes. What the walks show is judged these
+# ways:
 #
 #   golden frames   every kept screen as text with its colours, compared byte
 #                   for byte with the files in test/pty/golden. A change of a
@@ -93,7 +94,11 @@ TYPED_SCENES="typed-choices typed-list"
 # narrow) and the typed form.
 DEMO_KEY_SCENES="demo-trust demo-window demo-project demo-ctrl-c"
 DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-narrow demo-small"
-CONFIG_SCENES="config-global config-save config-project config-ctrl-c"
+# cleat config. Those walked by keys alone first, where every redraw is one
+# frame. Then those that save, where printed lines and a question follow the
+# frame. Then its typed form.
+CONFIG_KEY_SCENES="config-global config-note config-short config-ctrl-c"
+CONFIG_SCENES="$CONFIG_KEY_SCENES config-save config-project config-small"
 # cleat config handing over to the egress editor: two screens in one walk.
 HANDOFF_SCENES="config-egress-off"
 # The screens that are not on the screen kit yet, as they are today.
@@ -106,7 +111,7 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
 # gives its scenes the screen's name, adds the walk in a window too small and
 # takes its group out of this line. Never add one: a new screen is built on
 # the kit.
-NOT_ON_KIT_SCENES="$CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
+NOT_ON_KIT_SCENES="$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -249,7 +254,9 @@ screens_coverage() {                     # <list> <table> <not yet>
   run bash -c 'source "$1"; printf "%s\n" "$_UI_SCREENS"' _ "$CLI"
   assert_success
   cli_list="$output"
-  assert_line "egress:Cleat egress"
+  assert_line --index 0 "config:Cleat config"
+  assert_line --index 1 "egress:Cleat egress"
+  assert_equal "${#lines[@]}" 2
   run bash -c 'source "$1"; printf "%s\n" "$_UI_SCREENS"' _ "$PTY_DEMO"
   assert_success
   all_list="$output"
@@ -267,8 +274,8 @@ screens_coverage() {                     # <list> <table> <not yet>
   assert_equal "${#lines[@]}" 3
   run screens_coverage "$cli_list" "$table" "$NOT_ON_KIT_SCENES"
   assert_line --index 0 "demo-trust names the screen trust, which _UI_SCREENS does not hold."
-  run screens_coverage "$all_list" "$table" "$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
-  assert_line --index 0 "config-global names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
+  run screens_coverage "$all_list" "$table" "$SESSION_SCENES $ACCOUNT_SCENES"
+  assert_line --index 0 "kit-list names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
   run screens_coverage "$all_list" "$table" "$NOT_ON_KIT_SCENES egress-front"
   assert_output "egress-front names the screen egress and is on the list of scenes whose screen is not on the kit yet. Take it off that list."
   run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^demo-ctrl-c ' | grep -v '^demo-small ')" "$NOT_ON_KIT_SCENES"
@@ -346,12 +353,20 @@ screens_coverage() {                     # <list> <table> <not yet>
   assert_line --regexp "^flicker: [0-9]+ of [1-9][0-9]+ redraws showed something on the way: 0 whole-screen erases"
 }
 
-@test "screens: a key in cleat config never erases the whole screen and never scrolls it" {
-  # Every key does blank the rows it draws again, see the findings of T4 in
-  # test/e2e/COVERAGE.md. What is held here is that it does no worse.
-  screens_walked $CONFIG_SCENES
-  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0 $(pty_gold_tapes $CONFIG_SCENES)
+@test "screens: no key in cleat config erases the screen, scrolls it or draws a cell twice" {
+  # Until 2026-11 every key of cleat config erased each row of its block
+  # before it wrote it again: 89 of the 107 redraws of its scenes blanked
+  # cells on the way and a person saw the rows blink. On the screen kit a
+  # frame is one write of lines that each end in an erase to the end of the
+  # line. Each walk starts on the window's first row and the tallest frame
+  # ends on the last (22 lines under the blank line at 24 rows, 23 with one
+  # line of the memory note, 18 at 19 rows), so no frame lacks a row: 0 in
+  # all.
+  screens_walked $CONFIG_KEY_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $CONFIG_KEY_SCENES)
   assert_success
+  # Many redraws were looked at, so a 0 is not an empty walk.
+  assert_line --regexp "^flicker: 0 of [1-9][0-9]+ redraws showed something on the way"
 }
 
 @test "screens: no key on the screen kit's demo screen erases the screen, scrolls it or draws a cell twice" {
@@ -434,6 +449,17 @@ screens_glyphs() {
   # line of glyphs.list counts.
   screens_walked $DEMO_SCENES
   run python3 "$PTYCHECK" wide $(pty_gold_tapes $DEMO_SCENES)
+  assert_success
+  assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
+}
+
+@test "screens: no screen of cleat config breaks in a terminal that draws ambiguous-width characters two columns wide" {
+  # cleat config is made of the builders too, down to 40 columns. Until
+  # 2026-11 every one of its screens at 70 columns broke there: 20 of the 21
+  # that glyphs.list counted. Its typed form and the lines a save prints are
+  # no frames and are held here as they are walked, at 80 and 100 columns.
+  screens_walked $CONFIG_SCENES
+  run python3 "$PTYCHECK" wide $(pty_gold_tapes $CONFIG_SCENES)
   assert_success
   assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
 }

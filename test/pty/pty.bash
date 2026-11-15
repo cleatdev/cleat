@@ -199,7 +199,8 @@ pty_dev_lines() {
 # Placeholder files a screen needs before it has anything to show. A scene
 # names one with SCENE_SEED and a walk by hand with walk.sh -s: the name
 # "sessions" calls pty_seed_sessions. A seed plants under $HOME, $PROJECT and
-# the config directory as they stand when it is called and leaves one line in
+# the config directory as they stand when it is called, or an answer of the
+# docker stub under $DOCKER_MOCK_DIR. It leaves one line in
 # PTY_SEED_ABOUT for the golden file. Every id, name and address here is made
 # up. Nothing in a seed may differ from host to host or from run to run on
 # the screen: an age is planted in the middle of the span that prints it. A
@@ -279,6 +280,18 @@ pty_seed_accounts() {
   PTY_SEED_ABOUT="two accounts, lab-a and work, both signed out"
 }
 
+# A Docker VM of 8 GB with 4 cores, which is what Docker Desktop has out of
+# the box: the engine's own numbers, as docker info tells them. MemTotal is
+# the guest kernel's count, some hundred megabytes under the 8 GB of the
+# slider. cleat config then offers 8g as the last stop of its memory ring and
+# warns there that it is the whole VM.
+pty_seed_vm8() {
+  mkdir -p "$DOCKER_MOCK_DIR/info"
+  echo 8222310400 > "$DOCKER_MOCK_DIR/info/MemTotal"
+  echo 4 > "$DOCKER_MOCK_DIR/info/NCPU"
+  PTY_SEED_ABOUT="a Docker VM of 8 GB with 4 cores"
+}
+
 # ── Golden frames ───────────────────────────────────────────────────────────
 # test/pty/scenes.bash names the scenes. A scene is walked once per window in
 # a scratch root of its own and its frames are written as text by
@@ -340,7 +353,7 @@ pty_gold_walk() {
   local scene="$1" size="$2" root rc=0 setup="" line
   local keep_home="$HOME" keep_project="$PROJECT" keep_global="$GLOBAL" keep_box="$BOX_FILE"
   local keep_cli="$PTY_CLI" keep_lw="$PTY_LINE_WRAPS" keep_json="$PTY_JSON" keep_tape="$PTY_TAPE"
-  local keep_known="$PTY_KNOWN" program=()
+  local keep_known="$PTY_KNOWN" keep_mock="$DOCKER_MOCK_DIR" program=()
   local stem="$PTY_GOLD_OUT/$scene.$size"
   _scene_reset
   "scene_${scene//-/_}"
@@ -354,14 +367,27 @@ pty_gold_walk() {
   # The config directory sits beside HOME, not under it. Cleat shortens a
   # path under HOME to ~ with ${path/#${HOME}/~}, which bash 3.2 does and
   # bash 5 undoes (it expands the ~ again), so a path under HOME is drawn
-  # two ways and no file could hold both. See the findings of T4.
-  export XDG_CONFIG_HOME="$root/xdg"
-  GLOBAL="$XDG_CONFIG_HOME/cleat/config"
-  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/cleat/state" "$PROJECT"
+  # two ways and no file could hold both. See the findings of T4. A scene
+  # whose screen shows its paths through the screen kit's _ui_path, which
+  # draws ~ the same on every bash, says SCENE_CONFIG=home and has the
+  # directory where cleat has it by default, ~/.config/cleat.
+  local cfg="$root/xdg/cleat"
+  if [ "$SCENE_CONFIG" = home ]; then
+    cfg="$HOME/.config/cleat"
+    unset XDG_CONFIG_HOME
+  else
+    export XDG_CONFIG_HOME="$root/xdg"
+  fi
+  GLOBAL="$cfg/config"
+  mkdir -p "$HOME/.claude" "$cfg/state" "$PROJECT"
   # The engine's uid mapping, planted as _common_setup plants it.
   printf '%s\t-\t%s\t%s %s\n' "${DOCKER_HOST:-${DOCKER_CONTEXT:-default}}" \
-    "$(id -u)" "$(id -u)" "$(id -g)" > "$XDG_CONFIG_HOME/cleat/state/uidmap"
-  BOX_FILE="$XDG_CONFIG_HOME/cleat/egress-boxes/$(_pty_cname "$PROJECT")"
+    "$(id -u)" "$(id -u)" "$(id -g)" > "$cfg/state/uidmap"
+  BOX_FILE="$cfg/egress-boxes/$(_pty_cname "$PROJECT")"
+  # What the docker stub answers, for this walk alone: a seed may plant an
+  # answer of the engine and the next scene must not read it.
+  DOCKER_MOCK_DIR="$root/docker_mock"
+  mkdir -p "$DOCKER_MOCK_DIR"
   PTY_JSON="$root/walk.json"
   PTY_TAPE="$root/walk.tape"
   PTY_LINE_WRAPS="$SCENE_LINE_WRAPS"
@@ -411,6 +437,7 @@ pty_gold_walk() {
   HOME="$keep_home"; PROJECT="$keep_project"; GLOBAL="$keep_global"; BOX_FILE="$keep_box"
   PTY_CLI="$keep_cli"; PTY_LINE_WRAPS="$keep_lw"; PTY_JSON="$keep_json"; PTY_TAPE="$keep_tape"
   PTY_KNOWN="$keep_known"
+  DOCKER_MOCK_DIR="$keep_mock"
   return 0
 }
 

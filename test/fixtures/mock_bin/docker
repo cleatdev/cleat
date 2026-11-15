@@ -39,6 +39,10 @@
 #                   volume_inspect/ directory exists, which answers per volume
 #                   and per format exactly as inspect/ does per container
 #   volumes       : state, not a response. The live named volumes of this test.
+#   info/<Field>  : for `docker info --format '{{.<Field>}}'`, one file a field
+#                   (info/MemTotal, info/NCPU). The directory's presence opts
+#                   the test in. Without it docker info prints nothing, as it
+#                   always did here. The same for a field with no file.
 #
 # Every call is appended to $DOCKER_CALLS (one call per line; multi-arg
 # commands like `docker exec container bash -c 'foo'` are written on a
@@ -355,6 +359,18 @@ case "$1" in
     ;;
   images)
     _mock "images_output"
+    ;;
+  info)
+    # One field of the engine, as cleat asks for it: info --format '{{.Field}}'.
+    if [[ -d "${DOCKER_MOCK_DIR:-}/info" && "${2:-}" == "--format" ]]; then
+      _if="${3:-}"
+      _if="${_if#\{\{.}"
+      _if="${_if%\}\}}"
+      case "$_if" in
+        ""|*[!A-Za-z]*) ;;
+        *) _mock "info/$_if" ;;
+      esac
+    fi
     ;;
   inspect)
     # _stub_inspect always exits, so the blob is read only outside fixture mode.

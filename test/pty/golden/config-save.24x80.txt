@@ -4,80 +4,79 @@ about    cleat config saved with enter: the saved line, the question before ./.c
 command  cleat config
 window   24x80 (rows x columns)
 setup    no policy on disk
-known    breaks title until step 7
-steps    wait:↑/↓ move asks key:<SPACE> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<RIGHT> asks key:<DOWN> asks key:<DOWN> asks key:<DOWN> asks key:<SPACE> asks snap:before-enter key:<ENTER> wait:Write this .cleat? [y/N] at:Write this .cleat? [y/N] snap:asks-to-write key:n<ENTER> exit
+steps    frame press:<SPACE><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><RIGHT><DOWN><DOWN><DOWN><SPACE> snap:before-enter key:<ENTER> wait:Write this .cleat? [y/N] at:Write this .cleat? [y/N] snap:asks-to-write key:n<ENTER> exit
 ended    exit 0, terminal sane
 
 === before-enter: main screen, cursor hidden
-  1|  Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
-  2|  The last row writes ./.cleat so every clone runs in the same cage.
-  3|
-  4|  Capabilities (space toggles host access)
-  5|    [✔] git  Mount ~/.gitconfig (read-only) for commit identity
-  6|    [·] ssh  Mount ~/.ssh (read-only) and forward SSH agent
-  7|    [·] env  Load env vars from ~/.config/cleat/env and .cleat.env
-  8|    [·] hooks  Run the hooks in ~/.claude/settings.json on the host
-  9|    [·] gh  GitHub CLI auth (persists across rm/nuke/rebuild)
- 10|    [·] docker  Host Docker socket (breaks sandbox) to test Docker apps
- 11|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
- 12|
- 13|  Resources (←/→ changes the value)
- 14|    memory  4g  (per-box RAM ceiling)
- 15|    cpus    all  (core limit; all = no cap)
- 16|
- 17|    [·] Egress  off      new boxes reach your whole network
+  1|
+  2|  Cleat config (capabilities + resources + egress)
+  3|  Scope: global (~/.config/cleat/config)
+  4|  The last row writes ./.cleat so every clone runs in the same cage.
+  5|
+  6|  Capabilities (space toggles host access)
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+  9|    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
+ 10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+ 11|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+ 12|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+ 13|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+ 14|
+ 15|  Resources (←/→ changes the value)
+ 16|    memory    4g         (per-box RAM ceiling)
+ 17|    cpus      all        (core limit; all = no cap)
  18|
- 19|  ▸ [✔] Also write these to this project's .cleat
+ 19|    [·] Egress     off      new boxes reach your whole network
  20|
- 21|
+ 21|  ▸ [✔] Also write these to this project's .cleat
  22|
  23|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 --- colour
-  1 3-58 dim: Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)
-  2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
-  4 3-14 dim: Capabilities
-  4 16-42 dim: (space toggles host access)
-  5 6-6 fg=green: ✔
-  5 14-63 dim: Mount ~/.gitconfig (read-only) for commit identity
-  6 6-6 dim: ·
-  6 14-59 dim: Mount ~/.ssh (read-only) and forward SSH agent
-  7 6-6 dim: ·
-  7 14-66 dim: Load env vars from ~/.config/cleat/env and .cleat.env
+  2 3-14 bold: Cleat config
+  2 16-50 dim: (capabilities + resources + egress)
+  3 3-40 dim: Scope: global (~/.config/cleat/config)
+  4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
+  6 3-42 dim: Capabilities (space toggles host access)
+  7 6-6 fg=green: ✔
+  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
   8 6-6 dim: ·
-  8 16-67 dim: Run the hooks in ~/.claude/settings.json on the host
+  8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
-  9 13-61 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+  9 20-72 dim: Load env vars from ~/.config/cleat/env and .cleat.env
  10 6-6 dim: ·
- 10 17-71 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 10 20-71 dim: Run the hooks in ~/.claude/settings.json on the host
  11 6-6 dim: ·
- 11 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
- 13 3-11 dim: Resources
- 13 13-35 dim: (←/→ changes the value)
- 14 17-37 dim: (per-box RAM ceiling)
- 15 18-43 dim: (core limit; all = no cap)
- 17 6-6 dim: ·
- 17 17-59 dim: off      new boxes reach your whole network
- 19 3-3 fg=cyan: ▸
- 19 6-6 fg=green: ✔
- 19 9-49 bold: Also write these to this project's .cleat
+ 11 20-68 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+ 12 6-6 dim: ·
+ 12 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 13 6-6 dim: ·
+ 13 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+ 15 3-35 dim: Resources (←/→ changes the value)
+ 16 26-46 dim: (per-box RAM ceiling)
+ 17 26-51 dim: (core limit; all = no cap)
+ 19 6-6 dim: ·
+ 19 20-62 dim: off      new boxes reach your whole network
+ 21 3-3 fg=cyan: ▸
+ 21 6-6 fg=green: ✔
+ 21 9-49 bold: Also write these to this project's .cleat
  23 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
 
 === asks-to-write: main screen, cursor at row 24 col 30
-  1|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
-  2|
-  3|  Resources (←/→ changes the value)
-  4|    memory  4g  (per-box RAM ceiling)
-  5|    cpus    all  (core limit; all = no cap)
-  6|
-  7|    [·] Egress  off      new boxes reach your whole network
+  1|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+  2|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+  3|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+  4|
+  5|  Resources (←/→ changes the value)
+  6|    memory    4g         (per-box RAM ceiling)
+  7|    cpus      all        (core limit; all = no cap)
   8|
-  9|  ▸ [✔] Also write these to this project's .cleat
+  9|    [·] Egress     off      new boxes reach your whole network
  10|
- 11|
+ 11|  ▸ [✔] Also write these to this project's .cleat
  12|
  13|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
  14|
- 15|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+ 15|  ✔ Saved to ~/.config/cleat/config
  16|
  17|  Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  18|  This file is committed and shared. Every clone runs in the same cage.
@@ -89,18 +88,21 @@ ended    exit 0, terminal sane
  24|    Write this .cleat? [y/N]
 --- colour
   1 6-6 dim: ·
-  1 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
-  3 3-11 dim: Resources
-  3 13-35 dim: (←/→ changes the value)
-  4 17-37 dim: (per-box RAM ceiling)
-  5 18-43 dim: (core limit; all = no cap)
-  7 6-6 dim: ·
-  7 17-59 dim: off      new boxes reach your whole network
-  9 3-3 fg=cyan: ▸
-  9 6-6 fg=green: ✔
-  9 9-49 bold: Also write these to this project's .cleat
+  1 20-68 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+  2 6-6 dim: ·
+  2 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
+  3 6-6 dim: ·
+  3 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+  5 3-35 dim: Resources (←/→ changes the value)
+  6 26-46 dim: (per-box RAM ceiling)
+  7 26-51 dim: (core limit; all = no cap)
+  9 6-6 dim: ·
+  9 20-62 dim: off      new boxes reach your whole network
+ 11 3-3 fg=cyan: ▸
+ 11 6-6 fg=green: ✔
+ 11 9-49 bold: Also write these to this project's .cleat
  13 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
- 15 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+ 15 3-35 fg=green: ✔ Saved to ~/.config/cleat/config
  17 3-43 bold: Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  18 3-71 dim: This file is committed and shared. Every clone runs in the same cage.
  20 3-29 dim: Capabilities (host access):
@@ -109,19 +111,19 @@ ended    exit 0, terminal sane
  24 24-28 dim: [y/N]
 
 === end: main screen, cursor at row 24 col 1
-  1|  Resources (←/→ changes the value)
-  2|    memory  4g  (per-box RAM ceiling)
-  3|    cpus    all  (core limit; all = no cap)
-  4|
-  5|    [·] Egress  off      new boxes reach your whole network
+  1|    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+  2|
+  3|  Resources (←/→ changes the value)
+  4|    memory    4g         (per-box RAM ceiling)
+  5|    cpus      all        (core limit; all = no cap)
   6|
-  7|  ▸ [✔] Also write these to this project's .cleat
+  7|    [·] Egress     off      new boxes reach your whole network
   8|
-  9|
+  9|  ▸ [✔] Also write these to this project's .cleat
  10|
  11|  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
  12|
- 13|  ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+ 13|  ✔ Saved to ~/.config/cleat/config
  14|
  15|  Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  16|  This file is committed and shared. Every clone runs in the same cage.
@@ -133,17 +135,18 @@ ended    exit 0, terminal sane
  22|    Write this .cleat? [y/N] n
  23|  ▸ Skipped .cleat
 --- colour
-  1 3-11 dim: Resources
-  1 13-35 dim: (←/→ changes the value)
-  2 17-37 dim: (per-box RAM ceiling)
-  3 18-43 dim: (core limit; all = no cap)
-  5 6-6 dim: ·
-  5 17-59 dim: off      new boxes reach your whole network
-  7 3-3 fg=cyan: ▸
-  7 6-6 fg=green: ✔
-  7 9-49 bold: Also write these to this project's .cleat
+  1 6-6 dim: ·
+  1 20-71 dim: Disarm the rm delete-safety prompt (global/CLI only)
+  3 3-35 dim: Resources (←/→ changes the value)
+  4 26-46 dim: (per-box RAM ceiling)
+  5 26-51 dim: (core limit; all = no cap)
+  7 6-6 dim: ·
+  7 20-62 dim: off      new boxes reach your whole network
+  9 3-3 fg=cyan: ▸
+  9 6-6 fg=green: ✔
+  9 9-49 bold: Also write these to this project's .cleat
  11 3-54 dim: ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel
- 13 3-53 fg=green: ✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config
+ 13 3-35 fg=green: ✔ Saved to ~/.config/cleat/config
  15 3-43 bold: Write /tmp/cleatgold.XXXXXXXX/proj/.cleat
  16 3-71 dim: This file is committed and shared. Every clone runs in the same cage.
  18 3-29 dim: Capabilities (host access):

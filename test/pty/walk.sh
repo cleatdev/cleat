@@ -75,6 +75,7 @@ if [ "${#seeds[@]}" -gt 0 ]; then
     unset XDG_CONFIG_HOME
     HOME="$scratch/home"
     PROJECT="$scratch/proj"
+    DOCKER_MOCK_DIR="$scratch/docker_mock"
     for seed in "${seeds[@]}"; do
       if ! declare -F "pty_seed_$seed" >/dev/null; then
         echo "walk.sh: no seed named $seed in test/pty/pty.bash" >&2

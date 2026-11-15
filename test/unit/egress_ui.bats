@@ -77,9 +77,9 @@ _trusted_setup_project() {
 # ── The editor (6.1, 6.4) ────────────────────────────────────────────────────
 
 # A scripted key stream: ui_keys of test/setup.bash, the one seam of every
-# screen's tests. The config editor reads keys through _read_keypress in a
-# command substitution, so the position lives in a file. The egress editor
-# reads through _ui_key in its own shell, from the same stream. When the
+# screen's tests. The config editor and the egress editor both read through
+# _ui_key in their own shell. The place in the stream lives in a file, so a
+# screen under run and one called in the test's shell read the same. When the
 # stream runs out it answers QUIT, a bounded number of times: a screen that
 # ignores q fails its test where it used to hang it.
 # Both editors cut their rows to the window, so a test that never set a width
@@ -5500,7 +5500,8 @@ _ncaps() { echo "${#KNOWN_CAPS[@]}"; }
   _box_scope=""
   _keys QUIT
   run _config_picker_tui "$PROJECT/.cleat" project "$PROJECT"
-  assert_output --partial "This file's [egress] section is ignored. Egress policy is global: cleat egress"
+  # Whole at 80 columns, down to the verb it ends in.
+  assert_output --partial "This file's [egress] section is ignored. The policy is global: cleat egress"
   run _config_picker_text "$PROJECT/.cleat" project "$PROJECT" <<< "q"
   assert_output --partial "This file's [egress] section is ignored"
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
@@ -5593,7 +5594,7 @@ allow = a.example"
   _box_scope=""
   run _config_picker_text "$CLEAT_GLOBAL_CONFIG" global "" <<< $'egress\nq'
   assert_success
-  run grep -c "Egress: off (new boxes reach your whole network).  Turn it on with: cleat egress" <<< "$output"
+  run grep -c "Egress: off (new boxes reach your whole network).  Turn it on: cleat egress" <<< "$output"
   assert_output "2"
   [ ! -e "$CLEAT_GLOBAL_CONFIG" ] || { cat "$CLEAT_GLOBAL_CONFIG"; return 1; }
 }
@@ -5617,31 +5618,53 @@ allow = a.example"
   assert_output "1|open     every TLS host allowed and every one logged"
 }
 
+# The drawn config editor loaded from the files as they stand, in a window of
+# <rows> rows and 80 columns, with the colours a frame needs.
+_config_loaded() {                       # <rows> <scope> <project>
+  _box_scope=""
+  _rows_of "$1" 80
+  _ui_measure
+  _ui_colours
+  _config_load "$CLEAT_GLOBAL_CONFIG" "$2" "$3"
+}
+
 @test "egress ui: the config global block grows by exactly two physical lines" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
   local without with
-  without="$(_config_picker_draw 0 "" default all 0 0 "" 0 "" | wc -l | tr -d ' ')"
-  with="$(_config_picker_draw 0 "" default all 0 0 "" 1 "0|off" | wc -l | tr -d ' ')"
+  _config_loaded 40 global ""
+  _config_frame
+  with="$_UI_N"
+  _CFG_SHOW_EG=0
+  _config_frame
+  without="$_UI_N"
   assert_equal "$(( with - without ))" "2"
-  # And the TUI budgets exactly what the draw adds, or its blind cursor-up
-  # overshoots by the difference on every redraw.
+  # And the editor budgets exactly what the frame adds. It fits the frame to
+  # the window by that number: with a line too many a window that holds the
+  # whole frame would show one capability fewer.
   assert_equal "$_EGRESS_CONFIG_ROW_LINES" "$(( with - without ))"
+  _config_loaded $(( with + 1 )) global ""
+  _config_frame
+  assert_equal "$_UI_N" "$with"
+  assert_equal "$_CFG_PAGE" "$(_ncaps)"
 }
 
 @test "egress ui: the generate row carries the cursor below the egress row" {
   local n
   n="$(_ncaps)"
-  run _config_picker_draw $(( n + 3 )) "" default all 1 0 "" 1 "0|off"
-  run grep -c '▸' <<< "$output"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _config_loaded 30 global "$PROJECT"
+  _CFG_CUR=$(( n + 3 ))
+  _config_frame
+  run grep -c '▸' <<< "$_UI_F"
   assert_output "1"
-  run _config_picker_draw $(( n + 3 )) "" default all 1 0 "" 1 "0|off"
-  run grep '▸' <<< "$output"
+  run grep '▸' <<< "$_UI_F"
   assert_output --partial "Also write these to this project's .cleat"
-  run _config_row_kind $(( n + 2 )) 1
-  assert_output "egress"
-  run _config_row_kind $(( n + 3 )) 1
-  assert_output "gen"
-  run _config_row_kind $(( n + 2 ))
-  assert_output "gen"
+  _config_row_kind $(( n + 2 )) 1
+  assert_equal "$_CFG_KIND" "egress"
+  _config_row_kind $(( n + 3 )) 1
+  assert_equal "$_CFG_KIND" "gen"
+  _config_row_kind $(( n + 2 ))
+  assert_equal "$_CFG_KIND" "gen"
 }
 
 @test "egress: two box names are too many arguments" {

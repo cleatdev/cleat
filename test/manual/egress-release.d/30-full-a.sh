@@ -340,7 +340,8 @@ p30_pk_check() {
 # p30_w12_snaps PREFIX N: the snapshot names PREFIX-1 .. PREFIX-N.
 p30_w12_snaps() { local i=1; while [ "$i" -le "$2" ]; do printf '%s-%s\n' "$1" "$i"; i=$((i + 1)); done; }
 # p30_w12_check LABEL COLS ROWERE SNAP...: one Capabilities header in each, never moving, the
-# footer and the named row whole at 80 or cut with … at fewer, no frame row wider than COLS - 1.
+# named row whole at 80 or cut with … at fewer, the key hints whole at 80 and as the three keys
+# that fit a window under 59 columns at fewer, no frame row wider than COLS - 1.
 p30_w12_check() {
   local label="$1" cols="$2" rowre="$3" s cap0="" cap n bad_one="" bad_move="" bad_foot="" bad_row="" bad_wide="" foot w
   shift 3
@@ -355,12 +356,12 @@ p30_w12_check() {
     cap=$(p30_rowno "$OUT" 'Capabilities')
     [ -n "$cap0" ] || cap0="$cap"
     [ "$cap" = "$cap0" ] || bad_move="$bad_move $s(row $cap, was $cap0)"
-    foot=$(p30_rowno "$OUT" '↑/↓ move  space toggle')
+    foot=$(p30_rowno "$OUT" '^  ↑/↓ move  ')
     if [ "$cols" -ge 80 ]; then
-      LC_ALL=C grep -q -E -e '↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat:33853
+      LC_ALL=C grep -q -E -e '↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat: _config_frame
       LC_ALL=C grep -q -E -e "$rowre" "$OUT" || bad_row="$bad_row $s"
     else
-      LC_ALL=C grep -q -E -e '^  ↑/↓ move  space toggle  ←/→ change  ⏎.*…$' "$OUT" || bad_foot="$bad_foot $s"
+      LC_ALL=C grep -q -E -e '^  ↑/↓ move  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat: _CONFIG_KEYS_COLS
       LC_ALL=C grep -q -E -e "$rowre" "$OUT" || bad_row="$bad_row $s"
     fi
     if p30_is_int "$cap" && p30_is_int "$foot"; then
@@ -372,7 +373,7 @@ p30_w12_check() {
   done
   if [ -z "$bad_one" ]; then check_pass "$label: exactly one Capabilities header in all $# snapshots"; else check_fail "$label: exactly one Capabilities header in every snapshot" "1 each" "$bad_one"; fi
   if [ -z "$bad_move" ]; then check_pass "$label: the frame never moved (Capabilities on screen row $cap0 throughout)"; else check_fail "$label: the frame never moves down the window" "the same row" "$bad_move"; fi
-  if [ -z "$bad_foot" ]; then check_pass "$label: the footer reads as expected in every snapshot"; else check_fail "$label: the footer reads as expected in every snapshot" "whole at 80, cut with … below" "$bad_foot"; fi
+  if [ -z "$bad_foot" ]; then check_pass "$label: the footer reads as expected in every snapshot"; else check_fail "$label: the footer reads as expected in every snapshot" "whole at 80, ↑/↓ move  ⏎ save  q cancel below 59 columns" "$bad_foot"; fi
   if [ -z "$bad_row" ]; then check_pass "$label: the long row reads as expected in every snapshot"; else check_fail "$label: the long row reads as expected in every snapshot" "$rowre" "$bad_row"; fi
   if [ -z "$bad_wide" ]; then check_pass "$label: no frame row is wider than $((cols - 1)) columns"; else check_fail "$label: no frame row wider than $((cols - 1)) columns" "<= $((cols - 1))" "$bad_wide"; fi
 }
@@ -1773,7 +1774,7 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c8 'Cancelled\.' 15; xp_sleep 300; xp_snap inv-esc; xp_eof 30
   clt --prog -n config-invalid-80 -T 300 --xdg "$SCRATCH/mt-w12" -- config
   # shellcheck disable=SC2046
-  p30_w12_check "invalid [egress] at 80" 80 '\[·\] Egress  invalid  \[egress\] does not resolve\.  cleat egress status$' $(p30_w12_snaps invd 9) $(p30_w12_snaps invu 9)   # bin/cleat:17758,33648
+  p30_w12_check "invalid [egress] at 80" 80 '\[·\] Egress     invalid  \[egress\] does not resolve\.  cleat egress status$' $(p30_w12_snaps invd 9) $(p30_w12_snaps invu 9)   # bin/cleat: _egress_config_row_state, _config_frame
   xsnap invd-9
   expect_match "the cursor reached the Egress row" '▸ \[·\] Egress'
   p30_pk_begin 'Cleat config'

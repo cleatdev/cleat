@@ -4332,24 +4332,69 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_resources_writer_newline_guard" "final line with NO trailing newline survives" "$CLI" "$CONFIG_BATS"
 
-# 4. CYCLE NEXT. Neutralize the +1 step so "next" returns the current value: the
-#    "next advances through the memory ring" test (default -> 4g) must fail.
+# 4. RING NEXT. Turn "next" the other way round the ring, so it no longer
+#    advances: the "next advances through the memory ring" test (default -> 4g)
+#    must fail.
 cat > "$SED_TMP" << 'SED'
-s@\$(((i + 1) % m))@$(((i + 0) % m))@
+/^_config_turn()/,/^}$/{
+  s@_CFG_MI=[$](( (_CFG_MI + d + n) % n ))@_CFG_MI=$(( (_CFG_MI - d + n) % n ))@
+}
 SED
 try "vnext_config_cycle_next" "cycle: next advances through the memory ring" "$CLI" "$CONFIG_BATS"
 
-# 5. CYCLE CUSTOM DEDUP. Always append the custom pin so a value equal to a ring
+# RING PREV. Left turned a value the way right does.
+cat > "$SED_TMP" << 'SED'
+/^_config_turn()/,/^}$/{
+  s@^  if \[\[ "[$]2" == prev \]\]; then d=-1; fi$@  :@
+}
+SED
+try "vnext_config_turn_prev" "prev wraps from the sentinel to the last stop" "$CLI" "$CONFIG_BATS"
+
+# The cpus ring turned the memory ring.
+cat > "$SED_TMP" << 'SED'
+/^_config_turn()/,/^}$/{
+  s@^  if \[\[ "[$]1" == mem \]\]; then$@  if true; then@
+}
+SED
+try "vnext_config_turn_cpu" "the cpus ring turns by itself and leaves memory where it is" "$CLI" "$CONFIG_BATS"
+
+# 5. RING CUSTOM DEDUP. Always append the custom pin so a value equal to a ring
 #    stop double-appears: the "does not double-append" test must fail.
 cat > "$SED_TMP" << 'SED'
-s@\$_dup || ring+=("\$custom")@ring+=("$custom")@
+/^_config_ring()/,/^}$/{
+  s@^    if \[\[ "[$]dup" == 0 \]\]; then ring+=("[$]custom"); fi$@    ring+=("$custom")@
+}
 SED
 try "vnext_config_cycle_custom_dedup" "does not double-append" "$CLI" "$CONFIG_BATS"
+
+# The ring started on its first stop whatever the file held.
+cat > "$SED_TMP" << 'SED'
+/^_config_ring()/,/^}$/{
+  s@^    if \[\[ "[$]stop" == "[$]cur" \]\]; then at="[$]i"; fi$@    :@
+}
+SED
+try "vnext_config_ring_starts_on_current" "next wraps from the last stop back to the sentinel" "$CLI" "$CONFIG_BATS"
+
+# The note of a stop was not loaded with it, so the editor had none to show.
+cat > "$SED_TMP" << 'SED'
+/^_config_ring()/,/^}$/{
+  s@^      _CFG_MEM_N1\[i\]="[$]{note%%[$]'\\n'[*]}"$@      _CFG_MEM_N1[i]=""@
+}
+SED
+try "vnext_config_ring_loads_note" "ring: each stop is loaded as it is drawn" "$CLI" "$CONFIG_BATS"
+
+# The value column was as wide as the last stop drawn, not the widest.
+cat > "$SED_TMP" << 'SED'
+/^_config_ring()/,/^}$/{
+  s@^    if \[\[ "[$]_UI_T" -gt "[$]_CFG_VALW" \]\]; then _CFG_VALW="[$]_UI_T"; fi$@    _CFG_VALW="$_UI_T"@
+}
+SED
+try "vnext_config_ring_value_column" "ring: each stop is loaded as it is drawn" "$CLI" "$CONFIG_BATS"
 
 # 6. ROW-KIND DISPATCH. Mislabel the memory row as a cap so a resource cursor would
 #    index KNOWN_CAPS: the row_kind mapping test must fail.
 cat > "$SED_TMP" << 'SED'
-s@    echo "mem"@    echo "cap:git"@
+s@^    _CFG_KIND="mem"$@    _CFG_KIND="cap:git"@
 SED
 try "vnext_config_row_kind" "row_kind: caps map to" "$CLI" "$CONFIG_BATS"
 
@@ -4397,13 +4442,72 @@ s@"\$v" "\$v"@"$v" ""@
 SED
 try "vnext_config_load_resource_custom_pin" "off-ring value is returned as its own custom pin" "$CLI" "$CONFIG_BATS"
 
-# 13. DRAW LINE-COUNT INVARIANT. Turn the Resources group header echo into a no-op so
-#     the draw emits one fewer physical line than the tui's draw_lines constant expects
-#     (a redraw desync): the "emits exactly ncaps+5 lines" test must fail.
+# 13. FRAME LINE COUNT. The frame of cleat config is fitted to the window by
+#     counted constants. Take the Resources label out of the frame and it is one
+#     line shorter than the screen: the row for row test must fail. Then each
+#     constant of the measure one off. Then the window's row for the shell.
 cat > "$SED_TMP" << 'SED'
-s@  echo -e "  \${DIM}Resources\${RESET}@  : "  ${DIM}Resources${RESET}@
+/^_config_frame()/,/^}$/{
+  s@^  _ui_label "Resources (.*$@  :@
+}
 SED
-try "vnext_config_draw_line_count" "emits exactly ncaps" "$CLI" "$CONFIG_BATS"
+try "vnext_config_draw_line_count" "is the 22 lines of the screen, row for row" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_CHROME_LINES=10$@_CONFIG_CHROME_LINES=9@
+SED
+try "vnext_config_measure_chrome" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_GEN_ROW_LINES=2$@_CONFIG_GEN_ROW_LINES=1@
+SED
+try "vnext_config_measure_gen_row" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_MIN_CAPS=3$@_CONFIG_MIN_CAPS=2@
+SED
+try "vnext_config_measure_min_caps" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_measure()/,/^}$/{
+  s@spare=[$](( _UI_ROWS - 1 - fixed - n ))@spare=$(( _UI_ROWS - fixed - n ))@
+}
+SED
+try "vnext_config_measure_window_row" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+# The context lines were not counted: a project file with the line about an
+# ignored [egress] section was drawn a row taller than its window.
+cat > "$SED_TMP" << 'SED'
+/^_config_measure()/,/^}$/{
+  s| + [$]{#_CFG_CTX\[@\]} + | + 1 + |
+}
+SED
+try "vnext_config_measure_context" "project scope is drawn from 15 rows, 16 with the line about an ignored egress section" "$CLI" "$CONFIG_BATS"
+
+# The window of capabilities stood still while the cursor left it.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^  _ui_window "[$]i" "[$]n" "[$]_CFG_PAGE" "[$]_CFG_FIRST"$@  _ui_window 0 "$n" "$_CFG_PAGE" 0@
+}
+SED
+try "vnext_config_window_follows" "the window of capabilities follows the cursor" "$CLI" "$CONFIG_BATS"
+
+# From a row below the capabilities the window showed the list's start.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^  if \[ "[$]i" -ge "[$]n" \]; then i=[$](( n - 1 )); fi$@  if [ "$i" -ge "$n" ]; then i=0; fi@
+}
+SED
+try "vnext_config_window_end" "the window of capabilities follows the cursor" "$CLI" "$CONFIG_BATS"
+
+# In a narrow window the label kept all its words and the counter of the
+# window of capabilities had no room: nothing said that the list goes on.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^    if \[ "[$]_UI_T" -gt [$](( _UI_W - 2 )) \]; then label=.*$@    :@
+}
+SED
+try "vnext_config_window_counter_stays" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
 
 # 14. ENV SCAFFOLD GUARD. Break the env-cap match in the editor save path so enabling
 #     env no longer offers to scaffold .cleat.env: the offer test must fail.
@@ -4688,13 +4792,15 @@ s@&& (( gb >= vm_gb )); then@\&\& (( gb >= vm_gb * 99 )); then@
 SED
 try "vnext_config_mem_note_top_tier" "top tier warns at the whole VM" "$CLI" "$CONFIG_BATS"
 
-# MEMORY NOTE IS TWO LINES ALWAYS. Drop the reserved padding so a value below the
-# first tier emits nothing and the picker's redraw math desyncs: the "always
-# exactly two lines" test must fail.
+# A MEMORY NOTE IS TWO LINES OR NONE. The editor's note has two lines for a tier
+# that speaks. Drop the second line of one tier: the "two lines at every tier
+# that speaks" test must fail.
 cat > "$SED_TMP" << 'SED'
-s@case "\$v" in ""|default) printf '\\n\\n'; return 0 ;; esac@case "$v" in ""|default) return 0 ;; esac@
+/^_config_mem_note()/,/^}$/{
+  s@^    printf 'oversubscribe it, so run one at a time.\\n'$@    :@
+}
 SED
-try "vnext_config_mem_note_two_lines" "always exactly two lines" "$CLI" "$CONFIG_BATS"
+try "vnext_config_mem_note_two_lines" "two lines at every tier that speaks" "$CLI" "$CONFIG_BATS"
 
 # WHOLE-VM TIER VS THE 8 GB FLOOR. The whole-VM note must be tested BEFORE the
 # project-cap floor, or an 8 GB Docker VM (the Desktop default) makes 8g the
@@ -13242,15 +13348,16 @@ SED
 try "v154_render_config_list_cpus" "cleat config shows a project resources value"
 
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _config_value_display "[$]mem"; _mem_d="[$]_CFGV"$@  _mem_d="$mem"@
+/^_config_ring()/,/^}$/{
+  s@^    _config_value_display "[$]stop"$@    _CFGV="$stop"@
 }
 SED
 try "v154_render_config_draw_memory" "cleat config shows a project resources value"
 
+# The stop itself was cut and drawn, where the sanitized form of it is.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _config_value_display "[$]cpus"; _cpus_d="[$]_CFGV"$@  _cpus_d="$cpus"@
+/^_config_ring()/,/^}$/{
+  s@^    _ui_fit "[$]_CFGV" 16$@    _ui_fit "$stop" 16@
 }
 SED
 try "v154_render_config_draw_cpus" "cleat config shows a project resources value"
@@ -13638,9 +13745,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_misc_config_text_noglob" "a star cap glob-expanded into workspace file names in the text editor"
 
+# The drawn editor ticks a capability whose name the file holds. Matched as a
+# pattern, a star in the file ticks every one of them.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_tui()/,/^}$/{
-  /^ *set -f$/d
+/^_config_load()/,/^}$/{
+  s@== "[$]cap" \]\]; then _CFG_ON@== $cap ]]; then _CFG_ON@
 }
 SED
 try "v154_misc_config_tui_noglob" "a star cap glob-expanded into workspace file names in the picker"
@@ -17803,121 +17912,128 @@ SED
 try "vnext_read_keypress_chord_not_esc_regr" "Left closed the pickers on bash"
 
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  done <<< "[$]notes"$@  done < <(_config_mem_note "$mem" "$vm_gb")@
+/^_config_ring()/,/^}$/{
+  s@^      note="[$](_config_mem_note "[$]stop" "[$]_CFG_VM_GB")"$@      IFS= read -r note < <(_config_mem_note "$stop" "$_CFG_VM_GB") || true@
 }
 SED
 try "vnext_config_note_whole_regr" "the config editor wrote its memory note while the process"
 
 # A config editor row wider than the window wrapped. The counted cursor-up then
-# drifted the frame down a line per key (unsafe-rm is 93 columns at 80). The TUI
-# stops passing the width, then each cut and the one-column margin go in turn.
+# drifted the frame down a line per key (unsafe-rm is 93 columns at 80). The
+# editor is made of the screen kit's builders now, which cut every row. The
+# width a frame is built for is taken from the window, then its one-column
+# margin goes, then the cut of a description.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_tui()/,/^}$/{
-  s@ "[$]cols"$@@
+/^_ui_begin()/,/^}$/{
+  s@^  _UI_W=[$](( _UI_COLS - 1 ))$@  _UI_W=$(( _UI_COLS + 40 ))@
 }
 SED
 try "vnext_config_row_width_tui_regr" "a config editor row wider than the window wrapped"
 
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    _ui_fit "[$](_cap_description "[$]cap")" .*@    _UI_T="$(_cap_description "$cap")"@
+/^_ui_row()/,/^}$/{
+  s@^      _ui_cut "[$]desc" [$](( room - 2 ))$@      _UI_T="$desc"@
 }
 SED
 try "vnext_config_row_width_cap_regr" "a config editor row wider than the window wrapped"
 
-cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    _ui_fit "[$][{]eg_state#[*]|[}]" .*@    _UI_T="${eg_state#*|}"@
-}
-SED
-try "vnext_config_row_width_egress_regr" "a config editor row wider than the window wrapped"
+# (vnext_config_row_width_egress_regr left the registry with the draw function
+# of cleat config: the words of the Egress row are a row's description now,
+# cut by the one line the entry above mutates.)
 
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@w=[$](( [$][{]10[}] - 1 ))@w=${10}@
+/^_ui_begin()/,/^}$/{
+  s@^  _UI_W=[$](( _UI_COLS - 1 ))$@  _UI_W=$(( _UI_COLS - 0 ))@
 }
 SED
 try "vnext_config_row_width_margin_regr" "a config editor row wider than the window wrapped"
 
+# The cut left no column for its ellipsis. A row of the editor is cut by the
+# kit's builders, which leave one column more than this, so the walk of the
+# frames no longer shows it. The value the editor cuts itself as it loads a
+# ring does: 16 characters and the ellipsis where 15 and the ellipsis stand.
 cat > "$SED_TMP" << 'SED'
 /^_ui_fit()/,/^}$/{
   s@[$](( [$]2 - 1 ))@$2@
 }
 SED
-try "vnext_config_row_width_ellipsis_regr" "a config editor row wider than the window wrapped"
+try "vnext_config_row_width_ellipsis_regr" "ring: each stop is loaded as it is drawn" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _ui_fit "(space toggles host access)" .*@  _UI_T="(space toggles host access)"@
+/^_ui_label()/,/^}$/{
+  s@^  _ui_cut "[$]left" [$](( _UI_W - 2 ))$@  _UI_T="$left"@
 }
 SED
 try "vnext_config_row_width_header" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
+# A hand-written value is cut at 16 as the editor loads it. Both resources
+# share the line now, so one entry stands where two stood.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _ui_fit "[$]_mem_d" 16; _mem_d="[$]_UI_T"$@  :@
+/^_config_ring()/,/^}$/{
+  s@^    _ui_fit "[$]_CFGV" 16$@    _UI_T="$_CFGV"@
 }
 SED
-try "vnext_config_row_width_mem_value" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_mem_value" "ring: each stop is loaded as it is drawn" "$CLI" "$CONFIG_BATS"
 
-cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _ui_fit "[$]_cpus_d" 16; _cpus_d="[$]_UI_T"$@  :@
-}
-SED
-try "vnext_config_row_width_cpus_value" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
+# (vnext_config_row_width_cpus_value left the registry: see the entry above.)
 
+# The hint of a value row, cut by the kit's value builder for memory and cpus
+# alike: one entry where two stood.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    _ui_fit "(per-box RAM ceiling)" .*@    _UI_T="(per-box RAM ceiling)"@
+/^_ui_value()/,/^}$/{
+  s@^    _ui_cut "[$]hint" .*$@    _UI_T="$hint"@
 }
 SED
 try "vnext_config_row_width_mem_hint" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
-cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    _ui_fit "(core limit; all = no cap)" .*@    _UI_T="(core limit; all = no cap)"@
-}
-SED
-try "vnext_config_row_width_cpus_hint" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
+# (vnext_config_row_width_cpus_hint left the registry: see the entry above.)
 
+# The last row is a name with no column of its own: the name's cut.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    _ui_fit "Also write these to this project's .cleat" .*@    _UI_T="Also write these to this project's .cleat"@
+/^_ui_row()/,/^}$/{
+  s@^    _ui_cut "[$]name" "[$]room"$@    _UI_T="$name"@
 }
 SED
 try "vnext_config_row_width_gen" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    _ui_fit "[$]note_line" .*@    _UI_T="$note_line"@
+/^_ui_pane()/,/^}$/{
+  s@^    _ui_cut "[$]t" [$](( _UI_W - 4 ))$@    _UI_T="$t"@
 }
 SED
 try "vnext_config_row_width_note" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
 
+# The whole key hints were handed to the kit in a window too narrow for them,
+# which cut the key that leaves out of the line.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_tui()/,/^}$/{
-  s@^  _ui_fit " save  q cancel" .*@  _UI_T=" save  q cancel"@
+/^_config_frame()/,/^}$/{
+  s@^  if \[ "[$]_UI_COLS" -ge "[$]_CONFIG_KEYS_COLS" \]; then$@  if true; then@
 }
 SED
 try "vnext_config_row_width_footer" "at 40 columns the footer and every frame stay one column short" "$CLI" "$CONFIG_BATS"
 
+# The columns the whole key hints need, one off each way.
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_KEYS_COLS=59$@_CONFIG_KEYS_COLS=60@
+SED
+try "vnext_config_keys_cols_more" "the key hints are whole from 59 columns" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_KEYS_COLS=59$@_CONFIG_KEYS_COLS=58@
+SED
+try "vnext_config_keys_cols_fewer" "the key hints are whole from 59 columns" "$CLI" "$CONFIG_BATS"
+
 # A hand-written memory or cpus value of wide characters was cut by characters,
 # so its row stayed wider than the window. Each non-ASCII byte shows as ? first.
+# Both resources are mapped by one line as the editor loads its rings.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _config_value_display "[$]mem"; _mem_d="[$]_CFGV"$@  _mem_d="$(_sanitize_repo_str "$mem")"@
+/^_config_ring()/,/^}$/{
+  s@^    _config_value_display "[$]stop"$@    _CFGV="$(_sanitize_repo_str "$stop")"@
 }
 SED
 try "vnext_config_row_width_mem_ascii" "a wide-character memory or cpus value made a config editor row"
 
-cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _config_value_display "[$]cpus"; _cpus_d="[$]_CFGV"$@  _cpus_d="$(_sanitize_repo_str "$cpus")"@
-}
-SED
-try "vnext_config_row_width_cpus_ascii" "a wide-character memory or cpus value made a config editor row"
+# (vnext_config_row_width_cpus_ascii left the registry: see the entry above.)
 
 cat > "$SED_TMP" << 'SED'
 /^_config_value_display()/,/^}$/{
@@ -17937,16 +18053,18 @@ SED
 try "vnext_config_value_display_no_fork" "the config editor ran the non-ASCII mapping on every keypress"
 try "vnext_config_value_display_no_fork_unit" "a ring value is shown without a fork" "$CLI" "$CONFIG_BATS"
 
+# A frame mapped the value again, where the editor maps it once as it loads.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _config_value_display "[$]mem"; _mem_d="[$]_CFGV"$@  _mem_d="$(_sanitize_repo_str "$mem" | LC_ALL=C tr '\\200-\\377' '?')"@
+/^_config_frame()/,/^}$/{
+  s@^  _ui_begin$@  _ui_begin; _config_value_display "${_CFG_MEM[_CFG_MI]}"@
 }
 SED
 try "vnext_config_draw_mem_no_fork" "the config editor ran the non-ASCII mapping on every keypress"
 
+# Every stop went through the pipeline as the editor loaded, the plain ones too.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  _config_value_display "[$]cpus"; _cpus_d="[$]_CFGV"$@  _cpus_d="$(_sanitize_repo_str "$cpus" | LC_ALL=C tr '\\200-\\377' '?')"@
+/^_config_ring()/,/^}$/{
+  s@^    _config_value_display "[$]stop"$@    _CFGV="$(_sanitize_repo_str "$stop" | LC_ALL=C tr '\\200-\\377' '?')"@
 }
 SED
 try "vnext_config_draw_cpus_no_fork" "the config editor ran the non-ASCII mapping on every keypress"
@@ -20097,19 +20215,21 @@ try "vnext_screens_egress_long_window" "screens: the egress editor draws its gol
 
 # The tick of a capability turned from green to cyan.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@,"[$]cap",\*) marker="[$]{GREEN}@,"$cap",*) marker="${CYAN}@
+/^_ui_row()/,/^}$/{
+  s@^    on) mark="\[[$]{_UI_G}@    on) mark="[${_UI_C}@
 }
 SED
 try "vnext_screens_config_colour_only" "cleat config draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 
-# cleat config erased the whole screen before every redraw of its block.
+# Every line of a frame was erased before its text was written, as cleat
+# config did until it moved onto the screen kit: each key blanked the rows on
+# the way.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^  printf '\\033[[]2K'$@  printf '\\033[2J\\033[2K'@
+/^_ui_line()/,/^}$/{
+  s@^  _UI_F+="\$1\${_UI_K}"$@  _UI_F+=$'\\033[2K'"$1"@
 }
 SED
-try "vnext_screens_config_erase_per_key" "a key in cleat config never erases the whole screen" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_config_erase_per_key" "no key in cleat config erases the screen" "$CLI" "$PTY_SCREENS_BATS"
 
 # Every line of a frame was erased before its text was written, as cleat
 # config still does: each key blanked the rows on the way.
@@ -20131,8 +20251,8 @@ try "vnext_screens_egress_erase_in_prompts" "the prompts and the review of the e
 
 # The tick of a capability became a character the screens had not drawn.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@,"[$]cap",\*) marker="[$]{GREEN}.*[$]{RESET}" ;; esac@,"$cap",*) marker="${GREEN}✓${RESET}" ;; esac@
+/^_ui_row()/,/^}$/{
+  s@^    on) mark="\[[$]{_UI_G}.*[$]{_UI_R}\] "; col=9 ;;$@    on) mark="[${_UI_G}✓${_UI_R}] "; col=9 ;;@
 }
 SED
 try "vnext_screens_new_glyph" "the characters outside ASCII are the listed ones" "$CLI" "$PTY_SCREENS_BATS"
@@ -20182,13 +20302,22 @@ SED
 try "vnext_ui_red_second_line" "a line indented under a warning or a refusal keeps its colour" "$CLI" "$EGRESS_UI_BATS"
 
 # Each line of cleat config's memory note chose its colour by its own first
-# word again, so the second line of the warning was dim.
+# word again, so the second line of the warning was dim: in the window with no
+# row for the note's blank line, where the editor draws the two lines itself,
+# and in the kit's pane.
 cat > "$SED_TMP" << 'SED'
-/^_config_picker_draw()/,/^}$/{
-  s@^    if \[\[ [$]note_i -eq 1 \]\]; then$@    if true; then@
+/^_config_note_line()/,/^}$/{
+  s@^  case "[$]{_CFG_MEM_N1\[_CFG_MI\]}" in$@  case "$1" in@
 }
 SED
 try "vnext_ui_config_note_second_line" "both lines of the memory note carry the colour of its first" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_pane()/,/^}$/{
+  s@ || \[ "[$]prev" = "[$]_UI_A" \]@@
+}
+SED
+try "vnext_ui_config_note_pane_carry" "both lines of the memory note carry the colour of its first" "$CLI" "$CONFIG_BATS"
 
 # ── The older screens as they are today (test/unit/pty_screens.bats) ──
 # cleat kit, cleat session and cleat account have golden frames from before
@@ -20859,11 +20988,22 @@ try "vnext_ui_open_name_needed" "a region opens under a name the list of screens
 
 # A screen's name taken out of the list: the editor no longer opens.
 cat > "$SED_TMP" << 'SED'
-s@^_UI_SCREENS="egress:Cleat egress"$@_UI_SCREENS=""@
+s@^_UI_SCREENS="config:Cleat config$@_UI_SCREENS="config:Cleat config"@
+/^egress:Cleat egress"$/d
 SED
 try "vnext_ui_screens_name_gone" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
 try "vnext_ui_screens_name_gone_editor" "the editor is drawn in place under one blank line" "$CLI" "$EGRESS_UI_BATS"
 try "vnext_ui_screens_name_gone_pty" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
+
+# The same for cleat config: its line taken out, the editor's kept.
+cat > "$SED_TMP" << 'SED'
+/^_UI_SCREENS="config:Cleat config$/{
+  N
+  s@.*@_UI_SCREENS="egress:Cleat egress"@
+}
+SED
+try "vnext_ui_screens_config_gone" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
+try "vnext_ui_screens_config_gone_pty" "Ctrl-C in cleat config left its frame under the cursor"
 
 # A region no longer loaded the colours: a screen that never asked for them
 # ended on an unbound variable under strict mode.
@@ -21770,9 +21910,14 @@ try "vnext_screens_demo_one_column" "the screen kit's demo screen draws its gold
 
 # The title the list holds for a screen is what its walks open on.
 cat > "$SED_TMP" << 'SED'
-s@^_UI_SCREENS="egress:Cleat egress"$@_UI_SCREENS="egress:Cleat Egress"@
+s@^egress:Cleat egress"$@egress:Cleat Egress"@
 SED
 try "vnext_screens_title_in_list" "every screen the kit lists has scenes of its own name" "$CLI" "$PTY_SCREENS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_UI_SCREENS="config:Cleat config$@_UI_SCREENS="config:Cleat Config@
+SED
+try "vnext_screens_config_title_in_list" "every screen the kit lists has scenes of its own name" "$CLI" "$PTY_SCREENS_BATS"
 
 # The way out of a screen took a write to a terminal that is gone for the
 # command's own failure: after a hangup the editor ended with status 1.
@@ -21929,6 +22074,360 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_value_no_right_arrow_unasked" "a value keeps its column on and off the cursor" "$CLI" "$UI_KIT_BATS"
+
+# ── cleat config on the screen kit ──
+# The drawn editor of cleat config is a screen on the kit: its rows are loaded
+# once, its frame is made of the kit's builders and its keys come through the
+# kit's reader. Each entry takes one of those lines back.
+
+# The end of input read as enter, which saves.
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  s@_UI_KEY=QUIT; return 0; fi$@_UI_KEY=ENTER; return 0; fi@
+}
+SED
+try "vnext_config_end_of_input_saves" "the end of input saved what was ticked in cleat config"
+
+# q and Esc did nothing in cleat config: the editor could not be left unsaved.
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^    QUIT|ESC) _UI_ACT=cancel ;;$@    QUIT|ESC) _UI_ACT=save ;;@
+}
+SED
+try "vnext_config_key_quit_saves" "the end of input saved what was ticked in cleat config"
+
+# The region's exit trap no longer gave the terminal back: Ctrl-C left the
+# frame under the cursor again.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^    trap "_ui_exit; [$]{_UI_OLD_EXIT:-:}" EXIT$@    trap "${_UI_OLD_EXIT:-:}" EXIT@
+}
+SED
+try "vnext_config_ctrl_c_restores" "Ctrl-C in cleat config left its frame under the cursor"
+
+# A key typed at the frame of cleat config answered the question its save asks:
+# the save no longer said that a frame had stood, then the question no longer
+# dropped what was typed before it.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^  _UI_DRAIN=1$@  _UI_DRAIN=0@
+}
+SED
+try "vnext_config_question_drain_set" "Enter twice in cleat config answered the question its save asks"
+
+cat > "$SED_TMP" << 'SED'
+/^_ask_yn()/,/^}$/{
+  /^  if \[\[ "[$]{_UI_DRAIN:-0}" == 1 \]\]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_config_question_drains" "Enter twice in cleat config answered the question its save asks"
+
+# The saved line named the path as it is, the home directory spelled out.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^  _ui_path "[$]config_file"$@  _UI_T="$config_file"@
+}
+SED
+try "vnext_config_saved_line_tilde" "the saved line of cleat config named the whole path"
+
+# The box a save was for left the saved line.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    success "Saved to [$]{_UI_T} [$]{DIM}(box [$]{_ebox})[$]{RESET}"$@    success "Saved to ${_UI_T}"@
+}
+SED
+try "vnext_config_saved_line_box" "the saved line of cleat config named the whole path"
+
+# The typed form's line for egress off was 82 columns again.
+cat > "$SED_TMP" << 'SED'
+s@Turn it on: cleat egress@Turn it on with: cleat egress@
+SED
+try "vnext_config_text_egress_line_width" "typed config editor's line for egress off was 82 columns"
+
+# The typed form's title said capabilities + resources in every scope.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@(capabilities + resources + egress)@(capabilities + resources)@
+}
+SED
+try "vnext_config_text_title_scope" "the title says what the scope edits and the Scope line shows the home directory" "$CLI" "$CONFIG_BATS"
+
+# The typed form's Scope line named the path as it is.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^  _ui_path "[$]config_file"$@  _UI_T="$config_file"@
+}
+SED
+try "vnext_config_text_scope_tilde" "the title says what the scope edits and the Scope line shows the home directory" "$CLI" "$CONFIG_BATS"
+
+# The drawn editor's Scope line: the path as it is, the path not cut from its
+# start, its control bytes kept and its C1 controls kept.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  _ui_path "[$]config_file"$@  _UI_T="$config_file"@
+}
+SED
+try "vnext_config_scope_tilde" "the Scope line shows the home directory as ~, keeps the end of a long path" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^  _ui_cut "[$]_CFG_PATH" .*$@  _UI_T="$_CFG_PATH"@
+}
+SED
+try "vnext_config_scope_cut_left" "the Scope line shows the home directory as ~, keeps the end of a long path" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  _CFG_PATH="[$](printf '%s' "[$]_UI_T" | LC_ALL=C tr -d .*$@  _CFG_PATH="$_UI_T"@
+}
+SED
+try "vnext_config_scope_control_bytes" "the Scope line shows the home directory as ~, keeps the end of a long path" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^  for cap in "[$]{_C1_UTF8\[@\]}"; do _CFG_PATH=/d
+}
+SED
+try "vnext_config_scope_c1" "the Scope line shows the home directory as ~, keeps the end of a long path" "$CLI" "$CONFIG_BATS"
+
+# The line about an ignored [egress] section was 78 characters again, one
+# more than a frame's line holds at 80 columns: its last word, the verb, was cut.
+cat > "$SED_TMP" << 'SED'
+s@^_EGRESS_IGNORED_NOTE="This file's \[egress\] section is ignored. The policy is global@_EGRESS_IGNORED_NOTE="This file's [egress] section is ignored. Egress policy is global@
+SED
+try "vnext_config_ignored_note_fits" "a project cleat carrying an egress section prints the ignored note" "$CLI" "$EGRESS_UI_BATS"
+
+# The frame: the blank line under the title came back, the line about the last
+# row left the head, the Egress row and the last row left global scope.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^  _ui_title "Cleat config" "[$]_CFG_WHAT"$@  _ui_title "Cleat config" "$_CFG_WHAT"; _ui_blank@
+}
+SED
+try "vnext_config_frame_no_blank_under_title" "is the 22 lines of the screen, row for row" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^      _CFG_CTX+=("The last row writes/d
+}
+SED
+try "vnext_config_frame_last_row_line" "is the 22 lines of the screen, row for row" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^      _CFG_SHOW_GEN=1$@      _CFG_SHOW_GEN=0@
+}
+SED
+try "vnext_config_frame_last_row" "is the 22 lines of the screen, row for row" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^    _CFG_SHOW_EG=1$@    _CFG_SHOW_EG=0@
+}
+SED
+try "vnext_config_frame_egress_row" "global scope outside a project has the Egress row" "$CLI" "$CONFIG_BATS"
+
+# Every description two columns after its own name, as the editor had them
+# before: the columns of ruling R3 turned back.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^    _ui_row [$](( i == _CFG_CUR )) "[$]mark" "[$]{_CFG_CAP\[i\]}" "[$]_CFG_NAMEW" @    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" 0 @
+}
+SED
+try "vnext_config_frame_one_description_column" "project scope is 18 lines with its ticks and values" "$CLI" "$CONFIG_BATS"
+
+# A tick the file holds was not loaded.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@== "[$]cap" \]\]; then _CFG_ON\[[$]i\]=1; fi@== "$cap" ]]; then _CFG_ON[$i]=0; fi@
+}
+SED
+try "vnext_config_load_ticks" "project scope is 18 lines with its ticks and values" "$CLI" "$CONFIG_BATS"
+
+# The cursor's row: no row carried the mark, a value lost an arrow.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^  _ui_value [$](( _CFG_CUR == n )) memory 6 @  _ui_value 0 memory 6 @
+}
+SED
+try "vnext_config_frame_cursor_on_memory" "one row carries the cursor and a value under it keeps its column" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@ "core limit; all = no cap" 1 1$@ "core limit; all = no cap" 1 0@
+}
+SED
+try "vnext_config_frame_both_arrows" "one row carries the cursor and a value under it keeps its column" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^    _ui_row [$](( _CFG_CUR == n + 2 + _CFG_SHOW_EG )) @    _ui_row $(( _CFG_CUR == n + 2 )) @
+}
+SED
+try "vnext_config_frame_cursor_on_last_row" "one row carries the cursor and a value under it keeps its column" "$CLI" "$CONFIG_BATS"
+
+# The memory note: it spoke for the first stop whatever memory was on, it kept
+# its three lines in a window with no room for them, its first line stood
+# alone with no mark for the line that is missing.
+cat > "$SED_TMP" << 'SED'
+/^_config_measure()/,/^}$/{
+  s@^  if \[ -n "[$]{_CFG_MEM_N1\[_CFG_MI\]:-}" \]; then$@  if [ -n "${_CFG_MEM_N1[0]:-}" ]; then@
+}
+SED
+try "vnext_config_note_for_the_stop" "it speaks for the stop memory is on, wherever the cursor is" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_measure()/,/^}$/{
+  s@^    if \[ "[$]spare" -lt 3 \]; then _CFG_NOTE="[$]spare"; fi$@    :@
+}
+SED
+try "vnext_config_note_gives_way" "a window too short for it gives up the blank line above it" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^        _config_note_line "[$]{_CFG_MEM_N1\[_CFG_MI\]}.*"$@        _config_note_line "${_CFG_MEM_N1[_CFG_MI]}"@
+}
+SED
+try "vnext_config_note_ellipsis" "a window too short for it gives up the blank line above it" "$CLI" "$CONFIG_BATS"
+
+# The keys: the cursor ran past the first row and past the last, space could
+# not take a tick off, the Egress row of a section that does not resolve took
+# a tick, the last row's tick was not handed to the save.
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^    DOWN) if \[ "[$]_CFG_CUR" -lt [$](( _CFG_NAV - 1 )) \]; then@    DOWN) if [ "$_CFG_CUR" -lt 99 ]; then@
+}
+SED
+try "vnext_config_key_down_stops" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^    UP) if \[ "[$]_CFG_CUR" -gt 0 \]; then _CFG_CUR=[$](( _CFG_CUR - 1 )); fi ;;$@    UP) _CFG_CUR=$(( _CFG_CUR + 1 )) ;;@
+}
+SED
+try "vnext_config_key_up_stops" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@then _CFG_ON\[_CFG_CUR\]=0; else _CFG_ON\[_CFG_CUR\]=1; fi ;;$@then _CFG_ON[_CFG_CUR]=1; else _CFG_ON[_CFG_CUR]=1; fi ;;@
+}
+SED
+try "vnext_config_key_space_unticks" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^          if \[ "[$]_CFG_EG_VALID" = 1 \]; then$@          if true; then@
+}
+SED
+try "vnext_config_key_egress_invalid" "an egress section that does not resolve cannot be flipped from the config row" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@ "[$]_CFG_SHOW_GEN" "[$]_CFG_GEN" "[$]_CFG_VM_GB" @ "$_CFG_SHOW_GEN" 0 "$_CFG_VM_GB" @
+}
+SED
+try "vnext_config_key_last_row_saved" "the arrows turn a value both ways round its ring, space steps it forward and the last row" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^        mem) _config_turn mem next ;;$@        mem) : ;;@
+}
+SED
+try "vnext_config_key_arrows_turn" "the arrows turn a value both ways round its ring, space steps it forward and the last row" "$CLI" "$CONFIG_BATS"
+
+# The Egress row's tick, turned on, was not handed on as a request.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_EG_ON" == "1" && "[$]_CFG_EG_WAS" == "0" \]\]; then eg_request=on; fi$@  :@
+}
+SED
+try "vnext_config_egress_request_on" "turning egress on from the config editor writes mode strict and no other key" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_EG_ON" == "0" && "[$]_CFG_EG_WAS" == "1" \]\]; then eg_request=off; fi$@  :@
+}
+SED
+try "vnext_config_egress_request_off" "clearing the config egress row opens the editor with the mode ring on off" "$CLI" "$EGRESS_UI_BATS"
+
+# A key forked: the row under the cursor asked in a subshell, a description
+# asked for on every frame. Then two frames a key.
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^  _config_row_kind "[$]_CFG_CUR" "[$]_CFG_SHOW_EG"$@  _CFG_KIND="$(_config_row_kind "$_CFG_CUR" "$_CFG_SHOW_EG"; echo "$_CFG_KIND")"@
+}
+SED
+try "vnext_config_key_forks" "a key writes one frame and forks nothing" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@ "[$]_CFG_NAMEW" "[$]{_CFG_DESC\[i\]}"$@ "$_CFG_NAMEW" "$(_cap_description "${_CFG_CAP[i]}")"@
+}
+SED
+try "vnext_config_frame_forks" "a key writes one frame and forks nothing" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s@^    _ui_paint || return 1$@    _ui_paint || return 1; _ui_paint || return 1@
+}
+SED
+try "vnext_config_two_frames_a_key" "a key writes one frame and forks nothing" "$CLI" "$CONFIG_BATS"
+
+# The window: one column under the least got a frame, a window made too small
+# kept the editor's frame function from saying so, the typed form that takes
+# over read the file again and lost what was ticked.
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_MIN_COLS=40$@_CONFIG_MIN_COLS=39@
+SED
+try "vnext_config_min_cols" "a window too small for the frame, or a terminal that takes no escape sequence" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^  if ! _config_measure; then$@  if false; then@
+}
+SED
+try "vnext_config_too_short_at_open" "a window too small for the frame, or a terminal that takes no escape sequence" "$CLI" "$CONFIG_BATS"
+
+# The editor no longer asked the kit whether a person sits at a terminal that
+# can hold it: a terminal that takes no escape sequence got the frame.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^  if ! _ui_can_draw "[$]_CONFIG_MIN_COLS" .*; then$@  if false; then@
+}
+SED
+try "vnext_config_asks_the_kit" "cleat config drew its frame in a terminal that takes no escape sequence"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^    _config_picker_text "[$]config_file" "[$]scope" "[$]project" editor$@    _config_picker_text "$config_file" "$scope" "$project"@
+}
+SED
+try "vnext_config_handover_keeps_edits" "a window made too small while it stands hands what was ticked" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    mem="[$]{_CFG_MEM\[_CFG_MI\]}"$@    mem="default"@
+}
+SED
+try "vnext_config_handover_keeps_memory" "a window made too small while it stands hands what was ticked" "$CLI" "$CONFIG_BATS"
+
+# The loop no longer measured the window again after a resize: cleat config
+# narrowed while it stood drew its rows for the window it had opened in.
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  /^    _ui_resized || true$/d
+}
+SED
+try "vnext_config_resize_measures" "cleat config made narrower or shorter while it stood wrapped its rows"
+
+# The screens: a key of cleat config drew a cell twice (the frame painted
+# twice), the note's line lost its amber in a real terminal.
+cat > "$SED_TMP" << 'SED'
+/^_config_note_line()/,/^}$/{
+  s@^    "! "\*) _ui_text plain "  " amber "[$]1" ;;$@    "! "*) _ui_text plain "  " dim "$1" ;;@
+}
+SED
+try "vnext_screens_config_note_colour" "cleat config draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

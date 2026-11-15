@@ -208,8 +208,8 @@ The verdicts:
 | 2.12 | `cleat rm` leaves nothing | E69 | automated |
 | 2.13a | The editor at 80x24, scripted | pty. Stale: the step walks the editor as it was before the front screen and the grouped list. The screens of today at 24x80: `pty_screens.bats` "screens: the egress editor draws its golden frames in every window" | automated |
 | 2.13b | The editor at 80x24 under real keys | pty for what the keys do. Stale as written. `pty_screens.bats` holds the screens of the editor as golden frames at 24x80, 23x60 and 40x120 with their colours and judges every screen the editor stopped on for a key by rules: nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller frame lacks. At the end the terminal is given back. Both files run in a pseudo-terminal read by an emulator, with a docker stand-in. Not held by any test in a terminal: a held arrow key, an Option chord, how fast a key is answered. A unit test holds that a chord closes no prompt (`egress_ui.bats` "egress picker: a prompt edits its line a key at a time"). Residue 5 has the held arrow and one Option+Left on the front screen. Nobody presses a chord on the Custom list or in a prompt. The look in a real terminal: residue 5 | automated, one part for a person |
-| 2.14a | Every other picker ignores chords, `cleat config` holds its frame at 80 and 50 columns | Not the egress editor, so not `egress_pty.bats`. `config.bats` "_read_keypress: arrows in either form, Esc alone or twice, chords and longer sequences", `config.bats` "config draw: every row stays one column short of the window" (at 40, 60 and 80 columns), `config.bats` "config draw: a cut row ends in an ellipsis and a wide window cuts nothing", `regressions.bats` "regression v1.2.0: stray arrows and unknown escape sequences never cancel the pickers". In a pseudo-terminal: `pty_screens.bats` "screens: cleat config draws its golden frames in every window" walks `cleat config` at 80, 70 and 100 columns. No walk has 50 columns | automated |
-| 2.14b | The same under real keys | Unit tests as 2.14a. `pty_screens.bats` walks `cleat config` in a pseudo-terminal at 80, 70 and 100 columns under arrows, Space, Enter and Esc. No walk sends an Option chord or Page Up. No walk has `cleat config` at 50 columns. The kit, sessions and accounts pickers have no walk at all. Residue 5 has `cleat config` with one Option+Left and at 50 columns and one arrow in the kit picker. It has no step for Page Up, for the kit's models screen or for the sessions picker: those rest on the unit tests of the shared key reader alone | automated, one part for a person |
+| 2.14a | Every other picker ignores chords, `cleat config` holds its frame at 80 and 50 columns | Not the egress editor, so not `egress_pty.bats`. `config.bats` "_read_keypress: arrows in either form, Esc alone or twice, chords and longer sequences", `config.bats` "config draw: every row stays one column short of the window" (at 40, 58, 59, 60 and 80 columns), `config.bats` "config draw: a cut row ends in an ellipsis and a wide window cuts nothing", `config.bats` "config frame: the key hints are whole from 59 columns and a narrower window names the keys that move, save and leave", `regressions.bats` "regression v1.2.0: stray arrows and unknown escape sequences never cancel the pickers". In a pseudo-terminal: `pty_screens.bats` "screens: cleat config draws its golden frames in every window" walks `cleat config` at 100, 80, 70 and 40 columns. No walk has 50 columns | automated |
+| 2.14b | The same under real keys | Unit tests as 2.14a. `pty_screens.bats` walks `cleat config` in a pseudo-terminal at 100, 80, 70 and 40 columns under arrows, Space, Enter and Esc. No walk sends an Option chord or Page Up. No walk has `cleat config` at 50 columns. The kit, sessions and accounts pickers have no walk at all. Residue 5 has `cleat config` with one Option+Left and at 50 columns and one arrow in the kit picker. It has no step for Page Up, for the kit's models screen or for the sessions picker: those rest on the unit tests of the shared key reader alone | automated, one part for a person |
 | 2.14-brew | The same reader under Homebrew bash (extra) | Unit tests as 2.14a, run under bash 5 by CI `test-linux` | automated |
 | 2.15-pre | A running caged box with a session | Scaffolding. Harness setup | scaffolding |
 | 2.15a | `packs`, `--list`, `help` and the status rows (extra) | `smoke.bats` "smoke: cleat egress packs lists every pack", `smoke.bats` "smoke: cleat egress status and --list after a save do not trip set -u". E04 | automated |
@@ -617,9 +617,9 @@ Pass:
 - Option+Left does nothing in either screen and closes neither.
 - In `rc egress` no row wraps and no redraw leaves a character behind, on the Custom list and
   inside the open group, at your own window size and at 80 by 24.
-- At 50 columns every long row of the `rc config` frame ends in `…` and does not wrap, the
-  footer too. The frame never moves. The two lines above the frame may wrap: they are drawn
-  once.
+- At 50 columns every long row of the `rc config` frame ends in `…` and does not wrap, its
+  title and its Scope line too. Its last line reads `↑/↓ move  ⏎ save  q cancel` whole: under
+  59 columns the two keys its section labels name are left out of it. The frame never moves.
 - In `rc kit` the Down arrow moves one row and Esc prints `Cancelled.`
 - Every symbol is drawn, with no empty box where `▸ ✔ ✖ ⏎ ‹ › ● ○ · … ← ↑ → ↓` should be. The
   dim text is readable in your colour scheme. Nothing blinks under a key in `rc egress`.
@@ -648,12 +648,13 @@ Terminal.app, iTerm2 and tmux re-wrap it. Five minutes, in Terminal.app and in i
 5. Paste a host name with a newline at its end into `Add a host >`.
 6. The same inside tmux.
 
-Two things you may see that are known findings and not a fail of this item. `rc config` clears
-each row before it draws it again, on every key. It also echoes a key that arrives while it
-draws: a held arrow can flash `^[[B` in the frame until the next redraw. Write down whether you
-see either.
+Two things `rc config` did until 2026-11-15 and should do no more, since it is drawn by the
+same code as `rc egress` now. It cleared each row before it drew it again, on every key. It
+also echoed a key that arrived while it drew: a held arrow could flash `^[[B` in the frame
+until the next redraw. Write down if you see either. The tests hold the first from the bytes
+and no test holds the second.
 
-Why these keys stay yours. The terminal tests hold 276 frames of the screens as text with
+Why these keys stay yours. The terminal tests hold 301 frames of the screens as text with
 their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on for a key by
 rules (nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller
 frame lacks), check at the end that the terminal is given back, count
@@ -666,7 +667,7 @@ and were not made again on the merged tree.
 - A held key. With echo left on in the egress editor the whole suite still passes.
 - An Option chord. No walk sends one and the driver has no such key. A unit test of the key
   reader holds it and no test in a terminal does.
-- `cleat config` at 50 columns. The walks have 80, 70 and 100.
+- `cleat config` at 50 columns. The walks have 100, 80, 70 and 40.
 - A line that wraps after the program ended. The two rules for wrapping leave out the screen a
   save leaves behind. Three such wraps stand in the golden files as they are today.
 - The kit, sessions and accounts pickers beyond one walk of each view at 24x80: the list, a
@@ -860,10 +861,12 @@ drop the mark.
   not see the font of Terminal.app, a colour scheme, what a terminal paints between two reads,
   how fast a key is answered or what a held key leaves behind. Most golden frames of the egress
   editor are walked on an engine the product refuses (item 5). Known and counted, not fixed:
-  `cleat config` blanks the rows it redraws on every key. A host name of 67 characters or
-  more wraps in the review at 80 columns. 21 of 486 screens break in a terminal set to draw
+  a host name of 67 characters or
+  more wraps in the review at 80 columns. 1 of 542 screens breaks in a terminal set to draw
   ambiguous-width characters wide. Gone since 2026-11-13: every review opened on an erased
   screen. The editor is drawn in place now and a review takes the place of its frame alone.
+  Gone since 2026-11-15: `cleat config` blanked the rows it redrew on every key and 20 of its
+  screens broke under that terminal setting. It is drawn by the screen kit now.
 - The host side of the owned cases on a Mac. They run on a Linux engine in a bottle with GNU
   tools on the host side, also in their run under bash 3.2.57. The one place the sweep cases
   lean on that differs on a Mac is the read of a file's time (`_path_mtime`), which takes its

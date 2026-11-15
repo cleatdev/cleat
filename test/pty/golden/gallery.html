@@ -27,7 +27,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 276 frames of 55 walks in 37 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 301 frames of 60 walks in 40 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-list">account-list</a><br>
@@ -35,8 +35,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#config-ctrl-c">config-ctrl-c</a><br>
 <a href="#config-egress-off">config-egress-off</a><br>
 <a href="#config-global">config-global</a><br>
+<a href="#config-note">config-note</a><br>
 <a href="#config-project">config-project</a><br>
 <a href="#config-save">config-save</a><br>
+<a href="#config-short">config-short</a><br>
+<a href="#config-small">config-small</a><br>
 <a href="#demo-ctrl-c">demo-ctrl-c</a><br>
 <a href="#demo-field">demo-field</a><br>
 <a href="#demo-narrow">demo-narrow</a><br>
@@ -304,63 +307,61 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="config-ctrl-c">config-ctrl-c</h2>
-<p>cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
+<p>cleat config left with Ctrl-C: the frame stays, one blank line under it and no closing line.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 7, below until step 7, restored under bash 3 only until step 7</span></p>
-<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>end <span>main screen, cursor at row 4 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-<b class="cur"> </b> <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>        Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
-</pre></figure>
+
+<b class="cur"> </b></pre></figure>
 </div>
 <h2 id="config-egress-off">config-egress-off</h2>
 <p>cleat config with a strict policy on disk: the Egress row turned off and saved, which opens the egress editor on its flat list with the mode on off, then the find row with the key hint a list of packs has.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">every box: mode = strict, pack = npm</span></p>
-<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>egress-row-off <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>egress-row-off <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Egress</i>  off      on save, confirm on the next screen
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Egress</i>     off      on save, confirm on the next screen
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
@@ -440,601 +441,600 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="config-global">config-global</h2>
 <p>cleat config: as it opens, a capability ticked, the cursor moved, memory and cpus changed, the Egress row and the last row ticked, then Esc.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>git-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>on-ssh <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>        Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>back-on-git <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>on-unsafe-rm <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI only)
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>memory-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s3">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">4g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>memory-left <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s3">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">8g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>cpus-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-  <i class="s3">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> cpus    ‹ <i class="s0">1</i> ›        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>egress-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>     strict   on save, then choose the hosts
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
 <figure><figcaption>last-row-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress     <i class="s1">strict   on save, then choose the hosts</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
-
-
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
 
 
-</pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 29 col 1</span></figcaption><pre style="width:100ch">
-  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
 
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 26 col 1</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress     <i class="s1">strict   on save, then choose the hosts</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
-
-
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
   <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
+
+
+
 </pre></figure>
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>git-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>git-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>on-ssh <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>on-ssh <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>        Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>back-on-git <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>back-on-git <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>on-unsafe-rm <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>on-unsafe-rm <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI only)
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>memory-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>memory-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s3">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">4g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>memory-left <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>memory-left <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s3">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">8g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>cpus-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>cpus-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-  <i class="s3">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> cpus    ‹ <i class="s0">1</i> ›        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>egress-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>egress-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>     strict   on save, then choose the hosts
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>last-row-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>last-row-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress     <i class="s1">strict   on save, then choose the hosts</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress     <i class="s1">strict   on save, then choose the hosts</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
-
-
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
@@ -1043,265 +1043,544 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>70 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit ident…
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>git-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>git-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>on-ssh <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>on-ssh <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>  Mount ~/.ssh (read-only) and forward SSH agent
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>        Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>back-on-git <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>back-on-git <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>on-unsafe-rm <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>on-unsafe-rm <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI on…
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>  Disarm the rm delete-safety prompt (global/CLI …
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>memory-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>memory-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s3">▸</i> memory  <i class="s0">‹ 4g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">4g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>memory-left <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>memory-left <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-  <i class="s3">▸</i> memory  <i class="s0">‹ 8g ›</i>  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">8g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>cpus-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>cpus-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-  <i class="s3">▸</i> cpus    <i class="s0">‹ 1 ›</i>  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> cpus    ‹ <i class="s0">1</i> ›        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>egress-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>egress-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>  strict   on save, then choose the hosts
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Egress</i>     strict   on save, then choose the hosts
 
-    [<i class="s1">·</i>] <i class="s1">Also write these to this project&#x27;s .cleat</i>
-
-
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>last-row-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>last-row-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:70ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+    [<i class="s2">✔</i>] Egress     <i class="s1">strict   on save, then choose the hosts</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:70ch">
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker a…</i>
-    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI on…</i>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:70ch">  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  8g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    1  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Doc…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI …</i>
 
-    [<i class="s2">✔</i>] Egress  <i class="s1">strict   on save, then choose the hosts</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      1          <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s2">✔</i>] Egress     <i class="s1">strict   on save, then choose the hosts</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="config-note">config-note</h2>
+<p>cleat config on a Docker VM of 8 GB: memory turned up to 8g, which is the whole VM, with the warning that comes of it. In a window of 24 rows the frame has one row left for it, so its first line stands there alone. In a taller window it has both lines under a blank line. It stays while the cursor moves on and goes when memory is turned on to default.</p>
+<p><span class="k">cleat config</span> &nbsp; setup: <span class="k">a Docker VM of 8 GB with 4 cores</span></p>
+<h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>memory-6g <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">6g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>memory-8g-warns <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">8g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+    <i class="s5">! 8 GB is the whole Docker VM. A box that grows into it</i>
+      <i class="s5">starves the daemon, so Linux OOM-kills inside the VM.</i>
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
+</pre></figure>
+<figure><figcaption>cursor-moved-on <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> cpus    ‹ <i class="s0">all</i> ›      <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+    <i class="s5">! 8 GB is the whole Docker VM. A box that grows into it</i>
+      <i class="s5">starves the daemon, so Linux OOM-kills inside the VM.</i>
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
+</pre></figure>
+<figure><figcaption>memory-default <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">default</i> ›  <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 26 col 1</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">default</i> ›  <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+</pre></figure>
+</div>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>memory-6g <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">6g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+</pre></figure>
+<figure><figcaption>memory-8g-warns <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">8g</i> ›       <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+    <i class="s5">! 8 GB is the whole Docker VM. A box that grows into it…</i>
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>cursor-moved-on <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    8g         <i class="s1">(per-box RAM ceiling)</i>
+  <i class="s3">▸</i> cpus    ‹ <i class="s0">all</i> ›      <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+    <i class="s5">! 8 GB is the whole Docker VM. A box that grows into it…</i>
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>memory-default <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">default</i> ›  <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">default</i> ›  <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
@@ -1311,31 +1590,30 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="config-project">config-project</h2>
 <p>cleat config --project: the project scope with its memory note, env ticked, saved and the question about .cleat.env.</p>
 <p><span class="k">cleat config --project</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
-
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
@@ -1346,24 +1624,21 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>env-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
-
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
@@ -1373,27 +1648,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-</pre></figure>
-<figure><figcaption>asks-for-env-file <span>main screen, cursor at row 26 col 62</span></figcaption><pre style="width:100ch">
-  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
 
+
+
+</pre></figure>
+<figure><figcaption>asks-for-env-file <span>main screen, cursor at row 23 col 62</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
@@ -1403,27 +1678,27 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 
-</pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 27 col 1</span></figcaption><pre style="width:100ch">
-  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
 
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:100ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
@@ -1433,99 +1708,102 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <b class="cur"> </b>
 
 
+
+
+
 </pre></figure>
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
-
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>  Mount ~/.gitconfig (read-only) for commit identity
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 </pre></figure>
 <figure><figcaption>env-ticked <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
-
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
+
+
+
 </pre></figure>
-<figure><figcaption>asks-for-env-file <span>main screen, cursor at row 24 col 62</span></figcaption><pre style="width:80ch">
+<figure><figcaption>asks-for-env-file <span>main screen, cursor at row 23 col 62</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
   <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
-    Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] <b class="cur"> </b></pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
+    Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] <b class="cur"> </b>
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
+  <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s1">·</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>  Load env vars from ~/.config/cleat/env and .cleat.env
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s1">·</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  default  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
-
-
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
@@ -1537,60 +1815,59 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <h2 id="config-save">config-save</h2>
 <p>cleat config saved with enter: the saved line, the question before ./.cleat is written and a no.</p>
 <p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 7</span></p>
 <h3>100 columns by 30 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>before-enter <span>main screen, cursor hidden</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
-
-  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  4g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    4g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+
+
 
 
 
 </pre></figure>
-<figure><figcaption>asks-to-write <span>main screen, cursor at row 30 col 30</span></figcaption><pre style="width:100ch">    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+<figure><figcaption>asks-to-write <span>main screen, cursor at row 30 col 30</span></figcaption><pre style="width:100ch">
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  4g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    4g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to ~/.config/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
@@ -1600,25 +1877,25 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Resources: memory = 4g</i>
 
     Write this .cleat? <i class="s1">[y/N]</i> <b class="cur"> </b></pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 30 col 1</span></figcaption><pre style="width:100ch">    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+<figure><figcaption>end <span>main screen, cursor at row 30 col 1</span></figcaption><pre style="width:100ch">    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  4g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    4g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to ~/.config/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
@@ -1633,45 +1910,45 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </div>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>before-enter <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (/tmp/cleatgold.XXXXXXXX/xdg/cleat/config)</i>
+<figure><figcaption>before-enter <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities</i> <i class="s1">(space toggles host access)</i>
-    [<i class="s2">✔</i>] git  <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
-    [<i class="s1">·</i>] ssh  <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
-    [<i class="s1">·</i>] env  <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
-    [<i class="s1">·</i>] hooks  <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
-    [<i class="s1">·</i>] gh  <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
-    [<i class="s1">·</i>] docker  <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+  <i class="s1">Capabilities (space toggles host access)</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  4g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    4g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
-
-
 
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 </pre></figure>
-<figure><figcaption>asks-to-write <span>main screen, cursor at row 24 col 30</span></figcaption><pre style="width:80ch">    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+<figure><figcaption>asks-to-write <span>main screen, cursor at row 24 col 30</span></figcaption><pre style="width:80ch">    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  4g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    4g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to ~/.config/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
@@ -1681,19 +1958,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Resources: memory = 4g</i>
 
     Write this .cleat? <i class="s1">[y/N]</i> <b class="cur"> </b></pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">Resources</i> <i class="s1">(←/→ changes the value)</i>
-    memory  4g  <i class="s1">(per-box RAM ceiling)</i>
-    cpus    all  <i class="s1">(core limit; all = no cap)</i>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
-    [<i class="s1">·</i>] Egress  <i class="s1">off      new boxes reach your whole network</i>
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    4g         <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
 
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
 
-
-
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
 
-  <i class="s2">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
+  <i class="s2">✔ Saved to ~/.config/cleat/config</i>
 
   <i class="s0">Write /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
   <i class="s1">This file is committed and shared. Every clone runs in the same cage.</i>
@@ -1704,6 +1981,303 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Write this .cleat? <i class="s1">[y/N]</i> n
   <i class="s4">▸</i> Skipped .cleat
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="config-short">config-short</h2>
+<p>cleat config in the shortest window that draws it, 19 rows: three capabilities at a time with a counter on their label, the window following the cursor down the list, staying put on the way back and showing the list&#x27;s end from the rows below it. Then the same in the narrowest window too, 40 columns: every row cut to the window and the key hints that fit it whole.</p>
+<p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 19 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)                             1-3 of 7</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>window-follows <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)                             2-4 of 7</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">hooks</i>      Run the hooks in ~/.claude/settings.json on the host
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>stays-put <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)                             2-4 of 7</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>on-memory <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)                             5-7 of 7</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">default</i> ›  <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+    [<i class="s1">·</i>] Also write these to this project&#x27;s .cleat
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>last-row <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)                             5-7 of 7</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
+
+  <i class="s1">Capabilities (space toggles host access)                             5-7 of 7</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RAM ceiling)</i>
+    cpus      all        <i class="s1">(core limit; all = no cap)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxes reach your whole network</i>
+
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Also write these to this project&#x27;s .cleat</i>
+
+  <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
+<h3>40 columns by 19 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resour…</i>
+  <i class="s1">Scope: global (…config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so eve…</i>
+
+  <i class="s1">Capabilities (space toggles)</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfi…
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (rea…</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars fro…</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RA…)</i>
+    cpus      all        <i class="s1">(core limit…)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxe…</i>
+
+    [<i class="s1">·</i>] Also write these to this pro…
+
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>window-follows <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resour…</i>
+  <i class="s1">Scope: global (…config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so eve…</i>
+
+  <i class="s1">Capabilities (space toggles)</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (rea…</i>
+    [<i class="s1">·</i>] env        <i class="s1">Load env vars fro…</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">hooks</i>      Run the hooks in …
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RA…)</i>
+    cpus      all        <i class="s1">(core limit…)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxe…</i>
+
+    [<i class="s1">·</i>] Also write these to this pro…
+
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>stays-put <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resour…</i>
+  <i class="s1">Scope: global (…config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so eve…</i>
+
+  <i class="s1">Capabilities (space toggles)</i>
+    [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (rea…</i>
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">env</i>        Load env vars fro…
+    [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in …</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RA…)</i>
+    cpus      all        <i class="s1">(core limit…)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxe…</i>
+
+    [<i class="s1">·</i>] Also write these to this pro…
+
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>on-memory <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resour…</i>
+  <i class="s1">Scope: global (…config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so eve…</i>
+
+  <i class="s1">Capabilities (space toggles)</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (…</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socke…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm del…</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+  <i class="s3">▸</i> memory  ‹ <i class="s0">default</i> ›  <i class="s1">(per-box RA…)</i>
+    cpus      all        <i class="s1">(core limit…)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxe…</i>
+
+    [<i class="s1">·</i>] Also write these to this pro…
+
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>last-row <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resour…</i>
+  <i class="s1">Scope: global (…config/cleat/config)</i>
+  <i class="s1">The last row writes ./.cleat so eve…</i>
+
+  <i class="s1">Capabilities (space toggles)</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (…</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socke…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm del…</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RA…)</i>
+    cpus      all        <i class="s1">(core limit…)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxe…</i>
+
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Also write these to this pro…</i>
+
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:40ch">  <i class="s1">The last row writes ./.cleat so eve…</i>
+
+  <i class="s1">Capabilities (space toggles)</i>
+    [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (…</i>
+    [<i class="s1">·</i>] docker     <i class="s1">Host Docker socke…</i>
+    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm del…</i>
+
+  <i class="s1">Resources (←/→ changes the value)</i>
+    memory    default    <i class="s1">(per-box RA…)</i>
+    cpus      all        <i class="s1">(core limit…)</i>
+
+    [<i class="s1">·</i>] Egress     <i class="s1">off      new boxe…</i>
+
+  <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">Also write these to this pro…</i>
+
+  <i class="s1">↑/↓ move  ⏎ save  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="config-small">config-small</h2>
+<p>cleat config in a window of 18 rows, one too few for the drawn editor: its typed form under the same title, a capability ticked by its name, then q.</p>
+<p><span class="k">cleat config</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 18 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>typed-form <span>main screen, cursor at row 18 col 5</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources + egress)</i>
+
+  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+
+    [<i class="s1">·</i>] <i class="s0">git</i>     Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] <i class="s0">ssh</i>     Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] <i class="s0">env</i>     Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] <i class="s0">hooks</i>     Run the hooks in ~/.claude/settings.json on the host
+    [<i class="s1">·</i>] <i class="s0">gh</i>     GitHub CLI auth (persists across rm/nuke/rebuild)
+    [<i class="s1">·</i>] <i class="s0">docker</i>     Host Docker socket (breaks sandbox) to test Docker apps
+    [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>     Disarm the rm delete-safety prompt (global/CLI only)
+
+  <i class="s1">Resources: memory=default  cpus=all</i>
+  <i class="s1">Egress: off (new boxes reach your whole network).  Turn it on: cleat egress</i>
+
+  <i class="s1">Capabilities: type a name to flip. Resources: &quot;memory 4g&quot;, &quot;cpus 2&quot;</i>
+  <i class="s1">&quot;project&quot; writes ./.cleat too. &quot;done&quot; to save, &quot;q&quot; to cancel</i>
+  &gt; <b class="cur"> </b></pre></figure>
+<figure><figcaption>git-enabled <span>main screen, cursor at row 18 col 5</span></figcaption><pre style="width:80ch">  <i class="s1">Scope: global (~/.config/cleat/config)</i>
+
+    [<i class="s1">·</i>] <i class="s0">git</i>     Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] <i class="s0">ssh</i>     Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] <i class="s0">env</i>     Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] <i class="s0">hooks</i>     Run the hooks in ~/.claude/settings.json on the host
+    [<i class="s1">·</i>] <i class="s0">gh</i>     GitHub CLI auth (persists across rm/nuke/rebuild)
+    [<i class="s1">·</i>] <i class="s0">docker</i>     Host Docker socket (breaks sandbox) to test Docker apps
+    [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>     Disarm the rm delete-safety prompt (global/CLI only)
+
+  <i class="s1">Resources: memory=default  cpus=all</i>
+  <i class="s1">Egress: off (new boxes reach your whole network).  Turn it on: cleat egress</i>
+
+  <i class="s1">Capabilities: type a name to flip. Resources: &quot;memory 4g&quot;, &quot;cpus 2&quot;</i>
+  <i class="s1">&quot;project&quot; writes ./.cleat too. &quot;done&quot; to save, &quot;q&quot; to cancel</i>
+  &gt; git
+  <i class="s2">✔ git enabled</i>
+  &gt; <b class="cur"> </b></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 18 col 1</span></figcaption><pre style="width:80ch">    [<i class="s1">·</i>] <i class="s0">git</i>     Mount ~/.gitconfig (read-only) for commit identity
+    [<i class="s1">·</i>] <i class="s0">ssh</i>     Mount ~/.ssh (read-only) and forward SSH agent
+    [<i class="s1">·</i>] <i class="s0">env</i>     Load env vars from ~/.config/cleat/env and .cleat.env
+    [<i class="s1">·</i>] <i class="s0">hooks</i>     Run the hooks in ~/.claude/settings.json on the host
+    [<i class="s1">·</i>] <i class="s0">gh</i>     GitHub CLI auth (persists across rm/nuke/rebuild)
+    [<i class="s1">·</i>] <i class="s0">docker</i>     Host Docker socket (breaks sandbox) to test Docker apps
+    [<i class="s1">·</i>] <i class="s0">unsafe-rm</i>     Disarm the rm delete-safety prompt (global/CLI only)
+
+  <i class="s1">Resources: memory=default  cpus=all</i>
+  <i class="s1">Egress: off (new boxes reach your whole network).  Turn it on: cleat egress</i>
+
+  <i class="s1">Capabilities: type a name to flip. Resources: &quot;memory 4g&quot;, &quot;cpus 2&quot;</i>
+  <i class="s1">&quot;project&quot; writes ./.cleat too. &quot;done&quot; to save, &quot;q&quot; to cancel</i>
+  &gt; git
+  <i class="s2">✔ git enabled</i>
+  &gt; q
+  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="demo-ctrl-c">demo-ctrl-c</h2>

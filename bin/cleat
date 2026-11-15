@@ -299,9 +299,17 @@ error()   { echo -e "  ${RED}✖${RESET} $1"; }
 # Callers treat empty as the [Y/n] default of yes, so without this a redirected
 # stdin would silently auto-accept destructive actions (git checkout + re-exec,
 # a rebuild) with no human input. Empty-as-yes only happens on a real Enter press.
+#
+# A question that follows a screen of the screen kit first drops what was
+# typed at that screen (_UI_DRAIN, set by the screen as it gives way): a key
+# pressed before a question is on the screen is no answer to it. Enter twice
+# on the save key of cleat config answered Create .cleat.env? with its
+# default, which is yes. Off a terminal nothing is dropped, so a piped answer
+# is kept.
 # Usage: _ask_yn answer "Rebuild now? [Y/n] "
 _ask_yn() {
   local _var="$1" _prompt="$2"
+  if [[ "${_UI_DRAIN:-0}" == 1 ]]; then _ui_drain; fi
   echo -en "    ${_prompt}"
   local _reply=""
   read -r _reply || { printf -v "$_var" '%s' 'n'; return 0; }
@@ -699,7 +707,8 @@ _read_esc_rest() {
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
 # out of it, the echo pair and the resize flag. The editor runs on all of it.
-# cleat session and cleat account use the echo pair, cleat config the cut.
+# cleat config is made of the builders and runs in the loop. cleat session
+# and cleat account use the echo pair.
 #
 # A screen is a region on the shell's own screen, under the command line: the
 # lines from its frame's first line down. It is drawn in place and stays in
@@ -765,7 +774,8 @@ _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_
 # is what the first line of that screen starts with. A test walks every
 # screen named here and holds the walk to that title. A new screen adds its
 # line. A screen that moves onto the kit adds its line in the same change.
-_UI_SCREENS="egress:Cleat egress"
+_UI_SCREENS="config:Cleat config
+egress:Cleat egress"
 # The name the open region was opened under.
 _UI_NAME=""
 # The widest a line may be: the window's columns minus one, as _ui_measure
@@ -20697,15 +20707,16 @@ _egress_editor() {                       # <box or empty>
 # the editor for hosts. Off widens, so it writes nothing itself and hands the
 # user to the editor with the mode ring on off, where the save confirms.
 
-# The blank and the row the Egress group draws inside _config_picker_draw.
-# Counted, never guessed. Change the draw and change this in the same commit,
-# or the blind cursor-up in _config_picker_tui overshoots.
+# The blank and the row the Egress group adds to the frame of cleat config
+# (_config_frame). Counted, never guessed: _config_measure fits the frame to
+# the window by this number. Change the frame and change this in the same
+# commit, or a window that holds the frame is taken for one that does not.
 _EGRESS_CONFIG_ROW_LINES=2
 
 # The row's state as "<tick>|<words>": tick 1 when the resolved global mode is
 # strict or open, 0 when it is off, x when the section cannot be resolved. In
 # a subshell, because a malformed policy exits the resolver and must not take
-# the config editor down with it. The words stay within 63 characters, the
+# the config editor down with it. The words stay within 59 characters, the
 # room the row has at 80 columns, so its pointer to a verb is never cut there.
 _egress_config_row_state() {
   local out
@@ -20722,44 +20733,59 @@ _egress_config_row_state() {
   esac
 }
 
-# The row's words as drawn: the loaded state, or what enter will do once the
-# tick has moved.
-_egress_config_row_text() {              # <on now> <on as loaded> <loaded state>
-  if [ "$1" = "$2" ]; then printf '%s|%s' "$1" "${3#*|}"; return 0; fi
-  if [ "$1" = 1 ]; then
-    printf '1|strict   on save, then choose the hosts'
+# The row's words as drawn, into _EG_ROW_WORDS: the loaded words, or what
+# enter will do once the tick has moved. No subshell: a frame of cleat config
+# asks on every key.
+_EG_ROW_WORDS=""
+_egress_config_row_text() {              # <on now> <on as loaded> <loaded words>
+  if [ "$1" = "$2" ]; then
+    _EG_ROW_WORDS="$3"
+  elif [ "$1" = 1 ]; then
+    _EG_ROW_WORDS="strict   on save, then choose the hosts"
   else
-    printf '0|off      on save, confirm on the next screen'
+    _EG_ROW_WORDS="off      on save, confirm on the next screen"
   fi
+  return 0
 }
 
 # The typed config picker's line: the state, and the verb that changes it.
 # Apart from off it prints the TUI row's own words, so the two never disagree.
+# Each line fits 80 columns. The line for off was 82 and wrapped inside the
+# word egress, which made the typed form one row taller than a window of 18
+# rows shows whole.
 _egress_config_text_line() {
   local st
   st="$(_egress_config_row_state)"
   case "${st%%|*}" in
-    0) echo -e "  ${DIM}Egress: off (new boxes reach your whole network).  Turn it on with: cleat egress${RESET}" ;;
+    0) echo -e "  ${DIM}Egress: off (new boxes reach your whole network).  Turn it on: cleat egress${RESET}" ;;
     *) echo -e "  ${DIM}Egress: ${st#*|}${RESET}" ;;
   esac
 }
 
-# One dim header line in a project editor whose file carries [egress] or a
-# [box.<name>.egress] section, which nothing reads.
-_egress_project_ignored_note() {         # <project .cleat>
-  local f="$1" line name
-  [ -f "$f" ] || return 0
+# Whether a project's file carries [egress] or a [box.<name>.egress] section,
+# which nothing reads.
+_egress_project_ignores() {              # <project .cleat>
+  local f="$1" line
+  [ -f "$f" ] || return 1
   while IFS= read -r line; do
     line="${line%$'\r'}"
     line="${line#$'\xef\xbb\xbf'}"
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     case "$line" in
-      "[egress]"|"[box."*".egress]")
-        echo -e "  ${DIM}This file's [egress] section is ignored. Egress policy is global: cleat egress${RESET}"
-        return 0 ;;
+      "[egress]"|"[box."*".egress]") return 0 ;;
     esac
   done < <(_read_bounded "$f" "$_BOX_FILE_READ_MAX")
+  return 1
+}
+
+# What a project editor says of such a file: one dim line in its head. The
+# drawn editor has it as a context line and the typed one prints it. Within
+# 77 characters, the room a frame's line has at 80 columns: it ends in the
+# verb, which must not be what a cut takes.
+_EGRESS_IGNORED_NOTE="This file's [egress] section is ignored. The policy is global: cleat egress"
+_egress_project_ignored_note() {         # <project .cleat>
+  if _egress_project_ignores "$1"; then echo -e "  ${DIM}${_EGRESS_IGNORED_NOTE}${RESET}"; fi
   return 0
 }
 
@@ -36163,9 +36189,9 @@ cmd_uninstall() {
 }
 
 # ── cleat config ────────────────────────────────────────────────────────────
-# One line per cap. The editor cuts a row to the window, so a description fits
-# whole at 80 columns only within 69 characters less the cap's name (60 for
-# unsafe-rm). The words that matter most come first.
+# One line per cap. The editor cuts a row to the window and every description
+# starts in one column, after the longest name. So a description fits whole at
+# 80 columns only within 59 characters. The words that matter most come first.
 _cap_description() {
   case "$1" in
     git)    echo "Mount ~/.gitconfig (read-only) for commit identity" ;;
@@ -36209,14 +36235,18 @@ ENVEOF
 # `cleat config` opens ONE flat list that edits both [caps] (SPACE toggles) and
 # [resources] memory/cpus (←/→ cycles a preset ring). In GLOBAL scope a final
 # "generate" row also stamps the selections into this project's ./.cleat, so the
-# per-project config never has to be hand-written. It follows the `cleat kit`
-# editor's shape (arrow-key TUI + a text fallback for non-TTY).
+# per-project config never has to be hand-written. The drawn editor is a
+# screen on the screen kit: everything it shows is read once (_config_load),
+# then _config_frame builds each frame from the kit's builders and _config_key
+# takes a key, neither running a command. A pipe, a terminal that takes no
+# escape sequence and a window too small get the typed form
+# (_config_picker_text).
 
 # Preset rings for the resource rows. Index 0 is the "unset" sentinel (default /
 # all) so a previously-set value can be CLEARED by cycling back to it. 2g is
 # deliberately absent from the memory ring: the VM-derived default floors at 4g,
 # so offering 2g would read as a DOWNGRADE of "default". A hand-set custom value
-# (e.g. 16g, 1.5) that is not a ring stop stays reachable (see _config_cycle_value).
+# (e.g. 16g, 1.5) that is not a ring stop stays reachable (see _config_ring).
 #
 # These two are the STATIC FALLBACK rings, used verbatim when the machine cannot
 # be sized. The live editor builds its rings from the real machine instead (see
@@ -36294,10 +36324,12 @@ _config_cpu_choices() {
   printf '%s %s' "$out" "$ncpu"
 }
 
-# The graduated note for a chosen memory ceiling. Emits EXACTLY two lines (both
-# empty below the first tier) so the picker's redraw math stays a constant: a
-# note that wrapped or changed height would desync every cursor-up in the TUI.
-# Keep each line under ~74 visible columns for the same reason.
+# The graduated note for a chosen memory ceiling, as the editor's note has it:
+# two lines of plain text, or nothing below the first tier. The top tier is a
+# warning: its first line starts with "! " and the line that goes on with it
+# starts two columns further right, which the screen kit draws in amber on
+# both. The milder tiers are two plain lines, which it draws dim. Each line
+# stays under 72 columns, the room a note has at 80.
 #
 # Three tiers, because more RAM reads as free until it is not. A cgroup limit is
 # a ceiling, not a reservation, so a big number is harmless right up until a box
@@ -36306,8 +36338,8 @@ _config_cpu_choices() {
 # one. $1 = the value, $2 = the VM size in GB (empty when unknown).
 _config_mem_note() {
   local v="$1" vm_gb="${2:-}" gb
-  case "$v" in ""|default) printf '\n\n'; return 0 ;; esac
-  if ! _valid_memory_value "$v"; then printf '\n\n'; return 0; fi
+  case "$v" in ""|default) return 0 ;; esac
+  if ! _valid_memory_value "$v"; then return 0; fi
   gb=$(( $(_mem_to_bytes "$v") / 1073741824 ))
 
   # The whole-VM tier is tested BEFORE the 8 GB floor, because it must agree
@@ -36317,30 +36349,30 @@ _config_mem_note() {
   # block. The floor still guards the two milder tiers, so a 4g ceiling on a
   # small VM stays quiet (it is the derived default there, not a choice).
   if [[ "$vm_gb" =~ ^[0-9]+$ ]] && (( vm_gb >= 1 )) && (( gb >= vm_gb )); then
-    printf 'warning: %s GB is the whole Docker VM. A box that grows into it\n' "$gb"
-    printf '         starves the daemon, so Linux OOM-kills inside the VM.\n'
+    printf '! %s GB is the whole Docker VM. A box that grows into it\n' "$gb"
+    printf '  starves the daemon, so Linux OOM-kills inside the VM.\n'
     return 0
   fi
-  if (( gb <= _PROJECT_MEM_CAP_GB )); then printf '\n\n'; return 0; fi
+  if (( gb <= _PROJECT_MEM_CAP_GB )); then return 0; fi
 
   if ! [[ "$vm_gb" =~ ^[0-9]+$ ]] || (( vm_gb < 1 )); then
-    printf 'note: above %s GB. A ceiling is not a reservation, so this only\n' "$_PROJECT_MEM_CAP_GB"
-    printf '      bites when a box really grows into it.\n'
+    printf 'Above %s GB. A ceiling is not a reservation, so this only\n' "$_PROJECT_MEM_CAP_GB"
+    printf 'bites when a box really grows into it.\n'
     return 0
   fi
   if (( gb * 2 >= vm_gb )); then
-    printf 'note: over half the %s GB Docker VM. Two boxes at this ceiling can\n' "$vm_gb"
-    printf '      oversubscribe it, so run one at a time.\n'
+    printf 'Over half the %s GB Docker VM. Two boxes at this ceiling can\n' "$vm_gb"
+    printf 'oversubscribe it, so run one at a time.\n'
     return 0
   fi
-  printf 'note: above %s GB of the %s GB VM. A ceiling is not a reservation,\n' "$_PROJECT_MEM_CAP_GB" "$vm_gb"
-  printf '      so this only bites when a box really grows into it.\n'
+  printf 'Above %s GB of the %s GB VM. A ceiling is not a reservation,\n' "$_PROJECT_MEM_CAP_GB" "$vm_gb"
+  printf 'so this only bites when a box really grows into it.\n'
 }
 
 # The full paragraph behind the top tier, printed once on SAVE (and by the
-# direct-mode setter) rather than in the picker, where two lines is all the
-# redraw can afford. This is the "why is that dangerous" the short note cannot
-# hold. Prints nothing below the top tier.
+# direct-mode setter) rather than in the picker, whose note has two lines.
+# This is the "why is that dangerous" the short note cannot hold. Prints
+# nothing below the top tier.
 _config_mem_warn_block() {
   local v="$1" vm_gb="${2:-}" gb
   case "$v" in ""|default) return 0 ;; esac
@@ -36358,58 +36390,153 @@ _config_mem_warn_block() {
   echo -e "    ${DIM}a couple of GB of headroom. Run one box at a time at this size.${RESET}"
 }
 
-# Cycle a resource value through its ring. $1 = next|prev, $2 = current value,
-# $3 = custom pin (a hand-set value not in the ring; pass "" when none), $4.. =
-# ring choices. Mirrors _kit_next_model/_kit_prev_model but wraps with modulo and
-# folds the custom pin in ONCE (deduped against the choices so a preset value
-# passed as custom does not double-append). ALWAYS ends on `echo`, never a bare
-# test/arithmetic, so a strict-mode `$(...)` caller is never killed.
-_config_cycle_value() {
-  local dir="$1" current="$2" custom="$3"
+# ── The drawn editor's state ──
+# Everything a frame shows and a key changes, read once by _config_load into
+# plain variables and arrays. A frame function and a key function read them
+# and run no command.
+
+# The fewest columns the editor is drawn in. Under that the typed form runs.
+_CONFIG_MIN_COLS=40
+# The columns the whole key hints need. A narrower window shows the keys that
+# move, save and leave. The two it leaves out are named by the section labels.
+_CONFIG_KEYS_COLS=59
+# The lines of a frame that every scope has and that are no capability row:
+# the title, the Scope line, a blank, the Capabilities label, a blank, the
+# Resources label, memory, cpus, a blank and the key hints. Counted from
+# _config_frame. Change the frame and change this in the same commit.
+_CONFIG_CHROME_LINES=10
+# The blank and the row the last row's group adds in global scope, as
+# _EGRESS_CONFIG_ROW_LINES counts the Egress group's.
+_CONFIG_GEN_ROW_LINES=2
+# The fewest capability rows a window too short for all of them shows.
+_CONFIG_MIN_CAPS=3
+
+_CFG_SCOPE=""                            # global or project
+_CFG_PATH=""                             # the file, as the Scope line shows it
+_CFG_WHAT=""                             # the title's parenthesis
+_CFG_CTX=()                              # the context lines under the Scope line
+_CFG_CAP=()                              # the capabilities, in KNOWN_CAPS order
+_CFG_DESC=()                             # what each one does
+_CFG_ON=()                               # 1 where it is ticked
+_CFG_NAMEW=0                             # the name column: the longest name
+_CFG_MEM=()                              # the memory ring, a custom pin after its last stop
+_CFG_MEM_D=()                            # each stop as it is drawn
+_CFG_MEM_N1=()                           # the note each stop brings, line 1
+_CFG_MEM_N2=()                           # and line 2. Both empty below the first tier
+_CFG_MI=0                                # the stop memory is on
+_CFG_CPU=()                              # the same for cpus, which has no note
+_CFG_CPU_D=()
+_CFG_CI=0
+_CFG_VALW=0                              # the value column: the longest drawn stop
+_CFG_VM_GB=""                            # the Docker VM in GB, empty when unknown
+_CFG_SHOW_EG=0                           # 1 in global scope: the Egress row
+_CFG_EG_WAS=0                            # its tick as loaded
+_CFG_EG_ON=0                             # and as it stands
+_CFG_EG_VALID=1                          # 0 when [egress] does not resolve
+_CFG_EG_WORDS=""                         # the row's words as loaded
+_CFG_SHOW_GEN=0                          # 1 in global scope inside a project: the last row
+_CFG_GEN=0                               # its tick
+_CFG_NAV=0                               # the rows the cursor ranges over
+_CFG_CUR=0                               # the row under the cursor, from 0
+_CFG_FIRST=0                             # the first capability a short window shows
+_CFG_PAGE=0                              # how many capabilities the window shows
+_CFG_NOTE=0                              # the lines the memory note takes: 0 to 3
+_CFG_KIND=""                             # what _config_row_kind said
+
+# One resource's ring into the editor's arrays, once, so a key turns it with
+# no command run: its stops, each stop as it is drawn, the stop the file
+# holds and, for memory, the note each stop brings. <custom pin> is a
+# hand-set value that is no stop of the ring ("" when there is none). It is
+# folded in ONCE, after the last stop, so it stays reachable. A pin equal to
+# a stop adds nothing (a preset value passed as custom does not double). A
+# current value that is on no stop (cleared out from under the editor) starts
+# on the first one, so a key always moves somewhere sane.
+#
+# The value can come from a project .cleat the box can write. It is drawn
+# sanitized (_config_value_display), while the raw value stays what the editor
+# saves back. Then cut at 16 (a real one is under 8), so the hint after it
+# always keeps room.
+_config_ring() {                         # <mem|cpu> <current> <custom pin> <stop>...
+  local kind="$1" cur="$2" custom="$3" stop shown note i=0 at=0 dup=0
   shift 3
   local ring=("$@")
   if [[ -n "$custom" ]]; then
-    local _dup=false _c
-    for _c in "$@"; do [[ "$_c" == "$custom" ]] && _dup=true; done
-    $_dup || ring+=("$custom")
+    for stop in "$@"; do
+      if [[ "$stop" == "$custom" ]]; then dup=1; fi
+    done
+    if [[ "$dup" == 0 ]]; then ring+=("$custom"); fi
   fi
-  local m=${#ring[@]} i
-  for ((i = 0; i < m; i++)); do
-    if [[ "${ring[$i]}" == "$current" ]]; then
-      if [[ "$dir" == "prev" ]]; then
-        echo "${ring[$(((i - 1 + m) % m))]}"
-      else
-        echo "${ring[$(((i + 1) % m))]}"
-      fi
-      return 0
+  if [[ "$kind" == mem ]]; then
+    _CFG_MEM=(); _CFG_MEM_D=(); _CFG_MEM_N1=(); _CFG_MEM_N2=()
+  else
+    _CFG_CPU=(); _CFG_CPU_D=()
+  fi
+  for stop in ${ring[@]+"${ring[@]}"}; do
+    if [[ "$stop" == "$cur" ]]; then at="$i"; fi
+    _config_value_display "$stop"
+    _ui_fit "$_CFGV" 16
+    shown="$_UI_T"
+    # The value column holds the widest stop by the kit's own count, which
+    # budgets the ellipsis of a cut value two columns.
+    _ui_width "$shown"
+    if [[ "$_UI_T" -gt "$_CFG_VALW" ]]; then _CFG_VALW="$_UI_T"; fi
+    if [[ "$kind" == mem ]]; then
+      _CFG_MEM[i]="$stop"
+      _CFG_MEM_D[i]="$shown"
+      note="$(_config_mem_note "$stop" "$_CFG_VM_GB")"
+      _CFG_MEM_N1[i]="${note%%$'\n'*}"
+      case "$note" in
+        *$'\n'*) _CFG_MEM_N2[i]="${note#*$'\n'}" ;;
+        *) _CFG_MEM_N2[i]="" ;;
+      esac
+    else
+      _CFG_CPU[i]="$stop"
+      _CFG_CPU_D[i]="$shown"
     fi
+    i=$((i + 1))
   done
-  # current is not on the ring (e.g. a value cleared out from under us): land on
-  # the first stop so a keypress always moves somewhere sane.
-  echo "${ring[0]}"
+  if [[ "$kind" == mem ]]; then _CFG_MI="$at"; else _CFG_CI="$at"; fi
+  return 0
 }
 
-# Map a cursor position to the row it addresses. Echoes cap:<name> | mem | cpus |
-# gen. The nav order is: caps 0..N-1, then memory, then cpus, then (global scope
-# only) the generate row. This is the ONLY place that turns a cursor into a
-# KNOWN_CAPS index, so no key handler ever indexes KNOWN_CAPS with a cursor that
-# might land on a resource/generate row (that read is a set -u crash in the real
-# binary, not a silent no-op).
+# Turns a resource one stop round its ring, either way. The first stop
+# follows the last and the last comes before the first.
+_config_turn() {                         # <mem|cpu> <next|prev>
+  local n d=1
+  if [[ "$2" == prev ]]; then d=-1; fi
+  if [[ "$1" == mem ]]; then
+    n="${#_CFG_MEM[@]}"
+    if (( n > 0 )); then _CFG_MI=$(( (_CFG_MI + d + n) % n )); fi
+  else
+    n="${#_CFG_CPU[@]}"
+    if (( n > 0 )); then _CFG_CI=$(( (_CFG_CI + d + n) % n )); fi
+  fi
+  return 0
+}
+
+# Map a cursor position to the row it addresses, into _CFG_KIND: cap:<name>,
+# mem, cpus, egress or gen. The nav order is: caps 0..N-1, then memory, then
+# cpus, then (global scope only) the Egress row and the generate row. This is
+# the ONLY place that turns a cursor into a KNOWN_CAPS index, so no key
+# handler ever indexes the capabilities with a cursor that might land on a
+# resource/generate row (that read is a set -u crash in the real binary, not a
+# silent no-op). No subshell: the key function asks on every key.
 _config_row_kind() {
   # $2 show_eg: 1 in global scope, where the Egress row sits after cpus and the
   # generate row moves one down. Defaults to 0, the shipped one-argument call.
   local cur="$1" ncaps=${#KNOWN_CAPS[@]} show_eg="${2:-0}"
   if (( cur < ncaps )); then
-    echo "cap:${KNOWN_CAPS[$cur]}"
+    _CFG_KIND="cap:${KNOWN_CAPS[$cur]}"
   elif (( cur == ncaps )); then
-    echo "mem"
+    _CFG_KIND="mem"
   elif (( cur == ncaps + 1 )); then
-    echo "cpus"
+    _CFG_KIND="cpus"
   elif [[ "$show_eg" == "1" ]] && (( cur == ncaps + 2 )); then
-    echo "egress"
+    _CFG_KIND="egress"
   else
-    echo "gen"
+    _CFG_KIND="gen"
   fi
+  return 0
 }
 
 # A memory or cpus value as the editor draws it, into _CFGV: sanitized, with
@@ -36418,8 +36545,8 @@ _config_row_kind() {
 # than the window. A value of digits, letters and dots (every ring stop, every
 # real value) is already its own display form. That is decided by a pattern
 # of listed characters, never a range, so the locale cannot widen it. No
-# fork: the draw runs on every key. Only a hand-written value with anything
-# else in it pays for the pipeline.
+# fork for those. Only a hand-written value with anything else in it pays for
+# the pipeline, once, as the editor loads its rings (_config_ring).
 _config_value_display() {                # <value>
   case "$1" in
     *[!0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.]*)
@@ -36428,139 +36555,146 @@ _config_value_display() {                # <value>
   esac
 }
 
-# Draw the whole editor block: a "Capabilities" group, the cap rows, a blank, a
-# "Resources" group, the memory + cpus rows, and (when show_gen=1) a blank plus
-# the generate row. It always emits the SAME number of physical lines for a given
-# scope (deterministic), which is what lets the TUI's cursor-up/down math be a
-# single scope-derived constant. So every row must stay ONE physical line. A row
-# wider than the window wraps, after which every key draws the frame a line lower
-# with a copy of the Capabilities header left behind (the unsafe-rm row was 93
-# columns, Terminal.app opens at 80). The TUI passes the window width as $10 and
-# every row is cut one column short of it, as the egress editor cuts its own. The
-# fixed labels that are not cut stay under the 40-column floor of _term_cols.
-# Without $10 only a resource value over 16 characters is cut. New params are
-# read with `${n:-}` defaults so both the 2-arg draw tests and the real
-# strict-mode binary are safe.
-_config_picker_draw() {
-  local cursor="$1"
-  local toggled="$2"
-  local mem="${3:-default}"
-  local cpus="${4:-all}"
-  local show_gen="${5:-0}"
-  local gen_on="${6:-0}"
-  local vm_gb="${7:-}"
-  local show_eg="${8:-0}"
-  local eg_state="${9:-}"
-  local w=9999
-  case "${10:-}" in ''|0*|*[!0-9]*) ;; *) w=$(( ${10} - 1 )) ;; esac
-  local ncaps=${#KNOWN_CAPS[@]}
-  local i=0 cap marker
+# How the frame fits the window, by rows, into _CFG_PAGE (the capability
+# rows shown) and _CFG_NOTE (the lines the memory note takes, its blank line
+# counted). A frame is at most the window's rows minus one. A window too
+# short for all of it gives up, in this order: the blank line above the
+# memory note, the note's second line, the note. Then the capability rows get
+# a window that follows the cursor, with a counter on their label. rc 1 when
+# not even _CONFIG_MIN_CAPS of them fit: the caller runs the typed form.
+#
+# Global scope inside a project is 22 lines, 25 while the note speaks. It is
+# drawn from 19 rows up. Project scope is 18 lines (19 with the line about an
+# ignored [egress] section). It is drawn from 15 rows up (16).
+_config_measure() {
+  local n="${#_CFG_CAP[@]}" fixed spare least="$_CONFIG_MIN_CAPS"
+  fixed=$(( _CONFIG_CHROME_LINES + ${#_CFG_CTX[@]} + _EGRESS_CONFIG_ROW_LINES * _CFG_SHOW_EG + _CONFIG_GEN_ROW_LINES * _CFG_SHOW_GEN ))
+  spare=$(( _UI_ROWS - 1 - fixed - n ))
+  _CFG_PAGE="$n"
+  _CFG_NOTE=0
+  if [ "$spare" -lt 0 ]; then
+    if [ "$n" -lt "$least" ]; then least="$n"; fi
+    _CFG_PAGE=$(( n + spare ))
+    [ "$_CFG_PAGE" -ge "$least" ] || return 1
+    return 0
+  fi
+  # The note speaks for the stop memory is on, wherever the cursor is.
+  # Three lines whole: a blank line and its two lines.
+  if [ -n "${_CFG_MEM_N1[_CFG_MI]:-}" ]; then
+    _CFG_NOTE=3
+    if [ "$spare" -lt 3 ]; then _CFG_NOTE="$spare"; fi
+  fi
+  return 0
+}
 
-  _ui_fit "(space toggles host access)" $(( w - 15 ))
-  printf '\033[2K'
-  echo -e "  ${DIM}Capabilities${RESET} ${DIM}${_UI_T}${RESET}"
-  while [[ $i -lt $ncaps ]]; do
-    cap="${KNOWN_CAPS[$i]}"
-    marker="${DIM}·${RESET}"
-    case ",${toggled}," in *,"$cap",*) marker="${GREEN}✔${RESET}" ;; esac
-    # Both forms of the row put 8 columns before the name and 2 after it.
-    _ui_fit "$(_cap_description "$cap")" $(( w - 10 - ${#cap} ))
-    printf '\033[2K'
-    if [[ $i -eq $cursor ]]; then
-      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}${cap}${RESET}  ${_UI_T}"
-    else
-      echo -e "    [${marker}] ${cap}  ${DIM}${_UI_T}${RESET}"
-    fi
-    i=$((i + 1))
+# A line of the memory note where a short window has no row for the blank
+# line of a pane: at column 5 as a pane's line is, amber when the note is a
+# warning and dim when it is not.
+_config_note_line() {                    # <text>
+  case "${_CFG_MEM_N1[_CFG_MI]}" in
+    "! "*) _ui_text plain "  " amber "$1" ;;
+    *) _ui_text plain "  " dim "$1" ;;
+  esac
+}
+
+# The frame of the editor, from the kit's builders in the order of a screen:
+# the title, the Scope line and the context lines, the capabilities, the
+# resources, in global scope the Egress row and the row that also writes
+# ./.cleat, the memory note while it speaks, the key hints. It runs no
+# command and writes no escape sequence. rc 1 when the window is too short
+# for it (_config_measure).
+#
+# Ruling R3 of the screen kit's plan is built as recommended: no blank line
+# under the title, one blank line above the key hints, every description in
+# one column, a value that keeps its column under the cursor and the note as
+# a warning in amber on both lines. To turn the columns back, hand _ui_row a
+# name width of 0, which puts each description two columns after its own
+# name.
+_config_frame() {
+  local n="${#_CFG_CAP[@]}" i head mark label counter
+  _config_measure || return 1
+  # The capability rows a short window shows follow the cursor. On a row
+  # below them the window shows their end.
+  i="$_CFG_CUR"
+  if [ "$i" -ge "$n" ]; then i=$(( n - 1 )); fi
+  _ui_window "$i" "$n" "$_CFG_PAGE" "$_CFG_FIRST"
+  _CFG_FIRST="$_UI_FIRST"
+  _ui_begin
+  _ui_title "Cleat config" "$_CFG_WHAT"
+  # The path is cut from its start, which keeps the file's own name. The
+  # word for the scope stays in front of it.
+  head="Scope: ${_CFG_SCOPE} ("
+  _ui_cut "$_CFG_PATH" $(( _UI_W - 3 - ${#head} )) left
+  _ui_note "${head}${_UI_T})"
+  i=0
+  while [ "$i" -lt "${#_CFG_CTX[@]}" ]; do
+    _ui_note "${_CFG_CTX[i]}"
+    i=$(( i + 1 ))
   done
-
-  printf '\033[2K'; echo ""
-  # The value can come from a project .cleat the box can write. Rendered
-  # sanitized (_config_value_display), while the raw value stays what the
-  # editor saves back. Then cut at 16 (a real one is under 8), so the hint
-  # after it always keeps room.
-  local _mem_d _cpus_d
-  _config_value_display "$mem"; _mem_d="$_CFGV"
-  _config_value_display "$cpus"; _cpus_d="$_CFGV"
-  _ui_fit "$_mem_d" 16; _mem_d="$_UI_T"
-  _ui_fit "$_cpus_d" 16; _cpus_d="$_UI_T"
-  printf '\033[2K'
-  echo -e "  ${DIM}Resources${RESET} ${DIM}(←/→ changes the value)${RESET}"
-  # The cursor form is 14 columns before the value and 4 after it, the plain
-  # form 12 and 2.
-  printf '\033[2K'
-  if [[ $cursor -eq $ncaps ]]; then
-    _ui_fit "(per-box RAM ceiling)" $(( w - 18 - ${#_mem_d} ))
-    echo -e "  ${CYAN}▸${RESET} memory  ${BOLD}‹ ${_mem_d} ›${RESET}  ${DIM}${_UI_T}${RESET}"
+  _ui_blank
+  # A window of the capabilities says which of them it shows, at the right
+  # edge of their label. Where the label leaves the counter no room, under 53
+  # columns, it says less, so the one sign that the list goes on stays. It
+  # keeps the key it names, since the key hints of a window that narrow leave
+  # that key out. At 40 columns exactly the shorter label is one column too
+  # long as well and the kit leaves the counter out.
+  label="Capabilities (space toggles host access)"
+  if [ "$_UI_PAGE" -lt "$n" ]; then
+    counter="$(( _CFG_FIRST + 1 ))-$(( _CFG_FIRST + _UI_PAGE )) of $n"
+    _ui_width "$label  $counter"
+    if [ "$_UI_T" -gt $(( _UI_W - 2 )) ]; then label="Capabilities (space toggles)"; fi
+    _ui_label "$label" "$counter"
   else
-    _ui_fit "(per-box RAM ceiling)" $(( w - 14 - ${#_mem_d} ))
-    echo -e "    memory  ${_mem_d}  ${DIM}${_UI_T}${RESET}"
+    _ui_label "$label"
   fi
-  printf '\033[2K'
-  if [[ $cursor -eq $((ncaps + 1)) ]]; then
-    _ui_fit "(core limit; all = no cap)" $(( w - 18 - ${#_cpus_d} ))
-    echo -e "  ${CYAN}▸${RESET} cpus    ${BOLD}‹ ${_cpus_d} ›${RESET}  ${DIM}${_UI_T}${RESET}"
-  else
-    _ui_fit "(core limit; all = no cap)" $(( w - 14 - ${#_cpus_d} ))
-    echo -e "    cpus    ${_cpus_d}  ${DIM}${_UI_T}${RESET}"
-  fi
-
-  # The Egress row: a blank and one line, _EGRESS_CONFIG_ROW_LINES. eg_state is
-  # "<0|1>|<text>", the tick and the words after the row name, which start at
-  # column 16 in both forms of the row.
-  if [[ "$show_eg" == "1" ]]; then
-    printf '\033[2K'; echo ""
-    marker="${DIM}·${RESET}"
-    [[ "${eg_state%%|*}" == "1" ]] && marker="${GREEN}✔${RESET}"
-    _ui_fit "${eg_state#*|}" $(( w - 16 ))
-    printf '\033[2K'
-    if [[ $cursor -eq $((ncaps + 2)) ]]; then
-      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}Egress${RESET}  ${_UI_T}"
-    else
-      echo -e "    [${marker}] Egress  ${DIM}${_UI_T}${RESET}"
-    fi
-  fi
-
-  if [[ "$show_gen" == "1" ]]; then
-    printf '\033[2K'; echo ""
-    marker="${DIM}·${RESET}"
-    [[ "$gen_on" == "1" ]] && marker="${GREEN}✔${RESET}"
-    _ui_fit "Also write these to this project's .cleat" $(( w - 8 ))
-    printf '\033[2K'
-    if [[ $cursor -eq $((ncaps + 2 + show_eg)) ]]; then
-      echo -e "  ${CYAN}▸${RESET} [${marker}] ${BOLD}${_UI_T}${RESET}"
-    else
-      echo -e "    [${marker}] ${DIM}${_UI_T}${RESET}"
-    fi
-  fi
-
-  # The memory note area: ALWAYS exactly two lines, blank below the first tier.
-  # Reserved rather than conditional because the TUI repositions by a constant
-  # number of lines, so a note that appeared and vanished would desync the whole
-  # redraw. Amber at the top tier, dim below it. The first line names the
-  # colour and the second keeps it: the note is one thing said over two lines.
-  # Dim under an amber line read as a new sentence.
-  # The note is read whole before the first line is drawn. A process
-  # substitution here kept its child running while the lines were written. On
-  # bash 3.2 the signal of that child ending can interrupt a write to the
-  # terminal (no SA_RESTART): echo fails and strict mode ends the editor
-  # halfway through a frame, unsaved toggles lost.
-  local note_line note_i=0 notes note_c="$DIM"
-  notes="$(_config_mem_note "$mem" "$vm_gb")"
-  while IFS= read -r note_line; do
-    note_i=$((note_i + 1))
-    [[ $note_i -le 2 ]] || break
-    _ui_fit "$note_line" $(( w - 2 ))
-    printf '\033[2K'
-    if [[ $note_i -eq 1 ]]; then
-      case "$note_line" in warning:*) note_c="$AMBER" ;; *) note_c="$DIM" ;; esac
-    fi
-    if [[ -n "$note_line" ]]; then echo -e "  ${note_c}${_UI_T}${RESET}"; else echo ""; fi
-  done <<< "$notes"
-  while [[ $note_i -lt 2 ]]; do
-    note_i=$((note_i + 1))
-    printf '\033[2K'; echo ""
+  i="$_CFG_FIRST"
+  while [ "$i" -lt $(( _CFG_FIRST + _UI_PAGE )) ]; do
+    if [ "${_CFG_ON[i]}" = 1 ]; then mark=on; else mark=off; fi
+    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" "$_CFG_NAMEW" "${_CFG_DESC[i]}"
+    i=$(( i + 1 ))
   done
+  _ui_blank
+  _ui_label "Resources (←/→ changes the value)"
+  # A ring goes round, so both arrows always turn the value.
+  _ui_value $(( _CFG_CUR == n )) memory 6 "${_CFG_MEM_D[_CFG_MI]}" "$_CFG_VALW" "per-box RAM ceiling" 1 1
+  _ui_value $(( _CFG_CUR == n + 1 )) cpus 6 "${_CFG_CPU_D[_CFG_CI]}" "$_CFG_VALW" "core limit; all = no cap" 1 1
+  # The Egress row: a blank and one line, _EGRESS_CONFIG_ROW_LINES. Its words
+  # stand where a capability has its description.
+  if [ "$_CFG_SHOW_EG" = 1 ]; then
+    _ui_blank
+    if [ "$_CFG_EG_ON" = 1 ]; then mark=on; else mark=off; fi
+    _egress_config_row_text "$_CFG_EG_ON" "$_CFG_EG_WAS" "$_CFG_EG_WORDS"
+    _ui_row $(( _CFG_CUR == n + 2 )) "$mark" Egress "$_CFG_NAMEW" "$_EG_ROW_WORDS"
+  fi
+  # The last row: a blank and one line, _CONFIG_GEN_ROW_LINES.
+  if [ "$_CFG_SHOW_GEN" = 1 ]; then
+    _ui_blank
+    if [ "$_CFG_GEN" = 1 ]; then mark=on; else mark=off; fi
+    _ui_row $(( _CFG_CUR == n + 2 + _CFG_SHOW_EG )) "$mark" "Also write these to this project's .cleat" 0
+  fi
+  # The memory note takes lines only while it has something to say, so the
+  # frame is taller for a stop that brings one and for no other reason. With
+  # its second line given up the first ends in an ellipsis: the save prints
+  # the whole reason.
+  case "$_CFG_NOTE" in
+    3) _ui_pane 2 "${_CFG_MEM_N1[_CFG_MI]}" "${_CFG_MEM_N2[_CFG_MI]}" ;;
+    2)
+      _config_note_line "${_CFG_MEM_N1[_CFG_MI]}"
+      _config_note_line "${_CFG_MEM_N2[_CFG_MI]}" ;;
+    1)
+      if [ -n "${_CFG_MEM_N2[_CFG_MI]}" ]; then
+        _config_note_line "${_CFG_MEM_N1[_CFG_MI]}…"
+      else
+        _config_note_line "${_CFG_MEM_N1[_CFG_MI]}"
+      fi ;;
+  esac
+  _ui_blank
+  if [ "$_UI_COLS" -ge "$_CONFIG_KEYS_COLS" ]; then
+    _ui_keys "↑/↓ move" "space toggle" "←/→ change" "⏎ save" "q cancel"
+  else
+    _ui_keys "↑/↓ move" "⏎ save" "q cancel"
+  fi
+  return 0
 }
 
 # Read the scope file's memory into a (display-value, custom-pin) pair. Empty
@@ -36631,10 +36765,14 @@ _config_editor_save() {
   _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
   _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w" || return 1
   _config_note_sections_version "$config_file"
+  # The home directory as ~ through the kit's helper. ${file/#$HOME/~} shows
+  # ~ on bash 3.2 and the whole path on bash 4 and later, which expand the
+  # tilde in the replacement again.
+  _ui_path "$config_file"
   if [[ -n "$_ebox" ]]; then
-    success "Saved to ${config_file/#${HOME}/~} ${DIM}(box ${_ebox})${RESET}"
+    success "Saved to ${_UI_T} ${DIM}(box ${_ebox})${RESET}"
   else
-    success "Saved to ${config_file/#${HOME}/~}"
+    success "Saved to ${_UI_T}"
   fi
   # The two-line picker note is a nudge. This is the full reason, printed once,
   # only when the ceiling reaches the whole VM.
@@ -36662,165 +36800,189 @@ _config_editor_save() {
   _egress_config_handoff "${11:-}" "$config_file"
 }
 
+# Everything the drawn editor shows, read once into the _CFG_ variables: the
+# file, the machine and the egress policy. After this a frame runs no command
+# and a key forks nothing. Until 2026-11 every key asked again for the seven
+# descriptions, the Egress row's words, the memory note, the row under the
+# cursor and the key itself: eleven forks.
+_config_load() {                         # <config file> <scope> <project>
+  local config_file="$1" scope="$2" project="${3:-}"
+  local cap caps i pair mem_ring cpu_ring eg_state
+  _CFG_SCOPE="$scope"
+  # The home directory as ~ on every bash. The path is the working
+  # directory's, which may hold any byte: a control byte in a frame's line
+  # moves the cursor and one newline makes two rows of it, so they go.
+  _ui_path "$config_file"
+  _CFG_PATH="$(printf '%s' "$_UI_T" | LC_ALL=C tr -d '\000-\037\177')"
+  for cap in "${_C1_UTF8[@]}"; do _CFG_PATH=${_CFG_PATH//"$cap"/?}; done
+  _CFG_CUR=0
+  _CFG_FIRST=0
+  _CFG_CTX=()
+  _CFG_SHOW_EG=0
+  _CFG_SHOW_GEN=0
+  _CFG_GEN=0
+  if [[ "$scope" == "global" ]]; then
+    _CFG_WHAT="capabilities + resources + egress"
+    _CFG_SHOW_EG=1
+    if [[ -n "$project" ]]; then
+      _CFG_SHOW_GEN=1
+      _CFG_CTX+=("The last row writes ./.cleat so every clone runs in the same cage.")
+    fi
+  else
+    # Project scope stops at the runtime clamp, so say why rather than let the
+    # ring look arbitrarily short next to a global editor that climbs to the
+    # VM size.
+    _CFG_WHAT="capabilities + resources"
+    _CFG_CTX+=("A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.")
+    if _egress_project_ignores "$config_file"; then _CFG_CTX+=("$_EGRESS_IGNORED_NOTE"); fi
+  fi
+
+  # The capabilities with what each does and the ticks the file holds. Read
+  # whole before the loop. A process substitution would still be running
+  # while the first frame is written. On bash 3.2 a child that ends during a
+  # write to the terminal makes that write fail.
+  _CFG_CAP=()
+  _CFG_DESC=()
+  _CFG_ON=()
+  _CFG_NAMEW=6                           # Egress stands in the name column too
+  for cap in "${KNOWN_CAPS[@]}"; do
+    _CFG_CAP+=("$cap")
+    _CFG_DESC+=("$(_cap_description "$cap")")
+    _CFG_ON+=(0)
+    if [[ "${#cap}" -gt "$_CFG_NAMEW" ]]; then _CFG_NAMEW="${#cap}"; fi
+  done
+  caps="$(_read_caps_from_file "$config_file" "$_box_scope" || true)"
+  while IFS= read -r cap; do
+    i=0
+    while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
+      if [[ "${_CFG_CAP[$i]}" == "$cap" ]]; then _CFG_ON[$i]=1; fi
+      i=$((i + 1))
+    done
+  done <<< "$caps"
+
+  # Rings are built ONCE from the real machine (VM memory, daemon core count),
+  # so the picker offers exactly what this Docker can honour. Both fall back to
+  # the static rings when the machine cannot be sized, so a down daemon
+  # degrades to the old behaviour instead of an error. Each stop is loaded
+  # with the note it brings, so turning the ring runs nothing.
+  mem_ring="$(_config_mem_choices "$scope")"
+  cpu_ring="$(_config_cpu_choices)"
+  _CFG_VM_GB="$(_config_vm_gb)"
+  _CFG_VALW=0
+  pair="$(_config_load_resource "$config_file" memory default "$mem_ring" "$_box_scope")"
+  _config_ring mem "${pair%%$'\t'*}" "${pair#*$'\t'}" $mem_ring
+  pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "$_box_scope")"
+  _config_ring cpu "${pair%%$'\t'*}" "${pair#*$'\t'}" $cpu_ring
+
+  # The Egress row's tick as loaded and as it stands. Nothing is written until
+  # enter, and then only by the egress flow the save hands off to.
+  _CFG_EG_WAS=0
+  _CFG_EG_VALID=1
+  _CFG_EG_WORDS=""
+  if [[ "$_CFG_SHOW_EG" == 1 ]]; then
+    eg_state="$(_egress_config_row_state)"
+    if [[ "${eg_state%%|*}" == "1" ]]; then _CFG_EG_WAS=1; fi
+    if [[ "${eg_state%%|*}" == "x" ]]; then _CFG_EG_VALID=0; fi
+    _CFG_EG_WORDS="${eg_state#*|}"
+  fi
+  _CFG_EG_ON="$_CFG_EG_WAS"
+  _CFG_NAV=$(( ${#_CFG_CAP[@]} + 2 + _CFG_SHOW_EG + _CFG_SHOW_GEN ))
+  return 0
+}
+
+# A key of the editor: it moves the cursor, changes what is shown or sets
+# _UI_ACT, which ends the loop. It prints nothing and runs no command. Up and
+# down stop at the ends. Space toggles a tick and steps a value forward. The
+# arrows turn a value both ways. Enter saves. q and Esc cancel. So does the
+# end of input, which the kit's reader answers as q: it read as enter until
+# 2026-11, which saved.
+_config_key() {
+  _config_row_kind "$_CFG_CUR" "$_CFG_SHOW_EG"
+  case "$_UI_KEY" in
+    UP) if [ "$_CFG_CUR" -gt 0 ]; then _CFG_CUR=$(( _CFG_CUR - 1 )); fi ;;
+    DOWN) if [ "$_CFG_CUR" -lt $(( _CFG_NAV - 1 )) ]; then _CFG_CUR=$(( _CFG_CUR + 1 )); fi ;;
+    SPACE)
+      case "$_CFG_KIND" in
+        cap:*) if [ "${_CFG_ON[_CFG_CUR]}" = 1 ]; then _CFG_ON[_CFG_CUR]=0; else _CFG_ON[_CFG_CUR]=1; fi ;;
+        mem) _config_turn mem next ;;
+        cpus) _config_turn cpu next ;;
+        gen) if [ "$_CFG_GEN" = 1 ]; then _CFG_GEN=0; else _CFG_GEN=1; fi ;;
+        # An invalid [egress] section cannot be flipped from here: the one
+        # place that says why is cleat egress status.
+        egress)
+          if [ "$_CFG_EG_VALID" = 1 ]; then
+            if [ "$_CFG_EG_ON" = 1 ]; then _CFG_EG_ON=0; else _CFG_EG_ON=1; fi
+          fi ;;
+      esac ;;
+    RIGHT)
+      case "$_CFG_KIND" in
+        mem) _config_turn mem next ;;
+        cpus) _config_turn cpu next ;;
+      esac ;;
+    LEFT)
+      case "$_CFG_KIND" in
+        mem) _config_turn mem prev ;;
+        cpus) _config_turn cpu prev ;;
+      esac ;;
+    ENTER) _UI_ACT=save ;;
+    QUIT|ESC) _UI_ACT=cancel ;;
+  esac
+  return 0
+}
+
+# The ticked capabilities as the save takes them, joined by commas, into
+# _CFG_T.
+_config_ticked() {
+  local i=0
+  _CFG_T=""
+  while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
+    if [[ "${_CFG_ON[$i]}" == 1 ]]; then _CFG_T="${_CFG_T:+${_CFG_T},}${_CFG_CAP[$i]}"; fi
+    i=$((i + 1))
+  done
+  return 0
+}
+
+# The drawn editor: its rows loaded once, then a region of the screen kit
+# under the command line and the kit's loop. The frame stays in the
+# scrollback with one closing line under it. A terminal that takes no escape
+# sequence or told no size and a window too small get the typed form. So
+# does a window made too small while the editor stands: the frame is erased
+# and the typed form goes on with what was ticked and turned so far.
 _config_picker_tui() {
   local config_file="$1"
   local scope="$2"
   local project="${3:-}"
+  local eg_request=""
 
-  echo ""
-  if [[ "$scope" == "global" ]]; then
-    echo -e "  ${BOLD}Cleat config${RESET} ${DIM}(capabilities + resources + egress)${RESET}"
-  else
-    echo -e "  ${BOLD}Cleat config${RESET} ${DIM}(capabilities + resources)${RESET}"
+  # The fewest rows any scope is drawn in: project scope with three
+  # capability rows. _config_measure then holds the scope that was loaded.
+  if ! _ui_can_draw "$_CONFIG_MIN_COLS" $(( _CONFIG_CHROME_LINES + 1 + _CONFIG_MIN_CAPS + 1 )); then
+    _config_picker_text "$config_file" "$scope" "$project"
+    return
   fi
-  echo ""
-  local scope_label
-  if [[ "$scope" == "project" ]]; then
-    scope_label="project (${config_file})"
-  else
-    scope_label="global (${config_file})"
+  _config_load "$config_file" "$scope" "$project"
+  if ! _config_measure; then
+    _config_picker_text "$config_file" "$scope" "$project"
+    return
   fi
-  echo -e "  ${DIM}Scope: ${scope_label}${RESET}"
-
-  # Rings are built ONCE from the real machine (VM memory, daemon core count) and
-  # threaded through every cycle below, so the picker offers exactly what this
-  # Docker can honour. Both fall back to the static rings when the machine cannot
-  # be sized, so a down daemon degrades to the old behaviour instead of an error.
-  local mem_ring cpu_ring vm_gb
-  mem_ring="$(_config_mem_choices "$scope")"
-  cpu_ring="$(_config_cpu_choices)"
-  vm_gb="$(_config_vm_gb)"
-
-  # Project scope stops at the runtime clamp, so say why rather than let the ring
-  # look arbitrarily short next to a global editor that climbs to the VM size.
-  if [[ "$scope" == "project" ]]; then
-    echo -e "  ${DIM}A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.${RESET}"
-    _egress_project_ignored_note "$config_file"
+  _ui_open config || return 1
+  if ! _ui_loop _config_frame _config_key; then
+    _ui_close erase
+    _config_picker_text "$config_file" "$scope" "$project" editor
+    return
   fi
-
-  local toggled="" cap
-  while IFS= read -r cap; do
-    [[ -n "$cap" ]] && toggled="${toggled:+${toggled},}${cap}"
-  done < <(_read_caps_from_file "$config_file" "$_box_scope")
-
-  local mem mem_custom cpus cpu_custom _pair
-  _pair="$(_config_load_resource "$config_file" memory default "$mem_ring" "$_box_scope")"
-  mem="${_pair%%$'\t'*}"; mem_custom="${_pair#*$'\t'}"
-  _pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "$_box_scope")"
-  cpus="${_pair%%$'\t'*}"; cpu_custom="${_pair#*$'\t'}"
-
-  local show_gen=0 gen_on=0
-  [[ "$scope" == "global" && -n "$project" ]] && show_gen=1
-  local show_eg=0
-  [[ "$scope" == "global" ]] && show_eg=1
-  # The Egress row's tick as loaded and as it stands. Nothing is written until
-  # enter, and then only by the egress flow the save hands off to.
-  local eg_state eg_was=0 eg_on=0 eg_valid=1
-  eg_state="$(_egress_config_row_state)"
-  [[ "${eg_state%%|*}" == "1" ]] && eg_was=1
-  [[ "${eg_state%%|*}" == "x" ]] && eg_valid=0
-  eg_on="$eg_was"
-
-  local ncaps=${#KNOWN_CAPS[@]}
-  # nav_rows: the rows the cursor ranges over. draw_lines: the physical lines the
-  # block draws (incl. the two group headers, the blank separators and the
-  # always-two-line memory note area). BOTH are scope-derived and computed ONCE
-  # so every reposition below uses one constant.
-  local nav_rows=$((ncaps + 2)) draw_lines=$((ncaps + 7))
-  if [[ "$show_gen" == "1" ]]; then
-    nav_rows=$((nav_rows + 1))
-    draw_lines=$((draw_lines + 2))
+  _ui_close keep
+  if [[ "$_UI_ACT" != save ]]; then
+    info "Cancelled."
+    return 0
   fi
-  if [[ "$show_eg" == "1" ]]; then
-    nav_rows=$((nav_rows + 1))
-    draw_lines=$((draw_lines + _EGRESS_CONFIG_ROW_LINES))
-  fi
-
-  if [[ "$show_gen" == "1" ]]; then
-    echo -e "  ${DIM}The last row writes ./.cleat so every clone runs in the same cage.${RESET}"
-  fi
-  echo ""
-
-  local cursor=0
-  _cursor_hide
-
-  # The window width, measured once: the draw cuts every row one column short
-  # of it, because the counted cursor-up below cannot allow for a wrapped row.
-  # The footer counts too: the first reposition climbs over it. Its first 39
-  # columns hold every glyph, so only the plain words after them are cut.
-  local cols
-  cols="$(_term_cols)"
-  _config_picker_draw "$cursor" "$toggled" "$mem" "$cpus" "$show_gen" "$gen_on" "$vm_gb" "$show_eg" "$(_egress_config_row_text "$eg_on" "$eg_was" "$eg_state")" "$cols"
-  echo ""
-  _ui_fit " save  q cancel" $(( cols - 1 - 39 ))
-  echo -e "  ${DIM}↑/↓ move  space toggle  ←/→ change  ⏎${_UI_T}${RESET}"
-  printf '\033[%dA' "$((draw_lines + 2))"
-
-  while true; do
-    local key kind
-    key="$(_read_keypress)"
-    kind="$(_config_row_kind "$cursor" "$show_eg")"
-
-    case "$key" in
-      UP)   [[ $cursor -gt 0 ]] && cursor=$((cursor - 1)) ;;
-      DOWN) [[ $cursor -lt $((nav_rows - 1)) ]] && cursor=$((cursor + 1)) ;;
-      SPACE)
-        case "$kind" in
-          cap:*)
-            local current_cap="${kind#cap:}"
-            case ",${toggled}," in
-              *,"$current_cap",*)
-                local _new="" _c
-                # Globbing off: a `*` in the project's caps line expanded into
-                # the names of the files in the working directory.
-                set -f
-                for _c in $(echo "$toggled" | tr ',' ' '); do
-                  [[ "$_c" == "$current_cap" ]] && continue
-                  _new="${_new:+${_new},}${_c}"
-                done
-                set +f
-                toggled="$_new" ;;
-              *) toggled="${toggled:+${toggled},}${current_cap}" ;;
-            esac ;;
-          mem)  mem="$(_config_cycle_value next "$mem" "$mem_custom" $mem_ring)" ;;
-          cpus) cpus="$(_config_cycle_value next "$cpus" "$cpu_custom" $cpu_ring)" ;;
-          gen)  [[ "$gen_on" == "1" ]] && gen_on=0 || gen_on=1 ;;
-          # An invalid [egress] section cannot be flipped from here: the one
-          # place that says why is cleat egress status.
-          egress) if [[ "$eg_valid" == "1" ]]; then [[ "$eg_on" == "1" ]] && eg_on=0 || eg_on=1; fi ;;
-        esac ;;
-      RIGHT)
-        case "$kind" in
-          mem)  mem="$(_config_cycle_value next "$mem" "$mem_custom" $mem_ring)" ;;
-          cpus) cpus="$(_config_cycle_value next "$cpus" "$cpu_custom" $cpu_ring)" ;;
-        esac ;;
-      LEFT)
-        case "$kind" in
-          mem)  mem="$(_config_cycle_value prev "$mem" "$mem_custom" $mem_ring)" ;;
-          cpus) cpus="$(_config_cycle_value prev "$cpus" "$cpu_custom" $cpu_ring)" ;;
-        esac ;;
-      ENTER)
-        _cursor_show
-        printf '\033[%dB' "$((draw_lines + 2))"
-        printf '\033[2K'
-        echo ""
-        local eg_request=""
-        [[ "$eg_on" == "1" && "$eg_was" == "0" ]] && eg_request=on
-        [[ "$eg_on" == "0" && "$eg_was" == "1" ]] && eg_request=off
-        _config_editor_save "$config_file" "$scope" "$project" "$toggled" "$mem" "$cpus" "$show_gen" "$gen_on" "$vm_gb" "$_box_scope" "$eg_request"
-        return ;;
-      QUIT|ESC)
-        _cursor_show
-        printf '\033[%dB' "$((draw_lines + 2))"
-        printf '\033[2K'
-        echo ""
-        info "Cancelled."
-        return ;;
-    esac
-
-    _config_picker_draw "$cursor" "$toggled" "$mem" "$cpus" "$show_gen" "$gen_on" "$vm_gb" "$show_eg" "$(_egress_config_row_text "$eg_on" "$eg_was" "$eg_state")" "$cols"
-    printf '\033[%dA' "$draw_lines"
-  done
+  # The save may ask a question under the frame (.cleat.env, ./.cleat). What
+  # was typed at the frame is no answer to it: the question drops it first.
+  _UI_DRAIN=1
+  if [[ "$_CFG_EG_ON" == "1" && "$_CFG_EG_WAS" == "0" ]]; then eg_request=on; fi
+  if [[ "$_CFG_EG_ON" == "0" && "$_CFG_EG_WAS" == "1" ]]; then eg_request=off; fi
+  _config_ticked
+  _config_editor_save "$config_file" "$scope" "$project" "$_CFG_T" "${_CFG_MEM[_CFG_MI]}" "${_CFG_CPU[_CFG_CI]}" "$_CFG_SHOW_GEN" "$_CFG_GEN" "$_CFG_VM_GB" "$_box_scope" "$eg_request"
 }
 
 # Write a project ./.cleat from the editor's selections. Fixed args FIRST so the
@@ -36940,38 +37102,54 @@ _config_kw_value() {
   echo "$rest"
 }
 
+# The typed form of the editor: what a pipe, a terminal that takes no escape
+# sequence and a window too small get. Its fourth argument is the word
+# editor when the drawn editor hands over in a window made too small: it
+# then goes on with what was ticked and turned there, not with the file
+# again. The Egress row's tick is not taken over: nothing typed here changes
+# a policy.
 _config_picker_text() {
   local config_file="$1"
   local scope="$2"
   local project="${3:-}"
+  local from="${4:-}"
 
   echo ""
-  echo -e "  ${BOLD}Cleat config${RESET} ${DIM}(capabilities + resources)${RESET}"
-  echo ""
-  local scope_label
-  if [[ "$scope" == "project" ]]; then
-    scope_label="project (${config_file})"
+  if [[ "$scope" == "global" ]]; then
+    echo -e "  ${BOLD}Cleat config${RESET} ${DIM}(capabilities + resources + egress)${RESET}"
   else
-    scope_label="global (${config_file})"
+    echo -e "  ${BOLD}Cleat config${RESET} ${DIM}(capabilities + resources)${RESET}"
   fi
-  echo -e "  ${DIM}Scope: ${scope_label}${RESET}"
+  echo ""
+  _ui_path "$config_file"
+  echo -e "  ${DIM}Scope: ${scope} (${_UI_T})${RESET}"
   echo ""
 
   local _active="" cap
-  while IFS= read -r cap; do
-    [[ -n "$cap" ]] && _active="${_active:+${_active},}${cap}"
-  done < <(_read_caps_from_file "$config_file" "$_box_scope")
-
   local mem cpus _pair vm_gb
-  _pair="$(_config_load_resource "$config_file" memory default "" "$_box_scope")"; mem="${_pair%%$'\t'*}"
-  _pair="$(_config_load_resource "$config_file" cpus all "" "$_box_scope")"; cpus="${_pair%%$'\t'*}"
-  # Text mode types a value instead of cycling a ring, so it can name any size
-  # at all. It therefore needs the VM size just as much as the TUI does, or a
-  # piped `memory 64g` saves a whole-VM ceiling in silence.
-  vm_gb="$(_config_vm_gb)"
-
   local show_gen=0 gen_on=0
   [[ "$scope" == "global" && -n "$project" ]] && show_gen=1
+  if [[ "$from" == editor ]]; then
+    _config_ticked
+    _active="$_CFG_T"
+    mem="${_CFG_MEM[_CFG_MI]}"
+    cpus="${_CFG_CPU[_CFG_CI]}"
+    vm_gb="$_CFG_VM_GB"
+    gen_on="$_CFG_GEN"
+  else
+    local _caps
+    _caps="$(_read_caps_from_file "$config_file" "$_box_scope" || true)"
+    while IFS= read -r cap; do
+      [[ -n "$cap" ]] && _active="${_active:+${_active},}${cap}"
+    done <<< "$_caps"
+    _pair="$(_config_load_resource "$config_file" memory default "" "$_box_scope")"; mem="${_pair%%$'\t'*}"
+    _pair="$(_config_load_resource "$config_file" cpus all "" "$_box_scope")"; cpus="${_pair%%$'\t'*}"
+    # Text mode types a value instead of cycling a ring, so it can name any size
+    # at all. It therefore needs the VM size just as much as the TUI does, or a
+    # piped `memory 64g` saves a whole-VM ceiling in silence.
+    vm_gb="$(_config_vm_gb)"
+  fi
+
   if [[ "$scope" == "project" ]]; then
     echo -e "  ${DIM}A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.${RESET}"
     _egress_project_ignored_note "$config_file"

@@ -1,0 +1,254 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    config-short
+about    cleat config in the shortest window that draws it, 19 rows: three capabilities at a time with a counter on their label, the window following the cursor down the list, staying put on the way back and showing the list's end from the rows below it. Then the same in the narrowest window too, 40 columns: every row cut to the window and the key hints that fit it whole.
+command  cleat config
+window   19x40 (rows x columns)
+setup    no policy on disk
+steps    frame snap:opens press:<DOWN><DOWN><DOWN> snap:window-follows press:<UP> snap:stays-put press:<DOWN><DOWN><DOWN><DOWN><DOWN> snap:on-memory press:<DOWN><DOWN><DOWN> snap:last-row key:q exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resour…
+  3|  Scope: global (…config/cleat/config)
+  4|  The last row writes ./.cleat so eve…
+  5|
+  6|  Capabilities (space toggles)
+  7|  ▸ [·] git        Mount ~/.gitconfi…
+  8|    [·] ssh        Mount ~/.ssh (rea…
+  9|    [·] env        Load env vars fro…
+ 10|
+ 11|  Resources (←/→ changes the value)
+ 12|    memory    default    (per-box RA…)
+ 13|    cpus      all        (core limit…)
+ 14|
+ 15|    [·] Egress     off      new boxe…
+ 16|
+ 17|    [·] Also write these to this pro…
+ 18|
+ 19|  ↑/↓ move  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-38 dim: (capabilities + resour…
+  3 3-38 dim: Scope: global (…config/cleat/config)
+  4 3-38 dim: The last row writes ./.cleat so eve…
+  6 3-30 dim: Capabilities (space toggles)
+  7 3-3 fg=cyan: ▸
+  7 6-6 dim: ·
+  7 9-11 bold: git
+  8 6-6 dim: ·
+  8 20-37 dim: Mount ~/.ssh (rea…
+  9 6-6 dim: ·
+  9 20-37 dim: Load env vars fro…
+ 11 3-35 dim: Resources (←/→ changes the value)
+ 12 26-38 dim: (per-box RA…)
+ 13 26-38 dim: (core limit…)
+ 15 6-6 dim: ·
+ 15 20-37 dim: off      new boxe…
+ 17 6-6 dim: ·
+ 19 3-28 dim: ↑/↓ move  ⏎ save  q cancel
+
+=== window-follows: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resour…
+  3|  Scope: global (…config/cleat/config)
+  4|  The last row writes ./.cleat so eve…
+  5|
+  6|  Capabilities (space toggles)
+  7|    [·] ssh        Mount ~/.ssh (rea…
+  8|    [·] env        Load env vars fro…
+  9|  ▸ [·] hooks      Run the hooks in …
+ 10|
+ 11|  Resources (←/→ changes the value)
+ 12|    memory    default    (per-box RA…)
+ 13|    cpus      all        (core limit…)
+ 14|
+ 15|    [·] Egress     off      new boxe…
+ 16|
+ 17|    [·] Also write these to this pro…
+ 18|
+ 19|  ↑/↓ move  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-38 dim: (capabilities + resour…
+  3 3-38 dim: Scope: global (…config/cleat/config)
+  4 3-38 dim: The last row writes ./.cleat so eve…
+  6 3-30 dim: Capabilities (space toggles)
+  7 6-6 dim: ·
+  7 20-37 dim: Mount ~/.ssh (rea…
+  8 6-6 dim: ·
+  8 20-37 dim: Load env vars fro…
+  9 3-3 fg=cyan: ▸
+  9 6-6 dim: ·
+  9 9-13 bold: hooks
+ 11 3-35 dim: Resources (←/→ changes the value)
+ 12 26-38 dim: (per-box RA…)
+ 13 26-38 dim: (core limit…)
+ 15 6-6 dim: ·
+ 15 20-37 dim: off      new boxe…
+ 17 6-6 dim: ·
+ 19 3-28 dim: ↑/↓ move  ⏎ save  q cancel
+
+=== stays-put: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resour…
+  3|  Scope: global (…config/cleat/config)
+  4|  The last row writes ./.cleat so eve…
+  5|
+  6|  Capabilities (space toggles)
+  7|    [·] ssh        Mount ~/.ssh (rea…
+  8|  ▸ [·] env        Load env vars fro…
+  9|    [·] hooks      Run the hooks in …
+ 10|
+ 11|  Resources (←/→ changes the value)
+ 12|    memory    default    (per-box RA…)
+ 13|    cpus      all        (core limit…)
+ 14|
+ 15|    [·] Egress     off      new boxe…
+ 16|
+ 17|    [·] Also write these to this pro…
+ 18|
+ 19|  ↑/↓ move  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-38 dim: (capabilities + resour…
+  3 3-38 dim: Scope: global (…config/cleat/config)
+  4 3-38 dim: The last row writes ./.cleat so eve…
+  6 3-30 dim: Capabilities (space toggles)
+  7 6-6 dim: ·
+  7 20-37 dim: Mount ~/.ssh (rea…
+  8 3-3 fg=cyan: ▸
+  8 6-6 dim: ·
+  8 9-11 bold: env
+  9 6-6 dim: ·
+  9 20-37 dim: Run the hooks in …
+ 11 3-35 dim: Resources (←/→ changes the value)
+ 12 26-38 dim: (per-box RA…)
+ 13 26-38 dim: (core limit…)
+ 15 6-6 dim: ·
+ 15 20-37 dim: off      new boxe…
+ 17 6-6 dim: ·
+ 19 3-28 dim: ↑/↓ move  ⏎ save  q cancel
+
+=== on-memory: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resour…
+  3|  Scope: global (…config/cleat/config)
+  4|  The last row writes ./.cleat so eve…
+  5|
+  6|  Capabilities (space toggles)
+  7|    [·] gh         GitHub CLI auth (…
+  8|    [·] docker     Host Docker socke…
+  9|    [·] unsafe-rm  Disarm the rm del…
+ 10|
+ 11|  Resources (←/→ changes the value)
+ 12|  ▸ memory  ‹ default ›  (per-box RA…)
+ 13|    cpus      all        (core limit…)
+ 14|
+ 15|    [·] Egress     off      new boxe…
+ 16|
+ 17|    [·] Also write these to this pro…
+ 18|
+ 19|  ↑/↓ move  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-38 dim: (capabilities + resour…
+  3 3-38 dim: Scope: global (…config/cleat/config)
+  4 3-38 dim: The last row writes ./.cleat so eve…
+  6 3-30 dim: Capabilities (space toggles)
+  7 6-6 dim: ·
+  7 20-37 dim: GitHub CLI auth (…
+  8 6-6 dim: ·
+  8 20-37 dim: Host Docker socke…
+  9 6-6 dim: ·
+  9 20-37 dim: Disarm the rm del…
+ 11 3-35 dim: Resources (←/→ changes the value)
+ 12 3-3 fg=cyan: ▸
+ 12 15-21 bold: default
+ 12 26-38 dim: (per-box RA…)
+ 13 26-38 dim: (core limit…)
+ 15 6-6 dim: ·
+ 15 20-37 dim: off      new boxe…
+ 17 6-6 dim: ·
+ 19 3-28 dim: ↑/↓ move  ⏎ save  q cancel
+
+=== last-row: main screen, cursor hidden
+  1|
+  2|  Cleat config (capabilities + resour…
+  3|  Scope: global (…config/cleat/config)
+  4|  The last row writes ./.cleat so eve…
+  5|
+  6|  Capabilities (space toggles)
+  7|    [·] gh         GitHub CLI auth (…
+  8|    [·] docker     Host Docker socke…
+  9|    [·] unsafe-rm  Disarm the rm del…
+ 10|
+ 11|  Resources (←/→ changes the value)
+ 12|    memory    default    (per-box RA…)
+ 13|    cpus      all        (core limit…)
+ 14|
+ 15|    [·] Egress     off      new boxe…
+ 16|
+ 17|  ▸ [·] Also write these to this pro…
+ 18|
+ 19|  ↑/↓ move  ⏎ save  q cancel
+--- colour
+  2 3-14 bold: Cleat config
+  2 16-38 dim: (capabilities + resour…
+  3 3-38 dim: Scope: global (…config/cleat/config)
+  4 3-38 dim: The last row writes ./.cleat so eve…
+  6 3-30 dim: Capabilities (space toggles)
+  7 6-6 dim: ·
+  7 20-37 dim: GitHub CLI auth (…
+  8 6-6 dim: ·
+  8 20-37 dim: Host Docker socke…
+  9 6-6 dim: ·
+  9 20-37 dim: Disarm the rm del…
+ 11 3-35 dim: Resources (←/→ changes the value)
+ 12 26-38 dim: (per-box RA…)
+ 13 26-38 dim: (core limit…)
+ 15 6-6 dim: ·
+ 15 20-37 dim: off      new boxe…
+ 17 3-3 fg=cyan: ▸
+ 17 6-6 dim: ·
+ 17 9-37 bold: Also write these to this pro…
+ 19 3-28 dim: ↑/↓ move  ⏎ save  q cancel
+
+=== end: main screen, cursor at row 19 col 1
+  1|  The last row writes ./.cleat so eve…
+  2|
+  3|  Capabilities (space toggles)
+  4|    [·] gh         GitHub CLI auth (…
+  5|    [·] docker     Host Docker socke…
+  6|    [·] unsafe-rm  Disarm the rm del…
+  7|
+  8|  Resources (←/→ changes the value)
+  9|    memory    default    (per-box RA…)
+ 10|    cpus      all        (core limit…)
+ 11|
+ 12|    [·] Egress     off      new boxe…
+ 13|
+ 14|  ▸ [·] Also write these to this pro…
+ 15|
+ 16|  ↑/↓ move  ⏎ save  q cancel
+ 17|
+ 18|  ▸ Cancelled.
+--- colour
+  1 3-38 dim: The last row writes ./.cleat so eve…
+  3 3-30 dim: Capabilities (space toggles)
+  4 6-6 dim: ·
+  4 20-37 dim: GitHub CLI auth (…
+  5 6-6 dim: ·
+  5 20-37 dim: Host Docker socke…
+  6 6-6 dim: ·
+  6 20-37 dim: Disarm the rm del…
+  8 3-35 dim: Resources (←/→ changes the value)
+  9 26-38 dim: (per-box RA…)
+ 10 26-38 dim: (core limit…)
+ 12 6-6 dim: ·
+ 12 20-37 dim: off      new boxe…
+ 14 3-3 fg=cyan: ▸
+ 14 6-6 dim: ·
+ 14 9-37 bold: Also write these to this pro…
+ 16 3-28 dim: ↑/↓ move  ⏎ save  q cancel
+ 18 3-3 fg=blue: ▸

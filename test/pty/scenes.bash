@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The scenes of the golden frames: every screen and state of the egress
 # editor, of its typed form, of the screen kit's demo screen and of cleat
-# config, then cleat kit, cleat session and cleat account as they are today,
-# each as one walk.
+# config with its typed form, then cleat kit, cleat session and cleat account
+# as they are today, each as one walk.
 # Sourced by test/unit/pty_screens.bats after test/pty/pty.bash. bash 3.2 safe.
 #
 # A scene is a function named scene_<name with _ for ->. It sets:
@@ -18,14 +18,20 @@
 #                 shows. Without it the amber engine line takes a row
 #   SCENE_LINE_WRAPS  optional: 1 lets typed lines wrap (the typed form)
 #   SCENE_SEED    optional: the name of a seed of test/pty/pty.bash, planted in
-#                 the scratch home before the walk (sessions, accounts)
+#                 the scratch home before the walk (sessions, accounts), or
+#                 an answer of the docker stub for this walk (vm8)
+#   SCENE_CONFIG  optional: "home" has the config directory under the scratch
+#                 home, ~/.config/cleat, where cleat has it by default. For a
+#                 screen that shows its paths through the screen kit's
+#                 _ui_path, which draws ~ the same on every bash. Without it
+#                 the directory sits beside the home and no path shows a ~
 #   SCENE_KNOWN   optional: the rules of ptycheck.py frames this walk breaks
 #                 today, as <rule>:<step> or <rule>@bash3:<step>. The step is
 #                 the one of the screen kit's plan that mends it and takes the
 #                 word out. The walk must break each of them, so a word cannot
 #                 stay after its fault is gone. Never add one for a new screen
-#   SCENE_SCREEN  the name its screen has in _UI_SCREENS of bin/cleat (egress),
-#                 or in the list the demo adds its own to (trust). The first
+#   SCENE_SCREEN  the name its screen has in _UI_SCREENS of bin/cleat (egress,
+#                 config), or in the list the demo adds its own to (trust). The first
 #                 screen the walk stops on shows the title that list holds for
 #                 the name. Empty only for a screen that is not on the screen
 #                 kit yet: test/unit/pty_screens.bats names those scenes and
@@ -38,9 +44,9 @@
 # A new scene goes in PTY_SCENES and gets its files from
 # test/pty/golden.sh update.
 #
-# The egress editor is on the screen kit, whose every frame ends in ESC[J, so
-# its steps use press: and frame. cleat config, cleat kit, cleat session and
-# cleat account are not on the kit yet and end no frame that way, so there
+# The egress editor and cleat config are on the screen kit, whose every frame
+# ends in ESC[J, so their steps use press: and frame. cleat kit, cleat session
+# and cleat account are not on the kit yet and end no frame that way, so there
 # every key is one key: step followed by asks. A key that opens another
 # screen there (a menu, the trash, the models of a kit) is followed by wait:
 # for the last line that screen draws, which is its key hints. Then comes
@@ -52,7 +58,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-save config-project config-ctrl-c config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -67,6 +73,7 @@ _scene_reset() {
   SCENE_KNOWN=""
   SCENE_SCREEN=""
   SCENE_FORM=""
+  SCENE_CONFIG=""
 }
 
 scene_egress_front() {
@@ -304,47 +311,91 @@ scene_demo_small() {
   SCENE_STEPS=("at:>" snap:typed-form "key:1<ENTER>" "wait:[·] api-server" "at:>" snap:unticked "key:done<ENTER>" exit)
 }
 
+# ── cleat config ────────────────────────────────────────────────────────────
+# On the screen kit since 2026-11: one frame a key, drawn in place from the
+# title down, so its steps are press: and frame. Its config directory is
+# under the scratch home, so the Scope line and the saved line show ~.
+
 scene_config_global() {
   SCENE_ABOUT="cleat config: as it opens, a capability ticked, the cursor moved, memory and cpus changed, the Egress row and the last row ticked, then Esc."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
   SCENE_SIZES="24x80 30x100 24x70"
   SCENE_CMD=(config)
-  SCENE_KNOWN="title:7"
-  SCENE_STEPS=("wait:↑/↓ move" asks snap:opens "key:<SPACE>" asks snap:git-ticked "key:<DOWN>" asks snap:on-ssh
-    "key:<UP>" asks snap:back-on-git
-    "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks
-    snap:on-unsafe-rm "key:<DOWN>" asks "key:<RIGHT>" asks snap:memory-changed "key:<LEFT>" asks "key:<LEFT>" asks
-    snap:memory-left "key:<DOWN>" asks "key:<RIGHT>" asks snap:cpus-changed "key:<DOWN>" asks "key:<SPACE>" asks
-    snap:egress-ticked "key:<DOWN>" asks "key:<SPACE>" asks snap:last-row-ticked "key:<ESC>" exit)
+  SCENE_STEPS=(frame snap:opens "press:<SPACE>" snap:git-ticked "press:<DOWN>" snap:on-ssh "press:<UP>" snap:back-on-git
+    "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:on-unsafe-rm "press:<DOWN><RIGHT>" snap:memory-changed
+    "press:<LEFT><LEFT>" snap:memory-left "press:<DOWN><RIGHT>" snap:cpus-changed "press:<DOWN><SPACE>" snap:egress-ticked
+    "press:<DOWN><SPACE>" snap:last-row-ticked "key:<ESC>" exit)
+}
+
+scene_config_note() {
+  SCENE_ABOUT="cleat config on a Docker VM of 8 GB: memory turned up to 8g, which is the whole VM, with the warning that comes of it. In a window of 24 rows the frame has one row left for it, so its first line stands there alone. In a taller window it has both lines under a blank line. It stays while the cursor moves on and goes when memory is turned on to default."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
+  SCENE_SEED=vm8
+  SCENE_SIZES="24x80 30x100"
+  SCENE_CMD=(config)
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><RIGHT><RIGHT>" snap:memory-6g "press:<RIGHT>" snap:memory-8g-warns
+    "press:<DOWN>" snap:cursor-moved-on "press:<UP><RIGHT>" snap:memory-default key:q exit)
+}
+
+scene_config_short() {
+  SCENE_ABOUT="cleat config in the shortest window that draws it, 19 rows: three capabilities at a time with a counter on their label, the window following the cursor down the list, staying put on the way back and showing the list's end from the rows below it. Then the same in the narrowest window too, 40 columns: every row cut to the window and the key hints that fit it whole."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
+  SCENE_SIZES="19x80 19x40"
+  SCENE_CMD=(config)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN><DOWN><DOWN>" snap:window-follows "press:<UP>" snap:stays-put
+    "press:<DOWN><DOWN><DOWN><DOWN><DOWN>" snap:on-memory "press:<DOWN><DOWN><DOWN>" snap:last-row key:q exit)
 }
 
 scene_config_save() {
   SCENE_ABOUT="cleat config saved with enter: the saved line, the question before ./.cleat is written and a no."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
   SCENE_SIZES="24x80 30x100"
   SCENE_CMD=(config)
-  SCENE_KNOWN="title:7"
-  SCENE_STEPS=("wait:↑/↓ move" asks "key:<SPACE>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks
-    "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<RIGHT>" asks "key:<DOWN>" asks
-    "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks snap:before-enter "key:<ENTER>"
+  SCENE_STEPS=(frame "press:<SPACE><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><RIGHT><DOWN><DOWN><DOWN><SPACE>" snap:before-enter "key:<ENTER>"
     "wait:Write this .cleat? [y/N]" "at:Write this .cleat? [y/N]" snap:asks-to-write "key:n<ENTER>" exit)
 }
 
 scene_config_project() {
   SCENE_ABOUT="cleat config --project: the project scope with its memory note, env ticked, saved and the question about .cleat.env."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
   SCENE_SIZES="24x80 30x100"
   SCENE_CMD=(config --project)
-  SCENE_KNOWN="title:7"
-  SCENE_STEPS=("wait:↑/↓ move" asks snap:opens "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks
-    snap:env-ticked "key:<ENTER>" "wait:Create .cleat.env in" "at:? [Y/n]" snap:asks-for-env-file "key:n<ENTER>" exit)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN><DOWN><SPACE>" snap:env-ticked "key:<ENTER>" "wait:Create .cleat.env in" "at:? [Y/n]"
+    snap:asks-for-env-file "key:n<ENTER>" exit)
+}
+
+scene_config_ctrl_c() {
+  SCENE_ABOUT="cleat config left with Ctrl-C: the frame stays, one blank line under it and no closing line."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(config)
+  SCENE_STEPS=(frame "press:<DOWN>" "key:<CTRL-C>" exit)
+}
+
+scene_config_small() {
+  SCENE_ABOUT="cleat config in a window of 18 rows, one too few for the drawn editor: its typed form under the same title, a capability ticked by its name, then q."
+  SCENE_SCREEN=config
+  SCENE_FORM=typed
+  SCENE_CONFIG=home
+  SCENE_SIZES="18x80"
+  SCENE_CMD=(config)
+  SCENE_STEPS=("at:>" snap:typed-form "key:git<ENTER>" "wait:git enabled" "at:>" snap:git-enabled "key:q<ENTER>" exit)
 }
 
 scene_config_egress_off() {
   SCENE_ABOUT="cleat config with a strict policy on disk: the Egress row turned off and saved, which opens the egress editor on its flat list with the mode on off, then the find row with the key hint a list of packs has."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
   SCENE_SIZES="24x80"
   SCENE_CMD=(config)
   SCENE_GLOBAL=("mode = strict" "pack = npm")
-  SCENE_KNOWN="title:7"
-  SCENE_STEPS=("wait:↑/↓ move" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks
-    "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<DOWN>" asks "key:<SPACE>" asks snap:egress-row-off
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><DOWN><SPACE>" snap:egress-row-off
     "key:<ENTER>" frame snap:editor-on-off "press:<DOWN>" snap:find-a-pack key:q exit)
 }
 
@@ -357,15 +408,7 @@ scene_config_egress_off() {
 # every screen has. None of them is made of the kit's builders, so each
 # breaks a rule of a screen's grammar: the first line of none is a bold name
 # with a dim parenthesis (title) and cleat account has no blank line above
-# its key hints (foot). The scenes of cleat config above name the same.
-
-scene_config_ctrl_c() {
-  SCENE_ABOUT="cleat config left with Ctrl-C: the block stays under the cursor. Under bash 3.2 the terminal is left without echo."
-  SCENE_SIZES="24x80"
-  SCENE_CMD=(config)
-  SCENE_KNOWN="title:7 below:7 restored@bash3:7"
-  SCENE_STEPS=("wait:↑/↓ move" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
-}
+# its key hints (foot).
 
 scene_kit_list() {
   SCENE_ABOUT="cleat kit: the list as it opens with the kit's description under it, the cursor on none, then q."

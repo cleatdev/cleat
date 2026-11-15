@@ -439,26 +439,267 @@ EOF
   assert_output ""
 }
 
-# ── TUI picker draw ──────────────────────────────────────────────────────
-
-@test "config draw: shows checkmark for enabled cap" {
-  run _config_picker_draw 0 "git,env"
-  assert_output --partial "git"
-  assert_output --partial "env"
+@test "config text: the title says what the scope edits and the Scope line shows the home directory as ~" {
+  # The typed form opens under the title the drawn editor has. In global
+  # scope that names egress, whose state the form prints.
+  _box_scope=""
+  mkdir -p "$HOME/.config/cleat" "$HOME/work/app"
+  run _config_picker_text "$HOME/.config/cleat/config" global "$HOME/work/app" <<< "q"
+  assert_success
+  run _cfg_plain <<< "$output"
+  assert_line --index 0 "  Cleat config (capabilities + resources + egress)"
+  assert_line --index 1 "  Scope: global (~/.config/cleat/config)"
+  run _config_picker_text "$HOME/work/app/.cleat" project "$HOME/work/app" <<< "q"
+  assert_success
+  run _cfg_plain <<< "$output"
+  assert_line --index 0 "  Cleat config (capabilities + resources)"
+  assert_line --index 1 "  Scope: project (~/work/app/.cleat)"
 }
 
-@test "config draw: shows pointer on cursor row" {
-  run _config_picker_draw 2 ""
-  # Row 2 is env, should have the pointer
-  assert_output --partial "▸"
+# ── The drawn editor: its frame ──────────────────────────────────────────────
+# cleat config is a screen on the screen kit. _config_load reads everything a
+# frame shows once, _config_frame builds a frame from it with the kit's
+# builders and _config_key takes a key. These tests write the files the editor
+# reads, load them as it does and read the frame the next paint would write.
+
+# A window of <rows> by <columns>, measured, with the colours loaded. The kit
+# counts characters, which bash does in the locale it runs in. A person's
+# terminal is UTF-8, so these tests are too, in a locale this host has: the
+# plain ones first, as test/pty/pty.bash picks it. A host with none skips the
+# test, as an environment fact. eval, because inside a nested definition $1
+# is the inner function's own argument.
+_cfg_window() {
+  local all pick loc=""
+  all="$(locale -a 2>/dev/null || true)"
+  for pick in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+    if [ -z "$loc" ] && printf '%s\n' "$all" | grep -x "$pick" >/dev/null; then loc="$pick"; fi
+  done
+  if [ -z "$loc" ]; then loc="$(printf '%s\n' "$all" | grep -iE '\.(utf-?8)$' | head -1 || true)"; fi
+  [ -n "$loc" ] || skip "no UTF-8 locale available on this host"
+  LC_ALL="$loc"
+  export LC_ALL
+  eval "_term_rows() { echo $1; }; _term_cols() { echo $2; }"
+  _ui_measure
+  _ui_colours
 }
 
-@test "config draw: shows all capabilities" {
-  run _config_picker_draw 0 ""
-  assert_output --partial "git"
-  assert_output --partial "ssh"
-  assert_output --partial "env"
-  assert_output --partial "hooks"
+# The editor loaded from files written here, under the test's own home, so
+# the Scope line reads the same on every host. <scope> is project, global (no
+# project around it, so no last row) or here (global scope inside a project,
+# which is what a person gets). Then the ticked capabilities joined by
+# commas, memory, cpus and the Docker VM's size in GB, each left out or empty
+# for none. CFG_MORE holds lines to add to the file, an [egress] section for
+# one.
+_cfg_load() {                            # <scope> [<caps> [<memory> [<cpus> [<vm gb>]]]]
+  local scope="$1" caps="${2:-}" mem="${3:-}" cpus="${4:-}" f project=""
+  _box_scope=""
+  CLEAT_GLOBAL_CONFIG="$HOME/.config/cleat/config"
+  f="$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$HOME/.config/cleat" "$HOME/work/app"
+  case "$scope" in
+    project) f="$HOME/work/app/.cleat"; project="$HOME/work/app" ;;
+    here) scope=global; project="$HOME/work/app" ;;
+  esac
+  {
+    if [ -n "$caps" ]; then printf '%s\n' "[caps]" ${caps//,/ }; fi
+    if [ -n "$mem$cpus" ]; then echo "[resources]"; fi
+    if [ -n "$mem" ]; then printf 'memory = %s\n' "$mem"; fi
+    if [ -n "$cpus" ]; then printf 'cpus = %s\n' "$cpus"; fi
+    if [ -n "${CFG_MORE:-}" ]; then printf '%s\n' "$CFG_MORE"; fi
+  } > "$f"
+  eval "_config_vm_gb() { printf '%s' '${5:-}'; }"
+  _config_load "$f" "$scope" "$project"
+}
+
+# The frame with the cursor on <row>, as the rows a terminal shows.
+_cfg_rows() {                            # [<row>]
+  _CFG_CUR="${1:-0}"
+  _config_frame || return 1
+  printf '%s\n' "$_UI_F" | _cfg_plain
+}
+# The same with a word for each colour and no erase: <b> bold, <d> dim, <g>
+# green, <a> amber, <c> cyan and <0> the reset.
+_cfg_shown() {                           # [<row>]
+  local f k=$'\033[K' b=$'\033[1m' d=$'\033[2m' r=$'\033[0m' g=$'\033[0;32m' a=$'\033[38;5;214m' c=$'\033[0;36m'
+  _CFG_CUR="${1:-0}"
+  _config_frame || return 1
+  f="$_UI_F"
+  f="${f//"$k"/}"
+  f="${f//"$b"/<b>}"
+  f="${f//"$d"/<d>}"
+  f="${f//"$r"/<0>}"
+  f="${f//"$g"/<g>}"
+  f="${f//"$a"/<a>}"
+  f="${f//"$c"/<c>}"
+  printf '%s\n' "$f"
+}
+# How many lines the frame with the cursor on <row> has, or "no frame".
+_cfg_lines() {                           # [<row>]
+  _CFG_CUR="${1:-0}"
+  if _config_frame; then echo "$_UI_N"; else echo "no frame"; fi
+}
+
+@test "config frame: global scope inside a project is the 22 lines of the screen, row for row" {
+  # The frame of the screen kit's plan: no blank line under the title, every
+  # description in one column, one blank line above the key hints.
+  _cfg_window 24 80
+  _cfg_load here
+  run _cfg_rows 1
+  assert_success
+  assert_output "  Cleat config (capabilities + resources + egress)
+  Scope: global (~/.config/cleat/config)
+  The last row writes ./.cleat so every clone runs in the same cage.
+
+  Capabilities (space toggles host access)
+    [·] git        Mount ~/.gitconfig (read-only) for commit identity
+  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
+    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+
+  Resources (←/→ changes the value)
+    memory    default    (per-box RAM ceiling)
+    cpus      all        (core limit; all = no cap)
+
+    [·] Egress     off      new boxes reach your whole network
+
+    [·] Also write these to this project's .cleat
+
+  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
+  run _cfg_lines 1
+  assert_output "22"
+}
+
+@test "config frame: project scope is 18 lines with its ticks and values, no Egress row and no last row" {
+  _cfg_window 24 80
+  _cfg_load project "git,env" 4g 2
+  run _cfg_rows 0
+  assert_success
+  assert_output "  Cleat config (capabilities + resources)
+  Scope: project (~/work/app/.cleat)
+  A project .cleat caps memory at 8 GB. Raise it in the global config.
+
+  Capabilities (space toggles host access)
+  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+    [✔] env        Load env vars from ~/.config/cleat/env and .cleat.env
+    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+
+  Resources (←/→ changes the value)
+    memory    4g         (per-box RAM ceiling)
+    cpus      2          (core limit; all = no cap)
+
+  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
+  run _cfg_lines 0
+  assert_output "18"
+}
+
+@test "config frame: global scope outside a project has the Egress row, no last row and no line about it" {
+  _cfg_window 24 80
+  _cfg_load global
+  run _cfg_rows 0
+  assert_success
+  assert_line --index 1 "  Scope: global (~/.config/cleat/config)"
+  assert_line --index 2 "  Capabilities (space toggles host access)"
+  assert_line "    [·] Egress     off      new boxes reach your whole network"
+  refute_output --partial "this project's .cleat"
+  refute_output --partial "The last row writes"
+  run _cfg_lines 0
+  assert_output "19"
+}
+
+@test "config frame: one row carries the cursor and a value under it keeps its column between two arrows" {
+  _cfg_window 30 80
+  _cfg_load here "" 4g 2
+  local n="${#KNOWN_CAPS[@]}" c
+  for (( c = 0; c <= n + 3; c++ )); do
+    run _cfg_rows "$c"
+    assert_success
+    run grep -c '▸' <<< "$output"
+    assert_output "1"
+  done
+  # The value starts in column 15 with the cursor on its row and without.
+  run _cfg_rows "$n"
+  assert_line "  ▸ memory  ‹ 4g ›       (per-box RAM ceiling)"
+  assert_line "    cpus      2          (core limit; all = no cap)"
+  run _cfg_rows $(( n + 1 ))
+  assert_line "    memory    4g         (per-box RAM ceiling)"
+  assert_line "  ▸ cpus    ‹ 2 ›        (core limit; all = no cap)"
+  run _cfg_rows $(( n + 2 ))
+  assert_line "  ▸ [·] Egress     off      new boxes reach your whole network"
+  run _cfg_rows $(( n + 3 ))
+  assert_line "  ▸ [·] Also write these to this project's .cleat"
+}
+
+@test "config frame: a name is bold under the cursor and its description loses its dim, a tick is green and a dot dim" {
+  _cfg_window 30 80
+  _cfg_load here git
+  local n="${#KNOWN_CAPS[@]}"
+  run _cfg_shown 0
+  assert_line --index 0 "  <b>Cleat config<0> <d>(capabilities + resources + egress)<0>"
+  assert_line --index 1 "  <d>Scope: global (~/.config/cleat/config)<0>"
+  assert_line "  <d>Capabilities (space toggles host access)<0>"
+  assert_line "  <c>▸<0> [<g>✔<0>] <b>git      <0>  Mount ~/.gitconfig (read-only) for commit identity"
+  assert_line "    [<d>·<0>] ssh      <d>  Mount ~/.ssh (read-only) and forward SSH agent<0>"
+  assert_line "    memory    default    <d>(per-box RAM ceiling)<0>"
+  assert_line "    [<d>·<0>] Egress   <d>  off      new boxes reach your whole network<0>"
+  assert_line "    [<d>·<0>] Also write these to this project's .cleat"
+  assert_line "  <d>↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel<0>"
+  run _cfg_shown "$n"
+  assert_line "    [<g>✔<0>] git      <d>  Mount ~/.gitconfig (read-only) for commit identity<0>"
+  assert_line "  <c>▸<0> memory  ‹ <b>default<0> ›  <d>(per-box RAM ceiling)<0>"
+  run _cfg_shown $(( n + 2 ))
+  assert_line "  <c>▸<0> [<d>·<0>] <b>Egress   <0>  off      new boxes reach your whole network"
+  run _cfg_shown $(( n + 3 ))
+  assert_line "  <c>▸<0> [<d>·<0>] <b>Also write these to this project's .cleat<0>"
+}
+
+@test "config frame: the Scope line shows the home directory as ~, keeps the end of a long path and holds no control byte" {
+  _cfg_window 24 80
+  _cfg_load project
+  local deep="$HOME/work/a-directory-with-a-long-name/another-directory-with-a-long-name/app"
+  mkdir -p "$deep"
+  : > "$deep/.cleat"
+  _config_load "$deep/.cleat" project "$deep"
+  run _cfg_rows 0
+  # The line is 79 columns at most, so the path is cut from its start.
+  assert_line --index 1 "  Scope: project (…-a-long-name/another-directory-with-a-long-name/app/.cleat)"
+  # A directory named with an escape sequence, a newline and a C1 control.
+  local bad
+  bad="$HOME/work/$(printf 'a\033[2Jb\nc\302\233d')"
+  mkdir -p "$bad"
+  : > "$bad/.cleat"
+  _config_load "$bad/.cleat" project "$bad"
+  run _cfg_lines 0
+  assert_output "18"
+  _CFG_CUR=0
+  _config_frame
+  run printf '%s' "$_UI_F"
+  assert_output --partial "Scope: project (~/work/a[2Jbc?d/.cleat)"
+  refute_output --partial $'\033[2J'
+}
+
+@test "config frame: the key hints are whole from 59 columns and a narrower window names the keys that move, save and leave" {
+  # The whole line ends in the key that leaves and is never cut: where it does
+  # not fit, the two keys the section labels name already are left out.
+  _cfg_window 24 59
+  _cfg_load here
+  run _cfg_rows 0
+  assert_line "  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
+  _cfg_window 24 58
+  run _cfg_rows 0
+  assert_line "  ↑/↓ move  ⏎ save  q cancel"
+  refute_output --partial "space toggle  "
+  assert_line "  Capabilities (space toggles host access)"
+  assert_line "  Resources (←/→ changes the value)"
+  _cfg_window 24 40
+  run _cfg_rows 0
+  assert_line "  ↑/↓ move  ⏎ save  q cancel"
 }
 
 # ── Keypress reader ───────────────────────────────────────────────────────
@@ -589,38 +830,85 @@ QUIT"
   assert_output --partial "memory = 4g"
 }
 
-# ── _config_cycle_value ────────────────────────────────────────────────────
+# ── _config_ring and _config_turn ──────────────────────────────────────────
+# A resource's ring is loaded once into the editor's arrays and a key turns
+# it by one stop with no command run. The stop it is on is _CFG_MEM[_CFG_MI].
 
 @test "cycle: next advances through the memory ring" {
-  run _config_cycle_value next default "" "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "4g"
+  _config_ring mem default "" "${_CONFIG_MEM_CHOICES[@]}"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "4g"
 }
 
 @test "cycle: next wraps from the last stop back to the sentinel" {
-  run _config_cycle_value next 8g "" "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "default"
+  _config_ring mem 8g "" "${_CONFIG_MEM_CHOICES[@]}"
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "8g"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "default"
 }
 
 @test "cycle: prev wraps from the sentinel to the last stop" {
-  run _config_cycle_value prev default "" "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "8g"
+  _config_ring mem default "" "${_CONFIG_MEM_CHOICES[@]}"
+  _config_turn mem prev
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "8g"
 }
 
 @test "cycle: a hand-set custom value stays reachable after the last stop" {
-  run _config_cycle_value next 8g 16g "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "16g"
+  _config_ring mem 8g 16g "${_CONFIG_MEM_CHOICES[@]}"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "16g"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "default"
 }
 
 @test "cycle: a custom value equal to a ring stop does not double-append" {
   # custom=4g is already a preset, so cycling off 8g must land on the sentinel,
   # not on a duplicate 4g stop.
-  run _config_cycle_value next 8g 4g "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "default"
+  _config_ring mem 8g 4g "${_CONFIG_MEM_CHOICES[@]}"
+  assert_equal "${#_CFG_MEM[@]}" "${#_CONFIG_MEM_CHOICES[@]}"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "default"
 }
 
 @test "cycle: an off-ring current lands on the first stop" {
-  run _config_cycle_value next 99g "" "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "default"
+  _config_ring mem 99g "" "${_CONFIG_MEM_CHOICES[@]}"
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "default"
+}
+
+@test "cycle: the cpus ring turns by itself and leaves memory where it is" {
+  _config_ring mem 6g "" "${_CONFIG_MEM_CHOICES[@]}"
+  _config_ring cpu 2 "" "${_CONFIG_CPU_CHOICES[@]}"
+  assert_equal "${_CFG_CPU[_CFG_CI]}" "2"
+  _config_turn cpu next
+  assert_equal "${_CFG_CPU[_CFG_CI]}" "4"
+  _config_turn cpu prev
+  _config_turn cpu prev
+  assert_equal "${_CFG_CPU[_CFG_CI]}" "1"
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "6g"
+}
+
+@test "ring: each stop is loaded as it is drawn and with the note it brings, so a key runs nothing" {
+  # A UTF-8 locale, as a person's terminal has: the ellipsis of a cut value
+  # is one character there.
+  _cfg_window 24 80
+  _CFG_VM_GB=24
+  _CFG_VALW=0
+  _config_ring mem 16g "" default 4g 16g 24g
+  assert_equal "${_CFG_MEM_D[*]}" "default 4g 16g 24g"
+  # The value column is as wide as the longest stop drawn.
+  assert_equal "$_CFG_VALW" "7"
+  assert_equal "${_CFG_MEM_N1[0]}" ""
+  assert_equal "${_CFG_MEM_N1[1]}" ""
+  assert_equal "${_CFG_MEM_N1[2]}" "Over half the 24 GB Docker VM. Two boxes at this ceiling can"
+  assert_equal "${_CFG_MEM_N2[2]}" "oversubscribe it, so run one at a time."
+  assert_equal "${_CFG_MEM_N1[3]}" "! 24 GB is the whole Docker VM. A box that grows into it"
+  assert_equal "${_CFG_MEM_N2[3]}" "  starves the daemon, so Linux OOM-kills inside the VM."
+  # A hand-written value of 40 characters is drawn cut at 16 and saved whole.
+  # Its column is 17 wide: the kit budgets the ellipsis two columns.
+  _config_ring cpu 1234567890123456789012345678901234567890 1234567890123456789012345678901234567890 all 1
+  assert_equal "${_CFG_CPU[_CFG_CI]}" "1234567890123456789012345678901234567890"
+  assert_equal "${_CFG_CPU_D[_CFG_CI]}" "123456789012345…"
+  assert_equal "$_CFG_VALW" "17"
 }
 
 # ── machine-sized resource rings ───────────────────────────────────────────
@@ -706,8 +994,9 @@ QUIT"
 }
 
 # ── graduated memory warnings ──────────────────────────────────────────────
-# Escalating, because a ceiling reads as free until a box grows into it. The
-# note is ALWAYS two lines so the picker's redraw math stays constant.
+# Escalating, because a ceiling reads as free until a box grows into it. A
+# note is two lines of plain text for the editor's note, or nothing. A
+# warning starts with "! ", which the screen kit draws in amber.
 
 @test "mem note: silent at or below the project cap" {
   run _config_mem_note 8g 24
@@ -719,28 +1008,43 @@ QUIT"
   run _config_mem_note 12g 64
   assert_success
   assert_output --partial "not a reservation"
-  refute_output --partial "warning:"
+  refute_output --partial "! "
 }
 
 @test "mem note: escalates past half the VM" {
   run _config_mem_note 16g 24
   assert_success
-  assert_output --partial "over half the 24 GB Docker VM"
-  refute_output --partial "warning:"
+  assert_output --partial "Over half the 24 GB Docker VM"
+  refute_output --partial "! "
 }
 
 @test "mem note: the top tier warns at the whole VM" {
   run _config_mem_note 24g 24
   assert_success
-  assert_output --partial "warning:"
-  assert_output --partial "the whole Docker VM"
+  assert_line --index 0 "! 24 GB is the whole Docker VM. A box that grows into it"
+  assert_line --index 1 "  starves the daemon, so Linux OOM-kills inside the VM."
 }
 
-@test "mem note: always exactly two lines at every tier" {
-  local v
-  for v in default 8g 12g 16g 24g 48g; do
-    n="$(_config_mem_note "$v" 24 | wc -l | tr -d ' ')"
-    [[ "$n" -eq 2 ]] || { echo "$v produced $n lines, want 2"; return 1; }
+@test "mem note: two lines at every tier that speaks and nothing below the first" {
+  local v n
+  for v in default 8g; do
+    run _config_mem_note "$v" 24
+    assert_output ""
+  done
+  for v in 12g 16g 24g 48g; do
+    run _config_mem_note "$v" 24
+    assert_equal "${#lines[@]}" 2
+  done
+  run _config_mem_note 16g ""
+  assert_equal "${#lines[@]}" 2
+  # Every line fits the note at 80 columns: 72 beside the margin and the
+  # indent of four.
+  for v in 9g 12g 16g 24g 256g; do
+    for n in "" 24 512; do
+      run _config_mem_note "$v" "$n"
+      assert [ "${#lines[0]}" -le 72 ]
+      assert [ "${#lines[1]}" -le 72 ]
+    done
   done
 }
 
@@ -757,23 +1061,19 @@ QUIT"
 @test "mem note: the whole-VM tier fires even at the project cap on a small VM" {
   run _config_mem_note 8g 8
   assert_success
-  assert_output --partial "warning:"
-  assert_output --partial "the whole Docker VM"
+  assert_line --index 0 "! 8 GB is the whole Docker VM. A box that grows into it"
 }
 
 @test "mem note: picker note and save warning agree on a small VM" {
-  local note_fires block_fires
-  note_fires=0; block_fires=0
-  _config_mem_note 8g 8 | grep -q 'warning:' && note_fires=1
-  [[ -n "$(_config_mem_warn_block 8g 8)" ]] && block_fires=1
-  [[ "$note_fires" -eq "$block_fires" ]] || {
-    echo "disagreement: note=$note_fires block=$block_fires"; return 1; }
+  run _config_mem_note 8g 8
+  assert_line --index 0 --regexp '^! '
+  run _config_mem_warn_block 8g 8
+  assert_output --partial "entire Docker VM"
   # and both stay silent one step below the whole VM
-  note_fires=0; block_fires=0
-  _config_mem_note 4g 8 | grep -q 'warning:' && note_fires=1
-  [[ -n "$(_config_mem_warn_block 4g 8)" ]] && block_fires=1
-  [[ "$note_fires" -eq 0 && "$block_fires" -eq 0 ]] || {
-    echo "should both be silent: note=$note_fires block=$block_fires"; return 1; }
+  run _config_mem_note 4g 8
+  assert_output ""
+  run _config_mem_warn_block 4g 8
+  assert_output ""
 }
 
 # The derived default on a small VM is 4g. That is not a choice the user made,
@@ -796,36 +1096,21 @@ QUIT"
 # ── _config_row_kind ───────────────────────────────────────────────────────
 
 @test "row_kind: caps map to cap:<name>, then mem, then cpus, then gen" {
-  run _config_row_kind 0; assert_output "cap:git"
-  run _config_row_kind 5; assert_output "cap:docker"
-  run _config_row_kind 6; assert_output "cap:unsafe-rm"
-  run _config_row_kind 7; assert_output "mem"
-  run _config_row_kind 8; assert_output "cpus"
-  run _config_row_kind 9; assert_output "gen"
-}
-
-# ── draw: resource + generate rows ─────────────────────────────────────────
-
-@test "config draw: renders the Resources group with memory and cpus values" {
-  run _config_picker_draw 0 "" 4g 2 0 0
-  assert_output --partial "Resources"
-  assert_output --partial "memory"
-  assert_output --partial "4g"
-  assert_output --partial "cpus"
-}
-
-@test "config draw: shows chevrons on the cursored resource row" {
-  # Memory is the first resource row, just past the caps. Its index is
-  # ${#KNOWN_CAPS[@]} (7 caps here), so the cursor sits on it at 7.
-  run _config_picker_draw 7 "" 4g all 0 0
-  assert_output --partial "‹ 4g ›"
-}
-
-@test "config draw: the generate row appears only when show_gen=1" {
-  run _config_picker_draw 0 "" default all 1 0
-  assert_output --partial "this project's .cleat"
-  run _config_picker_draw 0 "" default all 0 0
-  refute_output --partial "this project's .cleat"
+  # Into _CFG_KIND, with no subshell: the key function asks on every key.
+  _config_row_kind 0
+  assert_equal "$_CFG_KIND" "cap:git"
+  _config_row_kind 5
+  assert_equal "$_CFG_KIND" "cap:docker"
+  _config_row_kind 6
+  assert_equal "$_CFG_KIND" "cap:unsafe-rm"
+  _config_row_kind 7
+  assert_equal "$_CFG_KIND" "mem"
+  _config_row_kind 8
+  assert_equal "$_CFG_KIND" "cpus"
+  _config_row_kind 9
+  assert_equal "$_CFG_KIND" "gen"
+  run _config_row_kind 0
+  assert_output ""
 }
 
 # ── cmd_config --memory / --cpus (direct mode) ─────────────────────────────
@@ -1094,8 +1379,8 @@ QUIT"
 
 # ── _config_load_resource (the custom-pin derivation the TUI relies on) ─────
 # The second (tab-delimited) field is the "custom pin": a hand-set value NOT on
-# the preset ring, which _config_cycle_value folds back in so it stays reachable.
-# The TUI is the only consumer, so these direct tests are the only guard.
+# the preset ring, which _config_ring folds back in so it stays reachable.
+# The drawn editor is the only consumer, so these direct tests are the only guard.
 
 @test "load_resource: an off-ring value is returned as its own custom pin" {
   printf '[resources]\nmemory = 16g\n' > "$TEST_TEMP/config"
@@ -1133,73 +1418,215 @@ QUIT"
   local pair mem custom
   pair="$(_config_load_resource "$TEST_TEMP/config" memory default)"
   mem="${pair%%$'\t'*}"; custom="${pair#*$'\t'}"
-  run _config_cycle_value prev "$mem" "$custom" "${_CONFIG_MEM_CHOICES[@]}"
-  assert_output "8g"
+  _config_ring mem "$mem" "$custom" "${_CONFIG_MEM_CHOICES[@]}"
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "16g"
+  _config_turn mem prev
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "8g"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" "16g"
 }
 
-# ── draw redraw invariant (line count = the tui's draw_lines formula) ───────
-# The TUI's cursor-up math uses draw_lines = ncaps+7 (+2 with the generate row).
-# It MUST equal the physical lines _config_picker_draw emits, or every keypress
-# desyncs the redraw. These pin the draw side of that invariant. The +7 (was +5)
-# is the always-two-line memory note area added with the VM-sized memory ring.
+# ── The frame and the window ────────────────────────────────────────────────
+# A frame is at most the window's rows minus one, so its first line never
+# leaves the window. _config_measure fits it: every line that is no capability
+# row is counted from constants, the memory note gives way first and then the
+# capability rows get a window. A number that is one off shows here as a list
+# that got its window a row early or a frame taller than its window.
 
-@test "config draw: emits exactly ncaps+7 lines in project scope" {
-  local n
-  n="$(_config_picker_draw 0 "" default all 0 0 | wc -l | tr -d ' ')"
-  [[ "$n" -eq $(( ${#KNOWN_CAPS[@]} + 7 )) ]] || { echo "got $n, want $(( ${#KNOWN_CAPS[@]} + 7 ))"; return 1; }
+@test "config measure: global scope inside a project shows every capability from 23 rows, a window of them down to 19 and no frame under that" {
+  _cfg_load here
+  _cfg_window 23 80
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host access)"
+  run _cfg_lines 0
+  assert_output "22"
+  _cfg_window 22 80
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host access)                             1-6 of 7"
+  run _cfg_lines 0
+  assert_output "21"
+  _cfg_window 19 80
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host access)                             1-3 of 7"
+  run _cfg_lines 0
+  assert_output "18"
+  _cfg_window 18 80
+  run _cfg_lines 0
+  assert_output "no frame"
+  # The counter is the one sign that the list goes on. Where the label and
+  # the counter do not both fit, under 53 columns, the label says less and
+  # still names its key. At 40 columns it is one column too long for the
+  # counter all the same, which the kit then leaves out.
+  _cfg_window 19 53
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host access)  1-3 of 7"
+  _cfg_window 19 52
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles)             1-3 of 7"
+  _cfg_window 19 41
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles)  1-3 of 7"
+  _cfg_window 19 40
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles)"
 }
 
-@test "config draw: emits exactly ncaps+9 lines with the generate row (global scope)" {
-  local n
-  n="$(_config_picker_draw 0 "" default all 1 0 | wc -l | tr -d ' ')"
-  [[ "$n" -eq $(( ${#KNOWN_CAPS[@]} + 9 )) ]] || { echo "got $n, want $(( ${#KNOWN_CAPS[@]} + 9 ))"; return 1; }
+@test "config measure: project scope is drawn from 15 rows, 16 with the line about an ignored egress section. Global scope outside a project is drawn from 16" {
+  _cfg_load project
+  _cfg_window 19 80
+  run _cfg_lines 0
+  assert_output "18"
+  _cfg_window 18 80
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host access)                             1-6 of 7"
+  _cfg_window 15 80
+  run _cfg_lines 0
+  assert_output "14"
+  _cfg_window 14 80
+  run _cfg_lines 0
+  assert_output "no frame"
+  CFG_MORE="[egress]
+mode = open"
+  _cfg_load project
+  _cfg_window 16 80
+  run _cfg_lines 0
+  assert_output "15"
+  _cfg_window 15 80
+  run _cfg_lines 0
+  assert_output "no frame"
+  CFG_MORE=""
+  _cfg_load global
+  _cfg_window 20 80
+  run _cfg_lines 0
+  assert_output "19"
+  _cfg_window 16 80
+  run _cfg_lines 0
+  assert_output "15"
+  _cfg_window 15 80
+  run _cfg_lines 0
+  assert_output "no frame"
 }
 
-# The note area is RESERVED, not conditional: the count must not move when the
-# memory value crosses a warning tier, or the redraw desyncs exactly when the
-# user is arrowing through the big values. This is the invariant that makes the
-# two constants above safe.
-@test "config draw: line count is identical at every memory warning tier" {
-  local base warned danger
-  base="$(_config_picker_draw 0 "" default all 0 0 24 | wc -l | tr -d ' ')"
-  warned="$(_config_picker_draw 0 "" 16g all 0 0 24 | wc -l | tr -d ' ')"
-  danger="$(_config_picker_draw 0 "" 24g all 0 0 24 | wc -l | tr -d ' ')"
-  [[ "$base" -eq "$warned" && "$base" -eq "$danger" ]] || {
-    echo "line counts drifted: default=$base 16g=$warned 24g=$danger"; return 1; }
+@test "config measure: the window of capabilities follows the cursor, stays put on the way back and shows the list's end from a row below it" {
+  _cfg_window 19 80
+  _cfg_load here
+  _CFG_CUR=0
+  _config_frame
+  assert_equal "$_CFG_FIRST" 0
+  _CFG_CUR=5
+  _config_frame
+  assert_equal "$_CFG_FIRST" 3
+  # Back up one row: the window does not move while the cursor is inside it.
+  _CFG_CUR=4
+  _config_frame
+  assert_equal "$_CFG_FIRST" 3
+  run _cfg_rows 4
+  assert_line "  Capabilities (space toggles host access)                             4-6 of 7"
+  assert_line "  ▸ [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)"
+  # From the memory row the last capabilities are the ones in view.
+  run _cfg_rows 7
+  assert_line "  Capabilities (space toggles host access)                             5-7 of 7"
+  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+  assert_line "  ▸ memory  ‹ default ›  (per-box RAM ceiling)"
 }
 
-@test "config draw: renders the top-tier memory warning inline" {
-  run _config_picker_draw 0 "" 24g all 0 0 24
+# ── The memory note ─────────────────────────────────────────────────────────
+# It takes lines only while it has something to say: a blank line and its two
+# lines, at column 5, above the blank line of the key hints. So the frame is
+# three lines taller on a stop that brings a note and for no other reason. A
+# window with no room for all three gives up the blank line first, then the
+# second line, then the note.
+
+@test "config note: a window too short for it gives up the blank line above it, then its second line, then the note" {
+  _cfg_load here "" 8g "" 8
+  local n="${#KNOWN_CAPS[@]}" last warns goes keys
+  # The rows around the note, as they follow each other. In variables: a
+  # line of this file that starts with ! would read as a check of its own.
+  last="    [·] Also write these to this project's .cleat"
+  warns="    ! 8 GB is the whole Docker VM. A box that grows into it"
+  goes="      starves the daemon, so Linux OOM-kills inside the VM."
+  keys="  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
+  _cfg_window 26 80
+  run _cfg_rows "$n"
+  assert_output --partial "$last"$'\n\n'"$warns"$'\n'"$goes"$'\n\n'"$keys"
+  run _cfg_lines "$n"
+  assert_output "25"
+  _cfg_window 25 80
+  run _cfg_rows "$n"
+  assert_output --partial "$last"$'\n'"$warns"$'\n'"$goes"$'\n\n'"$keys"
+  run _cfg_lines "$n"
+  assert_output "24"
+  # One line left: the first, with an ellipsis for the line that is not there.
+  _cfg_window 24 80
+  run _cfg_rows "$n"
+  assert_output --partial "$last"$'\n'"${warns}…"$'\n\n'"$keys"
+  refute_output --partial "starves the daemon"
+  run _cfg_lines "$n"
+  assert_output "23"
+  _cfg_window 23 80
+  run _cfg_rows "$n"
+  refute_output --partial "the whole Docker VM"
+  assert_line "  Capabilities (space toggles host access)"
+  run _cfg_lines "$n"
+  assert_output "22"
+}
+
+@test "config note: it speaks for the stop memory is on, wherever the cursor is. The frame is taller only then" {
+  _cfg_window 30 80
+  _cfg_load here "" 6g "" 8
+  local n="${#KNOWN_CAPS[@]}"
+  run _cfg_lines 0
+  assert_output "22"
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" 8g
+  run _cfg_lines 0
+  assert_output "25"
+  run _cfg_lines $(( n + 3 ))
+  assert_output "25"
+  run _cfg_rows 0
+  assert_output --partial "! 8 GB is the whole Docker VM."
+  _config_turn mem next
+  assert_equal "${_CFG_MEM[_CFG_MI]}" default
+  run _cfg_lines "$n"
+  assert_output "22"
+}
+
+# The note is one thing said over two lines, so both carry one colour. The
+# second line of the warning was grey under an amber first line, which read as
+# a new sentence that had nothing to do with the one above it.
+@test "config frame: both lines of the memory note carry the colour of its first, amber for a warning and dim for a note" {
+  _cfg_load here "" 24g "" 24
+  _cfg_window 30 80
+  run _cfg_shown 0
   assert_success
-  assert_output --partial "the whole Docker VM"
+  assert_line "    <a>! 24 GB is the whole Docker VM. A box that grows into it<0>"
+  assert_line "    <a>  starves the daemon, so Linux OOM-kills inside the VM.<0>"
+  # The same in a window with no row for the blank line above the note. Then
+  # with one line left.
+  _cfg_window 25 80
+  run _cfg_shown 0
+  assert_line "    <a>! 24 GB is the whole Docker VM. A box that grows into it<0>"
+  assert_line "    <a>  starves the daemon, so Linux OOM-kills inside the VM.<0>"
+  _cfg_window 24 80
+  run _cfg_shown 0
+  assert_line "    <a>! 24 GB is the whole Docker VM. A box that grows into it…<0>"
+  refute_output --partial "starves the daemon"
+  _cfg_load here "" 16g "" 24
+  _cfg_window 30 80
+  run _cfg_shown 0
+  assert_line "    <d>Over half the 24 GB Docker VM. Two boxes at this ceiling can<0>"
+  assert_line "    <d>oversubscribe it, so run one at a time.<0>"
+  _cfg_window 25 80
+  run _cfg_shown 0
+  assert_line "    <d>Over half the 24 GB Docker VM. Two boxes at this ceiling can<0>"
+  assert_line "    <d>oversubscribe it, so run one at a time.<0>"
+  refute_output --partial "<a>"
 }
 
-@test "config draw: no memory note at or below the project cap" {
-  run _config_picker_draw 0 "" 8g all 0 0 24
-  assert_success
-  refute_output --partial "note:"
-  refute_output --partial "warning:"
-}
-
-# The note is one thing said over two lines, so both carry the colour of the
-# first. The second line of the warning was grey under an amber first line,
-# which read as a new sentence that had nothing to do with the one above it.
-@test "config draw: both lines of the memory note carry the colour of its first, amber for a warning and dim for a note" {
-  local amber=$'\033[38;5;214m' dim=$'\033[2m' r=$'\033[0m' k=$'\033[2K'
-  run _config_picker_draw 0 "" 24g all 0 0 24
-  assert_success
-  assert_line "${k}  ${amber}warning: 24 GB is the whole Docker VM. A box that grows into it${r}"
-  assert_line "${k}  ${amber}         starves the daemon, so Linux OOM-kills inside the VM.${r}"
-  run _config_picker_draw 0 "" 16g all 0 0 24
-  assert_success
-  assert_line "${k}  ${dim}note: over half the 24 GB Docker VM. Two boxes at this ceiling can${r}"
-  assert_line "${k}  ${dim}      oversubscribe it, so run one at a time.${r}"
-}
-
-# ── row width (a row that wraps desyncs the redraw) ─────────────────────────
-# The TUI repositions by counting lines, so one row wider than the window moved
-# every later frame down a line and left the old header behind. The draw cuts
-# each row one column short of the width the TUI passes as its tenth argument.
+# ── row width (a row that wraps walks the frame down the window) ────────────
+# A frame is drawn in place, so one row wider than the window would move every
+# later frame down a line. The kit's builders cut each row one column short
+# of the window.
 
 # The widest line in columns: escapes out, then every UTF-8 continuation byte,
 # so each glyph is one byte and a C-locale awk counts columns.
@@ -1213,35 +1640,46 @@ _cfg_plain() { sed $'s/\033\\[[0-9;?]*[A-Za-z]//g'; }
 # Every row state in one stream at <cols>: every cap ticked, the cursor on each
 # row in turn, the egress and generate rows shown, the egress words of a section
 # that does not resolve, the top-tier memory note and two hand-written values of
-# 40 characters.
+# 40 characters. In a window of 40 rows, which holds the note whole.
 _cfg_all_frames() {
   local cols="$1" n c all long
   n="${#KNOWN_CAPS[@]}"
   all="$(IFS=,; echo "${KNOWN_CAPS[*]}")"
   long="1234567890123456789012345678901234567890"
-  for (( c = 0; c <= n + 3; c++ )); do
-    _config_picker_draw "$c" "$all" "$long" "$long" 1 1 24 1 "x|invalid  [egress] does not resolve.  cleat egress status" "$cols"
-    _config_picker_draw "$c" "$all" 24g 2 1 1 24 1 "1|strict   12 hosts, 3 packs.  cleat egress edits the list" "$cols"
-  done
+  _cfg_window 40 "$cols"
+  CFG_MORE="[egress]
+allow = a.example"
+  _cfg_load here "$all" "$long" "$long" 24
+  for (( c = 0; c <= n + 3; c++ )); do _cfg_rows "$c"; done
+  CFG_MORE="[egress]
+mode = strict
+pack = npm"
+  _cfg_load here "$all" 24g 2 24
+  for (( c = 0; c <= n + 3; c++ )); do _cfg_rows "$c"; done
 }
 
 @test "config draw: every row stays one column short of the window" {
   local cols
-  for cols in 40 60 80; do
+  for cols in 40 58 59 60 80; do
     run _cfg_all_frames "$cols"
+    assert_success
     assert_output --partial "unsafe-rm"
+    assert_output --partial "! 24 GB is the whole Docker VM."
+    assert_output --partial "invalid  [egress]"
     run _cfg_widest <<< "$output"
     assert [ "$output" -lt "$cols" ]
   done
 }
 
 @test "config draw: a cut row ends in an ellipsis and a wide window cuts nothing" {
-  run _config_picker_draw 0 "" default all 0 0 "" 0 "" 60
-  run _cfg_plain <<< "$output"
-  assert_output --partial "unsafe-rm  Disarm the rm delete-safety prompt (glo…"
-  run _config_picker_draw 0 "" default all 0 0 "" 0 "" 200
-  run _cfg_plain <<< "$output"
-  assert_output --partial "unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+  _cfg_load project
+  _cfg_window 24 60
+  run _cfg_rows 0
+  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (g…"
+  assert_line "  A project .cleat caps memory at 8 GB. Raise it in the g…"
+  _cfg_window 24 200
+  run _cfg_rows 0
+  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
   refute_output --partial "…"
 }
 
@@ -1300,16 +1738,16 @@ _cfg_all_frames() {
 # The row of an [egress] section that does not resolve names the verb that says
 # why.
 @test "config draw: at 80 columns the unsafe-rm row and the invalid egress row keep every word" {
-  printf '[egress]\nallow = a.example\n' > "$CLEAT_GLOBAL_CONFIG"
-  _box_scope=""
-  local words c
-  words="$(_egress_config_row_state)"
+  _cfg_window 24 80
+  CFG_MORE="[egress]
+allow = a.example"
+  _cfg_load global unsafe-rm
+  local c
   for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
-    run _config_picker_draw "$c" unsafe-rm default all 0 0 "" 1 "$words" 80
+    run _cfg_rows "$c"
     assert_success
-    run _cfg_plain <<< "$output"
     assert_output --partial "unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
-    assert_output --partial "Egress  invalid  [egress] does not resolve.  cleat egress status"
+    assert_output --partial "Egress     invalid  [egress] does not resolve.  cleat egress status"
     refute_output --partial "…"
   done
 }
@@ -1318,22 +1756,221 @@ _cfg_all_frames() {
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[caps]\nunsafe-rm\n[egress]\nallow = a.example\n' > "$CLEAT_GLOBAL_CONFIG"
   _box_scope=""
-  _term_cols() { echo 40; }
-  _read_keypress() {
-    local n
-    n="$(cat "$TEST_TEMP/kp" 2>/dev/null || echo 0)"
-    echo $(( n + 1 )) > "$TEST_TEMP/kp"
-    case "$n" in 0|1|2) echo DOWN ;; *) echo QUIT ;; esac
-  }
+  _cfg_window 24 40
+  ui_keys DOWN DOWN DOWN QUIT
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP"
   assert_success
-  assert_output --partial "↑/↓ move  space toggle  ←/→ change  ⏎"
-  # From the first frame down: the title and the Scope line above it are drawn
-  # once, outside the counted region.
-  run awk '/Capabilities/ { f = 1 } f' <<< "$output"
+  # Four frames, each with the key hints that fit this window whole.
+  run grep -c "↑/↓ move  ⏎ save  q cancel" <<< "$(_cfg_plain <<< "$output")"
+  assert_output "4"
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP"
   assert_output --partial "unsafe-rm"
-  run _cfg_widest <<< "$output"
+  # A frame ends with a carriage return and no newline, so each is one line
+  # of what was written: carriage returns become line ends before the count.
+  run _cfg_widest <<< "$(tr '\r' '\n' <<< "$output")"
   assert [ "$output" -lt 40 ]
+}
+
+# ── The drawn editor: its keys ──────────────────────────────────────────────
+# The real loop under the kit's key seam (ui_keys, test/setup.bash): the
+# editor reads its keys through _ui_key and nothing else.
+
+@test "config keys: the cursor stops at both ends, space toggles a tick and enter saves what is ticked" {
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nssh\n' > "$CLEAT_GLOBAL_CONFIG"
+  _cfg_window 24 80
+  # Up at the first row stays there. git on, ssh off, hooks on, then enter.
+  ui_keys UP UP SPACE DOWN SPACE DOWN DOWN SPACE ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
+  assert_success
+  assert_output --partial "Saved to"
+  refute_output --partial "Cancelled."
+  run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
+  assert_output "git
+hooks"
+  # Down past the last row stays on it: in global scope outside a project
+  # that is the Egress row, whose tick space takes. q then saves nothing.
+  ui_keys DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN SPACE QUIT
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
+  assert_success
+  run _cfg_plain <<< "$output"
+  assert_output --partial "  ▸ [✔] Egress     strict   on save, then choose the hosts"
+  assert_output --partial "Cancelled."
+  refute_output --partial "Saved to"
+  run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
+  assert_output ""
+}
+
+@test "config keys: the arrows turn a value both ways round its ring, space steps it forward and the last row's tick is saved" {
+  _box_scope=""
+  local n="${#KNOWN_CAPS[@]}" proj="$TEST_TEMP/kp-proj" downs="" i
+  mkdir -p "$CLEAT_CONFIG_DIR" "$proj"
+  : > "$CLEAT_GLOBAL_CONFIG"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _cfg_window 30 80
+  for (( i = 0; i < n; i++ )); do downs="$downs DOWN"; done
+  # Memory: left from default is the last stop, 8g. Then right twice is 4g
+  # and space is 6g. Cpus: right is 1, left twice goes round to 8.
+  ui_keys $downs LEFT RIGHT RIGHT SPACE DOWN RIGHT LEFT LEFT ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
+  assert_success
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources memory
+  assert_output "6g"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources cpus
+  assert_output "8"
+  # An arrow on a row that has no value changes nothing.
+  ui_keys LEFT RIGHT ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[resources]
+memory = 6g
+cpus = 8"
+  # The last row, two below cpus in global scope: ticked, the save asks
+  # before it writes ./.cleat. Ticked twice, it does not ask.
+  ui_keys $downs DOWN DOWN DOWN SPACE ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$proj" <<< "n"
+  assert_output --partial "Write this .cleat?"
+  ui_keys $downs DOWN DOWN DOWN SPACE SPACE ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$proj" <<< "n"
+  refute_output --partial "Write this .cleat?"
+}
+
+@test "config keys: a key writes one frame and forks nothing" {
+  trap - DEBUG
+  # Until 2026-11 every key of cleat config ran eleven processes: the key
+  # reader, the row under the cursor, seven descriptions, the Egress row's
+  # words and the memory note. The real loop runs over every row and every
+  # key with a DEBUG trap armed from its first key. It records any command
+  # substitution, any command run in a child process and any command that is
+  # not a builtin, a keyword or a function, as the egress editor's test does.
+  # The kit's loop runs the frame function and the key function handed to
+  # it by name, as "$1" and "$2". The trap sees each of those words twice: in
+  # the loop and on the way into the function. Both are let through there
+  # and nowhere else.
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/fk-proj"
+  printf '[caps]\ngit\n[resources]\nmemory = 16g\n[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _config_vm_gb() { echo 24; }
+  local words log="$TEST_TEMP/forks" me n="${#KNOWN_CAPS[@]}" i
+  words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
+  me="${BASHPID:-}"
+  : > "$log"
+  _fd_trap() {
+    if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
+      printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
+      return 0
+    fi
+    case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
+    local w="${BASH_COMMAND%% *}"
+    case "$w" in *=*) return 0 ;; esac
+    if [ "$w" = '"$1"' ] || [ "$w" = '"$2"' ]; then
+      [ "${FUNCNAME[1]:-}" = _ui_loop ] && return 0
+      [ "${FUNCNAME[2]:-}" = _ui_loop ] && return 0
+    fi
+    declare -F "$w" >/dev/null 2>&1 && return 0
+    case "$words" in *" $w "*) return 0 ;; esac
+    printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
+  }
+  # Every row: its keys, then down. A capability is ticked and unticked, a
+  # value turned both ways and stepped, the Egress row and the last row
+  # ticked. Then all the way up and a key that does nothing.
+  K=()
+  for (( i = 0; i < n; i++ )); do K+=(SPACE SPACE LEFT RIGHT DOWN); done
+  K+=(RIGHT RIGHT RIGHT RIGHT LEFT SPACE DOWN RIGHT LEFT SPACE DOWN SPACE LEFT DOWN SPACE RIGHT DOWN)
+  for (( i = 0; i < n + 4; i++ )); do K+=(UP); done
+  K+=(OTHER QUIT)
+  KI=0
+  _ui_key() {
+    if [ "$KI" = 0 ]; then
+      : > "$DOCKER_CALLS"
+      set -T
+      trap '_fd_trap' DEBUG
+    fi
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+  }
+  _cfg_window 30 80
+  _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/fk-proj" > "$TEST_TEMP/frames" < /dev/null
+  trap - DEBUG
+  set +T
+  run cat "$log"
+  assert_output ""
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  # Every key was read and one frame was painted before each: a paint is
+  # one write that ends in ESC[J.
+  assert_equal "$KI" "${#K[@]}"
+  run grep -o $'\033\\[J' "$TEST_TEMP/frames"
+  assert_equal "${#lines[@]}" "${#K[@]}"
+  run grep -c "Cancelled." "$TEST_TEMP/frames"
+  assert_output "1"
+}
+
+@test "config editor: a window too small for the frame, or a terminal that takes no escape sequence, runs the typed form" {
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/sm-proj"
+  local size
+  # Global scope inside a project needs 19 rows. Every scope needs 40 columns.
+  for size in "18 80" "24 39"; do
+    _cfg_window $size
+    ui_keys ENTER
+    run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/sm-proj" <<< "q"
+    assert_success
+    assert_output --partial "\"done\" to save, \"q\" to cancel"
+    assert_output --partial "Cancelled."
+    # No frame was drawn: a region hides the cursor as it opens and every
+    # frame it paints ends in ESC[J.
+    refute_output --partial $'\033[?25l'
+    refute_output --partial $'\033[J'
+  done
+  # One row more and the frame is drawn.
+  _cfg_window 19 80
+  ui_keys QUIT
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/sm-proj" <<< "q"
+  assert_output --partial $'\033[?25l'
+  refute_output --partial "\"done\" to save"
+  _cfg_window 24 80
+  _ui_terminal() { return 1; }
+  ui_keys ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/sm-proj" <<< "q"
+  assert_output --partial "\"done\" to save, \"q\" to cancel"
+  refute_output --partial $'\033[?25l'
+}
+
+@test "config editor: a window made too small while it stands hands what was ticked and turned to the typed form" {
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  : > "$CLEAT_GLOBAL_CONFIG"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  local n="${#KNOWN_CAPS[@]}" downs="" i
+  for (( i = 0; i < n; i++ )); do downs="$downs DOWN"; done
+  _cfg_window 24 80
+  # git ticked and memory turned to 4g, then the window shrinks to 10 rows:
+  # the terminal says so and the next key finds no room for a frame.
+  K=(SPACE $downs RIGHT SHRINK DOWN)
+  KI=0
+  _ui_key() {
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+    if [ "$_UI_KEY" = SHRINK ]; then
+      _term_rows() { echo 10; }
+      _UI_WINCH=1
+      _UI_KEY=OTHER
+    fi
+  }
+  _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" > "$TEST_TEMP/out" <<< "done"
+  run _cfg_plain < "$TEST_TEMP/out"
+  # The frame is erased and the typed form shows the edits, then saves them.
+  assert_output --partial "    [✔] git"
+  assert_output --partial "Resources: memory=4g  cpus=all"
+  assert_output --partial "Saved to"
+  run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
+  assert_output "git"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources memory
+  assert_output "4g"
 }
 
 # ── env scaffolding via the editor save path ───────────────────────────────

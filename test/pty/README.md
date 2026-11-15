@@ -554,8 +554,8 @@ they were not made again on the merged tree.
 - **What the machine reports.** The stand-in names no box, no VM size and no core count, so the two note rows
   of `cleat config` are blank in every golden file.
 - **A window of the editor after a resize** as a golden frame. Its resize is held by assertions in
-  `egress_pty.bats` and by the rules. The demo's is a golden frame (`demo-resize`), in the driver's emulator
-  alone.
+  `egress_pty.bats` and by the rules. The demo's two are golden frames (`demo-resize`, `demo-narrow`), in the
+  driver's emulator alone.
 - **A terminal that re-wraps lines on a resize.** The emulator cuts them, as xterm does. Terminal.app, iTerm2
   and tmux re-wrap, which matters for a screen drawn in place: a window narrowed while a typed prompt is open can
   leave rows of the old frame above the new one.

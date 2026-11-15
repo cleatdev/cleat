@@ -386,8 +386,8 @@ _run_of() {                              # <n> <character>
   # real ones never answer. They answer no fewer than 40 columns and 5 rows,
   # the least a layout of rows can use. The kit took a window of 30 columns
   # for one of 40 through them: a screen that asked for 40 was drawn there
-  # with every row wrapped. cleat config, cleat kit and cleat session ask
-  # for 40.
+  # with every row wrapped. cleat config, cleat kit and cleat session are
+  # to ask for 40 when they move onto the kit.
   eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p; /^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
   _is_interactive() { return 0; }
   TERM=xterm-256color

@@ -13527,12 +13527,13 @@ _full_screen_lines() {                   # <file>...
 @test "regression vNEXT: the screen kit took a window under 40 columns for one of 40 and drew a screen that asks for 40 there" {
   # The kit read the window through _term_cols, which answers 40 for
   # anything narrower: the least the older screens lay their rows out for.
-  # So a screen that asked _ui_can_draw for 40 columns, as cleat config,
-  # cleat kit and cleat session do, got a yes in a window of 30. Every row
-  # was cut to 39 columns there and wrapped. Drawn in place, the frame then
-  # walked down the window a row on every key. The kit now reads the window
-  # as the terminal tells it. A small screen made of the builders that asks
-  # for 40 columns, in a real terminal.
+  # So a screen that asked _ui_can_draw for 40 columns got a yes in a window
+  # of 30. No screen of cleat did yet: the editor asks for 60. cleat config,
+  # cleat kit and cleat session are to ask for 40 when they move onto the
+  # kit. Every row was cut to 39 columns there and wrapped. Drawn in place,
+  # the frame then walked down the window a row on every key. The kit now
+  # reads the window as the terminal tells it. A small screen made of the
+  # builders that asks for 40 columns, in a real terminal.
   _pty_setup
   cat > "$TEST_TEMP/kit-screen" <<SH
 source "$CLI"

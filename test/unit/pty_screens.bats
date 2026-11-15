@@ -98,7 +98,8 @@ DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-narrow demo-small"
 # frame. Then those that save, where printed lines and a question follow the
 # frame. Then its typed form.
 CONFIG_KEY_SCENES="config-global config-note config-short config-ctrl-c"
-CONFIG_SCENES="$CONFIG_KEY_SCENES config-save config-project config-small"
+CONFIG_SAVE_SCENES="config-save config-project"
+CONFIG_SCENES="$CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES config-small"
 # cleat config handing over to the egress editor: two screens in one walk.
 HANDOFF_SCENES="config-egress-off"
 # The screens that are not on the screen kit yet, as they are today.
@@ -194,6 +195,61 @@ NOT_ON_KIT_SCENES="$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
   python3 "$PTYGOLD" gallery "$PTY_GOLDEN_DIR" > "$TEST_TEMP/gallery.html"
   run cmp "$TEST_TEMP/gallery.html" "$PTY_GOLDEN_DIR/gallery.html"
   assert_success
+}
+
+# ── The manual release test reads the same frames ───────────────────────────
+# test/manual/egress-release.d reads screens on a Mac by expressions that no
+# test of the suite runs. When cleat config moved onto the screen kit its
+# Egress row changed its column and three of those expressions matched
+# nothing any more, which only a sitting on the Mac would have shown. A line
+# there that ends in "golden: <file> <snapshot>" names the golden frame its
+# expression reads: the text in its first pair of single quotes, applied to
+# the rows of that snapshot the way the script applies it (LC_ALL=C grep -E).
+
+# The rows of one snapshot of a golden file, as the screen showed them.
+manual_golden_rows() {                   # <file> <snapshot>
+  [ -f "$PTY_GOLDEN_DIR/$1.txt" ] || return 0
+  awk -v head="=== $2:" '
+    /^=== / { on = (index($0, head) == 1); next }
+    /^--- colour/ { on = 0 }
+    on && /^ *[0-9]+\|/ { sub(/^ *[0-9]+\|/, ""); print }
+  ' "$PTY_GOLDEN_DIR/$1.txt"
+}
+
+# One line for every tagged expression that matches no row of its snapshot,
+# then how many were read.
+manual_golden_misses() {
+  local dir="$PROJECT_ROOT/test/manual/egress-release.d" line tag file snap ere n=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    tag="${line##*golden: }"
+    file="${tag%% *}"
+    snap="${tag#* }"
+    ere="${line#*\'}"
+    ere="${ere%%\'*}"
+    if ! manual_golden_rows "$file" "$snap" | LC_ALL=C grep -E -e "$ere" >/dev/null; then
+      echo "no row of $file $snap matches: $ere"
+    fi
+  done < <(grep -h -E 'golden: [a-z0-9.-]+ [a-z0-9-]+$' "$dir"/*.sh)
+  echo "$n expressions read"
+}
+
+@test "screens: the manual release test reads the screens of cleat config as their golden frames draw them" {
+  # The count is held too, so a tag cannot leave unseen. A new check of a
+  # drawn frame in the manual test gets a tag and raises it.
+  run manual_golden_misses
+  assert_success
+  assert_output "14 expressions read"
+  # The reader itself: a snapshot's rows without their numbers, nothing for
+  # a snapshot or a file that is not there.
+  run manual_golden_rows config-global.24x80 opens
+  assert_line "  Cleat config (capabilities + resources + egress)"
+  assert_line "    [·] Egress     off      new boxes reach your whole network"
+  refute_line --partial "Cancelled."
+  run manual_golden_rows config-global.24x80 no-such-snapshot
+  assert_output ""
+  run manual_golden_rows no-such-file opens
+  assert_output ""
 }
 
 # ── Every screen is known and walked ────────────────────────────────────────
@@ -362,8 +418,14 @@ screens_coverage() {                     # <list> <table> <not yet>
   # ends on the last (22 lines under the blank line at 24 rows, 23 with one
   # line of the memory note, 18 at 19 rows), so no frame lacks a row: 0 in
   # all.
-  screens_walked $CONFIG_KEY_SCENES
-  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $CONFIG_KEY_SCENES)
+  #
+  # The walks that save are held to the same: the keys, then enter, the saved
+  # line and a question under the frame. The terminal scrolls for those
+  # lines with the cursor shown, which is no redraw of a frame and is not
+  # counted. They were in this test before cleat config moved onto the kit
+  # and had dropped out of it with the move.
+  screens_walked $CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES)
   assert_success
   # Many redraws were looked at, so a 0 is not an empty walk.
   assert_line --regexp "^flicker: 0 of [1-9][0-9]+ redraws showed something on the way"

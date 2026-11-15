@@ -342,6 +342,10 @@ p30_w12_snaps() { local i=1; while [ "$i" -le "$2" ]; do printf '%s-%s\n' "$1" "
 # p30_w12_check LABEL COLS ROWERE SNAP...: one Capabilities header in each, never moving, the
 # named row whole at 80 or cut with … at fewer, the key hints whole at 80 and as the three keys
 # that fit a window under 59 columns at fewer, no frame row wider than COLS - 1.
+# A line of this part that ends in "golden: <file> <snapshot>" is read by
+# test/unit/pty_screens.bats: the expression in its first pair of single quotes must match a row
+# of that snapshot in test/pty/golden. So a frame that changes fails in the suite when this
+# script still reads the old one. Give a new check of a drawn frame such a tag.
 p30_w12_check() {
   local label="$1" cols="$2" rowre="$3" s cap0="" cap n bad_one="" bad_move="" bad_foot="" bad_row="" bad_wide="" foot w
   shift 3
@@ -356,12 +360,12 @@ p30_w12_check() {
     cap=$(p30_rowno "$OUT" 'Capabilities')
     [ -n "$cap0" ] || cap0="$cap"
     [ "$cap" = "$cap0" ] || bad_move="$bad_move $s(row $cap, was $cap0)"
-    foot=$(p30_rowno "$OUT" '^  ↑/↓ move  ')
+    foot=$(p30_rowno "$OUT" '^  ↑/↓ move  ')   # golden: config-short.19x40 opens
     if [ "$cols" -ge 80 ]; then
-      LC_ALL=C grep -q -E -e '↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat: _config_frame
+      LC_ALL=C grep -q -E -e '↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat: _config_frame. golden: config-global.24x80 opens
       LC_ALL=C grep -q -E -e "$rowre" "$OUT" || bad_row="$bad_row $s"
     else
-      LC_ALL=C grep -q -E -e '^  ↑/↓ move  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat: _CONFIG_KEYS_COLS
+      LC_ALL=C grep -q -E -e '^  ↑/↓ move  ⏎ save  q cancel$' "$OUT" || bad_foot="$bad_foot $s"   # bin/cleat: _CONFIG_KEYS_COLS. golden: config-short.19x40 opens
       LC_ALL=C grep -q -E -e "$rowre" "$OUT" || bad_row="$bad_row $s"
     fi
     if p30_is_int "$cap" && p30_is_int "$foot"; then
@@ -1667,7 +1671,7 @@ st_2_14a() {
   clt --prog -n config-keys -T 300 -- config
   p30_pk_check "cleat config" cfg
   xsnap cfg-esc
-  expect_match "cleat config: Esc prints ▸ Cancelled." '▸ Cancelled\.'   # bin/cleat:33914
+  expect_match "cleat config: Esc prints ▸ Cancelled." '▸ Cancelled\.'   # bin/cleat: _config_picker_tui. golden: config-global.24x80 end
 
   hdr "cleat config: the iTerm2 chords"
   p30_pk_begin 'Cleat config'
@@ -1758,7 +1762,7 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c7 'Cancelled\.' 15; xp_sleep 300; xp_snap w12-esc; xp_eof 30
   clt --prog -n config-w12 -T 300 -- config
   # shellcheck disable=SC2046
-  p30_w12_check "W12 at 80" 80 '\[·\] unsafe-rm  Disarm the rm delete-safety prompt \(global/CLI only\)$' $(p30_w12_snaps w12d 10) $(p30_w12_snaps w12u 5)   # bin/cleat:33261
+  p30_w12_check "W12 at 80" 80 '\[·\] unsafe-rm  Disarm the rm delete-safety prompt \(global/CLI only\)$' $(p30_w12_snaps w12d 10) $(p30_w12_snaps w12u 5)   # bin/cleat: _config_frame. golden: config-global.24x80 opens
   xsnap w12-esc
   p30_w12_esc_check "W12 at 80"
   after=$(p30_state_sum)
@@ -1783,18 +1787,18 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c9 'Cancelled\.' 15; xp_eof 30
   clt --prog -n config-invalid-50 -T 300 --cols 50 --xdg "$SCRATCH/mt-w12" -- config
   # shellcheck disable=SC2046
-  p30_w12_check "invalid [egress] at 50" 50 '\[·\] (Egress|unsafe-rm) .*…$' $(p30_w12_snaps n50d 9) $(p30_w12_snaps n50u 9)
+  p30_w12_check "invalid [egress] at 50" 50 '\[·\] (Egress|unsafe-rm) .*…$' $(p30_w12_snaps n50d 9) $(p30_w12_snaps n50u 9)   # golden: config-short.19x40 opens
   xsnap n50d-3
-  expect_match "at 50 the unsafe-rm row ends in …" '\[·\] unsafe-rm .*…$'
+  expect_match "at 50 the unsafe-rm row ends in …" '\[·\] unsafe-rm .*…$'   # golden: config-global.24x70 opens
   xsnap n50d-1
-  expect_match "at 50 the Egress row ends in …" '\[·\] Egress .*…$'
+  expect_match "at 50 the Egress row ends in …" '\[·\] Egress .*…$'   # golden: config-short.19x40 opens
   safe_rm "$SCRATCH/mt-w12"
 }
 # p30_w12_esc_check LABEL: after Esc the footer row is unchanged and ▸ Cancelled. is below it.
 p30_w12_esc_check() {
   local rf rc
-  rf=$(p30_rowno "$OUT" '↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel$')
-  rc=$(p30_rowno "$OUT" '▸ Cancelled\.')
+  rf=$(p30_rowno "$OUT" '↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel$')   # golden: config-global.24x80 end
+  rc=$(p30_rowno "$OUT" '▸ Cancelled\.')   # golden: config-global.24x80 end
   if [ "${DRY:-0}" = 1 ]; then expect_eq "$1: after Esc the footer stays and Cancelled is below it" "" ""; return 0; fi
   if p30_is_int "$rf" && p30_is_int "$rc" && [ "$rc" -gt "$rf" ]; then
     check_pass "$1: after Esc the footer stays whole and ▸ Cancelled. is below it" "footer row $rf, Cancelled row $rc"
@@ -1865,7 +1869,7 @@ st_2_14b() {
     fi
     t_run t1 eg-smoke "XDG_CONFIG_HOME=\"$SCRATCH/mt-w12\" CLEAT_NO_IDLE_SWEEP=1 \"$MT_BASH\" \"\$WT/bin/cleat\" config"
     ask narrow T1 "Click T1 (cleat config on a throwaway config, about 50 columns) and press the down arrow to the Egress row, back up, then Esc." \
-      "Every long row of the frame ends in … instead of wrapping, the footer too. The frame never moves. The line above the frame starting The last row writes ./.cleat may wrap: it is drawn once." "Did the narrow frame read as described?"
+      "Every row too long for the window ends in … instead of wrapping (in …) where a hint in brackets is cut). That holds for the title and for the line starting The last row writes ./.cleat too: both are lines of the frame. The footer is short and whole: ↑/↓ move  ⏎ save  q cancel. The frame never moves." "Did the narrow frame read as described?"
     r=$?
     p30_t1_size 24 80 || say_do T1 "Widen T1 back to 80 columns."
     [ "$r" = 5 ] || break

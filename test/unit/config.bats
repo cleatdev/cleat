@@ -1518,8 +1518,11 @@ QUIT"
   assert_output "no frame"
   # The counter is the one sign that the list goes on. Where the label and
   # the counter do not both fit, under 53 columns, the label says less and
-  # still names its key. At 40 columns it is one column too long for the
-  # counter all the same, which the kit then leaves out.
+  # still names its key. At 40 columns, the least width, that is one column
+  # too long for the counter all the same: until 2026-11-15 the kit then left
+  # the counter out and a list cut by the window said nowhere that it was
+  # cut. There the label is its first word alone and the counter stays, on
+  # the first rows and on the last.
   _cfg_window 19 53
   run _cfg_rows 0
   assert_line "  Capabilities (space toggles host access)  1-3 of 7"
@@ -1531,7 +1534,14 @@ QUIT"
   assert_line "  Capabilities (space toggles)  1-3 of 7"
   _cfg_window 19 40
   run _cfg_rows 0
-  assert_line "  Capabilities (space toggles)"
+  assert_line "  Capabilities                 1-3 of 7"
+  run _cfg_rows 7
+  assert_line "  Capabilities                 5-7 of 7"
+  # A window of 40 columns that shows every capability keeps the words: no
+  # counter wants their room.
+  _cfg_window 23 40
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host ac…"
 }
 
 @test "config measure: project scope is drawn from 15 rows, 16 with the line about an ignored egress section. Global scope outside a project is drawn from 16" {
@@ -1925,6 +1935,13 @@ cpus = 8"
   # it by name, as "$1" and "$2". The trap sees each of those words twice: in
   # the loop and on the way into the function. Both are let through there
   # and nowhere else.
+  #
+  # A pipeline of builtins (: | :) forks for each of its parts and shows none
+  # of those signs: bash runs the trap for each part in the parent before it
+  # forks, so the trap is in no subshell there and the command's text holds
+  # no bar. It is seen one command later, by the statuses it leaves: more
+  # than one in PIPESTATUS means the command before this one was a pipeline.
+  # Until 2026-11-15 the test let such a pipeline pass.
   _box_scope=""
   mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/fk-proj"
   printf '[caps]\ngit\n[resources]\nmemory = 16g\n[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
@@ -1934,6 +1951,8 @@ cpus = 8"
   me="${BASHPID:-}"
   : > "$log"
   _fd_trap() {
+    # First, before any command of the trap replaces them.
+    [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0
@@ -2053,6 +2072,101 @@ cpus = 8"
   assert_output "git"
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources memory
   assert_output "4g"
+}
+
+@test "config editor: a window made too small hands the cpus value, the last row's tick and the size of the Docker VM to the typed form as well" {
+  # The typed form takes five things over from the drawn editor. Until
+  # 2026-11-15 a test held two of them, the ticks and memory. With the
+  # other three lost a person who had turned cpus, ticked the last row and
+  # set memory to the whole VM saved cpus as the file had it, was never
+  # asked about ./.cleat and saw no warning.
+  _box_scope=""
+  local n="${#KNOWN_CAPS[@]}" proj="$TEST_TEMP/ho-proj" downs="" i
+  mkdir -p "$CLEAT_CONFIG_DIR" "$proj"
+  : > "$CLEAT_GLOBAL_CONFIG"
+  # A Docker VM of 8 GB while the editor loads. The typed form would ask
+  # again when it reads the file itself, so the answer changes under it:
+  # only the number the editor read makes 8g the whole VM.
+  _config_vm_gb() { echo 8; }
+  _daemon_ncpu() { :; }
+  for (( i = 0; i < n; i++ )); do downs="$downs DOWN"; done
+  _cfg_window 30 80
+  # Memory left from default is the last stop, 8g. Cpus right is 1. Two
+  # rows on, past the Egress row, the last row is ticked. Then the window
+  # shrinks to 10 rows and the next key finds no room for a frame.
+  K=($downs LEFT DOWN RIGHT DOWN DOWN SPACE SHRINK DOWN)
+  KI=0
+  _ui_key() {
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+    if [ "$_UI_KEY" = SHRINK ]; then
+      _term_rows() { echo 10; }
+      _config_vm_gb() { echo 64; }
+      _UI_WINCH=1
+      _UI_KEY=OTHER
+    fi
+  }
+  # done saves. The n answers the question the last row's tick brings.
+  _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$proj" > "$TEST_TEMP/out" <<< $'done\nn'
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_output --partial "Resources: memory=8g  cpus=1"
+  assert_output --partial "A 8 GB ceiling is the entire Docker VM."
+  assert_output --partial "Write this .cleat?"
+  assert_output --partial "Saved to"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources memory
+  assert_output "8g"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" resources cpus
+  assert_output "1"
+  # The question was answered no: nothing was written into the project.
+  run test -e "$proj/.cleat"
+  assert_failure
+}
+
+@test "config editor: for a box the drawn editor shows the box's own ticks and values and saves them into the box's sections" {
+  # cleat config <box> edits the sections of one box. The drawn editor takes
+  # the box from its caller for three reads and for the save. No test held
+  # any of the four until 2026-11-15: with the box lost the editor shows the
+  # project's ticks and writes them into the box's section, or writes the
+  # box's edit into the project's sections, which grants it to every box.
+  local proj="$TEST_TEMP/bx-proj" f n="${#KNOWN_CAPS[@]}" downs="" i
+  mkdir -p "$proj"
+  f="$proj/.cleat"
+  printf '%s\n' "[caps]" git "[resources]" "memory = 2g" "cpus = 2" \
+    "[box.dev.caps]" ssh "[box.dev.resources]" "memory = 6g" "cpus = 4" > "$f"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _box_scope=dev
+  _cfg_window 24 80
+  _config_load "$f" project "$proj"
+  run _cfg_rows 0
+  assert_line "  ▸ [·] git        Mount ~/.gitconfig (read-only) for commit identity"
+  assert_line "    [✔] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line "    memory    6g         (per-box RAM ceiling)"
+  assert_line "    cpus      4          (core limit; all = no cap)"
+  # Through the loop: hooks ticked, memory turned on from 6g to 8g and cpus
+  # from 4 to 8, then enter.
+  for (( i = 3; i < n; i++ )); do downs="$downs DOWN"; done
+  ui_keys DOWN DOWN DOWN SPACE $downs RIGHT DOWN RIGHT ENTER
+  run _config_picker_tui "$f" project "$proj"
+  assert_success
+  run _cfg_plain <<< "$output"
+  assert_output --partial "Saved to"
+  assert_output --partial "(box dev)"
+  # The box's sections hold the edit.
+  run _read_caps_from_file "$f" dev
+  assert_output "ssh
+hooks"
+  run _read_section_from_file "$f" box.dev.resources memory
+  assert_output "8g"
+  run _read_section_from_file "$f" box.dev.resources cpus
+  assert_output "8"
+  # The project's own are as they were.
+  run _read_caps_from_file "$f" ""
+  assert_output "git"
+  run _read_section_from_file "$f" resources memory
+  assert_output "2g"
+  run _read_section_from_file "$f" resources cpus
+  assert_output "2"
 }
 
 # ── env scaffolding via the editor save path ───────────────────────────────

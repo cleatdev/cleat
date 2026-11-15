@@ -53,10 +53,20 @@
 #  16. 2.26 asks for the other engine to be started when it does not answer, so a stopped OrbStack
 #      or Colima is never read as DOCKER_CONTEXT not being honoured.
 #  17. 2.27c checks F4 (ac6ee85): one Enter on the Egress row prints exactly one "Saved to" line,
-#      the config editor's (bin/cleat:33734), never a second from the handoff
-#      (bin/cleat:17816). Its path is ${config_file/#${HOME}/~}: bash 3.2 prints the ~ form, bash
-#      5.2 tilde-expands the replacement and prints the absolute path. With MT_BASH at bash 3.2
-#      (the Mac) the ~ form is required, under a later bash either form passes.
+#      the config editor's (bin/cleat: _config_editor_save), never a second from the handoff
+#      (bin/cleat: _egress_config_handoff). Its path goes through _ui_path, which writes the home
+#      directory as ~ under every bash. Until 2026-11-15 it was ${config_file/#${HOME}/~}: bash
+#      3.2 printed the ~ form, bash 5.2 tilde-expanded the replacement and printed the absolute
+#      path. The check let either form pass under a later bash. Now the ~ form is required
+#      whatever MT_BASH is.
+#  18. 2.27c reads the Egress row of cleat config as the screen kit draws it since 2026-11-15:
+#      its name in the column of the capability names (nine wide), so five spaces stand between
+#      Egress and its state where two stood. The order check names a text that is on the screen:
+#      expect_order takes a second text that is missing for in order.
+#      A line of this part that ends in "golden: <file> <snapshot>" is read by
+#      test/unit/pty_screens.bats: the expression in its first pair of single quotes must match a
+#      row of that snapshot in test/pty/golden. So a frame that changes fails in the suite when
+#      this script still reads the old one. Give a new check of a drawn frame such a tag.
 #
 # kv this part writes (DESIGN.md section 7.1): image.swapped (2.24-pre, 2.24-back, 2.24d to
 # 2.24f, 2.24-clean), eg-old.cn, acct.sid.c, acct.sid.d (private), image.claude.after (2.29),
@@ -1736,7 +1746,7 @@ st_2_27b() {
 # Re-entry: an [egress] already strict shows the strict row: SKIP with that reason (the writes of
 # this step happened in an earlier attempt).
 st_2_27c() {
-  local k=0 i=0 want=0 ncaps=0 due="" tr="" snaps="" s="" n="" bmaj=""
+  local k=0 i=0 want=0 ncaps=0 due="" tr="" snaps="" s="" n=""
   p32_cd eg-smoke
   cl -- egress --list
   if ! p32_dry && ! LC_ALL=C grep -q '^  Mode:     off' "$OUT"; then
@@ -1771,8 +1781,9 @@ st_2_27c() {
   expect_eq "the Egress row is $want rows down (after the $ncaps capabilities, memory and cpus)" "$k" "$want"
   if ! p32_dry && [ "$k" != "$want" ]; then step_abort "the Egress row was not where the code puts it: nothing was pressed on it"; fi
   xsnap "cfind-$k"
-  expect_match "the Egress row reads off" '\[·\] Egress  off      new boxes reach your whole network$'   # bin/cleat:17760, 33614
-  expect_order "the Egress row sits under Resources" "Resources" "Egress  off"
+  expect_match "the Egress row reads off" '\[·\] Egress     off      new boxes reach your whole network$'   # bin/cleat: _egress_config_row_state, _config_frame. golden: config-global.24x80 opens
+  # The second text is the row the check above found: expect_order takes a missing second for in order.
+  expect_order "the Egress row sits under Resources" "Resources (" "] Egress     off"
   hdr "on again: space and Enter on the Egress row, then q in the editor"
   p32_pk_begin 'Cleat config'
   i=1
@@ -1792,26 +1803,19 @@ st_2_27c() {
   clt --prog -n config-on -T 600 -- config
   tr="$OUT"
   xsnap "cact-$k"
-  expect_match "the cursor is on the Egress row" '▸ \[·\] Egress  off'
+  expect_match "the cursor is on the Egress row" '▸ \[·\] Egress     off'   # golden: config-egress-off.24x80 egress-row-off
   xsnap cact-space
-  expect_match "space: strict on save, then choose the hosts" '\[✔\] Egress  strict   on save, then choose the hosts'   # bin/cleat:17774
+  expect_match "space: strict on save, then choose the hosts" '▸ \[✔\] Egress     strict   on save, then choose the hosts$'   # bin/cleat: _egress_config_row_text. golden: config-global.24x80 egress-ticked
   # shellcheck disable=SC2046
   p32_w12_check "cleat config while acting" $(i=1; while [ "$i" -le "$k" ]; do printf 'cact-%s ' "$i"; i=$((i + 1)); done) cact-space
   OUT="$tr"
-  # F4: one Enter, one Saved line: the editor's (bin/cleat:33734). The handoff prints none of its
-  # own for the file the editor named (bin/cleat:17816). Its ~ form is bash 3.2's (departure 17).
+  # F4: one Enter, one Saved line: the editor's (bin/cleat: _config_editor_save). The handoff
+  # prints none of its own for the file the editor named (bin/cleat: _egress_config_handoff).
+  # The path is in the ~ form under every bash (_ui_path, departure 17).
   n=$(p32_count 'Saved to ' "$tr")
   [ "${DRY:-0}" = 1 ] || record_value step27c.saved "$n" "Saved to lines printed for the one Enter on the Egress row"
   expect_count "one Enter on the Egress row prints exactly one Saved to line (F4)" 'Saved to ' eq 1 "$tr"
-  val bmaj -t 30 -- "$MT_BASH" -c 'printf "%s" "${BASH_VERSINFO[0]}"'
-  if p32_dry || [ "$bmaj" = 3 ]; then
-    expect_contains "Enter saves: ✔ Saved to ~/mt-egress-xdg/cleat/config, the ~ form of bash 3.2 (F4)" "✔ Saved to $(p32_tilde "$CFG/config")" "$tr"   # bin/cleat:33734
-  elif LC_ALL=C grep -q -F -e "✔ Saved to $(p32_tilde "$CFG/config")" "$tr" 2>/dev/null || LC_ALL=C grep -q -F -e "✔ Saved to $CFG/config" "$tr" 2>/dev/null; then
-    check_pass "Enter saves: ✔ Saved to the config, in the ~ form or (bash $bmaj tilde-expands it) the absolute one (F4)" "$(LC_ALL=C grep -m 1 -F -e '✔ Saved to' "$tr" 2>/dev/null)"   # bin/cleat:33734
-  else
-    check_fail "Enter saves: ✔ Saved to the config, in the ~ form or (bash $bmaj tilde-expands it) the absolute one (F4)" "✔ Saved to $(p32_tilde "$CFG/config")" "$(LC_ALL=C grep -m 1 -F -e 'Saved to' "$tr" 2>/dev/null)"
-  fi
-  OUT="$tr"   # val above moved OUT to its own output
+  expect_contains "Enter saves: ✔ Saved to ~/mt-egress-xdg/cleat/config, the ~ form under every bash (F4)" "✔ Saved to $(p32_tilde "$CFG/config")" "$tr"   # bin/cleat: _config_editor_save, _ui_path
   expect_contains "the message due" "$due"
   expect_contains "the next screen" "Choose what boxes on this machine may reach on the next screen."   # bin/cleat:17823
   OUT="$tr"
@@ -1835,7 +1839,7 @@ $s" "Do they read clearly? The policy was written before the editor opened, so t
   clt --prog -n config-project -T 300 -- config --project
   xsnap proj
   expect_not_match "no Egress row in the project editor" '\] Egress '
-  expect_match "the project scope" 'Scope: project'   # bin/cleat:33776
+  expect_match "the project scope" 'Scope: project'   # bin/cleat: _config_frame. golden: config-project.24x80 opens
 }
 
 # Re-entry: the allow is written again (harmless). A session left open is ended first.

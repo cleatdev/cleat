@@ -394,6 +394,23 @@ the screens as they are today, before each moves onto the screen kit. What they 
 | the three scenes of `cleat account` | `foot` | No blank row above the key hints |
 | the three scenes of `cleat kit`, `session-menu`, `account-menu` | `keys` | Words of their own for a key every screen has |
 
+### The manual release test reads the same frames
+
+`test/manual/egress-release.d` reads screens on a Mac by expressions that no other test runs. A line there
+that ends in `golden: <file> <snapshot>` names the golden frame its expression reads. The test `screens: the
+manual release test reads the screens of cleat config as their golden frames draw them` takes the text in the
+first pair of single quotes of each such line and applies it to the rows of that snapshot the way the script
+does, with `LC_ALL=C grep -E`. It also holds how many lines carry a tag, 14 today, so one cannot leave unseen.
+
+So a frame that changes fails in the suite when the manual test still reads the old one. Until 2026-11-15
+nothing held the two together: the Egress row of `cleat config` moved three columns with the screen kit and
+three expressions of step 2.27c matched nothing any more, which only a sitting on the Mac would have shown.
+
+When a screen changes, grep `test/manual` and `test/e2e` for every text of it that changed. When you add a
+check of a drawn frame to the manual test, give its line a tag and raise the count. A check with no golden
+frame to read (the row of an `[egress]` section that does not resolve, a window of 50 columns) has no tag:
+try its expression on a walk by hand (`walk.sh`).
+
 ## The demo screen
 
 `test/pty/demo-screen.bash` is the worked example of a screen on the kit: a list of made-up projects with tick
@@ -496,10 +513,13 @@ tests hold the counts of today:
 - The prompts and the reviews: 0 whole-screen erases. Until 2026-11 there were 14, one where each review opened
   on the alternate screen. The rows scrolled and the cells are not counted there: a review is printed lines,
   which scroll the terminal as any printed text does.
-- `cleat config` under keys: 0 erases, 0 scrolls, 0 cells drawn twice, in 124 redraws. Until 2026-11 it erased
-  every row of its block before it wrote it again: 89 of the 107 redraws of its scenes blanked cells on the way.
-  It is on the screen kit now, where a frame is one write of lines that each end in an erase to the end of the
-  line.
+- `cleat config` under keys and through a save: 0 erases, 0 scrolls, 0 cells drawn twice, in 168 redraws. 124
+  of them are the walks by keys alone, 44 the two walks that save (`config-save`, `config-project`), where the
+  saved line and a question follow the frame with the cursor shown. Until 2026-11 it erased every row of its
+  block before it wrote it again: 89 of the 107 redraws of its scenes blanked cells on the way. It is on the
+  screen kit now, where a frame is one write of lines that each end in an erase to the end of the line. The
+  walk that hands over to the egress editor (`config-egress-off`) is not in this count: the editor's taller
+  frame scrolls the terminal as it opens.
 - The demo screen under keys: the same three zeros.
 
 The counts come from the bytes. They do not show what a terminal paints between two reads and no test measures

@@ -565,6 +565,13 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   # function handed to it by name as "$2". The trap sees those words twice:
   # in _ui_field, where it is given that function's second argument, then on
   # the way into the frame function. Any other "$2" is recorded.
+  #
+  # A pipeline of builtins (: | :) forks for each of its parts and shows none
+  # of those signs: bash runs the trap for each part in the parent before it
+  # forks, so the trap is in no subshell there and the command's text holds
+  # no bar. It is seen one command later, by the statuses it leaves: more
+  # than one in PIPESTATUS means the command before this one was a pipeline.
+  # Until 2026-11-15 the test let such a pipeline pass.
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
   local words box log="$TEST_TEMP/forks" me i j n
@@ -572,6 +579,8 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   me="${BASHPID:-}"
   : > "$log"
   _fd_trap() {
+    # First, before any command of the trap replaces them.
+    [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0

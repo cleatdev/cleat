@@ -36634,13 +36634,16 @@ _config_frame() {
   # edge of their label. Where the label leaves the counter no room, under 53
   # columns, it says less, so the one sign that the list goes on stays. It
   # keeps the key it names, since the key hints of a window that narrow leave
-  # that key out. At 40 columns exactly the shorter label is one column too
-  # long as well and the kit leaves the counter out.
+  # that key out. At 40 columns exactly, the least width, the shorter label
+  # is one column too long as well. There it is its first word alone: the
+  # counter says what no other line of the frame does.
   label="Capabilities (space toggles host access)"
   if [ "$_UI_PAGE" -lt "$n" ]; then
     counter="$(( _CFG_FIRST + 1 ))-$(( _CFG_FIRST + _UI_PAGE )) of $n"
     _ui_width "$label  $counter"
     if [ "$_UI_T" -gt $(( _UI_W - 2 )) ]; then label="Capabilities (space toggles)"; fi
+    _ui_width "$label  $counter"
+    [ "$_UI_T" -le $(( _UI_W - 2 )) ] || label="Capabilities"
     _ui_label "$label" "$counter"
   else
     _ui_label "$label"

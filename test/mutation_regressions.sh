@@ -22536,6 +22536,101 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_screens_config_note_colour" "cleat config draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 
+# What a hostile check of cleat config on the screen kit found no test
+# holding (2026-11-15). Each has its test now and its entry here.
+
+# A window made too small: the typed form that takes over went on with the
+# cpus value of the first stop. Or with no size of the Docker VM, so the save
+# gave no warning of a ceiling that is the whole VM. Or without the last
+# row's tick, so ./.cleat was never asked about.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    cpus="[$]{_CFG_CPU\[_CFG_CI\]}"$@    cpus="${_CFG_CPU[0]}"@
+}
+SED
+try "vnext_config_handover_keeps_cpus" "a window made too small hands the cpus value" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    vm_gb="[$]_CFG_VM_GB"$@    vm_gb=""@
+}
+SED
+try "vnext_config_handover_keeps_vm_size" "a window made too small hands the cpus value" "$CLI" "$CONFIG_BATS"
+
+# The same with the size asked for again as the typed form takes over: the
+# number the editor showed its note for is the one the save warns by.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    vm_gb="[$]_CFG_VM_GB"$@    vm_gb="$(_config_vm_gb)"@
+}
+SED
+try "vnext_config_handover_asks_vm_again" "a window made too small hands the cpus value" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    gen_on="[$]_CFG_GEN"$@    gen_on=0@
+}
+SED
+try "vnext_config_handover_keeps_last_row" "a window made too small hands the cpus value" "$CLI" "$CONFIG_BATS"
+
+# cleat config <box>: the drawn editor read the project's ticks, memory or
+# cpus where the box declares its own, or saved the box's edit into the
+# project's sections, which grants it to every box.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  caps="[$](_read_caps_from_file "[$]config_file" "[$]_box_scope" || true)"$@  caps="$(_read_caps_from_file "$config_file" "" || true)"@
+}
+SED
+try "vnext_config_box_load_caps" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  pair="[$](_config_load_resource "[$]config_file" memory default "[$]mem_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$config_file" memory default "$mem_ring" "")"@
+}
+SED
+try "vnext_config_box_load_memory" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  pair="[$](_config_load_resource "[$]config_file" cpus all "[$]cpu_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "")"@
+}
+SED
+try "vnext_config_box_load_cpus" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_tui()/,/^}$/{
+  s@^\(  _config_editor_save .*\) "[$]_box_scope" "[$]eg_request"$@\1 "" "$eg_request"@
+}
+SED
+try "vnext_config_box_save" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
+
+# At 40 columns, the least width, the shorter label of the capabilities was
+# one column too long for the counter of their window, which the kit then
+# left out: a list cut by the window said nowhere that it was cut.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  /^    \[ "[$]_UI_T" -le [$](( _UI_W - 2 )) \] || label="Capabilities"$/d
+}
+SED
+try "vnext_config_window_counter_at_40" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+# A key ran a pipeline of builtins, which forks for each of its parts. The
+# tests that a key forks nothing saw no pipeline whose parts are builtins:
+# no part of it is a child as the trap runs and none holds a bar.
+cat > "$SED_TMP" << 'SED'
+/^_config_key()/,/^}$/{
+  s@^  _config_row_kind "[$]_CFG_CUR" "[$]_CFG_SHOW_EG"$@  : | :; _config_row_kind "$_CFG_CUR" "$_CFG_SHOW_EG"@
+}
+SED
+try "vnext_config_key_pipeline" "a key writes one frame and forks nothing" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_toggle()/,/^}$/{
+  s@^  local row="[$]1" p ix$@  local row="$1" p ix; : | :@
+}
+SED
+try "vnext_egress_key_pipeline" "a keypress forks nothing and calls docker nothing" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

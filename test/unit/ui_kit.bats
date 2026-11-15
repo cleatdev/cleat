@@ -450,14 +450,25 @@ _run_of() {                              # <n> <character>
   _ui_echo_off() { :; }
   LOOP_N=0
   assert_equal "$_UI_MIN_COLS" 0
-  # A no keeps no number.
+  # A no keeps no number: too few columns, too few rows, no terminal.
   _window 24 53
   run _ui_can_draw 54 4
   assert_failure
   _ui_can_draw 54 4 || true
   assert_equal "$_UI_MIN_COLS" 0
+  _window 3 80
+  _ui_can_draw 54 4 || true
+  assert_equal "$_UI_MIN_COLS" 0
   # A yes keeps the columns asked for.
   _window 24 80
+  _ui_can_draw 54 4
+  assert_equal "$_UI_MIN_COLS" 54
+  # A no after a yes that no region followed leaves nothing of that yes:
+  # the number is the last answer's or nobody's.
+  _ui_terminal() { return 1; }
+  _ui_can_draw 60 4 || true
+  assert_equal "$_UI_MIN_COLS" 0
+  _ui_terminal() { return 0; }
   _ui_can_draw 54 4
   assert_equal "$_UI_MIN_COLS" 54
   _ui_open egress > /dev/null

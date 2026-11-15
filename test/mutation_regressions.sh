@@ -21882,13 +21882,29 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_can_draw_keeps_min_cols" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
 
-# A no kept the number it was asked with, for a screen that never opened.
+# A no kept the number it was asked with, for a screen that never opened:
+# a no for the columns, then a no for the rows.
 cat > "$SED_TMP" << 'SED'
 /^_ui_can_draw()/,/^}$/{
   s@^  _ui_measure$@  _ui_measure; _UI_MIN_COLS="${1:-1}"@
 }
 SED
 try "vnext_ui_can_draw_no_keeps_nothing" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  s@^  \[ "\$_UI_ROWS" -ge "\${2:-1}" \] || return 1$@  _UI_MIN_COLS="${1:-1}"; [ "$_UI_ROWS" -ge "${2:-1}" ] || return 1@
+}
+SED
+try "vnext_ui_can_draw_no_for_rows_keeps_nothing" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
+
+# A no left the number of an earlier yes that no region had followed.
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  /^  _UI_MIN_COLS=0$/d
+}
+SED
+try "vnext_ui_can_draw_forgets_earlier_yes" "no frame is painted in a window narrower than the screen asked for" "$CLI" "$UI_KIT_BATS"
 
 # A region that closed left its number to whatever opens next.
 cat > "$SED_TMP" << 'SED'

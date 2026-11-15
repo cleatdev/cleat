@@ -725,7 +725,8 @@ _UI_ROWS=24
 _UI_COLS=80
 # The fewest columns the screen can be drawn in, as it said when it asked
 # _ui_can_draw. No frame is painted in a window narrower than that. 0 when no
-# screen said: a region that closes takes its number with it.
+# screen said: a region that closes takes its number with it and so does
+# the next question, whatever its answer.
 _UI_MIN_COLS=0
 # 1 after the terminal said it was resized. The next key measures again.
 _UI_WINCH=0
@@ -885,9 +886,11 @@ _ui_terminal() {
 # A yes keeps <columns> for the region that opens next. A window narrowed
 # under it while the screen stands gets no frame (_ui_paint), so the loop
 # ends and the caller runs its typed form, as it would have had the window
-# been that narrow from the start. The rows are the frame function's to
-# hold: only it knows how tall each of its views is.
+# been that narrow from the start. A no keeps nothing, whatever an earlier
+# yes kept: the number is this answer's or nobody's. The rows are the frame
+# function's to hold: only it knows how tall each of its views is.
 _ui_can_draw() {                         # <min columns> <min rows>
+  _UI_MIN_COLS=0
   _ui_terminal || return 1
   _ui_measure
   [ "$_UI_COLS" -ge "${1:-1}" ] || return 1

@@ -9,7 +9,7 @@ ended    exit 130, terminal sane
 
 === end: main screen, cursor at row 24 col 1
   1|  Claude Code's own 5 hosts are always allowed.
-  2|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  2|  ! A caged box will not start on this engine: an engine cleat could not iden…
   3|
   4|    Mode    strict     (only the hosts ticked below)
   5|
@@ -32,7 +32,7 @@ ended    exit 130, terminal sane
  22|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
 --- colour
   1 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  2 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  2 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   4 24-52 dim: (only the hosts ticked below)
   6 3-35 dim: Services (space toggles, → opens)
   8 3-3 fg=cyan: ▸

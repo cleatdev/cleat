@@ -654,7 +654,7 @@ also echoed a key that arrived while it drew: a held arrow could flash `^[[B` in
 until the next redraw. Write down if you see either. The tests hold the first from the bytes
 and no test holds the second.
 
-Why these keys stay yours. The terminal tests hold 301 frames of the screens as text with
+Why these keys stay yours. The terminal tests hold 304 frames of the screens as text with
 their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on for a key by
 rules (nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller
 frame lacks), check at the end that the terminal is given back, count
@@ -672,8 +672,8 @@ and were not made again on the merged tree.
   save leaves behind. Three such wraps stand in the golden files as they are today.
 - The kit, sessions and accounts pickers beyond one walk of each view at 24x80: the list, a
   menu, the trash and Ctrl-C.
-- The look on the validated engine. 114 of the 134 golden frames of the egress editor come
-  from walks against the docker stand-in, which answers as an engine the product refuses. 95 of
+- The look on the validated engine. 122 of the 142 golden frames of the egress editor come
+  from walks against the docker stand-in, which answers as an engine the product refuses. 103 of
   them draw the amber line `A caged box will not start on this engine`, which takes a row. The
   other 19 are reviews and the screens after a save, which do not draw it. A Mac with Docker
   Desktop never shows that line. Twenty frames are walked as your Mac draws them: the front
@@ -862,11 +862,15 @@ drop the mark.
   how fast a key is answered or what a held key leaves behind. Most golden frames of the egress
   editor are walked on an engine the product refuses (item 5). Known and counted, not fixed:
   a host name of 67 characters or
-  more wraps in the review at 80 columns. 1 of 542 screens breaks in a terminal set to draw
-  ambiguous-width characters wide. Gone since 2026-11-13: every review opened on an erased
-  screen. The editor is drawn in place now and a review takes the place of its frame alone.
+  more wraps in the review at 80 columns. 1 of 552 screens breaks in a terminal set to draw
+  ambiguous-width characters wide, a line of the typed list at 70 columns. Gone since
+  2026-11-13: every review opened on an erased screen. The editor is drawn in place now and a
+  review takes the place of its frame alone.
   Gone since 2026-11-15: `cleat config` blanked the rows it redrew on every key and 20 of its
-  screens broke under that terminal setting. It is drawn by the screen kit now.
+  screens broke under that terminal setting. It is drawn by the screen kit now. Gone the same
+  day: among a service's hosts a row of the egress editor wrapped at 80 columns under that
+  setting, in a place no golden frame stopped on. The editor's rows are made by the kit's
+  builders now and a golden frame stops there.
 - The host side of the owned cases on a Mac. They run on a Linux engine in a bottle with GNU
   tools on the host side, also in their run under bash 3.2.57. The one place the sweep cases
   lean on that differs on a Mac is the read of a file's time (`_path_mtime`), which takes its

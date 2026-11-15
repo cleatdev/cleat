@@ -85,7 +85,7 @@ screens_walked() {
 # The scenes of the egress editor in two groups. Those walked by keys alone,
 # where every redraw is one frame. Then those that open a prompt or a review.
 EGRESS_KEY_SCENES="egress-front egress-custom egress-long egress-ctrl-c"
-EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac egress-typed-host"
+EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac egress-typed-host egress-hosts-cut"
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
 # The screen kit's demo screen, test/pty/demo-screen.bash. Those walked by
@@ -506,13 +506,50 @@ screens_glyphs() {
   # The builders budget every such character two columns (the dot of an
   # empty tick box, an arrow in a label or a key hint, the ellipsis of a
   # cut), so a screen made of them wraps no row where a Terminal.app or an
-  # iTerm2 is set to draw them wide. The editor's rows move onto the
-  # builders in a later step. Until then its screens are the ones the last
-  # line of glyphs.list counts.
+  # iTerm2 is set to draw them wide.
   screens_walked $DEMO_SCENES
   run python3 "$PTYCHECK" wide $(pty_gold_tapes $DEMO_SCENES)
   assert_success
   assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
+}
+
+@test "screens: no screen of the egress editor breaks in a terminal that draws ambiguous-width characters two columns wide" {
+  # The editor's rows are made of the builders since 2026-11-15. Until then
+  # each was cut by a count of its characters: among a service's hosts a row
+  # with an empty tick box and a cut purpose was 79 characters at 80
+  # columns, 81 columns where both are drawn wide, so it wrapped and the
+  # frame walked down the window. egress-hosts-cut stops on that row. The
+  # typed form is no frame: its lines are printed and may wrap, as the last
+  # line of glyphs.list counts.
+  screens_walked $EGRESS_SCENES
+  run python3 "$PTYCHECK" wide $(pty_gold_tapes $EGRESS_SCENES)
+  assert_success
+  assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
+}
+
+@test "screens: the golden files of the demo and of the egress editor draw between them every mark a row can have" {
+  # test/pty/README.md says which marks each of the two draws through the
+  # builders, in a real terminal with the rules of a screen's grammar on.
+  # The demo: a ticked box, an empty one, a blocked one and an action row
+  # that adds. The editor the other four: some of it on, the action row that
+  # finds and both radio dots. So every mark the kit's row builder knows is
+  # in a golden frame. Read from the rows of the files, never their colour
+  # lines. A scene that stops drawing its mark fails here.
+  local m
+  cat "$PTY_GOLDEN_DIR"/demo-*.txt | grep -E '^ *[0-9]+\|' > "$TEST_TEMP/demo.rows"
+  cat "$PTY_GOLDEN_DIR"/egress-*.txt | grep -E '^ *[0-9]+\|' > "$TEST_TEMP/egress.rows"
+  for m in '[✔] ' '[·] ' '[✖] ' '[+] '; do
+    run grep -cF -- "$m" "$TEST_TEMP/demo.rows"
+    assert_success
+  done
+  for m in '[-] ' '[/] ' '● ' '○ '; do
+    run grep -cF -- "$m" "$TEST_TEMP/egress.rows"
+    assert_success
+    # The demo draws none of these four, which is why the guide names them
+    # as the editor's.
+    run grep -cF -- "$m" "$TEST_TEMP/demo.rows"
+    assert_failure
+  done
 }
 
 @test "screens: no screen of cleat config breaks in a terminal that draws ambiguous-width characters two columns wide" {

@@ -11,7 +11,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what box main may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    ○ Same as every box   follow what every box may reach
   7|  ▸ ● Custom              pick services and sites yourself                now
@@ -27,7 +27,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-40 dim: (what box main may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 5-5 dim: ○
   6 27-57 dim: follow what every box may reach
   7 3-3 fg=cyan: ▸
@@ -43,7 +43,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what box main may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|  ▸ ● Same as every box   follow what every box may reach
   7|    ○ Custom              pick services and sites yourself                now
@@ -59,7 +59,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-40 dim: (what box main may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
   6 7-23 bold: Same as every box
@@ -74,11 +74,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what box main may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    inherit    (same as every box: strict)
   7|
-  8|  Services (space toggles, → opens)                                    1-4 of 5
+  8|  Services (space toggles, → opens)                                   1-4 of 5
   9|    [/] Find a service
  10|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
  11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
@@ -99,9 +99,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-40 dim: (what box main may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-50 dim: (same as every box: strict)
-  8 3-79 dim: Services (space toggles, → opens)                                    1-4 of 5
+  8 3-78 dim: Services (space toggles, → opens)                                   1-4 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: -
  10 9-20 bold: Code hosting
@@ -126,11 +126,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what box main may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    inherit    (same as every box: strict)
   7|
-  8|  Services (space toggles, → opens)                                    1-4 of 5
+  8|  Services (space toggles, → opens)                                   1-4 of 5
   9|    [/] Find a service
  10|    [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
  11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     2 of 8
@@ -151,9 +151,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-40 dim: (what box main may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-50 dim: (same as every box: strict)
-  8 3-79 dim: Services (space toggles, → opens)                                    1-4 of 5
+  8 3-78 dim: Services (space toggles, → opens)                                   1-4 of 5
  10 6-6 fg=green: -
  10 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
  11 6-6 fg=green: -

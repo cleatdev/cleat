@@ -58,7 +58,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -228,6 +228,20 @@ scene_egress_typed_host() {
   SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" "key:<SPACE>" "at:Find a service >" "key:atlas<ENTER>" frame
     "press:<RIGHT>" snap:its-hosts "press:<DOWN><DOWN><DOWN><DOWN>" snap:typed-host "key:<SPACE>" "at:{site} >"
     snap:prompt "key:acme<ENTER>" frame snap:added key:q exit)
+}
+
+# A row whose tag is cut beside an empty tick box, at 80 columns. Until the
+# editor's rows were made by the screen kit's builders this row was 79
+# characters, which is 81 columns where a terminal draws the dot of the tick
+# box and the ellipsis two columns wide: it wrapped. No other scene walks a
+# row that is both.
+scene_egress_hosts_cut() {
+  SCENE_ABOUT="A service's hosts with a host whose purpose is cut beside an empty tick box: the row that wrapped at 80 columns where ambiguous-width characters are drawn wide."
+  SCENE_SCREEN=egress
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(egress)
+  SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" "key:<SPACE>" "at:Find a service >" "key:azure-dev<ENTER>" frame
+    "press:<RIGHT>" snap:its-hosts "press:<DOWN><DOWN><DOWN>" snap:cut-row key:q exit)
 }
 
 # ── The demo screen of the screen kit ───────────────────────────────────────

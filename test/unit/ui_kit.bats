@@ -149,23 +149,40 @@ _run_of() {                              # <n> <character>
   assert_output "1 none 0 0 0"
 }
 
-@test "screen kit: a region holds the interrupt and the resize while it is open and leaves neither behind when it closes" {
+@test "screen kit: a region holds the interrupt and the resize while it is open and leaves the traps as they were when it closes" {
   # What runs after a screen (a save that talks to Docker, the command that
   # opened the editor from cleat config) must not meet the screen's own
-  # traps: they belong to a screen that is gone.
+  # traps: they belong to a screen that is gone. Nor may a close leave a
+  # signal ignored. Ctrl-C, TERM and a hangup would then be ignored by the
+  # rest of the command and by every program it starts: the save, a pull, a
+  # session.
   #
-  # A signal the shell was started with ignored can be neither trapped nor
-  # reset, by this shell or by any: a suite started under nohup has the
-  # hangup so. Its line (trap -- '' SIGHUP) stood before the region opened,
-  # is no trap of the region's and is not counted as left behind. Written to
-  # a file first: bash 3.2 prints no trap from inside a pipe.
+  # So what trap -p prints after the close is compared with what it printed
+  # before the open. A signal the shell was started with ignored can be
+  # neither trapped nor reset, by this shell or by any: a suite started
+  # under nohup has the hangup so. Its line (trap -- '' SIGHUP) stands on
+  # both sides and is no difference. bash 5 shows such a signal only after a
+  # trap command has touched it. bash 3.2 goes on showing the trap of the
+  # shell this one was forked from (the test runner's own for the interrupt)
+  # until a trap was set here. So the reading before the open follows a trap
+  # set and reset, which leaves every signal as it was. Until 2026-11-15 the
+  # test took every line of an ignored signal out of the second reading, so
+  # a close that left all three ignored passed it. Written to files: bash
+  # 3.2 prints no trap from inside a pipe.
+  _ui_echo_off() { :; }
   _probe() {
+    trap : INT TERM HUP WINCH
+    trap - INT TERM HUP WINCH
+    trap -p INT TERM HUP WINCH > "$TEST_TEMP/traps.before"
     _ui_open egress > /dev/null
     trap -p INT TERM HUP WINCH
     echo "closed:"
     _ui_close "$1" > /dev/null
     trap -p INT TERM HUP WINCH > "$TEST_TEMP/traps.after"
-    grep -v "^trap -- '' SIG" "$TEST_TEMP/traps.after" || true
+    if ! cmp -s "$TEST_TEMP/traps.before" "$TEST_TEMP/traps.after"; then
+      echo "after the close the traps are not what they were before the open:"
+      cat "$TEST_TEMP/traps.after"
+    fi
   }
   local how
   for how in keep erase; do
@@ -174,10 +191,21 @@ _run_of() {                              # <n> <character>
     assert_output --partial "((_UI_WINCH = 1))"
     assert_equal "${output##*closed:}" ""
   done
-  # The filter lets nothing of the region's through: a trap that is set
-  # reads trap -- 'exit 130' SIGINT, never with an empty command.
-  run grep -c "^trap -- '' SIG" <<< "trap -- 'exit 130' SIGINT"
-  assert_output 0
+}
+
+@test "screen kit: a printed line without its colour codes is the characters a terminal shows of it" {
+  # For whoever folds or counts printed lines, which carry the colours of
+  # info, warn and the like: the review of the egress editor folds its lines
+  # to the window and the pager counts the rows a line takes. Until the
+  # editor's rows moved onto the builders the review took the codes out by
+  # its own hand, the last function of the editor that held an escape byte.
+  _ui_plain $'  \033[1mSave?\033[0m \033[38;5;214m! two\033[0m words\033[2m\033[0m'
+  assert_equal "$_UI_T" "  Save? ! two words"
+  # Nothing to take out leaves the text as it is. An empty text is empty.
+  _ui_plain "plain words, a [bracket] and an m"
+  assert_equal "$_UI_T" "plain words, a [bracket] and an m"
+  _ui_plain ""
+  assert_equal "$_UI_T" ""
 }
 
 @test "screen kit: a frame is its lines, an erase of what is below and the way back to its first line while one taller than the window less a row is never painted" {

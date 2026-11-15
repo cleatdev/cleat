@@ -1,0 +1,140 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    egress-hosts-cut
+about    A service's hosts with a host whose purpose is cut beside an empty tick box: the row that wrapped at 80 columns where ambiguous-width characters are drawn wide.
+command  cleat egress
+window   24x80 (rows x columns)
+setup    no policy on disk
+steps    frame press:<DOWN><DOWN><DOWN><ENTER><UP> key:<SPACE> at:Find a service > key:azure-dev<ENTER> frame press:<RIGHT> snap:its-hosts press:<DOWN><DOWN><DOWN> snap:cut-row key:q exit
+ended    exit 0, terminal sane
+
+=== its-hosts: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  5|
+  6|  azure-devops (Azure DevOps and Artifacts)
+  7|  ▸ [·] login.microsoftonline.com               comes with the service
+  8|    [·] vssps.dev.azure.com                     comes with the service
+  9|    [·] pkgs.dev.azure.com                      comes with the service
+ 10|    [·] dev.azure.com                           Azure Repos, under the organ…
+ 11|
+ 12|    Microsoft sign-in
+ 13|    Reaches this service and nothing else.
+ 14|    It comes with the service: one tick for all 3.
+ 15|    Checked 2026-09-21.
+ 16|
+ 17|  On save: 5 hosts allowed, was no control
+ 18|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  6 3-14 bold: azure-devops
+  6 16-43 dim: (Azure DevOps and Artifacts)
+  7 3-3 fg=cyan: ▸
+  7 6-6 dim: ·
+  7 9-33 bold: login.microsoftonline.com
+  7 49-70 dim: comes with the service
+  8 6-6 dim: ·
+  8 49-70 dim: comes with the service
+  9 6-6 dim: ·
+  9 49-70 dim: comes with the service
+ 10 6-6 dim: ·
+ 10 49-77 dim: Azure Repos, under the organ…
+ 12 5-21 dim: Microsoft sign-in
+ 13 5-42 dim: Reaches this service and nothing else.
+ 14 5-50 dim: It comes with the service: one tick for all 3.
+ 15 5-23 dim: Checked 2026-09-21.
+ 17 3-10 dim: On save:
+ 18 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+
+=== cut-row: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  5|
+  6|  azure-devops (Azure DevOps and Artifacts)
+  7|    [·] login.microsoftonline.com               comes with the service
+  8|    [·] vssps.dev.azure.com                     comes with the service
+  9|    [·] pkgs.dev.azure.com                      comes with the service
+ 10|  ▸ [·] dev.azure.com                           Azure Repos, under the organ…
+ 11|
+ 12|    Azure Repos, under the organisation you name
+ 13|    Reaches this service and nothing else.
+ 14|    Added on its own and saved as a host of yours.
+ 15|    Checked 2026-09-21.
+ 16|
+ 17|  On save: 5 hosts allowed, was no control
+ 18|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  6 3-14 bold: azure-devops
+  6 16-43 dim: (Azure DevOps and Artifacts)
+  7 6-6 dim: ·
+  7 49-70 dim: comes with the service
+  8 6-6 dim: ·
+  8 49-70 dim: comes with the service
+  9 6-6 dim: ·
+  9 49-70 dim: comes with the service
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 dim: ·
+ 10 9-21 bold: dev.azure.com
+ 10 49-77 dim: Azure Repos, under the organ…
+ 12 5-48 dim: Azure Repos, under the organisation you name
+ 13 5-42 dim: Reaches this service and nothing else.
+ 14 5-50 dim: Added on its own and saved as a host of yours.
+ 15 5-23 dim: Checked 2026-09-21.
+ 17 3-10 dim: On save:
+ 18 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+
+=== end: main screen, cursor at row 21 col 1
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  5|
+  6|  azure-devops (Azure DevOps and Artifacts)
+  7|    [·] login.microsoftonline.com               comes with the service
+  8|    [·] vssps.dev.azure.com                     comes with the service
+  9|    [·] pkgs.dev.azure.com                      comes with the service
+ 10|  ▸ [·] dev.azure.com                           Azure Repos, under the organ…
+ 11|
+ 12|    Azure Repos, under the organisation you name
+ 13|    Reaches this service and nothing else.
+ 14|    Added on its own and saved as a host of yours.
+ 15|    Checked 2026-09-21.
+ 16|
+ 17|  On save: 5 hosts allowed, was no control
+ 18|  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+ 19|
+ 20|  ▸ Cancelled.
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  6 3-14 bold: azure-devops
+  6 16-43 dim: (Azure DevOps and Artifacts)
+  7 6-6 dim: ·
+  7 49-70 dim: comes with the service
+  8 6-6 dim: ·
+  8 49-70 dim: comes with the service
+  9 6-6 dim: ·
+  9 49-70 dim: comes with the service
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 dim: ·
+ 10 9-21 bold: dev.azure.com
+ 10 49-77 dim: Azure Repos, under the organ…
+ 12 5-48 dim: Azure Repos, under the organisation you name
+ 13 5-42 dim: Reaches this service and nothing else.
+ 14 5-50 dim: Added on its own and saved as a host of yours.
+ 15 5-23 dim: Checked 2026-09-21.
+ 17 3-10 dim: On save:
+ 18 3-52 dim: ↑/↓ move  space toggle  ⏎ save  esc back  q cancel
+ 20 3-3 fg=blue: ▸

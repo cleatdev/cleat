@@ -11,7 +11,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
@@ -36,7 +36,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-52 dim: (only the hosts ticked below)
   8 3-35 dim: Services (space toggles, → opens)
  10 6-6 dim: ·
@@ -63,7 +63,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
@@ -88,7 +88,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-52 dim: (only the hosts ticked below)
   8 3-35 dim: Services (space toggles, → opens)
  10 6-6 dim: ·
@@ -113,7 +113,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
@@ -138,7 +138,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-52 dim: (only the hosts ticked below)
   8 3-35 dim: Services (space toggles, → opens)
  10 6-6 dim: ·
@@ -164,11 +164,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space toggles, → opens)                                    1-4 of 5
+  8|  Services (space toggles, → opens)                                   1-4 of 5
   9|    [/] Find a service
  10|    [·] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  11|    [·] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     0 of 8
@@ -189,9 +189,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-79 dim: Services (space toggles, → opens)                                    1-4 of 5
+  8 3-78 dim: Services (space toggles, → opens)                                   1-4 of 5
  10 6-6 dim: ·
  10 29-77 dim: GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5
  11 6-6 dim: ·

@@ -274,7 +274,7 @@ after its fault is mended.
 
 `test/unit/pty_screens.bats` walks every scene of `scenes.bash` and compares each kept frame with its file in
 `golden/`, byte for byte: the rows, then the colour and weight of every run of characters. A change of a word, a
-column or a colour fails with a diff. There are 40 scenes, 60 files and 301 frames:
+column or a colour fails with a diff. There are 41 scenes, 61 files and 304 frames:
 
 | Scene | Windows | What it walks |
 |---|---|---|
@@ -290,6 +290,7 @@ column or a colour fails with a diff. There are 40 scenes, 60 files and 301 fram
 | `egress-mac` | 24x80 | The same engine through every screen: the front screen, Custom, the Mode row, a group, a service's hosts, find, the matches, a host refused, the review, a no with the frame again and the save |
 | `egress-ctrl-c` | 24x80 | The editor left with Ctrl-C from the Custom list |
 | `egress-typed-host` | 24x80 | A service with a host that has a part to type: the key hint `space type the name`, the prompt for the part and the host a typed name makes |
+| `egress-hosts-cut` | 24x80 | A service's hosts with a host whose purpose is cut beside an empty tick box: the row that wrapped at 80 columns where ambiguous-width characters are drawn wide, until the editor's rows were made by the builders |
 | `typed-choices`, `typed-list` | 20x70, 12x50 | The typed form in windows too small for the drawn editor |
 | `demo-trust` | 24x80, 16x54 | The demo screen: its list, a tick taken off, the amber pane, the red pane, the row that adds one, then the same in the smallest window that holds it |
 | `demo-window` | 20x80 | Nine rows in a window of 20: the list's window follows the cursor, with its counter at the right edge |
@@ -428,9 +429,13 @@ CLEAT_BIN=test/pty/demo-screen.bash test/pty/walk.sh 20x80 9 -- frame 'press:<DO
 A screen on the kit ends every frame with `ESC[J`, so its walks use `frame` and `press:`. The demo's scenes
 are the three kinds of walk every screen on the kit has: its states (`demo-trust`, `demo-window`,
 `demo-project`, `demo-field`, `demo-resize`, `demo-narrow`), one that ends in Ctrl-C (`demo-ctrl-c`) and one in
-a window too small for it (`demo-small`). Its golden files are what each builder draws: the title, a context line, a warning
-in the head, a label with its counter, rows with every kind of tick, tags, value rows, table rows, the pane
-with a warning and a refusal on two lines each, the status line, the key hints and a typed field. Beside them
+a window too small for it (`demo-small`). Its golden files are what the builders draw: the title, a context line, a warning
+in the head, a label with its counter, rows with four of the eight marks a row can have (`[✔]`, `[·]`, `[✖]` and
+`[+]`), tags, value rows, table rows, the pane with a warning and a refusal on two lines each, the status line,
+the key hints and a typed field. The other four marks (`[-]`, `[/]`, `●` and `○`) are drawn through the same
+builder in the golden files of the egress editor, whose rows are made of the builders. A test of
+`pty_screens.bats` holds both halves of that sentence against the files. A free line (`_ui_text`) is drawn by no
+screen yet: its bytes and its widths are held by `ui_kit.bats` alone. Beside them
 `pty_screens.bats` holds that no key on it erases, scrolls or draws a cell twice, that none of its screens
 breaks where ambiguous-width characters are drawn wide and that a hangup, Ctrl-C from the second level and
 Ctrl-C from the typed field each end it with status 130 and nothing written. `smoke.bats` runs its typed form
@@ -530,15 +535,22 @@ time: a slow redraw passes.
 `golden/glyphs.list` holds every character outside ASCII that reaches a screen: 15 of them, 9 of ambiguous
 width, none wide. A new one fails the test. The last line of the list counts the screens that break in a
 terminal set to draw ambiguous-width characters two columns wide (a setting of Terminal.app and iTerm2, off by
-default): 1 of 542, the typed list at 20x70. It was 34 of 402 while the editor's pane stood two columns further
+default): 1 of 552, the typed list at 20x70. It was 34 of 402 while the editor's pane stood two columns further
 right: at 60 columns a pane line with an arrow in it then reached the edge. Then it was 21 of 486. 20 of
 those were `cleat config` at 24x70, every screen of that walk: its rows were cut by characters to one column
 short of the window, with no budget for a dot or an arrow drawn wide. They left when `cleat config` moved onto
 the kit. The kit's builders budget every such character two columns (the dot of an empty tick box, an arrow in
 a label or a key hint, the ellipsis of a cut), so a frame made of them wraps no row under that setting in a
 window of 11 columns or more (see The demo screen for what is narrower). One test holds the demo's 55 stopped
-screens to 0 and one the 171 of `cleat config`. Drawn in place such a screen does not only wrap a row: its
-frame walks down a row on every key. Whether a font has the 15 characters is not checked by anything. The
+screens to 0, one the 171 of `cleat config` and one the 285 of the egress editor. Drawn in place such a screen
+does not only wrap a row: its frame walks down a row on every key.
+
+The editor's rows are made of the builders since 2026-11-15. Until then the editor cut each row by a count of
+its characters and one of its rows did wrap at 80 columns, which this count never showed because no scene
+stopped on it: among a service's hosts, a row with an empty tick box and a cut purpose was 79 characters and 81
+columns where the dot and the ellipsis are drawn wide. `egress-hosts-cut` stops there now. The count is of the
+walked screens and no more: `egress_ui.bats` builds every row of the editor at ten widths and holds each to the
+window by the same budget (`no row passes the last column but one`). Whether a font has the 15 characters is not checked by anything. The
 editor's mark for what is refused is `✖` (U+2716), the one `error` prints. It was `✘` (U+2718).
 
 ## The key hints
@@ -561,7 +573,7 @@ pack` (the flat list behind the Egress row of `cleat config`). The scenes `egres
 
 Every other test here trusts the emulator of `ptydrive.py`. The last test of `pty_screens.bats` feeds the bytes
 of every walk to tmux, a second emulator that shares no code with it. It compares rows, cursor, screen and
-attributes at every stop. On Linux that was 595 stopped screens in 58 walks with no difference, in tmux 3.3a.
+attributes at every stop. On Linux that was 608 stopped screens in 59 walks with no difference, in tmux 3.3a.
 The scenes `demo-resize` and `demo-narrow` are compared apart and none of their seven stops is: each comes after
 a resize of the shell's own screen, where tmux folds the lines again and xterm and the driver cut them. What
 stood there before the resize is no screen of cleat's to answer for.

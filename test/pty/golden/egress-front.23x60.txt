@@ -11,7 +11,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|  ▸ ● No limits            now
   7|    ○ Development tools
@@ -29,7 +29,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
   6 7-15 bold: No limits
@@ -46,7 +46,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    ○ No limits            now
   7|  ▸ ● Development tools
@@ -64,7 +64,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 5-5 dim: ○
   6 28-30 dim: now
   7 3-3 fg=cyan: ▸
@@ -83,7 +83,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    ○ No limits            now
   7|    ○ Development tools
@@ -101,7 +101,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 5-5 dim: ○
   6 28-30 dim: now
   7 5-5 dim: ○
@@ -119,7 +119,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    ○ No limits            now
   7|    ○ Development tools
@@ -137,7 +137,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 5-5 dim: ○
   6 28-30 dim: now
   7 5-5 dim: ○
@@ -154,7 +154,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    ○ No limits            now
   7|    ○ Development tools
@@ -174,7 +174,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 5-5 dim: ○
   6 28-30 dim: now
   7 5-5 dim: ○

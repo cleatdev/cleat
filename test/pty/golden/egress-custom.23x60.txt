@@ -11,11 +11,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space toggles, → opens)                1-4 of 5
+  8|  Services (space toggles, → opens)               1-4 of 5
   9|    [/] Find a service
  10|  ▸ [·] Code hosting        0 of 5
  11|    [·] Package registries  0 of 8
@@ -35,9 +35,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space toggles, → opens)                1-4 of 5
+  8 3-58 dim: Services (space toggles, → opens)               1-4 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 dim: ·
  10 9-20 bold: Code hosting
@@ -60,11 +60,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space toggles, → opens)                1-4 of 5
+  8|  Services (space toggles, → opens)               1-4 of 5
   9|    [/] Find a service
  10|  ▸ [✔] Code hosting        5 of 5
  11|    [·] Package registries  0 of 8
@@ -84,9 +84,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space toggles, → opens)                1-4 of 5
+  8 3-58 dim: Services (space toggles, → opens)               1-4 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: ✔
  10 9-20 bold: Code hosting
@@ -109,7 +109,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
@@ -133,7 +133,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
   8 3-59 dim: System packages (space toggles)                  1-4 of 5
  10 3-3 fg=cyan: ▸
@@ -154,7 +154,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
@@ -178,7 +178,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
   8 3-59 dim: System packages (space toggles)                  1-4 of 5
  10 6-6 dim: ·
@@ -198,7 +198,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|  apt-ubuntu (apt-get on Ubuntu)
   7|  ▸ [✔] archive.ubuntu.com        comes with the service
@@ -216,7 +216,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 3-12 bold: apt-ubuntu
   6 14-32 dim: (apt-get on Ubuntu)
   7 3-3 fg=cyan: ▸
@@ -238,11 +238,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space toggles, → opens)                1-4 of 5
+  8|  Services (space toggles, → opens)               1-4 of 5
   9|    [/] Find a service
  10|    [✔] Code hosting        5 of 5
  11|    [·] Package registries  0 of 8
@@ -262,9 +262,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: Services (space toggles, → opens)                1-4 of 5
+  8 3-58 dim: Services (space toggles, → opens)               1-4 of 5
  10 6-6 fg=green: ✔
  10 29-34 dim: 5 of 5
  11 6-6 dim: ·
@@ -287,11 +287,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|  ▸ Mode    open ›     (per box only, not saved here)
   7|
-  8|  Services (space toggles, → opens)                1-4 of 5
+  8|  Services (space toggles, → opens)               1-4 of 5
   9|    [/] Find a service
  10|    [✔] Code hosting        5 of 5
  11|    [·] Package registries  0 of 8
@@ -311,11 +311,11 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 3-3 fg=cyan: ▸
   6 13-16 bold: open
   6 24-53 dim: (per box only, not saved here)
-  8 3-59 dim: Services (space toggles, → opens)                1-4 of 5
+  8 3-58 dim: Services (space toggles, → opens)               1-4 of 5
  10 6-6 fg=green: ✔
  10 29-34 dim: 5 of 5
  11 6-6 dim: ·
@@ -336,11 +336,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine c…
+  4|  ! A caged box will not start on this engine: an engine …
   5|
   6|  ▸ Mode    off ›      (no control for new boxes)
   7|
-  8|  Services (space toggles, → opens)                1-4 of 5
+  8|  Services (space toggles, → opens)               1-4 of 5
   9|    [/] Find a service
  10|    [✔] Code hosting        5 of 5
  11|    [·] Package registries  0 of 8
@@ -360,11 +360,11 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 3-3 fg=cyan: ▸
   6 13-15 bold: off
   6 24-49 dim: (no control for new boxes)
-  8 3-59 dim: Services (space toggles, → opens)                1-4 of 5
+  8 3-58 dim: Services (space toggles, → opens)               1-4 of 5
  10 6-6 fg=green: ✔
  10 29-34 dim: 5 of 5
  11 6-6 dim: ·
@@ -382,11 +382,11 @@ ended    exit 0, terminal sane
  23 3-48 dim: ↑/↓ move  → change  ⏎ save  esc back  q cancel
 
 === end: main screen, cursor at row 23 col 1
-  1|  ! A caged box will not start on this engine: an engine c…
+  1|  ! A caged box will not start on this engine: an engine …
   2|
   3|  ▸ Mode    off ›      (no control for new boxes)
   4|
-  5|  Services (space toggles, → opens)                1-4 of 5
+  5|  Services (space toggles, → opens)               1-4 of 5
   6|    [/] Find a service
   7|    [✔] Code hosting        5 of 5
   8|    [·] Package registries  0 of 8
@@ -405,11 +405,11 @@ ended    exit 0, terminal sane
  21|
  22|  ▸ Cancelled.
 --- colour
-  1 3-59 fg=214: ! A caged box will not start on this engine: an engine c…
+  1 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   3 3-3 fg=cyan: ▸
   3 13-15 bold: off
   3 24-49 dim: (no control for new boxes)
-  5 3-59 dim: Services (space toggles, → opens)                1-4 of 5
+  5 3-58 dim: Services (space toggles, → opens)               1-4 of 5
   7 6-6 fg=green: ✔
   7 29-34 dim: 5 of 5
   8 6-6 dim: ·

@@ -105,6 +105,15 @@ _plainw() {
 # The widest row of what was written. A carriage return starts a row again:
 # a frame ends with one and every write of a typed field's row starts with one.
 _widest() { tr '\r' '\n' | _plainw | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'; }
+# The widest row of what was written where a terminal draws the characters
+# of ambiguous width two columns wide, a setting of Terminal.app and iTerm2:
+# the dot of a tick box, the ellipsis, both radio dots and the four arrows
+# count two columns, every other glyph one.
+_widest_wide() {
+  tr '\r' '\n' | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' \
+    | sed 's/▸/>/g; s/✔/v/g; s/‹/</g; s/›/>/g; s/✖/x/g; s/⏎/E/g; s/·/../g; s/…/~~/g; s/↑/^^/g; s/↓/vv/g; s/←/<</g; s/→/>>/g; s/●/oo/g; s/○/oo/g' \
+    | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'
+}
 # The lines of a painted frame. Its last line ends in no newline, so wc -l
 # would count one too few.
 _frame_lines() { grep -c ''; }
@@ -339,6 +348,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
 }
 
 @test "egress draw: a pane line longer than the width is cut with an ellipsis and the pane stays 4 lines" {
+  ui_utf8
   _rows_of 30 80
   _egress_editor_load ""
   _egress_measure
@@ -347,20 +357,24 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_pane_set() { _EGP=("$long" "! $long" "✖ $long" ""); }
   run _widest < <(_egress_draw 0)
   assert [ "$output" -lt 80 ]
-  # A cut line ends on the last column but one: the pane's width is the
-  # window's less the four columns before it. Two columns short and the
-  # pane still counted from column 7, where it stood until 2026-11.
-  assert_output 79
+  run _widest_wide < <(_egress_draw 0)
+  assert [ "$output" -lt 80 ]
   run _frame_lines < <(_egress_draw 0)
   assert_output 29
   run _plain "$(_egress_draw 0)"
   assert_output --partial "x…"
-  # The pane starts at column 5, where the name of a row starts. Read with
-  # each glyph as one ASCII character: the cut is ~ and the error mark x.
+  # The pane starts at column 5, where the name of a row starts. Its width
+  # is the window's less its last column and the four columns before it,
+  # 75 at 80 columns. A cut line ends one column short of that, in column
+  # 78: the kit keeps a column for the ellipsis, which a terminal may draw
+  # two columns wide. Until the rows were made by the kit's builders the
+  # ellipsis stood in column 79, which is the last column where it is drawn
+  # wide. Read with each glyph as one ASCII character: the cut is ~ and the
+  # error mark x.
   run _plainw <<< "$(_egress_draw 0)"
-  assert_line "    $(printf 'x%.0s' $(seq 1 74))~"
-  assert_line "    ! $(printf 'x%.0s' $(seq 1 72))~"
-  assert_line "    x $(printf 'x%.0s' $(seq 1 72))~"
+  assert_line "    $(printf 'x%.0s' $(seq 1 73))~"
+  assert_line "    ! $(printf 'x%.0s' $(seq 1 71))~"
+  assert_line "    x $(printf 'x%.0s' $(seq 1 71))~"
 }
 
 @test "egress draw: a block of your own shows the error mark every command prints, red on its row and in a service's hosts, plain in the typed list" {
@@ -396,6 +410,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
 }
 
 @test "egress draw: a refusal keeps its own two lines while each fits the pane beside the mark and is folded once one does not" {
+  ui_utf8
   mkdir -p "$CLEAT_CONFIG_DIR"
   _validated
   _rows_of 30 80
@@ -462,7 +477,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   local c r frames i
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\npack = npm\nallow = a-rather-long-host-name-for-the-host-column.example.com\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
-  for c in 80 78 77 60; do
+  for c in 80 79 78 60; do
     _rows_of 60 "$c"
     _egress_editor_load ""
     _egress_measure
@@ -488,6 +503,305 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_measure
   run _widest < <(_egress_draw 1)
   assert [ "$output" -lt 80 ]
+}
+
+@test "egress draw: no row passes the last column but one where a terminal draws the dot of a tick box, the ellipsis, a radio dot and the arrows two columns wide" {
+  # Until the rows were made by the screen kit's builders the editor cut a
+  # row by its characters. In a terminal set to draw the characters of
+  # ambiguous width wide, a row with an empty tick box and a cut tag was 81
+  # columns in a window of 80 (dev.azure.com among a service's hosts): it
+  # wrapped and the frame walked down the window a row on every key. A
+  # builder budgets each of those characters two columns, so no row can.
+  # Every row of the list, every service's hosts, the choices and the
+  # grouped list, at the widths where a layout or a cut changes.
+  trap - DEBUG
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  local c i g frames
+  printf '[egress]\nmode = strict\npack = npm\nallow = a-rather-long-host-name-for-the-host-column.example.com\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  for c in 60 61 62 64 78 79 80 81 93 120; do
+    _rows_of 60 "$c"
+    _egress_editor_load ""
+    _egress_measure
+    frames=""
+    i=0
+    while [ "$i" -lt "${#_EGR[@]}" ]; do
+      frames+="$(_egress_draw "$i")"$'\n'
+      i=$((i + 1))
+    done
+    i=0
+    while [ "$i" -lt "${#_EGC_P[@]}" ]; do
+      _egress_hosts_open "$i"
+      _EG_HCUR=$(( ${#_EGH[@]} - 1 ))
+      frames+="$(_egress_draw)"$'\n'
+      _EG_SCREEN=list
+      i=$((i + 1))
+    done
+    _egress_front_open
+    i=0
+    while [ "$i" -lt "${#_EGFR[@]}" ]; do
+      _EG_FCUR="$i"
+      _egress_front_apply "${_EGFR[i]}"
+      frames+="$(_egress_draw)"$'\n'
+      i=$((i + 1))
+    done
+    _grouped_list
+    for g in top 0 1 2 3 4; do
+      [ "$g" = top ] || _egress_group_open "$g"
+      _EG_CUR=0
+      while [ "$_EG_CUR" -lt "${#_EGR[@]}" ]; do
+        frames+="$(_egress_draw)"$'\n'
+        _EG_CUR=$((_EG_CUR + 1))
+      done
+    done
+    run _widest_wide <<< "$frames"
+    assert [ "$output" -lt "$c" ]
+    # Counted a column a character, the frames reach no further either.
+    run _widest <<< "$frames"
+    assert [ "$output" -lt "$c" ]
+    # Every view was in it.
+    run _plain "$frames"
+    assert_output --partial "Packs (space toggles)"
+    assert_output --partial "dev.azure.com"
+    assert_output --partial "● No limits"
+    assert_output --partial "More tools (space toggles)"
+  done
+}
+
+@test "egress draw: a row that fits is drawn whole and a row that is cut keeps a column for its ellipsis, as a label with an arrow does for its counter" {
+  # What the kit's count changes on the screen, at 80 columns. A name, a tag
+  # or a line that fits is drawn as it always was. One that is cut ends one
+  # column earlier than it did: the column is the ellipsis's own, for a
+  # terminal that draws it two columns wide. The counter of a label that
+  # holds an arrow stands one column further left for the same reason. A
+  # label of plain letters keeps its counter where it was.
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  local h47 h48
+  h47="$(printf 'h%.0s' $(seq 1 43)).com"
+  h48="$(printf 'k%.0s' $(seq 1 44)).com"
+  printf '[egress]\nmode = strict\nallow = %s\nallow = %s\nallow = a.example.com\nallow = b.example.com\n' "$h47" "$h48" > "$CLEAT_GLOBAL_CONFIG"
+  _rows_of 24 80
+  _grouped_list
+  _egress_cursor_to "host:$h47"
+  _egress_measure
+  _egress_frame_build "$_EG_CUR"
+  # The warning of the head: one mark and amber from it to its end. It is
+  # cut, so it ends in column 78.
+  run printf '%s' "$_UI_F"
+  assert_line --index 2 "  $(printf '%b' "$AMBER")! A caged box will not start on this engine: an engine cleat could not iden…"$'\033[0m\033[K'
+  run _plainw <<< "$_UI_F"
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not iden~"
+  # A name of 47 characters is the name column's width: whole. Its tag
+  # stands in column 57.
+  assert_line "  > [v] $h47 ! not checked"
+  _egress_cursor_to "host:$h48"
+  _egress_frame_build "$_EG_CUR"
+  run _plainw <<< "$_UI_F"
+  # One character more and it is cut: 45 characters and the ellipsis, where
+  # 46 and the ellipsis stood. The tag keeps its column.
+  assert_line "  > [v] ${h48:0:45}~  ! not checked"
+  # The two labels with their counters: the one with the arrow ends in
+  # column 78, the one without in column 79, where both ended before.
+  assert_line --regexp '^  Services \(space toggles, > opens\) {35}[0-9]-[0-9] of 5$'
+  assert_line --regexp '^  Hosts \(space toggles\) {48}[0-9]-[0-9] of 4$'
+}
+
+@test "egress draw: every kind of row keeps its name, its words and its tag in the columns it had before the builders made it, at 80 and at 60 columns" {
+  # The editor hands a builder a name, a width for it, the words, a tag and
+  # the tag's column. Those numbers are the editor's own layout and each is
+  # read here off a row. The golden frames hold the same rows in a real
+  # terminal. Read with each glyph as one ASCII character.
+  trap - DEBUG
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  printf '[egress]\nmode = strict\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  # 80 columns, the flat list: a pack's name in column 9, its purpose in
+  # column 27 and its tag in column 57, where a host's tag stands too.
+  _rows_of 40 80
+  _egress_editor_load ""
+  _egress_measure
+  _egress_frame_build 2
+  run _plainw <<< "$_UI_F"
+  assert_line "  Packs (space toggles)                                              1-20 of 26"
+  assert_line "    [/] Find a pack"
+  assert_line "  > [v] npm               npm, pnpm and yarn"
+  assert_line "    [.] github-objects    LFS and release downloads     ! anyone can upload"
+  assert_line "    [.] apt-image-extras  Docker's apt repository"
+  assert_line "    [v] docs.rs                                         ! not checked"
+  assert_line "    [x] api.github.com                                  blocked"
+  assert_line "    [+] Add a host"
+  assert_line "  On save: 7 hosts allowed"
+  assert_line "  ^/v move  space toggle  > open  E save  q cancel"
+  # The head and the foot by their bytes: the name bold with what it edits
+  # dim in a parenthesis, the context line dim, the status line's label dim
+  # and its words not, the key hints dim. A note takes the status line for
+  # one frame, dim.
+  local b=$'\033[1m' d=$'\033[2m' r=$'\033[0m' k=$'\033[K'
+  run printf '%s' "$_UI_F"
+  assert_line --index 0 "  ${b}Cleat egress${r} ${d}(what every box may reach)${r}${k}"
+  assert_line --index 1 "  ${d}Claude Code's own 5 hosts are always allowed.${r}${k}"
+  assert_line "  ${d}On save:${r} 7 hosts allowed${k}"
+  assert_line "  ${d}↑/↓ move  space toggle  → open  ⏎ save  q cancel${r}${k}"
+  _EGE_MSG="Added docs.rs as a host of your own."
+  _egress_frame_build 2
+  run printf '%s' "$_UI_F"
+  assert_line "  ${d}Added docs.rs as a host of your own.${r}${k}"
+  refute_output --partial "On save:"
+  _egress_frame_build 2
+  run printf '%s' "$_UI_F"
+  assert_line "  ${d}On save:${r} 7 hosts allowed${k}"
+  # A service's hosts: the name of the service as a title, a tag in column
+  # 49.
+  _egress_ix_of npm
+  _egress_hosts_open "$_EGX"
+  _EG_HCUR=1
+  _egress_frame_build
+  run printf '%s' "$_UI_F"
+  assert_line "  ${b}npm${r} ${d}(npm, pnpm and yarn)${r}${k}"
+  run _plainw <<< "$_UI_F"
+  assert_line "  npm (npm, pnpm and yarn)"
+  assert_line "    [v] registry.npmjs.org                      comes with the pack"
+  assert_line "  > [.] registry.yarnpkg.com                    The yarn registry mirror"
+  _EG_SCREEN=list
+  # The choices: a label in column 7, its words in column 27, now in column
+  # 75.
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "    o Development tools   GitHub, npm, PyPI, apt and the usual registries"
+  assert_line "  > o Custom              pick services and sites yourself                now"
+  # The groups: a label in column 9, its words in column 29, the count in
+  # column 72. Then a filter, eleven columns after the find row's words.
+  _grouped_list
+  _egress_frame_build "$_EG_CUR"
+  run _plainw <<< "$_UI_F"
+  assert_line "  > [.] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    0 of 5"
+  assert_line "    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8"
+  assert_line "    [.] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4"
+  _EGE_FILTER=git
+  _egress_rows_build
+  _egress_measure "$_EGE_NPACK"
+  _egress_frame_build 1
+  run _plainw <<< "$_UI_F"
+  assert_line "  Services matching \"git\" (space toggles)                               4 of 26"
+  assert_line "  > [/] Find a service           git"
+  # 60 columns, where no words stand beside a name: a pack's and a host's
+  # tag in column 27, a group's count in column 29, now in column 28 and a
+  # tag among a service's hosts in column 35.
+  _rows_of 40 60
+  _egress_editor_load ""
+  _egress_measure
+  _egress_frame_build 2
+  run _plainw <<< "$_UI_F"
+  assert_line "  Packs (space toggles)                          1-20 of 26"
+  assert_line "  > [v] npm"
+  assert_line "    [.] github-objects    ! anyone can upload"
+  assert_line "    [v] docs.rs           ! not checked"
+  assert_line "    [x] api.github.com    blocked"
+  _egress_ix_of npm
+  _egress_hosts_open "$_EGX"
+  _EG_HCUR=1
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "    [v] registry.npmjs.org        comes with the pack"
+  assert_line "  > [.] registry.yarnpkg.com      The yarn registry mirror"
+  _EG_SCREEN=list
+  _egress_editor_load ""
+  _egress_measure
+  _egress_front_open
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "    o Development tools"
+  assert_line "  > o Custom               now"
+  _grouped_list
+  _egress_frame_build "$_EG_CUR"
+  run _plainw <<< "$_UI_F"
+  assert_line "  > [.] Code hosting        0 of 5"
+  assert_line "    [-] Package registries  1 of 8"
+}
+
+@test "egress groups: a count of two digits leaves the words a column less, one for an empty tick box and one for their ellipsis" {
+  # The count stands in one column for every group, one column after the 42
+  # the words may take. A count too long for that leaves the words what
+  # remains once it and two columns more have theirs: a terminal may draw
+  # the dot of an empty tick box and the ellipsis of cut words two columns
+  # wide. No group has ten services today. This one is made up.
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  _rows_of 40 80
+  _grouped_list
+  _egress_group_state() { _EGN=10; _EGM=12; _EGS=none; _EGGH=0; }
+  _ui_begin
+  _egress_group_line 4 0
+  run _plainw <<< "$_UI_F"
+  # 80 columns less the last, less 30 before the words' column ends and the
+  # 8 of the count: 41, one less for the ellipsis: 40. The words are 42
+  # characters, so 38 of them and the ellipsis.
+  assert_output "    [.] More tools          Docker Hub, Hugging Face, Playwright, ~  10 of 12"
+  run _widest_wide <<< "$_UI_F"
+  assert_output 79
+  # With room for all 42 the count stands in column 72, as a short one does.
+  _rows_of 40 82
+  _ui_measure
+  _egress_measure
+  _ui_begin
+  _egress_group_line 4 0
+  run _plainw <<< "$_UI_F"
+  assert_output "    [.] More tools          Docker Hub, Hugging Face, Playwright, docs 10 of 12"
+}
+
+@test "egress pane: a pack's hosts and a host's purpose fill the pane from column 5, where it is drawn" {
+  # The pane moved from column 7 to column 5 in 2026-11 and two of its
+  # functions went on counting it from column 7: the first line of a pack
+  # named a host fewer than the pane holds and a host's purpose was folded
+  # two columns early. At 80 columns the pane holds 75.
+  _validated
+  _rows_of 30 80
+  _egress_editor_load ""
+  _egress_measure
+  local ix x y z w75 w76
+  _egress_ix_of npm
+  ix="$_EGX"
+  x="$(printf 'x%.0s' $(seq 1 18)).com"
+  y="$(printf 'y%.0s' $(seq 1 19)).com"
+  z="$(printf 'z%.0s' $(seq 1 19)).com"
+  # Three hosts whose line is 75 characters: every one is named.
+  _EGC_HOSTS[ix]="$x"$'\n'"$y"$'\n'"$z"
+  _EGC_CNT[ix]=3
+  _EGP=("" "" "" "")
+  _egress_pack_pane "$ix"
+  assert_equal "${#_EGP[0]}" 75
+  assert_equal "${_EGP[0]}" "$x, $y and $z"
+  # Drawn, the line ends in the last column but one and is not cut.
+  _ui_begin
+  _egress_pane_lines
+  run _plainw <<< "$_UI_F"
+  assert_line "    $x, $y and $z"
+  # One character more is one too many: the last host is counted.
+  _EGC_HOSTS[ix]="$x"$'\n'"$y"$'\n'"z$z"
+  _egress_pack_pane "$ix"
+  assert_equal "${_EGP[0]}" "$x, $y and 1 more"
+  # A host's purpose of 75 characters stands on one line, with the risk
+  # under it. One more and it is folded onto two.
+  _egress_hosts_open "$ix"
+  _egress_host_ix registry.npmjs.org
+  w75="$(printf 'w%.0s' $(seq 1 37)) $(printf 'v%.0s' $(seq 1 37))"
+  w76="${w75}u"
+  _EGK_W[_EGX]="$w75"
+  _egress_hosts_pane "def:registry.npmjs.org"
+  assert_equal "${_EGP[0]}" "$w75"
+  assert_equal "${_EGP[1]}" "Reaches this service and nothing else."
+  _egress_host_ix registry.npmjs.org
+  _EGK_W[_EGX]="$w76"
+  _egress_hosts_pane "def:registry.npmjs.org"
+  assert_equal "${_EGP[0]}" "$(printf 'w%.0s' $(seq 1 37))"
+  assert_equal "${_EGP[1]}" "$(printf 'v%.0s' $(seq 1 37))u"
+  assert_equal "${_EGP[2]}" "Reaches this service and nothing else."
 }
 
 @test "egress draw: a risk word keeps its colour after the cut" {
@@ -969,16 +1283,27 @@ pack = github"
   _egress_frame_build
   run _plainw <<< "$_UI_F"
   assert_line "  ^/v move  space type the name  E save  esc back  q cancel"
-  # Esc is named only where the line then still ends one column short of
-  # the window. Counted on plain ASCII, which every locale counts alike: 16
-  # characters and the 10 of the item, after the margin of 2, end on column
-  # 28, so a window of 29 columns is the first that names it.
-  _EG_COLS=28
-  _egress_legend_back "x move  q cancel"
-  assert_equal "$_EGT" "x move  q cancel"
-  _EG_COLS=29
-  _egress_legend_back "x move  q cancel"
-  assert_equal "$_EGT" "x move  esc back  q cancel"
+  # Esc is named only where the whole line fits the window by the kit's
+  # count, which budgets each arrow of the first item two columns: 57
+  # characters are 59 columns and end, after the margin of 2, on column 61.
+  # So a window of 62 columns is the first that names it. Until the rows
+  # were made by the kit's builders the editor counted characters and named
+  # it from 60, where a terminal that draws the arrows wide had the line
+  # end in its last column. Esc works where it is not named.
+  ui_utf8
+  _rows_of 40 62
+  _ui_measure
+  _egress_measure
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "  ^/v move  space type the name  E save  esc back  q cancel"
+  _rows_of 40 61
+  _ui_measure
+  _egress_measure
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "  ^/v move  space type the name  E save  q cancel"
+  refute_output --partial "esc back"
 }
 
 @test "egress picker: a host added on its own from a pack's hosts is saved as a host of yours" {
@@ -2829,7 +3154,7 @@ pack = npm"
       dev) _dev_file "deny = api.github.com" ;;
       open) printf '[egress]\nmode = open\npack = npm\nallow = a-rather-long-host-name-for-the-host-column.example.com\ndeny = api.github.com\ndeny = x.example.com\n' > "$CLEAT_GLOBAL_CONFIG" ;;
     esac
-    for c in 80 78 77 60; do
+    for c in 80 79 78 60; do
       _rows_of 60 "$c"
       _egress_editor_load ""
       _egress_measure
@@ -2865,15 +3190,19 @@ pack = npm"
       refute_output --partial "…"
     done
   done
-  # The mark and the words beside a label, where there is room for them.
+  # The mark and the words beside a label, where there is room for them:
+  # from 79 columns. The row is 77 columns and its dot may be drawn two
+  # columns wide, which the kit budgets. The last column of a window is
+  # never written. Until the rows were made by the kit's builders it was
+  # drawn from 78.
   _dev_file
-  _rows_of 60 78
+  _rows_of 60 79
   _egress_editor_load ""
   _egress_measure
   _egress_front_open
   run _plain "$(_egress_draw)"
   assert_output --partial "  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries now"
-  _rows_of 60 77
+  _rows_of 60 78
   _egress_editor_load ""
   _egress_measure
   _egress_front_open
@@ -3679,7 +4008,7 @@ c|Files|Files of anyone|pypi aws maven"
   _validated
   local c g frames
   _dev_file "allow = a-rather-long-host-name-for-the-host-column.example.com" "deny = api.github.com"
-  for c in 80 78 77 60; do
+  for c in 80 79 78 60; do
     _rows_of 60 "$c"
     _grouped_list
     frames=""
@@ -3703,14 +4032,14 @@ c|Files|Files of anyone|pypi aws maven"
     assert_output --partial "More tools (space toggles)"
     assert_output --partial "Services matching \"a\" (space toggles)"
   done
-  # The words beside a label are drawn at 78 columns and more, as a pack's
-  # purpose is. The count is drawn at every width.
-  _rows_of 60 78
+  # The words beside a label are drawn from 79 columns, as a pack's purpose
+  # is. The count is drawn at every width.
+  _rows_of 60 79
   _grouped_list
   run _plain "$(_egress_draw)"
   assert_output --partial "  ▸ [✔] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    5 of 5"
   assert_output --partial "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
-  _rows_of 60 77
+  _rows_of 60 78
   _grouped_list
   run _plain "$(_egress_draw)"
   assert_output --partial "  ▸ [✔] Code hosting        5 of 5"
@@ -3820,7 +4149,7 @@ c|Files|Files of anyone|pypi aws maven"
   local c i frames max r
   printf '[egress]\nmode = strict\npack = github\npack = npm\npack = dotnet\npack = azure-cli\nallow = a-rather-long-host-name-for-the-host-column.example.com\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
   printf '[egress]\npack = go\nallow = docs.rs\ndeny = x.example.com\n' > "$_EGRESS_BOXES_DIR/$(_egress_target_cname main)"
-  for c in 80 78 77 60; do
+  for c in 80 79 78 60; do
     _rows_of 60 "$c"
     _egress_editor_load main
     _egress_measure
@@ -3985,7 +4314,7 @@ c|Files|Files of anyone|pypi aws maven"
   assert_output --partial "  Cleat egress (what every box may reach)"
   assert_output --partial "Mode strict (only the hosts ticked below)"
   assert_output --partial "done saves. q leaves."
-  # Narrower than 78 columns the words beside a label go, as on the screen.
+  # Narrower than 79 columns the words beside a label go, as on the screen.
   _rows_of 40 59
   run _egress_picker_tui "" "" front <<< "q"
   run _plain "$output"
@@ -4800,6 +5129,22 @@ objects.githubusercontent.com"
   # A line that fits is printed as it was, colour and all.
   _egress_review_fold $'  \033[1mSave what every box may reach?\033[0m\n\n    Mode      strict, only the hosts ticked'
   assert_equal "$_EGFOLD" $'  \033[1mSave what every box may reach?\033[0m\n\n    Mode      strict, only the hosts ticked'
+  # Colour codes take no column, in a line and in each of its words. A line
+  # of 79 characters in two colours is as long as a window of 80 holds and
+  # stays whole. Counted with its codes it would be 95 and be folded.
+  local w39a w39b w35a w35b w20
+  w39a="$(printf 'a%.0s' $(seq 1 39))"
+  w39b="$(printf 'b%.0s' $(seq 1 39))"
+  _egress_review_fold $'\033[2m'"$w39a"$'\033[0m \033[1m'"$w39b"$'\033[0m'
+  assert_equal "$_EGFOLD" $'\033[2m'"$w39a"$'\033[0m \033[1m'"$w39b"$'\033[0m'
+  # A line that is folded keeps two words of 35 on its first row: 71
+  # columns. Counted with their codes they would be 87 and the second would
+  # go to a row of its own.
+  w35a="$(printf 'a%.0s' $(seq 1 35))"
+  w35b="$(printf 'b%.0s' $(seq 1 35))"
+  w20="$(printf 'c%.0s' $(seq 1 20))"
+  _egress_review_fold $'\033[2m'"$w35a"$'\033[0m \033[1m'"$w35b"$'\033[0m '"$w20"
+  assert_equal "$_EGFOLD" $'\033[2m'"$w35a"$'\033[0m \033[1m'"$w35b"$'\033[0m\n'"$w20"
 }
 
 @test "egress review: Development tools names what it adds where the names fit and counts the rest of the set" {

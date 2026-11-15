@@ -14758,12 +14758,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_editor_fit" "no drawn line is wider than the terminal" "$CLI" "$EGRESS_UI_BATS"
 
+# A host row with no width for its name: the name is as long as it is and
+# the tag follows it, out of the column the tags of the list stand in.
 cat > "$SED_TMP" << 'SED'
 /^_egress_host_line()/,/^}$/{
-  s@^  _ui_fit "\$h" "\$nw"$@  _ui_fit "$h" 200@
+  s@^  _ui_row "\$on" "\$mark" "\$h" \$(( col - 9 )) @  _ui_row "$on" "$mark" "$h" 200 @
 }
 SED
-try "vnext_egress_host_row_fit" "no drawn line is wider than the terminal" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_host_row_fit" "a row that fits is drawn whole and a row that is cut keeps a column for its ellipsis" "$CLI" "$EGRESS_UI_BATS"
 
 # The ring's open is never written.
 cat > "$SED_TMP" << 'SED'
@@ -18425,10 +18427,10 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_front_config_door" "the global editor and a box's editor both open on the choices" "$CLI" "$EGRESS_UI_BATS"
 
-# Below 78 columns the words beside a label go, as a pack's purpose does.
+# Below 79 columns the words beside a label go, as a pack's purpose does.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_front()/,/^}$/{
-  s@^    if \[ "\$_EG_COLS" -ge 78 \]; then$@    if [ "$_EG_COLS" -ge 60 ]; then@
+  s@^    if \[ "\$_EG_COLS" -ge "\$_EGRESS_WIDE_COLS" \]; then$@    if [ "$_EG_COLS" -ge 60 ]; then@
 }
 SED
 try "vnext_egress_front_narrow_width" "no line of the front screen is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
@@ -18542,10 +18544,10 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_grp_page" "the page is the rows the list has" "$CLI" "$EGRESS_UI_BATS"
 
-# The words beside a group's label are dropped below 78 columns.
+# The words beside a group's label are dropped below 79 columns.
 cat > "$SED_TMP" << 'SED'
 /^_egress_group_line()/,/^}$/{
-  s@^  if \[ "\$_EG_COLS" -ge 78 \]; then$@  if [ "$_EG_COLS" -ge 60 ]; then@
+  s@^  if \[ "\$_EG_COLS" -ge "\$_EGRESS_WIDE_COLS" \]; then$@  if [ "$_EG_COLS" -ge 60 ]; then@
 }
 SED
 try "vnext_egress_grp_narrow_width" "no line of the grouped list is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
@@ -18723,7 +18725,7 @@ try "vnext_egress_uir09_own_list_keys" "the list a choice opens starts on the fi
 # The footer of the mode row offers the one arrow that turns the ring there.
 cat > "$SED_TMP" << 'SED'
 /^_egress_legend_line()/,/^}$/{
-  /^  if \[ "\$_EGE_FRONT" = 1 \] && \[ "\$1" = mode \]; then t=/d
+  s@^      if \[ "\$_EGE_FRONT" = 1 \]; then a="→ change"; fi ;;$@      : ;;@
 }
 SED
 try "vnext_egress_uir09_mode_legend" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
@@ -18731,7 +18733,7 @@ try "vnext_egress_uir09_mode_legend" "the list a choice opens starts on the firs
 # And no ‹ is drawn beside a mode the left arrow does not turn.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_list()/,/^}$/{
-  /^    if \[ "\$_EGE_FRONT" = 1 \]; then t=" "; fi$/d
+  /^  if \[ "\$_EGE_FRONT" = 1 \]; then v=0; fi$/d
 }
 SED
 try "vnext_egress_uir09_mode_glyph" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
@@ -18956,7 +18958,7 @@ try "vnext_egress_uir01_pane_counts_site" "a group never reads empty while a sit
 # The service picked site by site reads a dash while one of them is on.
 cat > "$SED_TMP" << 'SED'
 /^_egress_pack_line()/,/^}$/{
-  /^    if \[ "\$_EGN" -gt 0 \]; then tick=/d
+  /^    if \[ "\$_EGN" -gt 0 \]; then mark=some; fi$/d
 }
 SED
 try "vnext_egress_uir01_pack_row_dash" "a group never reads empty while a site of its own is allowed" "$CLI" "$EGRESS_UI_BATS"
@@ -20182,17 +20184,20 @@ try "vnext_session_teardown_name_unset" "a command that failed inside a session 
 PTY_SCREENS_BATS="$REPO_ROOT/test/unit/pty_screens.bats"
 
 # The dot of the chosen row turned from green to cyan. No character moved.
+# The dot is drawn by the kit's row builder since the editor's rows are made
+# by it.
 cat > "$SED_TMP" << 'SED'
-/^_egress_frame_front()/,/^}$/{
-  s@[$]{_UI_R} [$]{_UI_G}@${_UI_R} ${_UI_C}@
+/^_ui_row()/,/^}$/{
+  s@radio-on) mark="[$]{_UI_G}●@radio-on) mark="${_UI_C}●@
 }
 SED
 try "vnext_screens_egress_colour_only" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 
-# The title of every frame moved one column to the left.
+# The title of every frame moved one column to the left. The kit's title
+# builder draws it.
 cat > "$SED_TMP" << 'SED'
-/^_egress_frame_build()/,/^}$/{
-  s@_ui_line "  [$]{_UI_B}Cleat egress@_ui_line " ${_UI_B}Cleat egress@
+/^_ui_title()/,/^}$/{
+  s@_ui_line "  [$]{_UI_B}[$]{name}[$]{_UI_R} [$]{_UI_D}@_ui_line " ${_UI_B}${name}${_UI_R} ${_UI_D}@
 }
 SED
 try "vnext_screens_egress_one_column" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
@@ -20286,7 +20291,7 @@ try "vnext_egress_pty_rule_frame_scrolls" "every screen stays inside the window 
 
 # The line under a warning in the egress pane fell back to dim.
 cat > "$SED_TMP" << 'SED'
-/^_egress_pane_lines()/,/^}$/{
+/^_ui_pane()/,/^}$/{
   s@ || \[ "[$]prev" = "[$]_UI_A" \]@@
 }
 SED
@@ -20295,7 +20300,7 @@ try "vnext_ui_amber_second_line" "the Development tools warning is amber on both
 # The line under a refusal lost its red while the one under a warning kept
 # its amber: the first rule given away for the second.
 cat > "$SED_TMP" << 'SED'
-/^_egress_pane_lines()/,/^}$/{
+/^_ui_pane()/,/^}$/{
   s@\[ "[$]prev" = "[$]_UI_E" \] || @@
 }
 SED
@@ -20577,6 +20582,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_close_drops_traps" "a region holds the interrupt and the resize while it is open" "$CLI" "$UI_KIT_BATS"
 
+# A close that leaves the interrupt, TERM and the hangup ignored. The rest of
+# the command and every program it starts (the save, a pull, a session) would
+# then take no Ctrl-C. The test read past it while it took every ignored
+# signal out of what it compared.
+cat > "$SED_TMP" << 'SED'
+/^_ui_close()/,/^}$/{
+  s/^  trap - INT TERM HUP WINCH$/  trap - WINCH; trap '' INT TERM HUP/
+}
+SED
+try "vnext_ui_close_ignores_signals" "a region holds the interrupt and the resize while it is open" "$CLI" "$UI_KIT_BATS"
+
 # The drain, wrong both ways. First it empties the terminal's queue although
 # the program's input is no terminal. Then it reads nothing from the queue
 # at all.
@@ -20741,9 +20757,10 @@ SED
 try "vnext_egress_typed_fresh_enter_words" "No limits with no policy on disk writes no file" "$CLI" "$EGRESS_UI_BATS"
 
 # The pane back at column 7, two columns right of where a row's name starts.
+# The kit's pane builder draws it.
 cat > "$SED_TMP" << 'SED'
-/^_egress_pane_lines()/,/^}$/{
-  s@_ui_line "    [$]{c}[$]{t}[$]{_UI_R}"@_ui_line "      ${c}${t}${_UI_R}"@
+/^_ui_pane()/,/^}$/{
+  s@_ui_line "    [$]{c}[$]{_UI_T}[$]{_UI_R}"@_ui_line "      ${c}${_UI_T}${_UI_R}"@
 }
 SED
 try "vnext_egress_pane_column" "a pane line longer than the width is cut with an ellipsis" "$CLI" "$EGRESS_UI_BATS"
@@ -20751,8 +20768,8 @@ try "vnext_egress_pane_column" "a pane line longer than the width is cut with an
 # The pane counted its width from column 7 still, so a long line was cut two
 # columns short of the window.
 cat > "$SED_TMP" << 'SED'
-/^_egress_pane_lines()/,/^}$/{
-  s@^  w=[$](( _EG_COLS - 1 - 4 ))$@  w=$(( _EG_COLS - 1 - 6 ))@
+/^_ui_pane()/,/^}$/{
+  s@^    _ui_cut "[$]t" [$](( _UI_W - 4 ))$@    _ui_cut "$t" $(( _UI_W - 6 ))@
 }
 SED
 try "vnext_egress_pane_width" "a pane line longer than the width is cut with an ellipsis" "$CLI" "$EGRESS_UI_BATS"
@@ -20768,25 +20785,35 @@ try "vnext_egress_refusal_width" "a refusal keeps its own two lines while each f
 # The Mode label bold under the cursor again, the one label of the editor
 # that changed its weight with the cursor.
 cat > "$SED_TMP" << 'SED'
-/^_egress_frame_list()/,/^}$/{
-  s@▸[$]{_UI_R} Mode  [$]{t} @▸${_UI_R} ${_UI_B}Mode${_UI_R}  ${t} @
+/^_ui_value()/,/^}$/{
+  s@▸[$]{_UI_R} [$]{label}  [$]{l} @▸${_UI_R} ${_UI_B}${label}${_UI_R}  ${l} @
 }
 SED
 try "vnext_egress_mode_label_weight" "the Mode label keeps the default weight under the cursor" "$CLI" "$EGRESS_UI_BATS"
 
-# The ballot x again where the editor shows what is refused: a second mark
-# beside the one error prints. On a blocked host's row, in a service's
-# hosts, on a refusal in the pane and in the typed list.
+# What the editor shows as refused. The mark itself is the screen kit's
+# since the rows are made by its builders: one line draws it on a blocked
+# host's row and in a service's hosts. So first the ballot x again, a second
+# mark beside the one error prints. Then a blocked host drawn with an empty
+# tick box, on its row and in a service's hosts. The refusal in the pane and
+# the typed list follow.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@no) mark="\[[$]{_UI_E}✖@no) mark="[${_UI_E}✘@
+}
+SED
+try "vnext_egress_error_mark_glyph" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^_egress_host_line()/,/^}$/{
-  s@✖@✘@
+  s@blocked|gblock) mark=no ;;@blocked|gblock) mark=off ;;@
 }
 SED
 try "vnext_egress_error_mark_row" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_hosts()/,/^}$/{
-  s@✖@✘@
+  s@blocked|gblock) mark=no ;;@blocked|gblock) mark=off ;;@
 }
 SED
 try "vnext_egress_error_mark_hosts" "a block of your own shows the error mark every command prints" "$CLI" "$EGRESS_UI_BATS"
@@ -20873,7 +20900,7 @@ try "vnext_egress_typed_list_eof_closing_word" "egress typed picker: q and end o
 # A service's hosts named neither Esc nor q again.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_hosts()/,/^}$/{
-  s@^  _egress_legend_back "[$]t"$@  _EGT="${t%  q cancel}"@
+  s@ "⏎ save" "esc back" "q cancel" ;;$@ "⏎ save" ;;@
 }
 SED
 try "vnext_egress_hosts_legend" "Esc steps out of a service's hosts one screen at a time" "$CLI" "$EGRESS_PTY_BATS"
@@ -20882,26 +20909,27 @@ try "vnext_egress_hosts_legend_ui" "the key hints of a service's hosts name Esc 
 # A host with a part to type said toggle, which space does not do there.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_hosts()/,/^}$/{
-  s@space type the name  ⏎ save  q cancel"@space toggle  ⏎ save  q cancel"@
+  s@tpl:\*) _ui_keys "↑/↓ move" "space type the name" @tpl:*) _ui_keys "↑/↓ move" "space toggle" @
 }
 SED
 try "vnext_egress_hosts_legend_type" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
 
-# esc back named where the key hints then reach the window's last column.
-# No assertion reads that: the rule edge does, at 60 columns.
+# esc back named where the key hints then pass the window: the kit cuts the
+# line and the key that leaves is lost. At 60 columns the walk's rule keys
+# reads that.
 cat > "$SED_TMP" << 'SED'
-/^_egress_legend_back()/,/^}$/{
-  s@^  if \[ [$](( [$]{#1} + 12 )) -lt "[$]_EG_COLS" \]; then@  if true; then@
+/^_ui_keys()/,/^}$/{
+  s@^  if \[ "[$]_UI_T" -gt [$](( _UI_W - 2 )) \]; then line="[$]short"; fi$@  if false; then line="$short"; fi@
 }
 SED
 try "vnext_egress_legend_back_fits" "every screen stays inside the window at 80x24" "$CLI" "$EGRESS_PTY_BATS"
 try "vnext_egress_legend_back_fits_ui" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
 
-# esc back named one column early: the line then ends on the window's last
-# column, which is never written.
+# esc back named one column early by the kit's count: the line is then one
+# column too long and is cut.
 cat > "$SED_TMP" << 'SED'
-/^_egress_legend_back()/,/^}$/{
-  s@^  if \[ [$](( [$]{#1} + 12 )) -lt "[$]_EG_COLS" \]; then@  if [ $(( ${#1} + 11 )) -lt "$_EG_COLS" ]; then@
+/^_ui_keys()/,/^}$/{
+  s@^  if \[ "[$]_UI_T" -gt [$](( _UI_W - 2 )) \]; then line="[$]short"; fi$@  if [ "$_UI_T" -gt $(( _UI_W - 1 )) ]; then line="$short"; fi@
 }
 SED
 try "vnext_egress_legend_back_one_column" "the key hints of a service's hosts name Esc and q" "$CLI" "$EGRESS_UI_BATS"
@@ -20909,7 +20937,7 @@ try "vnext_egress_legend_back_one_column" "the key hints of a service's hosts na
 # The words of a key hint and of a label as they were.
 cat > "$SED_TMP" << 'SED'
 /^_egress_legend_line()/,/^}$/{
-  s@^    mode) t="↑/↓ move  ←/→ change  @    mode) t="↑/↓ move  ←/→ change mode  @
+  s@^      a="←/→ change"$@      a="←/→ change mode"@
 }
 SED
 try "vnext_egress_legend_words" "the list a choice opens starts on the first group" "$CLI" "$EGRESS_UI_BATS"
@@ -20926,14 +20954,14 @@ try "vnext_egress_label_words" "the list behind the front screen has a row a gro
 # stop on Development tools.
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_front()/,/^}$/{
-  s@dev|claude) t="↑/↓ move  → open  ⏎ save  q cancel"@dev|claude) t="↑/↓ move  → open  ⏎ save  q quit"@
+  s@dev|claude) _ui_keys "↑/↓ move" "→ open" "⏎ save" "q cancel"@dev|claude) _ui_keys "↑/↓ move" "→ open" "⏎ save" "q quit"@
 }
 SED
 try "vnext_ui_keys_q_quit" "the Custom list opens on its first group" "$CLI" "$EGRESS_PTY_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_frame_front()/,/^}$/{
-  s@dev|claude) t="↑/↓ move  @dev|claude) t="↑/↓ choose  @
+  s@dev|claude) _ui_keys "↑/↓ move" @dev|claude) _ui_keys "↑/↓ choose" @
 }
 SED
 try "vnext_ui_keys_first_item" "the Custom list opens on its first group" "$CLI" "$EGRESS_PTY_BATS"
@@ -20942,7 +20970,7 @@ try "vnext_ui_keys_first_item" "the Custom list opens on its first group" "$CLI"
 # closed and a new item is a decision.
 cat > "$SED_TMP" << 'SED'
 /^_egress_legend_line()/,/^}$/{
-  s@space add a host  @space add a site  @
+  s@a="space add a host"@a="space add a site"@
 }
 SED
 try "vnext_screens_new_key_hint" "the key hints of every screen hold the listed items" "$CLI" "$PTY_SCREENS_BATS"
@@ -21485,14 +21513,14 @@ try "vnext_ui_loop_key_function_status" "a key function that ends on a failed te
 # colour codes counted as columns.
 cat > "$SED_TMP" << 'SED'
 /^_ui_rows_of()/,/^}$/{
-  s@^  _UI_T=\$(( (\${#t} + _UI_COLS - 1) / _UI_COLS ))$@  _UI_T=1@
+  s@^  _UI_T=\$(( (\${#_UI_T} + _UI_COLS - 1) / _UI_COLS ))$@  _UI_T=1@
 }
 SED
 try "vnext_ui_rows_of_one_row" "a long text pauses by the rows its lines take on the screen" "$CLI" "$UI_KIT_BATS"
 try "vnext_ui_rows_of_one_row_alone" "a printed line takes as many rows as the window's width gives it" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_ui_rows_of()/,/^}$/{
+/^_ui_plain()/,/^}$/{
   s@^  while :; do$@  while false; do@
 }
 SED
@@ -22130,6 +22158,37 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_saved_line_tilde" "the saved line of cleat config named the whole path"
 
+# The same of the four lines a save of the egress editor can end in: the
+# save, the edits saved before a box is opened for its session, off for
+# every box and the Egress row of cleat config turned on.
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_commit()/,/^}$/{
+  s@^  _ui_path "[$]_EGE_FILE"$@  _UI_T="$_EGE_FILE"@
+}
+SED
+try "vnext_egress_saved_line_tilde" "the saved line of the egress editor named the whole path"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_commit()/,/^}$/{
+  s@^        _ui_path "[$]_EGE_FILE"$@        _UI_T="$_EGE_FILE"@
+}
+SED
+try "vnext_egress_saved_line_tilde_open" "the saved line of the egress editor named the whole path"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_off_global()/,/^}$/{
+  s@^  _ui_path "[$]CLEAT_GLOBAL_CONFIG"$@  _UI_T="$CLEAT_GLOBAL_CONFIG"@
+}
+SED
+try "vnext_egress_saved_line_tilde_off" "the saved line of the egress editor named the whole path"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_config_enable()/,/^}$/{
+  s@^  _ui_path "[$]CLEAT_GLOBAL_CONFIG"$@  _UI_T="$CLEAT_GLOBAL_CONFIG"@
+}
+SED
+try "vnext_egress_saved_line_tilde_row" "the saved line of the egress editor named the whole path"
+
 # The box a save was for left the saved line.
 cat > "$SED_TMP" << 'SED'
 /^_config_editor_save()/,/^}$/{
@@ -22630,6 +22689,295 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_key_pipeline" "a keypress forks nothing and calls docker nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# ── The egress rows on the builders (the screen kit, 2026-11) ──
+# Every line of the editor's frame is made by a builder of the kit, which
+# counts and cuts it. What stays the editor's own is its layout: the width of
+# a name's column, the column a list keeps its tags in, the window its words
+# beside a name begin at. One entry for each of those numbers and for each
+# line the builders took over.
+
+# The frame is the kit's alone. A line added by the editor's own hand again,
+# then a text coloured by it with the kit's bytes.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_build()/,/^}$/{
+  s@^  _ui_blank$@  _ui_line ""@
+}
+SED
+try "vnext_egress_frame_line_by_hand" "a frame line is written, the frame is touched and a text is coloured by the screen kit alone" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_line()/,/^}$/{
+  s@^    _ui_status "" "[$]_EGE_MSG"$@    _ui_text plain "${_UI_D}$_EGE_MSG${_UI_R}"@
+}
+SED
+try "vnext_egress_colour_by_hand" "a frame line is written, the frame is touched and a text is coloured by the screen kit alone" "$CLI" "$REGRESSIONS"
+
+# The review's fold counted colour codes as columns again: first in a whole
+# line, then in each word of a line it folds.
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_fold()/,/^}$/{
+  s@^    _ui_plain "[$]line"$@    _UI_T="$line"@
+}
+SED
+try "vnext_egress_review_fold_line_codes" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_review_fold()/,/^}$/{
+  s@^      _ui_plain "[$]word"$@      _UI_T="$word"@
+}
+SED
+try "vnext_egress_review_fold_word_codes" "no line of a review reaches the edge of the window" "$CLI" "$EGRESS_UI_BATS"
+
+# The kit's helper that takes colour codes out of a printed line: the text
+# left as it came, then only its first code taken out.
+cat > "$SED_TMP" << 'SED'
+/^_ui_plain()/,/^}$/{
+  s@^  _UI_T="[$]t"$@  _UI_T="$1"@
+}
+SED
+try "vnext_ui_plain_keeps_codes" "a printed line without its colour codes is the characters a terminal shows of it" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_plain()/,/^}$/{
+  s@t="[$]pre[$]{t#\*m}" ;;$@t="$pre${t#*m}"; break ;;@
+}
+SED
+try "vnext_ui_plain_first_code_only" "a printed line without its colour codes is the characters a terminal shows of it" "$CLI" "$UI_KIT_BATS"
+
+# The window the words beside a name begin at, back at 78 columns: the widest
+# row is then 78 columns where its dot is drawn two columns wide, in a window
+# whose last column is never written. The kit lets no row pass the window
+# whatever the number is: it cuts the row, the word now down to its ellipsis.
+# So the tests of the two lists hold it, each by the rows a window of 78 has.
+cat > "$SED_TMP" << 'SED'
+s@^_EGRESS_WIDE_COLS=79 @_EGRESS_WIDE_COLS=78 @
+SED
+try "vnext_egress_wide_cols_78" "no line of the front screen is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_wide_cols_78_groups" "no line of the grouped list is as wide as the window" "$CLI" "$EGRESS_UI_BATS"
+
+# A group's count with no column kept for the ellipsis of cut words, then
+# with none kept for an empty tick box, then the words' column wider than 42.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@^    if \[ "[$]aw" -ge 42 \]; then aw=42; else aw=[$](( aw - 1 )); fi$@    if [ "$aw" -ge 42 ]; then aw=42; fi@
+}
+SED
+try "vnext_egress_group_count_ellipsis_column" "a count of two digits leaves the words a column less" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@^    aw=[$](( _EG_COLS - 1 - 30 - [$]{#count} ))$@    aw=$(( _EG_COLS - 1 - 28 - ${#count} ))@
+}
+SED
+try "vnext_egress_group_count_dot_column" "a count of two digits leaves the words a column less" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@^    if \[ "[$]aw" -ge 42 \]; then aw=42; else@    if [ "$aw" -ge 42 ]; then aw=44; else@
+}
+SED
+try "vnext_egress_group_words_column" "a count of two digits leaves the words a column less" "$CLI" "$EGRESS_UI_BATS"
+
+# The columns of a pack row: its tag's column with words beside the name and
+# without, then the width of the name's column.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_line()/,/^}$/{
+  s@"[$]{_EGC_PURP\[ix\]}" "[$]tag" 57$@"${_EGC_PURP[ix]}" "$tag" 56@
+}
+SED
+try "vnext_egress_row_pack_tag_column" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_line()/,/^}$/{
+  s@"[$]p" 16 "" "[$]tag" 27$@"$p" 16 "" "$tag" 28@
+}
+SED
+try "vnext_egress_row_pack_tag_column_narrow" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_line()/,/^}$/{
+  s@"[$]p" 16 "[$]{_EGC_PURP@"$p" 18 "${_EGC_PURP@
+}
+SED
+try "vnext_egress_row_pack_name_width" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+# A host row's tag out of the column a pack row's tag stands in, at both
+# layouts.
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_line()/,/^}$/{
+  s@then col=56; else col=26; fi$@then col=55; else col=26; fi@
+}
+SED
+try "vnext_egress_row_host_tag_column" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_line()/,/^}$/{
+  s@then col=56; else col=26; fi$@then col=56; else col=25; fi@
+}
+SED
+try "vnext_egress_row_host_tag_column_narrow" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+# The tag's column among a service's hosts, at both layouts. Then the service's
+# name over them drawn as a context line: the same words, no bold name.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@then col=48; else col=34; fi$@then col=47; else col=34; fi@
+}
+SED
+try "vnext_egress_row_hosts_view_column" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@then col=48; else col=34; fi$@then col=48; else col=33; fi@
+}
+SED
+try "vnext_egress_row_hosts_view_column_narrow" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@^  _ui_title "[$]{_EGC_P\[ix\]}" "[$]{_EGC_PURP\[ix\]}"$@  _ui_note "${_EGC_P[ix]} (${_EGC_PURP[ix]})"@
+}
+SED
+try "vnext_egress_hosts_view_title" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+# A group row: the width of its label's column, the column of its count with
+# words beside the label and without.
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@"[$]{_EGG_LABEL\[g\]}" 18 "[$]{_EGG_ABOUT@"${_EGG_LABEL[g]}" 16 "${_EGG_ABOUT@
+}
+SED
+try "vnext_egress_row_group_label_width" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@"[$]count" [$](( 30 + aw ))$@"$count" $(( 29 + aw ))@
+}
+SED
+try "vnext_egress_row_group_count_column" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_group_line()/,/^}$/{
+  s@18 "" "[$]count" 29$@18 "" "$count" 30@
+}
+SED
+try "vnext_egress_row_group_count_column_narrow" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+# A row of the choices: the column of now beside the words and without them,
+# then the width of the label's column.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@^      col=75$@      col=74@
+}
+SED
+try "vnext_egress_row_front_now_column" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@^    col=28$@    col=27@
+}
+SED
+try "vnext_egress_row_front_now_column_narrow" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_front()/,/^}$/{
+  s@"[$]label" 18 "[$]about"@"$label" 17 "$about"@
+}
+SED
+try "vnext_egress_row_front_label_width" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+# The filter beside the find row one column early. Then the status line with
+# its label written into the words, so nothing of it is dim. Then a note for
+# one frame that stays for the next.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_list()/,/^}$/{
+  s@"[$]_EGE_FILTER" [$](( 20 + [$]{#find} ))$@"$_EGE_FILTER" $(( 19 + ${#find} ))@
+}
+SED
+try "vnext_egress_row_find_filter_column" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_line()/,/^}$/{
+  s@^  _ui_status "On save:" "[$]_EGT"$@  _ui_status "" "On save: $_EGT"@
+}
+SED
+try "vnext_egress_status_label_dim" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_line()/,/^}$/{
+  /^    _EGE_MSG=""$/d
+}
+SED
+try "vnext_egress_status_note_one_frame" "every kind of row keeps its name" "$CLI" "$EGRESS_UI_BATS"
+
+# The Mode row: the width of its value's column, then no arrow where right
+# turns the ring.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_list()/,/^}$/{
+  s@^    _ui_value 1 "Mode" 4 "[$]_EGE_MODE" 7 @    _ui_value 1 "Mode" 4 "$_EGE_MODE" 6 @
+}
+SED
+try "vnext_egress_row_mode_value_width" "the Mode label keeps the default weight under the cursor" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_list()/,/^}$/{
+  s@^    _ui_value 1 "Mode" 4 "[$]_EGE_MODE" 7 "[$]_EGT" "[$]v" 1$@    _ui_value 1 "Mode" 4 "$_EGE_MODE" 7 "$_EGT" "$v" 0@
+}
+SED
+try "vnext_egress_row_mode_right_arrow" "the Mode label keeps the default weight under the cursor" "$CLI" "$EGRESS_UI_BATS"
+
+# The warning of the head with its mark twice, then drawn as a context line:
+# dim, where it is amber.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_build()/,/^}$/{
+  s@_ui_warn "[$]{_EGE_WARN#! }"@_ui_warn "$_EGE_WARN"@
+}
+SED
+try "vnext_egress_head_warning_mark" "a row that fits is drawn whole and a row that is cut keeps a column for its ellipsis" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_build()/,/^}$/{
+  s@_ui_warn "[$]{_EGE_WARN#! }"@_ui_note "$_EGE_WARN"@
+}
+SED
+try "vnext_egress_head_warning_amber" "a row that fits is drawn whole and a row that is cut keeps a column for its ellipsis" "$CLI" "$EGRESS_UI_BATS"
+
+# The pane counted from column 7 again where a pack's hosts are named, then
+# where a host's purpose is folded.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_pane()/,/^}$/{
+  s@^  w=[$](( _EG_COLS - 1 - 4 ))$@  w=$(( _EG_COLS - 1 - 6 ))@
+}
+SED
+try "vnext_egress_pack_pane_width" "a pack's hosts and a host's purpose fill the pane from column 5" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_hosts_pane()/,/^}$/{
+  s@^  w=[$](( _EG_COLS - 1 - 4 ))$@  w=$(( _EG_COLS - 1 - 6 ))@
+}
+SED
+try "vnext_egress_hosts_pane_width" "a pack's hosts and a host's purpose fill the pane from column 5" "$CLI" "$EGRESS_UI_BATS"
+
+# A row with an empty tick box and a cut tag, with no column kept for the
+# dot: among a service's hosts it is then 80 columns in a window of 80 where
+# the dot and the ellipsis are drawn two columns wide.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^    off) mark="\[[$]{_UI_D}·[$]{_UI_R}\] "; col=9; spare=1 ;;$@    off) mark="[${_UI_D}·${_UI_R}] "; col=9 ;;@
+}
+SED
+try "vnext_egress_wide_row_dot" "no row passes the last column but one" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_hosts_row_wide" "a row with an empty tick box and a cut purpose was 81 columns in a window of 80"
+
+# The same row with no column kept for its ellipsis: the builders cut as the
+# editor did, to the last column but one by a count of characters.
+cat > "$SED_TMP" << 'SED'
+/^_ui_cut()/,/^}$/{
+  s@^    _ui_fit "[$]1" [$](( [$]2 - 1 )) "[$]{3:-}"$@    _ui_fit "$1" "$2" "${3:-}"@
+}
+SED
+try "vnext_egress_hosts_row_ellipsis" "a row with an empty tick box and a cut purpose was 81 columns in a window of 80"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

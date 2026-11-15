@@ -13017,10 +13017,10 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 
 # ── The screen kit's source guards ──────────────────────────────────────────
 # Every interactive screen is built on the kit in bin/cleat, the functions
-# named _ui_. Two guards hold that from the source: one key reader and one
-# painter. test/fixtures/screen_guard.awk names the
-# function of every line that reads a key, calls stty, runs a menu maker or
-# writes an escape sequence. The lists below say who may.
+# named _ui_. Three guards hold that from the source: one key reader, one
+# painter and one maker of frame lines. test/fixtures/screen_guard.awk names
+# the function of every line that reads a key, calls stty, runs a menu maker,
+# writes an escape sequence or touches a frame. The lists below say who may.
 #
 # Each list is compared both ways. A function that does one of these things
 # and is on no list fails. A name on a list that no longer does it fails too,
@@ -13029,7 +13029,7 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
@@ -13049,7 +13049,6 @@ SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_term
 SCREEN_NOT_YET="
 read _read_keypress
 read cmd_nuke
-esc _egress_review_fold
 esc _kit_models_draw
 esc _kit_models_tui
 esc _kit_picker_draw
@@ -13069,8 +13068,12 @@ esc _read_keypress
 
 # What <file> does against the lists, one line for each difference, the
 # function's name first. rc 0 and nothing printed when they agree. keys is
-# the one key reader, paint the one painter.
-_screen_guard() {                        # <file> <keys|paint>
+# the one key reader, paint the one painter, frame the one maker of frame
+# lines: a frame line, the frame itself and the kit's colours as bytes are
+# touched by the kit's functions and by the kit's own state lines, which is
+# the one line this guard must find outside a function. So it never passes
+# on an empty match either.
+_screen_guard() {                        # <file> <keys|paint|frame>
   local file="$1" kind="$2" d="$TEST_TEMP/screen-guard" n line bad=0
   mkdir -p "$d"
   awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
@@ -13079,6 +13082,8 @@ _screen_guard() {                        # <file> <keys|paint>
       for n in $SCREEN_READS; do echo "read $n"; done
       for n in $SCREEN_STTY; do echo "stty $n"; done
       printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^(read|stty) ' || true
+    elif [ "$kind" = frame ]; then
+      echo "frame (kit)"
     else
       for n in $SCREEN_ESCAPES; do echo "esc $n"; done
       printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^esc ' || true
@@ -13088,6 +13093,10 @@ _screen_guard() {                        # <file> <keys|paint>
   } | LC_ALL=C sort -u > "$d/want"
   if [ "$kind" = keys ]; then
     grep -E '^(read|stty|menu) ' "$d/all" > "$d/found" || true
+  elif [ "$kind" = frame ]; then
+    # A function of the kit may: its name and its place are held by the
+    # kit's own list, in the guard of the one painter.
+    grep -E '^frame ' "$d/all" | grep -vE '^frame _ui_' > "$d/found" || true
   else
     # A function of the kit may write a sequence: its name and its place are
     # held by the kit's own list.
@@ -13113,6 +13122,8 @@ _screen_guard() {                        # <file> <keys|paint>
           echo "$2 is named _ui_ and is defined outside the kit's block."
         fi ;;
       "banners "*) echo "The kit's block opens $2 times and closes $3 times. Once each." ;;
+      "frame (top)") echo "A line outside any function writes a frame line, touches the frame or uses the kit's colour bytes. Only the screen kit may." ;;
+      "frame "*) echo "$2 writes a frame line itself, touches the frame or uses the kit's colour bytes. A frame is made of the kit's builders, which take plain text." ;;
     esac
   done < "$d/more"
   while IFS= read -r line; do
@@ -13123,6 +13134,7 @@ _screen_guard() {                        # <file> <keys|paint>
       stty) echo "$2 is listed as calling stty and does not. Take it off the list." ;;
       esc) echo "$2 is listed as writing an escape sequence and does not. Take it off the list." ;;
       kit) echo "$2 is on the kit's list and is not defined in the kit's block." ;;
+      frame) echo "The kit's block holds no frame of its own, so the guard of the frame read nothing." ;;
     esac
   done < "$d/less"
   return "$bad"
@@ -13319,6 +13331,100 @@ _screen_guard_copy() {                   # <line>...
   run _screen_guard "$TEST_TEMP/cleat-more" paint
   assert_output ""
   assert_success
+}
+
+@test "regression vNEXT: among a service's hosts a row with an empty tick box and a cut purpose was 81 columns in a window of 80 where a terminal draws both two columns wide" {
+  # The editor cut each row by a count of its characters: 79 of them in a
+  # window of 80, the last column left free. Terminal.app and iTerm2 can be
+  # set to draw the characters of ambiguous width two columns wide, the dot
+  # of an empty tick box and the ellipsis among them. The row of
+  # dev.azure.com among the hosts of azure-devops holds both: 79 characters,
+  # 81 columns. It wrapped, the frame was a row taller than the editor
+  # counted and walked down the window a row on every key. No golden frame
+  # stopped on that row. The rows are made by the screen kit's builders now,
+  # which budget each such character two columns.
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  cd "$TEST_TEMP"
+  _egress_editor_load ""
+  _egress_measure
+  _egress_ix_of azure-devops
+  _egress_hosts_open "$_EGX"
+  _egress_frame_build
+  # The frame with its colours taken out. The row is cut two columns
+  # earlier than its characters alone would ask.
+  run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<< "$_UI_F"
+  assert_line "    [·] dev.azure.com                           Azure Repos, under the organ…"
+  # Each character a terminal may draw wide counted as two: no row passes
+  # the last column but one.
+  run bash -c 'sed "s/·/../g; s/…/~~/g; s/↑/^^/g; s/↓/vv/g; s/←/<</g; s/→/>>/g; s/●/oo/g; s/○/oo/g; s/[▸✔✖‹›⏎]/x/g" | awk "{ if (length(\$0) > m) m = length(\$0) } END { print m + 0 }"' <<< "$output"
+  assert [ "$output" -le 79 ]
+  assert [ "$output" -gt 70 ]
+}
+
+@test "regression vNEXT: a frame line is written, the frame is touched and a text is coloured by the screen kit alone" {
+  # Until the egress editor's rows moved onto the builders its ten frame and
+  # row functions wrote each line themselves: cut by a count of characters,
+  # coloured by hand, 35 calls of the kit's one-line function. A row with a
+  # tick box and a cut tag was 81 columns in a window of 80 where a terminal
+  # draws · and … two columns wide, so the frame walked down a row on every
+  # key. A builder takes plain text and counts it. That holds only while no
+  # screen can reach around the builders: the function that adds a line, the
+  # frame it adds to and the colours as bytes are the kit's alone.
+  run _screen_guard "$CLI" frame
+  assert_output ""
+  assert_success
+  # The worked example a new screen is copied from keeps to it as well.
+  run bash -c 'awk -f "$1" "$2" | grep "^frame "' _ "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$PROJECT_ROOT/test/pty/demo-screen.bash"
+  assert_output ""
+}
+
+@test "regression vNEXT: the guard of the frame names a function that writes a frame line, touches the frame or colours a text with the kit's bytes and never passes on an empty match" {
+  local body
+  # A line added by hand, the frame and its count touched, each colour of
+  # the kit as bytes.
+  for body in '_ui_line "  $1"' '_UI_F+="  $1"' '_UI_N=$((_UI_N + 1))' 'printf "%s" "$_UI_F"' \
+    '_ui_text plain "${_UI_B}loud${_UI_R}"' '_ui_note "${_UI_D}$1"' '_ui_note "$1$_UI_R"' '_ui_note "${_UI_G}$1"' \
+    '_ui_note "${_UI_A}$1"' '_ui_note "${_UI_E}$1"' '_ui_note "${_UI_C}$1"' 'printf "%s" "$1$_UI_K"'; do
+    _screen_guard_copy '_new_row() {' "  $body" '}'
+    run _screen_guard "$TEST_TEMP/cleat-more" frame
+    assert_failure
+    assert_output "_new_row writes a frame line itself, touches the frame or uses the kit's colour bytes. A frame is made of the kit's builders, which take plain text."
+  done
+  # In a function that already calls builders, as a screen's frame function.
+  sed 's/^_egress_frame_build() .*$/&\
+  _ui_line ""/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" frame
+  assert_failure
+  assert_output "_egress_frame_build writes a frame line itself, touches the frame or uses the kit's colour bytes. A frame is made of the kit's builders, which take plain text."
+  # A line after a function's closing brace belongs to no function.
+  _screen_guard_copy '_new_one() { :; }' '_UI_F=""'
+  run _screen_guard "$TEST_TEMP/cleat-more" frame
+  assert_failure
+  assert_output "A line outside any function writes a frame line, touches the frame or uses the kit's colour bytes. Only the screen kit may."
+  # Quiet on the builders, on the kit's other names, on a longer name that
+  # starts like one of these and on a comment.
+  _screen_guard_copy '_new_frame() {' \
+    '  # _ui_line, _UI_F and ${_UI_B} are the kit'"'"'s' \
+    '  _ui_begin' \
+    '  _ui_title "Cleat trust" "$_UI_T"' \
+    '  _ui_row 0 on "$1" "$_UI_W" "$_UI_NOTE" "$_UI_FIELD"' \
+    '  _ui_blank' \
+    '  _ui_keys "$_UI_KEY" "$_UI_ACT" "$_UI_COLS" "$_UI_ROWS" "$_UI_FIRST" "$_UI_NAME" "$_UI_DRAIN" "$_UI_IN"' \
+    '  my_ui_line "$1"' \
+    '  _ui_liner "$_UI_FOLD" "${MY_UI_B:-}"' \
+    '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" frame
+  assert_output ""
+  assert_success
+  # A file whose kit holds no frame agrees with nothing: the guard cannot
+  # pass because it found nothing to read.
+  : > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" frame
+  assert_failure
+  assert_output "The kit's block holds no frame of its own, so the guard of the frame read nothing."
 }
 
 # ── No full screen ──────────────────────────────────────────────────────────
@@ -13936,6 +14042,62 @@ ssh"
   assert_success
   run _plain "$output"
   assert_line "  ✔ Saved to $TEST_TEMP/elsewhere/.cleat"
+}
+
+@test "regression vNEXT: the saved line of the egress editor named the whole path under bash 4 and later, where bash 3.2 showed ~" {
+  # The same fault as the saved line of cleat config and the same cure. The
+  # line was printed with ${file/#$HOME/~}: a ~ on bash 3.2, the whole path
+  # on bash 4 and later, which expand the tilde in the replacement again. So
+  # the review of a save showed ~/.config/cleat/config on a Mac's own bash
+  # and the home directory spelled out everywhere else. The four lines a
+  # save of the editor can end in go through the screen kit's _ui_path: the
+  # save itself, the edits saved before a box is opened for its session, off
+  # for every box and the Egress row of cleat config turned on. This test
+  # runs under both bash versions. The config directory is put where a
+  # person has it, under the home directory.
+  CLEAT_CONFIG_DIR="$HOME/.config/cleat"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _rows_of() { eval "_term_rows() { echo $1; }; _term_cols() { echo ${2:-110}; }"; }
+  _rows_of 30
+  cd "$TEST_TEMP"
+  _egress_editor_load ""
+  local i=0 gh=""
+  while [ "$i" -lt "${#_EGR[@]}" ]; do
+    if [ "${_EGR[i]}" = pack:github ]; then gh="$i"; fi
+    i=$((i + 1))
+  done
+  assert [ -n "$gh" ]
+  local keys=()
+  for ((i = 0; i < gh; i++)); do keys+=(DOWN); done
+  ui_keys "${keys[@]}" SPACE ENTER
+  run _egress_picker_tui "" <<< "y"
+  assert_success
+  run _plain "$output"
+  assert_output --partial "  ✔ Saved to ~/.config/cleat/config"
+  refute_output --partial "Saved to $HOME"
+  # Off for every box, which the editor's save of the mode off ends in.
+  run _egress_off_global 1
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Saved to ~/.config/cleat/config: egress control is off for every new box."
+  # The Egress row of cleat config turned on from a project's own file.
+  _egress_writer_interlock() { return 0; }
+  _egress_refusing_boxes_note() { :; }
+  run _egress_config_enable "$TEST_TEMP/app/.cleat"
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Saved to ~/.config/cleat/config"
+  # A box opened for its session with a tick changed: the edits are saved
+  # to the box's own file first.
+  cmd_egress_open() { :; }
+  _egress_editor_load main
+  _EGS_PLAN=open
+  _EGS_MODE=strict
+  run _egress_save_commit
+  assert_success
+  run _plain "$output"
+  assert_line --regexp '^  ✔ Saved to ~/\.config/cleat/egress-boxes/cleat-[a-z0-9-]+$'
 }
 
 @test "regression vNEXT: the typed config editor's line for egress off was 82 columns and wrapped inside a word at 80" {

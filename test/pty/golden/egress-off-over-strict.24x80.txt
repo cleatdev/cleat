@@ -11,7 +11,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    ○ No limits           any site, nothing blocked
   7|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
@@ -29,7 +29,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 5-5 dim: ○
   6 27-51 dim: any site, nothing blocked
   7 5-5 dim: ○
@@ -49,11 +49,11 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services (space toggles, → opens)                                    1-4 of 5
+  8|  Services (space toggles, → opens)                                   1-4 of 5
   9|    [/] Find a service
  10|  ▸ [-] Code hosting        GitHub, GitLab, Bitbucket, Azure DevOps    1 of 5
  11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
@@ -74,9 +74,9 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-52 dim: (only the hosts ticked below)
-  8 3-79 dim: Services (space toggles, → opens)                                    1-4 of 5
+  8 3-78 dim: Services (space toggles, → opens)                                   1-4 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: -
  10 9-20 bold: Code hosting
@@ -101,7 +101,7 @@ ended    exit 0, terminal sane
   1|
   2|  Cleat egress (what every box may reach)
   3|  Claude Code's own 5 hosts are always allowed.
-  4|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
   5|
   6|  ▸ ● No limits           any site, nothing blocked
   7|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
@@ -119,7 +119,7 @@ ended    exit 0, terminal sane
   2 3-14 bold: Cleat egress
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  4 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
   6 7-15 bold: No limits
@@ -205,7 +205,7 @@ ended    exit 0, terminal sane
   8|
   9|  Cleat egress (what every box may reach)
  10|  Claude Code's own 5 hosts are always allowed.
- 11|  ! A caged box will not start on this engine: an engine cleat could not ident…
+ 11|  ! A caged box will not start on this engine: an engine cleat could not iden…
  12|
  13|  ▸ ● No limits           any site, nothing blocked
  14|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
@@ -224,7 +224,7 @@ ended    exit 0, terminal sane
   9 3-14 bold: Cleat egress
   9 16-41 dim: (what every box may reach)
  10 3-47 dim: Claude Code's own 5 hosts are always allowed.
- 11 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+ 11 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
  13 3-3 fg=cyan: ▸
  13 5-5 fg=green: ●
  13 7-15 bold: No limits
@@ -247,7 +247,7 @@ ended    exit 0, terminal sane
   5|
   6|  Cleat egress (what every box may reach)
   7|  Claude Code's own 5 hosts are always allowed.
-  8|  ! A caged box will not start on this engine: an engine cleat could not ident…
+  8|  ! A caged box will not start on this engine: an engine cleat could not iden…
   9|
  10|  ▸ ● No limits           any site, nothing blocked
  11|    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries
@@ -268,7 +268,7 @@ ended    exit 0, terminal sane
   6 3-14 bold: Cleat egress
   6 16-41 dim: (what every box may reach)
   7 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  8 3-79 fg=214: ! A caged box will not start on this engine: an engine cleat could not ident…
+  8 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
  10 3-3 fg=cyan: ▸
  10 5-5 fg=green: ●
  10 7-15 bold: No limits

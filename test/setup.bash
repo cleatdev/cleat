@@ -304,6 +304,34 @@ source_cli() {
   # body: host-local as `return 1` (the docker-cap socket tests), VM as `return 0`.
 }
 
+# A UTF-8 locale this host has, by its name, the plain ones first, so a test
+# reads the same on every host: Linux ships C.utf8 and a Mac en_US.UTF-8.
+# Nothing when the host has none.
+ui_utf8_locale() {
+  local all pick
+  all="$(locale -a 2>/dev/null || true)"
+  for pick in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+    if printf '%s\n' "$all" | grep -x "$pick" >/dev/null; then
+      printf '%s' "$pick"
+      return 0
+    fi
+  done
+  printf '%s\n' "$all" | grep -iE '\.(utf-?8)$' | head -1 || true
+}
+
+# For a test of a screen made of the screen kit's builders that holds a row
+# to a width. The kit counts characters, which bash does in the locale it
+# runs in. A person's terminal is UTF-8, so the test runs in a UTF-8 locale
+# this host has. A host with none skips it, as an environment fact: there
+# bash counts a glyph as three bytes and the kit only cuts early.
+ui_utf8() {
+  local loc
+  loc="$(ui_utf8_locale)"
+  [ -n "$loc" ] || skip "no UTF-8 locale available on this host"
+  LC_ALL="$loc"
+  export LC_ALL
+}
+
 # The keys of a screen's test: ui_keys <word>... The one seam for every screen
 # on the screen kit. It replaces the kit's key reader, _ui_key, which then
 # hands the words out one a read: UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC

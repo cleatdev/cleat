@@ -1,5 +1,6 @@
 # screen_guard.awk: who reads a key, who calls stty, who writes an escape
-# sequence. The source half of the screen kit's guards (regressions.bats).
+# sequence, who touches a frame. The source half of the screen kit's guards
+# (regressions.bats).
 #
 #   awk -f screen_guard.awk bin/cleat
 #
@@ -24,6 +25,13 @@
 #                     or outside it
 #   banners <opened> <closed>
 #                     how often the kit's block opens and closes, at the end
+#   frame <function>  a line that names what a frame is made with: _ui_line
+#                     (one line into the frame), _UI_F and _UI_N (the frame
+#                     and its count) or one of the kit's colours as bytes
+#                     (_UI_B _UI_D _UI_R _UI_G _UI_A _UI_E _UI_C _UI_K). A
+#                     screen hands plain text to a builder and the builder
+#                     does the rest. A line of the kit's block outside any
+#                     function is in `(kit)`
 #
 # A line outside any function is in `(top)`. The colour table at the top of
 # the file is the one place there that may hold an escape, by its ten names.
@@ -71,6 +79,7 @@ function scan(line,   rest, opts, n, i, word, hit) {
   if (line ~ /(^|[^A-Za-z0-9_.-])stty([ \t<>;|&)]|$)/) print "stty " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*(dialog|whiptail|fzf|gum)([ \t]|$)/) print "menu " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*select[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in([ \t]|$)/) print "menu " here()
+  if (line ~ /(^|[^A-Za-z0-9_])(_ui_line|_UI_F|_UI_N|_UI_[BDRGAECK])([^A-Za-z0-9_]|$)/) print "frame " (cur == "" && inkit ? "(kit)" : here())
   if (line ~ /\\033|\\0*33([^0-9]|$)|\\e|\\E|\\[xX]1[bB]|\\c\[|\\[uU]0*1[bB]|\033/ || line ~ /(^|[^A-Za-z0-9_.-])tput([ \t<>;|&)]|$)/) {
     if (cur == "" && line ~ /^(BOLD|DIM|RED|GREEN|YELLOW|AMBER|BLUE|CYAN|UNDERLINE|RESET)='\\033\[[0-9;]*m'$/) return
     print "esc " here()

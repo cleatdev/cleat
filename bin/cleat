@@ -706,9 +706,10 @@ _read_esc_rest() {
 #
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
-# out of it, the echo pair and the resize flag. The editor runs on all of it.
-# cleat config is made of the builders and runs in the loop. cleat session
-# and cleat account use the echo pair.
+# out of it, the echo pair and the resize flag. The editor runs on all of it
+# and every line of its frame is made by a builder. cleat config is made of
+# the builders too and runs in the loop. cleat session and cleat account use
+# the echo pair.
 #
 # A screen is a region on the shell's own screen, under the command line: the
 # lines from its frame's first line down. It is drawn in place and stays in
@@ -1100,7 +1101,11 @@ _ui_begin() {
 
 # One frame line: its text, then cleared to the end. A newline before every
 # line but the first, so the last one ends no line and a frame of N lines
-# takes N rows. _UI_N counts them.
+# takes N rows. _UI_N counts them. The kit's own: only a builder calls it,
+# with a text it has counted and cut. A screen that called it could hand
+# over a line of any width, so a source guard of regressions.bats names
+# every function outside the kit that calls it, touches the frame or uses
+# the colours as bytes.
 _ui_line() {
   if [ "$_UI_N" -gt 0 ]; then _UI_F+=$'\n'; fi
   _UI_F+="$1${_UI_K}"
@@ -1241,9 +1246,11 @@ _ui_pause() {                            # <text>
   printf '\033[1A'
 }
 
-# How many rows <line> takes at the window's width into _UI_T, colour codes
-# not counted.
-_ui_rows_of() {                          # <line>
+# <text> without its colour codes, into _UI_T: the characters a terminal
+# shows of a printed line. For whoever folds or counts printed lines, which
+# carry the colours of info, warn and the like. A frame line never needs it:
+# a builder is handed plain text.
+_ui_plain() {                            # <text>
   local t="$1" pre
   while :; do
     case "$t" in
@@ -1251,7 +1258,15 @@ _ui_rows_of() {                          # <line>
       *) break ;;
     esac
   done
-  _UI_T=$(( (${#t} + _UI_COLS - 1) / _UI_COLS ))
+  _UI_T="$t"
+  return 0
+}
+
+# How many rows <line> takes at the window's width into _UI_T, colour codes
+# not counted.
+_ui_rows_of() {                          # <line>
+  _ui_plain "$1"
+  _UI_T=$(( (${#_UI_T} + _UI_COLS - 1) / _UI_COLS ))
   [ "$_UI_T" -lt 1 ] && _UI_T=1
   return 0
 }
@@ -15538,7 +15553,10 @@ _egress_off_global() {                   # <yes> [<packs> <denies> <allows> <can
     _write_egress_to_file "$CLEAT_GLOBAL_CONFIG" off "$_f_packs" "$_f_denies" "$_f_allows" "$canon" || return 1
   fi
   _egress_apply_mode "" off
-  success "Saved to ${CLEAT_GLOBAL_CONFIG/#${HOME}/~}: egress control is off for every new box."
+  # The path with ~ on every bash (_ui_path): ${file/#$HOME/~} shows ~ on
+  # bash 3.2 and the whole path on bash 4 and later.
+  _ui_path "$CLEAT_GLOBAL_CONFIG"
+  success "Saved to $_UI_T: egress control is off for every new box."
   return 0
 }
 
@@ -16811,6 +16829,14 @@ _EGRESS_PANE_LINES=4      # the detail pane under the lists, padded
 _EGRESS_HOST_VIEW=3       # most host rows shown at once, scrolling
 _EGRESS_MIN_PAGE=3        # fewest pack rows that still get the drawn editor
 _EGRESS_MIN_COLS=60       # narrowest window that gets the drawn editor
+_EGRESS_WIDE_COLS=79      # narrowest window whose rows have words beside a
+                          # name: a pack's purpose, a group's words, what a
+                          # choice means. The widest such row is 77 columns
+                          # and a terminal may draw the dot of its empty tick
+                          # box or its radio dot two columns wide, which the
+                          # screen kit budgets: 78 in all. The last column
+                          # of a window is never written. It was 78 while
+                          # the rows were cut by a count of characters.
 _EGRESS_ROW_ADD="+add"
 _EGRESS_ROW_FILTER="+filter"
 _EG_E=0
@@ -16835,7 +16861,6 @@ _EGE_NPACK=0
 _EGE_NPACK_ALL=0
 _EGE_NHOST=0
 _EGE_MSG=""
-_EGE_MSGC=""
 _EGE_ENGINE=""
 _EGE_WARN=""
 _EGE_OPEN_WHY=""
@@ -17143,7 +17168,6 @@ _egress_editor_load() {                  # <box or empty>
   _EGE_SUGGEST=""
   _EGE_DETECTED=""
   _EGE_MSG=""
-  _EGE_MSGC=""
   # The global section, for a box: its packs show ticked for every box. One
   # that does not parse shows nothing inherited. The launch names the fault.
   _EGE_G_MODE=absent; _EGE_G_PACKS=""; _EGE_G_ALLOWS=""; _EGE_G_DENIES=""
@@ -17804,7 +17828,6 @@ _egress_toggle() {                       # <row>
             _egress_nl_add _EGE_OFFBOX "$p"
           else
             _EGE_MSG="Other ticks reach every $p host, so it stays on."
-            _EGE_MSGC="$_UI_D"
           fi
         fi
       elif _egress_nl_has "$p" "$_EGE_OFFBOX"; then
@@ -18312,10 +18335,8 @@ _egress_group_toggle_box() {             # <group index>
     _egress_nl_count "$stay"
     if [ "$_EGN" = 1 ]; then
       _EGE_MSG="Other ticks reach every $one host, so it stays on."
-      _EGE_MSGC="$_UI_D"
     elif [ "$_EGN" -gt 1 ]; then
       _EGE_MSG="Other ticks reach every host of $_EGN of them, so they stay on."
-      _EGE_MSGC="$_UI_D"
     fi
     _egress_group_drop_hosts "$1"
   fi
@@ -18499,25 +18520,29 @@ _egress_front_key() {
 }
 
 # ── The frame ──
+# Every line of it is made by one of the screen kit's builders, which take
+# plain text, count its columns, cut it to the window and only then add
+# colour. Nothing here writes a frame line itself, colours a text or counts
+# what a line may hold: that is how no line of the editor can wrap, in a
+# terminal that draws · … → ● ○ two columns wide too. What stays the
+# editor's own is which rows a window holds (_egress_measure) and in which
+# column a list keeps its names, its words and its tags.
 
-# The whole frame into _UI_F, from its first line down, every line cut to one
-# column short of the window so none can wrap. At most _UI_ROWS - 1 lines
+# The whole frame, from its first line down. At most _UI_ROWS - 1 lines
 # (_egress_measure). The kit's painter writes it from the row the cursor
 # waits on and clears what a taller frame left below.
 _egress_frame_build() {                  # <cursor index>
-  local cur="${1:-$_EG_CUR}" w t
+  local cur="${1:-$_EG_CUR}"
   _ui_begin
-  w=$(( _EG_COLS - 1 ))
-  if [ -n "$_EGE_BOX" ]; then t="(what box $_EGE_BOXS may reach)"; else t="(what every box may reach)"; fi
-  _ui_fit "$t" $(( w - 15 ))
-  _ui_line "  ${_UI_B}Cleat egress${_UI_R} ${_UI_D}${_UI_T}${_UI_R}"
-  _ui_fit "Claude Code's own $_EGE_NCORE hosts are always allowed." $(( w - 2 ))
-  _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
-  if [ -n "$_EGE_WARN" ]; then
-    _ui_fit "$_EGE_WARN" $(( w - 2 ))
-    _ui_line "  ${_UI_A}${_UI_T}${_UI_R}"
+  if [ -n "$_EGE_BOX" ]; then
+    _ui_title "Cleat egress" "what box $_EGE_BOXS may reach"
+  else
+    _ui_title "Cleat egress" "what every box may reach"
   fi
-  _ui_line ""
+  _ui_note "Claude Code's own $_EGE_NCORE hosts are always allowed."
+  # _EGE_WARN holds its own "! ". The builder writes the mark.
+  if [ -n "$_EGE_WARN" ]; then _ui_warn "${_EGE_WARN#! }"; fi
+  _ui_blank
   case "$_EG_SCREEN" in
     front) _egress_frame_front ;;
     hosts) _egress_frame_hosts ;;
@@ -18527,26 +18552,23 @@ _egress_frame_build() {                  # <cursor index>
 }
 
 _egress_frame_list() {                   # <cursor index>
-  local cur="$1" w i n first hfirst npk nhs ix row h left right pad v t find="Find a pack"
-  w=$(( _EG_COLS - 1 ))
+  local cur="$1" i n first hfirst npk nhs ix row left right v find="Find a pack"
   npk="$_EGE_NPACK"
   nhs="$_EGE_NHOST"
-  # The mode row, with what the mode does beside it (M19).
-  # The meaning starts at column 23 whether or not the ‹ › are drawn.
+  # The mode row, with what the mode does beside it (M19). A value row: the
+  # value and its meaning keep their columns whether or not the ‹ › are
+  # drawn. Left turns nothing in a list the front screen opened, so no ‹
+  # there.
   _egress_mode_meaning "$_EGE_MODE"
   if [ "$_EGE_SESSION" = 1 ] && [ "$_EGE_MODE" = "$_EGE_LOAD_MODE" ]; then _EGT="open until it stops, then $_EGT"; fi
-  _ui_fit "$_EGT" $(( w - 25 ))
+  v=1
+  if [ "$_EGE_FRONT" = 1 ]; then v=0; fi
   if [ "$cur" -eq 0 ]; then
-    printf -v v '%*s' $(( 9 - ${#_EGE_MODE} )) ""
-    # Left turns nothing in a list the front screen opened, so no ‹ there.
-    t="‹"
-    if [ "$_EGE_FRONT" = 1 ]; then t=" "; fi
-    _ui_line "  ${_UI_C}▸${_UI_R} Mode  ${t} ${_UI_B}${_EGE_MODE}${_UI_R} ›${v}${_UI_D}(${_UI_T})${_UI_R}"
+    _ui_value 1 "Mode" 4 "$_EGE_MODE" 7 "$_EGT" "$v" 1
   else
-    printf -v v '%*s' $(( 11 - ${#_EGE_MODE} )) ""
-    _ui_line "    Mode    ${_EGE_MODE}${v}${_UI_D}(${_UI_T})${_UI_R}"
+    _ui_value 0 "Mode" 4 "$_EGE_MODE" 7 "$_EGT"
   fi
-  _ui_line ""
+  _ui_blank
   # The pack window follows the cursor and stays put while the cursor is in it.
   first="$_EG_FIRST"
   if [ "$cur" -ge 2 ] && [ "$cur" -lt $(( 2 + npk )) ]; then
@@ -18564,20 +18586,14 @@ _egress_frame_list() {                   # <cursor index>
   elif [ -n "$_EGE_FILTER" ]; then
     right="$npk of $_EGE_NPACK_ALL"
   fi
-  pad=$(( w - 2 - ${#left} - ${#right} ))
-  # The grouped header's arrow is one column, however the locale counts it.
-  case "$left" in *"→"*) v="→"; pad=$(( pad + ${#v} - 1 )) ;; esac
-  if [ -n "$right" ] && [ "$pad" -ge 2 ]; then
-    printf -v t '%*s' "$pad" ""
-    _ui_line "  ${_UI_D}${left}${t}${right}${_UI_R}"
+  _ui_label "$left" "$right"
+  # The find row, with the filter as a dim value eleven columns after it.
+  if [ "$cur" -eq 1 ]; then v=1; else v=0; fi
+  if [ -n "$_EGE_FILTER" ]; then
+    _ui_row "$v" find "$find" 0 "" "$_EGE_FILTER" $(( 20 + ${#find} ))
   else
-    _ui_fit "$left" $(( w - 2 ))
-    _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
+    _ui_row "$v" find "$find" 0
   fi
-  # The find row, with the filter as a dim value.
-  if [ "$cur" -eq 1 ]; then t="  ${_UI_C}▸${_UI_R} [/] ${_UI_B}${find}${_UI_R}"; else t="    [/] ${find}"; fi
-  if [ -n "$_EGE_FILTER" ]; then t="$t           ${_UI_D}${_EGE_FILTER}${_UI_R}"; fi
-  _ui_line "$t"
   n=0
   while [ "$n" -lt "$_EG_PAGE" ]; do
     i=$(( first + n ))
@@ -18590,7 +18606,7 @@ _egress_frame_list() {                   # <cursor index>
       esac
     else
       # A filter keeps the page's height, so the pane does not jump.
-      _ui_line ""
+      _ui_blank
     fi
     n=$((n + 1))
   done
@@ -18603,15 +18619,9 @@ _egress_frame_list() {                   # <cursor index>
   fi
   [ "$hfirst" -gt $(( nhs > _EG_HV ? nhs - _EG_HV : 0 )) ] && hfirst=$(( nhs > _EG_HV ? nhs - _EG_HV : 0 ))
   _EG_HFIRST="$hfirst"
-  left="Hosts (space toggles)"
-  if [ "$nhs" -gt "$_EG_HV" ]; then
-    right="$(( hfirst + 1 ))-$(( hfirst + _EG_HV )) of $nhs"
-    pad=$(( w - 2 - ${#left} - ${#right} ))
-    printf -v t '%*s' "$pad" ""
-    _ui_line "  ${_UI_D}${left}${t}${right}${_UI_R}"
-  else
-    _ui_line "  ${_UI_D}${left}${_UI_R}"
-  fi
+  right=""
+  if [ "$nhs" -gt "$_EG_HV" ]; then right="$(( hfirst + 1 ))-$(( hfirst + _EG_HV )) of $nhs"; fi
+  _ui_label "Hosts (space toggles)" "$right"
   n=0
   while [ "$n" -lt "$_EG_HV" ]; do
     i=$(( hfirst + n ))
@@ -18619,48 +18629,40 @@ _egress_frame_list() {                   # <cursor index>
     if [ "$cur" -eq $(( 2 + npk + i )) ]; then _egress_host_line "${row#host:}" 1; else _egress_host_line "${row#host:}" 0; fi
     n=$((n + 1))
   done
-  if [ "$cur" -eq $(( 2 + npk + nhs )) ]; then
-    _ui_line "  ${_UI_C}▸${_UI_R} [+] ${_UI_B}Add a host${_UI_R}"
-  else
-    _ui_line "    [+] Add a host"
-  fi
-  _ui_line ""
+  if [ "$cur" -eq $(( 2 + npk + nhs )) ]; then v=1; else v=0; fi
+  _ui_row "$v" add "Add a host" 0
   if [ -n "$_UI_FIELD" ]; then _EGP=("${_EG_PP[@]}"); else _egress_pane_set "${_EGR[$cur]}" "${_EGRI[$cur]}"; fi
   _egress_pane_lines
   # One blank line over the footer, however full the pane is.
-  _ui_line ""
+  _ui_blank
   _egress_status_line
   _egress_legend_line "${_EGR[$cur]}" "${_EGRI[$cur]}"
   return 0
 }
 
-# One pack row: the cursor, the tick, the name, what it is for (at 78
-# columns and more) and one tag, first match wins: the risk, for a box its
-# state, for the global editor what was found.
+# One pack row: the cursor, the tick, the name, what it is for (from
+# _EGRESS_WIDE_COLS columns) and one tag, first match wins: the risk, for a
+# box its state, for the global editor what was found. The name's column
+# holds the longest pack name (16), the words start two columns after it and
+# the tag stands in one column for the whole list: 57, or 27 where no words
+# are drawn.
 _egress_pack_line() {                    # <cache index> <1 on the cursor row>
-  local ix="$1" on="$2" p mark tick name purp="" col w tagc lead=""
+  local ix="$1" on="$2" p mark tag
   p="${_EGC_P[ix]}"
-  w=$(( _EG_COLS - 1 ))
   _egress_pack_state "$p"
   _egress_pack_tag "$ix"
-  if [ "$_EG_COLS" -ge 78 ]; then col=56; else col=26; fi
-  printf -v name '%-18s' "$p"
-  if [ "$_EG_COLS" -ge 78 ]; then printf -v purp '%-30s' "${_EGC_PURP[ix]}"; fi
-  _ui_fit "$_EGT" $(( w - col ))
-  if [ "$on" = 1 ]; then mark="  ${_UI_C}▸${_UI_R} "; else mark="    "; fi
-  case "$_EGS" in own|both|every) tick="[${_UI_G}✔${_UI_R}] " ;; *) tick="[${_UI_D}·${_UI_R}] " ;; esac
+  tag="$_EGT"
+  case "$_EGS" in own|both|every) mark=on ;; *) mark=off ;; esac
   # A pack picked host by host reads a dash while any of its hosts is on.
   if [ "${_EGC_CNT[ix]}" = 0 ]; then
     _egress_pack_own_hosts "$ix"
-    if [ "$_EGN" -gt 0 ]; then tick="[${_UI_G}-${_UI_R}] "; fi
+    if [ "$_EGN" -gt 0 ]; then mark=some; fi
   fi
-  case "$_UI_T" in "!"*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
-  if [ "$on" = 1 ]; then
-    name="${_UI_B}${name}${_UI_R}"
+  if [ "$_EG_COLS" -ge "$_EGRESS_WIDE_COLS" ]; then
+    _ui_row "$on" "$mark" "$p" 16 "${_EGC_PURP[ix]}" "$tag" 57
   else
-    purp="${_UI_D}${purp}${_UI_R}"
+    _ui_row "$on" "$mark" "$p" 16 "" "$tag" 27
   fi
-  _ui_line "${mark}${tick}${name}${purp}${tagc}${_UI_T}${_UI_R}"
 }
 
 # A pack row's one tag into _EGT (see _egress_pack_line). Needs _EGS.
@@ -18686,30 +18688,31 @@ _egress_pack_tag() {                     # <cache index>
   return 0
 }
 
-# One group row: the cursor, the tick, the label, the words beside it (at 78
-# columns and more) and how many of its packs are on. The tick is ✔ when
-# every one is on, - when some are and · when none is. The count ends where
-# a pack row's tag ends, so the row fits wherever a pack row fits.
+# One group row: the cursor, the tick, the label, the words beside it (from
+# _EGRESS_WIDE_COLS columns) and how many of its packs are on. The tick is ✔
+# when every one is on, - when some are and · when none is. The label's
+# column holds the longest label (18) and the words start two columns after
+# it, in a column of 42, which holds the longest of them. The count stands
+# one column after that, in one column for every group. A count so long
+# that the window has no room for 42 leaves the words what is left once it
+# and two columns more have theirs: one for the dot of an empty tick box and
+# one for the … of words that are cut, since a terminal may draw either two
+# columns wide.
 _egress_group_line() {                   # <group index> <1 on the cursor row>
-  local g="$1" on="$2" tick label about="" count aw
+  local g="$1" on="$2" mark count aw
   _egress_group_state "$g"
   count="$_EGN of $_EGM"
   case "$_EGS" in
-    all) tick="[${_UI_G}✔${_UI_R}] " ;;
-    some) tick="[${_UI_G}-${_UI_R}] " ;;
-    *) tick="[${_UI_D}·${_UI_R}] " ;;
+    all) mark=on ;;
+    some) mark=some ;;
+    *) mark=off ;;
   esac
-  printf -v label '%-20s' "${_EGG_LABEL[g]}"
-  if [ "$_EG_COLS" -ge 78 ]; then
-    aw=$(( _EG_COLS - 1 - 29 - ${#count} ))
-    [ "$aw" -gt 42 ] && aw=42
-    _ui_fit "${_EGG_ABOUT[g]}" "$aw"
-    printf -v about '%-*s ' "$aw" "$_UI_T"
-  fi
-  if [ "$on" = 1 ]; then
-    _ui_line "  ${_UI_C}▸${_UI_R} ${tick}${_UI_B}${label}${_UI_R}${about}${_UI_D}${count}${_UI_R}"
+  if [ "$_EG_COLS" -ge "$_EGRESS_WIDE_COLS" ]; then
+    aw=$(( _EG_COLS - 1 - 30 - ${#count} ))
+    if [ "$aw" -ge 42 ]; then aw=42; else aw=$(( aw - 1 )); fi
+    _ui_row "$on" "$mark" "${_EGG_LABEL[g]}" 18 "${_EGG_ABOUT[g]}" "$count" $(( 30 + aw ))
   else
-    _ui_line "    ${tick}${label}${_UI_D}${about}${count}${_UI_R}"
+    _ui_row "$on" "$mark" "${_EGG_LABEL[g]}" 18 "" "$count" 29
   fi
   return 0
 }
@@ -18728,18 +18731,17 @@ _egress_group_head() {
 }
 
 # One host row: the name across the name and purpose columns, cut with …, and
-# one tag: blocked, the risk, or every box.
+# one tag in the column a pack row's tag stands in: blocked, the risk, or
+# every box.
 _egress_host_line() {                    # <host> <1 on the cursor row>
-  local h="$1" on="$2" mark tick tag="" tagc col nw w
-  w=$(( _EG_COLS - 1 ))
-  if [ "$_EG_COLS" -ge 78 ]; then col=56; else col=26; fi
-  nw=$(( col - 9 ))
+  local h="$1" on="$2" mark tag="" col
+  if [ "$_EG_COLS" -ge "$_EGRESS_WIDE_COLS" ]; then col=56; else col=26; fi
   _egress_host_state "$h"
   _egress_host_risk "$h"
   case "$_EGS" in
-    blocked|gblock) tick="[${_UI_E}✖${_UI_R}] " ;;
-    own|every) tick="[${_UI_G}✔${_UI_R}] " ;;
-    *) tick="[${_UI_D}·${_UI_R}] " ;;
+    blocked|gblock) mark=no ;;
+    own|every) mark=on ;;
+    *) mark=off ;;
   esac
   case "$_EGS" in
     blocked) tag="blocked" ;;
@@ -18749,35 +18751,23 @@ _egress_host_line() {                    # <host> <1 on the cursor row>
       tag="$_EGT"
       [ -z "$tag" ] && [ "$_EGS" = every ] && tag="every box" ;;
   esac
-  _ui_fit "$h" "$nw"
-  printf -v h '%-*s ' "$nw" "$_UI_T"
-  _ui_fit "$tag" $(( w - col ))
-  case "$_UI_T" in "!"*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
-  if [ "$on" = 1 ]; then
-    mark="  ${_UI_C}▸${_UI_R} "
-    h="${_UI_B}${h}${_UI_R}"
-  else
-    mark="    "
-  fi
-  _ui_line "${mark}${tick}${h}${tagc}${_UI_T}${_UI_R}"
+  _ui_row "$on" "$mark" "$h" $(( col - 9 )) "" "$tag" $(( col + 1 ))
 }
 
-# A pack's hosts, in place of the list.
+# A pack's hosts, in place of the list. The pack's name stands over them as
+# the title of this view, with what it is for.
 _egress_frame_hosts() {
-  local ix="$_EG_HPIX" w page first n i row h tick tag tagc mark nw col t
-  w=$(( _EG_COLS - 1 ))
+  local ix="$_EG_HPIX" page first n i row h mark tag col on
   # Twelve fixed lines: title, subtitle, blank, the pack's name, blank, the
   # pane's four, blank, status and legend. Plus one row kept free.
   page=$(( _UI_ROWS - 13 - _EG_E ))
   [ "$page" -lt 1 ] && page=1
-  _ui_fit "(${_EGC_PURP[ix]})" $(( w - 3 - ${#_EGC_P[ix]} ))
-  _ui_line "  ${_UI_B}${_EGC_P[ix]}${_UI_R} ${_UI_D}${_UI_T}${_UI_R}"
+  _ui_title "${_EGC_P[ix]}" "${_EGC_PURP[ix]}"
   first="$_EG_HSFIRST"
   [ "$_EG_HCUR" -lt "$first" ] && first="$_EG_HCUR"
   [ "$_EG_HCUR" -ge $(( first + page )) ] && first=$(( _EG_HCUR - page + 1 ))
   _EG_HSFIRST="$first"
-  if [ "$_EG_COLS" -ge 78 ]; then col=48; else col=34; fi
-  nw=$(( col - 9 ))
+  if [ "$_EG_COLS" -ge "$_EGRESS_WIDE_COLS" ]; then col=48; else col=34; fi
   n=0
   while [ "$n" -lt "$page" ] && [ $(( first + n )) -lt "${#_EGH[@]}" ]; do
     i=$(( first + n ))
@@ -18786,140 +18776,102 @@ _egress_frame_hosts() {
     _egress_host_risk "$h"
     case "$row" in
       def:*)
-        if _egress_pack_on "${_EGC_P[ix]}"; then tick="[${_UI_G}✔${_UI_R}] "; else tick="[${_UI_D}·${_UI_R}] "; fi
+        if _egress_pack_on "${_EGC_P[ix]}"; then mark=on; else mark=off; fi
         tag="comes with the pack"
         if [ "$_EGE_GROUPED" = 1 ]; then tag="comes with the service"; fi ;;
       opt:*)
         _egress_host_state "$h"
         case "$_EGS" in
-          blocked|gblock) tick="[${_UI_E}✖${_UI_R}] " ;;
-          own|every) tick="[${_UI_G}✔${_UI_R}] " ;;
-          *) tick="[${_UI_D}·${_UI_R}] " ;;
+          blocked|gblock) mark=no ;;
+          own|every) mark=on ;;
+          *) mark=off ;;
         esac
         _egress_risk_tag "$_EGK"
         tag="$_EGT"
         if [ -z "$tag" ] && _egress_host_ix "$h"; then tag="${_EGK_W[_EGX]}"; fi ;;
       tpl:*)
-        tick="[+] "
+        mark=add
         _egress_risk_tag "$_EGK"
         tag="$_EGT" ;;
     esac
-    _ui_fit "$h" "$nw"
-    printf -v h '%-*s ' "$nw" "$_UI_T"
-    _ui_fit "$tag" $(( w - col ))
-    case "$_UI_T" in "!"*) tagc="$_UI_A" ;; *) tagc="$_UI_D" ;; esac
-    if [ "$i" -eq "$_EG_HCUR" ]; then mark="  ${_UI_C}▸${_UI_R} "; h="${_UI_B}${h}${_UI_R}"; else mark="    "; fi
-    _ui_line "${mark}${tick}${h}${tagc}${_UI_T}${_UI_R}"
+    if [ "$i" -eq "$_EG_HCUR" ]; then on=1; else on=0; fi
+    _ui_row "$on" "$mark" "$h" $(( col - 9 )) "" "$tag" $(( col + 1 ))
     n=$((n + 1))
   done
-  _ui_line ""
   if [ -n "$_UI_FIELD" ]; then _EGP=("${_EG_PP[@]}"); else _egress_hosts_pane "${_EGH[$_EG_HCUR]:-}"; fi
   _egress_pane_lines
-  _ui_line ""
+  _ui_blank
   _egress_status_line
+  # A service's hosts are a level below the list however the list was
+  # opened, so Esc is named here.
   case "${_EGH[$_EG_HCUR]:-}" in
-    tpl:*) t="↑/↓ move  space type the name  ⏎ save  q cancel" ;;
-    *) t="↑/↓ move  space toggle  ⏎ save  q cancel" ;;
+    tpl:*) _ui_keys "↑/↓ move" "space type the name" "⏎ save" "esc back" "q cancel" ;;
+    *) _ui_keys "↑/↓ move" "space toggle" "⏎ save" "esc back" "q cancel" ;;
   esac
-  # A service's hosts are a level below the list however the list was opened.
-  _egress_legend_back "$t"
-  _egress_legend_put "$_EGT"
 }
 
 # The front screen, in place of the list: one row a choice, a green dot on
 # the cursor's row, which is the one chosen. Eleven fixed lines besides the
 # rows: title, subtitle, blank, a blank under the rows, the pane's four,
 # blank, status and legend. At most five rows, so a window that holds the
-# list holds this (_egress_measure). The words beside a label are drawn at 78
-# columns and more, as a pack's purpose is. "now" marks the row the file on
-# disk amounts to.
+# list holds this (_egress_measure). The words beside a label are drawn from
+# _EGRESS_WIDE_COLS columns, as a pack's purpose is. "now" marks the row the file on
+# disk amounts to. It stands in one column whichever row carries it: 75
+# beside the words, 28 where no words are drawn.
 _egress_frame_front() {
-  local w i=0 id label about now pad t
-  w=$(( _EG_COLS - 1 ))
+  local i=0 id label about now on mark col
   while [ "$i" -lt "${#_EGFR[@]}" ]; do
     id="${_EGFR[i]}"
     _egress_front_label "$id"
-    printf -v label '%-20s' "$_EGT"
+    label="$_EGT"
     about=""
-    if [ "$_EG_COLS" -ge 78 ]; then
+    col=28
+    if [ "$_EG_COLS" -ge "$_EGRESS_WIDE_COLS" ]; then
       _egress_front_about "$id"
-      _ui_fit "$_EGT" $(( w - 26 ))
-      about="$_UI_T"
+      about="$_EGT"
+      col=75
     fi
     now=""
     # Custom is the saved row only while it holds what the file holds.
     if [ "$id" = custom ] && ! _egress_front_snap_saved; then
       :
     elif [ "$id" = "$_EGE_NOW" ]; then
-      # One column for every label and one for every description, so the
-      # mark lines up whichever row carries it.
-      if [ -n "$about" ]; then pad=$(( 48 - ${#about} )); else pad=1; fi
-      [ "$pad" -lt 1 ] && pad=1
-      printf -v now '%*snow' "$pad" ""
+      now="now"
     fi
-    if [ "$i" -eq "$_EG_FCUR" ]; then
-      _ui_line "  ${_UI_C}▸${_UI_R} ${_UI_G}●${_UI_R} ${_UI_B}${label}${_UI_R}${about}${_UI_D}${now}${_UI_R}"
-    else
-      _ui_line "    ${_UI_D}○${_UI_R} ${label}${_UI_D}${about}${now}${_UI_R}"
-    fi
+    if [ "$i" -eq "$_EG_FCUR" ]; then on=1; mark=radio-on; else on=0; mark=radio-off; fi
+    _ui_row "$on" "$mark" "$label" 18 "$about" "$now" "$col"
     i=$((i + 1))
   done
-  _ui_line ""
   _egress_front_pane "${_EGFR[$_EG_FCUR]:-}"
   _egress_pane_lines
-  _ui_line ""
+  _ui_blank
   _egress_status_line
   case "${_EGFR[$_EG_FCUR]:-}" in
-    dev|claude) t="↑/↓ move  → open  ⏎ save  q cancel" ;;
-    custom) t="↑/↓ move  ⏎ open  q cancel" ;;
-    *) t="↑/↓ move  ⏎ save  q cancel" ;;
+    dev|claude) _ui_keys "↑/↓ move" "→ open" "⏎ save" "q cancel" ;;
+    custom) _ui_keys "↑/↓ move" "⏎ open" "q cancel" ;;
+    *) _ui_keys "↑/↓ move" "⏎ save" "q cancel" ;;
   esac
-  _egress_legend_put "$t"
   return 0
 }
 
-# The pane's four lines, from _EGP: at column 5, where a row's name starts,
-# dim, amber for a line that starts with !, red for one that starts with ✖,
-# each cut to the window. A warning or a refusal is one colour on every line
-# of it.
+# The pane: a blank line, then its four lines from _EGP, at column 5, where
+# a row's name starts. The kit colours them: dim, amber for a line that
+# starts with "! " and red for one that starts with "✖ ". A line that goes
+# on with either keeps that colour.
 _egress_pane_lines() {
-  local i=0 t c w prev=""
-  w=$(( _EG_COLS - 1 - 4 ))
-  while [ "$i" -lt "$_EGRESS_PANE_LINES" ]; do
-    t="${_EGP[i]:-}"
-    case "$t" in
-      "!"*) c="$_UI_A" ;;
-      "✖"*) c="$_UI_E" ;;
-      # A line indented under a warning or a refusal goes on with it, so it
-      # keeps that colour: amber under amber, red under red. Dim there read
-      # as a new sentence. Under any other line an indent is plain words.
-      "  "*) if [ "$prev" = "$_UI_E" ] || [ "$prev" = "$_UI_A" ]; then c="$prev"; else c="$_UI_D"; fi ;;
-      *) c="$_UI_D" ;;
-    esac
-    prev="$c"
-    case "$t" in
-      "✖"*) _ui_fit "${t#✖}" $(( w - 1 )); t="✖${_UI_T}" ;;
-      *) _ui_fit "$t" "$w"; t="$_UI_T" ;;
-    esac
-    if [ -n "$t" ]; then _ui_line "    ${c}${t}${_UI_R}"; else _ui_line ""; fi
-    i=$((i + 1))
-  done
+  _ui_pane "$_EGRESS_PANE_LINES" "${_EGP[0]:-}" "${_EGP[1]:-}" "${_EGP[2]:-}" "${_EGP[3]:-}"
 }
 
-# The line above the legend: what a save would do, or a note for one frame.
+# The line above the key hints: what a save would do, or a note for one
+# frame.
 _egress_status_line() {
-  local w
-  w=$(( _EG_COLS - 1 ))
   if [ -n "$_EGE_MSG" ]; then
-    _ui_fit "$_EGE_MSG" $(( w - 2 ))
-    _ui_line "  ${_EGE_MSGC:-$_UI_D}${_UI_T}${_UI_R}"
+    _ui_status "" "$_EGE_MSG"
     _EGE_MSG=""
-    _EGE_MSGC=""
     return 0
   fi
   _egress_save_words
-  _ui_fit "$_EGT" $(( w - 11 ))
-  _ui_line "  ${_UI_D}On save:${_UI_R} ${_UI_T}"
+  _ui_status "On save:" "$_EGT"
 }
 
 # What saving now would do, in a few words, into _EGT.
@@ -18966,48 +18918,38 @@ _egress_save_words() {
   return 0
 }
 
-# The last line: the keys for the row, or the prompt waiting for a line. The
-# words are the ones every screen uses, one for a key: move, toggle, change,
-# open, save, back, cancel. test/pty/golden/keys.list holds every item a
-# walked screen shows.
+
+# The last line: the keys for the row. The words are the ones every screen
+# uses, one for a key: move, toggle, change, open, save, back, cancel.
+# test/pty/golden/keys.list holds every item a walked screen shows. Entered
+# from the front screen, Esc goes one level back and is named before q
+# cancel. The kit leaves esc back out where the window is too narrow for the
+# line, by its own count of the columns. Esc works where it is not named.
+# While a typed field is open the kit draws its label in place of the keys.
 _egress_legend_line() {                  # <row> <cache index>
-  local t
+  local a="space toggle" b=""
   case "$1" in
-    mode) t="↑/↓ move  ←/→ change  ⏎ save  q cancel" ;;
-    "$_EGRESS_ROW_FILTER") t="↑/↓ move  space find a pack  ⏎ save  q cancel" ;;
-    "$_EGRESS_ROW_ADD") t="↑/↓ move  space add a host  ⏎ save  q cancel" ;;
+    mode)
+      a="←/→ change"
+      # Entered from the front screen, left goes back, so only right is the ring's.
+      if [ "$_EGE_FRONT" = 1 ]; then a="→ change"; fi ;;
+    "$_EGRESS_ROW_FILTER")
+      a="space find a pack"
+      if [ "$_EGE_GROUPED" = 1 ]; then a="space find a service"; fi ;;
+    "$_EGRESS_ROW_ADD") a="space add a host" ;;
     pack:*)
-      if [ "${_EGC_CNT[$2]}" = 0 ]; then
-        t="↑/↓ move  → open  ⏎ save  q cancel"
-      else
-        t="↑/↓ move  space toggle  → open  ⏎ save  q cancel"
-      fi ;;
-    group:*) t="↑/↓ move  space toggle  → open  ⏎ save  q cancel" ;;
-    *) t="↑/↓ move  space toggle  ⏎ save  q cancel" ;;
+      b="→ open"
+      # A pack with no host of its own to tick is only opened.
+      if [ "${_EGC_CNT[$2]}" = 0 ]; then a="→ open"; b=""; fi ;;
+    group:*) b="→ open" ;;
   esac
-  if [ "$_EGE_GROUPED" = 1 ] && [ "$1" = "$_EGRESS_ROW_FILTER" ]; then t="↑/↓ move  space find a service  ⏎ save  q cancel"; fi
-  # Entered from the front screen, left goes back, so only right is the ring's.
-  if [ "$_EGE_FRONT" = 1 ] && [ "$1" = mode ]; then t="↑/↓ move  → change  ⏎ save  q cancel"; fi
-  # Entered from the front screen, Esc goes back to it.
-  _EGT="$t"
-  if [ "$_EGE_FRONT" = 1 ]; then _egress_legend_back "$t"; fi
-  _egress_legend_put "$_EGT"
+  set -- "↑/↓ move" "$a"
+  if [ -n "$b" ]; then set -- "$@" "$b"; fi
+  set -- "$@" "⏎ save"
+  if [ "$_EGE_FRONT" = 1 ]; then set -- "$@" "esc back"; fi
+  _ui_keys "$@" "q cancel"
 }
-# Esc goes one level back: named before q cancel where the line then still
-# ends one column short of the window. Esc works where it is not named. Into
-# _EGT.
-_egress_legend_back() {                  # <legend>
-  _EGT="$1"
-  if [ $(( ${#1} + 12 )) -lt "$_EG_COLS" ]; then _EGT="${1%q cancel}esc back  q cancel"; fi
-  return 0
-}
-_egress_legend_put() {                   # <legend>
-  if [ -n "$_UI_FIELD" ]; then
-    _ui_line "  ${_UI_B}${_UI_FIELD}${_UI_R} "
-  else
-    _ui_line "  ${_UI_D}${1}${_UI_R}"
-  fi
-}
+
 
 # Draws a frame: built in this shell, written in one printf. rc 1 with
 # nothing written when the window cannot hold it.
@@ -19330,11 +19272,13 @@ _egress_group_find_pane() {
 }
 
 # A pack: its hosts, its risk, then notes. The global editor gets two notes,
-# a box one note and the pack's state on this box.
+# a box one note and the pack's state on this box. The first line names as
+# many hosts as the pane holds, which is the window less its last column and
+# the four columns before column 5, where the pane starts.
 _egress_pack_pane() {                    # <cache index>
   local ix="$1" p rest h n=0 shown="" cand fin final="" total w
   p="${_EGC_P[ix]}"
-  w=$(( _EG_COLS - 1 - 6 ))
+  w=$(( _EG_COLS - 1 - 4 ))
   total="${_EGC_CNT[ix]}"
   # Line 1: the default hosts, as many as fit, then "and N more".
   if [ "$total" = 0 ]; then
@@ -19492,7 +19436,8 @@ _egress_hosts_pane() {                   # <hosts row>
   # Behind the front screen a row is a service. No screen there says pack.
   if [ "$_EGE_GROUPED" = 1 ]; then what=service; fi
   h="${row#*:}"
-  w=$(( _EG_COLS - 1 - 6 ))
+  # What the pane holds from column 5, where it starts.
+  w=$(( _EG_COLS - 1 - 4 ))
   if _egress_host_ix "$h"; then why="${_EGK_W[_EGX]}"; else why="$h"; fi
   _egress_host_risk "$h"
   _egress_risk_line "$_EGK"
@@ -19645,7 +19590,6 @@ _egress_add_prompt() {
       _egress_host_add "$h"
       _egress_cursor_to "host:$h" || true
       _EGE_MSG="Added $h. A name on a private address is always blocked."
-      _EGE_MSGC="$_UI_D"
       return 0
     fi
     _egress_prompt_refusal "$(_egress_add_refusal "$_UI_IN")"
@@ -19684,7 +19628,6 @@ _egress_fill_prompt() {
       _EG_SCREEN=list
       _egress_cursor_to "host:$h" || true
       _EGE_MSG="Added $h as a host of your own."
-      _EGE_MSGC="$_UI_D"
       return 0
     fi
     _egress_prompt_refusal "$(_egress_add_refusal "${tpl%%"{"*}${lab}${tpl#*"}"}")"
@@ -19706,7 +19649,6 @@ _egress_tui_review() {
   _ui_resume
   if [ "$_EGS_OUT" = no ] && [ -z "$_EGE_MSG" ]; then
     _EGE_MSG="Not saved. Your changes are still here."
-    _EGE_MSGC="$_UI_D"
   fi
   return 1
 }
@@ -20204,7 +20146,6 @@ _egress_save_review() {                  # <assume_yes>
     _EGE_MODE="$_EGE_LOAD_MODE"
     _egress_recount
     _EGE_MSG="Not opened. The mode is back on ${_EGE_LOAD_MODE}. Your ticks are still here."
-    _EGE_MSGC="$_UI_D"
   fi
   _EGS_OUT=no
   return 1
@@ -20244,18 +20185,13 @@ _egress_ask_no() {                       # <question>
 # must keep readable.
 _EGFOLD=""
 _egress_review_fold() {                  # <text>
-  local rest="$1"$'\n' line plain t pre ind w out="" row rl word wp pad
+  local rest="$1"$'\n' line plain t ind w out="" row rl word wp pad
   w=$(( ${_EG_COLS:-80} - 1 ))
   while [ -n "$rest" ]; do
     line="${rest%%$'\n'*}"
     rest="${rest#*$'\n'}"
-    plain="$line"
-    while :; do
-      case "$plain" in
-        *$'\033['*) pre="${plain%%$'\033['*}"; t="${plain#*$'\033['}"; plain="$pre${t#*m}" ;;
-        *) break ;;
-      esac
-    done
+    _ui_plain "$line"
+    plain="$_UI_T"
     if [ "${#plain}" -le "$w" ]; then out+="$line"$'\n'; continue; fi
     t="${plain%%[! ]*}"
     ind="${#t}"
@@ -20269,13 +20205,8 @@ _egress_review_fold() {                  # <text>
     t="$line"
     while :; do
       word="${t%% *}"
-      wp="$word"
-      while :; do
-        case "$wp" in
-          *$'\033['*) pre="${wp%%$'\033['*}"; wp="${wp#*$'\033['}"; wp="$pre${wp#*m}" ;;
-          *) break ;;
-        esac
-      done
+      _ui_plain "$word"
+      wp="$_UI_T"
       if [ "$rl" -gt "$ind" ] && [ $(( rl + 1 + ${#wp} )) -gt "$w" ]; then
         out+="$row"$'\n'
         row="$pad$word"
@@ -20323,7 +20254,8 @@ _egress_save_commit() {
       if _egress_save_changed; then
         _write_egress_to_file "$_EGE_FILE" "$_EGS_MODE" "$_EGE_PACKS" "$denies" "$allows" "$_EGE_CANON" || return 1
         _EGE_CANON="$(_egress_section_canon "$_EGE_FILE")"
-        success "Saved to ${_EGE_FILE/#${HOME}/~}"
+        _ui_path "$_EGE_FILE"
+        success "Saved to $_UI_T"
       fi
       _EGE_SAVED=1
       cmd_egress_open "$_EGE_CNAME" 1
@@ -20341,7 +20273,11 @@ _egress_save_commit() {
   # The baseline moves to what was written, so a second save compares with it.
   _EGE_CANON="$(_egress_section_canon "$_EGE_FILE")"
   _EGE_SAVED=1
-  success "Saved to ${_EGE_FILE/#${HOME}/~}"
+  # The path with ~ for the home directory on every bash (_ui_path), as the
+  # saved line of cleat config has it. ${file/#$HOME/~} shows ~ on bash 3.2
+  # and the whole path on bash 4 and later, which expand the tilde again.
+  _ui_path "$_EGE_FILE"
+  success "Saved to $_UI_T"
   if [ "$_EGRESS_ENFORCING" = 1 ]; then
     # The mode the box runs under: a box that inherits off is off.
     _egress_save_consequence "$(_egress_effective_mode "$_EGS_MODE")"
@@ -20451,7 +20387,7 @@ _egress_front_text() {
       label="$_EGT"
       _egress_front_about "${_EGFR[i]}"
       # The description goes where the front screen drops it too.
-      if [ "${_UI_COLS:-80}" -ge 78 ]; then
+      if [ "${_UI_COLS:-80}" -ge "$_EGRESS_WIDE_COLS" ]; then
         printf '    %d  %-19s %s\n' "$((i + 1))" "$label" "$_EGT"
       else
         printf '    %d  %s\n' "$((i + 1))" "$label"
@@ -20802,7 +20738,8 @@ _egress_config_enable() {                # [<file whose Saved line is shown>]
   _egress_file_state "$CLEAT_GLOBAL_CONFIG"
   canon="$(_egress_section_canon "$CLEAT_GLOBAL_CONFIG")"
   _write_egress_to_file "$CLEAT_GLOBAL_CONFIG" strict "$_f_packs" "$_f_denies" "$_f_allows" "$canon" || return 1
-  [ "${1:-}" = "$CLEAT_GLOBAL_CONFIG" ] || success "Saved to ${CLEAT_GLOBAL_CONFIG/#${HOME}/~}"
+  _ui_path "$CLEAT_GLOBAL_CONFIG"
+  [ "${1:-}" = "$CLEAT_GLOBAL_CONFIG" ] || success "Saved to $_UI_T"
   echo ""
   if [ -n "$(printf '%s%s' "$_f_packs" "$_f_allows" | tr -d '[:space:]')" ]; then
     echo -e "    Egress control is on, with the Claude Code hosts and the packs and hosts already saved."

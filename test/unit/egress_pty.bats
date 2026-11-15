@@ -151,8 +151,9 @@ teardown() {
   run pty_row end 15
   assert_output "    Save? [Y/n]"
   run pty_row end 16
-  # bash 3.2 prints the path with ~ for HOME and later shells print it whole.
-  assert_output --regexp '^  ✔ Saved to .*/\.config/cleat/config$'
+  # The path with ~ for the home directory under every bash. Until
+  # 2026-11-15 bash 3.2 printed it so and later shells printed it whole.
+  assert_output "  ✔ Saved to ~/.config/cleat/config"
   run pty_frame end
   # The stub's engine is one cleat has not validated, so the save says what
   # that means, folded so that an 80 column window wraps nothing.
@@ -892,7 +893,7 @@ teardown() {
   assert_success
   run pty_frame back
   assert_line "  ▸ [/] Find a service"
-  assert_line "  Services (space toggles, → opens)                                    1-4 of 5"
+  assert_line "  Services (space toggles, → opens)                                   1-4 of 5"
   run pty_cursor back
   assert_output --partial "hidden"
   run pty_verdict
@@ -1093,8 +1094,10 @@ teardown() {
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
   assert_line "    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4"
   assert_line "    [✔] github-releases.githubusercontent.com           ! anyone can upload"
-  # 78 columns is the narrowest that keeps the descriptions.
-  run pty_walk 24x78 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list key:q exit
+  # 79 columns is the narrowest that keeps the descriptions: the widest row
+  # is 77 columns, its dot may be drawn two columns wide and the last column
+  # of a window is never written.
+  run pty_walk 24x79 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list key:q exit
   assert_success
   run pty_frame front
   assert_line "    ○ Development tools   GitHub, npm, PyPI, apt and the usual registries"
@@ -1104,13 +1107,13 @@ teardown() {
   run pty_walk 23x60 egress -- frame snap:front "press:<DOWN><RIGHT>" snap:list key:q exit
   assert_success
   run pty_frame front
-  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "  ! A caged box will not start on this engine: an engine …"
   assert_line "  ▸ ● No limits            now"
   assert_line "    ○ Development tools"
   run pty_frame list
-  assert_line "  Services (space toggles, → opens)                1-3 of 5"
+  assert_line "  Services (space toggles, → opens)               1-3 of 5"
   assert_line "  ▸ [✔] Code hosting        5 of 5"
-  assert_line "    [✔] objects.githubus… ! anyone can upload"
+  assert_line "    [✔] objects.githubu…  ! anyone can upload"
   # The key hints of a group are one item too long for esc back at 60
   # columns, so it is not named there. Esc goes back all the same.
   assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
@@ -1155,7 +1158,7 @@ teardown() {
   run pty_frame before
   assert_line "  ▸ ● No limits           any site, nothing blocked                       now"
   run pty_frame narrow
-  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "  ! A caged box will not start on this engine: an engine …"
   assert_line "    ○ No limits            now"
   assert_line "  ▸ ● Development tools"
   run pty_fits narrow
@@ -1172,10 +1175,10 @@ teardown() {
   run pty_fits group
   assert_output "fits"
   run pty_frame hosts
-  assert_line "  ! A caged box will not start on this engine: an engine cleat could not ident…"
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not iden…"
   assert_line "  ▸ [✔] github.com                              comes with the service"
   run pty_frame hosts60
-  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "  ! A caged box will not start on this engine: an engine …"
   assert_line "  ▸ [✔] api.github.com            comes with the service"
   # The key hints of a service's hosts name Esc and q at 60 columns too.
   assert_line "  ↑/↓ move  space toggle  ⏎ save  esc back  q cancel"
@@ -1188,7 +1191,7 @@ teardown() {
   run pty_walk 24x80 egress -- frame "press:<DOWN><RIGHT><UP>" "key:<SPACE>" "wait:Find a service >" key:gi "wait:Find a service > gi" resize:23x60 key:t "wait:Find a service > git" snap:prompt "key:<ENTER>" frame "key:<ENTER>" "wait:Save? [Y/n]" resize:30x100 "key:n<ENTER>" frame snap:after key:q exit
   assert_success
   run pty_frame prompt
-  assert_line "  ! A caged box will not start on this engine: an engine c…"
+  assert_line "  ! A caged box will not start on this engine: an engine …"
   assert_line "    [✔] Code hosting        5 of 5"
   assert_line "  Find a service > git"
   run pty_fits prompt
@@ -2017,6 +2020,12 @@ grammar_lines() {
 # field is then one pane line taller: the terminal scrolls a row as it is
 # painted and the frame's first line is one row higher than the row the
 # hidden cursor waited on.
+# With GRAMMAR_AGAIN_TYPED set the field takes one more key and the frame is
+# painted again under the open field, as the kit paints one from a field: the
+# cursor hidden and taken back to the frame's first line, the frame, then
+# the field's row with that text typed after what stood there. So the walk
+# stops twice inside one field. GRAMMAR_AGAIN_INDEX and GRAMMAR_AGAIN_LINE
+# change one line of that second frame alone.
 grammar_field_screen() {                 # <typed> [<index> <line>]
   local good i field lead=""
   grammar_lines
@@ -2048,7 +2057,17 @@ SH
     printf '\nIFS= read -rsn1 _\npaint'
     printf ' "%s"' "${GL[@]}"
     printf '\nprintf '"'"'\\033[%%dB\\r\\033[K%%s\\033[?25h'"'"' %d "%s"\n' "$(( ${#GL[@]} - 1 ))" "$field"
-    printf 'IFS= read -rsn1 _\nprintf '"'"'\\r\\n\\n'"'"'\n'
+    printf 'IFS= read -rsn1 _\n'
+    if [ -n "${GRAMMAR_AGAIN_TYPED:-}" ]; then
+      if [ -n "${GRAMMAR_AGAIN_INDEX:-}" ]; then GL[$GRAMMAR_AGAIN_INDEX]="$GRAMMAR_AGAIN_LINE"; fi
+      field="${field}${GRAMMAR_AGAIN_TYPED}"
+      GL[${#GL[@]}-1]="$field"
+      printf 'printf '"'"'\\033[?25l\\r\\033[%%dA'"'"' %d\npaint' "$(( ${#GL[@]} - 1 ))"
+      printf ' "%s"' "${GL[@]}"
+      printf '\nprintf '"'"'\\033[%%dB\\r\\033[K%%s\\033[?25h'"'"' %d "%s"\n' "$(( ${#GL[@]} - 1 ))" "$field"
+      printf 'IFS= read -rsn1 _\n'
+    fi
+    printf 'printf '"'"'\\r\\n\\n'"'"'\n'
   } > "$TEST_TEMP/grammar.prog"
 }
 
@@ -2110,6 +2129,29 @@ SH
   run pty_check frames --grammar
   assert_failure 1
   assert_line "walk.tape: stop 2 (y, main 24x80): title: the first row of the frame does not start with a bold run in column 3: Cleat trust"
+  # A frame painted again under the open field, as the kit paints one when a
+  # refusal first shows: a second stop inside the same field. Clean, it
+  # keeps every rule: four stops, the frame, the field twice and the end.
+  GRAMMAR_AGAIN_TYPED=t grammar_field_screen '~/work/si'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:t "at:Project path > ~/work/sit" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_success
+  assert_output "frames: 4 stops in 1 walk, 0 broken rules"
+  # A refusal that goes on dim in that second frame alone. The first stop in
+  # the field is clean, so it is reported only by an instrument that still
+  # knows at the second where the frame begins. A refusal stands in a pane
+  # only after a first entry was refused, so the stop that shows one always
+  # follows another stop inside the same field. Until 2026-11-15 no test
+  # stopped twice in one field: an instrument that forgot the frame's first
+  # row after the first stop judged no refusal and passed every test.
+  GRAMMAR_AGAIN_TYPED=t GRAMMAR_AGAIN_INDEX=15 GRAMMAR_AGAIN_LINE='    ${D}  It starts with neither / nor ~/.${R}' grammar_field_screen '~/work/si'
+  run pty_walk 24x80 "$TEST_TEMP/grammar.prog" -- frame key:x "at:Project path > ~/work/si" key:t "at:Project path > ~/work/sit" key:y exit
+  assert_success
+  run pty_check frames --grammar
+  assert_failure 1
+  assert_line "walk.tape: stop 3 (y, main 24x80): warning: row 17 goes on with the \"✖ \" of row 16 and is not red on all of it (column 7 is not): It starts with neither / nor ~/."
+  assert_line "frames: 4 stops in 1 walk, 1 broken rule"
   # A row under the frame that is no field (its label is not bold) is a
   # question on printed lines and is not read as a frame: nothing is judged
   # and nothing is refused.

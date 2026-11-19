@@ -57,7 +57,7 @@ ended    exit 0, terminal sane
  11|    [-] System packages     apt for Debian and Ubuntu, Homebrew        3 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [-] More tools          Docker Hub, Hugging Face, Playwright, docs 1 of 4
- 14|  Hosts (space toggles)                                                1-1 of 6
+ 14|  Hosts (space toggles)                                               1-1 of 6
  15|    [✔] objects.githubusercontent.com                   ! anyone can upload
  16|    [+] Add a host
  17|
@@ -86,7 +86,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 fg=green: -
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 1 of 4
- 14 3-79 dim: Hosts (space toggles)                                                1-1 of 6
+ 14 3-78 dim: Hosts (space toggles)                                               1-1 of 6
  15 6-6 fg=green: ✔
  15 57-75 fg=214: ! anyone can upload
  18 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.

@@ -288,7 +288,7 @@ ended    exit 0, terminal sane
   4|
   5|    Mode    strict     (only the hosts ticked below)
   6|
-  7|  Services matching "git" (space toggles)                               4 of 26
+  7|  Services matching "git" (space toggles)                              4 of 26
   8|    [/] Find a service           git
   9|  ▸ [·] github            git, gh and tarballs
  10|    [·] github-objects    LFS and release downloads     ! anyone can upload
@@ -309,7 +309,7 @@ ended    exit 0, terminal sane
   2 16-41 dim: (what every box may reach)
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   5 24-52 dim: (only the hosts ticked below)
-  7 3-79 dim: Services matching "git" (space toggles)                               4 of 26
+  7 3-78 dim: Services matching "git" (space toggles)                              4 of 26
   8 34-36 dim: git
   9 3-3 fg=cyan: ▸
   9 6-6 dim: ·

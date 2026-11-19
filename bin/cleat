@@ -182,9 +182,11 @@ KNOWN_KITS=(plan-big-execute-small)
 # bundled Claude), and the cycle order the interactive picker offers.
 _KIT_DEFAULT_MODEL="sonnet"
 _KIT_MODEL_CHOICES=(sonnet haiku opus inherit)
-# Fixed height of the kit picker's detail pane (kit description under the
-# list). Fixed so the TUI redraw math stays constant per frame. Must hold
-# the longest _kit_description folded at 60 columns.
+# The lines of the pane of cleat kit, which says what the kit under the
+# cursor is. The same number on every row, so the key hints do not move when
+# the cursor does. It holds the longest _kit_description folded at
+# _KIT_PANE_COLS, which a test of kits.bats holds. A window too short for all
+# of them shows fewer (_kit_measure).
 _KIT_PANE_LINES=7
 
 # Rows the `cleat session` list shows at once. It is the first SCROLLING list
@@ -193,7 +195,7 @@ _KIT_PANE_LINES=7
 # and a block taller than the terminal loses its frame origin for good, because
 # cursor-up never scrolls the screen back down. The draw always emits exactly
 # this many rows, padding short pages with cleared blanks, so the redraw math
-# stays a compile-time constant the way _KIT_PANE_LINES does.
+# stays a compile-time constant.
 _SESSIONS_PAGE_LINES=10
 
 # Persistent per-project Claude global-state (.claude.json) store. Unlike
@@ -707,9 +709,9 @@ _read_esc_rest() {
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
 # out of it, the echo pair and the resize flag. The editor runs on all of it
-# and every line of its frame is made by a builder. cleat config is made of
-# the builders too and runs in the loop. cleat session and cleat account use
-# the echo pair.
+# and every line of its frame is made by a builder. cleat config and cleat
+# kit are made of the builders too and run in the loop. cleat session and
+# cleat account use the echo pair.
 #
 # A screen is a region on the shell's own screen, under the command line: the
 # lines from its frame's first line down. It is drawn in place and stays in
@@ -776,7 +778,8 @@ _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_
 # screen named here and holds the walk to that title. A new screen adds its
 # line. A screen that moves onto the kit adds its line in the same change.
 _UI_SCREENS="config:Cleat config
-egress:Cleat egress"
+egress:Cleat egress
+kit:Cleat kits"
 # The name the open region was opened under.
 _UI_NAME=""
 # The widest a line may be: the window's columns minus one, as _ui_measure
@@ -800,6 +803,28 @@ _UI_PAGE=0
 # the kit builds can wrap there or in front of a title in Chinese. Listed,
 # never a range, which can collate in a UTF-8 locale.
 _UI_NARROW_PAT='[▸✔✖‹›⏎]'
+# The kit counts characters, whatever locale the shell runs in. bash counts
+# ${#text} and cuts ${text:0:n} by characters only where the locale says the
+# text is UTF-8. Under LC_ALL=C, or with no locale set at all, it counts
+# bytes. Until 2026-11 every glyph was then three columns to the builders:
+# under 65 columns the key hints of the egress editor ended in "q…" and a
+# text was cut earlier than its window asked for. A terminal draws UTF-8
+# whatever the shell's locale says. So a function of the kit that counts or
+# cuts runs under a UTF-8 locale this host has for as long as it runs:
+# LC_ALL as a local variable, which bash puts back when the function returns
+# (3.2 and 5.2). Where bash counts characters as it runs, which is the usual
+# case, nothing is switched and the question costs one test. No command runs
+# under the local value. The functions are the ones that take a length or a
+# part of a text themselves: the width, the cuts, the pad, the fold, the
+# rows of a printed line and the builders of a label, a row and a value
+# row. Every other builder counts through those.
+#
+# _UI_ONE is one character of three bytes: bash counts characters where its
+# length is 1. _UI_LOCALE is the locale to count under: empty until one is
+# looked for and - on a host that has none, where the kit cuts early as it
+# did.
+_UI_ONE="…"
+_UI_LOCALE=""
 
 # The colours as bytes, once: the frame is written with %s, which would print
 # a \033 spelling as it is.
@@ -1265,6 +1290,7 @@ _ui_plain() {                            # <text>
 # How many rows <line> takes at the window's width into _UI_T, colour codes
 # not counted.
 _ui_rows_of() {                          # <line>
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   _ui_plain "$1"
   _UI_T=$(( (${#_UI_T} + _UI_COLS - 1) / _UI_COLS ))
   [ "$_UI_T" -lt 1 ] && _UI_T=1
@@ -1322,12 +1348,42 @@ _ui_key() {
   return 0
 }
 
+# Whether bash counts characters under the locale <name>. A name this host
+# does not have changes nothing and bash 5 says so on stderr, which is let
+# go.
+_ui_counts() {                           # <locale>
+  local LC_ALL="$1" 2>/dev/null
+  [ "${#_UI_ONE}" = 1 ]
+}
+
+# rc 0 with the locale to count characters under in _UI_LOCALE. rc 1 on a
+# host that has none. Asked only where bash counts bytes as it runs, by the
+# line every counting function of the kit starts with. Looked for once: the
+# plain locale first, which Linux has, then the one every Mac has.
+_ui_locale() {
+  local name
+  case "$_UI_LOCALE" in
+    -) return 1 ;;
+    "")
+      for name in C.UTF-8 en_US.UTF-8; do
+        if _ui_counts "$name"; then
+          _UI_LOCALE="$name"
+          return 0
+        fi
+      done
+      _UI_LOCALE=-
+      return 1 ;;
+  esac
+  return 0
+}
+
 # The columns <text> is budgeted, into _UI_T: one for a character of ASCII
 # and for the six glyphs every terminal draws one column wide, two for any
 # other. No subshell: a frame asks for every row. A text of ASCII, which
 # most are, is told by one match and costs nothing more.
 _ui_width() {                            # <text>
   local wide=""
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   case "$1" in
     *[![:ascii:]]*)
       wide="${1//[[:ascii:]]/}"
@@ -1345,6 +1401,7 @@ _ui_width() {                            # <text>
 # calls it for every row.
 _ui_fit() {                              # <text> <width> [left]
   local wide=""
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   case "$1" in
     *[![:ascii:]]*)
       wide="${1//[[:ascii:]]/}"
@@ -1390,6 +1447,7 @@ _ui_fit_walk() {                         # <text> <width> [left]
 # width, so where such glyphs are drawn wide it takes two columns.
 _ui_cut() {                              # <text> <room> [left]
   local wide=""
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   case "$1" in
     *[![:ascii:]]*)
       wide="${1//[[:ascii:]]/}"
@@ -1409,6 +1467,7 @@ _ui_cut() {                              # <text> <room> [left]
 # ASCII, so a character is a column. A text as wide as that or wider is left
 # as it is.
 _ui_pad() {                              # <text> <width>
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   local n=$(( $2 - ${#1} )) pad=""
   if [ "$n" -gt 0 ]; then printf -v pad '%*s' "$n" ""; fi
   _UI_T="$1$pad"
@@ -1449,9 +1508,13 @@ _ui_path() {                             # <path>
 }
 
 # <text> wrapped at its spaces to <width> into _UI_FOLD, at most <max> lines,
-# the last cut.
+# the last cut. A text that needs more lines than that ends its last line in
+# an ellipsis. Until 2026-11 the words past the last line were dropped and
+# the last line stood whole, so a text that was cut short read as one that
+# had ended.
 _ui_fold() {                             # <text> <width> <max>
   local rest="$1" w="$2" max="$3" line="" word
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   _UI_FOLD=()
   [ "$w" -lt 10 ] && w=10
   while [ -n "$rest" ] && [ "${#_UI_FOLD[@]}" -lt "$max" ]; do
@@ -1467,9 +1530,16 @@ _ui_fold() {                             # <text> <width> <max>
       line="$word"
     fi
   done
-  # What did not fit joins the last line, which is then cut.
-  if [ -n "$rest" ]; then line="$line $rest"; fi
-  if [ -n "$line" ] && [ "${#_UI_FOLD[@]}" -lt "$max" ]; then _UI_FOLD+=("$line"); fi
+  # What did not fit joins the last line, which is then cut: the word that
+  # began a line there is no room for and everything after it.
+  if [ -n "$rest" ]; then line="${line:+$line }$rest"; fi
+  if [ -n "$line" ]; then
+    if [ "${#_UI_FOLD[@]}" -lt "$max" ]; then
+      _UI_FOLD+=("$line")
+    elif [ "${#_UI_FOLD[@]}" -gt 0 ]; then
+      _UI_FOLD[${#_UI_FOLD[@]}-1]="${_UI_FOLD[${#_UI_FOLD[@]}-1]} $line"
+    fi
+  fi
   if [ "${#_UI_FOLD[@]}" -gt 0 ]; then
     _ui_fit "${_UI_FOLD[${#_UI_FOLD[@]}-1]}" "$w"
     _UI_FOLD[${#_UI_FOLD[@]}-1]="$_UI_T"
@@ -1491,7 +1561,9 @@ _ui_fold() {                             # <text> <width> <max>
 # own least width, which it hands to _ui_can_draw and _ui_paint then holds.
 # A screen never writes an escape sequence and never colours a text itself.
 # A row's own glyph of ambiguous width (the dot of an empty tick box, a
-# radio dot) is charged to the last text of its row.
+# radio dot) is charged to the last text of its row. Every row with a box
+# keeps that column whatever the box holds, so a text beside a tick box is
+# cut at one column whether or not it is ticked.
 
 # The title line: <name> in bold at column 3, then <what> dim in a
 # parenthesis. The first line of every frame. A second screen about one
@@ -1547,22 +1619,44 @@ _ui_blank() {
 }
 
 # A section label: dim, at column 3. <counter> (1-4 of 5) stands at the right
-# edge when a list is cut by the window. It is left out when fewer than two
-# columns would part it from the label.
-_ui_label() {                            # <text> [<counter>]
-  local left="$1" right="${2:-}" pad wl
+# edge when a list is cut by the window. It ends two columns short of the
+# window on every label, so the counters of two lists on one screen end in
+# one column. The column it leaves free is for the one glyph of ambiguous
+# width a label may hold (the arrow of "→ opens"), which a terminal that
+# draws it wide gives a second column. Until 2026-11 only a label with such
+# a glyph left that column free and its counter ended one column before the
+# counter of a label without one. A label with more than one such glyph,
+# which no screen has, takes the rest out of the gap, so no line passes the
+# window less one. To have the counter of a label of ASCII end in the last
+# column a line may have again, take out the line that raises spare to 1.
+#
+# The counter is the one sign that a list goes on, so a label that leaves it
+# fewer than two columns gives way to it: each <shorter text>, the label in
+# fewer words, is tried in turn and the first that leaves the room is drawn.
+# When none does the counter is left out and the label is cut.
+_ui_label() {                            # <text> [<counter> [<shorter text>]...]
+  local first="$1" left="$1" right="${2:-}" pad spare
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   if [ -n "$right" ]; then
-    _ui_width "$left"
-    wl="$_UI_T"
-    _ui_width "$right"
-    pad=$(( _UI_W - 2 - wl - _UI_T ))
-    if [ "$pad" -ge 2 ]; then
-      printf -v pad '%*s' "$pad" ""
-      _ui_line "  ${_UI_D}${left}${pad}${right}${_UI_R}"
-      return 0
-    fi
+    shift 2
+    while :; do
+      # What the label and the counter are budgeted beyond their characters,
+      # one column at the least.
+      _ui_width "$left$right"
+      spare=$(( _UI_T - ${#left} - ${#right} ))
+      [ "$spare" -ge 1 ] || spare=1
+      pad=$(( _UI_W - 2 - ${#left} - ${#right} - spare ))
+      if [ "$pad" -ge 2 ]; then
+        printf -v pad '%*s' "$pad" ""
+        _ui_line "  ${_UI_D}${left}${pad}${right}${_UI_R}"
+        return 0
+      fi
+      [ $# -gt 0 ] || break
+      left="$1"
+      shift
+    done
   fi
-  _ui_cut "$left" $(( _UI_W - 2 ))
+  _ui_cut "$first" $(( _UI_W - 2 ))
   _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
 }
 
@@ -1582,17 +1676,26 @@ _ui_label() {                            # <text> [<counter>]
 # one column holds the tags of a whole list. The description ends one column
 # before it. Without a column the tag follows two columns after what stands
 # before it. What does not fit the window is cut with …, the tag last.
+#
+# A box or a dot costs its row one column at the window's edge (spare): the
+# dot of an empty box and both radio dots are of ambiguous width. A row
+# whose box holds a tick, a dash, a cross or the sign of an action keeps the
+# column free all the same. Until 2026-11 it did not, so a cut text beside a
+# tick box grew by a character when the box was ticked and lost it again
+# when the tick left. To let such a row run to the last column a line may
+# have again, take spare=1 off the lines of on, some, no, add and find.
 _ui_row() {                              # <on> <mark> <name> <name width> [<description> [<tag> [<tag column>]]]
   local on="$1" name="$3" namew="$4" desc="${5:-}" tag="${6:-}" tagcol="${7:-0}"
   local lead mark="" col=5 spare=0 at room extra pad="" tagc=""
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   if [ "$on" = 1 ]; then lead="  ${_UI_C}▸${_UI_R} "; else lead="    "; fi
   case "$2" in
-    on) mark="[${_UI_G}✔${_UI_R}] "; col=9 ;;
+    on) mark="[${_UI_G}✔${_UI_R}] "; col=9; spare=1 ;;
     off) mark="[${_UI_D}·${_UI_R}] "; col=9; spare=1 ;;
-    some) mark="[${_UI_G}-${_UI_R}] "; col=9 ;;
-    no) mark="[${_UI_E}✖${_UI_R}] "; col=9 ;;
-    add) mark="[+] "; col=9 ;;
-    find) mark="[/] "; col=9 ;;
+    some) mark="[${_UI_G}-${_UI_R}] "; col=9; spare=1 ;;
+    no) mark="[${_UI_E}✖${_UI_R}] "; col=9; spare=1 ;;
+    add) mark="[+] "; col=9; spare=1 ;;
+    find) mark="[/] "; col=9; spare=1 ;;
     radio-on) mark="${_UI_G}●${_UI_R} "; col=7; spare=1 ;;
     radio-off) mark="${_UI_D}○${_UI_R} "; col=7; spare=1 ;;
   esac
@@ -1688,6 +1791,7 @@ _ui_row() {                              # <on> <mark> <name> <name width> [<des
 # an arrow that would turn nothing is not drawn.
 _ui_value() {                            # <on> <label> <label width> <value> <value width> [<hint> [<left> <right>]]
   local on="$1" label labelw="$3" value valuew="$5" hint="${6:-}" l=" " r=" " pad="" room extra
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
   # What is left once the margin, the mark, two columns, the ‹, one column
   # and the › one space after the value have theirs.
   room=$(( _UI_W - 4 - 4 - 2 ))
@@ -29659,9 +29763,8 @@ _sessions_do_restore() {
 
 # ── The picker ─────────────────────────────────────────────────────────────
 
-# Screen 2. Entered only after screen 1 has torn its frame down, matching the
-# kit picker's hand-off to _kit_models_tui. Like both existing second screens it
-# ends the verb rather than returning to the list.
+# Screen 2. Entered only after screen 1 has torn its frame down. It ends the
+# verb rather than returning to the list.
 _sessions_action_tui() {
   local sdir="$1" uuid="$2" project="$3" box="$4" cname="$5"
   local cursor=0 key title size kb
@@ -36568,20 +36671,17 @@ _config_frame() {
   done
   _ui_blank
   # A window of the capabilities says which of them it shows, at the right
-  # edge of their label. Where the label leaves the counter no room, under 53
+  # edge of their label. Where the label leaves the counter no room, under 54
   # columns, it says less, so the one sign that the list goes on stays. It
   # keeps the key it names, since the key hints of a window that narrow leave
-  # that key out. At 40 columns exactly, the least width, the shorter label
-  # is one column too long as well. There it is its first word alone: the
-  # counter says what no other line of the frame does.
+  # that key out. At 40 and 41 columns the shorter label is too long as
+  # well. There it is its first word alone: the counter says what no other
+  # line of the frame does. The kit's label builder knows the room a counter
+  # needs and takes the first of the three that leaves it.
   label="Capabilities (space toggles host access)"
   if [ "$_UI_PAGE" -lt "$n" ]; then
     counter="$(( _CFG_FIRST + 1 ))-$(( _CFG_FIRST + _UI_PAGE )) of $n"
-    _ui_width "$label  $counter"
-    if [ "$_UI_T" -gt $(( _UI_W - 2 )) ]; then label="Capabilities (space toggles)"; fi
-    _ui_width "$label  $counter"
-    [ "$_UI_T" -le $(( _UI_W - 2 )) ] || label="Capabilities"
-    _ui_label "$label" "$counter"
+    _ui_label "$label" "$counter" "Capabilities (space toggles)" "Capabilities"
   else
     _ui_label "$label"
   fi
@@ -38177,13 +38277,15 @@ _kit_require_box() {
 # box would ignore. Declining changes nothing. Shared by the direct grammar
 # and the interactive picker. Returns 0 = continue to the normal apply,
 # 1 = handled here (rebuild accepted or declined), caller stops either way.
+# With the word under it prints under the frame of the drawn screen, which
+# left one blank line there, so it brings none of its own.
 _kit_prekit_offer() {
   local kit="$1" box="$2" cname="$3"
   if container_exists "$cname" && ! _container_has_kit_mounts "$cname"; then
     # A yes removes the box and the next cleat creates it again. A refusal
     # that create would meet comes before the question, so the box stays.
     _BOX="$box" _egress_refuse_before_teardown "$cname" "$(resolve_project)" || exit 1
-    echo ""
+    if [[ "${4:-}" != under ]]; then echo ""; fi
     info "This box was created before kits existed and needs a rebuild to gain"
     echo -e "    the kit mount points. ${DIM}Your project, auth, and sessions are safe;${RESET}"
     echo -e "    ${DIM}ad-hoc installs inside the box are not.${RESET}"
@@ -38317,7 +38419,7 @@ _kit_print_library() {
   base="$(container_name_for "$project" "main")"
 
   echo ""
-  echo -e "  ${BOLD}Cleat Kits${RESET} ${DIM}(curated Claude pre-configurations, per box)${RESET}"
+  echo -e "  ${BOLD}Cleat kits${RESET} ${DIM}(curated Claude pre-configurations, per box)${RESET}"
   echo ""
   local k
   for k in "${KNOWN_KITS[@]}"; do
@@ -38407,281 +38509,373 @@ _write_kits_to_file() {
   }
 }
 
-# Next model in the picker cycle for a role. The cycle is _KIT_MODEL_CHOICES;
-# a custom value from a hand-edited config (a pinned ID like claude-sonnet-5)
-# is kept reachable by cycling back to it after the last stock choice.
-_kit_next_model() {
-  local current="$1" custom="$2"
-  local n=${#_KIT_MODEL_CHOICES[@]} i
-  for ((i = 0; i < n; i++)); do
-    if [[ "${_KIT_MODEL_CHOICES[$i]}" == "$current" ]]; then
-      if [[ $((i + 1)) -lt $n ]]; then
-        echo "${_KIT_MODEL_CHOICES[$((i + 1))]}"
-      elif [[ -n "$custom" ]]; then
-        echo "$custom"
-      else
-        echo "${_KIT_MODEL_CHOICES[0]}"
-      fi
-      return 0
-    fi
+# ── The kit screen (cleat kit) ──────────────────────────────────────────────
+# A screen on the screen kit, with a second one behind enter on a kit: the
+# list of kits with "none" as its last row, then the models the kit's agents
+# run on, drawn in the list's place. One region holds both and esc gives the
+# list back. Everything a frame shows and a key changes is read once by
+# _kit_load into the _KIT_ variables. A frame function and a key function
+# read them and run no command.
+
+# The fewest columns the screen is drawn in. Under that the typed form runs.
+_KIT_MIN_COLS=40
+# The lines of the list's frame that are neither a row nor a line of the
+# pane: the title, the Box line, a blank, the pane's blank, the blank above
+# the key hints and the key hints. Counted from _kit_frame. Change the frame
+# and change this in the same commit.
+_KIT_CHROME_LINES=6
+# The widest a line of the pane is. With the space that fold -s kept at the
+# end of a line this is the 60 columns the description was folded at before,
+# so it stands on the same seven lines.
+_KIT_PANE_COLS=59
+# From this many columns the row of "none" has its words beside it and the
+# word now stands in column 75, where the front screen of the egress editor
+# has it. A narrower window has no room for both: the word then follows the
+# names and the pane alone says what "none" is.
+_KIT_WIDE_COLS=79
+# The columns the key hints of the models need once esc back has left them,
+# which the kit sees to in a window under 61 columns. A narrower window
+# shows the keys that move, save and leave: the builder cuts a line from its
+# end, which is the key that leaves.
+_KIT_MODELS_KEYS_COLS=51
+
+_KIT_BOX=main                            # the box the screen picks a kit for
+_KIT_CNAME=""                            # that box's container
+_KIT_NAME=()                             # the rows: every kit, then none
+_KIT_ABOUT=()                            # what the pane says of each row
+_KIT_NAMEW=4                             # the longest name
+_KIT_NOW=-1                              # the row in effect, -1 when the selection names no row
+_KIT_CUR=0                               # the row under the cursor
+_KIT_PANE=0                              # the lines the pane has in this window
+_KIT_VIEW=list                           # list, or models: the second screen
+_KIT_MCUR=0                              # the models row under the cursor: 0 worker, 1 scout
+_KIT_WRING=()                            # the stops the worker's model goes round
+_KIT_WI=0                                # the stop the worker is on
+_KIT_SRING=()                            # the same for the scout
+_KIT_SI=0
+_KIT_VALW=0                              # the widest stop of both rings
+
+# The stops a role's model goes round, into _KIT_WRING and _KIT_WI for the
+# worker and _KIT_SRING and _KIT_SI for the scout: the ring and the stop the
+# role is on. The stops are _KIT_MODEL_CHOICES. A model pinned by hand in the
+# config that is none of them (claude-sonnet-5) is one stop more, after the
+# last, so it stays within reach once the value was turned away from it.
+_kit_ring() {                            # <worker|scout> <current>
+  local ring=("${_KIT_MODEL_CHOICES[@]}") i=0 at=-1
+  while [ "$i" -lt "${#ring[@]}" ]; do
+    if [ "${ring[i]}" = "$2" ]; then at="$i"; fi
+    i=$(( i + 1 ))
   done
-  # current IS the custom value (or unknown): wrap to the first stock choice.
-  echo "${_KIT_MODEL_CHOICES[0]}"
+  if [ "$at" -lt 0 ]; then
+    ring+=("$2")
+    at=$(( ${#ring[@]} - 1 ))
+  fi
+  if [ "$1" = worker ]; then
+    _KIT_WRING=("${ring[@]}")
+    _KIT_WI="$at"
+  else
+    _KIT_SRING=("${ring[@]}")
+    _KIT_SI="$at"
+  fi
+  return 0
 }
 
-# Previous model in the picker cycle: the exact reverse of _kit_next_model's
-# ring (stock choices, then the custom pin if one exists).
-_kit_prev_model() {
-  local current="$1" custom="$2"
-  local n=${#_KIT_MODEL_CHOICES[@]} i
-  for ((i = 0; i < n; i++)); do
-    if [[ "${_KIT_MODEL_CHOICES[$i]}" == "$current" ]]; then
-      if [[ $i -gt 0 ]]; then
-        echo "${_KIT_MODEL_CHOICES[$((i - 1))]}"
-      elif [[ -n "$custom" ]]; then
-        echo "$custom"
-      else
-        echo "${_KIT_MODEL_CHOICES[$((n - 1))]}"
-      fi
-      return 0
-    fi
-  done
-  # current IS the custom value (or unknown): wrap to the last stock choice.
-  echo "${_KIT_MODEL_CHOICES[$((n - 1))]}"
+# Turns a role's model one stop round its ring, either way. The first stop
+# follows the last and the last comes before the first.
+_kit_turn() {                            # <worker|scout> <next|prev>
+  local n d=1
+  if [ "$2" = prev ]; then d=-1; fi
+  if [ "$1" = worker ]; then
+    n="${#_KIT_WRING[@]}"
+    _KIT_WI=$(( (_KIT_WI + d + n) % n ))
+  else
+    n="${#_KIT_SRING[@]}"
+    _KIT_SI=$(( (_KIT_SI + d + n) % n ))
+  fi
+  return 0
 }
 
-# ── Interactive kit picker (mirrors _config_picker_tui / _config_picker_text) ─
-
-# Screen 1 rows: every known kit + "none". Radio marker on the current
-# selection, cursor pointer like the caps picker.
-_kit_picker_draw() {
-  local cursor="$1" selected="$2"
-  local rows=("${KNOWN_KITS[@]}" "none")
-  local i=0 label marker
-  while [[ $i -lt ${#rows[@]} ]]; do
-    local row="${rows[$i]}"
-    if [[ "$row" == "none" ]]; then
-      label="none  ${DIM}(your own config, no kit)${RESET}"
-      [[ -z "$selected" ]] && marker="${GREEN}●${RESET}" || marker="${DIM}○${RESET}"
-    else
-      label="${BOLD}${row}${RESET}"
-      [[ "$selected" == "$row" ]] && marker="${GREEN}●${RESET}" || marker="${DIM}○${RESET}"
-    fi
-    printf '\033[2K'
-    if [[ $i -eq $cursor ]]; then
-      echo -e "  ${CYAN}▸${RESET} ${marker} ${label}"
-    else
-      echo -e "    ${marker} ${label}"
-    fi
+# Everything the screen shows, read once: the kits with what each is, the
+# kit the box main has now and the models the config holds. After this a
+# frame runs no command and a key forks nothing. Until 2026-11 every key ran
+# the key reader in a subshell and folded the description with fold.
+_kit_load() {
+  local k i=0 project selected stop
+  _KIT_BOX=main
+  project="$(resolve_project)"
+  _KIT_CNAME="$(container_name_for "$project" "$_KIT_BOX")"
+  selected="$(_box_kit_read "$_KIT_CNAME")"
+  _KIT_NAME=()
+  _KIT_ABOUT=()
+  _KIT_NAMEW=4
+  _KIT_NOW=-1
+  for k in "${KNOWN_KITS[@]}"; do
+    _KIT_NAME+=("$k")
+    _KIT_ABOUT+=("$(_kit_description "$k")")
+    if [[ "${#k}" -gt "$_KIT_NAMEW" ]]; then _KIT_NAMEW="${#k}"; fi
+    if [[ "$selected" == "$k" ]]; then _KIT_NOW="$i"; fi
     i=$((i + 1))
   done
-  # Detail pane: what the cursored kit actually is, so nobody has to enable
-  # one to find out. Fixed height (_KIT_PANE_LINES) keeps the redraw math
-  # constant; short content pads with cleared blanks.
-  printf '\033[2K'
-  echo ""
-  local pane_text
-  if [[ "${rows[$cursor]}" == "none" ]]; then
-    pane_text="Your own Claude config, exactly as you set it up. Kits merge on top and never replace it; switch back here any time."
-  else
-    pane_text="$(_kit_description "${rows[$cursor]}")"
-  fi
-  local printed=0 line
-  while IFS= read -r line; do
-    [[ $printed -ge $_KIT_PANE_LINES ]] && break
-    printf '\033[2K'
-    echo -e "    ${DIM}${line}${RESET}"
-    printed=$((printed + 1))
-  done << PANE_EOF
-$(echo "$pane_text" | fold -s -w 60)
-PANE_EOF
-  while [[ $printed -lt $_KIT_PANE_LINES ]]; do
-    printf '\033[2K'
-    echo ""
-    printed=$((printed + 1))
+  # The last row: no kit. It is the row in effect while no kit is.
+  _KIT_NAME+=(none)
+  _KIT_ABOUT+=("Your own Claude config, exactly as you set it up. Kits merge on top and never replace it. Switch back here any time.")
+  if [[ -z "$selected" ]]; then _KIT_NOW="$i"; fi
+  _KIT_CUR=0
+  _KIT_VIEW=list
+  _KIT_MCUR=0
+  _kit_ring worker "$(_kit_agent_model worker "$_KIT_DEFAULT_MODEL")"
+  _kit_ring scout "$(_kit_agent_model scout "$_KIT_DEFAULT_MODEL")"
+  # One column for the hints of both rows, whatever a value is turned to.
+  _KIT_VALW=0
+  for stop in "${_KIT_WRING[@]}" "${_KIT_SRING[@]}"; do
+    if [[ "${#stop}" -gt "$_KIT_VALW" ]]; then _KIT_VALW="${#stop}"; fi
   done
+  return 0
 }
 
-# Screen 2 rows: worker + scout with their effective models.
-_kit_models_draw() {
-  local cursor="$1" worker="$2" scout="$3"
-  # Chevrons on the active row advertise that ←/→ cycles the model.
-  printf '\033[2K'
-  if [[ $cursor -eq 0 ]]; then
-    echo -e "  ${CYAN}▸${RESET} worker  ${BOLD}‹ ${worker} ›${RESET}  ${DIM}(executes implementation chunks)${RESET}"
-  else
-    echo -e "    worker  ${worker}  ${DIM}(executes implementation chunks)${RESET}"
-  fi
-  printf '\033[2K'
-  if [[ $cursor -eq 1 ]]; then
-    echo -e "  ${CYAN}▸${RESET} scout   ${BOLD}‹ ${scout} ›${RESET}  ${DIM}(read-only exploration)${RESET}"
-  else
-    echo -e "    scout   ${scout}  ${DIM}(read-only exploration)${RESET}"
-  fi
+# How the list fits the window, by rows, into _KIT_PANE: the lines its pane
+# has. A frame is at most the window's rows minus one. A window too short
+# for the whole pane gives up lines of it from its end and the last line
+# then ends in an ellipsis. rc 1 when not one line of it fits: the caller
+# runs the typed form. With one kit the frame is 15 lines and is drawn from
+# 10 rows up.
+_kit_measure() {
+  local spare=$(( _UI_ROWS - 1 - _KIT_CHROME_LINES - ${#_KIT_NAME[@]} ))
+  [ "$spare" -ge 1 ] || return 1
+  _KIT_PANE="$_KIT_PANE_LINES"
+  if [ "$spare" -lt "$_KIT_PANE" ]; then _KIT_PANE="$spare"; fi
+  return 0
 }
 
-# Screen 2: pick the models, save on ⏎ (writes [kits] to the GLOBAL config,
-# then applies the kit to the box). q/ESC cancels with nothing written.
-_kit_models_tui() {
-  local kit="$1" box="$2" cname="$3"
-  local worker scout worker_custom="" scout_custom=""
-  worker="$(_kit_agent_model worker "$_KIT_DEFAULT_MODEL")"
-  scout="$(_kit_agent_model scout "$_KIT_DEFAULT_MODEL")"
-  # A hand-pinned custom ID stays reachable in the cycle.
-  case " ${_KIT_MODEL_CHOICES[*]} " in
-    *" $worker "*) ;;
-    *) worker_custom="$worker" ;;
-  esac
-  case " ${_KIT_MODEL_CHOICES[*]} " in
-    *" $scout "*) ;;
-    *) scout_custom="$scout" ;;
-  esac
-
-  echo ""
-  echo -e "  ${BOLD}Kit ${kit}${RESET} ${DIM}· agent models (global, all kitted boxes)${RESET}"
-  echo -e "  ${DIM}planner = your session's model, not changed by the kit${RESET}"
-  echo ""
-
-  local cursor=0
-  _cursor_hide
-  _kit_models_draw "$cursor" "$worker" "$scout"
-  echo ""
-  echo -e "  ${DIM}↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel${RESET}"
-  printf '\033[%dA' 4
-
-  while true; do
-    local key
-    key="$(_read_keypress)"
-    case "$key" in
-      UP)   [[ $cursor -gt 0 ]] && cursor=0 ;;
-      DOWN) [[ $cursor -lt 1 ]] && cursor=1 ;;
-      RIGHT|SPACE)
-        if [[ $cursor -eq 0 ]]; then
-          worker="$(_kit_next_model "$worker" "$worker_custom")"
-        else
-          scout="$(_kit_next_model "$scout" "$scout_custom")"
-        fi
-        ;;
-      LEFT)
-        if [[ $cursor -eq 0 ]]; then
-          worker="$(_kit_prev_model "$worker" "$worker_custom")"
-        else
-          scout="$(_kit_prev_model "$scout" "$scout_custom")"
-        fi
-        ;;
-      ENTER)
-        _cursor_show
-        printf '\033[%dB' 4
-        printf '\033[2K'
-        echo ""
-        _write_kits_to_file "$CLEAT_GLOBAL_CONFIG" "$worker" "$scout"
-        _kit_apply "$kit" "$box" "$cname"
-        return 0
-        ;;
-      QUIT|ESC)
-        _cursor_show
-        printf '\033[%dB' 4
-        printf '\033[2K'
-        echo ""
-        info "Cancelled."
-        return 0
-        ;;
-    esac
-    _kit_models_draw "$cursor" "$worker" "$scout"
-    printf '\033[%dA' 2
+# The frame of the list, from the kit's builders in the order of a screen:
+# the title, the Box line, a row for every kit and one for none, the pane
+# with what the row under the cursor is, the key hints. It runs no command
+# and writes no escape sequence. rc 1 when the window is too short for it
+# (_kit_measure).
+#
+# Ruling R4 of the screen kit's plan is built as recommended: the green dot
+# stands on the row under the cursor, which is the row enter would take. The
+# dim word now marks the kit the box has. To turn it back, give the mark by
+# _KIT_NOW where it is given by _KIT_CUR and hand the row no tag.
+_kit_frame() {
+  local i=0 n="${#_KIT_NAME[@]}" mark tag about tagcol w
+  _kit_measure || return 1
+  _ui_begin
+  _ui_title "Cleat kits" "curated Claude pre-configurations"
+  _ui_note "Box: ${_KIT_BOX} · other boxes: cleat kit <name> <box>"
+  _ui_blank
+  tagcol=$(( 7 + _KIT_NAMEW + 3 ))
+  if [ "$_UI_COLS" -ge "$_KIT_WIDE_COLS" ]; then tagcol=75; fi
+  while [ "$i" -lt "$n" ]; do
+    if [ "$i" = "$_KIT_CUR" ]; then mark=radio-on; else mark=radio-off; fi
+    if [ "$i" = "$_KIT_NOW" ]; then tag=now; else tag=""; fi
+    about=""
+    if [ "$i" = $(( n - 1 )) ] && [ "$_UI_COLS" -ge "$_KIT_WIDE_COLS" ]; then about="your own config, no kit"; fi
+    _ui_row $(( i == _KIT_CUR )) "$mark" "${_KIT_NAME[i]}" "$_KIT_NAMEW" "$about" "$tag" "$tagcol"
+    i=$(( i + 1 ))
   done
+  # The pane's lines are folded here, with no fork. One column narrower than
+  # the pane where the window is narrow, so a last line that ends in an
+  # ellipsis is not cut a second time by the pane's own budget for it.
+  w="$_KIT_PANE_COLS"
+  if [ "$w" -gt $(( _UI_W - 5 )) ]; then w=$(( _UI_W - 5 )); fi
+  _ui_fold "${_KIT_ABOUT[_KIT_CUR]}" "$w" "$_KIT_PANE"
+  _ui_pane "$_KIT_PANE" ${_UI_FOLD[@]+"${_UI_FOLD[@]}"}
+  _ui_blank
+  _ui_keys "↑/↓ move" "⏎ choose" "q cancel"
+  return 0
 }
 
-# Screen 1: pick a kit (or none) for the default box, then fall through to
-# the models screen. ⏎ selects, q/ESC cancels.
+# A key of the list: it moves the cursor or sets _UI_ACT, which ends the
+# loop. It prints nothing and runs no command. Up and down stop at the ends.
+# Enter chooses the row: a kit opens its models and none turns the kit off.
+# The right arrow does the same and is not named. q and esc cancel, as does
+# the end of input, which the kit's reader answers as q: it read as enter
+# until 2026-11, which chose a kit and then enabled it.
+_kit_key() {
+  local last=$(( ${#_KIT_NAME[@]} - 1 ))
+  case "$_UI_KEY" in
+    UP) if [ "$_KIT_CUR" -gt 0 ]; then _KIT_CUR=$(( _KIT_CUR - 1 )); fi ;;
+    DOWN) if [ "$_KIT_CUR" -lt "$last" ]; then _KIT_CUR=$(( _KIT_CUR + 1 )); fi ;;
+    ENTER|RIGHT) if [ "$_KIT_CUR" -eq "$last" ]; then _UI_ACT=none; else _UI_ACT=models; fi ;;
+    QUIT|ESC) _UI_ACT=cancel ;;
+  esac
+  return 0
+}
+
+# The frame of the models: a second screen about one kit, so the kit is its
+# title. It stands in the list's place and esc gives the list back, so it is
+# drawn only in a window that holds the list. Seven lines.
+_kit_models_frame() {
+  _kit_measure || return 1
+  _ui_begin
+  _ui_title "Kit ${_KIT_NAME[_KIT_CUR]}" "agent models, saved for every kitted box"
+  _ui_note "planner = your session's model, not changed by the kit"
+  _ui_blank
+  # A ring goes round, so both arrows always turn the value.
+  _ui_value $(( _KIT_MCUR == 0 )) worker 6 "${_KIT_WRING[_KIT_WI]}" "$_KIT_VALW" "executes implementation chunks" 1 1
+  _ui_value $(( _KIT_MCUR == 1 )) scout 6 "${_KIT_SRING[_KIT_SI]}" "$_KIT_VALW" "read-only exploration" 1 1
+  _ui_blank
+  if [ "$_UI_COLS" -ge "$_KIT_MODELS_KEYS_COLS" ]; then
+    _ui_keys "↑/↓ move" "←/→ change" "⏎ enable kit" "esc back" "q cancel"
+  else
+    _ui_keys "↑/↓ move" "⏎ enable kit" "q cancel"
+  fi
+  return 0
+}
+
+# A key of the models. The arrows turn the model of the row under the cursor
+# both ways round its ring and space steps it forward. Enter saves the models
+# and enables the kit. Esc goes one level back, to the list, with the models
+# as they were turned. q leaves the whole screen with nothing written, as
+# does the end of input.
+_kit_models_key() {
+  case "$_UI_KEY" in
+    UP) _KIT_MCUR=0 ;;
+    DOWN) _KIT_MCUR=1 ;;
+    RIGHT|SPACE) if [ "$_KIT_MCUR" = 0 ]; then _kit_turn worker next; else _kit_turn scout next; fi ;;
+    LEFT) if [ "$_KIT_MCUR" = 0 ]; then _kit_turn worker prev; else _kit_turn scout prev; fi ;;
+    ENTER) _UI_ACT=save ;;
+    ESC) _UI_ACT=back ;;
+    QUIT) _UI_ACT=cancel ;;
+  esac
+  return 0
+}
+
+# The drawn screen: its rows loaded once, then one region of the screen kit
+# under the command line for the list and for the models behind it, each in
+# the kit's loop. The last frame stays in the scrollback with the closing
+# lines under it. A terminal that takes no escape sequence or told no size
+# and a window too small get the typed form. So does a window made too small
+# while the screen stands: the frame is erased and the typed form goes on
+# with the kit that was chosen and the models as they were turned.
 _kit_picker_tui() {
-  local box="main" project cname
-  project="$(resolve_project)"
-  cname="$(container_name_for "$project" "$box")"
-  local selected
-  selected="$(_box_kit_read "$cname")"
-
-  echo ""
-  echo -e "  ${BOLD}Cleat Kits${RESET} ${DIM}(curated Claude pre-configurations)${RESET}"
-  echo -e "  ${DIM}Box: ${box} ${DIM}· other boxes: ${BOLD}cleat kit <name> <box>${RESET}"
-  echo ""
-
-  local rows=$(( ${#KNOWN_KITS[@]} + 1 ))
-  # The redraw block is the rows plus the detail pane (and its separator).
-  local block=$(( rows + 1 + _KIT_PANE_LINES ))
-  local cursor=0
-  _cursor_hide
-  _kit_picker_draw "$cursor" "$selected"
-  echo ""
-  echo -e "  ${DIM}↑/↓ navigate  ⏎/→ select  q cancel${RESET}"
-  printf '\033[%dA' "$((block + 2))"
-
-  while true; do
-    local key
-    key="$(_read_keypress)"
-    case "$key" in
-      UP)   [[ $cursor -gt 0 ]] && cursor=$((cursor - 1)) ;;
-      DOWN) [[ $cursor -lt $((rows - 1)) ]] && cursor=$((cursor + 1)) ;;
-      ENTER|RIGHT)
-        _cursor_show
-        printf '\033[%dB' "$((block + 2))"
-        printf '\033[2K'
-        if [[ $cursor -eq $((rows - 1)) ]]; then
-          echo ""
-          _kit_disable "$box"
-          return 0
+  local kit
+  # The fewest rows: the list with the row of none and one line of its pane,
+  # under one row of what was above.
+  if ! _ui_can_draw "$_KIT_MIN_COLS" $(( _KIT_CHROME_LINES + ${#KNOWN_KITS[@]} + 1 + 1 + 1 )); then
+    _kit_picker_text
+    return 0
+  fi
+  _kit_load
+  _ui_open kit || return 1
+  while :; do
+    if [[ "$_KIT_VIEW" == models ]]; then
+      _ui_loop _kit_models_frame _kit_models_key || _UI_ACT=small
+    else
+      _ui_loop _kit_frame _kit_key || _UI_ACT=small
+    fi
+    case "$_UI_ACT" in
+      models)
+        # A box made before kits existed has no mount for one. The offer to
+        # rebuild it is printed lines and a question, so the screen ends
+        # here. Asked of the engine at this key and at no other.
+        if container_exists "$_KIT_CNAME" && ! _container_has_kit_mounts "$_KIT_CNAME"; then
+          _UI_ACT=rebuild
+          break
         fi
-        local kit="${KNOWN_KITS[$cursor]}"
-        _kit_prekit_offer "$kit" "$box" "$cname" || return 0
-        _kit_models_tui "$kit" "$box" "$cname"
-        return 0
-        ;;
-      QUIT|ESC)
-        _cursor_show
-        printf '\033[%dB' "$((block + 2))"
-        printf '\033[2K'
-        echo ""
-        info "Cancelled."
-        return 0
-        ;;
+        _KIT_VIEW=models ;;
+      back) _KIT_VIEW=list ;;
+      *) break ;;
     esac
-    _kit_picker_draw "$cursor" "$selected"
-    printf '\033[%dA' "$block"
   done
+  kit="${_KIT_NAME[_KIT_CUR]}"
+  case "$_UI_ACT" in
+    small)
+      _ui_close erase
+      _kit_picker_text screen ;;
+    none)
+      _ui_close keep
+      _kit_disable "$_KIT_BOX" ;;
+    rebuild)
+      _ui_close keep
+      # What was typed at the frame is no answer to the question.
+      _UI_DRAIN=1
+      _kit_prekit_offer "$kit" "$_KIT_BOX" "$_KIT_CNAME" under || return 0
+      # Nothing to rebuild after all: the box changed between the two looks
+      # at it. The kit is enabled with the models as they are saved.
+      _kit_apply "$kit" "$_KIT_BOX" "$_KIT_CNAME" ;;
+    save)
+      _ui_close keep
+      _write_kits_to_file "$CLEAT_GLOBAL_CONFIG" "${_KIT_WRING[_KIT_WI]}" "${_KIT_SRING[_KIT_SI]}"
+      _kit_apply "$kit" "$_KIT_BOX" "$_KIT_CNAME" ;;
+    *)
+      _ui_close keep
+      info "Cancelled." ;;
+  esac
+  return 0
 }
 
-# Text-mode fallback for non-TTY (mirrors _config_picker_text): type a kit
-# name (or "none"), worker=<model> / scout=<model>, "done" to save + enable,
-# "q" to cancel. EOF cancels.
+# A dim line of the typed form at <indent> spaces, folded at its spaces to
+# the window, or to <most> columns where the window is wider than that. The
+# typed form is what a window too narrow for the drawn screen gets, so no
+# line of it may wrap there. Until 2026-11 its line about the models was 95
+# columns and wrapped inside a word in a window of 80.
+_kit_say() {                             # <indent> <text> [<most>]
+  local pad="" i=0 w=$(( _UI_COLS - 1 - $1 ))
+  if [ -n "${3:-}" ] && [ "$w" -gt "$3" ]; then w="$3"; fi
+  printf -v pad '%*s' "$1" ""
+  _ui_fold "$2" "$w" 99
+  while [ "$i" -lt "${#_UI_FOLD[@]}" ]; do
+    echo -e "${pad}${DIM}${_UI_FOLD[i]}${RESET}"
+    i=$(( i + 1 ))
+  done
+  return 0
+}
+
+# The typed form, for a pipe, a terminal that takes no escape sequence and a
+# window too small (mirrors _config_picker_text): type a kit name (or
+# "none"), worker=<model> / scout=<model>, "done" to save + enable, "q" to
+# cancel. EOF cancels. Under the head of the drawn screen, each line of it
+# cut or folded to the window. With the word screen it goes on from the
+# drawn screen, whose window got too small: the kit that was chosen there
+# and the models as they were turned.
 _kit_picker_text() {
-  local box="main" project cname
+  local box="main" project cname from="${1:-}"
   project="$(resolve_project)"
   cname="$(container_name_for "$project" "$box")"
-  local selected worker scout
+  local selected worker scout choice
   selected="$(_box_kit_read "$cname")"
-  worker="$(_kit_agent_model worker "$_KIT_DEFAULT_MODEL")"
-  scout="$(_kit_agent_model scout "$_KIT_DEFAULT_MODEL")"
+  choice="$selected"
+  if [[ "$from" == screen ]]; then
+    worker="${_KIT_WRING[_KIT_WI]}"
+    scout="${_KIT_SRING[_KIT_SI]}"
+    if [[ "$_KIT_VIEW" == models ]]; then choice="${_KIT_NAME[_KIT_CUR]}"; fi
+  else
+    worker="$(_kit_agent_model worker "$_KIT_DEFAULT_MODEL")"
+    scout="$(_kit_agent_model scout "$_KIT_DEFAULT_MODEL")"
+  fi
 
+  # The window as it is, for the lines below: 80 columns where nothing told
+  # a size, as for a pipe.
+  _ui_measure
   echo ""
-  echo -e "  ${BOLD}Cleat Kits${RESET} ${DIM}(box: ${box})${RESET}"
+  _ui_cut "(curated Claude pre-configurations)" $(( _UI_COLS - 1 - 13 ))
+  echo -e "  ${BOLD}Cleat kits${RESET} ${DIM}${_UI_T}${RESET}"
+  _ui_cut "Box: ${box} · other boxes: cleat kit <name> <box>" $(( _UI_COLS - 1 - 2 ))
+  echo -e "  ${DIM}${_UI_T}${RESET}"
   echo ""
   local k marker
   for k in "${KNOWN_KITS[@]}"; do
     [[ "$selected" == "$k" ]] && marker="${GREEN}●${RESET}" || marker="${DIM}○${RESET}"
     echo -e "    ${marker} ${BOLD}${k}${RESET}"
-    _kit_description "$k" | fold -s -w 60 | sed "s/^/      /" | while IFS= read -r _dl; do
-      echo -e "${DIM}${_dl}${RESET}"
-    done
+    # At most the columns of the drawn screen's pane, so the description
+    # stands on the lines it has there.
+    _kit_say 6 "$(_kit_description "$k")" "$_KIT_PANE_COLS"
   done
   [[ -z "$selected" ]] && marker="${GREEN}●${RESET}" || marker="${DIM}○${RESET}"
   echo -e "    ${marker} none ${DIM}(your own config, no kit)${RESET}"
   echo ""
-  echo -e "  ${DIM}models: worker=${worker} scout=${scout} (global, all kitted boxes; planner = your session's model)${RESET}"
+  _kit_say 2 "models: worker=${worker} scout=${scout} (global, all kitted boxes; planner = your session's model)"
   echo ""
-  echo -e "  ${DIM}Select: a kit name or \"none\"; worker=<model> / scout=<model>;${RESET}"
-  echo -e "  ${DIM}\"done\" to save, \"q\" to cancel${RESET}"
+  _kit_say 2 "Select: a kit name or \"none\"; worker=<model> / scout=<model>;"
+  _kit_say 2 "\"done\" to save, \"q\" to cancel"
+  # A kit chosen on the drawn screen is no mark of the list above, which
+  # shows what the box has. Said in the words a typed name is answered with.
+  if [[ "$choice" != "$selected" ]]; then
+    echo -e "    ${DIM}selection: ${choice}${RESET}"
+  fi
 
-  local choice="$selected"
   while true; do
     echo -n "  > "
     local input

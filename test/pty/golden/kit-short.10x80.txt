@@ -1,0 +1,116 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    kit-short
+about    cleat kit in the shortest window that draws it, 10 rows: one line of the pane cut with an ellipsis and the models in the same nine lines. Then in the narrowest, 40 columns: the title, the Box line and the pane cut or folded to the window, now right after the names and the key hints of the models that fit it whole.
+command  cleat kit
+window   10x80 (rows x columns)
+setup    no policy on disk
+steps    frame snap:opens press:<DOWN> snap:on-none press:<UP><ENTER> snap:models press:<ESC> snap:list-again key:q exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|  ▸ ● plan-big-execute-small
+  6|    ○ none                    your own config, no kit                     now
+  7|
+  8|    Run your session on Fable 5.1: it plans and reviews while …
+  9|
+ 10|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-28 bold: plan-big-execute-small
+  6 5-5 dim: ○
+  6 31-77 dim: your own config, no kit                     now
+  8 5-63 dim: Run your session on Fable 5.1: it plans and reviews while …
+ 10 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== on-none: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|    ○ plan-big-execute-small
+  6|  ▸ ● none                    your own config, no kit                     now
+  7|
+  8|    Your own Claude config, exactly as you set it up. Kits mer…
+  9|
+ 10|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
+  5 5-5 dim: ○
+  6 3-3 fg=cyan: ▸
+  6 5-5 fg=green: ●
+  6 7-10 bold: none
+  6 75-77 dim: now
+  8 5-63 dim: Your own Claude config, exactly as you set it up. Kits mer…
+ 10 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== models: main screen, cursor hidden
+  1|
+  2|  Kit plan-big-execute-small (agent models, saved for every kitted box)
+  3|  planner = your session's model, not changed by the kit
+  4|
+  5|  ▸ worker  ‹ sonnet ›   (executes implementation chunks)
+  6|    scout     sonnet     (read-only exploration)
+  7|
+  8|  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel
+--- colour
+  2 3-28 bold: Kit plan-big-execute-small
+  2 30-71 dim: (agent models, saved for every kitted box)
+  3 3-56 dim: planner = your session's model, not changed by the kit
+  5 3-3 fg=cyan: ▸
+  5 15-20 bold: sonnet
+  5 26-57 dim: (executes implementation chunks)
+  6 26-48 dim: (read-only exploration)
+  8 3-56 dim: ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel
+
+=== list-again: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|  ▸ ● plan-big-execute-small
+  6|    ○ none                    your own config, no kit                     now
+  7|
+  8|    Run your session on Fable 5.1: it plans and reviews while …
+  9|
+ 10|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-28 bold: plan-big-execute-small
+  6 5-5 dim: ○
+  6 31-77 dim: your own config, no kit                     now
+  8 5-63 dim: Run your session on Fable 5.1: it plans and reviews while …
+ 10 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== end: main screen, cursor at row 10 col 1
+  1|
+  2|  ▸ ● plan-big-execute-small
+  3|    ○ none                    your own config, no kit                     now
+  4|
+  5|    Run your session on Fable 5.1: it plans and reviews while …
+  6|
+  7|  ↑/↓ move  ⏎ choose  q cancel
+  8|
+  9|  ▸ Cancelled.
+--- colour
+  2 3-3 fg=cyan: ▸
+  2 5-5 fg=green: ●
+  2 7-28 bold: plan-big-execute-small
+  3 5-5 dim: ○
+  3 31-77 dim: your own config, no kit                     now
+  5 5-63 dim: Run your session on Fable 5.1: it plans and reviews while …
+  7 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+  9 3-3 fg=blue: ▸

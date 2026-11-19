@@ -23,11 +23,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 .s4{color:#61afef}
 .s5{color:#ffaf00}
 .s6{color:#e06c75}
-.s7{font-weight:700;opacity:.55}
+.s7{color:#98c379;font-weight:700}
+.s8{font-weight:700;opacity:.55}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 304 frames of 61 walks in 41 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 323 frames of 66 walks in 45 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-list">account-list</a><br>
@@ -62,8 +63,12 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#egress-typed-host">egress-typed-host</a><br>
 <a href="#egress-validated">egress-validated</a><br>
 <a href="#kit-ctrl-c">kit-ctrl-c</a><br>
+<a href="#kit-enabled">kit-enabled</a><br>
 <a href="#kit-list">kit-list</a><br>
 <a href="#kit-models">kit-models</a><br>
+<a href="#kit-off">kit-off</a><br>
+<a href="#kit-short">kit-short</a><br>
+<a href="#kit-small">kit-small</a><br>
 <a href="#session-ctrl-c">session-ctrl-c</a><br>
 <a href="#session-list">session-list</a><br>
 <a href="#session-menu">session-menu</a><br>
@@ -373,7 +378,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
   <i class="s3">▸</i> Mode  ‹ <i class="s0">off</i> ›      <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Packs (space toggles)                                               1-5 of 26</i>
+  <i class="s1">Packs (space toggles)                                              1-5 of 26</i>
     [/] Find a pack
     [<i class="s2">✔</i>] npm               <i class="s1">npm, pnpm and yarn</i>
     [<i class="s1">·</i>] github            <i class="s1">git, gh and tarballs</i>
@@ -397,7 +402,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    off        <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Packs (space toggles)                                               1-5 of 26</i>
+  <i class="s1">Packs (space toggles)                                              1-5 of 26</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a pack</i>
     [<i class="s2">✔</i>] npm               <i class="s1">npm, pnpm and yarn</i>
     [<i class="s1">·</i>] github            <i class="s1">git, gh and tarballs</i>
@@ -418,7 +423,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    off        <i class="s1">(no control for new boxes)</i>
 
-  <i class="s1">Packs (space toggles)                                               1-5 of 26</i>
+  <i class="s1">Packs (space toggles)                                              1-5 of 26</i>
   <i class="s3">▸</i> [/] <i class="s0">Find a pack</i>
     [<i class="s2">✔</i>] npm               <i class="s1">npm, pnpm and yarn</i>
     [<i class="s1">·</i>] github            <i class="s1">git, gh and tarballs</i>
@@ -1074,7 +1079,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit ident…
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1098,7 +1103,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">ssh</i>        Mount ~/.ssh (read-only) and forward SSH agent
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1122,7 +1127,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
+  <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit ident…
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1146,7 +1151,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1170,7 +1175,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1194,7 +1199,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1218,7 +1223,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1242,7 +1247,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1266,7 +1271,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1288,7 +1293,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
   <i class="s1">Capabilities (space toggles host access)</i>
-    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
+    [<i class="s2">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit ident…</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cle…</i>
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the…</i>
@@ -1994,7 +1999,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities (space toggles host access)                             1-3 of 7</i>
+  <i class="s1">Capabilities (space toggles host access)                            1-3 of 7</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfig (read-only) for commit identity
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
@@ -2013,7 +2018,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities (space toggles host access)                             2-4 of 7</i>
+  <i class="s1">Capabilities (space toggles host access)                            2-4 of 7</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">hooks</i>      Run the hooks in ~/.claude/settings.json on the host
@@ -2032,7 +2037,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities (space toggles host access)                             2-4 of 7</i>
+  <i class="s1">Capabilities (space toggles host access)                            2-4 of 7</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">env</i>        Load env vars from ~/.config/cleat/env and .cleat.env
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in ~/.claude/settings.json on the host</i>
@@ -2051,7 +2056,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities (space toggles host access)                             5-7 of 7</i>
+  <i class="s1">Capabilities (space toggles host access)                            5-7 of 7</i>
     [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
@@ -2070,7 +2075,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (~/.config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities (space toggles host access)                             5-7 of 7</i>
+  <i class="s1">Capabilities (space toggles host access)                            5-7 of 7</i>
     [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
@@ -2086,7 +2091,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">The last row writes ./.cleat so every clone runs in the same cage.</i>
 
-  <i class="s1">Capabilities (space toggles host access)                             5-7 of 7</i>
+  <i class="s1">Capabilities (space toggles host access)                            5-7 of 7</i>
     [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (persists across rm/nuke/rebuild)</i>
     [<i class="s1">·</i>] docker     <i class="s1">Host Docker socket (breaks sandbox) to test Docker apps</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
@@ -2111,7 +2116,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (…config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so eve…</i>
 
-  <i class="s1">Capabilities                 1-3 of 7</i>
+  <i class="s1">Capabilities                1-3 of 7</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">git</i>        Mount ~/.gitconfi…
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (rea…</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars fro…</i>
@@ -2130,7 +2135,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (…config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so eve…</i>
 
-  <i class="s1">Capabilities                 2-4 of 7</i>
+  <i class="s1">Capabilities                2-4 of 7</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (rea…</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars fro…</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">hooks</i>      Run the hooks in …
@@ -2149,7 +2154,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (…config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so eve…</i>
 
-  <i class="s1">Capabilities                 2-4 of 7</i>
+  <i class="s1">Capabilities                2-4 of 7</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (rea…</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">env</i>        Load env vars fro…
     [<i class="s1">·</i>] hooks      <i class="s1">Run the hooks in …</i>
@@ -2168,7 +2173,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (…config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so eve…</i>
 
-  <i class="s1">Capabilities                 5-7 of 7</i>
+  <i class="s1">Capabilities                5-7 of 7</i>
     [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (…</i>
     [<i class="s1">·</i>] docker     <i class="s1">Host Docker socke…</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm del…</i>
@@ -2187,7 +2192,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">Scope: global (…config/cleat/config)</i>
   <i class="s1">The last row writes ./.cleat so eve…</i>
 
-  <i class="s1">Capabilities                 5-7 of 7</i>
+  <i class="s1">Capabilities                5-7 of 7</i>
     [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (…</i>
     [<i class="s1">·</i>] docker     <i class="s1">Host Docker socke…</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm del…</i>
@@ -2203,7 +2208,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">↑/↓ move  ⏎ save  q cancel</i></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:40ch">  <i class="s1">The last row writes ./.cleat so eve…</i>
 
-  <i class="s1">Capabilities                 5-7 of 7</i>
+  <i class="s1">Capabilities                5-7 of 7</i>
     [<i class="s1">·</i>] gh         <i class="s1">GitHub CLI auth (…</i>
     [<i class="s1">·</i>] docker     <i class="s1">Host Docker socke…</i>
     [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm del…</i>
@@ -4719,7 +4724,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space toggles)                  1-4 of 5</i>
+  <i class="s1">System packages (space toggles)                 1-4 of 5</i>
     [/] Find a service
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">apt-debian</i>        <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras
@@ -4742,7 +4747,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">System packages (space toggles)                  1-4 of 5</i>
+  <i class="s1">System packages (space toggles)                 1-4 of 5</i>
     [/] Find a service
     [<i class="s1">·</i>] apt-debian        <i class="s5">! reaches other sites</i>
     [<i class="s1">·</i>] apt-image-extras
@@ -5006,7 +5011,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                       4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                      4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -5046,7 +5051,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                       4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                      4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -5086,7 +5091,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                       4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                                                                      4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -5201,7 +5206,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                              4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -5225,7 +5230,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                              4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -5247,7 +5252,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                              4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -5834,7 +5839,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s2">-</i>] Package registries  <i class="s1">npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
-  <i class="s1">Hosts (space toggles)                                                1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               1-1 of 8</i>
     [<i class="s2">✔</i>] docs.rs                                         <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -5858,7 +5863,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               1-1 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>                                         <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -5882,7 +5887,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.r…</i>  <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -5906,7 +5911,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build-cache.eu-central-1.internal.r…</i>  <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -5930,7 +5935,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               8-8 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">mirror.example.net</i>                              <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -5954,7 +5959,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
@@ -5975,7 +5980,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 0 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                                               8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.net                              <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
@@ -6027,7 +6032,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> [<i class="s2">-</i>] <i class="s0">Code hosting</i>        <i class="s1">1 of 5</i>
     [<i class="s2">-</i>] Package registries  <i class="s1">1 of 8</i>
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
-  <i class="s1">Hosts (space toggles)                            1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                           1-1 of 8</i>
     [<i class="s2">✔</i>] docs.rs           <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -6050,7 +6055,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space toggles)                            1-1 of 8</i>
+  <i class="s1">Hosts (space toggles)                           1-1 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">docs.rs</i>           <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -6073,7 +6078,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space toggles)                            5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                           5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">artifacts.build…</i>  <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -6096,7 +6101,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space toggles)                            5-5 of 8</i>
+  <i class="s1">Hosts (space toggles)                           5-5 of 8</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">artifacts.build…</i>  <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -6119,7 +6124,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space toggles)                            8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                           8-8 of 8</i>
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">mirror.example.…</i>  <i class="s5">! not checked</i>
     [+] Add a host
 
@@ -6142,7 +6147,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space toggles)                            8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                           8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.…  <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
@@ -6162,7 +6167,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s1">·</i>] System packages     <i class="s1">0 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">0 of 3</i>
     [<i class="s1">·</i>] More tools          <i class="s1">0 of 4</i>
-  <i class="s1">Hosts (space toggles)                            8-8 of 8</i>
+  <i class="s1">Hosts (space toggles)                           8-8 of 8</i>
     [<i class="s2">✔</i>] mirror.example.…  <i class="s5">! not checked</i>
   <i class="s3">▸</i> [+] <i class="s0">Add a host</i>
 
@@ -6332,7 +6337,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;git&quot; (space toggles)                               4 of 26</i>
+  <i class="s1">Services matching &quot;git&quot; (space toggles)                              4 of 26</i>
     [/] Find a service           <i class="s1">git</i>
   <i class="s3">▸</i> [<i class="s1">·</i>] <i class="s0">github</i>            git, gh and tarballs
     [<i class="s1">·</i>] github-objects    <i class="s1">LFS and release downloads</i>     <i class="s5">! anyone can upload</i>
@@ -7089,7 +7094,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;atlas&quot; (space toggles)                             1 of 26</i>
+  <i class="s1">Services matching &quot;atlas&quot; (space toggles)                            1 of 26</i>
     [/] Find a service           <i class="s1">atlas</i>
     [<i class="s1">·</i>] atlassian         <i class="s1">Bitbucket and Atlassian</i>
   <i class="s1">Hosts (space toggles)</i>
@@ -7113,7 +7118,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Mode    strict     <i class="s1">(only the hosts ticked below)</i>
 
-  <i class="s1">Services matching &quot;atlas&quot; (space toggles)                             1 of 26</i>
+  <i class="s1">Services matching &quot;atlas&quot; (space toggles)                            1 of 26</i>
     [/] Find a service           <i class="s1">atlas</i>
     [<i class="s1">·</i>] atlassian         <i class="s1">Bitbucket and Atlassian</i>
   <i class="s1">Hosts (space toggles)</i>
@@ -7173,7 +7178,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     [<i class="s2">-</i>] System packages     <i class="s1">apt for Debian and Ubuntu, Homebrew        3 of 5</i>
     [<i class="s1">·</i>] Cloud               <i class="s1">AWS, Google Cloud, Azure CLI               0 of 3</i>
     [<i class="s2">-</i>] More tools          <i class="s1">Docker Hub, Hugging Face, Playwright, docs 1 of 4</i>
-  <i class="s1">Hosts (space toggles)                                                1-1 of 6</i>
+  <i class="s1">Hosts (space toggles)                                               1-1 of 6</i>
     [<i class="s2">✔</i>] objects.githubusercontent.com                   <i class="s5">! anyone can upload</i>
     [+] Add a host
 
@@ -7268,7 +7273,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s3">▸</i> [<i class="s2">✔</i>] <i class="s0">Code hosting</i>        <i class="s1">5 of 5</i>
     [<i class="s2">✔</i>] Package registries  <i class="s1">8 of 8</i>
     [<i class="s2">-</i>] System packages     <i class="s1">3 of 5</i>
-  <i class="s1">Hosts (space toggles)                            1-1 of 6</i>
+  <i class="s1">Hosts (space toggles)                           1-1 of 6</i>
     [<i class="s2">✔</i>] objects.githubu…  <i class="s5">! anyone can upload</i>
     [+] Add a host
 
@@ -7325,27 +7330,80 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="kit-ctrl-c">kit-ctrl-c</h2>
-<p>cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo.</p>
+<p>cleat kit left with Ctrl-C: the frame stays, one blank line under it and no closing line.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 9, keys until step 9, below until step 9, restored under bash 3 only until step 9</span></p>
-<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, the terminal as known says</span></h3>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+<figure><figcaption>end <span>main screen, cursor at row 18 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
 
-<b class="cur"> </b>   <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-  <i class="s3">▸</i> <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+    <i class="s1">○</i> plan-big-execute-small
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                    your own config, no kit                     <i class="s1">now</i>
 
     <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
-    <i class="s1">merge on top and never replace it; switch back here any</i>
+    <i class="s1">merge on top and never replace it. Switch back here any</i>
     <i class="s1">time.</i>
 
 
 
 
 
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+<b class="cur"> </b>
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-enabled">kit-enabled</h2>
+<p>cleat kit, a kit enabled: enter on the kit, its worker turned to haiku, enter. The frame of the models stays and the lines a save prints stand under it.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>before-enter <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent models, saved for every kitted box)</i>
+  <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
+
+  <i class="s3">▸</i> worker  ‹ <i class="s0">haiku</i> ›    <i class="s1">(executes implementation chunks)</i>
+    scout     sonnet     <i class="s1">(read-only exploration)</i>
+
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 14 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent models, saved for every kitted box)</i>
+  <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
+
+  <i class="s3">▸</i> worker  ‹ <i class="s0">haiku</i> ›    <i class="s1">(executes implementation chunks)</i>
+    scout     sonnet     <i class="s1">(read-only exploration)</i>
+
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel</i>
+
+  <i class="s2">✔ Kit</i> <i class="s7">plan-big-execute-small</i> enabled for box <i class="s0">main</i>.
+    <i class="s1">Takes effect next session:</i> <i class="s8">cleat</i>
+    <i class="s1">The planner is your session&#x27;s model: pick Fable 5.1 with</i> <i class="s0">/model</i> <i class="s1">in-session (</i>
+<i class="s1">it sticks for new sessions).</i>
+<b class="cur"> </b>
+
+
 
 
 
@@ -7356,17 +7414,16 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="kit-list">kit-list</h2>
-<p>cleat kit: the list as it opens with the kit&#x27;s description under it, the cursor on none, then q.</p>
+<p>cleat kit: the list as it opens, the green dot on the kit under the cursor, its description in the pane and the word now on none, which is what the box has. Then the cursor on none with what none is, then q.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 9, keys until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
 
-  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit                     now</i>
 
     <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
     <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
@@ -7376,7 +7433,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
     <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
 
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
 
 
 
@@ -7386,21 +7443,21 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>on-none <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
 
-    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-  <i class="s3">▸</i> <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+    <i class="s1">○</i> plan-big-execute-small
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                    your own config, no kit                     <i class="s1">now</i>
 
     <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
-    <i class="s1">merge on top and never replace it; switch back here any</i>
+    <i class="s1">merge on top and never replace it. Switch back here any</i>
     <i class="s1">time.</i>
 
 
 
 
 
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
 
 
 
@@ -7410,21 +7467,21 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
 
-    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-  <i class="s3">▸</i> <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+    <i class="s1">○</i> plan-big-execute-small
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                    your own config, no kit                     <i class="s1">now</i>
 
     <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
-    <i class="s1">merge on top and never replace it; switch back here any</i>
+    <i class="s1">merge on top and never replace it. Switch back here any</i>
     <i class="s1">time.</i>
 
 
 
 
 
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
 
   <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
@@ -7435,86 +7492,88 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="kit-models">kit-models</h2>
-<p>cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q.</p>
+<p>cleat kit, enter on a kit: its models in the place of the list under the kit&#x27;s name, the worker changed, the scout changed to the widest model of its ring, then esc and the list again.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
-<p>known today: <span class="k">breaks title until step 9, keys until step 9</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
-
-  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
-
-    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
-    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
-    <i class="s1">and explore, each in its own context window so the main</i>
-    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
-    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
-    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
-    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
-
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
-
-  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+<figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent models, saved for every kitted box)</i>
   <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
 
-  <i class="s3">▸</i> worker  <i class="s0">‹ sonnet ›</i>  <i class="s1">(executes implementation chunks)</i>
-    scout   sonnet  <i class="s1">(read-only exploration)</i>
+  <i class="s3">▸</i> worker  ‹ <i class="s0">sonnet</i> ›   <i class="s1">(executes implementation chunks)</i>
+    scout     sonnet     <i class="s1">(read-only exploration)</i>
 
-  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </pre></figure>
-<figure><figcaption>worker-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
-
-  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
-
-    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
-    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
-    <i class="s1">and explore, each in its own context window so the main</i>
-    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
-    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
-    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
-    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
-
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
-
-  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+<figure><figcaption>worker-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent models, saved for every kitted box)</i>
   <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
 
-  <i class="s3">▸</i> worker  <i class="s0">‹ haiku ›</i>  <i class="s1">(executes implementation chunks)</i>
-    scout   sonnet  <i class="s1">(read-only exploration)</i>
+  <i class="s3">▸</i> worker  ‹ <i class="s0">haiku</i> ›    <i class="s1">(executes implementation chunks)</i>
+    scout     sonnet     <i class="s1">(read-only exploration)</i>
 
-  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </pre></figure>
-<figure><figcaption>scout-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat Kits</i> <i class="s1">(curated Claude pre-configurations)</i>
-  <i class="s1">Box: main · other boxes:</i> <i class="s7">cleat kit &lt;name&gt; &lt;box&gt;</i>
-
-  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
-
-    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
-    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
-    <i class="s1">and explore, each in its own context window so the main</i>
-    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
-    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
-    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
-    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
-
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
-
-  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+<figure><figcaption>scout-changed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent models, saved for every kitted box)</i>
   <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
 
-    worker  haiku  <i class="s1">(executes implementation chunks)</i>
-  <i class="s3">▸</i> scout   <i class="s0">‹ inherit ›</i>  <i class="s1">(read-only exploration)</i>
+    worker    haiku      <i class="s1">(executes implementation chunks)</i>
+  <i class="s3">▸</i> scout   ‹ <i class="s0">inherit</i> ›  <i class="s1">(read-only exploration)</i>
 
-  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s3">▸</i> <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
-    <i class="s2">●</i> none  <i class="s1">(your own config, no kit)</i>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit                     now</i>
 
     <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
     <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
@@ -7524,16 +7583,396 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
     <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
 
-  <i class="s1">↑/↓ navigate  ⏎/→ select  q cancel</i>
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
 
-  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">· agent models (global, all kitted boxes)</i>
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit                     now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-off">kit-off</h2>
+<p>cleat kit for a box that has the kit: the word now on the kit. The cursor on none, where the green dot follows it, then enter, which turns the kit off.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">the kit plan-big-execute-small enabled for the box main</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>                                              <i class="s1">now</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while</i>
+    <i class="s1">worker and scout subagents (Sonnet 5 by default) execute</i>
+    <i class="s1">and explore, each in its own context window so the main</i>
+    <i class="s1">session stays lean. Flagship judgment on the plan and every</i>
+    <i class="s1">review, the mechanical bulk billed at the worker model&#x27;s</i>
+    <i class="s1">rate, so heavy work burns your rate limit far slower.</i>
+    <i class="s1">Adapted from Anthropic&#x27;s coordinator-pattern cookbook.</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>on-none <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+    <i class="s1">○</i> plan-big-execute-small                                              <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                    your own config, no kit
+
+    <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
+    <i class="s1">merge on top and never replace it. Switch back here any</i>
+    <i class="s1">time.</i>
+
+
+
+
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 20 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+    <i class="s1">○</i> plan-big-execute-small                                              <i class="s1">now</i>
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                    your own config, no kit
+
+    <i class="s1">Your own Claude config, exactly as you set it up. Kits</i>
+    <i class="s1">merge on top and never replace it. Switch back here any</i>
+    <i class="s1">time.</i>
+
+
+
+
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+  <i class="s2">✔ Kit</i> <i class="s7">plan-big-execute-small</i> <i class="s2">disabled for box</i> <i class="s7">main</i><i class="s2">.</i>
+    <i class="s1">Back to your own config next session.</i>
+<b class="cur"> </b>
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-short">kit-short</h2>
+<p>cleat kit in the shortest window that draws it, 10 rows: one line of the pane cut with an ellipsis and the models in the same nine lines. Then in the narrowest, 40 columns: the title, the Box line and the pane cut or folded to the window, now right after the names and the key hints of the models that fit it whole.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 10 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit                     now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while …</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i></pre></figure>
+<figure><figcaption>on-none <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+    <i class="s1">○</i> plan-big-execute-small
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                    your own config, no kit                     <i class="s1">now</i>
+
+    <i class="s1">Your own Claude config, exactly as you set it up. Kits mer…</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i></pre></figure>
+<figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent models, saved for every kitted box)</i>
   <i class="s1">planner = your session&#x27;s model, not changed by the kit</i>
 
-    worker  haiku  <i class="s1">(executes implementation chunks)</i>
-  <i class="s3">▸</i> scout   <i class="s0">‹ inherit ›</i>  <i class="s1">(read-only exploration)</i>
+  <i class="s3">▸</i> worker  ‹ <i class="s0">sonnet</i> ›   <i class="s1">(executes implementation chunks)</i>
+    scout     sonnet     <i class="s1">(read-only exploration)</i>
 
-  <i class="s1">↑/↓ navigate  ←/→ change model  ⏎ enable kit  q cancel</i>
+  <i class="s1">↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel</i>
 
+</pre></figure>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-configurations)</i>
+  <i class="s1">Box: main · other boxes: cleat kit &lt;name&gt; &lt;box&gt;</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit                     now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while …</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 10 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                    <i class="s1">your own config, no kit                     now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it plans and reviews while …</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b></pre></figure>
+</div>
+<h3>40 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-conf…</i>
+  <i class="s1">Box: main · other boxes: cleat kit…</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                     <i class="s1">now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it</i>
+    <i class="s1">plans and reviews while worker and</i>
+    <i class="s1">scout subagents (Sonnet 5 by</i>
+    <i class="s1">default) execute and explore, each</i>
+    <i class="s1">in its own context window so the</i>
+    <i class="s1">main session stays lean. Flagship</i>
+    <i class="s1">judgment on the plan and every re…</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>on-none <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-conf…</i>
+  <i class="s1">Box: main · other boxes: cleat kit…</i>
+
+    <i class="s1">○</i> plan-big-execute-small
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">none</i>                     <i class="s1">now</i>
+
+    <i class="s1">Your own Claude config, exactly as</i>
+    <i class="s1">you set it up. Kits merge on top</i>
+    <i class="s1">and never replace it. Switch back</i>
+    <i class="s1">here any time.</i>
+
+
+
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>models <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Kit plan-big-execute-small</i> <i class="s1">(agent m…</i>
+  <i class="s1">planner = your session&#x27;s model, not…</i>
+
+  <i class="s3">▸</i> worker  ‹ <i class="s0">sonnet</i> ›   <i class="s1">(executes i…)</i>
+    scout     sonnet     <i class="s1">(read-only …)</i>
+
+  <i class="s1">↑/↓ move  ⏎ enable kit  q cancel</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-conf…</i>
+  <i class="s1">Box: main · other boxes: cleat kit…</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                     <i class="s1">now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it</i>
+    <i class="s1">plans and reviews while worker and</i>
+    <i class="s1">scout subagents (Sonnet 5 by</i>
+    <i class="s1">default) execute and explore, each</i>
+    <i class="s1">in its own context window so the</i>
+    <i class="s1">main session stays lean. Flagship</i>
+    <i class="s1">judgment on the plan and every re…</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 19 col 1</span></figcaption><pre style="width:40ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-conf…</i>
+  <i class="s1">Box: main · other boxes: cleat kit…</i>
+
+  <i class="s3">▸</i> <i class="s2">●</i> <i class="s0">plan-big-execute-small</i>
+    <i class="s1">○</i> none                     <i class="s1">now</i>
+
+    <i class="s1">Run your session on Fable 5.1: it</i>
+    <i class="s1">plans and reviews while worker and</i>
+    <i class="s1">scout subagents (Sonnet 5 by</i>
+    <i class="s1">default) execute and explore, each</i>
+    <i class="s1">in its own context window so the</i>
+    <i class="s1">main session stays lean. Flagship</i>
+    <i class="s1">judgment on the plan and every re…</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q cancel</i>
+
+  <i class="s4">▸</i> Cancelled.
+<b class="cur"> </b>
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="kit-small">kit-small</h2>
+<p>cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, a kit named, then q.</p>
+<p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>39 columns by 32 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>typed-form <span>main screen, cursor at row 29 col 5</span></figcaption><pre style="width:39ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-con…</i>
+  <i class="s1">Box: main · other boxes: cleat ki…</i>
+
+    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+      <i class="s1">Run your session on Fable 5.1:</i>
+      <i class="s1">it plans and reviews while</i>
+      <i class="s1">worker and scout subagents</i>
+      <i class="s1">(Sonnet 5 by default) execute</i>
+      <i class="s1">and explore, each in its own</i>
+      <i class="s1">context window so the main</i>
+      <i class="s1">session stays lean. Flagship</i>
+      <i class="s1">judgment on the plan and every</i>
+      <i class="s1">review, the mechanical bulk</i>
+      <i class="s1">billed at the worker model&#x27;s</i>
+      <i class="s1">rate, so heavy work burns your</i>
+      <i class="s1">rate limit far slower. Adapted</i>
+      <i class="s1">from Anthropic&#x27;s</i>
+      <i class="s1">coordinator-pattern cookbook.</i>
+    <i class="s2">●</i> none <i class="s1">(your own config, no kit)</i>
+
+  <i class="s1">models: worker=sonnet scout=sonnet</i>
+  <i class="s1">(global, all kitted boxes; planner =</i>
+  <i class="s1">your session&#x27;s model)</i>
+
+  <i class="s1">Select: a kit name or &quot;none&quot;;</i>
+  <i class="s1">worker=&lt;model&gt; / scout=&lt;model&gt;;</i>
+  <i class="s1">&quot;done&quot; to save, &quot;q&quot; to cancel</i>
+  &gt; <b class="cur"> </b>
+
+
+</pre></figure>
+<figure><figcaption>kit-named <span>main screen, cursor at row 31 col 5</span></figcaption><pre style="width:39ch">
+  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-con…</i>
+  <i class="s1">Box: main · other boxes: cleat ki…</i>
+
+    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+      <i class="s1">Run your session on Fable 5.1:</i>
+      <i class="s1">it plans and reviews while</i>
+      <i class="s1">worker and scout subagents</i>
+      <i class="s1">(Sonnet 5 by default) execute</i>
+      <i class="s1">and explore, each in its own</i>
+      <i class="s1">context window so the main</i>
+      <i class="s1">session stays lean. Flagship</i>
+      <i class="s1">judgment on the plan and every</i>
+      <i class="s1">review, the mechanical bulk</i>
+      <i class="s1">billed at the worker model&#x27;s</i>
+      <i class="s1">rate, so heavy work burns your</i>
+      <i class="s1">rate limit far slower. Adapted</i>
+      <i class="s1">from Anthropic&#x27;s</i>
+      <i class="s1">coordinator-pattern cookbook.</i>
+    <i class="s2">●</i> none <i class="s1">(your own config, no kit)</i>
+
+  <i class="s1">models: worker=sonnet scout=sonnet</i>
+  <i class="s1">(global, all kitted boxes; planner =</i>
+  <i class="s1">your session&#x27;s model)</i>
+
+  <i class="s1">Select: a kit name or &quot;none&quot;;</i>
+  <i class="s1">worker=&lt;model&gt; / scout=&lt;model&gt;;</i>
+  <i class="s1">&quot;done&quot; to save, &quot;q&quot; to cancel</i>
+  &gt; plan-big-execute-small
+    <i class="s1">selection: plan-big-execute-small</i>
+  &gt; <b class="cur"> </b>
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 32 col 1</span></figcaption><pre style="width:39ch">  <i class="s0">Cleat kits</i> <i class="s1">(curated Claude pre-con…</i>
+  <i class="s1">Box: main · other boxes: cleat ki…</i>
+
+    <i class="s1">○</i> <i class="s0">plan-big-execute-small</i>
+      <i class="s1">Run your session on Fable 5.1:</i>
+      <i class="s1">it plans and reviews while</i>
+      <i class="s1">worker and scout subagents</i>
+      <i class="s1">(Sonnet 5 by default) execute</i>
+      <i class="s1">and explore, each in its own</i>
+      <i class="s1">context window so the main</i>
+      <i class="s1">session stays lean. Flagship</i>
+      <i class="s1">judgment on the plan and every</i>
+      <i class="s1">review, the mechanical bulk</i>
+      <i class="s1">billed at the worker model&#x27;s</i>
+      <i class="s1">rate, so heavy work burns your</i>
+      <i class="s1">rate limit far slower. Adapted</i>
+      <i class="s1">from Anthropic&#x27;s</i>
+      <i class="s1">coordinator-pattern cookbook.</i>
+    <i class="s2">●</i> none <i class="s1">(your own config, no kit)</i>
+
+  <i class="s1">models: worker=sonnet scout=sonnet</i>
+  <i class="s1">(global, all kitted boxes; planner =</i>
+  <i class="s1">your session&#x27;s model)</i>
+
+  <i class="s1">Select: a kit name or &quot;none&quot;;</i>
+  <i class="s1">worker=&lt;model&gt; / scout=&lt;model&gt;;</i>
+  <i class="s1">&quot;done&quot; to save, &quot;q&quot; to cancel</i>
+  &gt; plan-big-execute-small
+    <i class="s1">selection: plan-big-execute-small</i>
+  &gt; q
   <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b></pre></figure>
 </div>

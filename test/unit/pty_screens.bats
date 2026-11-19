@@ -3,7 +3,8 @@
 # THE SCREENS WITHOUT EYES
 #
 # The egress editor, its typed form, the screen kit's demo screen, cleat
-# config and its typed form, cleat kit, cleat session and cleat account, each
+# config and cleat kit with their typed forms, cleat session and cleat
+# account, each
 # walked in a real terminal (test/pty/ptydrive.py) through the states a person
 # can reach, at several window sizes. What the walks show is judged these
 # ways:
@@ -102,8 +103,14 @@ CONFIG_SAVE_SCENES="config-save config-project"
 CONFIG_SCENES="$CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES config-small"
 # cleat config handing over to the egress editor: two screens in one walk.
 HANDOFF_SCENES="config-egress-off"
+# cleat kit. Those walked by keys alone first: the list, the models in its
+# place and back, the shortest and the narrowest window. Then those that end
+# in printed lines under the frame: a kit enabled, a kit turned off. Then its
+# typed form.
+KIT_KEY_SCENES="kit-list kit-models kit-short kit-ctrl-c"
+KIT_SAVE_SCENES="kit-enabled kit-off"
+KIT_SCENES="$KIT_KEY_SCENES $KIT_SAVE_SCENES kit-small"
 # The screens that are not on the screen kit yet, as they are today.
-KIT_SCENES="kit-list kit-models kit-ctrl-c"
 SESSION_SCENES="session-list session-menu session-trash session-ctrl-c"
 ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
 # THE LIST THAT ONLY SHRINKS. The scenes of the screens that are not on the
@@ -112,7 +119,7 @@ ACCOUNT_SCENES="account-list account-menu account-ctrl-c"
 # gives its scenes the screen's name, adds the walk in a window too small and
 # takes its group out of this line. Never add one: a new screen is built on
 # the kit.
-NOT_ON_KIT_SCENES="$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
+NOT_ON_KIT_SCENES="$SESSION_SCENES $ACCOUNT_SCENES"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -127,9 +134,12 @@ NOT_ON_KIT_SCENES="$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
 @test "screens: the screen kit's demo screen draws its golden frames in every window" {
   # What each builder of the kit draws in a real terminal, on a screen made
   # of nothing else: the title, a context line, a warning in the head, a
-  # label with its counter, rows with every kind of tick, tags, value rows,
-  # table rows, the pane with a warning and a refusal on two lines each,
-  # the status line, the key hints and a typed field.
+  # label with its counter, rows with four of the eight marks a row can
+  # have ([✔], [·], [✖] and [+]), tags, value rows, table rows, the pane
+  # with a warning and a refusal on two lines each, the status line, the key
+  # hints and a typed field. The other four marks ([-], [/] and the two
+  # radio dots) are drawn through the same builder in the golden files of
+  # the egress editor. Both radio dots are in those of cleat kit too.
   screens_match $DEMO_SCENES
 }
 
@@ -137,11 +147,18 @@ NOT_ON_KIT_SCENES="$KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
   screens_match $CONFIG_SCENES $HANDOFF_SCENES
 }
 
-@test "screens: cleat kit, cleat session and cleat account draw their golden frames as they are today" {
+@test "screens: cleat kit draws its golden frames in every window" {
+  # The list with the green dot on the row under the cursor and the word
+  # now on the kit the box has, the models in the list's place, the lines a
+  # save prints, the shortest and the narrowest window and the typed form.
+  screens_match $KIT_SCENES
+}
+
+@test "screens: cleat session and cleat account draw their golden frames as they are today" {
   # The before pictures of the screens that move onto the screen kit one
   # step each. Sessions and accounts are planted by the seeds of
   # test/pty/pty.bash. What a walk breaks today is named by its scene.
-  screens_match $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES
+  screens_match $SESSION_SCENES $ACCOUNT_SCENES
 }
 
 @test "screens: a scene that names a seed nobody wrote, or what it is known to break in no known form, fails with the reason" {
@@ -236,10 +253,13 @@ manual_golden_misses() {
 
 @test "screens: the manual release test reads the screens of cleat config as their golden frames draw them" {
   # The count is held too, so a tag cannot leave unseen. A new check of a
-  # drawn frame in the manual test gets a tag and raises it.
+  # drawn frame in the manual test gets a tag and raises it. Five of them
+  # read cleat kit since it moved onto the screen kit: its key hints, the
+  # dot that follows the cursor, the title of the models, their key hints
+  # and the list that comes back on Esc.
   run manual_golden_misses
   assert_success
-  assert_output "14 expressions read"
+  assert_output "19 expressions read"
   # The reader itself: a snapshot's rows without their numbers, nothing for
   # a snapshot or a file that is not there.
   run manual_golden_rows config-global.24x80 opens
@@ -312,7 +332,8 @@ screens_coverage() {                     # <list> <table> <not yet>
   cli_list="$output"
   assert_line --index 0 "config:Cleat config"
   assert_line --index 1 "egress:Cleat egress"
-  assert_equal "${#lines[@]}" 2
+  assert_line --index 2 "kit:Cleat kits"
+  assert_equal "${#lines[@]}" 3
   run bash -c 'source "$1"; printf "%s\n" "$_UI_SCREENS"' _ "$PTY_DEMO"
   assert_success
   all_list="$output"
@@ -330,8 +351,8 @@ screens_coverage() {                     # <list> <table> <not yet>
   assert_equal "${#lines[@]}" 3
   run screens_coverage "$cli_list" "$table" "$NOT_ON_KIT_SCENES"
   assert_line --index 0 "demo-trust names the screen trust, which _UI_SCREENS does not hold."
-  run screens_coverage "$all_list" "$table" "$SESSION_SCENES $ACCOUNT_SCENES"
-  assert_line --index 0 "kit-list names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
+  run screens_coverage "$all_list" "$table" "$ACCOUNT_SCENES"
+  assert_line --index 0 "session-list names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
   run screens_coverage "$all_list" "$table" "$NOT_ON_KIT_SCENES egress-front"
   assert_output "egress-front names the screen egress and is on the list of scenes whose screen is not on the kit yet. Take it off that list."
   run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^demo-ctrl-c ' | grep -v '^demo-small ')" "$NOT_ON_KIT_SCENES"
@@ -426,6 +447,25 @@ screens_coverage() {                     # <list> <table> <not yet>
   # and had dropped out of it with the move.
   screens_walked $CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES
   run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES)
+  assert_success
+  # Many redraws were looked at, so a 0 is not an empty walk.
+  assert_line --regexp "^flicker: 0 of [1-9][0-9]+ redraws showed something on the way"
+}
+
+@test "screens: no key in cleat kit erases the screen, scrolls it or draws a cell twice" {
+  # Until 2026-11 every key of cleat kit erased each row of its block before
+  # it wrote it again and its models were printed under the list, which
+  # scrolled a window of 24 rows. On the screen kit a frame is one write of
+  # lines that each end in an erase to the end of the line and the models
+  # take the list's place: a shorter frame, whose paint erases what the
+  # taller one left below it. Each walk starts on the window's first row and
+  # the tallest frame ends inside the window (15 lines under the blank line
+  # at 24 rows, 9 at 10 rows, where it ends on the last), so no frame lacks
+  # a row: 0 in all. The walks that end in printed lines are held to the
+  # same: the terminal may scroll for those lines with the cursor shown,
+  # which is no redraw of a frame and is not counted.
+  screens_walked $KIT_KEY_SCENES $KIT_SAVE_SCENES
+  run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $KIT_KEY_SCENES $KIT_SAVE_SCENES)
   assert_success
   # Many redraws were looked at, so a 0 is not an empty walk.
   assert_line --regexp "^flicker: 0 of [1-9][0-9]+ redraws showed something on the way"
@@ -559,6 +599,19 @@ screens_glyphs() {
   # no frames and are held here as they are walked, at 80 and 100 columns.
   screens_walked $CONFIG_SCENES
   run python3 "$PTYCHECK" wide $(pty_gold_tapes $CONFIG_SCENES)
+  assert_success
+  assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
+}
+
+@test "screens: no screen of cleat kit breaks in a terminal that draws ambiguous-width characters two columns wide" {
+  # cleat kit is made of the builders too, down to 40 columns. Its rows
+  # hold a radio dot each, its Box line a middle dot and its key hints two
+  # arrows, all drawn two columns wide under that setting. Until 2026-11 its
+  # pane was folded at 60 columns from column 5 whatever the window was. Its
+  # typed form is held here too: at 39 columns every line of it is cut or
+  # folded to the window by the same budget.
+  screens_walked $KIT_SCENES
+  run python3 "$PTYCHECK" wide $(pty_gold_tapes $KIT_SCENES)
   assert_success
   assert_output --regexp "^wide: 0 of [1-9][0-9]+ screens break when ambiguous characters take two columns$"
 }

@@ -1686,29 +1686,47 @@ st_2_14a() {
   expect_match "cleat config: still drawn" '▸'
 
   hdr "cleat kit"
-  p30_pk_begin 'Cleat Kits'
+  p30_pk_begin 'Cleat kits'
   p30_pk_chords kit
   xp_send "<esc>"; xp_wait c3 'Cancelled\.' 15; xp_eof 30
   clt --prog -n kits -T 300 -- kit
   tr="$OUT"
   p30_pk_check "cleat kit" kit
-  expect_contains "cleat kit: Esc prints ▸ Cancelled." "▸ Cancelled." "$tr"   # bin/cleat:35626
+  xsnap kit-down
+  expect_match "the key hints of the list" '^  ↑/↓ move  ⏎ choose  q cancel$'   # bin/cleat: _kit_frame. golden: kit-list.24x80 on-none
+  expect_match "down moved to none, where the green dot follows it" '▸ ● none'   # bin/cleat: _kit_frame. golden: kit-list.24x80 on-none
+  expect_contains "cleat kit: Esc prints ▸ Cancelled." "▸ Cancelled." "$tr"   # bin/cleat: _kit_picker_tui
 
+  # The models stand in the list's place: one frame and one line of key hints,
+  # where they were printed under the list and two showed. Esc goes one level
+  # back, to the list. A second Esc leaves.
   hdr "cleat kit: the models screen"
-  p30_pk_begin 'Cleat Kits'
+  p30_pk_begin 'Cleat kits'
   P30_KN=$((P30_KN + 1)); xp_mark "k$P30_KN"; xp_send "<enter>"
   xp_wait models 'agent models' 20
   xp_wait dm '\x1b\[[0-9]+A' 10
   xp_sleep 300
   xp_snap mdl-open
   p30_pk_chords mdl
+  P30_KN=$((P30_KN + 1)); xp_mark "k$P30_KN"; xp_send "<esc>"
+  xp_wait backkits '⏎ choose  q cancel' 20
+  xp_wait dbk '\x1b\[[0-9]+A' 10
+  xp_sleep 300
+  xp_snap mdl-back
   xp_send "<esc>"; xp_wait c4 'Cancelled\.' 15; xp_eof 30
   clt --prog -n kit-models -T 300 -- kit
   tr="$OUT"
   xsnap mdl-open
-  expect_match "Enter at once opens the models screen" 'Kit .* · agent models'   # bin/cleat:35523
+  expect_match "Enter at once opens the models screen" '^  Kit .* \(agent models, saved for every kitted box\)$'   # bin/cleat: _kit_models_frame. golden: kit-models.24x80 models
+  expect_match "the key hints of the models" '^  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel$'   # bin/cleat: _kit_models_frame. golden: kit-models.24x80 models
+  expect_not_contains "the models took the list's place: its key hints are gone" "⏎ choose"
   p30_pk_check "kit models" mdl
-  expect_contains "kit models: Esc prints ▸ Cancelled." "▸ Cancelled." "$tr"   # bin/cleat:35568
+  xsnap mdl-down
+  expect_match "down moved to the scout" '▸ scout   ‹ sonnet ›'   # bin/cleat: _kit_models_key
+  xsnap mdl-back
+  expect_match "Esc backs out to the list" '^  ↑/↓ move  ⏎ choose  q cancel$'   # bin/cleat: _kit_picker_tui. golden: kit-models.24x80 list-again
+  expect_not_contains "the list took the models' place: their key hints are gone" "enable kit"
+  expect_contains "the second Esc closes the list: ▸ Cancelled." "▸ Cancelled." "$tr"   # bin/cleat: _kit_picker_tui
   after=$(p30_state_sum)
   expect_eq "kit models wrote nothing (config and kit selections unchanged)" "$after" "$before"
 

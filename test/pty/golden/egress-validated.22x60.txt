@@ -52,7 +52,7 @@ ended    exit 0, terminal sane
   9|  ▸ [✔] Code hosting        5 of 5
  10|    [✔] Package registries  8 of 8
  11|    [-] System packages     3 of 5
- 12|  Hosts (space toggles)                            1-1 of 6
+ 12|  Hosts (space toggles)                           1-1 of 6
  13|    [✔] objects.githubu…  ! anyone can upload
  14|    [+] Add a host
  15|
@@ -77,7 +77,7 @@ ended    exit 0, terminal sane
  10 29-34 dim: 8 of 8
  11 6-6 fg=green: -
  11 29-34 dim: 3 of 5
- 12 3-59 dim: Hosts (space toggles)                            1-1 of 6
+ 12 3-58 dim: Hosts (space toggles)                           1-1 of 6
  13 6-6 fg=green: ✔
  13 27-45 fg=214: ! anyone can upload
  16 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.

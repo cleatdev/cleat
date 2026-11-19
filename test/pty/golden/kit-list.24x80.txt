@@ -1,20 +1,19 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    kit-list
-about    cleat kit: the list as it opens with the kit's description under it, the cursor on none, then q.
+about    cleat kit: the list as it opens, the green dot on the kit under the cursor, its description in the pane and the word now on none, which is what the box has. Then the cursor on none with what none is, then q.
 command  cleat kit
 window   24x80 (rows x columns)
 setup    no policy on disk
-known    breaks title until step 9, keys until step 9
-steps    wait:q cancel asks snap:opens key:<DOWN> asks snap:on-none key:q exit
+steps    frame snap:opens press:<DOWN> snap:on-none key:q exit
 ended    exit 0, terminal sane
 
 === opens: main screen, cursor hidden
   1|
-  2|  Cleat Kits (curated Claude pre-configurations)
+  2|  Cleat kits (curated Claude pre-configurations)
   3|  Box: main · other boxes: cleat kit <name> <box>
   4|
-  5|  ▸ ○ plan-big-execute-small
-  6|    ● none  (your own config, no kit)
+  5|  ▸ ● plan-big-execute-small
+  6|    ○ none                    your own config, no kit                     now
   7|
   8|    Run your session on Fable 5.1: it plans and reviews while
   9|    worker and scout subagents (Sonnet 5 by default) execute
@@ -24,17 +23,16 @@ ended    exit 0, terminal sane
  13|    rate, so heavy work burns your rate limit far slower.
  14|    Adapted from Anthropic's coordinator-pattern cookbook.
  15|
- 16|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 16|  ↑/↓ move  ⏎ choose  q cancel
 --- colour
-  2 3-12 bold: Cleat Kits
+  2 3-12 bold: Cleat kits
   2 14-48 dim: (curated Claude pre-configurations)
-  3 3-26 dim: Box: main · other boxes:
-  3 28-49 bold dim: cleat kit <name> <box>
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
   5 3-3 fg=cyan: ▸
-  5 5-5 dim: ○
+  5 5-5 fg=green: ●
   5 7-28 bold: plan-big-execute-small
-  6 5-5 fg=green: ●
-  6 13-37 dim: (your own config, no kit)
+  6 5-5 dim: ○
+  6 31-77 dim: your own config, no kit                     now
   8 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
   9 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
  10 5-59 dim: and explore, each in its own context window so the main
@@ -42,71 +40,69 @@ ended    exit 0, terminal sane
  12 5-60 dim: review, the mechanical bulk billed at the worker model's
  13 5-57 dim: rate, so heavy work burns your rate limit far slower.
  14 5-58 dim: Adapted from Anthropic's coordinator-pattern cookbook.
- 16 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
 
 === on-none: main screen, cursor hidden
   1|
-  2|  Cleat Kits (curated Claude pre-configurations)
+  2|  Cleat kits (curated Claude pre-configurations)
   3|  Box: main · other boxes: cleat kit <name> <box>
   4|
   5|    ○ plan-big-execute-small
-  6|  ▸ ● none  (your own config, no kit)
+  6|  ▸ ● none                    your own config, no kit                     now
   7|
   8|    Your own Claude config, exactly as you set it up. Kits
-  9|    merge on top and never replace it; switch back here any
+  9|    merge on top and never replace it. Switch back here any
  10|    time.
  11|
  12|
  13|
  14|
  15|
- 16|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 16|  ↑/↓ move  ⏎ choose  q cancel
 --- colour
-  2 3-12 bold: Cleat Kits
+  2 3-12 bold: Cleat kits
   2 14-48 dim: (curated Claude pre-configurations)
-  3 3-26 dim: Box: main · other boxes:
-  3 28-49 bold dim: cleat kit <name> <box>
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
   5 5-5 dim: ○
-  5 7-28 bold: plan-big-execute-small
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
-  6 13-37 dim: (your own config, no kit)
+  6 7-10 bold: none
+  6 75-77 dim: now
   8 5-58 dim: Your own Claude config, exactly as you set it up. Kits
-  9 5-59 dim: merge on top and never replace it; switch back here any
+  9 5-59 dim: merge on top and never replace it. Switch back here any
  10 5-9 dim: time.
- 16 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
 
 === end: main screen, cursor at row 19 col 1
   1|
-  2|  Cleat Kits (curated Claude pre-configurations)
+  2|  Cleat kits (curated Claude pre-configurations)
   3|  Box: main · other boxes: cleat kit <name> <box>
   4|
   5|    ○ plan-big-execute-small
-  6|  ▸ ● none  (your own config, no kit)
+  6|  ▸ ● none                    your own config, no kit                     now
   7|
   8|    Your own Claude config, exactly as you set it up. Kits
-  9|    merge on top and never replace it; switch back here any
+  9|    merge on top and never replace it. Switch back here any
  10|    time.
  11|
  12|
  13|
  14|
  15|
- 16|  ↑/↓ navigate  ⏎/→ select  q cancel
+ 16|  ↑/↓ move  ⏎ choose  q cancel
  17|
  18|  ▸ Cancelled.
 --- colour
-  2 3-12 bold: Cleat Kits
+  2 3-12 bold: Cleat kits
   2 14-48 dim: (curated Claude pre-configurations)
-  3 3-26 dim: Box: main · other boxes:
-  3 28-49 bold dim: cleat kit <name> <box>
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
   5 5-5 dim: ○
-  5 7-28 bold: plan-big-execute-small
   6 3-3 fg=cyan: ▸
   6 5-5 fg=green: ●
-  6 13-37 dim: (your own config, no kit)
+  6 7-10 bold: none
+  6 75-77 dim: now
   8 5-58 dim: Your own Claude config, exactly as you set it up. Kits
-  9 5-59 dim: merge on top and never replace it; switch back here any
+  9 5-59 dim: merge on top and never replace it. Switch back here any
  10 5-9 dim: time.
- 16 3-36 dim: ↑/↓ navigate  ⏎/→ select  q cancel
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
  18 3-3 fg=blue: ▸

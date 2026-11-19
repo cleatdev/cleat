@@ -3195,8 +3195,10 @@ _frames_widest() {
 # stop telling a cut row from an uncut one. Every line of a frame is cut by
 # the screen kit's builders now, the Scope line with its long test path too.
 # The window is 19 rows, where the capabilities get a window of their own and
-# its counter stands at the right edge: the one text of a frame that ends in
-# the last column a line may have.
+# its counter stands at the right edge. It is the widest line of the frame:
+# it ends two columns short of the window, one short of the last column a
+# line may have, which every label keeps free for an arrow drawn wide. Until
+# 2026-11 the counter of a label of plain letters ended in that column.
 @test "regression vNEXT: a config editor row wider than the window wrapped and the frame drifted a line per key" {
   printf '[egress]\nallow = a.example\n' > "$CLEAT_GLOBAL_CONFIG"
   _box_scope=""
@@ -3212,7 +3214,7 @@ _frames_widest() {
     assert_output --partial "Scope: global ("
     assert_output --partial "2-7 of 7"
     run _frames_widest <<< "$output"
-    assert_output "$(( cols - 1 ))"
+    assert_output "$(( cols - 2 ))"
   done
 }
 
@@ -13029,7 +13031,7 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
@@ -13049,10 +13051,6 @@ SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_term
 SCREEN_NOT_YET="
 read _read_keypress
 read cmd_nuke
-esc _kit_models_draw
-esc _kit_models_tui
-esc _kit_picker_draw
-esc _kit_picker_tui
 esc _sessions_action_backout
 esc _sessions_action_draw
 esc _sessions_action_tui
@@ -13147,9 +13145,9 @@ _screen_guard_copy() {                   # <line>...
 
 @test "regression vNEXT: a key is read and stty is called by the screen kit alone, apart from the screens still on the list" {
   # The screens read keys through two readers today and two of the screens
-  # (config, kit) leave a terminal that does not echo after Ctrl-C under bash
-  # 3.2. One reader and one echo pair, the kit's, keep a new screen from being
-  # one more way.
+  # (config, kit) left a terminal that did not echo after Ctrl-C under bash
+  # 3.2 until each moved onto the kit. One reader and one echo pair, the
+  # kit's, keep a new screen from being one more way.
   run _screen_guard "$CLI" keys
   assert_output ""
   assert_success
@@ -14201,7 +14199,7 @@ ssh"
   assert_line "  ▸ [·] ssh        Mount ~/.ssh (read-only) an…"
   assert_line "  ↑/↓ move  ⏎ save  q cancel"
   run pty_frame short
-  assert_line "  Capabilities (space toggles)           2-4 of 7"
+  assert_line "  Capabilities (space toggles)          2-4 of 7"
   assert_line "  ▸ [·] hooks      Run the hooks in ~/.claude/…"
   run pty_verdict
   assert_output "exit 0, terminal sane"
@@ -14220,4 +14218,252 @@ ssh"
   assert_output "on"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+}
+
+# ── cleat kit on the screen kit ─────────────────────────────────────────────
+# cleat kit drew as cleat config did and on the same engine: no trap, no
+# saved terminal state, a counted cursor-up and a key reader in a subshell.
+# Its second screen, the models, was printed under the first. It is one
+# screen on the kit now, with the models in the list's place. These hold
+# what that mended.
+
+@test "regression vNEXT: Ctrl-C in cleat kit left its frame under the cursor and, under bash 3.2, a terminal that did not echo" {
+  # cleat kit set no trap and saved no terminal state. Ctrl-C ended it with
+  # the cursor on the first row of its block, so the shell's prompt was
+  # printed over that row and the rest of the block hung under it. bash 3.2
+  # dies inside its one-key read without putting the terminal back: no echo
+  # and no line mode until the person typed reset. On the kit the region's
+  # traps put the cursor under the frame and the terminal back as it was.
+  # The walk is judged by the rules of the pty tests, which hold that
+  # nothing is under the cursor at the end and the terminal echoes.
+  _pty_setup
+  local before
+  before="$(pty_home_sum)"
+  # The steps wait for the key hints and for the next key to be asked for,
+  # which holds for the screen as it was drawn before too: there this walk
+  # ends in "Under the cursor at the end" and, under bash 3.2, in a terminal
+  # that does not echo.
+  run pty_walk 24x80 kit -- "wait:q cancel" asks "key:<DOWN>" asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # The frame stays above the prompt with one blank line between and no
+  # closing line.
+  run pty_frame end
+  assert_line "  ▸ ● none                    your own config, no kit                     now"
+  refute_output --partial "Cancelled."
+  run pty_cursor end
+  assert_output "18 1 shown"
+  run pty_row end 17
+  assert_output ""
+  run pty_row end 16
+  assert_output "  ↑/↓ move  ⏎ choose  q cancel"
+  # From the models, the second screen of the same region, with a model
+  # turned. Nothing was enabled and nothing was written.
+  run pty_walk 24x80 kit -- "wait:q cancel" asks "key:<ENTER>" "wait:enable kit" asks "key:<RIGHT>" asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_frame end
+  assert_line "  ▸ worker  ‹ haiku ›    (executes implementation chunks)"
+  refute_output --partial "Cancelled."
+  refute_output --partial "enabled for box"
+  run pty_cursor end
+  assert_output "10 1 shown"
+  run pty_row end 8
+  assert_output "  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: the end of input chose a kit in cleat kit and enabled it" {
+  # The older screens read their keys through _read_keypress, which answers
+  # the end of input with ENTER. In cleat kit enter on the list chooses the
+  # kit under the cursor and enter on its models enables it, so an input
+  # that ended under the list enabled a kit nobody chose and wrote its
+  # selection. The kit's reader answers the end of input as q. The real
+  # reader runs here with nothing to read.
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  local cname
+  cname="$(container_name_for "$(resolve_project)" main)"
+  run _kit_picker_tui < /dev/null
+  assert_success
+  assert_output --partial "Cancelled."
+  refute_output --partial "enabled for box"
+  run _box_kit_read "$cname"
+  assert_output ""
+  # One enter, which opens the models, then nothing more to read: the
+  # models leave as the list does.
+  run _kit_picker_tui < <(printf '\n')
+  assert_success
+  assert_output --partial "agent models, saved for every kitted box"
+  assert_output --partial "Cancelled."
+  refute_output --partial "enabled for box"
+  run _box_kit_read "$cname"
+  assert_output ""
+  run test -e "$CLEAT_KITS_DIR"
+  assert_failure
+}
+
+@test "regression vNEXT: a text folded into fewer lines than it needs lost its end without a sign" {
+  # _ui_fold takes the most lines a text may have. The words past the last
+  # line were dropped and that line stood whole, so what was cut short read
+  # as a sentence that had ended. Nothing showed it while a pane held two
+  # lines for a host's purpose and no purpose needed three. The pane of
+  # cleat kit holds seven and gives up lines in a short window: its
+  # description stopped after a word, with no sign that more was said. What
+  # does not fit joins the last line now, which is then cut.
+  _ui_fold "aaa bbb ccc ddd eee fff" 10 2
+  assert_equal "${#_UI_FOLD[@]}" 2
+  assert_equal "${_UI_FOLD[0]}" "aaa bbb"
+  assert_equal "${_UI_FOLD[1]}" "ccc ddd e…"
+  # One word too many is cut as well: it is the word that began a line
+  # there was no room for.
+  _ui_fold "aaa bbb ccc ddd eee" 10 2
+  assert_equal "${_UI_FOLD[1]}" "ccc ddd e…"
+  _ui_fold "aaa bbb ccc" 10 1
+  assert_equal "${#_UI_FOLD[@]}" 1
+  assert_equal "${_UI_FOLD[0]}" "aaa bbb c…"
+  # A text that fits its lines is whole and takes no line more than it
+  # needs.
+  _ui_fold "aaa bbb ccc ddd" 10 2
+  assert_equal "${#_UI_FOLD[@]}" 2
+  assert_equal "${_UI_FOLD[1]}" "ccc ddd"
+  _ui_fold "aaa bbb" 10 3
+  assert_equal "${#_UI_FOLD[@]}" 1
+  assert_equal "${_UI_FOLD[0]}" "aaa bbb"
+  # No line at all holds nothing.
+  _ui_fold "aaa bbb" 10 0
+  assert_equal "${#_UI_FOLD[@]}" 0
+}
+
+@test "regression vNEXT: cleat kit drew its frame in a terminal that takes no escape sequence" {
+  # TERM dumb: an editor's shell buffer, some CI terminals. cleat kit asked
+  # only whether stdin and stdout were a terminal, so there it wrote its
+  # erase and cursor sequences as text on every key. It asks the screen kit
+  # now, which gives such a terminal the typed form, as it gives it to a
+  # window too small.
+  _pty_setup
+  PTY_TERM=dumb
+  PTY_LINE_WRAPS=1
+  run pty_walk 30x100 kit -- "at:>" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_frame typed
+  assert_line "  Cleat kits (curated Claude pre-configurations)"
+  assert_line "  \"done\" to save, \"q\" to cancel"
+  # No region was opened: the cursor shows and no frame was painted, from
+  # the first byte to the last.
+  run pty_cursor typed
+  assert_output --partial "shown"
+  run pty_field frames_drawn
+  assert_output 0
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: cleat kit never read its window, so its pane wrapped at 60 columns and it went on drawing in a window made too small" {
+  # cleat kit folded its pane at 60 columns from column 5 whatever the
+  # window was: at 60 columns every full line of it wrapped and each key
+  # drew the block a row lower. It never read the height either. The screen
+  # kit measures when the region opens and again at the first key after a
+  # resize: the frame is drawn for the window as it is. In a window too
+  # small for it the frame is erased and the typed form goes on. The rules
+  # of the walk hold every stop to no wrap and to a frame that stays where
+  # it was.
+  _pty_setup
+  run pty_walk 24x60 kit -- "wait:q cancel" asks "key:<DOWN>" asks "key:<UP>" asks snap:narrow key:q exit
+  assert_success
+  run pty_frame narrow
+  assert_line "  ▸ ● plan-big-execute-small"
+  assert_line "    ○ none                     now"
+  assert_line "  ↑/↓ move  ⏎ choose  q cancel"
+  run pty_fits narrow
+  assert_output "fits"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # Made narrower and shorter while it stands: the next key draws the frame
+  # for the window as it is, with fewer lines of the pane.
+  run pty_walk 24x100 kit -- frame "press:<DOWN>" resize:12x50 "press:<UP>" snap:smaller "press:<ENTER>" snap:models key:q exit
+  assert_success
+  run pty_frame smaller
+  assert_line "  ▸ ● plan-big-execute-small"
+  assert_line "  ↑/↓ move  ⏎ choose  q cancel"
+  run pty_frame models
+  assert_line "  ↑/↓ move  ⏎ enable kit  q cancel"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # Too short for any frame, from the models with a model turned: the typed
+  # form goes on with the kit that was chosen and the model as turned.
+  PTY_LINE_WRAPS=1
+  run pty_walk 24x100 kit -- frame "press:<ENTER>" "press:<RIGHT>" resize:9x100 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
+  assert_success
+  run pty_frame typed
+  assert_line "  \"done\" to save, \"q\" to cancel"
+  assert_line "    selection: plan-big-execute-small"
+  refute_output --partial "↑/↓ move"
+  # The region is closed under the typed form: the cursor shows at its
+  # prompt and what is typed there is echoed.
+  run pty_cursor typed
+  assert_output --partial "shown"
+  run pty_echo typed
+  assert_output "on"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+# ── The screen kit counts characters whatever the locale ────────────────────
+
+@test "regression vNEXT: in a shell with no UTF-8 locale the key hints of the egress editor lost the key that leaves under 65 columns" {
+  # bash counts a text by its characters only where the locale says it is
+  # UTF-8. Under LC_ALL=C and with no locale set at all, as in a bare
+  # container, a glyph is three bytes to it. The screen kit's builders count
+  # every line to cut it, so there each arrow of the key hints was six
+  # columns to them: at 60 columns, on a service, the line ended in "q…" and
+  # the key that leaves was not named. The editor's own rows never did that
+  # before they moved onto the builders. A terminal draws UTF-8 whatever the
+  # shell's locale says. The kit counts under a UTF-8 locale this host has
+  # for as long as a builder runs and puts the shell's own back.
+  [ -n "$(ui_utf8_locale)" ] || skip "no UTF-8 locale available on this host"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _term_rows() { echo 40; }
+  _term_cols() { echo 60; }
+  cd "$TEST_TEMP"
+  unset LANG LC_CTYPE
+  LC_ALL=C
+  export LC_ALL
+  local one="…"
+  assert_equal "${#one}" 3
+  _egress_editor_load ""
+  _ui_measure
+  _egress_measure
+  _egress_cursor_to pack:github
+  _egress_frame_build
+  # The shell's own locale is back.
+  assert_equal "$LC_ALL" C
+  assert_equal "${#one}" 3
+  run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<< "$_UI_F"
+  # 48 characters after the margin: all of them, in a window of 60.
+  assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
+  # The warning of the head is cut where the window ends and no earlier: 56
+  # characters and the ellipsis.
+  assert_line "  ! A caged box will not start on this engine: an engine …"
+  # The same frame, byte for byte, as in a UTF-8 locale.
+  local plain="$_UI_F"
+  LC_ALL="$(ui_utf8_locale)"
+  _egress_frame_build
+  assert_equal "$plain" "$_UI_F"
+  # At 62 and 64 columns too, where the line ended in "q c…" and "q can…".
+  local w
+  for w in 62 64; do
+    eval "_term_cols() { echo $w; }"
+    _ui_measure
+    _egress_measure
+    LC_ALL=C
+    _egress_frame_build
+    run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<< "$_UI_F"
+    assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
+  done
 }

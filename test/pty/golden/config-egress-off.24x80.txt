@@ -68,7 +68,7 @@ ended    exit 0, terminal sane
   5|
   6|  ▸ Mode  ‹ off ›      (no control for new boxes)
   7|
-  8|  Packs (space toggles)                                               1-5 of 26
+  8|  Packs (space toggles)                                              1-5 of 26
   9|    [/] Find a pack
  10|    [✔] npm               npm, pnpm and yarn
  11|    [·] github            git, gh and tarballs
@@ -93,7 +93,7 @@ ended    exit 0, terminal sane
   6 3-3 fg=cyan: ▸
   6 13-15 bold: off
   6 24-49 dim: (no control for new boxes)
-  8 3-79 dim: Packs (space toggles)                                               1-5 of 26
+  8 3-78 dim: Packs (space toggles)                                              1-5 of 26
  10 6-6 fg=green: ✔
  10 27-44 dim: npm, pnpm and yarn
  11 6-6 dim: ·
@@ -122,7 +122,7 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    off        (no control for new boxes)
   7|
-  8|  Packs (space toggles)                                               1-5 of 26
+  8|  Packs (space toggles)                                              1-5 of 26
   9|  ▸ [/] Find a pack
  10|    [✔] npm               npm, pnpm and yarn
  11|    [·] github            git, gh and tarballs
@@ -145,7 +145,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   6 24-49 dim: (no control for new boxes)
-  8 3-79 dim: Packs (space toggles)                                               1-5 of 26
+  8 3-78 dim: Packs (space toggles)                                              1-5 of 26
   9 3-3 fg=cyan: ▸
   9 9-19 bold: Find a pack
  10 6-6 fg=green: ✔
@@ -172,7 +172,7 @@ ended    exit 0, terminal sane
   2|
   3|    Mode    off        (no control for new boxes)
   4|
-  5|  Packs (space toggles)                                               1-5 of 26
+  5|  Packs (space toggles)                                              1-5 of 26
   6|  ▸ [/] Find a pack
   7|    [✔] npm               npm, pnpm and yarn
   8|    [·] github            git, gh and tarballs
@@ -194,7 +194,7 @@ ended    exit 0, terminal sane
 --- colour
   1 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
   3 24-49 dim: (no control for new boxes)
-  5 3-79 dim: Packs (space toggles)                                               1-5 of 26
+  5 3-78 dim: Packs (space toggles)                                              1-5 of 26
   6 3-3 fg=cyan: ▸
   6 9-19 bold: Find a pack
   7 6-6 fg=green: ✔

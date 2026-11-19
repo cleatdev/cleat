@@ -1731,9 +1731,14 @@ STUB
   cd "$TEST_TEMP/project"
   run cleat_bin kit < /dev/null
   assert_success
-  assert_output --partial "Cleat Kits"
+  assert_output --partial "Cleat kits"
   assert_output --partial "Cancelled"
   refute_output --partial "unbound variable"
+  # The end of input leaves with nothing written: no selection, no models.
+  run test -e "$XDG_CONFIG_HOME/cleat/kits"
+  assert_failure
+  run test -e "$XDG_CONFIG_HOME/cleat/config"
+  assert_failure
 }
 
 @test "smoke: cleat kit text picker enables end to end under strict mode" {
@@ -1765,7 +1770,7 @@ STUB
   cd "$TEST_TEMP/project"
   run cleat_bin kit list
   assert_success
-  assert_output --partial "Cleat Kits"
+  assert_output --partial "Cleat kits"
   assert_output --partial "plan-big-execute-small"
   refute_output --partial "unbound variable"
 }

@@ -59,7 +59,7 @@ ended    exit 0, terminal sane
  11|    [-] Package registries  npm, PyPI, Go, Rust, Ruby, Maven, .NET     1 of 8
  12|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  13|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
- 14|  Hosts (space toggles)                                                1-1 of 8
+ 14|  Hosts (space toggles)                                               1-1 of 8
  15|    [✔] docs.rs                                         ! not checked
  16|    [+] Add a host
  17|
@@ -87,7 +87,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: apt for Debian and Ubuntu, Homebrew        0 of 5
  13 6-6 dim: ·
  13 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
- 14 3-79 dim: Hosts (space toggles)                                                1-1 of 8
+ 14 3-78 dim: Hosts (space toggles)                                               1-1 of 8
  15 6-6 fg=green: ✔
  15 57-69 fg=214: ! not checked
  18 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
@@ -111,7 +111,7 @@ ended    exit 0, terminal sane
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space toggles)                                                1-1 of 8
+ 14|  Hosts (space toggles)                                               1-1 of 8
  15|  ▸ [✔] docs.rs                                         ! not checked
  16|    [+] Add a host
  17|
@@ -137,7 +137,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-79 dim: Hosts (space toggles)                                                1-1 of 8
+ 14 3-78 dim: Hosts (space toggles)                                               1-1 of 8
  15 3-3 fg=cyan: ▸
  15 6-6 fg=green: ✔
  15 9-15 bold: docs.rs
@@ -163,7 +163,7 @@ ended    exit 0, terminal sane
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space toggles)                                                5-5 of 8
+ 14|  Hosts (space toggles)                                               5-5 of 8
  15|  ▸ [✔] artifacts.build-cache.eu-central-1.internal.r…  ! not checked
  16|    [+] Add a host
  17|
@@ -189,7 +189,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-79 dim: Hosts (space toggles)                                                5-5 of 8
+ 14 3-78 dim: Hosts (space toggles)                                               5-5 of 8
  15 3-3 fg=cyan: ▸
  15 6-6 fg=green: ✔
  15 9-54 bold: artifacts.build-cache.eu-central-1.internal.r…
@@ -215,7 +215,7 @@ ended    exit 0, terminal sane
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space toggles)                                                5-5 of 8
+ 14|  Hosts (space toggles)                                               5-5 of 8
  15|  ▸ [·] artifacts.build-cache.eu-central-1.internal.r…  ! not checked
  16|    [+] Add a host
  17|
@@ -241,7 +241,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-79 dim: Hosts (space toggles)                                                5-5 of 8
+ 14 3-78 dim: Hosts (space toggles)                                               5-5 of 8
  15 3-3 fg=cyan: ▸
  15 6-6 dim: ·
  15 9-54 bold: artifacts.build-cache.eu-central-1.internal.r…
@@ -267,7 +267,7 @@ ended    exit 0, terminal sane
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space toggles)                                                8-8 of 8
+ 14|  Hosts (space toggles)                                               8-8 of 8
  15|  ▸ [✔] mirror.example.net                              ! not checked
  16|    [+] Add a host
  17|
@@ -293,7 +293,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-79 dim: Hosts (space toggles)                                                8-8 of 8
+ 14 3-78 dim: Hosts (space toggles)                                               8-8 of 8
  15 3-3 fg=cyan: ▸
  15 6-6 fg=green: ✔
  15 9-26 bold: mirror.example.net
@@ -319,7 +319,7 @@ ended    exit 0, terminal sane
  11|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
  12|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  13|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14|  Hosts (space toggles)                                                8-8 of 8
+ 14|  Hosts (space toggles)                                               8-8 of 8
  15|    [✔] mirror.example.net                              ! not checked
  16|  ▸ [+] Add a host
  17|
@@ -345,7 +345,7 @@ ended    exit 0, terminal sane
  12 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  13 6-6 dim: ·
  13 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 14 3-79 dim: Hosts (space toggles)                                                8-8 of 8
+ 14 3-78 dim: Hosts (space toggles)                                               8-8 of 8
  15 6-6 fg=green: ✔
  15 57-69 fg=214: ! not checked
  16 3-3 fg=cyan: ▸
@@ -368,7 +368,7 @@ ended    exit 0, terminal sane
   8|    [·] System packages     apt for Debian and Ubuntu, Homebrew        0 of 5
   9|    [·] Cloud               AWS, Google Cloud, Azure CLI               0 of 3
  10|    [·] More tools          Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 11|  Hosts (space toggles)                                                8-8 of 8
+ 11|  Hosts (space toggles)                                               8-8 of 8
  12|    [✔] mirror.example.net                              ! not checked
  13|  ▸ [+] Add a host
  14|
@@ -393,7 +393,7 @@ ended    exit 0, terminal sane
   9 29-77 dim: AWS, Google Cloud, Azure CLI               0 of 3
  10 6-6 dim: ·
  10 29-77 dim: Docker Hub, Hugging Face, Playwright, docs 0 of 4
- 11 3-79 dim: Hosts (space toggles)                                                8-8 of 8
+ 11 3-78 dim: Hosts (space toggles)                                               8-8 of 8
  12 6-6 fg=green: ✔
  12 57-69 fg=214: ! not checked
  13 3-3 fg=cyan: ▸

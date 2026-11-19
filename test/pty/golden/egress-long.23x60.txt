@@ -55,7 +55,7 @@ ended    exit 0, terminal sane
  10|  ▸ [-] Code hosting        1 of 5
  11|    [-] Package registries  1 of 8
  12|    [·] System packages     0 of 5
- 13|  Hosts (space toggles)                            1-1 of 8
+ 13|  Hosts (space toggles)                           1-1 of 8
  14|    [✔] docs.rs           ! not checked
  15|    [+] Add a host
  16|
@@ -81,7 +81,7 @@ ended    exit 0, terminal sane
  11 29-34 dim: 1 of 8
  12 6-6 dim: ·
  12 29-34 dim: 0 of 5
- 13 3-59 dim: Hosts (space toggles)                            1-1 of 8
+ 13 3-58 dim: Hosts (space toggles)                           1-1 of 8
  14 6-6 fg=green: ✔
  14 27-39 fg=214: ! not checked
  17 5-47 dim: GitHub, GitLab, Bitbucket and Azure DevOps.
@@ -104,7 +104,7 @@ ended    exit 0, terminal sane
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space toggles)                            1-1 of 8
+ 13|  Hosts (space toggles)                           1-1 of 8
  14|  ▸ [✔] docs.rs           ! not checked
  15|    [+] Add a host
  16|
@@ -128,7 +128,7 @@ ended    exit 0, terminal sane
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space toggles)                            1-1 of 8
+ 13 3-58 dim: Hosts (space toggles)                           1-1 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 fg=green: ✔
  14 9-15 bold: docs.rs
@@ -153,7 +153,7 @@ ended    exit 0, terminal sane
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space toggles)                            5-5 of 8
+ 13|  Hosts (space toggles)                           5-5 of 8
  14|  ▸ [✔] artifacts.build…  ! not checked
  15|    [+] Add a host
  16|
@@ -177,7 +177,7 @@ ended    exit 0, terminal sane
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space toggles)                            5-5 of 8
+ 13 3-58 dim: Hosts (space toggles)                           5-5 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 fg=green: ✔
  14 9-24 bold: artifacts.build…
@@ -202,7 +202,7 @@ ended    exit 0, terminal sane
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space toggles)                            5-5 of 8
+ 13|  Hosts (space toggles)                           5-5 of 8
  14|  ▸ [·] artifacts.build…  ! not checked
  15|    [+] Add a host
  16|
@@ -226,7 +226,7 @@ ended    exit 0, terminal sane
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space toggles)                            5-5 of 8
+ 13 3-58 dim: Hosts (space toggles)                           5-5 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 dim: ·
  14 9-24 bold: artifacts.build…
@@ -251,7 +251,7 @@ ended    exit 0, terminal sane
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space toggles)                            8-8 of 8
+ 13|  Hosts (space toggles)                           8-8 of 8
  14|  ▸ [✔] mirror.example.…  ! not checked
  15|    [+] Add a host
  16|
@@ -275,7 +275,7 @@ ended    exit 0, terminal sane
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space toggles)                            8-8 of 8
+ 13 3-58 dim: Hosts (space toggles)                           8-8 of 8
  14 3-3 fg=cyan: ▸
  14 6-6 fg=green: ✔
  14 9-24 bold: mirror.example.…
@@ -300,7 +300,7 @@ ended    exit 0, terminal sane
  10|    [·] System packages     0 of 5
  11|    [·] Cloud               0 of 3
  12|    [·] More tools          0 of 4
- 13|  Hosts (space toggles)                            8-8 of 8
+ 13|  Hosts (space toggles)                           8-8 of 8
  14|    [✔] mirror.example.…  ! not checked
  15|  ▸ [+] Add a host
  16|
@@ -324,7 +324,7 @@ ended    exit 0, terminal sane
  11 29-34 dim: 0 of 3
  12 6-6 dim: ·
  12 29-34 dim: 0 of 4
- 13 3-59 dim: Hosts (space toggles)                            8-8 of 8
+ 13 3-58 dim: Hosts (space toggles)                           8-8 of 8
  14 6-6 fg=green: ✔
  14 27-39 fg=214: ! not checked
  15 3-3 fg=cyan: ▸
@@ -346,7 +346,7 @@ ended    exit 0, terminal sane
   7|    [·] System packages     0 of 5
   8|    [·] Cloud               0 of 3
   9|    [·] More tools          0 of 4
- 10|  Hosts (space toggles)                            8-8 of 8
+ 10|  Hosts (space toggles)                           8-8 of 8
  11|    [✔] mirror.example.…  ! not checked
  12|  ▸ [+] Add a host
  13|
@@ -369,7 +369,7 @@ ended    exit 0, terminal sane
   8 29-34 dim: 0 of 3
   9 6-6 dim: ·
   9 29-34 dim: 0 of 4
- 10 3-59 dim: Hosts (space toggles)                            8-8 of 8
+ 10 3-58 dim: Hosts (space toggles)                           8-8 of 8
  11 6-6 fg=green: ✔
  11 27-39 fg=214: ! not checked
  12 3-3 fg=cyan: ▸

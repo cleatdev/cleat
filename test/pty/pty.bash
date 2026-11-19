@@ -280,6 +280,17 @@ pty_seed_accounts() {
   PTY_SEED_ABOUT="two accounts, lab-a and work, both signed out"
 }
 
+# The flagship kit enabled for the project's main box: its selection file,
+# as cleat kit writes it. The screen then marks that kit as the one in
+# effect.
+pty_seed_kit() {
+  local dir
+  dir="$(_pty_config_dir)/kits"
+  mkdir -p "$dir"
+  printf '%s\n' "plan-big-execute-small" > "$dir/$(_pty_cname "$PROJECT")"
+  PTY_SEED_ABOUT="the kit plan-big-execute-small enabled for the box main"
+}
+
 # A Docker VM of 8 GB with 4 cores, which is what Docker Desktop has out of
 # the box: the engine's own numbers, as docker info tells them. MemTotal is
 # the guest kernel's count, some hundred megabytes under the 8 GB of the

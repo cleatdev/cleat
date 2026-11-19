@@ -67,7 +67,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -120,7 +120,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -144,7 +144,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 3-3 fg=cyan: ▸
   8 6-6 dim: ·
   8 9-11 bold: ssh
@@ -173,7 +173,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -226,7 +226,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -250,7 +250,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 6-6 dim: ·
   8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
@@ -279,7 +279,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -303,7 +303,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 6-6 dim: ·
   8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
@@ -333,7 +333,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -357,7 +357,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 6-6 dim: ·
   8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
@@ -387,7 +387,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -411,7 +411,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 6-6 dim: ·
   8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
@@ -441,7 +441,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -465,7 +465,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 6-6 dim: ·
   8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
@@ -494,7 +494,7 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   9|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
  10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -518,7 +518,7 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   8 6-6 dim: ·
   8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
@@ -546,7 +546,7 @@ ended    exit 0, terminal sane
   2|  The last row writes ./.cleat so every clone runs in the same cage.
   3|
   4|  Capabilities (space toggles host access)
-  5|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  5|    [✔] git        Mount ~/.gitconfig (read-only) for commit ident…
   6|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
   7|    [·] env        Load env vars from ~/.config/cleat/env and .cle…
   8|    [·] hooks      Run the hooks in ~/.claude/settings.json on the…
@@ -570,7 +570,7 @@ ended    exit 0, terminal sane
   2 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   4 3-42 dim: Capabilities (space toggles host access)
   5 6-6 fg=green: ✔
-  5 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
+  5 20-67 dim: Mount ~/.gitconfig (read-only) for commit ident…
   6 6-6 dim: ·
   6 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   7 6-6 dim: ·

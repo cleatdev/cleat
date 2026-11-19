@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The scenes of the golden frames: every screen and state of the egress
-# editor, of its typed form, of the screen kit's demo screen and of cleat
-# config with its typed form, then cleat kit, cleat session and cleat account
-# as they are today, each as one walk.
+# editor, of its typed form, of the screen kit's demo screen, of cleat config
+# and of cleat kit with their typed forms, then cleat session and cleat
+# account as they are today, each as one walk.
 # Sourced by test/unit/pty_screens.bats after test/pty/pty.bash. bash 3.2 safe.
 #
 # A scene is a function named scene_<name with _ for ->. It sets:
@@ -18,8 +18,8 @@
 #                 shows. Without it the amber engine line takes a row
 #   SCENE_LINE_WRAPS  optional: 1 lets typed lines wrap (the typed form)
 #   SCENE_SEED    optional: the name of a seed of test/pty/pty.bash, planted in
-#                 the scratch home before the walk (sessions, accounts), or
-#                 an answer of the docker stub for this walk (vm8)
+#                 the scratch home before the walk (sessions, accounts, kit),
+#                 or an answer of the docker stub for this walk (vm8)
 #   SCENE_CONFIG  optional: "home" has the config directory under the scratch
 #                 home, ~/.config/cleat, where cleat has it by default. For a
 #                 screen that shows its paths through the screen kit's
@@ -31,7 +31,7 @@
 #                 word out. The walk must break each of them, so a word cannot
 #                 stay after its fault is gone. Never add one for a new screen
 #   SCENE_SCREEN  the name its screen has in _UI_SCREENS of bin/cleat (egress,
-#                 config), or in the list the demo adds its own to (trust). The first
+#                 config, kit), or in the list the demo adds its own to (trust). The first
 #                 screen the walk stops on shows the title that list holds for
 #                 the name. Empty only for a screen that is not on the screen
 #                 kit yet: test/unit/pty_screens.bats names those scenes and
@@ -44,12 +44,12 @@
 # A new scene goes in PTY_SCENES and gets its files from
 # test/pty/golden.sh update.
 #
-# The egress editor and cleat config are on the screen kit, whose every frame
-# ends in ESC[J, so their steps use press: and frame. cleat kit, cleat session
-# and cleat account are not on the kit yet and end no frame that way, so there
-# every key is one key: step followed by asks. A key that opens another
-# screen there (a menu, the trash, the models of a kit) is followed by wait:
-# for the last line that screen draws, which is its key hints. Then comes
+# The egress editor, cleat config and cleat kit are on the screen kit, whose
+# every frame ends in ESC[J, so their steps use press: and frame. cleat
+# session and cleat account are not on the kit yet and end no frame that way,
+# so there every key is one key: step followed by asks. A key that opens
+# another screen there (a menu, the trash) is followed by wait: for the last
+# line that screen draws, which is its key hints. Then comes
 # asks. A frame is kept only once the screen has settled: before a snap: of a
 # prompt or a question comes at:, which waits for the cursor to sit after its
 # text. A wait: is met as soon as the text is there, with the cursor still on
@@ -58,7 +58,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-ctrl-c session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-ctrl-c account-list account-menu account-ctrl-c"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -413,41 +413,81 @@ scene_config_egress_off() {
     "key:<ENTER>" frame snap:editor-on-off "press:<DOWN>" snap:find-a-pack key:q exit)
 }
 
-# ── The screens that are not on the screen kit yet, as they are today ───────
-# The before pictures. Each of these screens moves onto the kit in a step of
-# its own and its files here are redrawn by that step. A walk left with
-# Ctrl-C keeps one frame, the screen as the shell gets it back. The key hints
-# of cleat kit start with another word than move and the two menus end with
-# q back, which the rule keys names until the step that gives each the words
-# every screen has. None of them is made of the kit's builders, so each
-# breaks a rule of a screen's grammar: the first line of none is a bold name
-# with a dim parenthesis (title) and cleat account has no blank line above
-# its key hints (foot).
+# ── cleat kit ───────────────────────────────────────────────────────────────
+# On the screen kit since 2026-11: the list of kits and, behind enter on a
+# kit, the models of its agents in the list's place, one frame a key in one
+# region. Its steps are press: and frame. It shows no path, so its config
+# directory may sit anywhere.
 
 scene_kit_list() {
-  SCENE_ABOUT="cleat kit: the list as it opens with the kit's description under it, the cursor on none, then q."
+  SCENE_ABOUT="cleat kit: the list as it opens, the green dot on the kit under the cursor, its description in the pane and the word now on none, which is what the box has. Then the cursor on none with what none is, then q."
+  SCENE_SCREEN=kit
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="title:9 keys:9"
-  SCENE_STEPS=("wait:q cancel" asks snap:opens "key:<DOWN>" asks snap:on-none key:q exit)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:on-none key:q exit)
 }
 
 scene_kit_models() {
-  SCENE_ABOUT="cleat kit, enter on a kit: its models printed under the list, the worker changed, the scout changed, then q."
+  SCENE_ABOUT="cleat kit, enter on a kit: its models in the place of the list under the kit's name, the worker changed, the scout changed to the widest model of its ring, then esc and the list again."
+  SCENE_SCREEN=kit
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="title:9 keys:9"
-  SCENE_STEPS=("wait:q cancel" asks "key:<ENTER>" "wait:enable kit" asks snap:models "key:<RIGHT>" asks
-    snap:worker-changed "key:<DOWN>" asks "key:<LEFT>" asks snap:scout-changed key:q exit)
+  SCENE_STEPS=(frame "press:<ENTER>" snap:models "press:<RIGHT>" snap:worker-changed "press:<DOWN><LEFT>" snap:scout-changed
+    "press:<ESC>" snap:list-again key:q exit)
+}
+
+scene_kit_enabled() {
+  SCENE_ABOUT="cleat kit, a kit enabled: enter on the kit, its worker turned to haiku, enter. The frame of the models stays and the lines a save prints stand under it."
+  SCENE_SCREEN=kit
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(kit)
+  SCENE_STEPS=(frame "press:<ENTER>" "press:<RIGHT>" snap:before-enter "key:<ENTER>" exit)
+}
+
+scene_kit_off() {
+  SCENE_ABOUT="cleat kit for a box that has the kit: the word now on the kit. The cursor on none, where the green dot follows it, then enter, which turns the kit off."
+  SCENE_SCREEN=kit
+  SCENE_SEED=kit
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(kit)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:on-none "key:<ENTER>" exit)
+}
+
+scene_kit_short() {
+  SCENE_ABOUT="cleat kit in the shortest window that draws it, 10 rows: one line of the pane cut with an ellipsis and the models in the same nine lines. Then in the narrowest, 40 columns: the title, the Box line and the pane cut or folded to the window, now right after the names and the key hints of the models that fit it whole."
+  SCENE_SCREEN=kit
+  SCENE_SIZES="10x80 24x40"
+  SCENE_CMD=(kit)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:on-none "press:<UP><ENTER>" snap:models "press:<ESC>" snap:list-again key:q exit)
 }
 
 scene_kit_ctrl_c() {
-  SCENE_ABOUT="cleat kit left with Ctrl-C: the list stays under the cursor. Under bash 3.2 the terminal is left without echo."
+  SCENE_ABOUT="cleat kit left with Ctrl-C: the frame stays, one blank line under it and no closing line."
+  SCENE_SCREEN=kit
   SCENE_SIZES="24x80"
   SCENE_CMD=(kit)
-  SCENE_KNOWN="title:9 keys:9 below:9 restored@bash3:9"
-  SCENE_STEPS=("wait:q cancel" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
+  SCENE_STEPS=(frame "press:<DOWN>" "key:<CTRL-C>" exit)
 }
+
+scene_kit_small() {
+  SCENE_ABOUT="cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, a kit named, then q."
+  SCENE_SCREEN=kit
+  SCENE_FORM=typed
+  SCENE_SIZES="32x39"
+  SCENE_CMD=(kit)
+  SCENE_STEPS=("at:>" snap:typed-form "key:plan-big-execute-small<ENTER>" "wait:selection: plan-big-execute-small" "at:>" snap:kit-named
+    "key:q<ENTER>" exit)
+}
+
+# ── The screens that are not on the screen kit yet, as they are today ───────
+# The before pictures. Each of these screens moves onto the kit in a step of
+# its own and its files here are redrawn by that step. A walk left with
+# Ctrl-C keeps one frame, the screen as the shell gets it back. The two menus
+# end their key hints with q back, which the rule keys names until the step
+# that gives each the words every screen has. Neither screen is made of the
+# kit's builders, so each breaks a rule of a screen's grammar: the first line
+# of neither is a bold name with a dim parenthesis (title) and cleat account
+# has no blank line above its key hints (foot).
 
 scene_session_list() {
   SCENE_ABOUT="cleat session: the list as it opens, the cursor on the second and on the last session, then q."

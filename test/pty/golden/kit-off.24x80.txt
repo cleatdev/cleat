@@ -1,0 +1,115 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    kit-off
+about    cleat kit for a box that has the kit: the word now on the kit. The cursor on none, where the green dot follows it, then enter, which turns the kit off.
+command  cleat kit
+window   24x80 (rows x columns)
+setup    the kit plan-big-execute-small enabled for the box main
+steps    frame snap:opens press:<DOWN> snap:on-none key:<ENTER> exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|  ▸ ● plan-big-execute-small                                              now
+  6|    ○ none                    your own config, no kit
+  7|
+  8|    Run your session on Fable 5.1: it plans and reviews while
+  9|    worker and scout subagents (Sonnet 5 by default) execute
+ 10|    and explore, each in its own context window so the main
+ 11|    session stays lean. Flagship judgment on the plan and every
+ 12|    review, the mechanical bulk billed at the worker model's
+ 13|    rate, so heavy work burns your rate limit far slower.
+ 14|    Adapted from Anthropic's coordinator-pattern cookbook.
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-28 bold: plan-big-execute-small
+  5 75-77 dim: now
+  6 5-5 dim: ○
+  6 31-53 dim: your own config, no kit
+  8 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
+  9 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
+ 10 5-59 dim: and explore, each in its own context window so the main
+ 11 5-63 dim: session stays lean. Flagship judgment on the plan and every
+ 12 5-60 dim: review, the mechanical bulk billed at the worker model's
+ 13 5-57 dim: rate, so heavy work burns your rate limit far slower.
+ 14 5-58 dim: Adapted from Anthropic's coordinator-pattern cookbook.
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== on-none: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|    ○ plan-big-execute-small                                              now
+  6|  ▸ ● none                    your own config, no kit
+  7|
+  8|    Your own Claude config, exactly as you set it up. Kits
+  9|    merge on top and never replace it. Switch back here any
+ 10|    time.
+ 11|
+ 12|
+ 13|
+ 14|
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
+  5 5-5 dim: ○
+  5 75-77 dim: now
+  6 3-3 fg=cyan: ▸
+  6 5-5 fg=green: ●
+  6 7-10 bold: none
+  8 5-58 dim: Your own Claude config, exactly as you set it up. Kits
+  9 5-59 dim: merge on top and never replace it. Switch back here any
+ 10 5-9 dim: time.
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== end: main screen, cursor at row 20 col 1
+  1|
+  2|  Cleat kits (curated Claude pre-configurations)
+  3|  Box: main · other boxes: cleat kit <name> <box>
+  4|
+  5|    ○ plan-big-execute-small                                              now
+  6|  ▸ ● none                    your own config, no kit
+  7|
+  8|    Your own Claude config, exactly as you set it up. Kits
+  9|    merge on top and never replace it. Switch back here any
+ 10|    time.
+ 11|
+ 12|
+ 13|
+ 14|
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+ 17|
+ 18|  ✔ Kit plan-big-execute-small disabled for box main.
+ 19|    Back to your own config next session.
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-48 dim: (curated Claude pre-configurations)
+  3 3-49 dim: Box: main · other boxes: cleat kit <name> <box>
+  5 5-5 dim: ○
+  5 75-77 dim: now
+  6 3-3 fg=cyan: ▸
+  6 5-5 fg=green: ●
+  6 7-10 bold: none
+  8 5-58 dim: Your own Claude config, exactly as you set it up. Kits
+  9 5-59 dim: merge on top and never replace it. Switch back here any
+ 10 5-9 dim: time.
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+ 18 3-7 fg=green: ✔ Kit
+ 18 9-30 fg=green bold: plan-big-execute-small
+ 18 32-47 fg=green: disabled for box
+ 18 49-52 fg=green bold: main
+ 18 53-53 fg=green: .
+ 19 5-41 dim: Back to your own config next session.

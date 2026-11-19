@@ -1,0 +1,60 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    kit-enabled
+about    cleat kit, a kit enabled: enter on the kit, its worker turned to haiku, enter. The frame of the models stays and the lines a save prints stand under it.
+command  cleat kit
+window   24x80 (rows x columns)
+setup    no policy on disk
+steps    frame press:<ENTER> press:<RIGHT> snap:before-enter key:<ENTER> exit
+ended    exit 0, terminal sane
+
+=== before-enter: main screen, cursor hidden
+  1|
+  2|  Kit plan-big-execute-small (agent models, saved for every kitted box)
+  3|  planner = your session's model, not changed by the kit
+  4|
+  5|  ▸ worker  ‹ haiku ›    (executes implementation chunks)
+  6|    scout     sonnet     (read-only exploration)
+  7|
+  8|  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel
+--- colour
+  2 3-28 bold: Kit plan-big-execute-small
+  2 30-71 dim: (agent models, saved for every kitted box)
+  3 3-56 dim: planner = your session's model, not changed by the kit
+  5 3-3 fg=cyan: ▸
+  5 15-19 bold: haiku
+  5 26-57 dim: (executes implementation chunks)
+  6 26-48 dim: (read-only exploration)
+  8 3-56 dim: ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel
+
+=== end: main screen, cursor at row 14 col 1
+  1|
+  2|  Kit plan-big-execute-small (agent models, saved for every kitted box)
+  3|  planner = your session's model, not changed by the kit
+  4|
+  5|  ▸ worker  ‹ haiku ›    (executes implementation chunks)
+  6|    scout     sonnet     (read-only exploration)
+  7|
+  8|  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel
+  9|
+ 10|  ✔ Kit plan-big-execute-small enabled for box main.
+ 11|    Takes effect next session: cleat
+ 12|    The planner is your session's model: pick Fable 5.1 with /model in-session (
+ 13|it sticks for new sessions).
+--- colour
+  2 3-28 bold: Kit plan-big-execute-small
+  2 30-71 dim: (agent models, saved for every kitted box)
+  3 3-56 dim: planner = your session's model, not changed by the kit
+  5 3-3 fg=cyan: ▸
+  5 15-19 bold: haiku
+  5 26-57 dim: (executes implementation chunks)
+  6 26-48 dim: (read-only exploration)
+  8 3-56 dim: ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel
+ 10 3-7 fg=green: ✔ Kit
+ 10 9-30 fg=green bold: plan-big-execute-small
+ 10 48-51 bold: main
+ 11 5-30 dim: Takes effect next session:
+ 11 32-36 bold dim: cleat
+ 12 5-60 dim: The planner is your session's model: pick Fable 5.1 with
+ 12 62-67 bold: /model
+ 12 69-80 dim: in-session (
+ 13 1-28 dim: it sticks for new sessions).

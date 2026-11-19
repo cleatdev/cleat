@@ -168,7 +168,7 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services matching "git" (space toggles)                                                                       4 of 26
+  8|  Services matching "git" (space toggles)                                                                      4 of 26
   9|    [/] Find a service           git
  10|  ▸ [·] github            git, gh and tarballs
  11|    [·] github-objects    LFS and release downloads     ! anyone can upload
@@ -190,7 +190,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-119 dim: Services matching "git" (space toggles)                                                                       4 of 26
+  8 3-118 dim: Services matching "git" (space toggles)                                                                      4 of 26
   9 34-36 dim: git
  10 3-3 fg=cyan: ▸
  10 6-6 dim: ·
@@ -218,7 +218,7 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services matching "git" (space toggles)                                                                       4 of 26
+  8|  Services matching "git" (space toggles)                                                                      4 of 26
   9|    [/] Find a service           git
  10|  ▸ [✔] github            git, gh and tarballs
  11|    [·] github-objects    LFS and release downloads     ! anyone can upload
@@ -240,7 +240,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-119 dim: Services matching "git" (space toggles)                                                                       4 of 26
+  8 3-118 dim: Services matching "git" (space toggles)                                                                      4 of 26
   9 34-36 dim: git
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: ✔
@@ -268,7 +268,7 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  Services matching "git" (space toggles)                                                                       4 of 26
+  8|  Services matching "git" (space toggles)                                                                      4 of 26
   9|    [/] Find a service           git
  10|  ▸ [✔] github            git, gh and tarballs
  11|    [·] github-objects    LFS and release downloads     ! anyone can upload
@@ -292,7 +292,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-81 fg=214: ! A caged box will not start on this engine: an engine cleat could not identify
   6 24-52 dim: (only the hosts ticked below)
-  8 3-119 dim: Services matching "git" (space toggles)                                                                       4 of 26
+  8 3-118 dim: Services matching "git" (space toggles)                                                                      4 of 26
   9 34-36 dim: git
  10 3-3 fg=cyan: ▸
  10 6-6 fg=green: ✔

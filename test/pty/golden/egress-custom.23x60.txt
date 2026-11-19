@@ -113,7 +113,7 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  System packages (space toggles)                  1-4 of 5
+  8|  System packages (space toggles)                 1-4 of 5
   9|    [/] Find a service
  10|  ▸ [·] apt-debian        ! reaches other sites
  11|    [·] apt-image-extras
@@ -135,7 +135,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: System packages (space toggles)                  1-4 of 5
+  8 3-58 dim: System packages (space toggles)                 1-4 of 5
  10 3-3 fg=cyan: ▸
  10 6-6 dim: ·
  10 9-18 bold: apt-debian
@@ -158,7 +158,7 @@ ended    exit 0, terminal sane
   5|
   6|    Mode    strict     (only the hosts ticked below)
   7|
-  8|  System packages (space toggles)                  1-4 of 5
+  8|  System packages (space toggles)                 1-4 of 5
   9|    [/] Find a service
  10|    [·] apt-debian        ! reaches other sites
  11|    [·] apt-image-extras
@@ -180,7 +180,7 @@ ended    exit 0, terminal sane
   3 3-47 dim: Claude Code's own 5 hosts are always allowed.
   4 3-58 fg=214: ! A caged box will not start on this engine: an engine …
   6 24-52 dim: (only the hosts ticked below)
-  8 3-59 dim: System packages (space toggles)                  1-4 of 5
+  8 3-58 dim: System packages (space toggles)                 1-4 of 5
  10 6-6 dim: ·
  10 27-47 fg=214: ! reaches other sites
  11 6-6 dim: ·

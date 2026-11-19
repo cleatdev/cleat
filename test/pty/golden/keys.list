@@ -9,9 +9,7 @@ space toggle
 space type the name
 ← back
 ←/→ change
-←/→ change model
 ↑/↓ move
-↑/↓ navigate
 → change
 → open
 ⏎ choose
@@ -21,5 +19,4 @@ space type the name
 ⏎ restore
 ⏎ save
 ⏎ switch or edit
-⏎/→ select
-keys: 24 items in the key hints of 61 walks
+keys: 21 items in the key hints of 66 walks

@@ -4009,13 +4009,16 @@ s|\*)    echo "OTHER" ;;|*)    echo "ESC" ;;|
 SED
 try "v1.2.0_keypress_unknown_not_esc" "never cancel the pickers"
 
-# REVERSE MODEL RING: _kit_prev_model must step to the PREVIOUS stock choice
-# (i - 1), not the next one. Flipping the arithmetic makes LEFT behave like
-# RIGHT: the reverse-cycle assertions fail.
+# REVERSE MODEL RING: _kit_turn must step a role's model to the PREVIOUS
+# stop of its ring for prev, not to the next one. With the step flipped LEFT
+# behaves like RIGHT: the reverse-ring assertions fail. Until cleat kit moved
+# onto the screen kit the ring was _kit_prev_model, a fork a key.
 cat > "$SED_TMP" << 'SED'
-s|echo "\${_KIT_MODEL_CHOICES\[\$((i - 1))\]}"|echo "\${_KIT_MODEL_CHOICES\[\$((i + 1))\]}"|
+/^_kit_turn()/,/^}$/{
+  s@^  if \[ "[$]2" = prev \]; then d=-1; fi$@  if [ "$2" = prev ]; then d=1; fi@
+}
 SED
-try "vnext_kit_prev_model_reverse" "reverse model cycle" "$CLI" "$KITS_BATS"
+try "vnext_kit_prev_model_reverse" "the reverse of a model's ring mirrors the forward one" "$CLI" "$KITS_BATS"
 
 # BOX NOTES REACH THE BOX: the overlay must append the clipboard-bridge notes
 # after the user's content. Silence the append: the v0.1.0 regression test
@@ -4033,13 +4036,14 @@ s|Do NOT try to verify clipboard contents after copying.|Verify clipboard conten
 SED
 try "vnext_box_notes_image_lockstep" "byte-identical to the image" "$CLI" "$KITS_BATS"
 
-# PANE FIT: every kit description must fold into the picker's fixed detail
-# pane. Shrink the pane below the flagship description's height: the fit
-# guard must fail (a silent truncation would eat the pitch's closing lines).
+# PANE FIT: every kit description must fold into the pane of cleat kit as
+# a window of 80 columns has it. Shrink the pane below the flagship
+# description's height: the fit guard must fail (the pane would end the
+# pitch in an ellipsis in a window with room for all of it).
 cat > "$SED_TMP" << 'SED'
-s|_KIT_PANE_LINES=7|_KIT_PANE_LINES=3|
+s|^_KIT_PANE_LINES=7$|_KIT_PANE_LINES=3|
 SED
-try "vnext_kit_pane_fits" "fits the picker detail pane" "$CLI" "$KITS_BATS"
+try "vnext_kit_pane_fits" "every kit description fits the pane whole at 80 columns" "$CLI" "$KITS_BATS"
 
 # ── [setup] provisioning (concept/16) ────────────────────────────────────────
 
@@ -4500,11 +4504,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_window_stays_put" "the window of capabilities follows the cursor" "$CLI" "$CONFIG_BATS"
 
-# In a narrow window the label kept all its words and the counter of the
-# window of capabilities had no room: nothing said that the list goes on.
+# In a narrow window the label of the capabilities went from all its words
+# to its first alone and no longer named the key that toggles, which the
+# key hints of a window that narrow leave out. The label in fewer words
+# stands between the two.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^    if \[ "[$]_UI_T" -gt [$](( _UI_W - 2 )) \]; then label=.*$@    :@
+  s@^    _ui_label "[$]label" "[$]counter" "Capabilities (space toggles)" "Capabilities"$@    _ui_label "$label" "$counter" "Capabilities"@
 }
 SED
 try "vnext_config_window_counter_stays" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
@@ -17963,7 +17969,7 @@ try "vnext_config_row_width_ellipsis_regr" "ring: each stop is loaded as it is d
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
-  s@^  _ui_cut "[$]left" [$](( _UI_W - 2 ))$@  _UI_T="$left"@
+  s@^  _ui_cut "[$]first" [$](( _UI_W - 2 ))$@  _UI_T="$first"@
 }
 SED
 try "vnext_config_row_width_header" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
@@ -20257,7 +20263,7 @@ try "vnext_screens_egress_erase_in_prompts" "the prompts and the review of the e
 # The tick of a capability became a character the screens had not drawn.
 cat > "$SED_TMP" << 'SED'
 /^_ui_row()/,/^}$/{
-  s@^    on) mark="\[[$]{_UI_G}.*[$]{_UI_R}\] "; col=9 ;;$@    on) mark="[${_UI_G}✓${_UI_R}] "; col=9 ;;@
+  s@^    on) mark="\[[$]{_UI_G}.*[$]{_UI_R}\] "; col=9; spare=1 ;;$@    on) mark="[${_UI_G}✓${_UI_R}] "; col=9; spare=1 ;;@
 }
 SED
 try "vnext_screens_new_glyph" "the characters outside ASCII are the listed ones" "$CLI" "$PTY_SCREENS_BATS"
@@ -20325,18 +20331,22 @@ SED
 try "vnext_ui_config_note_pane_carry" "both lines of the memory note carry the colour of its first" "$CLI" "$CONFIG_BATS"
 
 # ── The older screens as they are today (test/unit/pty_screens.bats) ──
-# cleat kit, cleat session and cleat account have golden frames from before
-# they move onto the screen kit, so a step that moves one shows every row it
-# changed. Each entry changes one colour or one word of one of them. Nothing
-# else walks these screens in a terminal.
+# cleat session and cleat account have golden frames from before they move
+# onto the screen kit, so a step that moves one shows every row it changed.
+# Each entry changes one colour or one word of one of them. Nothing else
+# walks these screens in a terminal. cleat kit moved in 2026-11. Its entry
+# stays with them: one colour of its frames, which no sourced test of the
+# list reads off a terminal.
 
-# The dot of the kit in effect turned from green to cyan. No character moved.
+# The dot of the row enter would take turned from green to cyan. No
+# character moved. The dot is the kit's own builder's, so the golden frames
+# of cleat kit hold a colour of the builders as well.
 cat > "$SED_TMP" << 'SED'
-/^_kit_picker_draw()/,/^}$/{
-  s@marker="[$]{GREEN}@marker="${CYAN}@
+/^_ui_row()/,/^}$/{
+  s@^    radio-on) mark="[$]{_UI_G}●@    radio-on) mark="${_UI_C}●@
 }
 SED
-try "vnext_screens_kit_colour_only" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_kit_colour_only" "cleat kit draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
 
 # The counter under the session list lost its plural.
 cat > "$SED_TMP" << 'SED'
@@ -20344,7 +20354,7 @@ cat > "$SED_TMP" << 'SED'
   s@count="[$]{total} sessions"@count="${total} session"@
 }
 SED
-try "vnext_screens_session_one_word" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_session_one_word" "cleat session and cleat account draw their golden frames as they are today" "$CLI" "$PTY_SCREENS_BATS"
 
 # The bullet of the account a box uses turned from green to cyan.
 cat > "$SED_TMP" << 'SED'
@@ -20352,7 +20362,7 @@ cat > "$SED_TMP" << 'SED'
   s@a="[$]{GREEN}@a="${CYAN}@
 }
 SED
-try "vnext_screens_account_colour_only" "cleat kit, cleat session and cleat account draw their golden frames" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_account_colour_only" "cleat session and cleat account draw their golden frames as they are today" "$CLI" "$PTY_SCREENS_BATS"
 
 # ── The egress editor in place (the screen kit, 2026-11) ──
 # One entry for each thing the region must do. The sourced tests read the
@@ -21016,22 +21026,29 @@ try "vnext_ui_open_name_needed" "a region opens under a name the list of screens
 
 # A screen's name taken out of the list: the editor no longer opens.
 cat > "$SED_TMP" << 'SED'
-s@^_UI_SCREENS="config:Cleat config$@_UI_SCREENS="config:Cleat config"@
-/^egress:Cleat egress"$/d
+/^egress:Cleat egress$/d
 SED
 try "vnext_ui_screens_name_gone" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
 try "vnext_ui_screens_name_gone_editor" "the editor is drawn in place under one blank line" "$CLI" "$EGRESS_UI_BATS"
 try "vnext_ui_screens_name_gone_pty" "the front screen opens on No limits" "$CLI" "$EGRESS_PTY_BATS"
 
-# The same for cleat config: its line taken out, the editor's kept.
+# The same for cleat config: its line taken out, the others kept.
 cat > "$SED_TMP" << 'SED'
 /^_UI_SCREENS="config:Cleat config$/{
   N
-  s@.*@_UI_SCREENS="egress:Cleat egress"@
+  s@.*@_UI_SCREENS="egress:Cleat egress@
 }
 SED
 try "vnext_ui_screens_config_gone" "the cursor stops at both ends, space toggles a tick and enter saves what is ticked" "$CLI" "$CONFIG_BATS"
 try "vnext_ui_screens_config_gone_pty" "Ctrl-C in cleat config left its frame under the cursor"
+
+# The same for cleat kit: its line taken out, the others kept.
+cat > "$SED_TMP" << 'SED'
+s@^egress:Cleat egress$@egress:Cleat egress"@
+/^kit:Cleat kits"$/d
+SED
+try "vnext_ui_screens_kit_gone" "TUI picker ENTER on a kit" "$CLI" "$KITS_BATS"
+try "vnext_ui_screens_kit_gone_pty" "Ctrl-C in cleat kit left its frame under the cursor"
 
 # A region no longer loaded the colours: a screen that never asked for them
 # ended on an unbound variable under strict mode.
@@ -21208,28 +21225,68 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_note_keeps_word" "a context line is dim at column 3" "$CLI" "$UI_KIT_BATS"
 
-# A label's counter reached the window's last column, was placed by the
-# label's characters and stood one space from its label.
+# A label's counter reached the window's last column, was placed with no
+# count of what its label is budgeted beyond its characters and stood one
+# space from its label.
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
-  s@^    pad=\$(( _UI_W - 2 - wl - _UI_T ))$@    pad=$(( _UI_W - 1 - wl - _UI_T ))@
+  s@^      pad=\$(( _UI_W - 2 - \${#left} - \${#right} - spare ))$@      pad=$(( _UI_W - 1 - ${#left} - ${#right} - spare ))@
 }
 SED
-try "vnext_ui_label_counter_edge" "a section label is dim and its counter stands at the right edge" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_label_counter_edge" "a section label is dim and its counter ends in one column for every label" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
-  s@^    wl="\$_UI_T"$@    wl="${#left}"@
+  s@^      spare=\$(( _UI_T - \${#left} - \${#right} ))$@      spare=0@
 }
 SED
-try "vnext_ui_label_counter_budget" "a section label is dim and its counter stands at the right edge" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_label_counter_budget" "a section label is dim and its counter ends in one column for every label" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
-  s@^    if \[ "\$pad" -ge 2 \]; then$@    if [ "$pad" -ge 1 ]; then@
+  s@^      if \[ "\$pad" -ge 2 \]; then$@      if [ "$pad" -ge 1 ]; then@
 }
 SED
-try "vnext_ui_label_counter_gap" "a section label is dim and its counter stands at the right edge" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_label_counter_gap" "a section label is dim and its counter ends in one column for every label" "$CLI" "$UI_KIT_BATS"
+
+# The counter of a label of ASCII ended one column further right than the
+# counter of a label with an arrow: two lists on one screen showed their
+# counters in two columns. The same three ways: by the kit's own rows, in
+# the egress editor and in cleat config.
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  /^      \[ "\$spare" -ge 1 \] || spare=1$/d
+}
+SED
+try "vnext_ui_label_counter_one_column" "a section label is dim and its counter ends in one column for every label" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_label_counter_one_column_editor" "a row that fits is drawn whole and a row that is cut keeps a column for its ellipsis" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_ui_label_counter_one_column_config" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+# A label that left its counter no room was never tried in fewer words: the
+# counter was left out although a shorter label had room for it. Then the
+# first of the shorter labels was passed over.
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^      \[ \$# -gt 0 \] || break$@      break@
+}
+SED
+try "vnext_ui_label_shorter_tried" "a label that leaves its counter no room gives way to it in fewer words" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^    shift 2$@    shift 3@
+}
+SED
+try "vnext_ui_label_shorter_in_order" "a label that leaves its counter no room gives way to it in fewer words" "$CLI" "$UI_KIT_BATS"
+
+# No label left the counter room and the last one tried was drawn cut, where
+# the label as the screen handed it over belongs.
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^  _ui_cut "\$first" \$(( _UI_W - 2 ))$@  _ui_cut "$left" $(( _UI_W - 2 ))@
+}
+SED
+try "vnext_ui_label_shorter_none_fits" "a label that leaves its counter no room gives way to it in fewer words" "$CLI" "$UI_KIT_BATS"
 
 # A row's marks lost their colours: the cursor's cyan, the dim of an empty
 # box, the red of a blocked one, the green of the radio dot.
@@ -21330,7 +21387,45 @@ cat > "$SED_TMP" << 'SED'
   s@^\(    off) .*\); spare=1 ;;$@\1; spare=0 ;;@
 }
 SED
-try "vnext_ui_row_dot_column" "the dot of an empty tick box is charged to the end of its row" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_row_dot_column" "a row with a box keeps one column at the window's edge whatever the box holds" "$CLI" "$UI_KIT_BATS"
+
+# A box that holds a tick, a dash, a cross or the sign of an action gave its
+# row the column back: a cut text beside a tick box grew by a character when
+# the box was ticked and lost it again with the tick.
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^\(    on) .*\); spare=1 ;;$@\1; spare=0 ;;@
+}
+SED
+try "vnext_ui_row_tick_column" "a row with a box keeps one column at the window's edge whatever the box holds" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^\(    some) .*\); spare=1 ;;$@\1; spare=0 ;;@
+}
+SED
+try "vnext_ui_row_dash_column" "a row with a box keeps one column at the window's edge whatever the box holds" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^\(    no) .*\); spare=1 ;;$@\1; spare=0 ;;@
+}
+SED
+try "vnext_ui_row_cross_column" "a row with a box keeps one column at the window's edge whatever the box holds" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^\(    add) .*\); spare=1 ;;$@\1; spare=0 ;;@
+}
+SED
+try "vnext_ui_row_add_column" "a row with a box keeps one column at the window's edge whatever the box holds" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  s@^\(    find) .*\); spare=1 ;;$@\1; spare=0 ;;@
+}
+SED
+try "vnext_ui_row_find_column" "a row with a box keeps one column at the window's edge whatever the box holds" "$CLI" "$UI_KIT_BATS"
 
 # A value moved a column under the cursor, drew an arrow that turns nothing,
 # lost its bold and left its hint where the value ended.
@@ -21652,28 +21747,28 @@ try "vnext_ui_row_room_no_mark" "a name that ends in the last column a line may 
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_row()/,/^}$/{
-  s@^    some) mark="\[\${_UI_G}-\${_UI_R}\] "; col=9 ;;$@    some) mark="[${_UI_G}-${_UI_R}] "; col=10 ;;@
+  s@^    some) mark="\[\${_UI_G}-\${_UI_R}\] "; col=9; spare=1 ;;$@    some) mark="[${_UI_G}-${_UI_R}] "; col=10; spare=1 ;;@
 }
 SED
 try "vnext_ui_row_room_some" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_row()/,/^}$/{
-  s@^    no) mark="\[\${_UI_E}✖\${_UI_R}\] "; col=9 ;;$@    no) mark="[${_UI_E}✖${_UI_R}] "; col=10 ;;@
+  s@^    no) mark="\[\${_UI_E}✖\${_UI_R}\] "; col=9; spare=1 ;;$@    no) mark="[${_UI_E}✖${_UI_R}] "; col=10; spare=1 ;;@
 }
 SED
 try "vnext_ui_row_room_no" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_row()/,/^}$/{
-  s@^    add) mark="\[+\] "; col=9 ;;$@    add) mark="[+] "; col=10 ;;@
+  s@^    add) mark="\[+\] "; col=9; spare=1 ;;$@    add) mark="[+] "; col=10; spare=1 ;;@
 }
 SED
 try "vnext_ui_row_room_add" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_row()/,/^}$/{
-  s@^    find) mark="\[/\] "; col=9 ;;$@    find) mark="[/] "; col=10 ;;@
+  s@^    find) mark="\[/\] "; col=9; spare=1 ;;$@    find) mark="[/] "; col=10; spare=1 ;;@
 }
 SED
 try "vnext_ui_row_room_find" "a name that ends in the last column a line may have is whole after every mark" "$CLI" "$UI_KIT_BATS"
@@ -21938,7 +22033,7 @@ try "vnext_screens_demo_one_column" "the screen kit's demo screen draws its gold
 
 # The title the list holds for a screen is what its walks open on.
 cat > "$SED_TMP" << 'SED'
-s@^egress:Cleat egress"$@egress:Cleat Egress"@
+s@^egress:Cleat egress$@egress:Cleat Egress@
 SED
 try "vnext_screens_title_in_list" "every screen the kit lists has scenes of its own name" "$CLI" "$PTY_SCREENS_BATS"
 
@@ -22668,7 +22763,7 @@ try "vnext_config_box_save" "for a box the drawn editor shows" "$CLI" "$CONFIG_B
 # left out: a list cut by the window said nowhere that it was cut.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  /^    \[ "[$]_UI_T" -le [$](( _UI_W - 2 )) \] || label="Capabilities"$/d
+  s@^    _ui_label "[$]label" "[$]counter" "Capabilities (space toggles)" "Capabilities"$@    _ui_label "$label" "$counter" "Capabilities (space toggles)"@
 }
 SED
 try "vnext_config_window_counter_at_40" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
@@ -22978,6 +23073,545 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_hosts_row_ellipsis" "a row with an empty tick box and a cut purpose was 81 columns in a window of 80"
+
+# ── cleat kit on the screen kit (2026-11) ──
+# cleat kit is a screen on the kit: its rows are loaded once, its two frames
+# are made of the kit's builders in one region and its keys come through the
+# kit's reader. Each entry takes one of those lines back.
+
+# No region: no trap, no saved terminal state and the cursor left on the
+# frame's first row, as the screen was before.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^  _ui_open kit || return 1$@  _ui_colours@
+}
+SED
+try "vnext_kit_no_region" "Ctrl-C in cleat kit left its frame under the cursor"
+
+# The end of input read as enter: it chose the kit under the cursor and then
+# enabled it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  s@_UI_KEY=QUIT; return 0; fi$@_UI_KEY=ENTER; return 0; fi@
+}
+SED
+try "vnext_kit_end_of_input_chose" "the end of input chose a kit in cleat kit and enabled it"
+
+# A text folded into fewer lines than it needs lost its end with no sign.
+cat > "$SED_TMP" << 'SED'
+/^_ui_fold()/,/^}$/{
+  s|^      _UI_FOLD\[\${#_UI_FOLD\[@\]}-1\]="\${_UI_FOLD\[\${#_UI_FOLD\[@\]}-1\]} \$line"$|      :|
+}
+SED
+try "vnext_ui_fold_end_dropped" "a text folded into fewer lines than it needs lost its end without a sign"
+try "vnext_ui_fold_end_dropped_kit" "a window too short for the whole pane shows fewer lines of it" "$CLI" "$KITS_BATS"
+
+# cleat kit asked only whether a person sat at a terminal, so a terminal that
+# takes no escape sequence got the drawn screen.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^  if ! _ui_can_draw .*; then$@  if ! _is_interactive; then@
+}
+SED
+try "vnext_kit_dumb_terminal" "cleat kit drew its frame in a terminal that takes no escape sequence"
+
+# A window made too small while the screen stood ended the command where the
+# typed form goes on. Then the typed form forgot the kit that was chosen,
+# took the row under the list's cursor for a choice, forgot the models as
+# they were turned and left the frame standing above it.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^      _kit_picker_text screen ;;$@      info "Cancelled." ;;@
+}
+SED
+try "vnext_kit_small_typed_form" "cleat kit never read its window"
+try "vnext_kit_small_typed_form_sourced" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^      _kit_picker_text screen ;;$@      _kit_picker_text ;;@
+}
+SED
+try "vnext_kit_small_keeps_choice" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    if \[\[ "\$_KIT_VIEW" == models \]\]; then choice="\${_KIT_NAME\[_KIT_CUR\]}"; fi$@    choice="${_KIT_NAME[_KIT_CUR]}"@
+}
+SED
+try "vnext_kit_small_list_chose_nothing" "a window made too small while the list stands hands the typed form the kit the box has" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    worker="\${_KIT_WRING\[_KIT_WI\]}"$@    worker="$_KIT_DEFAULT_MODEL"@
+}
+SED
+try "vnext_kit_small_models_as_turned" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^      _ui_close erase$@      _ui_close keep@
+}
+SED
+try "vnext_kit_small_frame_erased" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^  if \[\[ "\$choice" != "\$selected" \]\]; then$@  if false; then@
+}
+SED
+try "vnext_kit_small_says_choice" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
+
+# The fewest columns and rows the screen is drawn in.
+cat > "$SED_TMP" << 'SED'
+s@^_KIT_MIN_COLS=40$@_KIT_MIN_COLS=39@
+SED
+try "vnext_kit_min_cols" "a window too small for the frame, or a terminal that takes no escape sequence" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@ + 1 + 1 + 1 )); then$@ + 1 + 1 )); then@
+}
+SED
+try "vnext_kit_min_rows" "a window too small for the frame, or a terminal that takes no escape sequence" "$CLI" "$KITS_BATS"
+
+# The frame of the list. The green dot stood on the kit in effect, where
+# enter would take the row under the cursor (ruling R4). The word now marked
+# the row under the cursor, stood a column off, or stood on no row.
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@^    if \[ "\$i" = "\$_KIT_CUR" \]; then mark=radio-on; else mark=radio-off; fi$@    if [ "$i" = "$_KIT_NOW" ]; then mark=radio-on; else mark=radio-off; fi@
+}
+SED
+try "vnext_kit_dot_on_cursor" "the green dot stands on the row under the cursor and now marks the kit the box has" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@^    if \[ "\$i" = "\$_KIT_NOW" \]; then tag=now; else tag=""; fi$@    if [ "$i" = "$_KIT_CUR" ]; then tag=now; else tag=""; fi@
+}
+SED
+try "vnext_kit_now_on_effect" "the green dot stands on the row under the cursor and now marks the kit the box has" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@then tagcol=75; fi$@then tagcol=74; fi@
+}
+SED
+try "vnext_kit_now_column" "from 79 columns none has its words and now stands in column 75" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@^  tagcol=\$(( 7 + _KIT_NAMEW + 3 ))$@  tagcol=$(( 7 + _KIT_NAMEW + 2 ))@
+}
+SED
+try "vnext_kit_now_column_narrow" "from 79 columns none has its words and now stands in column 75" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_KIT_WIDE_COLS=79$@_KIT_WIDE_COLS=78@
+SED
+try "vnext_kit_wide_from_79" "from 79 columns none has its words and now stands in column 75" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_KIT_WIDE_COLS=79$@_KIT_WIDE_COLS=80@
+SED
+try "vnext_kit_wide_at_79" "from 79 columns none has its words and now stands in column 75" "$CLI" "$KITS_BATS"
+
+# The words of none stood beside the kit.
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@^    if \[ "\$i" = \$(( n - 1 )) \] && @    if [ "$i" = 0 ] \&\& @
+}
+SED
+try "vnext_kit_none_words_row" "the list is its title, the Box line, a row for the kit and one for none" "$CLI" "$KITS_BATS"
+
+# The key hints of the list ended in another word than every screen's.
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@^  _ui_keys "↑/↓ move" "⏎ choose" "q cancel"$@  _ui_keys "↑/↓ move" "⏎ choose" "q quit"@
+}
+SED
+try "vnext_kit_keys_words" "the list is its title, the Box line, a row for the kit and one for none" "$CLI" "$KITS_BATS"
+
+# The pane: folded a column wider than the 59 its seven lines are counted
+# for, never folded to a narrow window, or folded to the pane's whole room
+# there, where its last line is cut a second time.
+cat > "$SED_TMP" << 'SED'
+s@^_KIT_PANE_COLS=59$@_KIT_PANE_COLS=60@
+SED
+try "vnext_kit_pane_cols" "the pane folds what a row is at 59 columns and a narrower window folds it to the window" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  /^  if \[ "\$w" -gt \$(( _UI_W - 5 )) \]; then w=\$(( _UI_W - 5 )); fi$/d
+}
+SED
+try "vnext_kit_pane_narrow_window" "the pane folds what a row is at 59 columns and a narrower window folds it to the window" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_frame()/,/^}$/{
+  s@^  if \[ "\$w" -gt \$(( _UI_W - 5 )) \]; then w=\$(( _UI_W - 5 )); fi$@  if [ "$w" -gt $(( _UI_W - 4 )) ]; then w=$(( _UI_W - 4 )); fi@
+}
+SED
+try "vnext_kit_pane_narrow_column" "the pane folds what a row is at 59 columns and a narrower window folds it to the window" "$CLI" "$KITS_BATS"
+
+# The height. The lines that are no row and no line of the pane were counted
+# one short. The pane kept all its lines in a window too short for them. A
+# window that holds no line of the pane was drawn all the same, the list or
+# the models in its place.
+cat > "$SED_TMP" << 'SED'
+s@^_KIT_CHROME_LINES=6$@_KIT_CHROME_LINES=5@
+SED
+try "vnext_kit_chrome_lines" "a window too short for the whole pane shows fewer lines of it" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_measure()/,/^}$/{
+  /^  if \[ "\$spare" -lt "\$_KIT_PANE" \]; then _KIT_PANE="\$spare"; fi$/d
+}
+SED
+try "vnext_kit_pane_gives_lines" "a window too short for the whole pane shows fewer lines of it" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_measure()/,/^}$/{
+  s@^  \[ "\$spare" -ge 1 \] || return 1$@  [ "$spare" -ge 0 ] || return 1@
+}
+SED
+try "vnext_kit_pane_one_line_least" "a window too short for the whole pane shows fewer lines of it" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_frame()/,/^}$/{
+  /^  _kit_measure || return 1$/d
+}
+SED
+try "vnext_kit_models_in_lists_place" "a window too short for the whole pane shows fewer lines of it" "$CLI" "$KITS_BATS"
+
+# The keys of the list. The cursor left the list at either end, the right
+# arrow chose nothing, enter on none opened models and esc did nothing.
+cat > "$SED_TMP" << 'SED'
+/^_kit_key()/,/^}$/{
+  s@^    UP) if \[ "\$_KIT_CUR" -gt 0 \]; then@    UP) if [ "$_KIT_CUR" -ge 0 ]; then@
+}
+SED
+try "vnext_kit_key_up_stops" "TUI picker DOWN to 'none' . ENTER disables an enabled kit" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_key()/,/^}$/{
+  s@^    DOWN) if \[ "\$_KIT_CUR" -lt "\$last" \]; then@    DOWN) if [ "$_KIT_CUR" -le "$last" ]; then@
+}
+SED
+try "vnext_kit_key_down_stops" "TUI picker DOWN to 'none' . ENTER disables an enabled kit" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_key()/,/^}$/{
+  s@^    ENTER|RIGHT) if @    ENTER) if @
+}
+SED
+try "vnext_kit_key_right_chooses" "TUI picker RIGHT selects like ENTER" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_key()/,/^}$/{
+  s@then _UI_ACT=none; else _UI_ACT=models; fi ;;$@then _UI_ACT=models; else _UI_ACT=models; fi ;;@
+}
+SED
+try "vnext_kit_key_none_turns_off" "TUI picker DOWN to 'none' . ENTER disables an enabled kit" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_key()/,/^}$/{
+  s@^    QUIT|ESC) _UI_ACT=cancel ;;$@    QUIT) _UI_ACT=cancel ;;@
+}
+SED
+try "vnext_kit_key_esc_on_list" "TUI picker q cancels with nothing written" "$CLI" "$KITS_BATS"
+
+# The keys of the models. Up and down moved nothing, space turned nothing,
+# left turned forward, the arrows turned the other role's model, esc left
+# the whole screen and q went back to the list (ruling R1).
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    DOWN) _KIT_MCUR=1 ;;$@    DOWN) ;;@
+}
+SED
+try "vnext_kit_models_key_down" "TUI models DOWN moves to the scout" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    UP) _KIT_MCUR=0 ;;$@    UP) ;;@
+}
+SED
+try "vnext_kit_models_key_up" "TUI models DOWN moves to the scout" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    RIGHT|SPACE) if @    RIGHT) if @
+}
+SED
+try "vnext_kit_models_key_space" "TUI models SPACE cycles the worker model and saves it to the RIGHT role" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    LEFT) if \[ "\$_KIT_MCUR" = 0 \]; then _kit_turn worker prev; else _kit_turn scout prev; fi ;;$@    LEFT) if [ "$_KIT_MCUR" = 0 ]; then _kit_turn worker next; else _kit_turn scout next; fi ;;@
+}
+SED
+try "vnext_kit_models_key_left" "TUI models LEFT cycles the model backwards" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    RIGHT|SPACE) if \[ "\$_KIT_MCUR" = 0 \]; then _kit_turn worker next; else _kit_turn scout next; fi ;;$@    RIGHT|SPACE) if [ "$_KIT_MCUR" = 0 ]; then _kit_turn scout next; else _kit_turn worker next; fi ;;@
+}
+SED
+try "vnext_kit_models_key_role" "TUI models SPACE cycles the worker model and saves it to the RIGHT role" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    ESC) _UI_ACT=back ;;$@    ESC) _UI_ACT=cancel ;;@
+}
+SED
+try "vnext_kit_models_key_esc_back" "TUI models esc goes back to the list with the models as they were turned" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_key()/,/^}$/{
+  s@^    QUIT) _UI_ACT=cancel ;;$@    QUIT) _UI_ACT=back ;;@
+}
+SED
+try "vnext_kit_models_key_q_leaves" "TUI models q cancels without enabling" "$CLI" "$KITS_BATS"
+
+# The driver. Esc from the models ended the screen. The models were printed
+# under a list that was kept. A save erased the frame it should leave above
+# its lines.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^      back) _KIT_VIEW=list ;;$@      back) break ;;@
+}
+SED
+try "vnext_kit_back_is_the_list" "TUI models esc goes back to the list with the models as they were turned" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^        _KIT_VIEW=models ;;$@        _ui_close keep; _ui_open kit; _KIT_VIEW=models ;;@
+}
+SED
+try "vnext_kit_models_in_one_region" "TUI the models are drawn in the place of the list, in one region" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  /^    save)$/,/^      _kit_apply /s@^      _ui_close keep$@      _ui_close erase@
+}
+SED
+try "vnext_kit_save_keeps_frame" "models screen ENTER enables it" "$CLI" "$KITS_BATS"
+
+# A box made before kits. The engine was never asked, so its models opened.
+# What was typed at the frame answered the question. The offer brought a
+# second blank line under the frame. A box that had its mounts after all was
+# left without the kit.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^        if container_exists "\$_KIT_CNAME" && ! _container_has_kit_mounts "\$_KIT_CNAME"; then$@        if false; then@
+}
+SED
+try "vnext_kit_prekit_asked" "TUI enter on a kit of a box made before kits ends the screen with the offer" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  /^      _UI_DRAIN=1$/d
+}
+SED
+try "vnext_kit_prekit_drain" "TUI enter on a kit of a box made before kits ends the screen with the offer" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  s@^      _kit_prekit_offer "\$kit" "\$_KIT_BOX" "\$_KIT_CNAME" under || return 0$@      _kit_prekit_offer "$kit" "$_KIT_BOX" "$_KIT_CNAME" || return 0@
+}
+SED
+try "vnext_kit_prekit_one_blank" "TUI enter on a kit of a box made before kits ends the screen with the offer" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_prekit_offer()/,/^}$/{
+  s@^    if \[\[ "\${4:-}" != under \]\]; then echo ""; fi$@    :@
+}
+SED
+try "vnext_kit_prekit_direct_blank" "TUI enter on a kit of a box made before kits ends the screen with the offer" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  /^    rebuild)$/,/^    save)$/s@^      _kit_apply "\$kit" "\$_KIT_BOX" "\$_KIT_CNAME" ;;$@      : ;;@
+}
+SED
+try "vnext_kit_prekit_gained_mounts" "a box that gained its kit mounts between the key and the offer gets the kit" "$CLI" "$KITS_BATS"
+
+# What is loaded once. No row was the one in effect: with no kit and with
+# the kit. A model pinned by hand was no stop of its ring. The value column
+# was the narrowest stop's.
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  if \[\[ -z "\$selected" \]\]; then _KIT_NOW="\$i"; fi$/d
+}
+SED
+try "vnext_kit_load_now_none" "the list is its title, the Box line, a row for the kit and one for none" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^    if \[\[ "\$selected" == "\$k" \]\]; then _KIT_NOW="\$i"; fi$/d
+}
+SED
+try "vnext_kit_load_now_kit" "the green dot stands on the row under the cursor and now marks the kit the box has" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_ring()/,/^}$/{
+  /^    ring+=("\$2")$/d
+}
+SED
+try "vnext_kit_ring_pin_is_a_stop" "a role's model goes round the stock choices and a model pinned by hand is one stop more" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_turn()/,/^}$/{
+  s@^    _KIT_WI=\$(( (_KIT_WI + d + n) % n ))$@    _KIT_WI=$(( (_KIT_WI + d) % n ))@
+}
+SED
+try "vnext_kit_turn_wraps_back" "the reverse of a model's ring mirrors the forward one" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  s@^    if \[\[ "\${#stop}" -gt "\$_KIT_VALW" \]\]; then _KIT_VALW="\${#stop}"; fi$@    _KIT_VALW="${#stop}"@
+}
+SED
+try "vnext_kit_value_column" "a model pinned by hand widens the value column of both rows" "$CLI" "$KITS_BATS"
+
+# The frame of the models. An arrow that turns the value was not drawn. The
+# key hints were cut at 50 columns where three of them fit whole.
+cat > "$SED_TMP" << 'SED'
+/^_kit_models_frame()/,/^}$/{
+  s@^\(  _ui_value \$(( _KIT_MCUR == 0 )) worker .*\) 1 1$@\1 0 1@
+}
+SED
+try "vnext_kit_models_arrows" "the models are the kit as the title, the planner's line and a value row" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_KIT_MODELS_KEYS_COLS=51$@_KIT_MODELS_KEYS_COLS=50@
+SED
+try "vnext_kit_models_keys_narrow" "the key hints of the models lose esc back under 61 columns" "$CLI" "$KITS_BATS"
+
+# The typed form: another title than the drawn screen's, no Box line, a
+# line wider than a narrow window.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^  echo -e "  \${BOLD}Cleat kits\${RESET} @  echo -e "  ${BOLD}Cleat Kits${RESET} @
+}
+SED
+try "vnext_kit_text_title" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+try "vnext_kit_text_title_smoke" "bare cleat kit .non-TTY text picker. cancels cleanly on EOF" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^  _ui_cut "Box: \${box} · other boxes: cleat kit <name> <box>" /,/^  echo -e "  \${DIM}\${_UI_T}\${RESET}"$/d
+}
+SED
+try "vnext_kit_text_box_line" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_say()/,/^}$/{
+  s@^  local pad="" i=0 w=\$(( _UI_COLS - 1 - \$1 ))$@  local pad="" i=0 w=95@
+}
+SED
+try "vnext_kit_text_folds" "cleat kit draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
+
+# The library's title kept its capital K.
+cat > "$SED_TMP" << 'SED'
+/^_kit_print_library()/,/^}$/{
+  s@Cleat kits\${RESET}@Cleat Kits${RESET}@
+}
+SED
+try "vnext_kit_library_title" "cmd_kit list shows the library and this project's selections" "$CLI" "$KITS_BATS"
+
+# ── The screen kit counts characters whatever the locale ──
+# In a shell with no UTF-8 locale bash counts bytes. The kit then looked for
+# no locale to count under, or one of its counting functions forgot to ask.
+cat > "$SED_TMP" << 'SED'
+/^_ui_locale()/,/^}$/{
+  s@^      for name in C.UTF-8 en_US.UTF-8; do$@      for name in; do@
+}
+SED
+try "vnext_ui_locale_looked_for" "in a shell with no UTF-8 locale the key hints of the egress editor lost the key that leaves"
+try "vnext_ui_locale_looked_for_kit" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+# A locale that does not count characters was taken for one that does.
+cat > "$SED_TMP" << 'SED'
+/^_ui_counts()/,/^}$/{
+  s@^  \[ "\${#_UI_ONE}" = 1 \]$@  return 0@
+}
+SED
+try "vnext_ui_locale_must_count" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+# The look was repeated on every call where the host has none.
+cat > "$SED_TMP" << 'SED'
+/^_ui_locale()/,/^}$/{
+  s@^      _UI_LOCALE=-$@      _UI_LOCALE=""@
+}
+SED
+try "vnext_ui_locale_looked_for_once" "on a host with no UTF-8 locale the kit looks for one once" "$CLI" "$UI_KIT_BATS"
+
+# One counting function at a time without the line that asks: the width, the
+# cuts, the pad, the fold, the rows of a printed line and the three builders
+# that take a length themselves.
+cat > "$SED_TMP" << 'SED'
+/^_ui_width()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_width" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_fit()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_fit" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_cut()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_cut" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_pad()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_pad" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_fold()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_fold" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_rows_of()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_rows_of" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_label" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_row()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_row" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_value()/,/^}$/{
+  /^  if \[ "\${#_UI_ONE}" != 1 \] && _ui_locale; then local LC_ALL="\$_UI_LOCALE"; fi$/d
+}
+SED
+try "vnext_ui_locale_in_value" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

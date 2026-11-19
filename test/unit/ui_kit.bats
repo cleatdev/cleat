@@ -955,31 +955,47 @@ _run_of() {                              # <n> <character>
   assert_output "  …m/.cleat"
 }
 
-@test "screen kit: a section label is dim and its counter stands at the right edge, one column short of the window" {
+@test "screen kit: a section label is dim and its counter ends in one column for every label, two short of the window" {
   _utf8
   _ui_begin
   _ui_label "Projects (space toggles)"
   _ui_label "Projects (space toggles)" "1-4 of 9"
   run _shown
   assert_line --index 0 "  <d>Projects (space toggles)<0>"
-  assert_line --index 1 "  <d>Projects (space toggles)                                             1-4 of 9<0>"
-  run _widest
-  assert_output 79
-  # An arrow in the label is budgeted two columns, so its counter ends one
-  # column earlier and still inside the window where the arrow is drawn wide.
-  _ui_begin
-  _ui_label "Services (space toggles, → opens)" "1-4 of 5"
+  assert_line --index 1 "  <d>Projects (space toggles)                                            1-4 of 9<0>"
   run _widest
   assert_output 78
+  # An arrow in the label is budgeted two columns. Its counter ends in the
+  # same column all the same, so two lists on one screen show their counters
+  # one under the other. Until 2026-11 the counter of a label of ASCII ended
+  # one column further right than the counter of a label with an arrow. The
+  # column both leave free is the arrow's second where it is drawn wide.
+  _ui_begin
+  _ui_label "Services (space toggles, → opens)" "1-4 of 5"
+  _ui_label "Hosts (space toggles)" "8-8 of 8"
+  _ui_label "Services matching \"git\" (space toggles)" "2 of 21"
+  run _rows
+  assert_equal "${#lines[0]}" 78
+  assert_equal "${#lines[1]}" 78
+  assert_equal "${#lines[2]}" 78
+  run _widest wide
+  assert_output 79
+  # A label with two such glyphs, which no screen has with a counter, takes
+  # the second out of the gap: where they are drawn wide the line still ends
+  # one column short of the window.
+  _ui_begin
+  _ui_label "Resources (←/→ changes the value)" "1-2 of 3"
+  run _widest
+  assert_output 77
   run _widest wide
   assert_output 79
   # Fewer than two columns between them: the counter is left out.
-  _window 24 37
+  _window 24 38
   _ui_begin
   _ui_label "Projects (space toggles)" "1-4 of 9"
   run _shown
   assert_output "  <d>Projects (space toggles)  1-4 of 9<0>"
-  _window 24 36
+  _window 24 37
   _ui_begin
   _ui_label "Projects (space toggles)" "1-4 of 9"
   run _shown
@@ -990,6 +1006,36 @@ _run_of() {                              # <n> <character>
   _ui_label "Projects (space toggles)" "1-4 of 9"
   run _shown
   assert_output "  <d>Projects (space…<0>"
+}
+
+@test "screen kit: a label that leaves its counter no room gives way to it in fewer words, the first of them that fits" {
+  _utf8
+  # The counter is the one sign that a list goes on. A screen hands the
+  # label over in fewer words too and the builder draws the first that
+  # leaves the counter two columns. So no screen counts that room itself.
+  local w
+  for w in 54 53 42 41 26 25; do
+    _window 24 "$w"
+    _ui_begin
+    _ui_label "Capabilities (space toggles host access)" "1-3 of 7" "Capabilities (space toggles)" "Capabilities"
+    run _rows
+    case "$w" in
+      54) assert_output "  Capabilities (space toggles host access)  1-3 of 7" ;;
+      53) assert_output "  Capabilities (space toggles)             1-3 of 7" ;;
+      42) assert_output "  Capabilities (space toggles)  1-3 of 7" ;;
+      41) assert_output "  Capabilities                 1-3 of 7" ;;
+      26) assert_output "  Capabilities  1-3 of 7" ;;
+      # None of them leaves the room: the label as it was handed over, cut,
+      # with no counter.
+      25) assert_output "  Capabilities (space …" ;;
+    esac
+  done
+  # With no counter nothing is tried: the label is whole or cut.
+  _window 24 30
+  _ui_begin
+  _ui_label "Capabilities (space toggles host access)" "" "Capabilities"
+  run _rows
+  assert_output "  Capabilities (space toggl…"
 }
 
 @test "screen kit: a row's mark is a tick box at columns 5 to 7, a dot at column 5 or nothing, each in its colour, with the name after it" {
@@ -1074,10 +1120,10 @@ _run_of() {                              # <n> <character>
   _ui_row 0 on "a-name-longer-than-its-column" 12 "a description"
   run _rows
   assert_line --index 0 --partial "    [✔] 日本語の…"
-  assert_line --index 1 "    [✔] a-name-lo…"
+  assert_line --index 1 "    [✔] a-name-l…"
   refute_output --partial "a description"
   run _widest wide
-  assert_output 19
+  assert_output 18
 }
 
 @test "screen kit: a tag stands at its column for the whole list, dim or amber after an exclamation mark. The description ends before it" {
@@ -1162,21 +1208,49 @@ _run_of() {                              # <n> <character>
   done
 }
 
-@test "screen kit: the dot of an empty tick box is charged to the end of its row, so only a row that would reach the edge is cut for it" {
+@test "screen kit: a row with a box keeps one column at the window's edge whatever the box holds, so a tick never changes where its text is cut" {
   _utf8
-  # Seventy-one characters after a box: with a tick they end at column 79 of
-  # a window of 80. With a dot, which may be drawn two columns wide, the row
-  # is cut. A shorter name is not touched by either.
-  local name="a-name-of-exactly-seventy-one-characters-that-ends-at-the-edge-of-windo"
+  # Seventy-one characters after a box would end at column 79 of a window of
+  # 80. The dot of an empty box may be drawn two columns wide, so the row is
+  # cut for it. A ticked box has no such glyph and keeps the column free all
+  # the same: until 2026-11 it did not, so a cut text beside a tick box grew
+  # by a character when the box was ticked and lost it again with the tick.
+  # Every mark a box can hold cuts the same text at the same column.
+  local name="a-name-of-exactly-seventy-one-characters-that-ends-at-the-edge-of-windo" mark
   assert_equal "${#name}" 71
   _ui_begin
-  _ui_row 0 on "$name" 0
-  _ui_row 0 off "$name" 0
+  for mark in off on some no add find; do
+    _ui_row 0 "$mark" "$name" 0
+  done
   _ui_row 0 off "${name:0:70}" 0
+  _ui_row 0 on "${name:0:70}" 0
   run _rows
-  assert_line --index 0 "    [✔] $name"
-  assert_line --index 1 "    [·] ${name:0:68}…"
-  assert_line --index 2 "    [·] ${name:0:70}"
+  assert_line --index 0 "    [·] ${name:0:68}…"
+  assert_line --index 1 "    [✔] ${name:0:68}…"
+  assert_line --index 2 "    [-] ${name:0:68}…"
+  assert_line --index 3 "    [✖] ${name:0:68}…"
+  assert_line --index 4 "    [+] ${name:0:68}…"
+  assert_line --index 5 "    [/] ${name:0:68}…"
+  # A name one character shorter is touched by neither.
+  assert_line --index 6 "    [·] ${name:0:70}"
+  assert_line --index 7 "    [✔] ${name:0:70}"
+  run _widest wide
+  assert_output 79
+  # The same for a description that is cut and for a tag: the row is the
+  # same from its name to its end with a tick and without one.
+  local d="a description that runs on and on past the edge of the window it is drawn in at 80"
+  _ui_begin
+  _ui_row 0 off git 9 "$d"
+  _ui_row 0 on git 9 "$d"
+  _ui_row 0 off git 9 "" "a tag that runs on and on past the edge of the window it is drawn in at 80 columns"
+  _ui_row 0 on git 9 "" "a tag that runs on and on past the edge of the window it is drawn in at 80 columns"
+  run _rows
+  assert_equal "${lines[1]:8}" "${lines[0]:8}"
+  assert_equal "${lines[3]:8}" "${lines[2]:8}"
+  # Each ends in an ellipsis in column 77: the ellipsis and the dot may both
+  # be drawn two columns wide.
+  assert_equal "${#lines[0]} ${lines[0]: -1}" "77 …"
+  assert_equal "${#lines[2]} ${lines[2]: -1}" "77 …"
   run _widest wide
   assert_output 79
 }
@@ -1184,10 +1258,10 @@ _run_of() {                              # <n> <character>
 @test "screen kit: a name that ends in the last column a line may have is whole after every mark and one character more is cut" {
   _utf8
   # A row that fits is not touched. The name starts in column 9 after a box,
-  # 7 after a dot and 5 with no mark and may end in column 79 of a window of
-  # 80. A dot of ambiguous width costs the row its last column.
+  # 7 after a dot and 5 with no mark. With no mark it may end in column 79
+  # of a window of 80. A box and a dot cost the row its last column.
   local spec mark col spare room
-  for spec in "on 9 0" "off 9 1" "some 9 0" "no 9 0" "add 9 0" "find 9 0" "radio-on 7 1" "radio-off 7 1" "none 5 0"; do
+  for spec in "on 9 1" "off 9 1" "some 9 1" "no 9 1" "add 9 1" "find 9 1" "radio-on 7 1" "radio-off 7 1" "none 5 0"; do
     set -- $spec
     mark="$1"; col="$2"; spare="$3"
     room=$(( 79 - col + 1 - spare ))
@@ -1571,6 +1645,109 @@ _every_builder() {
   _ui_row 1 on git 3 "a description"
   run _widest
   assert_output 8
+}
+
+# What each helper that counts or cuts makes of a text with glyphs and CJK
+# in it, one line a helper: the width, the two cuts, the pad, the fold and
+# the rows of a printed line.
+_every_helper() {
+  local t="↑/↓ move → 日本語の設定 · a text that runs on past the edge…" out=""
+  _ui_width "$t"; out+="width $_UI_T"$'\n'
+  _ui_fit "$t" 30; out+="fit $_UI_T"$'\n'
+  _ui_fit "$t" 30 left; out+="fit left $_UI_T"$'\n'
+  _ui_cut "$t" 30; out+="cut $_UI_T"$'\n'
+  _ui_pad "é日é" 9; out+="pad $_UI_T|"$'\n'
+  _ui_fold "$t" 20 3; out+="fold ${_UI_FOLD[0]}|${_UI_FOLD[1]}|${_UI_FOLD[2]}"$'\n'
+  _ui_rows_of "  ✔ ↑↓←→ ··· …… ●○ 日本語の設定日本語の設定日本語の設定日本語の設定日本語の設定 and its words"; out+="rows $_UI_T"
+  printf '%s\n' "$out"
+}
+
+@test "screen kit: every builder counts characters whatever locale the shell runs in, so a frame is the same bytes with no locale set" {
+  _utf8
+  # bash counts a text by its characters only in a UTF-8 locale. Under
+  # LC_ALL=C, or with no locale at all, a glyph is three bytes to it. Until
+  # 2026-11 the builders then cut every line with a glyph early. The kit
+  # counts under a UTF-8 locale this host has for as long as one of its
+  # counting functions runs and puts the shell's own back.
+  local w utf plain utf_60="" one="…" hu hp
+  for w in 24 40 60 61 64 80 90 100 120; do
+    _window 24 "$w"
+    _every_builder
+    utf="$_UI_F"
+    if [ "$w" = 60 ]; then utf_60="$utf"; fi
+    LC_ALL=C
+    assert_equal "${#one}" 3
+    _every_builder
+    plain="$_UI_F"
+    # The shell's own locale is back after every builder.
+    assert_equal "${#one}" 3
+    assert_equal "$LC_ALL" C
+    LC_ALL="$KIT_LOCALE"
+    assert_equal "$w $(( ${#plain} == ${#utf} ))" "$w 1"
+    assert_equal "$plain" "$utf"
+  done
+  # Each helper a screen may call by itself, with no builder around it.
+  _window 24 50
+  hu="$(_every_helper)"
+  LC_ALL=C
+  hp="$(_every_helper)"
+  assert_equal "${#one}" 3
+  LC_ALL="$KIT_LOCALE"
+  assert_equal "$hp" "$hu"
+  run printf '%s\n' "$hu"
+  assert_line --index 0 "width 65"
+  assert_line --index 1 "fit ↑/↓ move → 日本語の設定 ·…"
+  assert_line --index 2 "fit left … that runs on past the edge…"
+  assert_line --index 3 "cut ↑/↓ move → 日本語の設定 …"
+  assert_line --index 4 "pad é日é      |"
+  assert_line --index 5 "fold ↑/↓ move → 日本語の設定 ·|a text that runs on|past the edge…"
+  assert_line --index 6 "rows 2"
+  # With no locale variable at all, as in a bare container.
+  unset LC_ALL LANG LC_CTYPE
+  assert_equal "${#one}" 3
+  _window 24 60
+  _every_builder
+  assert_equal "${LC_ALL-unset}" unset
+  LC_ALL="$KIT_LOCALE"
+  export LC_ALL
+  assert_equal "$_UI_F" "$utf_60"
+  # The question a locale is put to: does bash count characters under it.
+  # A name this host does not have changes nothing and is told so by bash 5
+  # on stderr, which is let go: no line of it may reach a frame.
+  LC_ALL=C
+  run _ui_counts "$KIT_LOCALE"
+  assert_success
+  assert_output ""
+  run _ui_counts "no_SUCH.UTF-8"
+  assert_failure
+  assert_output ""
+  run _ui_counts C
+  assert_failure
+  LC_ALL="$KIT_LOCALE"
+}
+
+@test "screen kit: on a host with no UTF-8 locale the kit looks for one once, switches nothing and cuts early as it did" {
+  _utf8
+  # The names it looks under are the plain UTF-8 locale and the one every
+  # Mac has. With neither, nothing is switched: a glyph is three bytes to
+  # every count and a line is cut early, never late, so it cannot wrap.
+  local one="…" asked=0
+  _ui_counts() { asked=$(( asked + 1 )); return 1; }
+  LC_ALL=C
+  _UI_LOCALE=""
+  _window 24 60
+  _ui_begin
+  _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel"
+  _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel"
+  assert_equal "$_UI_LOCALE" "-"
+  assert_equal "$asked" 2
+  assert_equal "$LC_ALL" C
+  LC_ALL="$KIT_LOCALE"
+  run _rows
+  refute_line --index 0 "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
+  assert_line --index 0 --partial "  ↑/↓ move  space toggle  → open  ⏎ save  q"
+  run _widest wide
+  assert [ "$output" -le 59 ]
 }
 
 @test "screen kit: every builder adds one line that ends in an erase to the end of the line, the pane its lines and a blank. None of them writes a column 1 or 2" {

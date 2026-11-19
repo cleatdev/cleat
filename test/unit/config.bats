@@ -1505,38 +1505,42 @@ QUIT"
   assert_output "22"
   _cfg_window 22 80
   run _cfg_rows 0
-  assert_line "  Capabilities (space toggles host access)                             1-6 of 7"
+  assert_line "  Capabilities (space toggles host access)                            1-6 of 7"
   run _cfg_lines 0
   assert_output "21"
   _cfg_window 19 80
   run _cfg_rows 0
-  assert_line "  Capabilities (space toggles host access)                             1-3 of 7"
+  assert_line "  Capabilities (space toggles host access)                            1-3 of 7"
   run _cfg_lines 0
   assert_output "18"
   _cfg_window 18 80
   run _cfg_lines 0
   assert_output "no frame"
   # The counter is the one sign that the list goes on. Where the label and
-  # the counter do not both fit, under 53 columns, the label says less and
-  # still names its key. At 40 columns, the least width, that is one column
+  # the counter do not both fit, under 54 columns, the label says less and
+  # still names its key. At 41 and at 40 columns, the least width, that is
   # too long for the counter all the same: until 2026-11-15 the kit then left
   # the counter out and a list cut by the window said nowhere that it was
   # cut. There the label is its first word alone and the counter stays, on
-  # the first rows and on the last.
-  _cfg_window 19 53
+  # the first rows and on the last. The counter ends two columns short of
+  # the window at every width, where the counters of the egress editor end.
+  _cfg_window 19 54
   run _cfg_rows 0
   assert_line "  Capabilities (space toggles host access)  1-3 of 7"
-  _cfg_window 19 52
+  _cfg_window 19 53
   run _cfg_rows 0
   assert_line "  Capabilities (space toggles)             1-3 of 7"
-  _cfg_window 19 41
+  _cfg_window 19 42
   run _cfg_rows 0
   assert_line "  Capabilities (space toggles)  1-3 of 7"
-  _cfg_window 19 40
+  _cfg_window 19 41
   run _cfg_rows 0
   assert_line "  Capabilities                 1-3 of 7"
+  _cfg_window 19 40
+  run _cfg_rows 0
+  assert_line "  Capabilities                1-3 of 7"
   run _cfg_rows 7
-  assert_line "  Capabilities                 5-7 of 7"
+  assert_line "  Capabilities                5-7 of 7"
   # A window of 40 columns that shows every capability keeps the words: no
   # counter wants their room.
   _cfg_window 23 40
@@ -1551,7 +1555,7 @@ QUIT"
   assert_output "18"
   _cfg_window 18 80
   run _cfg_rows 0
-  assert_line "  Capabilities (space toggles host access)                             1-6 of 7"
+  assert_line "  Capabilities (space toggles host access)                            1-6 of 7"
   _cfg_window 15 80
   run _cfg_lines 0
   assert_output "14"
@@ -1594,11 +1598,11 @@ mode = open"
   _config_frame
   assert_equal "$_CFG_FIRST" 3
   run _cfg_rows 4
-  assert_line "  Capabilities (space toggles host access)                             4-6 of 7"
+  assert_line "  Capabilities (space toggles host access)                            4-6 of 7"
   assert_line "  ▸ [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)"
   # From the memory row the last capabilities are the ones in view.
   run _cfg_rows 7
-  assert_line "  Capabilities (space toggles host access)                             5-7 of 7"
+  assert_line "  Capabilities (space toggles host access)                            5-7 of 7"
   assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
   assert_line "  ▸ memory  ‹ default ›  (per-box RAM ceiling)"
 }

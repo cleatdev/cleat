@@ -572,9 +572,10 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   # What the kit's count changes on the screen, at 80 columns. A name, a tag
   # or a line that fits is drawn as it always was. One that is cut ends one
   # column earlier than it did: the column is the ellipsis's own, for a
-  # terminal that draws it two columns wide. The counter of a label that
-  # holds an arrow stands one column further left for the same reason. A
-  # label of plain letters keeps its counter where it was.
+  # terminal that draws it two columns wide. The counter of a label stands
+  # one column further left for the same reason: a label may hold an arrow.
+  # Every label keeps that column, with an arrow or without one, so two
+  # counters on one screen end one under the other.
   ui_utf8
   mkdir -p "$CLEAT_CONFIG_DIR"
   local h47 h48
@@ -601,10 +602,11 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   # One character more and it is cut: 45 characters and the ellipsis, where
   # 46 and the ellipsis stood. The tag keeps its column.
   assert_line "  > [v] ${h48:0:45}~  ! not checked"
-  # The two labels with their counters: the one with the arrow ends in
-  # column 78, the one without in column 79, where both ended before.
+  # The two labels with their counters: both end in column 78, one under
+  # the other. The one with the arrow keeps that column free for the arrow's
+  # second where it is drawn wide and the one without keeps it free too.
   assert_line --regexp '^  Services \(space toggles, > opens\) {35}[0-9]-[0-9] of 5$'
-  assert_line --regexp '^  Hosts \(space toggles\) {48}[0-9]-[0-9] of 4$'
+  assert_line --regexp '^  Hosts \(space toggles\) {47}[0-9]-[0-9] of 4$'
 }
 
 @test "egress draw: every kind of row keeps its name, its words and its tag in the columns it had before the builders made it, at 80 and at 60 columns" {
@@ -624,7 +626,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_measure
   _egress_frame_build 2
   run _plainw <<< "$_UI_F"
-  assert_line "  Packs (space toggles)                                              1-20 of 26"
+  assert_line "  Packs (space toggles)                                             1-20 of 26"
   assert_line "    [/] Find a pack"
   assert_line "  > [v] npm               npm, pnpm and yarn"
   assert_line "    [.] github-objects    LFS and release downloads     ! anyone can upload"
@@ -687,7 +689,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_measure "$_EGE_NPACK"
   _egress_frame_build 1
   run _plainw <<< "$_UI_F"
-  assert_line "  Services matching \"git\" (space toggles)                               4 of 26"
+  assert_line "  Services matching \"git\" (space toggles)                              4 of 26"
   assert_line "  > [/] Find a service           git"
   # 60 columns, where no words stand beside a name: a pack's and a host's
   # tag in column 27, a group's count in column 29, now in column 28 and a
@@ -697,7 +699,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   _egress_measure
   _egress_frame_build 2
   run _plainw <<< "$_UI_F"
-  assert_line "  Packs (space toggles)                          1-20 of 26"
+  assert_line "  Packs (space toggles)                         1-20 of 26"
   assert_line "  > [v] npm"
   assert_line "    [.] github-objects    ! anyone can upload"
   assert_line "    [v] docs.rs           ! not checked"

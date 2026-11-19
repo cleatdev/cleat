@@ -456,7 +456,7 @@ teardown() {
   run pty_walk 24x80 egress -- frame "press:<DOWN><DOWN><DOWN><ENTER><DOWN><SPACE><RIGHT>" snap:inside "press:<DOWN><DOWN><SPACE>" snap:unticked "press:<ESC>" snap:groups "press:<ESC>" snap:front "key:<ENTER>" frame "key:<ENTER>" "wait:Save? [Y/n]" "key:<ENTER>" exit
   assert_success
   run pty_frame inside
-  assert_line "  Package registries (space toggles)                                   1-5 of 8"
+  assert_line "  Package registries (space toggles)                                  1-5 of 8"
   assert_line "  ▸ [✔] npm               npm, pnpm and yarn"
   assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel"
   run pty_frame unticked
@@ -548,7 +548,7 @@ teardown() {
   run pty_cursor typing
   assert_output "24 23 shown"
   run pty_frame found
-  assert_line "  Services matching \"git\" (space toggles)                               4 of 26"
+  assert_line "  Services matching \"git\" (space toggles)                              4 of 26"
   assert_line "  ▸ [·] github            git, gh and tarballs"
   assert_line "    [·] gitlab            git and the GitLab API"
   refute_line --partial "Package registries"
@@ -578,7 +578,7 @@ teardown() {
   assert_output "24 20 shown"
   # What is taken is what the row showed: lab with nothing of github.
   run pty_frame found
-  assert_line "  Services matching \"lab\" (space toggles)                               1 of 26"
+  assert_line "  Services matching \"lab\" (space toggles)                              1 of 26"
   assert_line "  ▸ [·] gitlab            git and the GitLab API"
   run pty_verdict
   assert_output "exit 0, terminal sane"
@@ -854,7 +854,7 @@ teardown() {
   # Esc on a service's hosts goes back to the group and so does the left
   # arrow. Neither leaves the editor.
   run pty_frame group
-  assert_line "  Code hosting (space toggles)                                         1-4 of 6"
+  assert_line "  Code hosting (space toggles)                                        1-4 of 6"
   assert_line "  ▸ [✔] github            git, gh and tarballs"
   run pty_frame group2
   assert_line "  ▸ [✔] github            git, gh and tarballs"
@@ -1134,7 +1134,7 @@ teardown() {
   run pty_row front 16
   assert_output "  ↑/↓ move  ⏎ save  q cancel"
   run pty_frame group
-  assert_line "  Code hosting (space toggles)                     1-3 of 6"
+  assert_line "  Code hosting (space toggles)                    1-3 of 6"
   assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
   run pty_fits list
   assert_output "fits"
@@ -1171,7 +1171,7 @@ teardown() {
   assert_output "main 30x100"
   run pty_frame group
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
-  assert_line "  Hosts (space toggles)                                                                    1-3 of 6"
+  assert_line "  Hosts (space toggles)                                                                   1-3 of 6"
   run pty_fits group
   assert_output "fits"
   run pty_frame hosts
@@ -1198,7 +1198,7 @@ teardown() {
   assert_output "fits"
   run pty_frame after
   assert_line "  ! A caged box will not start on this engine: an engine cleat could not identify"
-  assert_line "  Services matching \"git\" (space toggles)                                                   4 of 26"
+  assert_line "  Services matching \"git\" (space toggles)                                                  4 of 26"
   assert_line "  Not saved. Your changes are still here."
   run pty_verdict
   assert_output "exit 0, terminal sane"

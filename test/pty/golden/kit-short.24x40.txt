@@ -1,0 +1,167 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    kit-short
+about    cleat kit in the shortest window that draws it, 10 rows: one line of the pane cut with an ellipsis and the models in the same nine lines. Then in the narrowest, 40 columns: the title, the Box line and the pane cut or folded to the window, now right after the names and the key hints of the models that fit it whole.
+command  cleat kit
+window   24x40 (rows x columns)
+setup    no policy on disk
+steps    frame snap:opens press:<DOWN> snap:on-none press:<UP><ENTER> snap:models press:<ESC> snap:list-again key:q exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-conf…
+  3|  Box: main · other boxes: cleat kit…
+  4|
+  5|  ▸ ● plan-big-execute-small
+  6|    ○ none                     now
+  7|
+  8|    Run your session on Fable 5.1: it
+  9|    plans and reviews while worker and
+ 10|    scout subagents (Sonnet 5 by
+ 11|    default) execute and explore, each
+ 12|    in its own context window so the
+ 13|    main session stays lean. Flagship
+ 14|    judgment on the plan and every re…
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-38 dim: (curated Claude pre-conf…
+  3 3-37 dim: Box: main · other boxes: cleat kit…
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-28 bold: plan-big-execute-small
+  6 5-5 dim: ○
+  6 32-34 dim: now
+  8 5-37 dim: Run your session on Fable 5.1: it
+  9 5-38 dim: plans and reviews while worker and
+ 10 5-32 dim: scout subagents (Sonnet 5 by
+ 11 5-38 dim: default) execute and explore, each
+ 12 5-36 dim: in its own context window so the
+ 13 5-37 dim: main session stays lean. Flagship
+ 14 5-38 dim: judgment on the plan and every re…
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== on-none: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-conf…
+  3|  Box: main · other boxes: cleat kit…
+  4|
+  5|    ○ plan-big-execute-small
+  6|  ▸ ● none                     now
+  7|
+  8|    Your own Claude config, exactly as
+  9|    you set it up. Kits merge on top
+ 10|    and never replace it. Switch back
+ 11|    here any time.
+ 12|
+ 13|
+ 14|
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-38 dim: (curated Claude pre-conf…
+  3 3-37 dim: Box: main · other boxes: cleat kit…
+  5 5-5 dim: ○
+  6 3-3 fg=cyan: ▸
+  6 5-5 fg=green: ●
+  6 7-10 bold: none
+  6 32-34 dim: now
+  8 5-38 dim: Your own Claude config, exactly as
+  9 5-36 dim: you set it up. Kits merge on top
+ 10 5-37 dim: and never replace it. Switch back
+ 11 5-18 dim: here any time.
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== models: main screen, cursor hidden
+  1|
+  2|  Kit plan-big-execute-small (agent m…
+  3|  planner = your session's model, not…
+  4|
+  5|  ▸ worker  ‹ sonnet ›   (executes i…)
+  6|    scout     sonnet     (read-only …)
+  7|
+  8|  ↑/↓ move  ⏎ enable kit  q cancel
+--- colour
+  2 3-28 bold: Kit plan-big-execute-small
+  2 30-38 dim: (agent m…
+  3 3-38 dim: planner = your session's model, not…
+  5 3-3 fg=cyan: ▸
+  5 15-20 bold: sonnet
+  5 26-38 dim: (executes i…)
+  6 26-38 dim: (read-only …)
+  8 3-34 dim: ↑/↓ move  ⏎ enable kit  q cancel
+
+=== list-again: main screen, cursor hidden
+  1|
+  2|  Cleat kits (curated Claude pre-conf…
+  3|  Box: main · other boxes: cleat kit…
+  4|
+  5|  ▸ ● plan-big-execute-small
+  6|    ○ none                     now
+  7|
+  8|    Run your session on Fable 5.1: it
+  9|    plans and reviews while worker and
+ 10|    scout subagents (Sonnet 5 by
+ 11|    default) execute and explore, each
+ 12|    in its own context window so the
+ 13|    main session stays lean. Flagship
+ 14|    judgment on the plan and every re…
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-38 dim: (curated Claude pre-conf…
+  3 3-37 dim: Box: main · other boxes: cleat kit…
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-28 bold: plan-big-execute-small
+  6 5-5 dim: ○
+  6 32-34 dim: now
+  8 5-37 dim: Run your session on Fable 5.1: it
+  9 5-38 dim: plans and reviews while worker and
+ 10 5-32 dim: scout subagents (Sonnet 5 by
+ 11 5-38 dim: default) execute and explore, each
+ 12 5-36 dim: in its own context window so the
+ 13 5-37 dim: main session stays lean. Flagship
+ 14 5-38 dim: judgment on the plan and every re…
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+
+=== end: main screen, cursor at row 19 col 1
+  1|
+  2|  Cleat kits (curated Claude pre-conf…
+  3|  Box: main · other boxes: cleat kit…
+  4|
+  5|  ▸ ● plan-big-execute-small
+  6|    ○ none                     now
+  7|
+  8|    Run your session on Fable 5.1: it
+  9|    plans and reviews while worker and
+ 10|    scout subagents (Sonnet 5 by
+ 11|    default) execute and explore, each
+ 12|    in its own context window so the
+ 13|    main session stays lean. Flagship
+ 14|    judgment on the plan and every re…
+ 15|
+ 16|  ↑/↓ move  ⏎ choose  q cancel
+ 17|
+ 18|  ▸ Cancelled.
+--- colour
+  2 3-12 bold: Cleat kits
+  2 14-38 dim: (curated Claude pre-conf…
+  3 3-37 dim: Box: main · other boxes: cleat kit…
+  5 3-3 fg=cyan: ▸
+  5 5-5 fg=green: ●
+  5 7-28 bold: plan-big-execute-small
+  6 5-5 dim: ○
+  6 32-34 dim: now
+  8 5-37 dim: Run your session on Fable 5.1: it
+  9 5-38 dim: plans and reviews while worker and
+ 10 5-32 dim: scout subagents (Sonnet 5 by
+ 11 5-38 dim: default) execute and explore, each
+ 12 5-36 dim: in its own context window so the
+ 13 5-37 dim: main session stays lean. Flagship
+ 14 5-38 dim: judgment on the plan and every re…
+ 16 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
+ 18 3-3 fg=blue: ▸

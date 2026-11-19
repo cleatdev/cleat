@@ -1304,7 +1304,7 @@ EOF
   _box_kit_write "$dev_cname" "plan-big-execute-small"
   run cmd_kit list
   assert_success
-  assert_output --partial "Cleat Kits"
+  assert_output --partial "Cleat kits"
   assert_output --partial "This project:"
   # A color code sits between the label and the kit name; assert separately.
   assert_output --partial "main:"
@@ -1389,86 +1389,446 @@ EOF
   assert_output --partial "Flagship judgment"
 }
 
-@test "kit: picker draw marks the selected kit and the cursor row" {
-  run _kit_picker_draw 0 "plan-big-execute-small"
-  assert_output --partial "▸"
-  assert_output --partial "●"
-  assert_output --partial "plan-big-execute-small"
-  assert_output --partial "none"
+@test "kit: text picker stands under the head of the drawn screen" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  run _kit_picker_text <<< "q"
+  assert_success
+  local out
+  out="$(sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<< "$output")"
+  run sed -n 1p <<< "$out"
+  assert_output ""
+  run sed -n 2p <<< "$out"
+  assert_output "  Cleat kits (curated Claude pre-configurations)"
+  run sed -n 3p <<< "$out"
+  assert_output "  Box: main · other boxes: cleat kit <name> <box>"
+  run sed -n 4p <<< "$out"
+  assert_output ""
+  # It starts from what the box has and what the config holds: nothing was
+  # chosen on a drawn screen, so it names no selection of its own.
+  refute_output --partial "selection:"
 }
 
-@test "kit: picker detail pane shows the cursored kit description" {
-  run _kit_picker_draw 0 ""
-  assert_output --partial "its own context window"
-  assert_output --partial "coordinator-pattern cookbook"
+# ── The drawn screen (the kit screen on the screen kit) ─────────────────────
+# cleat kit is a screen on the kit since 2026-11: a list of kits with none as
+# its last row and, behind enter on a kit, the models of its agents in the
+# list's place. Its frames are made of the kit's builders. These read their
+# rows as text and their colours as bytes, with no terminal.
+
+# A window of <rows> by <columns> in a UTF-8 locale: the kit counts
+# characters, which bash does in the locale it runs in.
+_kit_window() {
+  ui_utf8
+  eval "_term_rows() { echo $1; }; _term_cols() { echo $2; }"
+  _ui_measure
+  _ui_colours
 }
 
-@test "kit: every kit description fits the picker detail pane" {
-  local k lines
-  for k in "${KNOWN_KITS[@]}"; do
-    lines="$(_kit_description "$k" | fold -s -w 60 | wc -l | tr -d ' ')"
-    if [[ "$lines" -gt "$_KIT_PANE_LINES" ]]; then
-      echo "kit $k: description folds to $lines lines, pane holds $_KIT_PANE_LINES"
-    fi
-    run test "$lines" -le "$_KIT_PANE_LINES"
-    assert_success
+_kit_plain() { sed $'s/\033\\[[0-9;?]*[A-Za-z]//g'; }
+
+# The frame of the list with the cursor on <row>, as rows of text.
+_kit_rows() {                            # [<row>]
+  _KIT_CUR="${1:-0}"
+  _kit_frame || return 1
+  printf '%s\n' "$_UI_F" | _kit_plain
+}
+
+# The frame of the models with the cursor on <row>: 0 worker, 1 scout.
+_kit_models_rows() {                     # [<row>]
+  _KIT_MCUR="${1:-0}"
+  _kit_models_frame || return 1
+  printf '%s\n' "$_UI_F" | _kit_plain
+}
+
+# One line of the frame that was built last, with its bytes.
+_kit_line() { printf '%s\n' "$_UI_F" | sed -n "${1}p"; }
+
+# The widest row of what was written where a terminal draws the characters
+# of ambiguous width two columns wide, a setting of Terminal.app and iTerm2:
+# the middle dot, the ellipsis, both radio dots and the four arrows count two
+# columns, every other glyph one.
+_kit_widest_wide() {
+  tr '\r' '\n' | _kit_plain \
+    | sed 's/▸/>/g; s/✔/v/g; s/‹/</g; s/›/>/g; s/✖/x/g; s/⏎/E/g; s/·/../g; s/…/~~/g; s/↑/^^/g; s/↓/vv/g; s/←/<</g; s/→/>>/g; s/●/oo/g; s/○/oo/g' \
+    | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'
+}
+
+@test "kit screen: the list is its title, the Box line, a row for the kit and one for none, the pane and the key hints" {
+  _kit_window 24 80
+  _kit_load
+  run _kit_rows 0
+  assert_success
+  local f="$output"
+  run sed -n 1p <<< "$f"
+  assert_output "  Cleat kits (curated Claude pre-configurations)"
+  run sed -n 2p <<< "$f"
+  assert_output "  Box: main · other boxes: cleat kit <name> <box>"
+  run sed -n 3p <<< "$f"
+  assert_output ""
+  run sed -n 4p <<< "$f"
+  assert_output "  ▸ ● plan-big-execute-small"
+  run sed -n 5p <<< "$f"
+  assert_output "    ○ none                    your own config, no kit                     now"
+  run sed -n 6p <<< "$f"
+  assert_output ""
+  # The pane: the description of the kit under the cursor from column 5,
+  # seven lines, then one blank line and the key hints.
+  _ui_fold "$(_kit_description plan-big-execute-small)" 59 7
+  run sed -n 7p <<< "$f"
+  assert_output "    ${_UI_FOLD[0]}"
+  run sed -n 13p <<< "$f"
+  assert_output "    ${_UI_FOLD[6]}"
+  run sed -n 14p <<< "$f"
+  assert_output ""
+  run sed -n 15p <<< "$f"
+  assert_output "  ↑/↓ move  ⏎ choose  q cancel"
+  # With one kit the frame is 15 lines, whichever row the cursor is on: the
+  # pane keeps its seven lines under the three of none, so the key hints do
+  # not move when the cursor does.
+  _kit_frame
+  assert_equal "$_UI_N" 15
+  run _kit_rows 1
+  local g="$output"
+  run sed -n 7p <<< "$g"
+  assert_output "    Your own Claude config, exactly as you set it up. Kits"
+  run sed -n 9p <<< "$g"
+  assert_output "    time."
+  run sed -n 10p <<< "$g"
+  assert_output ""
+  run sed -n 15p <<< "$g"
+  assert_output "  ↑/↓ move  ⏎ choose  q cancel"
+  _KIT_CUR=1
+  _kit_frame
+  assert_equal "$_UI_N" 15
+}
+
+@test "kit screen: the green dot stands on the row under the cursor and now marks the kit the box has" {
+  _kit_window 24 80
+  local pad46
+  printf -v pad46 '%*s' 46 ""
+  # No kit yet: now is on none. The cursor opens on the kit, whose dot is
+  # green and whose name is bold. The row of none has a dim dot.
+  _kit_load
+  assert_equal "$_KIT_CUR" 0
+  _kit_frame
+  run _kit_line 4
+  assert_output "  ${_UI_C}▸${_UI_R} ${_UI_G}●${_UI_R} ${_UI_B}plan-big-execute-small${_UI_R}${_UI_K}"
+  run _kit_line 5
+  assert_output --partial "    ${_UI_D}○${_UI_R} none  "
+  assert_output --partial "${_UI_D}  your own config, no kit                     now${_UI_R}"
+  # The kit enabled, the cursor on none: now is on the kit in column 75 and
+  # the green dot is on none, the row enter would take.
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  _kit_load
+  _KIT_CUR=1
+  _kit_frame
+  run _kit_line 4
+  assert_output "    ${_UI_D}○${_UI_R} plan-big-execute-small${pad46}${_UI_D}now${_UI_R}${_UI_K}"
+  run _kit_line 5
+  assert_output "  ${_UI_C}▸${_UI_R} ${_UI_G}●${_UI_R} ${_UI_B}none                  ${_UI_R}  your own config, no kit${_UI_K}"
+  # One row is in effect and one is under the cursor, never two of either.
+  run grep -o "now" <<< "$(printf '%s\n' "$_UI_F" | _kit_plain | sed -n '4,5p')"
+  assert_equal "${#lines[@]}" 1
+  run grep -o "●" <<< "$_UI_F"
+  assert_equal "${#lines[@]}" 1
+  # A selection file that names no kit of this release marks no row.
+  _box_kit_write "$CNAME" "a-kit-of-another-release"
+  _kit_load
+  assert_equal "$_KIT_NOW" -1
+  run _kit_rows 0
+  refute_output --partial "now"
+}
+
+@test "kit screen: from 79 columns none has its words and now stands in column 75, in a narrower window now follows the names" {
+  _kit_window 24 79
+  _kit_load
+  run _kit_rows 0
+  assert_line "    ○ none                    your own config, no kit                     now"
+  _kit_window 24 78
+  run _kit_rows 0
+  assert_line "    ○ none                     now"
+  refute_output --partial "your own config, no kit"
+  # The same column for the kit in effect.
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  _kit_load
+  run _kit_rows 1
+  assert_line "    ○ plan-big-execute-small   now"
+  _kit_window 24 79
+  run _kit_rows 1
+  assert_line "    ○ plan-big-execute-small                                              now"
+}
+
+@test "kit screen: no row of the list or of the models passes the last column but one where the dots, the ellipsis and the arrows are two columns wide" {
+  local cols cur
+  printf '[kits]\nworker_model = claude-sonnet-5-with-a-long-pinned-date-20270101\n' > "$CLEAT_GLOBAL_CONFIG"
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  for cols in 40 41 50 51 52 60 61 62 78 79 80 120; do
+    _kit_window 24 "$cols"
+    _kit_load
+    for cur in 0 1; do
+      _KIT_CUR="$cur"
+      _kit_frame
+      run _kit_widest_wide <<< "$_UI_F"
+      assert [ "$output" -lt "$cols" ]
+      _KIT_CUR=0
+      _KIT_MCUR="$cur"
+      _kit_models_frame
+      run _kit_widest_wide <<< "$_UI_F"
+      assert [ "$output" -lt "$cols" ]
+    done
   done
 }
 
-@test "kit: models draw shows both roles with their models" {
-  run _kit_models_draw 0 sonnet haiku
-  assert_output --partial "worker"
-  assert_output --partial "sonnet"
-  assert_output --partial "scout"
-  assert_output --partial "haiku"
+@test "kit screen: the pane folds what a row is at 59 columns and a narrower window folds it to the window" {
+  _kit_window 24 80
+  _kit_load
+  # 59 characters stand on one line. One more and the last word goes down.
+  local w59 w60
+  w59="$(printf 'w%.0s' $(seq 1 29)) $(printf 'v%.0s' $(seq 1 29))"
+  w60="$(printf 'w%.0s' $(seq 1 29)) $(printf 'v%.0s' $(seq 1 30))"
+  _KIT_ABOUT[0]="$w59 tail"
+  run _kit_rows 0
+  assert_line "    $w59"
+  assert_line "    tail"
+  _KIT_ABOUT[0]="$w60 tail"
+  run _kit_rows 0
+  assert_line "    $(printf 'w%.0s' $(seq 1 29))"
+  assert_line "    $(printf 'v%.0s' $(seq 1 30)) tail"
+  # At 50 columns the pane has 45 from column 5 and its lines are folded one
+  # column short of that, so a last line that ends in an ellipsis is not cut
+  # a second time.
+  _kit_window 24 50
+  _KIT_ABOUT[0]="$(printf 'a%.0s' $(seq 1 22)) $(printf 'b%.0s' $(seq 1 21)) cc"
+  run _kit_rows 0
+  assert_line "    $(printf 'a%.0s' $(seq 1 22)) $(printf 'b%.0s' $(seq 1 21))"
+  assert_line "    cc"
+  _KIT_ABOUT[0]="$(printf 'a%.0s' $(seq 1 22)) $(printf 'b%.0s' $(seq 1 22)) cc"
+  run _kit_rows 0
+  assert_line "    $(printf 'a%.0s' $(seq 1 22))"
+  assert_line "    $(printf 'b%.0s' $(seq 1 22)) cc"
 }
 
-@test "kit: model cycle walks the stock choices and keeps a custom value reachable" {
-  run _kit_next_model sonnet ""
-  assert_output "haiku"
-  run _kit_next_model haiku ""
-  assert_output "opus"
-  run _kit_next_model inherit ""
-  assert_output "sonnet"
-  run _kit_next_model inherit "claude-sonnet-5"
-  assert_output "claude-sonnet-5"
-  run _kit_next_model claude-sonnet-5 "claude-sonnet-5"
-  assert_output "sonnet"
+@test "kit screen: every kit description fits the pane whole at 80 columns" {
+  local k
+  for k in "${KNOWN_KITS[@]}"; do
+    _ui_fold "$(_kit_description "$k")" "$_KIT_PANE_COLS" 99
+    if [[ "${#_UI_FOLD[@]}" -gt "$_KIT_PANE_LINES" ]]; then
+      echo "kit $k: its description folds to ${#_UI_FOLD[@]} lines, the pane holds $_KIT_PANE_LINES"
+    fi
+    run test "${#_UI_FOLD[@]}" -le "$_KIT_PANE_LINES"
+    assert_success
+  done
+  # Drawn, the last line of the flagship's is whole: no ellipsis in the pane.
+  _kit_window 24 80
+  _kit_load
+  run _kit_rows 0
+  refute_output --partial "…"
 }
 
-@test "kit: reverse model cycle mirrors the forward ring" {
-  run _kit_prev_model sonnet ""
-  assert_output "inherit"
-  run _kit_prev_model haiku ""
-  assert_output "sonnet"
-  run _kit_prev_model sonnet "claude-sonnet-5"
-  assert_output "claude-sonnet-5"
+@test "kit screen: a window too short for the whole pane shows fewer lines of it with the last cut by an ellipsis. Under ten rows no frame" {
+  _kit_load
+  # 15 lines need 16 rows: a frame leaves one row of what was above it.
+  _kit_window 16 80
+  _kit_measure
+  assert_equal "$_KIT_PANE" 7
+  _kit_window 15 80
+  run _kit_rows 0
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" 14
+  _kit_measure
+  assert_equal "$_KIT_PANE" 6
+  # The sixth line of seven carries the rest and is cut.
+  run _kit_rows 0
+  run sed -n 12p <<< "$output"
+  assert_output --regexp '^    rate, so heavy work burns your rate limit far slower\. Ada.*…$'
+  # Ten rows: one line of the pane.
+  _kit_window 10 80
+  _kit_measure
+  assert_equal "$_KIT_PANE" 1
+  run _kit_rows 0
+  assert_success
+  assert_equal "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" 9
+  run sed -n 7p <<< "$output"
+  assert_output --regexp '^    Run your session on .*…$'
+  run _kit_rows 0
+  run sed -n 9p <<< "$output"
+  assert_output "  ↑/↓ move  ⏎ choose  q cancel"
+  # Nine rows hold no line of the pane: no frame, of the list or of the
+  # models, which stand in the list's place.
+  _kit_window 9 80
+  run _kit_frame
+  assert_failure
+  run _kit_models_frame
+  assert_failure
+  # A kit more is a row more.
+  _kit_window 10 80
+  KNOWN_KITS=(plan-big-execute-small another-kit)
+  _kit_load
+  run _kit_frame
+  assert_failure
+  _kit_window 11 80
+  run _kit_frame
+  assert_success
 }
 
-# ── Interactive TUI event loops (F32; driven via the _read_keypress seam) ─────
-#
-# The real _read_keypress is called via $(...) command substitution, so any
-# counter it increments lives in a subshell and is lost. The scripted queue
-# must therefore be file-backed (state on disk survives the subshell). The
-# fallback key ends any loop that over-reads, so a bug can't hang the suite.
-
-_tui_keys() {   # usage: _tui_keys ENTER SPACE ENTER   (last arg = the over-read fallback)
-  printf '%s\n' "$@" > "$TEST_TEMP/keys"
-  _read_keypress() {
-    local f="$TEST_TEMP/keys" k
-    k="$(head -n1 "$f" 2>/dev/null)"
-    tail -n +2 "$f" > "$f.rest" 2>/dev/null && mv "$f.rest" "$f" 2>/dev/null
-    [ -n "$k" ] && echo "$k" || echo ENTER
-  }
+@test "kit screen: the models are the kit as the title, the planner's line and a value row for the worker and for the scout" {
+  _kit_window 24 80
+  _kit_load
+  run _kit_models_rows 0
+  assert_success
+  local f="$output"
+  run sed -n 1p <<< "$f"
+  assert_output "  Kit plan-big-execute-small (agent models, saved for every kitted box)"
+  run sed -n 2p <<< "$f"
+  assert_output "  planner = your session's model, not changed by the kit"
+  run sed -n 3p <<< "$f"
+  assert_output ""
+  run sed -n 4p <<< "$f"
+  assert_output "  ▸ worker  ‹ sonnet ›   (executes implementation chunks)"
+  run sed -n 5p <<< "$f"
+  assert_output "    scout     sonnet     (read-only exploration)"
+  run sed -n 6p <<< "$f"
+  assert_output ""
+  run sed -n 7p <<< "$f"
+  assert_output "  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel"
+  # The value is bold between its arrows on the row under the cursor and
+  # keeps its column on the other. The hint is dim at one column on both.
+  _KIT_MCUR=0
+  _kit_models_frame
+  assert_equal "$_UI_N" 7
+  run _kit_line 4
+  assert_output --partial "‹ ${_UI_B}sonnet${_UI_R} ›"
+  assert_output --partial "${_UI_D}(executes implementation chunks)${_UI_R}"
+  run _kit_line 5
+  refute_output --partial "‹"
+  assert_output --partial "${_UI_D}(read-only exploration)${_UI_R}"
+  # The cursor on the scout, whose model is the widest stop of the ring:
+  # the hints stay where they were.
+  _kit_turn scout prev
+  run _kit_models_rows 1
+  assert_line "    worker    sonnet     (executes implementation chunks)"
+  assert_line "  ▸ scout   ‹ inherit ›  (read-only exploration)"
 }
+
+@test "kit screen: a model pinned by hand widens the value column of both rows and is cut by the window alone" {
+  printf '[kits]\nscout_model = claude-sonnet-5-20270101\n' > "$CLEAT_GLOBAL_CONFIG"
+  _kit_window 24 80
+  _kit_load
+  assert_equal "$_KIT_VALW" 24
+  run _kit_models_rows 0
+  assert_line "  ▸ worker  ‹ sonnet ›                    (executes implementation chunks)"
+  assert_line "    scout     claude-sonnet-5-20270101    (read-only exploration)"
+  # A narrow window takes the hint first: at 41 columns the value stands
+  # whole with no hint beside it. One column fewer and it is cut, by the
+  # window and by no number of the screen's own.
+  _kit_window 24 41
+  run _kit_models_rows 1
+  assert_line "  ▸ scout   ‹ claude-sonnet-5-20270101 ›"
+  assert_line "    worker    sonnet"
+  _kit_window 24 40
+  run _kit_models_rows 1
+  assert_line "  ▸ scout   ‹ claude-sonnet-5-20270… ›"
+  # The column is as wide as the widest stop of both rings, whichever role
+  # holds it: pinned for the worker, the scout's row keeps the same column.
+  printf '[kits]\nworker_model = claude-sonnet-5-20270101\n' > "$CLEAT_GLOBAL_CONFIG"
+  _kit_window 24 80
+  _kit_load
+  assert_equal "$_KIT_VALW" 24
+  run _kit_models_rows 0
+  assert_line "  ▸ worker  ‹ claude-sonnet-5-20270101 ›  (executes implementation chunks)"
+  assert_line "    scout     sonnet                      (read-only exploration)"
+  # With no pin it is the longest stock choice, inherit.
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _kit_load
+  assert_equal "$_KIT_VALW" 7
+}
+
+@test "kit screen: the key hints of the models lose esc back under 61 columns and are the three that fit under 51" {
+  _kit_load
+  _kit_window 24 61
+  run _kit_models_rows 0
+  assert_line "  ↑/↓ move  ←/→ change  ⏎ enable kit  esc back  q cancel"
+  _kit_window 24 60
+  run _kit_models_rows 0
+  assert_line "  ↑/↓ move  ←/→ change  ⏎ enable kit  q cancel"
+  _kit_window 24 51
+  run _kit_models_rows 0
+  assert_line "  ↑/↓ move  ←/→ change  ⏎ enable kit  q cancel"
+  _kit_window 24 50
+  run _kit_models_rows 0
+  assert_line "  ↑/↓ move  ⏎ enable kit  q cancel"
+  # The list's fit the narrowest window whole.
+  _kit_window 24 40
+  run _kit_rows 0
+  assert_line "  ↑/↓ move  ⏎ choose  q cancel"
+  run _kit_models_rows 0
+  assert_line "  ↑/↓ move  ⏎ enable kit  q cancel"
+}
+
+@test "kit: a role's model goes round the stock choices and a model pinned by hand is one stop more, after the last" {
+  # The stops are the stock choices: sonnet, haiku, opus, inherit.
+  _kit_ring worker sonnet
+  assert_equal "${_KIT_WRING[*]}" "sonnet haiku opus inherit"
+  assert_equal "$_KIT_WI" 0
+  _kit_turn worker next
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "haiku"
+  _kit_turn worker next
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "opus"
+  _kit_turn worker next
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "inherit"
+  _kit_turn worker next
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "sonnet"
+  # A pin that is none of them is the stop after the last and the ring
+  # opens on it, so it is within reach again once the value was turned.
+  _kit_ring worker claude-sonnet-5
+  assert_equal "${_KIT_WRING[*]}" "sonnet haiku opus inherit claude-sonnet-5"
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "claude-sonnet-5"
+  _kit_turn worker next
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "sonnet"
+  _kit_turn worker prev
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "claude-sonnet-5"
+  # A ring opens on the stop its role is on.
+  _kit_ring scout opus
+  assert_equal "$_KIT_SI" 2
+  assert_equal "${#_KIT_SRING[@]}" 4
+}
+
+@test "kit: the reverse of a model's ring mirrors the forward one, each role by itself" {
+  _kit_ring worker sonnet
+  _kit_ring scout sonnet
+  _kit_turn worker prev
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "inherit"
+  # The stop before the first is the last by its number, never a number
+  # under zero, which only a newer bash reads as the last.
+  assert_equal "$_KIT_WI" 3
+  _kit_turn worker prev
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "opus"
+  # The scout did not move with the worker and turns by itself.
+  assert_equal "${_KIT_SRING[_KIT_SI]}" "sonnet"
+  _kit_turn scout next
+  assert_equal "${_KIT_SRING[_KIT_SI]}" "haiku"
+  assert_equal "${_KIT_WRING[_KIT_WI]}" "opus"
+  _kit_turn scout prev
+  _kit_turn scout prev
+  assert_equal "${_KIT_SRING[_KIT_SI]}" "inherit"
+}
+
+# ── The drawn screen: its keys ──────────────────────────────────────────────
+# The real loop under the kit's key seam (ui_keys, test/setup.bash): the
+# screen reads its keys through _ui_key and nothing else.
 
 @test "kit: TUI picker ENTER on a kit → models screen ENTER enables it" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  _tui_keys ENTER ENTER
+  _kit_window 24 80
+  ui_keys ENTER ENTER
   run _kit_picker_tui
   assert_success
   assert_output --partial "enabled for box"
+  refute_output --partial "Cancelled."
+  # The region is closed before the closing lines: the cursor under the
+  # frame with one blank line between and shown again.
+  assert_output --partial $'\n\n\033[?25h'
   run _box_kit_read "$CNAME"
   assert_output "plan-big-execute-small"
 }
@@ -1476,9 +1836,8 @@ _tui_keys() {   # usage: _tui_keys ENTER SPACE ENTER   (last arg = the over-read
 @test "kit: TUI picker RIGHT selects like ENTER" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  # RIGHT stands in for the real \033[C sequence _read_keypress now decodes
-  # (regression v1.2.0): screen 1's row select accepts RIGHT same as ENTER.
-  _tui_keys RIGHT ENTER
+  _kit_window 24 80
+  ui_keys RIGHT ENTER
   run _kit_picker_tui
   assert_success
   assert_output --partial "enabled for box"
@@ -1489,8 +1848,9 @@ _tui_keys() {   # usage: _tui_keys ENTER SPACE ENTER   (last arg = the over-read
 @test "kit: TUI models SPACE cycles the worker model and saves it to the RIGHT role" {
   mock_docker_ps ""
   mock_docker_ps_a ""
+  _kit_window 24 80
   # ENTER (pick kit) → SPACE (cursor 0 = worker: sonnet→haiku) → ENTER (save)
-  _tui_keys ENTER SPACE ENTER
+  ui_keys ENTER SPACE ENTER
   run _kit_picker_tui
   assert_success
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
@@ -1503,9 +1863,8 @@ _tui_keys() {   # usage: _tui_keys ENTER SPACE ENTER   (last arg = the over-read
 @test "kit: TUI models RIGHT cycles the worker model like SPACE" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  # ENTER (pick kit) → RIGHT (cursor 0 = worker: sonnet→haiku) → ENTER (save)
-  # RIGHT stands in for the real \033[C sequence (regression v1.2.0).
-  _tui_keys ENTER RIGHT ENTER
+  _kit_window 24 80
+  ui_keys ENTER RIGHT ENTER
   run _kit_picker_tui
   assert_success
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
@@ -1517,9 +1876,10 @@ _tui_keys() {   # usage: _tui_keys ENTER SPACE ENTER   (last arg = the over-read
 @test "kit: TUI models LEFT cycles the model backwards" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  # ENTER (pick kit) → LEFT (cursor 0 = worker: sonnet→inherit, no custom
-  # pin so the ring wraps to the last stock choice) → ENTER (save)
-  _tui_keys ENTER LEFT ENTER
+  _kit_window 24 80
+  # ENTER (pick kit) → LEFT (cursor 0 = worker: sonnet→inherit, no pin, so
+  # the ring wraps to the last stock choice) → ENTER (save)
+  ui_keys ENTER LEFT ENTER
   run _kit_picker_tui
   assert_success
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
@@ -1528,52 +1888,374 @@ _tui_keys() {   # usage: _tui_keys ENTER SPACE ENTER   (last arg = the over-read
   assert_output ""
 }
 
+@test "kit: TUI models DOWN moves to the scout, whose model the arrows then turn. UP goes back to the worker" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _kit_window 24 80
+  # Down twice stays on the scout: haiku there. Up twice stays on the
+  # worker: opus there, two stops on.
+  ui_keys ENTER DOWN DOWN RIGHT UP UP RIGHT RIGHT ENTER
+  run _kit_picker_tui
+  assert_success
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits scout_model
+  assert_output "haiku"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
+  assert_output "opus"
+}
+
 @test "kit: TUI picker DOWN to 'none' + ENTER disables an enabled kit" {
   mock_docker_ps ""
   mock_docker_ps_a ""
   _box_kit_write "$CNAME" "plan-big-execute-small"
-  _tui_keys DOWN ENTER
+  _kit_window 24 80
+  # Down past the last row stays on it and the right arrow chooses as enter
+  # does.
+  ui_keys DOWN DOWN DOWN RIGHT
   run _kit_picker_tui
   assert_success
   assert_output --partial "disabled"
-  [ ! -f "$CLEAT_KITS_DIR/$CNAME" ]
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+  # Up past the first row stays on it: the kit, whose models open.
+  ui_keys UP UP ENTER QUIT
+  run _kit_picker_tui
+  run _kit_plain <<< "$output"
+  assert_output --partial "  Kit plan-big-execute-small (agent models, saved for every kitted box)"
+  refute_output --partial "disabled"
 }
 
 @test "kit: TUI picker q cancels with nothing written" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  _tui_keys QUIT QUIT
+  _kit_window 24 80
+  ui_keys QUIT
   run _kit_picker_tui
   assert_success
-  assert_output --partial "Cancelled"
-  [ ! -f "$CLEAT_KITS_DIR/$CNAME" ]
+  assert_output --partial "Cancelled."
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+  # Esc on the list is q: there is no level above it. It is the one key the
+  # screen reads.
+  ui_keys ESC
+  run _kit_picker_tui
+  assert_success
+  assert_output --partial "Cancelled."
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
 }
 
 @test "kit: TUI picker survives PgUp without cancelling" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  # OTHER stands in for an unrecognized escape sequence like PgUp (\033[5~),
-  # which _read_keypress now decodes as OTHER, not ESC (regression v1.2.0).
-  # The picker loop has no case for OTHER, so it must be a no-op, not a
-  # cancel: only the trailing QUIT should produce "Cancelled.".
-  _tui_keys OTHER QUIT QUIT
+  _kit_window 24 80
+  # OTHER stands in for a key sequence the reader does not know, like PgUp
+  # (\033[5~). On the list and on the models it is no key at all: only the
+  # q at the end leaves, once.
+  ui_keys OTHER ENTER OTHER QUIT
   run _kit_picker_tui
   assert_success
-  assert_output --partial "Cancelled."
-  local cancel_count
-  cancel_count="$(grep -c "Cancelled\." <<< "$output")"
-  [ "$cancel_count" -eq 1 ]
-  [ ! -f "$CLEAT_KITS_DIR/$CNAME" ]
+  local out="$output"
+  run grep -c "Cancelled\." <<< "$out"
+  assert_output "1"
+  run _kit_plain <<< "$out"
+  assert_output --partial "  Kit plan-big-execute-small"
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
 }
 
 @test "kit: TUI models q cancels without enabling (kit picked, models cancelled)" {
   mock_docker_ps ""
   mock_docker_ps_a ""
-  _tui_keys ENTER QUIT QUIT
+  _kit_window 24 80
+  ui_keys ENTER RIGHT QUIT
   run _kit_picker_tui
   assert_success
-  assert_output --partial "Cancelled"
-  [ ! -f "$CLEAT_KITS_DIR/$CNAME" ]
+  assert_output --partial "Cancelled."
+  # q leaves the whole screen from the models: it is the last key read and
+  # the list is not drawn a second time.
+  run cat "$TEST_TEMP/kp"
+  assert_output "3"
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+  # The model that was turned is not written either.
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
+}
+
+@test "kit: TUI models esc goes back to the list with the models as they were turned and nothing written" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _kit_window 24 80
+  # The worker turned to haiku, esc, then q on the list: one Cancelled, no
+  # file. The list is drawn again after the models.
+  ui_keys ENTER RIGHT ESC QUIT
+  run _kit_picker_tui
+  assert_success
+  local out
+  out="$(tr '\r' '\n' <<< "$output" | _kit_plain)"
+  run grep -c "Cancelled\." <<< "$out"
+  assert_output "1"
+  run grep -c "^  Cleat kits (curated Claude pre-configurations)" <<< "$out"
+  assert_output "2"
+  run grep -c "^  ▸ worker  ‹ haiku ›" <<< "$out"
+  assert_output "1"
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+  run test -e "$CLEAT_GLOBAL_CONFIG"
+  assert_failure
+  # Back in the models the worker is still on haiku: enter saves it.
+  ui_keys ENTER RIGHT ESC ENTER ENTER
+  run _kit_picker_tui
+  assert_success
+  assert_output --partial "enabled for box"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
+  assert_output "haiku"
+}
+
+@test "kit: TUI the models are drawn in the place of the list, in one region" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _kit_window 24 80
+  ui_keys ENTER ESC QUIT
+  _kit_picker_tui > "$TEST_TEMP/frames" < /dev/null
+  # One region: the cursor is hidden once, as it opens.
+  run grep -o $'\033\\[?25l' "$TEST_TEMP/frames"
+  assert_equal "${#lines[@]}" 1
+  # Three frames, each one write that ends in an erase below it: the list,
+  # the models, the list again.
+  run grep -o $'\033\\[J' "$TEST_TEMP/frames"
+  assert_equal "${#lines[@]}" 3
+  # The list's paint ends with the cursor back on its first line, 14 lines
+  # up. The models are written from there with nothing between: where
+  # they were printed under the list until 2026-11 and two lines of key
+  # hints showed.
+  run grep -c $'\r\033\\[14A  \033\\[1mKit plan-big-execute-small' "$TEST_TEMP/frames"
+  assert_output "1"
+  # The models' paint ends 6 lines up and the list follows from there.
+  run grep -c $'\r\033\\[6A  \033\\[1mCleat kits' "$TEST_TEMP/frames"
+  assert_output "1"
+}
+
+@test "kit: TUI a key writes one frame and forks nothing" {
+  trap - DEBUG
+  # Until 2026-11 every key of cleat kit ran the key reader in a subshell
+  # and the list folded its description through fold and a here-document.
+  # In the models every turn of a value was a command substitution. The
+  # real loop runs over both screens with a DEBUG trap armed from its first
+  # key, as the test of cleat config does. Enter on a kit asks the engine
+  # whether the box predates kits: the two questions are functions here and
+  # answer with no process.
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  local words log="$TEST_TEMP/forks" me
+  words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
+  me="${BASHPID:-}"
+  : > "$log"
+  _fk_trap() {
+    # First, before any command of the trap replaces them.
+    [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
+      printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
+      return 0
+    fi
+    case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
+    local w="${BASH_COMMAND%% *}"
+    case "$w" in *=*) return 0 ;; esac
+    if [ "$w" = '"$1"' ] || [ "$w" = '"$2"' ]; then
+      [ "${FUNCNAME[1]:-}" = _ui_loop ] && return 0
+      [ "${FUNCNAME[2]:-}" = _ui_loop ] && return 0
+    fi
+    declare -F "$w" >/dev/null 2>&1 && return 0
+    case "$words" in *" $w "*) return 0 ;; esac
+    printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
+  }
+  # The list down and up, into the models, every key of both rows, back by
+  # esc, in again, a key that does nothing, then q.
+  K=(DOWN DOWN UP UP LEFT SPACE OTHER ENTER RIGHT RIGHT LEFT SPACE DOWN RIGHT LEFT SPACE UP OTHER ESC DOWN UP RIGHT LEFT QUIT)
+  KI=0
+  _ui_key() {
+    if [ "$KI" = 0 ]; then
+      : > "$DOCKER_CALLS"
+      set -T
+      trap '_fk_trap' DEBUG
+    fi
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+  }
+  _kit_window 24 80
+  _kit_picker_tui > "$TEST_TEMP/frames" < /dev/null
+  trap - DEBUG
+  set +T
+  run cat "$log"
+  assert_output ""
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  # Every key was read and one frame was painted before each: a paint is
+  # one write that ends in ESC[J.
+  assert_equal "$KI" "${#K[@]}"
+  run grep -o $'\033\\[J' "$TEST_TEMP/frames"
+  assert_equal "${#lines[@]}" "${#K[@]}"
+  run grep -c "Cancelled." "$TEST_TEMP/frames"
+  assert_output "1"
+}
+
+@test "kit: TUI a window too small for the frame, or a terminal that takes no escape sequence, runs the typed form" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  local size
+  # The list needs 10 rows and 40 columns.
+  for size in "9 80" "24 39"; do
+    _kit_window $size
+    ui_keys ENTER
+    run _kit_picker_tui <<< "q"
+    assert_success
+    assert_output --partial "\"done\" to save, \"q\" to cancel"
+    assert_output --partial "Cancelled."
+    # No frame was drawn: a region hides the cursor as it opens and every
+    # frame it paints ends in ESC[J.
+    refute_output --partial $'\033[?25l'
+    refute_output --partial $'\033[J'
+  done
+  # One row more, one column more and the frame is drawn.
+  for size in "10 80" "24 40"; do
+    _kit_window $size
+    ui_keys QUIT
+    run _kit_picker_tui <<< "q"
+    assert_output --partial $'\033[?25l'
+    refute_output --partial "\"done\" to save"
+  done
+  _kit_window 24 80
+  _ui_terminal() { return 1; }
+  ui_keys ENTER
+  run _kit_picker_tui <<< "q"
+  assert_output --partial "\"done\" to save, \"q\" to cancel"
+  refute_output --partial $'\033[?25l'
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+}
+
+@test "kit: TUI a window made too small while the models stand hands the kit that was chosen and the models as turned to the typed form" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _kit_window 24 80
+  # The kit chosen and its worker turned to haiku, then the window shrinks
+  # to 9 rows: the terminal says so and the next key finds no room for a
+  # frame.
+  K=(ENTER RIGHT SHRINK DOWN)
+  KI=0
+  _ui_key() {
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+    if [ "$_UI_KEY" = SHRINK ]; then
+      _term_rows() { echo 9; }
+      _UI_WINCH=1
+      _UI_KEY=OTHER
+    fi
+  }
+  _kit_picker_tui > "$TEST_TEMP/out" <<< "done"
+  # The region is closed with its frame erased: up onto the blank line it
+  # opened with and everything below erased, then the cursor shown.
+  run grep -c $'\r\033\\[1A\033\\[J\033\\[?25h' "$TEST_TEMP/out"
+  assert_output "1"
+  run _kit_plain < "$TEST_TEMP/out"
+  assert_output --partial "  models: worker=haiku scout=sonnet"
+  assert_output --partial "    selection: plan-big-execute-small"
+  assert_output --partial "enabled for box"
+  run _box_kit_read "$CNAME"
+  assert_output "plan-big-execute-small"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
+  assert_output "haiku"
+}
+
+@test "kit: TUI a window made too small while the list stands hands the typed form the kit the box has, not the row under the cursor" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _kit_window 24 80
+  # The cursor on the kit and nothing chosen: done then enables nothing.
+  K=(SHRINK DOWN)
+  KI=0
+  _ui_key() {
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+    if [ "$_UI_KEY" = SHRINK ]; then
+      _term_cols() { echo 39; }
+      _UI_WINCH=1
+      _UI_KEY=OTHER
+    fi
+  }
+  _kit_picker_tui > "$TEST_TEMP/out" <<< "done"
+  run _kit_plain < "$TEST_TEMP/out"
+  assert_output --partial "\"done\" to save, \"q\" to cancel"
+  refute_output --partial "selection:"
+  assert_output --partial "No kit enabled. Models saved."
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+}
+
+@test "kit: TUI enter on a kit of a box made before kits ends the screen with the offer to rebuild under its frame" {
+  mock_docker_ps ""
+  mock_docker_ps_a "$CNAME"
+  _container_has_kit_mounts() { return 1; }
+  # What was typed at the frame is dropped before the question: the drain
+  # is asked for. Off a terminal it drops nothing, so its call is noted.
+  _ui_drain() { _UI_DRAIN=0; echo "DRAINED"; }
+  _kit_window 24 80
+  ui_keys ENTER ENTER
+  run _kit_picker_tui <<< "n"
+  assert_success
+  local out
+  out="$(_kit_plain <<< "$output")"
+  # No models: the screen ended at the first enter.
+  run grep -c "agent models" <<< "$out"
+  assert_output "0"
+  run grep -c "needs a rebuild" <<< "$out"
+  assert_output "1"
+  # One blank line between the frame's key hints and the offer, which is
+  # the one the region leaves under a frame it keeps.
+  run grep -A2 "↑/↓ move  ⏎ choose  q cancel" <<< "$out"
+  assert_line --index 1 --partial "This box was created before kits existed"
+  run grep -B1 "Rebuild now?" <<< "$out"
+  assert_line --index 0 "DRAINED"
+  run grep -c "Kept as is. Nothing changed." <<< "$out"
+  assert_output "1"
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+  # A yes rebuilds: the box is removed and the kit is on for the next one.
+  ui_keys ENTER
+  run _kit_picker_tui <<< "y"
+  assert_success
+  run _box_kit_read "$CNAME"
+  assert_output "plan-big-execute-small"
+  run grep -q "^docker rm -f $CNAME" "$DOCKER_CALLS"
+  assert_success
+  # The direct grammar keeps its own blank line above the offer.
+  run cmd_kit plan-big-execute-small <<< "n"
+  run sed -n 1p <<< "$output"
+  assert_output ""
+}
+
+@test "kit: TUI a box that gained its kit mounts between the key and the offer gets the kit with the models as saved" {
+  mock_docker_ps ""
+  mock_docker_ps_a "$CNAME"
+  # No mounts when the screen asks, mounts when the offer asks again.
+  echo 0 > "$TEST_TEMP/asked"
+  _container_has_kit_mounts() {
+    local n
+    n="$(cat "$TEST_TEMP/asked")"
+    echo $(( n + 1 )) > "$TEST_TEMP/asked"
+    [ "$n" -ge 1 ]
+  }
+  _box_has_live_agent() { return 1; }
+  _kit_window 24 80
+  ui_keys ENTER
+  run _kit_picker_tui < /dev/null
+  assert_success
+  refute_output --partial "needs a rebuild"
+  assert_output --partial "enabled for box"
+  run _box_kit_read "$CNAME"
+  assert_output "plan-big-execute-small"
 }
 
 # ── [kits] config writer ─────────────────────────────────────────────────────

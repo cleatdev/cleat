@@ -1328,10 +1328,63 @@ EOF
   run _kit_picker_text <<< $'plan-big-execute-small\nworker=haiku\ndone'
   assert_success
   assert_output --partial "enabled for box"
+  # Each typed line is answered with what it set.
+  assert_output --partial "selection: plan-big-execute-small"
+  assert_output --partial "worker model: haiku"
   run _box_kit_read "$CNAME"
   assert_output "plan-big-execute-small"
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
   assert_output "haiku"
+}
+
+@test "kit: text picker done with no kit named keeps the kit the box has and saves the models" {
+  # The choice starts as what the box has. A model typed and then done must
+  # not read as none, which would turn the kit off.
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  run _kit_picker_text <<< $'scout=haiku\ndone'
+  assert_success
+  refute_output --partial "disabled"
+  assert_output --partial "enabled for box"
+  run _box_kit_read "$CNAME"
+  assert_output "plan-big-execute-small"
+  run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits scout_model
+  assert_output "haiku"
+}
+
+@test "kit: text picker takes a line that ends in a carriage return, or starts with one, as the word it holds" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  # A line piped from a Windows tool ends in a carriage return, which the
+  # shell's own read leaves on it where it takes spaces and tabs off: q is
+  # q and no kit of that name is looked for.
+  run _kit_picker_text <<< $'q  \r'
+  assert_success
+  assert_output --partial "Cancelled"
+  refute_output --partial "Unknown kit"
+  # In front of the word too.
+  run _kit_picker_text <<< $'\r  q'
+  assert_success
+  assert_output --partial "Cancelled"
+  refute_output --partial "Unknown kit"
+  # A kit named that way is the kit.
+  run _kit_picker_text <<< $'plan-big-execute-small\r\ndone\r'
+  assert_success
+  assert_output --partial "enabled for box"
+}
+
+@test "kit: text picker done on a kit for a box made before kits offers the rebuild and a no changes nothing" {
+  mock_docker_ps ""
+  mock_docker_ps_a "$CNAME"
+  _container_has_kit_mounts() { return 1; }
+  run _kit_picker_text <<< $'plan-big-execute-small\ndone\nn'
+  assert_success
+  assert_output --partial "needs a rebuild"
+  assert_output --partial "Kept as is. Nothing changed."
+  refute_output --partial "enabled for box"
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
 }
 
 @test "kit: text picker q cancels with nothing written" {
@@ -1377,6 +1430,7 @@ EOF
   _box_kit_write "$CNAME" "plan-big-execute-small"
   run _kit_picker_text <<< $'none\ndone'
   assert_success
+  assert_output --partial "selection: none"
   assert_output --partial "disabled"
   [ ! -f "$CLEAT_KITS_DIR/$CNAME" ]
 }
@@ -1387,6 +1441,21 @@ EOF
   run _kit_picker_text <<< "q"
   assert_success
   assert_output --partial "Flagship judgment"
+  # In a window wider than the pane of the drawn screen a description is
+  # folded at the pane's columns, not at the window's: it stands on the
+  # seven lines it has there, from column 7.
+  _kit_window 24 80
+  run _kit_picker_text <<< "q"
+  run _kit_plain <<< "$output"
+  assert_line "      Run your session on Fable 5.1: it plans and reviews while"
+  assert_line "      Adapted from Anthropic's coordinator-pattern cookbook."
+  # The line about the models has no such cap. It is folded to the window.
+  assert_line "  models: worker=sonnet scout=sonnet (global, all kitted boxes; planner = your"
+  assert_line "  session's model)"
+  # The models are the config's, each role its own.
+  printf '[kits]\nworker_model = haiku\nscout_model = opus\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _kit_picker_text <<< "q"
+  assert_output --partial "models: worker=haiku scout=opus (global"
 }
 
 @test "kit: text picker stands under the head of the drawn screen" {
@@ -1407,6 +1476,50 @@ EOF
   # It starts from what the box has and what the config holds: nothing was
   # chosen on a drawn screen, so it names no selection of its own.
   refute_output --partial "selection:"
+  # Under the head: a row for the kit with what it is on seven lines, the
+  # row of none, the models, what to type and the prompt, with one blank
+  # line between the parts. The filled dot is on what the box has. The
+  # answer to q stands after the prompt, since a pipe echoes nothing.
+  run sed -n 5p <<< "$out"
+  assert_output "    ○ plan-big-execute-small"
+  run sed -n '13,$p' <<< "$out"
+  assert_output "    ● none (your own config, no kit)
+
+  models: worker=sonnet scout=sonnet (global, all kitted boxes; planner = your
+  session's model)
+
+  Select: a kit name or \"none\"; worker=<model> / scout=<model>;
+  \"done\" to save, \"q\" to cancel
+  >   ▸ Cancelled."
+  # With the kit on the dot is on the kit and the dot of none is empty.
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  run _kit_picker_text <<< "q"
+  run _kit_plain <<< "$output"
+  assert_line "    ● plan-big-execute-small"
+  assert_line "    ○ none (your own config, no kit)"
+}
+
+@test "kit: text picker reads the window itself, so a terminal the drawn screen never measured gets lines that fit it" {
+  # A terminal that takes no escape sequence is refused before the screen
+  # kit measures it. The typed form measures: at 44 columns the head is cut
+  # and the lines under it are folded.
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  eval "_term_rows() { echo 24; }; _term_cols() { echo 44; }"
+  assert_equal "$_UI_COLS" 80
+  run _kit_picker_text <<< "q"
+  assert_success
+  local out
+  out="$(_kit_plain <<< "$output")"
+  run sed -n 2p <<< "$out"
+  assert_output "  Cleat kits (curated Claude pre-configur…"
+  run sed -n 3p <<< "$out"
+  assert_output "  Box: main · other boxes: cleat kit <na…"
+  run sed -n 6p <<< "$out"
+  assert_output "      Run your session on Fable 5.1: it"
+  run printf '%s\n' "$out"
+  assert_line "  models: worker=sonnet scout=sonnet"
+  assert_line "  Select: a kit name or \"none\";"
 }
 
 # ── The drawn screen (the kit screen on the screen kit) ─────────────────────
@@ -1537,6 +1650,41 @@ _kit_widest_wide() {
   assert_equal "$_KIT_NOW" -1
   run _kit_rows 0
   refute_output --partial "now"
+}
+
+@test "kit screen: a load starts the screen afresh, whatever stood before it: the box, the rows with what each is, the longest name, both cursors and the list as the view" {
+  _kit_window 24 80
+  # What a screen before this one left: another box, a kit with a longer
+  # name among the rows, the cursor on the last of three, the models open
+  # with the scout under their cursor.
+  local known=("${KNOWN_KITS[@]}")
+  KNOWN_KITS=(plan-big-execute-small a-kit-with-a-name-longer-than-any-kit-has)
+  _kit_load
+  assert_equal "${#_KIT_NAME[@]}" 3
+  assert_equal "$_KIT_NAMEW" 41
+  _KIT_BOX=other
+  _KIT_CUR=2
+  _KIT_VIEW=models
+  _KIT_MCUR=1
+  KNOWN_KITS=("${known[@]}")
+  _kit_load
+  # The box of the screen is main and its Box line says so.
+  assert_equal "$_KIT_BOX" main
+  # Two rows and what the pane says of each, one for one.
+  assert_equal "${_KIT_NAME[*]}" "plan-big-execute-small none"
+  assert_equal "${#_KIT_ABOUT[@]}" 2
+  # The names are padded to the longest of these rows, not of the rows
+  # before: the words of none start two columns after it.
+  assert_equal "$_KIT_NAMEW" 22
+  # It opens on the list with the cursor on its first row and the models,
+  # once opened, with theirs on the worker.
+  assert_equal "$_KIT_VIEW" list
+  assert_equal "$_KIT_CUR" 0
+  assert_equal "$_KIT_MCUR" 0
+  run _kit_rows 0
+  assert_line "  Box: main · other boxes: cleat kit <name> <box>"
+  assert_line "  ▸ ● plan-big-execute-small"
+  assert_line "    ○ none                    your own config, no kit                     now"
 }
 
 @test "kit screen: from 79 columns none has its words and now stands in column 75, in a narrower window now follows the names" {
@@ -1783,6 +1931,9 @@ _kit_widest_wide() {
   _kit_ring worker claude-sonnet-5
   assert_equal "${_KIT_WRING[*]}" "sonnet haiku opus inherit claude-sonnet-5"
   assert_equal "${_KIT_WRING[_KIT_WI]}" "claude-sonnet-5"
+  # By its number, the fifth stop: a number under zero would read as the
+  # last stop on a newer bash and as an error on bash 3.2.
+  assert_equal "$_KIT_WI" 4
   _kit_turn worker next
   assert_equal "${_KIT_WRING[_KIT_WI]}" "sonnet"
   _kit_turn worker prev
@@ -1914,6 +2065,9 @@ _kit_widest_wide() {
   run _kit_picker_tui
   assert_success
   assert_output --partial "disabled"
+  # The region is closed before the line that says so: the cursor under the
+  # frame with one blank line between and shown again.
+  assert_output --regexp $'\n\n\033\\[\\?25h.*disabled'
   run test -e "$CLEAT_KITS_DIR/$CNAME"
   assert_failure
   # Up past the first row stays on it: the kit, whose models open.
@@ -1932,6 +2086,9 @@ _kit_widest_wide() {
   run _kit_picker_tui
   assert_success
   assert_output --partial "Cancelled."
+  # The region is closed before the closing line: the cursor under the
+  # frame with one blank line between and shown again.
+  assert_output --regexp $'\n\n\033\\[\\?25h.*Cancelled\\.'
   run test -e "$CLEAT_KITS_DIR/$CNAME"
   assert_failure
   # Esc on the list is q: there is no level above it. It is the one key the

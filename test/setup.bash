@@ -373,6 +373,49 @@ ui_keys() {
   }
 }
 
+# Typing that holds an Esc and goes on later, for a test of a typed field.
+# Esc alone goes back once nothing has followed it for a second
+# (_read_esc_rest). What is typed after it must then stay unread.
+#
+# The writer of such a test used to sleep a fixed two seconds after the Esc.
+# That held only while the field read the Esc within the first of them. The
+# field draws its frame first. Under bats, whose DEBUG trap runs on every
+# command, one frame of the egress editor takes half a second on bash 3.2.
+# On a machine busy with other runs the field reached its Esc more than a
+# second late, the later typing landed inside Esc's second and read as a key
+# chord: the field stayed open and took the typing for its line (2026-11-19,
+# the bash 3.2 leg of a whole-suite run).
+#
+# ui_esc_watch, called by the test first, leaves a mark each time the kit
+# starts to read what follows an Esc. ui_typed_esc_then is the writer: it
+# types <keys that end in Esc>, waits for that mark, waits <seconds> more
+# and types <the rest>. Both texts are printf formats (\033, \n). So the
+# seconds count from the moment the field has read its Esc, however slow
+# the shell that draws it. With no mark after twenty seconds it types the
+# rest all the same, so a field that never reads an Esc fails its test and
+# does not hang it.
+ui_esc_watch() {
+  rm -f "$TEST_TEMP/esc-read"
+  eval "_ui_esc_rest_real() $(declare -f _read_esc_rest | sed 1d)"
+  _read_esc_rest() {
+    : > "$TEST_TEMP/esc-read"
+    _ui_esc_rest_real
+  }
+}
+ui_typed_esc_then() {                    # <keys that end in Esc> <seconds> <the rest>
+  local n=0
+  # A mark an earlier field of the same test left is not this one's.
+  rm -f "$TEST_TEMP/esc-read"
+  # The keys are a printf format on purpose.
+  printf "$1"
+  until [ -e "$TEST_TEMP/esc-read" ] || [ "$n" -ge 200 ]; do
+    sleep 0.1
+    n=$(( n + 1 ))
+  done
+  sleep "$2"
+  printf "$3"
+}
+
 # A host with no jq. A function override is the reliable mocking level here
 # (testing rule 5): PATH surgery cannot hide jq from `command -v` without
 # rebuilding a minimal PATH that cmd_run would then be missing half of.

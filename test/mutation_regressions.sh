@@ -23520,6 +23520,219 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_kit_library_title" "cmd_kit list shows the library and this project's selections" "$CLI" "$KITS_BATS"
 
+# ── cleat kit: the lines a sweep found no test holding (2026-11-19) ──
+# Every line of the kit screen's functions was taken out once and the tests
+# of kits.bats run. These are the lines whose loss no test saw.
+#
+# A load left the box, the pane's texts, the longest name, both cursors or
+# the view of the screen before it.
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  _KIT_BOX=main$/d
+}
+SED
+try "vnext_kit_load_afresh_box" "a load starts the screen afresh" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  _KIT_ABOUT=()$/d
+}
+SED
+try "vnext_kit_load_afresh_about" "a load starts the screen afresh" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  _KIT_NAMEW=4$/d
+}
+SED
+try "vnext_kit_load_afresh_namew" "a load starts the screen afresh" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  _KIT_CUR=0$/d
+}
+SED
+try "vnext_kit_load_afresh_cur" "a load starts the screen afresh" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  _KIT_VIEW=list$/d
+}
+SED
+try "vnext_kit_load_afresh_view" "a load starts the screen afresh" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_load()/,/^}$/{
+  /^  _KIT_MCUR=0$/d
+}
+SED
+try "vnext_kit_load_afresh_mcur" "a load starts the screen afresh" "$CLI" "$KITS_BATS"
+
+# A model pinned by hand stood on a stop under zero, which bash 5 reads as
+# the last stop and bash 3.2 as an error.
+cat > "$SED_TMP" << 'SED'
+/^_kit_ring()/,/^}$/{
+  /^    at=\$(( \${#ring\[@\]} - 1 ))$/d
+}
+SED
+try "vnext_kit_ring_pin_by_number" "a role's model goes round the stock choices and a model pinned by hand is one stop more" "$CLI" "$KITS_BATS"
+
+# The region was not closed before the line that turning the kit off prints,
+# or before Cancelled.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  /^    none)$/,/^      _kit_disable /s@^      _ui_close keep$@      :@
+}
+SED
+try "vnext_kit_none_closes_region" "ENTER disables an enabled kit" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  /^    \*)$/,/^      info "Cancelled\." ;;$/s@^      _ui_close keep$@      :@
+}
+SED
+try "vnext_kit_cancel_closes_region" "TUI picker q cancels with nothing written" "$CLI" "$KITS_BATS"
+
+# The typed form. A description was folded to the window where the window
+# is wider than the pane. The models shown were the default and not the
+# config's. Done with no kit named turned the kit off. It did not measure
+# the window. The dots, the blank lines, the line that says what to type
+# and the prompt. A line with a carriage return at its end or its start. No
+# offer to rebuild a box made before kits. No answer to a typed line.
+cat > "$SED_TMP" << 'SED'
+/^_kit_say()/,/^}$/{
+  /^  if \[ -n "\${3:-}" \] && \[ "\$w" -gt "\$3" \]; then w="\$3"; fi$/d
+}
+SED
+try "vnext_kit_text_desc_cap" "text picker lists kit descriptions" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    worker="\$(_kit_agent_model worker "\$_KIT_DEFAULT_MODEL")"$@    worker="$_KIT_DEFAULT_MODEL"@
+}
+SED
+try "vnext_kit_text_models_config_worker" "text picker lists kit descriptions" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    scout="\$(_kit_agent_model scout "\$_KIT_DEFAULT_MODEL")"$@    scout="$_KIT_DEFAULT_MODEL"@
+}
+SED
+try "vnext_kit_text_models_config_scout" "text picker lists kit descriptions" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^  choice="\$selected"$@  choice=""@
+}
+SED
+try "vnext_kit_text_keeps_kit" "text picker done with no kit named keeps the kit the box has" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^  _ui_measure$/d
+}
+SED
+try "vnext_kit_text_measures" "text picker reads the window itself" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    \[\[ "\$selected" == "\$k" \]\] && marker=@    [[ -n "$k" ]] \&\& marker=@
+}
+SED
+try "vnext_kit_text_kit_dot" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^  \[\[ -z "\$selected" \]\] && marker=@  [[ -n "$selected" ]] \&\& marker=@
+}
+SED
+try "vnext_kit_text_none_dot" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^  echo -e "    \${marker} none /,/^  _kit_say 2 "models: /{
+    /^  echo ""$/d
+  }
+}
+SED
+try "vnext_kit_text_blank_under_none" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^  _kit_say 2 "models: /,/^  _kit_say 2 "Select: /{
+    /^  echo ""$/d
+  }
+}
+SED
+try "vnext_kit_text_blank_under_models" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^  _kit_say 2 "Select: /d
+}
+SED
+try "vnext_kit_text_select_line" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    echo -n "  > "$@    :@
+}
+SED
+try "vnext_kit_text_prompt" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^    input="\${input#"\${input%%\[!\[:space:\]\]\*}"}"$/d
+}
+SED
+try "vnext_kit_text_trim_front" "text picker takes a line that ends in a carriage return" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^    input="\${input%"\${input##\*\[!\[:space:\]\]}"}"$/d
+}
+SED
+try "vnext_kit_text_trim_back" "text picker takes a line that ends in a carriage return" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  /^          _kit_prekit_offer "\$choice" "\$box" "\$cname" || return 0$/d
+}
+SED
+try "vnext_kit_text_prekit_offer" "text picker done on a kit for a box made before kits" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^        echo -e "    \${DIM}selection: none\${RESET}"$@        :@
+}
+SED
+try "vnext_kit_text_says_none" "text picker none disables an enabled kit on done" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^          echo -e "    \${DIM}\${_role} model: \${_val}\${RESET}"$@          :@
+}
+SED
+try "vnext_kit_text_says_model" "text picker enables a kit and saves a model override on done" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^          echo -e "    \${DIM}selection: \${input}\${RESET}"$@          :@
+}
+SED
+try "vnext_kit_text_says_kit" "text picker enables a kit and saves a model override on done" "$CLI" "$KITS_BATS"
+
+# ── The tests that type after an Esc count from the field's own read ──
+# The writer of such a test slept a fixed time after the Esc. On a slow
+# shell the later typing then landed inside Esc's second. Without the wait
+# for the field's read the test with a frame of a second and a half fails.
+cat > "$SED_TMP" << 'SED'
+/^ui_typed_esc_then()/,/^}$/{
+  /^  until \[ -e "\$TEST_TEMP\/esc-read" \]/,/^  done$/d
+}
+SED
+try "vnext_test_esc_writer_waits" "a test of Esc in a typed field failed on a slow shell" "$SETUP_BASH" "$REGRESSIONS"
+
 # ── The screen kit counts characters whatever the locale ──
 # In a shell with no UTF-8 locale bash counts bytes. The kit then looked for
 # no locale to count under, or one of its counting functions forgot to ask.

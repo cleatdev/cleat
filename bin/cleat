@@ -38658,7 +38658,7 @@ _kit_measure() {
 # dim word now marks the kit the box has. To turn it back, give the mark by
 # _KIT_NOW where it is given by _KIT_CUR and hand the row no tag.
 _kit_frame() {
-  local i=0 n="${#_KIT_NAME[@]}" mark tag about tagcol w
+  local i=0 n="${#_KIT_NAME[@]}" mark tag about="" tagcol w
   _kit_measure || return 1
   _ui_begin
   _ui_title "Cleat kits" "curated Claude pre-configurations"
@@ -38669,7 +38669,7 @@ _kit_frame() {
   while [ "$i" -lt "$n" ]; do
     if [ "$i" = "$_KIT_CUR" ]; then mark=radio-on; else mark=radio-off; fi
     if [ "$i" = "$_KIT_NOW" ]; then tag=now; else tag=""; fi
-    about=""
+    # None is the last row, so no row after it could take its words.
     if [ "$i" = $(( n - 1 )) ] && [ "$_UI_COLS" -ge "$_KIT_WIDE_COLS" ]; then about="your own config, no kit"; fi
     _ui_row $(( i == _KIT_CUR )) "$mark" "${_KIT_NAME[i]}" "$_KIT_NAMEW" "$about" "$tag" "$tagcol"
     i=$(( i + 1 ))

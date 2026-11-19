@@ -10276,16 +10276,18 @@ pack = npm"
 @test "regression vNEXT: Esc did not leave the egress editor's add-a-host prompt" {
   # The prompt read a whole line, so Esc went into the name and the prompt
   # stayed open for whatever was typed next. Only an empty line went back.
-  # Here Esc is pressed and a name is typed seconds later: the prompt must
-  # be gone by then and leave the name unread. fd 7, since bats owns fd 3.
+  # Here Esc is pressed and a name is typed seconds after the prompt read
+  # it: the prompt must be gone by then and leave the name unread. fd 7,
+  # since bats owns fd 3.
   mkdir -p "$TEST_TEMP/proj"
   cd "$TEST_TEMP/proj"
   _term_rows() { echo 30; }
   _term_cols() { echo 100; }
   _egress_editor_load ""
   _egress_measure
+  ui_esc_watch
   local rc=0 rest=""
-  exec 7< <(printf 'registry.example.com\033'; sleep 3; printf 'docs.rs\n')
+  exec 7< <(ui_typed_esc_then 'registry.example.com\033' 3 'docs.rs\n')
   _egress_add_prompt <&7 > "$TEST_TEMP/out" || rc=$?
   IFS= read -r rest <&7 || true
   exec 7<&-
@@ -14466,4 +14468,50 @@ ssh"
     run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' <<< "$_UI_F"
     assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
   done
+}
+
+@test "regression vNEXT: a test of Esc in a typed field failed on a slow shell, where the typing after the Esc landed inside its second" {
+  # The tests that type Esc into a prompt of the egress editor and more
+  # later had a writer that slept a fixed two seconds after the Esc. Esc
+  # alone goes back once nothing has followed it for a second. A field draws
+  # its frame before it reads a key. Under bats one frame of the editor
+  # takes half a second on bash 3.2, more since the screen kit counts under
+  # a UTF-8 locale in a shell that has none. On a machine busy with other
+  # runs the field read its Esc more than a second after it was written. The
+  # later typing then came inside Esc's second, read as a key chord and the
+  # field took it for its line: the bash 3.2 leg of a whole-suite run failed
+  # in "Esc goes back from every prompt" with a host added. The writer
+  # counts its seconds from the field's own read of the Esc now
+  # (ui_esc_watch and ui_typed_esc_then, test/setup.bash). Here the frame
+  # takes a second and a half, so a writer that slept two seconds from its
+  # own start types the rest half a second after the field read the Esc.
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  _ui_measure
+  _ui_colours
+  _slow_frame() {
+    sleep 1.5
+    _ui_begin
+    _ui_title "Cleat config" "drawn by a slow shell"
+    _ui_blank
+    _ui_keys "↑/↓ move" "q cancel"
+    return 0
+  }
+  ui_esc_watch
+  local rc=0 rest=""
+  exec 7< <(ui_typed_esc_then 'ab\033' 2 'later\n')
+  _ui_field "Name >" _slow_frame <&7 > "$TEST_TEMP/out" || rc=$?
+  IFS= read -r rest <&7 || true
+  exec 7<&-
+  # Esc went back with nothing taken and what was typed later is unread.
+  assert_equal "$rc" 1
+  assert_equal "$_UI_IN" ""
+  assert_equal "$rest" "later"
+  # The watch leaves its mark when the kit starts to read what follows an
+  # Esc and changes nothing of what is read: an arrow is the arrow.
+  rm -f "$TEST_TEMP/esc-read"
+  _ui_key < <(printf '\033[B')
+  assert_equal "$_UI_KEY" DOWN
+  run test -e "$TEST_TEMP/esc-read"
+  assert_success
 }

@@ -1384,17 +1384,21 @@ allow = registry.yarnpkg.com"
 }
 
 @test "egress picker: Esc goes back from every prompt and changes nothing" {
-  # Each prompt gets Esc, then more typing two seconds later, well after Esc
-  # has had its second. The prompt must be gone by then and leave that typing
-  # unread, so end of input cannot stand in for Esc. fd 7: bats owns fd 3.
+  # Each prompt gets Esc, then more typing two seconds after the prompt has
+  # read it, well after Esc has had its second. The prompt must be gone by
+  # then and leave that typing unread, so end of input cannot stand in for
+  # Esc. The two seconds count from the prompt's own read of the Esc
+  # (ui_typed_esc_then, test/setup.bash): counted from the writer's side they
+  # were spent while a slow shell still drew the frame. fd 7: bats owns fd 3.
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
   _egress_editor_load ""
   _egress_measure
+  ui_esc_watch
   local rest rc
   # Add a host: what was typed is dropped.
   rc=0
-  exec 7< <(printf 'docs.rs\033'; sleep 2; printf 'later.example.com\n')
+  exec 7< <(ui_typed_esc_then 'docs.rs\033' 2 'later.example.com\n')
   _egress_add_prompt <&7 > "$TEST_TEMP/out.add" || rc=$?
   IFS= read -r rest <&7 || true
   exec 7<&-
@@ -1407,7 +1411,7 @@ allow = registry.yarnpkg.com"
   # Find a pack: the filter stays as it was.
   _EGE_FILTER=git
   _egress_rows_build
-  exec 7< <(printf 'npm\033'; sleep 2; printf 'later\n')
+  exec 7< <(ui_typed_esc_then 'npm\033' 2 'later\n')
   _egress_filter_prompt <&7 > "$TEST_TEMP/out.find"
   IFS= read -r rest <&7 || true
   exec 7<&-
@@ -1421,7 +1425,7 @@ allow = registry.yarnpkg.com"
   _egress_hosts_open "$_EGX"
   _EG_HCUR=$(( ${#_EGH[@]} - 1 ))
   rc=0
-  exec 7< <(printf 'acme\033'; sleep 2; printf 'later\n')
+  exec 7< <(ui_typed_esc_then 'acme\033' 2 'later\n')
   _egress_fill_prompt <&7 > "$TEST_TEMP/out.fill" || rc=$?
   IFS= read -r rest <&7 || true
   exec 7<&-
@@ -1446,7 +1450,8 @@ allow = registry.yarnpkg.com"
   # The keys after the prompt come from the list: the prompt reads its own
   # line from stdin, which goes on after Esc has had its second.
   _keys $(_downs "$add") SPACE UP QUIT
-  run _egress_picker_tui "" < <(printf 'docs.rs\033'; sleep 2; printf 'x\n')
+  ui_esc_watch
+  run _egress_picker_tui "" < <(ui_typed_esc_then 'docs.rs\033' 2 'x\n')
   assert_success
   run _plain "$output"
   refute_output --partial "Added"
@@ -1460,7 +1465,8 @@ allow = registry.yarnpkg.com"
   _egress_measure
   local rest rc=0
   # Esc twice goes back. What is typed later stays unread.
-  exec 7< <(printf 'docs.rs\033\033'; sleep 2; printf 'x\n')
+  ui_esc_watch
+  exec 7< <(ui_typed_esc_then 'docs.rs\033\033' 2 'x\n')
   _egress_add_prompt <&7 > "$TEST_TEMP/out" || rc=$?
   IFS= read -r rest <&7 || true
   exec 7<&-

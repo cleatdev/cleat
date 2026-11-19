@@ -6238,10 +6238,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_sessions_page_fits_list" "viewport never exceeds the number of sessions" "$CLI" "$SESSIONS_BATS"
 
-# Erasing a line BEFORE its replacement text is the blink.
+# Erasing a line BEFORE its replacement text is the blink. The frame of the
+# session list is made of the kit's builders now, so the erase is the kit's:
+# what breaks it there for cleat config and the egress editor
+# (vnext_screens_config_erase_per_key) is run against the session screen's
+# own test too.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s|buf="\${buf}\${line}.033\[K.n"|buf="${buf}\\033[2K${line}\\n"|
+/^_ui_line()/,/^}$/{
+  s@^  _UI_F+="\$1\${_UI_K}"$@  _UI_F+=$'\\033[2K'"$1"@
 }
 SED
 try "vnext_sessions_no_leading_erase" "frame never blanks a line before rewriting" "$CLI" "$SESSIONS_BATS"
@@ -6273,19 +6277,24 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_sessions_zero_size_rejected" "_term_size rejects a zero size" "$CLI" "$SESSIONS_BATS"
 
-# The action screen must be width-managed or it walks on a narrow terminal.
+# The menu's rows are the kit's rows, so no line of the session screen can
+# make one wider than its window: whatever it hands over is cut. The cut is
+# the builder's. Taken out there, a row of the menu is 57 columns in any
+# window, as the hand-made menu was.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_action_draw()/,/^}$/{
-  /\[\[ \${#desc} -gt \$room \]\] && desc=/d
+/^_ui_row()/,/^}$/{
+  s@^      _ui_cut "\$desc" \$(( room - 2 ))$@      _UI_T="$desc"@
 }
 SED
-try "vnext_sessions_action_width" "action screen never exceeds the terminal width" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_action_width" "the menu never passes the window's last column but one" "$CLI" "$SESSIONS_BATS"
 
-# Without truncation a long title wraps, the frame emits more physical lines
-# than the reposition moves up, and the block walks down the screen.
+# Without truncation a long title wraps, the frame is a line taller than the
+# way up counts and the screen walks down the window. A row of the list is the
+# kit's table row, which cuts the title: handed over as a part of the columns
+# before it, the title would be cut with them and lose its place.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  /\[\[ \${#t} -gt \$rm \]\] && t=/d
+/^_sessions_list_frame()/,/^}$/{
+  s/^    _ui_table \$(( n == _SESS_CURSOR )) "\${_SESS_META\[n\]}" "\${_SESS_TITLE\[n\]}"$/    _ui_table $(( n == _SESS_CURSOR )) "${_SESS_META[n]}  ${_SESS_TITLE[n]}" ""/
 }
 SED
 try "vnext_sessions_row_truncated" "a long title is truncated to the terminal width" "$CLI" "$SESSIONS_BATS"
@@ -6343,25 +6352,35 @@ try "vnext_tui_echo_off" "echo-off saves the whole termios state" "$CLI" "$SESSI
 cat > "$SED_TMP" << 'SED'
 s/^_SESSIONS_MIN_COLS=40$/_SESSIONS_MIN_COLS=1/
 SED
-try "vnext_sessions_min_cols_gate" "terminal too narrow for a row is refused" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_min_cols_gate" "a window too narrow for a row gets the plain list" "$CLI" "$SESSIONS_BATS"
 
-# The narrow check must read the RAW width; _term_cols floors at 40 and so can
-# never report a narrower terminal.
+# The least width must be read from the window as it is. _term_cols floors at
+# 40 for a layout's benefit and so can never tell a narrower terminal. The
+# reading is the kit's.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_too_narrow()/,/^}$/{
-  s|^  c="\$(_term_size)"|  c="$(_term_cols)"|
-  /c="\${c#\* }"/d
+/^_ui_measure()/,/^}$/{
+  s/_term_cols real/_term_cols/
 }
 SED
-try "vnext_sessions_narrow_raw_width" "narrow check reads the raw width" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_narrow_raw_width" "the least width is read from the window as it is" "$CLI" "$SESSIONS_BATS"
 
-# A frame that shrank leaves the taller frame's tail painted below it.
+# A window made shorter: the viewport is sized again once the kit read the
+# new window. Without that measure the list keeps the rows of the taller
+# window and its frame no longer fits.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_picker_tui()/,/^}$/{
-  s/printf .\\033\[J./:/
+/^_sessions_list_frame()/,/^}$/{
+  s/ || \[ "\$_SESS_ROWS" != "\$_UI_ROWS" \] || \[ "\$_SESS_COLS" != "\$_UI_COLS" \]; then$/; then/
 }
 SED
-try "vnext_sessions_shrink_erase" "frame that shrank erases the taller frame" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_shrink_measures" "a window made shorter while the list stands shows fewer rows" "$CLI" "$SESSIONS_BATS"
+
+# And the columns alone: a window made narrower with its rows as they were.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s/ || \[ "\$_SESS_COLS" != "\$_UI_COLS" \]; then$/; then/
+}
+SED
+try "vnext_sessions_narrow_measures" "a measure is due after a load and after a window of other rows or columns" "$CLI" "$SESSIONS_BATS"
 
 # A rename APPENDS, so it needs the same containment guard a delete has.
 cat > "$SED_TMP" << 'SED'
@@ -6372,11 +6391,22 @@ SED
 try "vnext_sessions_rename_containment" "rename refuses a symlinked transcript" "$CLI" "$SESSIONS_BATS"
 
 # printf pads to nine but does not truncate to it, so a 10-character age or
-# size pushes every row one column past the terminal and wraps it.
+# size pushed its row one column to the right of every other. In the rows of
+# the drawn list first, then in the rows of the plain one.
 cat > "$SED_TMP" << 'SED'
-s/%-9.9s %9.9s/%-9s %9s/g
+/^_sessions_load_rows()/,/^}$/{
+  s/%-9.9s %9.9s/%-9s %9s/
+}
 SED
-try "vnext_sessions_meta_col_clamp" "absurd age cannot push a full row past" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_meta_col_clamp" "an absurd age cannot push the id and the title out of their columns" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_meta_col_clamp_size" "an absurd size cannot push the id and the title out of their columns either" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_plain_row()/,/^}$/{
+  s/%-9.9s %9.9s/%-9s %9s/
+}
+SED
+try "vnext_sessions_plain_col_clamp" "an absurd age cannot push the id and the title out of their columns" "$CLI" "$SESSIONS_BATS"
 
 # The sidecar is written inside the box, so an unbounded read is a lever on
 # host memory.
@@ -6434,48 +6464,96 @@ s/_sessions_safe_title "\$title"/_sessions_safe_str "$title"/
 SED
 try "vnext_sessions_confirm_title_clamp" "huge title cannot scroll the delete confirmation" "$CLI" "$SESSIONS_BATS"
 
-# The cursor-up count must equal the frame's physical line count, or the block
-# walks down the screen one row per keypress.
+# The cursor-up count must equal the frame's physical line count, or the frame
+# walks down the screen one row per keypress. The way up is the kit's
+# painter's: one short there and every paint of the session screen is.
+cat > "$SED_TMP" << 'SED'
+/^_ui_paint()/,/^}$/{
+  s/^  if \[ "\$_UI_N" -gt 1 \]; then up=\$'\\033\['"\$(( _UI_N - 1 ))A"; fi$/  if [ "$_UI_N" -gt 2 ]; then up=$'\\033['"$(( _UI_N - 2 ))A"; fi/
+}
+SED
+try "vnext_sessions_updown_balance" "every paint moves up exactly the lines its frame wrote" "$CLI" "$SESSIONS_BATS"
+
+# A measure forks, so it is asked for only when one is due. Asked for on
+# every frame it is two forks a key, which is most of what the kit's loop
+# removed. First the frame that always measures, then the measure that never
+# says it is done.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s/^  if \[ "\$_SESS_GEOM_DIRTY" != 0 \] || .*; then$/  if true; then/
+}
+SED
+try "vnext_sessions_frame_no_fork" "a key writes one frame and forks nothing" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_measure()/,/^}$/{
+  /^  _SESS_GEOM_DIRTY=0$/d
+}
+SED
+try "vnext_sessions_measure_clears_dirty" "a key writes one frame and forks nothing" "$CLI" "$SESSIONS_BATS"
+
+# A window narrowed under the screen's least width while the list stands must
+# get the plain list, not a closed screen with nothing under it.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^    block=\$(( _SESS_PAGE + 3 ))/    block=$(( _SESS_PAGE + 2 ))/
+  s/_ui_loop _sessions_list_frame _sessions_list_key || _UI_ACT=small$/_ui_loop _sessions_list_frame _sessions_list_key || _UI_ACT=close/
 }
 SED
-try "vnext_sessions_updown_balance" "loop moves up exactly as many lines" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_narrow_midsession" "a window made too narrow while the list stands gets the plain list" "$CLI" "$SESSIONS_BATS"
 
-# A $(printf ...) per row is a fork per row, which is most of what the redraw
-# rewrite removed.
-cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s/^      printf -v meta /      meta=$(printf /
-  s/"\${_SESS_SIZE\[\$n\]}"$/"${_SESS_SIZE[$n]}")/
-}
-SED
-try "vnext_sessions_frame_no_fork" "frame forks nothing per row" "$CLI" "$SESSIONS_BATS"
-
-# A window narrowed mid-session must leave the picker, not draw wrapping rows.
-# Six spaces: the KEY LOOP's gate. The one at four is the redraw's, guarded by
-# vnext_sessions_narrow_on_redraw.
+# The frame is erased first: the plain list takes its place and does not
+# stand under a frame nobody can use any more.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^      if \[\[ "\$_SESS_NARROW" == "1" \]\]; then$/      if false; then/
+  /^    _ui_loop _sessions_list_frame/,/^    esac$/{
+    s/^        _ui_close erase$/        _ui_close keep/
+  }
 }
 SED
-try "vnext_sessions_narrow_midsession" "narrowing the window mid-session leaves" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_narrow_erases_frame" "a window made too narrow while the list stands gets the plain list" "$CLI" "$SESSIONS_BATS"
 
-# The frame must normalise hostile numbers rather than index an array with them.
-cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s/^  (( offset < 0 )) \&\& offset=0/  :/
-}
-SED
-try "vnext_sessions_frame_offset_guard" "frame normalises a hostile offset" "$CLI" "$SESSIONS_BATS"
-
-# The restore trap must be armed WITH the echo-off, before the row load can
-# fail under set -e and exit with the terminal unable to echo.
+# The menu is a line taller than the shortest list. Where it does not fit the
+# plain list is printed, never a closed screen.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  /trap ._ui_echo_restore; _cursor_show. EXIT/d
+  s/_ui_loop _sessions_menu_frame _sessions_menu_key || _UI_ACT=small$/_ui_loop _sessions_menu_frame _sessions_menu_key || _UI_ACT=close/
+}
+SED
+try "vnext_sessions_menu_too_tall" "in a window of 8 rows the list is drawn and enter on a session" "$CLI" "$SESSIONS_BATS"
+
+# The clamp follows every measure. Without it a cursor outside the list stays
+# there: no row is marked and enter acts on a session nobody sees.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  /^    _sessions_clamp "\$_SESS_N"$/d
+}
+SED
+try "vnext_sessions_frame_offset_guard" "frame normalises a hostile cursor and offset" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_clamp_after_reload" "after the last row of the list is deleted the cursor is on the row that is now last" "$CLI" "$SESSIONS_BATS"
+
+# And it follows every move, in the key function: up on the first row would
+# otherwise leave the cursor above the list until the next measure.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s/^    UP) _SESS_CURSOR=\$(( _SESS_CURSOR - 1 )); _sessions_clamp "\$_SESS_N" ;;$/    UP) _SESS_CURSOR=$(( _SESS_CURSOR - 1 )) ;;/
+}
+SED
+try "vnext_sessions_clamp_after_up" "the cursor cannot leave the list" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s/^    DOWN) _SESS_CURSOR=\$(( _SESS_CURSOR + 1 )); _sessions_clamp "\$_SESS_N" ;;$/    DOWN) _SESS_CURSOR=$(( _SESS_CURSOR + 1 )) ;;/
+}
+SED
+try "vnext_sessions_clamp_after_down" "the cursor cannot leave the list" "$CLI" "$SESSIONS_BATS"
+
+# The region, whose EXIT trap gives the terminal back, must open BEFORE the
+# row load, which can fail under set -e and exit. Opened after it, the load's
+# exit finds no trap and no echo was turned off for the slow part.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^  _ui_open session || return 1$/d
+  s/^      _sessions_load_rows "\$cur"$/      _sessions_load_rows "$cur"; [ "$_UI_ON" = 1 ] || _ui_open session || return 1/
 }
 SED
 try "vnext_sessions_echo_exit_trap" "failure during the row load still restores" "$CLI" "$SESSIONS_BATS"
@@ -6495,43 +6573,110 @@ try "vnext_sessions_toctou_guard" "a transcript that changed since the scan abor
 # second view of the same picker, and the row cache is folded rather than
 # rescanned.
 
-# Ending the verb on an action is the bug this pass fixed. Turning the loop's
-# break back into a return puts it straight back.
+# Ending the verb on an action is the bug the second pass fixed. Closing the
+# screen after a rename or a delete puts it straight back.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^          break ;;$/          return 0 ;;/
+  s/^        load=1 ;;$/        _ui_close keep; return 0 ;;/
 }
 SED
 try "vnext_sessions_stays_open" "a rename redraws the list instead of ending the verb" "$CLI" "$SESSIONS_BATS"
 
-# Backing out of the action screen must NOT count as an action: it printed
-# nothing, so the picker redraws in place and a later q is still a cancel.
-cat > "$SED_TMP" << 'SED'
-/^_sessions_action_tui()/,/^}$/{
-  s/^          return 1$/          return 0/
-  s/^        return 1 ;;$/        return 0 ;;/
-}
-SED
-try "vnext_sessions_backout_is_not_an_action" "backing out of the action screen says nothing" "$CLI" "$SESSIONS_BATS"
-
-# The back-out walks up over exactly the three lines this screen printed above
-# its menu. A wrong count leaves a copy of the menu above the redrawn list.
-cat > "$SED_TMP" << 'SED'
-/^_sessions_action_backout()/,/^}$/{
-  s/%dA' "[$]_SESSIONS_ACTION_HEAD"/%dA' 2/
-}
-SED
-try "vnext_sessions_backout_walk" "the action back-out walks back over its own three header lines" "$CLI" "$SESSIONS_BATS"
-
-# The header is part of the viewport budget, so it is reprinted under every
-# receipt. Without it the list redraws with no idea what it is listing.
+# Backing out of the menu is no action: nothing was printed and nothing
+# changed, so the list is painted from the rows it holds. Loaded again it
+# forks for every session, on a key that only goes back.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^            _sessions_header "[$]sdir" "[$]project" "[$]box"$/            :/
-  s/^              _sessions_header "[$]sdir" "[$]project" "[$]box"$/              :/
+  s/^      back) : ;;$/      back) load=1 ;;/
 }
 SED
-try "vnext_sessions_header_reprint" "the header is reprinted under an action" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_backout_is_not_an_action" "a key writes one frame and forks nothing" "$CLI" "$SESSIONS_BATS"
+
+# And it goes ONE level back. Esc that closed the whole screen from the menu
+# is the key every other screen uses to step back.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_key()/,/^}$/{
+  s/^    ESC|LEFT) _UI_ACT=back ;;$/    ESC|LEFT) _UI_ACT=close ;;/
+}
+SED
+try "vnext_sessions_menu_esc_back" "backing out of the menu prints nothing and paints the list in its place" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_key()/,/^}$/{
+  s/^    ESC|LEFT) _UI_ACT=back ;;$/    ESC) _UI_ACT=back ;;/
+}
+SED
+try "vnext_sessions_menu_left_back" "backing out of the menu prints nothing and paints the list in its place" "$CLI" "$SESSIONS_BATS"
+
+# Ruling R1: q leaves the whole screen from the menu. Turned back to the old
+# meaning it reads one more key, on the list.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_key()/,/^}$/{
+  s/^    QUIT) _UI_ACT=close ;;$/    QUIT) _UI_ACT=back ;;/
+}
+SED
+try "vnext_sessions_menu_q_closes" "Enter opens the menu in the list's place and q there closes the whole screen" "$CLI" "$SESSIONS_BATS"
+
+# The menu's third row goes back. Read as any other row it would delete.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_key()/,/^}$/{
+  s/^        \*) _UI_ACT=back ;;$/        *) _UI_ACT=delete ;;/
+}
+SED
+try "vnext_sessions_menu_cancel_row" "the menu's third row goes back to the list and changes nothing" "$CLI" "$SESSIONS_BATS"
+
+# The head is two lines of the frame now, so it stands above every list. The
+# title's parenthesis says whose sessions these are and the line under it
+# where they are kept.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s/^  _ui_title "Claude sessions" "\$_SESS_WHAT"$/  _ui_title "Claude sessions"/
+}
+SED
+try "vnext_sessions_head_project" "the head names the project, its box when it is not main" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s/^  _ui_note "\$_SESS_PATH" left$/  _ui_note "$_SESS_PATH"/
+}
+SED
+try "vnext_sessions_head_path_from_left" "the head names the project, its box when it is not main" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_head()/,/^}$/{
+  s/^  if \[\[ "\$3" != "main" \]\]; then what="\${what} \/ \$3"; fi$/  :/
+}
+SED
+try "vnext_sessions_head_box" "the head names the project, its box when it is not main" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_head()/,/^}$/{
+  s/^  _ui_path "\$1"$/  _UI_T="$1"/
+}
+SED
+try "vnext_sessions_head_tilde" "the head names the project, its box when it is not main" "$CLI" "$SESSIONS_BATS"
+
+# Both are a directory's name, which may hold any byte.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_head()/,/^}$/{
+  s/^  what="\$(_sessions_safe_str "\$what")"$/  :/
+}
+SED
+try "vnext_sessions_head_project_sanitized" "a directory name with a newline or an escape in it" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_head()/,/^}$/{
+  s/^  what="\$(_sessions_safe_str "\$_UI_T")"$/  what="$_UI_T"/
+}
+SED
+try "vnext_sessions_head_path_sanitized" "a directory name with a newline or an escape in it" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_head()/,/^}$/{
+  s/^  _SESS_WHAT="\${what\/\/\\\\\\\\\/\\\\}"$/  _SESS_WHAT="$what"/
+}
+SED
+try "vnext_sessions_head_backslash" "a directory name with a newline or an escape in it" "$CLI" "$SESSIONS_BATS"
 
 # A delete must leave the cached rows, or the list comes back still showing a
 # conversation that is now in the trash.
@@ -6563,7 +6708,7 @@ try "vnext_sessions_insert_sorted" "a restored session is inserted in its sorted
 # back shows a session that is no longer in the trash and not in the list.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^              _sessions_row_insert "[$]rowfile" "[$]sdir" "[$]uuid" || true$/              :/
+  s/^        _sessions_row_insert "[$]rowfile" "[$]sdir" "[$]uuid" || true$/        :/
 }
 SED
 try "vnext_sessions_restore_rejoins" "a restored session is back in the live list" "$CLI" "$SESSIONS_BATS"
@@ -6571,7 +6716,7 @@ try "vnext_sessions_restore_rejoins" "a restored session is back in the live lis
 # The trash rows are cached too, so a delete has to mark them stale.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^              \[\[ "[$]{_SESS_ACTED:-}" == "delete" \]\] && trash_stale=1$/              :/
+  s/^        if \[\[ "[$]{_SESS_ACTED:-}" == "delete" \]\]; then trash_stale=1; fi$/        :/
 }
 SED
 try "vnext_sessions_trash_stale" "the trash view shows a session deleted in the same run" "$CLI" "$SESSIONS_BATS"
@@ -6618,46 +6763,54 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_sessions_trash_count_uuid" "the trash count counts only real entries" "$CLI" "$SESSIONS_BATS"
 
-# The counter line is the only place the view names itself.
+# The status line is the only place the view names itself.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s/^  if \[\[ "[$]_SESS_VIEW" == "trash" \]\]; then$/  if false; then/
+/^_sessions_list_frame()/,/^  _ui_status /{
+  s/^  if \[ "[$]_SESS_VIEW" = trash \]; then$/  if false; then/
 }
 SED
-try "vnext_sessions_counter_view" "the trash view names itself on the counter line" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_counter_view" "the trash view names itself on the status line" "$CLI" "$SESSIONS_BATS"
 
 # An empty trash is nothing to offer, and the affordance appearing at zero is
 # how a reader learns a key that does nothing useful.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s/^    if \[\[ "[$]{_SESS_TRASH_N:-0}" -gt 0 \]\]; then$/    if true; then/
+/^_sessions_list_frame()/,/^}$/{
+  s/^    if \[ "[$]{_SESS_TRASH_N:-0}" -gt 0 \]; then$/    if true; then/
 }
 SED
 try "vnext_sessions_trash_affordance" "the live view advertises the trash only when it holds something" "$CLI" "$SESSIONS_BATS"
 
-# The hint has to name the action the view actually performs: Enter deletes in
-# one and restores in the other.
+# The key hints have to name what enter does in the view that stands: it
+# opens a menu that can delete in one and restores in the other.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s/⏎ restore  ← back/⏎ rename or delete/
+/^_sessions_list_frame()/,/^}$/{
+  /^  _ui_status /,/^}$/{
+    s/^  if \[ "[$]_SESS_VIEW" = trash \]; then$/  if false; then/
+  }
 }
 SED
-try "vnext_sessions_hint_view" "the hint line names the action the view actually performs" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_hint_view" "the key hints name what enter does in the view that stands" "$CLI" "$SESSIONS_BATS"
 
-# The hint line is already as wide as the picker's own minimum, which is why
-# the trash is advertised on the counter line instead. One more word here and
-# every row of the narrowest supported terminal wraps.
+# The three words that say what enter does on a session need 42 columns once
+# the two arrows before them are budgeted two columns each. One column too
+# soon and the line is cut from its end, which is the key that leaves. One
+# too late and a window that holds the words does not get them.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s/⏎ rename or delete  q close/⏎ rename or delete  → trash  q close/
-}
+s/^_SESSIONS_KEYS_COLS=42$/_SESSIONS_KEYS_COLS=41/
 SED
-try "vnext_sessions_hint_width" "neither hint line is wider than the picker" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_hint_width" "in the narrowest window the key hints of both views fit" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^_SESSIONS_KEYS_COLS=42$/_SESSIONS_KEYS_COLS=43/
+SED
+try "vnext_sessions_hint_words_from_42" "in the narrowest window the key hints of both views fit" "$CLI" "$SESSIONS_BATS"
 
 # The arrow keys are directional on purpose: the trash is to the right of the
 # sessions and nowhere else.
 cat > "$SED_TMP" << 'SED'
-s/^        RIGHT)$/        RIGHT|LEFT)/
+/^_sessions_list_key()/,/^}$/{
+  s/^    RIGHT) /    RIGHT|LEFT) /
+}
 SED
 try "vnext_sessions_arrow_direction" "the left arrow does nothing on the live list" "$CLI" "$SESSIONS_BATS"
 
@@ -6665,7 +6818,7 @@ try "vnext_sessions_arrow_direction" "the left arrow does nothing on the live li
 # undo command to retype. The trash is the only place it can be got back from.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^      if \[\[ "[$]{_SESS_TRASH_N:-0}" -gt 0 \]\]; then$/      if false; then/
+  s/^        if \[\[ "[$]{_SESS_TRASH_N:-0}" -gt 0 && "[$]trash_lost" == 0 \]\]; then$/        if false; then/
 }
 SED
 try "vnext_sessions_last_delete_shows_trash" "deleting the last session shows the trash rather than leaving" "$CLI" "$SESSIONS_BATS"
@@ -6715,16 +6868,18 @@ cat > "$SED_TMP" << 'SED'
   s/^  if \[\[ -z "[$]{_UI_STTY:-}" \]\]; then$/  if true; then/
 }
 SED
-try "vnext_tui_echo_off_idempotent" "switching views does not poison the saved terminal state" "$CLI" "$SESSIONS_BATS"
+try "vnext_tui_echo_off_idempotent" "neither a change of view nor an action poisons the saved terminal state" "$CLI" "$SESSIONS_BATS"
 
 # A window can be narrowed while a rename prompt is waiting for a line of
-# input, so the redraw refuses as well as the key loop.
+# input. The list then comes back as the plain list under the receipt, one
+# blank line between: the frame's place is erased from the blank line the
+# kit printed for it.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
-  s/^    if \[\[ "[$]_SESS_NARROW" == "1" \]\]; then$/    if false; then/
+  s/^    if \[\[ "[$]lines" == 1 \]\]; then _ui_resume; lines=0; fi$/    if [[ "$lines" == 1 ]]; then lines=0; fi/
 }
 SED
-try "vnext_sessions_narrow_on_redraw" "a window narrowed during an action leaves before drawing" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_resume_after_lines" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$SESSIONS_BATS"
 
 # ── cleat account ──────────────────────────────────────────────────────────
 #
@@ -20348,13 +20503,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_screens_kit_colour_only" "cleat kit draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
 
-# The counter under the session list lost its plural.
+# The status line under the session list lost its plural.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_frame()/,/^}$/{
-  s@count="[$]{total} sessions"@count="${total} session"@
+/^_sessions_list_frame()/,/^}$/{
+  s@count="[$]{_SESS_N} sessions"@count="${_SESS_N} session"@
 }
 SED
-try "vnext_screens_session_one_word" "cleat session and cleat account draw their golden frames as they are today" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_session_one_word" "cleat session draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
 
 # The bullet of the account a box uses turned from green to cyan.
 cat > "$SED_TMP" << 'SED'
@@ -20362,7 +20517,7 @@ cat > "$SED_TMP" << 'SED'
   s@a="[$]{GREEN}@a="${CYAN}@
 }
 SED
-try "vnext_screens_account_colour_only" "cleat session and cleat account draw their golden frames as they are today" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_account_colour_only" "cleat account draws its golden frames as they are today" "$CLI" "$PTY_SCREENS_BATS"
 
 # ── The egress editor in place (the screen kit, 2026-11) ──
 # One entry for each thing the region must do. The sourced tests read the
@@ -21044,11 +21199,18 @@ try "vnext_ui_screens_config_gone_pty" "Ctrl-C in cleat config left its frame un
 
 # The same for cleat kit: its line taken out, the others kept.
 cat > "$SED_TMP" << 'SED'
-s@^egress:Cleat egress$@egress:Cleat egress"@
-/^kit:Cleat kits"$/d
+/^kit:Cleat kits$/d
 SED
 try "vnext_ui_screens_kit_gone" "TUI picker ENTER on a kit" "$CLI" "$KITS_BATS"
 try "vnext_ui_screens_kit_gone_pty" "Ctrl-C in cleat kit left its frame under the cursor"
+
+# And for cleat session, the last line of the list.
+cat > "$SED_TMP" << 'SED'
+s@^kit:Cleat kits$@kit:Cleat kits"@
+/^session:Claude sessions"$/d
+SED
+try "vnext_ui_screens_session_gone" "q closes the list with nothing printed under it" "$CLI" "$SESSIONS_BATS"
+try "vnext_ui_screens_session_gone_pty" "Ctrl-C in cleat session left its frame under the cursor"
 
 # A region no longer loaded the colours: a screen that never asked for them
 # ended on an unbound variable under strict mode.
@@ -23835,6 +23997,543 @@ echo "  Total:   $total"
 echo "  Caught:  ${GREEN}$caught${RESET}"
 echo "  Missed:  ${RED}$missed${RESET}"
 echo "  Skipped: ${YELLOW}$skipped${RESET}"
+
+# ── cleat session on the screen kit (2026-11) ──
+# cleat session is a screen on the kit: its rows are loaded once, its frames
+# are made of the kit's builders in one region and its keys come through the
+# kit's reader. Each entry takes one of those lines back.
+
+# No region: no trap that gives the terminal back and the cursor left on the
+# frame's first row at Ctrl-C, as the screen was before.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^  _ui_open session || return 1$@  _ui_colours@
+}
+SED
+try "vnext_sessions_no_region" "Ctrl-C in cleat session left its frame under the cursor"
+
+# The close that takes the caller's EXIT trap with it, as the picker's own
+# trap - EXIT did on each of its ways out.
+cat > "$SED_TMP" << 'SED'
+/^_ui_close()/,/^}$/{
+  s@^    if \[ -n "\$_UI_OLD_EXIT" \]; then trap -- "\$_UI_OLD_EXIT" EXIT; else trap - EXIT; fi$@    trap - EXIT@
+}
+SED
+try "vnext_sessions_exit_trap_kept" "cleat session took away the exit trap of the command it ran in"
+
+# The end of input read as enter: it opened the menu of the session under
+# the cursor and then took its first row.
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  s@_UI_KEY=QUIT; return 0; fi$@_UI_KEY=ENTER; return 0; fi@
+}
+SED
+try "vnext_sessions_end_of_input_renamed" "the end of input opened the menu of a session in cleat session and chose its first row"
+
+# The frame gives way to the lines of an action through the kit, which is
+# what has the question drop a y typed at the frame. Left standing, the frame
+# is printed over and the y answers.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      rename|delete)$/,/^        load=1 ;;$/{
+    s@^        _ui_handover$@        :@
+  }
+}
+SED
+try "vnext_sessions_delete_hands_over" "a y typed before the delete question of cleat session was on the screen answered it"
+try "vnext_sessions_action_hands_over" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$SESSIONS_BATS"
+
+# The blank line an action's lines stand under.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      rename|delete)$/,/^        load=1 ;;$/{
+    /^        echo ""$/d
+  }
+}
+SED
+try "vnext_sessions_action_blank_line" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$SESSIONS_BATS"
+
+# The typed line of a rename read what was typed at the frame.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_do_rename()/,/^}$/{
+  /^    if \[\[ "[$]{_UI_DRAIN:-0}" == 1 \]\]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_sessions_rename_drains" "a name typed before the rename's line of cleat session was on the screen was taken for it"
+try "vnext_sessions_rename_drains_sourced" "the rename's typed line first drops what was typed at the frame" "$CLI" "$SESSIONS_BATS"
+
+# The drop of typed-ahead keys with its complaint back: the redirection from
+# /dev/tty fails before the 2>/dev/null behind it applies.
+cat > "$SED_TMP" << 'SED'
+/^_ui_drain()/,/^}$/{
+  s@^  saved="[$]( { stty -g </dev/tty; } 2>/dev/null)" || return 0$@  saved="$(stty -g </dev/tty 2>/dev/null)" || return 0@
+}
+SED
+try "vnext_ui_drain_no_tty_silent" "the drop of typed-ahead keys printed the shell's complaint about /dev/tty"
+
+# cleat session asked only whether its input and output were terminals, so a
+# terminal that takes no escape sequence got the drawn screen.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^  if ! _ui_can_draw .*; then$@  if ! _is_interactive; then@
+}
+SED
+try "vnext_sessions_dumb_terminal" "cleat session drew its frame in a terminal that takes no escape sequence"
+
+# The least rows of the drawn list, both ways: a row fewer draws a frame the
+# window cannot hold, a row more sends a window that holds it to the plain
+# list.
+cat > "$SED_TMP" << 'SED'
+s@^_SESSIONS_MIN_ROWS=8$@_SESSIONS_MIN_ROWS=7@
+SED
+try "vnext_sessions_min_rows_low" "a window of 40 columns and 8 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_SESSIONS_MIN_ROWS=8$@_SESSIONS_MIN_ROWS=9@
+SED
+try "vnext_sessions_min_rows_high" "a window of 40 columns and 8 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_SESSIONS_MIN_COLS=40$@_SESSIONS_MIN_COLS=41@
+SED
+try "vnext_sessions_min_cols_high" "a window of 40 columns and 8 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
+
+# A window made too narrow while the screen stood ended it with three words
+# and no list.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    _ui_loop _sessions_list_frame/,/^    esac$/{
+    s@^        _sessions_picker_plain "[$]sdir" "[$]project" "[$]box" "[$]rowfile" "[$]total"$@        info "Window too narrow for the session list."@
+  }
+}
+SED
+try "vnext_sessions_narrow_plain_list" "cleat session made too narrow while it stood left with three words and no list"
+
+# The head of the plain list cut to 80 columns whatever the window is.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_header()/,/^}$/{
+  /^  _ui_measure$/d
+}
+SED
+try "vnext_sessions_header_reads_window" "the session directory in the head of the plain list of cleat session wrapped"
+
+# And its path cut from the right, which keeps the part every project shares.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_header()/,/^}$/{
+  s@^  _ui_cut "[$]_SESS_PATH" [$](( _UI_COLS - 1 - 2 )) left$@  _ui_cut "$_SESS_PATH" $(( _UI_COLS - 1 - 2 ))@
+}
+SED
+try "vnext_sessions_header_path_from_left" "the session directory in the head of the plain list of cleat session wrapped"
+
+# The plain list printed through echo -e again: a backslash in a title is the
+# start of an escape there.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_load_rows()/,/^}$/{
+  s@^    _SESS_TITLE\[[$]_SESS_N\]="[$]{title//\\\\\\\\/\\\\}"$@    _SESS_TITLE[$_SESS_N]="$title"@
+}
+SED
+try "vnext_sessions_title_one_backslash" "a backslash in a title is one backslash in the list, in the menu and in the plain list" "$CLI" "$SESSIONS_BATS"
+
+# The menu read another row than the one under the cursor.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_frame()/,/^}$/{
+  s@^  local n="[$]_SESS_CURSOR"$@  local n=0@
+}
+SED
+try "vnext_sessions_menu_reads_cursor_row" "the cursor cannot leave the list" "$CLI" "$SESSIONS_BATS"
+
+# Enter acted on the first session whatever the cursor was on.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        uuid="[$]{_SESS_UUID\[[$]_SESS_CURSOR\]:-}"$@        uuid="${_SESS_UUID[0]:-}"@
+}
+SED
+try "vnext_sessions_acts_on_cursor_row" "after the last row of the list is deleted the cursor is on the row that is now last" "$CLI" "$SESSIONS_BATS"
+
+# A cursor that names no row reached an action.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        if ! _sessions_is_uuid "[$]uuid"; then continue; fi ;;$@        : ;;@
+}
+SED
+try "vnext_sessions_no_row_no_action" "Enter on an empty trash does not close the picker" "$CLI" "$SESSIONS_BATS"
+
+# Each view lost its own cursor at a change of view.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        live_cursor=[$]_SESS_CURSOR$@        live_cursor=0@
+}
+SED
+try "vnext_sessions_view_keeps_live_cursor" "each view keeps its own cursor across a change of view" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        trash_cursor=[$]_SESS_CURSOR$@        trash_cursor=0@
+}
+SED
+try "vnext_sessions_view_keeps_trash_cursor" "each view keeps its window across a change of view" "$CLI" "$SESSIONS_BATS"
+
+# Esc in the trash closed the screen where it goes one level back. Then esc
+# on the sessions did nothing.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s@^    ESC) if \[ "[$]_SESS_VIEW" = trash \]; then _UI_ACT=back; else _UI_ACT=close; fi ;;$@    ESC) _UI_ACT=close ;;@
+}
+SED
+try "vnext_sessions_trash_esc_back" "in the trash esc goes back to the sessions and q closes the screen" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s@^    ESC) if \[ "[$]_SESS_VIEW" = trash \]; then _UI_ACT=back; else _UI_ACT=close; fi ;;$@    ESC) if [ "$_SESS_VIEW" = trash ]; then _UI_ACT=back; fi ;;@
+}
+SED
+try "vnext_sessions_esc_closes" "in the trash esc goes back to the sessions and q closes the screen" "$CLI" "$SESSIONS_BATS"
+
+# q in the trash went back where it leaves the whole screen.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s@^    QUIT) _UI_ACT=close ;;$@    QUIT) if [ "$_SESS_VIEW" = trash ]; then _UI_ACT=back; else _UI_ACT=close; fi ;;@
+}
+SED
+try "vnext_sessions_trash_q_closes" "in the trash esc goes back to the sessions and q closes the screen" "$CLI" "$SESSIONS_BATS"
+
+# The closing line a close of the list no longer prints.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    _ui_loop _sessions_list_frame/,/^    esac$/{
+    s@^        _ui_close keep$@        _ui_close keep; info "Cancelled."@
+  }
+}
+SED
+try "vnext_sessions_close_says_nothing" "q closes the list with nothing printed under it" "$CLI" "$SESSIONS_BATS"
+
+# An empty list drew a row with nothing in it and a second blank line.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s@^  if \[ "[$]_UI_PAGE" -gt 0 \]; then _ui_blank; fi$@  _ui_blank@
+}
+SED
+try "vnext_sessions_empty_list_one_blank" "an empty list still draws a well-formed frame" "$CLI" "$SESSIONS_BATS"
+
+# The trash was advertised four spaces after what the list holds, or not by
+# its key.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s@count="[$]{count}  → trash ([$]{_SESS_TRASH_N})"@count="${count}  trash (${_SESS_TRASH_N})"@
+}
+SED
+try "vnext_sessions_trash_key_named" "the live view advertises the trash only when it holds something" "$CLI" "$SESSIONS_BATS"
+
+# A list the window cuts must say which rows it shows.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s@^      count="[$](( _UI_FIRST + 1 ))-[$](( _UI_FIRST + _UI_PAGE )) of [$]{_SESS_N}"$@      count="${_SESS_N} sessions"@
+}
+SED
+try "vnext_sessions_cut_list_says_rows" "a very short terminal still draws a usable frame" "$CLI" "$SESSIONS_BATS"
+
+# The trash that could not be listed said nothing and drew the sessions as
+# if it held none.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^          warn "Could not create a temporary file for the trash list."$@          :@
+}
+SED
+try "vnext_sessions_trash_unlisted_says" "a trash list that cannot be written says so" "$CLI" "$SESSIONS_BATS"
+
+# An empty list at the start said nothing of the trash it then showed.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^          info "No sessions left. Showing the trash."$@          :@
+}
+SED
+try "vnext_sessions_empty_says_trash" "an empty list with a trash that holds something says so" "$CLI" "$SESSIONS_BATS"
+
+# ── What a line sweep of the session screen found no test holding ──
+# Each line of the screen's functions was taken out once against the tests
+# that reach it. These are the ones that survived, each with the test it
+# has now.
+
+# The loader stopped sanitizing titles: a title is model-written text.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_load_rows()/,/^}$/{
+  s@^    title="[$](_sessions_safe_str "[$]title")"$@    :@
+}
+SED
+try "vnext_sessions_loader_sanitizes" "an escape byte or a carriage return in a title reaches no frame and no plain row" "$CLI" "$SESSIONS_BATS"
+
+# Up did nothing on the list. Then up and down in the menu.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s@^    UP) .*$@    UP) : ;;@
+}
+SED
+try "vnext_sessions_list_up_moves" "the cursor cannot leave the list" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_key()/,/^}$/{
+  s@^    UP) .*$@    UP) : ;;@
+}
+SED
+try "vnext_sessions_menu_up_moves" "in the menu down and up move the cursor between its three rows" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_menu_key()/,/^}$/{
+  s@^    DOWN) if \[ "[$]_SESS_MENU" -lt 2 \]; then@    DOWN) if [ "$_SESS_MENU" -lt 3 ]; then@
+}
+SED
+try "vnext_sessions_menu_down_stops" "in the menu down and up move the cursor between its three rows" "$CLI" "$SESSIONS_BATS"
+
+# The menu came back on the row it was left on, Delete among them.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    _SESS_MENU=0$/d
+}
+SED
+try "vnext_sessions_menu_opens_on_first_row" "the menu opens on its first row every time" "$CLI" "$SESSIONS_BATS"
+
+# q in the menu left the region open: no blank line under the frame and the
+# cursor still hidden.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    _ui_loop _sessions_menu_frame/,/^    esac$/{
+    s@^        _ui_close keep$@        :@
+  }
+}
+SED
+try "vnext_sessions_menu_q_closes_region" "Enter opens the menu in the list's place and q there closes the whole screen" "$CLI" "$SESSIONS_BATS"
+
+# A menu too tall for the window left the list's frame standing above the
+# plain list.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    _ui_loop _sessions_menu_frame/,/^    esac$/{
+    s@^        _ui_close erase$@        _ui_close keep@
+  }
+}
+SED
+try "vnext_sessions_menu_small_erases" "in a window of 8 rows the list is drawn and enter on a session" "$CLI" "$SESSIONS_BATS"
+
+# The line about a trash that cannot be listed was printed over the frame,
+# and the sessions came back on another row or in another window.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^        # No temp file means no trash list/,/^        trash_lost=0$/{
+    s@^          if \[\[ "[$]lines" == 0 \]\]; then _ui_handover; lines=1; echo ""; fi$@          :@
+  }
+}
+SED
+try "vnext_sessions_trash_unlisted_hands_over" "a trash list that cannot be written says so under the frame's place" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^        # No temp file means no trash list/,/^        trash_lost=0$/{
+    s@^          _SESS_CURSOR=[$]live_cursor$@          :@
+  }
+}
+SED
+try "vnext_sessions_trash_unlisted_cursor_back" "a trash list that cannot be written says so under the frame's place" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^        # No temp file means no trash list/,/^        trash_lost=0$/{
+    s@^          _SESS_OFFSET=[$]live_offset$@          :@
+  }
+}
+SED
+try "vnext_sessions_trash_unlisted_window_back" "a trash list that cannot be written says so under the frame's place" "$CLI" "$SESSIONS_BATS"
+
+# The trash was listed again on every visit.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^          trash_stale=0$/d
+}
+SED
+try "vnext_sessions_trash_listed_once" "the trash is listed once for as many visits as it stays the same" "$CLI" "$SESSIONS_BATS"
+
+# The line that says the trash is shown was printed with no frame given up
+# for it. Then the trash opened on the row a visit before had left.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      if \[\[ "[$]view" == "live" && "[$]_SESS_N" -le 0 \]\]; then$/,/^      fi$/{
+    s@^          if \[\[ "[$]lines" == 0 \]\]; then _ui_handover; lines=1; echo ""; fi$@          :@
+  }
+}
+SED
+try "vnext_sessions_empty_hands_over" "an empty list with a trash that holds something says so" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^          _SESS_CURSOR=0$@          _SESS_CURSOR=$trash_cursor@
+}
+SED
+try "vnext_sessions_emptied_trash_first_row" "the trash an emptied list opens on has the cursor on its first row" "$CLI" "$SESSIONS_BATS"
+
+# A view forgot its window at a change of view, either way.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        live_offset=[$]_SESS_OFFSET$@        live_offset=0@
+}
+SED
+try "vnext_sessions_view_keeps_live_window" "each view keeps its window across a change of view" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        trash_offset=[$]_SESS_OFFSET$@        trash_offset=0@
+}
+SED
+try "vnext_sessions_view_keeps_trash_window" "each view keeps its window across a change of view" "$CLI" "$SESSIONS_BATS"
+
+# And took the other view's cursor or window with it.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      trash)$/,/^        continue ;;$/{
+    s@^        _SESS_CURSOR=[$]trash_cursor$@        :@
+  }
+}
+SED
+try "vnext_sessions_trash_takes_its_cursor" "each view keeps its own cursor across a change of view" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      trash)$/,/^        continue ;;$/{
+    s@^        _SESS_OFFSET=[$]trash_offset$@        :@
+  }
+}
+SED
+try "vnext_sessions_trash_takes_its_window" "each view keeps its window across a change of view" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      back)$/,/^        continue ;;$/{
+    s@^        _SESS_CURSOR=[$]live_cursor$@        :@
+  }
+}
+SED
+try "vnext_sessions_back_takes_its_cursor" "each view keeps its own cursor across a change of view" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^      back)$/,/^        continue ;;$/{
+    s@^        _SESS_OFFSET=[$]live_offset$@        :@
+  }
+}
+SED
+try "vnext_sessions_back_takes_its_window" "each view keeps its window across a change of view" "$CLI" "$SESSIONS_BATS"
+
+# A restore: no blank line above its receipt, then a trash that still
+# listed the session that had left it.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    /^      echo ""$/d
+  }
+}
+SED
+try "vnext_sessions_restore_blank_line" "a restore's receipt stands under one blank line" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    /^      trash_stale=1$/d
+  }
+}
+SED
+try "vnext_sessions_restore_lists_trash_anew" "a restore's receipt stands under one blank line" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    /^      load=1$/d
+  }
+}
+SED
+try "vnext_sessions_restore_loads_again" "a restore's receipt stands under one blank line" "$CLI" "$SESSIONS_BATS"
+
+# The plain list: the number its caller named, no blank line above it and an
+# empty column where a row has no time of its own.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  /^  total="[$]_SESS_N"$/d
+}
+SED
+try "vnext_sessions_plain_counts_rows" "the plain list counts the rows it loaded" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_load_rows()/,/^}$/{
+  s@^      _SESS_AGE\[[$]_SESS_N\]="unknown"$@      _SESS_AGE[$_SESS_N]=""@
+}
+SED
+try "vnext_sessions_age_unknown" "the plain list counts the rows it loaded" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  /^  echo ""$/d
+}
+SED
+try "vnext_sessions_plain_blank_line" "the plain list counts the rows it loaded" "$CLI" "$SESSIONS_BATS"
+
+# A trash that could not be listed was shown again as soon as the list of
+# sessions was empty, which sent the screen back to it: round and round.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^        if \[\[ "[$]{_SESS_TRASH_N:-0}" -gt 0 && "[$]trash_lost" == 0 \]\]; then$@        if [[ "${_SESS_TRASH_N:-0}" -gt 0 ]]; then@
+}
+SED
+try "vnext_sessions_trash_lost_no_loop" "cleat session went round for ever when the last session was gone and the trash could not be listed"
+
+# ── The egress editor's wide layout and its columns (2026-11) ──
+# The window the words beside a name begin at is _EGRESS_WIDE_COLS. Four of
+# the six places that hold the window against it stood as a literal 78 until
+# the rows were made by the kit's builders and no test held them to the
+# constant: a window of 78 columns would have drawn these wide, their tags
+# cut, beside choices and groups drawn narrow.
+cat > "$SED_TMP" << 'SED'
+/^_egress_pack_line()/,/^}$/{
+  s@^  if \[ "\$_EG_COLS" -ge "\$_EGRESS_WIDE_COLS" \]; then$@  if [ "$_EG_COLS" -ge 78 ]; then@
+}
+SED
+try "vnext_egress_wide_pack_line" "at 78 columns the flat list, a host row, a service's hosts and the typed choices" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_line()/,/^}$/{
+  s@^  if \[ "\$_EG_COLS" -ge "\$_EGRESS_WIDE_COLS" \]; then col=56; else col=26; fi$@  if [ "$_EG_COLS" -ge 78 ]; then col=56; else col=26; fi@
+}
+SED
+try "vnext_egress_wide_host_line" "at 78 columns the flat list, a host row, a service's hosts and the typed choices" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@^  if \[ "\$_EG_COLS" -ge "\$_EGRESS_WIDE_COLS" \]; then col=48; else col=34; fi$@  if [ "$_EG_COLS" -ge 78 ]; then col=48; else col=34; fi@
+}
+SED
+try "vnext_egress_wide_service_hosts" "at 78 columns the flat list, a host row, a service's hosts and the typed choices" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_front_text()/,/^}$/{
+  s@^      if \[ "\${_UI_COLS:-80}" -ge "\$_EGRESS_WIDE_COLS" \]; then$@      if [ "${_UI_COLS:-80}" -ge 78 ]; then@
+}
+SED
+try "vnext_egress_wide_typed_choices" "at 78 columns the flat list, a host row, a service's hosts and the typed choices" "$CLI" "$EGRESS_UI_BATS"
+
+# The name column among a service's hosts, one column narrower: a name that
+# fits it is cut.
+cat > "$SED_TMP" << 'SED'
+/^_egress_frame_hosts()/,/^}$/{
+  s@^    _ui_row "\$on" "\$mark" "\$h" \$(( col - 9 )) @    _ui_row "$on" "$mark" "$h" $(( col - 10 )) @
+}
+SED
+try "vnext_egress_service_host_name_column" "among a service's hosts a name as long as its column is whole" "$CLI" "$EGRESS_UI_BATS"
+
+# The one place the window's columns stop at 200. Without it a window of 250
+# columns is drawn to 249: the editor's own second cap is gone, so this is
+# the number every part of a frame is drawn to.
+cat > "$SED_TMP" << 'SED'
+/^_term_cols()/,/^}$/{
+  /^  (( c > 200 )) && c=200$/d
+}
+SED
+try "vnext_term_cols_cap_one_place" "a window wider than 200 columns is one of 200 to the editor" "$CLI" "$EGRESS_UI_BATS"
 
 if [[ $missed -gt 0 ]]; then
   echo ""

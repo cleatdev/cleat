@@ -210,6 +210,35 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   assert_output --partial "done saves. q leaves."
 }
 
+@test "egress measure: a window wider than 200 columns is one of 200 to the editor and to the kit's builders alike" {
+  # The window's columns are read in one place, which stops at 200: a line
+  # shorter than its window wraps nowhere and no layout gains from more.
+  # Until 2026-11 the editor capped its own copy a second time, apart from
+  # the number the kit's builders drew to. Here a terminal says 250 columns
+  # and every part of the frame is drawn for 200: the counter of a label
+  # ends two columns short of that and no line is wider than 199.
+  trap - DEBUG
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  stty() { echo "40 250"; }
+  _ui_measure
+  assert_equal "$_UI_COLS" 200
+  _egress_editor_load ""
+  _egress_measure
+  assert_equal "$_EG_COLS" 200
+  _egress_frame_build 2
+  run _plainw <<< "$_UI_F"
+  # 40 rows cut the list of packs to 22, so its label has a counter.
+  assert_line --regexp '^  Packs \(space toggles\) +1-22 of 26$'
+  _plainw <<< "$_UI_F" | grep '^  Packs (space toggles)' > "$TEST_TEMP/label"
+  run awk '{ print length($0) }' "$TEST_TEMP/label"
+  assert_output 198
+  run _widest <<< "$_UI_F"
+  assert [ "$output" -le 199 ]
+}
+
 @test "egress measure: host rows give way to pack rows in a short window" {
   _EG_E=0
   _EGE_NHOST=5
@@ -724,6 +753,113 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   run _plainw <<< "$_UI_F"
   assert_line "  > [.] Code hosting        0 of 5"
   assert_line "    [-] Package registries  1 of 8"
+}
+
+@test "egress draw: at 78 columns the flat list, a host row, a service's hosts and the typed choices draw what 77 columns draws and from 79 the words beside a name" {
+  # The window the wide layout begins at is one number, _EGRESS_WIDE_COLS,
+  # which six places hold the window against. The front screen and a group
+  # row have their own tests. These are the other four. Each stood as a
+  # literal 78 until the rows were made by the kit's builders. With one of
+  # them left at 78 a window of that width drew the choices and the groups
+  # narrow and this list wide, its tags cut.
+  trap - DEBUG
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  printf '[egress]\nmode = strict\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  local w
+  for w in 77 78; do
+    # The flat list: no words beside a pack, its tag in column 27, where a
+    # host's tag stands too.
+    _rows_of 40 "$w"
+    _egress_editor_load ""
+    _egress_measure
+    _egress_frame_build 2
+    run _plainw <<< "$_UI_F"
+    assert_line "  > [v] npm"
+    assert_line "    [.] github-objects    ! anyone can upload"
+    assert_line "    [v] docs.rs           ! not checked"
+    assert_line "    [x] api.github.com    blocked"
+    # A service's hosts: a tag in column 35.
+    _egress_ix_of npm
+    _egress_hosts_open "$_EGX"
+    _EG_HCUR=1
+    _egress_frame_build
+    run _plainw <<< "$_UI_F"
+    assert_line "    [v] registry.npmjs.org        comes with the pack"
+    assert_line "  > [.] registry.yarnpkg.com      The yarn registry mirror"
+    _EG_SCREEN=list
+    # The typed choices, which a window too short for the editor gets: a
+    # label with no words beside it.
+    _rows_of 10 "$w"
+    run _egress_picker_tui "" "" front <<< "q"
+    assert_success
+    run _plain "$output"
+    assert_line "    2  Development tools"
+    refute_output --partial "the usual registries"
+  done
+  # One column more and each has its words: a pack's purpose with the tag in
+  # column 57, a host's tag there too, a tag among a service's hosts in
+  # column 49 and what a choice means.
+  _rows_of 40 79
+  _egress_editor_load ""
+  _egress_measure
+  _egress_frame_build 2
+  run _plainw <<< "$_UI_F"
+  assert_line "  > [v] npm               npm, pnpm and yarn"
+  assert_line "    [.] github-objects    LFS and release downloads     ! anyone can upload"
+  assert_line "    [v] docs.rs                                         ! not checked"
+  assert_line "    [x] api.github.com                                  blocked"
+  _egress_ix_of npm
+  _egress_hosts_open "$_EGX"
+  _EG_HCUR=1
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "    [v] registry.npmjs.org                      comes with the pack"
+  assert_line "  > [.] registry.yarnpkg.com                    The yarn registry mirror"
+  _EG_SCREEN=list
+  _rows_of 10 79
+  run _egress_picker_tui "" "" front <<< "q"
+  assert_success
+  run _plain "$output"
+  assert_line "    2  Development tools   GitHub, npm, PyPI, apt and the usual registries"
+}
+
+@test "egress draw: among a service's hosts a name as long as its column is whole and one a character longer is cut" {
+  # The name's column ends one column before the tag's: 39 columns of name
+  # in the wide layout, 25 in the narrow one. One column fewer and a name
+  # that fits is cut for nothing.
+  trap - DEBUG
+  ui_utf8
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _validated
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  local n39="a2345678901234567890123456789012345.dev" n25="b23456789012345678901.dev"
+  assert_equal "${#n39}" 39
+  assert_equal "${#n25}" 25
+  _rows_of 40 80
+  _egress_editor_load ""
+  _egress_measure
+  _egress_ix_of npm
+  _egress_hosts_open "$_EGX"
+  _EGH=("def:$n39" "def:x$n39")
+  _EG_HCUR=0
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "  > [v] ${n39} comes with the pack"
+  assert_line "    [v] x${n39:0:36}~  comes with the pack"
+  _EG_SCREEN=list
+  _rows_of 40 60
+  _egress_editor_load ""
+  _egress_measure
+  _egress_ix_of npm
+  _egress_hosts_open "$_EGX"
+  _EGH=("def:$n25" "def:x$n25")
+  _EG_HCUR=0
+  _egress_frame_build
+  run _plainw <<< "$_UI_F"
+  assert_line "  > [v] ${n25} comes with the pack"
+  assert_line "    [v] x${n25:0:22}~  comes with the pack"
 }
 
 @test "egress groups: a count of two digits leaves the words a column less, one for an empty tick box and one for their ellipsis" {

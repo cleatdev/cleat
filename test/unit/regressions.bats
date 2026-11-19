@@ -13053,11 +13053,6 @@ SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_term
 SCREEN_NOT_YET="
 read _read_keypress
 read cmd_nuke
-esc _sessions_action_backout
-esc _sessions_action_draw
-esc _sessions_action_tui
-esc _sessions_frame
-esc _sessions_picker_tui
 esc _accounts_action_backout
 esc _accounts_action_draw
 esc _accounts_action_tui
@@ -13202,10 +13197,10 @@ _screen_guard_copy() {                   # <line>...
   run _screen_guard "$TEST_TEMP/cleat-more" keys
   assert_output "_new_fzf runs select, dialog, whiptail, fzf or gum. A screen is built on the screen kit."
   # A new read in a function that is on a list for something else.
-  sed 's/^_sessions_frame() {$/&\
+  sed 's/^_accounts_frame() {$/&\
   IFS= read -rsn1 _x/' "$CLI" > "$TEST_TEMP/cleat-more"
   run _screen_guard "$TEST_TEMP/cleat-more" keys
-  assert_output "_sessions_frame reads a key. Only the screen kit may."
+  assert_output "_accounts_frame reads a key. Only the screen kit may."
   # A line after a function's closing brace belongs to no function, whoever
   # the function was: here one that may read a key and one that may call stty.
   _screen_guard_copy '_hook_read_chunk() {' '  :' '}' 'IFS= read -rsn1 _x'
@@ -14560,4 +14555,312 @@ SH
   assert_line "  >"
   run pty_frame end
   assert_line "  typed: q"
+}
+
+# ── cleat session on the screen kit ─────────────────────────────────────────
+# cleat session drew its list, its trash and its menu by hand: a frame as one
+# string, a counted cursor-up, a key reader in a subshell and traps of its
+# own, which it cleared on every way out together with the trap of the
+# command it ran in. It is one screen on the kit now, with the menu in the
+# list's place. These hold what that mended.
+
+# One session of the project every walk here opens on, its row and where the
+# picker is told to look. Made-up ids.
+_session_seed() {
+  S_UUID="11111111-1111-2222-3333-444444444444"
+  S_DIR="$TEST_TEMP/home/.claude/projects/proj-deadbeef"
+  mkdir -p "$S_DIR"
+  printf '{"type":"custom-title","customTitle":"the one","sessionId":"%s"}\n' "$S_UUID" > "$S_DIR/$S_UUID.jsonl"
+  printf '%s\t1\t%s\tthe one\n' "$(date +%s)" "$S_UUID" > "$TEST_TEMP/rows"
+}
+
+@test "regression vNEXT: cleat session took away the exit trap of the command it ran in" {
+  # The picker set an EXIT trap for as long as it read keys and cleared it
+  # with trap - EXIT on each of its six ways out. That took the trap the
+  # command had set before the picker opened with it: cleat's own, which
+  # stops a spinner and shows the cursor again. The kit's region chains the
+  # caller's trap behind its own and puts it back as it was when it closes.
+  # At the top level of a shell of its own, as cleat runs: under `run` the
+  # screen would be in a subshell, where the EXIT trap is not the kit's.
+  _session_seed
+  local walk
+  # Each way out: q on the list, q in the menu, a window too small from the
+  # start, a window that got too small, a list with nothing in it.
+  for walk in "24 80 QUIT" "24 80 ENTER QUIT" "24 30 QUIT" "7 80 QUIT" "24 80 EMPTY"; do
+    run bash -c '
+      source "$1"
+      set -- "$1" "$2" $3
+      _ui_terminal() { return 0; }
+      eval "_term_rows() { echo $3; }; _term_cols() { echo $4; }"
+      KEYS="$5 ${6:-}"
+      if [ "$5" = EMPTY ]; then : > "$2/rows"; fi
+      _ui_key() { set -- $KEYS; _UI_KEY="${1:-QUIT}"; shift || true; KEYS="$*"; }
+      trap "echo CALLER-EXIT" EXIT
+      _sessions_picker_tui "$2/home/.claude/projects/proj-deadbeef" "$2/proj" main cleat-x "$2/rows" 1 > /dev/null
+      trap -p EXIT
+    ' _ "$CLI" "$TEST_TEMP" "$walk"
+    assert_success
+    # The caller's trap is set after the picker and runs when the shell ends.
+    assert_output "trap -- 'echo CALLER-EXIT' EXIT
+CALLER-EXIT"
+  done
+}
+
+@test "regression vNEXT: the end of input opened the menu of a session in cleat session and chose its first row" {
+  # The older screens read their keys through _read_keypress, which answers
+  # the end of input with ENTER. In cleat session enter opens the menu of the
+  # session under the cursor and enter there takes its first row, Rename, so
+  # an input that ended under the list went round for ever: the menu, a
+  # rename with no name, the list again. The kit's reader answers the end of
+  # input as q. The real reader runs here with nothing to read.
+  _session_seed
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  # Neither action may be reached. Each ends the walk where it is reached,
+  # so a reader that takes the end of input for enter fails here and does
+  # not go round until somebody kills the run.
+  _sessions_do_rename() { echo "A RENAME WAS REACHED"; exit 3; }
+  _sessions_do_delete() { echo "A DELETE WAS REACHED"; exit 3; }
+  run _sessions_picker_tui "$S_DIR" "$TEST_TEMP/proj" main cleat-x "$TEST_TEMP/rows" 1 < /dev/null
+  assert_success
+  assert_output --partial "⏎ rename or delete"
+  refute_output --partial "Give this session a name"
+  refute_output --partial "WAS REACHED"
+  # One enter, which opens the menu, then nothing more to read: the menu
+  # leaves as the list does and nothing is renamed.
+  run _sessions_picker_tui "$S_DIR" "$TEST_TEMP/proj" main cleat-x "$TEST_TEMP/rows" 1 < <(printf '\n')
+  assert_success
+  assert_output --partial "Give this session a name"
+  refute_output --partial "WAS REACHED"
+}
+
+@test "regression vNEXT: Ctrl-C in cleat session left its frame under the cursor" {
+  # The picker's interrupt trap gave echo and the cursor back and exited with
+  # the cursor on the first row of its frame, so the shell's prompt was
+  # printed over that row and the rest of the frame hung under it. On the kit
+  # the region's traps put the cursor under the frame first. The walk is
+  # judged by the rules of the pty tests, which hold that nothing is under
+  # the cursor at the end and the terminal echoes. It runs under both bash
+  # versions.
+  _pty_setup
+  pty_seed_sessions
+  local before
+  before="$(pty_home_sum)"
+  # The steps wait for the key hints and for the next key to be asked for,
+  # which holds for the screen as it was drawn before too: there this walk
+  # ends in "Under the cursor at the end".
+  run pty_walk 24x80 session -- "wait:q close" asks "key:<DOWN>" asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # The frame stays above the prompt with one blank line between and no
+  # closing line.
+  run pty_frame end
+  assert_line "  ▸ 2h ago       412 KB 22222222  Title 2 of the walk"
+  run pty_cursor end
+  assert_output "12 1 shown"
+  run pty_row end 11
+  assert_output ""
+  run pty_row end 10
+  assert_output "  ↑/↓ move  ⏎ rename or delete  q close"
+  # From the menu, the second screen of the same region.
+  run pty_walk 24x80 session -- frame "press:<ENTER>" "press:<DOWN>" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_frame end
+  assert_line "  ▸ Delete  Move it to the trash (restorable for 30 days)"
+  run pty_cursor end
+  assert_output "11 1 shown"
+  run pty_row end 9
+  assert_output "  ↑/↓ move  ⏎ choose  esc back  q close"
+  # At the question of a delete and at the typed line of a rename, where
+  # printed lines took the frame's place: the cursor on a fresh line.
+  run pty_walk 24x80 session -- frame "press:<ENTER>" "press:<DOWN>" "key:<ENTER>" "at:Delete it? [y/N]" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_walk 24x80 session -- frame "press:<ENTER>" "key:<ENTER>" "at:New name:" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # Nothing was deleted and nothing was renamed.
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: a y typed before the delete question of cleat session was on the screen answered it" {
+  # Enter on a session, down to Delete, enter and a y with its enter, all
+  # before the question is printed: the y was in the terminal's queue when
+  # Delete it? [y/N] was asked and answered it. The session went to the trash
+  # with its warning never read. The frame gives way to the lines of a
+  # delete through the kit now, which drops what was typed at the frame
+  # before the question reads its answer.
+  _pty_setup
+  pty_seed_sessions
+  local before
+  before="$(pty_home_sum)"
+  # The steps wait for the key hints of each screen and for the next key to
+  # be asked for, which holds for the screen as it was drawn before too:
+  # there the y is taken, the question is never left waiting and the walk
+  # stops at the step that waits for it, with the session in the trash.
+  run pty_walk 24x80 session -- "wait:q close" asks "key:<ENTER>" "wait:⏎ choose" asks "raw:<DOWN><ENTER>y<ENTER>" \
+    "at:Delete it? [y/N]" asks snap:waits "key:n<ENTER>" "wait:Kept." "wait:q close" asks snap:kept key:q exit
+  assert_success
+  # The question waits under its warning, with nothing answered.
+  run pty_frame waits
+  assert_line "  ! This removes session 11111111 (0 KB apparent)"
+  refute_output --partial "Moved"
+  # The no is taken, the list comes back under it with all three sessions.
+  run pty_frame kept
+  assert_line "  ▸ Kept."
+  assert_line "  3 sessions  → trash (2)"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: a name typed before the rename's line of cleat session was on the screen was taken for it" {
+  # Enter on a session, enter on Rename and a word with its enter in one
+  # burst: the word was in the terminal's queue before New name: was printed
+  # and became the session's title, unseen. What was typed at the frame is
+  # dropped before the line is read. The name typed at the prompt is taken.
+  _pty_setup
+  pty_seed_sessions
+  # Steps that hold for the screen as it was drawn before too: there the
+  # word is taken, the line is never left waiting and the walk stops at the
+  # step that waits for it, with the session renamed.
+  run pty_walk 24x80 session -- "wait:q close" asks "key:<ENTER>" "wait:⏎ choose" asks "raw:<ENTER>oops<ENTER>" \
+    "at:New name:" asks snap:waits "key:a new name<ENTER>" "wait:Renamed" "wait:q close" asks snap:renamed key:q exit
+  assert_success
+  run pty_frame waits
+  assert_line "  Current: Title 1 of the walk"
+  refute_output --partial "Renamed"
+  run pty_frame renamed
+  assert_line "  ✔ Renamed 11111111 to a new name"
+  assert_line "  ▸ just now       0 KB 11111111  a new name"
+  refute_output --partial "oops"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: cleat session drew its frame in a terminal that takes no escape sequence" {
+  # The picker asked only whether its input and output were terminals. In an
+  # editor's shell buffer (TERM=dumb) every escape sequence of its frame was
+  # printed as text. The kit asks whether the terminal takes them and the
+  # plain list is printed where it does not.
+  _pty_setup
+  pty_seed_sessions
+  PTY_TERM=dumb
+  run pty_walk 24x100 session -- exit
+  assert_success
+  run pty_frame end
+  assert_line "  Claude sessions (proj)"
+  assert_line "    just now       0 KB 11111111  Title 1 of the walk"
+  assert_line "  3 sessions. Act on one with cleat session rename <id> or cleat session rm <id>."
+  assert_line "  2 in the trash. See them with cleat session trash."
+  refute_output --partial "↑/↓ move"
+  run pty_field frames_drawn
+  assert_output 0
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: cleat session made too narrow while it stood left with three words and no list" {
+  # Narrowed under 40 columns the picker printed Window too narrow for the
+  # session list and ended. A window too small from the start got the plain
+  # list, so the same window gave two answers. Now the frame is erased and
+  # the plain list is printed in its place. A window that still holds the
+  # screen gets its frame at the new width at the next key.
+  _pty_setup
+  pty_seed_sessions
+  run pty_walk 24x100 session -- "wait:q close" asks resize:24x50 "key:<DOWN>" asks snap:narrow key:q exit
+  assert_success
+  run pty_frame narrow
+  assert_line "  ▸ 2h ago       412 KB 22222222  Title 2 of th…"
+  assert_line "  ↑/↓ move  ⏎ rename or delete  q close"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  PTY_LINE_WRAPS=1
+  run pty_walk 24x100 session -- "wait:q close" asks resize:24x30 "key:<DOWN>" exit
+  assert_success
+  run pty_frame end
+  refute_output --partial "too narrow"
+  refute_output --partial "↑/↓ move"
+  assert_line --partial "3 sessions. Act on one with"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: the session directory in the head of the plain list of cleat session wrapped in a window under 40 columns" {
+  # The head cut the path to the columns _term_cols told, which are never
+  # fewer than 40. The plain list is what a window under 40 columns gets, so
+  # there the path wrapped. The head reads the window as it is now.
+  _term_rows() { echo 24; }
+  _term_cols() { if [ "${1:-}" = real ]; then echo 30; else echo 40; fi; }
+  _sessions_header "$HOME/.claude/projects/a-project-with-a-long-name-0123abcd" "$TEST_TEMP/myproject" "main" > "$TEST_TEMP/head.out"
+  run cat "$TEST_TEMP/head.out"
+  assert_line --index 0 --partial "Claude sessions"
+  assert_line --index 1 --partial "  $(printf '\033[2m')…with-a-long-name-0123abcd$(printf '\033[0m')"
+  run awk '{ gsub(/\033\[[0-9;]*m/, ""); gsub(/…/, ".."); if (length($0) > m) m = length($0) } END { print m + 0 }' "$TEST_TEMP/head.out"
+  assert_output 29
+}
+
+@test "regression vNEXT: cleat session went round for ever when the last session was gone and the trash could not be listed" {
+  # An empty list of sessions shows the trash. A trash whose rows cannot be
+  # written to a temp file says so and goes back to the sessions. With no
+  # session left and no temp file to be had the two sent the screen to each
+  # other without end, a line printed on every turn and no key read. Now the
+  # trash that could not be listed is not shown a second time: the screen
+  # says what it could not do and that no sessions are left, then ends.
+  _session_seed
+  : > "$TEST_TEMP/rows"
+  mkdir -p "$CLEAT_CONFIG_DIR/session-trash/proj-deadbeef/1789000000-$S_UUID"
+  cp "$S_DIR/$S_UUID.jsonl" "$CLEAT_CONFIG_DIR/session-trash/proj-deadbeef/1789000000-$S_UUID/"
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  # No temp file, ever. Each time one is asked for is counted.
+  : > "$TEST_TEMP/asked"
+  mktemp() { echo x >> "$TEST_TEMP/asked"; return 1; }
+  # The line that says so is printed in the screen's own shell. The fifth
+  # time it is printed the walk is going round, so it ends there and does
+  # not hang the run. (An exit inside mktemp would only end the command
+  # substitution it is called in.)
+  eval "_real_warn() $(declare -f warn | sed 1d)"
+  warn() {
+    _real_warn "$@"
+    if [ "$(grep -c x "$TEST_TEMP/asked")" -ge 5 ]; then echo "ROUND AND ROUND"; exit 9; fi
+  }
+  ui_keys QUIT
+  run _sessions_picker_tui "$S_DIR" "$TEST_TEMP/proj" main cleat-x "$TEST_TEMP/rows" 0
+  unset -f mktemp
+  assert_success
+  refute_output --partial "ROUND AND ROUND"
+  assert_line --partial "No sessions left. Showing the trash."
+  assert_line --partial "Could not create a temporary file for the trash list."
+  assert_line --partial "No sessions left in this project."
+  run grep -c x "$TEST_TEMP/asked"
+  assert_output 1
+}
+
+@test "regression vNEXT: the drop of typed-ahead keys printed the shell's complaint about /dev/tty where a command has no controlling terminal" {
+  # The kit drops what was typed before a question through /dev/tty. A
+  # command started in a session of its own (setsid, some CI wrappers that
+  # hand it a pty) has no controlling terminal to open. The redirection
+  # failed before the 2>/dev/null after it applied, so bash printed
+  # "/dev/tty: No such device or address" in the middle of the screen. Now
+  # nothing is dropped there and nothing is said.
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  run python3 -c 'import os, sys
+os.setsid()
+os.execvp(sys.argv[1], sys.argv[1:])' bash -c '
+    source "$1"
+    _is_interactive() { return 0; }
+    _UI_DRAIN=1
+    _ui_drain
+    echo "drain=$_UI_DRAIN rc=$?"
+  ' _ "$CLI"
+  assert_success
+  assert_output "drain=0 rc=0"
 }

@@ -465,12 +465,12 @@ _term_measured() {
 
 # One row's worth of sanitized title, for the line-oriented render sites.
 #
-# _sessions_frame clamps the title to the row budget, but the `echo -e` lines
-# (the delete confirmation's headline, the rename prompt's "Current:" line and
-# the action screen's header) did not. A title can be as long as the title
-# window allows, so an over-long one wrapped to arbitrarily many physical lines
-# and scrolled the very line naming the session id and its size off the screen.
-# That is the line a user reads before answering a destructive prompt.
+# The list's frame cuts the title to its row, but the `echo -e` lines (the
+# delete confirmation's headline and the rename prompt's "Current:" line) did
+# not. A title can be as long as the title window allows, so an over-long one
+# wrapped to arbitrarily many physical lines and scrolled the very line naming
+# the session id and its size off the screen. That is the line a user reads
+# before answering a destructive prompt.
 _sessions_safe_title() {
   local t
   t="$(_sessions_safe_str "$1")"
@@ -709,9 +709,9 @@ _read_esc_rest() {
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
 # out of it, the echo pair and the resize flag. The editor runs on all of it
-# and every line of its frame is made by a builder. cleat config and cleat
-# kit are made of the builders too and run in the loop. cleat session and
-# cleat account use the echo pair.
+# and every line of its frame is made by a builder. cleat config, cleat kit
+# and cleat session are made of the builders too and run in the loop. cleat
+# account uses the echo pair.
 #
 # A screen is a region on the shell's own screen, under the command line: the
 # lines from its frame's first line down. It is drawn in place and stays in
@@ -779,7 +779,8 @@ _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_
 # line. A screen that moves onto the kit adds its line in the same change.
 _UI_SCREENS="config:Cleat config
 egress:Cleat egress
-kit:Cleat kits"
+kit:Cleat kits
+session:Claude sessions"
 # The name the open region was opened under.
 _UI_NAME=""
 # The widest a line may be: the window's columns minus one, as _ui_measure
@@ -867,13 +868,14 @@ _ui_measure() {
 # and to INT, TERM and HUP, because a cleat that exits leaving the terminal
 # unable to echo what you type is a worse bug than the one being fixed.
 #
-# The save is idempotent. That carries weight: the session picker re-arms
+# The save is idempotent. That carries weight: the account picker re-arms
 # the terminal once per list screen. A view switch breaks back to it without
 # restoring first (nothing was printed, so there is nothing to restore for).
 # A second `stty -g` there would save the echo-off state as the original and
 # leave the user's terminal unable to echo after the picker exited. So the
 # saved state is written once and cleared only by the restore, which is what
-# pairs them.
+# pairs them. A region that comes back from printed lines turns echo off
+# again with the state still saved. It must not save it a second time.
 #
 # A region that gives way to printed lines puts the state back and keeps it
 # (keep). Echo is on for the typed answer and the region's way out still
@@ -1106,11 +1108,18 @@ _ui_resume() {
 # a pause was on the screen is no answer to it. Neither Linux n_tty nor the
 # BSD tty flushes pending input when a mode changes, so the queue is read
 # empty. Never `read -t 0`. Nothing off a terminal, so a piped answer is kept.
+#
+# The queue is the controlling terminal's, /dev/tty. A command started with
+# no controlling terminal (setsid, some CI wrappers that hand it a pty) has
+# none to open. Nothing is dropped there and nothing is said: until 2026-11
+# the shell's own complaint about /dev/tty was printed in the middle of the
+# screen, since a redirection that fails speaks before the 2>/dev/null after
+# it applies.
 _ui_drain() {
   local saved
   _UI_DRAIN=0
   _is_interactive || return 0
-  saved="$(stty -g </dev/tty 2>/dev/null)" || return 0
+  saved="$( { stty -g </dev/tty; } 2>/dev/null)" || return 0
   { stty -icanon min 0 time 0 && dd bs=4096 count=64 of=/dev/null 2>/dev/null; } </dev/tty 2>/dev/null || true
   stty "$saved" </dev/tty 2>/dev/null || true
   return 0
@@ -16985,6 +16994,13 @@ _EG_PP=("" "" "" "")
 # editor, and the caller runs the typed picker instead: under
 # _EGRESS_MIN_COLS columns, or too short for _EGRESS_MIN_PAGE pack rows. No
 # subshell: it runs before every frame.
+#
+# _EG_COLS is the window's columns as the screen kit read them, which are
+# 200 at the most: the reading itself stops there (_term_cols). Until 2026-11
+# the editor capped its own copy at 200 a second time. That cap never bound
+# what the kit's builders drew, which read the kit's number, so wherever the
+# two numbers could differ a label's counter and the pane's fold stood in
+# windows of two widths. One number now, capped in one place.
 _egress_measure() {                      # [<packs to show>]
   local total="${1:-$_EGE_NPACK_ALL}" avail
   # The grouped list has a few rows where the flat one has every pack. Its
@@ -16992,7 +17008,6 @@ _egress_measure() {                      # [<packs to show>]
   if [ "$_EGE_GROUPED" = 1 ] && [ -z "${1:-}" ]; then total="$_EGE_NPACK"; fi
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
   _EG_COLS="$_UI_COLS"
-  [ "$_EG_COLS" -gt 200 ] && _EG_COLS=200
   [ "$_UI_COLS" -lt "$_EGRESS_MIN_COLS" ] && return 1
   _EG_HV="$_EGE_NHOST"
   [ "$_EG_HV" -gt "$_EGRESS_HOST_VIEW" ] && _EG_HV="$_EGRESS_HOST_VIEW"
@@ -29109,39 +29124,34 @@ _sessions_resolve_id() {
   esac
 }
 
-# ── The picker's render engine ─────────────────────────────────────────────
-# Rebuilt after the first version blinked. Three things caused that, all
-# measured on a real pty rather than guessed:
+# ── The session screen (cleat session) ──────────────────────────────────────
+# A screen on the screen kit: the list of this project's sessions, its trash
+# behind the right arrow and, behind enter on a session, a menu in the list's
+# place. One region holds all three and esc gives the list back. A rename and
+# a delete print their lines and ask their question in the frame's place,
+# then the list is drawn again under the receipt.
 #
-#   1. The frame forked ~115 times. Per ROW it ran a `sed -n Np` to fetch the
-#      line, a `date` inside the age formatter, and several command
-#      substitutions, so a ten-row frame took 28 ms and the user watched it
-#      being painted.
-#   2. It emitted `\033[2K` BEFORE each line's replacement text, in its own
-#      write(). That blanks the whole line and leaves it blank until the text
-#      arrives 2.3 ms later, so there was always exactly one empty row on
-#      screen for the whole redraw. That IS the blink.
-#   3. It used 22 write() calls per frame, which is what let the erase and its
-#      replacement be separated in time at all.
-#
-# So: every row's age, size, short id and sanitized title are computed ONCE at
-# load time into parallel indexed arrays (bash 3.2 has no associative arrays),
-# the only per-frame work is truncation and the cursor marker, the whole frame
-# is assembled into one string, and it goes out in a single printf. Erasing is
-# `\033[K` AFTER the text, which clears only the tail of a line that has already
-# been overwritten, so no cell is ever blank. `\033[K` is also the more portable
-# of the two: it is what terminfo calls `el` in 42 of 43 installed entries,
-# while no terminfo entry emits `\033[2K` for anything.
-#
-# Frame cost after this: 0 forks, 2 writes, ~0.1 ms.
+# Everything a frame shows is loaded once into parallel indexed arrays (bash
+# 3.2 has no associative arrays): the age, the size, the id and the sanitized
+# title of every row. A frame function and a key function read them and run
+# no command. The first version of this list blinked, measured on a real pty:
+# it forked about 115 times a frame (a sed, a date and several command
+# substitutions for every row), erased each line before it wrote it again
+# and took 22 writes to do it. A frame is made of the kit's builders now and
+# leaves in one write, each line cleared to its end after its text.
 
-# Parallel row arrays. Filled by _sessions_load_rows, read by _sessions_frame.
+# Parallel row arrays. Filled by _sessions_load_rows, read by the frames.
+# _SESS_ID is the first eight characters of the id and _SESS_UUID all of it.
+# _SESS_META is what a row shows before its title: the age, the size and the
+# short id, each in its column. _SESS_TITLE is the title as a terminal shows
+# it, a backslash as one backslash.
 _SESS_N=0
 _SESS_AGE=(); _SESS_SIZE=(); _SESS_ID=(); _SESS_TITLE=()
+_SESS_UUID=(); _SESS_META=()
 
 # Which list the picker is showing: the live sessions or the trash. One picker
 # rather than two, because the two lists have identical geometry and the only
-# things that differ are the counter line, the hint line and what Enter does.
+# things that differ are the status line, the key hints and what Enter does.
 # A second picker would be a second copy of the resize, clamp and containment
 # logic, which is the half of this file that has actually had bugs.
 _SESS_VIEW="live"
@@ -29159,43 +29169,48 @@ _SESS_TRASHFILE=""
 _SESS_ACTED=""
 _SESS_ACTED_TITLE=""
 
-# Geometry, re-measured once per keypress so the viewport follows a resize.
-# _SESS_GEOM_DIRTY exists so a caller that holds a frame can force a re-measure;
-# the picker re-measures unconditionally and never consults it.
-_SESS_ROWS=24; _SESS_COLS=80; _SESS_PAGE=10; _SESS_GEOM_DIRTY=1; _SESS_NARROW=0
+# Geometry. _SESS_ROWS and _SESS_COLS are the window the viewport was last
+# sized for and _SESS_PAGE the rows it shows. _SESS_GEOM_DIRTY is 1 when the
+# viewport must be sized again whatever the window: the list was loaded, so
+# it may hold another number of rows. A measure clears it.
+_SESS_ROWS=24; _SESS_COLS=80; _SESS_PAGE=10; _SESS_GEOM_DIRTY=1
 # Cursor position (absolute index) and the index of the first visible row.
-# Globals rather than locals because the clamp is shared by the key handler and
-# the resize path, and both have to agree.
+# Globals rather than locals because the clamp is shared by the key function
+# and the frame function. Both have to agree.
 _SESS_CURSOR=0; _SESS_OFFSET=0
-# Lines the picker owns besides the scrolling rows: cmd_sessions prints a blank,
-# a title and a path and a blank (4), the frame adds a counter, a blank and the
-# hint (3), and one line is left for the shell prompt to land on (1). So the
-# viewport may be at most (terminal rows - 8) or the block does not fit and the
-# cursor-up can no longer reach the frame's origin.
+# The row of the menu under the cursor: 0 Rename, 1 Delete, 2 Cancel.
+_SESS_MENU=0
+# What the head of the screen shows, set once by _sessions_head: the project
+# with its box in the title's parenthesis and the session directory under it.
+_SESS_WHAT=""; _SESS_PATH=""
+# Rows of the window the list's rows cannot have: the blank line the screen
+# opens under, the title, the path and a blank (4), then a blank, the status
+# line and the key hints (3). The eighth is one row of what stood above the
+# screen. So the list shows at most (terminal rows - 8) sessions. Opened on
+# the first row of a window, the command line, the blank line and the whole
+# frame then fit it and nothing scrolls. Counted from _sessions_list_frame.
+# Change the frame and change this in the same commit.
 _SESSIONS_CHROME_LINES=8
 # Below this the layout cannot be laid out at all: 34 columns of fixed matter
-# plus a title worth reading. cmd_sessions refuses the picker under it rather
-# than rendering rows that wrap, because a wrapped row makes the block walk
-# down the screen one line per keypress.
+# plus a title worth reading. The screen is not drawn under it and the plain
+# list is printed, because a wrapped row makes the frame walk down the window
+# one line per keypress.
 _SESSIONS_MIN_COLS=40
-
-# Is the terminal too narrow to lay a session row out? Reads the RAW width, not
-# _term_cols, because that one clamps up to a 40-column floor for the renderer's
-# benefit and so can never report a narrower terminal.
-_sessions_too_narrow() {
-  local c
-  c="$(_term_size)"
-  c="${c#* }"
-  case "$c" in ''|*[!0-9]*) c=80 ;; esac
-  [[ "$c" -lt "$_SESSIONS_MIN_COLS" ]]
-}
+# The fewest rows the list is drawn in: its frame with one session, under one
+# row of what stood above. The menu is one line taller. In a window of
+# exactly this many rows enter on a session gets the plain list.
+_SESSIONS_MIN_ROWS=8
+# The columns the key hints of the list need to say what enter does in three
+# words. A narrower window says it in one.
+_SESSIONS_KEYS_COLS=42
 
 # Load the scan's rows into the arrays, doing every per-row computation once.
 # ONE `date` for the whole list, not one per row per frame.
 _sessions_load_rows() {
-  local f="$1" now mt kb id title
+  local f="$1" now mt kb id title meta
   _SESS_N=0
   _SESS_AGE=(); _SESS_SIZE=(); _SESS_ID=(); _SESS_TITLE=()
+  _SESS_UUID=(); _SESS_META=()
   [[ -f "$f" ]] || return 0
   now="$(date +%s 2>/dev/null || echo 0)"
   case "$now" in ''|*[!0-9]*) now=0 ;; esac
@@ -29210,7 +29225,17 @@ _sessions_load_rows() {
     fi
     _SESS_SIZE[$_SESS_N]="$(_fork_fmt_kb "$kb")"
     _SESS_ID[$_SESS_N]="${id:0:8}"
-    _SESS_TITLE[$_SESS_N]="$(_sessions_safe_str "$title")"
+    _SESS_UUID[$_SESS_N]="$id"
+    # The age and the size are cleat's own words in ASCII, so a byte is a
+    # column. Each is held to nine of them: an absurd age or size cannot push
+    # the title out of its column. printf -v into a plain variable, which is
+    # bash 3.2 safe. Into an array element it is bash 4.1 and later.
+    printf -v meta '%-9.9s %9.9s %s' "${_SESS_AGE[$_SESS_N]}" "${_SESS_SIZE[$_SESS_N]}" "${id:0:8}"
+    _SESS_META[$_SESS_N]="$meta"
+    # _sessions_safe_str doubles a backslash for the lines printed with
+    # echo -e. A frame is written as it is, so here one backslash is one.
+    title="$(_sessions_safe_str "$title")"
+    _SESS_TITLE[$_SESS_N]="${title//\\\\/\\}"
     _SESS_N=$(( _SESS_N + 1 ))
   done < "$f"
   return 0
@@ -29220,20 +29245,22 @@ _sessions_load_rows() {
 #
 # The viewport is the smaller of what fits and what there is to show, so three
 # sessions in a fifty-row window draw three rows rather than three rows and
-# forty-odd blanks. Floored at 1 so the frame always has a cursor row.
+# forty-odd blanks. Floored at 1 so a window of the fewest rows still has a
+# cursor row.
+#
+# The window is the screen kit's reading of it (_ui_measure), which forks. So
+# the frame function asks for a measure only when one is due: after the list
+# was loaded and after the kit read another window than the one the viewport
+# was sized for. A key alone measures nothing.
 _sessions_measure() {
   local total="${1:-0}" avail
-  _SESS_ROWS="$(_term_rows)"
-  _SESS_COLS="$(_term_cols)"
+  _ui_measure
+  _SESS_ROWS="$_UI_ROWS"
+  _SESS_COLS="$_UI_COLS"
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
-  # An empty list still gets a one-row frame rather than a terminal's worth of
-  # blanks: the picker is never opened on one, but the draw is reachable from
-  # tests and must stay well formed.
+  # An empty list is sized as a list of one row: the page is never zero, so
+  # the clamp's arithmetic holds from any state.
   (( total < 1 )) && total=1
-  # The launch gate refuses a too-narrow terminal, but a window narrowed MID
-  # picker would otherwise keep drawing rows that wrap, and a wrapped row walks
-  # the block. _SESS_NARROW lets the loop notice and bail out cleanly.
-  if _sessions_too_narrow; then _SESS_NARROW=1; else _SESS_NARROW=0; fi
   avail=$(( _SESS_ROWS - _SESSIONS_CHROME_LINES ))
   (( avail < 1 )) && avail=1
   if [[ "$total" -lt "$avail" ]]; then
@@ -29273,112 +29300,149 @@ _sessions_clamp() {
   return 0
 }
 
-# Build and emit the whole frame in one write. Emits exactly page + 3 lines:
-# the rows, the counter, a blank and the hint. Everything is one string so the
-# terminal receives a complete frame rather than a progressive repaint.
-#
-# printf '%b' rather than '%s' because the colour variables in this file hold
-# LITERAL backslash escapes (BOLD='\033[1m'), so something has to interpret
-# them. That is also exactly why _sessions_safe_str doubles backslashes: a
-# title is model-written text, and without the doubling a title containing the
-# four characters \033 would become a real escape sequence here.
-_sessions_frame() {
-  local cursor="$1" offset="$2" page="$3" cols="$4" total="$5"
-  local buf="" i n room t line shown meta count
-  # Normalise the caller's numbers rather than trusting them. A negative offset
-  # reaches an array subscript, which aborts the shell on bash 3.2 and silently
-  # renders the wrong rows on bash 5.
-  case "$cursor" in ''|*[!0-9-]*) cursor=0 ;; esac
-  case "$offset" in ''|*[!0-9-]*) offset=0 ;; esac
-  case "$page"   in ''|*[!0-9]*)  page=1 ;; esac
-  case "$total"  in ''|*[!0-9]*)  total=0 ;; esac
-  (( cursor < 0 )) && cursor=0
-  (( offset < 0 )) && offset=0
-  (( page < 1 ))   && page=1
-  room=$(( cols - 34 ))
-  (( room < 1 )) && room=1
-  i=0
-  while [[ $i -lt $page ]]; do
-    n=$(( offset + i ))
-    if [[ $n -lt $total ]]; then
-      t="${_SESS_TITLE[$n]}"
-      # A character is not always a column: CJK paints two. Under a UTF-8
-      # locale ${#t} counts characters and would under-budget; under LC_ALL=C
-      # it counts bytes and over-budgets, which is already safe. Halve only in
-      # the case that can under-count.
-      local rm=$room
-      case "$t" in
-        *[!\ -~]*) if _has_unicode; then rm=$(( room / 2 )); (( rm < 1 )) && rm=1; fi ;;
-      esac
-      [[ ${#t} -gt $rm ]] && t="${t:0:$(( rm - 1 ))}…"
-      # printf -v, not $(printf ...): a command substitution forks, and one fork
-      # per row is exactly what this rewrite existed to remove. printf -v into a
-      # PLAIN variable is bash 3.2 safe; printf -v into an ARRAY ELEMENT is
-      # bash 4.1+ and is the trap to avoid here.
-      printf -v meta '%-9.9s %9.9s' "${_SESS_AGE[$n]}" "${_SESS_SIZE[$n]}"
-      if [[ $n -eq $cursor ]]; then
-        line="  ${CYAN}▸${RESET} ${BOLD}${meta}${RESET} ${DIM}${_SESS_ID[$n]}${RESET}  ${BOLD}${t}${RESET}"
-      else
-        line="    ${meta} ${DIM}${_SESS_ID[$n]}${RESET}  ${t}"
-      fi
-      buf="${buf}${line}\033[K\n"
-    else
-      buf="${buf}\033[K\n"
-    fi
-    i=$(( i + 1 ))
-  done
-  # Counter and hint, both view-aware. Built with arithmetic expansion and
-  # plain assignment only: a $(helper) here would be one fork per frame, which
-  # is exactly what the single-write rewrite removed.
-  shown=$(( offset + page ))
-  (( shown > total )) && shown=$total
-  if [[ "$_SESS_VIEW" == "trash" ]]; then
-    if [[ "$total" -le 0 ]]; then
-      count="The trash is empty"
-    elif [[ "$total" -gt "$page" ]]; then
-      count="Trash: $(( offset + 1 ))-${shown} of ${total}, kept ${_SESSIONS_TRASH_DAYS} days"
-    elif [[ "$total" -eq 1 ]]; then
-      count="Trash: 1 item, kept ${_SESSIONS_TRASH_DAYS} days"
-    else
-      count="Trash: ${total} items, kept ${_SESSIONS_TRASH_DAYS} days"
-    fi
-  else
-    if [[ "$total" -le 0 ]]; then
-      count="No sessions"
-    elif [[ "$total" -gt "$page" ]]; then
-      count="$(( offset + 1 ))-${shown} of ${total}"
-    elif [[ "$total" -eq 1 ]]; then
-      count="1 session"
-    else
-      count="${total} sessions"
-    fi
-    # The only place the trash is advertised. On the counter line and not the
-    # hint line because the hint is already 40 columns wide, which is the
-    # picker's own minimum: one more word there and every row of the narrowest
-    # supported terminal wraps.
-    if [[ "${_SESS_TRASH_N:-0}" -gt 0 ]]; then
-      count="${count}    → trash (${_SESS_TRASH_N})"
-    fi
-  fi
-  buf="${buf}    ${DIM}${count}${RESET}\033[K\n"
-  buf="${buf}\033[K\n"
-  if [[ "$_SESS_VIEW" == "trash" ]]; then
-    buf="${buf}  ${DIM}↑/↓ move  ⏎ restore  ← back  q close${RESET}\033[K\n"
-  else
-    buf="${buf}  ${DIM}↑/↓ move  ⏎ rename or delete  q close${RESET}\033[K\n"
-  fi
-  printf '%b' "$buf"
+# What the head of the screen shows, into _SESS_WHAT and _SESS_PATH, once: a
+# frame runs no command. The project by its last name, with the box when it
+# is not main. The session directory with ~ for the home directory. Both are
+# a directory's name, which may hold any byte, so both go through the title's
+# sanitizer: a newline in one would be a line more than the frame counts.
+_sessions_head() {                       # <session dir> <project> <box>
+  local what
+  what="$(basename "$2")"
+  if [[ "$3" != "main" ]]; then what="${what} / $3"; fi
+  what="$(_sessions_safe_str "$what")"
+  _SESS_WHAT="${what//\\\\/\\}"
+  _ui_path "$1"
+  what="$(_sessions_safe_str "$_UI_T")"
+  _SESS_PATH="${what//\\\\/\\}"
   return 0
 }
 
-# Load, size and draw in one call, for a caller that holds only the rowfile.
-# The picker uses the pieces directly so it can load once and re-measure only
-# when the window actually changes.
-_sessions_picker_draw() {
-  local cursor="${1:-0}" offset="${2:-0}" rowfile="${3:-}"
-  _sessions_load_rows "$rowfile"
-  [[ "$_SESS_GEOM_DIRTY" == "0" ]] || _sessions_measure "$_SESS_N"
-  _sessions_frame "$cursor" "$offset" "$_SESS_PAGE" "$_SESS_COLS" "$_SESS_N"
+# The frame of the list, of the sessions and of the trash alike, from the
+# kit's builders in the order of a screen: the title, the session directory,
+# a row for every session the window shows, the status line with what the
+# list holds, the key hints. It writes no escape sequence. Its lines that
+# are not rows are counted in _SESSIONS_CHROME_LINES.
+#
+# The viewport is sized again when the list was loaded and when the kit read
+# another window (a resize), never on a key alone. The clamp follows every
+# such measure: a page that shrank must not leave the cursor on a row that is
+# no longer drawn. The rows shown are then the kit's window around the
+# cursor, as in every list of a screen. An empty list shows no row.
+_sessions_list_frame() {
+  local i=0 n count
+  if [ "$_SESS_GEOM_DIRTY" != 0 ] || [ "$_SESS_ROWS" != "$_UI_ROWS" ] || [ "$_SESS_COLS" != "$_UI_COLS" ]; then
+    _sessions_measure "$_SESS_N"
+    _sessions_clamp "$_SESS_N"
+  fi
+  _ui_window "$_SESS_CURSOR" "$_SESS_N" "$_SESS_PAGE" "$_SESS_OFFSET"
+  _ui_begin
+  _ui_title "Claude sessions" "$_SESS_WHAT"
+  # Cut from the left: the telling part of a path is its end.
+  _ui_note "$_SESS_PATH" left
+  _ui_blank
+  while [ "$i" -lt "$_UI_PAGE" ]; do
+    n=$(( _UI_FIRST + i ))
+    _ui_table $(( n == _SESS_CURSOR )) "${_SESS_META[n]}" "${_SESS_TITLE[n]}"
+    i=$(( i + 1 ))
+  done
+  if [ "$_UI_PAGE" -gt 0 ]; then _ui_blank; fi
+  # What the list holds. Arithmetic and plain assignment only.
+  if [ "$_SESS_VIEW" = trash ]; then
+    if [ "$_SESS_N" -le 0 ]; then
+      count="The trash is empty"
+    elif [ "$_SESS_N" -gt "$_UI_PAGE" ]; then
+      count="Trash: $(( _UI_FIRST + 1 ))-$(( _UI_FIRST + _UI_PAGE )) of ${_SESS_N}, kept ${_SESSIONS_TRASH_DAYS} days"
+    elif [ "$_SESS_N" -eq 1 ]; then
+      count="Trash: 1 item, kept ${_SESSIONS_TRASH_DAYS} days"
+    else
+      count="Trash: ${_SESS_N} items, kept ${_SESSIONS_TRASH_DAYS} days"
+    fi
+  else
+    if [ "$_SESS_N" -le 0 ]; then
+      count="No sessions"
+    elif [ "$_SESS_N" -gt "$_UI_PAGE" ]; then
+      count="$(( _UI_FIRST + 1 ))-$(( _UI_FIRST + _UI_PAGE )) of ${_SESS_N}"
+    elif [ "$_SESS_N" -eq 1 ]; then
+      count="1 session"
+    else
+      count="${_SESS_N} sessions"
+    fi
+    # The only place the trash is advertised, with the key that opens it. On
+    # the status line: the key hints of the list fill the narrowest window.
+    if [ "${_SESS_TRASH_N:-0}" -gt 0 ]; then
+      count="${count}  → trash (${_SESS_TRASH_N})"
+    fi
+  fi
+  _ui_status "" "$count"
+  if [ "$_SESS_VIEW" = trash ]; then
+    _ui_keys "↑/↓ move" "⏎ restore" "esc back" "q close"
+  elif [ "$_UI_COLS" -ge "$_SESSIONS_KEYS_COLS" ]; then
+    _ui_keys "↑/↓ move" "⏎ rename or delete" "q close"
+  else
+    _ui_keys "↑/↓ move" "⏎ open" "q close"
+  fi
+  return 0
+}
+
+# A key of the list: it moves the cursor or sets _UI_ACT, which ends the
+# loop. It prints nothing and runs no command. The clamp follows every move,
+# so the cursor never names a row the list does not have. The right arrow
+# opens the trash and is named on the status line. In the trash the left
+# arrow and esc go back to the sessions. On the sessions esc closes the
+# screen, as q does everywhere. So does the end of input, which the kit's
+# reader answers as q: it read as enter until 2026-11, which opened the menu
+# and then chose its first row.
+_sessions_list_key() {
+  case "$_UI_KEY" in
+    UP) _SESS_CURSOR=$(( _SESS_CURSOR - 1 )); _sessions_clamp "$_SESS_N" ;;
+    DOWN) _SESS_CURSOR=$(( _SESS_CURSOR + 1 )); _sessions_clamp "$_SESS_N" ;;
+    RIGHT) if [ "$_SESS_VIEW" = live ]; then _UI_ACT=trash; fi ;;
+    LEFT) if [ "$_SESS_VIEW" = trash ]; then _UI_ACT=back; fi ;;
+    ENTER) _UI_ACT=pick ;;
+    ESC) if [ "$_SESS_VIEW" = trash ]; then _UI_ACT=back; else _UI_ACT=close; fi ;;
+    QUIT) _UI_ACT=close ;;
+  esac
+  return 0
+}
+
+# The frame of the menu: a second screen about one session, so the session's
+# title is its title. It stands in the list's place and esc gives the list
+# back. Eight lines. It reads the row the cursor is on in the list.
+_sessions_menu_frame() {
+  local n="$_SESS_CURSOR"
+  _ui_begin
+  _ui_title "${_SESS_TITLE[n]}"
+  _ui_note "${_SESS_UUID[n]}  ${_SESS_SIZE[n]} apparent"
+  _ui_blank
+  _ui_row $(( _SESS_MENU == 0 )) none Rename 6 "Give this session a name you will recognise"
+  _ui_row $(( _SESS_MENU == 1 )) none Delete 6 "Move it to the trash (restorable for ${_SESSIONS_TRASH_DAYS} days)"
+  _ui_row $(( _SESS_MENU == 2 )) none Cancel 6 "Leave it alone"
+  _ui_blank
+  _ui_keys "↑/↓ move" "⏎ choose" "esc back" "q close"
+  return 0
+}
+
+# A key of the menu. Enter takes the row under the cursor. Its third row, esc
+# and the left arrow go one level back, to the list, with nothing printed.
+#
+# Ruling R1 of the screen kit's plan is built as recommended: q leaves the
+# whole screen from the menu too, where it went back to the list until
+# 2026-11. To turn it back, give QUIT the word back and name the key q back
+# in the frame above.
+_sessions_menu_key() {
+  case "$_UI_KEY" in
+    UP) if [ "$_SESS_MENU" -gt 0 ]; then _SESS_MENU=$(( _SESS_MENU - 1 )); fi ;;
+    DOWN) if [ "$_SESS_MENU" -lt 2 ]; then _SESS_MENU=$(( _SESS_MENU + 1 )); fi ;;
+    ENTER)
+      case "$_SESS_MENU" in
+        0) _UI_ACT=rename ;;
+        1) _UI_ACT=delete ;;
+        *) _UI_ACT=back ;;
+      esac ;;
+    ESC|LEFT) _UI_ACT=back ;;
+    QUIT) _UI_ACT=close ;;
+  esac
+  return 0
 }
 
 # ── Keeping the cached rows honest without rescanning ──────────────────────
@@ -29443,88 +29507,31 @@ _sessions_row_insert() {
   return 0
 }
 
-# The four lines above the frame. Extracted because the picker reprints them
-# after every action that printed a receipt, and the viewport budget
-# (_SESSIONS_CHROME_LINES) counts exactly four: print a different number here
-# and the frame's last line falls off the bottom of the terminal.
+# The head of the plain list: the lines the drawn screen has as its title and
+# its path, printed under a blank line and followed by one. Each is cut to the
+# window, the path from the left: the plain list is what a window too narrow
+# for the screen gets, so no line of its head may wrap there. Until 2026-11
+# the path was cut to 40 columns at the least and wrapped in a narrower
+# window. Printed as they are, never through echo -e: a directory's name may
+# hold a backslash.
 _sessions_header() {
   local sdir="$1" project="$2" box="$3"
-  # The path is easily longer than the terminal and a wrapped header silently
-  # costs a row, which is the same failure as an over-wide list row. Truncated
-  # from the LEFT, because the distinctive part of a path is its tail.
-  local _hdr_path="$sdir" _hdr_room
-  _hdr_room=$(( $(_term_cols) - 4 ))
-  (( _hdr_room < 12 )) && _hdr_room=12
-  if [[ ${#_hdr_path} -gt $_hdr_room ]]; then
-    _hdr_path="…${_hdr_path:$(( ${#_hdr_path} - _hdr_room + 1 ))}"
-  fi
+  _sessions_head "$sdir" "$project" "$box"
+  _ui_measure
   echo ""
-  echo -e "  ${BOLD}Claude sessions${RESET} ${DIM}($(basename "$project")$( [[ "$box" != "main" ]] && printf ' / %s' "$box" ))${RESET}"
-  echo -e "  ${DIM}${_hdr_path}${RESET}"
+  _ui_cut "(${_SESS_WHAT})" $(( _UI_COLS - 1 - 18 ))
+  printf '  %b%s%b %b%s%b\n' "$BOLD" "Claude sessions" "$RESET" "$DIM" "$_UI_T" "$RESET"
+  _ui_cut "$_SESS_PATH" $(( _UI_COLS - 1 - 2 )) left
+  printf '  %b%s%b\n' "$DIM" "$_UI_T" "$RESET"
   echo ""
   return 0
 }
 
-# The four-row action screen. A separate screen rather than a hotkey inside the
-# list, for two reasons. The list's key reader (_read_keypress) collapses every
-# printable character except space and q to one token and discards the byte, so
-# `d`/`r` hotkeys would mean editing a reader that two mutation entries guard
-# and that broke the pickers once already. And an irreversible delete SHOULD
-# cost two deliberate returns: no other picker in this file performs one from
-# inside a raw key loop.
-_SESSIONS_ACTION_LINES=4
-# The three lines this screen prints above its menu: a blank, the title and the
-# id. The back-out path walks back over them, so the number has to be here
-# rather than spelled inline.
-_SESSIONS_ACTION_HEAD=3
-
-# Leave the action screen having printed nothing, erasing it on the way out.
-#
-# The key loop parks the cursor on the first line of _sessions_action_draw, so
-# _SESSIONS_ACTION_HEAD lines up is the first line this screen printed, which
-# is also the list frame's origin (the picker erases its frame before handing
-# over). Erasing from there down and returning leaves the terminal exactly as
-# the picker left it, so the list redraws in place with nothing scrolled and no
-# "Cancelled" line for an action that never started.
-_sessions_action_backout() {
-  _cursor_show
-  _ui_echo_restore
-  trap - INT TERM HUP
-  printf '\033[%dA' "$_SESSIONS_ACTION_HEAD"
-  printf '\033[J'
-  return 0
-}
-
-_sessions_action_draw() {
-  local cursor="${1:-0}" cols="${2:-80}"
-  local i=0 room label desc line
-  local labels="Rename Delete Cancel"
-  set -- $labels
-  # Width-managed for the same reason the list rows are. The widest row here is
-  # 57 columns, so on anything narrower every row wrapped into two physical
-  # lines while the reposition moved up four LOGICAL ones, and the menu walked
-  # down the screen exactly like an over-wide list row does. Found by audit, not
-  # in the wild: the list itself renders from 40 columns up, so a reader on a
-  # narrow split pane got a good list and then a shredded menu behind Enter.
-  room=$(( cols - 14 ))
-  (( room < 8 )) && room=8
-  printf '\033[K\n'
-  while [[ $i -lt 3 ]]; do
-    case $i in
-      0) label="Rename"; desc="Give this session a name you will recognise" ;;
-      1) label="Delete"; desc="Move it to the trash (restorable for ${_SESSIONS_TRASH_DAYS} days)" ;;
-      *) label="Cancel"; desc="Leave it alone" ;;
-    esac
-    [[ ${#desc} -gt $room ]] && desc="${desc:0:$(( room - 1 ))}…"
-    if [[ $i -eq $cursor ]]; then
-      line="  ${CYAN}▸${RESET} ${BOLD}${label}${RESET}  ${DIM}${desc}${RESET}"
-    else
-      line="    ${label}  ${DIM}${desc}${RESET}"
-    fi
-    printf '%b\033[K\n' "$line"
-    i=$(( i + 1 ))
-  done
-  return 0
+# The plain list under its head, for a terminal the screen cannot be drawn on
+# and for a window that got too small while it stood.
+_sessions_picker_plain() {               # <session dir> <project> <box> <rowfile> <total>
+  _sessions_header "$1" "$2" "$3"
+  _sessions_picker_text "$4" "$5" "$1"
 }
 
 # ── The two actions ────────────────────────────────────────────────────────
@@ -29631,6 +29638,14 @@ _sessions_do_rename() {
     # Plain `read -r`, matching every other prompt in this CLI. `read -e -i` is
     # the obvious way to prefill the old name and it is bash 4.0+, so it would
     # pass every check here and fail on the maintainer's own macOS bash 3.2.
+    #
+    # Asked from the session screen the line follows a frame. What was typed
+    # at the frame is dropped first (_UI_DRAIN, set by the screen as it gives
+    # way): a line typed before this one is on the screen is no name for it.
+    # Enter three times on a session would otherwise have answered with an
+    # empty line before the question was read. Off a terminal nothing is
+    # dropped, so a piped title is kept.
+    if [[ "${_UI_DRAIN:-0}" == 1 ]]; then _ui_drain; fi
     echo -en "  New name: "
     read -r title || title=""
   fi
@@ -29763,299 +29778,189 @@ _sessions_do_restore() {
 
 # ── The picker ─────────────────────────────────────────────────────────────
 
-# Screen 2. Entered only after screen 1 has torn its frame down. It ends the
-# verb rather than returning to the list.
-_sessions_action_tui() {
-  local sdir="$1" uuid="$2" project="$3" box="$4" cname="$5"
-  local cursor=0 key title size kb
-  kb="$(_sessions_size_kb "$sdir" "$uuid")"
-  size="$(_fork_fmt_kb "$kb")"
-  title="$(_sessions_title_for "$sdir" "$uuid")"
-  echo ""
-  echo -e "  ${BOLD}$(_sessions_safe_title "$title")${RESET}"
-  echo -e "  ${DIM}${uuid}  ${size} apparent${RESET}"
+# The drawn screen: one region of the screen kit under the command line for
+# the sessions, the trash and the menu of one session, each in the kit's
+# loop. Every action and every change of view comes back to the list, which
+# is what keeps the user inside the tool instead of ending the verb on the
+# first rename. The last frame stays in the scrollback when the screen is
+# closed and nothing is printed under it: nothing was pending.
+#
+# A terminal that takes no escape sequence or told no size and a window too
+# small get the plain list. So does a window made too small while the screen
+# stands: the frame is erased and the plain list is printed in its place.
+_sessions_picker_tui() {
+  local sdir="$1" project="$2" box="$3" cname="$4" rowfile="$5" total="$6"
+  local uuid cur view="live" load=1 lines=0 trash_stale=1 trash_lost=0
+  local live_cursor=0 live_offset=0 trash_cursor=0 trash_offset=0
 
-  local block=$(( _SESSIONS_ACTION_LINES ))
-  local cols
-  cols="$(_term_cols)"
-  _ui_echo_off
-  trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP; exit 130' INT TERM HUP
-  _cursor_hide
-  _sessions_action_draw "$cursor" "$cols"
-  echo ""
-  echo -e "  ${DIM}↑/↓ move  ⏎ choose  q back${RESET}"
-  printf '\033[%dA' "$(( block + 2 ))"
-
-  while true; do
-    key="$(_read_keypress)"
-    case "$key" in
-      UP)   [[ $cursor -gt 0 ]] && cursor=$(( cursor - 1 )) ;;
-      DOWN) [[ $cursor -lt 2 ]] && cursor=$(( cursor + 1 )) ;;
-      ENTER)
-        if [[ $cursor -eq 2 ]]; then
-          _sessions_action_backout
-          return 1
+  if ! _ui_can_draw "$_SESSIONS_MIN_COLS" "$_SESSIONS_MIN_ROWS"; then
+    _sessions_picker_plain "$sdir" "$project" "$box" "$rowfile" "$total"
+    return 0
+  fi
+  _SESS_CURSOR=0
+  _SESS_OFFSET=0
+  _SESS_TRASHFILE=""
+  _sessions_head "$sdir" "$project" "$box"
+  # The region opens BEFORE the rows are loaded, not after. Loading forks for
+  # every session and is the one slow moment of the screen, so it is exactly
+  # when an impatient keypress would be echoed into the output. And a failing
+  # command in there, which under `set -e` ends the CLI, must find the trap
+  # that gives the terminal back already set.
+  _ui_open session || return 1
+  while :; do
+    if [[ "$load" == 1 ]]; then
+      if [[ "$view" == "trash" ]]; then
+        if [[ -z "$_SESS_TRASHFILE" ]]; then
+          _SESS_TRASHFILE="$(mktemp "${TMPDIR:-/tmp}/cleat-trash.XXXXXX" 2>/dev/null)" || _SESS_TRASHFILE=""
         fi
-        _cursor_show
-        _ui_echo_restore
-        trap - INT TERM HUP
-        printf '\033[%dB' "$(( block + 2 ))"
-        printf '\033[2K'
-        echo ""
-        # `|| true` on both: a refused rename or a poisoned trash returns 1, and
-        # under the binary's `set -e` that would end the whole verb right after
-        # printing the reason. The caller has to get control back to redraw the
-        # list, which is the entire point of this pass.
-        case "$cursor" in
-          0) _sessions_do_rename "$sdir" "$uuid" "$box" "$cname" "" || true ;;
-          *) _sessions_do_delete "$sdir" "$uuid" "$project" "$box" "$cname" 0 || true ;;
-        esac
+        # No temp file means no trash list. Say so and stay on the live list
+        # rather than draw an empty trash, which would read as "nothing was
+        # deleted" when the truth is "this could not be read". The line is
+        # printed in the frame's place and the list comes back under it.
+        # trash_lost keeps an empty live list from sending the screen
+        # straight back here: until 2026-11 the last session deleted with no
+        # temp file to be had went round between the two for ever.
+        if [[ -z "$_SESS_TRASHFILE" ]]; then
+          if [[ "$lines" == 0 ]]; then _ui_handover; lines=1; echo ""; fi
+          warn "Could not create a temporary file for the trash list."
+          trash_lost=1
+          view="live"
+          _SESS_CURSOR=$live_cursor
+          _SESS_OFFSET=$live_offset
+          continue
+        fi
+        trash_lost=0
+        if [[ "$trash_stale" == "1" ]]; then
+          _sessions_trash_scan_sorted "$sdir" > "$_SESS_TRASHFILE" 2>/dev/null || true
+          trash_stale=0
+        fi
+        cur="$_SESS_TRASHFILE"
+      else
+        cur="$rowfile"
+      fi
+      _SESS_VIEW="$view"
+      _SESS_TRASH_N="$(_sessions_trash_count "$sdir")"
+      _sessions_load_rows "$cur"
+      # Another list, so the viewport is sized again by the next frame.
+      _SESS_GEOM_DIRTY=1
+      load=0
+
+      # An empty LIVE list means the last session was just deleted. Show the
+      # trash instead of dropping out of the tool: the trash is the only place
+      # the thing they just deleted can be got back from. Being thrown to a
+      # shell prompt with an "undo" command to retype is the unfriendliness
+      # this pass is about.
+      if [[ "$view" == "live" && "$_SESS_N" -le 0 ]]; then
+        if [[ "${_SESS_TRASH_N:-0}" -gt 0 && "$trash_lost" == 0 ]]; then
+          if [[ "$lines" == 0 ]]; then _ui_handover; lines=1; echo ""; fi
+          info "No sessions left. Showing the trash."
+          view="trash"
+          # On its first row, whatever row a visit before left the cursor
+          # on: the newest entry of the trash is the session just deleted.
+          # The window follows the cursor there.
+          _SESS_CURSOR=0
+          load=1
+          continue
+        fi
+        _ui_close keep
+        info "No sessions left in this project."
+        return 0
+      fi
+    fi
+    # Back from printed lines: the list is drawn again under them.
+    if [[ "$lines" == 1 ]]; then _ui_resume; lines=0; fi
+
+    _ui_loop _sessions_list_frame _sessions_list_key || _UI_ACT=small
+    case "$_UI_ACT" in
+      trash)
+        # The other view is painted in exactly this place: nothing scrolls
+        # and no second copy of the list is left behind.
+        live_cursor=$_SESS_CURSOR
+        live_offset=$_SESS_OFFSET
+        view="trash"
+        _SESS_CURSOR=$trash_cursor
+        _SESS_OFFSET=$trash_offset
+        load=1
+        continue ;;
+      back)
+        trash_cursor=$_SESS_CURSOR
+        trash_offset=$_SESS_OFFSET
+        view="live"
+        _SESS_CURSOR=$live_cursor
+        _SESS_OFFSET=$live_offset
+        load=1
+        continue ;;
+      pick)
+        # A cursor that names no row must never reach an action with an empty
+        # id. Stay put rather than end the verb: pressing Enter on an empty
+        # trash is an ordinary thing to do and must not close anything.
+        uuid="${_SESS_UUID[$_SESS_CURSOR]:-}"
+        if ! _sessions_is_uuid "$uuid"; then continue; fi ;;
+      small)
+        _ui_close erase
+        _sessions_picker_plain "$sdir" "$project" "$box" "$rowfile" "$total"
         return 0 ;;
-      QUIT|ESC)
-        _sessions_action_backout
-        return 1 ;;
+      *)
+        _ui_close keep
+        return 0 ;;
     esac
-    _sessions_action_draw "$cursor" "$cols"
-    printf '\033[%dA' "$block"
+
+    # Enter on a row. In the trash it restores the session. No question, on
+    # purpose: see _sessions_do_restore.
+    if [[ "$view" == "trash" ]]; then
+      _ui_handover
+      lines=1
+      echo ""
+      _sessions_do_restore "$sdir" "$uuid" || true
+      trash_stale=1
+      if [[ "${_SESS_ACTED:-}" == "restore" ]]; then
+        _sessions_row_insert "$rowfile" "$sdir" "$uuid" || true
+      fi
+      load=1
+      continue
+    fi
+
+    # On a session it opens the menu, in the list's place.
+    _SESS_MENU=0
+    _ui_loop _sessions_menu_frame _sessions_menu_key || _UI_ACT=small
+    case "$_UI_ACT" in
+      rename|delete)
+        # The frame gives way to the lines of the action and to its question
+        # or its typed line. What was typed at the frame answers neither.
+        # `|| true` on both: a refused rename or a poisoned trash returns 1,
+        # and under the binary's `set -e` that would end the whole verb right
+        # after printing the reason. The list has to come back under it.
+        _ui_handover
+        lines=1
+        echo ""
+        if [[ "$_UI_ACT" == rename ]]; then
+          _sessions_do_rename "$sdir" "$uuid" "$box" "$cname" "" || true
+        else
+          _sessions_do_delete "$sdir" "$uuid" "$project" "$box" "$cname" 0 || true
+        fi
+        if [[ "${_SESS_ACTED:-}" == "delete" ]]; then trash_stale=1; fi
+        _sessions_row_apply "$rowfile" "$uuid" || true
+        load=1 ;;
+      # Backed out with nothing printed: the list is painted again in the
+      # menu's place, from the rows it already holds.
+      back) : ;;
+      small)
+        _ui_close erase
+        _sessions_picker_plain "$sdir" "$project" "$box" "$rowfile" "$total"
+        return 0 ;;
+      *)
+        _ui_close keep
+        return 0 ;;
+    esac
   done
 }
 
-_sessions_picker_tui() {
-  local sdir="$1" project="$2" box="$3" cname="$4" rowfile="$5" total="$6"
-  local key line uuid block prev_block cur
-  local view="live" trash_stale=1 acted=0
-  local live_cursor=0 live_offset=0 trash_cursor=0 trash_offset=0
-
-  _SESS_CURSOR=0
-  _SESS_OFFSET=0
-  _SESS_GEOM_DIRTY=1
-  _SESS_TRASHFILE=""
-
-  # Two loops. The OUTER one is one list screen: it materialises the rows for
-  # the current view, arms the terminal, draws the frame and hands over to the
-  # key loop. Every action and every view switch breaks back to it, which is
-  # what keeps the user inside the tool instead of ending the verb on the first
-  # rename. The INNER one is the key loop, and it owns the frame it drew.
-  while true; do
-    if [[ "$view" == "trash" ]]; then
-      if [[ -z "$_SESS_TRASHFILE" ]]; then
-        _SESS_TRASHFILE="$(mktemp "${TMPDIR:-/tmp}/cleat-trash.XXXXXX" 2>/dev/null)" || _SESS_TRASHFILE=""
-      fi
-      # No temp file means no trash list. Say so and stay on the live list
-      # rather than drawing an empty trash, which would read as "nothing was
-      # deleted" when the truth is "this could not be read".
-      if [[ -z "$_SESS_TRASHFILE" ]]; then
-        warn "Could not create a temporary file for the trash list."
-        view="live"
-        continue
-      fi
-      if [[ "$trash_stale" == "1" ]]; then
-        _sessions_trash_scan_sorted "$sdir" > "$_SESS_TRASHFILE" 2>/dev/null || true
-        trash_stale=0
-      fi
-      cur="$_SESS_TRASHFILE"
-    else
-      cur="$rowfile"
-    fi
-    _SESS_VIEW="$view"
-    _SESS_TRASH_N="$(_sessions_trash_count "$sdir")"
-
-    # Echo off BEFORE the row load, not after: loading runs a `du` over every
-    # session's sidecar and is the one slow moment in the picker, so it is
-    # exactly when an impatient keypress would be echoed into the output.
-    #
-    # The restore trap goes up in the SAME breath, before anything can fail. The
-    # window between them is not theoretical: the load shells out to `du` and
-    # `date`, and under `set -e` a failing pipeline in there would exit the CLI
-    # with the terminal still unable to echo. EXIT covers that and the signals
-    # cover a Ctrl-C during the slow part, which is exactly when an impatient
-    # user presses it.
-    _ui_echo_off
-    trap '_ui_echo_restore; _cursor_show' EXIT
-    trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP EXIT; exit 130' INT TERM HUP
-
-    _sessions_load_rows "$cur"
-    total="$_SESS_N"
-
-    # An empty LIVE list means the last session was just deleted. Show the trash
-    # instead of dropping out of the tool: the trash is the only place the thing
-    # they just deleted can be got back from, and being thrown to a shell prompt
-    # with an "undo" command to retype is the unfriendliness this pass is about.
-    if [[ "$view" == "live" && "$total" -le 0 ]]; then
-      _ui_echo_restore
-      _cursor_show
-      trap - INT TERM HUP EXIT
-      if [[ "${_SESS_TRASH_N:-0}" -gt 0 ]]; then
-        info "No sessions left. Showing the trash."
-        view="trash"
-        continue
-      fi
-      info "No sessions left in this project."
-      return 0
-    fi
-
-    # Resize is handled by re-measuring once per keypress, and deliberately NOT
-    # by a SIGWINCH trap.
-    #
-    # A trap looks like the right answer and buys nothing. SIGWINCH does not
-    # interrupt a blocked `read` (bash retries on EINTR, and the command
-    # substitution subshell does not run the inherited handler anyway), so bash
-    # defers the trap until the reader returns, which is exactly the moment this
-    # loop re-measures regardless. It would add signal-disposition behaviour that
-    # differs across platforms to the critical path in exchange for nothing.
-    #
-    # It is also load-bearing that nothing here tries to be cleverer by giving
-    # the reader a timeout. `_read_keypress` prints ENTER for an empty read, and
-    # ENTER opens the rename/delete screen, so a timeout would make an idle
-    # terminal offer to delete a conversation on its own. (`read -t` is bash 4
-    # anyway.)
-    #
-    # The honest behaviour, stated in the docs: resize the window, press any key,
-    # the list reflows. One `stty size` per keypress is about 0.4 ms.
-    _sessions_measure "$total"
-    # The same refusal the key loop makes, checked here too: the window can be
-    # narrowed while a rename prompt is waiting for a line of input, and the
-    # first frame after that would otherwise be a wrapped one. A wrapped row
-    # walks the block down the screen and there is no recovering the origin.
-    if [[ "$_SESS_NARROW" == "1" ]]; then
-      _ui_echo_restore
-      _cursor_show
-      trap - INT TERM HUP EXIT
-      echo ""
-      info "Window too narrow for the session list."
-      echo -e "    ${DIM}Widen it and run ${BOLD}cleat session${RESET}${DIM} again.${RESET}"
-      return 0
-    fi
-    _sessions_clamp "$total"
-    block=$(( _SESS_PAGE + 3 ))
-    prev_block=$block
-
-    _cursor_hide
-    _sessions_frame "$_SESS_CURSOR" "$_SESS_OFFSET" "$_SESS_PAGE" "$_SESS_COLS" "$total"
-    printf '\033[%dA' "$block"
-
-    while true; do
-      key="$(_read_keypress)"
-
-      _sessions_measure "$total"
-      # Narrowed below the layout's minimum mid-session: leave the picker rather
-      # than draw rows that wrap, because a wrapped row walks the block down the
-      # screen one row per keypress and there is no recovering the origin.
-      if [[ "$_SESS_NARROW" == "1" ]]; then
-        _cursor_show
-        _ui_echo_restore
-        trap - INT TERM HUP EXIT
-        printf '\033[%dB' "$block"
-        printf '\033[2K'
-        echo ""
-        info "Window too narrow for the session list."
-        echo -e "    ${DIM}Widen it and run ${BOLD}cleat session${RESET}${DIM} again.${RESET}"
-        return 0
-      fi
-
-      case "$key" in
-        UP)   _SESS_CURSOR=$(( _SESS_CURSOR - 1 )) ;;
-        DOWN) _SESS_CURSOR=$(( _SESS_CURSOR + 1 )) ;;
-        RIGHT)
-          # The cursor is parked on the frame's ORIGIN at the top of every pass
-          # of this loop, so erasing from here down and breaking redraws the
-          # other view in exactly this space. Nothing scrolls, the header above
-          # is untouched and no second copy of the list is left behind. Only
-          # relative movement is used, which stays correct even if the terminal
-          # scrolled under us.
-          if [[ "$view" == "live" ]]; then
-            live_cursor=$_SESS_CURSOR
-            live_offset=$_SESS_OFFSET
-            view="trash"
-            _SESS_CURSOR=$trash_cursor
-            _SESS_OFFSET=$trash_offset
-            printf '\033[J'
-            break
-          fi ;;
-        LEFT)
-          if [[ "$view" == "trash" ]]; then
-            trash_cursor=$_SESS_CURSOR
-            trash_offset=$_SESS_OFFSET
-            view="live"
-            _SESS_CURSOR=$live_cursor
-            _SESS_OFFSET=$live_offset
-            printf '\033[J'
-            break
-          fi ;;
-        ENTER)
-          line="$(sed -n "$(( _SESS_CURSOR + 1 ))p" "$cur" 2>/dev/null || true)"
-          # Third tab-separated field. A cursor that names no row must never
-          # reach an action with an empty id. Redraw and stay put rather than
-          # ending the verb: pressing Enter on an empty trash is an ordinary
-          # thing to do and must not close anything.
-          uuid="$(printf '%s' "$line" | awk -F'\t' '{print $3}')"
-          if ! _sessions_is_uuid "$uuid"; then
-            _sessions_frame "$_SESS_CURSOR" "$_SESS_OFFSET" "$_SESS_PAGE" "$_SESS_COLS" "$total"
-            printf '\033[%dA' "$block"
-            continue
-          fi
-          _cursor_show
-          _ui_echo_restore
-          trap - INT TERM HUP EXIT
-          # Hand the screen over by erasing the frame from its origin down. The
-          # action screen then draws in the space the list occupied, which is
-          # what lets a backed-out menu put the list straight back.
-          printf '\033[J'
-          if [[ "$view" == "trash" ]]; then
-            echo ""
-            _sessions_do_restore "$sdir" "$uuid" || true
-            acted=1
-            trash_stale=1
-            if [[ "${_SESS_ACTED:-}" == "restore" ]]; then
-              _sessions_row_insert "$rowfile" "$sdir" "$uuid" || true
-            fi
-            _SESS_ACTED=""
-            _sessions_header "$sdir" "$project" "$box"
-          else
-            # 0 means it ran something and printed a receipt, so the list
-            # belongs UNDER that receipt. 1 means the user backed out without
-            # printing anything, and the menu has already erased itself and left
-            # the cursor on the frame's origin, so the redraw lands in place.
-            if _sessions_action_tui "$sdir" "$uuid" "$project" "$box" "$cname"; then
-              acted=1
-              [[ "${_SESS_ACTED:-}" == "delete" ]] && trash_stale=1
-              _sessions_row_apply "$cur" "$uuid" || true
-              _sessions_header "$sdir" "$project" "$box"
-            fi
-          fi
-          break ;;
-        QUIT|ESC)
-          _cursor_show
-          _ui_echo_restore
-          trap - INT TERM HUP EXIT
-          printf '\033[%dB' "$block"
-          printf '\033[2K'
-          echo ""
-          # "Cancelled" is only true if nothing happened. After a rename or a
-          # delete the receipts have already said what this run did.
-          if [[ "$acted" != "1" ]]; then
-            info "Cancelled."
-          fi
-          return 0 ;;
-      esac
-
-      # Clamp AFTER the move and after any re-measure, so a shrunk window can
-      # never leave the cursor on a row that is no longer drawn.
-      _sessions_clamp "$total"
-      block=$(( _SESS_PAGE + 3 ))
-
-      _sessions_frame "$_SESS_CURSOR" "$_SESS_OFFSET" "$_SESS_PAGE" "$_SESS_COLS" "$total"
-      # A frame that shrank leaves the taller previous frame's tail on screen.
-      # The cursor is sitting exactly on that leftover, so erase from here down.
-      # Only on an actual shrink, because erase-to-end-of-screen is the one
-      # sequence here that CAN show a blank region for a moment.
-      if [[ "$block" -lt "$prev_block" ]]; then
-        printf '\033[J'
-      fi
-      prev_block=$block
-      printf '\033[%dA' "$block"
-    done
-  done
+# One row of a plain listing: the columns of the drawn list and the title as
+# it is. Never through echo -e, which would read a backslash in a title as
+# the start of an escape. The age and the size are cleat's own words in
+# ASCII, each held to nine columns.
+_sessions_plain_row() {                  # <row>
+  printf '    %-9.9s %9.9s %b%s%b  %s\n' "${_SESS_AGE[$1]}" "${_SESS_SIZE[$1]}" "$DIM" "${_SESS_ID[$1]}" "$RESET" "${_SESS_TITLE[$1]}"
 }
 
 # Non-TTY listing. Not a REPL: the picker's only action is to open the action
@@ -30072,7 +29977,7 @@ _sessions_picker_text() {
   _sessions_load_rows "$rowfile"
   total="$_SESS_N"
   while [[ $i -lt $_SESS_N ]]; do
-    echo -e "    $(printf '%-9.9s %9.9s' "${_SESS_AGE[$i]}" "${_SESS_SIZE[$i]}") ${DIM}${_SESS_ID[$i]}${RESET}  ${_SESS_TITLE[$i]}"
+    _sessions_plain_row "$i"
     i=$(( i + 1 ))
   done
   echo ""
@@ -30081,7 +29986,7 @@ _sessions_picker_text() {
   else
     echo -e "  ${DIM}${total} sessions. Act on one with ${BOLD}cleat session rename <id>${RESET}${DIM} or ${BOLD}cleat session rm <id>${RESET}${DIM}.${RESET}"
   fi
-  # The picker advertises the trash on its counter line. Without this the
+  # The picker advertises the trash on its status line. Without this the
   # non-TTY path is the one place a deleted session could be invisible.
   if [[ -n "$sdir" ]]; then
     tn="$(_sessions_trash_count "$sdir")"
@@ -36012,7 +35917,7 @@ cmd_sessions() {
       echo -e "  ${BOLD}Trashed sessions${RESET} ${DIM}($(basename "$project")$( [[ "$_BOX" != "main" ]] && printf ' / %s' "$_BOX" ))${RESET}"
       echo ""
       while [[ $ti -lt $_SESS_N ]]; do
-        echo -e "    $(printf '%-9.9s %9.9s' "${_SESS_AGE[$ti]}" "${_SESS_SIZE[$ti]}") ${DIM}${_SESS_ID[$ti]}${RESET}  ${_SESS_TITLE[$ti]}"
+        _sessions_plain_row "$ti"
         ti=$(( ti + 1 ))
       done
       echo ""
@@ -36080,24 +35985,13 @@ cmd_sessions() {
     return 0
   fi
 
-  # The header is part of the picker's vertical budget (_SESSIONS_CHROME_LINES
-  # counts it as four lines), which is why it is a function: the picker reprints
-  # the same four lines after every action that left a receipt on the screen.
-  _sessions_header "$sdir" "$project" "$_BOX"
-
-  # The picker needs a terminal AND enough width to lay a row out. Below the
-  # minimum every row would wrap into two physical lines while the redraw moves
-  # up one, which walks the block down the screen a line per keypress. A plain
-  # list is the honest answer there, not a broken picker.
-  #
-  # The width half is its own function so it can be tested: the tty half is two
-  # fd tests that no sourced test can make true, so a test driving the whole
-  # condition would pass for the wrong reason and pin nothing.
-  if [[ -t 0 ]] && [[ -t 1 ]] && ! _sessions_too_narrow; then
-    _sessions_picker_tui "$sdir" "$project" "$_BOX" "$cname" "$rowfile" "$total"
-  else
-    _sessions_picker_text "$rowfile" "$total" "$sdir"
-  fi
+  # The screen needs a terminal and a window that holds it: at least 40
+  # columns, since below that every row would wrap and a wrapped row walks
+  # the frame down the window a line per keypress. The picker asks the screen
+  # kit and prints the plain list itself where the answer is no: a pipe, a
+  # terminal that takes no escape sequence, a window too small. A plain list
+  # is the honest answer there, not a broken picker.
+  _sessions_picker_tui "$sdir" "$project" "$_BOX" "$cname" "$rowfile" "$total"
   rm -f "$rowfile"
   # The picker materialises the trash list lazily, so this is the one cleanup
   # site for it however the picker ended.

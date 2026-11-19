@@ -25,10 +25,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 .s6{color:#e06c75}
 .s7{color:#98c379;font-weight:700}
 .s8{font-weight:700;opacity:.55}
+.s9{color:#98c379;opacity:.55}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 323 frames of 66 walks in 45 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 341 frames of 72 walks in 51 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-list">account-list</a><br>
@@ -70,8 +71,14 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#kit-short">kit-short</a><br>
 <a href="#kit-small">kit-small</a><br>
 <a href="#session-ctrl-c">session-ctrl-c</a><br>
+<a href="#session-delete">session-delete</a><br>
 <a href="#session-list">session-list</a><br>
 <a href="#session-menu">session-menu</a><br>
+<a href="#session-narrow">session-narrow</a><br>
+<a href="#session-rename">session-rename</a><br>
+<a href="#session-restore">session-restore</a><br>
+<a href="#session-short">session-short</a><br>
+<a href="#session-small">session-small</a><br>
 <a href="#session-trash">session-trash</a><br>
 <a href="#typed-choices">typed-choices</a><br>
 <a href="#typed-list">typed-list</a><br></nav>
@@ -7977,21 +7984,50 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="session-ctrl-c">session-ctrl-c</h2>
-<p>cleat session left with Ctrl-C: the list stays under the cursor.</p>
+<p>cleat session left with Ctrl-C: the frame stays, one blank line under it and no closing line.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks title until step 10, below until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
 <div class="row">
-<figure><figcaption>end <span>main screen, cursor at row 5 col 1</span></figcaption><pre style="width:80ch">
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-<b class="cur"> </b>   just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
-  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-delete">session-delete</h2>
+<p>cleat session, a session deleted: the last session, down to Delete in its menu, enter, the warning and its question in the place of the frame, yes, then the receipt and the list again under it with the cursor on the session that is now last. Then the trash, where the deleted one stands first.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 7 col 22</span></figcaption><pre style="width:80ch">
+  <i class="s5">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s8">cleat session restore 33333333</i>
+    Delete it? [y/N] <b class="cur"> </b>
+
+
+
 
 
 
@@ -8006,22 +8042,93 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
+<figure><figcaption>deleted <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s5">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s8">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s2">✔ Moved</i> <i class="s9">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s8">cleat session restore 33333333</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+
+  <i class="s1">2 sessions  → trash (3)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+</pre></figure>
+<figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s5">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s8">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s2">✔ Moved</i> <i class="s9">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s8">cleat session restore 33333333</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       9 MB 33333333  <i class="s0">Title 3 of the walk</i>
+    <i class="s1">2d ago         1 MB 44444444</i>  Title 4 of the walk
+    <i class="s1">8d ago         3 MB 55555555</i>  Title 5 of the walk
+
+  <i class="s1">Trash: 3 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 22 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s5">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s8">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s2">✔ Moved</i> <i class="s9">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s8">cleat session restore 33333333</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       9 MB 33333333  <i class="s0">Title 3 of the walk</i>
+    <i class="s1">2d ago         1 MB 44444444</i>  Title 4 of the walk
+    <i class="s1">8d ago         3 MB 55555555</i>  Title 5 of the walk
+
+  <i class="s1">Trash: 3 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
+
+<b class="cur"> </b>
+
+</pre></figure>
 </div>
 <h2 id="session-list">session-list</h2>
-<p>cleat session: the list as it opens, the cursor on the second and on the last session, then q.</p>
+<p>cleat session: the list as it opens, the cursor on the second and on the last session, then q, which closes it with nothing printed under it.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks title until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-  <i class="s3">▸</i> <i class="s0">just now       0 KB</i> <i class="s1">11111111</i>  <i class="s0">Title 1 of the walk</i>
-    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
 
@@ -8039,13 +8146,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
-  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
 
@@ -8063,13 +8170,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>last <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
-    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
-  <i class="s3">▸</i> <i class="s0">3d ago         9 MB</i> <i class="s1">33333333</i>  <i class="s0">Title 3 of the walk</i>
-    <i class="s1">3 sessions    → trash (2)</i>
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+  <i class="s3">▸</i> 3d ago         9 MB 33333333  <i class="s0">Title 3 of the walk</i>
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
 
@@ -8085,19 +8192,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
-    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
-  <i class="s3">▸</i> <i class="s0">3d ago         9 MB</i> <i class="s1">33333333</i>  <i class="s0">Title 3 of the walk</i>
-    <i class="s1">3 sessions    → trash (2)</i>
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+  <i class="s3">▸</i> 3d ago         9 MB 33333333  <i class="s0">Title 3 of the walk</i>
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
-  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
+
 
 
 
@@ -8111,24 +8218,23 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="session-menu">session-menu</h2>
-<p>cleat session, enter on a session: its menu, the cursor on Delete, then Esc and the list again.</p>
+<p>cleat session, enter on a session: its menu in the place of the list under the session&#x27;s title, the cursor on Delete, then esc and the list again.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks title until step 10, origin until step 10, keys until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
-
-
   <i class="s0">Title 2 of the walk</i>
   <i class="s1">22222222-2222-4222-8222-222222222222  412 KB apparent</i>
 
-  <i class="s3">▸</i> <i class="s0">Rename</i>  <i class="s1">Give this session a name you will recognise</i>
+  <i class="s3">▸</i> <i class="s0">Rename</i>  Give this session a name you will recognise
     Delete  <i class="s1">Move it to the trash (restorable for 30 days)</i>
     Cancel  <i class="s1">Leave it alone</i>
 
-  <i class="s1">↑/↓ move  ⏎ choose  q back</i>
+  <i class="s1">↑/↓ move  ⏎ choose  esc back  q close</i>
+
+
+
+
 
 
 
@@ -8141,18 +8247,18 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 <figure><figcaption>on-delete <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
-  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
-
-
   <i class="s0">Title 2 of the walk</i>
   <i class="s1">22222222-2222-4222-8222-222222222222  412 KB apparent</i>
 
     Rename  <i class="s1">Give this session a name you will recognise</i>
-  <i class="s3">▸</i> <i class="s0">Delete</i>  <i class="s1">Move it to the trash (restorable for 30 days)</i>
+  <i class="s3">▸</i> <i class="s0">Delete</i>  Move it to the trash (restorable for 30 days)
     Cancel  <i class="s1">Leave it alone</i>
 
-  <i class="s1">↑/↓ move  ⏎ choose  q back</i>
+  <i class="s1">↑/↓ move  ⏎ choose  esc back  q close</i>
+
+
+
+
 
 
 
@@ -8166,13 +8272,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
-  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
 
@@ -8188,19 +8294,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-    just now       0 KB <i class="s1">11111111</i>  Title 1 of the walk
-  <i class="s3">▸</i> <i class="s0">2h ago       412 KB</i> <i class="s1">22222222</i>  <i class="s0">Title 2 of the walk</i>
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+    <i class="s1">just now       0 KB 11111111</i>  Title 1 of the walk
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
-  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
+
 
 
 
@@ -8213,21 +8319,338 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 </pre></figure>
 </div>
+<h2 id="session-narrow">session-narrow</h2>
+<p>cleat session in the narrowest window that draws it, 40 columns: the title of every session cut to the window and enter named by one word. Its menu and its trash with the key hints that fit, the key that leaves among them.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>40 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Tit…</i>
+    <i class="s1">2h ago       412 KB 22222222</i>  Tit…
+    <i class="s1">3d ago         9 MB 33333333</i>  Tit…
+
+  <i class="s1">3 sessions  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ open  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Title 1 of the walk</i>
+  <i class="s1">11111111-1111-4111-8111-11111111111…</i>
+
+  <i class="s3">▸</i> <i class="s0">Rename</i>  Give this session a name …
+    Delete  <i class="s1">Move it to the trash (res…</i>
+    Cancel  <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:40ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> 2d ago         1 MB 44444444  <i class="s0">Tit…</i>
+    <i class="s1">8d ago         3 MB 55555555</i>  Tit…
+
+  <i class="s1">Trash: 2 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 11 col 1</span></figcaption><pre style="width:40ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> 2d ago         1 MB 44444444  <i class="s0">Tit…</i>
+    <i class="s1">8d ago         3 MB 55555555</i>  Tit…
+
+  <i class="s1">Trash: 2 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  q close</i>
+
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-rename">session-rename</h2>
+<p>cleat session, a session renamed: enter on it, enter on Rename, the line it asks for in the place of the frame, a name typed, then the receipt and the list again under it with the new title.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks-for-the-name <span>main screen, cursor at row 3 col 13</span></figcaption><pre style="width:80ch">
+  <i class="s1">Current: Title 1 of the walk</i>
+  New name: <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>renamed <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s1">Current: Title 1 of the walk</i>
+  New name: A better name
+  <i class="s2">✔ Renamed</i> <i class="s9">11111111</i> to <i class="s0">A better name</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">A better name</i>
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
+
+  <i class="s1">3 sessions  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 16 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s1">Current: Title 1 of the walk</i>
+  New name: A better name
+  <i class="s2">✔ Renamed</i> <i class="s9">11111111</i> to <i class="s0">A better name</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">A better name</i>
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
+
+  <i class="s1">3 sessions  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+<b class="cur"> </b>
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-restore">session-restore</h2>
+<p>cleat session, a session put back: the trash, enter on its first session, the receipt and the trash again under it with the one that is left, then the sessions with the one that came back.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>restored <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s2">✔ Restored</i> <i class="s9">44444444</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> 8d ago         3 MB 55555555  <i class="s0">Title 5 of the walk</i>
+
+  <i class="s1">Trash: 1 item, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>sessions-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s2">✔ Restored</i> <i class="s9">44444444</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
+    <i class="s1">just now       1 MB 44444444</i>  Title 4 of the walk
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
+
+  <i class="s1">4 sessions  → trash (1)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 15 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s2">✔ Restored</i> <i class="s9">44444444</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
+    <i class="s1">just now       1 MB 44444444</i>  Title 4 of the walk
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
+
+  <i class="s1">4 sessions  → trash (1)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+<b class="cur"> </b>
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="session-short">session-short</h2>
+<p>cleat session in the shortest window that draws it, 8 rows: one session in the window and which of the three it is, then the second.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>80 columns by 8 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
+
+  <i class="s1">1-1 of 3  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i></pre></figure>
+<figure><figcaption>second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+
+  <i class="s1">2-2 of 3  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 8 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s3">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
+
+  <i class="s1">2-2 of 3  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+<b class="cur"> </b></pre></figure>
+</div>
+<h2 id="session-small">session-small</h2>
+<p>cleat session in a window of 39 columns, one too few for the drawn screen: the plain list under the same head, which names the verbs to use and reads no key.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
+<h3>39 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 17 col 1</span></figcaption><pre style="width:39ch">
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+    just now       0 KB <i class="s1">11111111</i>  Title
+ 1 of the walk
+    2h ago       412 KB <i class="s1">22222222</i>  Title
+ 2 of the walk
+    3d ago         9 MB <i class="s1">33333333</i>  Title
+ 3 of the walk
+
+  <i class="s1">3 sessions. Act on one with</i> <i class="s8">cleat ses</i>
+<i class="s8">sion rename &lt;id&gt;</i> <i class="s1">or</i> <i class="s8">cleat session rm &lt;i</i>
+<i class="s8">d&gt;</i><i class="s1">.</i>
+  <i class="s1">2 in the trash. See them with</i> <i class="s8">cleat s</i>
+<i class="s8">ession trash</i><i class="s1">.</i>
+<b class="cur"> </b>
+
+
+
+
+
+
+</pre></figure>
+</div>
 <h2 id="session-trash">session-trash</h2>
 <p>cleat session, the trash behind the right arrow: its two sessions, the cursor on the second, the left arrow and the list again.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<p>known today: <span class="k">breaks title until step 10</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-  <i class="s3">▸</i> <i class="s0">2d ago         1 MB</i> <i class="s1">44444444</i>  <i class="s0">Title 4 of the walk</i>
-    8d ago         3 MB <i class="s1">55555555</i>  Title 5 of the walk
-    <i class="s1">Trash: 2 items, kept 30 days</i>
+  <i class="s3">▸</i> 2d ago         1 MB 44444444  <i class="s0">Title 4 of the walk</i>
+    <i class="s1">8d ago         3 MB 55555555</i>  Title 5 of the walk
 
-  <i class="s1">↑/↓ move  ⏎ restore  ← back  q close</i>
+  <i class="s1">Trash: 2 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
 
 
 
@@ -8245,13 +8668,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-    2d ago         1 MB <i class="s1">44444444</i>  Title 4 of the walk
-  <i class="s3">▸</i> <i class="s0">8d ago         3 MB</i> <i class="s1">55555555</i>  <i class="s0">Title 5 of the walk</i>
-    <i class="s1">Trash: 2 items, kept 30 days</i>
+    <i class="s1">2d ago         1 MB 44444444</i>  Title 4 of the walk
+  <i class="s3">▸</i> 8d ago         3 MB 55555555  <i class="s0">Title 5 of the walk</i>
 
-  <i class="s1">↑/↓ move  ⏎ restore  ← back  q close</i>
+  <i class="s1">Trash: 2 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
 
 
 
@@ -8269,13 +8692,13 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 <figure><figcaption>list-again <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-  <i class="s3">▸</i> <i class="s0">just now       0 KB</i> <i class="s1">11111111</i>  <i class="s0">Title 1 of the walk</i>
-    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
 
@@ -8291,19 +8714,19 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 13 col 1</span></figcaption><pre style="width:80ch">
+<figure><figcaption>end <span>main screen, cursor at row 12 col 1</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
-  <i class="s1">/tmp/cleatgold.XXXXXXXX/home/.claude/projects/proj-00000000</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
 
-  <i class="s3">▸</i> <i class="s0">just now       0 KB</i> <i class="s1">11111111</i>  <i class="s0">Title 1 of the walk</i>
-    2h ago       412 KB <i class="s1">22222222</i>  Title 2 of the walk
-    3d ago         9 MB <i class="s1">33333333</i>  Title 3 of the walk
-    <i class="s1">3 sessions    → trash (2)</i>
+  <i class="s3">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
+    <i class="s1">2h ago       412 KB 22222222</i>  Title 2 of the walk
+    <i class="s1">3d ago         9 MB 33333333</i>  Title 3 of the walk
 
+  <i class="s1">3 sessions  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
 
-  <i class="s4">▸</i> Cancelled.
 <b class="cur"> </b>
+
 
 
 

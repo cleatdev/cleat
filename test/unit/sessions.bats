@@ -41,14 +41,82 @@ _mk_session() {
   } > "$SDIR/${uuid}.jsonl"
 }
 
-_tui_keys() {   # last arg is the over-read fallback, so a buggy loop cannot hang the suite
-  printf '%s\n' "$@" > "$TEST_TEMP/keys"
-  _read_keypress() {
-    local f="$TEST_TEMP/keys" k
-    k="$(head -n1 "$f" 2>/dev/null)"
-    tail -n +2 "$f" > "$f.rest" 2>/dev/null && mv "$f.rest" "$f" 2>/dev/null
-    [ -n "$k" ] && echo "$k" || echo QUIT
+# The keys of a walk. The session screen is on the screen kit and reads its
+# keys through the kit's reader, so this is the seam every screen's tests
+# share (ui_keys, test/setup.bash) under the name the tests of this file have
+# always used. Once the words are spent every read is answered QUIT and a
+# screen that never leaves on it ends its test with the reason.
+_tui_keys() { ui_keys "$@"; }
+
+# So many DOWN or UP words, for a walk through a long list.
+_downs() { local i; for ((i = 0; i < $1; i++)); do printf 'DOWN '; done; }
+_ups() { local i; for ((i = 0; i < $1; i++)); do printf 'UP '; done; }
+
+# A walk whose window changes under it. The word RESIZE:<rows>x<columns> among
+# the keys makes the terminal that size and tells the screen so with a real
+# SIGWINCH, as a terminal does, then counts as a key that does nothing.
+_tui_keys_resizing() {
+  ui_keys "$@"
+  eval "_ui_key_plain() $(declare -f _ui_key | sed 1d)"
+  _ui_key() {
+    _ui_key_plain
+    case "$_UI_KEY" in
+      RESIZE:*)
+        local size="${_UI_KEY#RESIZE:}"
+        eval "_term_rows() { echo ${size%x*}; }; _term_cols() { echo ${size#*x}; }"
+        sh -c 'kill -WINCH $PPID'
+        _UI_KEY=OTHER ;;
+    esac
   }
+}
+
+# The list's frame for the rows of a file, one line a frame line, as the
+# screen kit would write it: the colours and the erase at each line's end are
+# in. The window is the test's own (_term_rows, _term_cols). bats drops the
+# empty lines of an output, so in $lines the title is 0, the path 1 and the
+# first row 2.
+_frame() {   # $1 = the rowfile
+  _ui_colours
+  # The head of the project every test of this file walks, unless the test
+  # set another.
+  if [ -z "$_SESS_WHAT" ]; then _sessions_head "$SDIR" "$TEST_TEMP/proj" "main"; fi
+  _sessions_load_rows "$1"
+  _SESS_GEOM_DIRTY=1
+  _sessions_list_frame
+  printf '%s\n' "$_UI_F"
+}
+
+# The menu's frame for one row of a file, the same way.
+_menu_frame() {   # $1 = the rowfile, $2 = the row, $3 = the menu's cursor
+  _ui_colours
+  _ui_measure
+  _sessions_load_rows "$1"
+  _SESS_CURSOR="$2"
+  _SESS_MENU="$3"
+  _sessions_menu_frame
+  printf '%s\n' "$_UI_F"
+}
+
+# Either frame as a terminal shows it: no escape sequence left.
+_frame_text() { _frame "$@" | sed $'s/\033\\[[0-9;]*[A-Za-z]//g'; }
+_menu_text() { _menu_frame "$@" | sed $'s/\033\\[[0-9;]*[A-Za-z]//g'; }
+
+# What a walk wrote, as text in the order it was written: a new line where a
+# paint ends (its erase below the frame and the return to column 1), then no
+# escape sequence and no carriage return left. Each frame's lines stand on
+# lines of their own, the first after the way up of the paint before it.
+_shown() {   # $1 = the file a walk wrote into
+  sed $'s/\033\\[J\r\033\\[[0-9]*A/\\\n/g' "$1" | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | tr -d '\r'
+}
+
+# Widest line of a draw in the columns the screen kit budgets: two for each
+# glyph a terminal may draw wide (the arrows, the ellipsis, the dots) and one
+# for the cursor's mark and the enter sign. No line a builder makes passes
+# the window's last column but one.
+_widest_budget() {   # $1 = a file of frame lines
+  sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$1" \
+    | sed 's/↑/^^/g; s/↓/vv/g; s/→/>>/g; s/←/<</g; s/…/../g; s/·/../g; s/●/oo/g; s/○/oo/g; s/▸/>/g; s/⏎/E/g; s/✔/v/g; s/✖/x/g' \
+    | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }'
 }
 
 # ── the UUID allowlist ─────────────────────────────────────────────────────
@@ -293,48 +361,61 @@ _mk_rows() {   # $1 = how many rows to write into the rowfile
 
 _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"; }; }
 
-@test "sessions: the frame is page + 3 lines for a short list" {
+@test "sessions: the frame is the rows and six lines for a short list" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 3
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame "$TEST_TEMP/rows"
   assert_success
-  # 3 sessions fit well inside 24-8=16, so the page is the list itself.
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 6 ]
+  # 3 sessions fit well inside 24-8=16, so the page is the list itself. Around
+  # it: the title, the path and a blank, then a blank, the status line and
+  # the key hints.
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 9 ]
 }
 
 @test "sessions: the frame fills the terminal height when the list is longer" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 40
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame "$TEST_TEMP/rows"
   assert_success
-  # 24 rows - 8 of chrome = a 16-row viewport, + counter + blank + hint.
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 19 ]
+  # 24 rows - 8 of chrome = a 16-row viewport, with the six lines around it.
+  # With the blank line the screen opens under that is 23 rows: the command
+  # line above it stays in a window of 24.
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 22 ]
 }
 
 @test "sessions: a taller terminal gets a taller viewport" {
   _term_rows() { echo 50; }; _term_cols() { echo 100; }
   _mk_rows 60
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame "$TEST_TEMP/rows"
   assert_success
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 45 ]
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 48 ]
 }
 
 @test "sessions: a very short terminal still draws a usable frame" {
-  # 6 rows cannot hold the chrome, so the viewport floors at one row rather
-  # than going negative and breaking the redraw arithmetic.
-  _term_rows() { echo 6; }; _term_cols() { echo 100; }
+  # 8 rows cannot hold the chrome and a row to spare, so the viewport floors
+  # at one row rather than going to zero or below: the frame is seven lines,
+  # the most a window of 8 rows takes. It says which row of the list it
+  # shows.
+  _term_rows() { echo 8; }; _term_cols() { echo 100; }
   _mk_rows 40
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 4 ]
+  assert_line --index 2 --regexp '^  ▸ [0-9]+d ago +1 MB 00000000  row 0$'
+  assert_line --index 3 "  1-1 of 40"
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 7 ]
 }
 
 @test "sessions: an empty list still draws a well-formed frame" {
+  # No row and no second blank line: the head, what the list holds and the
+  # key hints.
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   : > "$TEST_TEMP/rows"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
-  assert_success
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 4 ]
+  _frame_text "$TEST_TEMP/rows" > "$TEST_TEMP/frame.txt"
+  run sed -n '3,$p' "$TEST_TEMP/frame.txt"
+  assert_output "
+  No sessions
+  ↑/↓ move  ⏎ rename or delete  q close"
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 5 ]
 }
 
 @test "sessions: the frame never blanks a line before rewriting it" {
@@ -344,16 +425,18 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   # has already been overwritten.
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 5
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame "$TEST_TEMP/rows"
   assert_success
+  assert_output --partial "row 4"
   refute_output --partial "$(printf '\033')[2K"
 }
 
 @test "sessions: every frame line ends with an erase-to-end-of-line" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 5
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame "$TEST_TEMP/rows"
   assert_success
+  assert_equal "${#lines[@]}" 11
   local l
   for l in "${lines[@]}"; do
     [[ "$l" == *"$(printf '\033')[K" ]] || fail "a line does not end in an erase to end of line: $l"
@@ -365,14 +448,12 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   local long
   long="$(printf 'L%.0s' $(seq 1 400))"
   printf '1789000000\t1024\t%s\t%s\n' "$U1" "$long" > "$TEST_TEMP/rows"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
-  assert_success
-  # ${#s} counts BYTES in the C locale, and the cursor and the ellipsis are
-  # 3-byte characters painting ONE column each. Fold them to one byte so this
-  # measures display width and not storage.
-  local plain
-  plain="$(printf '%s' "${lines[0]}" | sed 's/'"$(printf '\033')"'\[[0-9;]*[mK]//g; s/▸/>/g; s/…/./g')"
-  [ "${#plain}" -le 80 ]
+  _frame "$TEST_TEMP/rows" > "$TEST_TEMP/frame.out"
+  # The row is cut, with the ellipsis budgeted two columns. It ends before
+  # the window's last column, which is never written.
+  run grep -c 'LLLL…' "$TEST_TEMP/frame.out"
+  assert_output 1
+  [ "$(_widest_budget "$TEST_TEMP/frame.out")" -eq 79 ]
 }
 
 @test "sessions: a long title is truncated at a narrow terminal too" {
@@ -380,27 +461,89 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   local long
   long="$(printf 'L%.0s' $(seq 1 400))"
   printf '1789000000\t1024\t%s\t%s\n' "$U1" "$long" > "$TEST_TEMP/rows"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
-  assert_success
-  local plain
-  plain="$(printf '%s' "${lines[0]}" | sed 's/'"$(printf '\033')"'\[[0-9;]*[mK]//g; s/▸/>/g; s/…/./g')"
-  [ "${#plain}" -le 40 ]
+  _frame_text "$TEST_TEMP/rows" > "$TEST_TEMP/frame.txt"
+  # Four columns of margin and mark, 28 of age, size and id, two between:
+  # the title has the five that are left of 39, one of them for the second
+  # column an ellipsis may take.
+  run sed -n 4p "$TEST_TEMP/frame.txt"
+  assert_output --regexp '^  ▸ [0-9]+d ago +1 MB 11111111  LLL…$'
+  _frame "$TEST_TEMP/rows" > "$TEST_TEMP/frame.out"
+  [ "$(_widest_budget "$TEST_TEMP/frame.out")" -le 39 ]
 }
 
-@test "sessions: the frame costs no subprocesses once the rows are loaded" {
-  # The blink was 115 forks per frame. A shim on PATH that would be picked up by
-  # any stray fork proves the hot path is pure bash now.
+@test "sessions: a key writes one frame and forks nothing" {
+  trap - DEBUG
+  # The first version of this list forked about 115 times a frame and its
+  # second ran the key reader in a subshell and read the window three times
+  # for every key. The real loop runs over the list and the menu with a
+  # DEBUG trap armed from its first key, as the tests of cleat config and
+  # cleat kit do. It records any command that is no builtin, keyword or
+  # function, any command substitution and anything run in a child. Enter
+  # on a session, every key of its menu and esc back to the list are in the
+  # walk: the back-out is a paint of the list from the rows it holds. A
+  # change of view and an action load rows, which forks. Neither is in it.
+  _mk_rows 40
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
-  _mk_rows 10
-  _sessions_load_rows "$TEST_TEMP/rows"
-  _sessions_measure "$_SESS_N"
-  local before after
-  date()  { echo "FORKED-DATE"; }
-  sed()   { echo "FORKED-SED"; }
-  awk()   { echo "FORKED-AWK"; }
-  run _sessions_frame 0 0 "$_SESS_PAGE" "$_SESS_COLS" "$_SESS_N"
-  assert_success
-  refute_output --partial "FORKED"
+  local words log="$TEST_TEMP/forks" me
+  words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
+  me="${BASHPID:-}"
+  : > "$log"
+  _fk_trap() {
+    # First, before any command of the trap replaces them.
+    [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
+      printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
+      return 0
+    fi
+    case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
+    local w="${BASH_COMMAND%% *}"
+    case "$w" in *=*) return 0 ;; esac
+    if [ "$w" = '"$1"' ] || [ "$w" = '"$2"' ]; then
+      [ "${FUNCNAME[1]:-}" = _ui_loop ] && return 0
+      [ "${FUNCNAME[2]:-}" = _ui_loop ] && return 0
+    fi
+    declare -F "$w" >/dev/null 2>&1 && return 0
+    case "$words" in *" $w "*) return 0 ;; esac
+    printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
+  }
+  # Down past the window's last row and back, the keys that do nothing on
+  # the sessions, the menu with each of its keys, esc back, the menu's
+  # third row, which goes back too, then q.
+  K=(DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN UP UP LEFT SPACE OTHER
+    ENTER DOWN DOWN UP OTHER RIGHT SPACE ESC DOWN ENTER DOWN DOWN ENTER UP QUIT)
+  KI=0
+  _ui_key() {
+    if [ "$KI" = 0 ]; then
+      set -T
+      trap '_fk_trap' DEBUG
+    fi
+    # Once the keys are spent every read is answered q. A screen that never
+    # leaves on it ends this shell with the reason, where it would go round
+    # until somebody killed the run.
+    if [ "$KI" -ge $(( ${#K[@]} + 20 )) ]; then
+      echo "the screen read 20 keys after its ${#K[@]} were spent and never left" >&2
+      exit 97
+    fi
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+  }
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40 > "$TEST_TEMP/frames" < /dev/null
+  trap - DEBUG
+  set +T
+  run cat "$log"
+  assert_output ""
+  # Every key was read and one frame was painted before each: a paint is
+  # one write that ends in ESC[J.
+  assert_equal "$KI" "${#K[@]}"
+  run grep -o $'\033\\[J' "$TEST_TEMP/frames"
+  assert_equal "${#lines[@]}" "${#K[@]}"
+  # The walk went where it says: the window followed the cursor down and the
+  # menu stood for ten of the keys, seven on its first visit and three on its
+  # second.
+  run grep -c "3-18 of 40" "$TEST_TEMP/frames"
+  assert_output 1
+  run grep -c "esc back" "$TEST_TEMP/frames"
+  assert_output 10
 }
 
 # ── geometry helpers ───────────────────────────────────────────────────────
@@ -529,28 +672,48 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
 
 # ── the action screen ──────────────────────────────────────────────────────
 
-@test "sessions: the action screen draws a constant line count at every width" {
-  local w c n
-  for w in 30 40 57 80 120; do
+@test "sessions: the menu is eight lines at every width, the session's title first" {
+  local w c
+  printf '%s\t1024\t%s\tthe picked one\n' "$(date +%s)" "$U1" > "$TEST_TEMP/rows"
+  for w in 40 57 80 120; do
     for c in 0 1 2; do
-      run _sessions_action_draw "$c" "$w"
-      assert_success
-      # A LITERAL 4, not $_SESSIONS_ACTION_LINES: reading the constant out of
-      # the code under test makes the assertion agree with whatever it says.
-      [ "$(_draw_lines _sessions_action_draw "$c" "$w")" -eq 4 ]
+      eval "_term_cols() { echo $w; }"
+      # A LITERAL 8, counted from the frame of spec: the title, the id with
+      # the size, a blank, three rows, a blank and the key hints.
+      [ "$(_draw_lines _menu_frame "$TEST_TEMP/rows" 0 "$c")" -eq 8 ]
     done
   done
+  _term_cols() { echo 80; }
+  run _menu_text "$TEST_TEMP/rows" 0 1
+  assert_output "  the picked one
+  ${U1}  1 MB apparent
+
+    Rename  Give this session a name you will recognise
+  ▸ Delete  Move it to the trash (restorable for 30 days)
+    Cancel  Leave it alone
+
+  ↑/↓ move  ⏎ choose  esc back  q close"
 }
 
-@test "sessions: the action screen never exceeds the terminal width" {
+@test "sessions: the menu never passes the window's last column but one" {
   # Its widest row is 57 columns. Below that every row wrapped into two physical
-  # lines while the reposition moved up four logical ones, so the menu walked
-  # down the screen exactly the way an over-wide list row does.
-  local w widest
-  for w in 30 40 57 80; do
-    widest="$(_sessions_action_draw 0 "$w" | sed 's/'"$(printf '\033')"'\[[0-9;]*[mK]//g; s/▸/>/g; s/…/./g' | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }')"
-    [ "$widest" -le "$w" ]
+  # lines while the reposition moved up one for each, so the menu walked down
+  # the screen exactly the way an over-wide list row does. The rows are the
+  # kit's builders now, which cut each to the window less one column.
+  local w long
+  long="$(printf 'T%.0s' $(seq 1 300))"
+  printf '%s\t1024\t%s\t%s\n' "$(date +%s)" "$U1" "$long" > "$TEST_TEMP/rows"
+  for w in 40 57 80; do
+    eval "_term_cols() { echo $w; }"
+    _menu_frame "$TEST_TEMP/rows" 0 0 > "$TEST_TEMP/frame.out"
+    run _widest_budget "$TEST_TEMP/frame.out"
+    assert_output "$(( w - 1 ))"
   done
+  # The key that leaves stays whole in the narrowest window: esc back gives
+  # way to it there.
+  _term_cols() { echo 40; }
+  run _menu_text "$TEST_TEMP/rows" 0 0
+  assert_line --index 5 "  ↑/↓ move  ⏎ choose  q close"
 }
 
 # ── id resolution ──────────────────────────────────────────────────────────
@@ -1039,13 +1202,18 @@ _pass_gates() {
 
 # ── the picker loop ────────────────────────────────────────────────────────
 
-@test "sessions: q cancels the picker" {
+@test "sessions: q closes the list with nothing printed under it" {
+  # Nothing was pending, so there is nothing to call cancelled: the frame
+  # stays, one blank line under it. The cursor and echo come back.
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   _tui_keys QUIT
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
   assert_success
-  assert_output --partial "Cancelled."
+  refute_output --partial "Cancelled."
+  # The way out, after the one paint: down the frame's seven lines less one,
+  # two newlines, the cursor shown. Nothing after it.
+  assert_output --regexp $'\033\\[J\r\033\\[6A\033\\[6B\r\n\n\033\\[\\?25h$'
 }
 
 @test "sessions: an unknown key is a no-op and does not close the picker" {
@@ -1056,27 +1224,84 @@ _pass_gates() {
   _tui_keys OTHER OTHER QUIT
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
   assert_success
-  [ "$(printf '%s\n' "$output" | grep -c "Cancelled.")" -eq 1 ]
+  # Three keys were read, each after a paint of the list. The screen was
+  # closed once, by the third.
+  assert_equal "$(_hint_count)" 3
+  run cat "$TEST_TEMP/kp"
+  assert_output 3
 }
 
-@test "sessions: Enter opens the action screen and q there cancels" {
+@test "sessions: Enter opens the menu in the list's place and q there closes the whole screen" {
+  # Ruling R1 of the screen kit's plan: q leaves the whole screen from any
+  # depth. Until 2026-11 it went back to the list from the menu.
   _mk_session "$U1" "pick me"
   printf '1\t1\t%s\tpick me\n' "$U1" > "$TEST_TEMP/rows"
-  _tui_keys ENTER QUIT
+  _tui_keys ENTER QUIT OTHER
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
   assert_success
-  assert_output --partial "pick me"
-  assert_output --partial "Cancelled."
+  assert_output --partial "Give this session a name you will recognise"
+  refute_output --partial "Cancelled."
+  # The menu stays, one blank line under it: down its eight lines less one,
+  # two newlines, the cursor shown. Nothing after it.
+  assert_output --regexp $'\033\\[J\r\033\\[7A\033\\[7B\r\n\n\033\\[\\?25h$'
+  # The list was painted once and never again: q in the menu was the last
+  # key read.
+  assert_equal "$(_hint_count)" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
 }
 
-@test "sessions: the action screen's third row cancels" {
+@test "sessions: the menu's third row goes back to the list and changes nothing" {
+  # Every gate is open and a question would be answered yes, so a third row
+  # read as any other would delete the session.
+  _pass_gates
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; }
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
-  _tui_keys ENTER DOWN DOWN ENTER
+  _tui_keys ENTER DOWN DOWN ENTER QUIT
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
   assert_success
-  assert_output --partial "Cancelled."
+  refute_output --partial "Cancelled."
+  refute_output --partial "This removes session"
+  refute_output --partial "New name"
+  # The list stood before the menu and again after it.
+  assert_equal "$(_hint_count)" 2
+  run cat "$TEST_TEMP/kp"
+  assert_output 5
   [ -f "$SDIR/${U1}.jsonl" ]
+}
+
+@test "sessions: in the menu down and up move the cursor between its three rows and stop at both ends" {
+  _mk_session "$U1"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  # Enter, then up on the first row, down three times and up once. The row
+  # under the cursor in each of the six frames of the menu.
+  _tui_keys ENTER UP DOWN DOWN DOWN UP QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" | grep '^  ▸ [RDC][a-z]*  ' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ \([A-Za-z]*\)  .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "Rename
+Rename
+Delete
+Cancel
+Cancel
+Delete"
+}
+
+@test "sessions: the menu opens on its first row every time, whatever row it was left on" {
+  # A menu that came back on Delete because it was left there would have a
+  # second enter delete: the row enter takes must be the one a person saw
+  # the menu open on.
+  _mk_session "$U1"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  _tui_keys ENTER DOWN ESC ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" | grep '^  ▸ [RDC][a-z]*  ' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ \([A-Za-z]*\)  .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "Rename
+Delete
+Rename"
 }
 
 @test "sessions: the action screen can delete the selected session" {
@@ -1092,12 +1317,33 @@ _pass_gates() {
 }
 
 @test "sessions: the cursor cannot leave the list" {
-  _mk_session "$U1"
-  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
-  _tui_keys UP UP DOWN DOWN QUIT
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
-  assert_success
-  assert_output --partial "Cancelled."
+  # Up on the first row and down on the last stay where they are, so enter
+  # always acts on a row that is drawn: here the last of three, whose menu
+  # opens under its own title.
+  local now
+  now="$(date +%s)"
+  printf '%s\t1\t%s\tfirst\n%s\t1\t%s\tsecond\n%s\t1\t33333333-1111-2222-3333-444444444444\tthird\n' "$now" "$U1" "$now" "$U2" "$now" > "$TEST_TEMP/rows"
+  _tui_keys UP UP QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^  ▸ just now       1 KB 11111111  first$')" 3
+  refute_output --partial "▸ just now       1 KB 22222222"
+  _tui_keys DOWN DOWN DOWN DOWN DOWN ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^  ▸ just now       1 KB 33333333  third$')" 4
+  assert_line "  third"
+  assert_line "  33333333-1111-2222-3333-444444444444  1 KB apparent"
+  # And up moves it one row back: the id under the cursor in each of the
+  # four frames of down, down, up.
+  _tui_keys DOWN DOWN UP QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" | grep '▸' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ .* \([0-9a-f]\{8\}\)  .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "11111111
+22222222
+33333333
+22222222"
 }
 
 @test "sessions: the text fallback lists without a tty and offers the verbs" {
@@ -1158,29 +1404,65 @@ _pass_gates() {
 
 # ── the narrow-terminal fallback ───────────────────────────────────────────
 
-@test "sessions: a terminal too narrow for a row is refused the picker" {
+@test "sessions: a window too narrow for a row gets the plain list" {
   # Below the minimum every row would wrap into two physical lines while the
-  # redraw moves up one, walking the block down the screen. A plain list is the
-  # honest answer, not a broken picker.
-  _term_size() { echo "24 30"; }
-  run _sessions_too_narrow
+  # redraw moves up one, walking the frame down the window. A plain list is
+  # the honest answer, not a broken picker: no frame is painted, no key is
+  # read and the head stands above the list.
+  _mk_session "$U1"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 39; }
+  _tui_keys ENTER ENTER
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
   assert_success
+  refute_output --partial "$(printf '\033')[J"
+  refute_output --partial "$(printf '\033')[?25l"
+  assert_output --partial "Claude sessions"
+  assert_output --partial "1 session. Act on it with"
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
 }
 
-@test "sessions: an ordinary terminal gets the picker" {
-  _term_size() { echo "24 80"; }
-  run _sessions_too_narrow
-  assert_failure
+@test "sessions: a window of 40 columns and 8 rows gets the drawn list, one row or one column less the plain one" {
+  # The two boundaries of the drawn screen, each from both sides.
+  _mk_session "$U1"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  local size
+  for size in "8 40" "24 40" "8 200"; do
+    eval "_term_rows() { echo ${size% *}; }; _term_cols() { echo ${size#* }; }"
+    _tui_keys QUIT
+    run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+    assert_success
+    assert_output --partial "$(printf '\033')[J"
+    refute_output --partial "Act on it with"
+  done
+  for size in "7 40" "8 39" "7 200"; do
+    eval "_term_rows() { echo ${size% *}; }; _term_cols() { echo ${size#* }; }"
+    _tui_keys QUIT
+    run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+    assert_success
+    refute_output --partial "$(printf '\033')[J"
+    assert_output --partial "Act on it with"
+  done
 }
 
-@test "sessions: the narrow check reads the raw width, not the clamped one" {
-  # _term_cols floors at 40 for the renderer's benefit, so asking IT whether the
-  # terminal is narrow can never answer yes.
+@test "sessions: the least width is read from the window as it is, not from the floor of 40 a layout is given" {
+  # _term_cols floors at 40 for a renderer's benefit, so asking IT whether the
+  # terminal is narrow can never answer yes. The screen kit asks for the real
+  # width.
+  _mk_session "$U1"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   _term_size() { echo "24 20"; }
-  run _sessions_too_narrow
-  assert_success
   run _term_cols
   assert_output "40"
+  _tui_keys QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_success
+  refute_output --partial "$(printf '\033')[J"
+  assert_output --partial "Act on it with"
+  # No line of the head is wider than the window it was printed in.
+  printf '%s\n' "$output" | sed -n '1,4p' > "$TEST_TEMP/head.out"
+  [ "$(_widest_budget "$TEST_TEMP/head.out")" -le 19 ]
 }
 
 @test "sessions: the minimum width is the row layout's own budget" {
@@ -1191,36 +1473,29 @@ _pass_gates() {
 
 # ── the metadata columns ───────────────────────────────────────────────────
 
-@test "sessions: a frame that shrank erases the taller frame's leftover tail" {
-  # The new frame is shorter, so the previous frame's last rows are still
-  # painted below it with nothing to clear them. The cursor sits exactly on
-  # that leftover, so erase from there down. Only on an actual shrink, because
-  # erase-to-end-of-screen is the one sequence here that can flash.
+@test "sessions: a window made shorter while the list stands shows fewer rows after the next key, the cursor among them" {
+  # The kit reads the window again once the terminal said it was resized and
+  # the frame then sizes its viewport to it. The clamp follows that measure:
+  # a cursor left under the last drawn row would have enter act on a session
+  # nobody sees. Each paint ends in an erase to the end of the screen, which
+  # takes what the taller frame left below the shorter one.
   _mk_rows 40
   _term_cols() { echo 100; }
-  # 30 rows on the first measure, 14 on every one after: a real shrink.
-  # The counter is file-backed because _term_rows is called through a command
-  # substitution, so a shell variable would increment in the subshell and be
-  # lost, leaving every call answering 30 and the test passing for no reason.
-  : > "$TEST_TEMP/hcalls"
-  _term_rows() {
-    echo x >> "$TEST_TEMP/hcalls"
-    if [[ "$(wc -l < "$TEST_TEMP/hcalls" | tr -d ' ')" -le 1 ]]; then echo 30; else echo 14; fi
-  }
-  _tui_keys DOWN QUIT
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40
-  assert_success
-  assert_output --partial "$(printf '\033')[J"
-}
-
-@test "sessions: a frame that did not shrink does not erase to end of screen" {
-  _mk_rows 40
-  _term_cols() { echo 100; }
-  _term_rows() { echo 24; }
-  _tui_keys DOWN QUIT
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40
-  assert_success
-  refute_output --partial "$(printf '\033')[J"
+  _term_rows() { echo 30; }
+  # Down to row 21, the last of the 22 a window of 30 rows shows.
+  _tui_keys_resizing DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN RESIZE:14x100 ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  1-22 of 40"
+  # 14 rows hold six sessions. The window moved to keep row 21 in it.
+  assert_line "  17-22 of 40"
+  assert_line --regexp '^  ▸ [0-9]+d ago +1 MB 00000021  row 21$'
+  # Enter then opened the menu of that row and of no other.
+  assert_line "  row 21"
+  assert_line "  00000021-1111-2222-3333-444444444444  1 MB apparent"
+  # The shorter frame: its twelve lines, then the erase of what stood below.
+  run grep -c $'\033\\[J\r\033\\[11A' "$TEST_TEMP/tui.out"
+  assert_output 1
 }
 
 # ── hardening: defects found by adversarial audit ──────────────────────────
@@ -1243,32 +1518,32 @@ _pass_gates() {
   assert_output "VICTIM"
 }
 
-@test "sessions: an absurd age cannot push a full row past the terminal width" {
+@test "sessions: an absurd age cannot push the id and the title out of their columns" {
   # printf '%-9s' pads to nine and never truncates to it, so a 1998-or-earlier
-  # mtime renders "20707d ago" (ten) and every row is one column too wide. With
-  # a SHORT title the row still fits, which is how this hid: the title has to
-  # fill the remaining budget for the overflow to show.
-  local long
-  long="$(printf 'L%.0s' $(seq 1 400))"
-  printf '1\t1024\t%s\t%s\n' "$U1" "$long" > "$TEST_TEMP/rows"
+  # mtime renders "20707d ago" (ten) and its row stood one column to the right
+  # of every other. The age is held to nine columns.
+  printf '1\t1024\t%s\told one\n%s\t1024\t%s\tnew one\n' "$U1" "$(date +%s)" "$U2" > "$TEST_TEMP/rows"
   _term_rows() { echo 24; }; _term_cols() { echo 60; }
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  local plain
-  plain="$(printf '%s' "${lines[0]}" | sed 's/'"$(printf '\033')"'\[[0-9;]*[mK]//g; s/▸/>/g; s/…/./g')"
-  [ "${#plain}" -le 60 ]
+  assert_line --index 2 --regexp '^  ▸ [0-9]{5}d ag      1 MB 11111111  old one$'
+  assert_line --index 3 "    just now       1 MB 22222222  new one"
+  # The plain list holds its rows to the same columns.
+  _sessions_picker_text "$TEST_TEMP/rows" 2 | sed $'s/\033\\[[0-9;]*m//g' > "$TEST_TEMP/plain.txt"
+  run sed -n '1,2p' "$TEST_TEMP/plain.txt"
+  assert_line --index 0 --regexp '^    [0-9]{5}d ag      1 MB 11111111  old one$'
+  assert_line --index 1 "    just now       1 MB 22222222  new one"
 }
 
-@test "sessions: an absurd size cannot push a row past the terminal width either" {
-  local long
-  long="$(printf 'L%.0s' $(seq 1 400))"
-  printf '1789000000\t999999999999\t%s\t%s\n' "$U1" "$long" > "$TEST_TEMP/rows"
+@test "sessions: an absurd size cannot push the id and the title out of their columns either" {
+  # A size that reads 95367431641 GB, fourteen characters.
+  printf '%s\t99999999999999999\t%s\thuge one\n%s\t1024\t%s\tsmall one\n' "$(date +%s)" "$U1" "$(date +%s)" "$U2" > "$TEST_TEMP/rows"
   _term_rows() { echo 24; }; _term_cols() { echo 60; }
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  local plain
-  plain="$(printf '%s' "${lines[0]}" | sed 's/'"$(printf '\033')"'\[[0-9;]*[mK]//g; s/▸/>/g; s/…/./g')"
-  [ "${#plain}" -le 60 ]
+  # The size is held to nine columns: its row keeps the id in column 25.
+  assert_line --index 2 "  ▸ just now  953674316 11111111  huge one"
+  assert_line --index 3 "    just now       1 MB 22222222  small one"
 }
 
 @test "sessions: the sidecar title is read through the same window as the transcript" {
@@ -1381,36 +1656,38 @@ _pass_gates() {
   done
 }
 
-@test "sessions: the loop moves up exactly as many lines as the frame wrote" {
+@test "sessions: every paint moves up exactly the lines its frame wrote, less the one the cursor ends on" {
   # THE invariant. If the cursor-up count and the frame's physical line count
-  # ever disagree, the block walks down the screen one row per keypress and
-  # leaves stale frames behind. Every other viewport test checks one side of
-  # this; nothing checked that the two agree.
+  # ever disagree, the frame walks down the screen one row per keypress and
+  # leaves stale frames behind. A frame of N lines ends no line after its
+  # last, so the cursor is N-1 rows under its first. Held here for the list,
+  # for its menu and for the trash, each with another height.
   _mk_rows 40
+  _mk_trashed "$U1" 1789000000 "gone"
   _term_cols() { echo 100; }
   _term_rows() { echo 24; }
-  _tui_keys DOWN DOWN QUIT
+  _tui_keys DOWN DOWN ENTER DOWN ESC RIGHT LEFT QUIT
   _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40 \
     > "$TEST_TEMP/tui.out" 2>&1
-  # Split the stream on each cursor-up. Every chunk before one is a frame, so
-  # its newline count must equal the number that cursor-up moves back.
+  # One record a paint: it ends in the erase below the frame, the return to
+  # column 1 and the way up. Its lines each end in an erase to the end of
+  # the line, so the count of those is the frame's height.
   run awk '
-    BEGIN { RS = "\033\\[[0-9]+A"; }
-    { n = gsub(/\n/, "\n"); frames[NR] = n }
-    END { for (i = 1; i < NR; i++) print frames[i] }
+    BEGIN { RS = "\033\\[J\r\033\\["; }
+    NR > 1 { up = $0; sub(/A.*/, "", up); print lines - 1 " " up }
+    { lines = gsub(/\033\[K/, "") }
   ' "$TEST_TEMP/tui.out"
   assert_success
-  # Pull the declared move counts out in order and compare pairwise.
-  local moves
-  moves="$(grep -o "$(printf '\033')\[[0-9]*A" "$TEST_TEMP/tui.out" | tr -cd '0-9\n' | head -20)"
-  [ -n "$moves" ]
-  local i=0
-  for m in $moves; do
-    i=$(( i + 1 ))
-    # Frame i wrote ${lines[i-1]} newlines; move i goes up $m.
-    [ "$m" -eq "${lines[$(( i - 1 ))]}" ]
-  done
-  [ "$i" -ge 2 ]
+  # The list is 22 lines at 24 rows, the menu 8 and the trash with its one
+  # session 7. Eight keys, so eight paints.
+  assert_output "21 21
+21 21
+21 21
+7 7
+7 7
+21 21
+6 6
+21 21"
 }
 
 @test "sessions: a stray blank line in the frame is caught, not silently counted" {
@@ -1426,89 +1703,86 @@ _pass_gates() {
   [ "$extra" -eq $(( real + 1 )) ]
 }
 
-@test "sessions: narrowing the window mid-session leaves the picker cleanly" {
-  # The launch gate only runs at launch. A window narrowed below the layout's
-  # minimum while the picker is open would otherwise keep drawing rows that
-  # wrap, and a wrapped row walks the block one row per keypress with no way
-  # to recover the origin.
+@test "sessions: a window made too narrow while the list stands gets the plain list in the frame's place" {
+  # The gate at the start only runs at the start. A window narrowed below the
+  # layout's minimum while the screen is open would otherwise keep drawing
+  # rows that wrap. A wrapped row walks the frame one row per keypress with
+  # no way to recover its first line. The frame is erased and the plain
+  # list is printed where it stood. Until 2026-11 the screen left with the
+  # words Window too narrow and no list at all.
   _mk_rows 20
-  : > "$TEST_TEMP/wcalls"
-  _term_size() {
-    echo x >> "$TEST_TEMP/wcalls"
-    # Three reads per measure (rows, cols, the narrow test), so staying wide
-    # for exactly three keeps the OUTER redraw gate happy and narrows only on
-    # the key loop's own re-measure. Without that split this test passes off
-    # the redraw gate and pins nothing here.
-    if [[ "$(wc -l < "$TEST_TEMP/wcalls" | tr -d ' ')" -le 3 ]]; then echo "24 100"; else echo "24 30"; fi
-  }
-  _tui_keys DOWN QUIT
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 20
-  assert_success
-  # The frame was drawn first, which is what proves the key loop got there.
-  assert_output --partial "⏎ rename or delete"
-  assert_output --partial "too narrow"
-}
-
-@test "sessions: the frame forks nothing per row, not even a printf" {
-  # The record claims 0 forks per frame. A $(printf ...) for the metadata
-  # columns is a command substitution, so it forked once PER ROW and quietly
-  # undid most of the rewrite. printf -v into a plain variable is bash 3.2 safe.
-  _mk_rows 16
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
-  _sessions_load_rows "$TEST_TEMP/rows"
-  _sessions_measure "$_SESS_N"
-  # Count printf calls that are NOT `printf -v`. `printf -v` assigns in the
-  # current shell and forks nothing; a `$(printf ...)` is a command
-  # substitution and forks. The frame should make exactly ONE non-`-v` call:
-  # the single write that emits the whole frame.
-  : > "$TEST_TEMP/pcalls"
-  printf() {
-    if [ "${1:-}" != "-v" ]; then echo "cmd" >> "$TEST_TEMP/pcalls"; fi
-    command printf "$@"
-  }
-  _sessions_frame 0 0 "$_SESS_PAGE" "$_SESS_COLS" "$_SESS_N" > /dev/null
-  unset -f printf
-  [ "$(wc -l < "$TEST_TEMP/pcalls" | tr -d ' ')" -eq 1 ]
+  _tui_keys_resizing DOWN RESIZE:24x30 ENTER ENTER
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 20 > "$TEST_TEMP/tui.out"
+  # The frame was drawn first, which is what proves the loop got there.
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  ↑/↓ move  ⏎ rename or delete  q close"
+  assert_line "  20 sessions. Act on one with cleat session rename <id> or cleat session rm <id>."
+  refute_output --partial "too narrow"
+  # Erased from the blank line the screen opened under, the cursor shown,
+  # then the head of the plain list under one blank line.
+  run grep -c $'\033\\[21A\r\033\\[1A\033\\[J\033\\[?25h$' "$TEST_TEMP/tui.out"
+  assert_output 1
+  # Two keys were read and the two enters after them never were.
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
 }
 
-@test "sessions: the frame normalises a hostile offset instead of aborting" {
+@test "sessions: the frame normalises a hostile cursor and offset instead of aborting" {
   # A negative offset reaches an array subscript, which aborts the shell on
   # bash 3.2 and silently renders the wrong rows on bash 5.
   _mk_rows 5
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
-  _sessions_load_rows "$TEST_TEMP/rows"
   # A negative offset must be clamped to 0, so the first drawn row is row 0.
   # On bash 5 a negative subscript silently indexes from the END of the array,
   # so asserting only "it did not crash" proves nothing: check the content.
-  run _sessions_frame -3 -7 5 100 5
+  _SESS_CURSOR=-3
+  _SESS_OFFSET=-7
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  [[ "${lines[0]}" == *"row 0"* ]] || fail "the first line is not row 0: ${lines[0]}"
-  run _sessions_frame "" "" "" "" ""
+  assert_line --index 2 --regexp '^  ▸ [0-9]+d ago +1 MB 00000000  row 0$'
+  assert_equal "${#lines[@]}" 9
+  _SESS_CURSOR=""
+  _SESS_OFFSET=""
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
+  assert_line --index 2 --regexp '^  ▸ [0-9]+d ago +1 MB 00000000  row 0$'
+  _SESS_CURSOR=99
+  _SESS_OFFSET=99
+  run _frame_text "$TEST_TEMP/rows"
+  assert_success
+  assert_line --index 6 --regexp '^  ▸ [0-9]+d ago +1 MB 00000004  row 4$'
 }
 
 @test "sessions: a failure during the row load still restores the terminal" {
   # The window between `stty -echo` and the trap going up was not theoretical:
   # the load shells out to du and date, and under set -e a failing pipeline in
-  # there exited the CLI with the terminal unable to echo. The EXIT trap has to
-  # be armed in the same breath as the echo-off, not after the load.
-  _is_tty() { return 0; }
+  # there exited the CLI with the terminal unable to echo. The region, whose
+  # EXIT trap gives the terminal back, has to open before the load, not after.
+  #
+  # At the top level of a shell of its own, as cleat runs: under `run` the
+  # screen would be in a subshell, where the EXIT trap is not the kit's to
+  # set. A real `exit`, not a `return`: only an exit proves the EXIT trap is
+  # what put the terminal back.
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   : > "$TEST_TEMP/stty.log"
-  stty() {
-    case "$1" in
-      -g) echo "SAVED" ;;
-      *)  echo "stty $*" >> "$TEST_TEMP/stty.log" ;;
-    esac
-  }
-  # A real `exit`, not a `return`: test/setup.bash strips `set -euo pipefail`
-  # when it sources the CLI, so a non-zero return would simply carry on and the
-  # restore would happen through the ordinary empty-list path instead. Only an
-  # exit proves the EXIT trap is what put the terminal back.
-  _sessions_load_rows() { exit 7; }
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
-  [ "$status" -eq 7 ]
+  run bash -c '
+    source "$1"
+    LOG="$3"
+    _ui_terminal() { return 0; }
+    _is_tty() { return 0; }
+    _term_rows() { echo 24; }
+    _term_cols() { echo 80; }
+    stty() { case "$1" in -g) echo "SAVED" ;; *) echo "stty $*" >> "$LOG" ;; esac; }
+    _sessions_load_rows() { exit 7; }
+    _sessions_picker_tui "$2/sdir" "$2/proj" main cleat-x "$2/rows" 1
+  ' _ "$CLI" "$TEST_TEMP" "$TEST_TEMP/stty.log"
+  assert_equal "$status" 7
+  # The cursor is shown again on the way out.
+  assert_output --partial "$(printf '\033')[?25h"
   run cat "$TEST_TEMP/stty.log"
-  assert_output --partial "stty SAVED"
+  assert_line --index 0 "stty -echo"
+  assert_line --index 1 "stty SAVED"
 }
 
 @test "sessions: an empty list restores the terminal and clears its traps" {
@@ -1639,25 +1913,25 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   refute_output --partial "Cancelled."
 }
 
-@test "sessions: backing out of the action screen says nothing and redraws" {
+@test "sessions: backing out of the menu prints nothing and paints the list in its place" {
+  # Esc and the left arrow go one level back. The list is painted over the
+  # menu from the rows it already holds: no line is printed, the frame is
+  # never given up to printed lines and the cursor stays hidden until the
+  # screen is closed.
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
-  _tui_keys ENTER QUIT QUIT
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
-  assert_success
-  # Exactly one Cancelled, and it is the picker's own, not the action screen's.
-  [ "$(printf '%s\n' "$output" | grep -c "Cancelled.")" -eq 1 ]
-  [ "$(_hint_count)" -ge 2 ]
-}
-
-@test "sessions: the action back-out walks back over its own three header lines" {
-  # It erases from the list frame's origin, which is _SESSIONS_ACTION_HEAD
-  # lines above where the key loop parks. A wrong number here leaves a copy of
-  # the menu above the redrawn list, or eats the header.
-  run _sessions_action_backout
-  assert_success
-  printf '%s' "$output" | cat -v | grep -q '\^\[\[3A'
-  printf '%s' "$output" | cat -v | grep -q '\^\[\[J'
+  local key
+  for key in ESC LEFT; do
+    _tui_keys ENTER "$key" QUIT
+    run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+    assert_success
+    refute_output --partial "Cancelled."
+    assert_equal "$(_hint_count)" 2
+    assert_equal "$(printf '%s' "$output" | grep -o "$(printf '\033')\[?25h" | wc -l | tr -d ' ')" 1
+    assert_equal "$(printf '%s' "$output" | grep -o "$(printf '\033')\[J" | wc -l | tr -d ' ')" 3
+    run cat "$TEST_TEMP/kp"
+    assert_output 3
+  done
 }
 
 # ── the trash view ─────────────────────────────────────────────────────────
@@ -1706,6 +1980,30 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   [ -f "$SDIR/${U1}.jsonl" ]
 }
 
+@test "sessions: a restore's receipt stands under one blank line and the trash comes back under one more, without the session that left it" {
+  _mk_session "$U2"
+  _mk_trashed "$U1" 1789000000 "bring me back"
+  printf '1\t1\t%s\tkeeper\n' "$U2" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys RIGHT ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  # The trash gave way to the receipt, which stands under one blank line.
+  run sed -n -e '/⏎ restore/,/Restored/p' -e '/Restored/q' "$TEST_TEMP/shown"
+  assert_output "  ↑/↓ move  ⏎ restore  esc back  q close
+
+  ✔ Restored 11111111"
+  # Under it one blank line and the trash again, listed anew: it is empty.
+  run sed -n '/Restored/,$p' "$TEST_TEMP/shown"
+  assert_output "  ✔ Restored 11111111
+
+  Claude sessions (proj)
+  ~/.claude/projects/proj-deadbeef
+
+  The trash is empty
+  ↑/↓ move  ⏎ restore  esc back  q close"
+}
+
 @test "sessions: a restored session is back in the live list" {
   _mk_session "$U2"
   _mk_trashed "$U1" 1789000000 "back again"
@@ -1726,6 +2024,10 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   assert_success
   assert_output --partial "The trash is empty"
   refute_output --partial "Restored"
+  # No action was reached with no session to act on: nothing was printed in
+  # the frame's place and the trash was painted once more for the key.
+  refute_output --partial "Could not restore"
+  assert_equal "$(printf '%s' "$output" | grep -o "$(printf '\033')\[?25h" | wc -l | tr -d ' ')" 1
 }
 
 @test "sessions: deleting the last session shows the trash rather than leaving" {
@@ -1817,31 +2119,37 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 
 # ── the counter and hint lines ─────────────────────────────────────────────
 
-@test "sessions: the trash view names itself on the counter line" {
+@test "sessions: the trash view names itself on the status line" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 1
   _SESS_VIEW="trash"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  assert_output --partial "Trash: 1 item, kept 30 days"
+  assert_line --index 3 "  Trash: 1 item, kept 30 days"
 }
 
 @test "sessions: the trash view pluralises and pages" {
   _term_rows() { echo 12; }; _term_cols() { echo 100; }
   _mk_rows 20
   _SESS_VIEW="trash"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  assert_output --partial "Trash: 1-4 of 20"
+  assert_line --index 6 "  Trash: 1-4 of 20, kept 30 days"
+  _term_rows() { echo 24; }
+  _mk_rows 3
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 5 "  Trash: 3 items, kept 30 days"
 }
 
-@test "sessions: an empty trash view says so on the counter line" {
+@test "sessions: an empty trash view says so on the status line and shows no row" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   : > "$TEST_TEMP/rows"
   _SESS_VIEW="trash"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
-  assert_success
-  assert_output --partial "The trash is empty"
+  _frame_text "$TEST_TEMP/rows" > "$TEST_TEMP/frame.txt"
+  run sed -n '3,$p' "$TEST_TEMP/frame.txt"
+  assert_output "
+  The trash is empty
+  ↑/↓ move  ⏎ restore  esc back  q close"
 }
 
 @test "sessions: the live view advertises the trash only when it holds something" {
@@ -1849,51 +2157,459 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   _mk_rows 2
   _SESS_VIEW="live"
   _SESS_TRASH_N=0
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  refute_output --partial "→ trash"
+  assert_line --index 4 "  2 sessions"
   _SESS_TRASH_N=3
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
+  run _frame_text "$TEST_TEMP/rows"
   assert_success
-  assert_output --partial "→ trash (3)"
+  assert_line --index 4 "  2 sessions  → trash (3)"
+  _mk_rows 1
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 3 "  1 session  → trash (3)"
+  # A list the window cuts says which rows it shows, then the trash.
+  _mk_rows 40
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 18 "  1-16 of 40  → trash (3)"
 }
 
-@test "sessions: the hint line names the action the view actually performs" {
+@test "sessions: the key hints name what enter does in the view that stands" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 1
   _SESS_VIEW="live"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
-  assert_output --partial "⏎ rename or delete"
-  refute_output --partial "⏎ restore"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 4 "  ↑/↓ move  ⏎ rename or delete  q close"
   _SESS_VIEW="trash"
-  run _sessions_picker_draw 0 0 "$TEST_TEMP/rows"
-  assert_output --partial "⏎ restore"
-  refute_output --partial "⏎ rename or delete"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 4 "  ↑/↓ move  ⏎ restore  esc back  q close"
 }
 
-@test "sessions: neither hint line is wider than the picker's own minimum" {
-  # _SESSIONS_MIN_COLS is the width below which the picker refuses to draw,
-  # so a hint wider than that wraps on the narrowest SUPPORTED terminal, and a
-  # wrapped line walks the whole block down the screen one row per keypress.
-  _term_rows() { echo 24; }; _term_cols() { echo "$_SESSIONS_MIN_COLS"; }
+@test "sessions: in the narrowest window the key hints of both views fit and name the key that leaves" {
+  # _SESSIONS_MIN_COLS is the width below which the screen is not drawn, so a
+  # line wider than that wraps on the narrowest SUPPORTED terminal. A wrapped
+  # line walks the whole frame down the screen one row per keypress.
+  # The kit budgets the two arrows of the first hint two columns each and
+  # writes no last column, so the three words of the sessions need 42
+  # columns. Under that enter is named by one word. Cut from its end instead
+  # the line would lose the key that leaves.
+  _term_rows() { echo 24; }
   _mk_rows 1
-  local v widest
+  _SESS_TRASH_N=9
+  local v
   for v in live trash; do
     _SESS_VIEW="$v"
-    _SESS_TRASH_N=9
-    _sessions_picker_draw 0 0 "$TEST_TEMP/rows" > "$TEST_TEMP/frame.out" 2>/dev/null
-    widest="$(_widest_col "$TEST_TEMP/frame.out")"
-    [ "$widest" -le "$_SESSIONS_MIN_COLS" ] || { echo "view $v drew $widest columns"; return 1; }
+    _term_cols() { echo "$_SESSIONS_MIN_COLS"; }
+    _frame "$TEST_TEMP/rows" > "$TEST_TEMP/frame.out"
+    run _widest_budget "$TEST_TEMP/frame.out"
+    assert_output 39
   done
+  _SESS_VIEW="live"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 4 "  ↑/↓ move  ⏎ open  q close"
+  _term_cols() { echo 41; }
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 4 "  ↑/↓ move  ⏎ open  q close"
+  _term_cols() { echo 42; }
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 4 "  ↑/↓ move  ⏎ rename or delete  q close"
+  # The trash at 40 columns: esc back gives way, the key that leaves stays.
+  _SESS_VIEW="trash"
+  _term_cols() { echo 40; }
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 4 "  ↑/↓ move  ⏎ restore  q close"
 }
 
 @test "sessions: the view does not change the frame's height" {
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_rows 3
   _SESS_VIEW="live"
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 6 ]
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 9 ]
   _SESS_VIEW="trash"
-  [ "$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")" -eq 6 ]
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 9 ]
+}
+
+@test "sessions: the head names the project, its box when it is not main and the session directory from the home directory" {
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _mk_rows 1
+  _sessions_head "$SDIR" "$TEST_TEMP/myproject" "main"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 0 "  Claude sessions (myproject)"
+  assert_line --index 1 "  ~/.claude/projects/proj-deadbeef"
+  _sessions_head "$SDIR" "$TEST_TEMP/myproject" "feat"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 0 "  Claude sessions (myproject / feat)"
+  # A path longer than the window keeps its end, which is the part that
+  # tells one project from another.
+  _term_cols() { echo 40; }
+  _sessions_head "$TEST_TEMP/home/aaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbb/cccccccccc/proj-deadbeef" "$TEST_TEMP/myproject" "main"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 1 "  …bbbbbbbbbb/cccccccccc/proj-deadbeef"
+}
+
+@test "sessions: the title is bold and the parenthesis dim, a row is dim before its title off the cursor and bold in its title alone under it" {
+  # The bytes of the frame, as the kit's builders colour them. Until 2026-11
+  # the age and the size were bold under the cursor too and in the default
+  # colour off it.
+  local e now
+  e="$(printf '\033')"
+  now="$(date +%s)"
+  printf '%s\t1\t%s\tfirst\n%s\t1\t%s\tsecond\n' "$now" "$U1" "$now" "$U2" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _SESS_TRASH_N=0
+  run _frame "$TEST_TEMP/rows"
+  assert_line --index 0 "  ${e}[1mClaude sessions${e}[0m ${e}[2m(proj)${e}[0m${e}[K"
+  assert_line --index 1 "  ${e}[2m~/.claude/projects/proj-deadbeef${e}[0m${e}[K"
+  assert_line --index 3 "  ${e}[0;36m▸${e}[0m just now       1 KB 11111111  ${e}[1mfirst${e}[0m${e}[K"
+  assert_line --index 4 "    ${e}[2mjust now       1 KB 22222222${e}[0m  second${e}[K"
+  assert_line --index 6 "  ${e}[2m2 sessions${e}[0m${e}[K"
+  assert_line --index 7 "  ${e}[2m↑/↓ move  ⏎ rename or delete  q close${e}[0m${e}[K"
+}
+
+@test "sessions: a backslash in a title is one backslash in the list, in the menu and in the plain list" {
+  # A title is model-written text. The frame is written as it is, so the
+  # four characters \033 are four characters there and no escape. The plain
+  # list prints them the same way, never through echo -e.
+  printf '%s\t1\t%s\t%s\n' "$(date +%s)" "$U1" 'C:\new\033[31m' > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 2 '  ▸ just now       1 KB 11111111  C:\new\033[31m'
+  run _menu_text "$TEST_TEMP/rows" 0 0
+  assert_line --index 0 '  C:\new\033[31m'
+  run _sessions_picker_text "$TEST_TEMP/rows" 1
+  assert_line --index 0 "    just now       1 KB $(printf '\033[2m')11111111$(printf '\033[0m')  "'C:\new\033[31m'
+}
+
+@test "sessions: an escape byte or a carriage return in a title reaches no frame and no plain row" {
+  # A title is model-written text in a file the box can write. The loader
+  # runs every title through the sanitizer once, so neither frame nor the
+  # plain list ever holds a byte that moves the cursor or sets a colour.
+  printf '%s\t1\t%s\ta\033[31mred\rFAKE\n' "$(date +%s)" "$U1" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 2 '  ▸ just now       1 KB 11111111  a[31mredFAKE'
+  run _menu_text "$TEST_TEMP/rows" 0 0
+  assert_line --index 0 '  a[31mredFAKE'
+  _sessions_picker_text "$TEST_TEMP/rows" 1 | sed $'s/\033\\[[0-9;]*m//g' > "$TEST_TEMP/plain.txt"
+  run sed -n 1p "$TEST_TEMP/plain.txt"
+  assert_output '    just now       1 KB 11111111  a[31mredFAKE'
+  run grep -c $'\r' "$TEST_TEMP/plain.txt"
+  assert_output 0
+}
+
+@test "sessions: a directory name with a newline or an escape in it cannot add a line to the frame or colour it" {
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _mk_rows 1
+  _sessions_head "$(printf '%s/home/pro\nj-\033[31mred' "$TEST_TEMP")" "$(printf '%s/my\npro\\ject' "$TEST_TEMP")" "main"
+  run _frame_text "$TEST_TEMP/rows"
+  assert_line --index 0 '  Claude sessions (mypro\ject)'
+  assert_line --index 1 "  ~/proj-[31mred"
+  refute_output --partial "$(printf '\033')"
+  # Seven lines, as for any list of one session.
+  [ "$(_draw_lines _frame "$TEST_TEMP/rows")" -eq 7 ]
+}
+
+@test "sessions: each view keeps its own cursor across a change of view" {
+  local now
+  now="$(date +%s)"
+  printf '%s\t1\t%s\tfirst\n%s\t1\t%s\tsecond\n%s\t1\t33333333-1111-2222-3333-444444444444\tthird\n' "$now" "$U1" "$now" "$U2" "$now" > "$TEST_TEMP/rows"
+  _mk_trashed "44444444-1111-2222-3333-444444444444" "$(( now - 10 ))" "gone a"
+  _mk_trashed "55555555-1111-2222-3333-444444444444" "$(( now - 20 ))" "gone b"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  # Down to the third session, into the trash (its first row), down and up
+  # again, back (the third session again), into the trash (its first row
+  # again). The two cursors never stand on the same row number, so neither
+  # view can show the other's.
+  _tui_keys DOWN DOWN RIGHT DOWN UP LEFT RIGHT QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+  # The id of the row under the cursor in each of the eight frames.
+  _shown "$TEST_TEMP/tui.out" | grep '▸' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ .* \([0-9a-f]\{8\}\)  .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "11111111
+22222222
+33333333
+44444444
+55555555
+44444444
+33333333
+44444444"
+}
+
+@test "sessions: each view keeps its window across a change of view, the rows it showed and the cursor among them" {
+  # Both lists longer than the window: 40 sessions and 20 in the trash.
+  local i=0 now
+  now="$(date +%s)"
+  _mk_rows 40
+  while [ "$i" -lt 20 ]; do
+    _mk_trashed "$(printf '%08d-aaaa-2222-3333-444444444444' "$i")" "$(( now - 100 - i ))" "gone $i"
+    i=$(( i + 1 ))
+  done
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  # The sessions: down 20, up 5, so row 15 in a window of rows 6 to 21. The
+  # trash: down 18, up 4, so its row 14 in a window of rows 4 to 19. Back to
+  # the sessions and to the trash once more.
+  _tui_keys $(_downs 20) $(_ups 5) RIGHT $(_downs 18) $(_ups 4) LEFT RIGHT QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  # The last two frames: the sessions as they were left, then the trash as
+  # it was left. Each by its status line and the row under its cursor.
+  grep -E '^  (Trash: )?[0-9]+-[0-9]+ of ' "$TEST_TEMP/shown" | tail -n 2 > "$TEST_TEMP/status"
+  run cat "$TEST_TEMP/status"
+  assert_output "  6-21 of 40  → trash (20)
+  Trash: 4-19 of 20, kept 30 days"
+  grep '▸' "$TEST_TEMP/shown" | tail -n 2 > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ .* \([0-9a-f]\{8\}\)  .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "00000015
+00000014"
+}
+
+@test "sessions: the trash is listed once for as many visits as it stays the same" {
+  # Listing the trash sizes and titles every entry of it, so its rows are
+  # kept between two visits and read again only after a delete or a restore.
+  _mk_session "$U1"
+  _mk_trashed "$U2" 1789000000 "gone"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  eval "_real_scan() $(declare -f _sessions_trash_scan_sorted | sed 1d)"
+  _sessions_trash_scan_sorted() { echo s >> "$TEST_TEMP/scans"; _real_scan "$@"; }
+  : > "$TEST_TEMP/scans"
+  _tui_keys RIGHT LEFT RIGHT LEFT RIGHT QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_success
+  assert_output --partial "Trash: 1 item"
+  run grep -c s "$TEST_TEMP/scans"
+  assert_output 1
+}
+
+@test "sessions: the trash an emptied list opens on has the cursor on its first row, the session just deleted" {
+  # The trash was visited before and left with the cursor on its second row.
+  # Then the last session is deleted: the trash that takes the list's place
+  # starts on its newest entry, which is the one to bring back.
+  _pass_gates
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  local now
+  now="$(date +%s)"
+  _mk_session "$U1" "the only one"
+  printf '%s\t1\t%s\tthe only one\n' "$now" "$U1" > "$TEST_TEMP/rows"
+  _mk_trashed "33333333-1111-2222-3333-444444444444" "$(( now - 100 ))" "older a"
+  _mk_trashed "44444444-1111-2222-3333-444444444444" "$(( now - 200 ))" "older b"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys RIGHT DOWN LEFT ENTER DOWN ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  run sed -n '/No sessions left. Showing the trash./,$p' "$TEST_TEMP/shown"
+  assert_line --index 3 --regexp '^  ▸ .* 11111111  the only one$'
+  assert_line "  Trash: 3 items, kept 30 days"
+}
+
+@test "sessions: in the trash esc goes back to the sessions and q closes the screen. On the sessions esc closes it" {
+  _mk_session "$U1" "live one"
+  _mk_trashed "$U2" 1789000000 "dead one"
+  printf '1\t1\t%s\tlive one\n' "$U1" > "$TEST_TEMP/rows"
+  _tui_keys RIGHT ESC OTHER QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_success
+  # The sessions, the trash, the sessions twice more.
+  assert_equal "$(_hint_count)" 3
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
+  _tui_keys RIGHT QUIT OTHER
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_success
+  assert_equal "$(_hint_count)" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
+  _tui_keys ESC OTHER
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_success
+  assert_equal "$(_hint_count)" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 1
+}
+
+@test "sessions: in a window of 8 rows the list is drawn and enter on a session, whose menu is a line taller, gets the plain list" {
+  _mk_session "$U1"
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  _term_rows() { echo 8; }; _term_cols() { echo 100; }
+  _tui_keys ENTER ENTER ENTER
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  1 session. Act on it with cleat session rename <id> or cleat session rm <id>."
+  refute_output --partial "Give this session a name"
+  refute_output --partial "New name"
+  # The list's frame was erased first, from the blank line the screen opened
+  # under, with the cursor shown: the plain list stands in its place.
+  run grep -c $'\033\\[6A\r\033\\[1A\033\\[J\033\\[?25h$' "$TEST_TEMP/tui.out"
+  assert_output 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 1
+  # One row more and the menu stands.
+  _term_rows() { echo 9; }
+  _tui_keys ENTER QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_output --partial "Give this session a name"
+  refute_output --partial "Act on it with"
+}
+
+@test "sessions: an action's lines stand under one blank line and the list comes back under one more, sized to the rows it has now" {
+  _pass_gates
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; echo "    Delete it? [y/N] y"; }
+  _mk_session "$U1" "goes"
+  _mk_session "$U2" "stays"
+  printf '1\t1\t%s\tgoes\n2\t1\t%s\tstays\n' "$U1" "$U2" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys ENTER DOWN ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 2 > "$TEST_TEMP/tui.out"
+  # The menu gives way: erased from the blank line the screen opened under,
+  # the cursor shown. Then one blank line and the first line of the delete.
+  run grep -c $'\033\\[J\r\033\\[7A\r\033\\[1A\033\\[J\033\\[?25h$' "$TEST_TEMP/tui.out"
+  assert_output 1
+  _shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  # Above the first line of the delete: the blank line the screen opened
+  # under and no other.
+  run sed -n '1,/This removes session/p' "$TEST_TEMP/shown"
+  assert_output --regexp $'^\n  Claude sessions.*\n  ↑/↓ move  ⏎ choose  esc back  q close\n\n  ! This removes session 11111111 [^\n]*$'
+  # Under the receipt: one blank line, then the list. The cursor is hidden
+  # again in the write that leaves that line.
+  run sed -n '/^    Undo: /,/^  Claude sessions/p' "$TEST_TEMP/shown"
+  assert_output "    Undo: cleat session restore 11111111
+
+  Claude sessions (proj)"
+  run grep -c $'^\033\\[?25l  \033\\[1mClaude sessions' "$TEST_TEMP/tui.out"
+  assert_output 2
+  # The list with the one session that is left, seven lines. It names the
+  # trash it can now offer.
+  run sed -n '/^    Undo: /,$p' "$TEST_TEMP/shown"
+  assert_line --index 3 --regexp '^  ▸ .* 22222222  stays$'
+  assert_line --index 4 "  1 session  → trash (1)"
+  run grep -c $'\033\\[J\r\033\\[6A' "$TEST_TEMP/tui.out"
+  assert_output 1
+}
+
+@test "sessions: after the last row of the list is deleted the cursor is on the row that is now last" {
+  # The list is loaded again with a row fewer and the cursor still names the
+  # row that is gone. The clamp follows the measure of the new list: without
+  # it no row is marked and enter does nothing.
+  _pass_gates
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _mk_session "$U1" "one"
+  _mk_session "$U2" "two"
+  printf '2\t1\t%s\tone\n1\t1\t%s\ttwo\n' "$U1" "$U2" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  # Down to the second session, its menu, Delete. Then enter on what the
+  # cursor is on. Then q in the menu that opens.
+  _tui_keys DOWN ENTER DOWN ENTER ENTER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 2 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  run sed -n '/^    Undo: /,$p' "$TEST_TEMP/shown"
+  assert_line --index 3 --regexp '^  ▸ .* 11111111  one$'
+  assert_line "  1 session  → trash (1)"
+  # The menu of the session that is left.
+  assert_line "  one"
+  assert_line "  ${U1}  1 KB apparent"
+  run cat "$TEST_TEMP/kp"
+  assert_output 6
+}
+
+@test "sessions: a measure is due after a load and after a window of other rows or columns and at no other time" {
+  # A measure reads the window, which forks. The frame asks for one when the
+  # list was loaded and when the kit read a window of other rows or other
+  # columns than the viewport was sized for. Counted here through the real
+  # loop, with a real resize.
+  _mk_rows 40
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  eval "_real_measure() $(declare -f _sessions_measure | sed 1d)"
+  _sessions_measure() { echo m >> "$TEST_TEMP/measures"; _real_measure "$@"; }
+  : > "$TEST_TEMP/measures"
+  # Two keys, a narrower window of the same rows, a key, a shorter window of
+  # the same columns, a key, the trash, which is loaded. Then q.
+  _tui_keys_resizing DOWN DOWN RESIZE:24x60 DOWN RESIZE:20x60 DOWN RIGHT QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40 > "$TEST_TEMP/tui.out"
+  # As the list opens, for the narrower window, for the shorter one and for
+  # the trash. Eight keys, four measures.
+  run grep -c m "$TEST_TEMP/measures"
+  assert_output 4
+  run cat "$TEST_TEMP/kp"
+  assert_output 8
+  # Each window was drawn as it is: 16 rows at 24, 12 at 20.
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  1-16 of 40"
+  assert_line "  1-12 of 40"
+}
+
+@test "sessions: the rename's typed line first drops what was typed at the frame and nothing where no frame gave way to it" {
+  # Enter, enter and a name typed before New name: was on the screen would
+  # have renamed the session without the line being read. The drain is the
+  # kit's and is asked for by the frame as it gives way (_UI_DRAIN).
+  _pass_gates
+  _is_interactive() { return 0; }
+  _mk_session "$U1" "before"
+  _ui_drain() { _UI_DRAIN=0; echo "DRAINED"; }
+  _UI_DRAIN=1
+  run _sessions_do_rename "$SDIR" "$U1" "main" "cleat-x" "" <<< "after"
+  assert_success
+  # After the line that shows the current name, before the prompt.
+  assert_line --index 0 --partial "Current: before"
+  assert_line --index 1 "DRAINED"
+  assert_line --index 2 --partial "New name: "
+  # From the command line no frame stood, so nothing is dropped.
+  _UI_DRAIN=0
+  run _sessions_do_rename "$SDIR" "$U1" "main" "cleat-x" "" <<< "again"
+  assert_success
+  refute_output --partial "DRAINED"
+  # The screen asks for it: the frame gave way before the rename ran.
+  printf '1\t1\t%s\tafter\n' "$U1" > "$TEST_TEMP/rows"
+  _tui_keys ENTER ENTER QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 <<< "third"
+  assert_success
+  assert_output --partial "DRAINED"
+}
+
+@test "sessions: a trash list that cannot be written says so under the frame's place and the sessions come back as they stood" {
+  _mk_rows 40
+  _mk_trashed "$U2" 1789000000 "gone"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  mktemp() { return 1; }
+  # Down twenty rows and up five: the cursor on row 15 in a window that
+  # shows rows 6 to 21. Then the trash, which cannot be listed.
+  _tui_keys $(_downs 20) $(_ups 5) RIGHT QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 40 > "$TEST_TEMP/tui.out"
+  unset -f mktemp
+  # The frame gave way to the line: erased from the blank line the screen
+  # opened under, right after its paint, with the cursor shown.
+  run grep -c $'\033\\[21A\r\033\\[1A\033\\[J\033\\[?25h$' "$TEST_TEMP/tui.out"
+  assert_output 1
+  _shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  run cat "$TEST_TEMP/shown"
+  assert_line "  ! Could not create a temporary file for the trash list."
+  refute_output --partial "⏎ restore"
+  # Under the line the sessions stand again, the same rows in the window and
+  # the cursor on the row it was on.
+  run sed -n '/Could not create/,$p' "$TEST_TEMP/shown"
+  assert_line --index 1 "  Claude sessions (proj)"
+  assert_line --index 3 --regexp '^    [0-9]+d ago +1 MB 00000005  row 5$'
+  assert_line --regexp '^  ▸ [0-9]+d ago +1 MB 00000015  row 15$'
+  assert_line "  6-21 of 40  → trash (1)"
+}
+
+@test "sessions: an empty list with a trash that holds something says so and shows the trash under the line" {
+  _mk_trashed "$U1" 1789000000 "the last one"
+  : > "$TEST_TEMP/rows"
+  _tui_keys QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 0 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line --index 0 "  ▸ No sessions left. Showing the trash."
+  assert_line --index 1 "  Claude sessions (proj)"
+  assert_line --partial "the last one"
+  assert_line "  Trash: 1 item, kept 30 days"
+  # No frame stood yet, so the line takes the place a frame would have had:
+  # the cursor steps back onto the blank line the screen opened under and
+  # is shown. Then one blank line and the trash, the cursor hidden again.
+  run grep -c $'^\033\\[?25l\r\033\\[1A\033\\[J\033\\[?25h$' "$TEST_TEMP/tui.out"
+  assert_output 1
+  run grep -c $'^\033\\[?25l  \033\\[1mClaude sessions' "$TEST_TEMP/tui.out"
+  assert_output 1
 }
 
 # ── folding an action into the cached rows ─────────────────────────────────
@@ -2051,7 +2767,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 
 # ── the header ─────────────────────────────────────────────────────────────
 
-@test "sessions: the header is exactly the four lines the viewport budgets for" {
+@test "sessions: the head of the plain list is four lines" {
   _term_cols() { echo 100; }
   [ "$(_draw_lines _sessions_header "$SDIR" "$TEST_TEMP/myproject" "main")" -eq 4 ]
 }
@@ -2125,13 +2841,27 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   refute_output --partial "in the trash"
 }
 
+@test "sessions: the plain list counts the rows it loaded under one blank line and names an age it cannot tell" {
+  # What the caller says the list holds is not asked: the number is the
+  # rows of the file. A row with no time of its own says so.
+  printf '0\t1\t%s\tone\n%s\t1\t%s\ttwo\n' "$U1" "$(date +%s)" "$U2" > "$TEST_TEMP/rows"
+  _sessions_picker_text "$TEST_TEMP/rows" 99 | sed $'s/\033\\[[0-9;]*m//g' > "$TEST_TEMP/plain.txt"
+  run cat "$TEST_TEMP/plain.txt"
+  assert_output "    unknown        1 KB 11111111  one
+    just now       1 KB 22222222  two
+
+  2 sessions. Act on one with cleat session rename <id> or cleat session rm <id>."
+}
+
 # ── the terminal state across a view switch ────────────────────────────────
 
-@test "sessions: switching views does not poison the saved terminal state" {
-  # The picker re-arms the terminal once per list screen and a view switch
-  # breaks back to it WITHOUT restoring first, because nothing was printed. A
-  # second `stty -g` there would save the already echo-off state as the
-  # original, and the user would be left with a terminal that cannot echo.
+@test "sessions: neither a change of view nor an action poisons the saved terminal state" {
+  # The screen turns echo off once and puts back the state it found. It turns
+  # it off again each time it comes back from the printed lines of an action,
+  # with the first state still saved. A second `stty -g` there would save
+  # whatever the terminal is by then as the original. The account picker
+  # still re-arms the terminal on every change of view and rests on the same
+  # save.
   _is_tty() { return 0; }
   : > "$TEST_TEMP/stty.log"
   stty() {
@@ -2145,31 +2875,51 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
         echo "stty $*" >> "$TEST_TEMP/stty.log" ;;
     esac
   }
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
   _mk_session "$U1"
   _mk_trashed "$U2" 1789000000 "gone"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
-  _tui_keys RIGHT LEFT RIGHT QUIT
+  _tui_keys RIGHT LEFT RIGHT ENTER QUIT
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
   assert_success
+  assert_output --partial "Restored"
   run cat "$TEST_TEMP/stty.log"
-  assert_output --partial "stty ORIGINAL"
-  refute_output --partial "stty NOECHO"
+  # Off as the screen opens, back on for the receipt, off again for the list
+  # under it, back on as the screen closes. Never the echo-off state.
+  assert_output "stty -echo
+stty ORIGINAL
+stty -echo
+stty ORIGINAL"
 }
 
-@test "sessions: a window narrowed during an action leaves before drawing a wrapped frame" {
-  # The key loop refuses a too-narrow window, but the window can be narrowed
-  # while a rename prompt is waiting for input, so the REDRAW has to refuse too.
-  # Asserted by proving no key was ever read: the key loop's own gate would
-  # print the same message one keypress later and pass this for the wrong
-  # reason.
-  _mk_session "$U1"
-  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
-  _sessions_too_narrow() { return 0; }
-  _read_keypress() { : > "$TEST_TEMP/keyread"; echo QUIT; }
-  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
-  assert_success
-  assert_output --partial "Window too narrow"
-  [ ! -f "$TEST_TEMP/keyread" ]
+@test "sessions: a window narrowed while an action's lines stood gets the plain list under them, with no key read" {
+  # The window can be narrowed while a rename prompt is waiting for a line of
+  # input. The list must not come back as a frame of wrapped rows: the plain
+  # list is printed under the receipt, one blank line between.
+  _pass_gates
+  _is_interactive() { return 0; }
+  _ui_drain() { _UI_DRAIN=0; }
+  _mk_session "$U1" "before"
+  printf '1\t1\t%s\tbefore\n' "$U1" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys ENTER ENTER ENTER ENTER
+  # The window is 30 columns from the moment the name is typed.
+  eval "_real_rename() $(declare -f _sessions_do_rename | sed 1d)"
+  _sessions_do_rename() {
+    _real_rename "$@"
+    _term_cols() { echo 30; }
+    sh -c 'kill -WINCH $PPID'
+  }
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out" <<< "after"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line --regexp '^  New name:   ✔ Renamed 11111111 to after$'
+  assert_line "  1 session. Act on it with cleat session rename <id> or cleat session rm <id>."
+  refute_output --partial "too narrow"
+  # The list stood once, before the menu. No frame was painted after the
+  # receipt.
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ rename or delete")" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
 }
 
 @test "sessions: deleting a session another window already deleted is refused, not reported as done" {

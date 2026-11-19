@@ -1,0 +1,58 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    session-short
+about    cleat session in the shortest window that draws it, 8 rows: one session in the window and which of the three it is, then the second.
+command  cleat session
+window   8x80 (rows x columns)
+setup    three sessions of the project and two in its trash
+steps    frame snap:opens press:<DOWN> snap:second key:q exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Claude sessions (proj)
+  3|  ~/.claude/projects/proj-00000000
+  4|
+  5|  ▸ just now       0 KB 11111111  Title 1 of the walk
+  6|
+  7|  1-1 of 3  → trash (2)
+  8|  ↑/↓ move  ⏎ rename or delete  q close
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-34 dim: ~/.claude/projects/proj-00000000
+  5 3-3 fg=cyan: ▸
+  5 35-53 bold: Title 1 of the walk
+  7 3-23 dim: 1-1 of 3  → trash (2)
+  8 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close
+
+=== second: main screen, cursor hidden
+  1|
+  2|  Claude sessions (proj)
+  3|  ~/.claude/projects/proj-00000000
+  4|
+  5|  ▸ 2h ago       412 KB 22222222  Title 2 of the walk
+  6|
+  7|  2-2 of 3  → trash (2)
+  8|  ↑/↓ move  ⏎ rename or delete  q close
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-34 dim: ~/.claude/projects/proj-00000000
+  5 3-3 fg=cyan: ▸
+  5 35-53 bold: Title 2 of the walk
+  7 3-23 dim: 2-2 of 3  → trash (2)
+  8 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close
+
+=== end: main screen, cursor at row 8 col 1
+  1|  ~/.claude/projects/proj-00000000
+  2|
+  3|  ▸ 2h ago       412 KB 22222222  Title 2 of the walk
+  4|
+  5|  2-2 of 3  → trash (2)
+  6|  ↑/↓ move  ⏎ rename or delete  q close
+--- colour
+  1 3-34 dim: ~/.claude/projects/proj-00000000
+  3 3-3 fg=cyan: ▸
+  3 35-53 bold: Title 2 of the walk
+  5 3-23 dim: 2-2 of 3  → trash (2)
+  6 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close

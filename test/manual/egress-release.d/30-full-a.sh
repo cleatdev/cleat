@@ -1733,19 +1733,25 @@ st_2_14a() {
   if [ "$nosess" = 1 ]; then
     check_skip "cleat session and its action menu" "no past conversation in eg-smoke (1.2 makes one with a real Claude Code session)"
   else
+    # Esc on the list closes it and prints nothing under it: nothing was pending. The frame stays
+    # in the scrollback, so what tells a closed list from an open one is the cursor shown again.
     hdr "cleat session"
     p30_pk_begin 'rename or delete'
     p30_pk_chords ses
-    xp_send "<esc>"; xp_wait c5 'Cancelled\.' 15; xp_eof 30
+    xp_send "<esc>"; xp_wait c5 '\x1b\[\?25h' 15; xp_sleep 300; xp_snap ses-esc; xp_eof 30
     clt --prog -n sessions -T 300 -- session
     tr="$OUT"
     p30_pk_check "cleat session" ses "" "$onesess"
-    expect_contains "cleat session: Esc prints ▸ Cancelled." "▸ Cancelled." "$tr"   # bin/cleat:27055
+    xsnap ses-esc
+    expect_match "cleat session: Esc closes the list and its frame stays" '^  ↑/↓ move  ⏎ rename or delete  q close$'   # bin/cleat: _sessions_list_frame. golden: session-list.24x80 end
+    expect_not_contains "cleat session: Esc prints no closing line" "Cancelled." "$tr"   # bin/cleat: _sessions_picker_tui
 
+    # The menu stands in the list's place under the session's title. Esc goes one level back, to
+    # the list. A second Esc closes it.
     hdr "cleat session: the action menu"
     p30_pk_begin 'rename or delete'
     P30_KN=$((P30_KN + 1)); xp_mark "k$P30_KN"; xp_send "<enter>"
-    xp_wait menu 'choose  q back' 20
+    xp_wait menu 'choose  esc back  q close' 20
     xp_wait dmn '\x1b\[[0-9]+A' 10
     xp_sleep 300
     xp_snap act-open
@@ -1755,18 +1761,20 @@ st_2_14a() {
     xp_wait dbl '\x1b\[[0-9]+A' 10
     xp_sleep 300
     xp_snap act-back
-    xp_send "<esc>"; xp_wait c6 'Cancelled\.' 15; xp_eof 30
+    xp_send "<esc>"; xp_wait c6 '\x1b\[\?25h' 15; xp_eof 30
     clt --prog -n session-actions -T 300 -- session
     tr="$OUT"
     xsnap act-open
-    expect_match "Enter opens the action menu" 'Rename'
-    expect_match "the menu's legend" '↑/↓ move  ⏎ choose  q back'   # bin/cleat:26804
+    expect_match "Enter opens the action menu" '^  ▸ Rename  Give this session a name you will recognise$'   # bin/cleat: _sessions_menu_frame. golden: session-menu.24x80 menu
+    expect_match "the key hints of the menu" '^  ↑/↓ move  ⏎ choose  esc back  q close$'   # bin/cleat: _sessions_menu_frame. golden: session-menu.24x80 menu
+    expect_not_contains "the menu took the list's place: its key hints are gone" "rename or delete"
     p30_pk_check "session actions" act
     xsnap act-down
-    expect_match "down moved to Delete (never chosen)" '▸ Delete'
+    expect_match "down moved to Delete (never chosen)" '^  ▸ Delete  Move it to the trash'   # bin/cleat: _sessions_menu_key. golden: session-menu.24x80 on-delete
     xsnap act-back
-    expect_match "Esc backs out to the list" '⏎ rename or delete  q close'   # bin/cleat:26385
-    expect_contains "the second Esc closes the list: ▸ Cancelled." "▸ Cancelled." "$tr"
+    expect_match "Esc backs out to the list" '^  ↑/↓ move  ⏎ rename or delete  q close$'   # bin/cleat: _sessions_picker_tui. golden: session-menu.24x80 list-again
+    expect_not_contains "the list took the menu's place: its key hints are gone" "⏎ choose"
+    expect_not_contains "the second Esc closes the list and prints no closing line" "Cancelled." "$tr"   # bin/cleat: _sessions_picker_tui
     cl -- session
     run_cmd -q -t 30 -- p30_sessions_ids "$OUT"
     s1=$(cat "$OUT" 2>/dev/null)

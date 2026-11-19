@@ -1,0 +1,44 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    session-small
+about    cleat session in a window of 39 columns, one too few for the drawn screen: the plain list under the same head, which names the verbs to use and reads no key.
+command  cleat session
+window   24x39 (rows x columns)
+setup    three sessions of the project and two in its trash
+steps    exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 17 col 1
+  1|
+  2|  Claude sessions (proj)
+  3|  ~/.claude/projects/proj-00000000
+  4|
+  5|    just now       0 KB 11111111  Title
+  6| 1 of the walk
+  7|    2h ago       412 KB 22222222  Title
+  8| 2 of the walk
+  9|    3d ago         9 MB 33333333  Title
+ 10| 3 of the walk
+ 11|
+ 12|  3 sessions. Act on one with cleat ses
+ 13|sion rename <id> or cleat session rm <i
+ 14|d>.
+ 15|  2 in the trash. See them with cleat s
+ 16|ession trash.
+--- colour
+  2 3-17 bold: Claude sessions
+  2 19-24 dim: (proj)
+  3 3-34 dim: ~/.claude/projects/proj-00000000
+  5 25-32 dim: 11111111
+  7 25-32 dim: 22222222
+  9 25-32 dim: 33333333
+ 12 3-29 dim: 3 sessions. Act on one with
+ 12 31-39 bold dim: cleat ses
+ 13 1-16 bold dim: sion rename <id>
+ 13 18-19 dim: or
+ 13 21-39 bold dim: cleat session rm <i
+ 14 1-2 bold dim: d>
+ 14 3-3 dim: .
+ 15 3-31 dim: 2 in the trash. See them with
+ 15 33-39 bold dim: cleat s
+ 16 1-12 bold dim: ession trash
+ 16 13-13 dim: .

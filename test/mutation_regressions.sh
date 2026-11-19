@@ -6290,14 +6290,25 @@ try "vnext_sessions_action_width" "the menu never passes the window's last colum
 
 # Without truncation a long title wraps, the frame is a line taller than the
 # way up counts and the screen walks down the window. A row of the list is the
-# kit's table row, which cuts the title: handed over as a part of the columns
-# before it, the title would be cut with them and lose its place.
+# kit's table row, which cuts the title, so no line of the session screen can
+# leave it whole. The cut is the builder's: taken out there, the row is as
+# long as its title.
+cat > "$SED_TMP" << 'SED'
+/^_ui_table()/,/^}$/{
+  s@^  _ui_cut "\${3:-}" \$(( _UI_W - 4 - _UI_T - 2 ))$@  _UI_T="${3:-}"@
+}
+SED
+try "vnext_sessions_row_truncated" "a long title is truncated to the terminal width" "$CLI" "$SESSIONS_BATS"
+
+# The title is the row's free text, the last thing on it and the part that is
+# cut. Handed over as a part of the columns before it, it is cut with them:
+# in a narrow window the id's column loses characters to the title.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_list_frame()/,/^}$/{
   s/^    _ui_table \$(( n == _SESS_CURSOR )) "\${_SESS_META\[n\]}" "\${_SESS_TITLE\[n\]}"$/    _ui_table $(( n == _SESS_CURSOR )) "${_SESS_META[n]}  ${_SESS_TITLE[n]}" ""/
 }
 SED
-try "vnext_sessions_row_truncated" "a long title is truncated to the terminal width" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_title_is_free_text" "the title is bold and the parenthesis dim, a row is dim before its title off the cursor" "$CLI" "$SESSIONS_BATS"
 
 # A title is model-written text drawn on the host terminal.
 cat > "$SED_TMP" << 'SED'
@@ -23988,16 +23999,6 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_locale_in_value" "every builder counts characters whatever locale the shell runs in" "$CLI" "$UI_KIT_BATS"
 
-echo ""
-echo "${BOLD}Mutation test summary${RESET}"
-if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then
-  echo "  Shard:   ${MUTATION_SHARD_INDEX:-0}/${MUTATION_SHARD_TOTAL} (${total} of the ${_shard_seq} entries)"
-fi
-echo "  Total:   $total"
-echo "  Caught:  ${GREEN}$caught${RESET}"
-echo "  Missed:  ${RED}$missed${RESET}"
-echo "  Skipped: ${YELLOW}$skipped${RESET}"
-
 # ── cleat session on the screen kit (2026-11) ──
 # cleat session is a screen on the kit: its rows are loaded once, its frames
 # are made of the kit's builders in one region and its keys come through the
@@ -24534,6 +24535,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_term_cols_cap_one_place" "a window wider than 200 columns is one of 200 to the editor" "$CLI" "$EGRESS_UI_BATS"
+
+echo ""
+echo "${BOLD}Mutation test summary${RESET}"
+if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then
+  echo "  Shard:   ${MUTATION_SHARD_INDEX:-0}/${MUTATION_SHARD_TOTAL} (${total} of the ${_shard_seq} entries)"
+fi
+echo "  Total:   $total"
+echo "  Caught:  ${GREEN}$caught${RESET}"
+echo "  Missed:  ${RED}$missed${RESET}"
+echo "  Skipped: ${YELLOW}$skipped${RESET}"
 
 if [[ $missed -gt 0 ]]; then
   echo ""

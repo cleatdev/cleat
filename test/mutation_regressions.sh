@@ -4510,7 +4510,7 @@ try "vnext_config_window_stays_put" "the window of capabilities follows the curs
 # stands between the two.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^    _ui_label "[$]label" "[$]counter" "Capabilities (space toggles)" "Capabilities"$@    _ui_label "$label" "$counter" "Capabilities"@
+  s@^  _ui_label "Capabilities (space toggles host access)" "[$]counter" "Capabilities (space toggles)" "Capabilities (space)"$@  _ui_label "Capabilities (space toggles host access)" "$counter" "Capabilities (space)"@
 }
 SED
 try "vnext_config_window_counter_stays" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
@@ -7251,30 +7251,46 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_account_stale_marker_survives" "a stale usage snapshot says so even when" "$CLI" "$ACCOUNTS_BATS"
 
-# A silently cut name creates a NEW empty account when it is retyped.
+# A silently cut name creates a NEW empty account when it is retyped. The
+# row builder ends a name it cuts in an ellipsis. Here the screen cuts the
+# name itself first, with none.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_frame()/,/^}$/{
-  s#^        printf -v meta '%s %-10.10s' "[$]{nm:0:12}…" "[$]{_ACCT_AUTH\[[$]n\]}"$#        printf -v meta '%-13.13s %-10.10s' "$nm" "${_ACCT_AUTH[$n]}"#
+/^_accounts_list_frame()/,/^}$/{
+  s#^    _ui_row [$](( n == _ACCT_CURSOR )) none "[$]{_ACCT_NAME\[n\]}" "[$]namew" #    _ui_row $(( n == _ACCT_CURSOR )) none "${_ACCT_NAME[n]:0:$namew}" "$namew" #
 }
 SED
 try "vnext_account_name_truncation_visible" "an account name too wide for its column" "$CLI" "$ACCOUNTS_BATS"
 
-# A pane clamped by character count wraps on CJK, and a wrapped line walks the
-# whole block down the screen.
+# A pane cut by a count of its characters wraps on CJK. A wrapped line
+# walks the whole frame down the window. The cut is the pane builder's now,
+# by two columns for such a character.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_frame()/,/^}$/{
-  s#^  case "[$]d1" in \*\[!\\ -~\]\*) if _has_unicode; then d1room=[$](( droom / 2 )); (( d1room < 1 )) \&\& d1room=1; fi ;; esac$#  :#
+/^_ui_pane()/,/^}$/{
+  s#^    _ui_cut "[$]t" [$](( _UI_W - 4 ))$#    _UI_T="${t:0:$(( _UI_W - 4 ))}"#
 }
 SED
-try "vnext_account_detail_wide_chars" "a wide-character detail line is budgeted" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_account_detail_wide_chars" "a wide-character organisation name cannot overflow the pane" "$CLI" "$ACCOUNTS_BATS"
 
-# The back-out walks up a FIXED three lines.
+# Half the window for a line of the pane, as the screen gave every line that
+# held a character outside ASCII until it moved onto the kit. The dot it puts
+# between a plan and an organisation is one.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_action_tui()/,/^}$/{
-  s@^  who="[$](_sessions_safe_title "[$]who")"$@  who="$who"@
+/^_accounts_list_frame()/,/^}$/{
+  s#^    _ui_pane 2 "[$]{_ACCT_D1\[_ACCT_CURSOR\]:-}" #    _ui_pane 2 "${_ACCT_D1[_ACCT_CURSOR]:0:$(( _UI_W / 2 ))}" #
 }
 SED
-try "vnext_account_action_who_clamped" "the action screen clamps a long email" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_account_pane_dot_half" "a line of cleat account's pane that held a dot was cut at half the window"
+try "vnext_account_pane_dot_half_sourced" "a line of the pane is cut by two columns for a character outside ASCII" "$CLI" "$ACCOUNTS_BATS"
+
+# A login wider than the window wraps: the menu is then a row taller than
+# the kit counted and walks down the window. The cut is the builder's of a
+# context line, which the menu hands the login to.
+cat > "$SED_TMP" << 'SED'
+/^_ui_note()/,/^}$/{
+  s#^    _ui_cut "[$]1" "[$]room"$#    _UI_T="$1"#
+}
+SED
+try "vnext_account_action_who_clamped" "the menu cuts a long login to the window" "$CLI" "$ACCOUNTS_BATS"
 
 # A pinned box must not be re-stamped with the host account identity. Three
 # parts cooperate (the overlay list, the del, the sibling gate) and only the
@@ -7741,8 +7757,8 @@ try "vnext_account_trash_meta_by_dir" "the trash rows carry the name, the email 
 # The trash is reached with the right arrow. Without the handler the view is
 # unreachable and the only way back to a removed account is to retype a command.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_picker_tui()/,/^}$/{
-  s@^          if \[\[ "[$]view" == "live" \]\]; then$@          if false; then@
+/^_accounts_list_key()/,/^}$/{
+  s@^    RIGHT) if \[ "[$]_ACCT_VIEW" = live \]; then _UI_ACT=trash; fi ;;$@    RIGHT) : ;;@
 }
 SED
 try "vnext_account_trash_right_opens" "the picker crosses to the trash and restores from it" "$CLI" "$ACCOUNTS_BATS"
@@ -7750,8 +7766,8 @@ try "vnext_account_trash_right_opens" "the picker crosses to the trash and resto
 # And the left arrow comes back. Without it the trash is a one-way door and the
 # live list can only be reached by closing the picker.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_picker_tui()/,/^}$/{
-  s@^          if \[\[ "[$]view" == "trash" && "[$]trash_forced" != "1" \]\]; then$@          if false; then@
+/^_accounts_list_key()/,/^}$/{
+  s@^    LEFT) if \[ "[$]_ACCT_VIEW" = trash \] && \[ "[$]_ACCT_FORCED" != 1 \]; then _UI_ACT=back; fi ;;$@    LEFT) : ;;@
 }
 SED
 try "vnext_account_trash_left_returns" "left comes back to the live list without acting" "$CLI" "$ACCOUNTS_BATS"
@@ -7761,7 +7777,7 @@ try "vnext_account_trash_left_returns" "left comes back to the live list without
 # means nothing.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_picker_tui()/,/^}$/{
-  s@^            if ! _validate_account_name "[$]pick"; then$@            if false; then@
+  s@^          if ! _validate_account_name "[$]pick"; then continue; fi$@          if false; then continue; fi@
 }
 SED
 try "vnext_account_trash_enter_empty" "enter on an empty trash does not close the picker" "$CLI" "$ACCOUNTS_BATS"
@@ -7771,22 +7787,22 @@ try "vnext_account_trash_enter_empty" "enter on an empty trash does not close th
 # about.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_picker_tui()/,/^}$/{
-  s@^      if \[\[ "[$]{_ACCT_TRASH_N:-0}" -gt 0 \]\]; then$@      if false; then@
+  s@^        if \[\[ "[$]{_ACCT_TRASH_N:-0}" -gt 0 \]\]; then$@        if false; then@
 }
 SED
 try "vnext_account_trash_shown_when_empty" "removing the last account shows the trash instead" "$CLI" "$ACCOUNTS_BATS"
 
-# The counter line is the only place the trash is advertised in the picker.
+# The status line is the only place the trash is advertised in the picker.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_frame()/,/^}$/{
-  s@^    count="→ trash ([$]{_ACCT_TRASH_N})"$@    count=""@
+/^_accounts_list_frame()/,/^}$/{
+  s@^      count="[$]{count:+[$]count  }→ trash ([$]{_ACCT_TRASH_N})"$@      :@
 }
 SED
-try "vnext_account_trash_advertised" "the live frame advertises the trash only when there" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_account_trash_advertised" "the list names the trash on its status line only when there is one" "$CLI" "$ACCOUNTS_BATS"
 
 # And the trash view says what it is and how long it keeps things.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_frame()/,/^}$/{
+/^_accounts_list_frame()/,/^}$/{
   s@^      count="Trash: 1 account, kept [$]{_ACCOUNTS_TRASH_DAYS} days"$@      count=""@
 }
 SED
@@ -8449,11 +8465,11 @@ SED
 try "vnext_account_held_says_where" "held logins are listed with where they were headed" "$CLI" "$ACCOUNTS_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_accounts_frame()/,/^}$/{
-  s/^  if \[\[ "[$]_ACCT_VIEW" != "trash" && "[$]{_ACCT_HELD_N:-0}" -gt 0 \]\]; then$/  if false; then/
+/^_accounts_list_frame()/,/^}$/{
+  s/^    if \[ "[$]{_ACCT_HELD_N:-0}" -gt 0 \]; then$/    if false; then/
 }
 SED
-try "vnext_account_held_counter" "the live frame advertises held logins" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_account_held_counter" "the list names held logins on its status line" "$CLI" "$ACCOUNTS_BATS"
 
 # adopt is the recovery, so it never loses a login either.
 cat > "$SED_TMP" << 'SED'
@@ -18133,12 +18149,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_row_width_ellipsis_regr" "ring: each stop is loaded as it is drawn" "$CLI" "$CONFIG_BATS"
 
+# The label of a section, cut where no form of it fits. cleat config reached
+# this cut at 40 columns until 2026-11-19, with the long label of its
+# capabilities. It hands the label over in fewer words now and the first
+# that fits is drawn whole, so no window it is drawn in cuts one. The cut is
+# held where a label is handed over alone, by the kit's own test.
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
   s@^  _ui_cut "[$]first" [$](( _UI_W - 2 ))$@  _UI_T="$first"@
 }
 SED
-try "vnext_config_row_width_header" "every row stays one column short of the window" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_header" "a section label is dim and its counter ends in one column for every label" "$CLI" "$UI_KIT_BATS"
 
 # A hand-written value is cut at 16 as the editor loads it. Both resources
 # share the line now, so one entry stands where two stood.
@@ -20522,13 +20543,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_screens_session_one_word" "cleat session draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
 
-# The bullet of the account a box uses turned from green to cyan.
+# The pane of the shared login lost two words.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_frame()/,/^}$/{
-  s@a="[$]{GREEN}@a="${CYAN}@
+/^_accounts_load_rows()/,/^}$/{
+  s@_ACCT_D2\[0\]="cannot be renamed or removed"@_ACCT_D2[0]="cannot be renamed"@
 }
 SED
-try "vnext_screens_account_colour_only" "cleat account draws its golden frames as they are today" "$CLI" "$PTY_SCREENS_BATS"
+try "vnext_screens_account_one_word" "cleat account draws its golden frames in every window" "$CLI" "$PTY_SCREENS_BATS"
 
 # ── The egress editor in place (the screen kit, 2026-11) ──
 # One entry for each thing the region must do. The sourced tests read the
@@ -21215,13 +21236,20 @@ SED
 try "vnext_ui_screens_kit_gone" "TUI picker ENTER on a kit" "$CLI" "$KITS_BATS"
 try "vnext_ui_screens_kit_gone_pty" "Ctrl-C in cleat kit left its frame under the cursor"
 
-# And for cleat session, the last line of the list.
+# The same for cleat session.
 cat > "$SED_TMP" << 'SED'
-s@^kit:Cleat kits$@kit:Cleat kits"@
-/^session:Claude sessions"$/d
+/^session:Claude sessions$/d
 SED
 try "vnext_ui_screens_session_gone" "q closes the list with nothing printed under it" "$CLI" "$SESSIONS_BATS"
 try "vnext_ui_screens_session_gone_pty" "Ctrl-C in cleat session left its frame under the cursor"
+
+# And for cleat account, the last line of the list.
+cat > "$SED_TMP" << 'SED'
+s@^session:Claude sessions$@session:Claude sessions"@
+/^account:Claude accounts"$/d
+SED
+try "vnext_ui_screens_account_gone" "q closes the list with nothing printed under it" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_ui_screens_account_gone_pty" "Ctrl-C in cleat account left its frame under the cursor"
 
 # A region no longer loaded the colours: a screen that never asked for them
 # ended on an unbound variable under strict mode.
@@ -21440,14 +21468,14 @@ try "vnext_ui_label_counter_one_column_config" "global scope inside a project sh
 # first of the shorter labels was passed over.
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
-  s@^      \[ \$# -gt 0 \] || break$@      break@
+  s@^    \[ \$# -gt 0 \] || break$@    break@
 }
 SED
 try "vnext_ui_label_shorter_tried" "a label that leaves its counter no room gives way to it in fewer words" "$CLI" "$UI_KIT_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_label()/,/^}$/{
-  s@^    shift 2$@    shift 3@
+  s@^  if \[ \$# -gt 0 \]; then shift; fi$@  if [ $# -gt 0 ]; then shift; fi; if [ $# -gt 0 ]; then shift; fi@
 }
 SED
 try "vnext_ui_label_shorter_in_order" "a label that leaves its counter no room gives way to it in fewer words" "$CLI" "$UI_KIT_BATS"
@@ -22936,10 +22964,31 @@ try "vnext_config_box_save" "for a box the drawn editor shows" "$CLI" "$CONFIG_B
 # left out: a list cut by the window said nowhere that it was cut.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^    _ui_label "[$]label" "[$]counter" "Capabilities (space toggles)" "Capabilities"$@    _ui_label "$label" "$counter" "Capabilities (space toggles)"@
+  s@^  _ui_label "Capabilities (space toggles host access)" "[$]counter" "Capabilities (space toggles)" "Capabilities (space)"$@  _ui_label "Capabilities (space toggles host access)" "$counter" "Capabilities (space toggles)"@
 }
 SED
 try "vnext_config_window_counter_at_40" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+# At 40 and 41 columns the label beside the counter was the word
+# Capabilities alone: no line of such a frame named the key that toggles,
+# which the key hints of a window that narrow leave out.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@ "Capabilities (space toggles)" "Capabilities (space)"$@ "Capabilities (space toggles)" "Capabilities"@
+}
+SED
+try "vnext_config_label_names_key_at_40" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
+
+# With no counter the label in fewer words was never tried: under 43
+# columns the long one was cut in the middle of a word. The kit's label
+# builder tries each text for the window alone now. Here it does not.
+cat > "$SED_TMP" << 'SED'
+/^_ui_label()/,/^}$/{
+  s@^      if \[ "[$]_UI_T" -le [$](( _UI_W - 2 )) \]; then$@      if false; then@
+}
+SED
+try "vnext_ui_label_fewer_words_no_counter" "with no counter a label gives way to the window in fewer words" "$CLI" "$UI_KIT_BATS"
+try "vnext_config_label_whole_no_counter" "global scope inside a project shows every capability from 23 rows" "$CLI" "$CONFIG_BATS"
 
 # A key ran a pipeline of builtins, which forks for each of its parts. The
 # tests that a key forks nothing saw no pipeline whose parts are builtins:
@@ -24535,6 +24584,920 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_term_cols_cap_one_place" "a window wider than 200 columns is one of 200 to the editor" "$CLI" "$EGRESS_UI_BATS"
+
+# ── cleat account on the screen kit (2026-11) ──
+# cleat account is a screen on the kit: its rows are loaded once, its frames
+# are made of the kit's builders in one region and its keys come through the
+# kit's reader. Each entry takes one of those lines back. A new section goes
+# in front of the lines that print the summary, never after them.
+
+# No region: no trap that gives the terminal back and the cursor left on the
+# frame's first row at Ctrl-C, as the screen was before.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^  _ui_open account || return 1$@  _ui_colours@
+}
+SED
+try "vnext_accounts_no_region" "Ctrl-C in cleat account left its frame under the cursor"
+
+# The close that takes the caller's EXIT trap with it, as the picker's own
+# trap - EXIT did on each of its ways out.
+cat > "$SED_TMP" << 'SED'
+/^_ui_close()/,/^}$/{
+  s@^    if \[ -n "\$_UI_OLD_EXIT" \]; then trap -- "\$_UI_OLD_EXIT" EXIT; else trap - EXIT; fi$@    trap - EXIT@
+}
+SED
+try "vnext_accounts_exit_trap_kept" "cleat account took away the exit trap of the command it ran in"
+
+# The end of input read as enter: it opened the menu of the shared login and
+# then took its first row, which unpins the box.
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  s@_UI_KEY=QUIT; return 0; fi$@_UI_KEY=ENTER; return 0; fi@
+}
+SED
+try "vnext_accounts_end_of_input_unpinned" "the end of input put a box back on the shared login in cleat account"
+
+# The frame gives way to the lines of an action through the kit, which is
+# what has the question drop a y typed at the frame. Left standing, the frame
+# is printed over and the y answers.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^      use|rename|remove)$/,/^        load=1 ;;$/{
+    s@^        _ui_handover$@        :@
+  }
+}
+SED
+try "vnext_accounts_remove_hands_over" "a y typed before the remove question of cleat account was on the screen answered it"
+try "vnext_accounts_action_hands_over" "the lines of an action take the frame's place and the list comes back under them" "$CLI" "$ACCOUNTS_BATS"
+
+# The blank line an action's lines stand under.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^      use|rename|remove)$/,/^        load=1 ;;$/{
+    /^        echo ""$/d
+  }
+}
+SED
+try "vnext_accounts_action_blank_line" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$ACCOUNTS_BATS"
+
+# The typed line of a rename read what was typed at the frame.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_action_dispatch()/,/^}$/{
+  /^        if \[\[ "[$]{_UI_DRAIN:-0}" == 1 \]\]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_accounts_rename_drains" "a name typed before the rename's line of cleat account was on the screen was taken for it"
+try "vnext_accounts_rename_drains_sourced" "the rename's typed line first drops what was typed at the frame" "$CLI" "$ACCOUNTS_BATS"
+
+# cleat account asked only whether its input and output were terminals, so a
+# terminal that takes no escape sequence got the drawn screen.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^  if ! _ui_can_draw .*; then$@  if ! _is_interactive; then@
+}
+SED
+try "vnext_accounts_dumb_terminal" "cleat account drew its frame in a terminal that takes no escape sequence"
+
+# Where the kit cannot draw nothing was listed.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^  if ! _ui_can_draw /,/^  fi$/{
+    s@^    _accounts_picker_text "[$]box" "[$]cname"$@    :@
+  }
+}
+SED
+try "vnext_accounts_no_terminal_plain" "a terminal that takes no escape sequence gets the plain list" "$CLI" "$ACCOUNTS_BATS"
+
+# The bare verb no longer reached the screen or its plain list.
+cat > "$SED_TMP" << 'SED'
+/^cmd_account()/,/^}$/{
+  s@^  _accounts_picker_tui "[$]_BOX" "[$]cname" "[$]project"$@  :@
+}
+SED
+try "vnext_accounts_bare_verb_lists" "cleat account with an account lists it when no terminal can draw the screen" "$CLI" "$SMOKE_BATS"
+
+# The least rows and columns of the drawn list, each both ways: one fewer
+# draws a frame the window cannot hold, one more sends a window that holds
+# it to the plain list.
+cat > "$SED_TMP" << 'SED'
+s@^_ACCOUNTS_MIN_ROWS=11$@_ACCOUNTS_MIN_ROWS=10@
+SED
+try "vnext_accounts_min_rows_low" "a window of 44 columns and 11 rows gets the drawn list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_ACCOUNTS_MIN_ROWS=11$@_ACCOUNTS_MIN_ROWS=12@
+SED
+try "vnext_accounts_min_rows_high" "a window of 44 columns and 11 rows gets the drawn list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_ACCOUNTS_MIN_COLS=44$@_ACCOUNTS_MIN_COLS=43@
+SED
+try "vnext_accounts_min_cols_low" "a window of 44 columns and 11 rows gets the drawn list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_ACCOUNTS_MIN_COLS=44$@_ACCOUNTS_MIN_COLS=45@
+SED
+try "vnext_accounts_min_cols_high" "a window of 44 columns and 11 rows gets the drawn list" "$CLI" "$ACCOUNTS_BATS"
+
+# A window made too narrow while the screen stood ended it with three words
+# and no list.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    _ui_loop _accounts_list_frame/,/^    esac$/{
+    s@^        _accounts_picker_text "[$]box" "[$]cname"$@        info "Window too narrow for the account list."@
+  }
+}
+SED
+try "vnext_accounts_narrow_plain_list" "cleat account made too narrow while it stood left with three words and no list"
+try "vnext_accounts_narrow_plain_list_sourced" "a window made too narrow or too short while the list stands gets the plain list" "$CLI" "$ACCOUNTS_BATS"
+
+# The frame a window got too small for stayed where it stood, above the
+# plain list: under the list and under the menu.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    _ui_loop _accounts_list_frame/,/^    esac$/{
+    s@^        _ui_close erase$@        _ui_close keep@
+  }
+}
+SED
+try "vnext_accounts_list_small_erases" "a window made too narrow or too short while the list stands gets the plain list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    _ui_loop _accounts_menu_frame/,/^    esac$/{
+    s@^        _ui_close erase$@        _ui_close keep@
+  }
+}
+SED
+try "vnext_accounts_menu_small_erases" "a window made too small under the menu gets the plain list too" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    _ui_loop _accounts_menu_frame/,/^    esac$/{
+    s@^        _accounts_picker_text "[$]box" "[$]cname"$@        :@
+  }
+}
+SED
+try "vnext_accounts_menu_small_lists" "a window made too small under the menu gets the plain list too" "$CLI" "$ACCOUNTS_BATS"
+
+# A login kept two backslashes where it holds one, an escape byte reached
+# the frame and a plain list read a backslash as the start of an escape.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_clean()/,/^}$/{
+  /^  _ACCT_T="[$]{_ACCT_T\/\/\\\\\\\\\/\\\\}"$/d
+}
+SED
+try "vnext_accounts_clean_one_backslash" "a backslash in a login is one backslash in the list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_clean()/,/^}$/{
+  s@^  _ACCT_T="[$](_sessions_safe_str "[$]1")"$@  _ACCT_T="$1"@
+}
+SED
+try "vnext_accounts_loader_sanitizes" "a backslash in a login is one backslash in the list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    printf '   %b %-13s %-10.10s %b%s%b\\n' @    printf '   %b %-13s %-10.10s %b%b%b\\n' @
+}
+SED
+try "vnext_accounts_plain_row_as_it_is" "a backslash in a login is one backslash in the list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    printf '      %b%s%b\\n' "[$]DIM" "[$]{_ACCT_D1\[[$]i\]}" @    printf '      %b%b%b\\n' "$DIM" "${_ACCT_D1[$i]}" @
+}
+SED
+try "vnext_accounts_plain_detail_as_it_is" "a backslash in a login is one backslash in the list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  s@^    printf '     %-13s %-10.10s %b%s%b\\n' @    printf '     %-13s %-10.10s %b%b%b\\n' @
+}
+SED
+try "vnext_accounts_trash_row_as_it_is" "a backslash in a login is one backslash in the list" "$CLI" "$ACCOUNTS_BATS"
+
+# The menu showed the first account whatever row it was opened from and an
+# action took the first row too.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_frame()/,/^}$/{
+  s@^  local n="[$]_ACCT_CURSOR"$@  local n=0@
+}
+SED
+try "vnext_accounts_menu_reads_cursor_row" "the menu is the account's name, its login, four rows and the key hints" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        pick="[$]{_ACCT_NAME\[[$]_ACCT_CURSOR\]:-}"$@        pick="${_ACCT_NAME[0]:-}"@
+}
+SED
+try "vnext_accounts_acts_on_cursor_row" "the picker switches the box to the highlighted account" "$CLI" "$ACCOUNTS_BATS"
+
+# The login under the menu's title read no login recorded yet for the shared
+# login, as it did when it was asked of a meta file that row does not have.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_frame()/,/^}$/{
+  s@^  _ui_note "[$]{_ACCT_WHO\[n\]}"$@  if [ "$n" = 0 ]; then _ui_note "no login recorded yet"; else _ui_note "${_ACCT_WHO[n]}"; fi@
+}
+SED
+try "vnext_accounts_menu_shared_login_words" "the menu of the shared login in cleat account said no login was recorded"
+
+# Each view keeps its own cursor across the trash and back.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        live_cursor=[$]_ACCT_CURSOR$@        live_cursor=0@
+}
+SED
+try "vnext_accounts_view_keeps_live_cursor" "each view keeps its own cursor across the trash and back" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        trash_cursor=[$]_ACCT_CURSOR$@        trash_cursor=0@
+}
+SED
+try "vnext_accounts_view_keeps_trash_cursor" "each view keeps its own cursor across the trash and back" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        _ACCT_CURSOR=[$]trash_cursor$@        _ACCT_CURSOR=0@
+}
+SED
+try "vnext_accounts_trash_takes_its_cursor" "each view keeps its own cursor across the trash and back" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        _ACCT_CURSOR=[$]live_cursor$@        _ACCT_CURSOR=0@
+}
+SED
+try "vnext_accounts_back_takes_its_cursor" "each view keeps its own cursor across the trash and back" "$CLI" "$ACCOUNTS_BATS"
+
+# A right arrow in the trash opened the trash again and took the trash's
+# cursor for the list's own.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    RIGHT) if \[ "[$]_ACCT_VIEW" = live \]; then _UI_ACT=trash; fi ;;$@    RIGHT) _UI_ACT=trash ;;@
+}
+SED
+try "vnext_accounts_right_in_trash_nothing" "each view keeps its own cursor across the trash and back" "$CLI" "$ACCOUNTS_BATS"
+
+# Esc in the trash closed the screen where it goes one level back.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    ESC) if .*$@    ESC) _UI_ACT=close ;;@
+}
+SED
+try "vnext_accounts_trash_esc_back" "each view keeps its own cursor across the trash and back" "$CLI" "$ACCOUNTS_BATS"
+
+# Esc among the accounts did nothing where it closes the screen.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    ESC) if \(.*\); then _UI_ACT=back; else _UI_ACT=close; fi ;;$@    ESC) if \1; then _UI_ACT=back; fi ;;@
+}
+SED
+try "vnext_accounts_esc_closes" "esc closes the list as q does" "$CLI" "$ACCOUNTS_BATS"
+
+# With no named account left the trash is the first level: esc and the left
+# arrow went back to a list that shows the trash again under one more copy
+# of the same line, the key hints named a way back and a restore did not
+# give it back.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    ESC) if \[ "[$]_ACCT_VIEW" = trash \] && \[ "[$]_ACCT_FORCED" != 1 \]; then@    ESC) if [ "$_ACCT_VIEW" = trash ]; then@
+}
+SED
+try "vnext_accounts_forced_esc_closes" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    LEFT) if \[ "[$]_ACCT_VIEW" = trash \] && \[ "[$]_ACCT_FORCED" != 1 \]; then@    LEFT) if [ "$_ACCT_VIEW" = trash ]; then@
+}
+SED
+try "vnext_accounts_forced_left_nothing" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  elif \[ "[$]_ACCT_FORCED" = 1 \]; then$@  elif false; then@
+}
+SED
+try "vnext_accounts_forced_no_esc_hint" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          _ACCT_FORCED=1$@          _ACCT_FORCED=0@
+}
+SED
+try "vnext_accounts_forced_set" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^      if _account_do_restore "[$]pick"; then _ACCT_FORCED=0; fi$@      _account_do_restore "$pick" || true@
+}
+SED
+try "vnext_accounts_restore_clears_forced" "a restore from the trash an emptied list opened on gives the list back to esc" "$CLI" "$ACCOUNTS_BATS"
+
+# The picker kept the forced trash of the run before in a second run of one
+# shell.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^  _ACCT_FORCED=0$/d
+}
+SED
+try "vnext_accounts_forced_reset" "a second run of the screen in one shell starts on its first row with a way back from the trash" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^  _ACCT_CURSOR=0$/d
+}
+SED
+try "vnext_accounts_cursor_reset" "a second run of the screen in one shell starts on its first row with a way back from the trash" "$CLI" "$ACCOUNTS_BATS"
+
+# The line that says no named account is left printed over the frame, the
+# trash under it with no blank line and the cursor of the list kept for it.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          if \[\[ "[$]lines" == 0 \]\]; then _ui_handover; lines=1; echo ""; fi$@          :@
+}
+SED
+try "vnext_accounts_empty_hands_over" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^          # On its first row/,/^          load=1$/{
+    s@^          _ACCT_CURSOR=0$@          :@
+  }
+}
+SED
+try "vnext_accounts_emptied_trash_first_row" "the trash an emptied list opens on has the cursor on its first row" "$CLI" "$ACCOUNTS_BATS"
+
+# A list with nothing to pick left its region open.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^        # Say how to make the first account instead.$/,/^        return 0$/{
+    s@^        _ui_close keep$@        :@
+  }
+}
+SED
+try "vnext_accounts_empty_note_closes" "a list with nothing to pick closes the region and says how to make the first account" "$CLI" "$ACCOUNTS_BATS"
+
+# The menu: q went back to the list where it closes the screen, the left
+# arrow did nothing, its fourth row acted, the cursor left its rows, it came
+# back on the row it was left on and its rows took each other's action.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^    QUIT) _UI_ACT=close ;;$@    QUIT) _UI_ACT=back ;;@
+}
+SED
+try "vnext_accounts_menu_q_closes_region" "Enter opens the menu in the list's place and q there closes the whole screen" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^    ESC|LEFT) _UI_ACT=back ;;$@    ESC) _UI_ACT=back ;;@
+}
+SED
+try "vnext_accounts_menu_left_back" "backing out of the menu prints nothing and paints the list in its place" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^        \*) _UI_ACT=back ;;$@        *) _UI_ACT=remove ;;@
+}
+SED
+try "vnext_accounts_menu_fourth_row_back" "backing out of the menu prints nothing and paints the list in its place" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^    UP) .*$@    UP) : ;;@
+}
+SED
+try "vnext_accounts_menu_up_moves" "in the menu down and up move the cursor between its four rows" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^    DOWN) if \[ "[$]_ACCT_MENU" -lt 3 \]@    DOWN) if [ "$_ACCT_MENU" -lt 4 ]@
+}
+SED
+try "vnext_accounts_menu_down_stops" "in the menu down and up move the cursor between its four rows" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^    UP) if \[ "[$]_ACCT_MENU" -gt 0 \]@    UP) if [ "$_ACCT_MENU" -gt -1 ]@
+}
+SED
+try "vnext_accounts_menu_up_stops" "in the menu down and up move the cursor between its four rows" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^    _ACCT_MENU=0$@    :@
+}
+SED
+try "vnext_accounts_menu_opens_on_first_row" "the menu opens on its first row every time" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^        0) _UI_ACT=use ;;$@        0) _UI_ACT=rename ;;@
+}
+SED
+try "vnext_accounts_menu_first_row_uses" "the picker switches the box to the highlighted account" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^        1) _UI_ACT=rename ;;$@        1) _UI_ACT=remove ;;@
+}
+SED
+try "vnext_accounts_menu_second_row_renames" "the menu's second row asks for a name and its third for the removal" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_key()/,/^}$/{
+  s@^        2) _UI_ACT=remove ;;$@        2) _UI_ACT=rename ;;@
+}
+SED
+try "vnext_accounts_menu_third_row_removes" "the menu's second row asks for a name and its third for the removal" "$CLI" "$ACCOUNTS_BATS"
+
+# The picker handed the wrong action on: a rename where a remove was chosen.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          _accounts_action_dispatch 2 "[$]pick"$@          _accounts_action_dispatch 1 "$pick"@
+}
+SED
+try "vnext_accounts_remove_dispatched" "the menu's second row asks for a name and its third for the removal" "$CLI" "$ACCOUNTS_BATS"
+
+# The shared login could be handed to a rename or a remove.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        elif \[\[ "[$]pick" == "[$]_ACCOUNT_DEFAULT" \]\]; then$@        elif false; then@
+}
+SED
+try "vnext_accounts_default_not_renamed" "the shared login cannot be renamed or removed" "$CLI" "$ACCOUNTS_BATS"
+
+# A remove from the menu no longer asked first.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_action_dispatch()/,/^}$/{
+  s@^    \*) _account_do_remove "[$]acct" 0 || true ;;$@    *) _account_do_remove "$acct" 1 || true ;;@
+}
+SED
+try "vnext_accounts_remove_asks" "a remove from the menu asks first and a no keeps the account" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_accounts_remove_asks_pty" "a y typed before the remove question of cleat account was on the screen answered it"
+
+# An empty line at New name renamed nothing and said nothing.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_action_dispatch()/,/^}$/{
+  s@^        info "Kept."$@        :@
+}
+SED
+try "vnext_accounts_rename_empty_kept" "an empty line at New name keeps the account as it is" "$CLI" "$ACCOUNTS_BATS"
+
+# A close of the list printed Cancelled. for something that was never
+# pending.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    _ui_loop _accounts_list_frame/,/^    esac$/{
+    /^      \*)$/,/^        return 0 ;;$/{
+      s@^        _ui_close keep$@        _ui_close keep; info "Cancelled."@
+    }
+  }
+}
+SED
+try "vnext_accounts_close_says_nothing" "q closes the list with nothing printed under it" "$CLI" "$ACCOUNTS_BATS"
+
+# The viewport: the status line took no row of its own, so a list the window
+# cuts was a line taller than the window allows. Then each of the four
+# things the line speaks for no longer asked for it.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_measure()/,/^}$/{
+  s@^    avail=[$](( avail - 1 ))$@    :@
+}
+SED
+try "vnext_accounts_status_row_counted" "the viewport is sized from the terminal" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_measure()/,/^}$/{
+  s@ || "[$]total" -gt "[$]avail" \]\]; then$@ ]]; then@
+}
+SED
+try "vnext_accounts_says_when_cut" "the viewport is sized from the terminal" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_measure()/,/^}$/{
+  s@^  if \[\[ "[$]_ACCT_VIEW" == "trash" || @  if [[ @
+}
+SED
+try "vnext_accounts_says_in_trash" "the viewport is sized from the terminal" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_measure()/,/^}$/{
+  s@ || "[$]{_ACCT_TRASH_N:-0}" -gt 0 || @ || @
+}
+SED
+try "vnext_accounts_says_with_trash" "the viewport is sized from the terminal" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_measure()/,/^}$/{
+  s@ || "[$]{_ACCT_HELD_N:-0}" -gt 0 || @ || @
+}
+SED
+try "vnext_accounts_says_with_held" "the viewport is sized from the terminal" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_measure()/,/^}$/{
+  s@^  _ACCT_GEOM_DIRTY=0$@  :@
+}
+SED
+try "vnext_accounts_measure_clears_mark" "the viewport is sized from the terminal" "$CLI" "$ACCOUNTS_BATS"
+
+# The frame: its status line left out, the counter of a cut list gone, of
+# the accounts and of the trash, the trash's plural and its word for
+# nothing, the pane drawn for an empty trash.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  if \[ "[$]_ACCT_SAYS" = 1 \]; then _ui_status "" "[$]count"; fi$@  :@
+}
+SED
+try "vnext_accounts_status_line_drawn" "the frame is its rows and eight lines, nine while the status line speaks" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^      count="[$](( _UI_FIRST + 1 ))-[$](( _UI_FIRST + _UI_PAGE )) of [$]{_ACCT_N}"$@      :@
+}
+SED
+try "vnext_accounts_cut_list_says_rows" "a list of accounts cut by the window said nowhere that it was cut"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^      count="Trash: [$](( _UI_FIRST + 1 ))-.*$@      count="Trash"@
+}
+SED
+try "vnext_accounts_trash_cut_says_rows" "a list the window cuts says on its status line which rows it shows" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^      count="Trash: [$]{_ACCT_N} accounts, kept@      count="Trash: ${_ACCT_N} account, kept@
+}
+SED
+try "vnext_accounts_trash_plural" "the trash view says restore and says how to get back" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^      count="The trash is empty"$@      count=""@
+}
+SED
+try "vnext_accounts_trash_empty_says" "an empty trash says so rather than drawing nothing" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  if \[ "[$]_UI_PAGE" -gt 0 \]; then$@  if true; then@
+}
+SED
+try "vnext_accounts_empty_trash_no_pane" "the frame is its rows and eight lines, nine while the status line speaks" "$CLI" "$ACCOUNTS_BATS"
+
+# The pane left its second line out, so the foot moved with the cursor.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^    _ui_pane 2 \(.*\) "[$]{_ACCT_D2\[_ACCT_CURSOR\]:-}"$@    _ui_pane 1 \1@
+}
+SED
+try "vnext_accounts_pane_two_lines" "the pane keeps its two lines for a row that has nothing to say" "$CLI" "$ACCOUNTS_BATS"
+
+# The key hints of the trash named no way back and those of the list
+# another word for enter.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^    _ui_keys "↑/↓ move" "⏎ restore" "esc back" "q close"$@    _ui_keys "↑/↓ move" "⏎ restore" "q close"@
+}
+SED
+try "vnext_accounts_trash_names_esc" "the trash view says restore and says how to get back" "$CLI" "$ACCOUNTS_BATS"
+
+# The word now: on no row, then one column further right. The name column:
+# with no least width, not held by a narrow window and not as wide as the
+# longest name, among the accounts and in the trash.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^    if \[ "[$]{_ACCT_MARK\[n\]}" = 1 \]; then tag=now; else tag=""; fi$@    tag=""@
+}
+SED
+try "vnext_accounts_now_marks_use" "the word now marks the account the box uses and nothing else does" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@"[$]tag" [$](( _UI_W - 4 ))$@"$tag" $(( _UI_W - 3 ))@
+}
+SED
+try "vnext_accounts_tag_column" "the list's frame is the title, the accounts directory, a row an account" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^  _ACCT_NAMEW=12$@  _ACCT_NAMEW=0@
+}
+SED
+try "vnext_accounts_name_column_least" "the list's frame is the title, the accounts directory, a row an account" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^  _ACCT_NAMEW=12$@  _ACCT_NAMEW=0@
+}
+SED
+try "vnext_accounts_trash_name_column_least" "the trash view says restore and says how to get back" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  if \[ "[$]namew" -gt [$](( _UI_W - 31 )) \]; then namew=[$](( _UI_W - 31 )); fi$@  :@
+}
+SED
+try "vnext_accounts_name_column_window" "an account name too wide for its column is visibly truncated" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^    if \[\[ "[$]{#_ACCT_T}" -gt "[$]_ACCT_NAMEW" \]\]; then _ACCT_NAMEW="[$]{#_ACCT_T}"; fi$@    :@
+}
+SED
+try "vnext_accounts_name_column_longest" "an account name too wide for its column is visibly truncated" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^    if \[\[ "[$]{#_ACCT_T}" -gt "[$]_ACCT_NAMEW" \]\]; then _ACCT_NAMEW="[$]{#_ACCT_T}"; fi$@    :@
+}
+SED
+try "vnext_accounts_trash_name_column_longest" "a long name in the trash is whole where the window has room" "$CLI" "$ACCOUNTS_BATS"
+
+# The state lost its column, so a login started where its state ended.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^    printf -v desc '%-10.10s  %s' "[$]auth" @    printf -v desc '%s  %s' "$auth" @
+}
+SED
+try "vnext_accounts_state_column" "a short name is never truncated and never padded away" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^    printf -v desc '%-10.10s  %s' removed @    printf -v desc '%s  %s' removed @
+}
+SED
+try "vnext_accounts_trash_state_column" "the trash view says restore and says how to get back" "$CLI" "$ACCOUNTS_BATS"
+
+# The head: the path as it is where ~ stands for the home directory, cut
+# from its end, the box by another name and a control byte left in it.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_head()/,/^}$/{
+  s@^  _ui_path "[$]CLEAT_ACCOUNTS_DIR"$@  _UI_T="$CLEAT_ACCOUNTS_DIR"@
+}
+SED
+try "vnext_accounts_head_path_tilde" "the list's frame is the title, the accounts directory, a row an account" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  _ui_note "[$]_ACCT_PATH" left$@  _ui_note "$_ACCT_PATH"@
+}
+SED
+try "vnext_accounts_head_path_from_left" "the head names the box and the accounts directory, which is cut from its start" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_head()/,/^}$/{
+  s@^  _ACCT_WHAT="box [$]1"$@  _ACCT_WHAT="box main"@
+}
+SED
+try "vnext_accounts_head_box" "the head names the box and the accounts directory, which is cut from its start" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_head()/,/^}$/{
+  s@^  _accounts_clean "[$]_UI_T"$@  _ACCT_T="$_UI_T"@
+}
+SED
+try "vnext_accounts_head_sanitized" "the head names the box and the accounts directory, which is cut from its start" "$CLI" "$ACCOUNTS_BATS"
+
+# The picker handed the head the wrong box.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^  _accounts_head "[$]box"$@  _accounts_head main@
+}
+SED
+try "vnext_accounts_head_of_its_box" "the screen of another box names that box in its title" "$CLI" "$ACCOUNTS_BATS"
+
+# After printed lines the list was drawn again over them, with what the
+# action changed not loaded, the viewport not sized for it and the cursor
+# left on a row that is gone.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^    if \[\[ "[$]lines" == 1 \]\]; then _ui_resume; lines=0; fi$@    lines=0@
+}
+SED
+try "vnext_accounts_resume_after_lines" "the lines of an action take the frame's place and the list comes back under them" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^      use|rename|remove)$/,/^        load=1 ;;$/{
+    s@^        load=1 ;;$@        load=0 ;;@
+  }
+}
+SED
+try "vnext_accounts_reload_after_action" "the lines of an action take the frame's place and the list comes back under them" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^      _ACCT_GEOM_DIRTY=1$@      :@
+}
+SED
+try "vnext_accounts_load_measures" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^    _accounts_clamp "[$]_ACCT_N"$@    :@
+}
+SED
+try "vnext_accounts_clamp_after_load" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$ACCOUNTS_BATS"
+
+# The trash listed anew after a restore, its receipt under a blank line in
+# the frame's place.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    s@^      load=1$@      load=0@
+  }
+}
+SED
+try "vnext_accounts_restore_reloads" "a restore prints its receipt in the frame's place and the trash comes back under it" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    s@^      _ui_handover$@      :@
+  }
+}
+SED
+try "vnext_accounts_restore_hands_over" "a restore prints its receipt in the frame's place and the trash comes back under it" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    /^      echo ""$/d
+  }
+}
+SED
+try "vnext_accounts_restore_blank_line" "a restore prints its receipt in the frame's place and the trash comes back under it" "$CLI" "$ACCOUNTS_BATS"
+
+# A resize: the viewport kept the rows of the window before. Then the
+# window of a cut list jumped under a cursor that was inside it.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  if \[ "[$]_ACCT_GEOM_DIRTY" != 0 \] || \[ "[$]_ACCT_ROWS" != "[$]_UI_ROWS" \]; then$@  if [ "$_ACCT_GEOM_DIRTY" != 0 ]; then@
+}
+SED
+try "vnext_accounts_resize_measures" "a resize that still holds the screen draws the list at the new size" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  _ui_window "[$]_ACCT_CURSOR" "[$]_ACCT_N" "[$]_ACCT_PAGE" "[$]_ACCT_OFFSET"$@  _ui_window "$_ACCT_CURSOR" "$_ACCT_N" "$_ACCT_PAGE" 0@
+}
+SED
+try "vnext_accounts_window_stays_put" "a list the window cuts says on its status line which rows it shows" "$CLI" "$ACCOUNTS_BATS"
+
+# The cursor left the list at either end and up no longer moved it.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    UP) _ACCT_CURSOR=[$](( _ACCT_CURSOR - 1 )); _accounts_clamp "[$]_ACCT_N" ;;$@    UP) _ACCT_CURSOR=$(( _ACCT_CURSOR - 1 )) ;;@
+}
+SED
+try "vnext_accounts_up_clamps" "the cursor cannot leave the list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    DOWN) _ACCT_CURSOR=[$](( _ACCT_CURSOR + 1 )); _accounts_clamp "[$]_ACCT_N" ;;$@    DOWN) _ACCT_CURSOR=$(( _ACCT_CURSOR + 1 )) ;;@
+}
+SED
+try "vnext_accounts_down_clamps" "the cursor cannot leave the list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    UP) .*$@    UP) : ;;@
+}
+SED
+try "vnext_accounts_list_up_moves" "the cursor cannot leave the list" "$CLI" "$ACCOUNTS_BATS"
+
+# A key forked: the frame of the list asked for the window on every key and
+# the frame of the menu ran a command for its title.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^  if \[ "[$]_ACCT_GEOM_DIRTY" != 0 \] || @  if true || @
+}
+SED
+try "vnext_accounts_key_forks" "a key writes one frame and forks nothing" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_menu_frame()/,/^}$/{
+  s@^  _ui_title "[$]{_ACCT_NAME\[n\]}"$@  _ui_title "$(printf '%s' "${_ACCT_NAME[n]}")"@
+}
+SED
+try "vnext_accounts_menu_frame_forks" "a key writes one frame and forks nothing" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_frame()/,/^}$/{
+  s@^      count="[$]{count:+[$]count  }held ([$]{_ACCT_HELD_N}): cleat account held"$@      count="${count:+$count  }held ($(echo "$_ACCT_HELD_N")): cleat account held"@
+}
+SED
+try "vnext_accounts_status_forks" "a key writes one frame and forks nothing" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_list_key()/,/^}$/{
+  s@^    QUIT) _UI_ACT=close ;;$@    QUIT) : | :; _UI_ACT=close ;;@
+}
+SED
+try "vnext_accounts_key_pipeline" "a key writes one frame and forks nothing" "$CLI" "$ACCOUNTS_BATS"
+
+# The screen read its rows again on a way back from the menu, which forks
+# for every account, and no longer counted the trash and the held logins as
+# it loaded them.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^      load=0$@      :@
+}
+SED
+try "vnext_accounts_back_loads_nothing" "backing out of the menu prints nothing and paints the list in its place" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^      _ACCT_HELD_N="[$](_account_held_count)"$@      _ACCT_HELD_N=0@
+}
+SED
+try "vnext_accounts_held_counted" "the screen counts the held logins and the trash each time it loads its rows" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^      _ACCT_TRASH_N="[$](_account_trash_count)"$@      _ACCT_TRASH_N=0@
+}
+SED
+try "vnext_accounts_trash_counted" "the screen counts the held logins and the trash each time it loads its rows" "$CLI" "$ACCOUNTS_BATS"
+
+# A region that came back from printed lines no longer held the interrupt:
+# a live account switch ends with trap - INT.
+cat > "$SED_TMP" << 'SED'
+/^_ui_resume()/,/^}$/{
+  /^  if \[ "[$]_UI_EXIT_SET" = 1 \]; then$/,/^  fi$/d
+}
+SED
+try "vnext_ui_resume_holds_interrupt" "a region that comes back from printed lines holds the interrupt again" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_resume()/,/^}$/{
+  s@^    trap 'exit 130' INT TERM HUP$@    trap '_ui_restore; exit 130' INT TERM HUP@
+}
+SED
+try "vnext_ui_resume_top_level_trap" "a region that comes back from printed lines holds the interrupt again" "$CLI" "$UI_KIT_BATS"
+
+# ── cleat config: what its second check found no test holding (2026-11) ──
+
+# Three branches of the editor's frame no fork test walked: the counter of a
+# list the window cuts, the memory note where a short window has no row for
+# its blank line and the key hints of a window under 59 columns. A command
+# substitution in each.
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^    counter="[$](( _CFG_FIRST + 1 ))-@    counter="$(echo $(( _CFG_FIRST + 1 )))-@
+}
+SED
+try "vnext_config_counter_forks" "a key forks nothing where the window cuts the list and has the short key hints" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_note_line()/,/^}$/{
+  s@^    "! "\*) _ui_text plain "  " amber "[$]1" ;;$@    "! "*) _ui_text plain "  " amber "$(echo "$1")" ;;@
+}
+SED
+try "vnext_config_note_line_forks" "a key forks nothing where the window cuts the list and has the short key hints" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  s@^    _ui_keys "↑/↓ move" "⏎ save" "q cancel"$@    _ui_keys "↑/↓ move" "$(echo "⏎ save")" "q cancel"@
+}
+SED
+try "vnext_config_short_keys_fork" "a key forks nothing where the window cuts the list and has the short key hints" "$CLI" "$CONFIG_BATS"
+
+# cleat config <box> in its typed form: the form read the project's ticks,
+# memory or cpus where the box declares its own, or done saved the box's
+# edit into the project's sections, which grants it to every box.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    _caps="[$](_read_caps_from_file "[$]config_file" "[$]_box_scope" || true)"$@    _caps="$(_read_caps_from_file "$config_file" "" || true)"@
+}
+SED
+try "vnext_config_box_text_caps" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    _pair="[$](_config_load_resource "[$]config_file" memory default "" "[$]_box_scope")"; mem=@    _pair="$(_config_load_resource "$config_file" memory default "" "")"; mem=@
+}
+SED
+try "vnext_config_box_text_memory" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    _pair="[$](_config_load_resource "[$]config_file" cpus all "" "[$]_box_scope")"; cpus=@    _pair="$(_config_load_resource "$config_file" cpus all "" "")"; cpus=@
+}
+SED
+try "vnext_config_box_text_cpus" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^\(        _config_editor_save .*\) "[$]_box_scope"$@\1 ""@
+}
+SED
+try "vnext_config_box_text_save" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

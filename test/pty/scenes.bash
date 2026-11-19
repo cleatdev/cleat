@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The scenes of the golden frames: every screen and state of the egress
 # editor, of its typed form, of the screen kit's demo screen, of cleat config
-# and of cleat kit with their typed forms, of cleat session with its plain
-# list, then cleat account as it is today, each as one walk.
+# and of cleat kit with their typed forms, of cleat session and of cleat
+# account with their plain lists, each as one walk.
 # Sourced by test/unit/pty_screens.bats after test/pty/pty.bash. bash 3.2 safe.
 #
 # A scene is a function named scene_<name with _ for ->. It sets:
@@ -18,8 +18,9 @@
 #                 shows. Without it the amber engine line takes a row
 #   SCENE_LINE_WRAPS  optional: 1 lets typed lines wrap (the typed form)
 #   SCENE_SEED    optional: the name of a seed of test/pty/pty.bash, planted in
-#                 the scratch home before the walk (sessions, accounts, kit),
-#                 or an answer of the docker stub for this walk (vm8)
+#                 the scratch home before the walk (sessions, accounts,
+#                 accounts_trash, accounts_gone, kit), or an answer of the
+#                 docker stub for this walk (vm8)
 #   SCENE_CONFIG  optional: "home" has the config directory under the scratch
 #                 home, ~/.config/cleat, where cleat has it by default. For a
 #                 screen that shows its paths through the screen kit's
@@ -31,11 +32,10 @@
 #                 word out. The walk must break each of them, so a word cannot
 #                 stay after its fault is gone. Never add one for a new screen
 #   SCENE_SCREEN  the name its screen has in _UI_SCREENS of bin/cleat (egress,
-#                 config, kit, session), or in the list the demo adds its own to (trust). The first
-#                 screen the walk stops on shows the title that list holds for
-#                 the name. Empty only for a screen that is not on the screen
-#                 kit yet: test/unit/pty_screens.bats names those scenes and
-#                 the step that moves the screen names it here
+#                 config, kit, session, account), or in the list the demo adds
+#                 its own to (trust). The first screen the walk stops on shows
+#                 the title that list holds for the name. Never empty: every
+#                 screen is on the screen kit
 #   SCENE_FORM    optional: "typed" for a walk in a window too small for the
 #                 drawn screen, which gets its typed form or its plain list.
 #                 Every screen has one such scene and one that ends in Ctrl-C
@@ -44,18 +44,16 @@
 # A new scene goes in PTY_SCENES and gets its files from
 # test/pty/golden.sh update.
 #
-# The egress editor, cleat config, cleat kit and cleat session are on the
-# screen kit, whose every frame ends in ESC[J, so their steps use press: and
-# frame. cleat account is not on the kit yet and ends no frame that way, so
-# there every key is one key: step followed by asks. A frame is kept only
-# once the screen has settled: before a snap: of a prompt or a question comes
-# at:, which waits for the cursor to sit after its text. A wait: is met as
-# soon as the text is there, with the cursor still on its way.
+# Every screen is on the screen kit, whose every frame ends in ESC[J, so the
+# steps of a walk use press: and frame. A frame is kept only once the screen
+# has settled: before a snap: of a prompt or a question comes at:, which
+# waits for the cursor to sit after its text. A wait: is met as soon as the
+# text is there, with the cursor still on its way.
 #
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small account-list account-menu account-ctrl-c"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -589,44 +587,148 @@ scene_session_small() {
   SCENE_STEPS=(exit)
 }
 
-# ── The screen that is not on the screen kit yet, as it is today ────────────
-# The before pictures. cleat account moves onto the kit in a step of its own
-# and its files here are redrawn by that step. A walk left with Ctrl-C keeps
-# one frame, the screen as the shell gets it back. Its menu ends its key
-# hints with q back, which the rule keys names until the step that gives it
-# the words every screen has. It is not made of the kit's builders, so it
-# breaks two rules of a screen's grammar: its first line is no bold name
-# with a dim parenthesis (title) and it has no blank line above its key
-# hints (foot). It ends no frame in ESC[J, so there every key is one key:
-# step followed by asks. A key that opens another screen there (the menu) is
-# followed by wait: for the last line that screen draws, which is its key
-# hints.
+# ── cleat account ───────────────────────────────────────────────────────────
+# On the screen kit since 2026-11, the last screen to move: the list of
+# accounts, the trash behind the right arrow and, behind enter on an account,
+# its menu in the list's place, one frame a key in one region. A switch, a
+# rename, a remove and a restore print their lines in the frame's place and
+# the list comes back under the receipt. A rename and a remove ask first, so
+# their steps wait for the typed line or the question with at: and for the
+# frame that follows with frame. A switch and a restore ask nothing, so the
+# erase that gives the frame's place to the receipt is the first thing
+# written after the key. That erase ends as a paint does and frame would be
+# met by it: the step waits for a text of the list that comes back and for
+# the next key to be asked for. The config directory is under the home
+# directory in these walks, where cleat has it by default, so the accounts
+# directory shows a ~ on every bash.
+#
+# A switch is walked at 100 columns: one line of its receipt is 87 columns
+# wide and a printed line is not cut to the window.
 
 scene_account_list() {
-  SCENE_ABOUT="cleat account: the list as it opens on the shared login, the cursor on each of the two stored accounts, then q."
+  SCENE_ABOUT="cleat account: the list as it opens on the shared login, which the box uses now, the cursor on each of the two stored accounts, then q, which closes it with nothing printed under it."
+  SCENE_SCREEN=account
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
-  SCENE_KNOWN="title:11 foot:11"
-  SCENE_STEPS=("wait:switch or edit" asks snap:opens "key:<DOWN>" asks snap:lab-a "key:<DOWN>" asks snap:work
-    key:q exit)
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:lab-a "press:<DOWN>" snap:work key:q exit)
 }
 
 scene_account_menu() {
-  SCENE_ABOUT="cleat account, enter on an account: its menu, the cursor on Rename, then Esc and the list again."
+  SCENE_ABOUT="cleat account, enter on an account: its menu in the place of the list under the account's name, the cursor on Rename, then esc and the list again."
+  SCENE_SCREEN=account
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
-  SCENE_KNOWN="title:11 foot:11 origin:11 keys:11"
-  SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks snap:menu
-    "key:<DOWN>" asks snap:on-rename "key:<ESC>" "wait:switch or edit" asks snap:list-again key:q exit)
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame "press:<DOWN>" "press:<ENTER>" snap:menu "press:<DOWN>" snap:on-rename "press:<ESC>" snap:list-again
+    key:q exit)
+}
+
+scene_account_trash() {
+  SCENE_ABOUT="cleat account with an account in the trash: the list names it on its status line, the trash behind the right arrow, the left arrow and the list again."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts_trash
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame snap:opens "press:<RIGHT>" snap:trash "press:<LEFT>" snap:list-again key:q exit)
+}
+
+scene_account_use() {
+  SCENE_ABOUT="cleat account, the box put on an account: enter on lab-a, enter on Use here, the receipt in the place of the frame and the list again under it with the word now on lab-a."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x100"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame "press:<DOWN>" "press:<ENTER>" "key:<ENTER>" "wait:is now on account lab-a" "wait:switch or edit" asks
+    snap:switched key:q exit)
+}
+
+scene_account_rename() {
+  SCENE_ABOUT="cleat account, an account renamed: enter on lab-a, down to Rename, enter, the line it asks for in the place of the frame, a name typed, then the receipt and the list again under it with the new name."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame "press:<DOWN>" "press:<ENTER>" "press:<DOWN>" "key:<ENTER>" "at:New name:" snap:asks-for-the-name
+    "key:lab-b<ENTER>" frame snap:renamed key:q exit)
+}
+
+scene_account_remove() {
+  SCENE_ABOUT="cleat account, an account removed: the last account, down to Remove in its menu, enter, the warning and its question in the place of the frame, yes, then the receipt and the list again under it, which now names the trash. Then the trash, where the removed one stands."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame "press:<DOWN><DOWN>" "press:<ENTER>" "press:<DOWN><DOWN>" "key:<ENTER>" "at:Remove it? [y/N]" snap:asks
+    "key:y<ENTER>" frame snap:removed "press:<RIGHT>" snap:trash key:q exit)
+}
+
+scene_account_restore() {
+  SCENE_ABOUT="cleat account, an account put back: the trash, enter on its one account, the receipt and the trash again under it, now empty, then esc and the accounts with the one that came back."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts_trash
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame "press:<RIGHT>" "key:<ENTER>" "wait:The trash is empty" asks snap:restored "press:<ESC>"
+    snap:accounts-again key:q exit)
+}
+
+scene_account_emptied() {
+  SCENE_ABOUT="cleat account with no stored account left and one in the trash: it says so and opens on the trash, which is the first level then, with no way back among its key hints. Enter puts the account back and esc then goes to the accounts."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts_gone
+  SCENE_CONFIG=home
+  SCENE_STEPS=("wait:⏎ restore" asks snap:opens-on-the-trash "key:<ENTER>" "wait:The trash is empty" asks snap:restored
+    "press:<ESC>" snap:accounts key:q exit)
+}
+
+scene_account_short() {
+  SCENE_ABOUT="cleat account in the shortest window that draws it, 11 rows: one account in the window and which of the three it is, then the second and its menu, which fits there too."
+  SCENE_SCREEN=account
+  SCENE_SIZES="11x80"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:second "press:<ENTER>" snap:menu key:q exit)
+}
+
+scene_account_narrow() {
+  SCENE_ABOUT="cleat account in the narrowest window that draws it, 44 columns: every login cut to the window, the status line and the key hints whole. Its menu and its trash with the key hints that fit, the key that leaves among them."
+  SCENE_SCREEN=account
+  SCENE_SIZES="24x44"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts_trash
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" "press:<ENTER>" snap:menu "press:<ESC>" "press:<RIGHT>" snap:trash key:q exit)
 }
 
 scene_account_ctrl_c() {
-  SCENE_ABOUT="cleat account left with Ctrl-C: the list stays under the cursor."
+  SCENE_ABOUT="cleat account left with Ctrl-C: the frame stays, one blank line under it and no closing line."
+  SCENE_SCREEN=account
   SCENE_SIZES="24x80"
   SCENE_CMD=(account)
   SCENE_SEED=accounts
-  SCENE_KNOWN="title:11 foot:11 below:11"
-  SCENE_STEPS=("wait:switch or edit" asks "key:<DOWN>" asks "key:<CTRL-C>" exit)
+  SCENE_CONFIG=home
+  SCENE_STEPS=(frame "press:<DOWN>" "key:<CTRL-C>" exit)
+}
+
+scene_account_small() {
+  SCENE_ABOUT="cleat account in a window of 43 columns, one too few for the drawn screen: the plain list under the same title, which names the verbs to use and reads no key."
+  SCENE_SCREEN=account
+  SCENE_FORM=typed
+  SCENE_LINE_WRAPS=1
+  SCENE_SIZES="24x43"
+  SCENE_CMD=(account)
+  SCENE_SEED=accounts
+  SCENE_CONFIG=home
+  SCENE_STEPS=(exit)
 }

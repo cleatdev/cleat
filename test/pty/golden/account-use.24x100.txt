@@ -1,0 +1,94 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-use
+about    cleat account, the box put on an account: enter on lab-a, enter on Use here, the receipt in the place of the frame and the list again under it with the word now on lab-a.
+command  cleat account
+window   24x100 (rows x columns)
+setup    two accounts, lab-a and work, both signed out
+steps    frame press:<DOWN> press:<ENTER> key:<ENTER> wait:is now on account lab-a wait:switch or edit asks snap:switched key:q exit
+ended    exit 0, terminal sane
+
+=== switched: main screen, cursor hidden
+  1|
+  2|  ✔ main is now on account lab-a
+  3|    It has no login yet. Start the box and run /login once. It is remembered under this name.
+  4|    Conversations are shared. Resuming one started on another account keeps the
+  5|    local transcript and --resume. Its server-side history stops being
+  6|    backfilled from here on.
+  7|
+  8|  Claude accounts (box main)
+  9|  ~/.config/cleat/accounts
+ 10|
+ 11|    default       shared      your own ~/.claude login
+ 12|  ▸ lab-a         signed out  a@example.com                                                   now
+ 13|    work          signed out  b@example.com
+ 14|
+ 15|    no usage recorded for this account
+ 16|    last used just now
+ 17|
+ 18|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-3 fg=green: ✔
+  2 5-8 fg=green bold: main
+  2 28-32 bold: lab-a
+  3 5-46 dim: It has no login yet. Start the box and run
+  3 48-53 bold dim: /login
+  3 55-93 dim: once. It is remembered under this name.
+  4 5-79 dim: Conversations are shared. Resuming one started on another account keeps the
+  5 5-24 dim: local transcript and
+  5 26-33 bold dim: --resume
+  5 34-70 dim: . Its server-side history stops being
+  6 5-28 dim: backfilled from here on.
+  8 3-17 bold: Claude accounts
+  8 19-28 dim: (box main)
+  9 3-26 dim: ~/.config/cleat/accounts
+ 11 19-54 dim: shared      your own ~/.claude login
+ 12 3-3 fg=cyan: ▸
+ 12 5-9 bold: lab-a
+ 12 95-97 dim: now
+ 13 19-43 dim: signed out  b@example.com
+ 15 5-38 dim: no usage recorded for this account
+ 16 5-22 dim: last used just now
+ 18 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== end: main screen, cursor at row 20 col 1
+  1|
+  2|  ✔ main is now on account lab-a
+  3|    It has no login yet. Start the box and run /login once. It is remembered under this name.
+  4|    Conversations are shared. Resuming one started on another account keeps the
+  5|    local transcript and --resume. Its server-side history stops being
+  6|    backfilled from here on.
+  7|
+  8|  Claude accounts (box main)
+  9|  ~/.config/cleat/accounts
+ 10|
+ 11|    default       shared      your own ~/.claude login
+ 12|  ▸ lab-a         signed out  a@example.com                                                   now
+ 13|    work          signed out  b@example.com
+ 14|
+ 15|    no usage recorded for this account
+ 16|    last used just now
+ 17|
+ 18|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-3 fg=green: ✔
+  2 5-8 fg=green bold: main
+  2 28-32 bold: lab-a
+  3 5-46 dim: It has no login yet. Start the box and run
+  3 48-53 bold dim: /login
+  3 55-93 dim: once. It is remembered under this name.
+  4 5-79 dim: Conversations are shared. Resuming one started on another account keeps the
+  5 5-24 dim: local transcript and
+  5 26-33 bold dim: --resume
+  5 34-70 dim: . Its server-side history stops being
+  6 5-28 dim: backfilled from here on.
+  8 3-17 bold: Claude accounts
+  8 19-28 dim: (box main)
+  9 3-26 dim: ~/.config/cleat/accounts
+ 11 19-54 dim: shared      your own ~/.claude login
+ 12 3-3 fg=cyan: ▸
+ 12 5-9 bold: lab-a
+ 12 95-97 dim: now
+ 13 19-43 dim: signed out  b@example.com
+ 15 5-38 dim: no usage recorded for this account
+ 16 5-22 dim: last used just now
+ 18 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close

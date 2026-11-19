@@ -1530,11 +1530,15 @@ st_2_14_acct() {
   val n -t 30 -- p32_acct_count
   if ! p32_dry && [ "${n:-0}" = 0 ]; then step_skip "no named account yet: cleat account prints a hint instead of a picker (2.25b makes lab-a)"; fi
   before=$(p32_acct_state)
+  # The list is one frame of the screen kit with its head as its first two lines. The menu stands
+  # in the list's place under the account's name and Esc goes one level back, to the list. A
+  # second Esc closes the list and prints nothing under it: nothing was pending. The frame stays
+  # in the scrollback, so what tells a closed list from an open one is the cursor shown again.
   hdr "cleat account: the chords, then lab-a's action menu"
   p32_pk_begin 'Claude accounts'
   p32_pk_chords acc
   P32_KN=$((P32_KN + 1)); xp_mark "k$P32_KN"; xp_send "<enter>"
-  xp_wait amenu 'choose  q back' 20
+  xp_wait amenu 'choose  esc back  q close' 20
   xp_wait dam '\x1b\[[0-9]+A' 10
   xp_sleep 300
   xp_snap am-open
@@ -1544,24 +1548,28 @@ st_2_14_acct() {
   xp_wait dbk '\x1b\[[0-9]+A' 10
   xp_sleep 300
   xp_snap am-back
-  xp_send "<esc>"; xp_wait cancel 'Cancelled\.' 15; xp_eof 30
+  xp_send "<esc>"; xp_wait closed '\x1b\[\?25h' 15; xp_sleep 300; xp_snap acc-esc; xp_eof 30
   clt --prog -n accounts -T 300 -- account
   tr="$OUT"
   xsnap acc-optl
-  p32_quiet_match "the picker draws the shared login first" ' default '   # bin/cleat:32065
+  p32_quiet_match "the picker draws the shared login first" '^  ▸ default +shared +your own ~/\.claude login'   # bin/cleat: _accounts_load_rows. golden: account-list.24x80 opens
   p32_pk_check "cleat account" acc
   xsnap acc-down
-  p32_quiet_match "down moved to lab-a" '▸[^a-z]*lab-a( |$)'   # bin/cleat:32247
+  p32_quiet_match "down moved to lab-a" '^  ▸ lab-a( |$)'   # bin/cleat: _accounts_list_key. golden: account-list.24x80 lab-a
   xsnap am-open
-  p32_quiet_match "Enter on lab-a opens its action menu" '^  lab-a$'   # bin/cleat:32370
-  p32_quiet_match "the menu's first row" 'Use here'   # bin/cleat:32323
-  p32_quiet_match "the menu's legend" '↑/↓ move  ⏎ choose  q back'   # bin/cleat:32377
+  p32_quiet_match "Enter on lab-a opens its action menu" '^  lab-a$'   # bin/cleat: _accounts_menu_frame. golden: account-menu.24x80 menu
+  p32_quiet_match "the first row of the menu" '^  ▸ Use here  Pin this box to this account$'   # bin/cleat: _accounts_menu_frame. golden: account-menu.24x80 menu
+  p32_quiet_match "the key hints of the menu" '^  ↑/↓ move  ⏎ choose  esc back  q close$'   # bin/cleat: _accounts_menu_frame. golden: account-menu.24x80 menu
+  p32_quiet_match "the menu took the list's place: its key hints are gone" 'switch or edit' no
   p32_pk_check "lab-a's action menu" am
   xsnap am-down
-  p32_quiet_match "down moved to Rename (never chosen)" '▸ Rename'
+  p32_quiet_match "down moved to Rename (never chosen)" '^  ▸ Rename    Give it a name you will recognise$'   # bin/cleat: _accounts_menu_key. golden: account-menu.24x80 on-rename
   xsnap am-back
-  p32_quiet_match "Esc backs out to the list" '↑/↓ move  ⏎ switch or edit  q close'   # bin/cleat:32316
-  expect_count "the second Esc closes it: ▸ Cancelled. once" '▸ Cancelled\.' eq 1 "$tr"   # bin/cleat:32610
+  p32_quiet_match "Esc backs out to the list" '^  ↑/↓ move  ⏎ switch or edit  q close$'   # bin/cleat: _accounts_picker_tui. golden: account-menu.24x80 list-again
+  p32_quiet_match "the list took the menu's place: its key hints are gone" '⏎ choose' no
+  xsnap acc-esc
+  p32_quiet_match "the second Esc closes the list and its frame stays" '^  ↑/↓ move  ⏎ switch or edit  q close$'   # bin/cleat: _accounts_list_frame. golden: account-menu.24x80 end
+  expect_count "the second Esc prints no closing line" 'Cancelled\.' eq 0 "$tr"   # bin/cleat: _accounts_picker_tui
   after=$(p32_acct_state)
   expect_eq "nothing was acted on (accounts, trash and pins unchanged)" "$after" "$before"
   if t_is_auto; then
@@ -1571,7 +1579,7 @@ st_2_14_acct() {
   while :; do
     t_run t1 eg-core "cleat account"
     ask acct-keys T1 "Click T1 (cleat account) and press Option+Left, then Option+Right, then Page Up (fn+Shift+↑ in Terminal.app), then the down arrow once (to lab-a), then Enter: lab-a's action menu opens. There press Option+Left, Option+Right, Page Up, the down arrow once, then Esc (back to the list), then Esc again. Never Enter in the action menu, never space." \
-      "The chords do nothing anywhere, the down arrow moves one row, the first Esc backs out of the menu, the second prints ▸ Cancelled. Nothing switched, renamed or removed." "Did the accounts picker and its menu behave as described?"
+      "The chords do nothing anywhere, the down arrow moves one row, the first Esc backs out of the menu to the list, the second closes the list with nothing printed under it. Nothing switched, renamed or removed." "Did the accounts picker and its menu behave as described?"
     r=$?; [ "$r" = 5 ] || break
   done
   record_value c46.accounts_keys "$(p32_word "$r")" "the accounts picker with real keys in Terminal.app"

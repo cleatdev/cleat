@@ -1,0 +1,78 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-rename
+about    cleat account, an account renamed: enter on lab-a, down to Rename, enter, the line it asks for in the place of the frame, a name typed, then the receipt and the list again under it with the new name.
+command  cleat account
+window   24x80 (rows x columns)
+setup    two accounts, lab-a and work, both signed out
+steps    frame press:<DOWN> press:<ENTER> press:<DOWN> key:<ENTER> at:New name: snap:asks-for-the-name key:lab-b<ENTER> frame snap:renamed key:q exit
+ended    exit 0, terminal sane
+
+=== asks-for-the-name: main screen, cursor at row 2 col 13
+  1|
+  2|  New name:
+
+=== renamed: main screen, cursor hidden
+  1|
+  2|  New name: lab-b
+  3|  ✔ Renamed lab-a to lab-b
+  4|    Every box pinned to it follows.
+  5|
+  6|  Claude accounts (box main)
+  7|  ~/.config/cleat/accounts
+  8|
+  9|    default       shared      your own ~/.claude login                    now
+ 10|  ▸ lab-b         signed out  a@example.com
+ 11|    work          signed out  b@example.com
+ 12|
+ 13|    no usage recorded for this account
+ 14|    never used in a box
+ 15|
+ 16|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  3 3-11 fg=green: ✔ Renamed
+  3 13-17 fg=green dim: lab-a
+  3 22-26 bold: lab-b
+  4 5-35 dim: Every box pinned to it follows.
+  6 3-17 bold: Claude accounts
+  6 19-28 dim: (box main)
+  7 3-26 dim: ~/.config/cleat/accounts
+  9 19-77 dim: shared      your own ~/.claude login                    now
+ 10 3-3 fg=cyan: ▸
+ 10 5-9 bold: lab-b
+ 11 19-43 dim: signed out  b@example.com
+ 13 5-38 dim: no usage recorded for this account
+ 14 5-23 dim: never used in a box
+ 16 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== end: main screen, cursor at row 18 col 1
+  1|
+  2|  New name: lab-b
+  3|  ✔ Renamed lab-a to lab-b
+  4|    Every box pinned to it follows.
+  5|
+  6|  Claude accounts (box main)
+  7|  ~/.config/cleat/accounts
+  8|
+  9|    default       shared      your own ~/.claude login                    now
+ 10|  ▸ lab-b         signed out  a@example.com
+ 11|    work          signed out  b@example.com
+ 12|
+ 13|    no usage recorded for this account
+ 14|    never used in a box
+ 15|
+ 16|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  3 3-11 fg=green: ✔ Renamed
+  3 13-17 fg=green dim: lab-a
+  3 22-26 bold: lab-b
+  4 5-35 dim: Every box pinned to it follows.
+  6 3-17 bold: Claude accounts
+  6 19-28 dim: (box main)
+  7 3-26 dim: ~/.config/cleat/accounts
+  9 19-77 dim: shared      your own ~/.claude login                    now
+ 10 3-3 fg=cyan: ▸
+ 10 5-9 bold: lab-b
+ 11 19-43 dim: signed out  b@example.com
+ 13 5-38 dim: no usage recorded for this account
+ 14 5-23 dim: never used in a box
+ 16 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close

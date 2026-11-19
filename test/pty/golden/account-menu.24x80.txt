@@ -1,120 +1,100 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    account-menu
-about    cleat account, enter on an account: its menu, the cursor on Rename, then Esc and the list again.
+about    cleat account, enter on an account: its menu in the place of the list under the account's name, the cursor on Rename, then esc and the list again.
 command  cleat account
 window   24x80 (rows x columns)
 setup    two accounts, lab-a and work, both signed out
-known    breaks title until step 11, foot until step 11, origin until step 11, keys until step 11
-steps    wait:switch or edit asks key:<DOWN> asks key:<ENTER> wait:⏎ choose asks snap:menu key:<DOWN> asks snap:on-rename key:<ESC> wait:switch or edit asks snap:list-again key:q exit
+steps    frame press:<DOWN> press:<ENTER> snap:menu press:<DOWN> snap:on-rename press:<ESC> snap:list-again key:q exit
 ended    exit 0, terminal sane
 
 === menu: main screen, cursor hidden
   1|
-  2|  Claude accounts (box main)
-  3|  /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
+  2|  lab-a
+  3|  a@example.com
   4|
-  5|
-  6|  lab-a
-  7|  a@example.com
-  8|
-  9|  ▸ Use here  Pin this box to this account
- 10|    Rename    Give it a name you will recognise
- 11|    Remove    Move it to the trash (restorable for 30 days)
- 12|    Cancel    Leave it alone
- 13|
- 14|  ↑/↓ move  ⏎ choose  q back
+  5|  ▸ Use here  Pin this box to this account
+  6|    Rename    Give it a name you will recognise
+  7|    Remove    Move it to the trash (restorable for 30 days)
+  8|    Cancel    Leave it alone
+  9|
+ 10|  ↑/↓ move  ⏎ choose  esc back  q close
 --- colour
-  2 3-17 bold: Claude accounts
-  2 19-28 dim: (box main)
-  3 3-44 dim: /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
-  6 3-7 bold: lab-a
-  7 3-15 dim: a@example.com
-  9 3-3 fg=cyan: ▸
-  9 5-12 bold: Use here
-  9 15-42 dim: Pin this box to this account
- 10 15-47 dim: Give it a name you will recognise
- 11 15-59 dim: Move it to the trash (restorable for 30 days)
- 12 15-28 dim: Leave it alone
- 14 3-28 dim: ↑/↓ move  ⏎ choose  q back
+  2 3-7 bold: lab-a
+  3 3-15 dim: a@example.com
+  5 3-3 fg=cyan: ▸
+  5 5-12 bold: Use here
+  6 15-47 dim: Give it a name you will recognise
+  7 15-59 dim: Move it to the trash (restorable for 30 days)
+  8 15-28 dim: Leave it alone
+ 10 3-39 dim: ↑/↓ move  ⏎ choose  esc back  q close
 
 === on-rename: main screen, cursor hidden
   1|
-  2|  Claude accounts (box main)
-  3|  /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
+  2|  lab-a
+  3|  a@example.com
   4|
-  5|
-  6|  lab-a
-  7|  a@example.com
-  8|
-  9|    Use here  Pin this box to this account
- 10|  ▸ Rename    Give it a name you will recognise
- 11|    Remove    Move it to the trash (restorable for 30 days)
- 12|    Cancel    Leave it alone
- 13|
- 14|  ↑/↓ move  ⏎ choose  q back
+  5|    Use here  Pin this box to this account
+  6|  ▸ Rename    Give it a name you will recognise
+  7|    Remove    Move it to the trash (restorable for 30 days)
+  8|    Cancel    Leave it alone
+  9|
+ 10|  ↑/↓ move  ⏎ choose  esc back  q close
 --- colour
-  2 3-17 bold: Claude accounts
-  2 19-28 dim: (box main)
-  3 3-44 dim: /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
-  6 3-7 bold: lab-a
-  7 3-15 dim: a@example.com
-  9 15-42 dim: Pin this box to this account
- 10 3-3 fg=cyan: ▸
- 10 5-10 bold: Rename
- 10 15-47 dim: Give it a name you will recognise
- 11 15-59 dim: Move it to the trash (restorable for 30 days)
- 12 15-28 dim: Leave it alone
- 14 3-28 dim: ↑/↓ move  ⏎ choose  q back
+  2 3-7 bold: lab-a
+  3 3-15 dim: a@example.com
+  5 15-42 dim: Pin this box to this account
+  6 3-3 fg=cyan: ▸
+  6 5-10 bold: Rename
+  7 15-59 dim: Move it to the trash (restorable for 30 days)
+  8 15-28 dim: Leave it alone
+ 10 3-39 dim: ↑/↓ move  ⏎ choose  esc back  q close
 
 === list-again: main screen, cursor hidden
   1|
   2|  Claude accounts (box main)
-  3|  /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
+  3|  ~/.config/cleat/accounts
   4|
-  5|   • default       shared     your own ~/.claude login
-  6|  ▸  lab-a         signed out a@example.com
-  7|     work          signed out b@example.com
+  5|    default       shared      your own ~/.claude login                    now
+  6|  ▸ lab-a         signed out  a@example.com
+  7|    work          signed out  b@example.com
   8|
   9|    no usage recorded for this account
  10|    never used in a box
- 11|  ↑/↓ move  ⏎ switch or edit  q close
+ 11|
+ 12|  ↑/↓ move  ⏎ switch or edit  q close
 --- colour
   2 3-17 bold: Claude accounts
   2 19-28 dim: (box main)
-  3 3-44 dim: /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
-  5 4-4 fg=green: •
-  5 31-54 dim: your own ~/.claude login
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 19-77 dim: shared      your own ~/.claude login                    now
   6 3-3 fg=cyan: ▸
-  6 6-29 bold: lab-a         signed out
-  7 31-43 dim: b@example.com
+  6 5-9 bold: lab-a
+  7 19-43 dim: signed out  b@example.com
   9 5-38 dim: no usage recorded for this account
  10 5-23 dim: never used in a box
- 11 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+ 12 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
 
 === end: main screen, cursor at row 14 col 1
   1|
   2|  Claude accounts (box main)
-  3|  /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
+  3|  ~/.config/cleat/accounts
   4|
-  5|   • default       shared     your own ~/.claude login
-  6|  ▸  lab-a         signed out a@example.com
-  7|     work          signed out b@example.com
+  5|    default       shared      your own ~/.claude login                    now
+  6|  ▸ lab-a         signed out  a@example.com
+  7|    work          signed out  b@example.com
   8|
   9|    no usage recorded for this account
  10|    never used in a box
- 11|  ↑/↓ move  ⏎ switch or edit  q close
- 12|
- 13|  ▸ Cancelled.
+ 11|
+ 12|  ↑/↓ move  ⏎ switch or edit  q close
 --- colour
   2 3-17 bold: Claude accounts
   2 19-28 dim: (box main)
-  3 3-44 dim: /tmp/cleatgold.XXXXXXXX/xdg/cleat/accounts
-  5 4-4 fg=green: •
-  5 31-54 dim: your own ~/.claude login
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 19-77 dim: shared      your own ~/.claude login                    now
   6 3-3 fg=cyan: ▸
-  6 6-29 bold: lab-a         signed out
-  7 31-43 dim: b@example.com
+  6 5-9 bold: lab-a
+  7 19-43 dim: signed out  b@example.com
   9 5-38 dim: no usage recorded for this account
  10 5-23 dim: never used in a box
- 11 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
- 13 3-3 fg=blue: ▸
+ 12 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close

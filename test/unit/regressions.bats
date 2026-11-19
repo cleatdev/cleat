@@ -13049,15 +13049,13 @@ SCREEN_STTY="_ui_echo_off _ui_echo_restore _ui_drain _term_size _restore_termina
 SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_terminal _cursor_hide _cursor_show _term_size _read_esc_rest _hyperlink"
 # THE LIST THAT ONLY SHRINKS. The functions not on the kit yet, each with
 # what it still does by its own hand. The step that moves a screen onto the
-# kit deletes its lines. Never add one: build the screen on the kit.
+# kit deletes its lines. It holds no screen any more: cleat account was the
+# last. What is left is the older key reader, which no screen calls. Then
+# the one question that reads its answer with a prompt of its own. Never add
+# one: build the screen on the kit.
 SCREEN_NOT_YET="
 read _read_keypress
 read cmd_nuke
-esc _accounts_action_backout
-esc _accounts_action_draw
-esc _accounts_action_tui
-esc _accounts_frame
-esc _accounts_picker_tui
 esc _read_keypress
 "
 
@@ -13196,11 +13194,14 @@ _screen_guard_copy() {                   # <line>...
   _screen_guard_copy '_new_fzf() {' '  printf "a\nb\n" | fzf' '}'
   run _screen_guard "$TEST_TEMP/cleat-more" keys
   assert_output "_new_fzf runs select, dialog, whiptail, fzf or gum. A screen is built on the screen kit."
-  # A new read in a function that is on a list for something else.
-  sed 's/^_accounts_frame() {$/&\
+  # A new read in a function that is on a list for something else: the
+  # spinner may write an escape sequence and may read no key.
+  sed 's/^spin() {$/&\
   IFS= read -rsn1 _x/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run cmp -s "$CLI" "$TEST_TEMP/cleat-more"
+  assert_failure
   run _screen_guard "$TEST_TEMP/cleat-more" keys
-  assert_output "_accounts_frame reads a key. Only the screen kit may."
+  assert_output "spin reads a key. Only the screen kit may."
   # A line after a function's closing brace belongs to no function, whoever
   # the function was: here one that may read a key and one that may call stty.
   _screen_guard_copy '_hook_read_chunk() {' '  :' '}' 'IFS= read -rsn1 _x'
@@ -14863,4 +14864,399 @@ os.execvp(sys.argv[1], sys.argv[1:])' bash -c '
   ' _ "$CLI"
   assert_success
   assert_output "drain=0 rc=0"
+}
+
+# ── cleat account on the screen kit ─────────────────────────────────────────
+# cleat account was the last screen that drew itself by hand: a frame as one
+# string, a counted cursor-up, a key reader in a subshell and traps of its
+# own, which it cleared on every way out together with the trap of the
+# command it ran in. It is one screen on the kit now, with the menu in the
+# list's place. These hold what that mended.
+
+# Two stored accounts beside the shared login, neither signed in, for the
+# walks that source the CLI. Made-up names and addresses.
+_account_seed() {
+  CLEAT_ACCOUNTS_DIR="$TEST_TEMP/home/.config/cleat/accounts"
+  CLEAT_BOX_ACCOUNTS_DIR="$TEST_TEMP/home/.config/cleat/box-accounts"
+  CLEAT_RUN_DIR="$TEST_TEMP/home/.config/cleat/run"
+  CLEAT_PROJECTS_DIR="$TEST_TEMP/home/.config/cleat/projects"
+  mkdir -p "$CLEAT_ACCOUNTS_DIR/lab-a" "$CLEAT_ACCOUNTS_DIR/work" "$CLEAT_BOX_ACCOUNTS_DIR" "$CLEAT_RUN_DIR" "$CLEAT_PROJECTS_DIR"
+  chmod 700 "$CLEAT_ACCOUNTS_DIR" "$CLEAT_ACCOUNTS_DIR/lab-a" "$CLEAT_ACCOUNTS_DIR/work"
+  printf 'who\t%s\n' "a@example.com" > "$CLEAT_ACCOUNTS_DIR/lab-a/meta"
+  printf 'who\t%s\n' "b@example.com" > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  A_CN="cleat-proj-abcdef12"
+  _daemon_up() { return 1; }
+  container_exists() { return 1; }
+  _box_has_live_agent() { return 1; }
+  curl() { cat >/dev/null 2>&1; return 7; }
+}
+
+@test "regression vNEXT: cleat account took away the exit trap of the command it ran in" {
+  # The picker set an EXIT trap for as long as it read keys and cleared it
+  # with trap - EXIT on each of its ways out. That took the trap the command
+  # had set before the picker opened with it: cleat's own, which stops a
+  # spinner and shows the cursor again. The kit's region chains the caller's
+  # trap behind its own and puts it back as it was when it closes. At the
+  # top level of a shell of its own, as cleat runs: under `run` the screen
+  # would be in a subshell, where the EXIT trap is not the kit's.
+  #
+  # The keys are bytes on the screen's own input, so the walk is the same
+  # for the screen as it was drawn before, whose reader was another. Each
+  # ends in q more than once: there q in the menu went back to the list.
+  _account_seed
+  local walk saw
+  # Each way out: q on the list, q in the menu, the menu's fourth row and
+  # then q, an action and then q, a window too small from the start (too
+  # narrow, too short), a window that got too narrow while the list stood
+  # and a list with nothing to pick.
+  for walk in "24 80 q" "24 80 DOWN ENTER q q" "24 80 DOWN ENTER DOWN DOWN DOWN ENTER q q" "24 80 ENTER ENTER q q" \
+    "24 30 q" "10 80 q" "24 80 NARROW x q" "24 80 EMPTY q"; do
+    # What the walk must have shown on its way, so that each took the way
+    # out it is here for: the list, the menu, a receipt, the plain list, the
+    # line for a list with nothing to pick.
+    case "$walk" in
+      "24 80 q") saw="list" ;;
+      "24 80 DOWN ENTER q q"|"24 80 DOWN ENTER DOWN DOWN DOWN ENTER q q") saw="list menu" ;;
+      "24 80 ENTER ENTER q q") saw="list menu receipt" ;;
+      "24 30 q"|"10 80 q") saw="plain" ;;
+      "24 80 NARROW x q") saw="list plain" ;;
+      *) saw="nothing-to-pick" ;;
+    esac
+    run bash -c '
+      source "$1"
+      set -- "$1" "$2" $3
+      CLEAT_ACCOUNTS_DIR="$2/home/.config/cleat/accounts"
+      CLEAT_BOX_ACCOUNTS_DIR="$2/home/.config/cleat/box-accounts"
+      CLEAT_RUN_DIR="$2/home/.config/cleat/run"
+      CLEAT_PROJECTS_DIR="$2/home/.config/cleat/projects"
+      _ui_terminal() { return 0; }
+      _daemon_up() { return 1; }
+      container_exists() { return 1; }
+      _box_has_live_agent() { return 1; }
+      curl() { cat >/dev/null 2>&1; return 7; }
+      eval "_term_rows() { echo $3; }; _term_cols() { echo $4; }"
+      root="$2"
+      shift 4
+      keys=""
+      for k in "$@"; do
+        case "$k" in
+          DOWN) keys="$keys\033[B" ;;
+          ENTER) keys="$keys\n" ;;
+          EMPTY) rm -rf "$CLEAT_ACCOUNTS_DIR/lab-a" "$CLEAT_ACCOUNTS_DIR/work" ;;
+          NARROW)
+            # The key x, which does nothing, is the moment the window gets
+            # too narrow: the terminal says so with a real SIGWINCH.
+            eval "_ui_key_real() $(declare -f _ui_key | sed 1d)"
+            _ui_key() {
+              _ui_key_real
+              if [ "$_UI_KEY" = OTHER ]; then
+                _term_cols() { echo 30; }
+                kill -WINCH $$
+              fi
+            } ;;
+          *) keys="$keys$k" ;;
+        esac
+      done
+      trap "echo CALLER-EXIT" EXIT
+      _accounts_picker_tui main cleat-proj-abcdef12 "$root/proj" > "$root/walk.out" < <(printf "$keys")
+      trap -p EXIT
+      saw=""
+      if grep "switch or edit" "$root/walk.out" > /dev/null; then saw="$saw list"; fi
+      if grep "choose  esc back" "$root/walk.out" > /dev/null; then saw="$saw menu"; fi
+      if grep "is back on your shared login" "$root/walk.out" > /dev/null; then saw="$saw receipt"; fi
+      if grep "Switch with" "$root/walk.out" > /dev/null; then saw="$saw plain"; fi
+      if grep "No named accounts yet" "$root/walk.out" > /dev/null; then saw="$saw nothing-to-pick"; fi
+      echo "saw:$saw"
+    ' _ "$CLI" "$TEST_TEMP" "$walk"
+    assert_success
+    # The caller's trap is set after the picker and runs when the shell ends.
+    assert_output "trap -- 'echo CALLER-EXIT' EXIT
+saw: $saw
+CALLER-EXIT"
+  done
+}
+
+@test "regression vNEXT: the end of input put a box back on the shared login in cleat account" {
+  # The older screens read their keys through _read_keypress, which answers
+  # the end of input with ENTER. In cleat account the list opens on the
+  # shared login, enter opens its menu and enter there takes its first row,
+  # Use here: an input that ended under the list unpinned the box from its
+  # account, then went round for ever. The kit's reader answers the end of
+  # input as q. The real reader runs here with nothing to read.
+  _account_seed
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  _box_account_write "$A_CN" lab-a
+  # No action may be reached. Each ends the walk where it is reached, so a
+  # reader that takes the end of input for enter fails here and does not go
+  # round until somebody kills the run.
+  _account_do_switch() { echo "A SWITCH WAS REACHED"; exit 3; }
+  _accounts_action_dispatch() { echo "AN ACTION WAS REACHED"; exit 3; }
+  run _accounts_picker_tui main "$A_CN" "$TEST_TEMP/proj" < /dev/null
+  assert_success
+  assert_output --partial "⏎ switch or edit"
+  refute_output --partial "Pin this box to this account"
+  refute_output --partial "WAS REACHED"
+  # One enter, which opens the menu, then nothing more to read: the menu
+  # leaves as the list does and nothing is switched.
+  run _accounts_picker_tui main "$A_CN" "$TEST_TEMP/proj" < <(printf '\n')
+  assert_success
+  assert_output --partial "Pin this box to this account"
+  refute_output --partial "WAS REACHED"
+  run _box_account_read "$A_CN"
+  assert_output "lab-a"
+}
+
+@test "regression vNEXT: Ctrl-C in cleat account left its frame under the cursor" {
+  # The picker's interrupt trap gave echo and the cursor back and exited with
+  # the cursor on the first row of its frame, so the shell's prompt was
+  # printed over that row and the rest of the frame hung under it. On the kit
+  # the region's traps put the cursor under the frame first. The walk is
+  # judged by the rules of the pty tests, which hold that nothing is under
+  # the cursor at the end and the terminal echoes. It runs under both bash
+  # versions.
+  _pty_setup
+  pty_seed_accounts
+  local before
+  before="$(pty_home_sum)"
+  # The steps wait for the key hints and for the next key to be asked for,
+  # which holds for the screen as it was drawn before too: there this walk
+  # ends in "Under the cursor at the end".
+  run pty_walk 24x80 account -- "wait:q close" asks "key:<DOWN>" asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # The frame stays above the prompt with one blank line between and no
+  # closing line.
+  run pty_frame end
+  assert_line "  ▸ lab-a         signed out  a@example.com"
+  run pty_cursor end
+  assert_output "14 1 shown"
+  run pty_row end 13
+  assert_output ""
+  run pty_row end 12
+  assert_output "  ↑/↓ move  ⏎ switch or edit  q close"
+  # From the menu, the second screen of the same region.
+  run pty_walk 24x80 account -- frame "press:<DOWN>" "press:<ENTER>" "press:<DOWN>" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_frame end
+  assert_line "  ▸ Rename    Give it a name you will recognise"
+  run pty_cursor end
+  assert_output "12 1 shown"
+  run pty_row end 10
+  assert_output "  ↑/↓ move  ⏎ choose  esc back  q close"
+  # At the question of a remove and at the typed line of a rename, where
+  # printed lines took the frame's place: the cursor on a fresh line.
+  run pty_walk 24x80 account -- frame "press:<DOWN>" "press:<ENTER>" "press:<DOWN><DOWN>" "key:<ENTER>" "at:Remove it? [y/N]" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_walk 24x80 account -- frame "press:<DOWN>" "press:<ENTER>" "press:<DOWN>" "key:<ENTER>" "at:New name:" "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # Nothing was removed and nothing was renamed.
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: a y typed before the remove question of cleat account was on the screen answered it" {
+  # Enter on an account, down to Remove, enter and a y with its enter, all
+  # before the question is printed: the y was in the terminal's queue when
+  # Remove it? [y/N] was asked and answered it. The login went to the trash
+  # with its warning never read. The frame gives way to the lines of a
+  # remove through the kit now, which drops what was typed at the frame
+  # before the question reads its answer.
+  _pty_setup
+  pty_seed_accounts
+  local before
+  before="$(pty_home_sum)"
+  # The steps wait for the key hints of each screen and for the next key to
+  # be asked for, which holds for the screen as it was drawn before too:
+  # there the y is taken, the question is never left waiting and the walk
+  # stops at the step that waits for it, with the account in the trash.
+  run pty_walk 24x80 account -- "wait:q close" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks "raw:<DOWN><DOWN><ENTER>y<ENTER>" \
+    "at:Remove it? [y/N]" asks snap:waits "key:n<ENTER>" "wait:Kept." "wait:q close" asks snap:kept key:q exit
+  assert_success
+  # The question waits under its warning, with nothing answered.
+  run pty_frame waits
+  assert_line "  ! This removes the login stored as lab-a"
+  refute_output --partial "Removed"
+  # The no is taken, the list comes back under it with both accounts.
+  run pty_frame kept
+  assert_line "  ▸ Kept."
+  assert_line "  ▸ lab-a         signed out  a@example.com"
+  assert_line "    work          signed out  b@example.com"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+}
+
+@test "regression vNEXT: a name typed before the rename's line of cleat account was on the screen was taken for it" {
+  # Enter on an account, down to Rename, enter and a word with its enter in
+  # one burst: the word was in the terminal's queue before New name: was
+  # printed and became the account's name, unseen. What was typed at the
+  # frame is dropped before the line is read. The name typed at the prompt
+  # is taken.
+  _pty_setup
+  pty_seed_accounts
+  # Steps that hold for the screen as it was drawn before too: there the
+  # word is taken, the line is never left waiting and the walk stops at the
+  # step that waits for it, with the account renamed.
+  run pty_walk 24x80 account -- "wait:q close" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks "raw:<DOWN><ENTER>oops<ENTER>" \
+    "at:New name:" asks snap:waits "key:lab-b<ENTER>" "wait:Renamed" "wait:q close" asks snap:renamed key:q exit
+  assert_success
+  run pty_frame waits
+  refute_output --partial "Renamed"
+  run pty_frame renamed
+  assert_line "  ✔ Renamed lab-a to lab-b"
+  assert_line "  ▸ lab-b         signed out  a@example.com"
+  refute_output --partial "oops"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: cleat account drew its frame in a terminal that takes no escape sequence" {
+  # The picker asked only whether its input and output were terminals. In an
+  # editor's shell buffer (TERM=dumb) every escape sequence of its frame was
+  # printed as text. The kit asks whether the terminal takes them and the
+  # plain list is printed where it does not.
+  _pty_setup
+  pty_seed_accounts
+  PTY_TERM=dumb
+  run pty_walk 24x100 account -- exit
+  assert_success
+  run pty_frame end
+  assert_line "  Claude accounts (box main)"
+  assert_line "     lab-a         signed out a@example.com"
+  assert_line "  Rename or remove with cleat account rename and cleat account rm."
+  refute_output --partial "↑/↓ move"
+  run pty_field frames_drawn
+  assert_output 0
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: cleat account made too narrow while it stood left with three words and no list" {
+  # Narrowed under 44 columns the picker printed Window too narrow for the
+  # account list and ended. A window too narrow from the start got the plain
+  # list, so the same window gave two answers. Now the frame is erased and
+  # the plain list is printed in its place. A window that still holds the
+  # screen gets its frame at the new width at the next key.
+  _pty_setup
+  pty_seed_accounts
+  run pty_walk 24x100 account -- "wait:q close" asks resize:24x50 "key:<DOWN>" asks snap:narrow key:q exit
+  assert_success
+  run pty_frame narrow
+  assert_line "  ▸ lab-a         signed out  a@example.com"
+  assert_line "    default       shared      your own ~/…  now"
+  assert_line "  ↑/↓ move  ⏎ switch or edit  q close"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  PTY_LINE_WRAPS=1
+  run pty_walk 24x100 account -- "wait:q close" asks resize:24x30 "key:<DOWN>" exit
+  assert_success
+  run pty_frame end
+  refute_output --partial "too narrow"
+  refute_output --partial "↑/↓ move"
+  assert_line --partial "Switch with cleat account"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: a line of cleat account's pane that held a dot was cut at half the window" {
+  # The pane halved the room of a line that held any character outside
+  # ASCII, for a name in Chinese. The dot the screen itself puts between a
+  # plan and an organisation is such a character: at 60 columns a line of
+  # that dot and nothing else but ASCII was cut after 27 columns with half
+  # the window empty beside it. The kit's builders budget a line character
+  # by character: two columns for the dot, one for each of the rest.
+  ui_utf8
+  _account_seed
+  printf 'plan\tmax\norg\tExample Organisation with a long name\n' >> "$CLEAT_ACCOUNTS_DIR/work/meta"
+  _term_rows() { echo 24; }
+  _term_cols() { echo 60; }
+  _ui_colours
+  _accounts_head main
+  _ACCT_VIEW=live
+  _accounts_load_rows default
+  _ACCT_CURSOR=2
+  _ACCT_GEOM_DIRTY=1
+  _accounts_list_frame
+  run sed $'s/\033\\[[0-9;]*[A-Za-z]//g' <<< "$_UI_F"
+  assert_line "    max · Example Organisation with a long name"
+}
+
+@test "regression vNEXT: a row of cleat account cut by the window put its ellipsis in the window's last column" {
+  # The picker cut a row to the window's full width by a count of its
+  # characters. A terminal that draws the ellipsis two columns wide wrapped
+  # such a row. One that does not still wrote it into the last column,
+  # where the erase that follows a line eats it in one terminal and not in
+  # another. The builders keep the last column free and budget the ellipsis
+  # two columns.
+  ui_utf8
+  _account_seed
+  printf 'who\t%s\n' "a-very-long-email-address-that-would-wrap@some-long-domain.example.com" > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  _term_rows() { echo 24; }
+  _term_cols() { echo 50; }
+  _ui_colours
+  _accounts_head main
+  _ACCT_VIEW=live
+  _accounts_load_rows default
+  _ACCT_GEOM_DIRTY=1
+  _accounts_list_frame
+  run sed $'s/\033\\[[0-9;]*[A-Za-z]//g' <<< "$_UI_F"
+  assert_line "    work          signed out  a-very-long-email…"
+  # Each character a terminal may draw wide counted as two: no row passes
+  # the last column but one.
+  run bash -c 'sed "s/·/../g; s/…/~~/g; s/↑/^^/g; s/↓/vv/g; s/←/<</g; s/→/>>/g; s/[▸✔✖‹›⏎]/x/g" | awk "{ if (length(\$0) > m) m = length(\$0) } END { print m + 0 }"' <<< "$output"
+  assert [ "$output" -le 49 ]
+  assert [ "$output" -ge 46 ]
+}
+
+@test "regression vNEXT: a list of accounts cut by the window said nowhere that it was cut" {
+  # With more accounts than the window has rows for, the frame showed the
+  # rows that fit and nothing else: no counter, no sign that the list went
+  # on under its last row. The status line counts them now and takes a row
+  # of its own for it.
+  ui_utf8
+  _account_seed
+  local i
+  for i in 1 2 3 4 5 6 7 8; do mkdir -p "$CLEAT_ACCOUNTS_DIR/acct$i"; done
+  _term_rows() { echo 14; }
+  _term_cols() { echo 80; }
+  _ui_colours
+  _accounts_head main
+  _ACCT_VIEW=live
+  _accounts_load_rows default
+  _ACCT_GEOM_DIRTY=1
+  _accounts_list_frame
+  run sed $'s/\033\\[[0-9;]*[A-Za-z]//g' <<< "$_UI_F"
+  assert_line "  1-4 of 11"
+  # The frame with its counter is inside the window: 13 lines of 14 rows.
+  assert_equal "$_UI_N" 13
+}
+
+@test "regression vNEXT: the menu of the shared login in cleat account said no login was recorded" {
+  # The menu read the login of the account under the cursor from its meta
+  # file. The shared login has none, so its menu said no login recorded yet
+  # under the name default: of the one login that is always there. The menu
+  # says what the row it was opened from says.
+  ui_utf8
+  _account_seed
+  _term_rows() { echo 24; }
+  _term_cols() { echo 80; }
+  _ui_colours
+  _ui_measure
+  _accounts_load_rows default
+  _ACCT_CURSOR=0
+  _ACCT_MENU=0
+  _accounts_menu_frame
+  run sed $'s/\033\\[[0-9;]*[A-Za-z]//g' <<< "$_UI_F"
+  assert_line --index 0 "  default"
+  assert_line --index 1 "  your own ~/.claude login"
+  refute_output --partial "no login recorded"
 }

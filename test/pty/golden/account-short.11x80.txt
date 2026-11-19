@@ -1,0 +1,96 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-short
+about    cleat account in the shortest window that draws it, 11 rows: one account in the window and which of the three it is, then the second and its menu, which fits there too.
+command  cleat account
+window   11x80 (rows x columns)
+setup    two accounts, lab-a and work, both signed out
+steps    frame snap:opens press:<DOWN> snap:second press:<ENTER> snap:menu key:q exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Claude accounts (box main)
+  3|  ~/.config/cleat/accounts
+  4|
+  5|  ▸ default       shared      your own ~/.claude login                    now
+  6|
+  7|    what every box uses until you pin it to a named account
+  8|    cannot be renamed or removed
+  9|
+ 10|  1-1 of 3
+ 11|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 3-3 fg=cyan: ▸
+  5 5-11 bold: default
+  5 75-77 dim: now
+  7 5-59 dim: what every box uses until you pin it to a named account
+  8 5-32 dim: cannot be renamed or removed
+ 10 3-10 dim: 1-1 of 3
+ 11 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== second: main screen, cursor hidden
+  1|
+  2|  Claude accounts (box main)
+  3|  ~/.config/cleat/accounts
+  4|
+  5|  ▸ lab-a         signed out  a@example.com
+  6|
+  7|    no usage recorded for this account
+  8|    never used in a box
+  9|
+ 10|  2-2 of 3
+ 11|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 3-3 fg=cyan: ▸
+  5 5-9 bold: lab-a
+  7 5-38 dim: no usage recorded for this account
+  8 5-23 dim: never used in a box
+ 10 3-10 dim: 2-2 of 3
+ 11 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== menu: main screen, cursor hidden
+  1|
+  2|  lab-a
+  3|  a@example.com
+  4|
+  5|  ▸ Use here  Pin this box to this account
+  6|    Rename    Give it a name you will recognise
+  7|    Remove    Move it to the trash (restorable for 30 days)
+  8|    Cancel    Leave it alone
+  9|
+ 10|  ↑/↓ move  ⏎ choose  esc back  q close
+--- colour
+  2 3-7 bold: lab-a
+  3 3-15 dim: a@example.com
+  5 3-3 fg=cyan: ▸
+  5 5-12 bold: Use here
+  6 15-47 dim: Give it a name you will recognise
+  7 15-59 dim: Move it to the trash (restorable for 30 days)
+  8 15-28 dim: Leave it alone
+ 10 3-39 dim: ↑/↓ move  ⏎ choose  esc back  q close
+
+=== end: main screen, cursor at row 11 col 1
+  1|  lab-a
+  2|  a@example.com
+  3|
+  4|  ▸ Use here  Pin this box to this account
+  5|    Rename    Give it a name you will recognise
+  6|    Remove    Move it to the trash (restorable for 30 days)
+  7|    Cancel    Leave it alone
+  8|
+  9|  ↑/↓ move  ⏎ choose  esc back  q close
+--- colour
+  1 3-7 bold: lab-a
+  2 3-15 dim: a@example.com
+  4 3-3 fg=cyan: ▸
+  4 5-12 bold: Use here
+  5 15-47 dim: Give it a name you will recognise
+  6 15-59 dim: Move it to the trash (restorable for 30 days)
+  7 15-28 dim: Leave it alone
+  9 3-39 dim: ↑/↓ move  ⏎ choose  esc back  q close

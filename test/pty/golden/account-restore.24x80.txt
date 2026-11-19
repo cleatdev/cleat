@@ -1,0 +1,99 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-restore
+about    cleat account, an account put back: the trash, enter on its one account, the receipt and the trash again under it, now empty, then esc and the accounts with the one that came back.
+command  cleat account
+window   24x80 (rows x columns)
+setup    two accounts, lab-a and work, both signed out. A third, old, removed two days ago
+steps    frame press:<RIGHT> key:<ENTER> wait:The trash is empty asks snap:restored press:<ESC> snap:accounts-again key:q exit
+ended    exit 0, terminal sane
+
+=== restored: main screen, cursor hidden
+  1|
+  2|  ✔ Restored old
+  3|    Pin a box to it with cleat account old
+  4|
+  5|  Claude accounts (box main)
+  6|  ~/.config/cleat/accounts
+  7|
+  8|  The trash is empty
+  9|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-12 fg=green: ✔ Restored
+  2 14-16 fg=green bold: old
+  3 5-24 dim: Pin a box to it with
+  3 26-42 bold dim: cleat account old
+  5 3-17 bold: Claude accounts
+  5 19-28 dim: (box main)
+  6 3-26 dim: ~/.config/cleat/accounts
+  8 3-20 dim: The trash is empty
+  9 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close
+
+=== accounts-again: main screen, cursor hidden
+  1|
+  2|  ✔ Restored old
+  3|    Pin a box to it with cleat account old
+  4|
+  5|  Claude accounts (box main)
+  6|  ~/.config/cleat/accounts
+  7|
+  8|  ▸ default       shared      your own ~/.claude login                    now
+  9|    lab-a         signed out  a@example.com
+ 10|    old           signed out  c@example.com
+ 11|    work          signed out  b@example.com
+ 12|
+ 13|    what every box uses until you pin it to a named account
+ 14|    cannot be renamed or removed
+ 15|
+ 16|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-12 fg=green: ✔ Restored
+  2 14-16 fg=green bold: old
+  3 5-24 dim: Pin a box to it with
+  3 26-42 bold dim: cleat account old
+  5 3-17 bold: Claude accounts
+  5 19-28 dim: (box main)
+  6 3-26 dim: ~/.config/cleat/accounts
+  8 3-3 fg=cyan: ▸
+  8 5-11 bold: default
+  8 75-77 dim: now
+  9 19-43 dim: signed out  a@example.com
+ 10 19-43 dim: signed out  c@example.com
+ 11 19-43 dim: signed out  b@example.com
+ 13 5-59 dim: what every box uses until you pin it to a named account
+ 14 5-32 dim: cannot be renamed or removed
+ 16 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== end: main screen, cursor at row 18 col 1
+  1|
+  2|  ✔ Restored old
+  3|    Pin a box to it with cleat account old
+  4|
+  5|  Claude accounts (box main)
+  6|  ~/.config/cleat/accounts
+  7|
+  8|  ▸ default       shared      your own ~/.claude login                    now
+  9|    lab-a         signed out  a@example.com
+ 10|    old           signed out  c@example.com
+ 11|    work          signed out  b@example.com
+ 12|
+ 13|    what every box uses until you pin it to a named account
+ 14|    cannot be renamed or removed
+ 15|
+ 16|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-12 fg=green: ✔ Restored
+  2 14-16 fg=green bold: old
+  3 5-24 dim: Pin a box to it with
+  3 26-42 bold dim: cleat account old
+  5 3-17 bold: Claude accounts
+  5 19-28 dim: (box main)
+  6 3-26 dim: ~/.config/cleat/accounts
+  8 3-3 fg=cyan: ▸
+  8 5-11 bold: default
+  8 75-77 dim: now
+  9 19-43 dim: signed out  a@example.com
+ 10 19-43 dim: signed out  c@example.com
+ 11 19-43 dim: signed out  b@example.com
+ 13 5-59 dim: what every box uses until you pin it to a named account
+ 14 5-32 dim: cannot be renamed or removed
+ 16 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close

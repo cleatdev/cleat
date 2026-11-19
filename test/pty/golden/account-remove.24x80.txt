@@ -1,0 +1,138 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-remove
+about    cleat account, an account removed: the last account, down to Remove in its menu, enter, the warning and its question in the place of the frame, yes, then the receipt and the list again under it, which now names the trash. Then the trash, where the removed one stands.
+command  cleat account
+window   24x80 (rows x columns)
+setup    two accounts, lab-a and work, both signed out
+steps    frame press:<DOWN><DOWN> press:<ENTER> press:<DOWN><DOWN> key:<ENTER> at:Remove it? [y/N] snap:asks key:y<ENTER> frame snap:removed press:<RIGHT> snap:trash key:q exit
+ended    exit 0, terminal sane
+
+=== asks: main screen, cursor at row 6 col 22
+  1|
+  2|  ! This removes the login stored as work
+  3|    b@example.com
+  4|    It moves to the trash, recoverable for 30 days with
+  5|    cleat account restore work
+  6|    Remove it? [y/N]
+--- colour
+  2 3-3 fg=214: !
+  2 38-41 bold: work
+  3 5-17 dim: b@example.com
+  4 5-55 dim: It moves to the trash, recoverable for 30 days with
+  5 5-30 bold dim: cleat account restore work
+
+=== removed: main screen, cursor hidden
+  1|
+  2|  ! This removes the login stored as work
+  3|    b@example.com
+  4|    It moves to the trash, recoverable for 30 days with
+  5|    cleat account restore work
+  6|    Remove it? [y/N] y
+  7|  ✔ Removed work (recoverable for 30 days)
+  8|
+  9|  Claude accounts (box main)
+ 10|  ~/.config/cleat/accounts
+ 11|
+ 12|    default       shared      your own ~/.claude login                    now
+ 13|  ▸ lab-a         signed out  a@example.com
+ 14|
+ 15|    no usage recorded for this account
+ 16|    never used in a box
+ 17|
+ 18|  → trash (1)
+ 19|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-3 fg=214: !
+  2 38-41 bold: work
+  3 5-17 dim: b@example.com
+  4 5-55 dim: It moves to the trash, recoverable for 30 days with
+  5 5-30 bold dim: cleat account restore work
+  7 3-11 fg=green: ✔ Removed
+  7 13-16 fg=green bold: work
+  7 18-42 dim: (recoverable for 30 days)
+  9 3-17 bold: Claude accounts
+  9 19-28 dim: (box main)
+ 10 3-26 dim: ~/.config/cleat/accounts
+ 12 19-77 dim: shared      your own ~/.claude login                    now
+ 13 3-3 fg=cyan: ▸
+ 13 5-9 bold: lab-a
+ 15 5-38 dim: no usage recorded for this account
+ 16 5-23 dim: never used in a box
+ 18 3-13 dim: → trash (1)
+ 19 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== trash: main screen, cursor hidden
+  1|
+  2|  ! This removes the login stored as work
+  3|    b@example.com
+  4|    It moves to the trash, recoverable for 30 days with
+  5|    cleat account restore work
+  6|    Remove it? [y/N] y
+  7|  ✔ Removed work (recoverable for 30 days)
+  8|
+  9|  Claude accounts (box main)
+ 10|  ~/.config/cleat/accounts
+ 11|
+ 12|  ▸ work          removed     b@example.com
+ 13|
+ 14|    nothing was recorded about this account
+ 15|    removed just now, kept 30 days
+ 16|
+ 17|  Trash: 1 account, kept 30 days
+ 18|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-3 fg=214: !
+  2 38-41 bold: work
+  3 5-17 dim: b@example.com
+  4 5-55 dim: It moves to the trash, recoverable for 30 days with
+  5 5-30 bold dim: cleat account restore work
+  7 3-11 fg=green: ✔ Removed
+  7 13-16 fg=green bold: work
+  7 18-42 dim: (recoverable for 30 days)
+  9 3-17 bold: Claude accounts
+  9 19-28 dim: (box main)
+ 10 3-26 dim: ~/.config/cleat/accounts
+ 12 3-3 fg=cyan: ▸
+ 12 5-8 bold: work
+ 14 5-43 dim: nothing was recorded about this account
+ 15 5-34 dim: removed just now, kept 30 days
+ 17 3-32 dim: Trash: 1 account, kept 30 days
+ 18 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close
+
+=== end: main screen, cursor at row 20 col 1
+  1|
+  2|  ! This removes the login stored as work
+  3|    b@example.com
+  4|    It moves to the trash, recoverable for 30 days with
+  5|    cleat account restore work
+  6|    Remove it? [y/N] y
+  7|  ✔ Removed work (recoverable for 30 days)
+  8|
+  9|  Claude accounts (box main)
+ 10|  ~/.config/cleat/accounts
+ 11|
+ 12|  ▸ work          removed     b@example.com
+ 13|
+ 14|    nothing was recorded about this account
+ 15|    removed just now, kept 30 days
+ 16|
+ 17|  Trash: 1 account, kept 30 days
+ 18|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-3 fg=214: !
+  2 38-41 bold: work
+  3 5-17 dim: b@example.com
+  4 5-55 dim: It moves to the trash, recoverable for 30 days with
+  5 5-30 bold dim: cleat account restore work
+  7 3-11 fg=green: ✔ Removed
+  7 13-16 fg=green bold: work
+  7 18-42 dim: (recoverable for 30 days)
+  9 3-17 bold: Claude accounts
+  9 19-28 dim: (box main)
+ 10 3-26 dim: ~/.config/cleat/accounts
+ 12 3-3 fg=cyan: ▸
+ 12 5-8 bold: work
+ 14 5-43 dim: nothing was recorded about this account
+ 15 5-34 dim: removed just now, kept 30 days
+ 17 3-32 dim: Trash: 1 account, kept 30 days
+ 18 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close

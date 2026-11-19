@@ -1,0 +1,103 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-narrow
+about    cleat account in the narrowest window that draws it, 44 columns: every login cut to the window, the status line and the key hints whole. Its menu and its trash with the key hints that fit, the key that leaves among them.
+command  cleat account
+window   24x44 (rows x columns)
+setup    two accounts, lab-a and work, both signed out. A third, old, removed two days ago
+steps    frame snap:opens press:<DOWN> press:<ENTER> snap:menu press:<ESC> press:<RIGHT> snap:trash key:q exit
+ended    exit 0, terminal sane
+
+=== opens: main screen, cursor hidden
+  1|
+  2|  Claude accounts (box main)
+  3|  ~/.config/cleat/accounts
+  4|
+  5|  ▸ default       shared      your …  now
+  6|    lab-a         signed out  a@example.com
+  7|    work          signed out  b@example.com
+  8|
+  9|    what every box uses until you pin it …
+ 10|    cannot be renamed or removed
+ 11|
+ 12|  → trash (1)
+ 13|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 3-3 fg=cyan: ▸
+  5 5-11 bold: default
+  5 39-41 dim: now
+  6 19-43 dim: signed out  a@example.com
+  7 19-43 dim: signed out  b@example.com
+  9 5-42 dim: what every box uses until you pin it …
+ 10 5-32 dim: cannot be renamed or removed
+ 12 3-13 dim: → trash (1)
+ 13 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== menu: main screen, cursor hidden
+  1|
+  2|  lab-a
+  3|  a@example.com
+  4|
+  5|  ▸ Use here  Pin this box to this account
+  6|    Rename    Give it a name you will rec…
+  7|    Remove    Move it to the trash (resto…
+  8|    Cancel    Leave it alone
+  9|
+ 10|  ↑/↓ move  ⏎ choose  esc back  q close
+--- colour
+  2 3-7 bold: lab-a
+  3 3-15 dim: a@example.com
+  5 3-3 fg=cyan: ▸
+  5 5-12 bold: Use here
+  6 15-42 dim: Give it a name you will rec…
+  7 15-42 dim: Move it to the trash (resto…
+  8 15-28 dim: Leave it alone
+ 10 3-39 dim: ↑/↓ move  ⏎ choose  esc back  q close
+
+=== trash: main screen, cursor hidden
+  1|
+  2|  Claude accounts (box main)
+  3|  ~/.config/cleat/accounts
+  4|
+  5|  ▸ old           removed     c@example.com
+  6|
+  7|    nothing was recorded about this account
+  8|    removed 2d ago, kept 30 days
+  9|
+ 10|  Trash: 1 account, kept 30 days
+ 11|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 3-3 fg=cyan: ▸
+  5 5-7 bold: old
+  7 5-43 dim: nothing was recorded about this account
+  8 5-32 dim: removed 2d ago, kept 30 days
+ 10 3-32 dim: Trash: 1 account, kept 30 days
+ 11 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close
+
+=== end: main screen, cursor at row 13 col 1
+  1|
+  2|  Claude accounts (box main)
+  3|  ~/.config/cleat/accounts
+  4|
+  5|  ▸ old           removed     c@example.com
+  6|
+  7|    nothing was recorded about this account
+  8|    removed 2d ago, kept 30 days
+  9|
+ 10|  Trash: 1 account, kept 30 days
+ 11|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 3-3 fg=cyan: ▸
+  5 5-7 bold: old
+  7 5-43 dim: nothing was recorded about this account
+  8 5-32 dim: removed 2d ago, kept 30 days
+ 10 3-32 dim: Trash: 1 account, kept 30 days
+ 11 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close

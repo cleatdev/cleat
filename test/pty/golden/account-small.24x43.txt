@@ -1,0 +1,58 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-small
+about    cleat account in a window of 43 columns, one too few for the drawn screen: the plain list under the same title, which names the verbs to use and reads no key.
+command  cleat account
+window   24x43 (rows x columns)
+setup    two accounts, lab-a and work, both signed out
+steps    exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 21 col 1
+  1|
+  2|  Claude accounts (box main)
+  3|
+  4|   • default       shared     your own ~/.c
+  5|laude login
+  6|      what every box uses until you pin it
+  7|to a named account
+  8|      cannot be renamed or removed
+  9|     lab-a         signed out a@example.com
+ 10|      no usage recorded for this account
+ 11|      never used in a box
+ 12|     work          signed out b@example.com
+ 13|      no usage recorded for this account
+ 14|      never used in a box
+ 15|
+ 16|  Switch with cleat account <name> [box]. B
+ 17|ack to your shared login with cleat account
+ 18| default.
+ 19|  Rename or remove with cleat account renam
+ 20|e and cleat account rm.
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  4 4-4 fg=green: •
+  4 31-43 dim: your own ~/.c
+  5 1-11 dim: laude login
+  6 7-42 dim: what every box uses until you pin it
+  7 1-18 dim: to a named account
+  8 7-34 dim: cannot be renamed or removed
+  9 31-43 dim: a@example.com
+ 10 7-40 dim: no usage recorded for this account
+ 11 7-25 dim: never used in a box
+ 12 31-43 dim: b@example.com
+ 13 7-40 dim: no usage recorded for this account
+ 14 7-25 dim: never used in a box
+ 16 3-13 dim: Switch with
+ 16 15-40 bold dim: cleat account <name> [box]
+ 16 41-43 dim: . B
+ 17 1-29 dim: ack to your shared login with
+ 17 31-43 bold dim: cleat account
+ 18 2-8 bold dim: default
+ 18 9-9 dim: .
+ 19 3-23 dim: Rename or remove with
+ 19 25-43 bold dim: cleat account renam
+ 20 1-1 bold dim: e
+ 20 3-5 dim: and
+ 20 7-22 bold dim: cleat account rm
+ 20 23-23 dim: .

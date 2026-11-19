@@ -548,6 +548,23 @@ STUB
   assert_output --partial "cleat account"
 }
 
+@test "smoke: cleat account with an account lists it when no terminal can draw the screen" {
+  # The bare verb asks the screen kit whether it can draw and prints the
+  # plain list itself where it cannot: a pipe, here. The real binary under
+  # strict mode, with one stored account and the end of input.
+  mkdir -p "$CLEAT_CONFIG_DIR/accounts/work"
+  chmod 700 "$CLEAT_CONFIG_DIR/accounts" "$CLEAT_CONFIG_DIR/accounts/work"
+  printf 'who\t%s\n' "a@example.com" > "$CLEAT_CONFIG_DIR/accounts/work/meta"
+  run cleat_bin_timeout 10 account < /dev/null
+  assert_success
+  assert_output --partial "Claude accounts"
+  assert_output --partial "work"
+  assert_output --partial "a@example.com"
+  assert_output --partial "Switch with"
+  refute_output --partial "unbound variable"
+  refute_output --partial "$(printf '\033')[?25l"
+}
+
 @test "smoke: cleat account list survives strict mode" {
   run cleat_bin_timeout 10 account list
   assert_success

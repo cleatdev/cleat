@@ -81,7 +81,7 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 | `wait:TEXT` | Waits until `TEXT` is on a row of the screen |
 | `gone:TEXT` | Waits until `TEXT` is on no row |
 | `at:TEXT` | Waits until the cursor sits right after `TEXT` on its row: a typed prompt with everything above it printed |
-| `asks` | Waits until the program has answered the last key and asks for the next. For a screen that is not on the screen kit yet and ends no frame with `ESC[J` (`cleat account`), where `frame` has nothing to count. Also after a `wait:` for a frame that comes back under printed lines when no question stood between (a restore in `cleat session`) |
+| `asks` | Waits until the program has answered the last key and asks for the next. After a `wait:` for a frame that comes back under printed lines when no question stood between (a restore in `cleat session`, a switch and a restore in `cleat account`), where `frame` would be met by the erase that gave the frame's place away. Also for a walk that must hold for a screen as it was drawn before it moved onto the screen kit, which ended no frame with `ESC[J` (the regression tests of each older screen) |
 | `snap:NAME` | Keeps the screen as it is now under `NAME` |
 | `press:KEYS` | Sends the keys one at a time and waits for a frame after each |
 | `key:KEYS` | Sends the keys and waits for nothing |
@@ -118,9 +118,12 @@ Which step after which key:
   comes back under the receipt. A restore asks nothing, so the erase that gives the frame's place to its
   receipt is the first thing written after the key and `frame` would be met by it: use `key:<ENTER>`, then
   `wait:` for the status line of the list that comes back (`wait:Trash: 1 item`), then `asks`.
-- `cleat account` is redrawn in place and ends no frame with
-  `ESC[J`. There every key is one `key:` step followed by `asks`. A key that opens another screen there (its
-  menu) is followed by `wait:` for the last line that screen draws, its key hints, then by `asks`.
+- `cleat account` is on the screen kit since 2026-11-19, the last screen to move. It is walked the same way:
+  `frame`, then `press:`. Enter on an account draws its menu in the place of the list and the right arrow the
+  trash. A rename and a remove ask first: `key:<ENTER>`, then `at:New name:` or `at:Remove it? [y/N]`, then
+  the answer and `frame`. A switch (Use here) and a restore ask nothing: `key:<ENTER>`, then `wait:` for a
+  text of the list that comes back (`wait:switch or edit`, `wait:The trash is empty`), then `asks`. One line
+  of a switch's receipt is 87 columns wide, so a walk that shows it has a window of 100.
 - A key that ends the program is `key:q`, then `exit`.
 
 A lone Esc is handled by the driver. bash only takes `ESC` as the Esc key when nothing follows it for a second, so
@@ -242,8 +245,7 @@ One more rule reads the words of such a screen:
 
 A key has one word on every screen, so a person learns it once. The rule holds the two ends of the line on
 every walk. The items between them are held by `golden/keys.list` (see The key hints). The menu of
-`cleat account` is older than the kit and breaks the rule today. Its scene says so with
-`SCENE_KNOWN` and the step that gives it the words every screen has.
+`cleat account` was the last to break the rule (`q back`) and keeps it since 2026-11-19.
 
 Five more rules read the grammar of such a screen off its cells: where things stand and what colour they have.
 `pty_walk` asks for them (`ptycheck.py frames --grammar`) on every walk of anything but a small program run by
@@ -267,10 +269,9 @@ that ends in `>` in column 3 and the stop before was the same screen. A question
 and is not judged by the grammar. One limit: a walk whose very first stop is an open field has no stop before
 it, so that one stop is held by its golden frame alone. No screen of cleat opens on a field.
 
-The demo screen, `cleat config`, `cleat kit`, `cleat session` and the egress editor are made of the kit's
-builders and keep all five in every window. `cleat account` is older than the kit: its first row is no
-bold name with a dim parenthesis and it has no blank row above its key hints. Its scenes name
-`title` and `foot` in `SCENE_KNOWN` with the step that moves the screen. Three tests of `egress_pty.bats` hold the rules themselves on a small
+The demo screen, `cleat config`, `cleat kit`, `cleat session`, `cleat account` and the egress editor are made
+of the kit's builders and keep all five in every window. No screen is older than the kit any more and no
+scene names a rule in `SCENE_KNOWN`. Three tests of `egress_pty.bats` hold the rules themselves on a small
 program that draws a frame as the builders make one, then the same frame with one line broken for every way a
 rule can break, then a frame with a typed field open and a line broken above it.
 
@@ -329,8 +330,15 @@ column or a colour fails with a diff. There are 51 scenes, 72 files and 341 fram
 | `session-short`, `session-narrow` | 8x80, 24x40 | `cleat session` in the shortest window that draws it, with one session in the window and which of the three it is. Then in the narrowest: titles cut, enter named by one word (`⏎ open`), the menu and the trash with the key hints that fit 40 columns |
 | `session-ctrl-c` | 24x80 | `cleat session` left with Ctrl-C |
 | `session-small` | 24x39 | The plain list of `cleat session` in a window one column too narrow for the drawn one. Its head is cut to the window. Its rows are printed as they are and wrap there |
-| `account-list`, `account-menu` | 24x80 | `cleat account`: the list and an account's menu |
-| `account-ctrl-c` | 24x80 | The one older screen left with Ctrl-C |
+| `account-list` | 24x80 | `cleat account`: the list as it opens on the shared login, `now` on the account the box uses, the cursor on each stored account, then `q`, which closes it with nothing printed under it |
+| `account-menu` | 24x80 | Enter on an account: its menu in the place of the list under the account's name, the cursor on Rename, Esc and the list again |
+| `account-trash` | 24x80 | An account in the trash (`SCENE_SEED=accounts_trash`): the list names it on its status line, the trash behind the right arrow, then the list again |
+| `account-use` | 24x100 | The box put on an account: the receipt in the place of the frame and the list again under it with `now` on that account |
+| `account-rename`, `account-remove`, `account-restore` | 24x80 | An account renamed, removed and put back: the lines of each in the place of the frame, the typed line or the question, then the receipt and the list again under it. The remove ends in the trash, where the removed account stands |
+| `account-emptied` | 24x80 | No stored account left and one in the trash (`SCENE_SEED=accounts_gone`): the line that says so, the trash as the first level with no `esc back`, a restore, then Esc and the accounts |
+| `account-short`, `account-narrow` | 11x80, 24x44 | `cleat account` in the shortest window that draws it, with one account in the window and which of the three it is. Its menu there. Then in the narrowest: logins cut, the menu and the trash with the key hints that fit 44 columns |
+| `account-ctrl-c` | 24x80 | `cleat account` left with Ctrl-C |
+| `account-small` | 24x43 | The plain list of `cleat account` in a window one column too narrow for the drawn one. Its rows are printed as they are and wrap there |
 
 **Read a golden file.** It is plain text, one per scene and window:
 
@@ -397,27 +405,19 @@ To add a scene, write a function `scene_<name>` in `scenes.bash`, add its name t
 | `SCENE_GLOBAL`, `SCENE_BOX` | The lines of a policy on disk before the walk |
 | `SCENE_CLI=validated` | Walks the copy of the binary whose engine check passes |
 | `SCENE_CLI=demo` | Walks `test/pty/demo-screen.bash` and no command of cleat. `SCENE_CMD` is then the demo's own argument, the number of rows it makes up |
-| `SCENE_SCREEN=<name>` | The name the scene's screen has in `_UI_SCREENS` of `bin/cleat` (`egress`, `config`, `kit`, `session`), or in the list the demo adds its own to (`trust`). The first screen the walk stops on must show the title that list holds for the name. Empty only for a screen that is not on the kit yet |
-| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form, or its plain list where the screen has no typed form (`cleat session`). Every screen on the kit has one such scene and one that ends in Ctrl-C |
-| `SCENE_LINE_WRAPS=1` | Lets typed lines wrap (the typed form, the plain list of `cleat session`) |
+| `SCENE_SCREEN=<name>` | The name the scene's screen has in `_UI_SCREENS` of `bin/cleat` (`egress`, `config`, `kit`, `session`, `account`), or in the list the demo adds its own to (`trust`). The first screen the walk stops on must show the title that list holds for the name. Never empty: every screen is on the kit |
+| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form, or its plain list where the screen has no typed form (`cleat session`, `cleat account`). Every screen on the kit has one such scene and one that ends in Ctrl-C |
+| `SCENE_LINE_WRAPS=1` | Lets typed lines wrap (the typed form, the plain lists of `cleat session` and `cleat account`) |
 | `SCENE_CONFIG=home` | Has the config directory under the scratch home, `~/.config/cleat`. For a screen that shows its paths through `_ui_path` |
-| `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`, `kit` enables the flagship kit for the project's main box, `vm8` has the docker stand-in answer `docker info` as a Docker VM of 8 GB with 4 cores does. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
+| `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`, `accounts_trash` those two and a third, `old`, removed two days ago, `accounts_gone` that removed one alone, `kit` enables the flagship kit for the project's main box, `vm8` has the docker stand-in answer `docker info` as a Docker VM of 8 GB with 4 cores does. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
 | `SCENE_KNOWN="<rule>:<step> ..."` | The rules this walk breaks today and the step of the screen kit's plan that mends each. `restored@bash3:7` holds only where bash 3 runs cleat. The golden file says it on a line `known`. Only for a screen that is older than the kit. Never add one for a new screen |
 
-The scenes of `cleat account`, with the one of them that ends in Ctrl-C, are the screen
-as it is today, before it moves onto the screen kit. What they are known to break:
-
-| Scene | Rule | Why |
-|---|---|---|
-| `account-ctrl-c` | `below` | The list stays under the cursor |
-| `account-menu` | `origin` | The menu parks its hidden cursor on the empty line above its rows |
-| every scene of `cleat account` | `title` | The first row of the frame is no bold name with a dim parenthesis |
-| the three scenes of `cleat account` | `foot` | No blank row above the key hints |
-| `account-menu` | `keys` | Words of its own for a key every screen has |
-
-`cleat session` was on this table until 2026-11-19 (later that day than `cleat kit`): its Ctrl-C left the list
-under the cursor (`below`), its menu parked the cursor on an empty line (`origin`), its first row was no
-title and its menu named `q back`. Its scenes name the screen `session` now and no rule they break.
+No scene names a rule in `SCENE_KNOWN` any more. `cleat account` was the last screen on this table, until
+2026-11-19: its Ctrl-C left the list under the cursor (`below`), its menu parked the cursor on an empty line
+(`origin`), its first row was no title, it had no blank row above its key hints (`foot`) and its menu named
+`q back` (`keys`). `cleat session` left it earlier that day and `cleat kit` before that. The switch itself stays
+until the last step of the screen kit's plan takes it out of `pty.bash`: a test of `pty_screens.bats` still
+holds that a word in no known form is refused.
 
 `cleat kit` was on this table until 2026-11-19: its Ctrl-C left the block under the cursor and, under bash
 3.2, a terminal without echo (`below`, `restored`), its first row was no title and its key hints had words of
@@ -498,10 +498,11 @@ asked what it really opened on (`ptycheck.py opens`): at its first stop the hidd
 starts with the title the list holds for the scene's name, or for a typed form a row above the prompt does.
 So a scene cannot name one screen and walk another.
 
-The scenes of the screens that are not on the kit yet name no screen. They are listed by group in
-`NOT_ON_KIT_SCENES` of `pty_screens.bats`, a list that only shrinks: the step that moves a screen gives its
-scenes the screen's name, adds the walk in a window too small and takes its group off the list. A scene on
-that list that names a screen fails the test, so a group cannot stay after its screen has moved.
+The scenes of a screen that is not on the kit yet named no screen. They were listed by group in
+`NOT_ON_KIT_SCENES` of `pty_screens.bats`, a list that only shrank: the step that moved a screen gave its
+scenes the screen's name, added the walk in a window too small and took its group off the list. The list is
+empty since `cleat account` moved on 2026-11-19 and the test holds that it is. A scene with no screen fails
+the test and so does a scene on that list that names one.
 
 ## What the emulator covers
 
@@ -613,10 +614,11 @@ find a service`, `space add a host`) and Enter says what it does on that row. `c
 items from 59 columns and three of them (`↑/↓ move`, `⏎ save`, `q cancel`) in a narrower window, since the line
 is never cut. `cleat kit` does the same for its models: five items from 61 columns, four without `esc back`
 from 51 and three (`↑/↓ move`, `⏎ enable kit`, `q cancel`) in a narrower window. `cleat session` keeps its
-three items and names enter by one word under 42 columns (`⏎ open` where it reads `⏎ rename or delete`). One of
-the 20 is a word of the screen that is not on the kit yet (`q back`). It leaves the list with the step that
-moves that screen. Three left with `cleat kit` on 2026-11-19 (`↑/↓ navigate`, `⏎/→ select`, `←/→ change model`)
-and one with `cleat session` the same day (`← back`, which its trash showed where it now names `esc back`). Two items the editor shows had no walk that stopped
+three items and names enter by one word under 42 columns (`⏎ open` where it reads `⏎ rename or delete`). The
+list holds 19 items. Three left with `cleat kit` on 2026-11-19 (`↑/↓ navigate`, `⏎/→ select`, `←/→ change model`),
+one with `cleat session` the same day (`← back`, which its trash showed where it now names `esc back`) and the
+last word of a screen older than the kit with `cleat account` (`q back`, which its menu showed where it now names
+`esc back` and `q close`). Two items the editor shows had no walk that stopped
 on their row and so were not on the list: `space type the name` (a host with a part to type) and `space find a
 pack` (the flat list behind the Egress row of `cleat config`). The scenes `egress-typed-host` and
 `config-egress-off` stop there now.
@@ -654,8 +656,10 @@ they were not made again on the merged tree.
 - **`cleat config` between 41 and 69 columns** and in project scope under 24 rows. The walks have 100, 80, 70
   and 40 columns and 30, 24, 19 and 18 rows. Unit tests of `config.bats` hold its frame at 58, 59 and 60 columns
   and at every boundary of its rows.
-- **The kit, sessions and accounts pickers** beyond the frames of their scenes: one list, one menu, the trash
-  and Ctrl-C each, at 24x80 only.
+- **The kit, sessions and accounts pickers** beyond the frames of their scenes. Each has its list, its second
+  screen, Ctrl-C, its shortest and its narrowest window and its typed form or plain list. Sessions and accounts
+  have the trash and every action too. A live account switch, which hands a running session over, is in no
+  walk: the stand-in for Docker runs no box.
 - **The look on the validated engine**, but for the frames of `egress-validated` and `egress-mac`.
 - **What the machine reports.** The stand-in names no box. It names no VM size and no core count unless a
   scene's seed plants them. One scene does (`config-note`, a VM of 8 GB with 4 cores). So the memory note of `cleat

@@ -1521,9 +1521,12 @@ QUIT"
   # still names its key. At 41 and at 40 columns, the least width, that is
   # too long for the counter all the same: until 2026-11-15 the kit then left
   # the counter out and a list cut by the window said nowhere that it was
-  # cut. There the label is its first word alone and the counter stays, on
-  # the first rows and on the last. The counter ends two columns short of
-  # the window at every width, where the counters of the egress editor end.
+  # cut. There the label is its first word and the key, so the counter stays
+  # on the first rows and on the last and the key that toggles is still
+  # named: the key hints of a window that narrow leave it out. Until
+  # 2026-11-19 the label was the word Capabilities alone there. The counter
+  # ends two columns short of the window at every width, where the counters
+  # of the egress editor end.
   _cfg_window 19 54
   run _cfg_rows 0
   assert_line "  Capabilities (space toggles host access)  1-3 of 7"
@@ -1535,17 +1538,39 @@ QUIT"
   assert_line "  Capabilities (space toggles)  1-3 of 7"
   _cfg_window 19 41
   run _cfg_rows 0
-  assert_line "  Capabilities                 1-3 of 7"
+  assert_line "  Capabilities (space)         1-3 of 7"
   _cfg_window 19 40
   run _cfg_rows 0
-  assert_line "  Capabilities                1-3 of 7"
+  assert_line "  Capabilities (space)        1-3 of 7"
   run _cfg_rows 7
-  assert_line "  Capabilities                5-7 of 7"
-  # A window of 40 columns that shows every capability keeps the words: no
-  # counter wants their room.
+  assert_line "  Capabilities (space)        5-7 of 7"
+  # A window that shows every capability has no counter. Its label is the
+  # one that fits whole: all its words from 43 columns, fewer under that.
+  # Until 2026-11-19 it was the long one cut in the middle of a word,
+  # (space toggles host ac… at 40 columns.
+  _cfg_window 23 43
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles host access)"
+  _cfg_window 23 42
+  run _cfg_rows 0
+  assert_line "  Capabilities (space toggles)"
   _cfg_window 23 40
   run _cfg_rows 0
-  assert_line "  Capabilities (space toggles host ac…"
+  assert_line "  Capabilities (space toggles)"
+  # At every width the editor is drawn in, both keys the short key hints
+  # leave out are named by a label that stands whole.
+  local w
+  for w in 40 41 42 43 53 54 58; do
+    _cfg_window 19 "$w"
+    run _cfg_rows 0
+    assert_line --regexp '^  Capabilities \(space[ )]'
+    assert_line "  Resources (←/→ changes the value)"
+    assert_line "  ↑/↓ move  ⏎ save  q cancel"
+    _cfg_window 23 "$w"
+    run _cfg_rows 0
+    assert_line --regexp '^  Capabilities \(space[^…]*\)$'
+    assert_line "  Resources (←/→ changes the value)"
+  done
 }
 
 @test "config measure: project scope is drawn from 15 rows, 16 with the line about an ignored egress section. Global scope outside a project is drawn from 16" {
@@ -1927,29 +1952,26 @@ cpus = 8"
   refute_output --partial "Write this .cleat?"
 }
 
-@test "config keys: a key writes one frame and forks nothing" {
+# The real loop of the editor over every row and every key, with a DEBUG trap
+# armed from its first key, in a window of <rows> by <columns>. The trap
+# records, into $TEST_TEMP/forks, any command substitution, any command run
+# in a child process and any command that is not a builtin, a keyword or a
+# function, as the egress editor's test does. The kit's loop runs the frame
+# function and the key function handed to it by name, as "$1" and "$2". The
+# trap sees each of those words twice: in the loop and on the way into the
+# function. Both are let through there and nowhere else.
+#
+# A pipeline of builtins (: | :) forks for each of its parts and shows none
+# of those signs: bash runs the trap for each part in the parent before it
+# forks, so the trap is in no subshell there and the command's text holds
+# no bar. It is seen one command later, by the statuses it leaves: more
+# than one in PIPESTATUS means the command before this one was a pipeline.
+# Until 2026-11-15 the test let such a pipeline pass.
+#
+# The frames go to $TEST_TEMP/frames. K holds the keys and KI how many of
+# them were read.
+_cfg_fork_walk() {                       # <rows> <columns>
   trap - DEBUG
-  # Until 2026-11 every key of cleat config ran eleven processes: the key
-  # reader, the row under the cursor, seven descriptions, the Egress row's
-  # words and the memory note. The real loop runs over every row and every
-  # key with a DEBUG trap armed from its first key. It records any command
-  # substitution, any command run in a child process and any command that is
-  # not a builtin, a keyword or a function, as the egress editor's test does.
-  # The kit's loop runs the frame function and the key function handed to
-  # it by name, as "$1" and "$2". The trap sees each of those words twice: in
-  # the loop and on the way into the function. Both are let through there
-  # and nowhere else.
-  #
-  # A pipeline of builtins (: | :) forks for each of its parts and shows none
-  # of those signs: bash runs the trap for each part in the parent before it
-  # forks, so the trap is in no subshell there and the command's text holds
-  # no bar. It is seen one command later, by the statuses it leaves: more
-  # than one in PIPESTATUS means the command before this one was a pipeline.
-  # Until 2026-11-15 the test let such a pipeline pass.
-  _box_scope=""
-  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/fk-proj"
-  printf '[caps]\ngit\n[resources]\nmemory = 16g\n[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
-  _config_vm_gb() { echo 24; }
   local words log="$TEST_TEMP/forks" me n="${#KNOWN_CAPS[@]}" i
   words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
   me="${BASHPID:-}"
@@ -1990,11 +2012,23 @@ cpus = 8"
     _UI_KEY="${K[$KI]:-QUIT}"
     KI=$((KI + 1))
   }
-  _cfg_window 30 80
+  _cfg_window "$1" "$2"
   _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/fk-proj" > "$TEST_TEMP/frames" < /dev/null
   trap - DEBUG
   set +T
-  run cat "$log"
+}
+
+@test "config keys: a key writes one frame and forks nothing" {
+  # Until 2026-11 every key of cleat config ran eleven processes: the key
+  # reader, the row under the cursor, seven descriptions, the Egress row's
+  # words and the memory note. The real loop runs over every row and every
+  # key with a DEBUG trap armed from its first key (_cfg_fork_walk).
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/fk-proj"
+  printf '[caps]\ngit\n[resources]\nmemory = 16g\n[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  _config_vm_gb() { echo 24; }
+  _cfg_fork_walk 30 80
+  run cat "$TEST_TEMP/forks"
   assert_output ""
   run cat "$DOCKER_CALLS"
   assert_output ""
@@ -2005,6 +2039,59 @@ cpus = 8"
   assert_equal "${#lines[@]}" "${#K[@]}"
   run grep -c "Cancelled." "$TEST_TEMP/frames"
   assert_output "1"
+}
+
+@test "config keys: a key forks nothing where the window cuts the list and has the short key hints, nor where the memory note has one line or two" {
+  # The walk above runs in one window, tall and wide: every capability in
+  # view, the whole key hints, the memory note in a pane of its own. Three
+  # branches of the frame were under no fork test until 2026-11-19: the
+  # counter of a list the window cuts, the key hints of a window under 59
+  # columns and the note where a short window has no row for its blank line.
+  # A command substitution planted in any of them passed every test of this
+  # file. The same walk in the windows that reach them.
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/fk-proj"
+  printf '[caps]\ngit\n[resources]\nmemory = 8g\n[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  # A VM of 8 GB: the editor opens on a ceiling that is the whole of it, so
+  # the note speaks from the first frame.
+  _config_vm_gb() { echo 8; }
+  local size plain="$TEST_TEMP/frames.plain"
+  for size in "19 40" "24 80" "25 80"; do
+    _cfg_fork_walk $size
+    run cat "$TEST_TEMP/forks"
+    assert_output ""
+    run cat "$DOCKER_CALLS"
+    assert_output ""
+    assert_equal "$KI" "${#K[@]}"
+    run grep -o $'\033\\[J' "$TEST_TEMP/frames"
+    assert_equal "${#lines[@]}" "${#K[@]}"
+    # The walk went through the branch its window is here for.
+    _cfg_plain < "$TEST_TEMP/frames" > "$plain"
+    case "$size" in
+      "19 40")
+        run grep -c "Capabilities (space)        1-3 of 7" "$plain"
+        assert [ "$output" -ge 1 ]
+        run grep -c "Capabilities (space)        5-7 of 7" "$plain"
+        assert [ "$output" -ge 1 ]
+        run grep -c "↑/↓ move  ⏎ save  q cancel" "$plain"
+        assert_output "${#K[@]}"
+        run grep -c "space toggle  ←/→ change" "$plain"
+        assert_output 0 ;;
+      "24 80")
+        # One line of the note, which ends in an ellipsis. No blank line
+        # above it.
+        run grep -c "^    ! 8 GB is the whole Docker VM.*…\$" "$plain"
+        assert [ "$output" -ge 1 ]
+        run grep -c "starves the daemon" "$plain"
+        assert_output 0 ;;
+      "25 80")
+        # Both lines of the note, the second two columns further right.
+        run grep -c "^    ! 8 GB is the whole Docker VM" "$plain"
+        assert [ "$output" -ge 1 ]
+        run grep -c "^      starves the daemon" "$plain"
+        assert [ "$output" -ge 1 ] ;;
+    esac
+  done
 }
 
 @test "config editor: a window too small for the frame, or a terminal that takes no escape sequence, runs the typed form" {
@@ -2165,6 +2252,62 @@ hooks"
   run _read_section_from_file "$f" box.dev.resources cpus
   assert_output "8"
   # The project's own are as they were.
+  run _read_caps_from_file "$f" ""
+  assert_output "git"
+  run _read_section_from_file "$f" resources memory
+  assert_output "2g"
+  run _read_section_from_file "$f" resources cpus
+  assert_output "2"
+}
+
+@test "config editor: for a box the typed form shows the box's own ticks and values and saves them into the box's sections" {
+  # The typed form of cleat config <box> takes the box from its caller for
+  # three reads and for the save, as the drawn editor does. It is what a
+  # pipe and a window too small get. No test held any of the four until
+  # 2026-11-19: with the box lost the form shows the project's ticks and
+  # values and done writes them into the box's sections, or writes the box's
+  # edit into the project's sections, which grants it to every box.
+  local proj="$TEST_TEMP/bt-proj" f
+  mkdir -p "$proj"
+  f="$proj/.cleat"
+  printf '%s\n' "[caps]" git "[resources]" "memory = 2g" "cpus = 2" \
+    "[box.dev.caps]" ssh "[box.dev.resources]" "memory = 6g" "cpus = 4" > "$f"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _box_scope=dev
+  # Nothing typed but done: what the form shows is what it read. What it
+  # saves is what it shows.
+  _config_picker_text "$f" project "$proj" <<< "done" > "$TEST_TEMP/out"
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_line --regexp '^    \[·\] git '
+  assert_line --regexp '^    \[✔\] ssh '
+  assert_line "  Resources: memory=6g  cpus=4"
+  assert_output --partial "Saved to"
+  assert_output --partial "(box dev)"
+  # The box's sections are what they were and so are the project's own.
+  run _read_caps_from_file "$f" dev
+  assert_output "ssh"
+  run _read_section_from_file "$f" box.dev.resources memory
+  assert_output "6g"
+  run _read_section_from_file "$f" box.dev.resources cpus
+  assert_output "4"
+  run _read_caps_from_file "$f" ""
+  assert_output "git"
+  run _read_section_from_file "$f" resources memory
+  assert_output "2g"
+  run _read_section_from_file "$f" resources cpus
+  assert_output "2"
+  # An edit typed there lands in the box's sections and nowhere else.
+  _config_picker_text "$f" project "$proj" <<< $'hooks\nmemory 8g\ncpus 3\ndone' > "$TEST_TEMP/out"
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_output --partial "(box dev)"
+  run _read_caps_from_file "$f" dev
+  assert_output "ssh
+hooks"
+  run _read_section_from_file "$f" box.dev.resources memory
+  assert_output "8g"
+  run _read_section_from_file "$f" box.dev.resources cpus
+  assert_output "3"
   run _read_caps_from_file "$f" ""
   assert_output "git"
   run _read_section_from_file "$f" resources memory

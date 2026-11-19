@@ -789,72 +789,118 @@ _mk_trashed() {
   [ "${_ACCT_WHO[0]}" = "no login was recorded" ]
 }
 
-@test "account: the trash frame keeps the page + 4 invariant the live one has" {
-  # The cursor-up reposition walks _ACCT_PAGE + 4 lines in both views. A view
-  # that drew one line more or fewer would leave the list walking down the
-  # screen one row per keypress.
-  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+@test "account: the frame is its rows and eight lines, nine while the status line speaks, among the accounts and in the trash" {
+  # The viewport is sized by these numbers (_ACCOUNTS_CHROME_LINES and the
+  # status line _accounts_measure counts). A frame that drew a line more
+  # would pass the window's rows less one wherever the list fills it and the
+  # screen would give way to the plain list. The lines are counted as they
+  # are written, the empty ones too. Then held against the kit's own count.
+  _acct_window 24 100
+  _mk_account one; _mk_account two
+  _ACCT_VIEW="live"
+  _accounts_load_rows one
+  assert_equal "$_ACCT_N" 3
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 11
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 11
+  # With a trash to name, the status line stands above the key hints.
+  _ACCT_TRASH_N=1
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 12
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 12
+  # The trash always says what it holds.
   _mk_trashed work 1788996400
   _mk_trashed other 1788996401
   _ACCT_VIEW="trash"
   _accounts_load_trash_rows
-  _accounts_measure "$_ACCT_N"
-  [ "$_ACCT_N" -eq 2 ]
-  [ "$(_acct_draw_lines _accounts_frame 0 0 "$_ACCT_PAGE" 100 "$_ACCT_N")" -eq "$(( _ACCT_PAGE + 4 ))" ]
-  # And an EMPTY trash still draws the full block, or the reposition would walk
-  # past the top of the frame the moment the last item was restored.
+  assert_equal "$_ACCT_N" 2
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 11
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 11
+  # An empty trash has no row and no pane to say what a row is: the head, the
+  # status line and the key hints.
   rm -rf "$CLEAT_ACCOUNTS_DIR/.trash"
   _accounts_load_trash_rows
-  _accounts_measure "$_ACCT_N"
-  [ "$(_acct_draw_lines _accounts_frame 0 0 "$_ACCT_PAGE" 100 "$_ACCT_N")" -eq "$(( _ACCT_PAGE + 4 ))" ]
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 5
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 5
 }
 
 @test "account: the trash view says restore and says how to get back" {
+  ui_utf8
+  _acct_window 24 100
   _mk_trashed work 1788996400
   _ACCT_VIEW="trash"
   _accounts_load_trash_rows
-  _accounts_frame 0 0 1 100 "$_ACCT_N" > "$TEST_TEMP/frame.out" 2>/dev/null
-  grep -q "restore" "$TEST_TEMP/frame.out"
-  grep -q "back" "$TEST_TEMP/frame.out"
-  grep -q "Trash: 1 account, kept 30 days" "$TEST_TEMP/frame.out"
+  run _acct_text
+  assert_line "  Trash: 1 account, kept 30 days"
+  assert_line "  ↑/↓ move  ⏎ restore  esc back  q close"
+  _mk_trashed other 1788996401
+  _accounts_load_trash_rows
+  run _acct_text
+  assert_line "  Trash: 2 accounts, kept 30 days"
+  # A row of the trash: the name, the word removed where a state stands and
+  # whose login it was. The pane says when it went.
+  assert_line --index 2 "  ▸ other         removed     no login was recorded"
+  assert_line --index 4 "    nothing was recorded about this account"
+  assert_line --index 5 --regexp '^    removed .*, kept 30 days$'
 }
 
 @test "account: an empty trash says so rather than drawing nothing" {
+  ui_utf8
+  _acct_window 24 100
   _ACCT_VIEW="trash"
   _accounts_load_trash_rows
-  [ "$_ACCT_N" -eq 0 ]
-  _accounts_frame 0 0 1 100 0 > "$TEST_TEMP/frame.out" 2>/dev/null
-  grep -q "The trash is empty" "$TEST_TEMP/frame.out"
+  assert_equal "$_ACCT_N" 0
+  run _acct_text
+  assert_line --index 0 "  Claude accounts (box main)"
+  assert_line --index 2 "  The trash is empty"
+  assert_line --index 3 "  ↑/↓ move  ⏎ restore  esc back  q close"
+  assert_equal "${#lines[@]}" 4
 }
 
-@test "account: the live frame advertises the trash only when there is one" {
-  _term_cols() { echo 100; }
+@test "account: the list names the trash on its status line only when there is one" {
+  ui_utf8
+  _acct_window 24 100
   _mk_account one
   _ACCT_VIEW="live"
   _accounts_load_rows one
   _ACCT_TRASH_N=0
-  _accounts_frame 0 0 "$_ACCT_N" 100 "$_ACCT_N" > "$TEST_TEMP/empty.out" 2>/dev/null
-  run grep -q "trash" "$TEST_TEMP/empty.out"
-  assert_failure
+  run _acct_text
+  refute_output --partial "trash"
+  # No status line at all: the key hints follow the pane's two lines.
+  assert_line --index 4 "    what every box uses until you pin it to a named account"
+  assert_line --index 5 "    cannot be renamed or removed"
+  assert_line --index 6 "  ↑/↓ move  ⏎ switch or edit  q close"
   _ACCT_TRASH_N=2
-  _accounts_frame 0 0 "$_ACCT_N" 100 "$_ACCT_N" > "$TEST_TEMP/full.out" 2>/dev/null
-  grep -q "trash (2)" "$TEST_TEMP/full.out"
+  run _acct_text
+  # At column 3, right above the key hints, with the key that opens it.
+  assert_line --index 6 "  → trash (2)"
+  assert_line --index 7 "  ↑/↓ move  ⏎ switch or edit  q close"
 }
 
-@test "account: the trash pointer never widens the narrowest supported frame" {
-  # It sits on the counter line and not the hint line for exactly this reason:
-  # the hint is already 37 columns against a 44-column minimum, and a wrapped
-  # line walks the whole block down the screen one row per keypress.
+@test "account: the status line never widens the narrowest supported frame" {
+  # The trash and the held logins are named on the status line and not among
+  # the key hints, which fill the narrowest window. A line too long for the
+  # window is cut at its end, where the command for the held logins stands:
+  # the key that opens the trash stays.
+  ui_utf8
+  _acct_window 24 44
   _mk_account one
   _ACCT_VIEW="live"
   _accounts_load_rows one
   _ACCT_TRASH_N=99
-  _accounts_frame 0 0 1 44 1 > "$TEST_TEMP/frame.out" 2>/dev/null
-  local widest
-  widest="$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$TEST_TEMP/frame.out" \
-    | sed 's/↑/^/g; s/↓/v/g; s/⏎/E/g; s/▸/>/g; s/·/./g; s/…/./g; s/•/o/g; s/→/-/g; s/←/-/g' \
-    | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }')"
-  [ "$widest" -le 44 ]
+  _ACCT_HELD_N=99
+  _acct_frame > "$TEST_TEMP/frame.out"
+  run _acct_widest "$TEST_TEMP/frame.out"
+  assert [ "$output" -le 43 ]
+  assert [ "$output" -ge 40 ]
+  run _acct_text
+  assert_line --regexp '^  → trash \(99\)  held \(99\): cleat ac.*…$'
 }
 
 @test "account: the picker crosses to the trash and restores from it" {
@@ -891,12 +937,23 @@ _mk_trashed() {
   # would throw the user back to a shell prompt for a keypress that means
   # nothing.
   _pass_gates
-  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _acct_window 24 100
   _mk_account keep
-  _acct_keys RIGHT ENTER QUIT
+  _acct_keys RIGHT ENTER OTHER QUIT
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
-  assert_output --partial "Cancelled"
+  # The empty trash stood before enter, after it and after the key that does
+  # nothing. All four keys were read: the screen closed on the last.
+  assert_equal "$(printf '%s\n' "$output" | grep -c "The trash is empty")" 3
+  # Nothing was handed to a restore: no line of one was printed and the
+  # frame never gave way, so the cursor was hidden once, as the screen
+  # opened.
+  refute_output --partial "No removed account"
+  refute_output --partial "already an account"
+  refute_output --partial "✖"
+  assert_equal "$(printf '%s\n' "$output" | grep -o "$(printf '\033')\[?25l" | grep -c .)" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
 }
 
 @test "account: removing the last account shows the trash instead of dropping out" {
@@ -926,6 +983,106 @@ _mk_trashed() {
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
   [ -d "$CLEAT_ACCOUNTS_DIR/my-work" ]
+}
+
+@test "account: a restore prints its receipt in the frame's place and the trash comes back under it" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_account keep
+  _mk_account work
+  _mk_account other
+  _account_trash work
+  _account_trash other
+  _acct_keys RIGHT ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  # The frame gives way: up onto the blank line the region opened with,
+  # everything below erased, the cursor shown for the printed lines.
+  run cat "$TEST_TEMP/tui.out"
+  assert_output --partial $'\r\033[1A\033[J\033[?25h'
+  # One blank line above the receipt: the one the region opened with.
+  _acct_shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  run sed -n '/⏎ restore  esc back  q close/,/Restored/p' "$TEST_TEMP/shown"
+  assert_output --regexp $'q close\n\n  ✔ Restored other\n'
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line --regexp "Restored .*other"
+  # The trash of two before the restore, of one after it, listed anew.
+  assert_line "  Trash: 2 accounts, kept 30 days"
+  assert_line "  Trash: 1 account, kept 30 days"
+  refute_output --partial "Cancelled."
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/other" ]
+  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/work" ]
+}
+
+@test "account: with no named account left the trash is the first level: esc closes the screen, the left arrow does nothing and the key hints name no way back" {
+  # There is no list to go back to. Until 2026-11 only the left arrow knew
+  # that. On the screen kit esc goes one level back, so it would have gone to
+  # a list of the shared login alone, which shows the trash again under one
+  # more copy of the same line, on every press.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account work
+  _account_trash work
+  _acct_keys LEFT ESC OTHER
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "No named accounts left. Showing the trash.")" 1
+  assert_line "  ↑/↓ move  ⏎ restore  q close"
+  refute_output --partial "esc back"
+  # The line stands under one blank line and the trash under one more.
+  run head -c 400 "$TEST_TEMP/tui.out"
+  assert_output --regexp $'^\n\033\\[\\?25l\r\033\\[1A\033\\[J\033\\[\\?25h\n[^\n]*No named accounts left\\. Showing the trash\\.[^\n]*\n\n\033\\[\\?25l  [^\n]*Claude accounts'
+  # Two keys were read: the left arrow, which changed nothing, then esc,
+  # which closed the screen.
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
+  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/work" ]
+}
+
+@test "account: a restore from the trash an emptied list opened on gives the list back to esc" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_account work
+  _mk_account other
+  _account_trash work
+  _account_trash other
+  # Enter restores the first row. Esc then goes back to the accounts, where
+  # the restored one stands. Then q closes.
+  _acct_keys ENTER ESC OTHER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line "  ↑/↓ move  ⏎ restore  q close"
+  assert_line "  ↑/↓ move  ⏎ restore  esc back  q close"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" 2
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
+}
+
+@test "account: each view keeps its own cursor across the trash and back" {
+  # The row enter acts on must be the row the cursor was left on. A right
+  # arrow in the trash that stored the trash's cursor as the list's own would
+  # bring the list back with the cursor on another account.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account aaa; _mk_account bbb; _mk_account ccc
+  # The newer one is the trash's first row.
+  _mk_trashed xxx 1788996400
+  _mk_trashed yyy 1788996401
+  # Down twice among the accounts (bbb), into the trash, down once there
+  # (xxx), a right arrow that does nothing, back, into the trash again and
+  # back. The row under the cursor in each of the nine frames.
+  _acct_keys DOWN DOWN RIGHT DOWN RIGHT LEFT RIGHT ESC QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" | grep '▸' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ \([a-z]*\) .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "default
+aaa
+bbb
+yyy
+xxx
+xxx
+bbb
+xxx
+bbb"
 }
 
 @test "account: cleat account trash lists the removed ones" {
@@ -1173,46 +1330,192 @@ _mk_trashed() {
 
 # ── the picker ─────────────────────────────────────────────────────────────
 
-_acct_draw_lines() {
-  "$@" > "$TEST_TEMP/frame.out" 2>/dev/null
-  wc -l < "$TEST_TEMP/frame.out" | tr -d ' '
-}
+# The keys of a walk. The account screen is on the screen kit and reads its
+# keys through the kit's reader, so this is the seam every screen's tests
+# share (ui_keys, test/setup.bash) under the name the tests of this file have
+# always used. Once the words are spent every read is answered QUIT and a
+# screen that never leaves on it ends its test with the reason.
+_acct_keys() { ui_keys "$@"; }
 
-_acct_keys() {
-  printf '%s\n' "$@" > "$TEST_TEMP/keys"
-  _read_keypress() {
-    local f="$TEST_TEMP/keys" k
-    k="$(head -n1 "$f" 2>/dev/null)"
-    tail -n +2 "$f" > "$f.rest" 2>/dev/null && mv "$f.rest" "$f" 2>/dev/null
-    [ -n "$k" ] && echo "$k" || echo QUIT
+# A walk whose window changes under it. The word RESIZE:<rows>x<columns> among
+# the keys makes the terminal that size and tells the screen so with a real
+# SIGWINCH, as a terminal does, then counts as a key that does nothing.
+_acct_keys_resizing() {
+  ui_keys "$@"
+  eval "_ui_key_plain() $(declare -f _ui_key | sed 1d)"
+  _ui_key() {
+    _ui_key_plain
+    case "$_UI_KEY" in
+      RESIZE:*)
+        local size="${_UI_KEY#RESIZE:}"
+        eval "_term_rows() { echo ${size%x*}; }; _term_cols() { echo ${size#*x}; }"
+        sh -c 'kill -WINCH $PPID'
+        _UI_KEY=OTHER ;;
+    esac
   }
 }
 
-@test "account: the frame is page + 4 lines whatever the list length" {
-  _term_rows() { echo 24; }; _term_cols() { echo 100; }
-  _mk_account one; _mk_account two
-  _accounts_load_rows one
-  _accounts_measure "$_ACCT_N"
-  # Two stored accounts plus the shared-login row.
-  [ "$_ACCT_N" -eq 3 ]
-  [ "$(_acct_draw_lines _accounts_frame 0 0 "$_ACCT_PAGE" 100 "$_ACCT_N")" -eq 7 ]
+# The window of a test, as rows and columns.
+_acct_window() { eval "_term_rows() { echo ${1:-24}; }; _term_cols() { echo ${2:-100}; }"; }
+
+# The list's frame for the rows a test loaded, one line a frame line, as the
+# screen kit would write it: the colours and the erase at each line's end are
+# in. The window is the test's own. bats drops the empty lines of an output,
+# so in $lines the title is 0, the path 1 and the first row 2.
+_acct_frame() {
+  _ui_colours
+  # The head of the box every test of this file walks, unless the test set
+  # another.
+  if [ -z "$_ACCT_WHAT" ]; then _accounts_head main; fi
+  _ACCT_GEOM_DIRTY=1
+  _accounts_list_frame
+  printf '%s\n' "$_UI_F"
 }
 
-@test "account: the detail pane keeps its height for a row that has nothing to say" {
-  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+# The menu's frame for one row of the loaded list, the same way.
+_acct_menu() {   # $1 = the row, $2 = the menu's cursor
+  _ui_colours
+  _ui_measure
+  _ACCT_CURSOR="$1"
+  _ACCT_MENU="$2"
+  _accounts_menu_frame
+  printf '%s\n' "$_UI_F"
+}
+
+# Either frame as a terminal shows it: no escape sequence left.
+_acct_text() { _acct_frame | sed $'s/\033\\[[0-9;]*[A-Za-z]//g'; }
+_acct_menu_text() { _acct_menu "$@" | sed $'s/\033\\[[0-9;]*[A-Za-z]//g'; }
+
+# How many lines a file of frame lines holds, the empty ones counted.
+_acct_count() { wc -l < "$1" | tr -d ' '; }
+
+# What a walk wrote, as text in the order it was written: a new line where a
+# paint ends (its erase below the frame and the return to column 1), then no
+# escape sequence and no carriage return left. Each frame's lines stand on
+# lines of their own, the first after the way up of the paint before it.
+_acct_shown() {   # $1 = the file a walk wrote into
+  sed $'s/\033\\[J\r\033\\[[0-9]*A/\\\n/g' "$1" | sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' | tr -d '\r'
+}
+
+# Widest line of a draw in the columns the screen kit budgets: two for each
+# glyph a terminal may draw wide (the arrows, the ellipsis, the dots) and one
+# for the cursor's mark and the enter sign. No line a builder makes passes
+# the window's last column but one.
+_acct_widest() {   # $1 = a file of frame lines
+  sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$1" \
+    | sed 's/↑/^^/g; s/↓/vv/g; s/→/>>/g; s/←/<</g; s/…/../g; s/·/../g; s/●/oo/g; s/○/oo/g; s/▸/>/g; s/⏎/E/g; s/✔/v/g; s/✖/x/g' \
+    | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }'
+}
+
+# Counts frames of the list of accounts in the output of a walk. Not by
+# "↑/↓ move", which the menu's key hints carry too.
+_acct_hints() { printf '%s\n' "$output" | grep -c "⏎ switch or edit"; }
+
+@test "account: the list's frame is the title, the accounts directory, a row an account, the pane and the key hints" {
+  ui_utf8
+  _acct_window 24 80
+  _account_ensure_dir lab-a
+  _account_ensure_dir work
+  _account_meta_set lab-a who a@example.com
+  _account_meta_set work who b@example.com
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 0 "  Claude accounts (box main)"
+  assert_line --index 1 "  ~/.config/cleat/accounts"
+  # The name at column 5, the state at column 19, the login at column 31 and
+  # the word now at column 75 on the account the box uses.
+  assert_line --index 2 "  ▸ default       shared      your own ~/.claude login                    now"
+  assert_line --index 3 "    lab-a         signed out  a@example.com"
+  assert_line --index 4 "    work          signed out  b@example.com"
+  assert_line --index 5 "    what every box uses until you pin it to a named account"
+  assert_line --index 6 "    cannot be renamed or removed"
+  assert_line --index 7 "  ↑/↓ move  ⏎ switch or edit  q close"
+  assert_equal "${#lines[@]}" 8
+  # One blank line after the head, one above the pane and one above the key
+  # hints. No other.
+  _acct_frame | sed $'s/\033\\[[0-9;]*[A-Za-z]//g' > "$TEST_TEMP/frame.out"
+  run grep -n '^$' "$TEST_TEMP/frame.out"
+  assert_output "3:
+7:
+10:"
+}
+
+@test "account: the word now marks the account the box uses and nothing else does" {
+  # Ruling R4 of the screen kit's plan. Until 2026-11 a green bullet stood
+  # beside the cursor on that row.
+  ui_utf8
+  _acct_window 24 80
+  _account_ensure_dir lab-a
+  _account_ensure_dir work
+  _accounts_load_rows work
+  run _acct_text
+  assert_line --index 2 "  ▸ default       shared      your own ~/.claude login"
+  assert_line --index 3 "    lab-a         signed out  not used yet"
+  assert_line --index 4 "    work          signed out  not used yet                                now"
+  refute_output --partial "•"
+  # Dim, as a tag is, on the row under the cursor too. With the colours in,
+  # an empty line of the frame is no empty line of the output: the first row
+  # is line 3.
+  _ACCT_CURSOR=2
+  run _acct_frame
+  assert_line --index 5 --partial $'\033[2mnow\033[0m'
+}
+
+@test "account: under the cursor the name is bold and the rest of the row loses its dim" {
+  ui_utf8
+  _acct_window 24 80
+  _account_ensure_dir lab-a
+  _account_meta_set lab-a who a@example.com
+  _accounts_load_rows default
+  _ACCT_CURSOR=1
+  run _acct_frame
+  # Off the cursor: the name in the default colour, the state and the login
+  # dim with the tag. With the colours in, an empty line of the frame is no
+  # empty line of the output: the first row is line 3.
+  assert_line --index 3 --partial $'    default     \033[2m  shared      your own ~/.claude login'
+  # Under it: the cyan mark at column 3, the name bold, the rest plain.
+  assert_line --index 4 $'  \033[0;36m▸\033[0m \033[1mlab-a       \033[0m  signed out  a@example.com\033[K'
+}
+
+@test "account: the pane keeps its two lines for a row that has nothing to say" {
+  # The foot must not move when the cursor does.
+  _acct_window 24 100
   _mk_account one
   _accounts_load_rows one
-  _accounts_measure "$_ACCT_N"
-  [ "$(_acct_draw_lines _accounts_frame 0 0 "$_ACCT_PAGE" 100 "$_ACCT_N")" -eq 6 ]
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 10
+  _ACCT_D1[1]=""
+  _ACCT_D2[1]=""
+  _ACCT_CURSOR=1
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 10
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 10
 }
 
-@test "account: the frame normalises a hostile offset instead of aborting" {
+@test "account: the frame normalises a hostile cursor and offset instead of aborting" {
   # A negative subscript aborts bash 3.2 outright and silently renders the
   # wrong rows on bash 5.
+  ui_utf8
+  _acct_window 24 100
   _mk_account one
   _accounts_load_rows one
-  run _accounts_frame -5 -9 2 100 1
+  _ACCT_CURSOR=-5
+  _ACCT_OFFSET=-9
+  run _acct_text
   assert_success
+  assert_line --index 2 --regexp '^  ▸ default '
+  assert_equal "${#lines[@]}" 7
+  _ACCT_CURSOR=""
+  _ACCT_OFFSET=""
+  run _acct_text
+  assert_success
+  assert_line --index 2 --regexp '^  ▸ default '
+  _ACCT_CURSOR=99
+  _ACCT_OFFSET=99
+  run _acct_text
+  assert_success
+  assert_line --index 3 --regexp '^  ▸ one '
 }
 
 @test "account: the viewport is sized from the terminal" {
@@ -1221,8 +1524,84 @@ _acct_keys() {
   _term_rows() { echo 14; }; _term_cols() { echo 100; }
   _accounts_load_rows one
   _accounts_measure "$_ACCT_N"
-  # 14 rows - 9 of chrome = a 5-row viewport.
-  [ "$_ACCT_PAGE" -eq 5 ]
+  # 14 rows - 9 of chrome = 5 rows. A list of ten is cut by them, so one more
+  # goes to the status line that says which of the ten are shown: 4. Until
+  # 2026-11 the frame had no such line and nothing said a list was cut.
+  assert_equal "$_ACCT_PAGE" 4
+  assert_equal "$_ACCT_SAYS" 1
+  # A window that holds the whole list has no status line to give a row to:
+  # ten rows and nine lines are 19.
+  _term_rows() { echo 19; }
+  _accounts_measure "$_ACCT_N"
+  assert_equal "$_ACCT_PAGE" 10
+  assert_equal "$_ACCT_SAYS" 0
+  # One row less and it is cut: 18 - 9 - 1.
+  _term_rows() { echo 18; }
+  _accounts_measure "$_ACCT_N"
+  assert_equal "$_ACCT_PAGE" 8
+  assert_equal "$_ACCT_SAYS" 1
+  # A trash or a held login to name takes the row as well, whole list or not.
+  _term_rows() { echo 30; }
+  _ACCT_TRASH_N=1
+  _accounts_measure "$_ACCT_N"
+  assert_equal "$_ACCT_PAGE" 10
+  assert_equal "$_ACCT_SAYS" 1
+  _ACCT_TRASH_N=0
+  _ACCT_HELD_N=1
+  _accounts_measure "$_ACCT_N"
+  assert_equal "$_ACCT_SAYS" 1
+  _ACCT_HELD_N=0
+  _ACCT_VIEW=trash
+  _accounts_measure "$_ACCT_N"
+  assert_equal "$_ACCT_SAYS" 1
+  # The fewest rows of all still leave the cursor a row.
+  _ACCT_VIEW=live
+  _term_rows() { echo 5; }
+  _accounts_measure "$_ACCT_N"
+  assert_equal "$_ACCT_PAGE" 1
+  # A measure clears the mark that asked for it.
+  assert_equal "$_ACCT_GEOM_DIRTY" 0
+}
+
+@test "account: a list the window cuts says on its status line which rows it shows and follows the cursor" {
+  ui_utf8
+  local i
+  for i in 1 2 3 4 5 6 7 8 9; do _mk_account "acct$i"; done
+  _acct_window 14 100
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 2 --regexp '^  ▸ default '
+  assert_line --index 5 --regexp '^    acct3 '
+  assert_line --index 8 "  1-4 of 10"
+  # 13 lines in a window of 14: the frame keeps one row of what stood above.
+  _acct_frame > /dev/null
+  assert_equal "$_UI_N" 13
+  _ACCT_CURSOR=9
+  run _acct_text
+  assert_line --index 2 --regexp '^    acct6 '
+  assert_line --index 5 --regexp '^  ▸ acct9 '
+  assert_line --index 8 "  7-10 of 10"
+  # The window stays put while the cursor is inside it: one row up and the
+  # same four accounts are shown.
+  _acct_frame > /dev/null
+  _ACCT_CURSOR=8
+  run _acct_text
+  assert_line --index 2 --regexp '^    acct6 '
+  assert_line --index 4 --regexp '^  ▸ acct8 '
+  assert_line --index 8 "  7-10 of 10"
+  _acct_frame > /dev/null
+  _ACCT_CURSOR=9
+  # With a trash the two share the line, the counter first.
+  _ACCT_TRASH_N=3
+  run _acct_text
+  assert_line --index 8 "  7-10 of 10  → trash (3)"
+  # The trash counts its own.
+  _ACCT_VIEW=trash
+  for i in 1 2 3 4 5 6; do _mk_trashed "gone$i" "178899640$i"; done
+  _accounts_load_trash_rows
+  _ACCT_CURSOR=0
+  run _acct_text
+  assert_line --index 8 "  Trash: 1-4 of 6, kept 30 days"
 }
 
 @test "account: the cursor cannot end up on a row that is not drawn" {
@@ -1235,16 +1614,25 @@ _acct_keys() {
   [ "$_ACCT_OFFSET" -eq 1 ]
 }
 
-@test "account: a row is truncated to the terminal width, never wrapped" {
+@test "account: a row is cut to the window, never wrapped" {
+  ui_utf8
+  _acct_window 24 50
   _mk_account one
   _account_meta_set one who "a-very-long-email-address-that-would-wrap@some-long-domain.example.com"
   _accounts_load_rows one
-  _accounts_frame 0 0 1 50 1 > "$TEST_TEMP/frame.out" 2>/dev/null
-  local widest
-  widest="$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$TEST_TEMP/frame.out" \
-    | sed 's/↑/^/g; s/↓/v/g; s/⏎/E/g; s/▸/>/g; s/·/./g; s/…/./g; s/•/o/g' \
-    | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }')"
-  [ "$widest" -le 50 ]
+  _acct_frame > "$TEST_TEMP/frame.out"
+  # No line passes the window's last column but one, by the kit's budget: two
+  # columns for the ellipsis and the arrows.
+  run _acct_widest "$TEST_TEMP/frame.out"
+  assert [ "$output" -le 49 ]
+  assert [ "$output" -ge 46 ]
+  run _acct_text
+  # The login is the part that is cut. On the row of the account in use it
+  # ends one column before the tag.
+  assert_line --index 3 "    one           ok          a-very-long…  now"
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 3 "    one           ok          a-very-long-email…"
 }
 
 @test "account: the shared login is always the first row, so the picker is not a one-way door" {
@@ -1288,20 +1676,92 @@ _acct_keys() {
   assert_failure
 }
 
-@test "account: q closes the picker" {
+@test "account: q closes the list with nothing printed under it" {
+  # Nothing was pending, so there is nothing to call cancelled: the frame
+  # stays, one blank line under it. The cursor and echo come back.
+  _acct_window 24 100
   _mk_account one
   _acct_keys QUIT
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
-  assert_output --partial "Cancelled."
+  refute_output --partial "Cancelled."
+  # The way out, after the one paint: down the frame's ten lines less one,
+  # two newlines, the cursor shown. Nothing after it.
+  assert_output --regexp $'\033\\[J\r\033\\[9A\033\\[9B\r\n\n\033\\[\\?25h$'
+}
+
+@test "account: esc closes the list as q does" {
+  _acct_window 24 100
+  _mk_account one
+  _acct_keys ESC OTHER
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
+  assert_success
+  refute_output --partial "Cancelled."
+  assert_equal "$(_acct_hints)" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 1
+}
+
+@test "account: a second run of the screen in one shell starts on its first row with a way back from the trash" {
+  # What a run before left in the shell is not this run's: a cursor on its
+  # third row, a trash that was the first level.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one; _mk_account two
+  _mk_trashed gone 1788996400
+  _ACCT_CURSOR=2
+  _ACCT_FORCED=1
+  _acct_keys RIGHT QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line --regexp '^  ▸ default '
+  refute_line --regexp '^  ▸ two '
+  assert_line "  ↑/↓ move  ⏎ restore  esc back  q close"
+}
+
+@test "account: the screen of another box names that box in its title" {
+  _acct_window 24 100
+  _mk_account one
+  _acct_keys QUIT
+  _accounts_picker_tui dev "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line "  Claude accounts (box dev)"
 }
 
 @test "account: an unknown key is a no-op and does not close the picker" {
+  # Every printable key except q collapses to OTHER. OTHER must fall
+  # through to a redraw. So must space and, among the accounts, the left
+  # arrow.
+  _acct_window 24 100
   _mk_account one
-  _acct_keys OTHER OTHER QUIT
+  _acct_keys OTHER SPACE LEFT QUIT
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
-  [ "$(printf '%s\n' "$output" | grep -c "Cancelled.")" -eq 1 ]
+  # Four keys were read, each after a paint of the list. The screen was
+  # closed once, by the fourth.
+  assert_equal "$(_acct_hints)" 4
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
+}
+
+@test "account: the cursor cannot leave the list" {
+  # Up on the first row and down on the last stay where they are, so enter
+  # always acts on a row that is drawn.
+  ui_utf8
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one; _mk_account two
+  _acct_keys UP DOWN DOWN DOWN DOWN UP QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" | grep '▸' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ \([a-z]*\) .*$/\1/' "$TEST_TEMP/marks"
+  assert_output "default
+default
+one
+two
+two
+two
+one"
 }
 
 @test "account: the picker switches the box to the highlighted account" {
@@ -1323,13 +1783,373 @@ _acct_keys() {
   [ "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" -ge 2 ]
 }
 
-@test "account: backing out of the action screen says nothing and redraws" {
+@test "account: backing out of the menu prints nothing and paints the list in its place" {
+  ui_utf8
+  _acct_window 24 100
   _mk_account one
-  _acct_keys ENTER QUIT QUIT
+  # Esc, the left arrow and the menu's fourth row each go one level back.
+  _acct_keys ENTER ESC ENTER LEFT ENTER DOWN DOWN DOWN ENTER QUIT
+  eval "_accounts_load_rows_real() $(declare -f _accounts_load_rows | sed 1d)"
+  _accounts_load_rows() { printf 'x' >> "$TEST_TEMP/loads"; _accounts_load_rows_real "$@"; }
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  refute_output --partial "Cancelled."
+  refute_output --partial "is back on your shared login"
+  refute_output --partial "nothing to rename or remove"
+  # The list stood four times and the menu for six keys. Nothing but frames
+  # was written: the region opened once and gave way to no printed line.
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" 4
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ choose  esc back  q close")" 6
+  run grep -o $'\033\\[?25l' "$TEST_TEMP/tui.out"
+  assert_equal "${#lines[@]}" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 10
+  # The rows were loaded once, as the screen opened. A way back from the
+  # menu reads no file: the list is painted from the rows it holds.
+  run cat "$TEST_TEMP/loads"
+  assert_output "x"
+}
+
+@test "account: Enter opens the menu in the list's place and q there closes the whole screen" {
+  # Ruling R1 of the screen kit's plan: q leaves the whole screen from any
+  # depth. Until 2026-11 it went back to the list from the menu.
+  ui_utf8
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _box_account_write "$CN" one
+  _acct_keys DOWN ENTER QUIT OTHER
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
-  [ "$(printf '%s\n' "$output" | grep -c "Cancelled.")" -eq 1 ]
-  [ "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" -ge 2 ]
+  assert_output --partial "Pin this box to this account"
+  refute_output --partial "Cancelled."
+  # The menu stays, one blank line under it: down its nine lines less one,
+  # two newlines, the cursor shown. Nothing after it.
+  assert_output --regexp $'\033\\[J\r\033\\[8A\033\\[8B\r\n\n\033\\[\\?25h$'
+  # The list was painted twice and never again: q in the menu was the last
+  # key read. Nothing was switched.
+  assert_equal "$(_acct_hints)" 2
+  run cat "$TEST_TEMP/kp"
+  assert_output 3
+  run _box_account_read "$CN"
+  assert_output "one"
+}
+
+@test "account: the menu is the account's name, its login, four rows and the key hints" {
+  ui_utf8
+  _acct_window 24 80
+  _account_ensure_dir lab-a
+  _account_meta_set lab-a who a@example.com
+  _accounts_load_rows default
+  run _acct_menu_text 1 0
+  assert_line --index 0 "  lab-a"
+  assert_line --index 1 "  a@example.com"
+  assert_line --index 2 "  ▸ Use here  Pin this box to this account"
+  assert_line --index 3 "    Rename    Give it a name you will recognise"
+  assert_line --index 4 "    Remove    Move it to the trash (restorable for 30 days)"
+  assert_line --index 5 "    Cancel    Leave it alone"
+  assert_line --index 6 "  ↑/↓ move  ⏎ choose  esc back  q close"
+  assert_equal "${#lines[@]}" 7
+  # Nine lines with its two blank ones, counted as they are written.
+  _acct_menu 1 0 > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 9
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 9
+  # The menu of the shared login says what it is in its row's own words.
+  # Until 2026-11 it read no login recorded yet.
+  run _acct_menu_text 0 0
+  assert_line --index 0 "  default"
+  assert_line --index 1 "  your own ~/.claude login"
+  # An account nobody signed in to yet, the same.
+  _account_ensure_dir fresh
+  _accounts_load_rows default
+  run _acct_menu_text 1 0
+  assert_line --index 0 "  fresh"
+  assert_line --index 1 "  not used yet"
+}
+
+@test "account: in the menu down and up move the cursor between its four rows and stop at both ends" {
+  ui_utf8
+  _acct_window 24 100
+  _mk_account one
+  # Enter, then up on the first row, down four times and up once. The row
+  # under the cursor in each of the seven frames of the menu.
+  _acct_keys ENTER UP DOWN DOWN DOWN DOWN UP QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" | grep '^  ▸ [URC][a-z]* *[a-z]*  ' | grep -v '^  ▸ default' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ \([A-Z][a-z]*\).*$/\1/' "$TEST_TEMP/marks"
+  assert_output "Use
+Use
+Rename
+Remove
+Cancel
+Cancel
+Remove"
+}
+
+@test "account: the menu opens on its first row every time, whatever row it was left on" {
+  # A menu that came back on Remove because it was left there would have a
+  # second enter remove: the row enter takes must be the one a person saw the
+  # menu open on.
+  ui_utf8
+  _acct_window 24 100
+  _mk_account one
+  _acct_keys ENTER DOWN DOWN ESC ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" | grep '^  ▸ [URC][a-z]* *[a-z]*  ' | grep -v '^  ▸ default' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ \([A-Z][a-z]*\).*$/\1/' "$TEST_TEMP/marks"
+  assert_output "Use
+Rename
+Remove
+Use"
+}
+
+@test "account: the menu's second row asks for a name and its third for the removal, each of the account under the cursor" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _mk_account two
+  # A person at a terminal: the typed line answers with a name and the
+  # question with yes.
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _acct_keys DOWN DOWN ENTER DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< "renamed"
+  assert_success
+  assert_output --partial "New name: "
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/renamed" ]
+  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/two" ]
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
+  # The list came back under the receipt with the new name.
+  assert_equal "$(_acct_hints)" 4
+  _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "This removes the login stored as"
+  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/one" ]
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/renamed" ]
+}
+
+@test "account: a remove from the menu asks first and a no keeps the account" {
+  # The screen hands the removal a 0 for do not assume yes. A 1 there would
+  # move the account to the trash on enter with its warning unread.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _is_interactive() { return 0; }
+  _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< "n"
+  assert_success
+  assert_output --partial "Remove it? [y/N] "
+  assert_output --partial "Kept."
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
+  # At the end of input too: no answer is a no.
+  _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" < /dev/null
+  assert_success
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
+}
+
+@test "account: an empty line at New name keeps the account as it is" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _is_interactive() { return 0; }
+  _acct_keys DOWN ENTER DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< ""
+  assert_success
+  assert_output --partial "New name: "
+  assert_output --partial "Kept."
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
+}
+
+@test "account: the lines of an action take the frame's place and the list comes back under them, once" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _acct_keys DOWN ENTER ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  # The menu gives way: the cursor steps up onto the blank line the region
+  # opened with, everything below is erased and the cursor is shown.
+  run cat "$TEST_TEMP/tui.out"
+  assert_output --partial $'\r\033[1A\033[J\033[?25h'
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line --regexp "main.* is now on account .*one"
+  # Under the receipt: one blank line, then the list with the word now on
+  # the account the box was put on.
+  assert_line --regexp '^  ▸ one .* now$'
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" 3
+  # The region was resumed once: the cursor hidden as it opened and again
+  # for the list that came back.
+  run grep -o $'\033\\[?25l' "$TEST_TEMP/tui.out"
+  assert_equal "${#lines[@]}" 2
+}
+
+@test "account: an action's lines stand under one blank line and the list comes back under one more, with what the action changed" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _mk_account two
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; echo "    Remove it? [y/N] y"; }
+  # The last account, down to Remove, enter, then q.
+  _acct_keys DOWN DOWN ENTER DOWN DOWN ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  # Above the first line of the remove: the blank line the screen opened
+  # under and no other.
+  run sed -n '/⏎ choose  esc back  q close/,/This removes the login/p' "$TEST_TEMP/shown"
+  assert_output --regexp $'q close\n\n  ! This removes the login stored as two$'
+  # Under the receipt: one blank line, then the list.
+  run sed -n '/Removed two/,/^  Claude accounts/p' "$TEST_TEMP/shown"
+  assert_line --index 0 --partial "Removed two"
+  assert_line --index 1 "  Claude accounts (box main)"
+  assert_equal "${#lines[@]}" 2
+  run bash -c 'sed -n "/Removed two/,/^  Claude accounts/p" "$1" | wc -l | tr -d " "' _ "$TEST_TEMP/shown"
+  assert_output 3
+  # The list that came back: the two rows that are left, the cursor on the
+  # one that is now last. Its status line names the trash it now has.
+  run sed -n '/Removed two/,$p' "$TEST_TEMP/shown"
+  assert_line --index 3 --regexp '^    default '
+  assert_line --index 4 --regexp '^  ▸ one '
+  assert_line --index 7 "  → trash (1)"
+  refute_line --regexp '^ +two '
+}
+
+@test "account: the rename's typed line first drops what was typed at the frame and nothing where no frame gave way to it" {
+  # Enter, down, enter and a name typed before New name: was on the screen
+  # would have renamed the account without the line being read. The drain is
+  # the kit's and is asked for by the frame as it gives way (_UI_DRAIN).
+  _pass_gates
+  _acct_window 24 100
+  _is_interactive() { return 0; }
+  _mk_account one
+  _ui_drain() { _UI_DRAIN=0; echo "DRAINED"; }
+  _UI_DRAIN=1
+  run _accounts_action_dispatch 1 one <<< "after"
+  assert_success
+  assert_line --index 0 "DRAINED"
+  assert_line --index 1 --partial "New name: "
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/after" ]
+  # With nothing asked for, nothing is dropped.
+  _UI_DRAIN=0
+  run _accounts_action_dispatch 1 after <<< "again"
+  assert_success
+  refute_output --partial "DRAINED"
+  # The screen asks for it: the frame gave way before the rename ran.
+  _acct_keys DOWN ENTER DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< "third"
+  assert_success
+  assert_output --partial "DRAINED"
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/third" ]
+}
+
+@test "account: a backslash in a login is one backslash in the list, in the menu and in the plain list. An escape byte reaches none of them" {
+  # A login and an organisation come from a file a server's answer was
+  # written to. The frame is written as it is and so are the rows of the
+  # plain lists: a backslash is a backslash, never the start of an escape.
+  # The loader takes every control byte out.
+  ui_utf8
+  _acct_window 24 100
+  _mk_account work
+  printf 'who\t%s\norg\t%s\n' 'a\101b\\c'$'\033''[31m@example.com' 'Org\n\x41' > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  _accounts_load_rows default
+  _ACCT_CURSOR=1
+  run _acct_text
+  assert_line --index 3 '  ▸ work          ok          a\101b\\c[31m@example.com'
+  assert_line --index 4 '    Org\n\x41'
+  # No byte of the login is an escape sequence of the frame.
+  run _acct_frame
+  refute_output --partial $'\033[31m'
+  run _acct_menu_text 1 0
+  assert_line --index 1 '  a\101b\\c[31m@example.com'
+  run _accounts_picker_text main "$CN"
+  assert_output --partial 'a\101b\\c[31m@example.com'
+  assert_output --partial 'Org\n\x41'
+  refute_output --partial $'\033[31m@'
+  # The trash list, the same.
+  _account_trash work
+  run _accounts_trash_text
+  assert_output --partial 'a\101b\\c[31m@example.com'
+  _ACCT_VIEW=trash
+  _accounts_load_trash_rows
+  _ACCT_CURSOR=0
+  run _acct_text
+  assert_line --index 2 '  ▸ work          removed     a\101b\\c[31m@example.com'
+  assert_line --index 3 '    Org\n\x41'
+}
+
+@test "account: the head names the box and the accounts directory, which is cut from its start and holds no control byte" {
+  ui_utf8
+  _acct_window 24 44
+  _mk_account one
+  _accounts_load_rows default
+  CLEAT_ACCOUNTS_DIR="$HOME/.config/a-directory-with-a-long-name/cleat/accounts"
+  _accounts_head dev
+  run _acct_text
+  assert_line --index 0 "  Claude accounts (box dev)"
+  # 41 columns for the line, two of them for the ellipsis: the end of the
+  # path, which is its telling part.
+  assert_line --index 1 "  …rectory-with-a-long-name/cleat/accounts"
+  # A newline in the directory's name would be a line more than the frame
+  # counts.
+  CLEAT_ACCOUNTS_DIR="$HOME/.config/cle"$'\n'"at/accounts"
+  _accounts_head main
+  _acct_frame > "$TEST_TEMP/frame.out"
+  assert_equal "$_UI_N" 10
+  run _acct_count "$TEST_TEMP/frame.out"
+  assert_output 10
+  run _acct_text
+  assert_line --index 1 "  ~/.config/cleat/accounts"
+}
+
+@test "account: a long name in the trash is whole where the window has room" {
+  ui_utf8
+  _acct_window 24 80
+  _mk_trashed a-very-long-account-name 1788996400 "gone@example.com"
+  _ACCT_VIEW=trash
+  _accounts_load_trash_rows
+  run _acct_text
+  assert_line --index 2 "  ▸ a-very-long-account-name  removed     gone@example.com"
+}
+
+@test "account: the screen counts the held logins and the trash each time it loads its rows" {
+  # The status line says what the machine holds as the list is loaded, not
+  # what a test put into the two numbers.
+  ui_utf8
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  _mk_held held-token
+  _mk_trashed gone 1788996400
+  _acct_keys QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line "  → trash (1)  held (1): cleat account held"
+}
+
+@test "account: the trash an emptied list opens on has the cursor on its first row, the account just removed" {
+  _pass_gates
+  _acct_window 24 100
+  _mk_trashed older 1788000000
+  _mk_trashed oldest 1787000000
+  _mk_account work
+  _is_interactive() { return 0; }
+  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  # The only account, down to Remove, enter. The list has nothing left, so
+  # the trash opens: the cursor was on the second row of the list.
+  _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  run sed -n '/No named accounts left/,$p' "$TEST_TEMP/shown"
+  assert_line --index 0 --partial "No named accounts left. Showing the trash."
+  assert_line --index 1 "  Claude accounts (box main)"
+  assert_line --index 3 --regexp '^  ▸ work +removed '
+  assert_line --index 4 --regexp '^    older +removed '
+  # The line stands under the receipt with no blank line of its own and the
+  # frame under one blank line.
+  run bash -c 'sed -n "/No named accounts left/,/^  Claude accounts/p" "$1" | wc -l | tr -d " "' _ "$TEST_TEMP/shown"
+  assert_output 3
 }
 
 @test "account: an empty list says how to make the first account" {
@@ -1338,50 +2158,308 @@ _acct_keys() {
   assert_output --partial "cleat account <name>"
 }
 
-@test "account: narrowing the window mid-session leaves the picker cleanly" {
+@test "account: a window made too narrow or too short while the list stands gets the plain list in the frame's place" {
   _mk_account one
-  : > "$TEST_TEMP/wcalls"
-  _term_size() {
-    echo x >> "$TEST_TEMP/wcalls"
-    if [[ "$(wc -l < "$TEST_TEMP/wcalls" | tr -d ' ')" -le 3 ]]; then echo "24 100"; else echo "24 30"; fi
-  }
-  _acct_keys DOWN QUIT
+  local size
+  for size in 24x43 10x100; do
+    _acct_window 24 100
+    _acct_keys_resizing DOWN "RESIZE:$size" DOWN QUIT
+    _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+    # The region is closed with its frame erased: up onto the blank line it
+    # opened with, everything below cleared, the cursor shown again.
+    run cat "$TEST_TEMP/tui.out"
+    assert_output --partial $'\r\033[1A\033[J\033[?25h'
+    run _acct_shown "$TEST_TEMP/tui.out"
+    # Two frames stood, then the plain list. No word about a window: until
+    # 2026-11 the screen said Window too narrow and listed nothing.
+    assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" 2
+    assert_output --partial "Switch with cleat account <name> [box]"
+    refute_output --partial "too narrow"
+    refute_output --partial "Cancelled."
+    # The resize was the last key read: no frame fits the window it left, so
+    # none was painted and no key was asked for under it.
+    run cat "$TEST_TEMP/kp"
+    assert_output 2
+  done
+}
+
+@test "account: a window made too small under the menu gets the plain list too" {
+  _mk_account one
+  _acct_window 24 100
+  _acct_keys_resizing DOWN ENTER RESIZE:24x43 DOWN QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  # The menu is erased as the list would be: up onto the blank line the
+  # region opened with, everything below cleared, the cursor shown again.
+  run cat "$TEST_TEMP/tui.out"
+  assert_output --partial $'\r\033[1A\033[J\033[?25h'
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ choose  esc back  q close")" 1
+  assert_output --partial "Switch with cleat account <name> [box]"
+  run cat "$TEST_TEMP/kp"
+  assert_output 3
+}
+
+@test "account: a resize that still holds the screen draws the list at the new size, the cursor on its account" {
+  ui_utf8
+  local i
+  for i in 1 2 3 4 5 6 7 8 9; do _mk_account "acct$i"; done
+  _acct_window 24 100
+  # Down to acct6, then a window of 12 rows: two rows and the counter.
+  _acct_keys_resizing DOWN DOWN DOWN DOWN DOWN DOWN RESIZE:12x60 OTHER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line "  6-7 of 10"
+  assert_equal "$(printf '%s\n' "$output" | grep -c '^  ▸ acct6 ')" 3
+  refute_output --partial "Switch with cleat account"
+}
+
+@test "account: a window of 44 columns and 11 rows gets the drawn list, one row or one column less the plain one" {
+  # The two boundaries of the drawn screen, each from both sides.
+  _mk_account one
+  local size
+  for size in "11 44" "24 44" "11 200"; do
+    _acct_window $size
+    _acct_keys QUIT
+    run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
+    assert_success
+    assert_output --partial "$(printf '\033')[J"
+    refute_output --partial "Switch with"
+  done
+  for size in "10 44" "11 43" "10 200"; do
+    _acct_window $size
+    _acct_keys QUIT
+    run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
+    assert_success
+    refute_output --partial "$(printf '\033')[J"
+    refute_output --partial "$(printf '\033')[?25l"
+    assert_output --partial "Switch with"
+    run cat "$TEST_TEMP/kp"
+    assert_output 0
+  done
+}
+
+@test "account: in the fewest rows the list shows one account with its counter and the menu still fits" {
+  ui_utf8
+  _pass_gates
+  _mk_account one; _mk_account two
+  _acct_window 11 80
+  _accounts_load_rows default
+  _acct_frame > "$TEST_TEMP/frame.out"
+  # Ten lines in a window of eleven.
+  assert_equal "$_UI_N" 10
+  run _acct_text
+  assert_line --index 2 --regexp '^  ▸ default '
+  assert_line --index 5 "  1-1 of 3"
+  # Enter on an account opens its menu there: nine lines.
+  _acct_keys DOWN ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line "  ↑/↓ move  ⏎ choose  esc back  q close"
+  refute_output --partial "Switch with cleat account"
+}
+
+@test "account: a terminal that takes no escape sequence gets the plain list" {
+  _mk_account one
+  _acct_window 24 100
+  _ui_terminal() { return 1; }
+  _acct_keys ENTER ENTER
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
-  assert_output --partial "⏎ switch or edit"
-  assert_output --partial "too narrow"
+  refute_output --partial "$(printf '\033')[J"
+  refute_output --partial "$(printf '\033')[?25l"
+  assert_output --partial "Claude accounts"
+  assert_output --partial "Switch with"
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
 }
 
 @test "account: a failure during the row load still restores the terminal" {
-  _is_tty() { return 0; }
-  : > "$TEST_TEMP/stty.log"
-  stty() { case "$1" in -g) echo "SAVED" ;; *) echo "stty $*" >> "$TEST_TEMP/stty.log" ;; esac; }
+  # The load shells out for every account and under set -e a failing command
+  # in there exits the CLI. The region, whose EXIT trap gives the terminal
+  # back, has to open before the load, not after.
+  #
+  # At the top level of a shell of its own, as cleat runs: under `run` the
+  # screen would be in a subshell, where the EXIT trap is not the kit's to
+  # set. A real `exit`, not a `return`: only an exit proves the EXIT trap is
+  # what put the terminal back.
   _mk_account one
-  _accounts_load_rows() { exit 7; }
+  : > "$TEST_TEMP/stty.log"
+  run bash -c '
+    source "$1"
+    LOG="$3"
+    CLEAT_ACCOUNTS_DIR="$2/home/.config/cleat/accounts"
+    CLEAT_BOX_ACCOUNTS_DIR="$2/home/.config/cleat/box-accounts"
+    _ui_terminal() { return 0; }
+    _is_tty() { return 0; }
+    _term_rows() { echo 24; }
+    _term_cols() { echo 80; }
+    stty() { case "$1" in -g) echo "SAVED" ;; *) echo "stty $*" >> "$LOG" ;; esac; }
+    _accounts_load_rows() { exit 7; }
+    _accounts_picker_tui main cleat-proj-abcdef12 "$2/proj"
+  ' _ "$CLI" "$TEST_TEMP" "$TEST_TEMP/stty.log"
+  assert_equal "$status" 7
+  # The cursor is shown again on the way out.
+  assert_output --partial "$(printf '\033')[?25h"
+  run cat "$TEST_TEMP/stty.log"
+  assert_line --index 0 "stty -echo"
+  assert_line --index 1 "stty SAVED"
+}
+
+@test "account: a list with nothing to pick closes the region and says how to make the first account" {
+  _is_tty() { return 0; }
+  _acct_window 24 100
+  : > "$TEST_TEMP/stty.log"
+  stty() { case "$1" in -g) echo "SAVED" ;; *) echo "stty $*" >> "$TEST_TEMP/stty.log"; esac; }
+  _acct_keys ENTER ENTER
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
-  [ "$status" -eq 7 ]
+  assert_success
+  assert_output --partial "No named accounts yet."
+  # No frame was painted and no key was read.
+  refute_output --partial "$(printf '\033')[J"
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
   run cat "$TEST_TEMP/stty.log"
   assert_output --partial "stty SAVED"
 }
 
-@test "account: the frame forks nothing per row" {
-  # Same claim the session frame carries: a $(printf ...) for the columns is a
-  # command substitution and forks once PER ROW. `printf -v` assigns in the
-  # current shell and forks nothing, so only the non-`-v` calls are counted,
-  # and there must be exactly ONE: the single write that emits the frame.
+@test "account: a key writes one frame and forks nothing" {
+  trap - DEBUG
+  # The first version of this screen ran its key reader in a subshell and
+  # read the window twice for every key. The real loop runs with a DEBUG trap
+  # armed from its first key, as the tests of cleat config, cleat kit and
+  # cleat session do. It records any command that is no builtin, keyword or
+  # function, any command substitution and anything run in a child.
+  #
+  # Every branch of the two frame functions is walked, each in the state
+  # that reaches it: the list whole and cut by the window with its counter,
+  # with and without a status line, the name column held by a narrow window,
+  # the word now on a row, the trash with a way back and without, the trash
+  # cut, whole and with one account, the empty trash and the menu. A change
+  # of view and an action load rows, which forks. Neither is in a walk: each
+  # state is loaded first.
   local i
-  for i in 1 2 3 4 5 6; do _mk_account "acct$i"; done
-  _term_rows() { echo 24; }; _term_cols() { echo 100; }
-  _accounts_load_rows one
-  _accounts_measure "$_ACCT_N"
-  : > "$TEST_TEMP/pcalls"
-  printf() {
-    if [ "${1:-}" != "-v" ]; then echo "cmd" >> "$TEST_TEMP/pcalls"; fi
-    command printf "$@"
+  for i in 1 2 3 4 5 6 7 8 9; do _mk_account "acct$i"; done
+  _mk_account a-name-as-long-as-a-name-may-be
+  for i in 1 2 3 4 5 6; do _mk_trashed "gone$i" "178899640$i"; done
+  local words log="$TEST_TEMP/forks" me
+  words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
+  me="${BASHPID:-}"
+  : > "$log"
+  _fk_trap() {
+    # First, before any command of the trap replaces them.
+    [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
+      printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
+      return 0
+    fi
+    case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
+    local w="${BASH_COMMAND%% *}"
+    case "$w" in *=*) return 0 ;; esac
+    if [ "$w" = '"$1"' ] || [ "$w" = '"$2"' ]; then
+      [ "${FUNCNAME[1]:-}" = _ui_loop ] && return 0
+      [ "${FUNCNAME[2]:-}" = _ui_loop ] && return 0
+    fi
+    declare -F "$w" >/dev/null 2>&1 && return 0
+    case "$words" in *" $w "*) return 0 ;; esac
+    printf 'external: %s\n' "$BASH_COMMAND" >> "$log"
   }
-  _accounts_frame 0 0 "$_ACCT_PAGE" "$_ACCT_COLS" "$_ACCT_N" > /dev/null
-  unset -f printf
-  [ "$(wc -l < "$TEST_TEMP/pcalls" | tr -d ' ')" -eq 1 ]
+  # One walk of the kit's loop over a state that is loaded: the trap is
+  # armed at its first key and taken off when its keys are spent. A screen
+  # that never leaves on q ends this shell with the reason.
+  _acct_walk() {                         # <frame function> <key function> <key>...
+    local frame="$1" key="$2"
+    shift 2
+    K=("$@")
+    KI=0
+    _ui_key() {
+      if [ "$KI" = 0 ]; then
+        set -T
+        trap '_fk_trap' DEBUG
+      fi
+      if [ "$KI" -ge $(( ${#K[@]} + 20 )) ]; then
+        echo "the screen read 20 keys after its ${#K[@]} were spent and never left" >&2
+        exit 97
+      fi
+      _UI_KEY="${K[$KI]:-QUIT}"
+      KI=$((KI + 1))
+    }
+    _ACCT_GEOM_DIRTY=1
+    _ui_loop "$frame" "$key"
+    trap - DEBUG
+    set +T
+    KN=$(( KN + KI ))
+    assert_equal "$KI" "${#K[@]}"
+  }
+  KN=0
+  _ui_colours
+  _accounts_head main
+  {
+    # The accounts in a window that holds them all: every key of the list
+    # that loads nothing, the cursor down past the word now and back.
+    _acct_window 30 100
+    _ui_measure
+    _ACCT_VIEW=live; _ACCT_TRASH_N=0; _ACCT_HELD_N=0; _ACCT_FORCED=0
+    _accounts_load_rows acct2
+    _ACCT_CURSOR=0; _ACCT_OFFSET=0
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN DOWN DOWN UP LEFT SPACE OTHER DOWN ENTER
+    # Its menu, every key of it, then the fourth row.
+    _ACCT_MENU=0
+    _acct_walk _accounts_menu_frame _accounts_menu_key UP DOWN DOWN DOWN DOWN UP OTHER RIGHT SPACE DOWN ENTER
+    _acct_walk _accounts_menu_frame _accounts_menu_key ESC
+    _acct_walk _accounts_menu_frame _accounts_menu_key LEFT
+    _acct_walk _accounts_menu_frame _accounts_menu_key QUIT
+    # A window that cuts the list and is as narrow as the screen gets, with
+    # a trash and a held login to name: the counter, the status line, the
+    # name column held to the window.
+    _acct_window 14 44
+    _ui_measure
+    _ACCT_TRASH_N=6; _ACCT_HELD_N=2
+    _ACCT_CURSOR=0; _ACCT_OFFSET=0
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN DOWN UP ESC
+    _acct_walk _accounts_list_frame _accounts_list_key RIGHT
+    # The trash, cut by the same window, with a way back.
+    _ACCT_VIEW=trash
+    _accounts_load_trash_rows
+    _ACCT_CURSOR=0; _ACCT_OFFSET=0
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN DOWN DOWN DOWN DOWN DOWN UP RIGHT SPACE OTHER LEFT
+    _acct_walk _accounts_list_frame _accounts_list_key ESC
+    # The trash an emptied list opened on: no way back.
+    _ACCT_FORCED=1
+    _acct_walk _accounts_list_frame _accounts_list_key LEFT DOWN ENTER
+    _acct_walk _accounts_list_frame _accounts_list_key ESC
+    # The same trash in a window that holds all six, then with one account
+    # in it: the two ways its status line counts a list that is not cut.
+    _ACCT_FORCED=0
+    _acct_window 30 100
+    _ui_measure
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN UP QUIT
+    rm -rf "$CLEAT_ACCOUNTS_DIR"/.trash/*-gone[2-6]
+    _accounts_load_trash_rows
+    _ACCT_CURSOR=0; _ACCT_OFFSET=0
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN QUIT
+    # An empty trash: no row and no pane.
+    rm -rf "$CLEAT_ACCOUNTS_DIR/.trash"
+    _accounts_load_trash_rows
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN UP OTHER QUIT
+  } > "$TEST_TEMP/frames" < /dev/null
+  run cat "$log"
+  assert_output ""
+  # One frame was painted before each key: a paint is one write that ends in
+  # ESC[J.
+  run grep -o $'\033\\[J' "$TEST_TEMP/frames"
+  assert_equal "${#lines[@]}" "$KN"
+  # The walks went where they say.
+  run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' "$TEST_TEMP/frames"
+  assert_output --partial "a-name-as-long-as-a-name-may-be  ok"
+  assert_output --partial "a-name-as-…   ok"
+  assert_output --partial "8-11 of 11  → trash (6)  held (2): cle…"
+  assert_output --partial "Trash: 3-6 of 6, kept 30 days"
+  assert_output --partial "Trash: 6 accounts, kept 30 days"
+  assert_output --partial "Trash: 1 account, kept 30 days"
+  assert_output --partial "⏎ restore  esc back  q close"
+  assert_output --partial "⏎ restore  q close"
+  assert_output --partial "The trash is empty"
+  assert_output --partial "⏎ choose  esc back  q close"
 }
 
 # ── the command ────────────────────────────────────────────────────────────
@@ -1762,79 +2840,114 @@ _acct_keys() {
 }
 
 @test "account: an account name too wide for its column is visibly truncated" {
+  # A silent cut would show a name that creates a NEW empty account if it is
+  # retyped. The name column is the longest name of the list where the
+  # window has the room and 12 columns at the least width.
+  ui_utf8
   _mk_account a-very-long-account-name
   _accounts_load_rows default
-  _accounts_frame 1 0 2 100 "$_ACCT_N" > "$TEST_TEMP/frame.out" 2>/dev/null
-  run cat "$TEST_TEMP/frame.out"
-  assert_output --partial "…"
+  _acct_window 24 44
+  run _acct_text
+  assert_line --index 3 --regexp '^    a-very-lon…   ok '
   refute_output --partial "a-very-long-account-name"
+  # Each column more goes to the name until it is whole.
+  _acct_window 24 50
+  run _acct_text
+  assert_line --index 3 --regexp '^    a-very-long-acco…   ok '
+  _acct_window 24 56
+  run _acct_text
+  assert_line --index 3 --regexp '^    a-very-long-account-name  ok '
+  assert_line --index 2 --regexp '^  ▸ default                   shared '
+  # Its menu has it whole as its title however narrow the window.
+  _acct_window 24 44
+  run _acct_menu_text 1 0
+  assert_line --index 0 "  a-very-long-account-name"
 }
 
 @test "account: a short name is never truncated and never padded away" {
+  # The name in its column of 12, the state in its own of 10, whatever the
+  # length of either: a login starts at column 31 beside ok as it does
+  # beside signed out.
+  ui_utf8
+  _acct_window 24 100
   _mk_account work
+  _account_ensure_dir lab-a
   _accounts_load_rows default
-  _accounts_frame 1 0 2 100 "$_ACCT_N" > "$TEST_TEMP/frame.out" 2>/dev/null
-  run cat "$TEST_TEMP/frame.out"
-  assert_output --partial "work"
+  run _acct_text
+  assert_line --index 3 "    lab-a         signed out  not used yet"
+  assert_line --index 4 "    work          ok          not used yet"
 }
 
-@test "account: a wide-character detail line is budgeted at two columns per glyph" {
-  # Observable as a DIFFERENCE, not as an absolute width: under the C locale
-  # bash counts BYTES, which already over-clamps, so "is it under 50 columns"
-  # passes with or without the halving. What the halving changes is how much
-  # is shown.
+@test "account: a line of the pane is cut by two columns for a character outside ASCII and one for every other" {
+  # Until 2026-11 a line that held any character outside ASCII got half the
+  # window. The dot between a plan and an organisation is one, so a line of
+  # nothing else but ASCII was cut at 27 columns in a window of 60.
+  ui_utf8
   _mk_account work
+  _account_meta_set work plan max
+  _account_meta_set work org "Example Organisation with a long name"
+  _accounts_load_rows default
+  _ACCT_CURSOR=1
+  _acct_window 24 60
+  run _acct_text
+  assert_line --index 4 "    max · Example Organisation with a long name"
+  # At 44 columns it is cut where the window ends: 39 columns for the pane,
+  # one of them for the dot's second column and two for the ellipsis.
+  _acct_window 24 44
+  run _acct_text
+  assert_line --index 4 "    max · Example Organisation with a lo…"
+  # A name in Chinese costs two columns a character: 18 of them and the
+  # ellipsis in the 39 columns.
+  _account_meta_set work plan ""
   _account_meta_set work org "株式会社株式会社株式会社株式会社株式会社株式会社"
-  _has_unicode() { return 1; }
   _accounts_load_rows default
-  _accounts_frame 1 0 2 50 "$_ACCT_N" > "$TEST_TEMP/wide.off" 2>/dev/null
-  _has_unicode() { return 0; }
-  _accounts_load_rows default
-  _accounts_frame 1 0 2 50 "$_ACCT_N" > "$TEST_TEMP/wide.on" 2>/dev/null
-  local off on
-  off="$(wc -c < "$TEST_TEMP/wide.off" | tr -d ' ')"
-  on="$(wc -c < "$TEST_TEMP/wide.on" | tr -d ' ')"
-  [ "$on" -lt "$off" ] || { echo "unicode budget did not shrink the pane: $on vs $off"; return 1; }
+  run _acct_text
+  assert_line --index 4 "    株式会社株式会社株式会社株式会社株式…"
 }
 
-@test "account: a wide-character organisation name cannot overflow the detail pane" {
-  _has_unicode() { return 0; }
+@test "account: a wide-character organisation name cannot overflow the pane" {
+  ui_utf8
   _mk_account work
   _account_meta_set work org "株式会社株式会社株式会社株式会社株式会社株式会社"
-  _accounts_load_rows default
-  _accounts_frame 1 0 2 50 "$_ACCT_N" > "$TEST_TEMP/frame.out" 2>/dev/null
+  _account_meta_set work who "株式会社株式会社株式会社株式会社株式会社株式会社@example.com"
+  _accounts_load_rows work
+  _ACCT_CURSOR=1
+  _acct_window 24 50
+  _acct_frame > "$TEST_TEMP/frame.out"
   # Column cost, not byte cost, and measured without depending on the locale:
   # a CJK glyph is three UTF-8 bytes and paints two columns, ASCII is one of
   # each. awk under LC_ALL=C counts BYTES, which is why the obvious version of
   # this assertion is wrong.
   local line plain ascii wide cols widest=0
   while IFS= read -r line; do
-    # The frame's OWN glyphs are all single-column, so fold them to ASCII
-    # before the wide-character arithmetic or they each count as two.
+    # The frame's own glyphs are folded to ASCII before the wide-character
+    # arithmetic, the ones a terminal may draw wide to two columns.
     plain="$(printf '%s' "$line" | sed $'s/\033\\[[0-9;]*[A-Za-z]//g' \
-      | sed 's/▸/>/g; s/•/o/g; s/…/./g; s/·/./g; s/↑/^/g; s/↓/v/g; s/⏎/E/g')"
+      | sed 's/▸/>/g; s/…/../g; s/·/../g; s/↑/^^/g; s/↓/vv/g; s/→/>>/g; s/⏎/E/g')"
     ascii="$(printf '%s' "$plain" | LC_ALL=C tr -cd ' -~' | wc -c | tr -d ' ')"
     wide="$(printf '%s' "$plain" | LC_ALL=C tr -d ' -~' | wc -c | tr -d ' ')"
     cols=$(( ascii + (wide / 3) * 2 ))
     [ "$cols" -gt "$widest" ] && widest=$cols
   done < "$TEST_TEMP/frame.out"
-  [ "$widest" -le 50 ] || { echo "drew $widest columns"; return 1; }
+  run echo "$widest"
+  assert [ "$output" -le 49 ]
+  assert [ "$output" -ge 45 ]
 }
 
-@test "account: the action screen clamps a long email to the terminal width" {
-  # The back-out walks up a FIXED three lines, so a wrapped header line makes
-  # the redrawn list land on top of the menu it was meant to replace.
+@test "account: the menu cuts a long login to the window" {
+  # A line wider than the window wraps, the frame is a row taller than the
+  # kit counted and walks down the window a row on every key.
+  ui_utf8
   _mk_account work
   _account_meta_set work who "an-extremely-long-email-address-that-would-certainly-wrap@a-very-long-domain.example.com"
-  _term_cols() { echo 40; }
-  _acct_keys QUIT
-  run _accounts_action_tui work main "$CN" "$TEST_TEMP/proj"
-  assert_failure
-  local widest
-  widest="$(printf '%s\n' "$output" | sed $'s/\033\\[[0-9;]*[A-Za-z]//g' \
-    | sed 's/…/./g; s/↑/^/g; s/↓/v/g; s/⏎/E/g; s/▸/>/g' \
-    | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }')"
-  [ "$widest" -le 40 ] || { echo "drew $widest columns"; return 1; }
+  _accounts_load_rows default
+  _acct_window 24 44
+  _acct_menu 1 0 > "$TEST_TEMP/frame.out"
+  run _acct_widest "$TEST_TEMP/frame.out"
+  assert [ "$output" -le 43 ]
+  assert [ "$output" -ge 40 ]
+  run _acct_menu_text 1 0
+  assert_line --index 1 "  an-extremely-long-email-address-that-wo…"
 }
 
 @test "account: a pinned box is not re-stamped with the host account's identity" {
@@ -3182,33 +4295,29 @@ _mk_held() {
   assert_output --partial "1 held login. See it with"
 }
 
-@test "account: the live frame advertises held logins on the counter line" {
-  local widest
-  _term_cols() { echo 100; }
+@test "account: the list names held logins on its status line" {
+  ui_utf8
+  _acct_window 24 100
   _mk_account one
   _ACCT_VIEW="live"
   _accounts_load_rows one
   _ACCT_TRASH_N=0
   _ACCT_HELD_N=0
-  _accounts_frame 0 0 "$_ACCT_N" 100 "$_ACCT_N" > "$TEST_TEMP/none.out" 2>/dev/null
-  run grep -c "held" "$TEST_TEMP/none.out"
-  assert_output "0"
+  run _acct_text
+  refute_output --partial "held"
   _ACCT_HELD_N=3
-  _accounts_frame 0 0 "$_ACCT_N" 100 "$_ACCT_N" > "$TEST_TEMP/held.out" 2>/dev/null
-  run grep -c "held (3): cleat account held" "$TEST_TEMP/held.out"
-  assert_output "1"
-  # The same height, which is what the cursor-up reposition depends on.
-  assert_equal "$(wc -l < "$TEST_TEMP/held.out")" "$(wc -l < "$TEST_TEMP/none.out")"
-  # Beside the trash pointer at the narrowest supported width, it is clamped
-  # rather than wrapped.
-  _ACCT_TRASH_N=99
-  _ACCT_HELD_N=99
-  _accounts_frame 0 0 1 44 1 > "$TEST_TEMP/narrow.out" 2>/dev/null
-  widest="$(sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$TEST_TEMP/narrow.out" \
-    | sed 's/↑/^/g; s/↓/v/g; s/⏎/E/g; s/▸/>/g; s/·/./g; s/…/./g; s/•/o/g; s/→/-/g; s/←/-/g' \
-    | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }')"
-  run test "$widest" -le 44
-  assert_success
+  run _acct_text
+  assert_line --index 6 "  held (3): cleat account held"
+  # Beside the trash, after it.
+  _ACCT_TRASH_N=2
+  run _acct_text
+  assert_line --index 6 "  → trash (2)  held (3): cleat account held"
+  # The trash names none: they are no part of it.
+  _ACCT_VIEW="trash"
+  _mk_trashed work 1788996400
+  _accounts_load_trash_rows
+  run _acct_text
+  refute_output --partial "held"
 }
 
 @test "account: a held login adopted under a new name becomes that account" {

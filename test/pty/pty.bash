@@ -280,6 +280,34 @@ pty_seed_accounts() {
   PTY_SEED_ABOUT="two accounts, lab-a and work, both signed out"
 }
 
+# The same two accounts and a third that was removed two days ago, in the
+# trash of the accounts. Its age is planted in the middle of the span that
+# prints it: two and a half days read as 2d ago for twelve hours either way.
+pty_seed_accounts_trash() {
+  local dir gone
+  pty_seed_accounts
+  dir="$(_pty_config_dir)/accounts"
+  gone="$dir/.trash/$(( $(date +%s) - 216000 ))-old"
+  mkdir -p "$gone"
+  chmod 700 "$dir/.trash" "$gone"
+  printf 'who\t%s\n' "c@example.com" > "$gone/meta"
+  chmod 600 "$gone/meta"
+  PTY_SEED_ABOUT="two accounts, lab-a and work, both signed out. A third, old, removed two days ago"
+}
+
+# No stored account and one in the trash: what is left when the only
+# account was removed.
+pty_seed_accounts_gone() {
+  local dir gone
+  dir="$(_pty_config_dir)/accounts"
+  gone="$dir/.trash/$(( $(date +%s) - 216000 ))-old"
+  mkdir -p "$gone"
+  chmod 700 "$dir" "$dir/.trash" "$gone"
+  printf 'who\t%s\n' "c@example.com" > "$gone/meta"
+  chmod 600 "$gone/meta"
+  PTY_SEED_ABOUT="no stored account and one, old, removed two days ago"
+}
+
 # The flagship kit enabled for the project's main box: its selection file,
 # as cleat kit writes it. The screen then marks that kit as the one in
 # effect.

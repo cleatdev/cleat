@@ -193,6 +193,46 @@ _run_of() {                              # <n> <character>
   done
 }
 
+@test "screen kit: a region that comes back from printed lines holds the interrupt again, whatever ran under them did with it" {
+  # A region gives way to printed lines with its traps set, so Ctrl-C at a
+  # question still ends the command with status 130. What runs there may
+  # take the interrupt for itself and give it back to nobody: a live account
+  # switch counts Ctrl-C while it moves a login and ends with trap - INT. The
+  # list of accounts then came back under its lines in a region that held
+  # the interrupt no more. The way back sets the three traps again, as the
+  # region set them when it opened. A hangup the shell was started with
+  # ignored cannot be trapped by any shell, so only the other two are read.
+  _ui_echo_off() { :; }
+  _probe() {
+    _ui_open egress > /dev/null
+    _ui_handover > /dev/null
+    trap - INT TERM HUP
+    _ui_resume > /dev/null
+    trap -p INT TERM
+    _ui_close keep > /dev/null
+  }
+  # In a subshell, where a test runs it, the interrupt restores by itself.
+  run _probe
+  assert_line --index 0 --regexp "^trap -- '_ui_restore; exit 130' (SIG)?INT\$"
+  assert_line --index 1 --regexp "^trap -- '_ui_restore; exit 130' (SIG)?TERM\$"
+  assert_equal "${#lines[@]}" 2
+  # At the top level of a shell, where cleat runs it, the interrupt only
+  # exits and the EXIT trap restores.
+  run bash -c '
+    source "$1"
+    _ui_echo_off() { :; }
+    _ui_open egress > /dev/null
+    _ui_handover > /dev/null
+    trap - INT TERM HUP
+    _ui_resume > /dev/null
+    trap -p INT TERM
+    _ui_close keep > /dev/null
+  ' _ "$CLI"
+  assert_line --index 0 --regexp "^trap -- 'exit 130' (SIG)?INT\$"
+  assert_line --index 1 --regexp "^trap -- 'exit 130' (SIG)?TERM\$"
+  assert_equal "${#lines[@]}" 2
+}
+
 @test "screen kit: a printed line without its colour codes is the characters a terminal shows of it" {
   # For whoever folds or counts printed lines, which carry the colours of
   # info, warn and the like: the review of the egress editor folds its lines
@@ -1030,12 +1070,44 @@ _run_of() {                              # <n> <character>
       25) assert_output "  Capabilities (space …" ;;
     esac
   done
-  # With no counter nothing is tried: the label is whole or cut.
+}
+
+@test "screen kit: with no counter a label gives way to the window in fewer words, the first of them that fits whole" {
+  _utf8
+  # A label cut in the middle of a word names its key no better than one
+  # that says less. Until 2026-11 the shorter texts were tried only beside a
+  # counter: at 40 to 42 columns the label of cleat config's capabilities
+  # read (space toggles host ac… where (space toggles) fits whole.
+  local w
+  for w in 43 42 31 30 23 22; do
+    _window 24 "$w"
+    _ui_begin
+    _ui_label "Capabilities (space toggles host access)" "" "Capabilities (space toggles)" "Capabilities (space)"
+    run _rows
+    case "$w" in
+      43) assert_output "  Capabilities (space toggles host access)" ;;
+      42|31) assert_output "  Capabilities (space toggles)" ;;
+      30|23) assert_output "  Capabilities (space)" ;;
+      # None of them fits: the label as it was handed over, cut.
+      22) assert_output "  Capabilities (spa…" ;;
+    esac
+  done
+  # A label handed over alone is whole or cut, as it was.
   _window 24 30
   _ui_begin
-  _ui_label "Capabilities (space toggles host access)" "" "Capabilities"
+  _ui_label "Capabilities (space toggles host access)"
   run _rows
   assert_output "  Capabilities (space toggl…"
+  _ui_begin
+  _ui_label "Capabilities (space toggles host access)" ""
+  run _rows
+  assert_output "  Capabilities (space toggl…"
+  # The colour is the label's own: one dim run.
+  _window 24 30
+  _ui_begin
+  _ui_label "Capabilities (space toggles host access)" "" "Capabilities (space)"
+  run _shown
+  assert_output "  <d>Capabilities (space)<0>"
 }
 
 @test "screen kit: a row's mark is a tick box at columns 5 to 7, a dot at column 5 or nothing, each in its colour, with the name after it" {

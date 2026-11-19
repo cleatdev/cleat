@@ -1,0 +1,126 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-emptied
+about    cleat account with no stored account left and one in the trash: it says so and opens on the trash, which is the first level then, with no way back among its key hints. Enter puts the account back and esc then goes to the accounts.
+command  cleat account
+window   24x80 (rows x columns)
+setup    no stored account and one, old, removed two days ago
+steps    wait:⏎ restore asks snap:opens-on-the-trash key:<ENTER> wait:The trash is empty asks snap:restored press:<ESC> snap:accounts key:q exit
+ended    exit 0, terminal sane
+
+=== opens-on-the-trash: main screen, cursor hidden
+  1|
+  2|  ▸ No named accounts left. Showing the trash.
+  3|
+  4|  Claude accounts (box main)
+  5|  ~/.config/cleat/accounts
+  6|
+  7|  ▸ old           removed     c@example.com
+  8|
+  9|    nothing was recorded about this account
+ 10|    removed 2d ago, kept 30 days
+ 11|
+ 12|  Trash: 1 account, kept 30 days
+ 13|  ↑/↓ move  ⏎ restore  q close
+--- colour
+  2 3-3 fg=blue: ▸
+  4 3-17 bold: Claude accounts
+  4 19-28 dim: (box main)
+  5 3-26 dim: ~/.config/cleat/accounts
+  7 3-3 fg=cyan: ▸
+  7 5-7 bold: old
+  9 5-43 dim: nothing was recorded about this account
+ 10 5-32 dim: removed 2d ago, kept 30 days
+ 12 3-32 dim: Trash: 1 account, kept 30 days
+ 13 3-30 dim: ↑/↓ move  ⏎ restore  q close
+
+=== restored: main screen, cursor hidden
+  1|
+  2|  ▸ No named accounts left. Showing the trash.
+  3|
+  4|  ✔ Restored old
+  5|    Pin a box to it with cleat account old
+  6|
+  7|  Claude accounts (box main)
+  8|  ~/.config/cleat/accounts
+  9|
+ 10|  The trash is empty
+ 11|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-3 fg=blue: ▸
+  4 3-12 fg=green: ✔ Restored
+  4 14-16 fg=green bold: old
+  5 5-24 dim: Pin a box to it with
+  5 26-42 bold dim: cleat account old
+  7 3-17 bold: Claude accounts
+  7 19-28 dim: (box main)
+  8 3-26 dim: ~/.config/cleat/accounts
+ 10 3-20 dim: The trash is empty
+ 11 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close
+
+=== accounts: main screen, cursor hidden
+  1|
+  2|  ▸ No named accounts left. Showing the trash.
+  3|
+  4|  ✔ Restored old
+  5|    Pin a box to it with cleat account old
+  6|
+  7|  Claude accounts (box main)
+  8|  ~/.config/cleat/accounts
+  9|
+ 10|  ▸ default       shared      your own ~/.claude login                    now
+ 11|    old           signed out  c@example.com
+ 12|
+ 13|    what every box uses until you pin it to a named account
+ 14|    cannot be renamed or removed
+ 15|
+ 16|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-3 fg=blue: ▸
+  4 3-12 fg=green: ✔ Restored
+  4 14-16 fg=green bold: old
+  5 5-24 dim: Pin a box to it with
+  5 26-42 bold dim: cleat account old
+  7 3-17 bold: Claude accounts
+  7 19-28 dim: (box main)
+  8 3-26 dim: ~/.config/cleat/accounts
+ 10 3-3 fg=cyan: ▸
+ 10 5-11 bold: default
+ 10 75-77 dim: now
+ 11 19-43 dim: signed out  c@example.com
+ 13 5-59 dim: what every box uses until you pin it to a named account
+ 14 5-32 dim: cannot be renamed or removed
+ 16 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close
+
+=== end: main screen, cursor at row 18 col 1
+  1|
+  2|  ▸ No named accounts left. Showing the trash.
+  3|
+  4|  ✔ Restored old
+  5|    Pin a box to it with cleat account old
+  6|
+  7|  Claude accounts (box main)
+  8|  ~/.config/cleat/accounts
+  9|
+ 10|  ▸ default       shared      your own ~/.claude login                    now
+ 11|    old           signed out  c@example.com
+ 12|
+ 13|    what every box uses until you pin it to a named account
+ 14|    cannot be renamed or removed
+ 15|
+ 16|  ↑/↓ move  ⏎ switch or edit  q close
+--- colour
+  2 3-3 fg=blue: ▸
+  4 3-12 fg=green: ✔ Restored
+  4 14-16 fg=green bold: old
+  5 5-24 dim: Pin a box to it with
+  5 26-42 bold dim: cleat account old
+  7 3-17 bold: Claude accounts
+  7 19-28 dim: (box main)
+  8 3-26 dim: ~/.config/cleat/accounts
+ 10 3-3 fg=cyan: ▸
+ 10 5-11 bold: default
+ 10 75-77 dim: now
+ 11 19-43 dim: signed out  c@example.com
+ 13 5-59 dim: what every box uses until you pin it to a named account
+ 14 5-32 dim: cannot be renamed or removed
+ 16 3-37 dim: ↑/↓ move  ⏎ switch or edit  q close

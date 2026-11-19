@@ -702,16 +702,16 @@ _read_esc_rest() {
 # One way to build a screen that reads keys. Its functions are named _ui_ and
 # its variables _UI_. No function outside this block carries the prefix. Two
 # source guards in regressions.bats hold that. They also hold that no function
-# outside the kit writes an escape sequence, reads a key or calls stty. The
-# screens not moved onto the kit yet are on the guards' list by name. That
-# list only shrinks.
+# outside the kit writes an escape sequence, reads a key or calls stty. What
+# still does and is no screen is on the guards' list by name: the older key
+# reader and one question. That list only shrinks.
 #
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
 # out of it, the echo pair and the resize flag. The editor runs on all of it
-# and every line of its frame is made by a builder. cleat config, cleat kit
-# and cleat session are made of the builders too and run in the loop. cleat
-# account uses the echo pair.
+# and every line of its frame is made by a builder. cleat config, cleat kit,
+# cleat session and cleat account are made of the builders too and run in
+# the loop. Every screen that reads keys is on the kit.
 #
 # A screen is a region on the shell's own screen, under the command line: the
 # lines from its frame's first line down. It is drawn in place and stays in
@@ -780,7 +780,8 @@ _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_
 _UI_SCREENS="config:Cleat config
 egress:Cleat egress
 kit:Cleat kits
-session:Claude sessions"
+session:Claude sessions
+account:Claude accounts"
 # The name the open region was opened under.
 _UI_NAME=""
 # The widest a line may be: the window's columns minus one, as _ui_measure
@@ -868,14 +869,13 @@ _ui_measure() {
 # and to INT, TERM and HUP, because a cleat that exits leaving the terminal
 # unable to echo what you type is a worse bug than the one being fixed.
 #
-# The save is idempotent. That carries weight: the account picker re-arms
-# the terminal once per list screen. A view switch breaks back to it without
-# restoring first (nothing was printed, so there is nothing to restore for).
-# A second `stty -g` there would save the echo-off state as the original and
-# leave the user's terminal unable to echo after the picker exited. So the
+# The save is idempotent. That carries weight: a region that comes back
+# from printed lines turns echo off again with the state still saved. A
+# second `stty -g` there would save the echo-off state as the original and
+# leave the user's terminal unable to echo after the screen closed. So the
 # saved state is written once and cleared only by the restore, which is what
-# pairs them. A region that comes back from printed lines turns echo off
-# again with the state still saved. It must not save it a second time.
+# pairs them. Until 2026-11 the account picker depended on it once per list
+# screen, where a change of view came back without a restore.
 #
 # A region that gives way to printed lines puts the state back and keeps it
 # (keep). Echo is on for the typed answer and the region's way out still
@@ -1095,7 +1095,17 @@ _ui_handover() {
 
 # Back from printed lines: echo off, the cursor hidden, one blank line. The
 # next paint starts a new frame under it.
+#
+# What ran under the printed lines may have taken the interrupt for itself
+# and given it back to nobody: a live account switch counts Ctrl-C while it
+# moves a login and ends with trap - INT. The region is still open, so its
+# own traps for the three signals are set again, as _ui_open set them.
 _ui_resume() {
+  if [ "$_UI_EXIT_SET" = 1 ]; then
+    trap 'exit 130' INT TERM HUP
+  else
+    trap '_ui_restore; exit 130' INT TERM HUP
+  fi
   _ui_echo_off
   printf '\n\033[?25l'
   _UI_AT=none
@@ -1643,12 +1653,19 @@ _ui_blank() {
 # fewer than two columns gives way to it: each <shorter text>, the label in
 # fewer words, is tried in turn and the first that leaves the room is drawn.
 # When none does the counter is left out and the label is cut.
+#
+# With no counter (an empty one) the same texts are tried for the window
+# alone: the first that fits it whole is drawn. A label cut in the middle of
+# a word names its key no better than one that says less. Until 2026-11 the
+# shorter texts were tried only beside a counter. When none fits the label
+# is cut, as it is when it was handed over alone.
 _ui_label() {                            # <text> [<counter> [<shorter text>]...]
   local first="$1" left="$1" right="${2:-}" pad spare
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
-  if [ -n "$right" ]; then
-    shift 2
-    while :; do
+  shift
+  if [ $# -gt 0 ]; then shift; fi
+  while :; do
+    if [ -n "$right" ]; then
       # What the label and the counter are budgeted beyond their characters,
       # one column at the least.
       _ui_width "$left$right"
@@ -1660,11 +1677,17 @@ _ui_label() {                            # <text> [<counter> [<shorter text>]...
         _ui_line "  ${_UI_D}${left}${pad}${right}${_UI_R}"
         return 0
       fi
-      [ $# -gt 0 ] || break
-      left="$1"
-      shift
-    done
-  fi
+    else
+      _ui_width "$left"
+      if [ "$_UI_T" -le $(( _UI_W - 2 )) ]; then
+        _ui_line "  ${_UI_D}${left}${_UI_R}"
+        return 0
+      fi
+    fi
+    [ $# -gt 0 ] || break
+    left="$1"
+    shift
+  done
   _ui_cut "$first" $(( _UI_W - 2 ))
   _ui_line "  ${_UI_D}${_UI_T}${_UI_R}"
 }
@@ -34900,51 +34923,100 @@ _account_do_adopt() {
 
 # ── The picker ──────────────────────────────────────────────────────────────
 #
-# Structure lifted from `cleat session`, which is the one picker in this file
-# that has been through a rendering-bug round: rows precomputed into parallel
-# indexed arrays, the whole frame emitted in ONE printf, `\033[K` after the text
-# rather than `\033[2K` before it, echo suppressed with the full termios state
-# saved, and the restore wired to EXIT and to INT/TERM/HUP.
+# The screen of cleat account: the accounts, the trash behind the right
+# arrow and, behind enter on an account, its menu. Each is a frame of the
+# screen kit, all in one region under the command line. Until 2026-11 the
+# screen drew them by hand: a frame as one string with a counted way back
+# up, a key reader in a subshell that read the window twice for every key
+# and traps of its own, which it cleared on every way out together with the
+# trap of the command it ran in. A frame is made of the kit's builders now
+# and leaves in one write, each line cleared to its end after its text.
 #
-# Unlike the session list this one is short (two to five rows), so the frame
-# carries a fixed two-line detail pane under the rows, the way the kit picker
-# does. That is where the usage goes, and it is precomputed too: a `date` per
-# frame is exactly the kind of per-frame fork the session rewrite removed.
+# The list is short (two to five rows), so the frame carries a pane of two
+# lines under the rows, as the list of kits does. That is where the usage
+# goes. It is loaded with the rows: a date per frame is a fork per key.
+
+# Parallel row arrays. Filled by _accounts_load_rows and by
+# _accounts_load_trash_rows, read by the frames and by the plain lists. Every
+# text in them is as a terminal shows it: no control byte and a backslash as
+# one backslash. So a reader writes it with %s and never through echo -e.
+# _ACCT_MARK is 1 on the account the box uses. _ACCT_DESC is what a row shows
+# after its name: the state in its column, then the login. _ACCT_D1 and
+# _ACCT_D2 are the two lines of the pane.
 _ACCT_N=0
 _ACCT_NAME=(); _ACCT_AUTH=(); _ACCT_WHO=(); _ACCT_MARK=()
-_ACCT_D1=(); _ACCT_D2=()
-_ACCT_CURSOR=0; _ACCT_OFFSET=0; _ACCT_PAGE=5; _ACCT_COLS=80; _ACCT_ROWS=24; _ACCT_NARROW=0
+_ACCT_D1=(); _ACCT_D2=(); _ACCT_DESC=()
+# The name column: the longest name of the list that was loaded, 12 at the
+# least. The frame holds it to what the window leaves.
+_ACCT_NAMEW=12
+# Geometry. _ACCT_ROWS is the rows of the window the viewport was last sized
+# for and _ACCT_PAGE the rows it shows. _ACCT_SAYS is 1 while the frame has a
+# status line. _ACCT_GEOM_DIRTY is 1 when the viewport must be sized again
+# whatever the window: the list was loaded, so it may hold another number of
+# rows or have a trash to name. A measure clears it. The columns size
+# nothing here: every line is cut to them by the builder that makes it.
+_ACCT_CURSOR=0; _ACCT_OFFSET=0; _ACCT_PAGE=5; _ACCT_ROWS=24
+_ACCT_SAYS=0; _ACCT_GEOM_DIRTY=1
 # How many of the rows are STORED accounts. Row zero is always the shared
 # login, so _ACCT_N is never zero and cannot answer "is there anything here".
 _ACCT_STORED=0
-# Which list the frame is drawing, "live" or "trash", and how many accounts are
-# in the trash. Both are globals for the same reason the session picker's are:
-# the frame takes its arguments positionally and adding two more to every call
-# site buys nothing over a value set once per list screen.
+# Which list the frame is drawing, "live" or "trash". Then how many accounts
+# are in the trash. Globals, as the session screen's are: a frame function
+# and a key function take no argument.
 _ACCT_VIEW="live"
 _ACCT_TRASH_N=0
-# How many held logins, for the counter line. Precomputed per list screen.
+# How many held logins, for the status line. Loaded with the rows.
 _ACCT_HELD_N=0
-# header (4) + the frame's four non-row lines + one for the shell prompt.
+# 1 while the trash is shown because no named account is left. There is no
+# list to go back to then, so the trash is the first level: esc closes the
+# screen, the left arrow does nothing and the key hints name no way back. A
+# restore gives the list something to show and clears it.
+_ACCT_FORCED=0
+# The row of the menu under the cursor: 0 Use here, 1 Rename, 2 Remove,
+# 3 Cancel.
+_ACCT_MENU=0
+# What the head of the screen shows, set once by _accounts_head: the box in
+# the title's parenthesis and the accounts directory under it. _ACCT_T is
+# the result of _accounts_clean.
+_ACCT_WHAT=""; _ACCT_PATH=""; _ACCT_T=""
+# Rows of the window the list's rows cannot have: the blank line the screen
+# opens under, the title, the path and a blank (4), then the pane's blank
+# line and its two lines (3), a blank and the key hints (2). The tenth is
+# the status line, counted by _accounts_measure for a frame that has one.
+# Opened on the first row of a window, the command line, the blank line and
+# the whole frame then fit it and nothing scrolls. Counted from
+# _accounts_list_frame. Change the frame and change this in the same commit.
 _ACCOUNTS_CHROME_LINES=9
-# 4 of marker, 13 of name, 10 of state and something left for an email.
+# 4 of margin and mark, 12 of name, 2, 10 of state, 2 and something left for
+# a login. The screen is not drawn under it and the plain list is printed.
 _ACCOUNTS_MIN_COLS=44
+# The fewest rows the list is drawn in: its frame with one account and the
+# status line that says which of them it is, under one row of what stood
+# above. The menu is a line shorter and fits wherever the list does.
+_ACCOUNTS_MIN_ROWS=11
 
-_accounts_too_narrow() {
-  local c
-  c="$(_term_size)"
-  c="${c#* }"
-  case "$c" in ''|*[!0-9]*) c=80 ;; esac
-  [[ "$c" -lt "$_ACCOUNTS_MIN_COLS" ]]
+# <text> as a frame and a plain list show it, into _ACCT_T: no control byte
+# and a backslash as one backslash. _sessions_safe_str doubles a backslash
+# for the lines printed with echo -e. A frame is written as it is.
+#
+# _sessions_safe_str, not _sanitize_repo_str. Both strip C0, but the repo one
+# also strips 0x80-0x9f, which are UTF-8 CONTINUATION bytes: it turns a
+# non-ASCII email or organisation name into mojibake. The session one was
+# written for exactly this case, a single row of model-adjacent text.
+_accounts_clean() {                      # <text>
+  _ACCT_T="$(_sessions_safe_str "$1")"
+  _ACCT_T="${_ACCT_T//\\\\/\\}"
+  return 0
 }
 
 # Build every column for every account, once. Everything here that shells out
 # happens in this function and nowhere near a frame.
 _accounts_load_rows() {
-  local active="$1" name who org plan auth last usage d1 d2 now
+  local active="$1" name who org plan auth last usage d1 d2 now desc
   _ACCT_N=0
   _ACCT_NAME=(); _ACCT_AUTH=(); _ACCT_WHO=(); _ACCT_MARK=()
-  _ACCT_D1=(); _ACCT_D2=()
+  _ACCT_D1=(); _ACCT_D2=(); _ACCT_DESC=()
+  _ACCT_NAMEW=12
   now="${_CLEAT_NOW_S:-$(date +%s)}"
   case "$now" in ''|*[!0-9]*) now=0 ;; esac
   # Row zero is always the shared ~/.claude login. Without it the picker is a
@@ -34952,6 +35024,7 @@ _accounts_load_rows() {
   _ACCT_NAME[0]="$_ACCOUNT_DEFAULT"
   _ACCT_AUTH[0]="shared"
   _ACCT_WHO[0]="your own ~/.claude login"
+  _ACCT_DESC[0]="shared      your own ~/.claude login"
   if [[ "$active" == "$_ACCOUNT_DEFAULT" ]]; then _ACCT_MARK[0]=1; else _ACCT_MARK[0]=0; fi
   _ACCT_D1[0]="what every box uses until you pin it to a named account"
   _ACCT_D2[0]="cannot be renamed or removed"
@@ -34965,22 +35038,26 @@ _accounts_load_rows() {
     last="$(_account_meta_get "$name" last_used 2>/dev/null || true)"
     auth="$(_account_auth_state "$name")"
     [[ -n "$who" ]] || who="not used yet"
-    # _sessions_safe_str, not _sanitize_repo_str. Both strip C0, but the repo
-    # one also strips 0x80-0x9f, which are UTF-8 CONTINUATION bytes: it turns a
-    # non-ASCII email or organisation name into mojibake. The session one was
-    # written for exactly this case, a single row of model-adjacent text.
-    _ACCT_NAME[$_ACCT_N]="$(_sessions_safe_str "$name")"
+    _accounts_clean "$name"
+    _ACCT_NAME[$_ACCT_N]="$_ACCT_T"
+    if [[ "${#_ACCT_T}" -gt "$_ACCT_NAMEW" ]]; then _ACCT_NAMEW="${#_ACCT_T}"; fi
     _ACCT_AUTH[$_ACCT_N]="$auth"
-    _ACCT_WHO[$_ACCT_N]="$(_sessions_safe_str "$who")"
+    _accounts_clean "$who"
+    _ACCT_WHO[$_ACCT_N]="$_ACCT_T"
+    # The state is cleat's own word in ASCII, so a byte is a column. printf -v
+    # into a plain variable, which is bash 3.2 safe. Into an array element it
+    # is bash 4.1 and later.
+    printf -v desc '%-10.10s  %s' "$auth" "$_ACCT_T"
+    _ACCT_DESC[$_ACCT_N]="$desc"
     if [[ "$name" == "$active" ]]; then _ACCT_MARK[$_ACCT_N]=1; else _ACCT_MARK[$_ACCT_N]=0; fi
 
-    # Every precomputed string is PLAIN text. Colour is applied by the frame,
-    # because a stored escape sequence would be counted by ${#s} and the width
-    # clamp would then truncate a row in the middle of an escape.
+    # Every loaded text is PLAIN. Colour is applied by the kit's builders,
+    # which count a text before they colour it.
     d1=""
-    [[ -n "$plan" ]] && d1="$(_sessions_safe_str "$plan")"
+    if [[ -n "$plan" ]]; then _accounts_clean "$plan"; d1="$_ACCT_T"; fi
     if [[ -n "$org" ]]; then
-      if [[ -n "$d1" ]]; then d1="${d1} · $(_sessions_safe_str "$org")"; else d1="$(_sessions_safe_str "$org")"; fi
+      _accounts_clean "$org"
+      if [[ -n "$d1" ]]; then d1="${d1} · ${_ACCT_T}"; else d1="$_ACCT_T"; fi
     fi
     usage="$(_account_usage_render "$name" 2>/dev/null || true)"
     if [[ -n "$usage" ]]; then
@@ -35004,15 +35081,16 @@ _accounts_load_rows() {
   return 0
 }
 
-# The same parallel arrays from the trash, so the frame renderer is the one
-# renderer. A removed account keeps its meta file, so it can still say whose
+# The same parallel arrays from the trash, so the frame of the list is the
+# one frame. A removed account keeps its meta file, so it can still say whose
 # login it was, which is the whole point of being able to see the trash before
 # restoring from it.
 _accounts_load_trash_rows() {
-  local stamp name who plan org d1 d2 now tdir dir
+  local stamp name who plan org d1 d2 now tdir dir desc
   _ACCT_N=0
   _ACCT_NAME=(); _ACCT_AUTH=(); _ACCT_WHO=(); _ACCT_MARK=()
-  _ACCT_D1=(); _ACCT_D2=()
+  _ACCT_D1=(); _ACCT_D2=(); _ACCT_DESC=()
+  _ACCT_NAMEW=12
   _ACCT_STORED=0
   now="${_CLEAT_NOW_S:-$(date +%s)}"
   case "$now" in ''|*[!0-9]*) now=0 ;; esac
@@ -35025,18 +35103,24 @@ _accounts_load_trash_rows() {
     plan="$(_account_meta_get_at "$dir" plan 2>/dev/null || true)"
     org="$(_account_meta_get_at "$dir" org 2>/dev/null || true)"
     [[ -n "$who" ]] || who="no login was recorded"
-    _ACCT_NAME[$_ACCT_N]="$(_sessions_safe_str "$name")"
+    _accounts_clean "$name"
+    _ACCT_NAME[$_ACCT_N]="$_ACCT_T"
+    if [[ "${#_ACCT_T}" -gt "$_ACCT_NAMEW" ]]; then _ACCT_NAMEW="${#_ACCT_T}"; fi
     # Not an auth state: the stored blob is not consulted here. A removed
     # account is described by what it WAS, and reading its credential to draw a
     # word would be the one thing the trash exists to avoid doing by accident.
     _ACCT_AUTH[$_ACCT_N]="removed"
-    _ACCT_WHO[$_ACCT_N]="$(_sessions_safe_str "$who")"
+    _accounts_clean "$who"
+    _ACCT_WHO[$_ACCT_N]="$_ACCT_T"
+    printf -v desc '%-10.10s  %s' removed "$_ACCT_T"
+    _ACCT_DESC[$_ACCT_N]="$desc"
     # Nothing in the trash can be the active account, so no row is ever marked.
     _ACCT_MARK[$_ACCT_N]=0
     d1=""
-    [[ -n "$plan" ]] && d1="$(_sessions_safe_str "$plan")"
+    if [[ -n "$plan" ]]; then _accounts_clean "$plan"; d1="$_ACCT_T"; fi
     if [[ -n "$org" ]]; then
-      if [[ -n "$d1" ]]; then d1="${d1} · $(_sessions_safe_str "$org")"; else d1="$(_sessions_safe_str "$org")"; fi
+      _accounts_clean "$org"
+      if [[ -n "$d1" ]]; then d1="${d1} · ${_ACCT_T}"; else d1="$_ACCT_T"; fi
     fi
     # No usage line. The figures are a snapshot of a live account's window and
     # a removed one has no window worth showing.
@@ -35055,17 +35139,37 @@ _accounts_load_trash_rows() {
   return 0
 }
 
+# Re-measure the terminal and size the viewport to it.
+#
+# The viewport is the smaller of what fits and what there is to show. Floored
+# at 1 so a window of the fewest rows still has a cursor row.
+#
+# The status line takes a row of its own while it has something to say: in
+# the trash always, among the accounts when there is a trash or a held login
+# and when the window cuts the list, which it then counts. _ACCT_SAYS keeps
+# the answer for the frame. Until 2026-11 that line stood between the rows
+# and the pane, where it was empty most of the time.
+#
+# The window is the screen kit's reading of it (_ui_measure), which forks. So
+# the frame function asks for a measure only when one is due: after the list
+# was loaded and after the kit read a window of another height than the one
+# the viewport was sized for. A key alone measures nothing.
 _accounts_measure() {
   local total="${1:-0}" avail
-  _ACCT_ROWS="$(_term_rows)"
-  _ACCT_COLS="$(_term_cols)"
+  _ui_measure
+  _ACCT_ROWS="$_UI_ROWS"
   case "$total" in ''|*[!0-9]*) total=0 ;; esac
   (( total < 1 )) && total=1
-  if _accounts_too_narrow; then _ACCT_NARROW=1; else _ACCT_NARROW=0; fi
   avail=$(( _ACCT_ROWS - _ACCOUNTS_CHROME_LINES ))
+  _ACCT_SAYS=0
+  if [[ "$_ACCT_VIEW" == "trash" || "${_ACCT_TRASH_N:-0}" -gt 0 || "${_ACCT_HELD_N:-0}" -gt 0 || "$total" -gt "$avail" ]]; then
+    _ACCT_SAYS=1
+    avail=$(( avail - 1 ))
+  fi
   (( avail < 1 )) && avail=1
   if [[ "$total" -lt "$avail" ]]; then _ACCT_PAGE="$total"; else _ACCT_PAGE="$avail"; fi
   (( _ACCT_PAGE < 1 )) && _ACCT_PAGE=1
+  _ACCT_GEOM_DIRTY=0
   return 0
 }
 
@@ -35084,228 +35188,200 @@ _accounts_clamp() {
   return 0
 }
 
-# page + 4 lines, ALWAYS: the rows, a blank, two detail lines and the hint.
-# There is no counter line: with two to five accounts the count is the list.
-# A constant count is what the cursor-up reposition depends on, so any edit
-# here has to keep the arithmetic in _accounts_picker_tui (page + 4) true.
-_accounts_frame() {
-  local cursor="$1" offset="$2" page="$3" cols="$4" total="$5"
-  local buf="" i n room w a line meta d1 d2 count
-  case "$cursor" in ''|*[!0-9-]*) cursor=0 ;; esac
-  case "$offset" in ''|*[!0-9-]*) offset=0 ;; esac
-  case "$page"   in ''|*[!0-9]*)  page=1 ;; esac
-  case "$total"  in ''|*[!0-9]*)  total=0 ;; esac
-  (( cursor < 0 )) && cursor=0
-  (( offset < 0 )) && offset=0
-  (( page < 1 ))   && page=1
-  room=$(( cols - 30 ))
-  (( room < 1 )) && room=1
-  i=0
-  while [[ $i -lt $page ]]; do
-    n=$(( offset + i ))
-    if [[ $n -lt $total ]]; then
-      w="${_ACCT_WHO[$n]}"
-      # Byte length over-budgets a multibyte string under LC_ALL=C, which is
-      # safe. Halve only in the case that can under-count, exactly as the
-      # session frame does.
-      local rm=$room
-      case "$w" in
-        *[!\ -~]*) if _has_unicode; then rm=$(( room / 2 )); (( rm < 1 )) && rm=1; fi ;;
-      esac
-      [[ ${#w} -gt $rm ]] && w="${w:0:$(( rm - 1 ))}…"
-      # The name column is built in two forms rather than with one %-13.13s.
-      # Account names are validated ASCII, so length is column count, and a
-      # silent cut would show a name that creates a NEW empty account if it is
-      # retyped. `%-13s` pads and never truncates, so the short branch is
-      # exact, and the long branch is already 13 columns wide with the ellipsis
-      # carrying the last one.
-      local nm="${_ACCT_NAME[$n]}"
-      if [[ ${#nm} -gt 13 ]]; then
-        printf -v meta '%s %-10.10s' "${nm:0:12}…" "${_ACCT_AUTH[$n]}"
-      else
-        printf -v meta '%-13s %-10.10s' "$nm" "${_ACCT_AUTH[$n]}"
-      fi
-      if [[ "${_ACCT_MARK[$n]}" == "1" ]]; then a="${GREEN}•${RESET}"; else a=" "; fi
-      if [[ $n -eq $cursor ]]; then
-        line="  ${CYAN}▸${RESET}${a} ${BOLD}${meta}${RESET} ${w}"
-      else
-        line="   ${a} ${meta} ${DIM}${w}${RESET}"
-      fi
-      buf="${buf}${line}\033[K\n"
-    else
-      buf="${buf}\033[K\n"
-    fi
+# What the head of the screen shows, into _ACCT_WHAT and _ACCT_PATH, once: a
+# frame runs no command. The box, whose name is a validated word of ASCII.
+# The accounts directory with ~ for the home directory. It is a directory's
+# name, which may hold any byte, so it goes through the sanitizer: a newline
+# in it would be a line more than the frame counts.
+_accounts_head() {                       # <box>
+  _ACCT_WHAT="box $1"
+  _ui_path "$CLEAT_ACCOUNTS_DIR"
+  _accounts_clean "$_UI_T"
+  _ACCT_PATH="$_ACCT_T"
+  return 0
+}
+
+# The frame of the list, of the accounts and of the trash alike, from the
+# kit's builders in the order of a screen: the title, the accounts
+# directory, a row for every account the window shows, the pane with what
+# the row under the cursor is, the status line while it has something to
+# say, the key hints. It runs no command and writes no escape sequence. Its
+# lines that are not rows are counted in _ACCOUNTS_CHROME_LINES.
+#
+# The viewport is sized again when the list was loaded and when the kit read
+# a window of another height (a resize), never on a key alone. The clamp
+# follows every such measure: a page that shrank or a list that lost its
+# last row must not leave the cursor on a row that is no longer drawn. The
+# rows shown are then the kit's window around the cursor, as in every list
+# of a screen. An empty trash shows no row and no pane.
+#
+# A row is the name in its column, then the state in its own and the login,
+# which is the part the window cuts. The name column is the longest name of
+# the list and gives way to the window: 12 columns at the least width. A name
+# longer than its column ends in an ellipsis and is whole in the title of its
+# menu. A silent cut would show a name that creates a NEW empty account if it
+# is retyped.
+#
+# Ruling R4 of the screen kit's plan is built as recommended: the dim word
+# now at the end of a row marks the account the box uses, where a green
+# bullet stood beside the cursor until 2026-11. To turn it back, hand the
+# row of that account the mark radio-on and every other row radio-off where
+# each is handed none. Hand no row a tag. The green dot then stands on the
+# account in use.
+#
+# The two lines of the pane are cut by the kit's budget, a character of ASCII
+# one column and any other two. Until 2026-11 a line that held any character
+# outside ASCII got half the window. The dot between a plan and an
+# organisation is one: at 60 columns such a line was cut at 27.
+_accounts_list_frame() {
+  local i=0 n namew tag count=""
+  if [ "$_ACCT_GEOM_DIRTY" != 0 ] || [ "$_ACCT_ROWS" != "$_UI_ROWS" ]; then
+    _accounts_measure "$_ACCT_N"
+    _accounts_clamp "$_ACCT_N"
+  fi
+  _ui_window "$_ACCT_CURSOR" "$_ACCT_N" "$_ACCT_PAGE" "$_ACCT_OFFSET"
+  _ui_begin
+  _ui_title "Claude accounts" "$_ACCT_WHAT"
+  # Cut from the left: the telling part of a path is its end.
+  _ui_note "$_ACCT_PATH" left
+  _ui_blank
+  # What the window leaves a name once the margin and the mark (4), two
+  # columns, the state (10), two more and 13 for a login have theirs: 12 at
+  # the 44 columns the screen is drawn from.
+  namew="$_ACCT_NAMEW"
+  if [ "$namew" -gt $(( _UI_W - 31 )) ]; then namew=$(( _UI_W - 31 )); fi
+  while [ "$i" -lt "$_UI_PAGE" ]; do
+    n=$(( _UI_FIRST + i ))
+    if [ "${_ACCT_MARK[n]}" = 1 ]; then tag=now; else tag=""; fi
+    # The tag's column: the word now ends two columns before the last a
+    # line may have, where the list of kits has it at 80 columns.
+    _ui_row $(( n == _ACCT_CURSOR )) none "${_ACCT_NAME[n]}" "$namew" "${_ACCT_DESC[n]}" "$tag" $(( _UI_W - 4 ))
     i=$(( i + 1 ))
   done
-  # The detail pane describes the HIGHLIGHTED row and is two lines whether or
-  # not it has anything to say, because a pane that changes height moves the
-  # counter and the reposition walks.
-  d1=""; d2=""
-  if [[ $cursor -lt $total ]]; then
-    d1="${_ACCT_D1[$cursor]}"
-    d2="${_ACCT_D2[$cursor]}"
+  # The pane says what the row under the cursor is. Two lines whether or not
+  # it has anything to say, so the foot does not move when the cursor does.
+  if [ "$_UI_PAGE" -gt 0 ]; then
+    _ui_pane 2 "${_ACCT_D1[_ACCT_CURSOR]:-}" "${_ACCT_D2[_ACCT_CURSOR]:-}"
+    _ui_blank
   fi
-  local droom=$(( cols - 5 ))
-  (( droom < 1 )) && droom=1
-  # The same wide-character budget the rows get. An organisation name in CJK
-  # paints two columns per character, so a pane clamped by character count
-  # would wrap, and a wrapped line inside the frame walks the whole block down
-  # the screen one row per keypress.
-  local d1room=$droom d2room=$droom
-  case "$d1" in *[!\ -~]*) if _has_unicode; then d1room=$(( droom / 2 )); (( d1room < 1 )) && d1room=1; fi ;; esac
-  case "$d2" in *[!\ -~]*) if _has_unicode; then d2room=$(( droom / 2 )); (( d2room < 1 )) && d2room=1; fi ;; esac
-  [[ ${#d1} -gt $d1room ]] && d1="${d1:0:$(( d1room - 1 ))}…"
-  [[ ${#d2} -gt $d2room ]] && d2="${d2:0:$(( d2room - 1 ))}…"
-  # The line between the rows and the detail pane used to be a bare spacer. It
-  # is the counter now, and it is where the trash gets advertised. NOT the hint
-  # line: that is already 37 columns against a 44-column minimum, so one more
-  # word there wraps the narrowest supported terminal, and a wrapped line walks
-  # the whole block one row down the screen per keypress. The height does not
-  # change either way, which is what the cursor-up reposition depends on.
-  count=""
-  if [[ "$_ACCT_VIEW" == "trash" ]]; then
-    if [[ "$total" -le 0 ]]; then
+  # What the list holds. Arithmetic and plain assignment only.
+  if [ "$_ACCT_VIEW" = trash ]; then
+    if [ "$_ACCT_N" -le 0 ]; then
       count="The trash is empty"
-    elif [[ "$total" -eq 1 ]]; then
+    elif [ "$_ACCT_N" -gt "$_UI_PAGE" ]; then
+      count="Trash: $(( _UI_FIRST + 1 ))-$(( _UI_FIRST + _UI_PAGE )) of ${_ACCT_N}, kept ${_ACCOUNTS_TRASH_DAYS} days"
+    elif [ "$_ACCT_N" -eq 1 ]; then
       count="Trash: 1 account, kept ${_ACCOUNTS_TRASH_DAYS} days"
     else
-      count="Trash: ${total} accounts, kept ${_ACCOUNTS_TRASH_DAYS} days"
+      count="Trash: ${_ACCT_N} accounts, kept ${_ACCOUNTS_TRASH_DAYS} days"
     fi
-  elif [[ "${_ACCT_TRASH_N:-0}" -gt 0 ]]; then
-    count="→ trash (${_ACCT_TRASH_N})"
-  fi
-  # Held logins have no view of their own, so the line names the command.
-  if [[ "$_ACCT_VIEW" != "trash" && "${_ACCT_HELD_N:-0}" -gt 0 ]]; then
-    if [[ -n "$count" ]]; then count="${count}   "; fi
-    count="${count}held (${_ACCT_HELD_N}): cleat account held"
-  fi
-  [[ ${#count} -gt $droom ]] && count="${count:0:$(( droom - 1 ))}…"
-  buf="${buf}    ${DIM}${count}${RESET}\033[K\n"
-  buf="${buf}    ${DIM}${d1}${RESET}\033[K\n"
-  buf="${buf}    ${DIM}${d2}${RESET}\033[K\n"
-  if [[ "$_ACCT_VIEW" == "trash" ]]; then
-    buf="${buf}  ${DIM}↑/↓ move  ⏎ restore  ← back  q close${RESET}\033[K\n"
   else
-    buf="${buf}  ${DIM}↑/↓ move  ⏎ switch or edit  q close${RESET}\033[K\n"
+    if [ "$_ACCT_N" -gt "$_UI_PAGE" ]; then
+      count="$(( _UI_FIRST + 1 ))-$(( _UI_FIRST + _UI_PAGE )) of ${_ACCT_N}"
+    fi
+    # The only place the trash is advertised, with the key that opens it. On
+    # the status line: the key hints of the list fill the narrowest window.
+    if [ "${_ACCT_TRASH_N:-0}" -gt 0 ]; then
+      count="${count:+$count  }→ trash (${_ACCT_TRASH_N})"
+    fi
+    # Held logins have no view of their own, so the line names the command.
+    if [ "${_ACCT_HELD_N:-0}" -gt 0 ]; then
+      count="${count:+$count  }held (${_ACCT_HELD_N}): cleat account held"
+    fi
   fi
-  printf '%b' "$buf"
+  if [ "$_ACCT_SAYS" = 1 ]; then _ui_status "" "$count"; fi
+  if [ "$_ACCT_VIEW" != trash ]; then
+    _ui_keys "↑/↓ move" "⏎ switch or edit" "q close"
+  elif [ "$_ACCT_FORCED" = 1 ]; then
+    _ui_keys "↑/↓ move" "⏎ restore" "q close"
+  else
+    _ui_keys "↑/↓ move" "⏎ restore" "esc back" "q close"
+  fi
   return 0
 }
 
-# ── The picker loop ─────────────────────────────────────────────────────────
+# A key of the list: it moves the cursor or sets _UI_ACT, which ends the
+# loop. It prints nothing and runs no command. The clamp follows every move,
+# so the cursor never names a row the list does not have. The right arrow
+# opens the trash and is named on the status line. In the trash the left
+# arrow and esc go back to the accounts, unless no named account is left to
+# go back to: the trash is the first level then and esc closes the screen.
+# Among the accounts esc closes it, as q does everywhere. So does the end of
+# input, which the kit's reader answers as q: it read as enter until
+# 2026-11, which opened the menu of the shared login and took its first row.
+_accounts_list_key() {
+  case "$_UI_KEY" in
+    UP) _ACCT_CURSOR=$(( _ACCT_CURSOR - 1 )); _accounts_clamp "$_ACCT_N" ;;
+    DOWN) _ACCT_CURSOR=$(( _ACCT_CURSOR + 1 )); _accounts_clamp "$_ACCT_N" ;;
+    RIGHT) if [ "$_ACCT_VIEW" = live ]; then _UI_ACT=trash; fi ;;
+    LEFT) if [ "$_ACCT_VIEW" = trash ] && [ "$_ACCT_FORCED" != 1 ]; then _UI_ACT=back; fi ;;
+    ENTER) _UI_ACT=pick ;;
+    ESC) if [ "$_ACCT_VIEW" = trash ] && [ "$_ACCT_FORCED" != 1 ]; then _UI_ACT=back; else _UI_ACT=close; fi ;;
+    QUIT) _UI_ACT=close ;;
+  esac
+  return 0
+}
+
+# The frame of the menu: a second screen about one account, so the account's
+# name is its title, whole however long it is. Under it the login, in the
+# words its row has. It stands in the list's place and esc gives the list
+# back. Nine lines. It reads the row the cursor is on in the list.
+_accounts_menu_frame() {
+  local n="$_ACCT_CURSOR"
+  _ui_begin
+  _ui_title "${_ACCT_NAME[n]}"
+  _ui_note "${_ACCT_WHO[n]}"
+  _ui_blank
+  _ui_row $(( _ACCT_MENU == 0 )) none "Use here" 8 "Pin this box to this account"
+  _ui_row $(( _ACCT_MENU == 1 )) none Rename 8 "Give it a name you will recognise"
+  _ui_row $(( _ACCT_MENU == 2 )) none Remove 8 "Move it to the trash (restorable for ${_ACCOUNTS_TRASH_DAYS} days)"
+  _ui_row $(( _ACCT_MENU == 3 )) none Cancel 8 "Leave it alone"
+  _ui_blank
+  _ui_keys "↑/↓ move" "⏎ choose" "esc back" "q close"
+  return 0
+}
+
+# A key of the menu. Enter takes the row under the cursor. Its fourth row,
+# esc and the left arrow go one level back, to the list, with nothing
+# printed.
 #
-# Same two-loop shape as `cleat session`: the outer pass is one list screen,
-# every action breaks back to it, so switching an account and then renaming
-# another is one run rather than three.
-_ACCOUNTS_ACTION_LINES=5
-_ACCOUNTS_ACTION_HEAD=3
-
-_accounts_action_draw() {
-  local cursor="${1:-0}" cols="${2:-80}" active="${3:-0}"
-  local i=0 room label desc line
-  room=$(( cols - 14 ))
-  (( room < 8 )) && room=8
-  printf '\033[K\n'
-  while [[ $i -lt 4 ]]; do
-    case $i in
-      0) label="Use here"; desc="Pin this box to this account" ;;
-      1) label="Rename  "; desc="Give it a name you will recognise" ;;
-      2) label="Remove  "; desc="Move it to the trash (restorable for ${_ACCOUNTS_TRASH_DAYS} days)" ;;
-      *) label="Cancel  "; desc="Leave it alone" ;;
-    esac
-    [[ ${#desc} -gt $room ]] && desc="${desc:0:$(( room - 1 ))}…"
-    if [[ $i -eq $cursor ]]; then
-      line="  ${CYAN}▸${RESET} ${BOLD}${label}${RESET}  ${DIM}${desc}${RESET}"
-    else
-      line="    ${label}  ${DIM}${desc}${RESET}"
-    fi
-    printf '%b\033[K\n' "$line"
-    i=$(( i + 1 ))
-  done
+# Ruling R1 of the screen kit's plan is built as recommended: q leaves the
+# whole screen from the menu too, where it went back to the list until
+# 2026-11. To turn it back, give QUIT the word back and name the key q back
+# in the frame above.
+_accounts_menu_key() {
+  case "$_UI_KEY" in
+    UP) if [ "$_ACCT_MENU" -gt 0 ]; then _ACCT_MENU=$(( _ACCT_MENU - 1 )); fi ;;
+    DOWN) if [ "$_ACCT_MENU" -lt 3 ]; then _ACCT_MENU=$(( _ACCT_MENU + 1 )); fi ;;
+    ENTER)
+      case "$_ACCT_MENU" in
+        0) _UI_ACT=use ;;
+        1) _UI_ACT=rename ;;
+        2) _UI_ACT=remove ;;
+        *) _UI_ACT=back ;;
+      esac ;;
+    ESC|LEFT) _UI_ACT=back ;;
+    QUIT) _UI_ACT=close ;;
+  esac
   return 0
 }
 
-_accounts_action_backout() {
-  _cursor_show
-  _ui_echo_restore
-  trap - INT TERM HUP
-  printf '\033[%dA' "$_ACCOUNTS_ACTION_HEAD"
-  printf '\033[J'
-  return 0
-}
-
-# 0 = ran something and printed a receipt, 1 = backed out having printed
-# nothing. Exactly the contract _sessions_action_tui carries, for the same
-# reason: the caller redraws under the receipt or in place.
-_accounts_action_tui() {
-  local acct="$1" box="$2" cname="$3" project="$4"
-  local cursor=0 key cols who
-  who="$(_account_meta_get "$acct" who 2>/dev/null || true)"
-  cols="$(_term_cols)"
-  # _sessions_safe_title, for the clamp as much as for the sanitising: it cuts
-  # to the terminal width. The back-out walks up a FIXED three lines, so an
-  # email longer than the terminal would wrap into two physical lines, the
-  # walk-up would land one line low, and the redrawn list would be written over
-  # the menu it was meant to replace.
-  who="$(_sessions_safe_title "$who")"
-  echo ""
-  echo -e "  ${BOLD}${acct}${RESET}"
-  if [[ -n "$who" ]]; then
-    echo -e "  ${DIM}${who}${RESET}"
-  else
-    echo -e "  ${DIM}no login recorded yet${RESET}"
-  fi
-  _ui_echo_off
-  trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP; exit 130' INT TERM HUP
-  _cursor_hide
-  _accounts_action_draw "$cursor" "$cols"
-  echo ""
-  echo -e "  ${DIM}↑/↓ move  ⏎ choose  q back${RESET}"
-  printf '\033[%dA' "$(( _ACCOUNTS_ACTION_LINES + 2 ))"
-
-  while true; do
-    key="$(_read_keypress)"
-    case "$key" in
-      UP)   [[ $cursor -gt 0 ]] && cursor=$(( cursor - 1 )) ;;
-      DOWN) [[ $cursor -lt 3 ]] && cursor=$(( cursor + 1 )) ;;
-      ENTER)
-        if [[ $cursor -eq 3 ]]; then
-          _accounts_action_backout
-          return 1
-        fi
-        _cursor_show
-        _ui_echo_restore
-        trap - INT TERM HUP
-        printf '\033[%dB' "$(( _ACCOUNTS_ACTION_LINES + 2 ))"
-        printf '\033[2K'
-        echo ""
-        case "$cursor" in
-          0) _account_do_switch "$acct" "$box" "$cname" "$project" 0 0 || true ;;
-          1|2)
-            if [[ "$acct" == "$_ACCOUNT_DEFAULT" ]]; then
-              info "Your shared login is not a stored account, so there is nothing to rename or remove."
-              return 0
-            fi
-            _accounts_action_dispatch "$cursor" "$acct" ;;
-        esac
-        return 0 ;;
-      QUIT|ESC)
-        _accounts_action_backout
-        return 1 ;;
-    esac
-    _accounts_action_draw "$cursor" "$cols"
-    printf '\033[%dA' "$_ACCOUNTS_ACTION_LINES"
-  done
-}
-
-# The two stored-account actions, split out so the sentinel row can refuse them
-# in one place rather than inside a case arm.
+# The two stored-account actions of the menu, split out so the sentinel row
+# can refuse them in one place rather than inside a case arm.
 _accounts_action_dispatch() {
   local cursor="$1" acct="$2"
   local newname=""
   case "$cursor" in
     1)
       if _is_interactive; then
+        # The line follows a frame. What was typed at the frame is dropped
+        # first (_UI_DRAIN, set by the screen as it gives way): a line typed
+        # before this one is on the screen is no name for it. Enter three
+        # times on an account would otherwise have answered with an empty
+        # line before the question was read. Ruling R8 of the screen kit's
+        # plan, built as recommended. To turn it back, take the next line
+        # out.
+        if [[ "${_UI_DRAIN:-0}" == 1 ]]; then _ui_drain; fi
         echo -en "  New name: "
         read -r newname || newname=""
       fi
@@ -35319,194 +35395,168 @@ _accounts_action_dispatch() {
   return 0
 }
 
-_accounts_header() {
-  local box="$1"
-  local p="$CLEAT_ACCOUNTS_DIR" room
-  room=$(( $(_term_cols) - 4 ))
-  (( room < 12 )) && room=12
-  if [[ ${#p} -gt $room ]]; then
-    p="…${p:$(( ${#p} - room + 1 ))}"
-  fi
-  echo ""
-  echo -e "  ${BOLD}Claude accounts${RESET} ${DIM}(box ${box})${RESET}"
-  echo -e "  ${DIM}${p}${RESET}"
-  echo ""
-  return 0
-}
+# ── The picker loop ─────────────────────────────────────────────────────────
 
+# The drawn screen: one region of the screen kit under the command line for
+# the accounts, the trash and the menu of one account, each in the kit's
+# loop. Every action and every change of view comes back to the list, so
+# switching an account and then renaming another is one run rather than
+# three. The lines of an action are printed in the frame's place and the
+# list is drawn again under them. The last frame stays in the scrollback
+# when the screen is closed and nothing is printed under it: nothing was
+# pending.
+#
+# A terminal that takes no escape sequence or told no size and a window too
+# small get the plain list. So does a window made too small while the screen
+# stands: the frame is erased and the plain list is printed in its place.
 _accounts_picker_tui() {
   local box="$1" cname="$2" project="$3"
-  local key block prev_block total active acted=0
+  local active pick act view="live" load=1 lines=0
   # Each view remembers where its own cursor was, so crossing to the trash and
-  # back does not reset the live list to the top.
-  local view="live" live_cursor=0 live_offset=0 trash_cursor=0 trash_offset=0
-  # Set when the trash was opened because the live list had nothing left in it.
-  # Going back would land on the same empty list, which would bounce straight
-  # here again and print the same line one row further down the screen on every
-  # press. So LEFT does nothing until a restore gives it somewhere to go.
-  local trash_forced=0
+  # back does not reset the list to its top. The window follows the cursor:
+  # the clamp that comes after every load sees to it.
+  local live_cursor=0 trash_cursor=0
 
+  if ! _ui_can_draw "$_ACCOUNTS_MIN_COLS" "$_ACCOUNTS_MIN_ROWS"; then
+    _accounts_picker_text "$box" "$cname"
+    return 0
+  fi
   _ACCT_CURSOR=0
   _ACCT_OFFSET=0
-
-  while true; do
-    active="$(_box_account_read "$cname")"
-    _ui_echo_off
-    trap '_ui_echo_restore; _cursor_show' EXIT
-    trap '_ui_echo_restore; _cursor_show; trap - INT TERM HUP EXIT; exit 130' INT TERM HUP
-
-    _ACCT_VIEW="$view"
-    _ACCT_TRASH_N="$(_account_trash_count)"
-    _ACCT_HELD_N="$(_account_held_count)"
-    if [[ "$view" == "trash" ]]; then
-      _accounts_load_trash_rows
-    else
-      _accounts_load_rows "$active"
-    fi
-    total="$_ACCT_N"
-    # Row zero is the shared login, so a picker of ONLY that row is a picker
-    # with nothing to pick. Say how to make the first account instead.
-    if [[ "$view" == "live" ]] && [[ "$_ACCT_STORED" -le 0 || "$total" -le 0 ]]; then
-      _ui_echo_restore
-      _cursor_show
-      trap - INT TERM HUP EXIT
-      # Unless the account they just removed is sitting in the trash. That is
-      # the only place it can be got back from, so show it rather than dropping
-      # to a shell prompt with a command to retype.
-      if [[ "${_ACCT_TRASH_N:-0}" -gt 0 ]]; then
-        info "No named accounts left. Showing the trash."
-        view="trash"
-        trash_forced=1
-        _ACCT_CURSOR=0
-        _ACCT_OFFSET=0
-        continue
+  _ACCT_FORCED=0
+  _accounts_head "$box"
+  # The region opens BEFORE the rows are loaded, not after. Loading forks for
+  # every account and is the one slow moment of the screen, so it is exactly
+  # when an impatient keypress would be echoed into the output. And a failing
+  # command in there, which under `set -e` ends the CLI, must find the trap
+  # that gives the terminal back already set.
+  _ui_open account || return 1
+  while :; do
+    if [[ "$load" == 1 ]]; then
+      active="$(_box_account_read "$cname")"
+      _ACCT_VIEW="$view"
+      _ACCT_TRASH_N="$(_account_trash_count)"
+      _ACCT_HELD_N="$(_account_held_count)"
+      if [[ "$view" == "trash" ]]; then
+        _accounts_load_trash_rows
+      else
+        _accounts_load_rows "$active"
       fi
-      _accounts_empty_note "$box"
-      return 0
-    fi
+      # Another list, so the viewport is sized again by the next frame.
+      _ACCT_GEOM_DIRTY=1
+      load=0
 
-    _accounts_measure "$total"
-    if [[ "$_ACCT_NARROW" == "1" ]]; then
-      _ui_echo_restore
-      _cursor_show
-      trap - INT TERM HUP EXIT
-      echo ""
-      info "Window too narrow for the account list."
-      echo -e "    ${DIM}Widen it and run ${BOLD}cleat account${RESET}${DIM} again.${RESET}"
-      return 0
-    fi
-    _accounts_clamp "$total"
-    block=$(( _ACCT_PAGE + 4 ))
-    prev_block=$block
-
-    _cursor_hide
-    _accounts_frame "$_ACCT_CURSOR" "$_ACCT_OFFSET" "$_ACCT_PAGE" "$_ACCT_COLS" "$total"
-    printf '\033[%dA' "$block"
-
-    while true; do
-      key="$(_read_keypress)"
-      _accounts_measure "$total"
-      if [[ "$_ACCT_NARROW" == "1" ]]; then
-        _cursor_show
-        _ui_echo_restore
-        trap - INT TERM HUP EXIT
-        printf '\033[%dB' "$block"
-        printf '\033[2K'
-        echo ""
-        info "Window too narrow for the account list."
-        echo -e "    ${DIM}Widen it and run ${BOLD}cleat account${RESET}${DIM} again.${RESET}"
+      # Row zero is the shared login, so a list of ONLY that row is a list
+      # with nothing to pick.
+      if [[ "$view" == "live" && "$_ACCT_STORED" -le 0 ]]; then
+        # Unless the account they just removed is sitting in the trash. That
+        # is the only place it can be got back from, so show it rather than
+        # dropping to a shell prompt with a command to retype.
+        if [[ "${_ACCT_TRASH_N:-0}" -gt 0 ]]; then
+          if [[ "$lines" == 0 ]]; then _ui_handover; lines=1; echo ""; fi
+          info "No named accounts left. Showing the trash."
+          view="trash"
+          _ACCT_FORCED=1
+          # On its first row, whatever row the cursor was on among the
+          # accounts: the newest of the trash is the account just removed.
+          _ACCT_CURSOR=0
+          load=1
+          continue
+        fi
+        # Say how to make the first account instead.
+        _ui_close keep
+        _accounts_empty_note "$box"
         return 0
       fi
-      case "$key" in
-        UP)   _ACCT_CURSOR=$(( _ACCT_CURSOR - 1 )) ;;
-        DOWN) _ACCT_CURSOR=$(( _ACCT_CURSOR + 1 )) ;;
-        RIGHT)
-          # The cursor is parked on the frame's ORIGIN at the top of every pass
-          # of this loop, so erasing from here down and breaking redraws the
-          # other view in exactly this space. Nothing scrolls, the header above
-          # is untouched and no second copy of the list is left behind.
-          if [[ "$view" == "live" ]]; then
-            live_cursor=$_ACCT_CURSOR
-            live_offset=$_ACCT_OFFSET
-            view="trash"
-            _ACCT_CURSOR=$trash_cursor
-            _ACCT_OFFSET=$trash_offset
-            printf '\033[J'
-            break
-          fi ;;
-        LEFT)
-          if [[ "$view" == "trash" && "$trash_forced" != "1" ]]; then
-            trash_cursor=$_ACCT_CURSOR
-            trash_offset=$_ACCT_OFFSET
-            view="live"
-            _ACCT_CURSOR=$live_cursor
-            _ACCT_OFFSET=$live_offset
-            printf '\033[J'
-            break
-          fi ;;
-        ENTER)
-          local pick=""
-          [[ $_ACCT_CURSOR -lt $total ]] && pick="${_ACCT_NAME[$_ACCT_CURSOR]}"
-          if [[ "$view" == "trash" ]]; then
-            # An empty trash has no row under the cursor. Pressing Enter there
-            # is an ordinary thing to do and must not end the verb, so redraw
-            # and stay put. There is no sentinel row to allow through here.
-            if ! _validate_account_name "$pick"; then
-              _accounts_frame "$_ACCT_CURSOR" "$_ACCT_OFFSET" "$_ACCT_PAGE" "$_ACCT_COLS" "$total"
-              printf '\033[%dA' "$block"
-              continue
-            fi
-            _cursor_show
-            _ui_echo_restore
-            trap - INT TERM HUP EXIT
-            printf '\033[J'
-            echo ""
-            # Restore is one step with no menu, exactly like the session trash:
-            # there is only one thing to do to something that is already gone.
-            if _account_do_restore "$pick"; then
-              trash_forced=0
-            fi
-            acted=1
-            _accounts_header "$box"
-            break
-          fi
-          # The sentinel is a real row here and deliberately NOT a valid stored
-          # account name, so it has to be allowed through by name.
-          if [[ "$pick" != "$_ACCOUNT_DEFAULT" ]] && ! _validate_account_name "$pick"; then
-            _accounts_frame "$_ACCT_CURSOR" "$_ACCT_OFFSET" "$_ACCT_PAGE" "$_ACCT_COLS" "$total"
-            printf '\033[%dA' "$block"
-            continue
-          fi
-          _cursor_show
-          _ui_echo_restore
-          trap - INT TERM HUP EXIT
-          printf '\033[J'
-          if _accounts_action_tui "$pick" "$box" "$cname" "$project"; then
-            acted=1
-            _accounts_header "$box"
-          fi
-          break ;;
-        QUIT|ESC)
-          _cursor_show
-          _ui_echo_restore
-          trap - INT TERM HUP EXIT
-          printf '\033[%dB' "$block"
-          printf '\033[2K'
-          echo ""
-          if [[ "$acted" != "1" ]]; then
-            info "Cancelled."
-          fi
-          return 0 ;;
-      esac
-      _accounts_clamp "$total"
-      block=$(( _ACCT_PAGE + 4 ))
-      _accounts_frame "$_ACCT_CURSOR" "$_ACCT_OFFSET" "$_ACCT_PAGE" "$_ACCT_COLS" "$total"
-      if [[ "$block" -lt "$prev_block" ]]; then
-        printf '\033[J'
-      fi
-      prev_block=$block
-      printf '\033[%dA' "$block"
-    done
+    fi
+    # Back from printed lines: the list is drawn again under them.
+    if [[ "$lines" == 1 ]]; then _ui_resume; lines=0; fi
+
+    _ui_loop _accounts_list_frame _accounts_list_key || _UI_ACT=small
+    case "$_UI_ACT" in
+      trash)
+        # The other view is painted in exactly this place: nothing scrolls
+        # and no second copy of the list is left behind.
+        live_cursor=$_ACCT_CURSOR
+        view="trash"
+        _ACCT_CURSOR=$trash_cursor
+        load=1
+        continue ;;
+      back)
+        trash_cursor=$_ACCT_CURSOR
+        view="live"
+        _ACCT_CURSOR=$live_cursor
+        load=1
+        continue ;;
+      pick)
+        pick="${_ACCT_NAME[$_ACCT_CURSOR]:-}"
+        if [[ "$view" == "trash" ]]; then
+          # An empty trash has no row under the cursor. Pressing Enter there
+          # is an ordinary thing to do and must not end the verb, so stay
+          # put. There is no sentinel row to allow through here.
+          if ! _validate_account_name "$pick"; then continue; fi
+        elif [[ "$pick" != "$_ACCOUNT_DEFAULT" ]] && ! _validate_account_name "$pick"; then
+          # The sentinel is a real row among the accounts and deliberately
+          # NOT a valid stored account name, so it is allowed through by
+          # name. Nothing else that is no name reaches an action.
+          continue
+        fi ;;
+      small)
+        _ui_close erase
+        _accounts_picker_text "$box" "$cname"
+        return 0 ;;
+      *)
+        _ui_close keep
+        return 0 ;;
+    esac
+
+    # Enter on a row. In the trash it restores the account. Restore is one
+    # step with no menu, exactly like the session trash: there is only one
+    # thing to do to something that is already gone.
+    if [[ "$view" == "trash" ]]; then
+      _ui_handover
+      lines=1
+      echo ""
+      if _account_do_restore "$pick"; then _ACCT_FORCED=0; fi
+      load=1
+      continue
+    fi
+
+    # On an account it opens the menu, in the list's place.
+    _ACCT_MENU=0
+    _ui_loop _accounts_menu_frame _accounts_menu_key || _UI_ACT=small
+    act="$_UI_ACT"
+    case "$act" in
+      use|rename|remove)
+        # The frame gives way to the lines of the action and to its question
+        # or its typed line. What was typed at the frame answers neither.
+        # `|| true` on the switch: a refused one returns 1. Under the
+        # binary's `set -e` that would end the whole verb right after
+        # printing the reason. The list has to come back under it.
+        _ui_handover
+        lines=1
+        echo ""
+        if [[ "$act" == use ]]; then
+          _account_do_switch "$pick" "$box" "$cname" "$project" 0 0 || true
+        elif [[ "$pick" == "$_ACCOUNT_DEFAULT" ]]; then
+          info "Your shared login is not a stored account, so there is nothing to rename or remove."
+        elif [[ "$act" == rename ]]; then
+          _accounts_action_dispatch 1 "$pick"
+        else
+          _accounts_action_dispatch 2 "$pick"
+        fi
+        load=1 ;;
+      # Backed out with nothing printed: the list is painted again in the
+      # menu's place, from the rows it already holds.
+      back) : ;;
+      small)
+        _ui_close erase
+        _accounts_picker_text "$box" "$cname"
+        return 0 ;;
+      *)
+        _ui_close keep
+        return 0 ;;
+    esac
   done
 }
 
@@ -35540,18 +35590,20 @@ _accounts_picker_text() {
   echo ""
   echo -e "  ${BOLD}Claude accounts${RESET} ${DIM}(box ${box})${RESET}"
   echo ""
+  # A loaded text is written as it is, never through echo -e, which would
+  # read a backslash in a login or an organisation as the start of an escape.
   while [[ $i -lt $_ACCT_N ]]; do
     local mark=" "
     [[ "${_ACCT_MARK[$i]}" == "1" ]] && mark="${GREEN}•${RESET}"
-    echo -e "   ${mark} $(printf '%-13s %-10.10s' "${_ACCT_NAME[$i]}" "${_ACCT_AUTH[$i]}") ${DIM}${_ACCT_WHO[$i]}${RESET}"
-    echo -e "      ${DIM}${_ACCT_D1[$i]}${RESET}"
-    echo -e "      ${DIM}${_ACCT_D2[$i]}${RESET}"
+    printf '   %b %-13s %-10.10s %b%s%b\n' "$mark" "${_ACCT_NAME[$i]}" "${_ACCT_AUTH[$i]}" "$DIM" "${_ACCT_WHO[$i]}" "$RESET"
+    printf '      %b%s%b\n' "$DIM" "${_ACCT_D1[$i]}" "$RESET"
+    printf '      %b%s%b\n' "$DIM" "${_ACCT_D2[$i]}" "$RESET"
     i=$(( i + 1 ))
   done
   echo ""
   echo -e "  ${DIM}Switch with ${BOLD}cleat account <name> [box]${RESET}${DIM}. Back to your shared login with ${BOLD}cleat account default${RESET}${DIM}.${RESET}"
   echo -e "  ${DIM}Rename or remove with ${BOLD}cleat account rename${RESET}${DIM} and ${BOLD}cleat account rm${RESET}${DIM}.${RESET}"
-  # The picker advertises the trash on its counter line and opens it with →.
+  # The picker advertises the trash on its status line and opens it with →.
   # This is the same pointer for every caller that does not get the picker.
   if [[ "$tn" -gt 0 ]]; then
     echo -e "  ${DIM}${tn} in the trash. See them with ${BOLD}cleat account trash${RESET}${DIM}.${RESET}"
@@ -35577,8 +35629,8 @@ _accounts_trash_text() {
   echo -e "  ${BOLD}Removed accounts${RESET} ${DIM}(kept ${_ACCOUNTS_TRASH_DAYS} days)${RESET}"
   echo ""
   while [[ $i -lt $_ACCT_N ]]; do
-    echo -e "     $(printf '%-13s %-10.10s' "${_ACCT_NAME[$i]}" "${_ACCT_AUTH[$i]}") ${DIM}${_ACCT_WHO[$i]}${RESET}"
-    echo -e "      ${DIM}${_ACCT_D2[$i]}${RESET}"
+    printf '     %-13s %-10.10s %b%s%b\n' "${_ACCT_NAME[$i]}" "${_ACCT_AUTH[$i]}" "$DIM" "${_ACCT_WHO[$i]}" "$RESET"
+    printf '      %b%s%b\n' "$DIM" "${_ACCT_D2[$i]}" "$RESET"
     i=$(( i + 1 ))
   done
   echo ""
@@ -35786,13 +35838,10 @@ cmd_account() {
     return $?
   fi
 
+  # The screen asks the kit whether it can be drawn and prints the plain
+  # list itself where it cannot.
   _accounts_refresh_usage
-  if [[ -t 0 ]] && [[ -t 1 ]] && ! _accounts_too_narrow; then
-    _accounts_header "$_BOX"
-    _accounts_picker_tui "$_BOX" "$cname" "$project"
-  else
-    _accounts_picker_text "$_BOX" "$cname"
-  fi
+  _accounts_picker_tui "$_BOX" "$cname" "$project"
   return 0
 }
 
@@ -36332,7 +36381,8 @@ _config_mem_warn_block() {
 # The fewest columns the editor is drawn in. Under that the typed form runs.
 _CONFIG_MIN_COLS=40
 # The columns the whole key hints need. A narrower window shows the keys that
-# move, save and leave. The two it leaves out are named by the section labels.
+# move, save and leave. The two it leaves out are named by the section labels,
+# at every width the editor is drawn in.
 _CONFIG_KEYS_COLS=59
 # The lines of a frame that every scope has and that are no capability row:
 # the title, the Scope line, a blank, the Capabilities label, a blank, the
@@ -36544,7 +36594,7 @@ _config_note_line() {                    # <text>
 # name width of 0, which puts each description two columns after its own
 # name.
 _config_frame() {
-  local n="${#_CFG_CAP[@]}" i head mark label counter
+  local n="${#_CFG_CAP[@]}" i head mark counter
   _config_measure || return 1
   # The capability rows a short window shows follow the cursor. On a row
   # below them the window shows their end: the kit's window never shows a
@@ -36566,19 +36616,21 @@ _config_frame() {
   _ui_blank
   # A window of the capabilities says which of them it shows, at the right
   # edge of their label. Where the label leaves the counter no room, under 54
-  # columns, it says less, so the one sign that the list goes on stays. It
-  # keeps the key it names, since the key hints of a window that narrow leave
-  # that key out. At 40 and 41 columns the shorter label is too long as
-  # well. There it is its first word alone: the counter says what no other
-  # line of the frame does. The kit's label builder knows the room a counter
-  # needs and takes the first of the three that leaves it.
-  label="Capabilities (space toggles host access)"
+  # columns, it says less, so the one sign that the list goes on stays. At 40
+  # and 41 columns the shorter label is too long as well. There it is its
+  # first word and the key. Every one of the three names the key that
+  # toggles, since the key hints of a window that narrow leave that key out.
+  # Until 2026-11 the third was the word Capabilities alone and no line of
+  # such a frame named the key. With every capability in view there is no
+  # counter and the label is the first of the three that fits the window
+  # whole: under 43 columns the one in fewer words, where the long one was
+  # cut in the middle of a word. The kit's label builder knows the room a
+  # counter needs and the room a label needs and takes the first that fits.
+  counter=""
   if [ "$_UI_PAGE" -lt "$n" ]; then
     counter="$(( _CFG_FIRST + 1 ))-$(( _CFG_FIRST + _UI_PAGE )) of $n"
-    _ui_label "$label" "$counter" "Capabilities (space toggles)" "Capabilities"
-  else
-    _ui_label "$label"
   fi
+  _ui_label "Capabilities (space toggles host access)" "$counter" "Capabilities (space toggles)" "Capabilities (space)"
   i="$_CFG_FIRST"
   while [ "$i" -lt $(( _CFG_FIRST + _UI_PAGE )) ]; do
     if [ "${_CFG_ON[i]}" = 1 ]; then mark=on; else mark=off; fi
@@ -36806,8 +36858,8 @@ _config_load() {                         # <config file> <scope> <project>
   pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "$_box_scope")"
   _config_ring cpu "${pair%%$'\t'*}" "${pair#*$'\t'}" $cpu_ring
 
-  # The Egress row's tick as loaded and as it stands. Nothing is written until
-  # enter, and then only by the egress flow the save hands off to.
+  # The Egress row's tick as loaded and as it stands. Nothing is written
+  # before enter. Then only the egress flow the save hands off to writes it.
   _CFG_EG_WAS=0
   _CFG_EG_VALID=1
   if [[ "$_CFG_SHOW_EG" == 1 ]]; then
@@ -37164,7 +37216,8 @@ _config_picker_text() {
             case ",${_active}," in
               *,"$input",*)
                 local _new_active="" _c
-                # Globbing off, as in _config_picker_tui.
+                # Globbing off while the list is split at its spaces: a
+                # name is never a pattern.
                 set -f
                 for _c in $(echo "$_active" | tr ',' ' '); do
                   [[ "$_c" == "$input" ]] && continue

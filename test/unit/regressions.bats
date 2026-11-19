@@ -14351,7 +14351,11 @@ ssh"
   _pty_setup
   PTY_TERM=dumb
   PTY_LINE_WRAPS=1
-  run pty_walk 30x100 kit -- "at:>" snap:typed "key:q<ENTER>" exit
+  # The walk waits for the form's last line before it waits for the prompt:
+  # the Box line of the head ends in > as the prompt does, so a bare at:>
+  # was met in the instant that line was printed (the bash 5 leg of a
+  # whole-suite run, 2026-11-19, in the test under this one).
+  run pty_walk 30x100 kit -- "wait:\"done\" to save, \"q\" to cancel" "at:>" snap:typed "key:q<ENTER>" exit
   assert_success
   run pty_frame typed
   assert_line "  Cleat kits (curated Claude pre-configurations)"
@@ -14400,7 +14404,10 @@ ssh"
   # Too short for any frame, from the models with a model turned: the typed
   # form goes on with the kit that was chosen and the model as turned.
   PTY_LINE_WRAPS=1
-  run pty_walk 24x100 kit -- frame "press:<ENTER>" "press:<RIGHT>" resize:9x100 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
+  # The form's last line first, then the prompt: the cursor also sits after
+  # a > for an instant at the end of the head's Box line.
+  run pty_walk 24x100 kit -- frame "press:<ENTER>" "press:<RIGHT>" resize:9x100 "key:<DOWN>" \
+    "wait:\"done\" to save, \"q\" to cancel" "at:>" snap:typed "key:q<ENTER>" exit
   assert_success
   run pty_frame typed
   assert_line "  \"done\" to save, \"q\" to cancel"
@@ -14514,4 +14521,43 @@ ssh"
   assert_equal "$_UI_KEY" DOWN
   run test -e "$TEST_TEMP/esc-read"
   assert_success
+}
+
+@test "regression vNEXT: a walk of the typed form of cleat kit took the end of its Box line for the prompt" {
+  # A walk waits for a typed prompt with at:>, which is met the moment the
+  # cursor sits after a >. The head of the typed form of cleat kit has a line
+  # that ends in one: "Box: main · other boxes: cleat kit <name> <box>". A
+  # terminal may hand the walk that line before the newline behind it. The
+  # walk then took its snapshot with the head alone on the screen: the bash 5
+  # leg of a whole-suite run failed so in "cleat kit never read its window",
+  # a test that had passed in every run before it. The two walks of the form
+  # in a window wide enough to show that line whole wait for the form's last
+  # line first now. Here a small program prints what the form prints and
+  # holds after the Box line until a key comes, so the instant lasts as long
+  # as the walk needs to look.
+  _pty_setup
+  cat > "$TEST_TEMP/kit-form" <<'SH'
+printf '\n  Cleat kits (curated Claude pre-configurations)\n'
+printf '  Box: main, other boxes: cleat kit <name> <box>'
+IFS= read -rsn1 held
+printf '\n\n  "done" to save, "q" to cancel\n  > '
+IFS= read -r line
+printf '  typed: %s\n' "$line"
+SH
+  PTY_CLI=bash
+  run pty_walk 24x100 "$TEST_TEMP/kit-form" -- "at:>" snap:early key:x \
+    "wait:\"done\" to save, \"q\" to cancel" "at:>" snap:whole "key:q<ENTER>" exit
+  assert_success
+  # The bare step is met at the Box line. No prompt is on the screen yet.
+  run pty_frame early
+  assert_line "  Box: main, other boxes: cleat kit <name> <box>"
+  refute_line "  >"
+  refute_line "  \"done\" to save, \"q\" to cancel"
+  # With the form's last line waited for first the prompt is there and all
+  # of the form is above it.
+  run pty_frame whole
+  assert_line "  \"done\" to save, \"q\" to cancel"
+  assert_line "  >"
+  run pty_frame end
+  assert_line "  typed: q"
 }

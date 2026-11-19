@@ -103,7 +103,11 @@ Which step after which key:
 - Wait for a text that is new. A text that was already on the screen matches at once.
 - The typed choices and the typed list print their prompt last, below lines that were on the screen before. Use
   `at:` with the end of the prompt (`at:or q to cancel:`, `at:>`). A key sent while the lines above the prompt are
-  still being printed is echoed by the terminal in the middle of them.
+  still being printed is echoed by the terminal in the middle of them. Where a line above the prompt ends as the
+  prompt does, wait for the form's last line first: the head of the typed form of `cleat kit` ends in `<box>`, so
+  in a window that shows that line whole a bare `at:>` is met in the instant it is printed. The walk is
+  `'wait:"done" to save, "q" to cancel'`, then `at:>`. In the window of 39 columns of the scene `kit-small` that
+  line is cut and ends in `…`, so its bare `at:>` holds.
 - `cleat config` and `cleat kit` are on the screen kit since 2026-11 and are walked as the editor is: `frame`,
   then `press:`. Enter that saves prints lines: use `key:<ENTER>`, then `wait:` for what follows. Enter on a kit
   draws its models in the place of the list, which is one more frame: `press:<ENTER>`.

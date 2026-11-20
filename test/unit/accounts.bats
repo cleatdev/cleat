@@ -2119,6 +2119,44 @@ Use"
   assert_line --index 2 "  ▸ a-very-long-account-name  removed     gone@example.com"
 }
 
+@test "account: the name column is as wide as the longest name of the list on the screen, not of a list loaded before it" {
+  # Every load starts the column at its least. A list read after a longer
+  # name has left it (a removal, the way into the trash or back from it)
+  # would otherwise keep the column of that name and take it from the login.
+  ui_utf8
+  _acct_window 24 80
+  _mk_account a-very-long-account-name
+  _mk_account b
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 3 "    a-very-long-account-name  ok          not used yet"
+  _account_trash a-very-long-account-name
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 3 "    b             ok          not used yet"
+  # The trash holds the long name, so its column is that name's. The list
+  # that comes back has its own again.
+  _ACCT_VIEW=trash
+  _accounts_load_trash_rows
+  run _acct_text
+  assert_line --index 2 "  ▸ a-very-long-account-name  removed     no login was recorded"
+  _ACCT_VIEW=live
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 3 "    b             ok          not used yet"
+  # And the other way: a trash read after a list with a longer name.
+  _mk_account another-long-account-name
+  _account_trash b
+  _accounts_load_rows default
+  run _acct_text
+  assert_line --index 3 "    another-long-account-name  ok          not used yet"
+  rm -rf "$(_account_trash_dir)"/*-a-very-long-account-name
+  _ACCT_VIEW=trash
+  _accounts_load_trash_rows
+  run _acct_text
+  assert_line --index 2 "  ▸ b             removed     no login was recorded"
+}
+
 @test "account: a row whose name is no account name opens no menu" {
   # The rows come from directories whose names were held to the charset, so
   # no such row is ever loaded. Were one, enter on it must reach no action:
@@ -3155,6 +3193,163 @@ Use"
   assert_output --partial "work"
   assert_output --partial "you@example.com"
   assert_output --partial "default"
+}
+
+# Three accounts for the two tests below. The first by name has nothing
+# recorded, the second everything a row and its pane can say, the third is
+# signed out and has nothing recorded either: it comes after the one that
+# has, so a line it borrowed from the row above would show.
+_mk_three_accounts() {
+  _mk_account a-name-longer-than-13
+  _mk_account lab-a
+  _account_meta_set lab-a who "a@example.com"
+  _account_meta_set lab-a plan "Max"
+  _account_meta_set lab-a org "Example Org"
+  _account_meta_set lab-a usage_at "$_CLEAT_NOW_S"
+  _account_meta_set lab-a usage_five 12
+  _account_meta_set lab-a usage_week 34
+  _account_meta_set lab-a last_used $(( _CLEAT_NOW_S - 7200 ))
+  _mk_account work 1789003600000 ""
+}
+
+# work into the trash three hours before the test's clock and lab-a two. The
+# trash stamps a removal with the machine's clock, which the fixed clock of
+# this file is behind, so each is moved to the stamp it should have.
+_trash_three_hours_and_two() {
+  _account_trash work
+  _account_trash lab-a
+  mv "$CLEAT_ACCOUNTS_DIR/.trash/"*-work "$CLEAT_ACCOUNTS_DIR/.trash/$(( _CLEAT_NOW_S - 10800 ))-work"
+  mv "$CLEAT_ACCOUNTS_DIR/.trash/"*-lab-a "$CLEAT_ACCOUNTS_DIR/.trash/$(( _CLEAT_NOW_S - 7200 ))-lab-a"
+}
+
+@test "account: the pane says the plan, the organisation and the usage of the row under the cursor. A row with none of them says that nothing is recorded" {
+  # The usage is loaded with the rows and stands in the pane's first line
+  # after the plan and the organisation. No test read it there until
+  # 2026-11-20. A row with nothing recorded says so in its own words,
+  # whatever the row above it holds.
+  ui_utf8
+  _acct_window 24 80
+  _mk_three_accounts
+  _accounts_load_rows default
+  _ACCT_CURSOR=2
+  run _acct_text
+  assert_line --index 4 "  ▸ lab-a                  ok          a@example.com"
+  assert_line --index 6 "    Max · Example Org · 5h 12% · 7d 34%"
+  assert_line --index 7 "    last used 2h ago"
+  _ACCT_CURSOR=3
+  run _acct_text
+  assert_line --index 5 "  ▸ work                   signed out  not used yet"
+  assert_line --index 6 "    no usage recorded for this account"
+  assert_line --index 7 "    never used in a box"
+  _ACCT_CURSOR=1
+  run _acct_text
+  assert_line --index 6 "    no usage recorded for this account"
+  assert_line --index 7 "    never used in a box"
+  # The trash says what a removed account was and how long it has been
+  # gone, each row in its own words too. No usage: a removed account has no
+  # window worth showing.
+  _trash_three_hours_and_two
+  _ACCT_VIEW=trash
+  _accounts_load_trash_rows
+  _ACCT_CURSOR=0
+  run _acct_text
+  assert_line --index 2 "  ▸ lab-a         removed     a@example.com"
+  assert_line --index 4 "    Max · Example Org"
+  assert_line --index 5 "    removed 2h ago, kept 30 days"
+  _ACCT_CURSOR=1
+  run _acct_text
+  assert_line --index 3 "  ▸ work          removed     no login was recorded"
+  assert_line --index 4 "    nothing was recorded about this account"
+  assert_line --index 5 "    removed 3h ago, kept 30 days"
+}
+
+# A plain list as a terminal shows it, the blank lines in: no colour left.
+_acct_plain() { sed $'s/\033\\[[0-9;]*m//g' "$1"; }
+
+@test "account: the plain list keeps the row a script reads: the state as the word after the name and two lines under it" {
+  # What a pipe, a window too small and cleat account list get. The scripts
+  # of test/e2e and the manual release test read a row as words: the name,
+  # then the state. So the list is held here whole, with its blank lines,
+  # the mark of the account the box uses, a name longer than its column
+  # still followed by its state and a state of two words. Until 2026-11-20
+  # no test read more of a row than the name and the login.
+  _mk_three_accounts
+  _box_account_write "$CN" lab-a
+  local want jq_line=""
+  # A host with no jq says so under the list, as its last line.
+  if ! command -v jq >/dev/null 2>&1; then
+    jq_line=$'\n'"  Usage figures need jq on the host, which is not installed, so they are not shown."
+  fi
+  want="
+  Claude accounts (box main)
+
+     default       shared     your own ~/.claude login
+      what every box uses until you pin it to a named account
+      cannot be renamed or removed
+     a-name-longer-than-13 ok         not used yet
+      no usage recorded for this account
+      never used in a box
+   • lab-a         ok         a@example.com
+      Max · Example Org · 5h 12% · 7d 34%
+      last used 2h ago
+     work          signed out not used yet
+      no usage recorded for this account
+      never used in a box
+
+  Switch with cleat account <name> [box]. Back to your shared login with cleat account default.
+  Rename or remove with cleat account rename and cleat account rm.${jq_line}"
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
+  run _acct_plain "$TEST_TEMP/plain.out"
+  assert_output "$want"
+  # On the shared login the mark stands on its row and on no other.
+  _box_account_write "$CN" default
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
+  run _acct_plain "$TEST_TEMP/plain.out"
+  assert_line --index 1 "   • default       shared     your own ~/.claude login"
+  assert_line --index 7 "     lab-a         ok         a@example.com"
+  run grep -c "•" "$TEST_TEMP/plain.out"
+  assert_output 1
+  # An empty trash says for how long a removed account is kept.
+  _accounts_trash_text > "$TEST_TEMP/plain.out"
+  run _acct_plain "$TEST_TEMP/plain.out"
+  assert_line --index 0 --partial "The account trash is empty."
+  assert_line --index 1 "    Removed accounts are kept for 30 days."
+  assert_equal "${#lines[@]}" 2
+  # The trash, read the same way: the word after a name is removed and the
+  # login is the one the account had. Newest first, each with how long it
+  # has been gone.
+  _trash_three_hours_and_two
+  _accounts_trash_text > "$TEST_TEMP/plain.out"
+  run _acct_plain "$TEST_TEMP/plain.out"
+  assert_output "
+  Removed accounts (kept 30 days)
+
+     lab-a         removed    a@example.com
+      removed 2h ago, kept 30 days
+     work          removed    no login was recorded
+      removed 3h ago, kept 30 days
+
+  Bring one back with cleat account restore <name>."
+}
+
+@test "account: the plain list of a host with no jq says that the usage figures need it" {
+  _mk_account work
+  _hide_jq
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
+  run _acct_plain "$TEST_TEMP/plain.out"
+  # Its last line, under the two that say how to switch and to rename.
+  assert_equal "${lines[${#lines[@]}-1]}" "  Usage figures need jq on the host, which is not installed, so they are not shown."
+}
+
+@test "account: with no named account the plain list still names a held login" {
+  # The pointer every plain list prints, under the note about the first
+  # account too. Until 2026-11-20 only the list with an account was read
+  # for it.
+  _mk_held kept-token
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
+  run _acct_plain "$TEST_TEMP/plain.out"
+  assert_line --index 0 --partial "No named accounts yet."
+  assert_line "    1 held login. See it with cleat account held."
 }
 
 @test "account: rename and restore work through their command-level wrappers" {

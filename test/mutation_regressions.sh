@@ -25218,6 +25218,231 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_accounts_trash_name_column_longest" "a long name in the trash is whole where the window has room" "$CLI" "$ACCOUNTS_BATS"
 
+# A loader kept the name column of the list read before it. After the longest
+# name had left a list, or on the way into the trash and back, the column of
+# that name stayed and took its room from the login.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^  _ACCT_NAMEW=12$@  :@
+}
+SED
+try "vnext_accounts_name_column_each_load" "the name column is as wide as the longest name of the list on the screen" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^  _ACCT_NAMEW=12$@  :@
+}
+SED
+try "vnext_accounts_trash_name_column_each_load" "the name column is as wide as the longest name of the list on the screen" "$CLI" "$ACCOUNTS_BATS"
+
+# The pane of an account: its usage was not asked for, or took the place of
+# the plan and the organisation, a row with nothing recorded borrowed the
+# line of the row above it and an account never used in a box said nothing.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^    usage="[$](_account_usage_render "[$]name" 2>/dev/null || true)"$@    usage=""@
+}
+SED
+try "vnext_accounts_pane_usage" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^      if \[\[ -n "[$]d1" \]\]; then d1="[$]{d1} · [$]{usage}"; else d1="[$]usage"; fi$@      d1="$usage"@
+}
+SED
+try "vnext_accounts_pane_usage_joined" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^    d1=""$@    :@
+}
+SED
+try "vnext_accounts_pane_own_words" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^      ''|\*\[!0-9\]\*) d2="never used in a box" ;;$@      ''|*[!0-9]*) d2="" ;;@
+}
+SED
+try "vnext_accounts_pane_never_used" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+# The pane of the trash: a removed account lost its plan, borrowed the line
+# of the row above it or had been gone for no time at all.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^    plan="[$](_account_meta_get_at "[$]dir" plan 2>/dev/null || true)"$@    plan=""@
+}
+SED
+try "vnext_accounts_trash_pane_plan" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^    d1=""$@    :@
+}
+SED
+try "vnext_accounts_trash_pane_own_words" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^  now="[$]{_CLEAT_NOW_S:-[$](date +%s)}"$@  now=0@
+}
+SED
+try "vnext_accounts_trash_pane_age" "the pane says the plan, the organisation and the usage" "$CLI" "$ACCOUNTS_BATS"
+
+# The plain list: a row lost the state a script reads as the word after the
+# name, among the accounts, on the shared login and in the trash.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^    _ACCT_AUTH\[[$]_ACCT_N\]="[$]auth"$@    :@
+}
+SED
+try "vnext_accounts_plain_state" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^  _ACCT_AUTH\[0\]="shared"$@  :@
+}
+SED
+try "vnext_accounts_plain_state_shared" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^    _ACCT_AUTH\[[$]_ACCT_N\]="removed"$@    :@
+}
+SED
+try "vnext_accounts_trash_plain_state" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+# The plain list no longer asked which account the box uses or put no mark
+# on it, lost the line that says when an account was last used, a blank
+# line above its title, under it or above its two closing lines, the second
+# of those, the line about jq on a host with none and the held logins under
+# the note about the first account.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^  active="[$](_box_account_read "[$]cname")"$@  active=""@
+}
+SED
+try "vnext_accounts_plain_in_use" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    \[\[ "[$]{_ACCT_MARK\[[$]i\]}" == "1" \]\] && mark="[$]{GREEN}•[$]{RESET}"$@    :@
+}
+SED
+try "vnext_accounts_plain_mark" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    printf '      %b%s%b\\n' "[$]DIM" "[$]{_ACCT_D2\[[$]i\]}" "[$]RESET"$@    :@
+}
+SED
+try "vnext_accounts_plain_last_used" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  /^  fi$/{
+    n
+    s@^  echo ""$@  :@
+  }
+}
+SED
+try "vnext_accounts_plain_blank_above" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  /^  echo -e "  [$]{BOLD}Claude accounts[$]{RESET} /{
+    n
+    s@^  echo ""$@  :@
+  }
+}
+SED
+try "vnext_accounts_plain_blank_under_title" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  /^  done$/{
+    n
+    s@^  echo ""$@  :@
+  }
+}
+SED
+try "vnext_accounts_plain_blank_under_rows" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^  echo -e "  [$]{DIM}Rename or remove with .*$@  :@
+}
+SED
+try "vnext_accounts_plain_rename_line" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    echo -e "  [$]{DIM}Usage figures need .*$@    :@
+}
+SED
+try "vnext_accounts_plain_no_jq" "the plain list of a host with no jq says that the usage figures need it" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    _account_held_line "    "$@    :@
+}
+SED
+try "vnext_accounts_plain_held_with_no_account" "with no named account the plain list still names a held login" "$CLI" "$ACCOUNTS_BATS"
+
+# The plain list of the trash lost its title, a blank line above it, under
+# it or under its rows, the line that says how long an account has been
+# gone and, of an empty trash, the line that says how long one is kept.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  s@^  echo -e "  [$]{BOLD}Removed accounts[$]{RESET} .*$@  :@
+}
+SED
+try "vnext_accounts_trash_plain_title" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  /^  fi$/{
+    n
+    s@^  echo ""$@  :@
+  }
+}
+SED
+try "vnext_accounts_trash_plain_blank_above" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  /^  echo -e "  [$]{BOLD}Removed accounts[$]{RESET} /{
+    n
+    s@^  echo ""$@  :@
+  }
+}
+SED
+try "vnext_accounts_trash_plain_blank_under_title" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  /^  done$/{
+    n
+    s@^  echo ""$@  :@
+  }
+}
+SED
+try "vnext_accounts_trash_plain_blank_under_rows" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  s@^    printf '      %b%s%b\\n' "[$]DIM" "[$]{_ACCT_D2\[[$]i\]}" "[$]RESET"$@    :@
+}
+SED
+try "vnext_accounts_trash_plain_age" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_trash_text()/,/^}$/{
+  s@^    echo -e "    [$]{DIM}Removed accounts are kept for .*$@    :@
+}
+SED
+try "vnext_accounts_trash_plain_kept_line" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
+
 # The state lost its column, so a login started where its state ended.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_load_rows()/,/^}$/{

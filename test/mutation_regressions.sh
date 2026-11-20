@@ -25401,6 +25401,27 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_accounts_key_pipeline" "a key writes one frame and forks nothing" "$CLI" "$ACCOUNTS_BATS"
 
+# A row whose name is no account name opened its menu and a restore's
+# receipt was drawn over: the list came back with the cursor still shown and
+# no blank line under the receipt.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^        elif \[\[ "[$]pick" != "[$]_ACCOUNT_DEFAULT" \]\] && ! _validate_account_name "[$]pick"; then$/,/^        fi ;;$/{
+    s@^          continue$@          :@
+  }
+}
+SED
+try "vnext_accounts_no_name_no_menu" "a row whose name is no account name opens no menu" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^    if \[\[ "[$]view" == "trash" \]\]; then$/,/^    fi$/{
+    s@^      lines=1$@      :@
+  }
+}
+SED
+try "vnext_accounts_restore_resumes" "a restore prints its receipt in the frame's place and the trash comes back under it" "$CLI" "$ACCOUNTS_BATS"
+
 # The screen read its rows again on a way back from the menu, which forks
 # for every account, and no longer counted the trash and the held logins as
 # it loaded them.

@@ -123,7 +123,7 @@ Which step after which key:
   trash. A rename and a remove ask first: `key:<ENTER>`, then `at:New name:` or `at:Remove it? [y/N]`, then
   the answer and `frame`. A switch (Use here) and a restore ask nothing: `key:<ENTER>`, then `wait:` for a
   text of the list that comes back (`wait:switch or edit`, `wait:The trash is empty`), then `asks`. One line
-  of a switch's receipt is 87 columns wide, so a walk that shows it has a window of 100.
+  of a switch's receipt is 93 columns wide, so a walk that shows it has a window of 100.
 - A key that ends the program is `key:q`, then `exit`.
 
 A lone Esc is handled by the driver. bash only takes `ESC` as the Esc key when nothing follows it for a second, so

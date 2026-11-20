@@ -35421,8 +35421,9 @@ _accounts_picker_tui() {
     _accounts_picker_text "$box" "$cname"
     return 0
   fi
+  # The cursor of a run before in this shell is not this run's. The window
+  # needs no such line: the clamp puts it around the cursor.
   _ACCT_CURSOR=0
-  _ACCT_OFFSET=0
   _ACCT_FORCED=0
   _accounts_head "$box"
   # The region opens BEFORE the rows are loaded, not after. Loading forks for

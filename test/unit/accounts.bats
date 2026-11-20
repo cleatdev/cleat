@@ -1003,6 +1003,12 @@ _mk_trashed() {
   _acct_shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
   run sed -n '/⏎ restore  esc back  q close/,/Restored/p' "$TEST_TEMP/shown"
   assert_output --regexp $'q close\n\n  ✔ Restored other\n'
+  # Under the receipt: one blank line, then the trash. The cursor is hidden
+  # again for it, as it was when the screen opened.
+  run bash -c 'sed -n "/Pin a box to it with cleat account other/,/^  Claude accounts/p" "$1" | wc -l | tr -d " "' _ "$TEST_TEMP/shown"
+  assert_output 3
+  run grep -o $'\033\\[?25l' "$TEST_TEMP/tui.out"
+  assert_equal "${#lines[@]}" 2
   run _acct_shown "$TEST_TEMP/tui.out"
   assert_line --regexp "Restored .*other"
   # The trash of two before the restore, of one after it, listed anew.
@@ -2111,6 +2117,26 @@ Use"
   _accounts_load_trash_rows
   run _acct_text
   assert_line --index 2 "  ▸ a-very-long-account-name  removed     gone@example.com"
+}
+
+@test "account: a row whose name is no account name opens no menu" {
+  # The rows come from directories whose names were held to the charset, so
+  # no such row is ever loaded. Were one, enter on it must reach no action:
+  # only the shared login is let through by a name that is no account name.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account one
+  eval "_accounts_load_rows_real() $(declare -f _accounts_load_rows | sed 1d)"
+  _accounts_load_rows() { _accounts_load_rows_real "$@"; _ACCT_NAME[1]="Bad Name"; }
+  _acct_keys DOWN ENTER ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
+  assert_success
+  refute_output --partial "Pin this box to this account"
+  refute_output --partial "Invalid account name"
+  # Both enters were read on the list and the fourth key closed it.
+  assert_equal "$(_acct_hints)" 4
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
 }
 
 @test "account: the screen counts the held logins and the trash each time it loads its rows" {

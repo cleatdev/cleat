@@ -602,7 +602,7 @@ scene_session_small() {
 # directory in these walks, where cleat has it by default, so the accounts
 # directory shows a ~ on every bash.
 #
-# A switch is walked at 100 columns: one line of its receipt is 87 columns
+# A switch is walked at 100 columns: one line of its receipt is 93 columns
 # wide and a printed line is not cut to the window.
 
 scene_account_list() {

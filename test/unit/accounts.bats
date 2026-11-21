@@ -2166,6 +2166,81 @@ Use"
   assert_line --index 3 '    Org\n\x41'
 }
 
+@test "account: a control byte in a plan or an organisation reaches no frame and no plain list, among the accounts and in the trash" {
+  # The plan is read from the credential a box writes. The writer of the
+  # meta file strips C0 and DEL alone, so a C1 control spelled in UTF-8
+  # (C2 9B is CSI) reaches the file, as does anything a hand put there. The
+  # loader's sanitizer is all that stands between such a text and the
+  # terminal: with it gone from the two calls of the list, the cursor on
+  # that row wiped the screen. Each of the four calls is held apart here:
+  # the plan and the organisation carry different bytes, among the accounts
+  # and in the trash.
+  ui_utf8
+  _acct_window 24 100
+  _mk_account work
+  printf 'who\t%s\nplan\t%s\norg\t%s\n' "w@example.com" $'p\033[2Jl\302\2332Jan' $'o\033[Hr\302\233Hg' > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  _accounts_load_rows default
+  _ACCT_CURSOR=1
+  # The escape byte is gone and its tail is text. The C1 control is a
+  # question mark.
+  run _acct_frame
+  assert_output --partial "p[2Jl?2Jan · o[Hr?Hg"
+  refute_output --partial $'\033[2J'
+  refute_output --partial $'\033[H'
+  refute_output --partial $'\302\2332J'
+  refute_output --partial $'\302\233H'
+  run _accounts_picker_text main "$CN"
+  assert_output --partial "p[2Jl?2Jan · o[Hr?Hg"
+  refute_output --partial $'\033[2J'
+  refute_output --partial $'\033[H'
+  refute_output --partial $'\302\2332J'
+  refute_output --partial $'\302\233H'
+  # The trash, whose loader reads the same two texts again.
+  _account_trash work
+  _ACCT_VIEW=trash
+  _accounts_load_trash_rows
+  _ACCT_CURSOR=0
+  run _acct_frame
+  assert_output --partial "p[2Jl?2Jan · o[Hr?Hg"
+  refute_output --partial $'\033[2J'
+  refute_output --partial $'\033[H'
+  refute_output --partial $'\302\2332J'
+  refute_output --partial $'\302\233H'
+}
+
+@test "account: a usage figure that is not digits is no figure, so no byte of it reaches the pane" {
+  # The poll writes both figures as digits. The meta file is a file: one
+  # edited by hand held an escape byte that went from the figure into the
+  # pane's first line, the one text of the row arrays that did not pass a
+  # check. A figure that is not digits is now shown as no figure.
+  ui_utf8
+  _acct_window 24 100
+  _mk_account work
+  printf 'who\t%s\nusage_at\t1788999990\nusage_five\t%s\nusage_week\t34\n' "w@example.com" $'1\033[2J2' > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  run _account_usage_render work
+  assert_success
+  assert_output "7d 34%"
+  printf 'who\t%s\nusage_at\t1788999990\nusage_five\t12\nusage_week\t%s\n' "w@example.com" $'3\033[H4' > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  run _account_usage_render work
+  assert_success
+  assert_output "5h 12%"
+  # Neither is a figure: nothing to render. The pane says so in its own
+  # words.
+  printf 'who\t%s\nusage_at\t1788999990\nusage_five\t%s\nusage_week\t%s\n' "w@example.com" $'1\033[2J2' "3x" > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  run _account_usage_render work
+  assert_failure
+  assert_output ""
+  _accounts_load_rows default
+  _ACCT_CURSOR=1
+  run _acct_frame
+  refute_output --partial $'\033[2J'
+  assert_output --partial "no usage recorded for this account"
+  # A figure of digits is shown as before.
+  printf 'who\t%s\nusage_at\t1788999990\nusage_five\t12\nusage_week\t34\n' "w@example.com" > "$CLEAT_ACCOUNTS_DIR/work/meta"
+  run _account_usage_render work
+  assert_output "5h 12% · 7d 34%"
+}
+
 @test "account: the head names the box and the accounts directory, which is cut from its start and holds no control byte" {
   ui_utf8
   _acct_window 24 44

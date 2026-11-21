@@ -26342,6 +26342,57 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_report_mark" "the red mark of an egress report is the mark of an error line"
 
+# ── The last step of one look for every screen ──────────────────────────────
+# What the checks of the steps before it found held by no test. Then the
+# guards with their list gone.
+
+# The sanitizer on a plan and on an organisation, among the accounts and in
+# the trash: each of the four calls handed the raw text.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^    if \[\[ -n "[$]plan" \]\]; then _accounts_clean "[$]plan"; d1="[$]_ACCT_T"; fi$@    if [[ -n "$plan" ]]; then d1="$plan"; fi@
+}
+SED
+try "vnext_accounts_plan_clean_list" "a control byte in a plan or an organisation reaches no frame and no plain list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_rows()/,/^}$/{
+  s@^      _accounts_clean "[$]org"$@      _ACCT_T="$org"@
+}
+SED
+try "vnext_accounts_org_clean_list" "a control byte in a plan or an organisation reaches no frame and no plain list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^    if \[\[ -n "[$]plan" \]\]; then _accounts_clean "[$]plan"; d1="[$]_ACCT_T"; fi$@    if [[ -n "$plan" ]]; then d1="$plan"; fi@
+}
+SED
+try "vnext_accounts_plan_clean_trash" "a control byte in a plan or an organisation reaches no frame and no plain list" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_load_trash_rows()/,/^}$/{
+  s@^      _accounts_clean "[$]org"$@      _ACCT_T="$org"@
+}
+SED
+try "vnext_accounts_org_clean_trash" "a control byte in a plan or an organisation reaches no frame and no plain list" "$CLI" "$ACCOUNTS_BATS"
+
+# A usage figure that is not digits is no figure: each of the two checks out.
+cat > "$SED_TMP" << 'SED'
+/^_account_usage_render()/,/^}$/{
+  /^  case "[$]fu" in \*\[!0-9\]\*) fu="" ;; esac$/d
+}
+SED
+try "vnext_accounts_usage_five_digits" "a usage figure that is not digits is no figure" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_account_usage_render()/,/^}$/{
+  /^  case "[$]wu" in \*\[!0-9\]\*) wu="" ;; esac$/d
+}
+SED
+try "vnext_accounts_usage_week_digits" "a usage figure that is not digits is no figure" "$CLI" "$ACCOUNTS_BATS"
+
+# ── End of the last step's entries ──────────────────────────────────────────
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

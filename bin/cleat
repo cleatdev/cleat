@@ -32139,6 +32139,11 @@ _account_usage_render() {
   wu="$(_account_meta_get "$acct" usage_week 2>/dev/null || true)"
   fr="$(_account_meta_get "$acct" usage_five_resets 2>/dev/null || true)"
   wr="$(_account_meta_get "$acct" usage_week_resets 2>/dev/null || true)"
+  # A figure is digits, as the poll writes it. The meta file is a file: a
+  # figure a hand put there with any other byte in it is no figure, so no
+  # byte of it reaches the pane this line is drawn in.
+  case "$fu" in *[!0-9]*) fu="" ;; esac
+  case "$wu" in *[!0-9]*) wu="" ;; esac
   case "$fr" in ''|*[!0-9]*) fr=0 ;; esac
   case "$wr" in ''|*[!0-9]*) wr=0 ;; esac
   if [[ -n "$fu" ]]; then

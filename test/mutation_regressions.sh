@@ -25038,6 +25038,23 @@ SED
 try "vnext_accounts_remove_asks" "a remove from the menu asks first and a no keeps the account" "$CLI" "$ACCOUNTS_BATS"
 try "vnext_accounts_remove_asks_pty" "a y typed before the remove question of cleat account was on the screen answered it"
 
+# A switch from the menu was handed a yes nobody gave, which hands a live
+# session over unasked. Then the word that restarts it mid-turn, which loses
+# its reply.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          _account_do_switch "[$]pick" "[$]box" "[$]cname" "[$]project" 0 0 || true$@          _account_do_switch "$pick" "$box" "$cname" "$project" 1 0 || true@
+}
+SED
+try "vnext_accounts_switch_asks" "the picker hands a switch no assumed yes and no restart" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          _account_do_switch "[$]pick" "[$]box" "[$]cname" "[$]project" 0 0 || true$@          _account_do_switch "$pick" "$box" "$cname" "$project" 0 1 || true@
+}
+SED
+try "vnext_accounts_switch_not_now" "the picker hands a switch no assumed yes and no restart" "$CLI" "$ACCOUNTS_BATS"
+
 # An empty line at New name renamed nothing and said nothing.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_action_dispatch()/,/^}$/{

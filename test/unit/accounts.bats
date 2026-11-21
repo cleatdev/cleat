@@ -1780,6 +1780,22 @@ one"
   assert_output "one"
 }
 
+@test "account: the picker hands a switch no assumed yes and no restart of a session mid-turn" {
+  # What the picker hands the switch, read off a stand-in for it: the
+  # account under the cursor, the box, its container and its project. Then
+  # two words that only a flag of the typed command may set. The fifth is a
+  # yes to handing over a live session, which nobody gave here. The sixth
+  # restarts that session mid-turn, which loses its reply. No test walks the
+  # picker onto a box with a live session, so nothing else reads them.
+  _pass_gates
+  _mk_account one
+  _account_do_switch() { printf 'SWITCH'; printf ' [%s]' "$@"; printf '\n'; }
+  _acct_keys DOWN ENTER ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "SWITCH [one] [main] [$CN] [$TEST_TEMP/proj] [0] [0]"
+}
+
 @test "account: the picker comes back to the list after an action" {
   _pass_gates
   _mk_account one

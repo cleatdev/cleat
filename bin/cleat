@@ -16927,7 +16927,9 @@ _egress_cmd_inherit() {                  # <box> <assume_yes>
   # Resolved in a subshell first: a refusing reader exits, and here that must
   # end only the probe.
   if ! ( _egress_resolve "$cname" ) >/dev/null 2>&1; then
-    warn "Box ${BOLD}${box}${RESET}'s own egress file does not parse. Dropping it makes the box follow the global policy."
+    # Folded to the window: with a box named main it is 98 columns wide. It
+    # stands above a question.
+    _ui_say warn "Box ${BOLD}${box}${RESET}'s own egress file does not parse. Dropping it makes the box follow the global policy."
     if [[ "$yes" -ne 1 ]]; then
       if [[ ! -t 0 || ! -t 1 ]]; then
         _ui_ask_hint

@@ -1387,6 +1387,22 @@ EOF
   assert_failure
 }
 
+@test "kit: Enter alone at the offer to rebuild a box made before kits changes nothing, its default is no" {
+  # A yes removes the box, so a person's Enter must keep it.
+  mock_docker_ps ""
+  mock_docker_ps_a "$CNAME"
+  _container_has_kit_mounts() { return 1; }
+  run _kit_picker_text <<< $'plan-big-execute-small\ndone\n'
+  assert_success
+  assert_output --partial "    Rebuild now? [y/N] "
+  assert_output --partial "Kept as is. Nothing changed."
+  refute_output --partial "enabled for box"
+  run test -e "$CLEAT_KITS_DIR/$CNAME"
+  assert_failure
+  run grep -c "^docker rm " "$DOCKER_CALLS"
+  assert_output 0
+}
+
 @test "kit: text picker q cancels with nothing written" {
   mock_docker_ps ""
   mock_docker_ps_a ""

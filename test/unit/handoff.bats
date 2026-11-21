@@ -1212,6 +1212,26 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   [ ! -e "$CLEAT_ACCOUNTS_DIR/.lock" ]
 }
 
+@test "handoff: Enter alone keeps the session with --now and hands it over without, as each bracket says" {
+  # The real question of the screen kit, with one empty line on stdin.
+  # With --now a session is restarted mid-turn, so that default is no.
+  t2_prep; t2_named_box
+  t2_exec "$(t2_rec 7004242 5551 idle none named)" "$(t2_term_ok)"
+  _is_interactive() { return 0; }
+  run _account_handoff work main "$CN" "$T2_PROJ" 0 1 <<< ""
+  assert_success
+  assert_output --partial "    Hand over? [y/N] "
+  assert_output --partial "Kept. main stays on account old"
+  run _box_account_read "$CN"
+  assert_output "old"
+  run _account_handoff work main "$CN" "$T2_PROJ" 0 0 <<< ""
+  assert_success
+  assert_output --partial "    Hand over? [Y/n] "
+  assert_output --partial "is now on account work"
+  run _box_account_read "$CN"
+  assert_output "work"
+}
+
 @test "handoff prints the cost lines before it acts" {
   t2_prep; t2_named_box
   t2_exec "$(t2_rec 7004242 5551 idle none named)" "$(t2_term_ok)"

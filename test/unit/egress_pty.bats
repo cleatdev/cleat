@@ -2237,3 +2237,43 @@ SH
   assert_failure 1
   assert_line "flicker: scrolls: expected 0, found 1"
 }
+
+# ── A question only a terminal reaches ───────────────────────────────
+
+@test "egress pty: --inherit asks before it widens a box and before it drops a file that does not parse. Enter alone keeps the file" {
+  # Dropping a box's own egress file can widen what the box reaches, so it
+  # asks first. On a pipe it refuses and names --yes, so only a terminal
+  # reaches the question and only a walk can answer it. Its default is no:
+  # Enter alone keeps the file. It stands at four spaces as every question.
+  mkdir -p "$(dirname "$GLOBAL")" "$(dirname "$BOX_FILE")"
+  printf '[egress]\nmode = open\n' > "$GLOBAL"
+  printf '[egress]\nmode = strict\n' > "$BOX_FILE"
+  run pty_walk 24x80 egress main --inherit -- "at:Drop it? [y/N]" asks snap:waits "key:<ENTER>" exit
+  assert_success
+  run pty_frame waits
+  assert_line "    mode strict becomes open"
+  assert_line "    Drop it? [y/N]"
+  run pty_frame end
+  assert_line "  ▸ Kept."
+  run test -e "$BOX_FILE"
+  assert_success
+  # A file that does not parse refuses every launch of the box. Dropping it
+  # is the way out and is asked about as well.
+  printf '[egress]\nmode = strict\nmode = open\n' > "$BOX_FILE"
+  run pty_walk 24x80 egress main --inherit -- "at:Drop it? [y/N]" asks snap:waits "key:<ENTER>" exit
+  assert_success
+  run pty_frame waits
+  assert_line --partial "own egress file does not parse."
+  assert_line "    Drop it? [y/N]"
+  run pty_frame end
+  assert_line "  ▸ Kept."
+  run test -e "$BOX_FILE"
+  assert_success
+  # A typed y drops it.
+  run pty_walk 24x80 egress main --inherit -- "at:Drop it? [y/N]" asks "key:y<ENTER>" exit
+  assert_success
+  run pty_frame end
+  assert_line --partial "now inherits the global egress policy."
+  run test -e "$BOX_FILE"
+  assert_failure
+}

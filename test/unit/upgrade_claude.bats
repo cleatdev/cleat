@@ -222,6 +222,32 @@ teardown() { _common_teardown; }
   assert_output --partial "to use the new Claude Code"
 }
 
+@test "upgrade-claude: on a terminal Enter alone recreates the container, a no keeps it and names the command" {
+  mock_docker_images "cleat"
+  mock_docker_ps_a "cleat-myproj-12345678"
+  container_name_for() { echo "cleat-myproj-12345678"; }
+  container_exists() { [[ "$1" == "cleat-myproj-12345678" ]]; }
+  is_running() { return 1; }
+  _upgrade_claude_image() { return 0; }
+  _is_tty() { return 0; }
+  cmd_run() { echo "RUN $1"; }
+  # The question defaults to yes: the new Claude Code is one keypress away.
+  run cmd_upgrade_claude <<< ""
+  assert_success
+  assert_output --partial "now to use it? [Y/n] "
+  assert_output --partial "RUN "
+  refute_output --partial "cleat rm && cleat"
+  # A no keeps the container and says how to recreate it later.
+  run cmd_upgrade_claude <<< "n"
+  assert_success
+  refute_output --partial "RUN "
+  assert_output --partial "to use the new Claude Code"
+  # The end of input is a no.
+  run cmd_upgrade_claude < /dev/null
+  assert_success
+  refute_output --partial "RUN "
+}
+
 @test "upgrade-claude: cleans up a leftover temp container before running" {
   mock_docker_images "cleat"
   mock_docker_ps_a ""

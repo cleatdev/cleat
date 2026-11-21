@@ -1971,6 +1971,12 @@ Use"
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" < /dev/null
   assert_success
   assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
+  # And Enter alone: the default of the question is no.
+  _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
+  run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< ""
+  assert_success
+  assert_output --partial "Kept."
+  assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
 }
 
 @test "account: the hint under a refused name and the line about the shared login are folded to the window of the person who reads them" {

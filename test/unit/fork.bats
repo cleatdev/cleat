@@ -888,6 +888,32 @@ SHIM
   [ -f "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt" ]
 }
 
+@test "fork verb: Enter alone is a no at each of its three questions and the copy stays" {
+  # Each of the three deletes or replaces a copy that may hold the only
+  # version of the work, so each defaults to no: a person's Enter keeps it.
+  mkdir -p "$CLEAT_FORKS_DIR/$CNAME"
+  echo "work" > "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt"
+  container_exists() { return 1; }
+  run cmd_fork rm main <<< ""
+  assert_success
+  assert_output --partial "    Delete it? [y/N] "
+  assert_output --partial "Kept."
+  run test -f "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt"
+  assert_success
+  run cmd_fork refresh main <<< ""
+  assert_success
+  assert_output --partial "    Replace it? [y/N] "
+  assert_output --partial "Kept."
+  run test -f "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt"
+  assert_success
+  run cmd_fork prune <<< ""
+  assert_success
+  assert_output --partial "    Delete all of them? [y/N] "
+  assert_output --partial "Kept."
+  run test -f "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt"
+  assert_success
+}
+
 @test "fork verb: rm deletes the copy and drops the fork marker when confirmed" {
   mkdir -p "$CLEAT_FORKS_DIR/$CNAME"
   _fork_mark "$CNAME"

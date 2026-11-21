@@ -263,6 +263,26 @@ teardown() { _common_teardown; }
   assert_output --partial "PRUNE_CALLED"
 }
 
+@test "pressure: Enter alone at the offer prunes, as its bracket says. The end of input does not" {
+  _is_tty() { return 0; }
+  _cleat_prunable_stats() { printf '7\t8192'; }
+  _docker_vm_memory() { echo ""; }
+  cmd_prune() { echo "PRUNE_CALLED"; }
+  # The offer defaults to yes: the fix is safe and one keypress away.
+  run _maybe_check_docker_pressure <<< ""
+  assert_success
+  assert_output --partial "Prune them now?"
+  assert_output --partial "[Y/n] "
+  assert_output --partial "PRUNE_CALLED"
+  # With nobody there it prunes nothing. The throttle of once a day is taken
+  # off first, or the second call would say nothing at all.
+  rm -f "$PRESSURE_CHECK_FILE"
+  run _maybe_check_docker_pressure < /dev/null
+  assert_success
+  assert_output --partial "7 stale cleat images"
+  refute_output --partial "PRUNE_CALLED"
+}
+
 @test "pressure: declining skips the prune" {
   _is_tty() { return 0; }
   _cleat_prunable_stats() { printf '7\t8192'; }
@@ -1306,6 +1326,19 @@ teardown() { _common_teardown; }
   _ui_ask() { return 1; }
   run cmd_prune --cache
   assert_success
+  assert_output --partial "Left the build cache in place"
+  run grep "builder prune" "$DOCKER_CALLS"
+  assert_failure
+}
+
+@test "prune --cache: Enter alone leaves the cache, the question defaults to no" {
+  # The real question of the screen kit, with one empty line on stdin.
+  _prebuilt_image_tags() { :; }
+  _dangling_cleat_images() { :; }
+  _is_interactive() { return 0; }
+  run cmd_prune --cache <<< ""
+  assert_success
+  assert_output --partial "    Clear the shared build cache? [y/N] "
   assert_output --partial "Left the build cache in place"
   run grep "builder prune" "$DOCKER_CALLS"
   assert_failure

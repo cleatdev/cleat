@@ -3133,17 +3133,19 @@ EOF
 # reproduces on bash 3.2 only (bash 5 keeps the partial read), the second on
 # every bash. fd 7: bats owns fd 3.
 @test "regression vNEXT: Option+Left closed the pickers on bash 3.2 and Esc then an arrow left a stray key" {
+  # The key after each is a space and never q: the kit's reader answers the
+  # end of input with q, so a q here would also pass with the key swallowed.
   local k1 k2 two
-  exec 7< <(printf '\033b'; sleep 2; printf 'q')
+  exec 7< <(printf '\033b'; sleep 2; printf ' ')
   k1="$(ui_key_word <&7)"
   k2="$(ui_key_word <&7)"
   exec 7<&-
   assert_equal "$k1" OTHER
-  assert_equal "$k2" QUIT
-  two="$( { ui_key_word; ui_key_word; } < <(printf '\033\033[Bq') )"
+  assert_equal "$k2" SPACE
+  two="$( { ui_key_word; ui_key_word; } < <(printf '\033\033[B ') )"
   run printf '%s' "$two"
   assert_output "OTHER
-QUIT"
+SPACE"
 }
 
 # bash 3.2 installs its SIGCHLD handler without SA_RESTART. A child that ends

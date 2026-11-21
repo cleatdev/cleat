@@ -519,6 +519,24 @@ BREWSTUB
   refute_output --partial "RM "
 }
 
+@test "uninstall: Enter alone at the keg prompt runs nothing, its default is no" {
+  # brew uninstall deletes the whole keg, so a person's Enter must keep it.
+  _is_brew_managed() { return 0; }
+  _brew_present() { return 0; }
+  _is_interactive() { return 0; }
+  _brew_delegate() { echo "DELEGATE $*"; return 0; }
+  rm() { echo "RM $*"; }
+  sudo() { echo "SUDO $*"; }
+
+  run cmd_uninstall <<< ""
+  unset -f rm sudo
+  assert_failure
+  assert_output --partial "    Run brew uninstall cleatdev/tap/cleat now? [y/N] "
+  assert_output --partial "Skipped"
+  refute_output --partial "DELEGATE"
+  refute_output --partial "RM "
+}
+
 @test "uninstall: a keg prompt on redirected stdin is a decline" {
   # The house rule for every [y/N]: EOF means no, never a silent yes. Here that
   # rule is the difference between a wrapper deleting someone's keg and not.
@@ -907,6 +925,18 @@ _keg_prompt_setup() {
   assert_success
   refute_output --partial "BREW_APPLY"
   refute_output --partial "REEXEC"
+}
+
+@test "update: Enter alone at the on-start offer upgrades, as its bracket says" {
+  # The offer defaults to yes: the update is one keypress away.
+  _keg_prompt_setup
+
+  run _maybe_prompt_cli_update <<< ""
+  assert_success
+  assert_output --partial "Upgrade now?"
+  assert_output --partial "[Y/n] "
+  assert_output --partial "BREW_APPLY"
+  assert_output --partial "REEXEC"
 }
 
 @test "update: a keg is never nagged to downgrade" {

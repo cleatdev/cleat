@@ -702,6 +702,48 @@ teardown() { _common_teardown; }
   [ ! -f "$TEST_TEMP/installed" ]
 }
 
+@test "install offer: Enter alone installs nothing and adds nobody to a group, on Linux, on WSL2 and on a Mac" {
+  # Every question of the offer defaults to no: an install is privileged and
+  # changes the system, so a person's Enter must run nothing.
+  _docker_cli_present() { return 1; }
+  _is_tty() { return 0; }
+  _install_run() { echo "$*" >> "$TEST_TEMP/installed"; return 0; }
+  # Linux: the download.
+  run _ensure_daemon <<< ""
+  assert_failure
+  assert_output --partial "    Download get.docker.com and run it? [y/N] "
+  assert_output --partial "Skipped"
+  run test -e "$TEST_TEMP/installed"
+  assert_failure
+  # Linux: a yes to the install, then Enter at the question about the group.
+  run _ensure_daemon <<< $'y\n'
+  assert_failure
+  assert_output --partial "to the docker group (run docker without sudo)? [y/N] "
+  assert_output --partial "Docker Engine installed"
+  run cat "$TEST_TEMP/installed"
+  refute_output --partial "usermod"
+  rm -f "$TEST_TEMP/installed"
+  # WSL2.
+  _is_wsl() { return 0; }
+  _winget_present() { return 0; }
+  run _ensure_daemon <<< ""
+  assert_failure
+  assert_output --partial "    Install Docker Desktop on Windows now (via winget)? [y/N] "
+  assert_output --partial "Skipped"
+  run test -e "$TEST_TEMP/installed"
+  assert_failure
+  # A Mac: the choice is a typed line at two spaces and Enter chooses nothing.
+  _is_wsl() { return 1; }
+  _is_macos() { return 0; }
+  _brew_present() { return 0; }
+  run _ensure_daemon <<< ""
+  assert_failure
+  assert_output --partial "  Choice [1/2/3/n]: "
+  assert_output --partial "Skipped"
+  run test -e "$TEST_TEMP/installed"
+  assert_failure
+}
+
 @test "install offer: WSL2 offers winget when reachable, links when not" {
   _docker_cli_present() { return 1; }
   _is_tty() { return 0; }

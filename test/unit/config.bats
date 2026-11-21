@@ -812,27 +812,29 @@ mode = strict"
     run ui_key_word <<< "${s%:*}"
     assert_output "${s##*:}"
   done
-  # A longer sequence is read to its end, so the key after it is the next key.
+  # A longer sequence is read to its end, so the key after it is the next
+  # key. That key is a space and never q: the kit's reader answers the end
+  # of input with q, so a q here would also pass with the key swallowed.
   local two
-  two="$( { ui_key_word; ui_key_word; } < <(printf '\033[15~q') )"
+  two="$( { ui_key_word; ui_key_word; } < <(printf '\033[15~ ') )"
   run printf '%s' "$two"
   assert_output "OTHER
-QUIT"
+SPACE"
   # A long one too, with nine bytes after the bracket (xterm's
   # modifyOtherKeys form): none of it is left to read as a key.
-  two="$( { ui_key_word; ui_key_word; } < <(printf '\033[27;5;127~q') )"
+  two="$( { ui_key_word; ui_key_word; } < <(printf '\033[27;5;127~ ') )"
   run printf '%s' "$two"
   assert_output "OTHER
-QUIT"
+SPACE"
   # Each byte waits a second at most: ESC O with nothing after is a chord,
   # and the key typed later is a key of its own. fd 7: bats owns fd 3.
   local k1 k2
-  exec 7< <(printf '\033O'; sleep 2; printf 'q')
+  exec 7< <(printf '\033O'; sleep 2; printf ' ')
   k1="$(ui_key_word <&7)"
   k2="$(ui_key_word <&7)"
   exec 7<&-
   assert_equal "$k1" OTHER
-  assert_equal "$k2" QUIT
+  assert_equal "$k2" SPACE
 }
 
 # ── _write_resources_to_file ───────────────────────────────────────────────
@@ -1399,6 +1401,19 @@ QUIT"
   assert_output --partial "full host control once trusted"
   assert_output --partial "Skipped"
   [[ ! -f "$d/.cleat" ]]
+}
+
+@test "generate confirm: Enter alone writes no file, the default is no and the bracket is not dim" {
+  local d="$TEST_TEMP/enter"
+  mkdir -p "$d"
+  run _config_generate_project "$d" 4g "" git <<< ""
+  assert_success
+  # The bracket in the default colour, as on every question: until 2026-11
+  # this was the one question whose bracket was dim.
+  assert_output --partial "    Write this .cleat? [y/N] "
+  assert_output --partial "Skipped .cleat"
+  run test -e "$d/.cleat"
+  assert_failure
 }
 
 @test "generate confirm: an approved write lands the caps and resources" {

@@ -26046,6 +26046,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_accounts_trash_line_folded" "the hint under a refused name and the line about the shared login are folded" "$CLI" "$ACCOUNTS_BATS"
 
+# The line above the question of --inherit for a file that does not parse:
+# 98 columns, found by the walk that reaches that question.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_inherit()/,/^}$/{
+  s@^    _ui_say warn "Box @    warn "Box @
+}
+SED
+try "vnext_egress_inherit_unparsed_folded" "--inherit asks before it widens a box and before it drops a file that does not parse" "$CLI" "$EGRESS_PTY_BATS"
+
 # A delete from the menu of a session no longer asked first.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_tui()/,/^}$/{
@@ -26063,6 +26072,244 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_kit_prekit_drain_walked" "a y typed before the rebuild question of cleat kit was on the screen answered it"
+
+# The default of every question, one entry a call site: the letter it hands
+# the helper turned round. The bracket and what Enter alone does turn with
+# it, so the test that answers that question with an empty line notices. A
+# sweep of all of them (the same mutants) found thirteen call sites whose
+# default no test held, each of which has its test now.
+cat > "$SED_TMP" << 'SED'
+/^_offer_docker_install()/,/^}$/{
+  s@_ui_ask n "Install Docker Desktop on Windows now@_ui_ask y "Install Docker Desktop on Windows now@
+}
+SED
+try "vnext_ask_default_install_winget" "Enter alone installs nothing and adds nobody to a group" "$CLI" "$AUTOSTART_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_offer_docker_install()/,/^}$/{
+  s@_ui_ask n "Download get\.docker\.com and run it@_ui_ask y "Download get.docker.com and run it@
+}
+SED
+try "vnext_ask_default_install_script" "Enter alone installs nothing and adds nobody to a group" "$CLI" "$AUTOSTART_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_offer_docker_install()/,/^}$/{
+  s@_ui_ask n "Add @_ui_ask y "Add @
+}
+SED
+try "vnext_ask_default_install_group" "Enter alone installs nothing and adds nobody to a group" "$CLI" "$AUTOSTART_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_prompt()/,/^}$/{
+  s@_ui_ask n "[$]ask"@_ui_ask y "$ask"@
+}
+SED
+try "vnext_ask_default_trust" "empty answer defaults to DENY" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_setup_trust_prompt()/,/^}$/{
+  s@_ui_ask n "Run this project@_ui_ask y "Run this project@
+}
+SED
+try "vnext_ask_default_setup" "warns 'not approved' and records nothing" "$CLI" "$PROVISION_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@_ui_ask y "Refresh the image and recreate @_ui_ask n "Refresh the image and recreate @
+}
+SED
+try "vnext_ask_default_drift_refresh" "a declined cage-on recreate over an image older than the relay asks nothing more" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@_ui_ask y "Recreate @_ui_ask n "Recreate @
+}
+SED
+try "vnext_ask_default_drift" "with egress off the drift advisory is byte-identical" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_image_rebuild()/,/^}$/{
+  s@_ui_ask y "Refresh the image now@_ui_ask n "Refresh the image now@
+}
+SED
+try "vnext_ask_default_image_rebuild" "rebuild prompt: empty answer defaults to yes" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_init_recreate()/,/^}$/{
+  s@_ui_ask y "Recreate it now@_ui_ask n "Recreate it now@
+}
+SED
+try "vnext_ask_default_init_recreate" "init recreate: empty answer defaults to yes" "$CLI" "$INIT_RECREATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_recreate_offer()/,/^}$/{
+  s@_ui_ask y "Recreate @_ui_ask n "Recreate @
+}
+SED
+try "vnext_ask_default_egress_recreate" "a box that predates its policy offers a recreate on a terminal" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_review()/,/^}$/{
+  s@_ui_ask n "Accept these@_ui_ask y "Accept these@
+}
+SED
+try "vnext_ask_default_pin_review" "egress review: declining writes nothing" "$CLI" "$EGRESS_CATALOGUE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_inherit()/,/^}$/{
+  s@^      if ! _ui_ask n "Drop it?"@      if ! _ui_ask y "Drop it?"@
+}
+SED
+try "vnext_ask_default_inherit_unparsed" "--inherit asks before it widens a box and before it drops a file that does not parse" "$CLI" "$EGRESS_PTY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_inherit()/,/^}$/{
+  s@^    if ! _ui_ask n "Drop it?"@    if ! _ui_ask y "Drop it?"@
+}
+SED
+try "vnext_ask_default_inherit_widens" "--inherit asks before it widens a box and before it drops a file that does not parse" "$CLI" "$EGRESS_PTY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_save_review()/,/^}$/{
+  s@_ui_ask y "Save?"@_ui_ask n "Save?"@
+}
+SED
+try "vnext_ask_default_editor_save" "what was typed at the frame is dropped right before the review asks" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_ask_no()/,/^}$/{
+  s@_ui_ask n "[$]1"@_ui_ask y "$1"@
+}
+SED
+try "vnext_ask_default_egress_no" "egress off: a declined confirmation changes nothing" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_cli_update()/,/^}$/{
+  s@_ui_ask y "Upgrade now@_ui_ask n "Upgrade now@
+}
+SED
+try "vnext_ask_default_cli_update" "Enter alone at the on-start offer upgrades" "$CLI" "$UPDATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@_ui_ask y "Update the image before@_ui_ask n "Update the image before@
+}
+SED
+try "vnext_ask_default_claude_update" "defaults to yes and upgrades" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  s@_ui_ask y "Recreate @_ui_ask n "Recreate @
+}
+SED
+try "vnext_ask_default_upgrade_recreate" "on a terminal Enter alone recreates the container" "$CLI" "$UPGRADE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_start()/,/^}$/{
+  s@_ui_ask y "Remove container@_ui_ask n "Remove container@
+}
+SED
+try "vnext_ask_default_start_fresh" "a no at Remove container and start fresh keeps the container" "$CLI" "$START_RESUME_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_prune_build_cache()/,/^}$/{
+  s@_ui_ask n "Clear the shared@_ui_ask y "Clear the shared@
+}
+SED
+try "vnext_ask_default_prune_cache" "Enter alone leaves the cache" "$CLI" "$PRUNE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_check_docker_pressure()/,/^}$/{
+  s@_ui_ask y "Prune them now@_ui_ask n "Prune them now@
+}
+SED
+try "vnext_ask_default_prune_offer" "Enter alone at the offer prunes" "$CLI" "$PRUNE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_do_delete()/,/^}$/{
+  s@_ui_ask n "Delete it?"@_ui_ask y "Delete it?"@
+}
+SED
+try "vnext_ask_default_session_delete" "a bare Enter at the confirmation deletes nothing" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_account_handoff()/,/^}$/{
+  s@^      local _dflt=y$@      local _dflt=n@
+}
+SED
+try "vnext_ask_default_handoff" "Enter alone keeps the session with --now and hands it over without" "$CLI" "$HANDOFF_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_account_do_remove()/,/^}$/{
+  s@_ui_ask n "Remove it?"@_ui_ask y "Remove it?"@
+}
+SED
+try "vnext_ask_default_account_remove" "a remove from the menu asks first and a no keeps the account" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_uninstall()/,/^}$/{
+  s@_ui_ask n "Run brew uninstall@_ui_ask y "Run brew uninstall@
+}
+SED
+try "vnext_ask_default_uninstall" "Enter alone at the keg prompt runs nothing" "$CLI" "$UPDATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@_ui_ask y "Create \.cleat\.env@_ui_ask n "Create .cleat.env@
+}
+SED
+try "vnext_ask_default_env_file" "Enter at the question about .cleat.env creates it" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@_ui_ask n "Write this@_ui_ask y "Write this@
+}
+SED
+try "vnext_ask_default_write_cleat" "Enter alone writes no file" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_fork()/,/^}$/{
+  s@_ui_ask n "Delete it?"@_ui_ask y "Delete it?"@
+}
+SED
+try "vnext_ask_default_fork_rm" "Enter alone is a no at each of its three questions" "$CLI" "$FORK_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_fork()/,/^}$/{
+  s@_ui_ask n "Replace it?"@_ui_ask y "Replace it?"@
+}
+SED
+try "vnext_ask_default_fork_refresh" "Enter alone is a no at each of its three questions" "$CLI" "$FORK_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_fork()/,/^}$/{
+  s@_ui_ask n "Delete all of them?"@_ui_ask y "Delete all of them?"@
+}
+SED
+try "vnext_ask_default_fork_prune" "Enter alone is a no at each of its three questions" "$CLI" "$FORK_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_prekit_offer()/,/^}$/{
+  s@_ui_ask n "Rebuild now?"@_ui_ask y "Rebuild now?"@
+}
+SED
+try "vnext_ask_default_kit_rebuild" "Enter alone at the offer to rebuild a box made before kits" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_enable()/,/^}$/{
+  s@_ui_ask y "Enable?"@_ui_ask n "Enable?"@
+}
+SED
+try "vnext_ask_default_kit_enable" "kit: enable defaults to yes on empty confirm" "$CLI" "$KITS_BATS"
+
+# With --now the handover restarts a session mid-turn, so that question
+# defaults to no.
+cat > "$SED_TMP" << 'SED'
+/^_account_handoff()/,/^}$/{
+  /^      if \[\[ "[$]now" == 1 \]\]; then _dflt=n; fi$/d
+}
+SED
+try "vnext_ask_default_handoff_now" "Enter alone keeps the session with --now and hands it over without" "$CLI" "$HANDOFF_BATS"
 
 # A no at the two questions that ended a command with no line leaves one.
 cat > "$SED_TMP" << 'SED'

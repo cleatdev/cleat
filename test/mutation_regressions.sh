@@ -25648,8 +25648,8 @@ SED
 try "vnext_accounts_restore_resumes" "a restore prints its receipt in the frame's place and the trash comes back under it" "$CLI" "$ACCOUNTS_BATS"
 
 # The screen read its rows again on a way back from the menu, which forks
-# for every account, and no longer counted the trash and the held logins as
-# it loaded them.
+# for every account. Then it no longer counted the trash and the held
+# logins as it loaded them.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_picker_tui()/,/^}$/{
   s@^      load=0$@      :@

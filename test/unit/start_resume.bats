@@ -180,6 +180,41 @@ teardown() { _common_teardown; }
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings"
 }
 
+@test "start: a no at Remove container and start fresh keeps the container and says so. Enter takes the default, which is yes" {
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  is_running() { return 1; }
+  mock_docker_ps_a "$cname"
+  mkdir -p "$CLEAT_RUN_DIR/${cname}/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  export DOCKER_EXIT_CODE=1
+  _is_tty() { return 0; }
+  # Every docker call fails here, the read of the box's labels too. What a
+  # failed read refuses is held in egress_require.bats.
+  _egress_refuse_before_teardown() { return 0; }
+  # A no: the command ends there with one line that says what was kept.
+  run cmd_start "$TEST_TEMP/project" <<< "n"
+  assert_failure
+  assert_output --partial "    Remove container and start fresh? [Y/n] "
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "▸ Kept $cname. Run cleat rm then cleat to start fresh."
+  refute_output --partial "Removed"
+  run grep -c "^rm " "$DOCKER_CALLS"
+  assert_output 0
+  # The end of input is a no as well.
+  run cmd_start "$TEST_TEMP/project" < /dev/null
+  assert_failure
+  refute_output --partial "Removed"
+  # Enter: the default is yes and the container goes.
+  run cmd_start "$TEST_TEMP/project" <<< ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "✔ Removed $cname."
+  refute_output --partial "Kept"
+  rm -rf "$CLEAT_RUN_DIR/${cname}/settings"
+}
+
 @test "resume: docker start failure shows helpful error with reason" {
   mkdir -p "$TEST_TEMP/project"
   local cname

@@ -1990,13 +1990,15 @@ allow = registry.yarnpkg.com"
   refute_output --partial "DRAINED"
 }
 
-@test "egress picker: the editor key reader decodes every sequence as _read_keypress does" {
-  local s want
-  for s in $'\e[A' $'\e[B' $'\e[C' $'\e[D' $'\eOA' $'\eOB' $'\eOC' $'\eOD' $'\e[5~' $'\e[1;5C' $'\eb' $'\e\e' $'\e\e[B' $'\e' ' ' 'q' 'Q' 'x'; do
-    want="$(printf '%s' "$s" | _read_keypress)"
+@test "egress picker: the editor key reader decodes every sequence as the pickers' reader did" {
+  # The words the older reader of the other screens printed for each of
+  # these, written out: that reader left the file when the last screen moved
+  # onto the kit. The editor's reader is the kit's and names them the same.
+  local s
+  for s in $'\e[A:UP' $'\e[B:DOWN' $'\e[C:RIGHT' $'\e[D:LEFT' $'\eOA:UP' $'\eOB:DOWN' $'\eOC:RIGHT' $'\eOD:LEFT' $'\e[5~:OTHER' $'\e[1;5C:OTHER' $'\eb:OTHER' $'\e\e:ESC' $'\e\e[B:OTHER' $'\e:ESC' ' :SPACE' 'q:QUIT' 'Q:QUIT' 'x:OTHER'; do
     _UI_KEY=""
-    _ui_key < <(printf '%s' "$s")
-    assert_equal "$_UI_KEY" "$want"
+    _ui_key < <(printf '%s' "${s%:*}")
+    assert_equal "$_UI_KEY" "${s##*:}"
   done
   _ui_key < <(printf '\n')
   assert_equal "$_UI_KEY" "ENTER"
@@ -2551,7 +2553,7 @@ allow = extra.example.com"
   _rows_of 30
   _keys DOWN DOWN SPACE OTHER DOWN
   _ui_key() {
-    _UI_KEY="$(_read_keypress)"
+    _UI_KEY="$(ui_keys_next)"
     if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; _UI_WINCH=1; fi
   }
   run _egress_picker_tui "" <<< "q"
@@ -2574,7 +2576,7 @@ allow = extra.example.com"
   _rows_of 30
   _keys DOWN WINCH DOWN QUIT
   _ui_key() {
-    _UI_KEY="$(_read_keypress)"
+    _UI_KEY="$(ui_keys_next)"
     if [ "$_UI_KEY" = WINCH ]; then _rows_of 40; sh -c 'kill -WINCH $PPID'; _UI_KEY=OTHER; fi
   }
   _egress_picker_tui "" > "$TEST_TEMP/frames"
@@ -5871,6 +5873,8 @@ mode = strict"
   run cmd_egress main --inherit < /dev/null
   assert_failure
   assert_output --partial "would widen"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Run it again with --yes to answer yes."
   [ -e "$CLEAT_CONFIG_DIR/egress-boxes/$cname" ] || return 1
   run cmd_egress main --inherit --yes < /dev/null
   assert_success
@@ -6546,6 +6550,8 @@ good.example.test
   run cmd_egress main --inherit < /dev/null
   assert_failure
   assert_output --partial "does not parse"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Run it again with --yes to answer yes."
   [ -e "$_EGRESS_BOXES_DIR/$cn" ]
   run cmd_egress main --inherit --yes < /dev/null
   assert_success
@@ -6789,14 +6795,14 @@ plain_status() { run cmd_egress status; run _plain "$output"; }
   status_caged
   gw_row() { run _egress_status_gateway_row "$CN" "$GW" "$1"; run _plain "$output"; }
   gw_row missing
-  assert_output --partial "x Gateway missing       no gateway container for this box"
+  assert_output --partial "✖ Gateway missing       no gateway container for this box"
   assert_output --partial "This is not a policy denial."
   assert_output --partial "Fix:  cleat egress restart"
   gw_row displaced
-  assert_output --partial "x Gateway displaced"
+  assert_output --partial "✖ Gateway displaced"
   assert_output --partial "This is not a policy denial."
   gw_row stopped
-  assert_output --partial "x Gateway stopped       exited, 3 restarts, out of memory"
+  assert_output --partial "✖ Gateway stopped       exited, 3 restarts, out of memory"
   assert_output --partial "This is not a policy denial."
   assert_output --partial "should not run out of memory"
   is_running() { return 1; }
@@ -6883,14 +6889,14 @@ plain_status() { run cmd_egress status; run _plain "$output"; }
   _egress_engine_kind() { printf engine-linux; }
   plain_status
   assert_success
-  assert_output --partial "x Egress control is not available on Docker Engine on Linux (rootful)"
+  assert_output --partial "✖ Egress control is not available on Docker Engine on Linux (rootful)"
   assert_output --partial "cleat egress off"
   refute_output --partial "Gateway healthy"
   _egress_engine_kind() { printf desktop-macos; }
   container_exists() { [ "$1" != "$GW" ]; }
   plain_status
   assert_success
-  assert_output --partial "x Gateway missing"
+  assert_output --partial "✖ Gateway missing"
   _daemon_up() { return 1; }
   plain_status
   assert_success
@@ -6901,13 +6907,13 @@ plain_status() { run cmd_egress status; run _plain "$output"; }
   status_caged
   rm -f "$CLEAT_GLOBAL_CONFIG"
   plain_status
-  assert_output --partial "x Box main was created under an egress policy that no longer resolves."
+  assert_output --partial "✖ Box main was created under an egress policy that no longer resolves."
   assert_output --partial "Fix:  cleat egress off"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
   rm -rf "$DOCKER_MOCK_DIR/inspect"
   F_HASH="" caged_box
   plain_status
-  assert_output --partial "x This box was created without egress control"
+  assert_output --partial "✖ This box was created without egress control"
   assert_output --partial "cleat rm && cleat"
   container_exists() { return 1; }
   plain_status
@@ -7039,7 +7045,7 @@ plain() { run _plain "$output"; }
   run cmd_egress why zope.interface
   assert_success
   plain
-  assert_output --partial "x Denied   zope.interface:443"
+  assert_output --partial "✖ Denied   zope.interface:443"
   assert_output --partial "? zope.interface is also a package name."
   # A host the catalogue ships is a host only.
   run cmd_egress why download.docker.com
@@ -7099,7 +7105,7 @@ plain() { run _plain "$output"; }
   why_box
   run cmd_egress why deb.debian.org:80
   plain
-  assert_output --partial "x Denied   deb.debian.org:80"
+  assert_output --partial "✖ Denied   deb.debian.org:80"
   assert_output --partial "Cleat never allows port 80 in any mode."
   assert_output --partial "apt reaches the same mirror over https"
   refute_output --partial "cleat egress allow"
@@ -7112,7 +7118,7 @@ plain() { run _plain "$output"; }
   why_box '2026-09-26T10:00:05Z code=sni sub=sni-mismatch origin=box host=paste.example port=443 trunc=0\n2026-09-26T10:00:06Z code=address sub=- origin=box host=metadata.example port=443 trunc=0\n'
   run cmd_egress why paste.example
   plain
-  assert_output --partial "x Refused  paste.example:443"
+  assert_output --partial "✖ Refused  paste.example:443"
   assert_output --partial "not a policy denial"
   assert_output --partial "Your policy did not cause this."
   assert_output --partial "cleat egress log --refused"
@@ -7143,13 +7149,13 @@ plain() { run _plain "$output"; }
   run cmd_egress why x.example
   assert_success
   plain
-  assert_output --partial "x Denied   x.example:443"
+  assert_output --partial "✖ Denied   x.example:443"
   assert_output --partial "The gateway is not serving right now (missing). This is not a policy denial."
   _daemon_up() { return 1; }
   run cmd_egress why x.example
   assert_success
   plain
-  assert_output --partial "x Denied   x.example:443"
+  assert_output --partial "✖ Denied   x.example:443"
   refute_output --partial "Seen "
 }
 
@@ -7222,7 +7228,7 @@ plain() { run _plain "$output"; }
   run cmd_egress log
   assert_failure
   plain
-  assert_output --partial "x Gateway missing"
+  assert_output --partial "✖ Gateway missing"
   # No policy and no label: nothing is logged, and that is not an error.
   rm -f "$CLEAT_GLOBAL_CONFIG"
   rm -rf "$DOCKER_MOCK_DIR/inspect"
@@ -7255,7 +7261,7 @@ plain() { run _plain "$output"; }
   run cmd_egress test github.com
   assert_failure
   plain
-  assert_output --partial "x deny    github.com:443"
+  assert_output --partial "✖ deny    github.com:443"
   assert_output --partial "Allow it:  cleat egress allow github"
 }
 
@@ -7738,7 +7744,7 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   F_HASH="" caged_box
   run _egress_status_summary_row "$CN"
   run _plain "$output"
-  assert_output --partial "x created without egress control, so it has no cage."
+  assert_output --partial "✖ created without egress control, so it has no cage."
   assert_output --partial "cleat rm && cleat"
 }
 

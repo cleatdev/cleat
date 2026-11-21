@@ -291,33 +291,6 @@ warn()    { echo -e "  ${AMBER}!${RESET} $1"; }
 warn_sandbox() { echo -e "  ${AMBER}! $1${RESET}"; }
 error()   { echo -e "  ${RED}✖${RESET} $1"; }
 
-# Aligned interactive Y/n prompt that pairs with an info()/warn() headline.
-# The headline owns the icon (▸/!); the question continues underneath it,
-# indented to sit under the headline TEXT (4 spaces), not back at the margin.
-# Reads one line into the named variable. TTY-gating is the caller's job.
-#
-# A `read` FAILURE (EOF: e.g. `cleat start </dev/null`, a wrapper that redirects
-# stdin, a non-interactive pipe) yields "n", i.e. DECLINE, never an empty string.
-# Callers treat empty as the [Y/n] default of yes, so without this a redirected
-# stdin would silently auto-accept destructive actions (git checkout + re-exec,
-# a rebuild) with no human input. Empty-as-yes only happens on a real Enter press.
-#
-# A question that follows a screen of the screen kit first drops what was
-# typed at that screen (_UI_DRAIN, set by the screen as it gives way): a key
-# pressed before a question is on the screen is no answer to it. Enter twice
-# on the save key of cleat config answered Create .cleat.env? with its
-# default, which is yes. Off a terminal nothing is dropped, so a piped answer
-# is kept.
-# Usage: _ask_yn answer "Rebuild now? [Y/n] "
-_ask_yn() {
-  local _var="$1" _prompt="$2"
-  if [[ "${_UI_DRAIN:-0}" == 1 ]]; then _ui_drain; fi
-  echo -en "    ${_prompt}"
-  local _reply=""
-  read -r _reply || { printf -v "$_var" '%s' 'n'; return 0; }
-  printf -v "$_var" '%s' "$_reply"
-}
-
 # Repo-controlled text (cap names, .cleat lines, section names) is rendered
 # via echo -e (colors above are literal escape strings), so echo -e is
 # load-bearing: raw control bytes AND backslash escapes in that text are
@@ -523,7 +496,7 @@ _term_rows() {
 # on it. That one deliberately KEEPS newline and tab (its input is repo-authored
 # multi-line text), and a session title is drawn as ONE row: a newline in it
 # would inject an extra physical line, desyncing the fixed-height redraw and
-# letting a title forge a convincing "Delete session X? [y/N]" line of its own.
+# letting a title forge a convincing "Delete session X?" question of its own.
 # Outside a UTF-8 locale it also strips \200-\237, which eats UTF-8
 # continuation bytes and mangles any non-ASCII title.
 #
@@ -702,9 +675,9 @@ _read_esc_rest() {
 # One way to build a screen that reads keys. Its functions are named _ui_ and
 # its variables _UI_. No function outside this block carries the prefix. Two
 # source guards in regressions.bats hold that. They also hold that no function
-# outside the kit writes an escape sequence, reads a key or calls stty. What
-# still does and is no screen is on the guards' list by name: the older key
-# reader and one question. That list only shrinks.
+# outside the kit writes an escape sequence, reads a key or calls stty. A
+# third holds that every yes or no question is asked by the kit: no line
+# outside _ui_ask carries the bracket of one.
 #
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
@@ -1316,6 +1289,75 @@ _ui_rows_of() {                          # <line>
   return 0
 }
 
+# <text> of printed lines into _UI_T, every line that would reach the
+# window's last column folded at its spaces. A folded line goes on under its
+# own words: under the text of a line that starts with a mark and a space
+# (▸ ! ✔ ✖), else under its first character. Colour codes take no column. A
+# colour that is on where a line is folded is still on in the row under it,
+# as a terminal keeps it over a newline. A word longer than a row stays
+# whole. The window is read as it is now, never from what a screen measured
+# before it gave way.
+#
+# Where nobody sits at a window that told its size (a pipe, a file, a test)
+# the text stays as it is: a script reads lines and a guess of 80 columns
+# would fold them for nobody.
+_ui_refold() {                           # <text>
+  local sz w rest line plain t ind pad row rl word wp out=""
+  _UI_T="$1"
+  _is_tty || return 0
+  sz="$(_term_size measured)"
+  [ -n "$sz" ] || return 0
+  if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
+  w=$(( ${sz#* } - 1 ))
+  [ "$w" -lt 20 ] && w=20
+  rest="$1"$'\n'
+  while [ -n "$rest" ]; do
+    line="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
+    _ui_plain "$line"
+    plain="$_UI_T"
+    if [ "${#plain}" -le "$w" ]; then out+="$line"$'\n'; continue; fi
+    t="${plain%%[! ]*}"
+    ind="${#t}"
+    case "${plain:ind:2}" in "▸ "|"! "|"✔ "|"✖ ") ind=$(( ind + 2 )) ;; esac
+    printf -v pad '%*s' "$ind" ""
+    row=""
+    rl=-1
+    t="$line"
+    while :; do
+      word="${t%% *}"
+      _ui_plain "$word"
+      wp="$_UI_T"
+      if [ "$rl" -gt "$ind" ] && [ $(( rl + 1 + ${#wp} )) -gt "$w" ]; then
+        out+="$row"$'\n'
+        row="$pad$word"
+        rl=$(( ind + ${#wp} ))
+      elif [ "$rl" -lt 0 ]; then
+        row="$word"
+        rl="${#wp}"
+      else
+        row+=" $word"
+        rl=$(( rl + 1 + ${#wp} ))
+      fi
+      [ "$word" = "$t" ] && break
+      t="${t#* }"
+    done
+    out+="$row"$'\n'
+  done
+  _UI_T="${out%$'\n'}"
+  return 0
+}
+
+# What <command> prints, folded to the window (_ui_refold): a printed line
+# that may be wider than the window of the person who reads it. Until
+# 2026-11 the hint under a refused session title was 91 columns wide. A
+# window of 80 broke it in the middle of a word, with the list drawn again
+# right under it.
+_ui_say() {                              # <command> [<argument>...]
+  _ui_refold "$("$@")"
+  printf '%s\n' "$_UI_T"
+}
+
 # Printed lines longer than the window, a page at a time: the window's rows
 # minus three, then a dim line that waits for a key, is erased and gives way
 # to the next page under what is already there. Nothing is wiped, so the
@@ -1342,9 +1384,75 @@ _ui_page() {                             # <text>
   return 0
 }
 
-# The key reader of a screen, in this shell: _UI_KEY gets exactly the words
-# _read_keypress prints, with no subshell. End of input is QUIT, never ENTER:
-# enter saves.
+# A yes or no question under printed lines, the one way to ask one: four
+# spaces, <question>, the bracket that names the default, one space. The
+# headline above it owns the mark (▸ or !) and the question stands under
+# that headline's text. rc 0 on a yes. Whether a person is there to ask is
+# the caller's to know.
+#
+# One rule for yes: y, Y, yes or YES. An empty line too where the default
+# is yes. Anything else is a no. Ruling R5 of the screen kit's plan, built
+# as recommended: until 2026-11 about twenty questions took any word that
+# starts with y, so yikes was a yes. The others took these four words, two
+# of them in any mix of capitals. To take any word that starts with y
+# again, the first pattern of the case below reads [yY]*.
+#
+# The end of input is a no, whatever the default: cleat start </dev/null, a
+# wrapper that redirects stdin, a pipe that ran dry. An empty answer is the
+# default only when a person pressed Enter. Without that a redirected stdin
+# said yes to an upgrade and to a rebuild with nobody there.
+#
+# A question that follows a screen first drops what was typed at that
+# screen (_UI_DRAIN, set by the screen as it gives way): a key pressed
+# before a question is on the screen is no answer to it. Enter twice on the
+# save key of cleat config answered Create .cleat.env? with its default,
+# which is yes. Off a terminal nothing is dropped, so a piped answer is
+# kept.
+#
+# The question is written as echo -e writes it: a colour by its name works
+# in it and a text from a file is made safe first, as for any printed line.
+# A question wider than the window is folded at its spaces (_ui_refold),
+# every row of it at the same four spaces.
+_ui_ask() {                              # <y|n> <question>
+  local d="[y/N]" a="" q
+  if [ "${1:-n}" = y ]; then d="[Y/n]"; fi
+  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
+  q="$(echo -en "    ${2:-} ${d}"; printf .)"
+  _ui_refold "${q%.}"
+  printf '%s ' "$_UI_T"
+  read -r a || return 1
+  case "$a" in
+    y|Y|yes|YES) return 0 ;;
+    "") if [ "${1:-n}" = y ]; then return 0; fi ;;
+  esac
+  return 1
+}
+
+# The one line where a question is not asked because nobody is there to
+# answer it: what was kept, when the caller says it, then how to answer yes
+# without a terminal. One wording for every such question. Until 2026-11
+# there were five.
+_ui_ask_hint() {                         # [<what was kept>]
+  echo -e "    ${DIM}${1:+$1 }Run it again with ${BOLD}--yes${RESET}${DIM} to answer yes.${RESET}"
+}
+
+# A typed line under printed lines: two spaces, <label>, one space, then
+# what is typed into _UI_IN with the spaces around it gone. The label ends
+# in a colon (New name:) or is the > of a typed form. rc 1 with nothing in
+# _UI_IN at the end of input, so a closed stdin or half a line is never
+# taken for an answer. What was typed at a screen that gave way is dropped
+# first, as before a question.
+_ui_ask_line() {                         # <label>
+  _UI_IN=""
+  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
+  echo -en "  ${1:-} "
+  read -r _UI_IN || { _UI_IN=""; return 1; }
+  return 0
+}
+
+# The key reader of a screen, in this shell, with no subshell: _UI_KEY gets
+# one of UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC OTHER. End of input is
+# QUIT, never ENTER: enter saves.
 _ui_key() {
   local k=""
   if ! IFS= read -rsn1 k 2>/dev/null; then _UI_KEY=QUIT; return 0; fi
@@ -2028,35 +2136,6 @@ _ui_loop() {                             # <frame function> <key function>
 }
 
 # ── End of the screen kit ──────────────────────────────────────────────────
-
-_read_keypress() {
-  local key
-  IFS= read -rsn1 key 2>/dev/null || true
-  if [[ "$key" == $'\e' ]]; then
-    # Only a BARE Escape (nothing follows within a second, or Esc twice) is
-    # ESC. Every unrecognized sequence (PgUp \e[5~, F-keys, Home/End) and an
-    # Alt or Option chord must be OTHER: mapping the unknown to ESC made any
-    # stray arrow or function key close the pickers, because the TUI loops
-    # treat ESC as cancel.
-    _read_esc_rest
-    case "$_ESC_REST" in
-      "[A"|OA) echo "UP" ;;
-      "[B"|OB) echo "DOWN" ;;
-      "[C"|OC) echo "RIGHT" ;;
-      "[D"|OD) echo "LEFT" ;;
-      "")   echo "ESC" ;;
-      *)    echo "OTHER" ;;
-    esac
-  elif [[ "$key" == " " ]]; then
-    echo "SPACE"
-  elif [[ "$key" == "" ]]; then
-    echo "ENTER"
-  elif [[ "$key" == "q" || "$key" == "Q" ]]; then
-    echo "QUIT"
-  else
-    echo "OTHER"
-  fi
-}
 
 # Portable MD5: works on both Linux (md5sum) and macOS (md5 -q)
 _md5() {
@@ -3184,10 +3263,10 @@ _offer_docker_install() {
     echo -e "    ${BOLD}3${RESET}) Colima          ${DIM}(open source, CLI-only, no GUI)${RESET}"
     echo -e "    ${BOLD}n${RESET}) no"
     echo ""
-    local choice=""
-    echo -en "    Choice [1/2/3/n] "
-    read -r choice || choice=""
-    case "$choice" in
+    # A typed line, as every one: two spaces, a label that ends in a colon.
+    # The end of input is no choice.
+    _ui_ask_line "Choice [1/2/3/n]:" || true
+    case "$_UI_IN" in
       1) _install_run brew install --cask docker || { error "Install failed."; exit 1; } ;;
       2) _install_run brew install --cask orbstack || { error "Install failed."; exit 1; } ;;
       3) _install_run brew install docker colima || { error "Install failed."; exit 1; } ;;
@@ -3206,9 +3285,7 @@ _offer_docker_install() {
       exit 1
     fi
     echo ""
-    local yn=""
-    _ask_yn yn "Install Docker Desktop on Windows now (via winget)? [y/N] "
-    if [[ "$yn" != [yY]* ]]; then
+    if ! _ui_ask n "Install Docker Desktop on Windows now (via winget)?"; then
       info "Skipped. Install later with: ${BOLD}$(_docker_install_hint)${RESET}"
       exit 1
     fi
@@ -3226,9 +3303,7 @@ _offer_docker_install() {
   fi
   echo ""
   echo -e "  Install Docker Engine now? ${DIM}(Docker's official install script for mainstream distros, run with sudo)${RESET}"
-  local yn=""
-  _ask_yn yn "Download get.docker.com and run it? [y/N] "
-  if [[ "$yn" != [yY]* ]]; then
+  if ! _ui_ask n "Download get.docker.com and run it?"; then
     info "Skipped. Install later with: ${BOLD}$(_docker_install_hint)${RESET}"
     exit 1
   fi
@@ -3269,9 +3344,7 @@ _offer_docker_install() {
   rm -rf "$stage"
   # $USER can be unset under `su -c` or minimal PTYs; set -u would abort here.
   local u="${USER:-$(id -un 2>/dev/null)}"
-  local gyn=""
-  _ask_yn gyn "Add ${u} to the docker group (run docker without sudo)? [y/N] "
-  if [[ "$gyn" == [yY]* ]]; then
+  if _ui_ask n "Add ${u} to the docker group (run docker without sudo)?"; then
     _install_run sudo usermod -aG docker "$u" || true
     success "Docker Engine installed."
     echo -e "    ${DIM}Log out and back in for the docker group to apply, then run ${BOLD}cleat${RESET}${DIM} again.${RESET}"
@@ -6637,7 +6710,7 @@ _trust_prompt() {
   [[ -n "$(_trust_lookup "$project" "${_BOX:-main}")" ]] && is_reprompt=1
 
   # Comma-joined cap names for the notice line; docker is amber because it
-  # breaks the sandbox. Same aligned startup-prompt style (info + _ask_yn) as the
+  # breaks the sandbox. Same aligned startup-prompt style (info + _ui_ask) as the
   # image-rebuild, Claude-update, and recreate prompts, not the old notice box.
   local cap _cap_safe _list=""
   for cap in ${caps[@]+"${caps[@]}"}; do
@@ -6649,7 +6722,7 @@ _trust_prompt() {
     fi
   done
 
-  local ask="Trust this project's .cleat? ${DIM}(applies its caps; approve once, undo with cleat untrust)${RESET} [y/N] "
+  local ask="Trust this project's .cleat? ${DIM}(applies its caps; approve once, undo with cleat untrust)${RESET}"
   if [[ -z "$vars" ]]; then
     if [[ $is_reprompt -eq 1 ]]; then
       info "Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${_list} ${DIM}on your host${RESET}"
@@ -6674,17 +6747,12 @@ _trust_prompt() {
       info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
     fi
     info "Project ${BOLD}${env_base}${RESET} asks for host variables: ${_vlist} ${DIM}(their values go from your shell into the box)${RESET}"
-    ask="Trust this project? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET} [y/N] "
+    ask="Trust this project? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET}"
   fi
 
-  # Default-DENY ([y/N]): only an explicit yes grants the caps. Empty / EOF / no
-  # all decline, so untrusted project input never auto-applies.
-  local yn=""
-  _ask_yn yn "$ask"
-  case "$yn" in
-    [yY]*) return 0 ;;
-    *) return 1 ;;
-  esac
+  # Default-DENY (the default is no): only an explicit yes grants the caps.
+  # Empty / EOF / no all decline, so untrusted project input never auto-applies.
+  _ui_ask n "$ask"
 }
 
 # Whether a box's [setup] will run caged (the wording of the prompt below). A box
@@ -6741,14 +6809,9 @@ _setup_trust_prompt() {
     echo -e "      ${DIM}… (+$((total - 15)) more lines, see: cleat setup --show)${RESET}"
   fi
 
-  # Default-DENY ([y/N]): only an explicit yes runs the commands. Empty /
-  # EOF / no all decline, so untrusted project input never auto-runs.
-  local yn=""
-  _ask_yn yn "Run this project's setup commands? ${DIM}(runs once per container; approve once, undo with cleat untrust)${RESET} [y/N] "
-  case "$yn" in
-    [yY]*) return 0 ;;
-    *) return 1 ;;
-  esac
+  # Default-DENY (the default is no): only an explicit yes runs the commands.
+  # Empty / EOF / no all decline, so untrusted project input never auto-runs.
+  _ui_ask n "Run this project's setup commands? ${DIM}(runs once per container; approve once, undo with cleat untrust)${RESET}"
 }
 
 # Session-scoped decision cache: avoid prompting twice per invocation when
@@ -8235,7 +8298,7 @@ _resolve_config_drift() {
     # answer would meet the same refusal, which must destroy nothing.
     _egress_refuse_before_recreate "$cname" || exit 1
     info "${BOLD}Config changed${RESET} since ${BOLD}${cname}${RESET} was created: ${_why}"
-    local yn="" _eg_refresh=0
+    local _eg_refresh=0 _yes=1
     # The recreate makes a caged box. A caged create refuses an image older
     # than the relay, so on one this question carries the image refresh and
     # the image prompt stays quiet. An upgrade still asks once (ruling 1).
@@ -8243,11 +8306,11 @@ _resolve_config_drift() {
       _eg_refresh=1
       _REBUILD_PROMPTED=1
       info "The cleat image predates the egress relay, so the recreate refreshes it first ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally)${RESET}"
-      _ask_yn yn "Refresh the image and recreate ${BOLD}${cname}${RESET} now? [Y/n] "
+      _ui_ask y "Refresh the image and recreate ${BOLD}${cname}${RESET} now?" || _yes=0
     else
-      _ask_yn yn "Recreate ${BOLD}${cname}${RESET} now? [Y/n] "
+      _ui_ask y "Recreate ${BOLD}${cname}${RESET} now?" || _yes=0
     fi
-    if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+    if [ "$_yes" = 1 ]; then
       # Before the box goes: a refresh that fails or still lacks the relay
       # leaves it in place and refuses the way the create would.
       if [ "$_eg_refresh" = 1 ]; then
@@ -8284,7 +8347,7 @@ _resolve_config_drift() {
 # Image-content drift: the local image's baked content spec is OLDER than the
 # spec this CLI ships, so it predates a real change under docker/ (entrypoint,
 # clipboard/browser shims, the Dockerfile, a pinned base). Offer to refresh it
-# as an interactive startup action, the same aligned Y/n prompt style (_ask_yn)
+# as an interactive startup action, the same aligned question style (_ui_ask)
 # as the other startup prompts. This is keyed to IMAGE CONTENT, not the CLI
 # version: a version-only release leaves _IMAGE_SPEC_VERSION untouched and never
 # nags. See concept/24-image-spec-versioning.md.
@@ -8333,9 +8396,7 @@ _maybe_prompt_image_rebuild() {
   _REBUILD_PROMPTED=1
 
   info "Cleat image is out of date: its setup predates this release ${DIM}(image content changed, not just the version)${RESET}"
-  local yn=""
-  _ask_yn yn "Refresh the image now? ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally; recreates this project's container, discarding its writable layer)${RESET} [Y/n] "
-  if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+  if _ui_ask y "Refresh the image now? ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally; recreates this project's container, discarding its writable layer)${RESET}"; then
     # Prefer pulling the released multi-arch image for THIS version: it ships
     # the exact tested setup and Claude build, and a download beats a ~2 min
     # local rebuild. Fall back to a local build only when the prebuilt image
@@ -8382,9 +8443,7 @@ _maybe_prompt_init_recreate() {
   _INIT_RECREATE_PROMPTED=1
 
   info "Box ${BOLD}${cname}${RESET} predates the zombie reaper ${DIM}(long sessions can freeze at the pids cap)${RESET}"
-  local yn=""
-  _ask_yn yn "Recreate it now? ${DIM}(project files and Claude state survive; /tmp and apt installs don't)${RESET} [Y/n] "
-  if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+  if _ui_ask y "Recreate it now? ${DIM}(project files and Claude state survive; /tmp and apt installs don't)${RESET}"; then
     is_running "$cname" && { docker stop "$cname" > /dev/null 2>&1 || true; }
     _egress_stop "$cname"
     _egress_teardown "$cname" keep || true
@@ -13502,7 +13561,7 @@ _egress_refuse_elsewhere() {
 # reach a running session. A recreate discards the box's writable layer.
 # Never twice in one process: a declined recreate prompt stands.
 _egress_recreate_offer() {               # <cname> <verb>
-  local _cname="$1" yn=""
+  local _cname="$1"
   case "$2" in start|resume) ;; *) return 1 ;; esac
   [ "$BASH_SUBSHELL" = 0 ] || return 1
   _egress_on_terminal || return 1
@@ -13510,11 +13569,7 @@ _egress_recreate_offer() {               # <cname> <verb>
   _box_is_fork "$_cname" 2>/dev/null && return 1
   [ -n "${_RESOLVED_PROJECT:-}" ] || return 1
   echo ""
-  _ask_yn yn "Recreate ${BOLD}$(_sessions_safe_str "${_BOX:-main}")${RESET} under the policy now? It discards what was installed in it. [Y/n] "
-  case "$yn" in
-    ""|[yY]*) ;;
-    *) return 1 ;;
-  esac
+  _ui_ask y "Recreate ${BOLD}$(_sessions_safe_str "${_BOX:-main}")${RESET} under the policy now? It discards what was installed in it." || return 1
   # Before the box goes: the caged create refuses an image older than the
   # relay and a gateway image it cannot pull. A refusal destroys nothing, so
   # the box stays. The gate has already run the checks that need no image.
@@ -14522,8 +14577,8 @@ cmd_egress_audit() {                     # [host]
   local host="${1:-}" typed=0 in cert fp names nb leg step hh line own ref
   local foreign=0 unclear=0 h2failed=0 legs="" ip st ver kind t
   if [ -z "$host" ]; then
-    printf '  Host to audit: '
-    IFS= read -r host || host=""
+    _ui_ask_line "Host to audit:" || true
+    host="$_UI_IN"
     # Only a terminal is a person. A name arriving on a pipe came from a
     # program, which may have read it off a denial row, so the gate applies.
     [[ -t 0 ]] && typed=1
@@ -14544,8 +14599,8 @@ cmd_egress_audit() {                     # [host]
   if [ "$typed" -eq 0 ] && ! _egress_origin_gate "$host"; then
     warn "This hostname came from inside the box. Retype it to audit."
     if [[ ! -t 0 ]]; then return 1; fi
-    printf '  Host to audit: '
-    IFS= read -r in || in=""
+    _ui_ask_line "Host to audit:" || true
+    in="$_UI_IN"
     if ! host="$(_egress_valid_host "$in")"; then
       error "Not a host name: $(_sanitize_repo_str "$in")"
       return 1
@@ -14891,11 +14946,11 @@ _egress_review_residual() {              # <word>
 
 # cleat egress review [box] [--yes] (7.5): what the pin holds, one line per new
 # host or weakened class with its pack, its rating, its measurement and its
-# purpose. Accepting widens, so it asks [y/N] and a pipe needs --yes. A yes
+# purpose. Accepting widens, so its question defaults to no and a pipe needs --yes. A yes
 # re-pins the rev, the date, the digest and the hosts in one write, then every
 # running caged box the pin covers takes it now. Nothing held writes nothing.
 _egress_cmd_review() {                   # <cname> <yes>
-  local cname="$1" yes="$2" box pf src rev at d h o n p rec cls flg legs purpose word res ans=""
+  local cname="$1" yes="$2" box pf src rev at d h o n p rec cls flg legs purpose word res
   local held=0
   box="$(_sessions_safe_str "${_BOX:-main}")"
   if ! ( _egress_resolve "$cname" ) >/dev/null 2>&1; then
@@ -14954,14 +15009,13 @@ EOF
   if [ "$yes" != 1 ]; then
     if ! _egress_on_terminal; then
       error "cleat egress review widens what boxes may reach, so it needs a terminal."
-      echo -e "    ${DIM}On a pipe:${RESET} ${BOLD}cleat egress review --yes${RESET}"
+      _ui_ask_hint
       return 1
     fi
-    _ask_yn ans "Accept these and re-pin? [y/N] "
-    case "$ans" in
-      [yY]*) ;;
-      *) info "Nothing changed. They stay held."; return 0 ;;
-    esac
+    if ! _ui_ask n "Accept these and re-pin?"; then
+      info "Nothing changed. They stay held."
+      return 0
+    fi
   fi
   _egress_pin_write "$pf" "$_EGRESS_CATALOGUE_REV" || return 1
   success "Re-pinned at catalogue rev ${_EGRESS_CATALOGUE_REV}."
@@ -14992,7 +15046,7 @@ _egress_cmd_reload() {                   # <cname>
     return 1
   fi
   if ! _egress_label_read "$cname" sh.cleat.egress-hash || [ "$_EG_LABEL_SET" != 1 ]; then
-    echo -e "  ${RED}x${RESET} This box was created without egress control"
+    echo -e "  ${RED}✖${RESET} This box was created without egress control"
     echo -e "    It refuses to start until it is recreated:  $(_egress_recreate_words "$cname")"
     return 1
   fi
@@ -15441,7 +15495,7 @@ _egress_open_refusal() {                 # <cname>
 # The confirmation of 6.5 for one box, default no. rc 0 on a yes.
 _egress_open_ask() {
   _egress_open_screen 0
-  _egress_ask_no '    Open egress for this box until it stops? [y/N] '
+  _egress_ask_no "Open egress for this box until it stops?"
 }
 
 # cleat egress open [box]: every TLS host allowed and logged, for one box,
@@ -15450,7 +15504,8 @@ cmd_egress_open() {                      # <cname> <yes>
   local cname="$1" yes="${2:-0}" sb
   sb="$(_sessions_safe_str "${_BOX:-main}")"
   if [ "$yes" != 1 ] && ! _egress_on_terminal; then
-    error "cleat egress open changes what a box may reach, so it needs a terminal. On a pipe:  ${BOLD}cleat egress open --yes${RESET}"
+    error "cleat egress open changes what a box may reach, so it needs a terminal."
+    _ui_ask_hint
     return 1
   fi
   if ! _daemon_up; then _EG_OPEN_WHY=down; _egress_open_refusal "$cname"; return 1; fi
@@ -15484,20 +15539,19 @@ cmd_egress_open() {                      # <cname> <yes>
 # cleat egress open --always: the one path that writes mode = open, into the
 # global section, keeping every entry. Then every running caged box takes it.
 cmd_egress_open_always() {               # <yes>
-  local yes="${1:-0}" canon ans
+  local yes="${1:-0}" canon
   # This writes the file back with a wider mode. A pack id this Cleat does
   # not know refuses first, as it does in the editor: the file would refuse
   # every launch and be open the day the line is taken out.
   _egress_editor_packs_known "" "cleat egress open --always" || return 1
   if [ "$yes" != 1 ]; then
     if ! _egress_on_terminal; then
-      error "cleat egress open --always opens every box, so it needs a terminal. On a pipe:  ${BOLD}cleat egress open --always --yes${RESET}"
+      error "cleat egress open --always opens every box, so it needs a terminal."
+      _ui_ask_hint
       return 1
     fi
     _egress_open_screen 1
-    printf '    Open egress for every box until you change it? [y/N] '
-    IFS= read -r ans || ans=""
-    case "$ans" in y|Y|yes|YES) ;; *) info "Not changed."; return 0 ;; esac
+    _egress_ask_no "Open egress for every box until you change it?" || return 0
   fi
   _egress_writer_interlock open || return 1
   _egress_file_state "$CLEAT_GLOBAL_CONFIG"
@@ -15627,7 +15681,7 @@ _egress_off_confirm() {                  # <cname or empty>
 # The confirmation of 6.6 for one caged box, default no. rc 0 on a yes.
 _egress_off_box_ask() {                  # <cname>
   _egress_off_confirm "$1"
-  _egress_ask_no '    Turn egress control off and recreate the box? [y/N] '
+  _egress_ask_no "Turn egress control off and recreate the box?"
 }
 
 # cleat egress off [box]: give one box a normal network back. It recreates the
@@ -15640,7 +15694,8 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
   local cname="$1" yes="${2:-0}" sb lbl=0 project wmode="${7:-off}"
   sb="$(_sessions_safe_str "${_BOX:-main}")"
   if [ "$yes" != 1 ] && ! _egress_on_terminal; then
-    error "cleat egress off recreates box ${BOLD}${sb}${RESET}, so it needs a terminal. On a pipe:  ${BOLD}cleat egress off --yes${RESET}"
+    error "cleat egress off recreates box ${BOLD}${sb}${RESET}, so it needs a terminal."
+    _ui_ask_hint
     return 1
   fi
   _egress_resolve "$cname"
@@ -15669,7 +15724,7 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
 # The confirmation of 6.6 for every new box, default no. rc 0 on a yes.
 _egress_off_global_ask() {
   _egress_off_confirm ""
-  _egress_ask_no '    Turn egress control off for every new box? [y/N] '
+  _egress_ask_no "Turn egress control off for every new box?"
 }
 
 # The global off, from the global editor and the cleat config row: mode off
@@ -15766,7 +15821,7 @@ _egress_why_host() {                     # <host> <port> <rows> <cname>
   local h="$1" port="$2" rows="$3" cname="$4" sh p cls flags word n seen c sec="" allows t state
   sh="$(_sanitize_repo_str "$h")"
   if [ "$port" != 443 ]; then
-    echo -e "  ${RED}x${RESET} Denied   ${sh}:${port}"
+    echo -e "  ${RED}✖${RESET} Denied   ${sh}:${port}"
     if [ "$port" = 80 ]; then
       echo -e "    Port 80 carries no ClientHello, so nothing on it can be verified."
       echo -e "    Cleat never allows port 80 in any mode."
@@ -15783,7 +15838,7 @@ _egress_why_host() {                     # <host> <port> <rows> <cname>
     seen="$(_egress_rows_seen "$rows" "$h" "$c")"
     [ -n "$seen" ] || continue
     sec=1
-    echo -e "  ${RED}x${RESET} Refused  ${sh}:443                            ${DIM}not a policy denial${RESET}"
+    echo -e "  ${RED}✖${RESET} Refused  ${sh}:443                            ${DIM}not a policy denial${RESET}"
     echo -e "    $(_egress_reason_text "$c")."
     case "$c" in
       sni|handshake-flood) echo -e "    Your policy did not cause this. Something in the box used an allowed name to try to reach a different one." ;;
@@ -15828,7 +15883,7 @@ EOF
       if [ -n "$t" ]; then echo -e "    ${t%% *} tunnels in the gateway's log, last ${t##* }."; fi
     fi
   elif [ -z "$sec" ]; then
-    echo -e "  ${RED}x${RESET} Denied   ${sh}:443"
+    echo -e "  ${RED}✖${RESET} Denied   ${sh}:443"
     echo -e "    Not in policy. Mode is ${_EG_MODE}, $(_egress_plural "$n" host) allowed."
     seen="$(_egress_rows_seen "$rows" "$h" policy)"
     if [ -n "$seen" ]; then
@@ -16045,7 +16100,7 @@ _egress_cmd_test() {                     # <host> <cname>
       echo -e "            ${DIM}still refused at connect, in every mode.${RESET}" ;;
     *)
       verdict=deny
-      echo -e "  ${RED}x${RESET} deny    ${sh}:443   ${DIM}the gateway's matcher, box $(_sessions_safe_str "$box")${RESET}"
+      echo -e "  ${RED}✖${RESET} deny    ${sh}:443   ${DIM}the gateway's matcher, box $(_sessions_safe_str "$box")${RESET}"
       echo -e "            not in the policy the gateway enforces"
       # The pack is the fix only for a host the pack ticks. A host that is
       # its own tick is added by its name.
@@ -16513,7 +16568,7 @@ _egress_status_render() {                # <cname>
     strict|open) ;;
     *)
       if [ "$lbl" = 1 ]; then
-        echo -e "  ${RED}x${RESET} Box ${BOLD}${bx}${RESET} was created under an egress policy that no longer resolves."
+        echo -e "  ${RED}✖${RESET} Box ${BOLD}${bx}${RESET} was created under an egress policy that no longer resolves."
         echo -e "    It refuses every launch until it is recreated with a normal network."
         echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat egress off${RESET}"
       elif [ "$_EG_WHY" = perbox ]; then
@@ -16559,12 +16614,12 @@ _egress_status_render() {                # <cname>
     else
       kind="$(_egress_engine_kind)"
       if ! _egress_engine_validated "$kind"; then
-        echo -e "  ${RED}x${RESET} Egress control is not available on $(_egress_engine_words "$kind")"
+        echo -e "  ${RED}✖${RESET} Egress control is not available on $(_egress_engine_words "$kind")"
         echo -e "    Boxes with a policy refuse to start here.  Run without it:  ${BOLD}cleat egress off${RESET}"
       elif ! container_exists "$cname"; then
         echo -e "  ${DIM}○${RESET} No box yet. Its gateway is created with it on the next launch."
       elif [ "$lbl" != 1 ]; then
-        echo -e "  ${RED}x${RESET} This box was created without egress control"
+        echo -e "  ${RED}✖${RESET} This box was created without egress control"
         echo -e "    It refuses to start until it is recreated:  $(_egress_recreate_words "$cname")"
       else
         state="$(_egress_gateway_state "$cname")"
@@ -16697,7 +16752,7 @@ _egress_status_summary_row() {           # <cname>
   _egress_label_read "$1" sh.cleat.egress-hash || return 0
   if [ "$_EG_LABEL_SET" != 1 ]; then
     # The policy says strict or open, and this box has no cage at all.
-    echo -e "             ${RED}x created without egress control, so it has no cage.${RESET} It refuses to start until recreated:  $(_egress_recreate_words "$1")"
+    echo -e "             ${RED}✖ created without egress control, so it has no cage.${RESET} It refuses to start until recreated:  $(_egress_recreate_words "$1")"
     return 0
   fi
   state="$(_egress_gateway_state "$1")"
@@ -16739,7 +16794,7 @@ _egress_status_gateway_row() {           # <cname> <gateway> <state>
         fi
       fi ;;
     displaced)
-      echo -e "  ${RED}x${RESET} Gateway displaced     socket taken by another gateway (path_ok false)"
+      echo -e "  ${RED}✖${RESET} Gateway displaced     socket taken by another gateway (path_ok false)"
       echo -e "    The box has no egress at all right now. This is not a policy denial."
       echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat egress restart${RESET}" ;;
     stopped)
@@ -16748,9 +16803,9 @@ _egress_status_gateway_row() {           # <cname> <gateway> <state>
       case "$rc_n" in ''|*[!0-9]*) rc_n="?" ;; esac
       if is_running "$cname"; then
         if [ "$oom" = true ]; then
-          echo -e "  ${RED}x${RESET} Gateway stopped       exited, ${rc_n} restarts, out of memory"
+          echo -e "  ${RED}✖${RESET} Gateway stopped       exited, ${rc_n} restarts, out of memory"
         else
-          echo -e "  ${RED}x${RESET} Gateway stopped       exited, ${rc_n} restarts"
+          echo -e "  ${RED}✖${RESET} Gateway stopped       exited, ${rc_n} restarts"
         fi
         echo -e "    The box has no egress at all right now. This is not a policy denial."
         if [ "$oom" = true ]; then
@@ -16769,7 +16824,7 @@ _egress_status_gateway_row() {           # <cname> <gateway> <state>
       echo -e "    restarted uncleanly, so nothing is using this gateway. Not a policy denial."
       echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat start${RESET}      or   ${BOLD}cleat egress restart${RESET}" ;;
     *)
-      echo -e "  ${RED}x${RESET} Gateway missing       no gateway container for this box"
+      echo -e "  ${RED}✖${RESET} Gateway missing       no gateway container for this box"
       echo -e "    The box has no egress at all right now. This is not a policy denial."
       echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat egress restart${RESET}" ;;
   esac
@@ -16852,7 +16907,7 @@ _egress_origin_count() {
 # is resolved with and without it: a new host, or a move to open or off, is a
 # widening, which a pipe may not make without --yes and a terminal confirms.
 _egress_cmd_inherit() {                  # <box> <assume_yes>
-  local box="$1" yes="$2" cname file pin m1 h1 m2 h2 gained="" widens=0 h ans
+  local box="$1" yes="$2" cname file pin m1 h1 m2 h2 gained="" widens=0 h
   cname="$(_egress_target_cname "$box")"
   file="$_EGRESS_BOXES_DIR/$cname"
   pin="$_EGRESS_PINS_DIR/$cname"
@@ -16875,12 +16930,10 @@ _egress_cmd_inherit() {                  # <box> <assume_yes>
     warn "Box ${BOLD}${box}${RESET}'s own egress file does not parse. Dropping it makes the box follow the global policy."
     if [[ "$yes" -ne 1 ]]; then
       if [[ ! -t 0 || ! -t 1 ]]; then
-        echo -e "    ${DIM}Run it again with ${BOLD}--yes${RESET}${DIM} to confirm.${RESET}"
+        _ui_ask_hint
         return 1
       fi
-      printf '  Drop it? [y/N] '
-      IFS= read -r ans || ans=""
-      case "$ans" in y|Y|yes|YES) ;; *) info "Kept."; return 0 ;; esac
+      if ! _ui_ask n "Drop it?"; then info "Kept."; return 0; fi
     fi
     rm -f "$file" "$pin" 2>/dev/null || true
     success "Box ${BOLD}${box}${RESET} now inherits the global egress policy."
@@ -16902,16 +16955,14 @@ _egress_cmd_inherit() {                  # <box> <assume_yes>
   if [[ "$widens" -eq 1 && "$yes" -ne 1 ]]; then
     if [[ ! -t 0 || ! -t 1 ]]; then
       error "Dropping box ${BOLD}${box}${RESET}'s own egress file would widen what it may reach."
-      echo -e "    ${DIM}Run it again with ${BOLD}--yes${RESET}${DIM} to confirm.${RESET}"
+      _ui_ask_hint
       return 1
     fi
     echo ""
     warn "Dropping box ${BOLD}${box}${RESET}'s own egress file widens what it may reach:"
     if [[ "$m2" != "$m1" ]]; then echo -e "    mode ${m1} becomes ${BOLD}${m2}${RESET}"; fi
     for h in $gained; do echo -e "    ${h} becomes reachable"; done
-    printf '  Drop it? [y/N] '
-    IFS= read -r ans || ans=""
-    case "$ans" in y|Y|yes|YES) ;; *) info "Kept."; return 0 ;; esac
+    if ! _ui_ask n "Drop it?"; then info "Kept."; return 0; fi
   fi
   rm -f "$file" "$pin" 2>/dev/null || true
   success "Box ${BOLD}${box}${RESET} now inherits the global egress policy."
@@ -16945,7 +16996,7 @@ _egress_inherit_uncaged_note() {         # <box> <cname>
 # brings the frame back under them. Until 2026-11 this was a full screen on
 # the terminal's alternate screen, the one screen that did not look like the
 # others (concept/48). Keys are only
-# what _read_keypress emits (6.1, no letter hotkeys): up and down move, space
+# what the kit's key reader names (6.1, no letter hotkeys): up and down move, space
 # ticks the row or opens its prompt, left and right turn the mode on the mode
 # row and right opens a pack's hosts, enter reviews and saves from any row, q
 # cancels. Everything a frame shows is worked out when the editor opens, into
@@ -20211,7 +20262,7 @@ _egress_save_nothing() {
 # rc 0 to go ahead. rc 1 with _EGS_OUT none (nothing to save), no or refused,
 # and nothing written in any of them.
 _egress_save_review() {                  # <assume_yes>
-  local yes="${1:-0}" text refusal q="" ans
+  local yes="${1:-0}" text refusal q=""
   _egress_save_nothing && return 1
   # The head ends in a blank line, which the substitution drops: put it back.
   text="$(_egress_save_head)"$'\n'
@@ -20244,27 +20295,27 @@ _egress_save_review() {                  # <assume_yes>
     open)
       text+=$'\n'"    Open for this session only. See below."$'\n'
       text+="$(_egress_open_screen 0)"
-      q="    Open egress for this box until it stops? [y/N] " ;;
+      q="Open egress for this box until it stops?" ;;
     off-global)
       text+="$(_egress_off_confirm "")"
-      q="    Turn egress control off for every new box? [y/N] " ;;
+      q="Turn egress control off for every new box?" ;;
     off-box)
       text+=$'\n'"    This recreates the box. See below."$'\n'
       text+="$(_egress_off_confirm "$_EGE_CNAME")"
-      q="    Turn egress control off and recreate the box? [y/N] " ;;
+      q="Turn egress control off and recreate the box?" ;;
     off-file)
       if [ -n "$_EGE_BOX" ]; then
         text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Off gives box ${_EGE_BOXS} a normal network: any host, any port, nothing logged.")"
       else
         text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Off gives every new box a normal network: any host, any port, nothing logged.")"
       fi
-      q="    Turn it off? [y/N] " ;;
+      q="Turn it off?" ;;
     *)
       if [ "$_EGS_WIDEN" = 1 ]; then
         text+=$'\n'"$(echo -e "  ${AMBER}!${RESET} Box ${_EGE_BOXS} will reach any host, as every box does. Each one is logged.")"
-        q="    Save? [y/N] "
+        q="Save?"
       fi
-      if [ "$_EGS_LOOSE" = 1 ]; then q="    Save anyway? [y/N] "; fi
+      if [ "$_EGS_LOOSE" = 1 ]; then q="Save anyway?"; fi
       text+=$'\n'"$(echo -e "    ${DIM}No box can read or change this file.${RESET}")" ;;
   esac
   if ! _egress_review_show "$text"; then
@@ -20274,10 +20325,7 @@ _egress_save_review() {                  # <assume_yes>
   if [ -z "$q" ]; then
     # The one question a typed done answers.
     [ "$yes" -eq 1 ] && return 0
-    if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
-    printf '    Save? [Y/n] '
-    IFS= read -r ans || ans="n"
-    case "$ans" in ""|y|Y|yes|YES) return 0 ;; esac
+    if _ui_ask y "Save?"; then return 0; fi
     info "Not saved."
     _EGS_OUT=no
     return 1
@@ -20307,15 +20355,13 @@ _egress_save_head() {
   echo ""
 }
 
-# A question whose default is no: rc 0 on a yes. cleat egress open and off
-# ask theirs through it, and so does the editor's review.
+# A question whose default is no and the line a no leaves under it: rc 0 on
+# a yes. cleat egress open and off ask theirs through it. So does the
+# editor's review. The question itself is the screen kit's.
 _egress_ask_no() {                       # <question>
-  local ans
-  if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
-  printf '%s' "$1"
-  IFS= read -r ans || ans=""
-  case "$ans" in y|Y|yes|YES) ;; *) info "Not changed."; return 1 ;; esac
-  return 0
+  if _ui_ask n "$1"; then return 0; fi
+  info "Not changed."
+  return 1
 }
 
 # Review text with every line that would reach the window's edge folded at
@@ -20537,11 +20583,11 @@ _egress_front_text() {
       i=$((i + 1))
     done
     if [ "$n" = 2 ]; then
-      printf '  Choose 1 or 2, or q to cancel: '
+      _ui_ask_line "Choose 1 or 2, or q to cancel:" || { echo ""; info "Cancelled."; return 0; }
     else
-      printf '  Choose 1 to %d, or q to cancel: ' "$n"
+      _ui_ask_line "Choose 1 to ${n}, or q to cancel:" || { echo ""; info "Cancelled."; return 0; }
     fi
-    IFS= read -r in || { echo ""; info "Cancelled."; return 0; }
+    in="$_UI_IN"
     in="${in#"${in%%[![:space:]]*}"}"
     in="${in%"${in##*[![:space:]]}"}"
     case "$in" in
@@ -20630,8 +20676,8 @@ _egress_picker_text() {                  # <box or empty>
       echo -e "  ${DIM}-name drops either. mode strict or mode off sets the mode.${RESET}"
     fi
     echo -e "  ${DIM}done saves. q leaves.${RESET}"
-    printf '  > '
-    IFS= read -r in || { echo ""; info "Cancelled."; return 0; }
+    _ui_ask_line ">" || { echo ""; info "Cancelled."; return 0; }
+    in="$_UI_IN"
     in="${in#"${in%%[![:space:]]*}"}"
     in="${in%"${in##*[![:space:]]}"}"
     case "$in" in
@@ -24228,9 +24274,7 @@ _maybe_prompt_cli_update() {
 
   echo ""
   info "Cleat update available: ${DIM}v${VERSION}${RESET} → ${BOLD}v${cached_version}${RESET}"
-  local yn=""
-  _ask_yn yn "Upgrade now? ${DIM}(re-runs as the new version)${RESET} [Y/n] "
-  if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+  if _ui_ask y "Upgrade now? ${DIM}(re-runs as the new version)${RESET}"; then
     local _applied=1
     if [[ "$_channel" == "brew" ]]; then
       _apply_brew_update && _applied=0
@@ -24405,9 +24449,7 @@ _maybe_prompt_claude_update() {
 
   echo ""
   info "New Claude Code available: ${DIM}${local_v}${RESET} → ${BOLD}${remote}${RESET} ${DIM}(${channel})${RESET}"
-  local yn=""
-  _ask_yn yn "Update the image before starting? ${DIM}(downloads the new build)${RESET} [Y/n] "
-  if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+  if _ui_ask y "Update the image before starting? ${DIM}(downloads the new build)${RESET}"; then
     _upgrade_claude_image "$channel" || warn "Update failed. Starting with the current version."
   fi
   # Close the block with one blank line: this prompt opened with a leading blank
@@ -24677,9 +24719,7 @@ cmd_upgrade_claude() {
   cname="$(container_name_for "$project")"
   if container_exists "$cname"; then
     if _is_tty; then
-      local yn=""
-      _ask_yn yn "Recreate ${BOLD}${cname}${RESET} now to use it? [Y/n] "
-      if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+      if _ui_ask y "Recreate ${BOLD}${cname}${RESET} now to use it?"; then
         # The create in cmd_run refuses what a live policy forbids, so that
         # refusal comes before the box goes. Only a yes asks it: a no keeps
         # the box and creates nothing.
@@ -25879,13 +25919,13 @@ cmd_start() {
             # a box created under a policy that no longer resolves, comes first.
             _egress_refuse_before_teardown "$cname" || exit 1
             echo ""
-            local yn=""
-            _ask_yn yn "Remove container and start fresh? [Y/n] "
-            if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+            if _ui_ask y "Remove container and start fresh?"; then
               _egress_teardown "$cname" keep || true
               success "Removed ${BOLD}$cname${RESET}."
               cmd_run "$project"
             else
+              # The command ends on this no, so one line says what was kept.
+              info "Kept ${BOLD}$cname${RESET}. Run ${BOLD}cleat rm${RESET} then ${BOLD}cleat${RESET} to start fresh."
               exit 1
             fi
           else
@@ -27010,12 +27050,10 @@ _prune_build_cache() {
   echo -e "    ${DIM}It is regenerable. Your next build re-creates what it needs.${RESET}"
   if (( ! assume_yes )); then
     if ! _is_interactive; then
-      echo -e "    ${DIM}Re-run with ${RESET}${BOLD}--yes${RESET}${DIM} to clear it non-interactively.${RESET}"
+      _ui_ask_hint
       return 0
     fi
-    local yn=""
-    _ask_yn yn "Clear the shared build cache? [y/N] "
-    [[ "$yn" == [yY]* ]] || { info "Left the build cache in place."; return 0; }
+    _ui_ask n "Clear the shared build cache?" || { info "Left the build cache in place."; return 0; }
   fi
   local out reclaimed
   out="$(docker builder prune -f 2>/dev/null || true)"
@@ -27081,7 +27119,7 @@ cmd_prune() {
 # TTY-only, throttled to once per day, entirely local, fail-soft (a down
 # daemon yields empty reads and silence). Two independent signals:
 #   1. BLOAT: prunable cleat artifacts above ~5 GB → offer `cleat prune`
-#      ([Y/n]; the fix is safe and one keypress away: users should never be
+#      (default yes. The fix is safe and one keypress away: users should never be
 #      told to run manual docker cleanup).
 #   2. OVERLOAD: running containers' memory limits overcommit the Docker VM
 #      → a one-line notice. No auto-fix: resizing the VM or stopping boxes is
@@ -27442,9 +27480,7 @@ _maybe_check_docker_pressure() {
       $printed || echo ""
       info "Docker is carrying ${BOLD}${count} stale cleat images${RESET} ${DIM}(~$(( (mb + 512) / 1024 )) GB of old builds and superseded pulls)${RESET}"
       printed=true
-      local yn=""
-      _ask_yn yn "Prune them now? ${DIM}(boxes and other projects are not touched)${RESET} [Y/n] "
-      if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+      if _ui_ask y "Prune them now? ${DIM}(boxes and other projects are not touched)${RESET}"; then
         cmd_prune
       fi
     fi
@@ -28026,11 +28062,11 @@ cmd_nuke() {
   echo -e "  ${DIM}It also clears the shared Docker build cache used by all projects (regenerable).${RESET}"
   echo -e "  ${DIM}Your project files and ~/.claude auth are safe (they live on the host).${RESET}"
   echo ""
-  # `|| confirm=""` so a closed or non-terminal stdin is the SAFE answer. Without
-  # it read returns non-zero at EOF and strict mode killed the command mid-prompt.
-  local confirm=""
-  read -rp "  Type 'nuke' to confirm: " confirm || confirm=""
-  if [[ "$confirm" != "nuke" ]]; then
+  # `|| true` so a closed or non-terminal stdin is the SAFE answer: the typed
+  # line is then empty. Without it the line returns non-zero at EOF and strict
+  # mode killed the command mid-prompt.
+  _ui_ask_line "Type 'nuke' to confirm:" || true
+  if [[ "$_UI_IN" != "nuke" ]]; then
     info "Aborted."
     return
   fi
@@ -29668,13 +29704,14 @@ _sessions_do_rename() {
     # Enter three times on a session would otherwise have answered with an
     # empty line before the question was read. Off a terminal nothing is
     # dropped, so a piped title is kept.
-    if [[ "${_UI_DRAIN:-0}" == 1 ]]; then _ui_drain; fi
-    echo -en "  New name: "
-    read -r title || title=""
+    _ui_ask_line "New name:" || true
+    title="$_UI_IN"
   fi
   if ! _sessions_title_ok "$title"; then
     error "Not a usable title."
-    echo -e "    ${DIM}1-64 characters, printable ASCII, no quotes or backslashes, no leading or trailing space.${RESET}"
+    # Folded to the window: at 91 columns it broke in the middle of a word in
+    # a window of 80, with the list drawn again right under it.
+    _ui_say echo -e "    ${DIM}1-64 characters, printable ASCII, no quotes or backslashes, no leading or trailing space.${RESET}"
     echo -e "    ${DIM}For anything else (emoji, accents) use ${BOLD}/rename${RESET}${DIM} inside the session.${RESET}"
     return 1
   fi
@@ -29699,7 +29736,7 @@ _sessions_do_rename() {
 
 _sessions_do_delete() {
   local sdir="$1" uuid="$2" project="$3" box="$4" cname="$5" assume_yes="${6:-0}"
-  local f="${sdir}/${uuid}.jsonl" kb size title mt_before mt_now ans
+  local f="${sdir}/${uuid}.jsonl" kb size title mt_before mt_now
 
   _SESS_ACTED=""
   _SESS_ACTED_TITLE=""
@@ -29725,18 +29762,14 @@ _sessions_do_delete() {
 
   if [[ "$assume_yes" != "1" ]]; then
     # _is_interactive AND a default-No prompt. The pairing is the cmd_uninstall
-    # precedent and it is load-bearing: _ask_yn on its own is pipe-satisfiable,
-    # so `yes | cleat session rm ...` would answer it.
+    # precedent and it is load-bearing: the question on its own is
+    # pipe-satisfiable, so `yes | cleat session rm ...` would answer it.
     if ! _is_interactive; then
       echo ""
-      echo -e "    ${DIM}Nothing was deleted. Re-run with ${BOLD}--yes${RESET}${DIM} to do this non-interactively.${RESET}"
+      _ui_ask_hint "Nothing was deleted."
       return 0
     fi
-    _ask_yn ans "Delete it? [y/N] "
-    case "$ans" in
-      y|Y|yes|YES) : ;;
-      *) info "Kept."; return 0 ;;
-    esac
+    if ! _ui_ask n "Delete it?"; then info "Kept."; return 0; fi
   fi
 
   # TOCTOU: the user read a list, then thought about it. If the transcript moved
@@ -30005,9 +30038,11 @@ _sessions_picker_text() {
   done
   echo ""
   if [[ "$total" -eq 1 ]]; then
-    echo -e "  ${DIM}1 session. Act on it with ${BOLD}cleat session rename <id>${RESET}${DIM} or ${BOLD}cleat session rm <id>${RESET}${DIM}.${RESET}"
+    _ui_say echo -e "  ${DIM}1 session. Act on it with ${BOLD}cleat session rename <id>${RESET}${DIM} or ${BOLD}cleat session rm <id>${RESET}${DIM}.${RESET}"
   else
-    echo -e "  ${DIM}${total} sessions. Act on one with ${BOLD}cleat session rename <id>${RESET}${DIM} or ${BOLD}cleat session rm <id>${RESET}${DIM}.${RESET}"
+    # Folded to the window where a person reads it: with two sessions or
+    # more it is 81 columns wide. A pipe gets it on one line, as before.
+    _ui_say echo -e "  ${DIM}${total} sessions. Act on one with ${BOLD}cleat session rename <id>${RESET}${DIM} or ${BOLD}cleat session rm <id>${RESET}${DIM}.${RESET}"
   fi
   # The picker advertises the trash on its status line. Without this the
   # non-TTY path is the one place a deleted session could be invisible.
@@ -30015,7 +30050,7 @@ _sessions_picker_text() {
     tn="$(_sessions_trash_count "$sdir")"
     case "$tn" in ''|*[!0-9]*) tn=0 ;; esac
     if [[ "$tn" -gt 0 ]]; then
-      echo -e "  ${DIM}${tn} in the trash. See them with ${BOLD}cleat session trash${RESET}${DIM}.${RESET}"
+      _ui_say echo -e "  ${DIM}${tn} in the trash. See them with ${BOLD}cleat session trash${RESET}${DIM}.${RESET}"
     fi
   fi
   return 0
@@ -33733,20 +33768,13 @@ _handoff_tickets_remove() {
   done
 }
 
-# The confirm question and its yes rule. Without --now an empty answer is yes
-# ([Y/n]); with --now the default flips to no ([y/N]). EOF (_ask_yn returns n)
-# is always no.
+# The confirm question. Without --now an empty answer is a yes. With --now
+# the default is no. The end of input is a no either way. The bracket and the
+# rule for yes are the screen kit's (_ui_ask).
 _handoff_question_prompt() {
-  local n="$1" now="$2" q d
+  local n="$1" q
   if [[ $n -ge 3 ]]; then q="Hand all ${n} over?"; elif [[ $n -eq 2 ]]; then q="Hand both over?"; else q="Hand over?"; fi
-  if [[ "$now" == 1 ]]; then d="[y/N] "; else d="[Y/n] "; fi
-  printf '%s %s' "$q" "$d"
-}
-_handoff_yn_yes() {
-  local reply="$1" now="$2"
-  case "$reply" in [Yy]|[Yy][Ee][Ss]) return 0 ;; esac
-  [[ -z "$reply" && "$now" != 1 ]] && return 0
-  return 1
+  printf '%s' "$q"
 }
 
 # ── Live handoff: the copy catalogue (section 3.2) ──────────────────────────
@@ -34063,22 +34091,18 @@ _account_handoff() {
     _handoff_say_disclosure "$box" "$acct"
     if [[ "$assume_yes" != 1 ]]; then
       if ! _is_interactive; then
-        if [[ $N -ge 2 ]]; then
-          echo -e "    ${DIM}Nothing was changed. Re-run with ${BOLD}--yes${RESET}${DIM} to hand them over without a question.${RESET}"
-        else
-          echo -e "    ${DIM}Nothing was changed. Re-run with ${BOLD}--yes${RESET}${DIM} to hand it over without a question.${RESET}"
-        fi
+        _ui_ask_hint "Nothing was changed."
         return 1
       fi
-      local _ans=""
+      local _dflt=y
+      if [[ "$now" == 1 ]]; then _dflt=n; fi
       # Whatever was typed before this question existed is not an answer to it.
-      # The account picker leaves an Enter in the buffer, and _ask_yn defaults
-      # to yes here, so that stray keystroke silently handed over a running
-      # session: Claude was stopped and restarted with nobody having answered.
-      # The drain is _is_interactive-gated and a no-op without a tty.
+      # The account picker leaves an Enter in the buffer and the question
+      # defaults to yes here, so that stray keystroke silently handed over a
+      # running session: Claude was stopped and restarted with nobody having
+      # answered. The drain is _is_interactive-gated and a no-op without a tty.
       _ui_drain
-      _ask_yn _ans "$(_handoff_question_prompt "$N" "$now")"
-      if ! _handoff_yn_yes "$_ans" "$now"; then _handoff_say_result Q2 "$box" "$old"; return 0; fi
+      if ! _ui_ask "$_dflt" "$(_handoff_question_prompt "$N")"; then _handoff_say_result Q2 "$box" "$old"; return 0; fi
     fi
   fi
 
@@ -34439,6 +34463,13 @@ _account_switch_identity() {
   _SWITCH_ID_RC=$_id_rc
 }
 
+# What an account name may be, under the line that refused one. Folded to
+# the window where a person reads it: at 107 columns it broke in the middle
+# of a word in a window of 80, with the list drawn again right under it.
+_account_name_hint() {
+  _ui_say echo -e "    ${DIM}Lowercase letters, digits, dash and underscore. Up to 31 characters, starting with a letter or a digit.${RESET}"
+}
+
 _account_do_switch() {
   local acct="$1" box="$2" cname="$3" project="$4" assume_yes="${5:-0}" now="${6:-0}"
   if [[ "$acct" == "$_ACCOUNT_DEFAULT" ]]; then
@@ -34473,7 +34504,7 @@ _account_do_switch() {
   fi
   if ! _validate_account_name "$acct"; then
     error "Invalid account name: ${BOLD}${acct}${RESET}"
-    echo -e "    ${DIM}Lowercase letters, digits, dash and underscore. Up to 31 characters, starting with a letter or a digit.${RESET}"
+    _account_name_hint
     echo -e "    ${DIM}Reserved: list, rename, rm, delete, restore, trash, held, adopt, off, help and default.${RESET}"
     echo -e "    ${DIM}${BOLD}default${RESET}${DIM} is the sentinel for your shared login: ${BOLD}cleat account default${RESET}${DIM} unpins a box.${RESET}"
     return 1
@@ -34559,7 +34590,7 @@ _account_do_rename() {
   fi
   if ! _validate_account_name "$new"; then
     error "Invalid account name: ${BOLD}${new}${RESET}"
-    echo -e "    ${DIM}Lowercase letters, digits, dash and underscore. Up to 31 characters, starting with a letter or a digit.${RESET}"
+    _account_name_hint
     return 1
   fi
   if _account_exists "$new"; then
@@ -34596,7 +34627,7 @@ _account_remove_live_gate() {
 }
 
 _account_do_remove() {
-  local acct="$1" assume_yes="${2:-0}" ans pinned b live=0
+  local acct="$1" assume_yes="${2:-0}" pinned b live=0
   if ! _account_exists "$acct"; then
     error "No account named ${BOLD}${acct}${RESET}."
     return 1
@@ -34634,14 +34665,10 @@ _account_do_remove() {
   if [[ "$assume_yes" != "1" ]]; then
     if ! _is_interactive; then
       echo ""
-      echo -e "    ${DIM}Nothing was removed. Re-run with ${BOLD}--yes${RESET}${DIM} to do this non-interactively.${RESET}"
+      _ui_ask_hint "Nothing was removed."
       return 0
     fi
-    _ask_yn ans "Remove it? [y/N] "
-    case "$ans" in
-      y|Y|yes|YES) : ;;
-      *) info "Kept."; return 0 ;;
-    esac
+    if ! _ui_ask n "Remove it?"; then info "Kept."; return 0; fi
   fi
 
   # The question can stay on screen for as long as the user likes, and a session
@@ -34872,7 +34899,7 @@ _account_do_adopt() {
   fi
   if ! _validate_account_name "$name"; then
     error "Invalid account name: ${BOLD}$(_sessions_safe_str "$name")${RESET}"
-    echo -e "    ${DIM}Lowercase letters, digits, dash and underscore. Up to 31 characters, starting with a letter or a digit.${RESET}"
+    _account_name_hint
     return 1
   fi
   _account_exists "$name" && existed=1
@@ -35379,11 +35406,10 @@ _accounts_action_dispatch() {
         # before this one is on the screen is no name for it. Enter three
         # times on an account would otherwise have answered with an empty
         # line before the question was read. Ruling R8 of the screen kit's
-        # plan, built as recommended. To turn it back, take the next line
-        # out.
-        if [[ "${_UI_DRAIN:-0}" == 1 ]]; then _ui_drain; fi
-        echo -en "  New name: "
-        read -r newname || newname=""
+        # plan, built as recommended. The typed line of the kit drops it. To
+        # turn it back, set _UI_DRAIN to 0 in front of the next line.
+        _ui_ask_line "New name:" || true
+        newname="$_UI_IN"
       fi
       if [[ -z "$newname" ]]; then
         info "Kept."
@@ -35540,7 +35566,8 @@ _accounts_picker_tui() {
         if [[ "$act" == use ]]; then
           _account_do_switch "$pick" "$box" "$cname" "$project" 0 0 || true
         elif [[ "$pick" == "$_ACCOUNT_DEFAULT" ]]; then
-          info "Your shared login is not a stored account, so there is nothing to rename or remove."
+          # Folded to the window: it is 84 columns wide.
+          _ui_say info "Your shared login is not a stored account, so there is nothing to rename or remove."
         elif [[ "$act" == rename ]]; then
           _accounts_action_dispatch 1 "$pick"
         else
@@ -35602,12 +35629,14 @@ _accounts_picker_text() {
     i=$(( i + 1 ))
   done
   echo ""
-  echo -e "  ${DIM}Switch with ${BOLD}cleat account <name> [box]${RESET}${DIM}. Back to your shared login with ${BOLD}cleat account default${RESET}${DIM}.${RESET}"
-  echo -e "  ${DIM}Rename or remove with ${BOLD}cleat account rename${RESET}${DIM} and ${BOLD}cleat account rm${RESET}${DIM}.${RESET}"
+  # The closing lines are folded to the window where a person reads them:
+  # the first is 93 columns wide. A pipe gets each on one line.
+  _ui_say echo -e "  ${DIM}Switch with ${BOLD}cleat account <name> [box]${RESET}${DIM}. Back to your shared login with ${BOLD}cleat account default${RESET}${DIM}.${RESET}"
+  _ui_say echo -e "  ${DIM}Rename or remove with ${BOLD}cleat account rename${RESET}${DIM} and ${BOLD}cleat account rm${RESET}${DIM}.${RESET}"
   # The picker advertises the trash on its status line and opens it with →.
   # This is the same pointer for every caller that does not get the picker.
   if [[ "$tn" -gt 0 ]]; then
-    echo -e "  ${DIM}${tn} in the trash. See them with ${BOLD}cleat account trash${RESET}${DIM}.${RESET}"
+    _ui_say echo -e "  ${DIM}${tn} in the trash. See them with ${BOLD}cleat account trash${RESET}${DIM}.${RESET}"
   fi
   _account_held_line "  "
   if ! command -v jq &>/dev/null; then
@@ -36141,11 +36170,9 @@ cmd_uninstall() {
     if _is_interactive && _brew_present; then
       warn "Homebrew owns this install."
       echo -e "    ${DIM}brew uninstall removes the whole keg, not just the symlink on your PATH.${RESET}"
-      local _byn=""
-      _ask_yn _byn "Run brew uninstall cleatdev/tap/cleat now? [y/N] "
-      case "$_byn" in
-        [yY]|[yY][eE][sS]) _brew_delegate uninstall cleatdev/tap/cleat || true ;;
-      esac
+      if _ui_ask n "Run brew uninstall cleatdev/tap/cleat now?"; then
+        _brew_delegate uninstall cleatdev/tap/cleat || true
+      fi
       info "Skipped. Uninstall later with: ${BOLD}brew uninstall cleatdev/tap/cleat${RESET}"
       exit 1
     fi
@@ -36767,10 +36794,11 @@ _config_editor_save() {
     *,env,*)
       if [[ -n "$project" && ! -f "${project}/.cleat.env" ]]; then
         echo ""
-        local yn=""
-        _ask_yn yn "Create .cleat.env in ${project}? [Y/n] "
-        if [[ -z "$yn" || "$yn" == [yY]* ]]; then
+        if _ui_ask y "Create .cleat.env in ${project}?"; then
           _scaffold_cleat_env "$project"
+        else
+          # A no leaves a line, as the no to Write this .cleat? does.
+          info "Skipped .cleat.env"
         fi
       fi
       ;;
@@ -37063,9 +37091,7 @@ _config_generate_project() {
     echo -e "  ${DIM}${target} exists: its [caps] and [resources] are replaced, other sections kept.${RESET}"
   fi
   echo ""
-  local yn=""
-  _ask_yn yn "Write this .cleat? ${DIM}[y/N]${RESET} "
-  if [[ "$yn" == [yY]* ]]; then
+  if _ui_ask n "Write this .cleat?"; then
     _generate_project_cleat "$project" "$memory" "$cpus" "${caps[@]+"${caps[@]}"}" || return 1
     success "Wrote ${target}"
     info "Its capabilities apply after you approve it on the next run ${DIM}(or cleat trust)${RESET}"
@@ -37157,9 +37183,9 @@ _config_picker_text() {
   fi
 
   while true; do
-    echo -n "  > "
     local input
-    read -r input || { echo ""; info "Cancelled."; return 0; }
+    _ui_ask_line ">" || { echo ""; info "Cancelled."; return 0; }
+    input="$_UI_IN"
     input="${input#"${input%%[![:space:]]*}"}"
     input="${input%"${input##*[![:space:]]}"}"
 
@@ -37986,16 +38012,12 @@ cmd_fork() {
         return 1
       fi
 
-      local _kb _ans
+      local _kb
       _kb="$(_fork_size_kb "$_fp")"
       if [[ "$sub" == "rm" ]]; then
         warn "This deletes ${BOLD}${_fp/#${HOME}/~}${RESET} ${DIM}($(_fork_fmt_kb "$_kb") apparent)${RESET}"
         echo -e "    ${DIM}Anything the agent did in that copy and did not commit or push is gone.${RESET}"
-        _ask_yn _ans "Delete it? [y/N] "
-        case "$_ans" in
-          y|Y|yes|YES) ;;
-          *) info "Kept."; return 0 ;;
-        esac
+        if ! _ui_ask n "Delete it?"; then info "Kept."; return 0; fi
         _fork_rm_tree "$_fp" || return 1
         _fork_unmark "$cname"
         success "Fork workspace deleted."
@@ -38006,11 +38028,7 @@ cmd_fork() {
       # refresh
       warn "This replaces ${BOLD}${_fp/#${HOME}/~}${RESET} with a fresh copy of ${BOLD}${project/#${HOME}/~}${RESET}"
       echo -e "    ${DIM}Anything the agent did in the current copy and did not commit or push is gone.${RESET}"
-      _ask_yn _ans "Replace it? [y/N] "
-      case "$_ans" in
-        y|Y|yes|YES) ;;
-        *) info "Kept."; return 0 ;;
-      esac
+      if ! _ui_ask n "Replace it?"; then info "Kept."; return 0; fi
       local _rc=0
       spin "Copying workspace..."
       _fork_copy_tree "$project" "$_fp" || _rc=$?
@@ -38118,12 +38136,7 @@ cmd_fork() {
       done <<< "$orphans"
       echo -e "    ${DIM}A copy outlives its box on purpose: it may hold the only version of the work.${RESET}"
       if [[ "$assume_yes" -ne 1 ]]; then
-        local _ans2
-        _ask_yn _ans2 "Delete all of them? [y/N] "
-        case "$_ans2" in
-          y|Y|yes|YES) ;;
-          *) info "Kept."; return 0 ;;
-        esac
+        if ! _ui_ask n "Delete all of them?"; then info "Kept."; return 0; fi
       fi
       local removed=0
       while IFS= read -r d; do
@@ -38238,9 +38251,7 @@ _kit_prekit_offer() {
     echo -e "    the kit mount points. ${DIM}Your project, auth, and sessions are safe;${RESET}"
     echo -e "    ${DIM}ad-hoc installs inside the box are not.${RESET}"
     echo ""
-    local yn=""
-    _ask_yn yn "Rebuild now? [y/N] "
-    if [[ "$yn" == [yY]* ]]; then
+    if _ui_ask n "Rebuild now?"; then
       _egress_teardown "$cname" keep || true
       _account_wipe_run_dir "${cname}"
       _box_kit_write "$cname" "$kit"
@@ -38254,7 +38265,7 @@ _kit_prekit_offer() {
   return 0
 }
 
-# Post-consent apply, shared by the direct grammar (after its [Y/n]) and the
+# Post-consent apply, shared by the direct grammar (after its question) and the
 # interactive picker (where selecting IS the consent): collision heads-up,
 # selection write, in-place overlay refresh, success + next-session note.
 _kit_apply() {
@@ -38329,9 +38340,7 @@ _kit_enable() {
   echo ""
   echo -e "  ${DIM}Your host ~/.claude and this repo are not touched.${RESET}"
   echo ""
-  local yn=""
-  _ask_yn yn "Enable? [Y/n] "
-  if [[ -n "$yn" && "$yn" != [yY]* ]]; then
+  if ! _ui_ask y "Enable?"; then
     info "Cancelled."
     return 0
   fi
@@ -38825,9 +38834,9 @@ _kit_picker_text() {
   fi
 
   while true; do
-    echo -n "  > "
     local input
-    read -r input || { echo ""; info "Cancelled."; return 0; }
+    _ui_ask_line ">" || { echo ""; info "Cancelled."; return 0; }
+    input="$_UI_IN"
     input="${input#"${input%%[![:space:]]*}"}"
     input="${input%"${input##*[![:space:]]}"}"
 

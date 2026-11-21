@@ -348,15 +348,15 @@ ui_utf8() {
 # UI_KEYS_SPARE such reads the seam says so and ends the shell with status
 # 97: the test fails with the reason in its output.
 #
-# _read_keypress is replaced with the same stream for the screens that are
-# not on the kit yet and read their keys in a command substitution. That
-# reader cannot end its caller, so only the kit's reader is bounded.
+# ui_keys_next prints the next word of the stream and steps on. A test that
+# replaces _ui_key itself, to do something between two keys, reads the stream
+# through it.
 UI_KEYS_SPARE=20
 ui_keys() {
   printf '%s\n' "$@" > "$TEST_TEMP/keys"
   echo 0 > "$TEST_TEMP/kp"
   _UI_KEYS_COUNT=$#
-  _read_keypress() {
+  ui_keys_next() {
     local n
     n="$(cat "$TEST_TEMP/kp")"
     echo $(( n + 1 )) > "$TEST_TEMP/kp"
@@ -369,8 +369,15 @@ ui_keys() {
       echo "ui_keys: the screen read $UI_KEYS_SPARE keys after its $_UI_KEYS_COUNT were spent. Each was answered q and it never left. A screen leaves on q." >&2
       exit 97
     fi
-    _UI_KEY="$(_read_keypress)"
+    _UI_KEY="$(ui_keys_next)"
   }
+}
+
+# The word the kit's real key reader names the next key on stdin with, on a
+# line of its own: for a test of the reader itself, which feeds it bytes.
+ui_key_word() {
+  _ui_key
+  printf '%s\n' "$_UI_KEY"
 }
 
 # Typing that holds an Esc and goes on later, for a test of a typed field.

@@ -949,15 +949,15 @@ _pass_gates() {
   _mk_session "$U1" "safe"
   run _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0
   assert_success
-  assert_output --partial "Nothing was deleted"
-  assert_output --partial "--yes"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Nothing was deleted. Run it again with --yes to answer yes."
   [ -f "$SDIR/${U1}.jsonl" ]
 }
 
 @test "sessions: a declined confirmation deletes nothing" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   _mk_session "$U1"
   run _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0
   assert_success
@@ -966,14 +966,17 @@ _pass_gates() {
 }
 
 @test "sessions: a bare Enter at the confirmation deletes nothing" {
-  # The prompt is [y/N]: empty must mean no. _ask_yn also yields "n" on EOF.
+  # The question defaults to no: an empty line must mean no. Asked by the
+  # real helper of the screen kit, with one empty line on stdin.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' ''; }
   _mk_session "$U1"
-  run _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0
+  run _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0 <<< ""
   assert_success
-  [ -f "$SDIR/${U1}.jsonl" ]
+  assert_output --partial "    Delete it? [y/N] "
+  assert_output --partial "Kept."
+  run test -f "$SDIR/${U1}.jsonl"
+  assert_success
 }
 
 @test "sessions: the confirmation names the immutable id, not just the title" {
@@ -981,7 +984,7 @@ _pass_gates() {
   # are confirming.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   _mk_session "$U1" "innocent"
   run _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0
   assert_output --partial "11111111"
@@ -991,10 +994,10 @@ _pass_gates() {
   _pass_gates
   _mk_session "$U1"
   _is_interactive() { return 0; }
-  _ask_yn() {
-    printf -v "$1" '%s' 'y'
+  _ui_ask() {
     printf '{"type":"user"}\n' >> "$SDIR/${U1}.jsonl"
     touch -t 203001010000 "$SDIR/${U1}.jsonl"
+    return 0
   }
   run _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0
   assert_failure
@@ -1174,6 +1177,58 @@ _pass_gates() {
   assert_output "(no title)"
 }
 
+@test "sessions: the hint under a refused title and the count line of the plain list are folded to the window of the person who reads them" {
+  # The hint is 91 columns wide and the count line 81 from two sessions on.
+  # A window of 80 broke each in the middle of a word. In the session screen
+  # the list was then drawn again right under the broken hint. Both are
+  # folded at their spaces now, for a person at a window. A pipe gets each
+  # on one line as before, since a script reads lines.
+  _pass_gates
+  _mk_session "$U1" "one"
+  _mk_session "$U2" "two"
+  printf '1\t1\t%s\tone\n2\t1\t%s\ttwo\n' "$U1" "$U2" > "$TEST_TEMP/rows"
+  local plain=$'s/\033\\[[0-9;]*m//g'
+  # No terminal: one line each.
+  run _sessions_do_rename "$SDIR" "$U1" "main" "cleat-x" 'bad"title'
+  assert_failure
+  run sed "$plain" <<< "$output"
+  assert_line "    1-64 characters, printable ASCII, no quotes or backslashes, no leading or trailing space."
+  run _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR"
+  run sed "$plain" <<< "$output"
+  assert_line "  2 sessions. Act on one with cleat session rename <id> or cleat session rm <id>."
+  # A person at a window of 80 columns: two rows each, the second under the
+  # words of the first, none of them at the last column.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run _sessions_do_rename "$SDIR" "$U1" "main" "cleat-x" 'bad"title'
+  assert_failure
+  run sed "$plain" <<< "$output"
+  assert_line "    1-64 characters, printable ASCII, no quotes or backslashes, no leading or"
+  assert_line "    trailing space."
+  run _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR"
+  run sed "$plain" <<< "$output"
+  assert_line "  2 sessions. Act on one with cleat session rename <id> or cleat session rm"
+  assert_line "  <id>."
+  run awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' <<< "$output"
+  assert [ "$output" -le 79 ]
+  # The pointer to the trash under it, in the window the plain list is for:
+  # one of 39 columns, a column too narrow for the drawn screen.
+  _mk_trashed "33333333-1111-2222-3333-444444444444" "$(( $(date +%s) - 100 ))" "gone"
+  _term_size() { printf '24 39'; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR"
+  run sed "$plain" <<< "$output"
+  assert_line "  1 in the trash. See them with cleat"
+  assert_line "  session trash."
+  _term_size() { printf '24 80'; }
+  # With one session the line is 79 columns: it ends one column short of
+  # the window's last and stays whole.
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  rm -f "$SDIR/${U2}.jsonl"
+  run _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR"
+  run sed "$plain" <<< "$output"
+  assert_line "  1 session. Act on it with cleat session rename <id> or cleat session rm <id>."
+}
+
 @test "sessions: rename refuses a bad title and writes nothing" {
   _pass_gates
   _mk_session "$U1"
@@ -1256,7 +1311,7 @@ _pass_gates() {
   # read as any other would delete the session.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   _tui_keys ENTER DOWN DOWN ENTER QUIT
@@ -1307,7 +1362,7 @@ Rename"
 @test "sessions: the action screen can delete the selected session" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   _tui_keys ENTER DOWN ENTER
@@ -1641,7 +1696,7 @@ Rename"
   # answering a destructive prompt.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   _term_cols() { echo 80; }
   local long
   long="$(printf 'T%.0s' $(seq 1 3000))"
@@ -1861,7 +1916,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: a delete redraws the remaining list rather than leaving" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1" "goes"
   _mk_session "$U2" "stays"
   printf '1\t1\t%s\tgoes\n2\t1\t%s\tstays\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -1875,7 +1930,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: a delete drops the row from the list it comes back to" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   _mk_session "$U2"
   printf '1\t1\t%s\tone\n2\t1\t%s\ttwo\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -1890,7 +1945,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: the header is reprinted under an action's receipt" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   _mk_session "$U2"
   printf '1\t1\t%s\tone\n2\t1\t%s\ttwo\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -1903,7 +1958,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: q after an action does not claim the run was cancelled" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   _mk_session "$U2"
   printf '1\t1\t%s\tone\n2\t1\t%s\ttwo\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -2033,7 +2088,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: deleting the last session shows the trash rather than leaving" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1" "the only one"
   printf '1\t1\t%s\tthe only one\n' "$U1" > "$TEST_TEMP/rows"
   _tui_keys ENTER DOWN ENTER QUIT
@@ -2385,7 +2440,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   # starts on its newest entry, which is the one to bring back.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   local now
   now="$(date +%s)"
   _mk_session "$U1" "the only one"
@@ -2450,10 +2505,37 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   refute_output --partial "Act on it with"
 }
 
+@test "sessions: a delete from the menu asks first and a no keeps the session" {
+  # The screen hands the delete a 0 for do not assume yes. A 1 there would
+  # move the session to the trash on enter with its warning unread. The real
+  # question of the screen kit runs here, with a typed n and then with
+  # nothing to read at all.
+  _pass_gates
+  _is_interactive() { return 0; }
+  _mk_session "$U1" "stays"
+  printf '1\t1\t%s\tstays\n' "$U1" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys ENTER DOWN ENTER QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 <<< "n"
+  assert_success
+  assert_output --partial "    Delete it? [y/N] "
+  assert_output --partial "Kept."
+  refute_output --partial "Moved"
+  run test -f "$SDIR/${U1}.jsonl"
+  assert_success
+  # At the end of input too: no answer is a no.
+  _tui_keys ENTER DOWN ENTER QUIT
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 < /dev/null
+  assert_success
+  assert_output --partial "Kept."
+  run test -f "$SDIR/${U1}.jsonl"
+  assert_success
+}
+
 @test "sessions: an action's lines stand under one blank line and the list comes back under one more, sized to the rows it has now" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; echo "    Delete it? [y/N] y"; }
+  _ui_ask() { echo "    Delete it? [y/N] y"; return 0; }
   _mk_session "$U1" "goes"
   _mk_session "$U2" "stays"
   printf '1\t1\t%s\tgoes\n2\t1\t%s\tstays\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -2492,7 +2574,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   # it no row is marked and enter does nothing.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1" "one"
   _mk_session "$U2" "two"
   printf '2\t1\t%s\tone\n1\t1\t%s\ttwo\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -2693,7 +2775,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   # trash looks empty.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1" "delete me"
   _mk_session "$U2" "keep me"
   printf '1\t1\t%s\tdelete me\n2\t1\t%s\tkeep me\n' "$U1" "$U2" > "$TEST_TEMP/rows"
@@ -2750,7 +2832,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: a delete marks what it changed for the list to fold in" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 1
   [ "$_SESS_ACTED" = "delete" ]
@@ -2759,7 +2841,7 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
 @test "sessions: a delete that was declined marks nothing" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   _mk_session "$U1"
   _sessions_do_delete "$SDIR" "$U1" "$TEST_TEMP/proj" "main" "cleat-x" 0
   [ -z "$_SESS_ACTED" ]
@@ -2928,7 +3010,7 @@ stty ORIGINAL"
   # nothing.
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_session "$U1"
   # The confirm has already happened; the other window deletes it here.
   _sessions_path_under_key() { return 0; }

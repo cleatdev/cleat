@@ -3095,7 +3095,7 @@ EOF
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# v1.2.0: _read_keypress mapped every unrecognized escape sequence to the same
+# v1.2.0: the pickers' key reader mapped every unrecognized escape sequence to the same
 # case as a bare Escape key: ESC. Arrow-key variants it didn't decode (only
 # UP/DOWN were handled) and every other escape sequence (PgUp \e[5~, PgDn,
 # Home, End, F-keys) all fell through to ESC. Both the kit picker and the
@@ -3106,19 +3106,19 @@ EOF
 # follows the \e) is still ESC.
 # ─────────────────────────────────────────────────────────────────────────────
 @test "regression v1.2.0: stray arrows and unknown escape sequences never cancel the pickers" {
-  run _read_keypress <<< $'\033[C'
+  run ui_key_word <<< $'\033[C'
   assert_success
   assert_output "RIGHT"
 
-  run _read_keypress <<< $'\033[D'
+  run ui_key_word <<< $'\033[D'
   assert_success
   assert_output "LEFT"
 
-  run _read_keypress <<< $'\033[A'
+  run ui_key_word <<< $'\033[A'
   assert_success
   assert_output "UP"
 
-  run _read_keypress <<< $'\033[5~'
+  run ui_key_word <<< $'\033[5~'
   assert_success
   assert_output "OTHER"
 }
@@ -3135,12 +3135,12 @@ EOF
 @test "regression vNEXT: Option+Left closed the pickers on bash 3.2 and Esc then an arrow left a stray key" {
   local k1 k2 two
   exec 7< <(printf '\033b'; sleep 2; printf 'q')
-  k1="$(_read_keypress <&7)"
-  k2="$(_read_keypress <&7)"
+  k1="$(ui_key_word <&7)"
+  k2="$(ui_key_word <&7)"
   exec 7<&-
   assert_equal "$k1" OTHER
   assert_equal "$k2" QUIT
-  two="$( { _read_keypress; _read_keypress; } < <(printf '\033\033[Bq') )"
+  two="$( { ui_key_word; ui_key_word; } < <(printf '\033\033[Bq') )"
   run printf '%s' "$two"
   assert_output "OTHER
 QUIT"
@@ -5071,7 +5071,7 @@ _acct_race_joined() {
   _box_has_live_agent() { [ -e "$TEST_TEMP/session-started" ]; }
   _is_interactive() { return 0; }
   # The session starts while the question is on screen.
-  _ask_yn() { : > "$TEST_TEMP/session-started"; printf -v "$1" '%s' y; }
+  _ui_ask() { : > "$TEST_TEMP/session-started"; return 0; }
   run _account_do_remove work 0
   assert_failure
   assert_output --partial "only takes a login change in full when it starts"
@@ -13033,7 +13033,7 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_say _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
@@ -13049,15 +13049,14 @@ SCREEN_STTY="_ui_echo_off _ui_echo_restore _ui_drain _term_size _restore_termina
 SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_terminal _cursor_hide _cursor_show _term_size _read_esc_rest _hyperlink"
 # THE LIST THAT ONLY SHRINKS. The functions not on the kit yet, each with
 # what it still does by its own hand. The step that moves a screen onto the
-# kit deletes its lines. It holds no screen any more: cleat account was the
-# last. What is left is the older key reader, which no screen calls. Then
-# the one question that reads its answer with a prompt of its own. Never add
-# one: build the screen on the kit.
-SCREEN_NOT_YET="
-read _read_keypress
-read cmd_nuke
-esc _read_keypress
-"
+# kit deletes its lines. It is empty: cleat account was the last screen,
+# then the older key reader left and the one question that read its answer
+# with a prompt of its own asks through the kit. Never add a name: build the
+# screen on the kit.
+SCREEN_NOT_YET=""
+# Who writes the bracket of a yes or no question, in code or in a comment:
+# the kit's one question helper.
+SCREEN_ASKS="_ui_ask"
 
 # What <file> does against the lists, one line for each difference, the
 # function's name first. rc 0 and nothing printed when they agree. keys is
@@ -13065,8 +13064,9 @@ esc _read_keypress
 # lines: a frame line, the frame itself and the kit's colours as bytes are
 # touched by the kit's functions and by the kit's own state lines, which is
 # the one line this guard must find outside a function. So it never passes
-# on an empty match either.
-_screen_guard() {                        # <file> <keys|paint|frame>
+# on an empty match either. ask is the one maker of a yes or no question:
+# the bracket of one stands in the kit's helper and on no other line.
+_screen_guard() {                        # <file> <keys|paint|frame|ask>
   local file="$1" kind="$2" d="$TEST_TEMP/screen-guard" n line bad=0
   mkdir -p "$d"
   awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
@@ -13077,6 +13077,8 @@ _screen_guard() {                        # <file> <keys|paint|frame>
       printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^(read|stty) ' || true
     elif [ "$kind" = frame ]; then
       echo "frame (kit)"
+    elif [ "$kind" = ask ]; then
+      for n in $SCREEN_ASKS; do echo "ask $n"; done
     else
       for n in $SCREEN_ESCAPES; do echo "esc $n"; done
       printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^esc ' || true
@@ -13090,6 +13092,8 @@ _screen_guard() {                        # <file> <keys|paint|frame>
     # A function of the kit may: its name and its place are held by the
     # kit's own list, in the guard of the one painter.
     grep -E '^frame ' "$d/all" | grep -vE '^frame _ui_' > "$d/found" || true
+  elif [ "$kind" = ask ]; then
+    grep -E '^ask ' "$d/all" > "$d/found" || true
   else
     # A function of the kit may write a sequence: its name and its place are
     # held by the kit's own list.
@@ -13115,6 +13119,8 @@ _screen_guard() {                        # <file> <keys|paint|frame>
           echo "$2 is named _ui_ and is defined outside the kit's block."
         fi ;;
       "banners "*) echo "The kit's block opens $2 times and closes $3 times. Once each." ;;
+      "ask (top)") echo "A line outside any function carries the bracket of a yes or no question. Only _ui_ask writes one. A comment says default yes or default no." ;;
+      "ask "*) echo "$2 carries the bracket of a yes or no question, in its code or in a comment. A question is asked through _ui_ask, which writes the bracket. A comment says default yes or default no." ;;
       "frame (top)") echo "A line outside any function writes a frame line, touches the frame or uses the kit's colour bytes. Only the screen kit may." ;;
       "frame "*) echo "$2 writes a frame line itself, touches the frame or uses the kit's colour bytes. A frame is made of the kit's builders, which take plain text." ;;
     esac
@@ -13128,6 +13134,7 @@ _screen_guard() {                        # <file> <keys|paint|frame>
       esc) echo "$2 is listed as writing an escape sequence and does not. Take it off the list." ;;
       kit) echo "$2 is on the kit's list and is not defined in the kit's block." ;;
       frame) echo "The kit's block holds no frame of its own, so the guard of the frame read nothing." ;;
+      ask) echo "$2 is listed as writing the bracket of a question and does not, so the guard of the questions read nothing." ;;
     esac
   done < "$d/less"
   return "$bad"
@@ -13421,6 +13428,88 @@ _screen_guard_copy() {                   # <line>...
   run _screen_guard "$TEST_TEMP/cleat-more" frame
   assert_failure
   assert_output "The kit's block holds no frame of its own, so the guard of the frame read nothing."
+}
+
+@test "regression vNEXT: a yes or no question is asked by the screen kit alone, with no name excused" {
+  # Until 2026-11 there were four ways to build a question: a helper with 28
+  # call sites, a second one for the egress questions, four pairs of printf
+  # and read and one read with a prompt of its own. Between them they took
+  # three different sets of words for a yes and stood at two indents. The
+  # kit's helper writes the bracket that names the default, so a question
+  # built by hand shows itself by carrying one. The list of functions not on
+  # the kit yet is empty and nothing stands on it for a question.
+  run _screen_guard "$CLI" ask
+  assert_output ""
+  assert_success
+  assert_equal "$SCREEN_ASKS" "_ui_ask"
+  run printf '%s' "$SCREEN_NOT_YET"
+  assert_output ""
+}
+
+@test "regression vNEXT: the guard of the questions names a question built by hand, in code, in a comment and outside any function. It never passes on an empty match" {
+  local body said="carries the bracket of a yes or no question, in its code or in a comment. A question is asked through _ui_ask, which writes the bracket. A comment says default yes or default no."
+  # Each way a question was built by hand, then a comment that spells one.
+  for body in "printf '    Sure? [y/N] '" 'echo -en "    Go on? [Y/n] "' 'q="    Save? ${DIM}[y/N]${RESET} "' \
+    'read -r a <<< "$(prompt "Proceed? [Y/n]")"' '# The question asks [Y/n] and reads a line.'; do
+    _screen_guard_copy '_new_ask() {' "  $body" '}'
+    run _screen_guard "$TEST_TEMP/cleat-more" ask
+    assert_failure
+    assert_output "_new_ask $said"
+  done
+  # A function of one line.
+  _screen_guard_copy '_new_one() { printf "    Sure? [y/N] "; }'
+  run _screen_guard "$TEST_TEMP/cleat-more" ask
+  assert_failure
+  assert_output "_new_one $said"
+  # A line after a function's closing brace belongs to no function, a
+  # comment there too.
+  _screen_guard_copy '_new_one() { :; }' '# The default is no: [y/N].'
+  run _screen_guard "$TEST_TEMP/cleat-more" ask
+  assert_failure
+  assert_output "A line outside any function carries the bracket of a yes or no question. Only _ui_ask writes one. A comment says default yes or default no."
+  # In a function that asks through the kit already.
+  sed 's/^_egress_ask_no() .*$/&\
+  local hint="[y\/N]"/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run cmp -s "$CLI" "$TEST_TEMP/cleat-more"
+  assert_failure
+  run _screen_guard "$TEST_TEMP/cleat-more" ask
+  assert_failure
+  assert_output "_egress_ask_no $said"
+  # Quiet on a bracket that is no yes or no question, on the words of the
+  # rule for yes and on a comment that says the default in words.
+  _screen_guard_copy '_new_quiet() {' \
+    '  # The default is no. An empty line and the end of input both decline.' \
+    '  _ui_ask_line "Choice [1/2/3/n]:" || true' \
+    '  case "$_UI_IN" in [yY]*) return 0 ;; y|Y|yes|YES) return 0 ;; esac' \
+    '  if _ui_ask n "Sure?"; then return 0; fi' \
+    '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" ask
+  assert_output ""
+  assert_success
+  # The other way: a kit whose helper no longer writes the bracket leaves a
+  # list with a name that writes none, so the guard cannot pass because it
+  # found nothing to read.
+  sed '/^_ui_ask() {/,/^}$/{
+    s/\[Y\/n\]/(Y or n)/
+    s/\[y\/N\]/(y or N)/
+  }' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" ask
+  assert_failure
+  assert_output "_ui_ask is listed as writing the bracket of a question and does not, so the guard of the questions read nothing."
+}
+
+@test "regression vNEXT: the red mark of an egress report is the mark of an error line, never the letter x" {
+  # The egress reports (status, why, test, the row of cleat ps) marked what
+  # is wrong with a red ASCII x, the editor with a heavy ballot x and every
+  # error line with the mark of error: three marks for one meaning. One is
+  # left. No line of the CLI colours the letter x red and none holds the
+  # ballot x. What each report prints is held where the report is tested.
+  run grep -cE '\{RED\}x(\$\{RESET\})?[ "]' "$CLI"
+  assert_output 0
+  run grep -c '✘' "$CLI"
+  assert_output 0
+  run grep -cF '${RED}✖${RESET} Gateway missing' "$CLI"
+  assert_output 1
 }
 
 # ── No full screen ──────────────────────────────────────────────────────────
@@ -13995,8 +14084,8 @@ EOF
 }
 
 @test "regression vNEXT: the end of input saved what was ticked in cleat config" {
-  # The older screens read their keys through _read_keypress, which answers
-  # the end of input with ENTER. In cleat config enter saves, so an input
+  # The older screens read their keys through a reader of their own, which
+  # answered the end of input with ENTER. In cleat config enter saves, so an input
   # that ended under the editor wrote a half-made edit to the config. The
   # kit's reader answers the end of input as q. The real reader runs here:
   # one space, which ticks git, then nothing more to read.
@@ -14275,8 +14364,8 @@ ssh"
 }
 
 @test "regression vNEXT: the end of input chose a kit in cleat kit and enabled it" {
-  # The older screens read their keys through _read_keypress, which answers
-  # the end of input with ENTER. In cleat kit enter on the list chooses the
+  # The older screens read their keys through a reader of their own, which
+  # answered the end of input with ENTER. In cleat kit enter on the list chooses the
   # kit under the cursor and enter on its models enables it, so an input
   # that ended under the list enabled a kit nobody chose and wrote its
   # selection. The kit's reader answers the end of input as q. The real
@@ -14336,6 +14425,40 @@ ssh"
   # No line at all holds nothing.
   _ui_fold "aaa bbb" 10 0
   assert_equal "${#_UI_FOLD[@]}" 0
+}
+
+@test "regression vNEXT: a y typed before the rebuild question of cleat kit was on the screen answered it" {
+  # The one question the kit screen asks. A box made before kits existed has
+  # no mount points for one, so enter on a kit ends the screen with the offer
+  # to rebuild the box. A yes removes it. Enter and a y with its enter in one
+  # write, before the question is printed: the y was in the terminal's queue
+  # when Rebuild now? was asked and would have answered it, with the three
+  # lines about what a rebuild loses never read. The screen drops what was
+  # typed at its frame before the question reads its answer. A sourced test
+  # held that with the drop replaced by a stand-in. This is the walk in a
+  # real terminal: the docker stand-in answers ps -a with the box and its
+  # inspect names no kit mount.
+  _pty_setup
+  local before
+  _pty_cname "$PROJECT" > "$DOCKER_MOCK_DIR/ps_a_output"
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 kit -- frame "raw:<ENTER>y<ENTER>" "at:Rebuild now? [y/N]" asks snap:waits \
+    "key:n<ENTER>" exit
+  assert_success
+  # The question waits under the offer, with nothing answered.
+  run pty_frame waits
+  assert_line "  ▸ This box was created before kits existed and needs a rebuild to gain"
+  assert_line "    Rebuild now? [y/N]"
+  refute_output --partial "enabled for box"
+  # The no is taken: nothing changed, on the disk or in the engine.
+  run pty_frame end
+  assert_line "  ▸ Kept as is. Nothing changed."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
+  run grep -cE '^(rm|stop|kill|run|create) ' "$DOCKER_CALLS"
+  assert_output 0
 }
 
 @test "regression vNEXT: cleat kit drew its frame in a terminal that takes no escape sequence" {
@@ -14608,8 +14731,8 @@ CALLER-EXIT"
 }
 
 @test "regression vNEXT: the end of input opened the menu of a session in cleat session and chose its first row" {
-  # The older screens read their keys through _read_keypress, which answers
-  # the end of input with ENTER. In cleat session enter opens the menu of the
+  # The older screens read their keys through a reader of their own, which
+  # answered the end of input with ENTER. In cleat session enter opens the menu of the
   # session under the cursor and enter there takes its first row, Rename, so
   # an input that ended under the list went round for ever: the menu, a
   # rename with no name, the list again. The kit's reader answers the end of
@@ -14744,6 +14867,33 @@ CALLER-EXIT"
   refute_output --partial "oops"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: the hint under a refused title of cleat session broke in the middle of a word in a window of 80 columns, with the list drawn again under it" {
+  # The hint that says what a title may be is 91 columns wide. A terminal of
+  # 80 columns broke it wherever its edge fell and the session screen drew
+  # its list again right under the broken line. No walk refused a rename, so
+  # no rule of a walk saw it. The line is folded at its spaces now, its
+  # second row under the words of the first. The rules of the walk hold
+  # every stop to no line at the window's edge and to none that wraps.
+  _pty_setup
+  pty_seed_sessions
+  local before
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 session -- "wait:q close" asks "key:<ENTER>" "wait:⏎ choose" asks "key:<ENTER>" \
+    "at:New name:" asks "key:a \"quoted\" name<ENTER>" "wait:Not a usable title." "wait:q close" asks snap:refused key:q exit
+  assert_success
+  run pty_frame refused
+  assert_line "  ✖ Not a usable title."
+  assert_line "    1-64 characters, printable ASCII, no quotes or backslashes, no leading or"
+  assert_line "    trailing space."
+  assert_line "    For anything else (emoji, accents) use /rename inside the session."
+  # The list is back under it, with nothing renamed.
+  assert_line "  ▸ just now       0 KB 11111111  Title 1 of the walk"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
 }
 
 @test "regression vNEXT: cleat session drew its frame in a terminal that takes no escape sequence" {
@@ -14977,8 +15127,8 @@ CALLER-EXIT"
 }
 
 @test "regression vNEXT: the end of input put a box back on the shared login in cleat account" {
-  # The older screens read their keys through _read_keypress, which answers
-  # the end of input with ENTER. In cleat account the list opens on the
+  # The older screens read their keys through a reader of their own, which
+  # answered the end of input with ENTER. In cleat account the list opens on the
   # shared login, enter opens its menu and enter there takes its first row,
   # Use here: an input that ended under the list unpinned the box from its
   # account, then went round for ever. The kit's reader answers the end of
@@ -15117,6 +15267,37 @@ CALLER-EXIT"
   refute_output --partial "oops"
   run pty_verdict
   assert_output "exit 0, terminal sane"
+}
+
+@test "regression vNEXT: the hint under a refused name of cleat account and the line about the shared login broke in the middle of a word in a window of 80 columns" {
+  # The hint that says what an account name may be is 107 columns wide and
+  # the line a rename of the shared login gets is 84. A terminal of 80
+  # columns broke each wherever its edge fell, with the list drawn again
+  # right under it. Both are folded at their spaces now. The rules of the
+  # walk hold every stop to no line at the window's edge and to none that
+  # wraps.
+  _pty_setup
+  pty_seed_accounts
+  local before
+  before="$(pty_home_sum)"
+  run pty_walk 24x80 account -- "wait:q close" asks "key:<DOWN>" asks "key:<ENTER>" "wait:⏎ choose" asks "key:<DOWN><ENTER>" \
+    "at:New name:" asks "key:Not A Name<ENTER>" "wait:Invalid account name" "wait:q close" asks snap:refused \
+    "key:<UP>" asks "key:<ENTER>" "wait:⏎ choose" asks "key:<DOWN><ENTER>" "wait:Your shared login" "wait:q close" asks snap:shared \
+    key:q exit
+  assert_success
+  run pty_frame refused
+  assert_line "  ✖ Invalid account name: Not A Name"
+  assert_line "    Lowercase letters, digits, dash and underscore. Up to 31 characters,"
+  assert_line "    starting with a letter or a digit."
+  # The list is back under it, with nothing renamed.
+  assert_line "  ▸ lab-a         signed out  a@example.com"
+  run pty_frame shared
+  assert_line "  ▸ Your shared login is not a stored account, so there is nothing to rename or"
+  assert_line "    remove."
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  run pty_home_sum
+  assert_output "$before"
 }
 
 @test "regression vNEXT: cleat account drew its frame in a terminal that takes no escape sequence" {

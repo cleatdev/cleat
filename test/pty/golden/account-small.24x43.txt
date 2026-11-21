@@ -23,11 +23,11 @@ ended    exit 0, terminal sane
  13|      no usage recorded for this account
  14|      never used in a box
  15|
- 16|  Switch with cleat account <name> [box]. B
- 17|ack to your shared login with cleat account
- 18| default.
- 19|  Rename or remove with cleat account renam
- 20|e and cleat account rm.
+ 16|  Switch with cleat account <name> [box].
+ 17|  Back to your shared login with cleat
+ 18|  account default.
+ 19|  Rename or remove with cleat account
+ 20|  rename and cleat account rm.
 --- colour
   2 3-17 bold: Claude accounts
   2 19-28 dim: (box main)
@@ -45,14 +45,14 @@ ended    exit 0, terminal sane
  14 7-25 dim: never used in a box
  16 3-13 dim: Switch with
  16 15-40 bold dim: cleat account <name> [box]
- 16 41-43 dim: . B
- 17 1-29 dim: ack to your shared login with
- 17 31-43 bold dim: cleat account
- 18 2-8 bold dim: default
- 18 9-9 dim: .
+ 16 41-41 dim: .
+ 17 3-32 dim: Back to your shared login with
+ 17 34-38 bold dim: cleat
+ 18 3-17 bold dim: account default
+ 18 18-18 dim: .
  19 3-23 dim: Rename or remove with
- 19 25-43 bold dim: cleat account renam
- 20 1-1 bold dim: e
- 20 3-5 dim: and
- 20 7-22 bold dim: cleat account rm
- 20 23-23 dim: .
+ 19 25-37 bold dim: cleat account
+ 20 3-8 bold dim: rename
+ 20 10-12 dim: and
+ 20 14-29 bold dim: cleat account rm
+ 20 30-30 dim: .

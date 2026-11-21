@@ -1066,7 +1066,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   t2_prep; t2_named_box
   t2_exec "$(t2_rec 7004242 5551 idle none named)" "$(t2_term_ok)"
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   run _account_handoff work main "$CN" "$T2_PROJ" 0 0
   assert_success
   assert_output --partial "main has a live Claude session in another terminal (idle)."
@@ -1188,7 +1188,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
     esac
     return 0
   }
-  _is_interactive() { return 0; }; _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _is_interactive() { return 0; }; _ui_ask() { return 0; }
   run _account_handoff work main "$CN" "$T2_PROJ" 1 0
   assert_success
   assert_output --partial "is now on account work"
@@ -1203,7 +1203,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   t2_prep; t2_named_box
   t2_exec "$(t2_rec 7004242 5551 idle none named)" "$(t2_term_ok)"
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   run _account_handoff work main "$CN" "$T2_PROJ" 0 0
   assert_success
   assert_output --partial "Kept. main stays on account old"
@@ -1223,7 +1223,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
     esac
     return 0
   }
-  _is_interactive() { return 0; }; _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _is_interactive() { return 0; }; _ui_ask() { return 0; }
   run _account_handoff work main "$CN" "$T2_PROJ" 1 0
   assert_success
   run cat "$TEST_TEMP/disc_at_term"; assert_output "DISC=1"
@@ -1236,7 +1236,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   run _account_handoff work main "$CN" "$T2_PROJ" 0 0
   assert_failure
   assert_output --partial "main has a live Claude session in another terminal"
-  assert_output --partial "Re-run with --yes to hand it over without a question."
+  assert_output --partial "Nothing was changed. Run it again with --yes to answer yes."
   run _box_account_read "$CN"; assert_output "old"
   # with --yes it goes
   run _account_handoff work main "$CN" "$T2_PROJ" 1 0
@@ -1248,7 +1248,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   t2_prep; t2_named_box
   t2_exec "$(t2_rec 7004242 5551 idle none named)" "$(t2_term_ok)"
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   run _account_handoff work main "$CN" "$T2_PROJ" 0 0
   assert_success
   # answering no returned before any lock was ever taken
@@ -1272,7 +1272,7 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   t2_exec "$(t2_rec 7004242 5551 idle none named)" "$(t2_term_ok)"
   _is_interactive() { return 0; }
   # the answer races a switch that repins the box before the lock is taken
-  _ask_yn() { _box_account_write "$CN" other; printf -v "$1" '%s' 'y'; }
+  _ui_ask() { _box_account_write "$CN" other; return 0; }
   run _account_handoff work main "$CN" "$T2_PROJ" 0 0
   assert_failure
   assert_output --partial "changed while you were answering"
@@ -1536,7 +1536,7 @@ hb_render_copy() {
   local order="$TEST_TEMP/ask-order"
   : > "$order"
   _ui_drain() { echo "drain" >> "$order"; }
-  _ask_yn() { echo "ask" >> "$order"; eval "$1=n"; }
+  _ui_ask() { echo "ask" >> "$order"; return 1; }
   _is_interactive() { return 0; }
   # Enough of the probe for the question to be reached, and nothing past it.
   _handoff_probe() { _HO_PID=(101); _HO_PS=(1); _HO_SID=(11111111-1111-4111-8111-111111111111); _HO_EXEC=(aaaaaaaaaaaa); _HO_STORE=(named); _HO_STATUS=(idle); return 0; }

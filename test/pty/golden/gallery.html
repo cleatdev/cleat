@@ -857,11 +857,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
       <i class="s1">no usage recorded for this account</i>
       <i class="s1">never used in a box</i>
 
-  <i class="s1">Switch with</i> <i class="s6">cleat account &lt;name&gt; [box]</i><i class="s1">. B</i>
-<i class="s1">ack to your shared login with</i> <i class="s6">cleat account</i>
- <i class="s6">default</i><i class="s1">.</i>
-  <i class="s1">Rename or remove with</i> <i class="s6">cleat account renam</i>
-<i class="s6">e</i> <i class="s1">and</i> <i class="s6">cleat account rm</i><i class="s1">.</i>
+  <i class="s1">Switch with</i> <i class="s6">cleat account &lt;name&gt; [box]</i><i class="s1">.</i>
+  <i class="s1">Back to your shared login with</i> <i class="s6">cleat</i>
+  <i class="s6">account default</i><i class="s1">.</i>
+  <i class="s1">Rename or remove with</i> <i class="s6">cleat account</i>
+  <i class="s6">rename</i> <i class="s1">and</i> <i class="s6">cleat account rm</i><i class="s1">.</i>
 <b class="cur"> </b>
 
 
@@ -2399,7 +2399,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:100ch">
+<figure><figcaption>end <span>main screen, cursor at row 25 col 1</span></figcaption><pre style="width:100ch">
   <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
@@ -2422,8 +2422,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s4">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] n
+  <i class="s3">▸</i> Skipped .cleat.env
 <b class="cur"> </b>
-
 
 
 
@@ -2504,8 +2504,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] <b class="cur"> </b>
 </pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">
-  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
+<figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">  <i class="s0">Cleat config</i> <i class="s1">(capabilities + resources)</i>
   <i class="s1">Scope: project (/tmp/cleatgold.XXXXXXXX/proj/.cleat)</i>
   <i class="s1">A project .cleat caps memory at 8 GB. Raise it in the global config.</i>
 
@@ -2527,6 +2526,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s4">✔ Saved to /tmp/cleatgold.XXXXXXXX/proj/.cleat</i>
 
     Create .cleat.env in /tmp/cleatgold.XXXXXXXX/proj? [Y/n] n
+  <i class="s3">▸</i> Skipped .cleat.env
 <b class="cur"> </b></pre></figure>
 </div>
 <h2 id="config-save">config-save</h2>
@@ -2593,7 +2593,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s4">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
-    Write this .cleat? <i class="s1">[y/N]</i> <b class="cur"> </b></pre></figure>
+    Write this .cleat? [y/N] <b class="cur"> </b></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 30 col 1</span></figcaption><pre style="width:100ch">    [<i class="s4">✔</i>] git        <i class="s1">Mount ~/.gitconfig (read-only) for commit identity</i>
     [<i class="s1">·</i>] ssh        <i class="s1">Mount ~/.ssh (read-only) and forward SSH agent</i>
     [<i class="s1">·</i>] env        <i class="s1">Load env vars from ~/.config/cleat/env and .cleat.env</i>
@@ -2621,7 +2621,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s4">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
-    Write this .cleat? <i class="s1">[y/N]</i> n
+    Write this .cleat? [y/N] n
   <i class="s3">▸</i> Skipped .cleat
 <b class="cur"> </b></pre></figure>
 </div>
@@ -2674,7 +2674,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s4">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
-    Write this .cleat? <i class="s1">[y/N]</i> <b class="cur"> </b></pre></figure>
+    Write this .cleat? [y/N] <b class="cur"> </b></pre></figure>
 <figure><figcaption>end <span>main screen, cursor at row 24 col 1</span></figcaption><pre style="width:80ch">    [<i class="s1">·</i>] unsafe-rm  <i class="s1">Disarm the rm delete-safety prompt (global/CLI only)</i>
 
   <i class="s1">Resources (←/→ changes the value)</i>
@@ -2696,7 +2696,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     <i class="s4">✔</i> git
   <i class="s1">Resources: memory = 4g</i>
 
-    Write this .cleat? <i class="s1">[y/N]</i> n
+    Write this .cleat? [y/N] n
   <i class="s3">▸</i> Skipped .cleat
 <b class="cur"> </b></pre></figure>
 </div>
@@ -9327,11 +9327,11 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
     3d ago         9 MB <i class="s1">33333333</i>  Title
  3 of the walk
 
-  <i class="s1">3 sessions. Act on one with</i> <i class="s6">cleat ses</i>
-<i class="s6">sion rename &lt;id&gt;</i> <i class="s1">or</i> <i class="s6">cleat session rm &lt;i</i>
-<i class="s6">d&gt;</i><i class="s1">.</i>
-  <i class="s1">2 in the trash. See them with</i> <i class="s6">cleat s</i>
-<i class="s6">ession trash</i><i class="s1">.</i>
+  <i class="s1">3 sessions. Act on one with</i> <i class="s6">cleat</i>
+  <i class="s6">session rename &lt;id&gt;</i> <i class="s1">or</i> <i class="s6">cleat session</i>
+  <i class="s6">rm &lt;id&gt;</i><i class="s1">.</i>
+  <i class="s1">2 in the trash. See them with</i> <i class="s6">cleat</i>
+  <i class="s6">session trash</i><i class="s1">.</i>
 <b class="cur"> </b>
 
 

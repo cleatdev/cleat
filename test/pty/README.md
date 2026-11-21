@@ -650,7 +650,7 @@ they were not made again on the merged tree.
   whole suite passes. `cleat config` echoed a key that arrived while it drew until it moved onto the screen kit,
   whose region turns echo off. No test holds that for either.
 - **Option chords.** No walk sends one. `NAMED` in `ptydrive.py` has no such key. Unit tests of the key reader
-  and of the prompt hold that a chord closes nothing (`config.bats` "_read_keypress: arrows in either form, Esc
+  and of the prompt hold that a chord closes nothing (`config.bats` "key reader: arrows in either form, Esc
   alone or twice, chords and longer sequences", `egress_ui.bats` "egress picker: a prompt edits its line a key at
   a time").
 - **`cleat config` between 41 and 69 columns** and in project scope under 24 rows. The walks have 100, 80, 70

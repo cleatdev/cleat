@@ -123,7 +123,6 @@ ended    exit 0, terminal sane
  26 3-29 dim: Capabilities (host access):
  27 5-5 fg=green: ✔
  28 3-24 dim: Resources: memory = 4g
- 30 24-28 dim: [y/N]
 
 === end: main screen, cursor at row 30 col 1
   1|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
@@ -185,5 +184,4 @@ ended    exit 0, terminal sane
  24 3-29 dim: Capabilities (host access):
  25 5-5 fg=green: ✔
  26 3-24 dim: Resources: memory = 4g
- 28 24-28 dim: [y/N]
  29 3-3 fg=blue: ▸

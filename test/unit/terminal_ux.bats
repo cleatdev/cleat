@@ -301,33 +301,44 @@ MOCK
   assert_output --partial "docker"
 }
 
-# ── Aligned Y/n prompt helper ────────────────────────────────────────────────
+# ── The yes or no question (the screen kit's _ui_ask) ───────────────────────
+# Its bytes and its one rule for yes are held in ui_kit.bats. Here: where it
+# stands under a headline and what an answer, an empty line and the end of
+# input come to.
 
-@test "ask_yn: question is indented under the headline text, not at the margin" {
-  run _ask_yn _discard "Rebuild the image now? [Y/n] " <<< "y"
-  # Four-space indent aligns the question under an info()/warn() headline's text.
-  assert_output --partial "    Rebuild the image now? [Y/n] "
+@test "question: it is indented under the headline text, not at the margin" {
+  run _ui_ask y "Rebuild the image now?" <<< "y"
+  # Four spaces put the question under the text of an info or warn headline.
+  # The kit writes the bracket of the default and one space after it.
+  assert_success
+  assert_output "    Rebuild the image now? [Y/n] "
 }
 
-@test "ask_yn: reads the answer into the named variable" {
-  local answer=""
-  _ask_yn answer "Proceed? [Y/n] " <<< "n" >/dev/null
-  assert_equal "$answer" "n"
+@test "question: a typed n is a no and a typed y is a yes, whatever the default" {
+  run _ui_ask y "Proceed?" <<< "n"
+  assert_failure
+  run _ui_ask n "Proceed?" <<< "y"
+  assert_success
 }
 
-@test "ask_yn: a real Enter (empty line) stays empty so callers apply the [Y/n] default" {
-  local answer="sentinel"
-  _ask_yn answer "Proceed? [Y/n] " <<< "" >/dev/null
-  assert_equal "$answer" ""
+@test "question: a real Enter (empty line) is the default the bracket names" {
+  run _ui_ask y "Proceed?" <<< ""
+  assert_success
+  assert_output "    Proceed? [Y/n] "
+  run _ui_ask n "Proceed?" <<< ""
+  assert_failure
+  assert_output "    Proceed? [y/N] "
 }
 
-@test "ask_yn: EOF / redirected stdin yields decline (n), never empty default-yes" {
+@test "question: EOF / redirected stdin yields decline (n), never empty default-yes" {
   # cleat start </dev/null, wrappers, tmux respawn: stdout may be a TTY while
-  # stdin is EOF. read fails -> must decline, NOT return empty (which callers
-  # treat as the default yes and would silently run a destructive action).
-  local answer="sentinel"
-  _ask_yn answer "Proceed? [Y/n] " </dev/null >/dev/null
-  assert_equal "$answer" "n"
+  # stdin is EOF. The read fails and the answer must be a no, NOT the default
+  # (which is yes here and would silently run a destructive action).
+  run _ui_ask y "Proceed?" </dev/null
+  assert_failure
+  # Half a line with no Enter after it is no answer either.
+  run _ui_ask y "Proceed?" < <(printf 'y')
+  assert_failure
 }
 
 @test "summary block: omits Caps line when no capabilities" {

@@ -865,8 +865,8 @@ _assert_pin_held() {
   assert_failure
   run _plain "$output"
   assert_output --partial "+ uploads.github.com   pack github"
-  assert_output --partial "needs a terminal"
-  assert_output --partial "cleat egress review --yes"
+  assert_output --partial "  ✖ cleat egress review widens what boxes may reach, so it needs a terminal.
+    Run it again with --yes to answer yes."
   run cmp "$GPIN" "$TEST_TEMP/before"
   assert_success
 }

@@ -411,7 +411,7 @@ st_2_1() {
   if [ "${DRY:-0}" != 1 ] && [ "${n:-0}" != 1 ]; then step_abort "the throwaway copy was not narrowed"; fi
   cl --as cleatu -- egress status
   first_lines 3
-  expect_contains "status: not available on this engine" "x Egress control is not available on $ENGINE_WORDS"   # bin/cleat:14475
+  expect_contains "status: not available on this engine" "✖ Egress control is not available on $ENGINE_WORDS"   # bin/cleat:14475
   expect_contains "status: boxes with a policy refuse, cleat egress off named" "Boxes with a policy refuse to start here.  Run without it:  cleat egress off"   # bin/cleat:14476
   clt --as cleatu -T 300 -- run
   expect_rc "cleatu run exits 1" 1
@@ -610,8 +610,8 @@ st_2_6() {
   record_value step6.body "$(LC_ALL=C grep -m 1 -A 2 'This is a Cleat policy decision' "$OUT" 2>/dev/null | tr '\n' ' ')" "the two body sentences"
   cl -- egress why example.org
   first_lines 4
-  expect_contains "why: denied" "x Denied   example.org:443"   # bin/cleat:13810
-  rec_row 6 "bconnect example.org: 403 with X-Cleat-Reason policy and both body sentences, why: x Denied"
+  expect_contains "why: denied" "✖ Denied   example.org:443"   # bin/cleat:13810
+  rec_row 6 "bconnect example.org: 403 with X-Cleat-Reason policy and both body sentences, why: ✖ Denied"
 }
 
 st_2_7a() {
@@ -999,7 +999,7 @@ st_2_10a() {
   expect_not_contains "never a 403 while the gateway is down" "403"
   cl -- egress status
   first_lines 4
-  expect_match "status: the gateway stopped, 0 restarts" 'x Gateway stopped +exited, 0 restarts'   # bin/cleat:14668
+  expect_match "status: the gateway stopped, 0 restarts" '✖ Gateway stopped +exited, 0 restarts'   # bin/cleat:14668
   expect_contains "status: no egress at all, not a denial" "The box has no egress at all right now. This is not a policy denial."   # bin/cleat:14670
   expect_contains "status: the fix" "Fix:  cleat egress restart"                                 # bin/cleat:14674
   cl -- status
@@ -1096,7 +1096,7 @@ st_2_10c() {
     record_value step10.window "window not caught" "the restart window (W3): the unit tests hold the rule"
   fi
   p30_need_live eg-check resume-2.10c-last
-  rec_row 10 "kill: exit 137, 0 restarts, curl $(kv_get step10.curl '?'), status x Gateway stopped, healed with the box unchanged, Docker's restart: $(kv_get step10.window '?')"
+  rec_row 10 "kill: exit 137, 0 restarts, curl $(kv_get step10.curl '?'), status ✖ Gateway stopped, healed with the box unchanged, Docker's restart: $(kv_get step10.window '?')"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1868,8 +1868,8 @@ st_2_14b() {
   res="$res kits:$(p30_ans_word "$r")"
   while :; do
     t_run t1 eg-smoke "cleat kit"
-    ask pickers-models T1 "Click T1 (cleat kit) and press Enter at once, with the cursor still on plan-big-execute-small (never on the last row, which turns kits off). On the models screen (Kit ... · agent models) press Option+Left, Option+Right, Page Up, the down arrow once, then Esc. Never Enter on the models screen: it enables the kit." \
-      "The chords do nothing, the down arrow moves to scout, Esc prints ▸ Cancelled. and writes nothing." "Did the models screen behave as described?"
+    ask pickers-models T1 "Click T1 (cleat kit) and press Enter at once, with the cursor still on plan-big-execute-small (never on the last row, which turns kits off). The models take the list's place (the title reads Kit plan-big-execute-small). There press Option+Left, Option+Right, Page Up, the down arrow once, then Esc (back to the list of kits), then Esc again. Never Enter on the models screen: it enables the kit." \
+      "The chords do nothing, the down arrow moves to scout, the first Esc brings the list of kits back in the same place, the second prints ▸ Cancelled. Nothing is written." "Did the models screen behave as described?"
     r=$?; [ "$r" = 5 ] || break
   done
   res="$res kit-models:$(p30_ans_word "$r")"
@@ -1879,7 +1879,7 @@ st_2_14b() {
     while :; do
       t_run t1 eg-smoke "cleat session"
       ask pickers-session T1 "Click T1 (cleat session) and press Option+Left, Option+Right, Page Up, the down arrow once. Then press Enter on a conversation: its action menu opens. There press Option+Left, Option+Right, Page Up, the down arrow once, then Esc (back to the list), then Esc again. Never Enter in the action menu: it renames or deletes." \
-        "The chords do nothing anywhere, the down arrow moves one row, the first Esc backs out to the list, the second prints ▸ Cancelled. Nothing renamed, nothing deleted." "Did the session picker and its menu behave as described?"
+        "The chords do nothing anywhere, the down arrow moves one row, the first Esc backs out to the list, the second closes the list with nothing printed under it (no ▸ Cancelled. line: a list that only shows has nothing to cancel). Nothing renamed, nothing deleted." "Did the session picker and its menu behave as described?"
       r=$?; [ "$r" = 5 ] || break
     done
     res="$res sessions:$(p30_ans_word "$r")"

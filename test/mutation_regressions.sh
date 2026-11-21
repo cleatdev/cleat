@@ -849,12 +849,15 @@ SED
 try "v0.12.1_drift_recreate_wired" "cmd_start invokes _resolve_config_drift"
 
 # v0.12.1: the drift recreate prompt must interpret ANSI escapes. The prompt
-# now routes through the shared _ask_yn helper, so mutate ITS `echo -en` back to
-# `echo -n`: $BOLD/$RESET would then print as literal `\033[...]` strings. The
-# regression test (pipes "y" into _resolve_config_drift) asserts no such literal
-# appears, and this guards every prompt that uses _ask_yn, not just this one.
+# is asked by the screen kit's question helper (_ui_ask), so mutate ITS
+# `echo -en` back to `echo -n`: $BOLD/$RESET would then print as literal
+# `\033[...]` strings. The regression test (pipes "y" into
+# _resolve_config_drift) asserts no such literal appears. This guards every
+# question, not just this one.
 cat > "$SED_TMP" << 'SED'
-s|echo -en "    ${_prompt}"|echo -n "    ${_prompt}"|
+/^_ui_ask()/,/^}$/{
+  s|q="$(echo -en "    ${2:-} ${d}"; printf .)"|q="$(echo -n "    ${2:-} ${d}"; printf .)"|
+}
 SED
 try "v0.12.1_drift_prompt_ansi" "drift recreate prompt interprets ANSI escapes"
 
@@ -1015,11 +1018,14 @@ s#${display_path} ${DIM}(same path, sandboxed)${RESET}#${display_path} ${DIM}→
 SED
 try "v0.13.0_project_row_docker_cap" "summary Project row is truthful under the docker cap"
 
-# v0.13.0: _ask_yn must treat a read FAILURE (EOF / redirected stdin) as DECLINE,
-# not empty (which callers read as the [Y/n] default of yes). Revert to the old
-# empty-on-EOF behavior; the EOF-decline test must fail.
+# v0.13.0: a question must treat a read FAILURE (EOF / redirected stdin) as
+# DECLINE, not as an empty line (which is the default: yes for most of
+# them). Revert to the old empty-on-EOF behavior in the screen kit's helper.
+# The EOF-decline test must fail.
 cat > "$SED_TMP" << 'SED'
-s#read -r _reply || { printf -v "$_var" '%s' 'n'; return 0; }#read -r _reply || _reply=""#
+/^_ui_ask()/,/^}$/{
+  s#^  read -r a || return 1$#  read -r a || a=""#
+}
 SED
 try "v0.13.0_ask_yn_eof_declines" "EOF / redirected stdin yields decline" "$CLI" "$TERMINAL_UX_BATS"
 
@@ -1999,11 +2005,11 @@ SED
 try "vnext_resources_reader_no_trailing_newline" "resources. reader keeps a final line" "$CLI" "$REGRESSIONS"
 
 # The workspace-trust prompt MUST default-deny: only an explicit yes grants an
-# untrusted project's caps. Flip the catch-all branch to return 0 (approve) so
-# empty/EOF input would auto-trust: the "empty answer defaults to DENY" test then
-# sees success instead of failure and fails. Scoped to _trust_prompt only.
+# untrusted project's caps. Let every answer through as a yes, so empty/EOF
+# input would auto-trust: the "empty answer defaults to DENY" test then sees
+# success instead of failure and fails. Scoped to _trust_prompt only.
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}/ s#\*) return 1 ;;#*) return 0 ;;#
+/^_trust_prompt()/,/^}/ s#^  _ui_ask n "[$]ask"$#  _ui_ask n "$ask" || true#
 SED
 try "vnext_trust_prompt_default_deny" "empty answer defaults to DENY" "$CLI" "$TRUST_BATS"
 
@@ -3496,7 +3502,8 @@ try "autostart_kill_switch" "CLEAT_NO_AUTOSTART=1 prints the hint" "$CLI" "$AUTO
 # mutating; declining (or EOF) must run nothing. Force the consent checks
 # open: the declining test sees a recorded install.
 cat > "$SED_TMP" << 'SED'
-s|if \[\[ "$yn" != \[yY\]\* \]\]; then|if false; then|
+s|^  if ! _ui_ask n "Download get.docker.com and run it?"; then$|  if _ui_ask n "Download get.docker.com and run it?" \&\& false; then|
+s|^    if ! _ui_ask n "Install Docker Desktop on Windows now (via winget)?"; then$|    if _ui_ask n "Install Docker Desktop on Windows now (via winget)?" \&\& false; then|
 SED
 try "install_consent_default_no" "Linux declining the install runs nothing" "$CLI" "$AUTOSTART_BATS"
 
@@ -3996,7 +4003,9 @@ try "vnext_kit_show_usage_note" "usage verification note" "$CLI" "$KITS_BATS"
 # branch to ESC recreates the bug where a stray right-arrow closed both TUI
 # pickers outright (their event loops treat ESC as cancel).
 cat > "$SED_TMP" << 'SED'
-s@"\[C"|OC) echo "RIGHT" ;;@"[C"|OC) echo "ESC" ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[C"|OC) _UI_KEY=RIGHT ;;$@        "[C"|OC) _UI_KEY=ESC ;;@
+}
 SED
 try "v1.2.0_keypress_right_not_esc" "never cancel the pickers"
 
@@ -4005,7 +4014,9 @@ try "v1.2.0_keypress_right_not_esc" "never cancel the pickers"
 # case back to ESC recreates the same picker-closing bug for every key the
 # reader doesn't otherwise know.
 cat > "$SED_TMP" << 'SED'
-s|\*)    echo "OTHER" ;;|*)    echo "ESC" ;;|
+/^_ui_key()/,/^}$/{
+  s@^        \*) _UI_KEY=OTHER ;;$@        *) _UI_KEY=ESC ;;@
+}
 SED
 try "v1.2.0_keypress_unknown_not_esc" "never cancel the pickers"
 
@@ -4145,11 +4156,11 @@ SED
 try "vnext_setup_exec_no_errexit" "executes the payload as coder" "$CLI" "$PROVISION_BATS"
 
 # DEFAULT-DENY PROMPT: _setup_trust_prompt must only approve on an explicit
-# y/Y; empty/EOF/no all decline. Widen the accept case to match everything:
-# the empty-answer/decline assertions must fail.
+# yes. Empty, EOF and no all decline. Let every answer through as a yes: the
+# empty-answer/decline assertions must fail.
 cat > "$SED_TMP" << 'SED'
 /^_setup_trust_prompt()/,/^}$/{
-s/\[yY\]\*) return 0 ;;/*) return 0 ;;/
+s/^  _ui_ask n "Run this project's setup commands? .*$/& || true/
 }
 SED
 try "vnext_setup_prompt_default_deny" "warns 'not approved' and records nothing" "$CLI" "$PROVISION_BATS"
@@ -5064,9 +5075,11 @@ s@  (( _b >= 6291456 ))@  true@
 SED
 try "memory_dockerd_floor" "below dockerd.s 6 MB floor is rejected" "$CLI" "$REPO_ROOT/test/unit/resources.bats"
 
-# NUKE STDIN: read with no fallback dies under set -e at EOF.
+# NUKE STDIN: a typed line with no fallback dies under set -e at EOF.
 cat > "$SED_TMP" << 'SED'
-s@  read -rp "  Type 'nuke' to confirm: " confirm || confirm=""@  read -rp "  Type '"'"'nuke'"'"' to confirm: " confirm@
+/^cmd_nuke()/,/^}$/{
+  s@^  _ui_ask_line "Type 'nuke' to confirm:" || true$@  _ui_ask_line "Type 'nuke' to confirm:"@
+}
 SED
 try "nuke_stdin_fallback" "closed stdin aborts instead of dying" "$CLI" "$NUKE_BATS"
 
@@ -8143,7 +8156,7 @@ try "vnext_account_live_refusal_remove" "live-session refusal never claims Claud
 # can stay on screen indefinitely. Drop the second asking.
 cat > "$SED_TMP" << 'SED'
 /^_account_do_remove()/,/^}$/{
-  /_ask_yn ans/,/^}$/{
+  /_ui_ask n "Remove it?"/,/^}$/{
     s/^  _account_remove_live_gate "[$]acct" .. return 1$/  :/
   }
 }
@@ -14674,7 +14687,7 @@ try "vnext_egress_refuse_before_upgrade_recreate" "the Claude Code upgrade recre
 cat > "$SED_TMP" << 'SED'
 /^cmd_upgrade_claude()/,/^}$/{
   /^        _egress_refuse_before_teardown "[$]cname" "[$]project" || exit 1$/d
-  /^      _ask_yn yn "Recreate /i\
+  /^      if _ui_ask y "Recreate /i\
       _egress_refuse_before_teardown "$cname" "$project" || exit 1
 }
 SED
@@ -14967,7 +14980,7 @@ try "vnext_egress_ring_open_not_saved" "landing on open in the global editor doe
 # global off is the confirmation of 6.5.
 cat > "$SED_TMP" << 'SED'
 /^_egress_ask_no()/,/^}$/{
-  s@case "\$ans" in y|Y|yes|YES) ;; \*) info "Not changed."; return 1 ;; esac@:@
+  s@^  if _ui_ask n "[$]1"; then return 0; fi$@  _ui_ask n "$1" || true; return 0@
 }
 SED
 try "vnext_egress_ring_off_confirms" "landing on off does not write a policy on a default answer" "$CLI" "$EGRESS_UI_BATS"
@@ -16168,14 +16181,14 @@ try "vnext_egress_open_failure_drops_marker" "a gateway that does not take it re
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_ask_no()/,/^}$/{
-  s@^  case "[$]ans" in y|Y|yes|YES) ;; \*) info "Not changed."; return 1 ;; esac$@  :@
+  s@^  if _ui_ask n "[$]1"; then return 0; fi$@  _ui_ask n "$1" || true; return 0@
 }
 SED
 try "vnext_egress_open_default_deny" "a yes writes the session marker and reloads the gateway, a no writes nothing" "$CLI" "$EGRESS_GATEWAY_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_ask_no()/,/^}$/{
-  s@^  case "[$]ans" in y|Y|yes|YES) ;; \*) info "Not changed."; return 1 ;; esac$@  :@
+  s@^  if _ui_ask n "[$]1"; then return 0; fi$@  _ui_ask n "$1" || true; return 0@
 }
 SED
 try "vnext_egress_off_default_deny" "a declined confirmation changes nothing" "$CLI" "$EGRESS_GATEWAY_BATS"
@@ -16641,7 +16654,7 @@ try "vnext_egress_review_pipe_refuses" "a pipe without --yes refuses" "$CLI" "$E
 # review: default deny.
 cat > "$SED_TMP" << 'SED'
 /^_egress_cmd_review()/,/^}$/{
-  s|\*) info "Nothing changed. They stay held."; return 0 ;;|*) ;;|
+  s|^    if ! _ui_ask n "Accept these and re-pin?"; then$|    if _ui_ask n "Accept these and re-pin?" \&\& false; then|
 }
 SED
 try "vnext_egress_review_default_deny" "declining writes nothing" "$CLI" "$EGRESS_CATALOGUE_BATS"
@@ -16837,7 +16850,7 @@ try "vnext_egress_offer_decline_recorded" "declining the config recreate prompt 
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_recreate_offer()/,/^}$/{
-  s@^    \*) return 1 ;;$@    *) ;;@
+  s@ It discards what was installed in it\." || return 1$@ It discards what was installed in it." || true@
 }
 SED
 try "vnext_egress_offer_decline" "declining the recreate offer exits 1 and removes nothing" "$CLI" "$EGRESS_REQUIRE_BATS"
@@ -17612,7 +17625,7 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_editor_refuses_first" "the editor never opens when a save would be refused" "$CLI" "$EGRESS_UI_BATS"
 
-# The key reader decodes as _read_keypress does.
+# The key reader decodes as the pickers' older reader did.
 cat > "$SED_TMP" << 'SED'
 /^_ui_key()/,/^}$/{
   s@^        "\[C"|OC) _UI_KEY=RIGHT ;;$@        "[C"|OC) _UI_KEY=ESC ;;@
@@ -18087,9 +18100,10 @@ SED
 try "vnext_egress_measure_host_room" "a 21 row terminal refuses the TUI and the text picker runs" "$CLI" "$EGRESS_UI_BATS"
 
 # The pickers' key reader reads an escape a byte at a time (_read_esc_rest).
+# It is the screen kit's reader since the last screen moved onto the kit.
 cat > "$SED_TMP" << 'SED'
-/^_read_keypress()/,/^}$/{
-  s@^    _read_esc_rest$@    IFS= read -rsn2 -t 1 _ESC_REST 2>/dev/null || true@
+/^_ui_key()/,/^}$/{
+  s@^      _read_esc_rest$@      IFS= read -rsn2 -t 1 _ESC_REST 2>/dev/null || true@
 }
 SED
 try "vnext_read_keypress_esc_bytes_regr" "Left closed the pickers on bash"
@@ -18282,15 +18296,15 @@ SED
 try "vnext_config_row_width_egress_copy" "at 80 columns the unsafe-rm row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_read_keypress()/,/^}$/{
-  s@^      "\[A"|OA) echo "UP" ;;$@      "[A") echo "UP" ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[A"|OA) _UI_KEY=UP ;;$@        "[A") _UI_KEY=UP ;;@
 }
 SED
 try "vnext_read_keypress_ss3" "arrows in either form, Esc alone or twice" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_read_keypress()/,/^}$/{
-  s@^      "\[C"|OC) echo "RIGHT" ;;$@      "[C") echo "RIGHT" ;;@
+/^_ui_key()/,/^}$/{
+  s@^        "\[C"|OC) _UI_KEY=RIGHT ;;$@        "[C") _UI_KEY=RIGHT ;;@
 }
 SED
 try "vnext_read_keypress_ss3_right" "arrows in either form, Esc alone or twice" "$CLI" "$CONFIG_BATS"
@@ -18942,7 +18956,7 @@ try "vnext_egress_uir09_mode_pane" "names the left arrow in a list the front scr
 # A save that leaves ticks unenforced never goes through on a default yes.
 cat > "$SED_TMP" << 'SED'
 /^_egress_save_review()/,/^}$/{
-  /^      if \[ "\$_EGS_LOOSE" = 1 \]; then q="    Save anyway? \[y\/N\] "; fi$/d
+  /^      if \[ "\$_EGS_LOOSE" = 1 \]; then q="Save anyway?"; fi$/d
 }
 SED
 try "vnext_egress_uir09_loose_asks" "a save that enforces nothing while services are ticked" "$CLI" "$EGRESS_UI_BATS"
@@ -20637,23 +20651,20 @@ SED
 try "vnext_ui_nothing_to_save_before_frame_goes" "a save closes the region first" "$CLI" "$EGRESS_UI_BATS"
 
 # A key typed before the save question was on the screen answered it: Enter
-# twice saved a policy with the review never read.
+# twice saved a policy with the review never read. The drop is the screen
+# kit's question helper's now, for a question of either default, so the
+# entry that took it out of the editor's second helper for the egress_ui
+# test is gone: it would be this sed and this test a second time.
 cat > "$SED_TMP" << 'SED'
-/^_egress_save_review()/,/^}$/{
-  /^    if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+/^_ui_ask()/,/^}$/{
+  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
 }
 SED
 try "vnext_ui_drain_before_save_question" "a key typed before the save question is on the screen does not answer it"
 try "vnext_ui_drain_before_save_question_ui" "what was typed at the frame is dropped right before the review asks" "$CLI" "$EGRESS_UI_BATS"
-
-# The same for a question whose default is no.
-cat > "$SED_TMP" << 'SED'
-/^_egress_ask_no()/,/^}$/{
-  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
-}
-SED
+# The same for a question whose default is no, after the pause of a long
+# review.
 try "vnext_ui_drain_before_no_question" "a key typed before the pause of a long review is on the screen does not page on"
-try "vnext_ui_drain_before_no_question_ui" "what was typed at the frame is dropped right before the review asks" "$CLI" "$EGRESS_UI_BATS"
 
 # The same for the pause of a long review.
 cat > "$SED_TMP" << 'SED'
@@ -21082,14 +21093,14 @@ try "vnext_egress_typed_list_closing_word" "leave the typed choices and the type
 # the typed list. It leaves as q does, so it prints the line q prints.
 cat > "$SED_TMP" << 'SED'
 /^_egress_front_text()/,/^}$/{
-  s@IFS= read -r in || { echo ""; info "Cancelled\."; return 0; }@IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }@
+  s@ || { echo ""; info "Cancelled\."; return 0; }$@ || { echo ""; info "Nothing saved."; return 0; }@
 }
 SED
 try "vnext_egress_typed_eof_closing_word" "a window too small for the choices asks them by number" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_text()/,/^}$/{
-  s@IFS= read -r in || { echo ""; info "Cancelled\."; return 0; }@IFS= read -r in || { echo ""; info "Nothing saved."; return 0; }@
+  s@^    _ui_ask_line ">" || { echo ""; info "Cancelled\."; return 0; }$@    _ui_ask_line ">" || { echo ""; info "Nothing saved."; return 0; }@
 }
 SED
 try "vnext_egress_typed_list_eof_closing_word" "egress typed picker: q and end of input save nothing" "$CLI" "$EGRESS_UI_BATS"
@@ -22440,8 +22451,8 @@ SED
 try "vnext_config_question_drain_set" "Enter twice in cleat config answered the question its save asks"
 
 cat > "$SED_TMP" << 'SED'
-/^_ask_yn()/,/^}$/{
-  /^  if \[\[ "[$]{_UI_DRAIN:-0}" == 1 \]\]; then _ui_drain; fi$/d
+/^_ui_ask()/,/^}$/{
+  /^  if \[ "[$]_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
 }
 SED
 try "vnext_config_question_drains" "Enter twice in cleat config answered the question its save asks"
@@ -23897,7 +23908,7 @@ try "vnext_kit_text_select_line" "text picker stands under the head of the drawn
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_text()/,/^}$/{
-  s@^    echo -n "  > "$@    :@
+  s@^    _ui_ask_line ">" || @    _ui_ask_line "" || @
 }
 SED
 try "vnext_kit_text_prompt" "text picker stands under the head of the drawn screen" "$CLI" "$KITS_BATS"
@@ -24103,10 +24114,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_sessions_action_blank_line" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$SESSIONS_BATS"
 
-# The typed line of a rename read what was typed at the frame.
+# The typed line of a rename read what was typed at the frame. The drop is
+# the screen kit's typed line's.
 cat > "$SED_TMP" << 'SED'
-/^_sessions_do_rename()/,/^}$/{
-  /^    if \[\[ "[$]{_UI_DRAIN:-0}" == 1 \]\]; then _ui_drain; fi$/d
+/^_ui_ask_line()/,/^}$/{
+  /^  if \[ "[$]_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
 }
 SED
 try "vnext_sessions_rename_drains" "a name typed before the rename's line of cleat session was on the screen was taken for it"
@@ -24641,10 +24653,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_accounts_action_blank_line" "an action's lines stand under one blank line and the list comes back under one more" "$CLI" "$ACCOUNTS_BATS"
 
-# The typed line of a rename read what was typed at the frame.
+# The typed line of a rename read what was typed at the frame. The drop is
+# the screen kit's typed line's.
 cat > "$SED_TMP" << 'SED'
-/^_accounts_action_dispatch()/,/^}$/{
-  /^        if \[\[ "[$]{_UI_DRAIN:-0}" == 1 \]\]; then _ui_drain; fi$/d
+/^_ui_ask_line()/,/^}$/{
+  /^  if \[ "[$]_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
 }
 SED
 try "vnext_accounts_rename_drains" "a name typed before the rename's line of cleat account was on the screen was taken for it"
@@ -25387,7 +25400,7 @@ try "vnext_accounts_plain_blank_under_rows" "the plain list keeps the row a scri
 
 cat > "$SED_TMP" << 'SED'
 /^_accounts_picker_text()/,/^}$/{
-  s@^  echo -e "  [$]{DIM}Rename or remove with .*$@  :@
+  s@^  _ui_say echo -e "  [$]{DIM}Rename or remove with .*$@  :@
 }
 SED
 try "vnext_accounts_plain_rename_line" "the plain list keeps the row a script reads" "$CLI" "$ACCOUNTS_BATS"
@@ -25761,6 +25774,326 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_config_box_text_save" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
+
+# ── Every question on the screen kit (2026-11) ──
+# One helper asks every yes or no question and one takes every typed line.
+# These hold the helper by its bytes, its one rule for yes, the fold of a
+# printed line and the guard that no question is built by hand.
+
+# Any word that starts with y was a yes in about twenty questions.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^    y|Y|yes|YES) return 0 ;;$@    [yY]*) return 0 ;;@
+}
+SED
+try "vnext_ask_one_rule_for_yes" "one rule for yes in every question" "$CLI" "$UI_KIT_BATS"
+
+# An empty line is the default the bracket names: never a yes of its own.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^    "") if \[ "[$]{1:-n}" = y \]; then return 0; fi ;;$@    "") return 0 ;;@
+}
+SED
+try "vnext_ask_empty_line_default_no" "one rule for yes in every question" "$CLI" "$UI_KIT_BATS"
+try "vnext_ask_empty_line_default_no_ux" "a real Enter .empty line. is the default the bracket names" "$CLI" "$TERMINAL_UX_BATS"
+
+# And never a no where the default is yes.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^    "") if \[ "[$]{1:-n}" = y \]; then return 0; fi ;;$@    "") ;;@
+}
+SED
+try "vnext_ask_empty_line_default_yes" "a real Enter .empty line. is the default the bracket names" "$CLI" "$TERMINAL_UX_BATS"
+
+# The bracket names the default, of a yes and of a no.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  if \[ "[$]{1:-n}" = y \]; then d="\[Y\/n\]"; fi$/d
+}
+SED
+try "vnext_ask_bracket_of_yes" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  local d="\[y/N\]" a="" q$@  local d="[Y/n]" a="" q@
+}
+SED
+try "vnext_ask_bracket_of_no" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"
+
+# One indent: four spaces, under the text of the headline.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  q="[$](echo -en "    [$]{2:-} [$]{d}"; printf .)"$@  q="$(echo -en "  ${2:-} ${d}"; printf .)"@
+}
+SED
+try "vnext_ask_indent" "it is indented under the headline text" "$CLI" "$TERMINAL_UX_BATS"
+
+# One space after the bracket, where the answer is typed.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  printf '%s ' "[$]_UI_T"$@  printf '%s' "$_UI_T"@
+}
+SED
+try "vnext_ask_space_after_bracket" "a question is four spaces, its words, the bracket of its default" "$CLI" "$UI_KIT_BATS"
+
+# A question wider than the window is folded.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  _ui_refold "[$]{q%.}"$@  _UI_T="${q%.}"@
+}
+SED
+try "vnext_ask_folds" "a question wider than the window is folded at its spaces" "$CLI" "$UI_KIT_BATS"
+
+# Half a line with no Enter after it is no answer.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || true@
+}
+SED
+try "vnext_ask_half_line" "EOF / redirected stdin yields decline" "$CLI" "$TERMINAL_UX_BATS"
+
+# The drop of what was typed at a screen, by the kit's own test: before a
+# question and before a typed line.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_ask_drains" "a question and a typed line drop what was typed at a screen that gave way" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_line()/,/^}$/{
+  /^  if \[ "\$_UI_DRAIN" = 1 \]; then _ui_drain; fi$/d
+}
+SED
+try "vnext_ask_line_drains" "a question and a typed line drop what was typed at a screen that gave way" "$CLI" "$UI_KIT_BATS"
+
+# A typed line: two spaces, the end of input is no line, the spaces around
+# what is typed are gone.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_line()/,/^}$/{
+  s@^  echo -en "  [$]{1:-} "$@  echo -en "    ${1:-} "@
+}
+SED
+try "vnext_ask_line_indent" "a typed line is two spaces, its label and one space" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_line()/,/^}$/{
+  s@^  read -r _UI_IN || { _UI_IN=""; return 1; }$@  read -r _UI_IN || true@
+}
+SED
+try "vnext_ask_line_end_of_input" "a typed line is two spaces, its label and one space" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_line()/,/^}$/{
+  s@^  read -r _UI_IN || { _UI_IN=""; return 1; }$@  IFS= read -r _UI_IN || { _UI_IN=""; return 1; }@
+}
+SED
+try "vnext_ask_line_trims" "a typed line is two spaces, its label and one space" "$CLI" "$UI_KIT_BATS"
+
+# The one hint where nobody can be asked.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_hint()/,/^}$/{
+  s@ to answer yes\.@ to confirm.@
+}
+SED
+try "vnext_ask_hint_words" "one line says how to answer yes where nobody can be asked" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask_hint()/,/^}$/{
+  s@[$]{1:+[$]1 }@@
+}
+SED
+try "vnext_ask_hint_kept" "one line says how to answer yes where nobody can be asked" "$CLI" "$UI_KIT_BATS"
+
+# The fold of a printed line. For a person at a window only.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  /^  _is_tty || return 0$/d
+}
+SED
+try "vnext_refold_stdout_no_terminal" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  /^  \[ -n "[$]sz" \] || return 0$/d
+}
+SED
+try "vnext_refold_size_untold" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+try "vnext_refold_size_untold_question" "a question wider than the window is folded at its spaces" "$CLI" "$UI_KIT_BATS"
+
+# The last column is never written.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^  w=[$](( [$]{sz#\* } - 1 ))$@  w=$(( ${sz#* } ))@
+}
+SED
+try "vnext_refold_last_column" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+# Twenty columns at the least.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  /^  \[ "[$]w" -lt 20 \] && w=20$/d
+}
+SED
+try "vnext_refold_least_width" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+# Under the text of a line that starts with a mark.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  /^    case "[$]{plain:ind:2}" in .* esac$/d
+}
+SED
+try "vnext_refold_under_the_text" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+# Under its own words: the row that goes on keeps the indent.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^        row="[$]pad[$]word"$@        row="$word"@
+}
+SED
+try "vnext_refold_indent_kept" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+# Colour codes take no column, in a line and in a word.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^    plain="[$]_UI_T"$@    plain="$line"@
+}
+SED
+try "vnext_refold_line_codes" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^      wp="[$]_UI_T"$@      wp="$word"@
+}
+SED
+try "vnext_refold_word_codes" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+# A word longer than a row stays whole and leaves no empty row before it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^      if \[ "[$]rl" -gt "[$]ind" \] && \[ @      if [ @
+}
+SED
+try "vnext_refold_long_first_word" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_say()/,/^}$/{
+  s@^  _ui_refold "[$]("[$]\@")"$@  _UI_T="$("$\@")"@
+}
+SED
+try "vnext_say_folds" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
+
+# The four printed lines that were wider than a window of 80 columns.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_do_rename()/,/^}$/{
+  s@^    _ui_say echo -e "    @    echo -e "    @
+}
+SED
+try "vnext_sessions_title_hint_folded" "the hint under a refused title of cleat session broke in the middle of a word"
+try "vnext_sessions_title_hint_folded_sourced" "the hint under a refused title and the count line of the plain list are folded" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  s@^    _ui_say echo -e "  [$]{DIM}[$]{total} sessions@    echo -e "  ${DIM}${total} sessions@
+}
+SED
+try "vnext_sessions_count_line_folded" "the hint under a refused title and the count line of the plain list are folded" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_account_name_hint()/,/^}$/{
+  s@^  _ui_say echo -e @  echo -e @
+}
+SED
+try "vnext_accounts_name_hint_folded" "the hint under a refused name of cleat account and the line about the shared login broke"
+try "vnext_accounts_name_hint_folded_sourced" "the hint under a refused name and the line about the shared login are folded" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          _ui_say info "Your shared login@          info "Your shared login@
+}
+SED
+try "vnext_accounts_shared_line_folded" "the hint under a refused name of cleat account and the line about the shared login broke"
+try "vnext_accounts_shared_line_folded_sourced" "the hint under a refused name and the line about the shared login are folded" "$CLI" "$ACCOUNTS_BATS"
+
+# The closing lines of the two plain lists, which a person reads in a
+# window too small for the drawn screen.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  s@^      _ui_say echo -e "  [$]{DIM}[$]{tn} in the trash@      echo -e "  ${DIM}${tn} in the trash@
+}
+SED
+try "vnext_sessions_trash_line_folded" "the hint under a refused title and the count line of the plain list are folded" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^  _ui_say echo -e "  [$]{DIM}Switch with @  echo -e "  ${DIM}Switch with @
+}
+SED
+try "vnext_accounts_switch_line_folded" "the hint under a refused name and the line about the shared login are folded" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^  _ui_say echo -e "  [$]{DIM}Rename or remove with @  echo -e "  ${DIM}Rename or remove with @
+}
+SED
+try "vnext_accounts_rename_line_folded" "the hint under a refused name and the line about the shared login are folded" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_text()/,/^}$/{
+  s@^    _ui_say echo -e "  [$]{DIM}[$]{tn} in the trash@    echo -e "  ${DIM}${tn} in the trash@
+}
+SED
+try "vnext_accounts_trash_line_folded" "the hint under a refused name and the line about the shared login are folded" "$CLI" "$ACCOUNTS_BATS"
+
+# A delete from the menu of a session no longer asked first.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^          _sessions_do_delete "[$]sdir" "[$]uuid" "[$]project" "[$]box" "[$]cname" 0 || true$@          _sessions_do_delete "$sdir" "$uuid" "$project" "$box" "$cname" 1 || true@
+}
+SED
+try "vnext_sessions_delete_asks" "a y typed before the delete question of cleat session was on the screen answered it"
+try "vnext_sessions_delete_asks_sourced" "a delete from the menu asks first and a no keeps the session" "$CLI" "$SESSIONS_BATS"
+
+# The offer to rebuild under the frame of cleat kit, walked in a terminal:
+# what was typed at the frame is dropped before its question.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_tui()/,/^}$/{
+  /^      _UI_DRAIN=1$/d
+}
+SED
+try "vnext_kit_prekit_drain_walked" "a y typed before the rebuild question of cleat kit was on the screen answered it"
+
+# A no at the two questions that ended a command with no line leaves one.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start()/,/^}$/{
+  /^              info "Kept [$]{BOLD}[$]cname[$]{RESET}\. Run /d
+}
+SED
+try "vnext_start_fresh_no_says_kept" "a no at Remove container and start fresh keeps the container and says so" "$CLI" "$START_RESUME_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^          info "Skipped \.cleat\.env"$@          :@
+}
+SED
+try "vnext_config_env_no_says_skipped" "Enter at the question about .cleat.env creates it, a no skips it and says so" "$CLI" "$CONFIG_BATS"
+
+# The guard of the questions: a bracket written at a call site.
+cat > "$SED_TMP" << 'SED'
+/^_egress_cmd_inherit()/,/^}$/{
+  s@_ui_ask n "Drop it?"@_ui_ask n "Drop it? [y/N]"@
+}
+SED
+try "vnext_question_guard_bracket" "a yes or no question is asked by the screen kit alone"
+
+# The red mark of a report is the mark of an error line, never the letter x.
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_gateway_row()/,/^}$/{
+  s@[$]{RED}✖[$]{RESET} Gateway missing @${RED}x${RESET} Gateway missing @
+}
+SED
+try "vnext_egress_report_mark" "the red mark of an egress report is the mark of an error line"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

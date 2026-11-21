@@ -420,10 +420,10 @@ row_for() {                              # <gateway status> <box status>
       if [ "$2" = running ]; then printf '%s' "Gateway healthy"
       else printf '%s' "! Gateway orphaned      running, but its box is not"; fi ;;
     exited|created|dead)
-      if [ "$2" = running ]; then printf '%s' "x Gateway stopped       exited, "
+      if [ "$2" = running ]; then printf '%s' "✖ Gateway stopped       exited, "
       else printf '%s' "○ Gateway stopped       its box is stopped too"; fi ;;
     restarting) printf '%s' "Gateway" ;;
-    *) printf '%s' "x Gateway missing       no gateway container for this box" ;;
+    *) printf '%s' "✖ Gateway missing       no gateway container for this box" ;;
   esac
 }
 # cleat egress status names the state Docker holds now. Docker is read just

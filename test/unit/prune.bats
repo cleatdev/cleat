@@ -1291,7 +1291,7 @@ teardown() { _common_teardown; }
   _prebuilt_image_tags() { :; }
   _dangling_cleat_images() { :; }
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" 'y'; }
+  _ui_ask() { return 0; }
   run cmd_prune --cache
   assert_success
   assert_output --partial "shared"
@@ -1303,7 +1303,7 @@ teardown() { _common_teardown; }
   _prebuilt_image_tags() { :; }
   _dangling_cleat_images() { :; }
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" 'n'; }
+  _ui_ask() { return 1; }
   run cmd_prune --cache
   assert_success
   assert_output --partial "Left the build cache in place"
@@ -1323,7 +1323,7 @@ teardown() { _common_teardown; }
 @test "prune --cache --yes bypasses the confirm" {
   _prebuilt_image_tags() { :; }
   _dangling_cleat_images() { :; }
-  _ask_yn() { printf -v "$1" 'n'; }   # would be No, but --yes skips the prompt
+  _ui_ask() { return 1; }   # would be No, but --yes skips the prompt
   run cmd_prune --cache --yes
   assert_success
   run grep "^docker builder prune -f" "$DOCKER_CALLS"
@@ -1337,7 +1337,8 @@ teardown() { _common_teardown; }
   run cmd_prune --cache
   assert_success
   assert_output --partial "shared"
-  assert_output --partial "--yes"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Run it again with --yes to answer yes."
   run grep "builder prune" "$DOCKER_CALLS"
   assert_failure
 }

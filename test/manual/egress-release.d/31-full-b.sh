@@ -1067,7 +1067,7 @@ st_2_17b() {
   gw_rm eg-smoke
   cl -- egress status
   grep_lines 'Gateway'
-  expect_contains "status: the gateway is missing" "x Gateway missing       no gateway container for this box"   # bin/cleat:14685
+  expect_contains "status: the gateway is missing" "✖ Gateway missing       no gateway container for this box"   # bin/cleat:14685
   clt -T 300 -- egress restart
   expect_contains "egress restart heals it" "✔ Box main's gateway restarted and healthy."   # bin/cleat:13295
 }
@@ -1767,7 +1767,7 @@ st_2_21e() {
 
   clt -T 300 -- egress test example.com
   expect_rc "test example.com for box main: rc 1" 1
-  expect_contains "it reads x deny for box main" "x deny    example.com:443   the gateway's matcher, box main"   # bin/cleat:14021
+  expect_contains "it reads ✖ deny for box main" "✖ deny    example.com:443   the gateway's matcher, box main"   # bin/cleat:14021
   run_cmd -t 60 -- cat "$CFG/egress-boxes/$box"
   expect_contains "the box's own file: example.com kept apart as a block" "deny = example.com" "$OUT"
   record_value step21e.boxfile "$(tr '\n' '|' < "$OUT" 2>/dev/null | cut -c1-200)" "the box's own file after the box-editor save"
@@ -1775,7 +1775,7 @@ st_2_21e() {
   expect_contains "the block inside a pack the global policy ticks is saved" "registry.npmjs.org denied"   # bin/cleat:14250
   clt -T 300 -- egress test registry.npmjs.org
   expect_rc "test registry.npmjs.org for box main: rc 1" 1
-  expect_contains "it reads x deny for box main" "x deny    registry.npmjs.org:443   the gateway's matcher, box main"   # bin/cleat:14021
+  expect_contains "it reads ✖ deny for box main" "✖ deny    registry.npmjs.org:443   the gateway's matcher, box main"   # bin/cleat:14021
   cl -- egress --list
   grep_lines 'registry\.npmjs\.org'
   expect_count "the global policy still allows registry.npmjs.org" 'registry\.npmjs\.org' eq 1

@@ -2082,3 +2082,240 @@ key ENTER"
   assert_failure
   refute_output --partial "3 a host name"
 }
+
+# ── Questions and typed lines ────────────────────────────────────────────────
+# Every yes or no question of cleat is asked by _ui_ask and every typed line
+# under printed lines by _ui_ask_line. Where a question stands under its
+# headline and what the end of input comes to is in terminal_ux.bats. Here:
+# the bytes, the one rule for yes, the drain, the fold and the one hint.
+
+# A window of <columns> that a person sits at, for the fold of printed lines:
+# stdout counts as a terminal and the terminal tells its size.
+_person_at() {
+  _is_tty() { return 0; }
+  eval "_term_size() { printf '24 $1'; }"
+}
+# The widest line of stdin by characters, colour codes taken out.
+_widest_plain() {
+  sed $'s/\033\\[[0-9;]*m//g' | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'
+}
+
+@test "screen kit: one rule for yes in every question: y, Y, yes and YES, an empty line where the default is yes. Every other word is a no" {
+  local w d
+  for d in y n; do
+    for w in y Y yes YES; do
+      run _ui_ask "$d" "Sure?" <<< "$w"
+      assert_success
+    done
+    # A word that starts with y was a yes in about twenty questions.
+    for w in yikes ye yess Yes yEs YeS yy "y y" n N no nope x 1 "-" "yes please"; do
+      run _ui_ask "$d" "Sure?" <<< "$w"
+      assert_failure
+    done
+  done
+  # An empty line is the default and nothing else is.
+  run _ui_ask y "Sure?" <<< ""
+  assert_success
+  run _ui_ask n "Sure?" <<< ""
+  assert_failure
+  # The spaces around an answer are not part of it. A line of spaces is an
+  # empty line.
+  run _ui_ask n "Sure?" <<< "  yes  "
+  assert_success
+  run _ui_ask n "Sure?" <<< $'\ty'
+  assert_success
+  run _ui_ask y "Sure?" <<< "   "
+  assert_success
+  run _ui_ask n "Sure?" <<< "   "
+  assert_failure
+  # One line is read and no more: the next one is somebody else's.
+  local rest
+  rest="$( { _ui_ask n "Sure?" >/dev/null || true; cat; } <<< $'no\nyes' )"
+  assert_equal "$rest" "yes"
+}
+
+@test "screen kit: a question is four spaces, its words, the bracket of its default and one space, with no newline. A colour by its name works in it" {
+  run _ui_ask y "Save?" <<< "y"
+  assert_output "    Save? [Y/n] "
+  run _ui_ask n "Save?" <<< "y"
+  assert_output "    Save? [y/N] "
+  # Asked with neither word the default is no, the safe one.
+  run _ui_ask "" "Save?" <<< ""
+  assert_failure
+  assert_output "    Save? [y/N] "
+  # Nothing follows the space: the answer is typed on the question's line.
+  _ui_ask y "Save?" <<< "y" > "$TEST_TEMP/q"
+  run tail -c 6 "$TEST_TEMP/q"
+  assert_output "[Y/n] "
+  run wc -l < "$TEST_TEMP/q"
+  assert_equal "${output// /}" 0
+  # Written as echo -e writes it: the colour's name becomes its bytes and a
+  # backslash a text was made safe with is one backslash.
+  run _ui_ask n "Recreate ${BOLD}box${RESET} now? ${DIM}(a\\\\b)${RESET}" <<< "n"
+  assert_output $'    Recreate \033[1mbox\033[0m now? \033[2m(a\\b)\033[0m [y/N] '
+}
+
+@test "screen kit: a question and a typed line drop what was typed at a screen that gave way, once. Neither drops anything where no screen did" {
+  _ui_drain() { echo drained >> "$TEST_TEMP/drains"; _UI_DRAIN=0; }
+  : > "$TEST_TEMP/drains"
+  _UI_DRAIN=0
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  _ui_ask_line "New name:" <<< "x" >/dev/null
+  run cat "$TEST_TEMP/drains"
+  assert_output ""
+  _UI_DRAIN=1
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  assert_equal "$_UI_DRAIN" 0
+  _ui_ask y "Sure?" <<< "y" >/dev/null
+  run cat "$TEST_TEMP/drains"
+  assert_output "drained"
+  _UI_DRAIN=1
+  _ui_ask_line "New name:" <<< "x" >/dev/null
+  run grep -c drained "$TEST_TEMP/drains"
+  assert_output 2
+  # The drop comes before the question is on the screen, never after it.
+  _ui_drain() { echo "DRAIN"; _UI_DRAIN=0; }
+  _UI_DRAIN=1
+  run _ui_ask n "Sure?" <<< "n"
+  assert_output "DRAIN
+    Sure? [y/N] "
+  _UI_DRAIN=1
+  run _ui_ask_line "New name:" <<< "x"
+  assert_output "DRAIN
+  New name: "
+}
+
+@test "screen kit: a question wider than the window is folded at its spaces for a person at a window, every row at four spaces. A pipe gets it on one line" {
+  local q="Refresh the image now? ${DIM}(downloads the prebuilt v1.5.4, or builds it locally; recreates this project's container, discarding its writable layer)${RESET}"
+  # No terminal: one line, whatever its width.
+  run _ui_ask y "$q" <<< "n"
+  assert_equal "${#lines[@]}" 1
+  # A terminal that did not tell its size: one line too.
+  _is_tty() { return 0; }
+  _term_size() { :; }
+  run _ui_ask y "$q" <<< "n"
+  assert_equal "${#lines[@]}" 1
+  local whole="$output"
+  # A person at 60 columns: no row reaches the last column, each starts at
+  # four spaces and the words are the question's, in their order.
+  _person_at 60
+  run _ui_ask y "$q" <<< "n"
+  local folded="$output"
+  assert_line --index 0 $'    Refresh the image now? \033[2m(downloads the prebuilt v1.5.4,'
+  assert_line --index 1 "    or builds it locally; recreates this project's"
+  assert_line --index 2 $'    container, discarding its writable layer)\033[0m [Y/n] '
+  assert_equal "${#lines[@]}" 3
+  run _widest_plain <<< "$folded"
+  assert [ "$output" -le 59 ]
+  run grep -vc '^    [^ ]' <<< "$folded"
+  assert_output 0
+  run tr -s '\n ' '  ' <<< "$folded"
+  local joined="${output% }"
+  run tr -s ' ' <<< "$whole"
+  assert_equal "$joined " "$output"
+  # The bracket and its space end the last row.
+  assert_equal "${folded: -6}" "[Y/n] "
+  # A question that fits is not touched.
+  run _ui_ask n "Delete it?" <<< "n"
+  assert_output "    Delete it? [y/N] "
+}
+
+@test "screen kit: a typed line is two spaces, its label and one space. What is typed comes back without the spaces around it and the end of input is no line" {
+  run _ui_ask_line "New name:" <<< "work"
+  assert_success
+  assert_output "  New name: "
+  run _ui_ask_line ">" <<< "done"
+  assert_output "  > "
+  _ui_ask_line "New name:" <<< "  two words  " >/dev/null
+  assert_equal "$_UI_IN" "two words"
+  # A backslash is a backslash.
+  _ui_ask_line "New name:" <<< 'a\b' >/dev/null
+  assert_equal "$_UI_IN" 'a\b'
+  # An empty line is an answer: rc 0 with nothing in it.
+  _UI_IN=before
+  run _ui_ask_line "New name:" <<< ""
+  assert_success
+  _ui_ask_line "New name:" <<< "" >/dev/null
+  assert_equal "$_UI_IN" ""
+  # The end of input is not: rc 1 and nothing taken, half a line included.
+  _UI_IN=before
+  run _ui_ask_line "New name:" < /dev/null
+  assert_failure
+  _ui_ask_line "New name:" < /dev/null >/dev/null || true
+  assert_equal "$_UI_IN" ""
+  _ui_ask_line "Type 'nuke' to confirm:" < <(printf 'nuke') >/dev/null || true
+  assert_equal "$_UI_IN" ""
+  run _ui_ask_line "Type 'nuke' to confirm:" < <(printf 'nuke')
+  assert_failure
+}
+
+@test "screen kit: one line says how to answer yes where nobody can be asked, after what was kept when the caller says it" {
+  run _ui_ask_hint
+  assert_output $'    \033[2mRun it again with \033[1m--yes\033[0m\033[2m to answer yes.\033[0m'
+  run _ui_ask_hint "Nothing was deleted."
+  assert_output $'    \033[2mNothing was deleted. Run it again with \033[1m--yes\033[0m\033[2m to answer yes.\033[0m'
+}
+
+@test "screen kit: a printed line is folded at its spaces for a person at a window, under its own words. Colour codes take no column and a pipe gets the line whole" {
+  local long="    ${DIM}1-64 characters, printable ASCII, no quotes or backslashes, no leading or trailing space.${RESET}"
+  # No terminal, then a terminal that did not tell its size: as it is.
+  run _ui_say echo -e "$long"
+  assert_equal "${#lines[@]}" 1
+  local whole="$output"
+  _is_tty() { return 0; }
+  _term_size() { :; }
+  run _ui_say echo -e "$long"
+  assert_output "$whole"
+  # A terminal that told its size and a stdout that is none (cleat > file).
+  _person_at 80
+  _is_tty() { return 1; }
+  run _ui_say echo -e "$long"
+  assert_output "$whole"
+  # A person at 80 columns: two rows, the second under the first's words.
+  _person_at 80
+  run _ui_say echo -e "$long"
+  assert_line --index 0 $'    \033[2m1-64 characters, printable ASCII, no quotes or backslashes, no leading or'
+  assert_line --index 1 $'    trailing space.\033[0m'
+  assert_equal "${#lines[@]}" 2
+  # A line of a printer with a mark goes on under its text, not its mark.
+  run _ui_say info "Your shared login is not a stored account, so there is nothing to rename or remove."
+  assert_line --index 0 $'  \033[0;34m▸\033[0m Your shared login is not a stored account, so there is nothing to rename or'
+  assert_line --index 1 "    remove."
+  run _ui_say warn "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
+  assert_line --index 0 $'  \033[38;5;214m!\033[0m one two three four five six seven eight nine ten eleven twelve thirteen'
+  assert_line --index 1 "    fourteen fifteen sixteen"
+  # A line that ends in the last column but one is whole and one character
+  # more folds it. The codes around its words take no column.
+  local w79 w80
+  printf -v w79 '%*s' 71 ""
+  w79="    ${BOLD}a${RESET} ${w79// /b} c"
+  _ui_plain "$(echo -e "$w79")"
+  assert_equal "${#_UI_T}" 79
+  run _ui_say echo -e "$w79"
+  assert_equal "${#lines[@]}" 1
+  w80="${w79}c"
+  run _ui_say echo -e "$w80"
+  assert_equal "${#lines[@]}" 2
+  assert_line --index 1 "    cc"
+  # A word longer than a row stays whole and no row is left empty for it.
+  printf -v w80 '%*s' 90 ""
+  run _ui_say echo -e "    see ${w80// /x} there"
+  assert_equal "${#lines[@]}" 3
+  assert_line --index 0 "    see"
+  assert_line --index 2 "    there"
+  # A line that begins with such a word has no row of spaces before it.
+  run _ui_say echo -e "    ${w80// /x} there"
+  assert_equal "${#lines[@]}" 2
+  assert_line --index 1 "    there"
+  # Several lines: each is folded by itself and a short one is not touched.
+  run _ui_say printf '%s\n' "  short" "    a line of many words that goes on and on until it has passed the edge of a window of eighty columns" "  last"
+  assert_line --index 0 "  short"
+  assert_line --index 3 "  last"
+  assert_equal "${#lines[@]}" 4
+  run _widest_plain <<< "$output"
+  assert [ "$output" -le 79 ]
+  # A narrow window folds at twenty columns at the least.
+  _person_at 8
+  run _ui_say echo "one two three four five six seven eight"
+  assert_line --index 0 "one two three four"
+}

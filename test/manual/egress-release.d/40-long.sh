@@ -222,10 +222,10 @@ p40_row_for() {
       if [ "$b" = 0 ]; then printf '%s' "Gateway healthy"                                     # bin/cleat:14647
       else printf '%s' "! Gateway orphaned      running, but its box is not"; fi ;;          # bin/cleat:14680
     exited|created|dead)
-      if [ "$b" = 0 ]; then printf '%s' "x Gateway stopped       exited, "                   # bin/cleat:14666
+      if [ "$b" = 0 ]; then printf '%s' "✖ Gateway stopped       exited, "                   # bin/cleat:14666
       else printf '%s' "○ Gateway stopped       its box is stopped too"; fi ;;              # bin/cleat:14675
     restarting) printf '%s' "Gateway" ;;
-    *) printf '%s' "x Gateway missing       no gateway container for this box" ;;          # bin/cleat:14685
+    *) printf '%s' "✖ Gateway missing       no gateway container for this box" ;;          # bin/cleat:14685
   esac
 }
 

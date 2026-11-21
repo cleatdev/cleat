@@ -766,58 +766,61 @@ mode = strict"
 }
 
 # ── Keypress reader ───────────────────────────────────────────────────────
+# The kit's reader, _ui_key, by the word it names a key with (ui_key_word of
+# test/setup.bash prints it). Until 2026-11 an older reader printed the same
+# words for the screens that were not on the kit yet. These were its tests.
 
-@test "_read_keypress: space returns SPACE" {
+@test "key reader: space returns SPACE" {
   local result
-  result="$(_read_keypress <<< " ")"
+  result="$(ui_key_word <<< " ")"
   [[ "$result" == "SPACE" ]] || { echo "got: $result"; return 1; }
 }
 
-@test "_read_keypress: q returns QUIT" {
+@test "key reader: q returns QUIT" {
   local result
-  result="$(printf 'q' | _read_keypress)"
+  result="$(printf 'q' | ui_key_word)"
   [[ "$result" == "QUIT" ]] || { echo "got: $result"; return 1; }
 }
 
-@test "_read_keypress: enter returns ENTER" {
+@test "key reader: enter returns ENTER" {
   local result
-  result="$(_read_keypress <<< "")"
+  result="$(ui_key_word <<< "")"
   [[ "$result" == "ENTER" ]] || { echo "got: $result"; return 1; }
 }
 
-@test "_read_keypress: up arrow returns UP" {
+@test "key reader: up arrow returns UP" {
   local result
-  result="$(printf '\033[A' | _read_keypress)"
+  result="$(printf '\033[A' | ui_key_word)"
   [[ "$result" == "UP" ]] || { echo "got: $result"; return 1; }
 }
 
-@test "_read_keypress: down arrow returns DOWN" {
+@test "key reader: down arrow returns DOWN" {
   local result
-  result="$(printf '\033[B' | _read_keypress)"
+  result="$(printf '\033[B' | ui_key_word)"
   [[ "$result" == "DOWN" ]] || { echo "got: $result"; return 1; }
 }
 
-@test "_read_keypress: bare escape returns ESC" {
+@test "key reader: bare escape returns ESC" {
   local result
-  result="$(printf '\033' | _read_keypress)"
+  result="$(printf '\033' | ui_key_word)"
   [[ "$result" == "ESC" ]] || { echo "got: $result"; return 1; }
 }
 
-@test "_read_keypress: arrows in either form, Esc alone or twice, chords and longer sequences" {
+@test "key reader: arrows in either form, Esc alone or twice, chords and longer sequences" {
   local s
   for s in $'\e[A:UP' $'\eOA:UP' $'\e[B:DOWN' $'\eOB:DOWN' $'\e[C:RIGHT' $'\eOC:RIGHT' $'\e[D:LEFT' $'\eOD:LEFT' $'\e:ESC' $'\e\e:ESC' $'\e\e[B:OTHER' $'\eb:OTHER' $'\e[1;5C:OTHER' $'\e[15~:OTHER'; do
-    run _read_keypress <<< "${s%:*}"
+    run ui_key_word <<< "${s%:*}"
     assert_output "${s##*:}"
   done
   # A longer sequence is read to its end, so the key after it is the next key.
   local two
-  two="$( { _read_keypress; _read_keypress; } < <(printf '\033[15~q') )"
+  two="$( { ui_key_word; ui_key_word; } < <(printf '\033[15~q') )"
   run printf '%s' "$two"
   assert_output "OTHER
 QUIT"
   # A long one too, with nine bytes after the bracket (xterm's
   # modifyOtherKeys form): none of it is left to read as a key.
-  two="$( { _read_keypress; _read_keypress; } < <(printf '\033[27;5;127~q') )"
+  two="$( { ui_key_word; ui_key_word; } < <(printf '\033[27;5;127~q') )"
   run printf '%s' "$two"
   assert_output "OTHER
 QUIT"
@@ -825,8 +828,8 @@ QUIT"
   # and the key typed later is a key of its own. fd 7: bats owns fd 3.
   local k1 k2
   exec 7< <(printf '\033O'; sleep 2; printf 'q')
-  k1="$(_read_keypress <&7)"
-  k2="$(_read_keypress <&7)"
+  k1="$(ui_key_word <&7)"
+  k2="$(ui_key_word <&7)"
   exec 7<&-
   assert_equal "$k1" OTHER
   assert_equal "$k2" QUIT
@@ -2325,6 +2328,31 @@ hooks"
   [[ -f "$TEST_TEMP/.cleat.env" ]] || { echo ".cleat.env not created"; return 1; }
 }
 
+@test "config editor: Enter at the question about .cleat.env creates it, a no skips it and says so, the end of input is a no" {
+  # The question defaults to yes: an empty line, a person's Enter, creates
+  # the file.
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$TEST_TEMP" <<< $'env\ndone\n'
+  assert_success
+  assert_output --partial "    Create .cleat.env in $TEST_TEMP? [Y/n] "
+  run test -f "$TEST_TEMP/.cleat.env"
+  assert_success
+  rm -f "$TEST_TEMP/.cleat.env" "$CLEAT_GLOBAL_CONFIG"
+  # A no leaves one line that says what was skipped.
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$TEST_TEMP" <<< $'env\ndone\nn'
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --partial "Create .cleat.env in $TEST_TEMP? [Y/n]   ▸ Skipped .cleat.env"
+  run test -e "$TEST_TEMP/.cleat.env"
+  assert_failure
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  # The end of input is no Enter: nothing is created with nobody there.
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$TEST_TEMP" < <(printf 'env\ndone\n')
+  assert_success
+  assert_output --partial "Skipped .cleat.env"
+  run test -e "$TEST_TEMP/.cleat.env"
+  assert_failure
+}
+
 @test "config editor: an existing .cleat.env is left untouched, no re-offer" {
   echo "FOO=bar" > "$TEST_TEMP/.cleat.env"
   run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$TEST_TEMP" <<< $'env\ndone'
@@ -2647,6 +2675,16 @@ hooks"
 # what this printed and makes exactly its docker calls, on every exit. With
 # today's fingerprint on both sides a change that moved every box would cancel.
 source "$BATS_TEST_DIRNAME/../fixtures/fingerprint_v154.bash"
+# v1.5.4's question helper, copied literally too: the function below asks
+# through it. The shipped one asks through the screen kit, so the comparison
+# also holds that the kit's question prints what v1.5.4 printed for it.
+_ask_yn() {
+  local _var="$1" _prompt="$2"
+  echo -en "    ${_prompt}"
+  local _reply=""
+  read -r _reply || { printf -v "$_var" '%s' 'n'; return 0; }
+  printf -v "$_var" '%s' "$_reply"
+}
 _drift_v154() {
   local cname="$1"
   local project="${2:-}"

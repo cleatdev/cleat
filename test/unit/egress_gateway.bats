@@ -2076,7 +2076,8 @@ open_box() {
   run cmd_egress open
   assert_failure
   run _plain "$output"
-  assert_output --partial "needs a terminal. On a pipe:  cleat egress open --yes"
+  assert_output --partial "  ✖ cleat egress open changes what a box may reach, so it needs a terminal.
+    Run it again with --yes to answer yes."
   run grep -c "gw-admin" "$DOCKER_CALLS"
   assert_output "0"
 }
@@ -2145,7 +2146,8 @@ open_box() {
   run cmd_egress off
   assert_failure
   run _plain "$output"
-  assert_output --partial "needs a terminal. On a pipe:  cleat egress off --yes"
+  assert_output --partial "  ✖ cleat egress off recreates box main, so it needs a terminal.
+    Run it again with --yes to answer yes."
   [ ! -e "$_EGRESS_BOXES_DIR/$CN" ]
 }
 

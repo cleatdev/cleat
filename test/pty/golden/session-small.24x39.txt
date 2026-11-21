@@ -19,11 +19,11 @@ ended    exit 0, terminal sane
   9|    3d ago         9 MB 33333333  Title
  10| 3 of the walk
  11|
- 12|  3 sessions. Act on one with cleat ses
- 13|sion rename <id> or cleat session rm <i
- 14|d>.
- 15|  2 in the trash. See them with cleat s
- 16|ession trash.
+ 12|  3 sessions. Act on one with cleat
+ 13|  session rename <id> or cleat session
+ 14|  rm <id>.
+ 15|  2 in the trash. See them with cleat
+ 16|  session trash.
 --- colour
   2 3-17 bold: Claude sessions
   2 19-24 dim: (proj)
@@ -32,13 +32,13 @@ ended    exit 0, terminal sane
   7 25-32 dim: 22222222
   9 25-32 dim: 33333333
  12 3-29 dim: 3 sessions. Act on one with
- 12 31-39 bold dim: cleat ses
- 13 1-16 bold dim: sion rename <id>
- 13 18-19 dim: or
- 13 21-39 bold dim: cleat session rm <i
- 14 1-2 bold dim: d>
- 14 3-3 dim: .
+ 12 31-35 bold dim: cleat
+ 13 3-21 bold dim: session rename <id>
+ 13 23-24 dim: or
+ 13 26-38 bold dim: cleat session
+ 14 3-9 bold dim: rm <id>
+ 14 10-10 dim: .
  15 3-31 dim: 2 in the trash. See them with
- 15 33-39 bold dim: cleat s
- 16 1-12 bold dim: ession trash
- 16 13-13 dim: .
+ 15 33-37 bold dim: cleat
+ 16 3-15 bold dim: session trash
+ 16 16-16 dim: .

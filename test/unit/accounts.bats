@@ -1245,7 +1245,7 @@ bbb"
 @test "account: removing an account unpins the boxes that used it" {
   _pass_gates
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _mk_account work
   _box_account_write "$CN" work
   _mk_staged "$CN" 1
@@ -1262,7 +1262,8 @@ bbb"
   _mk_account work
   run _account_do_remove work 0
   assert_success
-  assert_output --partial "--yes"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Nothing was removed. Run it again with --yes to answer yes."
   [ -d "$CLEAT_ACCOUNTS_DIR/work" ]
 }
 
@@ -1934,7 +1935,7 @@ Use"
   # A person at a terminal: the typed line answers with a name and the
   # question with yes.
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   _acct_keys DOWN DOWN ENTER DOWN ENTER QUIT
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< "renamed"
   assert_success
@@ -1970,6 +1971,64 @@ Use"
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" < /dev/null
   assert_success
   assert [ -d "$CLEAT_ACCOUNTS_DIR/one" ]
+}
+
+@test "account: the hint under a refused name and the line about the shared login are folded to the window of the person who reads them" {
+  # The hint is 107 columns wide and the line about the shared login 84. A
+  # window of 80 broke each in the middle of a word, with the list drawn
+  # again right under it. Both are folded at their spaces now, for a person
+  # at a window. A pipe gets each on one line as before.
+  _pass_gates
+  _mk_account one
+  local plain=$'s/\033\\[[0-9;]*m//g'
+  # No terminal: one line.
+  run _account_do_rename one "Bad Name"
+  assert_failure
+  run sed "$plain" <<< "$output"
+  assert_line "    Lowercase letters, digits, dash and underscore. Up to 31 characters, starting with a letter or a digit."
+  # A person at a window of 80 columns, in each of the three places that
+  # refuse a name: a switch, a rename and a held login saved under a name.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run _account_do_rename one "Bad Name"
+  assert_failure
+  run sed "$plain" <<< "$output"
+  assert_line "    Lowercase letters, digits, dash and underscore. Up to 31 characters,"
+  assert_line "    starting with a letter or a digit."
+  run _account_do_switch "Bad Name" main "$CN" "$TEST_TEMP/proj" 0 0
+  assert_failure
+  run sed "$plain" <<< "$output"
+  assert_line "    Lowercase letters, digits, dash and underscore. Up to 31 characters,"
+  assert_line "    starting with a letter or a digit."
+  run _account_do_adopt 1789028800-abc123 "Bad Name"
+  assert_failure
+  run sed "$plain" <<< "$output"
+  assert_line "    starting with a letter or a digit."
+  # The closing lines of the plain list and its pointer to the trash.
+  _mk_account gone
+  _account_do_remove gone 1 >/dev/null
+  run _accounts_picker_text main "$CN"
+  run sed "$plain" <<< "$output"
+  assert_line "  Switch with cleat account <name> [box]. Back to your shared login with cleat"
+  assert_line "  account default."
+  assert_line "  Rename or remove with cleat account rename and cleat account rm."
+  assert_line "  1 in the trash. See them with cleat account trash."
+  _term_size() { printf '24 43'; }
+  run _accounts_picker_text main "$CN"
+  run sed "$plain" <<< "$output"
+  assert_line "  Rename or remove with cleat account"
+  assert_line "  rename and cleat account rm."
+  assert_line "  1 in the trash. See them with cleat"
+  assert_line "  account trash."
+  _term_size() { printf '24 80'; }
+  # Rename on the shared login, from its menu.
+  _acct_window 24 80
+  _is_interactive() { return 0; }
+  _acct_keys ENTER DOWN ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_plain "$TEST_TEMP/tui.out"
+  assert_output --partial "  ▸ Your shared login is not a stored account, so there is nothing to rename or
+    remove."
 }
 
 @test "account: an empty line at New name keeps the account as it is" {
@@ -2013,7 +2072,7 @@ Use"
   _mk_account one
   _mk_account two
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; echo "    Remove it? [y/N] y"; }
+  _ui_ask() { echo "    Remove it? [y/N] y"; return 0; }
   # The last account, down to Remove, enter, then q.
   _acct_keys DOWN DOWN ENTER DOWN DOWN ENTER QUIT
   _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
@@ -2215,7 +2274,7 @@ Use"
   _mk_trashed oldest 1787000000
   _mk_account work
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   # The only account, down to Remove, enter. The list has nothing left, so
   # the trash opens: the cursor was on the second row of the list.
   _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
@@ -4318,10 +4377,10 @@ _lock_absent() {   # $1 = what just ran
   _is_interactive() { return 0; }
   _mk_account work
   _box_account_write "$CN" work
-  _ask_yn() {
+  _ui_ask() {
     _box_account_write "cleat-late-abcdef12" work
     _mk_staged "cleat-late-abcdef12" 1
-    printf -v "$1" '%s' y
+    return 0
   }
   run _account_do_remove work 0
   assert_success
@@ -5164,7 +5223,7 @@ _mcp_staged_fixture() {
 @test "account: account rm keeps the unpinned box's own MCP login in the staged file" {
   _mcp_staged_fixture
   _is_interactive() { return 0; }
-  _ask_yn() { printf -v "$1" '%s' 'y'; }
+  _ui_ask() { return 0; }
   run _account_do_remove work 1
   assert_success
   run _box_account_read "$CN"

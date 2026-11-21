@@ -459,8 +459,7 @@ teardown() { _common_teardown; }
   printf '[caps]\ngit\n[box.ci.caps]\ndocker\n' > "$F"
   _BOX=ci
   _is_tty() { return 0; }
-  _read_keypress() { printf 'n'; }
-  _ask_yn() { printf -v "$1" '%s' 'n'; }
+  _ui_ask() { return 1; }
   run _trust_prompt "$PROJECT" docker
   assert_output --partial "box.ci.caps"
 }

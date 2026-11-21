@@ -927,14 +927,14 @@ st_1_3c() {
   p20_cd eg-smoke
   p20_need_running eg-smoke 1.2b
   clt -- egress why example.org
-  expect_contains "why: x Denied   example.org:443" "x Denied   example.org:443"   # bin/cleat:13810
+  expect_contains "why: ✖ Denied   example.org:443" "✖ Denied   example.org:443"   # bin/cleat:13810
   expect_match "why: an Allow it line naming cleat egress allow example.org" 'Allow it:.*cleat egress allow example\.org'   # bin/cleat:13835
   if [ -f "$OUT" ] && LC_ALL=C grep -q 'is also a package name\.' "$OUT"; then
     check_note "why also printed the package block (? example.org is also a package name.): ruled behaviour R5-28, not a defect"   # bin/cleat:13851
   fi
   clt -- egress test example.org
   expect_rc "test example.org exits 1 (a deny exits 1 by design)" 1
-  expect_contains "test: x deny    example.org:443   the gateway's matcher, box main" "x deny    example.org:443   the gateway's matcher, box main"   # bin/cleat:14021
+  expect_contains "test: ✖ deny    example.org:443   the gateway's matcher, box main" "✖ deny    example.org:443   the gateway's matcher, box main"   # bin/cleat:14021
   clt -- egress test example.com
   expect_rc "test example.com exits 0" 0
   expect_contains "test: v allow   example.com:443" "v allow   example.com:443"   # bin/cleat:14003

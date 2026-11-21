@@ -972,7 +972,7 @@ st_2_24c() {
   p32_old_stop
   cl --as cleatup -- egress status
   first_lines 3
-  expect_contains "status: x This box was created without egress control" "x This box was created without egress control"   # bin/cleat:14480
+  expect_contains "status: ✖ This box was created without egress control" "✖ This box was created without egress control"   # bin/cleat:14480
   expect_contains "status: It refuses to start until it is recreated:  cleat rm && cleat" "It refuses to start until it is recreated:  cleat rm && cleat"   # bin/cleat:14481
   cl --as cleatup --
   expect_rc "cleatup off a terminal exits 1" 1
@@ -1647,7 +1647,7 @@ st_2_26() {
     check_note "DOCKER_CONTEXT=$other is not honoured: cleat egress status speaks of Docker Desktop. The scenario's fallback, docker context use, changes Docker for every terminal, so the script never runs it"
     step_skip "DOCKER_CONTEXT is not honoured: run 2.26 by hand with docker context use $other, then docker context use back"
   fi
-  expect_contains "status: not available on a Docker engine inside a VM" "x Egress control is not available on a Docker engine inside a VM (Colima, Lima, OrbStack, Rancher Desktop)"   # bin/cleat:14475, 10954
+  expect_contains "status: not available on a Docker engine inside a VM" "✖ Egress control is not available on a Docker engine inside a VM (Colima, Lima, OrbStack, Rancher Desktop)"   # bin/cleat:14475, 10954
   say "cleat run on $other: every image question is answered n. A first run there pulls the v1.5.4 image (about a gigabyte)."
   clt --env "DOCKER_CONTEXT=$other" -T 1800 -- run
   expect_rc "cleat run exits 1" 1

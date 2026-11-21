@@ -33,6 +33,12 @@
 #                     does the rest. A line of the kit's block outside any
 #                     function is in `(kit)`
 #
+#   ask <function>    a line that holds the bracket of a yes or no question,
+#                     [Y/n] or [y/N], in code or in a comment: the one kind
+#                     that reads comment lines too. The kit's question
+#                     helper writes the bracket, so a question built by hand
+#                     shows itself by carrying one
+#
 # A line outside any function is in `(top)`. The colour table at the top of
 # the file is the one place there that may hold an escape, by its ten names.
 # The caller sorts the lines and compares them with its lists. POSIX awk.
@@ -48,15 +54,21 @@ function here() { return (cur == "" ? "(top)" : cur) }
   if (cur ~ /^_ui_/) print "kit " cur " " (inkit ? "in" : "out")
   # A function of one line ends where it starts.
   oneline = ($0 ~ /\}[ \t]*(#.*)?$/)
+  ask($0)
   scan($0)
   if (oneline) cur = ""
   next
 }
 /^\}/ { cur = ""; next }
+{ ask($0) }
 /^[ \t]*#/ { next }
 { scan($0) }
 
 END { print "banners " (opened + 0) " " (closed + 0) }
+
+function ask(line) {
+  if (line ~ /\[Y\/n\]|\[y\/N\]/) print "ask " here()
+}
 
 function scan(line,   rest, opts, n, i, word, hit) {
   # read, then every word up to the end of its command: a separator or a

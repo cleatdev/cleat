@@ -1418,15 +1418,23 @@ SPACE"
   assert_line "  Memory written as 8g: a project .cleat is capped there. Your global setting"
   assert_line "  keeps its larger value."
   # Where the second one is folded depends on the path, which is one word
-  # and stays whole. It is on more than one row, the first at two spaces.
-  # Its words are all there in their order.
+  # and stays whole. It begins with TMPDIR, which is 4 characters on Linux
+  # and 48 on a Mac, where the path takes a row by itself. Held whatever
+  # that length: its first row begins with the path, every row of it
+  # stands at two spaces, none that is more than one word reaches the last
+  # column and its words are all there in their order. The rows are read
+  # from the one that begins with the path to the one that ends the
+  # sentence.
   local plain="$output"
-  run grep -c "exists: its \[caps\] and \[resources\] are replaced, other sections kept\.$" <<< "$plain"
+  assert_line --regexp "^  $d/\.cleat( |\$)"
+  run awk -v p="  $d/.cleat" '(index($0, p " ") == 1 || $0 == p), /kept\.$/' <<< "$plain"
+  local rows="$output"
+  run grep -vc '^  [^ ]' <<< "$rows"
   assert_output 0
-  run grep -c "^  $d/.cleat exists: " <<< "$plain"
-  assert_output 1
-  run tr -s '\n ' '  ' <<< "$plain"
-  assert_output --partial " $d/.cleat exists: its [caps] and [resources] are replaced, other sections kept. "
+  run awk 'length($0) > 79 && $0 !~ /^ *[^ ]+$/' <<< "$rows"
+  assert_output ""
+  run tr -s '\n ' '  ' <<< "$rows"
+  assert_output " $d/.cleat exists: its [caps] and [resources] are replaced, other sections kept. "
 }
 
 @test "generate confirm: Enter alone writes no file, the default is no and the bracket is not dim" {

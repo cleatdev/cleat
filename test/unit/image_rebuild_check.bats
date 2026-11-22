@@ -107,7 +107,8 @@ teardown() { _common_teardown; }
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_line --index 0 "  ▸ Cleat image is out of date: its setup predates this release (image content"
   assert_line --index 1 "    changed, not just the version)"
-  # The question under it, with room behind its bracket for an answer.
+  # The question under it is folded as well: its second row fills the
+  # window, so the bracket stands on a row of its own at four spaces.
   assert_line --index 4 "    [Y/n] "
 }
 

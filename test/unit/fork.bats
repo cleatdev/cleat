@@ -900,10 +900,23 @@ SHIM
   run cmd_fork refresh main <<< ""
   assert_success
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 --regexp '^  ! This replaces [^ ]+( with)?$'
-  assert_line --regexp '^    (with )?(a )?(fresh )?(copy )?(of )?[^ ]+$'
+  local plain="$output"
+  # Where the headline is folded depends on its two paths, each one word
+  # that stays whole. Both begin with TMPDIR, which is 4 characters on
+  # Linux and 48 on a Mac, where each path takes a row by itself. Held
+  # whatever that length: the first row begins with the headline's own
+  # words, every row after it stands under them at four spaces, no row of
+  # more than one word reaches the last column and the words are all there
+  # in their order, with the line under the headline right behind them.
+  assert_line --index 0 --regexp '^  ! This replaces( |$)'
   assert_line "    Anything the agent did in the current copy and did not commit or push is"
   assert_line "    gone."
+  run grep -vc '^    [^ ]' <<< "$plain"
+  assert_output 1
+  run awk 'length($0) > 79 && $0 !~ /^ *[^ ]+$/' <<< "$plain"
+  assert_output ""
+  run tr -s '\n ' '  ' <<< "$plain"
+  assert_output --regexp "^ ! This replaces [^ ]+/$CNAME with a fresh copy of [^ ]+/project Anything the agent did in the current copy and did not commit or push is gone\. "
   run cmd_fork prune <<< ""
   assert_success
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"

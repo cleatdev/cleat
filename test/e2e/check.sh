@@ -10,6 +10,10 @@
 #
 # It runs the layers of proof one after another, then prints one table, the
 # short list of what still needs a person and one verdict as its last line.
+# While a layer runs it says where the layer is: the tests or cases done of
+# how many, how many failed and the file or the case it is in. On a terminal
+# that is one line rewritten in place, off a terminal a plain line every 30
+# seconds. --no-progress turns it off (see Progress below and --help).
 #
 # It does not touch your own boxes, your images or your saved policy. The
 # only thing here that talks to your Docker daemon is test/e2e/bottle.sh. A

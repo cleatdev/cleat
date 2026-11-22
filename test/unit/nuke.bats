@@ -70,6 +70,40 @@ _run_nuke_with_input() {
   assert_output --partial "shared Docker build cache"
 }
 
+@test "nuke: the line about the build cache is folded above the typed line for a person at a window of 80 columns" {
+  # 82 columns. Until 2026-11 a window of 80 broke it before its last
+  # character, a closing parenthesis alone on a row.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run cmd_nuke <<< "no"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  ! This will remove ALL Cleat containers and images."
+  assert_line "  It also clears the shared Docker build cache used by all projects"
+  assert_line "  (regenerable)."
+  assert_line "  Your project files and ~/.claude auth are safe (they live on the host)."
+}
+
+@test "nuke: a piped answer still gets the prompt on stdout, the label whole at two spaces" {
+  # The typed line goes through the screen kit since 2026-11, which writes
+  # its label to stdout wherever stdin comes from. read -p wrote it to
+  # stderr and only where stdin was a terminal, so a piped cleat nuke asked
+  # nothing a person or a log could see. stderr is dropped here.
+  run bash -c '
+    export DOCKER_CALLS="'"$DOCKER_CALLS"'"
+    export DOCKER_MOCK_DIR="'"$DOCKER_MOCK_DIR"'"
+    export DOCKER_EXIT_CODE=0
+    export PATH="'"$MOCK_BIN"':$PATH"
+    source "'"$CLI"'"
+    echo "no" | cmd_nuke 2>/dev/null
+  '
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  # No newline follows a piped answer, so the line a no leaves stands on the
+  # prompt's row.
+  assert_line "  Type 'nuke' to confirm:   ▸ Aborted."
+}
+
 @test "nuke: a fork marker whose copy survives is kept, not orphaned" {
   # nuke removes containers, images and build cache. It deliberately does NOT
   # remove fork workspace copies, because a copy can hold the only version of

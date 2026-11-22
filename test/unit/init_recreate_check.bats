@@ -71,6 +71,19 @@ teardown() { _common_teardown; }
   assert_success
 }
 
+@test "init recreate: the headline above the question is folded for a person at a window of 80 columns" {
+  # With a container name of the usual length the headline is wider than 80
+  # columns. Until 2026-11 the window broke it at its edge.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  mock_docker_inspect '{"Init":null,"PidsLimit":4096}'
+  run _maybe_prompt_init_recreate "cleat-x-12345678" <<< "n"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Box cleat-x-12345678 predates the zombie reaper (long sessions can freeze"
+  assert_line --index 1 "    at the pids cap)"
+}
+
 @test "init recreate: an explicit Init:false also counts as pre-init" {
   _is_tty() { return 0; }
   mock_docker_inspect '{"Init":false,"PidsLimit":4096}'

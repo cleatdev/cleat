@@ -559,6 +559,17 @@ drift_then_image() {
 }
 prompt_count() { _plain "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' '; }
 
+@test "egress require: the line about an image older than the relay is folded above its question for a person at a window of 80 columns" {
+  # 135 columns. Until 2026-11 a window of 80 broke it at its edge.
+  pre_relay_box
+  _term_size() { printf '24 80'; }
+  run drift_then_image <<< $'n\ny'
+  run _plain "$output"
+  assert_line "  ▸ The cleat image predates the egress relay, so the recreate refreshes it"
+  assert_line "    first (downloads the prebuilt v${VERSION}, or builds it locally)"
+  assert_line --partial "    Refresh the image and recreate $CN now? [Y/n] "
+}
+
 @test "egress require: a declined cage-on recreate over an image older than the relay asks nothing more" {
   pre_relay_box
   run drift_then_image <<< $'n\ny'

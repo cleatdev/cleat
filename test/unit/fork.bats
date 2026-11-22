@@ -888,6 +888,29 @@ SHIM
   [ -f "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt" ]
 }
 
+@test "fork verb: the lines above Replace it? and Delete all of them? are folded for a person at a window of 80 columns" {
+  # Each question stood under a line of 82 or 81 columns that a window of 80
+  # broke at its edge. The headline of a refresh names two paths and is
+  # wider than the window with nearly any of them: it goes on under its text.
+  mkdir -p "$CLEAT_FORKS_DIR/$CNAME"
+  echo "work" > "$CLEAT_FORKS_DIR/$CNAME/uncommitted.txt"
+  container_exists() { return 1; }
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run cmd_fork refresh main <<< ""
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --regexp '^  ! This replaces [^ ]+( with)?$'
+  assert_line --regexp '^    (with )?(a )?(fresh )?(copy )?(of )?[^ ]+$'
+  assert_line "    Anything the agent did in the current copy and did not commit or push is"
+  assert_line "    gone."
+  run cmd_fork prune <<< ""
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    A copy outlives its box on purpose: it may hold the only version of the"
+  assert_line "    work."
+}
+
 @test "fork verb: Enter alone is a no at each of its three questions and the copy stays" {
   # Each of the three deletes or replaces a copy that may hold the only
   # version of the work, so each defaults to no: a person's Enter keeps it.

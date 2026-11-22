@@ -1403,6 +1403,32 @@ SPACE"
   [[ ! -f "$d/.cleat" ]]
 }
 
+@test "generate confirm: the lines above Write this .cleat? are folded for a person at a window of 80 columns" {
+  # The line about a memory value that was capped is 101 columns. The line
+  # about a file that is there already names its path and is wider than 80
+  # columns with nearly any. Until 2026-11 the window broke both at its edge.
+  local d="$TEST_TEMP/p"
+  mkdir -p "$d"
+  printf '[caps]\ngit\n' > "$d/.cleat"
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run _config_generate_project "$d" 16g "" git <<< ""
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  Memory written as 8g: a project .cleat is capped there. Your global setting"
+  assert_line "  keeps its larger value."
+  # Where the second one is folded depends on the path, which is one word
+  # and stays whole. It is on more than one row, the first at two spaces.
+  # Its words are all there in their order.
+  local plain="$output"
+  run grep -c "exists: its \[caps\] and \[resources\] are replaced, other sections kept\.$" <<< "$plain"
+  assert_output 0
+  run grep -c "^  $d/.cleat exists: " <<< "$plain"
+  assert_output 1
+  run tr -s '\n ' '  ' <<< "$plain"
+  assert_output --partial " $d/.cleat exists: its [caps] and [resources] are replaced, other sections kept. "
+}
+
 @test "generate confirm: Enter alone writes no file, the default is no and the bracket is not dim" {
   local d="$TEST_TEMP/enter"
   mkdir -p "$d"

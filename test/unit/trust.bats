@@ -507,6 +507,39 @@ EOF
   refute_output --partial "│"
 }
 
+@test "trust prompt: the headlines above the question are folded for a person at a window of 80 columns" {
+  # With several capabilities the headline is wider than 80 columns. Until
+  # 2026-11 the window broke it at its edge, above a question that was
+  # folded at its spaces.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  _BOX=main
+  run _trust_prompt "$TEST_TEMP/proj" git ssh env gh docker <<< "n"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git, ssh, env, gh, docker"
+  assert_line --index 1 "    (beyond the sandbox)"
+  # With host variables asked for: the line of the capabilities, then the
+  # line of the variables, each under its own words.
+  _TRUST_PROMPT_VARS=$'R154_TOKEN\nSECOND_NAME_OF_A_VARIABLE\nTHIRD_NAME_OF_A_VARIABLE'
+  run _trust_prompt "$TEST_TEMP/proj" git ssh gh docker <<< "n"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git, ssh, gh, docker (beyond"
+  assert_line --index 1 "    the sandbox)"
+  assert_line --index 2 "  ▸ Project .cleat.env asks for host variables: R154_TOKEN,"
+  assert_line --index 3 "    SECOND_NAME_OF_A_VARIABLE, THIRD_NAME_OF_A_VARIABLE (their values go from"
+  assert_line --index 4 "    your shell into the box)"
+  # A project trusted before whose file changed.
+  _TRUST_PROMPT_VARS=""
+  _trust_record "$TEST_TEMP/proj" "deadbeefdeadbeef" "main"
+  run _trust_prompt "$TEST_TEMP/proj" git ssh env gh docker <<< "n"
+  assert_failure
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Project .cleat changed since you trusted it: it now grants git, ssh, env,"
+  assert_line --index 1 "    gh, docker on your host"
+}
+
 @test "trust prompt: re-prompt wording when a trusted .cleat changed" {
   # A stored record makes _trust_lookup non-empty, so this is the re-prompt path.
   _trust_record "$TEST_TEMP/proj" "deadbeefdeadbeef" "main"

@@ -283,6 +283,19 @@ teardown() { _common_teardown; }
   refute_output --partial "PRUNE_CALLED"
 }
 
+@test "pressure: the headline above the offer is folded for a person at a window of 80 columns" {
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  _cleat_prunable_stats() { printf '7\t8192'; }
+  _docker_vm_memory() { echo ""; }
+  cmd_prune() { echo "PRUNE_CALLED"; }
+  run _maybe_check_docker_pressure <<< "n"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  ▸ Docker is carrying 7 stale cleat images (~8 GB of old builds and superseded"
+  assert_line "    pulls)"
+}
+
 @test "pressure: declining skips the prune" {
   _is_tty() { return 0; }
   _cleat_prunable_stats() { printf '7\t8192'; }
@@ -1329,6 +1342,22 @@ teardown() { _common_teardown; }
   assert_output --partial "Left the build cache in place"
   run grep "builder prune" "$DOCKER_CALLS"
   assert_failure
+}
+
+@test "prune --cache: the warning above the question is folded for a person at a window of 80 columns" {
+  # 88 columns with its mark. Until 2026-11 a window of 80 broke it in the
+  # last word, with the question under it folded at its spaces.
+  _prebuilt_image_tags() { :; }
+  _dangling_cleat_images() { :; }
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run cmd_prune --cache <<< ""
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  ! cleat prune --cache clears the shared Docker build cache used by all Docker"
+  assert_line "    projects."
+  assert_line "    It is regenerable. Your next build re-creates what it needs."
 }
 
 @test "prune --cache: Enter alone leaves the cache, the question defaults to no" {

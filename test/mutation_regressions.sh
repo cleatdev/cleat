@@ -1315,7 +1315,7 @@ try "v0.15.0_drift_notice_plain_text" "config-drift notice is plain text"
 # Re-add the `echo ""` (inline, before the info) so the notice is preceded by a
 # newline again: the "no leading blank line" regression test then trips.
 cat > "$SED_TMP" << 'SED'
-s|info "Cleat image is out of date|echo ""; info "Cleat image is out of date|
+s|_ui_say info "Cleat image is out of date|echo ""; _ui_say info "Cleat image is out of date|
 SED
 try "v0.15.0_rebuild_notice_no_leading_blank" "image-rebuild notice has no leading blank line"
 
@@ -26768,6 +26768,161 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_open_always_pipe_ends" "egress open: --always on a pipe without --yes refuses" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# The texts that stand right above a question or a typed line, each folded
+# to the window where a person reads it. Thirteen were wider than 80 columns
+# and broke at the window's edge above a question folded at its spaces. Two
+# more hold a path and are wider than that with nearly any. One entry a
+# line: the fold taken out again.
+cat > "$SED_TMP" << 'SED'
+/^_offer_docker_install()/,/^}$/{
+  s@^    _ui_say echo -e "    [$]{BOLD}1[$]{RESET}) Docker Desktop@    echo -e "    ${BOLD}1${RESET}) Docker Desktop@
+}
+SED
+try "vnext_install_choice_row_one_folded" "the lines above its question and its typed line are folded" "$CLI" "$AUTOSTART_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_offer_docker_install()/,/^}$/{
+  s@^    _ui_say echo -e "    [$]{BOLD}2[$]{RESET}) OrbStack@    echo -e "    ${BOLD}2${RESET}) OrbStack@
+}
+SED
+try "vnext_install_choice_row_two_folded" "the lines above its question and its typed line are folded" "$CLI" "$AUTOSTART_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_offer_docker_install()/,/^}$/{
+  s@^  _ui_say echo -e "  Install Docker Engine now?@  echo -e "  Install Docker Engine now?@
+}
+SED
+try "vnext_install_engine_line_folded" "the lines above its question and its typed line are folded" "$CLI" "$AUTOSTART_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_prompt()/,/^}$/{
+  /^    if \[\[ [$]is_reprompt -eq 1 \]\]; then$/,/^    fi$/s@^      _ui_say info \(.* requests host access: \)@      info \1@
+}
+SED
+try "vnext_trust_headline_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_prompt()/,/^}$/{
+  s@^      _ui_say info \(.* changed since you trusted it: it now grants \)@      info \1@
+}
+SED
+try "vnext_trust_changed_headline_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_prompt()/,/^}$/{
+  /^    if \[\[ -n "[$]_list" \]\]; then$/,/^    fi$/s@^      _ui_say info \(.* requests host access: \)@      info \1@
+}
+SED
+try "vnext_trust_vars_caps_line_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_prompt()/,/^}$/{
+  s@^    _ui_say info \(.* asks for host variables: \)@    info \1@
+}
+SED
+try "vnext_trust_vars_line_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@^    _ui_say info "[$]{BOLD}Config changed@    info "${BOLD}Config changed@
+}
+SED
+try "vnext_drift_headline_folded" "_resolve_config_drift: the headline above the question is folded" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@^      _ui_say info "The cleat image predates the egress relay@      info "The cleat image predates the egress relay@
+}
+SED
+try "vnext_drift_relay_line_folded" "the line about an image older than the relay is folded above its question" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_image_rebuild()/,/^}$/{
+  s@^  _ui_say info "Cleat image is out of date@  info "Cleat image is out of date@
+}
+SED
+try "vnext_image_headline_folded" "rebuild prompt: the headline above the question is folded" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_init_recreate()/,/^}$/{
+  s@^  _ui_say info \(.* predates the zombie reaper \)@  info \1@
+}
+SED
+try "vnext_init_headline_folded" "init recreate: the headline above the question is folded" "$CLI" "$INIT_RECREATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_prune_build_cache()/,/^}$/{
+  s@^  _ui_say warn "[$]{BOLD}cleat prune --cache@  warn "${BOLD}cleat prune --cache@
+}
+SED
+try "vnext_prune_cache_warning_folded" "prune --cache: the warning above the question is folded" "$CLI" "$PRUNE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_check_docker_pressure()/,/^}$/{
+  s@^      _ui_say info "Docker is carrying @      info "Docker is carrying @
+}
+SED
+try "vnext_pressure_headline_folded" "pressure: the headline above the offer is folded" "$CLI" "$PRUNE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_nuke()/,/^}$/{
+  s@^  _ui_say echo -e "  [$]{DIM}It also clears @  echo -e "  ${DIM}It also clears @
+}
+SED
+try "vnext_nuke_cache_line_folded" "nuke: the line about the build cache is folded above the typed line" "$CLI" "$NUKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@^    _ui_say echo -e "  [$]{DIM}Memory written as @    echo -e "  ${DIM}Memory written as @
+}
+SED
+try "vnext_generate_memory_line_folded" "generate confirm: the lines above Write this .cleat. are folded" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@^    _ui_say echo -e "  [$]{DIM}[$]{target} exists: @    echo -e "  ${DIM}${target} exists: @
+}
+SED
+try "vnext_generate_exists_line_folded" "generate confirm: the lines above Write this .cleat. are folded" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_fork()/,/^}$/{
+  s@^      _ui_say warn "This replaces @      warn "This replaces @
+}
+SED
+try "vnext_fork_refresh_headline_folded" "fork verb: the lines above Replace it. and Delete all of them. are folded" "$CLI" "$FORK_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_fork()/,/^}$/{
+  s@^      _ui_say echo -e "    [$]{DIM}Anything the agent did in the current copy @      echo -e "    ${DIM}Anything the agent did in the current copy @
+}
+SED
+try "vnext_fork_refresh_line_folded" "fork verb: the lines above Replace it. and Delete all of them. are folded" "$CLI" "$FORK_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_fork()/,/^}$/{
+  s@^      _ui_say echo -e "    [$]{DIM}A copy outlives its box @      echo -e "    ${DIM}A copy outlives its box @
+}
+SED
+try "vnext_fork_prune_line_folded" "fork verb: the lines above Replace it. and Delete all of them. are folded" "$CLI" "$FORK_BATS"
+
+# The typed line of cleat nuke: its label, then that it is written where a
+# piped answer comes in. The second puts the read back that wrote no label
+# there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_nuke()/,/^}$/{
+  s@^  _ui_ask_line "Type 'nuke' to confirm:" || true$@  _ui_ask_line "Go on?" || true@
+}
+SED
+try "vnext_nuke_label" "nuke: a piped answer still gets the prompt on stdout" "$CLI" "$NUKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_nuke()/,/^}$/{
+  s@^  _ui_ask_line "Type 'nuke' to confirm:" || true$@  IFS= read -r _UI_IN || true@
+}
+SED
+try "vnext_nuke_prompt_on_a_pipe" "nuke: a piped answer still gets the prompt on stdout" "$CLI" "$NUKE_BATS"
 
 # ── End of the mop-up's entries ─────────────────────────────────────────────
 

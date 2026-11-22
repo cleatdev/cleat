@@ -3292,8 +3292,10 @@ _offer_docker_install() {
     echo ""
     echo -e "  Install Docker now? ${DIM}(via Homebrew)${RESET}"
     echo ""
-    echo -e "    ${BOLD}1${RESET}) Docker Desktop  ${DIM}(the standard; free for personal use, paid for larger companies)${RESET}"
-    echo -e "    ${BOLD}2${RESET}) OrbStack        ${DIM}(fast, mac-native; free for personal use, paid commercially)${RESET}"
+    # The first two rows are wider than a window of 80 columns: folded, as
+    # every text above a question or a typed line is.
+    _ui_say echo -e "    ${BOLD}1${RESET}) Docker Desktop  ${DIM}(the standard; free for personal use, paid for larger companies)${RESET}"
+    _ui_say echo -e "    ${BOLD}2${RESET}) OrbStack        ${DIM}(fast, mac-native; free for personal use, paid commercially)${RESET}"
     echo -e "    ${BOLD}3${RESET}) Colima          ${DIM}(open source, CLI-only, no GUI)${RESET}"
     echo -e "    ${BOLD}n${RESET}) no"
     echo ""
@@ -3336,7 +3338,7 @@ _offer_docker_install() {
     exit 1
   fi
   echo ""
-  echo -e "  Install Docker Engine now? ${DIM}(Docker's official install script for mainstream distros, run with sudo)${RESET}"
+  _ui_say echo -e "  Install Docker Engine now? ${DIM}(Docker's official install script for mainstream distros, run with sudo)${RESET}"
   if ! _ui_ask n "Download get.docker.com and run it?"; then
     info "Skipped. Install later with: ${BOLD}$(_docker_install_hint)${RESET}"
     exit 1
@@ -6759,9 +6761,9 @@ _trust_prompt() {
   local ask="Trust this project's .cleat? ${DIM}(applies its caps; approve once, undo with cleat untrust)${RESET}"
   if [[ -z "$vars" ]]; then
     if [[ $is_reprompt -eq 1 ]]; then
-      info "Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${_list} ${DIM}on your host${RESET}"
+      _ui_say info "Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${_list} ${DIM}on your host${RESET}"
     else
-      info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
+      _ui_say info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
     fi
   else
     # Every name is listed in full: this is what the approval covers. They
@@ -6778,9 +6780,9 @@ _trust_prompt() {
       info "Project ${BOLD}${env_base}${RESET} changed since you trusted it"
     fi
     if [[ -n "$_list" ]]; then
-      info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
+      _ui_say info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
     fi
-    info "Project ${BOLD}${env_base}${RESET} asks for host variables: ${_vlist} ${DIM}(their values go from your shell into the box)${RESET}"
+    _ui_say info "Project ${BOLD}${env_base}${RESET} asks for host variables: ${_vlist} ${DIM}(their values go from your shell into the box)${RESET}"
     ask="Trust this project? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET}"
   fi
 
@@ -8331,7 +8333,7 @@ _resolve_config_drift() {
     # Before the offer, never after it: a yes removes the box at once. Either
     # answer would meet the same refusal, which must destroy nothing.
     _egress_refuse_before_recreate "$cname" || exit 1
-    info "${BOLD}Config changed${RESET} since ${BOLD}${cname}${RESET} was created: ${_why}"
+    _ui_say info "${BOLD}Config changed${RESET} since ${BOLD}${cname}${RESET} was created: ${_why}"
     local _eg_refresh=0 _yes=1
     # The recreate makes a caged box. A caged create refuses an image older
     # than the relay, so on one this question carries the image refresh and
@@ -8339,7 +8341,7 @@ _resolve_config_drift() {
     if [ "$_EGRESS_FP_CAGED" = 1 ] && image_exists && ! _egress_image_relay_ready; then
       _eg_refresh=1
       _REBUILD_PROMPTED=1
-      info "The cleat image predates the egress relay, so the recreate refreshes it first ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally)${RESET}"
+      _ui_say info "The cleat image predates the egress relay, so the recreate refreshes it first ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally)${RESET}"
       _ui_ask y "Refresh the image and recreate ${BOLD}${cname}${RESET} now?" || _yes=0
     else
       _ui_ask y "Recreate ${BOLD}${cname}${RESET} now?" || _yes=0
@@ -8429,7 +8431,7 @@ _maybe_prompt_image_rebuild() {
   _egress_refuse_before_recreate "$cname" || exit 1
   _REBUILD_PROMPTED=1
 
-  info "Cleat image is out of date: its setup predates this release ${DIM}(image content changed, not just the version)${RESET}"
+  _ui_say info "Cleat image is out of date: its setup predates this release ${DIM}(image content changed, not just the version)${RESET}"
   if _ui_ask y "Refresh the image now? ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally; recreates this project's container, discarding its writable layer)${RESET}"; then
     # Prefer pulling the released multi-arch image for THIS version: it ships
     # the exact tested setup and Claude build, and a download beats a ~2 min
@@ -8476,7 +8478,7 @@ _maybe_prompt_init_recreate() {
   _egress_refuse_before_teardown "$cname" || exit 1
   _INIT_RECREATE_PROMPTED=1
 
-  info "Box ${BOLD}${cname}${RESET} predates the zombie reaper ${DIM}(long sessions can freeze at the pids cap)${RESET}"
+  _ui_say info "Box ${BOLD}${cname}${RESET} predates the zombie reaper ${DIM}(long sessions can freeze at the pids cap)${RESET}"
   if _ui_ask y "Recreate it now? ${DIM}(project files and Claude state survive; /tmp and apt installs don't)${RESET}"; then
     is_running "$cname" && { docker stop "$cname" > /dev/null 2>&1 || true; }
     _egress_stop "$cname"
@@ -27082,7 +27084,7 @@ _cleat_prunable_stats() {
 _prune_build_cache() {
   local assume_yes="${1:-0}"
   echo ""
-  warn "${BOLD}cleat prune --cache${RESET} clears the ${BOLD}shared${RESET} Docker build cache used by ${BOLD}all${RESET} Docker projects."
+  _ui_say warn "${BOLD}cleat prune --cache${RESET} clears the ${BOLD}shared${RESET} Docker build cache used by ${BOLD}all${RESET} Docker projects."
   echo -e "    ${DIM}It is regenerable. Your next build re-creates what it needs.${RESET}"
   if (( ! assume_yes )); then
     if ! _is_interactive; then
@@ -27514,7 +27516,7 @@ _maybe_check_docker_pressure() {
     mb="${stats##*	}"
     if [[ "$count" =~ ^[0-9]+$ && "$mb" =~ ^[0-9]+$ ]] && (( mb >= _PRESSURE_BLOAT_MB_THRESHOLD )); then
       $printed || echo ""
-      info "Docker is carrying ${BOLD}${count} stale cleat images${RESET} ${DIM}(~$(( (mb + 512) / 1024 )) GB of old builds and superseded pulls)${RESET}"
+      _ui_say info "Docker is carrying ${BOLD}${count} stale cleat images${RESET} ${DIM}(~$(( (mb + 512) / 1024 )) GB of old builds and superseded pulls)${RESET}"
       printed=true
       if _ui_ask y "Prune them now? ${DIM}(boxes and other projects are not touched)${RESET}"; then
         cmd_prune
@@ -28095,7 +28097,7 @@ cmd_clean() {
 cmd_nuke() {
   echo ""
   warn "This will remove ${BOLD}ALL${RESET} Cleat containers and images."
-  echo -e "  ${DIM}It also clears the shared Docker build cache used by all projects (regenerable).${RESET}"
+  _ui_say echo -e "  ${DIM}It also clears the shared Docker build cache used by all projects (regenerable).${RESET}"
   echo -e "  ${DIM}Your project files and ~/.claude auth are safe (they live on the host).${RESET}"
   echo ""
   # `|| true` so a closed or non-terminal stdin is the SAFE answer: the typed
@@ -37178,10 +37180,10 @@ _config_generate_project() {
   [[ -n "$cpus" ]] && res="${res:+${res}    }cpus = ${cpus}"
   [[ -n "$res" ]] && echo -e "  ${DIM}Resources: ${res}${RESET}"
   if [[ $mem_clamped -eq 1 ]]; then
-    echo -e "  ${DIM}Memory written as ${_PROJECT_MEM_CAP_GB}g: a project .cleat is capped there. Your global setting keeps its larger value.${RESET}"
+    _ui_say echo -e "  ${DIM}Memory written as ${_PROJECT_MEM_CAP_GB}g: a project .cleat is capped there. Your global setting keeps its larger value.${RESET}"
   fi
   if [[ -f "$target" ]]; then
-    echo -e "  ${DIM}${target} exists: its [caps] and [resources] are replaced, other sections kept.${RESET}"
+    _ui_say echo -e "  ${DIM}${target} exists: its [caps] and [resources] are replaced, other sections kept.${RESET}"
   fi
   echo ""
   if _ui_ask n "Write this .cleat?"; then
@@ -38119,8 +38121,8 @@ cmd_fork() {
       fi
 
       # refresh
-      warn "This replaces ${BOLD}${_fp/#${HOME}/~}${RESET} with a fresh copy of ${BOLD}${project/#${HOME}/~}${RESET}"
-      echo -e "    ${DIM}Anything the agent did in the current copy and did not commit or push is gone.${RESET}"
+      _ui_say warn "This replaces ${BOLD}${_fp/#${HOME}/~}${RESET} with a fresh copy of ${BOLD}${project/#${HOME}/~}${RESET}"
+      _ui_say echo -e "    ${DIM}Anything the agent did in the current copy and did not commit or push is gone.${RESET}"
       if ! _ui_ask n "Replace it?"; then info "Kept."; return 0; fi
       local _rc=0
       spin "Copying workspace..."
@@ -38227,7 +38229,7 @@ cmd_fork() {
         [[ -n "$d" ]] || continue
         echo -e "    ${DIM}${d/#${HOME}/~}${RESET}"
       done <<< "$orphans"
-      echo -e "    ${DIM}A copy outlives its box on purpose: it may hold the only version of the work.${RESET}"
+      _ui_say echo -e "    ${DIM}A copy outlives its box on purpose: it may hold the only version of the work.${RESET}"
       if [[ "$assume_yes" -ne 1 ]]; then
         if ! _ui_ask n "Delete all of them?"; then info "Kept."; return 0; fi
       fi

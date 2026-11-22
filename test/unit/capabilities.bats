@@ -1285,6 +1285,26 @@ EOF
   refute_output --partial "Config changed"
 }
 
+@test "_resolve_config_drift: the headline above the question is folded for a person at a window of 80 columns" {
+  # Config changed since <box> was created: <why> is wider than 80 columns
+  # with any container name. Until 2026-11 the window broke it at its edge.
+  # In a shell of its own, as every drift test of this file: setup() puts a
+  # stand-in in the function's place.
+  run bash -c '
+    source "'"$CLI"'"
+    container_exists() { return 0; }
+    _container_config_hash() { echo "v2:old"; }
+    compute_config_fingerprint() { echo "new"; }
+    _is_tty() { return 0; }
+    _term_size() { printf "24 80"; }
+    echo "n" | _resolve_config_drift "cleat-foo-12345678" ""
+  '
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Config changed since cleat-foo-12345678 was created: its capabilities,"
+  assert_line --index 1 "    environment, or resource limits differ from your current setup"
+}
+
 @test "_resolve_config_drift: non-TTY prints warning notice and continues" {
   run bash -c '
     source "'"$CLI"'"

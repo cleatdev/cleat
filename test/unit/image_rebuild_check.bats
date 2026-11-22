@@ -95,6 +95,22 @@ teardown() { _common_teardown; }
   assert_output --partial "out of date"
 }
 
+@test "rebuild prompt: the headline above the question is folded for a person at a window of 80 columns" {
+  # 104 columns with its mark. Until 2026-11 a window of 80 broke it at its
+  # edge, in the middle of a word, right above a question that was folded at
+  # its spaces.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  _image_spec_version() { echo "2"; }
+  run _maybe_prompt_image_rebuild "cleat-x-12345678" <<< "n"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Cleat image is out of date: its setup predates this release (image content"
+  assert_line --index 1 "    changed, not just the version)"
+  # The question under it, with room behind its bracket for an answer.
+  assert_line --index 4 "    [Y/n] "
+}
+
 @test "rebuild prompt: a malformed spec label fails open and never nags" {
   _is_tty() { return 0; }
   _image_spec_version() { echo "not-a-number"; }

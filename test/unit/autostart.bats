@@ -744,6 +744,37 @@ teardown() { _common_teardown; }
   assert_failure
 }
 
+@test "install offer: the lines above its question and its typed line are folded for a person at a window of 80 columns" {
+  # Three lines of the offer are wider than 80 columns. Until 2026-11 a
+  # window of 80 broke each at its edge, in the middle of a word, right above
+  # a question that was folded at its spaces.
+  _docker_cli_present() { return 1; }
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  _install_run() { return 0; }
+  # Linux: the line above Download get.docker.com and run it?
+  run _ensure_daemon <<< ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "  Install Docker Engine now? (Docker's official install script for mainstream"
+  assert_line "  distros, run with sudo)"
+  # A Mac: the first two rows of the choice above its typed line.
+  _is_macos() { return 0; }
+  _brew_present() { return 0; }
+  run _ensure_daemon <<< ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    1) Docker Desktop  (the standard; free for personal use, paid for larger"
+  assert_line "    companies)"
+  assert_line "    2) OrbStack        (fast, mac-native; free for personal use, paid"
+  assert_line "    commercially)"
+  assert_line "    3) Colima          (open source, CLI-only, no GUI)"
+  # Where nobody sits at a window each is one line, as a script reads it.
+  _is_tty() { return 1; }
+  run _offer_docker_install <<< ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    1) Docker Desktop  (the standard; free for personal use, paid for larger companies)"
+  assert_line "    2) OrbStack        (fast, mac-native; free for personal use, paid commercially)"
+}
+
 @test "install offer: WSL2 offers winget when reachable, links when not" {
   _docker_cli_present() { return 1; }
   _is_tty() { return 0; }

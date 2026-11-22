@@ -1571,6 +1571,13 @@ EOF
   run bash -c 'sed "s/·/../g; s/…/~~/g; s/●/oo/g; s/○/oo/g; s/▸/x/g" "$1" | awk "{ if (length(\$0) > m) m = length(\$0) } END { print m + 0 }"' _ "$TEST_TEMP/typed.txt"
   assert [ "$output" -le 29 ]
   assert [ "$output" -ge 27 ]
+  # The name of a kit fits a window of 30 columns to the column. Four
+  # columns narrower its row is cut as well.
+  eval "_term_cols() { echo 26; }"
+  _term_size() { printf '24 26'; }
+  run _kit_picker_text <<< "q"
+  run _kit_plain <<< "$output"
+  assert_line "    ○ plan-big-execute…"
   # A window that holds them shows each whole.
   eval "_term_cols() { echo 80; }"
   _term_size() { printf '24 80'; }

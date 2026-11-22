@@ -23938,7 +23938,7 @@ try "vnext_kit_text_prekit_offer" "text picker done on a kit for a box made befo
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_text()/,/^}$/{
-  s@^        echo -e "    \${DIM}selection: none\${RESET}"$@        :@
+  s@^        _kit_said "selection: none"$@        :@
 }
 SED
 try "vnext_kit_text_says_none" "text picker none disables an enabled kit on done" "$CLI" "$KITS_BATS"
@@ -23952,7 +23952,7 @@ try "vnext_kit_text_says_model" "text picker enables a kit and saves a model ove
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_text()/,/^}$/{
-  s@^          echo -e "    \${DIM}selection: \${input}\${RESET}"$@          :@
+  s@^          _kit_said "selection: \${input}"$@          :@
 }
 SED
 try "vnext_kit_text_says_kit" "text picker enables a kit and saves a model override on done" "$CLI" "$KITS_BATS"
@@ -24949,12 +24949,12 @@ try "vnext_accounts_emptied_trash_first_row" "the trash an emptied list opens on
 # A list with nothing to pick left its region open.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_picker_tui()/,/^}$/{
-  /^        # Say how to make the first account instead.$/,/^        return 0$/{
+  /^        _accounts_empty_frame$/,/^        return 0$/{
     s@^        _ui_close keep$@        :@
   }
 }
 SED
-try "vnext_accounts_empty_note_closes" "a list with nothing to pick closes the region and says how to make the first account" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_accounts_empty_note_closes" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
 
 # The menu: q went back to the list where it closes the screen, the left
 # arrow did nothing, its fourth row acted, the cursor left its rows, it came

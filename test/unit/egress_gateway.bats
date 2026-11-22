@@ -2082,6 +2082,26 @@ open_box() {
   assert_output "0"
 }
 
+@test "egress open: --always on a pipe without --yes refuses, says how to answer yes and writes nothing" {
+  # Nine of the ten places that say the hint off a terminal had a test that
+  # held the line whole. This one had a smoke test that asked for a failure
+  # and no more, so its refusal and its hint could both go unseen.
+  open_box
+  printf '[egress]\nmode = strict\npack = npm\n' > "$CLEAT_GLOBAL_CONFIG"
+  local before
+  before="$(cat "$CLEAT_GLOBAL_CONFIG")"
+  _egress_on_terminal() { return 1; }
+  run cmd_egress open --always
+  assert_failure
+  run _plain "$output"
+  assert_output "  ✖ cleat egress open --always opens every box, so it needs a terminal.
+    Run it again with --yes to answer yes."
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "$before"
+  run grep -c "gw-admin" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
 @test "egress open: --always writes mode open in the global section and keeps the entries" {
   open_box
   printf '[caps]\ngh\n[egress]\nmode = strict\npack = npm\nallow = docs.example.test\ndeny = x.example\n' > "$CLEAT_GLOBAL_CONFIG"

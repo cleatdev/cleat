@@ -25854,10 +25854,61 @@ try "vnext_ask_space_after_bracket" "a question is four spaces, its words, the b
 # A question wider than the window is folded.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^  _ui_refold "[$]{q%.}"$@  _UI_T="${q%.}"@
+  s@^  _ui_refold "[$]{q%.}" 4$@  _UI_T="${q%.}"@
 }
 SED
 try "vnext_ask_folds" "a question wider than the window is folded at its spaces" "$CLI" "$UI_KIT_BATS"
+
+# The fold keeps room behind the bracket for its space and an answer of
+# three columns. Without it a question that ended in the last column but one
+# stayed whole and the answer began on the next row.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  _ui_refold "[$]{q%.}" 4$@  _ui_refold "${q%.}"@
+}
+SED
+try "vnext_ask_fold_room_for_answer" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
+
+# Four columns: the space and three. One fewer and yes ends in the last one.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  _ui_refold "[$]{q%.}" 4$@  _ui_refold "${q%.}" 3@
+}
+SED
+try "vnext_ask_fold_room_is_four" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
+
+# The room is the room of the last line of a text. A line above it may
+# reach as far as any printed line.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^    if \[ -z "[$]rest" \]; then keep="[$]{2:-0}"; fi$@    keep="${2:-0}"@
+}
+SED
+try "vnext_refold_room_last_line_alone" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
+
+# The room stands behind the last word. No other word is counted wider.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^      if \[ "[$]word" = "[$]t" \]; then last="[$]keep"; fi$@      last="$keep"@
+}
+SED
+try "vnext_refold_room_last_word_alone" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
+
+# A line that fits without the room and not with it is folded.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^    if \[ [$](( [$]{#plain} + keep )) -le "[$]w" \]; then@    if [ "${#plain}" -le "$w" ]; then@
+}
+SED
+try "vnext_refold_room_counted_whole_line" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
+
+# The last word goes to a row of its own where the room is not behind it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@ + last )) -gt "[$]w" \]; then$@ )) -gt "$w" ]; then@
+}
+SED
+try "vnext_refold_room_moves_last_word" "the fold of a question keeps room on its last row" "$CLI" "$UI_KIT_BATS"
 
 # Half a line with no Enter after it is no answer.
 cat > "$SED_TMP" << 'SED'
@@ -26576,14 +26627,22 @@ try "vnext_sessions_plain_emptied_one_blank" "the plain list of a list that was 
 # The screen kit, what the check of cleat kit's step found. Where the
 # shell's own LC_ALL names a locale the host lacks: the line bash says at
 # the return of the look for a locale let through again, then a locale kept
-# to switch to although bash counts by itself from the look on. The first
-# is caught where bash 4 or later runs the harness, as CI's does.
+# to switch to although bash counts by itself from the look on.
+#
+# The first is registered only where the bash that runs the test is 4 or
+# later. bash 3.2 says nothing when a function that set LC_ALL for itself
+# returns under a locale the host lacks, so there the line this entry lets
+# through is never written, the test passes on its other assertions and the
+# entry read MISSED. That made a registry run under bash 3.2 red by one, as
+# the entries for inotifywait and socat did on a host without the tool.
+if bash -c '[ "${BASH_VERSINFO[0]}" -ge 4 ]' 2>/dev/null; then
 cat > "$SED_TMP" << 'SED'
 /^_ui_locale()/,/^}$/{
   s@^        if _ui_counts "[$]name" 2>/dev/null; then$@        if _ui_counts "$name"; then@
 }
 SED
 try "vnext_ui_locale_missing_quiet" "every screen opened under two warnings of bash where the shell's own LC_ALL names a locale"
+fi
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_locale()/,/^}$/{
@@ -26666,6 +26725,51 @@ SED
 try "vnext_kit_text_none_cut_walked" "the typed form of cleat kit wrapped two of its lines in a window under 37 columns"
 
 # ── End of the last step's entries ──────────────────────────────────────────
+
+# ── The mop-up after the last step ──────────────────────────────────────────
+
+# Two assertions on the engine's calls that could not fail: each looked for
+# a call that began with its verb, where the stand-in writes docker first.
+# A docker rm put right before the question of the rebuild offer, then one
+# on the no path of cleat start.
+cat > "$SED_TMP" << 'SED'
+/^_kit_prekit_offer()/,/^}$/{
+  s@^    if _ui_ask n "Rebuild now?"; then$@    docker rm -f "$cname" > /dev/null 2> /dev/null || true; if _ui_ask n "Rebuild now?"; then@
+}
+SED
+try "vnext_kit_prekit_no_engine_call_walked" "a y typed before the rebuild question of cleat kit was on the screen answered it"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_start()/,/^}$/{
+  s@^              info "Kept [$]{BOLD}[$]cname[$]{RESET}. Run @              docker rm -f "$cname" > /dev/null 2> /dev/null || true; info "Kept ${BOLD}$cname${RESET}. Run @
+}
+SED
+try "vnext_start_no_removes_nothing" "a no at Remove container and start fresh keeps the container" "$CLI" "$START_RESUME_BATS"
+
+# cleat egress open --always where nobody can be asked: its refusal, the
+# line that says how to answer yes and that it ends there.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_open_always()/,/^}$/{
+  s@^      error "cleat egress open --always opens every box, so it needs a terminal."$@      :@
+}
+SED
+try "vnext_egress_open_always_pipe_refusal" "egress open: --always on a pipe without --yes refuses" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_open_always()/,/^}$/{
+  s@^      _ui_ask_hint$@      :@
+}
+SED
+try "vnext_egress_open_always_pipe_hint" "egress open: --always on a pipe without --yes refuses" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_open_always()/,/^}$/{
+  /^      error "cleat egress open --always opens every box/,/^    fi$/s@^      return 1$@      :@
+}
+SED
+try "vnext_egress_open_always_pipe_ends" "egress open: --always on a pipe without --yes refuses" "$CLI" "$EGRESS_GATEWAY_BATS"
+
+# ── End of the mop-up's entries ─────────────────────────────────────────────
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

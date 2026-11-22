@@ -14663,7 +14663,10 @@ ssh"
   assert_output "exit 0, terminal sane"
   run pty_home_sum
   assert_output "$before"
-  run grep -cE '^(rm|stop|kill|run|create) ' "$DOCKER_CALLS"
+  # The stand-in writes every call as docker and its arguments. Until 2026-11
+  # this line looked for a call that began with the verb, which no line of
+  # that file does, so it passed with a docker rm right before the question.
+  run grep -cE '^docker (rm|stop|kill|run|create) ' "$DOCKER_CALLS"
   assert_output 0
 }
 

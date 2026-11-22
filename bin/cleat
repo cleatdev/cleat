@@ -1308,11 +1308,16 @@ _ui_rows_of() {                          # <line>
 # whole. The window is read as it is now, never from what a screen measured
 # before it gave way.
 #
+# With <room> the last row of the text ends that many columns before the
+# last one it may reach: the room for what is typed after it. The text's
+# last word is counted that much wider, on its last line alone, so the word
+# goes to a row of its own where the room would not be there behind it.
+#
 # Where nobody sits at a window that told its size (a pipe, a file, a test)
 # the text stays as it is: a script reads lines and a guess of 80 columns
 # would fold them for nobody.
-_ui_refold() {                           # <text>
-  local sz w rest line plain t ind pad row rl word wp out=""
+_ui_refold() {                           # <text> [<room>]
+  local sz w rest line plain t ind pad row rl word wp out="" keep=0 last
   _UI_T="$1"
   _is_tty || return 0
   sz="$(_term_size measured)"
@@ -1324,9 +1329,10 @@ _ui_refold() {                           # <text>
   while [ -n "$rest" ]; do
     line="${rest%%$'\n'*}"
     rest="${rest#*$'\n'}"
+    if [ -z "$rest" ]; then keep="${2:-0}"; fi
     _ui_plain "$line"
     plain="$_UI_T"
-    if [ "${#plain}" -le "$w" ]; then out+="$line"$'\n'; continue; fi
+    if [ $(( ${#plain} + keep )) -le "$w" ]; then out+="$line"$'\n'; continue; fi
     t="${plain%%[! ]*}"
     ind="${#t}"
     case "${plain:ind:2}" in "▸ "|"! "|"✔ "|"✖ ") ind=$(( ind + 2 )) ;; esac
@@ -1338,7 +1344,9 @@ _ui_refold() {                           # <text>
       word="${t%% *}"
       _ui_plain "$word"
       wp="$_UI_T"
-      if [ "$rl" -gt "$ind" ] && [ $(( rl + 1 + ${#wp} )) -gt "$w" ]; then
+      last=0
+      if [ "$word" = "$t" ]; then last="$keep"; fi
+      if [ "$rl" -gt "$ind" ] && [ $(( rl + 1 + ${#wp} + last )) -gt "$w" ]; then
         out+="$row"$'\n'
         row="$pad$word"
         rl=$(( ind + ${#wp} ))
@@ -1427,13 +1435,17 @@ _ui_page() {                             # <text>
 # The question is written as echo -e writes it: a colour by its name works
 # in it and a text from a file is made safe first, as for any printed line.
 # A question wider than the window is folded at its spaces (_ui_refold),
-# every row of it at the same four spaces.
+# every row of it at the same four spaces. The fold keeps four columns free
+# behind the bracket: the space this function writes after it and three for
+# an answer, the width of yes. Until 2026-11 it counted the question alone.
+# A question that ended in the last column but one was left whole, the
+# space took the last column and the answer began on the next row.
 _ui_ask() {                              # <y|n> <question>
   local d="[y/N]" a="" q
   if [ "${1:-n}" = y ]; then d="[Y/n]"; fi
   if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
   q="$(echo -en "    ${2:-} ${d}"; printf .)"
-  _ui_refold "${q%.}"
+  _ui_refold "${q%.}" 4
   printf '%s ' "$_UI_T"
   read -r a || return 1
   case "$a" in

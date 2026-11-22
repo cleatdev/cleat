@@ -201,7 +201,8 @@ teardown() { _common_teardown; }
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_line --partial "▸ Kept $cname. Run cleat rm then cleat to start fresh."
   refute_output --partial "Removed"
-  run grep -c "^rm " "$DOCKER_CALLS"
+  # Every recorded call begins with the word docker.
+  run grep -c "^docker rm " "$DOCKER_CALLS"
   assert_output 0
   # The end of input is a no as well.
   run cmd_start "$TEST_TEMP/project" < /dev/null

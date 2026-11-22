@@ -2235,6 +2235,61 @@ _widest_plain() {
   assert_output "    Delete it? [y/N] "
 }
 
+@test "screen kit: the fold of a question keeps room on its last row for the space after the bracket and an answer of three columns" {
+  # Until 2026-11 the fold counted the question alone. A question whose row
+  # ended in the last column but one was left whole, the space written after
+  # the bracket took the last column and the answer began on the next row.
+  # cleat config --project showed it in a window of 62 columns, where Create
+  # .cleat.env in <path>? [Y/n] was 61 wide. A window of 40 columns here:
+  # nothing is written in column 40, so a row may end in column 39.
+  _person_at 40
+  # 25 characters: four spaces, the question, a space and the bracket end in
+  # column 35. The space and yes end in column 39. Whole.
+  local q25="aaaa bbbb cccc dddd eeeee"
+  assert_equal "${#q25}" 25
+  run _ui_ask n "$q25" <<< "n"
+  assert_output "    aaaa bbbb cccc dddd eeeee [y/N] "
+  # One character more and yes would end in the last column: the bracket
+  # goes to a row of its own, at the same four spaces.
+  run _ui_ask n "${q25}e" <<< "n"
+  assert_output "    aaaa bbbb cccc dddd eeeeee
+    [y/N] "
+  run _ui_ask y "${q25}e" <<< "n"
+  assert_output "    aaaa bbbb cccc dddd eeeeee
+    [Y/n] "
+  # Up to the 29 characters that fitted the window without the room.
+  run _ui_ask n "${q25}eeee" <<< "n"
+  assert_output "    aaaa bbbb cccc dddd eeeeeeeee
+    [y/N] "
+  # The room stands behind the last word alone. A row above the last one
+  # still reaches column 39, as a row of any printed line does.
+  run _ui_ask n "aaaaaa bbbbbb cccccc dddddd eeeeeee gg hh" <<< "n"
+  assert_output "    aaaaaa bbbbbb cccccc dddddd eeeeeee
+    gg hh [y/N] "
+  # A question that is folded anyway keeps the room on its last row too.
+  # Here the bracket would have ended in column 37.
+  run _ui_ask n "aaaaaa bbbbbb cccccc dddddd eeeeeee gg hh iiiiiiiiii jjjjjjjjjj" <<< "n"
+  assert_output "    aaaaaa bbbbbb cccccc dddddd eeeeeee
+    gg hh iiiiiiiiii jjjjjjjjjj
+    [y/N] "
+  # The room is the room of a text's last line. A line above it is a
+  # printed line and may be 39 columns wide.
+  local l39="  aaaaaa bbbbbb cccccc dddddd eeeeeeeee"
+  assert_equal "${#l39}" 39
+  _ui_refold "$l39"$'\n'"  short" 4
+  assert_equal "$_UI_T" "$l39"$'\n'"  short"
+  # With no room asked a last line of 39 columns is whole as well, which is
+  # what every printed line gets.
+  _ui_refold "$l39"
+  assert_equal "$_UI_T" "$l39"
+  _ui_refold "$l39" 4
+  assert_equal "$_UI_T" "  aaaaaa bbbbbb cccccc dddddd"$'\n'"  eeeeeeeee"
+  # Where nobody sits at a window the question is one line, as before.
+  _is_tty() { return 1; }
+  run _ui_ask n "${q25}eeee" <<< "n"
+  assert_output "    aaaa bbbb cccc dddd eeeeeeeee [y/N] "
+}
+
 @test "screen kit: a typed line is two spaces, its label and one space. What is typed comes back without the spaces around it and the end of input is no line" {
   run _ui_ask_line "New name:" <<< "work"
   assert_success

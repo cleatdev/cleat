@@ -173,6 +173,7 @@ test/e2e/check.sh: does the egress cage still hold? One table, one verdict.
                        its bottle even so, to end what runs inside
   --bottle-name <n>    the bottle to use, default: check
   --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>
+  --no-progress        say nothing while a layer runs (see below)
   --help
 
 The quick check leaves out prove-bites, the scripts that need an engine of
@@ -196,8 +197,22 @@ itself (Debian's mirrors, the npm registry and GHCR), unless your daemon
 holds the harness's image cleat-mtval, which is then copied in. --keep-bottle
 keeps all of that for the next run.
 
+While a layer runs the check says where it is: the layer, how long it has
+run and how far it got. For unit and pty that is the tests done of how many,
+how many failed and the file bats is in. For the harness and the other case
+scripts it is the cases done of how many and the case that runs. For the
+bottle it is what the bottle tool is doing. Where an earlier run of the layer
+left its time, that is shown too. On a terminal this is one line that is
+rewritten in place every second. Off a terminal (a pipe, a log file, CI) it
+is one plain line every 30 seconds, with no carriage return and no escape
+sequence. Either way one line says how a layer ended as soon as it has. The
+table, the list for a person and the verdict are the same with and without
+all of this. --no-progress or CLEAT_E2E_PROGRESS=0 turns it off.
+
 Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
 default when unset. A full run may need more: BOTTLE_MEM=6g).
+CLEAT_E2E_PROGRESS=0 is --no-progress. CLEAT_E2E_PROGRESS_EVERY is the number
+of seconds between two progress lines off a terminal, 30 when unset.
 
 Exit 0 when every layer that ran passed, 1 when one failed or was stopped,
 2 on a usage error. The last line starts with PASS: or FAIL:.
@@ -207,7 +222,17 @@ Not run here: test/mutation_regressions.sh (hours) and test/integration
 EOF
 }
 
-say() { printf '%s\n' "$*"; }
+# Every line of this script goes through say or is printed after the last
+# layer has ended. say first takes away a status line that stands on a
+# terminal (see the progress below), so no line is ever written into one.
+P_DRAWN=0
+progress_clear() {
+  if [ "$P_DRAWN" = 1 ]; then
+    printf '\r\033[K'
+    P_DRAWN=0
+  fi
+}
+say() { progress_clear; printf '%s\n' "$*"; }
 die() { printf 'check: %s\n' "$*" >&2; exit 2; }
 
 ESC="$(printf '\033')"
@@ -221,7 +246,8 @@ is_layer() { [ -n "$(layer_field "$1" 1)" ]; }
 
 # ── Arguments ────────────────────────────────────────────────────────────────
 MODE=quick NATIVE=0 KEEP_BOTTLE=0 OPT_ONLY="" OPT_SKIP="" OPT_LIST=0
-BNAME="check" LOGS=""
+BNAME="check" LOGS="" PROGRESS=on
+case "${CLEAT_E2E_PROGRESS:-1}" in 0|off|no) PROGRESS=off ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --quick) MODE=quick ;;
@@ -233,6 +259,7 @@ while [ $# -gt 0 ]; do
     --skip) [ $# -ge 2 ] || die "--skip needs layer names"; OPT_SKIP="$OPT_SKIP $2"; shift ;;
     --bottle-name) [ $# -ge 2 ] || die "--bottle-name needs a name"; BNAME="$2"; shift ;;
     --logs) [ $# -ge 2 ] || die "--logs needs a directory"; LOGS="$2"; shift ;;
+    --no-progress) PROGRESS=off ;;
     --help|-h) usage; exit 0 ;;
     *) die "unknown argument: $1 (see --help)" ;;
   esac
@@ -274,6 +301,235 @@ record() {                               # <id> <result> <secs> <where> <detail>
   esac
 }
 result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2; exit }'; }
+
+# ── Progress ─────────────────────────────────────────────────────────────────
+# A layer runs for minutes, the unit layer for half an hour on a Mac. Until
+# 2026-11 this script printed one line when a layer started and nothing more
+# until it ended. Now it says where the layer is while it runs.
+#
+# No second process does that. A layer's command writes into a log file and
+# this shell waits for it. While it waits it looks at the log between two
+# short sleeps and says what the log shows. So there is no reader that could
+# outlive the check: when the command has ended, or a signal has stopped the
+# run, the loop is over and nothing of it is left. No sleep is longer than a
+# second, so the check goes on within a second of a layer's end. The first
+# sleeps are much shorter, so a layer that ends at once costs a few
+# hundredths of a second.
+#
+# On a terminal it is one status line, rewritten in place once a second (a
+# carriage return, the line cut to the window, an erase to the end of the
+# line). Off a terminal it is a plain line every P_EVERY seconds: a line for
+# every file or case that ends would be hundreds in a log and a line a
+# minute says as much to someone who looks at a CI job now and then. Either
+# way a line says how each layer ended as soon as it has.
+#
+# PROGRESS=off (--no-progress, CLEAT_E2E_PROGRESS=0) takes all of it away: no
+# line, no look at a log, no file of earlier times and the wait as it was.
+#
+# What is shown comes from text other programs wrote, so it is reduced to
+# printable ASCII first: no byte of a log can move the cursor.
+P_TTY=0
+if [ "$PROGRESS" = on ] && [ -t 1 ]; then
+  case "${TERM:-dumb}" in dumb) ;; *) P_TTY=1 ;; esac
+fi
+P_EVERY="${CLEAT_E2E_PROGRESS_EVERY:-30}"
+case "$P_EVERY" in ''|*[!0-9]*|0) P_EVERY=30 ;; esac
+# What the running command is, set by a layer before it starts one:
+#   P_KIND  tap     bats itself, handed files: P_LIST is "<file> <tests>" a line
+#           suite   ./test.sh whole: P_LIST is its files, one a line
+#           cases   a case script: P_LIST is "<id> <title>" a line, in run order
+#           plain   anything else: P_NOTE says what it does
+P_ID="" P_T0=0 P_KIND=plain P_NOTE="" P_LIST="" P_LAST=""
+
+fmt_secs() {                             # <seconds>: 42s or 35m02s
+  if [ "$1" -lt 60 ]; then printf '%ss' "$1"; else printf '%sm%02ds' "$(($1 / 60))" "$(($1 % 60))"; fi
+}
+
+# The tests of each file bats is handed, counted as bats counts them, so the
+# number of a test tells which file it is in.
+progress_tap() {                         # <test file>...
+  local f n
+  P_KIND=tap P_NOTE="" P_LIST=""
+  [ "$PROGRESS" = on ] || return 0
+  for f in "$@"; do
+    n="$(grep -c -E '^[[:blank:]]*@test[[:blank:]]' "$f" 2>/dev/null || true)"
+    P_LIST="$P_LIST$(basename "$f") ${n:-0}
+"
+  done
+}
+progress_suite() {
+  local f
+  P_KIND=suite P_NOTE="" P_LIST=""
+  [ "$PROGRESS" = on ] || return 0
+  for f in "$REPO"/test/unit/*.bats; do
+    if [ -f "$f" ]; then P_LIST="$P_LIST$(basename "$f")
+"; fi
+  done
+}
+# The cases a script will run, from its own --list, which needs no engine.
+# With a list of ids only those, in the order of the script.
+progress_cases() {                       # <script> [<ids, comma separated>]
+  P_KIND=cases P_NOTE="" P_LIST=""
+  [ "$PROGRESS" = on ] || return 0
+  P_LIST="$(bash "$SELF_DIR/$1" --list 2>/dev/null < /dev/null \
+    | awk -v only="${2:-}" 'BEGIN { n = split(only, a, ","); for (i = 1; i <= n; i++) pick[a[i]] = 1 }
+        /^[^[:space:]]/ && (only == "" || ($1 in pick)) { print }')"
+}
+progress_plain() {                       # <what the command does>
+  P_KIND=plain P_NOTE="$1" P_LIST=""
+}
+
+# One phrase for what the log shows, as it stands this moment.
+progress_text() {                        # <log>
+  [ -f "$1" ] || return 0
+  P_ROWS="$P_LIST" LC_ALL=C awk -v kind="$P_KIND" -v note="$P_NOTE" '
+    BEGIN {
+      n = split(ENVIRON["P_ROWS"], row, "\n")
+      for (i = 1; i <= n; i++) {
+        if (row[i] == "") continue
+        total++
+        id[total] = row[i]
+        sub(/[ \t].*$/, "", id[total])
+        rest[total] = row[i]
+        sub(/^[^ \t]*[ \t]*/, "", rest[total])
+        want[id[total]] = 1
+        if (kind == "tap") sum += rest[total]
+      }
+    }
+    {
+      gsub(/\033\[[0-9;?]*[A-Za-z]/, "")
+      gsub(/[^ -~]/, "")
+      if ($0 ~ /[^ ]/) last = $0
+      if ($0 ~ /^bottle: /) tool = substr($0, 9)
+    }
+    kind == "tap" {
+      if (!plan && $0 ~ /^1\.\.[0-9]+$/) plan = substr($0, 4) + 0
+      else if ($0 ~ /^ok /) done++
+      else if ($0 ~ /^not ok /) { done++; bad++ }
+    }
+    kind == "suite" {
+      if (!plan && match($0, /Running [0-9]+ test files/)) plan = substr($0, RSTART + 8) + 0
+      else if ($0 ~ /^ +[A-Za-z0-9_]+ +\([0-9]+ passed/) {
+        done++
+        tests += substr($2, 2)
+        if ($0 ~ / failed/) bad++
+      }
+    }
+    kind == "cases" {
+      if ($1 ~ /^(ok|FAIL|known|skip|blind|caught|MISSED)$/ && ($2 in want) && !seen[$2]++) {
+        done++
+        if ($1 == "FAIL" || $1 == "MISSED") bad++
+      }
+    }
+    END {
+      if (kind == "tap") {
+        if (!plan && !done) s = "bats is counting the tests"
+        else {
+          s = (done + 0) (plan ? " of " plan : "") " tests done, " (bad + 0) " failed"
+          if (plan && done >= plan) s = s ", bats is ending"
+          else if (plan && sum == plan) {
+            for (i = 1; i <= total; i++) {
+              upto += rest[i]
+              if (done < upto) { s = s ", in " id[i]; break }
+            }
+          }
+        }
+      } else if (kind == "suite") {
+        if (!plan) s = "the suite is starting"
+        else {
+          s = (done + 0) " of " plan " files done, " (bad + 0) " with a failed test, " (tests + 0) " tests passed"
+          if (done < plan && total == plan) s = s ", in " id[done + 1]
+        }
+      } else if (kind == "cases") {
+        s = (done + 0) " of " total " cases done, " (bad + 0) " failed"
+        if (!done) s = s ", getting ready" (last != "" ? ": " last : "")
+        else if (done < total) {
+          for (i = 1; i <= total; i++) if (!(id[i] in seen)) { s = s ", now " id[i] ": " rest[i]; break }
+        }
+      } else {
+        s = note
+        if (tool != "") s = s (s != "" ? ". " : "") "The bottle tool says: " tool
+        else if (s == "" && last != "") s = "its last line: " last
+      }
+      gsub(/[^ -~]/, "", s)
+      print s
+    }' "$1" 2>/dev/null
+}
+
+# The line shown for the running command: the layer, how long it has run,
+# where it is and what an earlier run of the layer took.
+progress_say() {                         # <log>
+  local text
+  text="$(progress_text "$1")"
+  printf '    %s %s: %s%s' "$P_ID" "$(fmt_secs "$((SECONDS - P_T0))")" "${text:-running}" "$P_LAST"
+}
+# On a terminal: the line again in place, cut one column short of the window
+# so that it never wraps. A window that does not say its width is taken for
+# 80 columns.
+progress_draw() {                        # <log>
+  local line cols
+  line="$(progress_say "$1")"
+  cols="$({ stty size < /dev/tty; } 2>/dev/null | awk '{ print $2 }')"
+  case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
+  [ "$cols" -ge 20 ] || cols=80
+  printf '\r%s\033[K' "${line:0:$((cols - 1))}"
+  P_DRAWN=1
+}
+
+# Waits while the command of run_logged runs and says where it is. Ends when
+# the command has ended or a signal has stopped the run. A signal that comes
+# during a sleep is acted on when the sleep is over, a second at the most. A
+# Ctrl-C at a terminal ends the sleep too, so there it is acted on at once.
+progress_watch() {                       # <log>
+  local log="$1" naps=0 next
+  next=$((SECONDS + P_EVERY))
+  while [ "$STOPPED" = 0 ] && kill -0 "$CHILD" 2>/dev/null; do
+    case "$naps" in
+      0) sleep 0.02 ;; 1) sleep 0.03 ;; 2) sleep 0.05 ;; 3|4) sleep 0.1 ;; 5) sleep 0.2 ;; 6) sleep 0.5 ;;
+      *) sleep 1 ;;
+    esac
+    naps=$((naps + 1))
+    if [ "$STOPPED" != 0 ] || ! kill -0 "$CHILD" 2>/dev/null; then break; fi
+    # Nothing is said of a command in its first second: most end before it.
+    [ "$naps" -ge 7 ] || continue
+    if [ "$P_TTY" = 1 ]; then
+      progress_draw "$log"
+    elif [ "$SECONDS" -ge "$next" ]; then
+      printf '%s\n' "$(progress_say "$log")"
+      next=$((SECONDS + P_EVERY))
+    fi
+  done
+  progress_clear
+}
+
+# What a layer took the last time it ran to its end, kept in one small file
+# beside the directories of the runs. Nothing fancier than that is made of
+# it: it is shown as it is, with how that run ended. A file that cannot be
+# written or read changes nothing but that.
+DUR_FILE="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check/last-times"
+duration_last() {                        # <layer id>: sets P_LAST
+  local row res secs
+  P_LAST=""
+  [ "$PROGRESS" = on ] || return 0
+  row="$(grep -F -e "$MODE|$NATIVE|$1|" "$DUR_FILE" 2>/dev/null | tail -n 1)"
+  res="$(printf '%s' "$row" | cut -d'|' -f4)"
+  secs="$(printf '%s' "$row" | cut -d'|' -f5)"
+  case "$secs" in ''|*[!0-9]*) return 0 ;; esac
+  case "$res" in ok|FAIL) ;; *) return 0 ;; esac
+  P_LAST=" (last run: $res after $(fmt_secs "$secs"))"
+}
+duration_keep() {                        # <layer id> <result> <seconds>
+  local key="$MODE|$NATIVE|$1" tmp="$DUR_FILE.$$"
+  [ "$PROGRESS" = on ] || return 0
+  case "$2" in ok|FAIL) ;; *) return 0 ;; esac
+  mkdir -p "$(dirname "$DUR_FILE")" 2>/dev/null || return 0
+  {
+    grep -v -F -e "$key|" "$DUR_FILE" 2>/dev/null
+    printf '%s|%s|%s\n' "$key" "$2" "$3"
+  } > "$tmp" 2>/dev/null && mv -f "$tmp" "$DUR_FILE" 2>/dev/null
+  rm -f "$tmp" 2>/dev/null
+  return 0
+}
 
 # How a layer's command is started. Two things bash cannot do for it:
 #
@@ -328,8 +584,22 @@ run_logged() {                           # <log file> <command...>
   shift
   as_own_group "$@" > "$log" 2>&1 < /dev/null &
   CHILD=$!
-  wait "$CHILD" 2>/dev/null
-  rc=$?
+  if [ "$PROGRESS" = on ]; then
+    # Back when the command has ended or a signal has stopped the run. It
+    # takes the place of the first wait below and reaps nothing.
+    progress_watch "$log"
+    if [ "$STOPPED" = 1 ]; then
+      # What a wait that a signal ended would have said: the run was
+      # stopped, whatever the command goes on to end with.
+      rc=143
+    else
+      wait "$CHILD" 2>/dev/null
+      rc=$?
+    fi
+  else
+    wait "$CHILD" 2>/dev/null
+    rc=$?
+  fi
   if [ "$STOPPED" = 1 ]; then
     # A signal ended the wait and on_signal passed it on. The command is
     # waited for once more, so a harness on this machine's own daemon gets
@@ -338,6 +608,7 @@ run_logged() {                           # <log file> <command...>
     wait "$CHILD" 2>/dev/null
   fi
   CHILD=""
+  progress_plain ""
   return "$rc"
 }
 on_signal() {
@@ -411,6 +682,7 @@ bottle_prepare() {
   # Ours from here on, so a bottle that was half made is removed too.
   BOTTLE_OURS=1
   BOTTLE_STATE=up
+  progress_plain "starting the bottle"
   if ! run_logged "$LOGS/bottle-up.out" bash "$BOTTLE" up "$BNAME"; then
     why="$(bottle_refusal "$LOGS/bottle-up.out")"
     BOTTLE_STATE=failed BOTTLE_WHY="the bottle did not start${why:+: $why}. See $LOGS/bottle-up.out"
@@ -420,6 +692,7 @@ bottle_prepare() {
   # The bottle tool copies the files git tracks and refuses a tree that is
   # no git checkout. A file that was not added yet stays behind, which the
   # tool says and bottle_said passes on.
+  progress_plain "copying this tree into the bottle"
   if ! run_logged "$LOGS/bottle-push.out" bash "$BOTTLE" push "$BNAME" "$REPO" cli; then
     why="$(bottle_refusal "$LOGS/bottle-push.out")"
     BOTTLE_STATE=failed BOTTLE_WHY="this tree could not be copied into the bottle${why:+: $why}. See $LOGS/bottle-push.out"
@@ -435,6 +708,7 @@ bottle_prepare() {
   # such image is the common case and no failure: the bottle tool says so
   # and the harness builds.
   if [ "$was_there" = 0 ] && [ "$STOPPED" = 0 ]; then
+    progress_plain "copying the box image of this machine into the bottle"
     if run_logged "$LOGS/bottle-seed.out" bash "$BOTTLE" seed "$BNAME"; then
       say "  the box image this machine's daemon holds was copied into the bottle"
     fi
@@ -477,6 +751,7 @@ l_lint() {
     return
   fi
   rc=0
+  progress_plain "portlint reads the test scripts"
   run_logged "$LOGS/lint.out" python3 "$SELF_DIR/lib/portlint.py" || rc=$?
   last="$(tail -n 1 "$LOGS/lint.out" 2>/dev/null | sed 's/^portlint: //')"
   if [ "$rc" != 0 ]; then
@@ -490,6 +765,7 @@ l_lint() {
     done
     rc=0
     # check.sh is one of them, so the list is never empty.
+    progress_plain "shellcheck reads ${#files[@]} scripts"
     run_logged "$LOGS/lint-shellcheck.out" shellcheck --shell=bash --severity=error "${files[@]}" || rc=$?
     if [ "$rc" != 0 ]; then
       L_RESULT=FAIL L_DETAIL="shellcheck found errors, see lint-shellcheck.out"
@@ -523,6 +799,7 @@ l_unit() {
   if [ "$MODE" = full ]; then
     # The suite fails by itself when more tests skipped for a missing tool
     # than the number it is handed. Without that number it would not.
+    progress_suite
     run_logged "$LOGS/unit.out" env "TEST_MAX_SKIPPED=$budget" "$REPO/test.sh" || rc=$?
     line="$(strip_ansi < "$LOGS/unit.out" | grep -E '^ *[0-9]+ total ' | tail -n 1 | sed 's/^ *//')"
     over="$(strip_ansi < "$LOGS/unit.out" | grep -E 'skipped for a missing tool, budget is' | tail -n 1 | sed 's/^ *//')"
@@ -550,6 +827,7 @@ l_unit() {
     L_RESULT=FAIL L_DETAIL="no egress unit files under test/unit"
     return
   fi
+  progress_tap "${files[@]}"
   run_logged "$LOGS/unit.out" "$REPO/test.sh" "${files[@]}" || rc=$?
   counts="$(tap_counts "$LOGS/unit.out")"
   # shellcheck disable=SC2086
@@ -611,6 +889,7 @@ l_pty() {
     fi
     return
   fi
+  progress_tap "${files[@]}"
   run_logged "$LOGS/pty.out" "$REPO/test.sh" "${files[@]}" || rc=$?
   counts="$(tap_counts "$LOGS/pty.out")"
   # shellcheck disable=SC2086
@@ -639,7 +918,7 @@ quick_cases() {
 
 # Runs one script of test/e2e where its layer belongs and reads its verdict.
 run_script() {                           # <layer id> <script name> <place: engine|owned|bottle> <arguments>
-  local id="$1" script="$2" place="$3" args="$4" rc=0 line native=0 assume=1 inlogs
+  local id="$1" script="$2" place="$3" args="$4" rc=0 line native=0 assume=1 inlogs only=""
   if [ ! -f "$SELF_DIR/$script" ]; then
     # A layer that was asked for and has no script proved nothing. That is
     # a failure and never a row that reads as left out: a script that was
@@ -662,8 +941,12 @@ run_script() {                           # <layer id> <script name> <place: engi
   if takes_flag "$script" "--i-own-this-daemon"; then
     if [ "$native" = 0 ] || [ -e "$OWNED_MARK" ]; then args="--i-own-this-daemon $args"; fi
   fi
+  # The cases the script is asked for, for the progress: the ids after
+  # --only, or every case of its list.
+  case "$args" in *"--only "*) only="${args##*--only }"; only="${only%% *}" ;; esac
   if [ "$native" = 1 ]; then
     L_WHERE=native
+    progress_cases "$script" "$only"
     # shellcheck disable=SC2086
     run_logged "$LOGS/$id.out" bash "$SELF_DIR/$script" $args || rc=$?
   else
@@ -672,6 +955,7 @@ run_script() {                           # <layer id> <script name> <place: engi
       L_RESULT=FAIL L_DETAIL="$BOTTLE_WHY"
       return
     fi
+    progress_cases "$script" "$only"
     run_logged "$LOGS/$id.out" bash "$BOTTLE" exec "$BNAME" "cd cli && ./test/e2e/$script $args" || rc=$?
     if [ "$rc" != 0 ]; then
       # The evidence of a failed run, out of the bottle before it is removed.
@@ -723,6 +1007,7 @@ l_facts() {
     L_RESULT=FAIL L_DETAIL="test/e2e/host-facts.sh is not in this tree"
     return
   fi
+  progress_plain "host-facts.sh reads the engine facts"
   # Without --native not even a question goes to this machine's daemon.
   if [ "$NATIVE" = 1 ]; then
     run_logged "$LOGS/facts.out" bash "$SELF_DIR/host-facts.sh" --tsv "$LOGS/host-facts.tsv" || rc=$?
@@ -776,11 +1061,22 @@ for id in $(layer_ids); do
   say "  running $id: $(layer_field "$id" 4)"
   L_RESULT="" L_DETAIL="" L_WHERE=""
   t0=$SECONDS
+  P_ID="$id" P_T0=$t0
+  duration_last "$id"
   "l_$id"
   if [ "$STOPPED" = 1 ]; then
     L_RESULT=stop L_DETAIL="stopped by a signal"
   fi
   record "$id" "${L_RESULT:-FAIL}" "$((SECONDS - t0))" "${L_WHERE:--}" "${L_DETAIL:-the layer set no result}"
+  if [ "$PROGRESS" = on ]; then
+    # How the layer ended, at once. The table below says it again in its
+    # own form, which this line does not have: nothing that reads a row of
+    # the table reads this.
+    how="${L_RESULT:-FAIL}"
+    if [ "$how" = - ]; then how="not counted"; fi
+    say "  ended   $id: $how after $(fmt_secs "$((SECONDS - t0))"). ${L_DETAIL:-the layer set no result}"
+    duration_keep "$id" "${L_RESULT:-FAIL}" "$((SECONDS - t0))"
+  fi
 done
 
 bottle_remove

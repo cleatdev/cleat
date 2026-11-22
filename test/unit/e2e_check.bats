@@ -28,6 +28,10 @@ setup() {
   printf '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true}\n' > "$TEST_TEMP/dd-check/settings-store.json"
   : > "$CALLS"
   export STUB CALLS
+  # check.sh keeps what each layer took under this root, which is HOME when
+  # nothing names one. A root left in the environment would be one file for
+  # every test here.
+  unset CLEAT_E2E_ROOT
   # The copy looks for the file that marks a throwaway engine in the test's
   # own directory, so a test can make it and none depends on this host's /etc.
   OWNED="$TEST_TEMP/owned-engine-mark"
@@ -43,6 +47,22 @@ setup() {
   PORTLINT="$PROJECT_ROOT/test/e2e/lib/portlint.py"
   FACTS="$PROJECT_ROOT/test/e2e/host-facts.sh"
 
+  # What a stand-in prints when a test gave it a text: the file as it is. A
+  # line "PAUSE <seconds>" is not printed: the stand-in sleeps there, so a
+  # test can hold a layer at a place of its log and read what the check says
+  # of it meanwhile.
+  cat > "$STUB/said" <<'SH'
+#!/usr/bin/env bash
+if ! grep -q '^PAUSE ' "$1"; then exec cat "$1"; fi
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    "PAUSE "*) sleep "${line#PAUSE }" ;;
+    *) printf '%s\n' "$line" ;;
+  esac
+done < "$1"
+SH
+  chmod +x "$STUB/said"
+
   # test.sh: the suite, or the files it is handed.
   cat > "$TREE/test.sh" <<'SH'
 #!/usr/bin/env bash
@@ -56,7 +76,7 @@ case "$names" in *egress_pty.bats*) key=pty ;; esac
 printf 'test.sh%s\n' "$names" >> "$CALLS"
 echo "${TEST_MAX_SKIPPED:-unset}" > "$STUB/$key.budget"
 if [ -f "$STUB/$key.out" ]; then
-  cat "$STUB/$key.out"
+  "$STUB/said" "$STUB/$key.out"
 elif [ "$key" = suite ]; then
   printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (40 passed)\n  All tests passed\n  43 total  43 passed  (9s)\n'
 else
@@ -102,7 +122,7 @@ if [ -f "$STUB/$me.cleans-up" ]; then
   wait $!
 fi
 [ -f "$STUB/$me.sleep" ] && { : > "$STUB/$me.started"; sleep "$(cat "$STUB/$me.sleep")"; }
-if [ -f "$STUB/$me.out" ]; then cat "$STUB/$me.out"; else printf 'ok    E01   shape\nPASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n'; fi
+if [ -f "$STUB/$me.out" ]; then "$STUB/said" "$STUB/$me.out"; else printf 'ok    E01   shape\nPASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n'; fi
 exit "$(cat "$STUB/$me.rc" 2>/dev/null || echo 0)"
 SH
     } > "$TREE/test/e2e/$s.sh"
@@ -129,6 +149,8 @@ default=0
 [ "$verb" = seed ] && default=2
 # What the real tool says on stderr while it works, when a test wants it said.
 if [ -f "$STUB/bottle-$verb.says" ]; then cat "$STUB/bottle-$verb.says" >&2; fi
+# A verb that takes a while, when a test wants to see the check wait for it.
+if [ -f "$STUB/bottle-$verb.sleep" ]; then sleep "$(cat "$STUB/bottle-$verb.sleep")"; fi
 rc="$(cat "$STUB/bottle-$verb.rc" 2>/dev/null || echo "$default")"
 [ "$rc" = 0 ] || { echo "bottle: $verb refused"; exit "$rc"; }
 if [ "$verb" = exec ]; then cd "$BOTTLE_WORK" && exec bash -c "$3"; fi
@@ -1013,6 +1035,329 @@ mac_harness_output() {
   run cat "$CALLS"
   assert_line "bottle down finished"
   refute_line "bottle down interrupted"
+}
+
+# ── check.sh: what it says while a layer runs ────────────────────────────────
+# Until 2026-11 a run printed one line when a layer started and nothing until
+# it ended, half an hour later for the unit layer on a Mac. These tests hold
+# what it says in between and that nothing else changed by it: the table,
+# the list for a person and the verdict.
+#
+# A stand-in is held at a place of its output with a line "PAUSE <seconds>"
+# (see said in setup). The progress is read off the log every second, so a
+# place that is held for three seconds is said at least once: that is what
+# bounds each of these tests. Off a terminal CLEAT_E2E_PROGRESS_EVERY=1 asks
+# for a line a second where a person gets one every thirty.
+
+# A program that runs a command in a pseudo-terminal of <rows>x<columns> and
+# writes what the terminal was sent to a file, one line a line. A carriage
+# return alone is written as a line that starts with <CR> and the erase to
+# the end of the line as <EL>, so a test reads a status line that was
+# rewritten in place as text. A pseudo-terminal by a small program and not
+# the driver of test/pty: that one judges every screen by the rules of
+# cleat's own screens, which a status line of a test script is not.
+terminal_tool() {
+  cat > "$TEST_TEMP/in-a-terminal.py" <<'PY'
+import fcntl, os, pty, select, signal, struct, sys, termios, time
+rows, cols = [int(v) for v in sys.argv[1].split("x")]
+pid, fd = pty.fork()
+if pid == 0:
+    fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+    os.environ["TERM"] = "xterm"
+    os.execvp(sys.argv[3], sys.argv[3:])
+out = b""
+deadline = time.time() + 120
+while True:
+    ready, _, _ = select.select([fd], [], [], 0.05)
+    if ready:
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            break
+        if not data:
+            break
+        out += data
+    if time.time() > deadline:
+        os.kill(pid, signal.SIGKILL)
+        break
+_, status = os.waitpid(pid, 0)
+text = out.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n<CR>").replace("\x1b[K", "<EL>")
+with open(sys.argv[2], "w") as f:
+    f.write(text)
+sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 99)
+PY
+}
+# check.sh in a terminal of that size. What the terminal was sent is in
+# $TEST_TEMP/terminal.out. The system's python3 runs the tool: the one first
+# in PATH for check.sh is the stand-in for the lint.
+check_in_terminal() {                    # <rows>x<columns> <argument of check.sh>...
+  local size="$1" py
+  shift
+  py="$(command -v python3)"
+  terminal_tool
+  run "$py" "$TEST_TEMP/in-a-terminal.py" "$size" "$TEST_TEMP/terminal.out" \
+    env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd-check" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+    bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" "$@"
+}
+# A harness of three cases that stops for three seconds after its first and
+# after its second, which fails. The row of its setup is no case and the
+# row of the first case comes twice.
+paced_harness() {
+  printf '%s\n' \
+    'ok    setup policy written   1s' \
+    'ok    E01   shape   0s' \
+    'ok    E01   shape   0s' \
+    'PAUSE 3' \
+    'FAIL  E20   a denial   1s' \
+    'PAUSE 3' \
+    'ok    E90   refusing engine   0s' \
+    'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+}
+# What a run printed with every time in it replaced by a word, so two runs
+# can be held against each other.
+without_times() {
+  sed -e 's/[0-9][0-9]*m[0-9][0-9]*s/TIME/g' -e 's/ [0-9][0-9]*s / TIME /g' -e 's/ *TIME/ TIME/g'
+}
+
+@test "check: off a terminal a case script that runs says the cases done of how many, how many failed and the case that runs, a plain line at each interval" {
+  paced_harness
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only lint,real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial$'
+  assert_line --regexp '^    real [0-9]+s: 2 of 3 cases done, 1 failed, now E90: refusing engine$'
+  # The row of the setup was counted as no case and the row that came
+  # twice as one: neither line above could read as it does otherwise.
+  refute_line --partial " of 4 cases"
+  # How each layer ended, as soon as it had.
+  assert_line --regexp '^  ended   lint: ok after [0-9]+s\. 9 file\(s\), no finding by the rules'
+  assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed, 0 known gaps still open'
+  # Not one carriage return and not one escape sequence.
+  run grep -c -e $'\r' -e $'\033' <<< "$output"
+  assert_output 0
+  # At the default interval of thirty seconds a run this short says nothing
+  # while a layer runs.
+  check --only real
+  assert_success
+  refute_line --regexp '^    real [0-9]+s: '
+  assert_line --regexp '^  ended   real: ok after '
+}
+
+@test "check: the unit and the terminal layer say the tests done of the plan, how many failed and the file bats is in" {
+  # Two tests in the first file, one in each of the others, counted as bats
+  # counts them. The stand-in for bats stops while the third test runs and
+  # again while the fourth does.
+  printf '@test "a" {\n}\n  @test "b" {\n}\n# @test "no test" {\n' > "$TREE/test/unit/egress_alpha.bats"
+  printf '@test "c" {\n}\n' > "$TREE/test/unit/egress_beta.bats"
+  printf '@test "d" {\n}\n' > "$TREE/test/unit/e2e_gamma.bats"
+  printf '%s\n' '1..4' 'ok 1 a' 'not ok 2 b' '# (in test file egress_alpha.bats, line 3)' 'PAUSE 3' 'ok 3 c # skip no such tool' 'PAUSE 3' 'ok 4 d' > "$STUB/unit.out"
+  echo 1 > "$STUB/unit.rc"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only unit
+  assert_failure 1
+  assert_line --regexp '^    unit [0-9]+s: 2 of 4 tests done, 1 failed, in egress_beta\.bats$'
+  assert_line --regexp '^    unit [0-9]+s: 3 of 4 tests done, 1 failed, in e2e_gamma\.bats$'
+  assert_line --regexp '^  ended   unit: FAIL after [0-9]+s\. 2 passed, 1 failed in 3 egress files'
+  # The terminal layer the same way, with its one file.
+  printf '@test "p" {\n}\n@test "q" {\n}\n' > "$TREE/test/unit/egress_pty.bats"
+  printf '%s\n' '1..2' 'ok 1 p' 'PAUSE 3' 'ok 2 q' > "$STUB/pty.out"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only pty
+  assert_success
+  assert_line --regexp '^    pty [0-9]+s: 1 of 2 tests done, 0 failed, in egress_pty\.bats$'
+  # A plan that is not the sum of the files names no file: a wrong one
+  # would be worse than none.
+  printf '%s\n' '1..3' 'ok 1 p' 'PAUSE 3' 'ok 2 q' 'ok 3 r' > "$STUB/pty.out"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only pty
+  assert_success
+  assert_line --regexp '^    pty [0-9]+s: 1 of 3 tests done, 0 failed \(last run: ok after [0-9]+s\)$'
+}
+
+@test "check full: the whole suite says the files done of how many, those with a failed test, the tests passed and the file it is in" {
+  # The suite prints a row when a file has ended. The stand-in stops after
+  # the row of the first file and after the row of the second, which failed.
+  # ESC[2m and ESC[0m stand around a row as in the real suite's output.
+  printf '%s\n' '  Running 5 test files...' '' \
+    "  ✔ e2e_gamma  $(printf '\033[2m')(4 passed)$(printf '\033[0m')" 'PAUSE 3' \
+    '  ✖ egress_alpha  (2 passed, 1 failed)' 'PAUSE 3' \
+    '  ✔ egress_beta  (3 passed)' '  ✔ egress_pty  (40 passed)' '  ✔ other  (1 passed)' \
+    '  1 test(s) failed' '  51 total  50 passed  1 failed  (9s)' > "$STUB/suite.out"
+  echo 1 > "$STUB/suite.rc"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --full --only unit
+  assert_failure 1
+  assert_line --regexp '^    unit [0-9]+s: 1 of 5 files done, 0 with a failed test, 4 tests passed, in egress_alpha\.bats$'
+  assert_line --regexp '^    unit [0-9]+s: 2 of 5 files done, 1 with a failed test, 6 tests passed, in egress_beta\.bats$'
+  assert_line --regexp '^  ended   unit: FAIL after [0-9]+s\. 51 total  50 passed  1 failed  \(9s\)$'
+}
+
+@test "check: while the bottle starts and takes the tree and the box image, the progress says which and what the bottle tool said last" {
+  echo 3 > "$STUB/bottle-up.sleep"
+  echo 3 > "$STUB/bottle-push.sleep"
+  echo 3 > "$STUB/bottle-seed.sleep"
+  echo 0 > "$STUB/bottle-seed.rc"
+  printf 'bottle: building cleat-e2e-engine:abc123 from an engine directory (about a minute)\n' > "$STUB/bottle-up.says"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: starting the bottle\. The bottle tool says: building cleat-e2e-engine:abc123 from an engine directory \(about a minute\)$'
+  assert_line --regexp '^    real [0-9]+s: copying this tree into the bottle$'
+  assert_line --regexp '^    real [0-9]+s: copying the box image of this machine into the bottle$'
+  # The seconds are those of the layer and go on from one command to the next.
+  run sed -n 's/^    real \([0-9]*\)s: copying the box image.*/\1/p' <<< "$output"
+  run test "$(printf '%s\n' "$output" | head -n 1)" -ge 6
+  assert_success
+}
+
+@test "check: on a terminal the progress is one line rewritten in place and cut to the window, which gives way to the line that says how the layer ended" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  paced_harness
+  check_in_terminal 24x60 --only lint,real
+  assert_success
+  run cat "$TEST_TEMP/terminal.out"
+  # A carriage return, the line, an erase to the end of the line and no
+  # line feed. The window has 60 columns and the line 59: it cannot wrap.
+  assert_line --regexp '^<CR>    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial<EL>$'
+  assert_line --regexp '^<CR>    real [0-9]+s: 2 of 3 cases done, 1 failed, now E90: refusing<EL>$'
+  # The line is taken away and the result stands where it was.
+  assert_line --regexp '^<CR><EL>  ended   real: ok after [0-9]+s\. 3 ok, 0 failed, 0 known gaps still open'
+  # A layer that ended in its first second drew no status line at all.
+  assert_line --regexp '^  ended   lint: ok after '
+  refute_line --regexp '^<CR>    lint '
+  # No line is as wide as the window and nothing but those two sequences
+  # was sent: no other escape reached the terminal.
+  run awk '/^<CR>    / { sub(/^<CR>/, ""); sub(/<EL>$/, ""); if (length($0) > 59) n++ } END { print n + 0 }' "$TEST_TEMP/terminal.out"
+  assert_output 0
+  run grep -c $'\033' "$TEST_TEMP/terminal.out"
+  assert_output 0
+  # The verdict is the last line and the table stands whole under the
+  # progress, as off a terminal.
+  run tail -n 1 "$TEST_TEMP/terminal.out"
+  assert_output --regexp '^PASS: 2 layers ok, 8 not run\. The quick check took '
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^  real +ok +[0-9]+s +bottle +3 ok, 0 failed, 0 known gaps still open'
+  # A terminal that says it is dumb gets the plain lines.
+  rm -f "$TEST_TEMP/terminal.out"
+  sed -i.bak 's/os.environ\["TERM"\] = "xterm"/os.environ["TERM"] = "dumb"/' "$TEST_TEMP/in-a-terminal.py"
+  run "$(command -v python3)" "$TEST_TEMP/in-a-terminal.py" 24x60 "$TEST_TEMP/terminal.out" \
+    env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real
+  assert_success
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial \(last run: ok after [0-9]+s\)$'
+  refute_line --partial "<CR>"
+}
+
+@test "check: --no-progress and CLEAT_E2E_PROGRESS=0 say nothing while a layer runs, off a terminal and on one, and every other line is the same" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  paced_harness
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only lint,real,facts
+  assert_success
+  printf '%s\n' "$output" > "$TEST_TEMP/with.out"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only lint,real,facts --no-progress
+  assert_success
+  printf '%s\n' "$output" > "$TEST_TEMP/without.out"
+  refute_line --regexp '^    real [0-9]+s: '
+  refute_line --partial "  ended   "
+  # The run with progress less its own lines is the run without, to the
+  # byte once the times are out: the table, the list and the verdict.
+  run grep -c -E '^(    real [0-9]+s: |  ended   )' "$TEST_TEMP/with.out"
+  refute_output 0
+  grep -v -E '^(    real [0-9]+s: |  ended   )' "$TEST_TEMP/with.out" | without_times > "$TEST_TEMP/with.rest"
+  without_times < "$TEST_TEMP/without.out" > "$TEST_TEMP/without.rest"
+  run diff "$TEST_TEMP/with.rest" "$TEST_TEMP/without.rest"
+  assert_success
+  # The variable does what the switch does.
+  CLEAT_E2E_PROGRESS=0 CLEAT_E2E_PROGRESS_EVERY=1 check --only lint,real,facts
+  assert_success
+  refute_line --regexp '^    real [0-9]+s: '
+  refute_line --partial "  ended   "
+  # On a terminal as well: not one carriage return is sent.
+  check_in_terminal 24x60 --only real --no-progress
+  assert_success
+  run grep -c -e '<CR>' -e '  ended   ' "$TEST_TEMP/terminal.out"
+  assert_output 0
+  # Nothing of an earlier run's times is kept without progress.
+  run test -e "$HOME/.cleat-e2e/check/last-times"
+  assert_success
+  rm -f "$HOME/.cleat-e2e/check/last-times"
+  check --only lint --no-progress
+  assert_success
+  run test -e "$HOME/.cleat-e2e/check/last-times"
+  assert_failure
+}
+
+@test "check: the time a layer took is kept beside the runs and shown at the next run of that layer, with how it ended" {
+  paced_harness
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real
+  assert_success
+  # The first run had no earlier one to name.
+  refute_line --partial "last run:"
+  run cat "$HOME/.cleat-e2e/check/last-times"
+  assert_output --regexp '^quick\|0\|real\|ok\|[0-9]+$'
+  # A layer that failed leaves its time too, with the word.
+  printf 'quick|0|real|FAIL|2112\nfull|0|real|ok|77\n' > "$HOME/.cleat-e2e/check/last-times"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial \(last run: FAIL after 35m12s\)$'
+  # The row of this layer in this kind of check is replaced and no other.
+  run cat "$HOME/.cleat-e2e/check/last-times"
+  assert_line "full|0|real|ok|77"
+  assert_line --regexp '^quick\|0\|real\|ok\|[0-9]+$'
+  refute_line --partial "2112"
+  # A layer that was stopped or left out leaves none, and a file nobody can
+  # read as times is passed over.
+  printf 'not a row\nquick|0|real|ok|soon\n' > "$HOME/.cleat-e2e/check/last-times"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real --skip lint
+  assert_success
+  refute_line --partial "last run:"
+  run grep -c -E '^quick\|0\|(lint|unit)\|' "$HOME/.cleat-e2e/check/last-times"
+  assert_output 0
+}
+
+@test "check: nothing of the progress is left when the check has ended, after a run to its end and after a signal" {
+  # The check writes into a pipe. Whatever it started that still holds the
+  # pipe keeps its reader waiting. The reader has two seconds to see the end
+  # after the check itself is gone: no sleep of the progress is longer than
+  # one.
+  paced_harness
+  mkfifo "$TEST_TEMP/pipe"
+  cat "$TEST_TEMP/pipe" > "$TEST_TEMP/out" 3>&- &
+  reader=$!
+  env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real \
+    > "$TEST_TEMP/pipe" 2>&1 < /dev/null 3>&- &
+  pid=$!
+  rc=0
+  wait "$pid" || rc=$?
+  n=0
+  while kill -0 "$reader" 2>/dev/null && [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+  run kill -0 "$reader"
+  assert_failure
+  run echo "$rc"
+  assert_output 0
+  run cat "$TEST_TEMP/out"
+  assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done'
+  # After a signal, sent while the progress watches the harness.
+  rm -f "$STUB/egress-real.out" "$TEST_TEMP/out"
+  echo 8 > "$STUB/egress-real.sleep"
+  cat "$TEST_TEMP/pipe" > "$TEST_TEMP/out" 3>&- &
+  reader=$!
+  env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real \
+    > "$TEST_TEMP/pipe" 2>&1 < /dev/null 3>&- &
+  pid=$!
+  n=0
+  while ! grep -q '^    real [0-9]*s: ' "$TEST_TEMP/out" 2>/dev/null && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  kill -TERM "$pid"
+  rc=0
+  wait "$pid" || rc=$?
+  n=0
+  while kill -0 "$reader" 2>/dev/null && [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+  run kill -0 "$reader"
+  assert_failure
+  run echo "$rc"
+  assert_output 1
+  run cat "$TEST_TEMP/out"
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready'
+  assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+  assert_line --regexp '^  ended   real: stop after [0-9]+s\. stopped by a signal$'
+  run tail -n 1 "$TEST_TEMP/out"
+  assert_output --regexp '^FAIL: stopped by a signal after '
+  run cat "$CALLS"
+  assert_line "bottle down check"
 }
 
 # ── portlint: the tripwire ───────────────────────────────────────────────────

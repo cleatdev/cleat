@@ -17,10 +17,12 @@ setup() {
   printf '#!/bin/sh\necho "$*" >> "$DOCKER_ASKED"\nexit 1\n' > "$TEST_TEMP/stubbin/docker"
   chmod +x "$TEST_TEMP/stubbin/docker"
   FM_PID=""
+  FM_PIDS=""
 }
 
 teardown() {
-  if [ -n "$FM_PID" ]; then kill "$FM_PID" 2>/dev/null || true; fi
+  local p
+  for p in $FM_PIDS; do kill "$p" 2>/dev/null || true; done
   _common_teardown 2>/dev/null || true
 }
 
@@ -36,20 +38,78 @@ fn_of() {                                # <script> <function>...
   done
 }
 
-# The stand-in on a free port, its script and its record under TEST_TEMP.
-fm_start() {                             # <script json>
+# The stand-in with its script and its record under TEST_TEMP, on a port the
+# kernel hands it. FM_PORT is read off the stand-in's own "listening" line:
+# no second process picks a port that a third can take before it is bound.
+# A port may be given, for the tests of that.
+#
+# When the stand-in does not come up within FM_WAIT tenths of a second (ten
+# seconds unless a test says less), the failure says what the stand-in
+# printed and whether its process is still running, so that a failure on a
+# machine nobody can look into explains itself. A stand-in that did not come
+# up is ended here: nothing of a failed start is left running.
+fm_start() {                             # <script json> [<port>]
   need_python
-  FM_PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  local i=0 line state
   printf '%s\n' "$1" > "$TEST_TEMP/script.json"
   : > "$TEST_TEMP/requests.jsonl"
-  python3 "$FAKEMODEL" "$FM_PORT" "$TEST_TEMP/script.json" "$TEST_TEMP/requests.jsonl" > "$TEST_TEMP/fm.out" 2>&1 &
+  # Emptied here and not by the redirection of the background command, which
+  # opens the file some time after this function went on: the loop below
+  # would read the line of a stand-in started before this one.
+  : > "$TEST_TEMP/fm.out"
+  # Without descriptor 3, which is where bats writes its results: a stand-in
+  # that outlived its test would keep the whole file waiting for its end.
+  python3 "$FAKEMODEL" "${2:-0}" "$TEST_TEMP/script.json" "$TEST_TEMP/requests.jsonl" >> "$TEST_TEMP/fm.out" 2>&1 3>&- &
   FM_PID=$!
-  local i=0
-  while ! grep -q 'listening' "$TEST_TEMP/fm.out" 2>/dev/null; do
+  FM_PIDS="$FM_PIDS $FM_PID"
+  FM_PORT=""
+  while [ "$i" -lt "${FM_WAIT:-100}" ]; do
+    # read is true only for a line that has its end, so a port is never
+    # taken from a line half written.
+    while IFS= read -r line; do
+      case "$line" in
+        "fakemodel listening on 127.0.0.1:"*) FM_PORT="${line##*:}" ;;
+      esac
+    done < "$TEST_TEMP/fm.out"
+    case "$FM_PORT" in ''|*[!0-9]*) FM_PORT="" ;; *) return 0 ;; esac
+    kill -0 "$FM_PID" 2>/dev/null || break
     i=$((i + 1))
-    [ "$i" -lt 100 ] || return 1
     sleep 0.1
   done
+  if kill -0 "$FM_PID" 2>/dev/null; then
+    state="its process $FM_PID was still running and is ended now"
+    kill "$FM_PID" 2>/dev/null || true
+    wait "$FM_PID" 2>/dev/null || true
+  else
+    state=0
+    wait "$FM_PID" 2>/dev/null || state=$?
+    state="its process $FM_PID had ended by itself with status $state"
+  fi
+  {
+    echo "fm_start: the stand-in did not say that it listens, waited $i tenths of a second of ${FM_WAIT:-100}"
+    echo "fm_start: $state"
+    if [ -s "$TEST_TEMP/fm.out" ]; then
+      echo "fm_start: what it printed:"
+      sed -e 's/^/  /' "$TEST_TEMP/fm.out" | head -n 40
+    else
+      echo "fm_start: it printed nothing"
+    fi
+  } >&2
+  FM_PID=""
+  return 1
+}
+# fm_start for a test that expects the start to fail and calls it under run.
+# A stand-in that came up against the expectation is ended before the
+# subshell of run is left, where its process number would be lost.
+fm_start_refused() {                     # <script json> [<port>]
+  local rc=0
+  fm_start "$@" || rc=$?
+  if [ "$rc" = 0 ]; then
+    echo "fm_start: the stand-in came up, on port $FM_PORT"
+    kill "$FM_PID" 2>/dev/null || true
+    wait "$FM_PID" 2>/dev/null || true
+  fi
+  return "$rc"
 }
 # One request to the stand-in. The body comes from a small Python program so
 # that no test depends on curl.
@@ -620,6 +680,133 @@ last_line_of() {                         # <assignments of the counts that diffe
   assert_success
   assert_line "named 1: api.anthropic.com claude.ai code.claude.com platform.claude.com"
   refute_line --partial "named 0:"
+}
+
+@test "fakemodel: port 0 takes a port from the kernel and the listening line names it, two started at once get one each" {
+  # fm_start picked a free port with one process and bound it with another.
+  # The stand-in asks the kernel itself now and says what it got.
+  local first
+  fm_start '[]'
+  first="$FM_PORT"
+  run grep -c '^fakemodel listening on 127\.0\.0\.1:[1-9][0-9]*$' "$TEST_TEMP/fm.out"
+  assert_output 1
+  run fm_post '{"model": "m", "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}'
+  assert_success
+  assert_output --partial '"text": "done"'
+  # A second one beside the first, which still listens.
+  fm_start '[]'
+  run test "$FM_PORT" != "$first"
+  assert_success
+  run fm_post '{"model": "m", "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}'
+  assert_success
+  FM_PORT="$first"
+  run fm_post '{"model": "m", "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}'
+  assert_success
+}
+
+@test "fakemodel: a port that is given is the port it binds, as the case script needs inside a box" {
+  # egress-claude.sh tells Claude Code the address before the stand-in runs,
+  # so there the port is a fixed one. Here it is the port a stand-in just
+  # gave back: the one number this test knows to be free.
+  local given
+  fm_start '[]'
+  given="$FM_PORT"
+  kill "$FM_PID"
+  wait "$FM_PID" 2>/dev/null || true
+  fm_start '[{"text": "on the given port"}]' "$given"
+  assert_equal "$FM_PORT" "$given"
+  run cat "$TEST_TEMP/fm.out"
+  assert_output "fakemodel listening on 127.0.0.1:$given"
+  run fm_post '{"model": "m", "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}'
+  assert_success
+  assert_output --partial '"text": "on the given port"'
+}
+
+# A resolver that writes down that it was asked and then hangs for a minute,
+# put into every python3 that is started with PYTHONPATH on this directory:
+# python3 loads a module named sitecustomize before the program it runs.
+hanging_resolver() {
+  mkdir -p "$TEST_TEMP/slowres"
+  printf '%s\n' \
+    'import os' \
+    'import socket' \
+    'import time' \
+    '' \
+    '' \
+    'def hangs(what):' \
+    '    def asked(*args, **kwargs):' \
+    '        with open(os.environ["FM_RESOLVER"] + ".asked", "a") as f:' \
+    '            f.write("%s %s\n" % (what, " ".join(str(a) for a in args)))' \
+    '        time.sleep(60)' \
+    '        return args[0] if args else ""' \
+    '    return asked' \
+    '' \
+    '' \
+    'for name in ("getfqdn", "gethostbyaddr", "gethostbyname", "gethostbyname_ex", "getnameinfo"):' \
+    '    setattr(socket, name, hangs(name))' \
+    'with open(os.environ["FM_RESOLVER"] + ".loaded", "w") as f:' \
+    '    f.write("loaded\n")' \
+    > "$TEST_TEMP/slowres/sitecustomize.py"
+  export FM_RESOLVER="$TEST_TEMP/resolver"
+}
+
+@test "fakemodel: it asks no resolver for a name of its address, so one that hangs does not delay the start" {
+  # http.server.HTTPServer.server_bind calls socket.getfqdn on the address
+  # it bound, which sends 127.0.0.1 to the host's name service for a reverse
+  # name. Where that service is slow the first line came seconds late. On
+  # the first run on a Mac two tests in a row failed at fm_start with no
+  # listening line in ten seconds, right after three that started fine.
+  #
+  # What bounds the test: the resolver hangs for a minute, six times as long
+  # as fm_start waits. The stand-in as it is never reaches the hang. The one
+  # before it never left it in time.
+  need_python
+  hanging_resolver
+  export PYTHONPATH="$TEST_TEMP/slowres"
+  fm_start '[{"text": "no resolver was asked"}]'
+  unset PYTHONPATH
+  # The hanging resolver really was in the stand-in's process.
+  run cat "$TEST_TEMP/resolver.loaded"
+  assert_output "loaded"
+  # A request is answered and still nothing asked for a name.
+  run fm_post '{"model": "m", "tools": '"$TURN_TOOLS"', "messages": [{"role": "user", "content": "go"}]}'
+  assert_success
+  assert_output --partial '"text": "no resolver was asked"'
+  run cat "$TEST_TEMP/resolver.asked"
+  assert_failure
+}
+
+@test "fm_start: a stand-in that ended before it listened fails the start with its status and what it printed" {
+  # The port of a stand-in that still listens: the second one cannot bind it.
+  fm_start '[]'
+  run fm_start_refused '[]' "$FM_PORT"
+  assert_failure
+  assert_line --index 0 --partial "fm_start: the stand-in did not say that it listens, waited "
+  assert_line --index 1 --regexp '^fm_start: its process [0-9]+ had ended by itself with status 1$'
+  assert_line --index 2 "fm_start: what it printed:"
+  assert_output --partial "Address already in use"
+  # It did not wait its ten seconds out for a process that was gone.
+  run sed -n 's/^fm_start: the stand-in did not say that it listens, waited \([0-9]*\) tenths.*/\1/p' <<< "$output"
+  run test "$output" -lt 50
+  assert_success
+}
+
+@test "fm_start: a stand-in that never says it listens fails the start, is named as still running and is ended" {
+  # A program that prints nothing and sleeps a minute. fm_start is told to
+  # wait one second, so the minute is what bounds this test.
+  need_python
+  printf 'import time\ntime.sleep(60)\n' > "$TEST_TEMP/mute.py"
+  FAKEMODEL="$TEST_TEMP/mute.py"
+  FM_WAIT=10
+  run fm_start_refused '[]'
+  assert_failure
+  assert_line --index 0 "fm_start: the stand-in did not say that it listens, waited 10 tenths of a second of 10"
+  assert_line --index 1 --regexp '^fm_start: its process [0-9]+ was still running and is ended now$'
+  assert_line --index 2 "fm_start: it printed nothing"
+  local pid
+  pid="$(printf '%s\n' "$output" | sed -n 's/^fm_start: its process \([0-9]*\) was still running.*/\1/p')"
+  run kill -0 "$pid"
+  assert_failure
 }
 
 @test "fakemodel: called with nothing it says how it is called" {

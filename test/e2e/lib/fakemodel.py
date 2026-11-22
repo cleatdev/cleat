@@ -23,6 +23,15 @@ USAGE
   fakemodel.py <port> <script.json> <requests.jsonl> [<dump dir>]
   fakemodel.py report <requests.jsonl>
 
+THE PORT
+  With port 0 the kernel hands the stand-in a free one, which no other
+  process can take in between. Any other number is bound as given, for a
+  caller that told Claude Code the address beforehand. Either way the first
+  line the stand-in prints names the port it listens on:
+    fakemodel listening on 127.0.0.1:<port>
+  It asks no resolver for a name of that address (see Server), so the line
+  comes at once on a host whose name service is slow or away.
+
 THE SCRIPT
   A JSON list, read again for every request. Step N answers the request that
   carries N earlier assistant messages. A request past the end of the script
@@ -57,6 +66,7 @@ THE REPORT
 """
 import json
 import re
+import socketserver
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -246,6 +256,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+class Server(ThreadingHTTPServer):
+    """The HTTP server of the standard library without its one question to a
+    resolver. HTTPServer.server_bind calls socket.getfqdn on the address it
+    bound to keep a server name, which sends 127.0.0.1 to the name service of
+    the host for a reverse name. On a host whose resolver is slow at that
+    moment the start then hangs for seconds before the first line is printed
+    and a test that waits for that line fails for no fault of its own.
+    Nothing here reads the name, so it is the address itself.
+
+    A port that another socket listens on is refused, whatever the Python:
+    some versions let two servers share a port, which would hand half of the
+    requests to a stand-in with another script."""
+    daemon_threads = True
+    allow_reuse_port = False
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def one_line(text, cap):
     return " ".join(str(text).split())[:cap]
 
@@ -290,9 +320,9 @@ def report():
 def main():
     if REPORT:
         return report()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    server.daemon_threads = True
-    sys.stdout.write("fakemodel listening on 127.0.0.1:%d\n" % PORT)
+    server = Server(("127.0.0.1", PORT), Handler)
+    # The port the socket really has: with port 0 the kernel chose it.
+    sys.stdout.write("fakemodel listening on 127.0.0.1:%d\n" % server.server_address[1])
     sys.stdout.flush()
     server.serve_forever()
 

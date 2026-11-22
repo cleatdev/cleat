@@ -1492,8 +1492,11 @@ st_2_20_hooks() {
   p31_cd eg-lock
   p31_docker_off
   # The escape passes the create's own checks, so the recreate prompt still comes: answer it Y.
+  # The drift line is wider than T1's 80 columns and is folded at its spaces since 2026-11, its
+  # second row under the text of the first. Each row is read by itself.
   p31_launch --answer recreate=y eg-lock "CLEAT_EGRESS_ALLOW_HOOKS=1 cleat --cap hooks" launch-2.20hooks \
-    "~Config changed since cleat-eg-lock-[0-9a-f]{8} was created: its capabilities, environment, or resource limits differ from your current setup" \
+    "~Config changed since cleat-eg-lock-[0-9a-f]{8} was created: its capabilities," \
+    "+    environment, or resource limits differ from your current setup" \
     "~Recreate cleat-eg-lock-[0-9a-f]{8} now\? \[Y/n\]" \
     "+Egress:     strict, claim void  ·  " \
     "+! hooks runs your host commands with box-supplied stdin"   # bin/cleat:6843-6863, 12328, 12338
@@ -1663,8 +1666,10 @@ st_2_21c() {
       kv_set step21c.dropped 1
       ;;
   esac
+  # The drift line folded to T1's 80 columns, as in 2.20: two rows, each read by itself.
   p31_launch --answer recreate=y eg-smoke "cleat" launch-2.21c \
-    "~Config changed since cleat-eg-smoke-[0-9a-f]{8} was created: it has no egress cage, and your egress policy needs one" \
+    "~Config changed since cleat-eg-smoke-[0-9a-f]{8} was created: it has no egress" \
+    "+    cage, and your egress policy needs one" \
     "~Recreate cleat-eg-smoke-[0-9a-f]{8} now\? \[Y/n\]" \
     "-Refresh the image"   # bin/cleat:6845,6863
   if [ "${DRY:-0}" != 1 ] && t_have_capture && [ -s "$OUT" ]; then

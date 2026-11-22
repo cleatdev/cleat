@@ -995,8 +995,12 @@ st_2_24d() {
   clt --as cleatup --answer img-refresh-recreate=n -T 600 --
   tr="$OUT"
   expect_rc "cleatup exits 1" 1
-  expect_match "the drift line names the missing egress cage" '▸ Config changed since cleat-eg-old-[0-9a-f]{8} was created: it has no egress cage, and your egress policy needs one'   # bin/cleat:6845, 6855
-  expect_contains "the refresh rides on the recreate" "▸ The cleat image predates the egress relay, so the recreate refreshes it first (downloads the prebuilt v$ver, or builds it locally)"   # bin/cleat:6860
+  # Both lines are wider than the pty's 80 columns and are folded at their spaces since 2026-11,
+  # the second row under the text of the first. Each row is read by itself.
+  expect_match "the drift line names the missing egress cage" '▸ Config changed since cleat-eg-old-[0-9a-f]{8} was created: it has no egress'   # bin/cleat:6845, 6855
+  expect_contains "the drift line goes on under its text" "    cage, and your egress policy needs one"
+  expect_contains "the refresh rides on the recreate" "▸ The cleat image predates the egress relay, so the recreate refreshes it"   # bin/cleat:6860
+  expect_contains "the refresh line goes on under its text" "    first (downloads the prebuilt v$ver, or builds it locally)"
   expect_match "the one question: Refresh the image and recreate <box> now? [Y/n]" 'Refresh the image and recreate cleat-eg-old-[0-9a-f]{8} now\? \[Y/n\]'   # bin/cleat:6861
   expect_contains "n: Skipped" "▸ Skipped. Keeping existing container. Run cleat rm && cleat when ready."   # bin/cleat:6890
   expect_contains "then c's refusal" "it was created before its egress policy, so it has no cage."   # bin/cleat:11842
@@ -1079,7 +1083,8 @@ st_2_24g() {
   p32_image_candidate
   clt --as cleatup --answer recreate=n -T 600 --
   expect_rc "cleatup exits 1" 1
-  expect_match "the drift line names the missing egress cage" '▸ Config changed since cleat-eg-old-[0-9a-f]{8} was created: it has no egress cage, and your egress policy needs one'   # bin/cleat:6845
+  expect_match "the drift line names the missing egress cage" '▸ Config changed since cleat-eg-old-[0-9a-f]{8} was created: it has no egress'   # bin/cleat:6845
+  expect_contains "the drift line goes on under its text" "    cage, and your egress policy needs one"
   expect_match "the plain question: Recreate <box> now? [Y/n]" 'Recreate cleat-eg-old-[0-9a-f]{8} now\? \[Y/n\]'   # bin/cleat:6863
   expect_not_contains "no image line: the image carries the relay" "The cleat image predates the egress relay"   # bin/cleat:6860
   expect_contains "n: Skipped" "▸ Skipped. Keeping existing container. Run cleat rm && cleat when ready."   # bin/cleat:6890

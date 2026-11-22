@@ -91,6 +91,14 @@ WHEN A KEY IS SENT
   There the driver waits. Where /proc tells (Linux) the program must
   also be asleep, which is what blocked in a read looks like. A program that
   never asks within the deadline fails the step with those words.
+  Every terminal echoes before the program in it has started. Nothing tells
+  a driver on macOS (or one run with PTYDRIVE_BLIND=1) that the program is
+  still busy. On Linux a program that waits for a child reads as asleep. So
+  a key is never sent to a program that has written nothing yet,
+  unless it is inside a read of one key: the driver waits for its first
+  byte and a moment of quiet after it, for five seconds at most (the
+  deadline where that is shorter). Then the key goes out to a program that
+  reads a typed line without a word. raw: waits for none of this.
 
 RESULT
   frames: name, step, screen (main or alt), rows, cols, lines (one string per
@@ -550,7 +558,19 @@ KEY_RE = re.compile(r"<[A-Z0-9-]+>")
 ESC_WAIT = 1.0      # bash reads the byte after an ESC for one second
 QUIET_SEEN = 0.03   # asks: how long the screen is still once /proc shows the program asleep
 QUIET_BLIND = 0.1   # asks: the same where nothing shows it (macOS)
+# How long the first key of a walk is held for a program that has written
+# nothing yet and is not inside a read of one key (see _wait_first_word). A
+# whole walk of a small program took a fifth of a second on the Mac that
+# first met this, the start of python and of bash included, so five seconds
+# is a start twenty-five times slower than that one. It is also a quarter of
+# the default deadline of one step: a program that reads a typed line
+# without a word still gets its key long before the walk would give up.
+FIRST_WORD = 5.0
 ESC_GIVE_UP = 3.0   # an ESC that draws nothing is taken as read after this
+# PTYDRIVE_BLIND=1 makes the driver as blind as it is on a Mac: /proc is never
+# asked, so nothing tells whether the program runs or sleeps. For the tests
+# that hold on Linux what a walk does on a host with no /proc.
+BLIND = os.environ.get("PTYDRIVE_BLIND") == "1"
 
 
 class Usage(Exception):
@@ -786,6 +806,8 @@ class Session:
     def _asleep(self):
         """False when /proc says the program is running. True when it sleeps
         and where nothing tells (macOS)."""
+        if BLIND:
+            return True
         try:
             with open("/proc/%d/stat" % self.pid) as f:
                 return f.read().rsplit(")", 1)[1].split()[0] == "S"
@@ -820,11 +842,55 @@ class Session:
                 raise WalkError("the program did not ask for a key within %g seconds: %s" % (self.deadline, why))
             self.pump(0.005)
 
+    def _wait_first_word(self):
+        """Hold a key until the program has written something.
+
+        A terminal that echoes reads as a program asking for a typed line
+        (see _asking) and that is how every terminal stands before the
+        program in it has started. So a key that was the first step of a
+        walk went out before the program's first byte wherever nothing said
+        that the program was still busy. That is always so where the driver
+        is blind (macOS). On Linux it is so whenever the program began by
+        waiting for a child, which /proc shows as asleep. A read that came
+        later did take the key, but the terminal had echoed it onto the
+        screen and the stop the walk kept for it was the empty screen from
+        before the program, never the screen the program stopped on. No
+        rule saw that one. Found on the first run on a Mac, where a walk
+        that must break the rule empty passed.
+
+        So no key goes to a program that has written nothing yet. The
+        driver waits for the first byte and then for the screen to be still
+        for the moment of quiet asks waits for too. A program inside a read
+        of one key (the terminal is out of line mode) asks beyond doubt and
+        gets its key at once, written or not. A program that reads a typed
+        line without a word never writes and never leaves line mode: after
+        FIRST_WORD seconds, or the deadline of a step where that is
+        shorter, the key goes out as it always did. Once the program has
+        written a byte this is no wait at all, so a key after a wait:, an
+        at: or a frame is sent as before."""
+        if self.out_bytes:
+            return
+        quiet = QUIET_SEEN if self._proc_tells() else QUIET_BLIND
+        end = time.monotonic() + min(FIRST_WORD, self.deadline)
+        still_since = None
+        while self.rc is None and time.monotonic() < end:
+            if self._reads_a_key():
+                return
+            if self.pump(0.01):
+                still_since = None
+            elif self.out_bytes:
+                now = time.monotonic()
+                if still_since is None:
+                    still_since = now
+                elif now - still_since >= quiet:
+                    return
+
     def _write(self, data, at_once=False):
         if self.master is None:
             raise WalkError("a key was sent after the terminal was hung up")
         self._hold_after_esc()
         if not at_once:
+            self._wait_first_word()
             self._wait_asking()
             # The program asks, so it has written all it had to say. What of
             # that is still unread belongs to the screen it stopped on: the
@@ -919,6 +985,8 @@ class Session:
                 raise WalkError("the program did not ask for a key within %g seconds of the last one" % self.deadline)
 
     def _proc_tells(self):
+        if BLIND:
+            return False
         try:
             with open("/proc/%d/stat" % self.pid):
                 return True

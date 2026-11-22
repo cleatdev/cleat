@@ -1553,6 +1553,95 @@ SH
   assert_line "ptydrive: the program did not ask for a key within 1 seconds: the terminal stayed in line mode with echo off"
 }
 
+# The milliseconds from the start of the last walk to its first key.
+pty_first_key_ms() {
+  python3 -c 'import json, sys
+print(next(e["ms"] for e in json.load(open(sys.argv[1]))["events"] if e["t"] == "key"))' "$PTY_TAPE"
+}
+
+@test "egress pty: the driver sends the first key of a walk only once the program has written, with nothing to tell it that the program sleeps too" {
+  # On a Mac nothing tells the driver whether a program runs or sleeps. A
+  # terminal that echoes was all it saw, which is how every terminal stands
+  # before its program has started. So a key that was the first step of a
+  # walk went out before the program's first byte: the terminal echoed it
+  # onto the screen and the stop kept for it was the empty screen from
+  # before the program. On the first run on a Mac the walk that must break
+  # the rule empty passed for that reason. PTYDRIVE_BLIND=1 makes the driver
+  # as blind on Linux. The program here starts slowly, which is what any
+  # program does on a busy host.
+  PTY_CLI=bash
+  export PTYDRIVE_BLIND=1
+  run pty_walk 24x80 -c 'sleep 1; printf "ready> "; read -rsn1 k; printf "\\r\\ngot %s\\r\\n" "$k"' -- key:x "wait:got x" exit
+  assert_success
+  # The stop of the key is the screen with the prompt, the cursor after it.
+  run pty_check stops
+  assert_line --index 0 --partial "stop 1 (x, main 24x80), cursor at row 1 col 8,"
+  # Nothing was typed at a terminal that still echoed.
+  run pty_row end 1
+  assert_output "ready>"
+  run pty_row end 2
+  assert_output "got x"
+  # The walk of the first run on a Mac, with a slow start: the rule sees the
+  # empty full screen the program stopped on.
+  PTY_FULL_SCREEN=1
+  run pty_walk 24x80 -c 'sleep 1; printf "\\033[?1049h\\033[?25l"; read -rsn1 k; printf "\\033[?25h\\033[?1049lback\\r\\n"' -- key:x wait:back exit
+  assert_failure 4
+  assert_output --partial "stop 1 (x, alt 24x80): empty: the program waits for a key on an empty full screen"
+  PTY_FULL_SCREEN=0
+  # With /proc to ask the same held on Linux only by luck: a program that
+  # begins by waiting for a child is asleep to /proc. On a Mac this walk is
+  # the first one again.
+  unset PTYDRIVE_BLIND
+  run pty_walk 24x80 -c 'sleep 1; printf "ready> "; read -rsn1 k; printf "\\r\\ngot %s\\r\\n" "$k"' -- key:x "wait:got x" exit
+  assert_success
+  run pty_check stops
+  assert_line --index 0 --partial "stop 1 (x, main 24x80), cursor at row 1 col 8,"
+  run pty_row end 1
+  assert_output "ready>"
+}
+
+@test "egress pty: a program that reads a typed line without a word gets its first key after five seconds, one inside a read of one key at once" {
+  # The wait for a program's first word has an end: a program that reads a
+  # typed line and never wrote looks to the driver like one that has not
+  # started. After five seconds the key goes out as it always did. What
+  # bounds this test: the key may not go out before those five seconds and
+  # the walk has ten to be done, where a step alone has twenty. A program
+  # inside a read of one key has taken the terminal out of line mode, which
+  # nothing else does: it gets its key without that wait. There the bound is
+  # that bash starts and reaches its read in under five seconds.
+  PTY_CLI=bash
+  export PTYDRIVE_BLIND=1
+  run pty_walk 24x80 -c 'read -r line; printf "got %s\\r\\n" "$line"' -- "key:abc<ENTER>" "wait:got abc" exit
+  assert_success
+  run pty_first_key_ms
+  assert_success
+  local ms="$output"
+  run test "$ms" -ge 5000
+  assert_success
+  run test "$ms" -lt 10000
+  assert_success
+  run pty_row end 2
+  assert_output "got abc"
+  # The deadline of a step ends the wait where it is the shorter one.
+  PTYDRIVE_DEADLINE=2 run pty_walk 24x80 -c 'read -r line; printf "got %s\\r\\n" "$line"' -- "key:abc<ENTER>" "wait:got abc" exit
+  assert_success
+  run pty_first_key_ms
+  ms="$output"
+  run test "$ms" -ge 2000
+  assert_success
+  run test "$ms" -lt 5000
+  assert_success
+  # One key at a time and no word: no wait for a word that never comes.
+  run pty_walk 24x80 -c 'read -rsn1 k; printf "got %s\\r\\n" "$k"' -- key:x "wait:got x" exit
+  assert_success
+  run pty_first_key_ms
+  ms="$output"
+  run test "$ms" -lt 5000
+  assert_success
+  run pty_row end 1
+  assert_output "got x"
+}
+
 @test "egress pty: the rules refuse the alternate screen, a cursor address and a whole-screen erase in every walk and let only a small program of the instrument off" {
   PTY_CLI=bash
   # Each small program breaks the rule screen and no other.

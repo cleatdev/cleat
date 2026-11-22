@@ -95,6 +95,16 @@ Keys are text with named keys in angle brackets: `<UP> <DOWN> <LEFT> <RIGHT> <EN
 <HOME> <END> <PGUP> <PGDN> <CTRL-C> <CTRL-D> <CTRL-U>`, the application-mode arrows `<SS3-UP>` to `<SS3-RIGHT>` and
 `<LT>` for a literal `<`. A name that is no key is an error, so a typo never becomes typed text.
 
+A key goes out when the terminal shows the program asking for one. On Linux the driver also reads in `/proc`
+that the program is asleep. A Mac has no `/proc`, so there the driver is blind: a terminal that echoes is all it
+sees and every terminal echoes before its program has started. So no key is sent to a program that has written
+nothing yet, unless it is inside a read of one key: the driver waits for the first byte and a moment of quiet
+after it, five seconds at most. `PTYDRIVE_BLIND=1` makes the driver as blind on Linux as it is on a Mac:
+
+```bash
+PTYDRIVE_BLIND=1 test/bats/bin/bats test/unit/egress_pty.bats test/unit/pty_screens.bats
+```
+
 Which step after which key:
 
 - On the front screen, the list, a group and a service's hosts every key draws a frame. Use `press:`.
@@ -685,8 +695,11 @@ they were not made again on the merged tree.
 - **A terminal's echo between two keys of the real editor.** Inside a key read bash turns echo off itself, so a
   walk of the editor reads `off` whatever the kit did. A small program on the kit that waits in a plain read
   holds it (`regressions.bats`).
-- **A font, a colour scheme and macOS.** Neither file has run on a Mac. `/tmp` being a link there, the locale
-  names and tmux from brew are handled in code that no Mac has run yet.
+- **A font and a colour scheme.** No file can see either.
+- **macOS, but for one run.** Both files ran on a Mac once, by `test/e2e/check.sh` on 2026-11-22: 88 of 89 tests
+  passed. The one that failed sent the first key of a walk before the program had started, which a blind driver
+  did. It is mended and both files pass on Linux with the driver made blind (`PTYDRIVE_BLIND=1`). The mended tree
+  has not run on a Mac.
 
 `test/e2e/COVERAGE.md`, item 5, lists the keys that stay with a person because of this.
 

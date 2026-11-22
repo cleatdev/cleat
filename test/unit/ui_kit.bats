@@ -1734,6 +1734,34 @@ _every_helper() {
   printf '%s\n' "$out"
 }
 
+# A frame of every builder at <columns>, built by a bash that was started
+# with no locale variable, into $TEST_TEMP/bare.frame. What that shell said
+# of itself goes to bare.out and its stderr to bare.err.
+#
+# To unset the variables in the shell that runs a test is not the same thing.
+# A bash 3.2 that was started under a UTF-8 locale keeps that locale as the
+# one it falls back to when LC_ALL, LC_CTYPE and LANG are gone, so it goes on
+# counting characters. Found on the first run on a Mac, where a terminal
+# starts bats under UTF-8. The Linux bottles start it with no locale at all.
+_started_bare() {                        # <columns>
+  {
+    declare -f source_cli _window _every_builder
+    printf '%s\n' \
+      'one="…"' \
+      'printf "started with %s %s %s, one character is %s\n" "${LC_ALL-unset}" "${LANG-unset}" "${LC_CTYPE-unset}" "${#one}"' \
+      'source_cli' \
+      "_window 24 $1" \
+      '_every_builder' \
+      'printf "after every builder LC_ALL is %s, one character is %s\n" "${LC_ALL-unset}" "${#one}"' \
+      'printf "%s\n" "$_UI_F" > "$TEST_TEMP/bare.frame"'
+  } > "$TEST_TEMP/bare.bash"
+  (
+    unset LC_ALL LANG LC_CTYPE
+    export CLI TEST_TEMP
+    exec "$BASH" "$TEST_TEMP/bare.bash"
+  ) > "$TEST_TEMP/bare.out" 2> "$TEST_TEMP/bare.err" || true
+}
+
 @test "screen kit: every builder counts characters whatever locale the shell runs in, so a frame is the same bytes with no locale set" {
   _utf8
   # bash counts a text by its characters only in a UTF-8 locale. Under
@@ -1775,15 +1803,29 @@ _every_helper() {
   assert_line --index 4 "pad é日é      |"
   assert_line --index 5 "fold ↑/↓ move → 日本語の設定 ·|a text that runs on|past the edge…"
   assert_line --index 6 "rows 2"
-  # With no locale variable at all, as in a bare container.
+  # With the locale variables taken away in this shell. What bash counts
+  # then is not held here, since it depends on how this shell was started:
+  # bash 3.2 goes back to the locale it started under, bash 5 counts bytes
+  # wherever it started. The frame is the same bytes either way and no
+  # builder leaves a locale variable behind.
   unset LC_ALL LANG LC_CTYPE
-  assert_equal "${#one}" 3
   _window 24 60
   _every_builder
   assert_equal "${LC_ALL-unset}" unset
   LC_ALL="$KIT_LOCALE"
   export LC_ALL
   assert_equal "$_UI_F" "$utf_60"
+  # In a shell that was STARTED with no locale variable, as in a bare
+  # container. There every bash counts bytes before a builder ran and after
+  # the last one, the frame is the same bytes as under UTF-8 and no builder
+  # says a word on stderr.
+  _started_bare 60
+  run cat "$TEST_TEMP/bare.out"
+  assert_line --index 0 "started with unset unset unset, one character is 3"
+  assert_line --index 1 "after every builder LC_ALL is unset, one character is 3"
+  run cat "$TEST_TEMP/bare.err"
+  assert_output ""
+  assert_equal "$(cat "$TEST_TEMP/bare.frame")" "$utf_60"
   # The question a locale is put to: does bash count characters under it.
   # A name this host does not have changes nothing and is told so by bash 5
   # on stderr, which is let go: no line of it may reach a frame.

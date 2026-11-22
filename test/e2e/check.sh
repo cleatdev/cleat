@@ -323,9 +323,9 @@ result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2
 # On a terminal it is one status line, rewritten in place once a second (a
 # carriage return, the line cut to the window, an erase to the end of the
 # line). Off a terminal it is a plain line every P_EVERY seconds: a line for
-# every file or case that ends would be hundreds in a log and a line a
-# minute says as much to someone who looks at a CI job now and then. Either
-# way a line says how each layer ended as soon as it has.
+# every file or case that ends would be hundreds in a log and a line every
+# half minute says as much to someone who looks at a CI job now and then.
+# Either way a line says how each layer ended as soon as it has.
 #
 # PROGRESS=off (--no-progress, CLEAT_E2E_PROGRESS=0) takes all of it away: no
 # line, no look at a log, no file of earlier times and the wait as it was.

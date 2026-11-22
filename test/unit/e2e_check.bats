@@ -1250,7 +1250,7 @@ without_times() {
   refute_line --partial "<CR>"
 }
 
-@test "check: --no-progress and CLEAT_E2E_PROGRESS=0 say nothing while a layer runs, off a terminal and on one, and every other line is the same" {
+@test "check: --no-progress and CLEAT_E2E_PROGRESS=0 say nothing while a layer runs, off a terminal and on one, with every other line the same" {
   command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
   paced_harness
   CLEAT_E2E_PROGRESS_EVERY=1 check --only lint,real,facts
@@ -1307,8 +1307,8 @@ without_times() {
   assert_line "full|0|real|ok|77"
   assert_line --regexp '^quick\|0\|real\|ok\|[0-9]+$'
   refute_line --partial "2112"
-  # A layer that was stopped or left out leaves none, and a file nobody can
-  # read as times is passed over.
+  # A layer that was left out leaves no row. A file nobody can read as
+  # times is passed over.
   printf 'not a row\nquick|0|real|ok|soon\n' > "$HOME/.cleat-e2e/check/last-times"
   CLEAT_E2E_PROGRESS_EVERY=1 check --only real --skip lint
   assert_success

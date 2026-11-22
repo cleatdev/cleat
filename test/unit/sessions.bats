@@ -1227,6 +1227,15 @@ _pass_gates() {
   run _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR"
   run sed "$plain" <<< "$output"
   assert_line "  1 session. Act on it with cleat session rename <id> or cleat session rm <id>."
+  # In the window the plain list is for it is folded as the line of two
+  # sessions is. The narrow scene has three sessions, so nothing else
+  # showed this line folded.
+  _term_size() { printf '24 39'; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR"
+  run sed "$plain" <<< "$output"
+  assert_line "  1 session. Act on it with cleat"
+  assert_line "  session rename <id> or cleat session"
+  assert_line "  rm <id>."
 }
 
 @test "sessions: rename refuses a bad title and writes nothing" {

@@ -2803,6 +2803,18 @@ _drift_matches_v154() {                  # <cname>
   _EGRESS_ENFORCING=1
   run _drift_matches_v154 cleat-foo-1a2b3c4d
   assert_success
+  # The end of input at Recreate <box> now? is a no, though its bracket says
+  # yes: the box stays.
+  _container_config_hash() { echo "v2:old"; }
+  _is_tty() { return 0; }
+  : > "$DOCKER_CALLS"
+  run _resolve_config_drift cleat-foo-1a2b3c4d "$TEST_TEMP" < /dev/null
+  assert_success
+  assert_output --partial "Recreate"
+  assert_output --partial "now? [Y/n] "
+  assert_output --partial "Skipped. Keeping existing container."
+  run grep -c "^docker rm " "$DOCKER_CALLS"
+  assert_output 0
 }
 
 @test "config: the egress facts enter the fingerprint only under live enforcement" {

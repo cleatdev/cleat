@@ -244,6 +244,13 @@ teardown() { _common_teardown; }
   run _maybe_prompt_image_rebuild "cleat-x-12345678" <<< ""
   assert_success
   assert_output --partial "PULL_CALLED"
+  # The end of input is not an Enter: it is a no and nothing is acquired.
+  _REBUILD_PROMPTED=0
+  run _maybe_prompt_image_rebuild "cleat-x-12345678" < /dev/null
+  assert_success
+  assert_output --partial "Refresh the image now?"
+  refute_output --partial "PULL_CALLED"
+  refute_output --partial "BUILD_CALLED"
 }
 
 @test "rebuild prompt: declining does NOT acquire a new image" {

@@ -1167,6 +1167,14 @@ EOF
 @test "kit: enable defaults to yes on empty confirm" {
   mock_docker_ps ""
   mock_docker_ps_a ""
+  # The end of input first, which is no Enter: it is a no and no kit is
+  # written.
+  run cmd_kit plan-big-execute-small < /dev/null
+  assert_success
+  assert_output --partial "    Enable? [Y/n] "
+  assert_output --partial "Cancelled"
+  run _box_kit_read "$CNAME"
+  assert_output ""
   run cmd_kit plan-big-execute-small <<< ""
   assert_success
   run _box_kit_read "$CNAME"

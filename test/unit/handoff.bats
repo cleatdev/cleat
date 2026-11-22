@@ -1224,6 +1224,14 @@ t2_named_box() { _m2_mk_account old; _m2_mk_account work; _box_account_write "$C
   assert_output --partial "Kept. main stays on account old"
   run _box_account_read "$CN"
   assert_output "old"
+  # The end of input is no Enter. Without --now the bracket says yes and the
+  # session still stays where it is.
+  run _account_handoff work main "$CN" "$T2_PROJ" 0 0 < /dev/null
+  assert_success
+  assert_output --partial "    Hand over? [Y/n] "
+  assert_output --partial "Kept. main stays on account old"
+  run _box_account_read "$CN"
+  assert_output "old"
   run _account_handoff work main "$CN" "$T2_PROJ" 0 0 <<< ""
   assert_success
   assert_output --partial "    Hand over? [Y/n] "

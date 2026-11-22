@@ -371,6 +371,17 @@ offer_box() {
   assert_equal "$rc" 0
   run cat "$TEST_TEMP/recreated"
   assert_output "run $TEST_TEMP/project"
+  # The end of input is not: it is a no and the box stays as it is.
+  offer_box
+  rm -f "$TEST_TEMP/recreated"
+  : > "$DOCKER_CALLS"
+  rc=0
+  _egress_require "$CN" resume < /dev/null > "$TEST_TEMP/out" 2>&1 || rc=$?
+  assert_equal "$rc" 1
+  run test -e "$TEST_TEMP/recreated"
+  assert_failure
+  run grep -c "^docker rm" "$DOCKER_CALLS"
+  assert_output "0"
 }
 
 @test "egress require: declining the recreate offer exits 1 and removes nothing" {
@@ -578,6 +589,13 @@ prompt_count() { _plain "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' '; }
   refute_output --partial "Refresh the image now?"
   run prompt_count "$output"
   assert_output "1"
+  run test -e "$TEST_TEMP/acquired"
+  assert_failure
+  run grep -c "^docker rm -f $CN\$" "$DOCKER_CALLS"
+  assert_output "0"
+  # The end of input is a no as well, though the bracket says yes.
+  pre_relay_box
+  run drift_then_image < /dev/null
   run test -e "$TEST_TEMP/acquired"
   assert_failure
   run grep -c "^docker rm -f $CN\$" "$DOCKER_CALLS"

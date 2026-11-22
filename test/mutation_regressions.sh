@@ -26924,6 +26924,91 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_nuke_prompt_on_a_pipe" "nuke: a piped answer still gets the prompt on stdout" "$CLI" "$NUKE_BATS"
 
+# The label of the typed line of cleat egress audit, at each of its two
+# call sites: where no host was named and where a name off a denial row must
+# be typed again, which only a terminal reaches.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_audit()/,/^}$/{
+  /^  if \[ -z "[$]host" \]; then$/,/^  fi$/s@^    _ui_ask_line "Host to audit:" || true$@    _ui_ask_line "Host:" || true@
+}
+SED
+try "vnext_egress_audit_label" "with no host named it asks for one on a typed line" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_audit()/,/^}$/{
+  /Retype it to audit/,/^  fi$/s@^    _ui_ask_line "Host to audit:" || true$@    _ui_ask_line "Host:" || true@
+}
+SED
+try "vnext_egress_audit_label_retyped" "an audit of a name off a denial row asks a person to type it again" "$CLI" "$EGRESS_PTY_BATS"
+
+# The count line of the plain session list with one session, folded in a
+# window narrower than its 79 columns.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  s@^    _ui_say echo -e "  [$]{DIM}1 session. Act on it @    echo -e "  ${DIM}1 session. Act on it @
+}
+SED
+try "vnext_sessions_count_line_one_folded" "the hint under a refused title and the count line of the plain list are folded" "$CLI" "$SESSIONS_BATS"
+
+# The end of input read as a yes, held at each of the eight questions that
+# default to yes and had no test of their own for it. The rule lives in the
+# kit's one function. These hold that each call site takes its rc 1 for a no.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_drift_refresh" "a declined cage-on recreate over an image older than the relay asks nothing more" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_drift" "with egress off the drift advisory is byte-identical" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_image_rebuild" "rebuild prompt: empty answer defaults to yes" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_init_recreate" "init recreate: empty answer defaults to yes" "$CLI" "$INIT_RECREATE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_egress_recreate" "a box that predates its policy offers a recreate on a terminal" "$CLI" "$EGRESS_REQUIRE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_claude_update" "defaults to yes and upgrades" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_handoff" "Enter alone keeps the session with --now and hands it over without" "$CLI" "$HANDOFF_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^  read -r a || return 1$@  read -r a || return 0@
+}
+SED
+try "vnext_ask_eof_kit_enable" "kit: enable defaults to yes on empty confirm" "$CLI" "$KITS_BATS"
+
 # ── End of the mop-up's entries ─────────────────────────────────────────────
 
 echo ""

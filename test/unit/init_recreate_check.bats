@@ -99,6 +99,14 @@ teardown() { _common_teardown; }
   assert_success
   run grep "^docker rm -f cleat-x-12345678" "$DOCKER_CALLS"
   assert_success
+  # The end of input is not an Enter: it is a no and the box stays.
+  _INIT_RECREATE_PROMPTED=0
+  : > "$DOCKER_CALLS"
+  run _maybe_prompt_init_recreate "cleat-x-12345678" < /dev/null
+  assert_success
+  assert_output --partial "Recreate it now?"
+  run grep -c "^docker rm " "$DOCKER_CALLS"
+  assert_output 0
 }
 
 @test "init recreate: declining keeps the container" {

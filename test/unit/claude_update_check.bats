@@ -137,6 +137,11 @@ teardown() { _common_teardown; }
   run _maybe_prompt_claude_update <<< ""
   assert_success
   assert_output --partial "UPGRADE_CALLED channel=latest"
+  # The end of input is not an Enter: it is a no and nothing is upgraded.
+  run _maybe_prompt_claude_update < /dev/null
+  assert_success
+  assert_output --partial "Update the image before starting?"
+  refute_output --partial "UPGRADE_CALLED"
 }
 
 @test "startup check: 'no' does not upgrade (and records the check)" {

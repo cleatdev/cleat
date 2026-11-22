@@ -2226,6 +2226,26 @@ SH
 
 # ── A question only a terminal reaches ───────────────────────────────
 
+@test "egress pty: an audit of a name off a denial row asks a person to type it again, on a typed line with its label" {
+  # A name copied off a denial row goes nowhere until a person types it
+  # again. Only a terminal is a person, so only a walk reaches this typed
+  # line. Its label was held by no test: Host: in its place passed every one.
+  mkdir -p "$HOME/.config/cleat/run/cleat-seed-1234/egress"
+  printf '2026-09-26T00:00:00.000Z code=policy sub=- origin=box host=k5rw.exfil.example port=443 trunc=0\n' \
+    > "$HOME/.config/cleat/run/cleat-seed-1234/egress/denials.log"
+  run pty_walk 24x80 egress audit k5rw.exfil.example -- "at:Host to audit:" asks snap:waits "key:<ENTER>" exit
+  assert_success
+  run pty_frame waits
+  assert_line "  ! This hostname came from inside the box. Retype it to audit."
+  assert_line "  Host to audit:"
+  # Enter alone is no host name and the audit ends there.
+  run pty_frame end
+  assert_line --partial "✖ Not a host name:"
+  refute_output --partial "Auditing"
+  run pty_verdict
+  assert_output "exit 1, terminal sane"
+}
+
 @test "egress pty: --inherit asks before it widens a box and before it drops a file that does not parse. Enter alone keeps the file" {
   # Dropping a box's own egress file can widen what the box reaches, so it
   # asks first. On a pipe it refuses and names --yes, so only a terminal

@@ -6321,6 +6321,16 @@ _seed_denial() {                         # <host>
   assert_success
 }
 
+@test "egress audit: with no host named it asks for one on a typed line, its label whole at two spaces" {
+  # The label was held by no test: Host: in its place passed every one.
+  _audit_stub
+  run cmd_egress audit <<< "docs.example.test"
+  assert_success
+  run _plain "$output"
+  assert_line --index 0 "  Host to audit: "
+  assert_output --partial "Auditing docs.example.test"
+}
+
 @test "egress audit: a host that refuses a foreign Host header is contained" {
   _audit_stub
   run cmd_egress audit docs.example.test < /dev/null

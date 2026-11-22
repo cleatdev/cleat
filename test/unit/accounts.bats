@@ -2662,6 +2662,53 @@ Use"
   assert_output 0
   run cat "$TEST_TEMP/stty.log"
   assert_output --partial "stty SAVED"
+  # The head is a frame of its own, begun for the window as it is: in the
+  # narrowest window that draws the screen a long directory is cut from its
+  # start, as in the list's frame. It ends one column short of the edge.
+  local keep="$CLEAT_ACCOUNTS_DIR"
+  CLEAT_ACCOUNTS_DIR="$TEST_TEMP/home/.config/cleat/a-directory-with-a-long-name/accounts"
+  mkdir -p "$CLEAT_ACCOUNTS_DIR"
+  _acct_window 24 44
+  _acct_keys ENTER
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run bash -c 'sed "s/$(printf "\033")\\[[0-9;?]*[A-Za-z]//g" "$1" | tr -d "\r"' _ "$TEST_TEMP/tui.out"
+  assert_line --index 0 "  Claude accounts (box main)"
+  assert_line --index 1 --regexp '^  ….*-long-name/accounts$'
+  # The ellipsis is budgeted two columns: 43 at the most in a window of 44.
+  assert_equal "$(( ${#lines[1]} + 1 ))" 43
+  CLEAT_ACCOUNTS_DIR="$keep"
+  # After an action that left nothing to list the head stands under the
+  # action's lines, one blank line between, as a list would.
+  _acct_window 24 100
+  _pass_gates
+  _mk_account only
+  _account_do_remove() { rm -rf "${CLEAT_ACCOUNTS_DIR:?}/$1"; echo "REMOVED $1"; }
+  _acct_keys DOWN ENTER DOWN DOWN ENTER
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  _acct_shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  run bash -c 'sed -n "/^REMOVED only/,/^  Claude accounts/p" "$1" | wc -l | tr -d " "' _ "$TEST_TEMP/shown"
+  assert_output 3
+  run cat "$TEST_TEMP/shown"
+  assert_line --partial "No named accounts yet."
+  # Under strict mode a frame that cannot be painted ends nothing: the note
+  # is printed all the same.
+  mkdir -p "$TEST_TEMP/no-accounts"
+  run bash -c '
+    source "$1"
+    CLEAT_ACCOUNTS_DIR="$2/no-accounts"
+    CLEAT_BOX_ACCOUNTS_DIR="$2/home/.config/cleat/box-accounts"
+    CLEAT_RUN_DIR="$2/home/.config/cleat/run"
+    CLEAT_PROJECTS_DIR="$2/home/.config/cleat/projects"
+    _ui_terminal() { return 0; }
+    _term_rows() { echo 24; }; _term_cols() { echo 80; }
+    curl() { cat >/dev/null 2>&1; return 7; }
+    _ui_paint() { return 1; }
+    _accounts_picker_tui main cleat-proj-abcdef12 "$2/proj" < /dev/null
+    echo "picker-rc=$?"
+  ' _ "$CLI" "$TEST_TEMP"
+  assert_success
+  assert_line --partial "No named accounts yet."
+  assert_line --partial "picker-rc=0"
 }
 
 @test "account: a key writes one frame and forks nothing" {

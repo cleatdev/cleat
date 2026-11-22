@@ -26445,6 +26445,37 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_accounts_empty_head" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
 
+# The lines of that head: not begun for the window as it is, its directory
+# cut from the wrong end, no blank line above it after an action and a frame
+# that cannot be painted ending the verb under strict mode.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_empty_frame()/,/^}$/{
+  /^  _ui_begin$/d
+}
+SED
+try "vnext_accounts_empty_head_begin" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_empty_frame()/,/^}$/{
+  s@^  _ui_note "[$]_ACCT_PATH" left$@  _ui_note "$_ACCT_PATH"@
+}
+SED
+try "vnext_accounts_empty_head_left" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  /^        if \[\[ "[$]lines" == 1 \]\]; then _ui_resume; lines=0; fi$/d
+}
+SED
+try "vnext_accounts_empty_head_after_action" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        _ui_paint || true$@        _ui_paint@
+}
+SED
+try "vnext_accounts_empty_head_paint_strict" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
 # The mark that makes the trash the first level, cleared after a restore
 # that was refused as after one that worked.
 cat > "$SED_TMP" << 'SED'

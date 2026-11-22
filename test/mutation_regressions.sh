@@ -26617,6 +26617,23 @@ _new_tail_of_mine() {\
 SED
 try "vnext_question_guard_closing_brace" "a yes or no question is asked by the screen kit alone"
 
+# The two faults of this step a person met in a terminal, each by its walk
+# in one: the keys of a trash with no list behind it and a line of the kit's
+# typed form printed as it is.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  /^  if \[ "[$]_UI_ACT" = back \] && \[ "[$]_SESS_FORCED" = 1 \]; then _UI_ACT=close; fi$/d
+}
+SED
+try "vnext_sessions_forced_closes_walked" "esc and the left arrow in the trash an emptied list of cleat session opens on"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^  _ui_cut "(your own config, no kit)" [$](( _UI_COLS - 1 - 12 ))$@  _UI_T="(your own config, no kit)"@
+}
+SED
+try "vnext_kit_text_none_cut_walked" "the typed form of cleat kit wrapped two of its lines in a window under 37 columns"
+
 # ── End of the last step's entries ──────────────────────────────────────────
 
 echo ""

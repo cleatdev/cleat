@@ -13021,6 +13021,68 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   assert_output 1
 }
 
+@test "regression vNEXT: esc and the left arrow in the trash an emptied list of cleat session opens on printed its line again on every press" {
+  # Deleting the last session shows the trash, the one place it can be got
+  # back from. There is no list behind that trash. Esc and the left arrow
+  # went back all the same, to a list with nothing in it, which showed the
+  # trash again under one more copy of No sessions left. Showing the trash.
+  # Three presses left four copies of the line and the key hints named esc
+  # back. With no session left the trash is the first level now: both keys
+  # close the screen as q does. A walk in a real terminal, all three
+  # sessions of the seed deleted from the screen first.
+  _pty_setup
+  local key
+  for key in ESC LEFT; do
+    # The seed's three sessions and its trash of two, anew for each walk.
+    rm -rf "$HOME/.claude/projects" "$(_pty_config_dir)/session-trash"
+    pty_seed_sessions
+    run pty_walk 24x80 session -- frame "press:<ENTER>" "press:<DOWN>" "key:<ENTER>" "at:Delete it? [y/N]" "key:y<ENTER>" \
+      frame "press:<ENTER>" "press:<DOWN>" "key:<ENTER>" "at:Delete it? [y/N]" "key:y<ENTER>" \
+      frame "press:<ENTER>" "press:<DOWN>" "key:<ENTER>" "at:Delete it? [y/N]" "key:y<ENTER>" \
+      "wait:Showing the trash" "wait:⏎ restore" asks snap:trash "key:<$key>" exit
+    assert_success
+    run pty_frame trash
+    assert_line "  ▸ No sessions left. Showing the trash."
+    assert_line "  Trash: 5 items, kept 30 days"
+    assert_line "  ↑/↓ move  ⏎ restore  q close"
+    refute_output --partial "esc back"
+    # The key closed the screen: the trash stays as it was drawn, the line
+    # stands above it once and nothing is printed under it.
+    run pty_frame end
+    assert_equal "$(printf '%s\n' "$output" | grep -c "No sessions left. Showing the trash.")" 1
+    assert_line "  ↑/↓ move  ⏎ restore  q close"
+    run pty_verdict
+    assert_output "exit 0, terminal sane"
+  done
+}
+
+@test "regression vNEXT: the typed form of cleat kit wrapped two of its lines in a window under 37 columns" {
+  # The typed form is what a window too narrow for the drawn screen gets, so
+  # no line of it may wrap there. Its head was cut and its descriptions were
+  # folded, but the row of none (36 columns) and the line that names a
+  # chosen kit (37) were printed as they are. The walk is in a window of 30
+  # columns and says nothing of lines that may wrap, so the rules hold every
+  # stop of it to no row at the window's edge.
+  _pty_setup
+  # The form's last line first, then the prompt.
+  run pty_walk 24x30 kit -- "wait:cancel" "at:>" snap:typed "key:plan-big-execute-small<ENTER>" \
+    "wait:selection: plan-big-exe" "at:>" snap:chosen "key:nope<ENTER>" "wait:or \"none\")" "at:>" snap:refused "key:q<ENTER>" exit
+  assert_success
+  # The form is taller than this window, so its first rows have scrolled
+  # away. The row of none is in view, cut.
+  run pty_frame typed
+  assert_line "    ● none (your own confi…"
+  assert_line "  cancel"
+  run pty_frame chosen
+  assert_line "    selection: plan-big-exe…"
+  # The warning a wrong name gets is folded under its own words.
+  run pty_frame refused
+  assert_line "  ! Unknown kit: nope"
+  assert_line "    plan-big-execute-small,"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
 @test "regression vNEXT: every screen opened under two warnings of bash where the shell's own LC_ALL names a locale the host does not have" {
   # LC_ALL=en_US.UTF-8 on a host that has only C.UTF-8: a bare Linux, a
   # container, WSL with no locale generated. bash runs such a shell in the C

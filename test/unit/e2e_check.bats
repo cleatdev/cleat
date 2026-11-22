@@ -1179,11 +1179,12 @@ without_times() {
 
 @test "check full: the whole suite says the files done of how many, those with a failed test, the tests passed and the file it is in" {
   # The suite prints a row when a file has ended. The stand-in stops after
-  # the row of the first file and after the row of the second, which failed.
+  # the row of the first file and after the row of the second, which failed
+  # and has the name of its failed test under it, which is no row.
   # ESC[2m and ESC[0m stand around a row as in the real suite's output.
   printf '%s\n' '  Running 5 test files...' '' \
     "  ✔ e2e_gamma  $(printf '\033[2m')(4 passed)$(printf '\033[0m')" 'PAUSE 3' \
-    '  ✖ egress_alpha  (2 passed, 1 failed)' 'PAUSE 3' \
+    '  ✖ egress_alpha  (2 passed, 1 failed)' '      ✖ alpha: a test that says 2 passed where 3 passed' 'PAUSE 3' \
     '  ✔ egress_beta  (3 passed)' '  ✔ egress_pty  (40 passed)' '  ✔ other  (1 passed)' \
     '  1 test(s) failed' '  51 total  50 passed  1 failed  (9s)' > "$STUB/suite.out"
   echo 1 > "$STUB/suite.rc"

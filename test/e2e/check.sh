@@ -326,8 +326,9 @@ result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2
 # PROGRESS=off (--no-progress, CLEAT_E2E_PROGRESS=0) takes all of it away: no
 # line, no look at a log, no file of earlier times and the wait as it was.
 #
-# What is shown comes from text other programs wrote, so it is reduced to
-# printable ASCII first: no byte of a log can move the cursor.
+# What is shown comes from text other programs wrote, so every line of a
+# log and every row of a list is reduced to printable ASCII before anything
+# is made of it: no byte of a log can move the cursor.
 P_TTY=0
 if [ "$PROGRESS" = on ] && [ -t 1 ]; then
   case "${TERM:-dumb}" in dumb) ;; *) P_TTY=1 ;; esac
@@ -386,6 +387,7 @@ progress_text() {                        # <log>
     BEGIN {
       n = split(ENVIRON["P_ROWS"], row, "\n")
       for (i = 1; i <= n; i++) {
+        gsub(/[^ -~]/, "", row[i])
         if (row[i] == "") continue
         total++
         id[total] = row[i]
@@ -451,7 +453,6 @@ progress_text() {                        # <log>
         if (tool != "") s = s (s != "" ? ". " : "") "The bottle tool says: " tool
         else if (s == "" && last != "") s = "its last line: " last
       }
-      gsub(/[^ -~]/, "", s)
       print s
     }' "$1" 2>/dev/null
 }
@@ -1075,8 +1076,8 @@ for id in $(layer_ids); do
     how="${L_RESULT:-FAIL}"
     if [ "$how" = - ]; then how="not counted"; fi
     say "  ended   $id: $how after $(fmt_secs "$((SECONDS - t0))"). ${L_DETAIL:-the layer set no result}"
-    duration_keep "$id" "${L_RESULT:-FAIL}" "$((SECONDS - t0))"
   fi
+  duration_keep "$id" "${L_RESULT:-FAIL}" "$((SECONDS - t0))"
 done
 
 bottle_remove

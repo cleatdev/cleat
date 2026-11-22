@@ -1,6 +1,6 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    kit-small
-about    cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, a kit named, then q.
+about    cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, which holds from 28 columns, a kit named, then q.
 command  cleat kit
 window   32x39 (rows x columns)
 setup    no policy on disk

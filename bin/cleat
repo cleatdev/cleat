@@ -29506,7 +29506,10 @@ _sessions_list_frame() {
 # left arrow there went back to a list with nothing in it, which showed the
 # trash again under one more copy of the line that says so. Ruled by the lead
 # of the screen kit's plan: both keys close the screen. To have the left
-# arrow do nothing there, the last line below asks for esc as well.
+# arrow do nothing there, the last line below closes on esc and clears
+# _UI_ACT for the left arrow. Asking for esc alone in that line is not the
+# turn: the arrow has set _UI_ACT to back by then, so it would go back to
+# the empty list and the fault above would be there again.
 _sessions_list_key() {
   case "$_UI_KEY" in
     UP) _SESS_CURSOR=$(( _SESS_CURSOR - 1 )); _sessions_clamp "$_SESS_N" ;;
@@ -35416,11 +35419,14 @@ _accounts_empty_frame() {
 # arrow and esc go back to the accounts, unless no named account is left to
 # go back to: the trash is the first level then and both close the screen,
 # as in the trash of cleat session. Ruled by the lead of the screen kit's
-# plan. To have the left arrow do nothing there, the last line below asks
-# for esc as well. Among the accounts esc closes the screen, as q does
-# everywhere. So does the end of input, which the kit's reader answers as q:
-# it read as enter until 2026-11, which opened the menu of the shared login
-# and took its first row.
+# plan. To have the left arrow do nothing there, the last line below closes
+# on esc and clears _UI_ACT for the left arrow. Asking for esc alone in that
+# line is not the turn: the arrow has set _UI_ACT to back by then, so it
+# would go back to a list with nothing in it, which shows the trash again
+# under one more copy of its line. Among the accounts esc closes the screen,
+# as q does everywhere. So does the end of input, which the kit's reader
+# answers as q: it read as enter until 2026-11, which opened the menu of the
+# shared login and took its first row.
 _accounts_list_key() {
   case "$_UI_KEY" in
     UP) _ACCT_CURSOR=$(( _ACCT_CURSOR - 1 )); _accounts_clamp "$_ACCT_N" ;;
@@ -35685,11 +35691,15 @@ _accounts_picker_tui() {
 
 # There is nothing to pick from until the first account exists, and the shortest
 # path from here to a working second account is one command, so print it.
+# Its two lines are folded to the window of the person who reads them. The
+# head of the screen stands right above this note since 2026-11 and is cut
+# to the window as every frame is. Under it, in a window narrower than 76
+# columns, the first line broke in the middle of a word.
 _accounts_empty_note() {
   local box="$1"
   info "No named accounts yet."
-  echo -e "    ${DIM}Make one with ${BOLD}cleat account <name>${RESET}${DIM}, then start the box and run ${BOLD}/login${RESET}${DIM}.${RESET}"
-  echo -e "    ${DIM}Until then every box uses your shared login at ~/.claude.${RESET}"
+  _ui_say echo -e "    ${DIM}Make one with ${BOLD}cleat account <name>${RESET}${DIM}, then start the box and run ${BOLD}/login${RESET}${DIM}.${RESET}"
+  _ui_say echo -e "    ${DIM}Until then every box uses your shared login at ~/.claude.${RESET}"
   return 0
 }
 
@@ -38861,8 +38871,11 @@ _kit_picker_tui() {
 # A dim line of the typed form at <indent> spaces, folded at its spaces to
 # the window, or to <most> columns where the window is wider than that. The
 # typed form is what a window too narrow for the drawn screen gets, so no
-# line of it may wrap there. Until 2026-11 its line about the models was 95
-# columns and wrapped inside a word in a window of 80.
+# line of it may wrap there. From 28 columns none does. The fold breaks at
+# spaces and leaves a word wider than its room whole: in a narrower window
+# the name of the kit, then a word of its description, reaches the edge.
+# Until 2026-11 its line about the models was 95 columns and wrapped inside
+# a word in a window of 80.
 _kit_say() {                             # <indent> <text> [<most>]
   local pad="" i=0 w=$(( _UI_COLS - 1 - $1 ))
   if [ -n "${3:-}" ] && [ "$w" -gt "$3" ]; then w="$3"; fi
@@ -38888,9 +38901,9 @@ _kit_said() {                            # <text>
 # window too small (mirrors _config_picker_text): type a kit name (or
 # "none"), worker=<model> / scout=<model>, "done" to save + enable, "q" to
 # cancel. EOF cancels. Under the head of the drawn screen, each line of it
-# cut or folded to the window. With the word screen it goes on from the
-# drawn screen, whose window got too small: the kit that was chosen there
-# and the models as they were turned.
+# cut or folded to the window from 28 columns. With the word screen it goes
+# on from the drawn screen, whose window got too small: the kit that was
+# chosen there and the models as they were turned.
 _kit_picker_text() {
   local box="main" project cname from="${1:-}"
   project="$(resolve_project)"

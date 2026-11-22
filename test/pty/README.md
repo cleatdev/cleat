@@ -287,7 +287,7 @@ One test of `egress_pty.bats` and one of `pty_screens.bats` hold that.
 
 `test/unit/pty_screens.bats` walks every scene of `scenes.bash` and compares each kept frame with its file in
 `golden/`, byte for byte: the rows, then the colour and weight of every run of characters. A change of a word, a
-column or a colour fails with a diff. There are 61 scenes, 82 files and 372 frames:
+column or a colour fails with a diff. There are 62 scenes, 84 files and 377 frames:
 
 | Scene | Windows | What it walks |
 |---|---|---|
@@ -324,7 +324,7 @@ column or a colour fails with a diff. There are 61 scenes, 82 files and 372 fram
 | `kit-enabled`, `kit-off` | 24x80 | A kit enabled from its models and a kit turned off from `none`: the frame stays and the lines a save prints stand under it. The second starts from a box that has the kit (`SCENE_SEED=kit`), with `now` on the kit |
 | `kit-short` | 10x80, 24x40 | `cleat kit` in the shortest window that draws it, with one line of its pane cut with `…`, then in the narrowest: `now` right after the names, the pane folded to the window and the three key hints of the models that fit 40 columns |
 | `kit-ctrl-c` | 24x80 | `cleat kit` left with Ctrl-C |
-| `kit-small` | 32x39 | The typed form of `cleat kit` in a window one column too narrow for the drawn one, every line cut or folded to the window |
+| `kit-small` | 32x39 | The typed form of `cleat kit` in a window one column too narrow for the drawn one, every line cut or folded to the window. That holds from 28 columns: in a narrower window a word wider than its room stays whole |
 | `session-list` | 24x80 | `cleat session`: the list as it opens, the cursor on the second and on the last session, then `q`, which closes it with nothing printed under it |
 | `session-menu` | 24x80 | Enter on a session: its menu in the place of the list under the session's title, the cursor on Delete, Esc and the list again |
 | `session-trash` | 24x80 | The trash behind the right arrow, in the place of the list, then the list again |
@@ -332,6 +332,7 @@ column or a colour fails with a diff. There are 61 scenes, 82 files and 372 fram
 | `session-short`, `session-narrow` | 9x80, 24x40 | `cleat session` in the shortest window that draws it, with one session in the window and which of the three it is. Its menu there, which is what the 9 rows are for. Then in the narrowest: titles cut, enter named by one word (`⏎ open`), the menu and the trash with the key hints that fit 40 columns |
 | `session-ctrl-c` | 24x80 | `cleat session` left with Ctrl-C |
 | `session-small` | 24x39 | The plain list of `cleat session` in a window one column too narrow for the drawn one. Its head is cut to the window. Its rows are printed as they are and wrap there |
+| `session-emptied` | 24x80 | The last session deleted with two in the trash (`SCENE_SEED=sessions_last`): the line that says so, the trash as the first level with no `esc back`, a restore, then Esc and the sessions |
 | `account-list` | 24x80 | `cleat account`: the list as it opens on the shared login, `now` on the account the box uses, the cursor on each stored account, then `q`, which closes it with nothing printed under it |
 | `account-menu` | 24x80 | Enter on an account: its menu in the place of the list under the account's name, the cursor on Rename, Esc and the list again |
 | `account-trash` | 24x80 | An account in the trash (`SCENE_SEED=accounts_trash`): the list names it on its status line, the trash behind the right arrow, then the list again |
@@ -341,7 +342,7 @@ column or a colour fails with a diff. There are 61 scenes, 82 files and 372 fram
 | `account-short`, `account-narrow` | 11x80, 24x44 | `cleat account` in the shortest window that draws it, with one account in the window and which of the three it is. Its menu there. Then in the narrowest: logins cut, the menu and the trash with the key hints that fit 44 columns |
 | `account-ctrl-c` | 24x80 | `cleat account` left with Ctrl-C |
 | `account-small` | 24x43 | The plain list of `cleat account` in a window one column too narrow for the drawn one. Its rows are printed as they are and wrap there |
-| `account-none` | 24x80 | No stored account and nothing in the trash: the head of the screen (the box in its title, the accounts directory) as a frame of two lines, then the note that says how to make the first account. No key is read, so the scene says `SCENE_FORM=typed` |
+| `account-none` | 24x80, 24x44 | No stored account and nothing in the trash: the head of the screen (the box in its title, the accounts directory) as a frame of two lines, then the note that says how to make the first account. No key is read, so the scene says `SCENE_FORM=note`. In the narrowest window that draws the head the note is folded under its own words |
 
 **Read a golden file.** It is plain text, one per scene and window:
 
@@ -409,10 +410,11 @@ To add a scene, write a function `scene_<name>` in `scenes.bash`, add its name t
 | `SCENE_CLI=validated` | Walks the copy of the binary whose engine check passes |
 | `SCENE_CLI=demo` | Walks `test/pty/demo-screen.bash` and no command of cleat. `SCENE_CMD` is then the demo's own argument, the number of rows it makes up |
 | `SCENE_SCREEN=<name>` | The name the scene's screen has in `_UI_SCREENS` of `bin/cleat` (`egress`, `config`, `kit`, `session`, `account`), or in the list the demo adds its own to (`trust`). The first screen the walk stops on must show the title that list holds for the name. Never empty: every screen is on the kit |
-| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form, or its plain list where the screen has no typed form (`cleat session`, `cleat account`). Every screen on the kit has one such scene and one that ends in Ctrl-C. Also a walk that waits for no key under a frame: a list with nothing to pick, whose title stands above its note (`account-none`) |
+| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form, or its plain list where the screen has no typed form (`cleat session`, `cleat account`). Every screen on the kit has one such scene and one that ends in Ctrl-C |
+| `SCENE_FORM=note` | The walk waits for no key under a frame: a list with nothing to pick, whose head stands above its note (`account-none`). The check of what a walk opened on reads it as it reads a typed form, with the cursor shown and the title on a row above it. It is no scene in a window too small: only `SCENE_FORM=typed` counts as one, so the one real such scene of a screen cannot be deleted behind it |
 | `SCENE_LINE_WRAPS=1` | Lets typed lines wrap (the typed form, the plain lists of `cleat session` and `cleat account`) |
 | `SCENE_CONFIG=home` | Has the config directory under the scratch home, `~/.config/cleat`. For a screen that shows its paths through `_ui_path` |
-| `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`, `accounts_trash` those two and a third, `old`, removed two days ago, `accounts_gone` that removed one alone, `kit` enables the flagship kit for the project's main box, `vm8` has the docker stand-in answer `docker info` as a Docker VM of 8 GB with 4 cores does. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
+| `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`, `accounts_trash` those two and a third, `old`, removed two days ago, `accounts_gone` that removed one alone, `sessions_last` one session of 9 MB and the two in the trash, `kit` enables the flagship kit for the project's main box, `vm8` has the docker stand-in answer `docker info` as a Docker VM of 8 GB with 4 cores does. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
 
 No scene can name a rule its walk breaks. Until 2026-11-21 a variable `SCENE_KNOWN` did that, for the screens
 older than the kit, each word with the step of the kit's plan that would take it out. `cleat account` was the

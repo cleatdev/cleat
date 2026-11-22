@@ -1,0 +1,32 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    account-none
+about    cleat account with no stored account and nothing in the trash: the head of the screen, the box in its title and the accounts directory under it, then the note that says how to make the first account. No key is read. In the narrowest window that draws the head, 44 columns, the note is folded under its own words.
+command  cleat account
+window   24x44 (rows x columns)
+setup    no policy on disk
+steps    exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 10 col 1
+  1|
+  2|  Claude accounts (box main)
+  3|  ~/.config/cleat/accounts
+  4|
+  5|  ▸ No named accounts yet.
+  6|    Make one with cleat account <name>,
+  7|    then start the box and run /login.
+  8|    Until then every box uses your shared
+  9|    login at ~/.claude.
+--- colour
+  2 3-17 bold: Claude accounts
+  2 19-28 dim: (box main)
+  3 3-26 dim: ~/.config/cleat/accounts
+  5 3-3 fg=blue: ▸
+  6 5-17 dim: Make one with
+  6 19-38 bold dim: cleat account <name>
+  6 39-39 dim: ,
+  7 5-30 dim: then start the box and run
+  7 32-37 bold dim: /login
+  7 38-38 dim: .
+  8 5-41 dim: Until then every box uses your shared
+  9 5-23 dim: login at ~/.claude.

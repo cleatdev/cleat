@@ -260,6 +260,30 @@ for path, delta in zip(sys.argv[1::2], sys.argv[2::2]):
   PTY_SEED_ABOUT="three sessions of the project and two in its trash"
 }
 
+# The last session of the project and two in its trash: what stands before
+# a delete leaves no session. The session and the two in the trash are those
+# of pty_seed_sessions, with the same ages. The session is the one of 9 MB:
+# once deleted its size is read from du, as in the trash of that seed. 9 MB
+# reads the same on every host.
+pty_seed_sessions_last() {
+  local sdir trash now
+  sdir="$HOME/.claude/projects/$(_pty_skey "$PROJECT")"
+  trash="$(_pty_config_dir)/session-trash/${sdir##*/}"
+  now="$(date +%s)"
+  mkdir -p "$sdir" "$trash/$(( now - 216000 ))-44444444-4444-4444-8444-444444444444" \
+    "$trash/$(( now - 734400 ))-55555555-5555-4555-8555-555555555555"
+  _pty_seed_transcript "$sdir/33333333-3333-4333-8333-333333333333.jsonl" \
+    33333333-3333-4333-8333-333333333333 "Title 3 of the walk" 9437184
+  _pty_seed_transcript "$trash/$(( now - 216000 ))-44444444-4444-4444-8444-444444444444/44444444-4444-4444-8444-444444444444.jsonl" \
+    44444444-4444-4444-8444-444444444444 "Title 4 of the walk" 1310720
+  _pty_seed_transcript "$trash/$(( now - 734400 ))-55555555-5555-4555-8555-555555555555/55555555-5555-4555-8555-555555555555.jsonl" \
+    55555555-5555-4555-8555-555555555555 "Title 5 of the walk" 3145728
+  python3 -c 'import os, sys, time
+now = time.time()
+os.utime(sys.argv[1], (now - 302400, now - 302400))' "$sdir/33333333-3333-4333-8333-333333333333.jsonl"
+  PTY_SEED_ABOUT="the last session of the project and two in its trash"
+}
+
 # Two stored accounts beside the shared login, neither signed in: no
 # credential is planted, only the address each was last seen under.
 pty_seed_accounts() {

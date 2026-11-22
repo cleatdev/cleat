@@ -1,0 +1,198 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    session-emptied
+about    cleat session with its last session deleted and two in the trash: it says so and shows the trash, which is the first level then, with no way back among its key hints. Enter puts the session back and esc then goes to the sessions.
+command  cleat session
+window   24x80 (rows x columns)
+setup    the last session of the project and two in its trash
+steps    frame press:<ENTER> press:<DOWN> key:<ENTER> at:Delete it? [y/N] key:y<ENTER> wait:Showing the trash wait:⏎ restore asks snap:opens-on-the-trash key:<ENTER> wait:Trash: 2 items asks snap:restored press:<ESC> snap:sessions key:q exit
+ended    exit 0, terminal sane
+
+=== opens-on-the-trash: main screen, cursor hidden
+  1|
+  2|  ! This removes session 33333333 (9 MB apparent)
+  3|    Title: Title 3 of the walk
+  4|    The conversation, its subagent transcripts and its tool results all go.
+  5|    It moves to the trash, recoverable for 30 days with
+  6|    cleat session restore 33333333
+  7|    Delete it? [y/N] y
+  8|  ✔ Moved 33333333 to the trash (9 MB apparent)
+  9|    Disk space comes back when the trash is swept, after 30 days.
+ 10|    Undo: cleat session restore 33333333
+ 11|  ▸ No sessions left. Showing the trash.
+ 12|
+ 13|  Claude sessions (proj)
+ 14|  ~/.claude/projects/proj-00000000
+ 15|
+ 16|  ▸ just now       9 MB 33333333  Title 3 of the walk
+ 17|    2d ago         1 MB 44444444  Title 4 of the walk
+ 18|    8d ago         3 MB 55555555  Title 5 of the walk
+ 19|
+ 20|  Trash: 3 items, kept 30 days
+ 21|  ↑/↓ move  ⏎ restore  q close
+--- colour
+  2 3-3 fg=214: !
+  2 26-33 bold: 33333333
+  2 35-49 dim: (9 MB apparent)
+  3 5-30 dim: Title: Title 3 of the walk
+  4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
+  5 5-55 dim: It moves to the trash, recoverable for 30 days with
+  6 5-34 bold dim: cleat session restore 33333333
+  8 3-9 fg=green: ✔ Moved
+  8 11-18 fg=green dim: 33333333
+  8 33-47 dim: (9 MB apparent)
+  9 5-65 dim: Disk space comes back when the trash is swept, after 30 days.
+ 10 5-9 dim: Undo:
+ 10 11-40 bold dim: cleat session restore 33333333
+ 11 3-3 fg=blue: ▸
+ 13 3-17 bold: Claude sessions
+ 13 19-24 dim: (proj)
+ 14 3-34 dim: ~/.claude/projects/proj-00000000
+ 16 3-3 fg=cyan: ▸
+ 16 35-53 bold: Title 3 of the walk
+ 17 5-32 dim: 2d ago         1 MB 44444444
+ 18 5-32 dim: 8d ago         3 MB 55555555
+ 20 3-30 dim: Trash: 3 items, kept 30 days
+ 21 3-30 dim: ↑/↓ move  ⏎ restore  q close
+
+=== restored: main screen, cursor hidden
+  1|
+  2|  ! This removes session 33333333 (9 MB apparent)
+  3|    Title: Title 3 of the walk
+  4|    The conversation, its subagent transcripts and its tool results all go.
+  5|    It moves to the trash, recoverable for 30 days with
+  6|    cleat session restore 33333333
+  7|    Delete it? [y/N] y
+  8|  ✔ Moved 33333333 to the trash (9 MB apparent)
+  9|    Disk space comes back when the trash is swept, after 30 days.
+ 10|    Undo: cleat session restore 33333333
+ 11|  ▸ No sessions left. Showing the trash.
+ 12|
+ 13|  ✔ Restored 33333333
+ 14|
+ 15|  Claude sessions (proj)
+ 16|  ~/.claude/projects/proj-00000000
+ 17|
+ 18|  ▸ 2d ago         1 MB 44444444  Title 4 of the walk
+ 19|    8d ago         3 MB 55555555  Title 5 of the walk
+ 20|
+ 21|  Trash: 2 items, kept 30 days
+ 22|  ↑/↓ move  ⏎ restore  esc back  q close
+--- colour
+  2 3-3 fg=214: !
+  2 26-33 bold: 33333333
+  2 35-49 dim: (9 MB apparent)
+  3 5-30 dim: Title: Title 3 of the walk
+  4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
+  5 5-55 dim: It moves to the trash, recoverable for 30 days with
+  6 5-34 bold dim: cleat session restore 33333333
+  8 3-9 fg=green: ✔ Moved
+  8 11-18 fg=green dim: 33333333
+  8 33-47 dim: (9 MB apparent)
+  9 5-65 dim: Disk space comes back when the trash is swept, after 30 days.
+ 10 5-9 dim: Undo:
+ 10 11-40 bold dim: cleat session restore 33333333
+ 11 3-3 fg=blue: ▸
+ 13 3-12 fg=green: ✔ Restored
+ 13 14-21 fg=green dim: 33333333
+ 15 3-17 bold: Claude sessions
+ 15 19-24 dim: (proj)
+ 16 3-34 dim: ~/.claude/projects/proj-00000000
+ 18 3-3 fg=cyan: ▸
+ 18 35-53 bold: Title 4 of the walk
+ 19 5-32 dim: 8d ago         3 MB 55555555
+ 21 3-30 dim: Trash: 2 items, kept 30 days
+ 22 3-40 dim: ↑/↓ move  ⏎ restore  esc back  q close
+
+=== sessions: main screen, cursor hidden
+  1|
+  2|  ! This removes session 33333333 (9 MB apparent)
+  3|    Title: Title 3 of the walk
+  4|    The conversation, its subagent transcripts and its tool results all go.
+  5|    It moves to the trash, recoverable for 30 days with
+  6|    cleat session restore 33333333
+  7|    Delete it? [y/N] y
+  8|  ✔ Moved 33333333 to the trash (9 MB apparent)
+  9|    Disk space comes back when the trash is swept, after 30 days.
+ 10|    Undo: cleat session restore 33333333
+ 11|  ▸ No sessions left. Showing the trash.
+ 12|
+ 13|  ✔ Restored 33333333
+ 14|
+ 15|  Claude sessions (proj)
+ 16|  ~/.claude/projects/proj-00000000
+ 17|
+ 18|  ▸ 3d ago         9 MB 33333333  Title 3 of the walk
+ 19|
+ 20|  1 session  → trash (2)
+ 21|  ↑/↓ move  ⏎ rename or delete  q close
+--- colour
+  2 3-3 fg=214: !
+  2 26-33 bold: 33333333
+  2 35-49 dim: (9 MB apparent)
+  3 5-30 dim: Title: Title 3 of the walk
+  4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
+  5 5-55 dim: It moves to the trash, recoverable for 30 days with
+  6 5-34 bold dim: cleat session restore 33333333
+  8 3-9 fg=green: ✔ Moved
+  8 11-18 fg=green dim: 33333333
+  8 33-47 dim: (9 MB apparent)
+  9 5-65 dim: Disk space comes back when the trash is swept, after 30 days.
+ 10 5-9 dim: Undo:
+ 10 11-40 bold dim: cleat session restore 33333333
+ 11 3-3 fg=blue: ▸
+ 13 3-12 fg=green: ✔ Restored
+ 13 14-21 fg=green dim: 33333333
+ 15 3-17 bold: Claude sessions
+ 15 19-24 dim: (proj)
+ 16 3-34 dim: ~/.claude/projects/proj-00000000
+ 18 3-3 fg=cyan: ▸
+ 18 35-53 bold: Title 3 of the walk
+ 20 3-24 dim: 1 session  → trash (2)
+ 21 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close
+
+=== end: main screen, cursor at row 23 col 1
+  1|
+  2|  ! This removes session 33333333 (9 MB apparent)
+  3|    Title: Title 3 of the walk
+  4|    The conversation, its subagent transcripts and its tool results all go.
+  5|    It moves to the trash, recoverable for 30 days with
+  6|    cleat session restore 33333333
+  7|    Delete it? [y/N] y
+  8|  ✔ Moved 33333333 to the trash (9 MB apparent)
+  9|    Disk space comes back when the trash is swept, after 30 days.
+ 10|    Undo: cleat session restore 33333333
+ 11|  ▸ No sessions left. Showing the trash.
+ 12|
+ 13|  ✔ Restored 33333333
+ 14|
+ 15|  Claude sessions (proj)
+ 16|  ~/.claude/projects/proj-00000000
+ 17|
+ 18|  ▸ 3d ago         9 MB 33333333  Title 3 of the walk
+ 19|
+ 20|  1 session  → trash (2)
+ 21|  ↑/↓ move  ⏎ rename or delete  q close
+--- colour
+  2 3-3 fg=214: !
+  2 26-33 bold: 33333333
+  2 35-49 dim: (9 MB apparent)
+  3 5-30 dim: Title: Title 3 of the walk
+  4 5-75 dim: The conversation, its subagent transcripts and its tool results all go.
+  5 5-55 dim: It moves to the trash, recoverable for 30 days with
+  6 5-34 bold dim: cleat session restore 33333333
+  8 3-9 fg=green: ✔ Moved
+  8 11-18 fg=green dim: 33333333
+  8 33-47 dim: (9 MB apparent)
+  9 5-65 dim: Disk space comes back when the trash is swept, after 30 days.
+ 10 5-9 dim: Undo:
+ 10 11-40 bold dim: cleat session restore 33333333
+ 11 3-3 fg=blue: ▸
+ 13 3-12 fg=green: ✔ Restored
+ 13 14-21 fg=green dim: 33333333
+ 15 3-17 bold: Claude sessions
+ 15 19-24 dim: (proj)
+ 16 3-34 dim: ~/.claude/projects/proj-00000000
+ 18 3-3 fg=cyan: ▸
+ 18 35-53 bold: Title 3 of the walk
+ 20 3-24 dim: 1 session  → trash (2)
+ 21 3-39 dim: ↑/↓ move  ⏎ rename or delete  q close

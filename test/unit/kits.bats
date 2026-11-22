@@ -2398,6 +2398,29 @@ _kit_widest_wide() {
   assert_output "plan-big-execute-small"
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
   assert_output "haiku"
+  # The window made 30 columns wide while the models stand: the line that
+  # names the kit chosen on the drawn screen is 37 columns and is cut to the
+  # window, as every line of the typed form is from 28 columns. It was the
+  # one of the three places that say selection: which no test read in a
+  # narrow window, since a typed name takes another.
+  # No kit on the box again, so the chosen one is not what the list marks.
+  _box_kit_remove "$CNAME"
+  _kit_window 24 80
+  K=(ENTER SHRINK DOWN)
+  KI=0
+  _ui_key() {
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+    if [ "$_UI_KEY" = SHRINK ]; then
+      _term_cols() { echo 30; }
+      _UI_WINCH=1
+      _UI_KEY=OTHER
+    fi
+  }
+  _kit_picker_tui > "$TEST_TEMP/out" <<< "q"
+  run _kit_plain < "$TEST_TEMP/out"
+  assert_line "    selection: plan-big-exe…"
+  refute_output --partial "selection: plan-big-execute-small"
 }
 
 @test "kit: TUI a window made too small while the list stands hands the typed form the kit the box has, not the row under the cursor" {

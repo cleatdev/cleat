@@ -114,15 +114,17 @@ KIT_SCENES="$KIT_KEY_SCENES $KIT_SAVE_SCENES kit-small"
 # cleat session. Those walked by keys alone first: the list, the menu in its
 # place and back, the trash, the shortest and the narrowest window. Then
 # those where printed lines take the frame's place and the list comes back
-# under them: a rename, a delete, a restore. Then its plain list.
+# under them: a rename, a delete, a restore and the trash a list with no
+# session left shows. Then its plain list.
 SESSION_KEY_SCENES="session-list session-menu session-trash session-short session-narrow session-ctrl-c"
-SESSION_ASK_SCENES="session-rename session-delete session-restore"
+SESSION_ASK_SCENES="session-rename session-delete session-restore session-emptied"
 SESSION_SCENES="$SESSION_KEY_SCENES $SESSION_ASK_SCENES session-small"
 # cleat account. Those walked by keys alone first: the list, the menu in its
 # place and back, the trash, the shortest and the narrowest window. Then
 # those where printed lines take the frame's place and the list comes back
 # under them: a switch, a rename, a remove, a restore and the trash a list
-# with no account left opens on. Then its plain list.
+# with no account left opens on. Then its plain list and the note of a list
+# with nothing to pick, under the head of the screen.
 ACCOUNT_KEY_SCENES="account-list account-menu account-trash account-short account-narrow account-ctrl-c"
 ACCOUNT_ASK_SCENES="account-use account-rename account-remove account-restore account-emptied"
 ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-none"
@@ -338,7 +340,7 @@ manual_golden_misses() {
 # another.
 
 # One line a scene: its name, the screen it names (- for none), its form
-# (drawn or typed) and whether a step of it presses Ctrl-C.
+# (drawn, typed or note) and whether a step of it presses Ctrl-C.
 scenes_table() {
   local scene
   for scene in $PTY_SCENES; do
@@ -355,17 +357,28 @@ scenes_table() {
 # each. Nothing when they agree. <list> is name:Title lines, <table> the
 # lines of scenes_table. No scene is let off: until 2026-11 a third list
 # named the scenes of the screens that were not on the kit yet.
+#
+# A scene of the form note reads no key under a frame (a list with nothing
+# to pick, whose head stands above its note). Its walk opens with the cursor
+# shown, as a typed form does, but its window is no window too small: only
+# a scene of the form typed counts as the walk in one. Until 2026-11 such a
+# scene said typed and the one real scene of a screen in a window too small
+# could be deleted with this check silent.
 screens_coverage() {                     # <list> <table>
   local list="$1" table="$2" line name scene screen form how
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     set -- $line
-    scene="$1"; screen="$2"
+    scene="$1"; screen="$2"; form="$3"
     if [ "$screen" = - ]; then
       echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
     elif ! printf '%s\n' "$list" | grep -q "^$screen:."; then
       echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
     fi
+    case "$form" in
+      drawn|typed|note) ;;
+      *) echo "$scene has the form $form. A scene is drawn, typed or note (SCENE_FORM)." ;;
+    esac
   done <<< "$table"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -414,6 +427,16 @@ screens_coverage() {                     # <list> <table>
   run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^demo-ctrl-c ' | grep -v '^demo-small ')"
   assert_line --index 0 "The screen trust has no scene that ends in Ctrl-C."
   assert_line --index 1 "The screen trust has no scene in a window too small for it (SCENE_FORM=typed)."
+  # A scene that reads no key under a frame is no scene in a window too
+  # small: with the plain list of cleat account taken out the screen has
+  # none, though the note of an empty list is walked at 44 columns.
+  run grep -c '^account-none account note keys$' <<< "$table"
+  assert_output 1
+  run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^account-small ')"
+  assert_output "The screen account has no scene in a window too small for it (SCENE_FORM=typed)."
+  # A form word nobody knows is named.
+  run screens_coverage "$all_list" "$table"$'\n'"account-odd account tpyed keys"
+  assert_output "account-odd has the form tpyed. A scene is drawn, typed or note (SCENE_FORM)."
   # What each walk really opened on: the title the list holds for the name
   # its scene gives, on the row the hidden cursor waits on. A typed form
   # shows it on a row above its prompt.
@@ -423,11 +446,12 @@ screens_coverage() {                     # <list> <table>
     scene="$1"; name="$2"; form="$3"
     [ "$name" != - ] || continue
     title="$(printf '%s\n' "$all_list" | sed -n "s/^$name://p")"
-    if [ "$form" = typed ]; then
-      run python3 "$PTYCHECK" opens --typed "$title" $(pty_gold_tapes "$scene")
-    else
-      run python3 "$PTYCHECK" opens "$title" $(pty_gold_tapes "$scene")
-    fi
+    # A note stands under its head with the cursor shown, as a typed form
+    # does, so its walk is read the same way.
+    case "$form" in
+      typed|note) run python3 "$PTYCHECK" opens --typed "$title" $(pty_gold_tapes "$scene") ;;
+      *) run python3 "$PTYCHECK" opens "$title" $(pty_gold_tapes "$scene") ;;
+    esac
     assert_success
   done <<< "$table"
   # A scene that names one screen and walks another is told so.

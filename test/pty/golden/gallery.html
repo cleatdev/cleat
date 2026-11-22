@@ -29,7 +29,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 372 frames of 82 walks in 61 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 377 frames of 84 walks in 62 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-emptied">account-emptied</a><br>
@@ -82,6 +82,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#kit-small">kit-small</a><br>
 <a href="#session-ctrl-c">session-ctrl-c</a><br>
 <a href="#session-delete">session-delete</a><br>
+<a href="#session-emptied">session-emptied</a><br>
 <a href="#session-list">session-list</a><br>
 <a href="#session-menu">session-menu</a><br>
 <a href="#session-narrow">session-narrow</a><br>
@@ -531,7 +532,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="account-none">account-none</h2>
-<p>cleat account with no stored account and nothing in the trash: the head of the screen, the box in its title and the accounts directory under it, then the note that says how to make the first account. No key is read.</p>
+<p>cleat account with no stored account and nothing in the trash: the head of the screen, the box in its title and the accounts directory under it, then the note that says how to make the first account. No key is read. In the narrowest window that draws the head, 44 columns, the note is folded under its own words.</p>
 <p><span class="k">cleat account</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
@@ -545,6 +546,33 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <b class="cur"> </b>
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h3>44 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 10 col 1</span></figcaption><pre style="width:44ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">~/.config/cleat/accounts</i>
+
+  <i class="s3">▸</i> No named accounts yet.
+    <i class="s1">Make one with</i> <i class="s6">cleat account &lt;name&gt;</i><i class="s1">,</i>
+    <i class="s1">then start the box and run</i> <i class="s6">/login</i><i class="s1">.</i>
+    <i class="s1">Until then every box uses your shared</i>
+    <i class="s1">login at ~/.claude.</i>
+<b class="cur"> </b>
 
 
 
@@ -8617,7 +8645,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="kit-small">kit-small</h2>
-<p>cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, a kit named, then q.</p>
+<p>cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, which holds from 28 columns, a kit named, then q.</p>
 <p><span class="k">cleat kit</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
 <h3>39 columns by 32 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
@@ -8848,6 +8876,108 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 
 <b class="cur"> </b>
 
+</pre></figure>
+</div>
+<h2 id="session-emptied">session-emptied</h2>
+<p>cleat session with its last session deleted and two in the trash: it says so and shows the trash, which is the first level then, with no way back among its key hints. Enter puts the session back and esc then goes to the sessions.</p>
+<p><span class="k">cleat session</span> &nbsp; setup: <span class="k">the last session of the project and two in its trash</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>opens-on-the-trash <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s7">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s6">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s4">✔ Moved</i> <i class="s8">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s6">cleat session restore 33333333</i>
+  <i class="s3">▸</i> No sessions left. Showing the trash.
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s2">▸</i> just now       9 MB 33333333  <i class="s0">Title 3 of the walk</i>
+    <i class="s1">2d ago         1 MB 44444444</i>  Title 4 of the walk
+    <i class="s1">8d ago         3 MB 55555555</i>  Title 5 of the walk
+
+  <i class="s1">Trash: 3 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  q close</i>
+
+
+</pre></figure>
+<figure><figcaption>restored <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s7">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s6">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s4">✔ Moved</i> <i class="s8">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s6">cleat session restore 33333333</i>
+  <i class="s3">▸</i> No sessions left. Showing the trash.
+
+  <i class="s4">✔ Restored</i> <i class="s8">33333333</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s2">▸</i> 2d ago         1 MB 44444444  <i class="s0">Title 4 of the walk</i>
+    <i class="s1">8d ago         3 MB 55555555</i>  Title 5 of the walk
+
+  <i class="s1">Trash: 2 items, kept 30 days</i>
+  <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
+
+</pre></figure>
+<figure><figcaption>sessions <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s7">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s6">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s4">✔ Moved</i> <i class="s8">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s6">cleat session restore 33333333</i>
+  <i class="s3">▸</i> No sessions left. Showing the trash.
+
+  <i class="s4">✔ Restored</i> <i class="s8">33333333</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s2">▸</i> 3d ago         9 MB 33333333  <i class="s0">Title 3 of the walk</i>
+
+  <i class="s1">1 session  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 23 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s7">!</i> This removes session <i class="s0">33333333</i> <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Title: Title 3 of the walk</i>
+    <i class="s1">The conversation, its subagent transcripts and its tool results all go.</i>
+    <i class="s1">It moves to the trash, recoverable for 30 days with</i>
+    <i class="s6">cleat session restore 33333333</i>
+    Delete it? [y/N] y
+  <i class="s4">✔ Moved</i> <i class="s8">33333333</i> to the trash <i class="s1">(9 MB apparent)</i>
+    <i class="s1">Disk space comes back when the trash is swept, after 30 days.</i>
+    <i class="s1">Undo:</i> <i class="s6">cleat session restore 33333333</i>
+  <i class="s3">▸</i> No sessions left. Showing the trash.
+
+  <i class="s4">✔ Restored</i> <i class="s8">33333333</i>
+
+  <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
+  <i class="s1">~/.claude/projects/proj-00000000</i>
+
+  <i class="s2">▸</i> 3d ago         9 MB 33333333  <i class="s0">Title 3 of the walk</i>
+
+  <i class="s1">1 session  → trash (2)</i>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+
+<b class="cur"> </b>
 </pre></figure>
 </div>
 <h2 id="session-list">session-list</h2>

@@ -2676,6 +2676,23 @@ Use"
   assert_line --index 1 --regexp '^  ….*-long-name/accounts$'
   # The ellipsis is budgeted two columns: 43 at the most in a window of 44.
   assert_equal "$(( ${#lines[1]} + 1 ))" 43
+  # The note under it is printed whole there, 74 columns wide, since the
+  # window told the fold no size. A person at that window gets its two
+  # lines folded under their own words. Until 2026-11 the first broke in
+  # the middle of a word right under a head that was cut to the window.
+  assert_line --index 3 "    Make one with cleat account <name>, then start the box and run /login."
+  _term_size() { printf '24 44'; }
+  _acct_keys ENTER
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run bash -c 'sed "s/$(printf "\033")\\[[0-9;?]*[A-Za-z]//g" "$1" | tr -d "\r"' _ "$TEST_TEMP/tui.out"
+  assert_line --index 2 "  ▸ No named accounts yet."
+  assert_line --index 3 "    Make one with cleat account <name>,"
+  assert_line --index 4 "    then start the box and run /login."
+  assert_line --index 5 "    Until then every box uses your shared"
+  assert_line --index 6 "    login at ~/.claude."
+  assert_equal "${#lines[@]}" 7
+  # No size told again, as before, for what follows.
+  _term_size() { :; }
   CLEAT_ACCOUNTS_DIR="$keep"
   # After an action that left nothing to list the head stands under the
   # action's lines, one blank line between, as a list would.

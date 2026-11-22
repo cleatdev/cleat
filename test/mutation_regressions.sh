@@ -27009,6 +27009,31 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ask_eof_kit_enable" "kit: enable defaults to yes on empty confirm" "$CLI" "$KITS_BATS"
 
+# The two lines of the note under the head of an account screen with
+# nothing to list, each folded to the window.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_empty_note()/,/^}$/{
+  s@^  _ui_say echo -e "    [$]{DIM}Make one with @  echo -e "    ${DIM}Make one with @
+}
+SED
+try "vnext_accounts_empty_note_first_line_folded" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_empty_note()/,/^}$/{
+  s@^  _ui_say echo -e "    [$]{DIM}Until then every box @  echo -e "    ${DIM}Until then every box @
+}
+SED
+try "vnext_accounts_empty_note_second_line_folded" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
+# The line of the typed form that names a kit chosen on the drawn screen,
+# cut to the window: the first of the three places that say selection.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    _kit_said "selection: [$]{choice}"$@    echo -e "    ${DIM}selection: ${choice}${RESET}"@
+}
+SED
+try "vnext_kit_text_chosen_on_screen_cut" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
+
 # ── End of the mop-up's entries ─────────────────────────────────────────────
 
 echo ""

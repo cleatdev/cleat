@@ -21272,13 +21272,15 @@ SED
 try "vnext_ui_open_loads_colours" "a screen that opened a region without asking for the colours"
 try "vnext_ui_open_loads_colours_ui" "a region loads the colours itself" "$CLI" "$UI_KIT_BATS"
 
-# The name a region opened under was not kept.
+# The name a region opens under is held by who hands it over: the screen
+# of cleat kit opening under the name of cleat config. Until 2026-11-21 the
+# kit kept the name in a variable nothing read and one entry held that line.
 cat > "$SED_TMP" << 'SED'
-/^_ui_open()/,/^}$/{
-  /^  _UI_NAME="\$1"$/d
+/^_kit_picker_tui()/,/^}$/{
+  s@^  _ui_open kit || return 1$@  _ui_open config || return 1@
 }
 SED
-try "vnext_ui_open_keeps_name" "a region opens under a name the list of screens holds" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_open_name_is_the_screens_own" "a region is opened under the name of each screen by one function"
 
 # The widest line was the window's whole width: a character in the last
 # column makes a terminal wrap or eat the erase after it.
@@ -25784,10 +25786,22 @@ try "vnext_config_box_text_save" "for a box the typed form shows the box's own t
 # Any word that starts with y was a yes in about twenty questions.
 cat > "$SED_TMP" << 'SED'
 /^_ui_ask()/,/^}$/{
-  s@^    y|Y|yes|YES) return 0 ;;$@    [yY]*) return 0 ;;@
+  s@^    \[yY\]|\[yY\]\[eE\]\[sS\]) return 0 ;;$@    [yY]*) return 0 ;;@
 }
 SED
 try "vnext_ask_one_rule_for_yes" "one rule for yes in every question" "$CLI" "$UI_KIT_BATS"
+
+# Then a yes held to four words, so a typed Yes was a no: in the helper's
+# own test, at a question whose default is yes and at one whose default is
+# no.
+cat > "$SED_TMP" << 'SED'
+/^_ui_ask()/,/^}$/{
+  s@^    \[yY\]|\[yY\]\[eE\]\[sS\]) return 0 ;;$@    y|Y|yes|YES) return 0 ;;@
+}
+SED
+try "vnext_ask_yes_any_capitals" "one rule for yes in every question" "$CLI" "$UI_KIT_BATS"
+try "vnext_ask_yes_any_capitals_upgrade" "Enter alone at the on-start offer upgrades" "$CLI" "$UPDATE_BATS"
+try "vnext_ask_yes_any_capitals_keg" "Enter alone at the keg prompt runs nothing" "$CLI" "$UPDATE_BATS"
 
 # An empty line is the default the bracket names: never a yes of its own.
 cat > "$SED_TMP" << 'SED'
@@ -26592,6 +26606,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_kit_text_token_folded" "every line of the typed form is cut or folded to a window of 30 columns" "$CLI" "$KITS_BATS"
+
+# The guard of the questions read no bracket on the line of a function's
+# closing brace.
+cat > "$SED_TMP" << 'SED'
+$a\
+_new_tail_of_mine() {\
+  :\
+} # asks [y/N] by hand
+SED
+try "vnext_question_guard_closing_brace" "a yes or no question is asked by the screen kit alone"
 
 # ── End of the last step's entries ──────────────────────────────────────────
 

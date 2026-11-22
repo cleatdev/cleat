@@ -8,7 +8,7 @@ person looking at the screen would have had to say. Python 3.9 standard
 library only. tmux is needed by the tmux command alone.
 
 USAGE
-  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--grammar] [--known RULE,...] <tape>...
+  ptycheck.py frames  [--max-wraps N] [--line-wraps] [--full-screen] [--grammar] <tape>...
       Every screen the program stopped on (it asked for a key, or it ended)
       against the rules below. Exit 1 when one is broken. --line-wraps lets
       lines typed at on the shell's own screen reach the edge and wrap.
@@ -18,12 +18,10 @@ USAGE
       that do.
       --grammar adds the five rules of a screen's grammar (margin, title,
       mark, warning, foot). pty_walk passes it for every walk of anything
-      but a small program run by bash. A screen that is not made of the
-      screen kit's builders yet names the rules it breaks with --known,
-      until the step that moves it.
-      --known names rules these walks are known to break today. Each walk
-      must break every one of them: it is reported and not counted. A named
-      rule that a walk keeps is counted, so a name cannot outlive its fault.
+      but a small program run by bash. No option lets a walk off a rule by
+      its name: until 2026-11 --known did, for the screens that were not
+      made of the screen kit's builders yet. Any other word that starts
+      with two dashes is refused with exit 2.
   ptycheck.py flicker [--detail] [--expect erases=N,scrolls=N,cells=N] <tape>...
       What each redraw showed on its way from one stopped screen to the next:
       a whole-screen erase, a scroll, a cell that went blank and came back.
@@ -590,17 +588,12 @@ def frame_rules(rp, max_wraps=0, line_wraps=False, full_screen=False, grammar=Fa
     return bad
 
 
-RULES = ("screen", "edge", "wrap", "scroll", "outside", "cursor", "empty", "origin", "moved", "broken",
-         "keys", "margin", "title", "mark", "warning", "foot", "ended", "restored", "colour", "column", "below")
-
-
 def cmd_frames(argv):
     max_wraps = 0
     line_wraps = False
     full_screen = False
     grammar = False
-    known = []
-    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--grammar"], ["--known"]):
+    while argv[:1] in (["--max-wraps"], ["--line-wraps"], ["--full-screen"], ["--grammar"]):
         if argv[0] == "--line-wraps":
             line_wraps = True
             argv = argv[1:]
@@ -610,39 +603,25 @@ def cmd_frames(argv):
         elif argv[0] == "--grammar":
             grammar = True
             argv = argv[1:]
-        elif argv[0] == "--known":
-            known = [k for k in argv[1].split(",") if k]
-            for k in known:
-                if k not in RULES:
-                    sys.stderr.write("ptycheck: --known takes rules of frames (%s), not %s\n" % (", ".join(RULES), k))
-                    return 2
-            argv = argv[2:]
         else:
             max_wraps = int(argv[1])
             argv = argv[2:]
-    total = bad_total = known_total = 0
+    # No walk is let off a rule by its name, so a word that asks for it is
+    # no tape either.
+    for word in argv:
+        if word.startswith("--"):
+            sys.stderr.write("ptycheck: frames has no option %s. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar. No walk is let off a rule by its name.\n" % word)
+            return 2
+    total = bad_total = 0
     for path in argv:
         rp = Replay(path)
         bad = frame_rules(rp, max_wraps, line_wraps, full_screen, grammar)
         total += len(rp.stops)
         for st, rule, words in bad:
-            if rule in known:
-                known_total += 1
-                print("%s: %s: known: %s: %s" % (os.path.basename(path), st.name(), rule, words))
-            else:
-                bad_total += 1
-                print("%s: %s: %s: %s" % (os.path.basename(path), st.name(), rule, words))
-        # A rule named as known that this walk keeps: the fault is gone and
-        # the name must go with it.
-        broke = set(rule for _, rule, _ in bad)
-        for k in known:
-            if k not in broke:
-                bad_total += 1
-                print("%s: known: %s is named as known and no stop of this walk breaks it. Take the name out." % (
-                    os.path.basename(path), k))
-    print("frames: %d stops in %d walk%s, %d broken rule%s%s" % (
-        total, len(argv), "" if len(argv) == 1 else "s", bad_total, "" if bad_total == 1 else "s",
-        ", %d known" % known_total if known else ""))
+            bad_total += 1
+            print("%s: %s: %s: %s" % (os.path.basename(path), st.name(), rule, words))
+    print("frames: %d stops in %d walk%s, %d broken rule%s" % (
+        total, len(argv), "" if len(argv) == 1 else "s", bad_total, "" if bad_total == 1 else "s"))
     return 1 if bad_total else 0
 
 

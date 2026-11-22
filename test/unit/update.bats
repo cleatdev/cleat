@@ -535,6 +535,16 @@ BREWSTUB
   assert_output --partial "Skipped"
   refute_output --partial "DELEGATE"
   refute_output --partial "RM "
+  # A typed Yes, in any mix of capitals, is a yes here as it was before the
+  # questions moved onto the screen kit.
+  local w
+  for w in Yes yEs YES; do
+    rm() { echo "RM $*"; }
+    sudo() { echo "SUDO $*"; }
+    run cmd_uninstall <<< "$w"
+    unset -f rm sudo
+    assert_output --partial "DELEGATE uninstall cleatdev/tap/cleat"
+  done
 }
 
 @test "uninstall: a keg prompt on redirected stdin is a decline" {
@@ -937,6 +947,16 @@ _keg_prompt_setup() {
   assert_output --partial "[Y/n] "
   assert_output --partial "BREW_APPLY"
   assert_output --partial "REEXEC"
+  # A typed Yes upgrades too. For a day of 2026-11 a yes was y, Y, yes or
+  # YES alone: Yes was a no here, which upgraded nothing and wrote the
+  # decline for that version, so the offer did not come back.
+  local w
+  for w in Yes yEs YES; do
+    run _maybe_prompt_cli_update <<< "$w"
+    assert_success
+    assert_output --partial "BREW_APPLY"
+    assert_output --partial "REEXEC"
+  done
 }
 
 @test "update: a keg is never nagged to downgrade" {

@@ -654,7 +654,7 @@ also echoed a key that arrived while it drew: a held arrow could flash `^[[B` in
 until the next redraw. Write down if you see either. The tests hold the first from the bytes
 and no test holds the second.
 
-Why these keys stay yours. The terminal tests hold 341 frames of the screens as text with
+Why these keys stay yours. The terminal tests hold 372 frames of the screens as text with
 their colours (`test/unit/pty_screens.bats`), judge every screen a walk stopped on for a key by
 rules (nothing takes the whole screen, nothing wraps, nothing scrolls but the rows a taller
 frame lacks), check at the end that the terminal is given back, count

@@ -607,10 +607,10 @@ _run_of() {                              # <n> <character>
   assert_line --index 1 "rc=1 on=0"
   run _probe "Cleat egress"
   assert_line --index 1 "rc=1 on=0"
-  # A screen adds its line and opens. The name it opened under is kept.
+  # A screen adds its line and opens.
   _UI_SCREENS="$_UI_SCREENS"$'\n'"trust:Cleat trust"
   _ui_open trust > /dev/null
-  assert_equal "$_UI_ON $_UI_NAME" "1 trust"
+  assert_equal "$_UI_ON" 1
   _ui_close keep > /dev/null
   run _ui_open egress
   assert_success
@@ -2112,15 +2112,18 @@ _widest_plain() {
   sed $'s/\033\\[[0-9;]*m//g' | awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }'
 }
 
-@test "screen kit: one rule for yes in every question: y, Y, yes and YES, an empty line where the default is yes. Every other word is a no" {
+@test "screen kit: one rule for yes in every question: y or yes in any mix of capitals, an empty line where the default is yes. Every other word is a no" {
   local w d
   for d in y n; do
-    for w in y Y yes YES; do
+    # Under both defaults. Yes with a capital is what a person types at a
+    # question that spells its own Y with one: for a day of 2026-11 it was a
+    # no, where the handover and cleat uninstall had taken it.
+    for w in y Y yes YES Yes yEs YeS yeS YEs yES; do
       run _ui_ask "$d" "Sure?" <<< "$w"
       assert_success
     done
     # A word that starts with y was a yes in about twenty questions.
-    for w in yikes ye yess Yes yEs YeS yy "y y" n N no nope x 1 "-" "yes please"; do
+    for w in yikes ye yess YESS Ye yy YY "y y" n N no nope x 1 "-" "yes please" "Yes."; do
       run _ui_ask "$d" "Sure?" <<< "$w"
       assert_failure
     done

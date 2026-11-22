@@ -1514,9 +1514,8 @@ SH
 # cleat may take the whole screen: the rule screen refuses the alternate
 # screen, a cursor address and a whole-screen erase. Only a small program
 # of these tests can ask to be let off it. A screen redrawn in place may grow
-# by the rows it lacks and by no other number. A rule a walk is known to
-# break must be broken. The flicker check sees what a redraw showed on its
-# way.
+# by the rows it lacks and by no other number. No walk can name a rule it is
+# let off. The flicker check sees what a redraw showed on its way.
 
 @test "egress pty: the driver reports a terminal left on the alternate screen, without a cursor or without echo" {
   # The subject is a terminal left dirty, which the rules exist to refuse.
@@ -1589,21 +1588,15 @@ SH
   run pty_walk 24x80 egress -- frame key:q exit
   assert_failure 5
   assert_output --partial "PTY_FULL_SCREEN is for the small programs of the instrument's own tests"
-  # The two other ways off the rule are shut to a walk of cleat as well:
-  # every rule turned off and the rule named as one the walk is known to
-  # break.
+  # The other way off the rule is shut to a walk of cleat as well: every
+  # rule turned off.
   PTY_FULL_SCREEN=0
   PTY_RULES=0
   run pty_walk 24x80 egress -- frame key:q exit
   assert_failure 5
   assert_output --partial "PTY_RULES=0 is for the small programs of the instrument's own tests"
+  # With neither asked for the same walk runs and keeps the rule.
   PTY_RULES=1
-  PTY_KNOWN=below,screen
-  run pty_walk 24x80 egress -- frame key:q exit
-  assert_failure 5
-  assert_output --partial "screen is no rule a walk of cleat may be known to break"
-  # With none of the three asked for the same walk runs and keeps the rule.
-  PTY_KNOWN=""
   run pty_walk 24x80 egress -- frame key:q exit
   assert_success
 }
@@ -1910,8 +1903,8 @@ grammar_lines() {
   assert_success
   # The same broken frame is quiet without the option, which a walk of a
   # small program run by bash gets. Under any other name the walk is held
-  # to the grammar with no switch to turn it off. A rule named as known is
-  # reported and not counted.
+  # to the grammar with no switch to turn it off and no name that lets it
+  # off one rule: until 2026-11 PTY_KNOWN=margin did.
   grammar_lines
   GL[1]=' ${D}File: one column too far left${R}'
   grammar_screen "${GL[@]}"
@@ -1927,7 +1920,9 @@ grammar_lines() {
   assert_output --partial "stop 1 (x, main 24x80): margin: row 3 has text in column 2, where columns 1 and 2 are blank:  File: one column too far left"
   PTY_KNOWN=margin
   run pty_walk 24x80 -- frame key:x exit
-  assert_success
+  assert_failure 4
+  assert_output --partial "stop 1 (x, main 24x80): margin: row 3 has text in column 2"
+  refute_output --partial "known"
 }
 
 @test "egress pty: the rules of a screen's grammar refuse text in the margin, a title that is no bold name with a dim parenthesis, a mark out of its colour or its column, a warning or a refusal that is not one colour on every line of it and a foot that is no key hints under a blank line" {
@@ -2163,43 +2158,34 @@ SH
   assert_output "frames: 3 stops in 1 walk, 0 broken rules"
 }
 
-@test "egress pty: a rule a walk is known to break is reported and not counted, one it keeps fails the walk and what is known of one bash holds under that bash alone" {
+@test "egress pty: nothing lets a walk off a rule by its name: not a variable of the helpers and not an option of the check" {
+  # Until 2026-11 a walk could name the rules it was known to break and was
+  # let off each: PTY_KNOWN for a walk, SCENE_KNOWN for a scene and --known
+  # for the check. They were for the screens that were not on the screen kit
+  # yet, each word with the step that would take it out. The last screen
+  # moved and all three went with it, so a rule that is broken fails its
+  # walk whatever the walk says.
   PTY_CLI=bash
-  # Text left below the cursor at the end. Refused, then named as known.
+  # Text left below the cursor at the end.
   run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A\\r"' -- wait:three exit
   assert_failure 4
   assert_output --partial "stop 1 (end, main 24x80): below: text is left below the cursor on row 2: two"
   PTY_KNOWN=below
+  SCENE_KNOWN="below:13"
   run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A\\r"' -- wait:three exit
-  assert_success
+  assert_failure 4
+  assert_output --partial "stop 1 (end, main 24x80): below: text is left below the cursor on row 2: two"
+  assert_output --partial "frames: 1 stops in 1 walk, 1 broken rule"
+  refute_output --partial "known"
+  # The check takes no such option: it is refused, the tape is not read and
+  # nothing is counted.
   run pty_check frames --known below
-  assert_success
-  assert_line "walk.tape: stop 1 (end, main 24x80): known: below: text is left below the cursor on row 2: two"
-  assert_line "frames: 1 stops in 1 walk, 0 broken rules, 1 known"
-  # Another rule broken beside the known one is counted as ever.
-  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\nthree\\033[2A"' -- wait:three exit
-  assert_failure 4
-  assert_output --partial "stop 1 (end, main 24x80): column: the cursor ends at column 6"
-  assert_output --partial "frames: 1 stops in 1 walk, 1 broken rule, 1 known"
-  # The fault is mended and the name stayed: that fails too, so a name
-  # cannot outlive what it excuses.
-  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\n"' -- wait:two exit
-  assert_failure 4
-  assert_output --partial "walk.tape: known: below is named as known and no stop of this walk breaks it. Take the name out."
-  # A name that is no rule excuses nothing.
-  PTY_KNOWN=bellow
-  run pty_walk 24x80 -c 'printf "one\\r\\ntwo\\r\\n"' -- wait:two exit
-  assert_failure 4
-  assert_output --partial "ptycheck: --known takes rules of frames"
-  # What a scene names for one bash holds only where that bash runs cleat.
-  PTY_BASH_MAJOR=5
-  run _pty_known_here "below:7 restored@bash3:7"
-  assert_output "below"
-  PTY_BASH_MAJOR=3
-  run _pty_known_here "below:7 restored@bash3:7"
-  assert_output "below,restored"
-  run _pty_known_here ""
-  assert_output ""
+  assert_failure 2
+  assert_output "ptycheck: frames has no option --known. Its options: --max-wraps N, --line-wraps, --full-screen, --grammar. No walk is let off a rule by its name."
+  # Without it the same tape is judged as ever.
+  run pty_check frames
+  assert_failure 1
+  assert_output --partial "frames: 1 stops in 1 walk, 1 broken rule"
 }
 
 @test "egress pty: the flicker check sees a whole-screen erase, a scroll and a row that went blank between two frames and nothing in a redraw that only overwrites" {

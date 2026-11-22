@@ -45,20 +45,20 @@ _pty_setup() {
   # Every walk is judged by the rules of ptycheck.py frames. A test whose
   # subject breaks one on purpose says which: PTY_MAX_WRAPS for lines it
   # means to wrap, PTY_LINE_WRAPS=1 for the typed choices and the typed list,
-  # whose lines are not folded to the window. PTY_KNOWN names rules a walk is
-  # known to break today, joined by commas. The walk must then break each of
-  # them: see SCENE_KNOWN below.
+  # whose lines are not folded to the window. Nothing else lets a walk off a
+  # rule: until 2026-11 a walk could name the rules it was known to break
+  # (PTY_KNOWN, SCENE_KNOWN for a scene), for the screens that were not on
+  # the screen kit yet. The last of them moved and the names went with it.
   # PTY_RULES=0 (no rule at all) and PTY_FULL_SCREEN=1 (every rule but
   # screen) are for the tests of the instrument alone, whose small programs
   # leave a terminal dirty or take the whole screen on purpose. No walk of
-  # cleat may set either or name screen in PTY_KNOWN: the rule screen holds
-  # every one of them to the shell's own screen.
+  # cleat may set either: the rule screen holds every one of them to the
+  # shell's own screen.
   # PTY_TERM names the terminal the program is told it runs in. Empty is
   # the driver's own, xterm-256color.
   PTY_RULES=1
   PTY_MAX_WRAPS=0
   PTY_LINE_WRAPS=0
-  PTY_KNOWN=""
   PTY_FULL_SCREEN=0
   PTY_TERM=""
   # The bash that runs bin/cleat here, for what is known of one bash only.
@@ -82,10 +82,9 @@ _pty_cname() {
 # Runs $PTY_CLI in a window of that size. rc 0 when every step was met and
 # every screen the program stopped on kept the rules of ptycheck.py frames.
 # A step that was not met prints why and the screen it stopped on (rc 1). A
-# broken rule prints the stop, the rule and the row (rc 4). So does a rule
-# named in PTY_KNOWN that the walk did not break. rc 5 with nothing run when
-# a walk of anything but bash asks to be let off the rule screen, by any of
-# the three ways there are.
+# broken rule prints the stop, the rule and the row (rc 4). rc 5 with
+# nothing run when a walk of anything but bash asks to be let off the rule
+# screen, by either of the two ways there are.
 pty_walk() {
   local size="$1" rc=0
   shift
@@ -94,8 +93,8 @@ pty_walk() {
   [ $# -gt 0 ] && shift
   rm -f "$PTY_JSON" "$PTY_TAPE"
   # The rule screen is turned off for a small program run by bash and for
-  # nothing else. No walk of cleat can ask to be let off it: not alone, not
-  # with every other rule and not as a rule it is known to break.
+  # nothing else. No walk of cleat can ask to be let off it: not alone and
+  # not with every other rule.
   if [ "${PTY_CLI##*/}" != bash ]; then
     if [ "${PTY_FULL_SCREEN:-0}" = 1 ]; then
       echo "pty_walk: PTY_FULL_SCREEN is for the small programs of the instrument's own tests (PTY_CLI=bash). A screen of cleat is drawn in place and no walk of it may turn the rule screen off." >&2
@@ -105,11 +104,6 @@ pty_walk() {
       echo "pty_walk: PTY_RULES=0 is for the small programs of the instrument's own tests (PTY_CLI=bash). It turns every rule off and the rule screen with them, which no walk of cleat may do." >&2
       return 5
     fi
-    case ",${PTY_KNOWN:-}," in
-      *,screen,*)
-        echo "pty_walk: screen is no rule a walk of cleat may be known to break (PTY_KNOWN). A screen of cleat is drawn in place." >&2
-        return 5 ;;
-    esac
   fi
   local te=()
   if [ -n "${PTY_TERM:-}" ]; then te=(--env "TERM=$PTY_TERM"); fi
@@ -120,16 +114,15 @@ pty_walk() {
     ${te[@]+"${te[@]}"} -- "$PTY_CLI" ${args[@]+"${args[@]}"} -- "$@" || rc=$?
   [ "$rc" = 0 ] || return "$rc"
   [ "${PTY_RULES:-1}" = 1 ] || return 0
-  local lw=() kn=() fs=() gr=()
+  local lw=() fs=() gr=()
   if [ "${PTY_LINE_WRAPS:-0}" = 1 ]; then lw=(--line-wraps); fi
-  if [ -n "${PTY_KNOWN:-}" ]; then kn=(--known "$PTY_KNOWN"); fi
   if [ "${PTY_FULL_SCREEN:-0}" = 1 ]; then fs=(--full-screen); fi
   # The grammar of a screen (margin, title, mark, warning, foot) holds every
   # walk of anything but a small program run by bash. There is no switch for
-  # it: a screen that is not made of the screen kit's builders yet names the
-  # rules it breaks in PTY_KNOWN and must then break each.
+  # it and no name that lets a walk off one of its rules: every screen is
+  # made of the screen kit's builders.
   if [ "${PTY_CLI##*/}" != bash ]; then gr=(--grammar); fi
-  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${gr[@]+"${gr[@]}"} ${kn[@]+"${kn[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
+  if ! python3 "$PTYCHECK" frames --max-wraps "${PTY_MAX_WRAPS:-0}" ${lw[@]+"${lw[@]}"} ${fs[@]+"${fs[@]}"} ${gr[@]+"${gr[@]}"} "$PTY_TAPE" > "$TEST_TEMP/walk.rules" 2>&1; then
     cat "$TEST_TEMP/walk.rules" >&2
     return 4
   fi
@@ -361,23 +354,6 @@ _pty_gold_out() {
   mkdir -p "$PTY_GOLD_OUT"
 }
 
-# What a scene of today is known to break (SCENE_KNOWN): words of the form
-# <rule>:<step> or <rule>@bash<major>:<step>. The rule is one of ptycheck.py
-# frames, the step is the step of the screen kit's plan that ends the fault
-# and takes the word out. A word with @bash3 holds only where bash 3 runs
-# cleat. The walk must break every rule that holds here and no other, so a
-# fault that is mended fails its scene until the word is gone.
-_pty_known_here() {                      # <SCENE_KNOWN>: the rules that hold here, joined by commas
-  local word rule when out=""
-  for word in $1; do
-    rule="${word%%:*}"
-    when=""
-    case "$rule" in *@*) when="${rule#*@}"; rule="${rule%%@*}" ;; esac
-    if [ -z "$when" ] || [ "$when" = "bash${PTY_BASH_MAJOR:-}" ]; then out="${out:+$out,}$rule"; fi
-  done
-  printf '%s' "$out"
-}
-
 # The windows of a scene, as its function sets them.
 pty_gold_sizes() {                       # <scene>
   _scene_reset
@@ -392,7 +368,7 @@ pty_gold_walk() {
   local scene="$1" size="$2" root rc=0 setup="" line
   local keep_home="$HOME" keep_project="$PROJECT" keep_global="$GLOBAL" keep_box="$BOX_FILE"
   local keep_cli="$PTY_CLI" keep_lw="$PTY_LINE_WRAPS" keep_json="$PTY_JSON" keep_tape="$PTY_TAPE"
-  local keep_known="$PTY_KNOWN" keep_mock="$DOCKER_MOCK_DIR" program=()
+  local keep_mock="$DOCKER_MOCK_DIR" program=()
   local stem="$PTY_GOLD_OUT/$scene.$size"
   _scene_reset
   "scene_${scene//-/_}"
@@ -430,7 +406,6 @@ pty_gold_walk() {
   PTY_JSON="$root/walk.json"
   PTY_TAPE="$root/walk.tape"
   PTY_LINE_WRAPS="$SCENE_LINE_WRAPS"
-  PTY_KNOWN="$(_pty_known_here "$SCENE_KNOWN")"
   PTY_CLI="$CLI"
   if [ "$SCENE_CLI" = validated ]; then pty_validated_cli || rc=8; fi
   # The screen kit's demo is a program of its own, which sources bin/cleat
@@ -466,7 +441,7 @@ pty_gold_walk() {
   fi
   if [ -f "$PTY_JSON" ]; then
     line="$(_pty_cname "$PROJECT")"
-    python3 "$PTYGOLD" render --scene "$scene" --about "$SCENE_ABOUT" --setup "$setup" --known "$SCENE_KNOWN" \
+    python3 "$PTYGOLD" render --scene "$scene" --about "$SCENE_ABOUT" --setup "$setup" \
       --root "$root" --cksum "${line##*-}" ${program[@]+"${program[@]}"} "$PTY_JSON" > "$stem.txt" 2>> "$stem.log" || rc=7
   fi
   if [ -f "$PTY_TAPE" ]; then cp "$PTY_TAPE" "$stem.tape"; fi
@@ -475,7 +450,6 @@ pty_gold_walk() {
   unset XDG_CONFIG_HOME
   HOME="$keep_home"; PROJECT="$keep_project"; GLOBAL="$keep_global"; BOX_FILE="$keep_box"
   PTY_CLI="$keep_cli"; PTY_LINE_WRAPS="$keep_lw"; PTY_JSON="$keep_json"; PTY_TAPE="$keep_tape"
-  PTY_KNOWN="$keep_known"
   DOCKER_MOCK_DIR="$keep_mock"
   return 0
 }

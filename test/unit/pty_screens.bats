@@ -21,9 +21,10 @@
 #                   grammar every screen keeps, read off its cells: the
 #                   margin, the title, the marks, a warning in one colour
 #                   on every line of it, the foot.
-#                   pty_walk applies them to every walk. No scene is known
-#                   to break one any more: the last screen that did moved
-#                   onto the screen kit.
+#                   pty_walk applies them to every walk. Nothing a scene
+#                   can say lets it off one: the last screen that broke a
+#                   rule moved onto the screen kit and the way to name a
+#                   rule a walk breaks went with it.
 #   on the way      what each redraw showed between two settled screens, by
 #                   ptycheck.py flicker: a whole-screen erase, a scroll, a
 #                   cell that went blank and came back.
@@ -125,12 +126,6 @@ SESSION_SCENES="$SESSION_KEY_SCENES $SESSION_ASK_SCENES session-small"
 ACCOUNT_KEY_SCENES="account-list account-menu account-trash account-short account-narrow account-ctrl-c"
 ACCOUNT_ASK_SCENES="account-use account-rename account-remove account-restore account-emptied"
 ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-none"
-# THE LIST THAT ONLY SHRINKS. It has: the scenes of the screens that are not
-# on the screen kit yet. Each named no screen (SCENE_SCREEN) and broke the
-# title rule of a screen's grammar. cleat account was the last and its scenes
-# left this line when it moved. Never add one: a new screen is built on the
-# kit.
-NOT_ON_KIT_SCENES=""
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -184,21 +179,13 @@ NOT_ON_KIT_SCENES=""
   screens_match $ACCOUNT_SCENES
 }
 
-@test "screens: a scene that names a seed nobody wrote, or what it is known to break in no known form, fails with the reason" {
-  # Scenes of this test alone. Neither reaches a screen: the first stops
-  # before its walk, the second is refused when its frames are written.
+@test "screens: a scene that names a seed nobody wrote fails with the reason and one that breaks a rule fails its walk, whatever it says it is known to break" {
+  # Scenes of this test alone. The first stops before its walk.
   scene_seedless() {
     SCENE_ABOUT="A scene whose seed does not exist."
     SCENE_SIZES="24x80"
     SCENE_CMD=(--version)
     SCENE_SEED=nobody
-    SCENE_STEPS=(exit)
-  }
-  scene_misnamed() {
-    SCENE_ABOUT="A scene that names a rule without the step that mends it."
-    SCENE_SIZES="24x80"
-    SCENE_CMD=(--version)
-    SCENE_KNOWN="below"
     SCENE_STEPS=(exit)
   }
   _pty_gold_out
@@ -207,11 +194,31 @@ NOT_ON_KIT_SCENES=""
   assert_failure
   assert_line "scene seedless at 24x80: the walk ended with status 6"
   assert_line "scene seedless names the seed nobody and test/pty/pty.bash has no pty_seed_nobody"
-  pty_gold_walk misnamed 24x80
-  run pty_gold_walked misnamed 24x80
+  # The second breaks a rule: the typed choices of the egress editor are not
+  # folded to a window of 40 columns and the scene does not say that typed
+  # lines may wrap (SCENE_LINE_WRAPS). Until 2026-11 a scene could name the
+  # rules its walk broke (SCENE_KNOWN, or PTY_KNOWN for a walk) and was
+  # then let off each. Nothing reads either any more, so the walk fails on
+  # the rule with status 4.
+  scene_let_off() {
+    SCENE_ABOUT="A scene that asks to be let off the rules its walk breaks."
+    SCENE_SCREEN=egress
+    SCENE_FORM=typed
+    SCENE_SIZES="20x40"
+    SCENE_CMD=(egress)
+    SCENE_KNOWN="wrap:13 edge:13"
+    SCENE_STEPS=("at:or q to cancel:" "key:q<ENTER>" exit)
+  }
+  PTY_KNOWN=wrap,edge
+  pty_gold_walk let-off 20x40
+  run pty_gold_walked let-off 20x40
   assert_failure
-  assert_line "scene misnamed at 24x80: the walk ended with status 7"
-  assert_line "ptygold: SCENE_KNOWN holds 'below', which is not <rule>:<step> or <rule>@bash<major>:<step>"
+  assert_line "scene let-off at 20x40: the walk ended with status 4"
+  assert_line --regexp '^walk\.tape: stop 1 \(q<ENTER>, main 20x40\): (wrap|edge): '
+  refute_output --partial "known"
+  # The golden text of a walk has no line for it either.
+  run grep -c '^known' "$PTY_GOLD_OUT/let-off.20x40.txt"
+  assert_output 0
 }
 
 @test "screens: every scene has its golden files, no file is left over and the gallery shows what they hold" {
@@ -346,23 +353,19 @@ scenes_table() {
 
 # What is wrong between the kit's list of screens and the scenes, one line
 # each. Nothing when they agree. <list> is name:Title lines, <table> the
-# lines of scenes_table, <not yet> the scenes of the screens not on the kit.
-screens_coverage() {                     # <list> <table> <not yet>
-  local list="$1" table="$2" notyet=" $3 " line name scene screen form how
+# lines of scenes_table. No scene is let off: until 2026-11 a third list
+# named the scenes of the screens that were not on the kit yet.
+screens_coverage() {                     # <list> <table>
+  local list="$1" table="$2" line name scene screen form how
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     set -- $line
     scene="$1"; screen="$2"
-    case "$notyet" in
-      *" $scene "*)
-        if [ "$screen" != - ]; then echo "$scene names the screen $screen and is on the list of scenes whose screen is not on the kit yet. Take it off that list."; fi ;;
-      *)
-        if [ "$screen" = - ]; then
-          echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
-        elif ! printf '%s\n' "$list" | grep -q "^$screen:."; then
-          echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
-        fi ;;
-    esac
+    if [ "$screen" = - ]; then
+      echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
+    elif ! printf '%s\n' "$list" | grep -q "^$screen:."; then
+      echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
+    fi
   done <<< "$table"
   while IFS= read -r line; do
     [ -n "$line" ] || continue
@@ -391,26 +394,24 @@ screens_coverage() {                     # <list> <table> <not yet>
   all_list="$output"
   assert_equal "$all_list" "$cli_list"$'\n'"trust:Cleat trust"
   table="$(scenes_table)"
-  run screens_coverage "$all_list" "$table" "$NOT_ON_KIT_SCENES"
+  run screens_coverage "$all_list" "$table"
   assert_output ""
   # The check itself: a screen with no scene, a scene that names a screen
-  # nobody listed, a scene with no name, one whose screen moved onto the kit
-  # and stayed on the list of those that have not.
-  run screens_coverage "$all_list"$'\n'"status:Cleat status" "$table" "$NOT_ON_KIT_SCENES"
+  # nobody listed and a scene with no name. Nothing lets a scene off: a
+  # third word handed to the check, where the list of scenes not on the kit
+  # yet stood until 2026-11, changes nothing.
+  run screens_coverage "$all_list"$'\n'"status:Cleat status" "$table"
   assert_line --index 0 "The screen status has no scene that walks it drawn."
   assert_line --index 1 "The screen status has no scene that ends in Ctrl-C."
   assert_line --index 2 "The screen status has no scene in a window too small for it (SCENE_FORM=typed)."
   assert_equal "${#lines[@]}" 3
-  run screens_coverage "$cli_list" "$table" "$NOT_ON_KIT_SCENES"
+  run screens_coverage "$cli_list" "$table"
   assert_line --index 0 "demo-trust names the screen trust, which _UI_SCREENS does not hold."
-  # No scene is on the list of those whose screen is not on the kit: the
-  # list is empty and the scenes agree with the kit's list without it.
-  assert_equal "$NOT_ON_KIT_SCENES" ""
-  run screens_coverage "$all_list" "$table"$'\n'"status-list - drawn keys" ""
+  run screens_coverage "$all_list" "$table"$'\n'"status-list - drawn keys"
   assert_output "status-list names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
-  run screens_coverage "$all_list" "$table" "$NOT_ON_KIT_SCENES egress-front"
-  assert_output "egress-front names the screen egress and is on the list of scenes whose screen is not on the kit yet. Take it off that list."
-  run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^demo-ctrl-c ' | grep -v '^demo-small ')" "$NOT_ON_KIT_SCENES"
+  run screens_coverage "$all_list" "$table"$'\n'"status-list - drawn keys" "status-list"
+  assert_output "status-list names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
+  run screens_coverage "$all_list" "$(printf '%s\n' "$table" | grep -v '^demo-ctrl-c ' | grep -v '^demo-small ')"
   assert_line --index 0 "The screen trust has no scene that ends in Ctrl-C."
   assert_line --index 1 "The screen trust has no scene in a window too small for it (SCENE_FORM=typed)."
   # What each walk really opened on: the title the list holds for the name

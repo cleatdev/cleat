@@ -749,15 +749,15 @@ _UI_TYPABLE=$' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_
 # The screens that are built on the kit, one name:Title a line. _ui_open
 # refuses a name that is not here, so no region opens without one. The title
 # is what the first line of that screen starts with. A test walks every
-# screen named here and holds the walk to that title. A new screen adds its
-# line. A screen that moves onto the kit adds its line in the same change.
+# screen named here and holds the walk to that title. A source guard holds
+# that one function opens each name, the screen's own, so no second screen
+# can stand behind a name that is walked already. A new screen adds its
+# line here and its opener to that guard's list.
 _UI_SCREENS="config:Cleat config
 egress:Cleat egress
 kit:Cleat kits
 session:Claude sessions
 account:Claude accounts"
-# The name the open region was opened under.
-_UI_NAME=""
 # The widest a line may be: the window's columns minus one, as _ui_measure
 # read them (199 at most). The last column is never written, since a
 # character there makes a terminal wrap or eat the erase that follows it.
@@ -953,7 +953,6 @@ _ui_open() {                             # <screen name>
     error "cleat has no screen named '${1:-}'. A screen is listed in _UI_SCREENS before it opens."
     return 1
   fi
-  _UI_NAME="$1"
   _ui_colours
   _UI_ON=1
   _UI_WINCH=0
@@ -1401,12 +1400,17 @@ _ui_page() {                             # <text>
 # that headline's text. rc 0 on a yes. Whether a person is there to ask is
 # the caller's to know.
 #
-# One rule for yes: y, Y, yes or YES. An empty line too where the default
-# is yes. Anything else is a no. Ruling R5 of the screen kit's plan, built
-# as recommended: until 2026-11 about twenty questions took any word that
-# starts with y, so yikes was a yes. The others took these four words, two
-# of them in any mix of capitals. To take any word that starts with y
-# again, the first pattern of the case below reads [yY]*.
+# One rule for yes: y or yes in any mix of capitals. An empty line too
+# where the default is yes. Anything else is a no. Ruling R5 of the screen
+# kit's plan: until 2026-11 about twenty questions took any word that
+# starts with y, so yikes was a yes. Others took y, Y, yes and YES alone
+# and two took yes in any mix of capitals. The plan recommended the four
+# words. The lead of the plan widened that to any mix of capitals on
+# 2026-11-21, the maintainer's to turn: with the four words alone a typed
+# Yes was a no. At Upgrade now, whose default is yes, that silenced the
+# offer for the version it declined. To hold a yes to the four words, the
+# first pattern of the case below reads y|Y|yes|YES. To take any word that
+# starts with y again, it reads [yY]*.
 #
 # The end of input is a no, whatever the default: cleat start </dev/null, a
 # wrapper that redirects stdin, a pipe that ran dry. An empty answer is the
@@ -1433,7 +1437,7 @@ _ui_ask() {                              # <y|n> <question>
   printf '%s ' "$_UI_T"
   read -r a || return 1
   case "$a" in
-    y|Y|yes|YES) return 0 ;;
+    [yY]|[yY][eE][sS]) return 0 ;;
     "") if [ "${1:-n}" = y ]; then return 0; fi ;;
   esac
   return 1

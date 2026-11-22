@@ -26,11 +26,6 @@
 #                 screen that shows its paths through the screen kit's
 #                 _ui_path, which draws ~ the same on every bash. Without it
 #                 the directory sits beside the home and no path shows a ~
-#   SCENE_KNOWN   optional: the rules of ptycheck.py frames this walk breaks
-#                 today, as <rule>:<step> or <rule>@bash3:<step>. The step is
-#                 the one of the screen kit's plan that mends it and takes the
-#                 word out. The walk must break each of them, so a word cannot
-#                 stay after its fault is gone. Never add one for a new screen
 #   SCENE_SCREEN  the name its screen has in _UI_SCREENS of bin/cleat (egress,
 #                 config, kit, session, account), or in the list the demo adds
 #                 its own to (trust). The first screen the walk stops on shows
@@ -67,7 +62,6 @@ _scene_reset() {
   SCENE_CLI=""
   SCENE_LINE_WRAPS=0
   SCENE_SEED=""
-  SCENE_KNOWN=""
   SCENE_SCREEN=""
   SCENE_FORM=""
   SCENE_CONFIG=""

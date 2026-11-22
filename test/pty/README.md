@@ -219,8 +219,8 @@ and break no rule. Three such wraps stand in the golden files as they are today.
 No walk of cleat can be let off the rule `screen`. The tests of the instrument run small programs that take the
 whole screen on purpose (`PTY_CLI=bash`). Only those may set `PTY_FULL_SCREEN=1`, which passes `--full-screen` to
 `ptycheck.py frames`, or `PTY_RULES=0`, which turns every rule off. For anything else `pty_walk` refuses both with
-status 5 before the walk starts. It refuses `screen` in `PTY_KNOWN` the same way, so no scene can list the rule
-as one it is known to break. The source half of the rule is a test in `regressions.bats`: no line of code in
+status 5 before the walk starts. No walk can name a rule it is let off, this one or any other (see below). The
+source half of the rule is a test in `regressions.bats`: no line of code in
 `bin/cleat` or the shipped scripts enters the alternate screen, puts the cursor at an address or erases the whole
 screen.
 
@@ -270,22 +270,24 @@ and is not judged by the grammar. One limit: a walk whose very first stop is an 
 it, so that one stop is held by its golden frame alone. No screen of cleat opens on a field.
 
 The demo screen, `cleat config`, `cleat kit`, `cleat session`, `cleat account` and the egress editor are made
-of the kit's builders and keep all five in every window. No screen is older than the kit any more and no
-scene names a rule in `SCENE_KNOWN`. Three tests of `egress_pty.bats` hold the rules themselves on a small
+of the kit's builders and keep all five in every window. No screen is older than the kit any more and nothing
+lets a walk off a rule by its name. Three tests of `egress_pty.bats` hold the rules themselves on a small
 program that draws a frame as the builders make one, then the same frame with one line broken for every way a
 rule can break, then a frame with a typed field open and a line broken above it.
 
 A walk that breaks a rule on purpose says so: `PTY_MAX_WRAPS` and `PTY_LINE_WRAPS=1` for lines that may wrap,
-`PTY_RULES=0` for no rule at all where the walk is a small program run by bash. `PTY_KNOWN=below,restored` names
-rules a walk is known to break today. Each named rule must
-then be broken: it is reported and not counted. A named rule the walk keeps fails it, so a name cannot stay
-after its fault is mended.
+`PTY_RULES=0` for no rule at all where the walk is a small program run by bash. That is all there is. Until
+2026-11-21 a walk could also name the rules it was known to break and was let off each: `PTY_KNOWN` for a walk,
+`SCENE_KNOWN` for a scene and `--known` for `ptycheck.py frames`. They were for the screens that were older than
+the kit, each word with the step that would take it out. The last screen moved and all three are gone: neither
+variable is read, the check refuses the option and a rule that is broken fails its walk whatever the walk says.
+One test of `egress_pty.bats` and one of `pty_screens.bats` hold that.
 
 ## Golden frames
 
 `test/unit/pty_screens.bats` walks every scene of `scenes.bash` and compares each kept frame with its file in
 `golden/`, byte for byte: the rows, then the colour and weight of every run of characters. A change of a word, a
-column or a colour fails with a diff. There are 51 scenes, 72 files and 341 frames:
+column or a colour fails with a diff. There are 61 scenes, 82 files and 372 frames:
 
 | Scene | Windows | What it walks |
 |---|---|---|
@@ -327,7 +329,7 @@ column or a colour fails with a diff. There are 51 scenes, 72 files and 341 fram
 | `session-menu` | 24x80 | Enter on a session: its menu in the place of the list under the session's title, the cursor on Delete, Esc and the list again |
 | `session-trash` | 24x80 | The trash behind the right arrow, in the place of the list, then the list again |
 | `session-rename`, `session-delete`, `session-restore` | 24x80 | A session renamed, deleted and put back: the lines of each in the place of the frame, the typed line or the question, then the receipt and the list again under it. The delete ends in the trash, where the deleted session stands first |
-| `session-short`, `session-narrow` | 8x80, 24x40 | `cleat session` in the shortest window that draws it, with one session in the window and which of the three it is. Then in the narrowest: titles cut, enter named by one word (`⏎ open`), the menu and the trash with the key hints that fit 40 columns |
+| `session-short`, `session-narrow` | 9x80, 24x40 | `cleat session` in the shortest window that draws it, with one session in the window and which of the three it is. Its menu there, which is what the 9 rows are for. Then in the narrowest: titles cut, enter named by one word (`⏎ open`), the menu and the trash with the key hints that fit 40 columns |
 | `session-ctrl-c` | 24x80 | `cleat session` left with Ctrl-C |
 | `session-small` | 24x39 | The plain list of `cleat session` in a window one column too narrow for the drawn one. Its head is cut to the window. Its rows are printed as they are and wrap there |
 | `account-list` | 24x80 | `cleat account`: the list as it opens on the shared login, `now` on the account the box uses, the cursor on each stored account, then `q`, which closes it with nothing printed under it |
@@ -339,6 +341,7 @@ column or a colour fails with a diff. There are 51 scenes, 72 files and 341 fram
 | `account-short`, `account-narrow` | 11x80, 24x44 | `cleat account` in the shortest window that draws it, with one account in the window and which of the three it is. Its menu there. Then in the narrowest: logins cut, the menu and the trash with the key hints that fit 44 columns |
 | `account-ctrl-c` | 24x80 | `cleat account` left with Ctrl-C |
 | `account-small` | 24x43 | The plain list of `cleat account` in a window one column too narrow for the drawn one. Its rows are printed as they are and wrap there |
+| `account-none` | 24x80 | No stored account and nothing in the trash: the head of the screen (the box in its title, the accounts directory) as a frame of two lines, then the note that says how to make the first account. No key is read, so the scene says `SCENE_FORM=typed` |
 
 **Read a golden file.** It is plain text, one per scene and window:
 
@@ -406,18 +409,17 @@ To add a scene, write a function `scene_<name>` in `scenes.bash`, add its name t
 | `SCENE_CLI=validated` | Walks the copy of the binary whose engine check passes |
 | `SCENE_CLI=demo` | Walks `test/pty/demo-screen.bash` and no command of cleat. `SCENE_CMD` is then the demo's own argument, the number of rows it makes up |
 | `SCENE_SCREEN=<name>` | The name the scene's screen has in `_UI_SCREENS` of `bin/cleat` (`egress`, `config`, `kit`, `session`, `account`), or in the list the demo adds its own to (`trust`). The first screen the walk stops on must show the title that list holds for the name. Never empty: every screen is on the kit |
-| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form, or its plain list where the screen has no typed form (`cleat session`, `cleat account`). Every screen on the kit has one such scene and one that ends in Ctrl-C |
+| `SCENE_FORM=typed` | The walk is in a window too small for the drawn screen and gets its typed form, or its plain list where the screen has no typed form (`cleat session`, `cleat account`). Every screen on the kit has one such scene and one that ends in Ctrl-C. Also a walk that waits for no key under a frame: a list with nothing to pick, whose title stands above its note (`account-none`) |
 | `SCENE_LINE_WRAPS=1` | Lets typed lines wrap (the typed form, the plain lists of `cleat session` and `cleat account`) |
 | `SCENE_CONFIG=home` | Has the config directory under the scratch home, `~/.config/cleat`. For a screen that shows its paths through `_ui_path` |
 | `SCENE_SEED=<name>` | Calls `pty_seed_<name>` of `pty.bash` first. `sessions` plants three sessions and two in the trash, `accounts` plants `lab-a` and `work`, `accounts_trash` those two and a third, `old`, removed two days ago, `accounts_gone` that removed one alone, `kit` enables the flagship kit for the project's main box, `vm8` has the docker stand-in answer `docker info` as a Docker VM of 8 GB with 4 cores does. Every id, name and address in a seed is made up. A seed must draw the same on every host and on every run: an age sits in the middle of the span that prints it, a size read from `du` in the middle of the megabyte it rounds to |
-| `SCENE_KNOWN="<rule>:<step> ..."` | The rules this walk breaks today and the step of the screen kit's plan that mends each. `restored@bash3:7` holds only where bash 3 runs cleat. The golden file says it on a line `known`. Only for a screen that is older than the kit. Never add one for a new screen |
 
-No scene names a rule in `SCENE_KNOWN` any more. `cleat account` was the last screen on this table, until
-2026-11-19: its Ctrl-C left the list under the cursor (`below`), its menu parked the cursor on an empty line
-(`origin`), its first row was no title, it had no blank row above its key hints (`foot`) and its menu named
-`q back` (`keys`). `cleat session` left it earlier that day and `cleat kit` before that. The switch itself stays
-until the last step of the screen kit's plan takes it out of `pty.bash`: a test of `pty_screens.bats` still
-holds that a word in no known form is refused.
+No scene can name a rule its walk breaks. Until 2026-11-21 a variable `SCENE_KNOWN` did that, for the screens
+older than the kit, each word with the step of the kit's plan that would take it out. `cleat account` was the
+last screen that used it, until 2026-11-19: its Ctrl-C left the list under the cursor (`below`), its menu parked
+the cursor on an empty line (`origin`), its first row was no title, it had no blank row above its key hints
+(`foot`) and its menu named `q back` (`keys`). `cleat session` left it earlier that day and `cleat kit` before
+that. The last step of the plan took the variable out of `pty.bash` with everything that read it.
 
 `cleat kit` was on this table until 2026-11-19: its Ctrl-C left the block under the cursor and, under bash
 3.2, a terminal without echo (`below`, `restored`), its first row was no title and its key hints had words of
@@ -498,11 +500,16 @@ asked what it really opened on (`ptycheck.py opens`): at its first stop the hidd
 starts with the title the list holds for the scene's name, or for a typed form a row above the prompt does.
 So a scene cannot name one screen and walk another.
 
-The scenes of a screen that is not on the kit yet named no screen. They were listed by group in
-`NOT_ON_KIT_SCENES` of `pty_screens.bats`, a list that only shrank: the step that moved a screen gave its
-scenes the screen's name, added the walk in a window too small and took its group off the list. The list is
-empty since `cleat account` moved on 2026-11-19 and the test holds that it is. A scene with no screen fails
-the test and so does a scene on that list that names one.
+No scene is let off. Until 2026-11-21 a list in `pty_screens.bats` (`NOT_ON_KIT_SCENES`) named the scenes of
+the screens that were not on the kit yet, which named no screen. The step that moved a screen gave its scenes
+the screen's name, added the walk in a window too small and took its group off the list. The list was empty
+since `cleat account` moved on 2026-11-19 and the last step of the kit's plan deleted it. A scene with no
+screen fails the test.
+
+One more thing holds a screen to its name, from the source: one function opens each name of `_UI_SCREENS`, the
+screen's own. It hands `_ui_open` the name written out (`regressions.bats`, the guard of the openers). A
+second screen that opened under a name another screen has would otherwise need no line of the list and no
+scene.
 
 ## What the emulator covers
 

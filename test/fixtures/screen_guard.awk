@@ -37,7 +37,12 @@
 #                     [Y/n] or [y/N], in code or in a comment: the one kind
 #                     that reads comment lines too. The kit's question
 #                     helper writes the bracket, so a question built by hand
-#                     shows itself by carrying one
+#                     shows itself by carrying one. The line of a function's
+#                     closing brace is the function's
+#   open <function> <name>
+#                     a call of _ui_open with the word it hands over: the
+#                     name a region opens under. A name that is not written
+#                     out (a variable) is printed as it stands
 #
 # A line outside any function is in `(top)`. The colour table at the top of
 # the file is the one place there that may hold an escape, by its ten names.
@@ -59,7 +64,7 @@ function here() { return (cur == "" ? "(top)" : cur) }
   if (oneline) cur = ""
   next
 }
-/^\}/ { cur = ""; next }
+/^\}/ { ask($0); cur = ""; next }
 { ask($0) }
 /^[ \t]*#/ { next }
 { scan($0) }
@@ -92,6 +97,14 @@ function scan(line,   rest, opts, n, i, word, hit) {
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*(dialog|whiptail|fzf|gum)([ \t]|$)/) print "menu " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*select[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in([ \t]|$)/) print "menu " here()
   if (line ~ /(^|[^A-Za-z0-9_])(_ui_line|_UI_F|_UI_N|_UI_[BDRGAECK])([^A-Za-z0-9_]|$)/) print "frame " (cur == "" && inkit ? "(kit)" : here())
+  # Every call on the line, each with the word after it.
+  rest = line
+  while (match(rest, /(^|[^A-Za-z0-9_])_ui_open[ \t]+[^ \t;|&)]+/)) {
+    word[0] = substr(rest, RSTART, RLENGTH)
+    rest = substr(rest, RSTART + RLENGTH)
+    sub(/^.*_ui_open[ \t]+/, "", word[0])
+    print "open " here() " " word[0]
+  }
   if (line ~ /\\033|\\0*33([^0-9]|$)|\\e|\\E|\\[xX]1[bB]|\\c\[|\\[uU]0*1[bB]|\033/ || line ~ /(^|[^A-Za-z0-9_.-])tput([ \t<>;|&)]|$)/) {
     if (cur == "" && line ~ /^(BOLD|DIM|RED|GREEN|YELLOW|AMBER|BLUE|CYAN|UNDERLINE|RESET)='\\033\[[0-9;]*m'$/) return
     print "esc " here()

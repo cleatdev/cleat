@@ -2765,9 +2765,11 @@ Use"
     _ACCT_CURSOR=0; _ACCT_OFFSET=0
     _acct_walk _accounts_list_frame _accounts_list_key DOWN DOWN DOWN DOWN DOWN DOWN UP RIGHT SPACE OTHER LEFT
     _acct_walk _accounts_list_frame _accounts_list_key ESC
-    # The trash an emptied list opened on: no way back.
+    # The trash an emptied list opened on: no way back, so the left arrow
+    # and esc each end the loop as q does.
     _ACCT_FORCED=1
-    _acct_walk _accounts_list_frame _accounts_list_key LEFT DOWN ENTER
+    _acct_walk _accounts_list_frame _accounts_list_key DOWN RIGHT ENTER
+    _acct_walk _accounts_list_frame _accounts_list_key LEFT
     _acct_walk _accounts_list_frame _accounts_list_key ESC
     # The same trash in a window that holds all six, then with one account
     # in it: the two ways its status line counts a list that is not cut.

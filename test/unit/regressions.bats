@@ -13069,15 +13069,25 @@ EOS
 
 # ── The screen kit's source guards ──────────────────────────────────────────
 # Every interactive screen is built on the kit in bin/cleat, the functions
-# named _ui_. Three guards hold that from the source: one key reader, one
-# painter and one maker of frame lines. test/fixtures/screen_guard.awk names
-# the function of every line that reads a key, calls stty, runs a menu maker,
-# writes an escape sequence or touches a frame. The lists below say who may.
+# named _ui_. Five guards hold that from the source: one key reader, one
+# painter, one maker of frame lines, one maker of a yes or no question and
+# one opener for each screen. test/fixtures/screen_guard.awk names the
+# function of every line that reads a key, calls stty, runs a menu maker,
+# writes an escape sequence, touches a frame, carries the bracket of a
+# question or opens a region. The sets below say who may.
 #
-# Each list is compared both ways. A function that does one of these things
-# and is on no list fails. A name on a list that no longer does it fails too,
-# so a list is never longer than the truth and a guard never passes on an
-# empty match.
+# Each set is compared both ways. A function that does one of these things
+# and is in no set fails with its name in the message. A name in a set that
+# no longer does it fails too, so a set is never longer than the truth and a
+# guard never passes on an empty match.
+#
+# No set holds a screen. Until 2026-11 a sixth list stood here, of the
+# functions that were not on the kit yet. Each step that moved a screen
+# took names off it. It is gone with the last of them. A function that reads
+# a key or writes a sequence is built on the kit. The sets below name what
+# is no screen and is not let off for a while but for good: each name with
+# its reason in the comment above its set. A name added to one is a change
+# of this file that a reviewer reads.
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
@@ -13095,16 +13105,17 @@ SCREEN_STTY="_ui_echo_off _ui_echo_restore _ui_drain _term_size _restore_termina
 # window's size asked of tput (_term_size), the byte a key sequence starts
 # with (_read_esc_rest) and a link in printed lines (_hyperlink).
 SCREEN_ESCAPES="spin spin_stop _ensure_daemon _do_pull exec_claude _restore_terminal _cursor_hide _cursor_show _term_size _read_esc_rest _hyperlink"
-# THE LIST THAT ONLY SHRINKS. The functions not on the kit yet, each with
-# what it still does by its own hand. The step that moves a screen onto the
-# kit deletes its lines. It is empty: cleat account was the last screen,
-# then the older key reader left and the one question that read its answer
-# with a prompt of its own asks through the kit. Never add a name: build the
-# screen on the kit.
-SCREEN_NOT_YET=""
 # Who writes the bracket of a yes or no question, in code or in a comment:
 # the kit's one question helper.
 SCREEN_ASKS="_ui_ask"
+# Who opens a region and under which name, as function:name. One function
+# for each screen the kit lists (_UI_SCREENS, bin/cleat), which is what
+# holds a screen to its own name: a region can open only under a listed
+# name and every listed name has scenes that open on its title
+# (pty_screens.bats). A second screen that opened under a name another
+# screen has would need no line of that list and no scene. A new screen
+# adds its name there and its opener here.
+SCREEN_OPENS="_config_picker_tui:config _egress_picker_tui:egress _kit_picker_tui:kit _sessions_picker_tui:session _accounts_picker_tui:account"
 
 # What <file> does against the lists, one line for each difference, the
 # function's name first. rc 0 and nothing printed when they agree. keys is
@@ -13113,8 +13124,9 @@ SCREEN_ASKS="_ui_ask"
 # touched by the kit's functions and by the kit's own state lines, which is
 # the one line this guard must find outside a function. So it never passes
 # on an empty match either. ask is the one maker of a yes or no question:
-# the bracket of one stands in the kit's helper and on no other line.
-_screen_guard() {                        # <file> <keys|paint|frame|ask>
+# the bracket of one stands in the kit's helper and on no other line. open
+# is the one opener of each screen: who calls _ui_open and with which name.
+_screen_guard() {                        # <file> <keys|paint|frame|ask|open>
   local file="$1" kind="$2" d="$TEST_TEMP/screen-guard" n line bad=0
   mkdir -p "$d"
   awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
@@ -13122,14 +13134,14 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask>
     if [ "$kind" = keys ]; then
       for n in $SCREEN_READS; do echo "read $n"; done
       for n in $SCREEN_STTY; do echo "stty $n"; done
-      printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^(read|stty) ' || true
     elif [ "$kind" = frame ]; then
       echo "frame (kit)"
     elif [ "$kind" = ask ]; then
       for n in $SCREEN_ASKS; do echo "ask $n"; done
+    elif [ "$kind" = open ]; then
+      for n in $SCREEN_OPENS; do echo "open ${n%%:*} ${n#*:}"; done
     else
       for n in $SCREEN_ESCAPES; do echo "esc $n"; done
-      printf '%s\n' "$SCREEN_NOT_YET" | grep -E '^esc ' || true
       for n in $SCREEN_KIT; do echo "kit $n in"; done
       echo "banners 1 1"
     fi
@@ -13142,6 +13154,8 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask>
     grep -E '^frame ' "$d/all" | grep -vE '^frame _ui_' > "$d/found" || true
   elif [ "$kind" = ask ]; then
     grep -E '^ask ' "$d/all" > "$d/found" || true
+  elif [ "$kind" = open ]; then
+    grep -E '^open ' "$d/all" > "$d/found" || true
   else
     # A function of the kit may write a sequence: its name and its place are
     # held by the kit's own list.
@@ -13169,6 +13183,8 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask>
       "banners "*) echo "The kit's block opens $2 times and closes $3 times. Once each." ;;
       "ask (top)") echo "A line outside any function carries the bracket of a yes or no question. Only _ui_ask writes one. A comment says default yes or default no." ;;
       "ask "*) echo "$2 carries the bracket of a yes or no question, in its code or in a comment. A question is asked through _ui_ask, which writes the bracket. A comment says default yes or default no." ;;
+      "open (top)") echo "A line outside any function opens a region under the name $3. A screen opens its region in a function of its own." ;;
+      "open "*) echo "$2 opens a region under the name $3 and is not the opener the guard lists for a screen of that name. One function opens each screen. A new screen has a name of its own in _UI_SCREENS, scenes that walk it and its opener in the guard's list." ;;
       "frame (top)") echo "A line outside any function writes a frame line, touches the frame or uses the kit's colour bytes. Only the screen kit may." ;;
       "frame "*) echo "$2 writes a frame line itself, touches the frame or uses the kit's colour bytes. A frame is made of the kit's builders, which take plain text." ;;
     esac
@@ -13183,6 +13199,7 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask>
       kit) echo "$2 is on the kit's list and is not defined in the kit's block." ;;
       frame) echo "The kit's block holds no frame of its own, so the guard of the frame read nothing." ;;
       ask) echo "$2 is listed as writing the bracket of a question and does not, so the guard of the questions read nothing." ;;
+      open) echo "$2 is listed as the opener of the screen $3 and opens no region under that name." ;;
     esac
   done < "$d/less"
   return "$bad"
@@ -13193,11 +13210,12 @@ _screen_guard_copy() {                   # <line>...
   { cat "$CLI"; printf '%s\n' "$@"; } > "$TEST_TEMP/cleat-more"
 }
 
-@test "regression vNEXT: a key is read and stty is called by the screen kit alone, apart from the screens still on the list" {
-  # The screens read keys through two readers today and two of the screens
+@test "regression vNEXT: a key is read and stty is called by the screen kit alone" {
+  # Until 2026-11 the screens read keys through two readers and two of them
   # (config, kit) left a terminal that did not echo after Ctrl-C under bash
   # 3.2 until each moved onto the kit. One reader and one echo pair, the
-  # kit's, keep a new screen from being one more way.
+  # kit's, keep a new screen from being one more way. No screen is let off:
+  # the list of those that were not on the kit yet is gone.
   run _screen_guard "$CLI" keys
   assert_output ""
   assert_success
@@ -13275,8 +13293,10 @@ _screen_guard_copy() {                   # <line>...
   assert_line --index 0 "_ui_kex reads a key. Only the screen kit may."
   assert_line --index 1 "_ui_key is listed as reading a key and does not. Take it off the list."
   assert_equal "${#lines[@]}" 2
-  # A screen that moved onto the kit must leave the list.
-  SCREEN_NOT_YET+=$'\nread cmd_status\nstty cmd_status'
+  # A name in a set that does not do what the set is for must leave it, a
+  # caller of stty as much as a reader.
+  SCREEN_READS+=" cmd_status"
+  SCREEN_STTY+=" cmd_status"
   run _screen_guard "$CLI" keys
   assert_failure
   assert_line --index 0 "cmd_status is listed as reading a key and does not. Take it off the list."
@@ -13304,10 +13324,12 @@ _screen_guard_copy() {                   # <line>...
   assert_success
 }
 
-@test "regression vNEXT: an escape sequence is written by the screen kit alone, apart from the screens still on the list" {
-  # Five screens are five painters today: the blink was cured twice and a
-  # resize solved three ways. The one painter is the kit. A colour is a name
-  # of the table at the top of the file, never bytes written where it is used.
+@test "regression vNEXT: an escape sequence is written by the screen kit alone" {
+  # Until 2026-11 five screens were five painters: the blink was cured twice
+  # and a resize solved three ways. The one painter is the kit. A colour is a
+  # name of the table at the top of the file, never bytes written where it is
+  # used. No screen is let off: the list of those that were not on the kit
+  # yet is gone.
   run _screen_guard "$CLI" paint
   assert_output ""
   assert_success
@@ -13357,8 +13379,8 @@ _screen_guard_copy() {                   # <line>...
   sed '/ End of the screen kit /d' "$CLI" > "$TEST_TEMP/cleat-more"
   run _screen_guard "$TEST_TEMP/cleat-more" paint
   assert_output "The kit's block opens 1 times and closes 0 times. Once each."
-  # A screen that moved onto the kit must leave the list.
-  SCREEN_NOT_YET+=$'\nesc cmd_status'
+  # A name in the set that writes no sequence must leave it.
+  SCREEN_ESCAPES+=" cmd_status"
   run _screen_guard "$CLI" paint
   assert_failure
   assert_output "cmd_status is listed as writing an escape sequence and does not. Take it off the list."
@@ -13463,7 +13485,7 @@ _screen_guard_copy() {                   # <line>...
     '  _ui_title "Cleat trust" "$_UI_T"' \
     '  _ui_row 0 on "$1" "$_UI_W" "$_UI_NOTE" "$_UI_FIELD"' \
     '  _ui_blank' \
-    '  _ui_keys "$_UI_KEY" "$_UI_ACT" "$_UI_COLS" "$_UI_ROWS" "$_UI_FIRST" "$_UI_NAME" "$_UI_DRAIN" "$_UI_IN"' \
+    '  _ui_keys "$_UI_KEY" "$_UI_ACT" "$_UI_COLS" "$_UI_ROWS" "$_UI_FIRST" "$_UI_PAGE" "$_UI_DRAIN" "$_UI_IN"' \
     '  my_ui_line "$1"' \
     '  _ui_liner "$_UI_FOLD" "${MY_UI_B:-}"' \
     '}'
@@ -13484,14 +13506,12 @@ _screen_guard_copy() {                   # <line>...
   # and read and one read with a prompt of its own. Between them they took
   # three different sets of words for a yes and stood at two indents. The
   # kit's helper writes the bracket that names the default, so a question
-  # built by hand shows itself by carrying one. The list of functions not on
-  # the kit yet is empty and nothing stands on it for a question.
+  # built by hand shows itself by carrying one. One name writes it and no
+  # other is excused.
   run _screen_guard "$CLI" ask
   assert_output ""
   assert_success
   assert_equal "$SCREEN_ASKS" "_ui_ask"
-  run printf '%s' "$SCREEN_NOT_YET"
-  assert_output ""
 }
 
 @test "regression vNEXT: the guard of the questions names a question built by hand, in code, in a comment and outside any function. It never passes on an empty match" {
@@ -13515,6 +13535,12 @@ _screen_guard_copy() {                   # <line>...
   run _screen_guard "$TEST_TEMP/cleat-more" ask
   assert_failure
   assert_output "A line outside any function carries the bracket of a yes or no question. Only _ui_ask writes one. A comment says default yes or default no."
+  # The line of the closing brace itself is the function's: until 2026-11-21
+  # the guard ended the function there before it looked for a bracket.
+  _screen_guard_copy '_new_tail() {' '  :' '} # asks [y/N] by hand'
+  run _screen_guard "$TEST_TEMP/cleat-more" ask
+  assert_failure
+  assert_output "_new_tail $said"
   # In a function that asks through the kit already.
   sed 's/^_egress_ask_no() .*$/&\
   local hint="[y\/N]"/' "$CLI" > "$TEST_TEMP/cleat-more"
@@ -13544,6 +13570,76 @@ _screen_guard_copy() {                   # <line>...
   run _screen_guard "$TEST_TEMP/cleat-more" ask
   assert_failure
   assert_output "_ui_ask is listed as writing the bracket of a question and does not, so the guard of the questions read nothing."
+}
+
+@test "regression vNEXT: a region is opened under the name of each screen by one function, the screen's own" {
+  # A region opens only under a name the kit lists and every listed name has
+  # scenes that open on its title. That held a screen to its name only as
+  # long as no second screen opened under it: with _ui_open config in the
+  # screen of cleat kit every test passed. A new screen that took an old
+  # name needed no line of the list and no scene. The kit also kept the name
+  # in a variable nothing read, which is gone. One function opens each
+  # screen and the name it hands over is written out.
+  run _screen_guard "$CLI" open
+  assert_output ""
+  assert_success
+  # The set names every screen the kit lists and no other.
+  local n names=""
+  for n in $SCREEN_OPENS; do names+="${n#*:}"$'\n'; done
+  run bash -c 'source "$1"; printf "%s\n" "$_UI_SCREENS" | sed "s/:.*//" | LC_ALL=C sort' _ "$CLI"
+  assert_success
+  assert_output "$(printf '%s' "$names" | LC_ALL=C sort)"
+  # The worked example a new screen is copied from opens its own name once.
+  run bash -c 'awk -f "$1" "$2" | grep "^open "' _ "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$PROJECT_ROOT/test/pty/demo-screen.bash"
+  assert_output "open demo_trust_pick trust"
+}
+
+@test "regression vNEXT: the guard of the openers names a screen that opens under another screen's name, a second opener, a name that is not written out and a screen nobody opens" {
+  local said="and is not the opener the guard lists for a screen of that name. One function opens each screen. A new screen has a name of its own in _UI_SCREENS, scenes that walk it and its opener in the guard's list."
+  # The screen of cleat kit opening under the name of cleat config: its own
+  # name is then opened by nobody.
+  sed '/^_kit_picker_tui() {$/,/^}$/s/^  _ui_open kit || return 1$/  _ui_open config || return 1/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run cmp -s "$CLI" "$TEST_TEMP/cleat-more"
+  assert_failure
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_failure
+  assert_line --index 0 "_kit_picker_tui opens a region under the name config $said"
+  assert_line --index 1 "_kit_picker_tui is listed as the opener of the screen kit and opens no region under that name."
+  assert_equal "${#lines[@]}" 2
+  # A new screen that takes the name of an old one, then one whose name is
+  # in no list, then one that hands over a variable.
+  _screen_guard_copy '_new_screen() {' '  _ui_open session || return 1' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_failure
+  assert_output "_new_screen opens a region under the name session $said"
+  _screen_guard_copy '_new_screen() {' '  if ! _ui_open status; then return 1; fi' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_output "_new_screen opens a region under the name status $said"
+  _screen_guard_copy '_new_screen() {' '  _ui_open "$name" || return 1' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_output "_new_screen opens a region under the name \"\$name\" $said"
+  # A second call in the screen's own function, under another name.
+  sed '/^_sessions_picker_tui() {$/,/^}$/s/^  _ui_open session || return 1$/&\
+  _ui_open account || return 1/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_failure
+  assert_output "_sessions_picker_tui opens a region under the name account $said"
+  # Outside any function.
+  _screen_guard_copy '_new_one() { :; }' '_ui_open kit'
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_output "A line outside any function opens a region under the name kit. A screen opens its region in a function of its own."
+  # Quiet on a comment, on the function's own definition and on a longer
+  # name that starts like it.
+  _screen_guard_copy '_new_quiet() {' '  # _ui_open kit would open the list of kits' '  my_ui_open kit' '  _ui_opened kit' '  echo "_ui_open"' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_output ""
+  assert_success
+  # A file with nothing in it agrees with no list.
+  : > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" open
+  assert_failure
+  assert_line "_kit_picker_tui is listed as the opener of the screen kit and opens no region under that name."
+  assert_equal "${#lines[@]}" 5
 }
 
 @test "regression vNEXT: the red mark of an egress report is the mark of an error line, never the letter x" {

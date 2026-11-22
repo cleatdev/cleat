@@ -14462,7 +14462,13 @@ ssh"
   # since it is drawn in place. The questions after a save of cleat config do
   # the same now that its frame is the kit's.
   _pty_setup
-  run pty_walk 24x80 config -- frame "press:<DOWN><DOWN><SPACE>" "raw:<ENTER><ENTER>" "at:? [Y/n]" asks snap:waits \
+  # The question names the project by its physical path, a path under
+  # TMPDIR: 24 characters long on Linux and 76 on a Mac. At 80 columns that
+  # word alone is wider than the window there, so the row wraps, which no
+  # walk may. A window of 160 columns holds the question on either host. The
+  # walk waits for the bracket, not for the question mark before it: a path
+  # longer yet folds the question and the bracket stands on a row of its own.
+  run pty_walk 24x160 config -- frame "press:<DOWN><DOWN><SPACE>" "raw:<ENTER><ENTER>" "at:[Y/n]" asks snap:waits \
     "key:n<ENTER>" exit
   assert_success
   # The question waits under the saved line, with nothing answered.

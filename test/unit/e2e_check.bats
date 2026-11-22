@@ -1099,11 +1099,14 @@ check_in_terminal() {                    # <rows>x<columns> <argument of check.s
     env PATH="$BIN:$PATH" CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd-check" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
     bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" "$@"
 }
-# A harness of three cases that stops for three seconds after its first and
-# after its second, which fails. The row of its setup is no case and the
-# row of the first case comes twice.
+# A harness of three cases that stops for three seconds before its setup,
+# after its first case and after its second, which fails. The row of its
+# setup is no case and the row of the first case comes twice. Its first line
+# holds a colour, a bell and a character outside ASCII.
 paced_harness() {
+  printf 'box image  \033[31mcached\033[0m \007 and \342\234\224 built\n' > "$STUB/egress-real.out"
   printf '%s\n' \
+    'PAUSE 3' \
     'ok    setup policy written   1s' \
     'ok    E01   shape   0s' \
     'ok    E01   shape   0s' \
@@ -1111,7 +1114,7 @@ paced_harness() {
     'FAIL  E20   a denial   1s' \
     'PAUSE 3' \
     'ok    E90   refusing engine   0s' \
-    'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+    'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' >> "$STUB/egress-real.out"
 }
 # What a run printed with every time in it replaced by a word, so two runs
 # can be held against each other.
@@ -1123,6 +1126,9 @@ without_times() {
   paced_harness
   CLEAT_E2E_PROGRESS_EVERY=1 check --only lint,real
   assert_success
+  # Before the first case has ended: the last line the script wrote, with
+  # nothing in it but printable ASCII.
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready: box image  cached  and  built$'
   assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial$'
   assert_line --regexp '^    real [0-9]+s: 2 of 3 cases done, 1 failed, now E90: refusing engine$'
   # The row of the setup was counted as no case and the row that came
@@ -1131,8 +1137,9 @@ without_times() {
   # How each layer ended, as soon as it had.
   assert_line --regexp '^  ended   lint: ok after [0-9]+s\. 9 file\(s\), no finding by the rules'
   assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed, 0 known gaps still open'
-  # Not one carriage return and not one escape sequence.
-  run grep -c -e $'\r' -e $'\033' <<< "$output"
+  # Not one carriage return, not one escape sequence and no bell: no byte
+  # of a layer's log moves the cursor of whoever reads this.
+  run grep -c -e $'\r' -e $'\033' -e $'\007' <<< "$output"
   assert_output 0
   # At the default interval of thirty seconds a run this short says nothing
   # while a layer runs.
@@ -1354,6 +1361,9 @@ without_times() {
   assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready'
   assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
   assert_line --regexp '^  ended   real: stop after [0-9]+s\. stopped by a signal$'
+  # A layer that was stopped leaves no time for the next run to show.
+  run grep -c '|stop|' "$HOME/.cleat-e2e/check/last-times"
+  assert_output 0
   run tail -n 1 "$TEST_TEMP/out"
   assert_output --regexp '^FAIL: stopped by a signal after '
   run cat "$CALLS"

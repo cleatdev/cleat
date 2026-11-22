@@ -210,6 +210,38 @@ FIX = [
 ]
 BREAKS += FIX
 
+# The progress of check.sh, 2026-11. Each break takes one thing back that a
+# person or a log reader sees while a layer runs.
+PROGRESS = [
+ ("G01 --no-progress is taken and changes nothing", C, '    --no-progress) PROGRESS=off ;;\n', '    --no-progress) ;;\n', "no-progress and CLEAT_E2E_PROGRESS=0"),
+ ("G02 CLEAT_E2E_PROGRESS=0 is not read", C, 'case "${CLEAT_E2E_PROGRESS:-1}" in 0|off|no) PROGRESS=off ;; esac', ':', "no-progress and CLEAT_E2E_PROGRESS=0"),
+ ("G03 the status line is drawn off a terminal too", C, 'if [ "$PROGRESS" = on ] && [ -t 1 ]; then', 'if [ "$PROGRESS" = on ]; then', "off a terminal a case script that runs"),
+ ("G04 a terminal that says it is dumb gets the status line", C, 'case "${TERM:-dumb}" in dumb) ;; *) P_TTY=1 ;; esac', 'P_TTY=1', "on a terminal the progress is one line"),
+ ("G05 the status line is not cut to the window", C, """printf '\\r%s\\033[K' "${line:0:$((cols - 1))}\"""", """printf '\\r%s\\033[K' "$line\"""", "on a terminal the progress is one line"),
+ ("G06 the status line is left standing under the next line", C, """    printf '\\r\\033[K'\n    P_DRAWN=0""", """    P_DRAWN=0""", "on a terminal the progress is one line"),
+ ("G07 a failed test is not counted", C, 'else if ($0 ~ /^not ok /) { done++; bad++ }', 'else if ($0 ~ /^not ok /) { done++ }', "the unit and the terminal layer say"),
+ ("G08 a case whose row comes twice is counted twice", C, '($2 in want) && !seen[$2]++) {', '($2 in want) && ++seen[$2]) {', "off a terminal a case script that runs"),
+ ("G09 the row of the setup is counted as a case", C, '($2 in want) && !seen[$2]++) {', '!seen[$2]++) {', "off a terminal a case script that runs"),
+ ("G10 the file named is the one before", C, 'if (done < upto) { s = s ", in " id[i]; break }', 'if (done <= upto) { s = s ", in " id[i]; break }', "the unit and the terminal layer say"),
+ ("G11 a file is named although the plan is not the sum of the files", C, 'else if (plan && sum == plan) {', 'else if (plan) {', "the unit and the terminal layer say"),
+ ("G12 the interval asked for is not read", C, 'P_EVERY="${CLEAT_E2E_PROGRESS_EVERY:-30}"', 'P_EVERY=30', "off a terminal a case script that runs"),
+ ("G13 a line a second where nothing asked for one", C, 'P_EVERY="${CLEAT_E2E_PROGRESS_EVERY:-30}"', 'P_EVERY="${CLEAT_E2E_PROGRESS_EVERY:-1}"', "off a terminal a case script that runs"),
+ ("G14 no line says how a layer ended", C, """    say "  ended   $id: $how after $(fmt_secs "$((SECONDS - t0))"). ${L_DETAIL:-the layer set no result}\"""", '    :', "off a terminal a case script that runs"),
+ ("G15 the times are kept with --no-progress too", C, """  local key="$MODE|$NATIVE|$1" tmp="$DUR_FILE.$$"\n  [ "$PROGRESS" = on ] || return 0\n""", """  local key="$MODE|$NATIVE|$1" tmp="$DUR_FILE.$$"\n""", "no-progress and CLEAT_E2E_PROGRESS=0"),
+ ("G16 what the layer took last time is not shown", C, """  P_LAST=" (last run: $res after $(fmt_secs "$secs"))\"""", """  P_LAST=\"\"""", "the time a layer took is kept"),
+ ("G17 a time that is no number is shown", C, """  case "$secs" in ''|*[!0-9]*) return 0 ;; esac\n""", '', "the time a layer took is kept"),
+ ("G18 a layer that was stopped leaves its time", C, """  case "$2" in ok|FAIL) ;; *) return 0 ;; esac\n  mkdir -p""", """  mkdir -p""", "nothing of the progress is left"),
+ ("G19 the copy of the tree into the bottle is not said", C, '  progress_plain "copying this tree into the bottle"\n', '', "while the bottle starts and takes the tree"),
+ ("G20 what the bottle tool said is not shown", C, 'if (tool != "") s = s (s != "" ? ". " : "") "The bottle tool says: " tool', 'if (0) s = s', "while the bottle starts and takes the tree"),
+ ("G21 a colour of a log is shown as its letters", C, '      gsub(/\\033\\[[0-9;?]*[A-Za-z]/, "")\n', '', "off a terminal a case script that runs"),
+ ("G22 a control byte of a log reaches the reader", C, '      gsub(/[^ -~]/, "")\n      if ($0 ~ /[^ ]/) last = $0', '      if ($0 ~ /[^ ]/) last = $0', "off a terminal a case script that runs"),
+ ("G23 the progress leaves a process behind that holds the output of the check", C, '  progress_clear\n}\n\n# What a layer took', '  sleep 5 &\n  progress_clear\n}\n\n# What a layer took', "nothing of the progress is left"),
+ ("G24 the files of the suite are counted from rows that are none", C, 'else if ($0 ~ /^ +[A-Za-z0-9_]+ +\\([0-9]+ passed/) {', 'else if ($0 ~ /passed/) {', "the whole suite says the files done"),
+ ("G25 a file with a failed test is not counted as one", C, '        if ($0 ~ / failed/) bad++\n', '', "the whole suite says the files done"),
+ ("G26 the seconds start again with every command of a layer", C, '  local log="$1" naps=0 next\n', '  local log="$1" naps=0 next\n  P_T0=$SECONDS\n', "while the bottle starts and takes the tree"),
+]
+BREAKS += PROGRESS
+
 
 def main(argv):
     # A script's background command starts with the interrupt and quit signals

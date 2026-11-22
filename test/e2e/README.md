@@ -158,7 +158,8 @@ has never been started from a Mac shell against Docker Desktop.
 ```
 
 It runs the layers of proof one after another, then prints one table, the list of what still
-needs a person and one last line that starts `PASS:` or `FAIL:`. `--list` prints the layers:
+needs a person and one last line that starts `PASS:` or `FAIL:`. While a layer runs it says where
+the layer is (see What a run looks like below). `--list` prints the layers:
 
 | Layer | Quick | Where | What |
 |---|---|---|---|
@@ -177,13 +178,61 @@ needs a person and one last line that starts `PASS:` or `FAIL:`. `--list` prints
 daemon with `--native`. "owned" is the bottle, or this machine's daemon only where
 `/etc/cleat-e2e-owned-engine` exists, which is a CI runner. "bottle" is the bottle, always.
 
-**What each mode costs.** All of it measured on Linux on arm64, with the check itself nested
-inside a bottle. Nothing was timed on a Mac.
+**What a run looks like.** A layer runs for minutes, the unit layer for half an hour on a Mac.
+While it runs the check says which layer it is, how long it has run and how far it got:
+
+```
+  running unit: unit tests against the docker stub (quick: the egress files and the file of the screen kit, full: all of ./test.sh)
+    unit 12m05s: 412 of 1018 tests done, 0 failed, in egress_ui.bats (last run: FAIL after 35m12s)
+  ended   unit: ok after 34m50s. 1018 passed in 17 egress files
+  running real: the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
+  starting the bottle check (a disposable Linux host with its own Docker engine, memory cap: the bottle tool's default)
+    real 40s: starting the bottle. The bottle tool says: building cleat-e2e-engine:ac0b13654697 from <this tree>/test/e2e/engine (about a minute)
+    real 1m30s: copying the box image of this machine into the bottle
+    real 4m10s: 41 of 75 cases done, 0 failed, now E50: allow adds a host to a running box with no restart
+  ended   real: ok after 7m02s. 72 ok, 0 failed, 3 known gaps still open. Cases run: 75, in 349s, on engine-linux
+```
+
+The numbers above are made up. The indented line is the progress:
+
+- **unit and pty.** The tests done of the plan, how many failed and the file bats is in. The file
+  is told from the number of the test and the tests counted in each file. Where those do not add
+  up to the plan no file is named. In the full check the whole suite runs: there it is the files
+  done of how many, those with a failed test and the file the suite is in.
+- **The harness and the other case scripts.** The cases done of how many, how many failed and the
+  case that runs. The list of cases is the script's own `--list`. Before the first case has ended
+  it shows the last line the script wrote.
+- **The bottle.** Whether it starts, takes this tree or takes the box image, with what the bottle
+  tool said last, which is how you see that it builds its engine image first.
+- **An earlier run.** What the layer took the last time it ran to its end in the same kind of
+  check and how that run ended. It is kept in `~/.cleat-e2e/check/last-times`. Nothing is worked
+  out from it.
+
+On a terminal the progress is one line, rewritten in place once a second and cut to the window.
+Off a terminal (a pipe, a log file, CI) it is a plain line every 30 seconds, with no carriage
+return and no escape sequence. `CLEAT_E2E_PROGRESS_EVERY` is that number of seconds. A line for
+every file or case that ends would be hundreds of lines in a log. One every half minute says as
+much to whoever looks at a CI job now and then. The line that starts `ended` says how a layer
+went as soon as it has ended, on a terminal and off. The table repeats it at the end in its own
+form, which is the one to read by a script.
+
+`--no-progress`, or `CLEAT_E2E_PROGRESS=0`, takes all of it away: no line while a layer runs, no
+`ended` line and no file of earlier times. The table, the list for a person and the verdict are
+the same either way. No second process reads the logs. The check's own shell looks at a layer's
+log between two sleeps of a second at the most while it waits for the layer, so nothing of the
+progress can be left running and a signal stops the layer as before, within that second.
+
+The progress has run with stand-in layers on Linux only (`test/unit/e2e_check.bats`). It has not
+run on a Mac and never around a real layer.
+
+**What each mode costs.** All but one row measured on Linux on arm64, with the check itself
+nested inside a bottle.
 
 | Mode | Time | What the time is |
 |---|---|---|
 | Quick | 23 minutes 44 seconds | Measured once on the merged tree, five commits before its final one: lint 6 s, unit 886 s (926 tests in 14 egress files), pty 96 s (53 tests), real 435 s (75 cases, 72 ok and 3 known gaps) |
 | Quick, earlier runs | 28 minutes 16 seconds, 27 minutes 23 seconds | The first under load from another job in the same VM. The second with a bottle that built the box image itself, which costs about four and a half minutes |
+| Quick, on a Mac | 44 minutes | The one run on a Mac so far, 2026-11-22: macOS 27 on Apple silicon, bash 3.2.57, Docker Desktop. The unit layer took about 35 of them (1011 tests in 17 files, 3 failed), the harness in its bottle about 6 (75 cases in 349 s, 72 ok and 3 known gaps), the terminal layer 88 of 89. The four failures are mended since and that tree has not run on a Mac |
 | Full | never measured | `--full` has never run whole anywhere. Its parts, each measured alone in a bottle, add up to about 70 minutes: the whole suite 38 minutes, the 80 cases 14, the engine cases 8, the owned cases 3, the Claude cases 2, the sign-in cases 3 and prove-bites 1 to 2. That is a sum and not a measurement |
 
 The quick check leaves out prove-bites, the scripts that need an engine of their own and the
@@ -217,7 +266,7 @@ A removal that failed is said in a line above the table and the last line still 
 with the bottle possibly left on your daemon. `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (149 breaks) and expects the test
+Docker Desktop driver bite: it breaks one place at a time (175 breaks) and expects the test
 that guards it to fail. It takes minutes and needs no Docker. `--check` only says whether every
 break still finds its text and runs in the suite.
 
@@ -820,7 +869,9 @@ them has run on macOS itself.** What that leaves unproven:
   a bottle those halves ran.
 - The socket's owner on a Mac. E03 expects the box user's uid, which is 0 from inside a box,
   1001 in a bottle and 501 on a Mac.
-- `bottle.sh`, `check.sh` and `host-facts.sh` started from a Mac shell against Docker Desktop.
+- `check.sh --full`, `check.sh --native` and `host-facts.sh` with the daemon asked, started from a
+  Mac shell against Docker Desktop. The quick check ran there once, on 2026-11-22, with
+  `bottle.sh` under it: the bottle started, took the tree and the box image and was removed.
 - Python: the terminal helpers use the standard library of Python 3.9 and later. They have run
   on Linux only.
 

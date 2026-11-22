@@ -124,7 +124,7 @@ SESSION_SCENES="$SESSION_KEY_SCENES $SESSION_ASK_SCENES session-small"
 # with no account left opens on. Then its plain list.
 ACCOUNT_KEY_SCENES="account-list account-menu account-trash account-short account-narrow account-ctrl-c"
 ACCOUNT_ASK_SCENES="account-use account-rename account-remove account-restore account-emptied"
-ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small"
+ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-none"
 # THE LIST THAT ONLY SHRINKS. It has: the scenes of the screens that are not
 # on the screen kit yet. Each named no screen (SCENE_SCREEN) and broke the
 # title rule of a screen's grammar. cleat account was the last and its scenes
@@ -305,6 +305,20 @@ manual_golden_misses() {
   run manual_golden_rows config-global.24x80 no-such-snapshot
   assert_output ""
   run manual_golden_rows no-such-file opens
+  assert_output ""
+  # While test/pty/golden.sh update rewrites the files it names the
+  # directory it writes into. The rows are read from there: a frame and the
+  # expression that reads it change in one commit. Read from the files of
+  # the last commit, the new expression matched nothing and the update
+  # refused itself.
+  mkdir -p "$TEST_TEMP/fresh"
+  printf '%s\n' "=== opens: main screen, cursor at row 2 col 1" "  1|" "  2|  A frame just written" "--- colours" "  2|  bold: A frame" \
+    > "$TEST_TEMP/fresh/config-global.24x80.txt"
+  PTY_GOLDEN_WRITE="$TEST_TEMP/fresh" run manual_golden_rows config-global.24x80 opens
+  assert_output "
+  A frame just written"
+  # A file the update has not written is not read from the last commit.
+  PTY_GOLDEN_WRITE="$TEST_TEMP/fresh" run manual_golden_rows config-short.19x40 opens
   assert_output ""
 }
 
@@ -520,7 +534,7 @@ screens_coverage() {                     # <list> <table> <not yet>
   # The menu and the trash take the list's place: a paint over what stood
   # there, whose last erase takes what a taller frame left below. Each walk
   # starts on the window's first row and the tallest frame ends inside the
-  # window (9 lines under the blank line at 24 rows, 7 at 8 rows, where it
+  # window (9 lines under the blank line at 24 rows, 8 at 9 rows, where it
   # ends on the last), so no frame lacks a row: 0 in all.
   screens_walked $SESSION_KEY_SCENES
   run python3 "$PTYCHECK" flicker --expect erases=0,scrolls=0,cells=0 $(pty_gold_tapes $SESSION_KEY_SCENES)

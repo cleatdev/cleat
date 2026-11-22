@@ -6543,7 +6543,7 @@ cat > "$SED_TMP" << 'SED'
   s/_ui_loop _sessions_menu_frame _sessions_menu_key || _UI_ACT=small$/_ui_loop _sessions_menu_frame _sessions_menu_key || _UI_ACT=close/
 }
 SED
-try "vnext_sessions_menu_too_tall" "in a window of 8 rows the list is drawn and enter on a session" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_menu_too_tall" "one made 8 rows under the list gets it when enter asks for the menu" "$CLI" "$SESSIONS_BATS"
 
 # The clamp follows every measure. Without it a cursor outside the list stays
 # there: no row is marked and enter acts on a session nobody sees.
@@ -7780,7 +7780,7 @@ try "vnext_account_trash_right_opens" "the picker crosses to the trash and resto
 # live list can only be reached by closing the picker.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_list_key()/,/^}$/{
-  s@^    LEFT) if \[ "[$]_ACCT_VIEW" = trash \] && \[ "[$]_ACCT_FORCED" != 1 \]; then _UI_ACT=back; fi ;;$@    LEFT) : ;;@
+  s@^    LEFT) if \[ "[$]_ACCT_VIEW" = trash \]; then _UI_ACT=back; fi ;;$@    LEFT) : ;;@
 }
 SED
 try "vnext_account_trash_left_returns" "left comes back to the live list without acting" "$CLI" "$ACCOUNTS_BATS"
@@ -23943,7 +23943,7 @@ try "vnext_kit_text_says_none" "text picker none disables an enabled kit on done
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_picker_text()/,/^}$/{
-  s@^          echo -e "    \${DIM}\${_role} model: \${_val}\${RESET}"$@          :@
+  s@^          _kit_said "\${_role} model: \${_val}"$@          :@
 }
 SED
 try "vnext_kit_text_says_model" "text picker enables a kit and saves a model override on done" "$CLI" "$KITS_BATS"
@@ -24146,19 +24146,19 @@ try "vnext_sessions_dumb_terminal" "cleat session drew its frame in a terminal t
 # window cannot hold, a row more sends a window that holds it to the plain
 # list.
 cat > "$SED_TMP" << 'SED'
-s@^_SESSIONS_MIN_ROWS=8$@_SESSIONS_MIN_ROWS=7@
+s@^_SESSIONS_MIN_ROWS=9$@_SESSIONS_MIN_ROWS=8@
 SED
-try "vnext_sessions_min_rows_low" "a window of 40 columns and 8 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_min_rows_low" "a window of 40 columns and 9 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
 
 cat > "$SED_TMP" << 'SED'
-s@^_SESSIONS_MIN_ROWS=8$@_SESSIONS_MIN_ROWS=9@
+s@^_SESSIONS_MIN_ROWS=9$@_SESSIONS_MIN_ROWS=10@
 SED
-try "vnext_sessions_min_rows_high" "a window of 40 columns and 8 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_min_rows_high" "a window of 40 columns and 9 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
 
 cat > "$SED_TMP" << 'SED'
 s@^_SESSIONS_MIN_COLS=40$@_SESSIONS_MIN_COLS=41@
 SED
-try "vnext_sessions_min_cols_high" "a window of 40 columns and 8 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_min_cols_high" "a window of 40 columns and 9 rows gets the drawn list" "$CLI" "$SESSIONS_BATS"
 
 # A window made too narrow while the screen stood ended it with three words
 # and no list.
@@ -24374,7 +24374,7 @@ cat > "$SED_TMP" << 'SED'
   }
 }
 SED
-try "vnext_sessions_menu_small_erases" "in a window of 8 rows the list is drawn and enter on a session" "$CLI" "$SESSIONS_BATS"
+try "vnext_sessions_menu_small_erases" "one made 8 rows under the list gets it when enter asks for the menu" "$CLI" "$SESSIONS_BATS"
 
 # The line about a trash that cannot be listed was printed over the frame,
 # and the sessions came back on another row or in another window.
@@ -24530,7 +24530,7 @@ try "vnext_sessions_age_unknown" "the plain list counts the rows it loaded" "$CL
 
 cat > "$SED_TMP" << 'SED'
 /^_sessions_picker_text()/,/^}$/{
-  /^  echo ""$/d
+  /^  if \[\[ "[$]total" -gt 0 \]\]; then echo ""; fi$/d
 }
 SED
 try "vnext_sessions_plain_blank_line" "the plain list counts the rows it loaded" "$CLI" "$SESSIONS_BATS"
@@ -24873,20 +24873,21 @@ try "vnext_accounts_esc_closes" "esc closes the list as q does" "$CLI" "$ACCOUNT
 # With no named account left the trash is the first level: esc and the left
 # arrow went back to a list that shows the trash again under one more copy
 # of the same line, the key hints named a way back and a restore did not
-# give it back.
+# give it back. Then the left arrow alone, which closes the screen there as
+# esc does: made to do nothing.
 cat > "$SED_TMP" << 'SED'
 /^_accounts_list_key()/,/^}$/{
-  s@^    ESC) if \[ "[$]_ACCT_VIEW" = trash \] && \[ "[$]_ACCT_FORCED" != 1 \]; then@    ESC) if [ "$_ACCT_VIEW" = trash ]; then@
+  /^  if \[ "[$]_UI_ACT" = back \] && \[ "[$]_ACCT_FORCED" = 1 \]; then _UI_ACT=close; fi$/d
 }
 SED
 try "vnext_accounts_forced_esc_closes" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_accounts_list_key()/,/^}$/{
-  s@^    LEFT) if \[ "[$]_ACCT_VIEW" = trash \] && \[ "[$]_ACCT_FORCED" != 1 \]; then@    LEFT) if [ "$_ACCT_VIEW" = trash ]; then@
+  s@^  if \[ "[$]_UI_ACT" = back \] && \[ "[$]_ACCT_FORCED" = 1 \]; then _UI_ACT=close; fi$@  if [ "$_UI_ACT" = back ] \&\& [ "$_ACCT_FORCED" = 1 ]; then if [ "$_UI_KEY" = ESC ]; then _UI_ACT=close; else _UI_ACT=""; fi; fi@
 }
 SED
-try "vnext_accounts_forced_left_nothing" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
+try "vnext_accounts_forced_left_closes" "with no named account left the trash is the first level" "$CLI" "$ACCOUNTS_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_accounts_list_frame()/,/^}$/{
@@ -26390,6 +26391,207 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_accounts_usage_week_digits" "a usage figure that is not digits is no figure" "$CLI" "$ACCOUNTS_BATS"
+
+# What keeps a refused action of the account screen from ending the verb
+# under strict mode: each of the four `|| true` taken away.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          _account_do_switch "[$]pick" "[$]box" "[$]cname" "[$]project" 0 0 || true$@          _account_do_switch "$pick" "$box" "$cname" "$project" 0 0@
+}
+SED
+try "vnext_accounts_refused_switch_strict" "a refused switch, rename and remove and a name whose input ended" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_action_dispatch()/,/^}$/{
+  s@^        _account_do_rename "[$]acct" "[$]newname" || true$@        _account_do_rename "$acct" "$newname"@
+}
+SED
+try "vnext_accounts_refused_rename_strict" "a refused switch, rename and remove and a name whose input ended" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_action_dispatch()/,/^}$/{
+  s@^    \*) _account_do_remove "[$]acct" 0 || true ;;$@    *) _account_do_remove "$acct" 0 ;;@
+}
+SED
+try "vnext_accounts_refused_remove_strict" "a refused switch, rename and remove and a name whose input ended" "$CLI" "$ACCOUNTS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_accounts_action_dispatch()/,/^}$/{
+  s@^        _ui_ask_line "New name:" || true$@        _ui_ask_line "New name:"@
+}
+SED
+try "vnext_accounts_name_input_ended_strict" "a refused switch, rename and remove and a name whose input ended" "$CLI" "$ACCOUNTS_BATS"
+
+# The head of the account screen above the note about the first account:
+# not drawn, so the note stands alone and names no box.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^        _accounts_empty_frame$@        _ui_begin@
+}
+SED
+try "vnext_accounts_empty_head" "a list with nothing to pick shows the head of the screen above the note" "$CLI" "$ACCOUNTS_BATS"
+
+# The mark that makes the trash the first level, cleared after a restore
+# that was refused as after one that worked.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^      if _account_do_restore "[$]pick"; then _ACCT_FORCED=0; fi$@      _account_do_restore "$pick" || true; _ACCT_FORCED=0@
+}
+SED
+try "vnext_accounts_refused_restore_keeps_forced" "a restore that is refused in the trash an emptied list opened on" "$CLI" "$ACCOUNTS_BATS"
+
+# The blank line above the line that says no named account is left, handed
+# over whether or not a receipt already stands there.
+cat > "$SED_TMP" << 'SED'
+/^_accounts_picker_tui()/,/^}$/{
+  s@^          if \[\[ "[$]lines" == 0 \]\]; then _ui_handover; lines=1; echo ""; fi$@          _ui_handover; lines=1; echo ""@
+}
+SED
+try "vnext_accounts_emptied_line_under_receipt" "the line that says no named account is left stands right under the receipt" "$CLI" "$ACCOUNTS_BATS"
+
+# cleat session, what the check of its step found. In the trash an emptied
+# list opened on, esc and the left arrow went back to a list with nothing in
+# it, which showed the trash again under one more copy of its line. The mark
+# of that trash: not set, not read by the keys, not read by the key hints,
+# kept after a restore that worked, kept from a run before.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  /^  if \[ "[$]_UI_ACT" = back \] && \[ "[$]_SESS_FORCED" = 1 \]; then _UI_ACT=close; fi$/d
+}
+SED
+try "vnext_sessions_forced_esc_closes" "with no session left the trash is the first level" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s@^  if \[ "[$]_UI_ACT" = back \] && \[ "[$]_SESS_FORCED" = 1 \]; then _UI_ACT=close; fi$@  if [ "$_UI_ACT" = back ] \&\& [ "$_SESS_FORCED" = 1 ]; then if [ "$_UI_KEY" = ESC ]; then _UI_ACT=close; else _UI_ACT=""; fi; fi@
+}
+SED
+try "vnext_sessions_forced_left_closes" "with no session left the trash is the first level" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_frame()/,/^}$/{
+  s@^    if \[ "[$]_SESS_FORCED" = 1 \]; then$@    if false; then@
+}
+SED
+try "vnext_sessions_forced_no_esc_hint" "with no session left the trash is the first level" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^          _SESS_FORCED=1$@          _SESS_FORCED=0@
+}
+SED
+try "vnext_sessions_forced_set" "with no session left the trash is the first level" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^        _SESS_FORCED=0$/d
+}
+SED
+try "vnext_sessions_restore_clears_forced" "a restore from the trash an emptied list opened on gives the list back to esc" "$CLI" "$SESSIONS_BATS"
+
+# A restore that failed cleared the mark as one that worked.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  s@^      _sessions_do_restore "[$]sdir" "[$]uuid" || true$@      _sessions_do_restore "$sdir" "$uuid" || true; _SESS_FORCED=0@
+}
+SED
+try "vnext_sessions_refused_restore_keeps_forced" "a restore from the trash an emptied list opened on gives the list back to esc" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_tui()/,/^}$/{
+  /^  _SESS_FORCED=0$/d
+}
+SED
+try "vnext_sessions_forced_reset" "a second run of the screen in one shell has a way back from its trash" "$CLI" "$SESSIONS_BATS"
+
+# The right arrow in the trash took the trash's cursor for the sessions' own.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_list_key()/,/^}$/{
+  s@^    RIGHT) if \[ "[$]_SESS_VIEW" = live \]; then _UI_ACT=trash; fi ;;$@    RIGHT) _UI_ACT=trash ;;@
+}
+SED
+try "vnext_sessions_trash_right_nothing" "each view keeps its own cursor across the trash and back, a right arrow in the trash changes nothing" "$CLI" "$SESSIONS_BATS"
+
+# The plain list of an emptied list: 0 sessions again, then a second blank
+# line above it.
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  s@^  if \[\[ "[$]total" -le 0 \]\]; then$@  if false; then@
+}
+SED
+try "vnext_sessions_plain_emptied_words" "the plain list of a list that was emptied says no sessions are left" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_sessions_picker_text()/,/^}$/{
+  s@^  if \[\[ "[$]total" -gt 0 \]\]; then echo ""; fi$@  echo ""@
+}
+SED
+try "vnext_sessions_plain_emptied_one_blank" "the plain list of a list that was emptied says no sessions are left" "$CLI" "$SESSIONS_BATS"
+
+# The screen kit, what the check of cleat kit's step found. Where the
+# shell's own LC_ALL names a locale the host lacks: the line bash says at
+# the return of the look for a locale let through again, then a locale kept
+# to switch to although bash counts by itself from the look on. The first
+# is caught where bash 4 or later runs the harness, as CI's does.
+cat > "$SED_TMP" << 'SED'
+/^_ui_locale()/,/^}$/{
+  s@^        if _ui_counts "[$]name" 2>/dev/null; then$@        if _ui_counts "$name"; then@
+}
+SED
+try "vnext_ui_locale_missing_quiet" "every screen opened under two warnings of bash where the shell's own LC_ALL names a locale"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_locale()/,/^}$/{
+  /^          if \[ "[$]{#_UI_ONE}" = 1 \]; then return 1; fi$/d
+}
+SED
+try "vnext_ui_locale_missing_switches_nothing" "every screen opened under two warnings of bash where the shell's own LC_ALL names a locale"
+
+# On a host with no UTF-8 locale the mark of none was handed to every
+# counting function as a locale to switch to.
+cat > "$SED_TMP" << 'SED'
+/^_ui_locale()/,/^}$/{
+  s@^    -) return 1 ;;$@    -) return 0 ;;@
+}
+SED
+try "vnext_ui_locale_none_switches_nothing" "on a host with no UTF-8 locale the kit looks for one once" "$CLI" "$UI_KIT_BATS"
+
+# The typed form of cleat kit: each of its lines that was printed as it is
+# printed so again, then the two warnings unfolded.
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^    _ui_cut "[$]k" [$](( _UI_COLS - 1 - 7 ))$@    _UI_T="$k"@
+}
+SED
+try "vnext_kit_text_row_cut" "every line of the typed form is cut or folded to a window of 30 columns" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^  _ui_cut "(your own config, no kit)" [$](( _UI_COLS - 1 - 12 ))$@  _UI_T="(your own config, no kit)"@
+}
+SED
+try "vnext_kit_text_none_cut" "every line of the typed form is cut or folded to a window of 30 columns" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_said()/,/^}$/{
+  s@^  _ui_cut "[$]1" [$](( _UI_COLS - 1 - 4 ))$@  _UI_T="$1"@
+}
+SED
+try "vnext_kit_text_said_cut" "every line of the typed form is cut or folded to a window of 30 columns" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^          _ui_say warn "Unknown kit: @          warn "Unknown kit: @
+}
+SED
+try "vnext_kit_text_unknown_folded" "every line of the typed form is cut or folded to a window of 30 columns" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_kit_picker_text()/,/^}$/{
+  s@^          _ui_say warn "Not a model token @          warn "Not a model token @
+}
+SED
+try "vnext_kit_text_token_folded" "every line of the typed form is cut or folded to a window of 30 columns" "$CLI" "$KITS_BATS"
 
 # ── End of the last step's entries ──────────────────────────────────────────
 

@@ -1538,6 +1538,49 @@ EOF
   assert_line "  Select: a kit name or \"none\";"
 }
 
+@test "kit: every line of the typed form is cut or folded to a window of 30 columns, the answers to what is typed too" {
+  # The typed form is what a window too narrow for the drawn screen gets.
+  # Until 2026-11-21 three of its lines were printed as they are: the row of
+  # a kit, the row of none (36 columns) and the line that names a chosen kit
+  # (37). Under 37 columns the last two wrapped. The line a model is
+  # answered with and the two warnings a wrong answer gets were as wide as
+  # what was typed.
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  ui_utf8
+  eval "_term_rows() { echo 24; }; _term_cols() { echo 30; }"
+  _is_tty() { return 0; }
+  _term_size() { printf '24 30'; }
+  run _kit_picker_text <<< $'plan-big-execute-small\nworker=a-model-name-that-is-long\nnone\nnope\nworker=a b\nq'
+  assert_success
+  # As a terminal shows it: an answer is typed after the prompt and ends its
+  # row, so what is printed next starts a row of its own.
+  _kit_plain <<< "$output" | sed 's/^\(  > \)*//' > "$TEST_TEMP/typed.txt"
+  run cat "$TEST_TEMP/typed.txt"
+  assert_line "    ○ plan-big-execute-small"
+  assert_line "    ● none (your own confi…"
+  assert_line "    selection: plan-big-exe…"
+  assert_line "    worker model: a-model-n…"
+  assert_line "    selection: none"
+  assert_line "  ! Unknown kit: nope"
+  assert_line "    plan-big-execute-small,"
+  assert_line "  ! Not a model token"
+  assert_line "    '_', '-'): a b"
+  # No line passes the last column but one, each character a terminal may
+  # draw wide counted as two.
+  run bash -c 'sed "s/·/../g; s/…/~~/g; s/●/oo/g; s/○/oo/g; s/▸/x/g" "$1" | awk "{ if (length(\$0) > m) m = length(\$0) } END { print m + 0 }"' _ "$TEST_TEMP/typed.txt"
+  assert [ "$output" -le 29 ]
+  assert [ "$output" -ge 27 ]
+  # A window that holds them shows each whole.
+  eval "_term_cols() { echo 80; }"
+  _term_size() { printf '24 80'; }
+  run _kit_picker_text <<< $'plan-big-execute-small\nnope\nq'
+  run _kit_plain <<< "$output"
+  assert_line "    ● none (your own config, no kit)"
+  assert_line --partial "    selection: plan-big-execute-small"
+  assert_line --partial "  ! Unknown kit: nope (available: plan-big-execute-small, or \"none\")"
+}
+
 # ── The drawn screen (the kit screen on the screen kit) ─────────────────────
 # cleat kit is a screen on the kit since 2026-11: a list of kits with none as
 # its last row and, behind enter on a kit, the models of its agents in the

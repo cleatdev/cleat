@@ -461,8 +461,9 @@ _sessions_safe_title() {
 # The clamp is a RENDERING range, not a claim about the terminal. A window
 # narrower than the floor cannot hold this layout at all, and pretending it is
 # 40 columns wide makes every row wrap, which is what actually destroys a
-# fixed-height redraw. So callers that care must ask _term_size themselves and
-# refuse, the way cmd_sessions does before it ever opens the picker.
+# fixed-height redraw. So a caller that cares asks for the window as it is
+# (the word real) and refuses a window too narrow, as the screen kit does
+# before a screen opens (_ui_can_draw).
 #
 # Asked with the word real the floor is left out and a window of 30 columns
 # is 30 columns. The screen kit asks so. It draws in place, where a row one
@@ -793,6 +794,16 @@ _UI_NARROW_PAT='[▸✔✖‹›⏎]'
 # part of a text themselves: the width, the cuts, the pad, the fold, the
 # rows of a printed line and the builders of a label, a row and a value
 # row. Every other builder counts through those.
+#
+# One shell's own locale bash cannot put back: a name this host does not
+# have, as LC_ALL=en_US.UTF-8 on a host that has only C.UTF-8 (a bare Linux,
+# a container, WSL with no locale generated). bash runs such a shell in the
+# C locale. The first switch to a UTF-8 locale then stays for the rest of
+# the process, on 3.2 and on 5.2: the way back fails. bash 4 and later say
+# so on stderr at every return from a function that switched, which until
+# 2026-11-21 put two warnings of four rows into every screen. So the look
+# for a locale lets that line go and, where bash counts characters by
+# itself once the look is over, nothing more is ever switched.
 #
 # _UI_ONE is one character of three bytes: bash counts characters where its
 # length is 1. _UI_LOCALE is the locale to count under: empty until one is
@@ -1477,7 +1488,8 @@ _ui_key() {
 
 # Whether bash counts characters under the locale <name>. A name this host
 # does not have changes nothing and bash 5 says so on stderr, which is let
-# go.
+# go. So is what bash 4 and later say when the function returns and the
+# shell's own locale cannot be put back: the caller sends stderr away.
 _ui_counts() {                           # <locale>
   local LC_ALL="$1" 2>/dev/null
   [ "${#_UI_ONE}" = 1 ]
@@ -1487,13 +1499,19 @@ _ui_counts() {                           # <locale>
 # host that has none. Asked only where bash counts bytes as it runs, by the
 # line every counting function of the kit starts with. Looked for once: the
 # plain locale first, which Linux has, then the one every Mac has.
+#
+# rc 1 with nothing kept where the look itself left bash counting
+# characters: the shell's own locale could not be put back (see above), so
+# there is nothing left to switch and no caller sets a local LC_ALL, whose
+# way back would fail again and be said on stderr again.
 _ui_locale() {
   local name
   case "$_UI_LOCALE" in
     -) return 1 ;;
     "")
       for name in C.UTF-8 en_US.UTF-8; do
-        if _ui_counts "$name"; then
+        if _ui_counts "$name" 2>/dev/null; then
+          if [ "${#_UI_ONE}" = 1 ]; then return 1; fi
           _UI_LOCALE="$name"
           return 0
         fi
@@ -29241,6 +29259,11 @@ _SESS_ROWS=24; _SESS_COLS=80; _SESS_PAGE=10; _SESS_GEOM_DIRTY=1
 _SESS_CURSOR=0; _SESS_OFFSET=0
 # The row of the menu under the cursor: 0 Rename, 1 Delete, 2 Cancel.
 _SESS_MENU=0
+# 1 while the trash is shown because no session is left. There is no list to
+# go back to then, so the trash is the first level: esc and the left arrow
+# close the screen as q does and the key hints name no way back. A restore
+# gives the list something to show and clears it.
+_SESS_FORCED=0
 # What the head of the screen shows, set once by _sessions_head: the project
 # with its box in the title's parenthesis and the session directory under it.
 _SESS_WHAT=""; _SESS_PATH=""
@@ -29257,10 +29280,12 @@ _SESSIONS_CHROME_LINES=8
 # list is printed, because a wrapped row makes the frame walk down the window
 # one line per keypress.
 _SESSIONS_MIN_COLS=40
-# The fewest rows the list is drawn in: its frame with one session, under one
-# row of what stood above. The menu is one line taller. In a window of
-# exactly this many rows enter on a session gets the plain list.
-_SESSIONS_MIN_ROWS=8
+# The fewest rows the screen is drawn in: the menu of a session, which is a
+# line taller than the list with one session, under one row of what stood
+# above. Until 2026-11 it was 8, the rows of the list alone: the key hints
+# there offered enter and enter could only print the plain list and end the
+# screen. A window of 8 rows gets the plain list from the start now.
+_SESSIONS_MIN_ROWS=9
 # The columns the key hints of the list need to say what enter does in three
 # words. A narrower window says it in one.
 _SESSIONS_KEYS_COLS=42
@@ -29436,7 +29461,11 @@ _sessions_list_frame() {
   fi
   _ui_status "" "$count"
   if [ "$_SESS_VIEW" = trash ]; then
-    _ui_keys "↑/↓ move" "⏎ restore" "esc back" "q close"
+    if [ "$_SESS_FORCED" = 1 ]; then
+      _ui_keys "↑/↓ move" "⏎ restore" "q close"
+    else
+      _ui_keys "↑/↓ move" "⏎ restore" "esc back" "q close"
+    fi
   elif [ "$_UI_COLS" -ge "$_SESSIONS_KEYS_COLS" ]; then
     _ui_keys "↑/↓ move" "⏎ rename or delete" "q close"
   else
@@ -29453,6 +29482,13 @@ _sessions_list_frame() {
 # screen, as q does everywhere. So does the end of input, which the kit's
 # reader answers as q: it read as enter until 2026-11, which opened the menu
 # and then chose its first row.
+#
+# With no session left there is nothing to go back to and the trash is the
+# first level, where esc leaves as q does. Until 2026-11 each esc and each
+# left arrow there went back to a list with nothing in it, which showed the
+# trash again under one more copy of the line that says so. Ruled by the lead
+# of the screen kit's plan: both keys close the screen. To have the left
+# arrow do nothing there, the last line below asks for esc as well.
 _sessions_list_key() {
   case "$_UI_KEY" in
     UP) _SESS_CURSOR=$(( _SESS_CURSOR - 1 )); _sessions_clamp "$_SESS_N" ;;
@@ -29463,6 +29499,7 @@ _sessions_list_key() {
     ESC) if [ "$_SESS_VIEW" = trash ]; then _UI_ACT=back; else _UI_ACT=close; fi ;;
     QUIT) _UI_ACT=close ;;
   esac
+  if [ "$_UI_ACT" = back ] && [ "$_SESS_FORCED" = 1 ]; then _UI_ACT=close; fi
   return 0
 }
 
@@ -29857,6 +29894,7 @@ _sessions_picker_tui() {
   fi
   _SESS_CURSOR=0
   _SESS_OFFSET=0
+  _SESS_FORCED=0
   _SESS_TRASHFILE=""
   _sessions_head "$sdir" "$project" "$box"
   # The region opens BEFORE the rows are loaded, not after. Loading forks for
@@ -29913,6 +29951,7 @@ _sessions_picker_tui() {
           if [[ "$lines" == 0 ]]; then _ui_handover; lines=1; echo ""; fi
           info "No sessions left. Showing the trash."
           view="trash"
+          _SESS_FORCED=1
           # On its first row, whatever row a visit before left the cursor
           # on: the newest entry of the trash is the session just deleted.
           # The window follows the cursor there.
@@ -29973,6 +30012,8 @@ _sessions_picker_tui() {
       trash_stale=1
       if [[ "${_SESS_ACTED:-}" == "restore" ]]; then
         _sessions_row_insert "$rowfile" "$sdir" "$uuid" || true
+        # The list has a session to show again, so there is a way back.
+        _SESS_FORCED=0
       fi
       load=1
       continue
@@ -30038,8 +30079,14 @@ _sessions_picker_text() {
     _sessions_plain_row "$i"
     i=$(( i + 1 ))
   done
-  echo ""
-  if [[ "$total" -eq 1 ]]; then
+  if [[ "$total" -gt 0 ]]; then echo ""; fi
+  if [[ "$total" -le 0 ]]; then
+    # No row was loaded: the last session was deleted while the screen stood
+    # and its window then got too small for the trash it showed. The screen's
+    # own words for that, under the one blank line the head ends in. Until
+    # 2026-11 this read 0 sessions. Act on one with, under two blank lines.
+    echo -e "  ${DIM}No sessions left in this project.${RESET}"
+  elif [[ "$total" -eq 1 ]]; then
     _ui_say echo -e "  ${DIM}1 session. Act on it with ${BOLD}cleat session rename <id>${RESET}${DIM} or ${BOLD}cleat session rm <id>${RESET}${DIM}.${RESET}"
   else
     # Folded to the window where a person reads it: with two sessions or
@@ -35002,8 +35049,8 @@ _ACCT_TRASH_N=0
 # How many held logins, for the status line. Loaded with the rows.
 _ACCT_HELD_N=0
 # 1 while the trash is shown because no named account is left. There is no
-# list to go back to then, so the trash is the first level: esc closes the
-# screen, the left arrow does nothing and the key hints name no way back. A
+# list to go back to then, so the trash is the first level: esc and the left
+# arrow close the screen as q does and the key hints name no way back. A
 # restore gives the list something to show and clears it.
 _ACCT_FORCED=0
 # The row of the menu under the cursor: 0 Use here, 1 Rename, 2 Remove,
@@ -35334,25 +35381,39 @@ _accounts_list_frame() {
   return 0
 }
 
+# The frame of a list with nothing to pick and nothing in the trash: the
+# head of the screen alone, as the list has it. The note about the first
+# account is printed under it.
+_accounts_empty_frame() {
+  _ui_begin
+  _ui_title "Claude accounts" "$_ACCT_WHAT"
+  _ui_note "$_ACCT_PATH" left
+  return 0
+}
+
 # A key of the list: it moves the cursor or sets _UI_ACT, which ends the
 # loop. It prints nothing and runs no command. The clamp follows every move,
 # so the cursor never names a row the list does not have. The right arrow
 # opens the trash and is named on the status line. In the trash the left
 # arrow and esc go back to the accounts, unless no named account is left to
-# go back to: the trash is the first level then and esc closes the screen.
-# Among the accounts esc closes it, as q does everywhere. So does the end of
-# input, which the kit's reader answers as q: it read as enter until
-# 2026-11, which opened the menu of the shared login and took its first row.
+# go back to: the trash is the first level then and both close the screen,
+# as in the trash of cleat session. Ruled by the lead of the screen kit's
+# plan. To have the left arrow do nothing there, the last line below asks
+# for esc as well. Among the accounts esc closes the screen, as q does
+# everywhere. So does the end of input, which the kit's reader answers as q:
+# it read as enter until 2026-11, which opened the menu of the shared login
+# and took its first row.
 _accounts_list_key() {
   case "$_UI_KEY" in
     UP) _ACCT_CURSOR=$(( _ACCT_CURSOR - 1 )); _accounts_clamp "$_ACCT_N" ;;
     DOWN) _ACCT_CURSOR=$(( _ACCT_CURSOR + 1 )); _accounts_clamp "$_ACCT_N" ;;
     RIGHT) if [ "$_ACCT_VIEW" = live ]; then _UI_ACT=trash; fi ;;
-    LEFT) if [ "$_ACCT_VIEW" = trash ] && [ "$_ACCT_FORCED" != 1 ]; then _UI_ACT=back; fi ;;
+    LEFT) if [ "$_ACCT_VIEW" = trash ]; then _UI_ACT=back; fi ;;
     ENTER) _UI_ACT=pick ;;
-    ESC) if [ "$_ACCT_VIEW" = trash ] && [ "$_ACCT_FORCED" != 1 ]; then _UI_ACT=back; else _UI_ACT=close; fi ;;
+    ESC) if [ "$_ACCT_VIEW" = trash ]; then _UI_ACT=back; else _UI_ACT=close; fi ;;
     QUIT) _UI_ACT=close ;;
   esac
+  if [ "$_UI_ACT" = back ] && [ "$_ACCT_FORCED" = 1 ]; then _UI_ACT=close; fi
   return 0
 }
 
@@ -35497,7 +35558,16 @@ _accounts_picker_tui() {
           load=1
           continue
         fi
-        # Say how to make the first account instead.
+        # Say how to make the first account instead, under the head of the
+        # screen: the title names the box the note is about and the line
+        # under it the directory an account is made in. The head is a frame
+        # of two lines that stays where it was drawn. Until 2026-11 it was
+        # printed before the rows were looked at. When the screen moved onto
+        # the kit the head became part of the list's frame, this state drew
+        # none and the note stood alone.
+        if [[ "$lines" == 1 ]]; then _ui_resume; lines=0; fi
+        _accounts_empty_frame
+        _ui_paint || true
         _ui_close keep
         _accounts_empty_note "$box"
         return 0
@@ -38787,6 +38857,15 @@ _kit_say() {                             # <indent> <text> [<most>]
   return 0
 }
 
+# A dim line of the typed form at four spaces, cut to the window: what a
+# typed answer changed. Until 2026-11-21 the line that names a kit by its
+# whole name was 37 columns and wrapped in a narrower window.
+_kit_said() {                            # <text>
+  _ui_cut "$1" $(( _UI_COLS - 1 - 4 ))
+  echo -e "    ${DIM}${_UI_T}${RESET}"
+  return 0
+}
+
 # The typed form, for a pipe, a terminal that takes no escape sequence and a
 # window too small (mirrors _config_picker_text): type a kit name (or
 # "none"), worker=<model> / scout=<model>, "done" to save + enable, "q" to
@@ -38822,13 +38901,17 @@ _kit_picker_text() {
   local k marker
   for k in "${KNOWN_KITS[@]}"; do
     [[ "$selected" == "$k" ]] && marker="${GREEN}●${RESET}" || marker="${DIM}○${RESET}"
-    echo -e "    ${marker} ${BOLD}${k}${RESET}"
+    # Cut to the window as the head is. Before the name stand four spaces,
+    # the dot, which a terminal may draw two columns wide, then a space.
+    _ui_cut "$k" $(( _UI_COLS - 1 - 7 ))
+    echo -e "    ${marker} ${BOLD}${_UI_T}${RESET}"
     # At most the columns of the drawn screen's pane, so the description
     # stands on the lines it has there.
     _kit_say 6 "$(_kit_description "$k")" "$_KIT_PANE_COLS"
   done
   [[ -z "$selected" ]] && marker="${GREEN}●${RESET}" || marker="${DIM}○${RESET}"
-  echo -e "    ${marker} none ${DIM}(your own config, no kit)${RESET}"
+  _ui_cut "(your own config, no kit)" $(( _UI_COLS - 1 - 12 ))
+  echo -e "    ${marker} none ${DIM}${_UI_T}${RESET}"
   echo ""
   _kit_say 2 "models: worker=${worker} scout=${scout} (global, all kitted boxes; planner = your session's model)"
   echo ""
@@ -38837,7 +38920,7 @@ _kit_picker_text() {
   # A kit chosen on the drawn screen is no mark of the list above, which
   # shows what the box has. Said in the words a typed name is answered with.
   if [[ "$choice" != "$selected" ]]; then
-    echo -e "    ${DIM}selection: ${choice}${RESET}"
+    _kit_said "selection: ${choice}"
   fi
 
   while true; do
@@ -38868,23 +38951,23 @@ _kit_picker_text() {
         ;;
       none)
         choice=""
-        echo -e "    ${DIM}selection: none${RESET}"
+        _kit_said "selection: none"
         ;;
       worker=*|scout=*)
         local _role="${input%%=*}" _val="${input#*=}"
         if [[ -n "$_val" && "$_val" =~ ^[A-Za-z0-9._-]+$ ]]; then
           [[ "$_role" == "worker" ]] && worker="$_val" || scout="$_val"
-          echo -e "    ${DIM}${_role} model: ${_val}${RESET}"
+          _kit_said "${_role} model: ${_val}"
         else
-          warn "Not a model token (letters, digits, '.', '_', '-'): ${BOLD}${_val}${RESET}"
+          _ui_say warn "Not a model token (letters, digits, '.', '_', '-'): ${BOLD}${_val}${RESET}"
         fi
         ;;
       *)
         if _kit_known "$input"; then
           choice="$input"
-          echo -e "    ${DIM}selection: ${input}${RESET}"
+          _kit_said "selection: ${input}"
         else
-          warn "Unknown kit: ${BOLD}${input}${RESET} ${DIM}(available: ${KNOWN_KITS[*]}, or \"none\")${RESET}"
+          _ui_say warn "Unknown kit: ${BOLD}${input}${RESET} ${DIM}(available: ${KNOWN_KITS[*]}, or \"none\")${RESET}"
         fi
         ;;
     esac

@@ -29,13 +29,14 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 370 frames of 81 walks in 60 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 372 frames of 82 walks in 61 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-emptied">account-emptied</a><br>
 <a href="#account-list">account-list</a><br>
 <a href="#account-menu">account-menu</a><br>
 <a href="#account-narrow">account-narrow</a><br>
+<a href="#account-none">account-none</a><br>
 <a href="#account-remove">account-remove</a><br>
 <a href="#account-rename">account-rename</a><br>
 <a href="#account-restore">account-restore</a><br>
@@ -517,6 +518,36 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s1">↑/↓ move  ⏎ restore  esc back  q close</i>
 
 <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="account-none">account-none</h2>
+<p>cleat account with no stored account and nothing in the trash: the head of the screen, the box in its title and the accounts directory under it, then the note that says how to make the first account. No key is read.</p>
+<p><span class="k">cleat account</span> &nbsp; setup: <span class="k">no policy on disk</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>end <span>main screen, cursor at row 8 col 1</span></figcaption><pre style="width:80ch">
+  <i class="s0">Claude accounts</i> <i class="s1">(box main)</i>
+  <i class="s1">~/.config/cleat/accounts</i>
+
+  <i class="s3">▸</i> No named accounts yet.
+    <i class="s1">Make one with</i> <i class="s6">cleat account &lt;name&gt;</i><i class="s1">, then start the box and run</i> <i class="s6">/login</i><i class="s1">.</i>
+    <i class="s1">Until then every box uses your shared login at ~/.claude.</i>
+<b class="cur"> </b>
+
+
+
+
+
 
 
 
@@ -9282,9 +9313,9 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </pre></figure>
 </div>
 <h2 id="session-short">session-short</h2>
-<p>cleat session in the shortest window that draws it, 8 rows: one session in the window and which of the three it is, then the second.</p>
+<p>cleat session in the shortest window that draws it, 9 rows: one session in the window and which of the three it is, then the second and its menu, which fits there too.</p>
 <p><span class="k">cleat session</span> &nbsp; setup: <span class="k">three sessions of the project and two in its trash</span></p>
-<h3>80 columns by 8 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
+<h3>80 columns by 9 rows &nbsp; <span class="k">exit 0, terminal sane</span></h3>
 <div class="row">
 <figure><figcaption>opens <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
@@ -9293,7 +9324,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> just now       0 KB 11111111  <i class="s0">Title 1 of the walk</i>
 
   <i class="s1">1-1 of 3  → trash (2)</i>
-  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i></pre></figure>
+  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+</pre></figure>
 <figure><figcaption>second <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
   <i class="s0">Claude sessions</i> <i class="s1">(proj)</i>
   <i class="s1">~/.claude/projects/proj-00000000</i>
@@ -9301,13 +9333,24 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s2">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
 
   <i class="s1">2-2 of 3  → trash (2)</i>
-  <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i></pre></figure>
-<figure><figcaption>end <span>main screen, cursor at row 8 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">~/.claude/projects/proj-00000000</i>
-
-  <i class="s2">▸</i> 2h ago       412 KB 22222222  <i class="s0">Title 2 of the walk</i>
-
-  <i class="s1">2-2 of 3  → trash (2)</i>
   <i class="s1">↑/↓ move  ⏎ rename or delete  q close</i>
+</pre></figure>
+<figure><figcaption>menu <span>main screen, cursor hidden</span></figcaption><pre style="width:80ch">
+  <i class="s0">Title 2 of the walk</i>
+  <i class="s1">22222222-2222-4222-8222-222222222222  412 KB apparent</i>
+
+  <i class="s2">▸</i> <i class="s0">Rename</i>  Give this session a name you will recognise
+    Delete  <i class="s1">Move it to the trash (restorable for 30 days)</i>
+    Cancel  <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  esc back  q close</i></pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 9 col 1</span></figcaption><pre style="width:80ch">  <i class="s1">22222222-2222-4222-8222-222222222222  412 KB apparent</i>
+
+  <i class="s2">▸</i> <i class="s0">Rename</i>  Give this session a name you will recognise
+    Delete  <i class="s1">Move it to the trash (restorable for 30 days)</i>
+    Cancel  <i class="s1">Leave it alone</i>
+
+  <i class="s1">↑/↓ move  ⏎ choose  esc back  q close</i>
 
 <b class="cur"> </b></pre></figure>
 </div>

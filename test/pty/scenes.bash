@@ -38,7 +38,9 @@
 #                 screen is on the screen kit
 #   SCENE_FORM    optional: "typed" for a walk in a window too small for the
 #                 drawn screen, which gets its typed form or its plain list.
-#                 Every screen has one such scene and one that ends in Ctrl-C
+#                 Every screen has one such scene and one that ends in Ctrl-C.
+#                 Also for a walk that waits for no key under a frame: a list
+#                 with nothing to pick, whose title stands above its note
 #   SCENE_CLI     also "demo": the walk runs test/pty/demo-screen.bash, the
 #                 worked example of a screen on the kit. It runs no command of cleat
 # A new scene goes in PTY_SCENES and gets its files from
@@ -53,7 +55,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small"
+PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -550,12 +552,12 @@ scene_session_restore() {
 }
 
 scene_session_short() {
-  SCENE_ABOUT="cleat session in the shortest window that draws it, 8 rows: one session in the window and which of the three it is, then the second."
+  SCENE_ABOUT="cleat session in the shortest window that draws it, 9 rows: one session in the window and which of the three it is, then the second and its menu, which fits there too."
   SCENE_SCREEN=session
-  SCENE_SIZES="8x80"
+  SCENE_SIZES="9x80"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
-  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:second key:q exit)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN>" snap:second "press:<ENTER>" snap:menu key:q exit)
 }
 
 scene_session_narrow() {
@@ -689,6 +691,16 @@ scene_account_emptied() {
   SCENE_CONFIG=home
   SCENE_STEPS=("wait:⏎ restore" asks snap:opens-on-the-trash "key:<ENTER>" "wait:The trash is empty" asks snap:restored
     "press:<ESC>" snap:accounts key:q exit)
+}
+
+scene_account_none() {
+  SCENE_ABOUT="cleat account with no stored account and nothing in the trash: the head of the screen, the box in its title and the accounts directory under it, then the note that says how to make the first account. No key is read."
+  SCENE_SCREEN=account
+  SCENE_FORM=typed
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(account)
+  SCENE_CONFIG=home
+  SCENE_STEPS=(exit)
 }
 
 scene_account_short() {

@@ -1740,7 +1740,8 @@ _every_helper() {
   # LC_ALL=C, or with no locale at all, a glyph is three bytes to it. Until
   # 2026-11 the builders then cut every line with a glyph early. The kit
   # counts under a UTF-8 locale this host has for as long as one of its
-  # counting functions runs and puts the shell's own back.
+  # counting functions runs. bash then puts the shell's own back, where it
+  # is a locale this host has.
   local w utf plain utf_60="" one="…" hu hp
   for w in 24 40 60 61 64 80 90 100 120; do
     _window 24 "$w"
@@ -1803,18 +1804,29 @@ _every_helper() {
   # The names it looks under are the plain UTF-8 locale and the one every
   # Mac has. With neither, nothing is switched: a glyph is three bytes to
   # every count and a line is cut early, never late, so it cannot wrap.
-  local one="…" asked=0
+  local one="…" asked=0 seen=""
   _ui_counts() { asked=$(( asked + 1 )); return 1; }
+  # The locale a cut hands its text on under, as the function it calls
+  # sees it.
+  eval "_ui_fit_real() $(declare -f _ui_fit | sed 1d)"
+  _ui_fit() { seen="$seen[$LC_ALL]"; _ui_fit_real "$@"; }
   LC_ALL=C
   _UI_LOCALE=""
   _window 24 60
   _ui_begin
-  _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel"
-  _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel"
+  _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel" 2> "$TEST_TEMP/kit.err"
+  _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel" 2>> "$TEST_TEMP/kit.err"
   assert_equal "$_UI_LOCALE" "-"
   assert_equal "$asked" 2
   assert_equal "$LC_ALL" C
+  # Nothing was switched: each of the two cuts ran under the shell's own
+  # locale. A switch to the mark of no locale would be a name no host has,
+  # which bash 4 and later say on stderr at every counting function, dozens
+  # of lines a frame. No builder said a word.
+  assert_equal "$seen" "[C][C]"
   LC_ALL="$KIT_LOCALE"
+  run cat "$TEST_TEMP/kit.err"
+  assert_output ""
   run _rows
   refute_line --index 0 "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
   assert_line --index 0 --partial "  ↑/↓ move  space toggle  → open  ⏎ save  q"

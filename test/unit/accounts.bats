@@ -1019,29 +1019,33 @@ _mk_trashed() {
   assert [ ! -d "$CLEAT_ACCOUNTS_DIR/work" ]
 }
 
-@test "account: with no named account left the trash is the first level: esc closes the screen, the left arrow does nothing and the key hints name no way back" {
-  # There is no list to go back to. Until 2026-11 only the left arrow knew
-  # that. On the screen kit esc goes one level back, so it would have gone to
-  # a list of the shared login alone, which shows the trash again under one
-  # more copy of the same line, on every press.
+@test "account: with no named account left the trash is the first level: esc and the left arrow close the screen and the key hints name no way back" {
+  # There is no list to go back to. On the screen kit esc goes one level
+  # back, so it would have gone to a list of the shared login alone, which
+  # shows the trash again under one more copy of the same line, on every
+  # press. Esc and the left arrow close the screen there, as in the trash of
+  # cleat session: until 2026-11-21 the left arrow did nothing.
   _pass_gates
   _acct_window 24 100
   _mk_account work
   _account_trash work
-  _acct_keys LEFT ESC OTHER
-  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
-  run _acct_shown "$TEST_TEMP/tui.out"
-  assert_equal "$(printf '%s\n' "$output" | grep -c "No named accounts left. Showing the trash.")" 1
-  assert_line "  ↑/↓ move  ⏎ restore  q close"
-  refute_output --partial "esc back"
-  # The line stands under one blank line and the trash under one more.
-  run head -c 400 "$TEST_TEMP/tui.out"
-  assert_output --regexp $'^\n\033\\[\\?25l\r\033\\[1A\033\\[J\033\\[\\?25h\n[^\n]*No named accounts left\\. Showing the trash\\.[^\n]*\n\n\033\\[\\?25l  [^\n]*Claude accounts'
-  # Two keys were read: the left arrow, which changed nothing, then esc,
-  # which closed the screen.
-  run cat "$TEST_TEMP/kp"
-  assert_output 2
-  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/work" ]
+  local key
+  for key in ESC LEFT; do
+    _acct_keys OTHER "$key" OTHER OTHER
+    _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+    run _acct_shown "$TEST_TEMP/tui.out"
+    assert_equal "$(printf '%s\n' "$output" | grep -c "No named accounts left. Showing the trash.")" 1
+    assert_line "  ↑/↓ move  ⏎ restore  q close"
+    refute_output --partial "esc back"
+    # The line stands under one blank line and the trash under one more.
+    run head -c 400 "$TEST_TEMP/tui.out"
+    assert_output --regexp $'^\n\033\\[\\?25l\r\033\\[1A\033\\[J\033\\[\\?25h\n[^\n]*No named accounts left\\. Showing the trash\\.[^\n]*\n\n\033\\[\\?25l  [^\n]*Claude accounts'
+    # Two keys were read: one that does nothing, then the key that closed
+    # the screen.
+    run cat "$TEST_TEMP/kp"
+    assert_output 2
+    assert [ ! -d "$CLEAT_ACCOUNTS_DIR/work" ]
+  done
 }
 
 @test "account: a restore from the trash an emptied list opened on gives the list back to esc" {
@@ -1061,6 +1065,58 @@ _mk_trashed() {
   assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" 2
   run cat "$TEST_TEMP/kp"
   assert_output 4
+}
+
+@test "account: a restore that is refused in the trash an emptied list opened on leaves the trash the first level" {
+  # The mark that makes the trash the first level is cleared when a restore
+  # gave the list something to show. A restore that is refused gave it
+  # nothing: the lock of the accounts held by another command is one way.
+  # With the mark cleared all the same, esc went back to a list with nothing
+  # in it, which showed the trash again under one more copy of the line that
+  # says so, on every press.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account work
+  _account_trash work
+  _account_do_restore() { echo "REFUSED-RESTORE $1"; return 1; }
+  _acct_keys ENTER ESC OTHER
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" > "$TEST_TEMP/tui.out"
+  run _acct_shown "$TEST_TEMP/tui.out"
+  assert_line "REFUSED-RESTORE work"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "No named accounts left. Showing the trash.")" 1
+  # The trash before the restore and again under its refusal, each time with
+  # no way back among its key hints.
+  assert_equal "$(printf '%s\n' "$output" | grep -c "^  ↑/↓ move  ⏎ restore  q close\$")" 2
+  refute_output --partial "esc back"
+  # Two keys were read: enter, then esc, which closed the screen.
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
+  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/work" ]
+}
+
+@test "account: the line that says no named account is left stands right under the receipt of the removal that emptied the list" {
+  # The frame gives way to printed lines once. When the list is found empty
+  # with the frame still standing (the screen opened on it), the line gets
+  # the blank line every printed line of the screen starts under. After a
+  # removal the receipt already stands there: a second blank line would
+  # part the line from the removal it follows from.
+  _pass_gates
+  _acct_window 24 100
+  _mk_account only
+  _is_interactive() { return 0; }
+  _acct_keys DOWN ENTER DOWN DOWN ENTER QUIT
+  _accounts_picker_tui main "$CN" "$TEST_TEMP/proj" <<< "y" > "$TEST_TEMP/tui.out"
+  assert [ ! -d "$CLEAT_ACCOUNTS_DIR/only" ]
+  _acct_shown "$TEST_TEMP/tui.out" > "$TEST_TEMP/shown"
+  # The receipt, then the line, with nothing between them.
+  run bash -c 'sed -n "/Removed only/,/No named accounts left/p" "$1" | wc -l | tr -d " "' _ "$TEST_TEMP/shown"
+  assert_output 2
+  # One blank line between the line and the trash, as under any printed line.
+  run bash -c 'sed -n "/No named accounts left/,/^  Claude accounts/p" "$1" | wc -l | tr -d " "' _ "$TEST_TEMP/shown"
+  assert_output 3
+  run cat "$TEST_TEMP/shown"
+  assert_line --partial "No named accounts left. Showing the trash."
+  assert_line "  ↑/↓ move  ⏎ restore  q close"
 }
 
 @test "account: each view keeps its own cursor across the trash and back" {
@@ -1107,7 +1163,7 @@ bbb"
 }
 
 @test "account: the plain list points at the trash when something is in it" {
-  # The picker advertises it on the counter line. Without this the non-TTY path
+  # The picker advertises it on its status line. Without this the non-TTY path
   # is the one place a removed account is invisible.
   _mk_account keep
   _mk_trashed work 1788996400
@@ -1804,6 +1860,55 @@ one"
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
   [ "$(printf '%s\n' "$output" | grep -c "⏎ switch or edit")" -ge 2 ]
+}
+
+@test "account: a refused switch, rename and remove and a name whose input ended each bring the list back under strict mode and end nothing" {
+  # The three actions of the menu answer 1 when they are refused and the
+  # typed line answers 1 when its input ends. cleat runs under set -e, where
+  # a command that answers 1 ends the verb: the reason would be the last line
+  # printed, the list would not come back and the status would be 1. Each of
+  # the four is followed by `|| true` for that. A sourced test has no set -e,
+  # so the picker runs here at the top level of a shell that sourced the real
+  # file, as cleat runs it, with stand-ins that refuse.
+  _mk_account lab-a
+  local walk='
+    source "$1"
+    case "$-" in *e*) echo "strict mode is on" ;; esac
+    CLEAT_ACCOUNTS_DIR="$2/home/.config/cleat/accounts"
+    CLEAT_BOX_ACCOUNTS_DIR="$2/home/.config/cleat/box-accounts"
+    CLEAT_RUN_DIR="$2/home/.config/cleat/run"
+    CLEAT_PROJECTS_DIR="$2/home/.config/cleat/projects"
+    _ui_terminal() { return 0; }
+    _is_interactive() { return 0; }
+    _term_rows() { echo 24; }; _term_cols() { echo 80; }
+    curl() { cat >/dev/null 2>&1; return 7; }
+    _account_do_switch() { echo "REFUSED-SWITCH $1"; return 1; }
+    _account_do_rename() { echo "REFUSED-RENAME $1 $2"; return 1; }
+    _account_do_remove() { echo "REFUSED-REMOVE $1 $2"; return 1; }
+    _accounts_picker_tui main cleat-proj-abcdef12 "$2/proj" < <(printf "$3")
+    echo "picker-rc=$?"
+  '
+  # Down to the account, its menu, Use here. Its menu again, Rename, a name.
+  # Its menu again, Remove. Then q.
+  run bash -c "$walk" _ "$CLI" "$TEST_TEMP" '\033[B\n\n\n\033[B\nnewname\n\n\033[B\033[B\nq'
+  assert_success
+  assert_line "strict mode is on"
+  assert_line --partial "REFUSED-SWITCH lab-a"
+  assert_line --partial "REFUSED-RENAME lab-a newname"
+  assert_line --partial "REFUSED-REMOVE lab-a 0"
+  assert_line --partial "picker-rc=0"
+  # The list as it opened, with the cursor moved and again under each of the
+  # three refusals.
+  assert_equal "$(_acct_hints)" 5
+  # The menu's second row, then the input ends at the typed line: no name, so
+  # the account is kept and the list is back before the screen closes.
+  run bash -c "$walk" _ "$CLI" "$TEST_TEMP" '\033[B\n\033[B\n'
+  assert_success
+  assert_line --partial "New name:"
+  assert_line --partial "Kept."
+  refute_output --partial "REFUSED"
+  assert_line --partial "picker-rc=0"
+  assert_equal "$(_acct_hints)" 3
 }
 
 @test "account: backing out of the menu prints nothing and paints the list in its place" {
@@ -2525,7 +2630,14 @@ Use"
   assert_line --index 1 "stty SAVED"
 }
 
-@test "account: a list with nothing to pick closes the region and says how to make the first account" {
+@test "account: a list with nothing to pick shows the head of the screen above the note about the first account and reads no key" {
+  # With no named account and nothing in the trash there is no list to draw.
+  # The note says how to make the first account. It stands under the head of
+  # the screen, the title with the box and the accounts directory, so it
+  # names the box it is about. Until 2026-11 the head was printed before the
+  # rows were looked at. On the screen kit it became part of the list's
+  # frame, this state drew none and the note stood alone.
+  ui_utf8
   _is_tty() { return 0; }
   _acct_window 24 100
   : > "$TEST_TEMP/stty.log"
@@ -2533,9 +2645,19 @@ Use"
   _acct_keys ENTER ENTER
   run _accounts_picker_tui main "$CN" "$TEST_TEMP/proj"
   assert_success
-  assert_output --partial "No named accounts yet."
-  # No frame was painted and no key was read.
-  refute_output --partial "$(printf '\033')[J"
+  # The blank line the region opens with, the two lines of the head as one
+  # frame, the cursor put under it with one blank line between and shown
+  # again, then the note.
+  assert_output --regexp $'^\n\033\\[\\?25l  [^\n]*Claude accounts[^\n]*\\(box main\\)[^\n]*\n  [^\n]*~/\\.config/cleat/accounts[^\n]*\033\\[J\r\033\\[1A\033\\[1B\r\n\n\033\\[\\?25h[^\n]*No named accounts yet\\.'
+  # As a terminal shows it: no escape sequence and no carriage return left.
+  run bash -c 'sed "s/$(printf "\033")\\[[0-9;?]*[A-Za-z]//g" | tr -d "\r"' <<< "$output"
+  assert_line --index 0 "  Claude accounts (box main)"
+  assert_line --index 1 "  ~/.config/cleat/accounts"
+  assert_line --index 2 "  ▸ No named accounts yet."
+  assert_line --index 3 "    Make one with cleat account <name>, then start the box and run /login."
+  assert_line --index 4 "    Until then every box uses your shared login at ~/.claude."
+  assert_equal "${#lines[@]}" 5
+  # No key was read and the terminal's state was put back.
   run cat "$TEST_TEMP/kp"
   assert_output 0
   run cat "$TEST_TEMP/stty.log"

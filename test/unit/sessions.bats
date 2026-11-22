@@ -1478,12 +1478,12 @@ Rename"
   assert_output 0
 }
 
-@test "sessions: a window of 40 columns and 8 rows gets the drawn list, one row or one column less the plain one" {
+@test "sessions: a window of 40 columns and 9 rows gets the drawn list, one row or one column less the plain one" {
   # The two boundaries of the drawn screen, each from both sides.
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   local size
-  for size in "8 40" "24 40" "8 200"; do
+  for size in "9 40" "24 40" "9 200"; do
     eval "_term_rows() { echo ${size% *}; }; _term_cols() { echo ${size#* }; }"
     _tui_keys QUIT
     run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
@@ -1491,7 +1491,7 @@ Rename"
     assert_output --partial "$(printf '\033')[J"
     refute_output --partial "Act on it with"
   done
-  for size in "7 40" "8 39" "7 200"; do
+  for size in "8 40" "9 39" "8 200"; do
     eval "_term_rows() { echo ${size% *}; }; _term_cols() { echo ${size#* }; }"
     _tui_keys QUIT
     run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
@@ -1747,15 +1747,17 @@ Rename"
 
 @test "sessions: a stray blank line in the frame is caught, not silently counted" {
   # Proves _draw_lines does what the other line-count tests rely on. bats'
-  # lines[] would report the same number with or without the blank.
+  # lines[] would report the same number with or without the blank. The
+  # count of the real frame is held too, 9 lines for three rows, so a draw
+  # that wrote nothing cannot pass: until 2026-11 this test called a function
+  # the screen kit had taken away and compared 1 with 0 + 1.
   _mk_rows 3
   _term_cols() { echo 100; }; _term_rows() { echo 24; }
-  local real
-  real="$(_draw_lines _sessions_picker_draw 0 0 "$TEST_TEMP/rows")"
-  _sessions_frame_with_blank() { _sessions_picker_draw "$@"; printf '\n'; }
-  local extra
-  extra="$(_draw_lines _sessions_frame_with_blank 0 0 "$TEST_TEMP/rows")"
-  [ "$extra" -eq $(( real + 1 )) ]
+  run _draw_lines _frame "$TEST_TEMP/rows"
+  assert_output 9
+  _sessions_frame_with_blank() { _frame "$@"; printf '\n'; }
+  run _draw_lines _sessions_frame_with_blank "$TEST_TEMP/rows"
+  assert_output 10
 }
 
 @test "sessions: a window made too narrow while the list stands gets the plain list in the frame's place" {
@@ -2103,6 +2105,136 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 0
   assert_success
   assert_output --partial "No sessions left in this project."
+}
+
+@test "sessions: with no session left the trash is the first level: esc and the left arrow close the screen and the key hints name no way back" {
+  # There is no list to go back to. Until 2026-11 esc and the left arrow
+  # there went back to a list with nothing in it, which showed the trash
+  # again under one more copy of the same line, on every press.
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  local key
+  for key in ESC LEFT; do
+    rm -rf "$TRASH"
+    _mk_trashed "$U1" 1789000000 "the last one"
+    : > "$TEST_TEMP/rows"
+    _tui_keys OTHER "$key" OTHER OTHER
+    _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 0 > "$TEST_TEMP/tui.out"
+    run _shown "$TEST_TEMP/tui.out"
+    assert_equal "$(printf '%s\n' "$output" | grep -c "No sessions left. Showing the trash.")" 1
+    assert_line "  ↑/↓ move  ⏎ restore  q close"
+    refute_output --partial "esc back"
+    # Two keys were read: one that does nothing, then the key that closed
+    # the screen. Nothing was printed under the frame it left.
+    run cat "$TEST_TEMP/kp"
+    assert_output 2
+    run tail -c 13 "$TEST_TEMP/tui.out"
+    assert_output $'\033[6B\r\n\n\033[?25h'
+    assert [ -d "$TRASH/1789000000-$U1" ]
+  done
+}
+
+@test "sessions: a restore from the trash an emptied list opened on gives the list back to esc. One that fails leaves the trash the first level" {
+  _pass_gates
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  local now
+  now="$(date +%s)"
+  _mk_trashed "$U1" "$now" "comes back"
+  _mk_trashed "$U2" "$(( now - 100 ))" "stays"
+  : > "$TEST_TEMP/rows"
+  # Enter restores the first row. Esc then goes back to the sessions, where
+  # the restored one stands. Then q closes.
+  _tui_keys ENTER ESC OTHER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 0 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  ↑/↓ move  ⏎ restore  q close"
+  assert_line "  ↑/↓ move  ⏎ restore  esc back  q close"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "⏎ rename or delete")" 2
+  assert_equal "$(printf '%s\n' "$output" | grep -c "No sessions left. Showing the trash.")" 1
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
+  # A restore that is refused gave the list nothing to show: the trash
+  # stays the first level and esc closes the screen.
+  rm -rf "$TRASH" "$SDIR/$U1.jsonl"
+  _mk_trashed "$U1" "$now" "stays too"
+  : > "$TEST_TEMP/rows"
+  _sessions_do_restore() { echo "REFUSED-RESTORE $2"; _SESS_ACTED=""; return 1; }
+  _tui_keys ENTER ESC OTHER
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 0 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "REFUSED-RESTORE $U1"
+  assert_equal "$(printf '%s\n' "$output" | grep -c "No sessions left. Showing the trash.")" 1
+  assert_equal "$(printf '%s\n' "$output" | grep -c "^  ↑/↓ move  ⏎ restore  q close\$")" 2
+  refute_output --partial "esc back"
+  run cat "$TEST_TEMP/kp"
+  assert_output 2
+}
+
+@test "sessions: a second run of the screen in one shell has a way back from its trash" {
+  # The mark of a trash that is the first level is this run's. One left by a
+  # run before would take esc back and the left arrow from a trash that has
+  # a list behind it.
+  _mk_session "$U1" "live one"
+  _mk_trashed "$U2" 1789000000 "dead one"
+  printf '1\t1\t%s\tlive one\n' "$U1" > "$TEST_TEMP/rows"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _SESS_FORCED=1
+  _tui_keys RIGHT LEFT OTHER QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  ↑/↓ move  ⏎ restore  esc back  q close"
+  run cat "$TEST_TEMP/kp"
+  assert_output 4
+}
+
+@test "sessions: each view keeps its own cursor across the trash and back, a right arrow in the trash changes nothing" {
+  # The row enter acts on must be the row the cursor was left on. A right
+  # arrow in the trash that stored the trash's cursor as the list's own would
+  # bring the list back with the cursor on another session.
+  local now
+  now="$(date +%s)"
+  _mk_session "$U1" "one"
+  _mk_session "$U2" "two"
+  printf '%s\t1\t%s\tone\n%s\t1\t%s\ttwo\n' "$now" "$U1" "$(( now - 10 ))" "$U2" > "$TEST_TEMP/rows"
+  _mk_trashed "33333333-1111-2222-3333-444444444444" "$(( now - 100 ))" "gone a"
+  _mk_trashed "44444444-1111-2222-3333-444444444444" "$(( now - 200 ))" "gone b"
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  # Down among the sessions (two), into the trash, down there (gone b), a
+  # right arrow that does nothing, back, into the trash again and back. The
+  # row under the cursor in each of the eight frames.
+  _tui_keys DOWN RIGHT DOWN RIGHT LEFT RIGHT ESC QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 2 > "$TEST_TEMP/tui.out"
+  _shown "$TEST_TEMP/tui.out" | grep '▸' > "$TEST_TEMP/marks"
+  run sed 's/^  ▸ .*  \([a-z ]*\)$/\1/' "$TEST_TEMP/marks"
+  assert_output "one
+two
+gone a
+gone b
+gone b
+two
+gone b
+two"
+  run cat "$TEST_TEMP/kp"
+  assert_output 8
+}
+
+@test "sessions: the plain list of a list that was emptied says no sessions are left, under one blank line" {
+  # The last session deleted and the window then made too small for the
+  # trash the screen showed: no row is loaded. Until 2026-11 the plain list
+  # then read 0 sessions. Act on one with, under two blank lines.
+  _mk_trashed "$U1" 1789000000 "the last one"
+  : > "$TEST_TEMP/rows"
+  _sessions_picker_plain "$SDIR" "$TEST_TEMP/proj" main "$TEST_TEMP/rows" 0 | sed $'s/\033\\[[0-9;]*m//g' > "$TEST_TEMP/plain.txt"
+  run sed -n '2,$p' "$TEST_TEMP/plain.txt"
+  assert_output --regexp $'^  Claude sessions \\(proj\\)\n  [^\n]*\n\n  No sessions left in this project\\.\n  1 in the trash\\. See them with cleat session trash\\.$'
+  refute_output --partial "0 sessions"
+  # Through the screen: the trash an emptied list opened on, in a window
+  # made too narrow for it.
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys_resizing RESIZE:24x39 OTHER
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 0 > "$TEST_TEMP/tui.out"
+  run _shown "$TEST_TEMP/tui.out"
+  assert_line "  No sessions left in this project."
+  refute_output --partial "0 sessions"
 }
 
 # ── the trash scan ─────────────────────────────────────────────────────────
@@ -2481,11 +2613,24 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   assert_output 1
 }
 
-@test "sessions: in a window of 8 rows the list is drawn and enter on a session, whose menu is a line taller, gets the plain list" {
+@test "sessions: a window of 8 rows gets the plain list from the start and one made 8 rows under the list gets it when enter asks for the menu, which is a line taller" {
   _mk_session "$U1"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  # From the start. Until 2026-11 the list was drawn in 8 rows, its key
+  # hints offered enter and enter could only print the plain list and end
+  # the screen. No frame is drawn there now and no key is read.
   _term_rows() { echo 8; }; _term_cols() { echo 100; }
-  _tui_keys ENTER ENTER ENTER
+  _tui_keys ENTER ENTER
+  run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1
+  assert_success
+  assert_output --partial "Act on it with"
+  refute_output --partial "$(printf '\033')[J"
+  run cat "$TEST_TEMP/kp"
+  assert_output 0
+  # Made 8 rows while the list stands: the list still fits and is drawn
+  # again. Enter then asks for the menu, which does not.
+  _term_rows() { echo 9; }
+  _tui_keys_resizing RESIZE:8x100 ENTER ENTER ENTER
   _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out"
   run _shown "$TEST_TEMP/tui.out"
   assert_line "  1 session. Act on it with cleat session rename <id> or cleat session rm <id>."
@@ -2495,9 +2640,10 @@ _mk_trashed() {   # $1 = uuid, $2 = stamp, $3 = title
   # under, with the cursor shown: the plain list stands in its place.
   run grep -c $'\033\\[6A\r\033\\[1A\033\\[J\033\\[?25h$' "$TEST_TEMP/tui.out"
   assert_output 1
+  # Two keys were read: the one the resize came with, then enter.
   run cat "$TEST_TEMP/kp"
-  assert_output 1
-  # One row more and the menu stands.
+  assert_output 2
+  # In 9 rows the menu stands.
   _term_rows() { echo 9; }
   _tui_keys ENTER QUIT
   run _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1

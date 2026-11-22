@@ -13021,6 +13021,52 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   assert_output 1
 }
 
+@test "regression vNEXT: every screen opened under two warnings of bash where the shell's own LC_ALL names a locale the host does not have" {
+  # LC_ALL=en_US.UTF-8 on a host that has only C.UTF-8: a bare Linux, a
+  # container, WSL with no locale generated. bash runs such a shell in the C
+  # locale, where it counts bytes, so the kit looks for a UTF-8 locale to
+  # count under. The look set LC_ALL as a local variable and bash could not
+  # put the shell's own name back when the function returned. bash 4 and
+  # later say that on stderr: once at the return of the look and once at
+  # the return of the first function that counted, four rows of a window of
+  # 80 columns between the blank line a screen opens under and its title.
+  # The look lets that line go now and, where bash counts characters by
+  # itself once it is over, nothing more is switched. bash 3.2 never said
+  # it, so this bites where bash 4 or later runs it.
+  local loc
+  loc="$(ui_utf8_locale)"
+  [ -n "$loc" ] || skip "no UTF-8 locale available on this host"
+  cat > "$TEST_TEMP/frame.sh" << 'EOS'
+# What bash itself says as it starts is not the kit's. From here on stderr
+# is kept.
+exec 2> "$2"
+source "$1"
+_term_rows() { echo 24; }
+_term_cols() { echo 60; }
+_ui_colours
+_ui_measure
+_ui_begin
+_ui_title "Cleat trust" "projects whose .cleat you approved"
+_ui_row 1 on git 6 "a description with an arrow → and a dot · that runs on past the window" "5 of 5" 50
+_ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel"
+printf '%s\n' "$_UI_F"
+printf 'kept=[%s]\n' "$_UI_LOCALE"
+EOS
+  env LC_ALL=xx_NOSUCH.UTF-8 LANG=xx_NOSUCH.UTF-8 bash "$TEST_TEMP/frame.sh" "$CLI" "$TEST_TEMP/missing.err" > "$TEST_TEMP/missing.out" 2>/dev/null
+  run cat "$TEST_TEMP/missing.err"
+  assert_output ""
+  # The frame is the one a shell in a UTF-8 locale builds, byte for byte,
+  # and no locale was kept to switch to: bash counts by itself from the look
+  # on.
+  env LC_ALL="$loc" LANG="$loc" bash "$TEST_TEMP/frame.sh" "$CLI" "$TEST_TEMP/utf.err" > "$TEST_TEMP/utf.out" 2>/dev/null
+  run cmp "$TEST_TEMP/missing.out" "$TEST_TEMP/utf.out"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*[A-Za-z]//g' "$TEST_TEMP/missing.out"
+  assert_line --index 0 "  Cleat trust (projects whose .cleat you approved)"
+  assert_line --index 2 "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
+  assert_line --index 3 "kept=[]"
+}
+
 # ── The screen kit's source guards ──────────────────────────────────────────
 # Every interactive screen is built on the kit in bin/cleat, the functions
 # named _ui_. Three guards hold that from the source: one key reader, one
@@ -14711,7 +14757,9 @@ _session_seed() {
   _session_seed
   local walk
   # Each way out: q on the list, q in the menu, a window too small from the
-  # start, a window that got too small, a list with nothing in it.
+  # start (too narrow, then too short) and a list with nothing in it. A
+  # window that gets too small while the list or the menu stands is walked
+  # by sessions.bats.
   for walk in "24 80 QUIT" "24 80 ENTER QUIT" "24 30 QUIT" "7 80 QUIT" "24 80 EMPTY"; do
     run bash -c '
       source "$1"

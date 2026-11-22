@@ -434,6 +434,31 @@ STUB
   refute_output --partial "not running"
 }
 
+@test "smoke: cleat session with a session lists it when no terminal can draw the screen" {
+  # The bare verb asks the screen kit whether it can draw and prints the
+  # plain list itself where it cannot: a pipe, here. The two tests above end
+  # at the line for a project with no session and never reach that choice.
+  # The real binary under strict mode, with one session and the end of input.
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  local proj="$TEST_TEMP/project" uuid="0123abcd-1111-2222-3333-444455556666" key sdir
+  key="project-$(echo -n "$proj" | _md5 | head -c 8)"
+  sdir="$HOME/.claude/projects/$key"
+  mkdir -p "$sdir"
+  printf '{"type":"custom-title","customTitle":"the one of the walk","sessionId":"%s"}\n' "$uuid" > "$sdir/$uuid.jsonl"
+  run cleat_bin_timeout 10 session < /dev/null
+  assert_success
+  refute_output --partial "unbound variable"
+  refute_output --partial "$(printf '\033')[?25l"
+  # The head, the row and the count line, as a pipe gets them.
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  Claude sessions (project)"
+  assert_line --index 1 "  ~/.claude/projects/$key"
+  assert_line --index 2 --regexp '^    just now +[0-9]+ KB 0123abcd  the one of the walk$'
+  assert_line --index 3 "  1 session. Act on it with cleat session rename <id> or cleat session rm <id>."
+  assert_equal "${#lines[@]}" 4
+}
+
 @test "smoke: cleat session rm with no id asks which one" {
   run cleat_bin_timeout 10 session rm
   assert_failure

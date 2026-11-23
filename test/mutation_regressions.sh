@@ -27079,6 +27079,42 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_pipe_grep_prune_pinned" "an image a container pins was counted by the prune offer"
 
+# The same shape at three more places, found by the sweep of every pipe of
+# the product. The cap of the clipboard shim: text in its arguments past the
+# cap went through a pipe into head -c and under the shim's pipefail it ended
+# with nothing copied.
+cat > "$SED_TMP" << 'SED'
+/^  _args="[$][*]"$/d
+s@^  (LC_ALL=C; printf '%s' "[$]{_args:0:[$]MAX_PAYLOAD}") > "[$]tmpfile"$@  printf '%s' "$*" | head -c "$MAX_PAYLOAD" > "$tmpfile"@
+SED
+try "vnext_pipe_head_clip_args" "clip with more text in its arguments than it copies" "$CLIP_SHIM" "$REGRESSIONS"
+
+# The cap counts bytes, as head -c did. Without the locale the expansion
+# counts characters and text of several bytes a character is cut too late.
+cat > "$SED_TMP" << 'SED'
+s@^  (LC_ALL=C; printf '%s' "[$]{_args:0:[$]MAX_PAYLOAD}") > "[$]tmpfile"$@  (printf '%s' "${_args:0:$MAX_PAYLOAD}") > "$tmpfile"@
+SED
+try "vnext_clip_args_cap_counts_bytes" "clip with more text in its arguments than it copies" "$CLIP_SHIM" "$REGRESSIONS"
+
+# The first line of the releases answer and the test for a byte outside ASCII
+# in the name of a project directory. No bash 5 shows the first by what it
+# does and nothing in the size of a real name shows the second, so the source
+# guard of the product holds both: each old line is one the guard names.
+cat > "$SED_TMP" << 'SED'
+/^_claude_remote_version()/,/^}$/{
+  /^  v="[$]{v%%[$]'\\n'[*]}"$/d
+  s@^  v="[$](printf '%s' "[$]v" | tr -d '\[:space:\]')"$@  v="$(printf '%s' "$v" | head -n1 | tr -d '[:space:]')"@
+}
+SED
+try "vnext_pipe_head_remote_version" "the binary and the shipped scripts wrote a list into a reader that leaves early"
+
+cat > "$SED_TMP" << 'SED'
+/^_derive_project_session_key()/,/^}$/{
+  s@^     && LC_ALL=C grep -q '\[^\[:print:\]\]' 2>/dev/null <<< "[$](basename "[$]project")"; then$@     \&\& printf '%s' "$(basename "$project")" | LC_ALL=C grep -q '[^[:print:]]' 2>/dev/null; then@
+}
+SED
+try "vnext_pipe_grep_legacy_key" "the binary and the shipped scripts wrote a list into a reader that leaves early"
+
 # ── End of the entries of the list written into a grep that leaves ──────────
 
 echo ""

@@ -2252,7 +2252,7 @@ _derive_project_session_key() {
     _suffix="-${box}"
   fi
   if [[ ! -d "${HOME}/.claude/projects/${_basename}-${_hash}${_suffix}" ]] \
-     && printf '%s' "$(basename "$project")" | LC_ALL=C grep -q '[^[:print:]]' 2>/dev/null; then
+     && LC_ALL=C grep -q '[^[:print:]]' 2>/dev/null <<< "$(basename "$project")"; then
     for _loc in "" C.UTF-8 en_US.UTF-8; do
       if [[ -z "$_loc" ]]; then
         _legacy="$(basename "$project" 2>/dev/null | tr '[:upper:]' '[:lower:]' 2>/dev/null | sed 's/[^a-z0-9-]/-/g' 2>/dev/null)"
@@ -24432,7 +24432,11 @@ _claude_remote_version() {
   # clean, fully-anchored semver. This rejects HTML/error pages and stops any
   # trailing or multiline bytes (e.g. ANSI escapes from a compromised/MITM'd
   # endpoint) from reaching the terminal display or the cache file.
-  v="$(printf '%s' "$v" | head -n1 | tr -d '[:space:]')"
+  # The first line by expansion, never by a pipe into head: a head that has
+  # its line leaves, the printf that is still writing an answer of several
+  # lines gets a broken pipe and bash 3.2 says so on the terminal.
+  v="${v%%$'\n'*}"
+  v="$(printf '%s' "$v" | tr -d '[:space:]')"
   [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]] || return 0
   printf '%s' "$v"
 }

@@ -55,7 +55,12 @@ tmpfile="$(mktemp /tmp/clip.XXXXXX)"
 trap 'rm -f "$tmpfile"' EXIT
 
 if [ $# -gt 0 ]; then
-  printf '%s' "$*" | head -c "$MAX_PAYLOAD" > "$tmpfile"
+  # Capped by expansion, never by a pipe into head -c: a head that has its
+  # bytes leaves, the printf that is still writing gets a broken pipe and
+  # under pipefail the shim ended there with nothing copied and nothing said.
+  # Under LC_ALL=C the expansion counts bytes, as head -c does.
+  _args="$*"
+  (LC_ALL=C; printf '%s' "${_args:0:$MAX_PAYLOAD}") > "$tmpfile"
 else
   head -c "$MAX_PAYLOAD" > "$tmpfile"
 fi

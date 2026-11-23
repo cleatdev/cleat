@@ -15871,3 +15871,120 @@ _lines_then_more() {                     # <lines> [<format of one more line>]
   assert_success
   assert_output "$(printf '1\t1536')"
 }
+
+@test "regression vNEXT: clip with more text in its arguments than it copies ended with nothing copied and nothing said" {
+  # docker/clip copies at most 100 KB. Text given as arguments went through a
+  # pipe into head -c. Past the cap head leaves, the printf that is still
+  # writing gets a broken pipe and under the shim's pipefail and errexit it
+  # ended there with status 141: no clipboard and no word. Sure with more
+  # than a pipe holds behind the cap, by chance below that. Text on stdin was
+  # always cut to the cap and copied, which is what the arguments get now.
+  # The wrapper is the one of clip.bats: the real script behind its paths.
+  local dir="$TEST_TEMP/clipcap" a b wide loc i
+  mkdir -p "$dir/bridge"
+  touch "$dir/bridge/.host-ready"
+  {
+    printf '#!/bin/bash\nset -euo pipefail\nBRIDGE="%s"\nSOCK="%s"\n' "$dir/bridge" "$dir/clip.sock"
+    tail -n +19 "$PROJECT_ROOT/docker/clip"
+  } > "$dir/clip"
+  a="$(head -c 100000 /dev/zero | tr '\0' a)"
+  b="$(head -c 100000 /dev/zero | tr '\0' b)"
+  run bash "$dir/clip" "$a" "$b"
+  assert_success
+  assert_output ""
+  { printf '%s ' "$a"; printf '%s' "${b:0:2399}"; } > "$dir/want"
+  run cmp "$dir/want" "$dir/bridge/clipboard"
+  assert_success
+  # The cap counts bytes whatever the locale counts, as head -c did: text of
+  # two and three byte characters is cut at the same byte, inside a character.
+  # One argument stays under the 128 KB a kernel takes for one.
+  wide=""
+  for i in 1 2 3 4 5 6 7 8 9 10; do wide="$wide$(printf 'h\303\251llo w\303\266rld \342\202\254 ')"; done
+  for i in 1 2 3 4 5 6 7 8; do wide="$wide$wide"; done
+  loc="$(ui_utf8_locale)"
+  run env LC_ALL="${loc:-C}" bash "$dir/clip" "$wide" "$wide" "$wide"
+  assert_success
+  printf '%s %s %s' "$wide" "$wide" "$wide" > "$dir/wide"
+  run bash -c 'head -c 102400 "$1" | cmp - "$2"' _ "$dir/wide" "$dir/bridge/clipboard"
+  assert_success
+  # Text under the cap is copied as it is.
+  run bash "$dir/clip" "some text" "of two arguments"
+  assert_success
+  run cat "$dir/bridge/clipboard"
+  assert_output "some text of two arguments"
+}
+
+@test "regression vNEXT: an answer of several lines from the releases address made bash 3.2 say a broken pipe on the terminal" {
+  # _claude_remote_version cut the answer to its first line with a pipe into
+  # head -n1. An answer of several lines (the page of a portal, which that
+  # line is there for) was still being written when head left. The value was
+  # right all the same and nothing ends inside a command substitution. But a
+  # bash 3.2 under a trap on EXIT, which the binary sets, says "printf: write
+  # error: Broken pipe" on the terminal. Only a bash 3.2 says it, so only
+  # there this test fails on the old line: the guard below holds the shape on
+  # every bash. The answer goes on behind its first line for longer than a
+  # pipe holds, so the old line loses every time.
+  {
+    printf '2.1.150\n'
+    awk 'BEGIN { for (i = 0; i < 10000; i++) printf "<p>line %05d of a page that is no version</p>\n", i }'
+  } > "$TEST_TEMP/answer"
+  run env -u CLEAT_FAKE_REMOTE_CLAUDE ANSWER="$TEST_TEMP/answer" bash -c 'trap ":" EXIT
+    source "$1"; set -euo pipefail
+    curl() { cat "$ANSWER"; }
+    remote="$(_claude_remote_version latest)"
+    echo "the newest release is $remote"' _ "$CLI"
+  assert_success
+  assert_output "the newest release is 2.1.150"
+}
+
+@test "regression vNEXT: the binary and the shipped scripts wrote a list into a reader that leaves early, which under pipefail is a wrong answer by chance" {
+  # Eight lines of the product had the shape: the five of the kit mounts, the
+  # recreate note and the prune offer, the cap of clip, the first line of the
+  # releases answer and the test for a byte outside ASCII in the name of a
+  # project directory, where a name of two lines is two writes. The guard of
+  # the test helpers reads the product too now and names nothing in it. What
+  # it does not see is in its header: a pipeline over several lines and a
+  # writer that is a command or a function among it.
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/pipe_into_leaver.awk" f copy n
+  local files="bin/cleat install.sh docker/entrypoint.sh docker/open-bridge docker/clip docker/clip-daemon docker/cleat-egress-shim"
+  run bash -c 'cd "$1" && awk -f "$2" $3' _ "$PROJECT_ROOT" "$awkf" "$files"
+  assert_success
+  assert_output ""
+  # It reads each of those files to its end: the shape behind the last line
+  # of a copy is named at that line.
+  for f in $files; do
+    copy="$TEST_TEMP/tail-${f##*/}"
+    { cat "$PROJECT_ROOT/$f"; printf '\n%s\n' 'tail_helper() { printf "%s\n" "$1" | grep -q x; }'; } > "$copy"
+    n="$(awk 'END { print NR }' "$copy")"
+    run awk -f "$awkf" "$copy"
+    assert_failure
+    assert_output --partial "$copy:$n: grep -q and grep -m leave at a match"
+  done
+  # And it names each of the eight old lines, as they stood.
+  cat > "$TEST_TEMP/old-lines.bash" <<'OLD'
+has() { printf '%s\n' "$dests" | grep -qx '/home/coder/.claude/CLAUDE.md'; }
+note() {
+    if ! printf '%s\n' "$dests" | grep -qx "$d"; then
+    if ! printf '%s\n' "$dests" | grep -qx "/home/coder/.claude/$_priv"; then
+    if ! printf '%s\n' "$dests" | grep -qx "/home/coder/.claude/$_instr"; then
+    fi; fi; fi
+}
+pinned() { printf '%s\n' "${2:-}" | grep -Fxq -- "$iid"; }
+key() {
+  if [[ ! -d "${HOME}/.claude/projects/${_basename}-${_hash}${_suffix}" ]] \
+     && printf '%s' "$(basename "$project")" | LC_ALL=C grep -q '[^[:print:]]' 2>/dev/null; then
+    :
+  fi
+}
+version() { v="$(printf '%s' "$v" | head -n1 | tr -d '[:space:]')"; }
+if [ $# -gt 0 ]; then
+  printf '%s' "$*" | head -c "$MAX_PAYLOAD" > "$tmpfile"
+fi
+OLD
+  run awk -f "$awkf" "$TEST_TEMP/old-lines.bash"
+  assert_failure
+  assert_equal "${#lines[@]}" 8
+  for n in 1 3 4 5 8 11 15 17; do
+    assert_output --partial "old-lines.bash:$n: "
+  done
+}

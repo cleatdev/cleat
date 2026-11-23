@@ -416,7 +416,11 @@ failure. Anything else: keep the `logs` directory the last line names.
 Mac's Docker Desktop, with the whole suite and the terminal tests before them and the scripts
 that need an engine of their own in a bottle after them. First real run owed: it has never run
 on a Mac and its full mode has never run whole anywhere. The list it prints names that command
-for this item all the same. Until it has run once, type the two commands above. When
+for this item all the same. Until 2026-11-23 it could not have passed as typed on a Mac where
+the harness had never run: the check kept its own logs in `~/.cleat-e2e/check`, inside the
+directory the harness refuses when it finds it not empty and without its mark. The logs go to
+`~/.cleat-e2e-check` now. Where logs of an earlier check still stand at the old place, the
+command stops before any layer and names the `mv` that moves them out. Until it has run once, type the two commands above. When
 prove-bites and the harness both passed in that very run, its list drops this item and prints
 the first three lines above out of `real.out` for you to read. It does not judge them.
 

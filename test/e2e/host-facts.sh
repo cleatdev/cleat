@@ -35,7 +35,14 @@
 # such keys it prints the one command that shows their names, for you to run
 # and read on your own terminal.
 #
-# UNVERIFIED: NEVER RUN ON macOS. What each reading rests on:
+# UNVERIFIED ON macOS. It ran there once, in the quick check of 2026-11-22
+# with the daemon not asked, on Docker Desktop 4.97.0. The version of the
+# app was read from the app bundle. The file settings-store.json was there
+# and held none of the four keys read below, no list of shared folders under
+# the name looked for and no key that RELATED_KEYS matches. So that run read
+# neither the VM manager nor the file sharing kind and settled none of the
+# guesses below: it did not show under which names that version keeps the
+# two and no name is guessed here. What each reading rests on:
 #   the file    ~/Library/Group Containers/group.com.docker/settings-store.json
 #               is named by Docker's settings page and read by bin/cleat
 #               (_docker_desktop_settings_file). settings.json beside it is
@@ -53,7 +60,8 @@
 #               which may be another list). The words for a Mac with neither
 #               framework key (QEMU, HyperKit, osxfs) are guesses too
 #   version     /Applications/Docker.app/Contents/Info.plist through
-#               `defaults read`, never checked on a Mac
+#               `defaults read`, which gave a version and its build number
+#               in that one run
 # So the row "vm manager" may be WRONG on a Mac, not only unknown: if
 # UseLibkrun is not the key of Docker VMM, such a Mac reads as the Apple
 # Virtualization framework. The row "related keys" prints the keys this

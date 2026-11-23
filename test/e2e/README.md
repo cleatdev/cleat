@@ -211,10 +211,8 @@ The numbers above are made up. The indented line is the progress:
   tool said last, which is how you see that it builds its engine image first.
 - **An earlier run.** What the layer took the last time it ran to its end in the same kind of
   check and how that run ended. Nothing is worked out from it. It is kept in a file `last-times`
-  beside the logs: in `~/.cleat-e2e/check/` where the logs go by default, in the directory named
-  with `--logs` where one is given. So a check that is told where to write makes nothing in
-  `~/.cleat-e2e`, which the harness refuses to use when it finds it not empty and without its
-  own mark.
+  beside the logs: in `~/.cleat-e2e-check/` where the logs go by default, in the directory named
+  with `--logs` where one is given.
 
 What a progress line quotes from a log, the last line of a script or the last word of the bottle
 tool, is cut to 120 characters and ends in three dots where it was longer. A build step inside a
@@ -244,6 +242,23 @@ check says once on stderr that nothing reads its output, writes no more of it an
 would have: the layer runs to its end or is stopped by the Ctrl-C, the bottle is removed and the
 exit status is the verdict. The programs of a layer are not touched by this: a pipe that breaks
 still ends its writer there.
+
+**Where the logs go.** Without `--logs` each run gets a directory `~/.cleat-e2e-check/<time>`
+and the times of the layers stand beside them. That place is the check's own. The check makes
+nothing in `~/.cleat-e2e`, the directory the harness keeps for itself (`CLEAT_E2E_ROOT` moves
+the harness's and nothing of the check). The harness refuses its directory when it finds it not
+empty and without its own mark `.cleat-e2e-root`. Until 2026-11-23 the logs went to
+`~/.cleat-e2e/check`. So on a machine where the harness had never run, `check.sh --native`
+could not pass as typed: the check itself had made that directory not empty and
+`--full --native` found it out after the whole suite. The logs of those earlier checks are left
+where they are and the times kept with them are not read, so the first run from here shows no
+earlier time. Where they still stand and the harness never left its mark, a check with
+`--native` that would start the harness stops before any layer, with status 2 and the command
+that moves them out:
+
+```bash
+mkdir -p ~/.cleat-e2e-check && mv ~/.cleat-e2e/check ~/.cleat-e2e-check/earlier
+```
 
 A layer that a signal killed (a `kill -9`, a kill for want of memory, a crash) brings no line of
 bash's own. The row of the layer says how it ended: `egress-real.sh ended with 137 and printed
@@ -286,7 +301,9 @@ to use again.
 On a Mac that is the run on the validated engine, which a release needs once. The harness
 refuses to start beside a caged box of yours that is running. `check.sh --full --native` is
 written to be item 1 of the short list in one command. It has never run on a Mac. Until it
-has, type the two commands `COVERAGE.md` gives.
+has, type the two commands `COVERAGE.md` gives. On a Mac where a check ran before 2026-11-23
+and the harness never did, it stops at once and names the command that moves the logs of that
+check out of the harness's directory (see where the logs go above).
 
 What fails a layer: a script that is not in the tree, a terminal test that was skipped and a
 unit test skipped for a missing tool (one such skip is allowed on macOS, as on the CI legs). A
@@ -301,7 +318,7 @@ and the last line still reads `PASS`, with the bottle possibly left on your daem
 `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (225 breaks) and expects the test
+Docker Desktop driver bite: it breaks one place at a time (232 breaks) and expects the test
 that guards it to fail. Five of the breaks are made in the tests themselves: two in their
 setup, which takes the variables of the progress out of what a caller of bats exported, one in
 the test that starts its check with the signal of a broken pipe at its default and two in the
@@ -885,7 +902,7 @@ The rest:
 | `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
 
 The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
-(22 tests), `e2e_check.bats` (123), `e2e_claude.bats` (42), `e2e_login.bats` (29),
+(22 tests), `e2e_check.bats` (126), `e2e_claude.bats` (42), `e2e_login.bats` (29),
 `e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
 
 ## macOS

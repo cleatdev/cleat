@@ -176,8 +176,9 @@ test/e2e/check.sh: does the egress cage still hold? One table, one verdict.
                        is another check's. A run stopped by a signal removes
                        its bottle even so, to end what runs inside
   --bottle-name <n>    the bottle to use, default: check
-  --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>.
-                       With it the check makes nothing in ~/.cleat-e2e
+  --logs <dir>         where the logs go, default ~/.cleat-e2e-check/<time>,
+                       a directory of the check's own. With it the check
+                       makes nothing there either
   --no-progress        say nothing while a layer runs (see below)
   --help
 
@@ -219,6 +220,14 @@ CLEAT_E2E_PROGRESS=0 turns it off.
 When whatever read the output has gone away (| head, or | tee after a
 Ctrl-C), the check says so once on stderr, writes no more of it and goes on:
 what it made is removed and the exit status is the verdict.
+
+The check makes nothing in ~/.cleat-e2e, which the harness keeps for itself
+and refuses when it finds it not empty and without its own mark. Until
+2026-11-23 the logs went to ~/.cleat-e2e/check. Where that directory is still
+there and the harness never left its mark, a check with --native that would
+start the harness stops before any layer, with status 2, and names the
+command that moves the logs out. The times of the layers kept there are not
+read.
 
 Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
 default when unset. A full run may need more: BOTTLE_MEM=6g).
@@ -298,17 +307,50 @@ if [ "$OPT_LIST" = 1 ]; then
   exit 0
 fi
 
+# ── Which layers run ─────────────────────────────────────────────────────────
+wanted() {                               # <id> <in quick>: prints why not, or nothing
+  case " $OPT_SKIP " in *" $1 "*) printf 'left out with --skip'; return ;; esac
+  if [ -n "${OPT_ONLY// /}" ]; then
+    case " $OPT_ONLY " in *" $1 "*) ;; *) printf 'not asked for with --only' ;; esac
+    return
+  fi
+  if [ "$MODE" = quick ] && [ "$2" != yes ]; then printf 'in the full check only'; fi
+}
+
 # ── Bookkeeping ──────────────────────────────────────────────────────────────
 STAMP="$(date +%Y%m%d-%H%M%S)"
-# TIMES_DIR is where the times of the layers are kept (see the progress
-# below): beside the directories of the runs, or in the directory --logs
-# names. The default place is inside the harness's own root, which the
-# harness refuses when it finds it not empty and without its mark. So a
-# check that was told where to write makes nothing there.
+# Where the logs go when --logs names no place: a directory of the check's
+# own in the home directory, with one directory a run in it. TIMES_DIR is
+# where the times of the layers are kept (see the progress below): beside the
+# directories of the runs, or in the directory --logs names.
+#
+# Until 2026-11-23 the default was a directory named check inside the root
+# the harness keeps for itself (CLEAT_E2E_ROOT, ~/.cleat-e2e when that is
+# unset). The harness refuses its root when it finds it not empty and without
+# its own mark. So on a machine where the harness had never run, a check with
+# --native could not pass as typed: the check itself had just made that root
+# not empty and the full check found it out after the whole suite. No script
+# of the harness takes the place below for its root and nothing of it
+# follows CLEAT_E2E_ROOT.
+CHECK_HOME="${HOME:-/tmp}/.cleat-e2e-check"
+HARNESS_ROOT="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}"
+HARNESS_MARK=".cleat-e2e-root"
 TIMES_DIR=""
 if [ -z "$LOGS" ]; then
-  TIMES_DIR="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check"
+  TIMES_DIR="$CHECK_HOME"
   LOGS="$TIMES_DIR/$STAMP"
+fi
+# The logs of checks before that day may still stand at the old place. They
+# are left where they are: this script writes nothing into the harness's
+# root and moves nothing out of it. The times kept there are not read, so
+# the first run from here shows none. Where the harness never left its mark
+# it refuses its root for as long as those logs are in it. A run that would
+# start the harness on this machine stops here for that, before the suite
+# and not behind it, with the one command that moves them out.
+if [ "$NATIVE" = 1 ] && [ -d "$HARNESS_ROOT/check" ] && [ ! -f "$HARNESS_ROOT/$HARNESS_MARK" ]; then
+  if [ -z "$(wanted real "$(layer_field real 2)")" ] || [ -z "$(wanted bites "$(layer_field bites 2)")" ]; then
+    die "--native: $HARNESS_ROOT/check holds the logs of checks before 2026-11-23, inside the directory the harness keeps for itself. The harness refuses that directory while it is not empty and does not carry the harness's own mark, so its layers could not pass. Nothing was run. Move the logs out and start again: mkdir -p \"$CHECK_HOME\" && mv \"$HARNESS_ROOT/check\" \"$CHECK_HOME/earlier\""
+  fi
 fi
 mkdir -p "$LOGS" || die "cannot make the log directory $LOGS"
 LOGS="$(cd "$LOGS" && pwd)"
@@ -1169,16 +1211,7 @@ l_facts() {
   L_RESULT=ok L_DETAIL="vm manager: ${vmm:-unknown}, file sharing: ${share:-unknown}"
 }
 
-# ── Which layers run ─────────────────────────────────────────────────────────
-wanted() {                               # <id> <in quick>: prints why not, or nothing
-  case " $OPT_SKIP " in *" $1 "*) printf 'left out with --skip'; return ;; esac
-  if [ -n "${OPT_ONLY// /}" ]; then
-    case " $OPT_ONLY " in *" $1 "*) ;; *) printf 'not asked for with --only' ;; esac
-    return
-  fi
-  if [ "$MODE" = quick ] && [ "$2" != yes ]; then printf 'in the full check only'; fi
-}
-
+# ── The run ──────────────────────────────────────────────────────────────────
 T_START=$SECONDS
 say "cleat egress check ($MODE$([ "$NATIVE" = 1 ] && printf ', native'))"
 say "  tree   $REPO"

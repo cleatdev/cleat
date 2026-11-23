@@ -267,7 +267,7 @@ REPAIR = [
  ("J12 the last word of the bottle tool is quoted whole", C, '      tool = quoted(tool)\n', '', "what a progress line quotes from a log"),
  ("J13 a line of 120 characters is cut too", C, 'return length(text) > quote ?', 'return length(text) >= quote ?', "what a progress line quotes from a log"),
  ("J14 the times go to the harness's root whatever --logs says", C, '[ -n "$TIMES_DIR" ] || TIMES_DIR="$LOGS"\n', 'TIMES_DIR="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check"\n', "with --logs the times of the layers"),
- ("J15 the default place is deaf to CLEAT_E2E_ROOT", C, '  TIMES_DIR="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check"\n', '  TIMES_DIR="${HOME:-/tmp}/.cleat-e2e/check"\n', "with --logs the times of the layers"),
+ ("J15 the place of the logs follows CLEAT_E2E_ROOT, which is the harness's root", C, 'CHECK_HOME="${HOME:-/tmp}/.cleat-e2e-check"\n', 'CHECK_HOME="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e-check}"\n', "with --logs the times of the layers"),
  ("J16 a status line is drawn in a command's first second", C, '    [ "$naps" -ge 7 ] || continue\n', '', "on a terminal the progress is one line"),
  ("J17 the words of a stop are written into a status line that stands", C, 'say() { progress_clear; printf', 'say() { printf', "typed at a status line that stands"),
  ("J18 a script is asked for its list with --no-progress too", C, '  P_KIND=cases P_NOTE="" P_LIST=""\n  [ "$PROGRESS" = on ] || return 0\n', '  P_KIND=cases P_NOTE="" P_LIST=""\n', "no-progress and CLEAT_E2E_PROGRESS=0"),
@@ -310,7 +310,9 @@ BREAKS += SECOND
 # The third repair, 2026-11-23. L01 to L04 are the word of bash about a layer
 # that a signal killed and the descriptor that keeps the real stderr while a
 # layer is watched. L05 to L08 are the commands that were started after the
-# check had been told to stop.
+# check had been told to stop. L09 to L15 are the place of the logs, which
+# was inside the root the harness guards. They are also the stop of a native
+# run that finds the logs of earlier checks still there.
 THIRD = [
  ("L01 the watch of a layer runs with stderr open, so bash writes its word about a layer that a signal killed", C, 'progress_watch "$log" 9>&2 2>/dev/null', 'progress_watch "$log" 9>&2', "a layer that a signal killed brings no word of bash"),
  ("L02 the same on a terminal, where that word stood behind the status line", C, 'progress_watch "$log" 9>&2 2>/dev/null', 'progress_watch "$log" 9>&2', "on a terminal a layer that a signal killed"),
@@ -320,6 +322,13 @@ THIRD = [
  ("L06 a command is started although the check was told to stop", C, """  if [ "$STOPPED" = 1 ]; then\n    printf 'check: not started, the check had been told to stop\\n' > "$log" 2>/dev/null\n    return 143\n  fi\n""", '', "between two commands of a layer"),
  ("L07 a bottle is claimed after a stop that came while the bottles were listed", C, '  if [ "$STOPPED" = 1 ]; then\n    BOTTLE_STATE=failed BOTTLE_WHY="stopped by a signal before the bottle was started"\n    return 1\n  fi\n', '', "between two commands of a layer"),
  ("L08 the evidence of a run is looked for after a stop that came while the harness was asked for its list", C, '    if [ "$STOPPED" = 1 ]; then return; fi\n', '', "between two commands of a layer"),
+ ("L09 the logs go into the root the harness guards, as they did", C, 'CHECK_HOME="${HOME:-/tmp}/.cleat-e2e-check"\n', 'CHECK_HOME="${HOME:-/tmp}/.cleat-e2e/check"\n', "is no root of the harness"),
+ ("L10 a native run starts although the harness will refuse its root", C, 'if [ "$NATIVE" = 1 ] && [ -d "$HARNESS_ROOT/check" ] && [ ! -f "$HARNESS_ROOT/$HARNESS_MARK" ]; then', 'if false; then', "where the logs of earlier checks still stand"),
+ ("L11 the stop looks for no mark of the harness", C, ' && [ ! -f "$HARNESS_ROOT/$HARNESS_MARK" ]; then', '; then', "where the logs of earlier checks still stand"),
+ ("L12 the stop comes for a run in a bottle too", C, 'if [ "$NATIVE" = 1 ] && [ -d "$HARNESS_ROOT/check" ]', 'if [ -d "$HARNESS_ROOT/check" ]', "where the logs of earlier checks still stand"),
+ ("L13 the stop comes for a native run that starts no harness", C, "  if [ -z \"$(wanted real \"$(layer_field real 2)\")\" ] || [ -z \"$(wanted bites \"$(layer_field bites 2)\")\" ]; then", '  if true; then', "where the logs of earlier checks still stand"),
+ ("L14 the stop looks at the home directory whatever root the caller named for the harness", C, 'HARNESS_ROOT="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}"', 'HARNESS_ROOT="${HOME:-/tmp}/.cleat-e2e"', "where the logs of earlier checks still stand"),
+ ("L15 the times of the layers are read where they were kept until 2026-11-23", C, 'DUR_FILE="$TIMES_DIR/last-times"', 'DUR_FILE="$TIMES_DIR/last-times"; [ -f "$DUR_FILE" ] || DUR_FILE="$HARNESS_ROOT/check/last-times"', "A time kept at the old place"),
 ]
 BREAKS += THIRD
 

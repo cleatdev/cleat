@@ -1475,32 +1475,137 @@ without_times() {
   assert_line "bottle down check"
 }
 
-@test "check: with --logs the times of the layers are kept in that directory and nothing is made in the harness's own, without it they stand beside the runs" {
+@test "check: with --logs the times of the layers are kept in that directory and nothing is made in the harness's own, without it they stand beside the runs in a directory of the check's own" {
   # The harness refuses its root when it finds it not empty and without its
   # own mark (egress-real.sh). The times once went to ~/.cleat-e2e whatever
   # --logs said, so a check that was told where to write made a later run of
-  # the harness on this machine refuse.
+  # the harness on this machine refuse. Until 2026-11-23 the logs went there
+  # too when --logs named no place.
   check --only lint
   assert_success
   run cat "$TEST_TEMP/logs/last-times"
   assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
   run test -e "$HOME/.cleat-e2e"
   assert_failure
-  # With no --logs the logs go under the root and the times beside them.
+  run test -e "$HOME/.cleat-e2e-check"
+  assert_failure
+  # With no --logs the logs go to a directory of the check's own in the
+  # home directory and the times beside them. Nothing is made in the root
+  # the harness keeps for itself.
   run env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --only lint
   assert_success
-  assert_line --partial "  logs   $HOME/.cleat-e2e/check/"
-  run cat "$HOME/.cleat-e2e/check/last-times"
-  assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
-  # CLEAT_E2E_ROOT moves both and that run adds nothing under the home.
-  rm -rf "$HOME/.cleat-e2e"
-  run env PATH="$BIN:$PATH" CLEAT_E2E_ROOT="$TEST_TEMP/a-root" bash "$TREE/test/e2e/check.sh" --only lint
-  assert_success
-  assert_line --partial "  logs   $TEST_TEMP/a-root/check/"
-  run cat "$TEST_TEMP/a-root/check/last-times"
+  assert_line --partial "  logs   $HOME/.cleat-e2e-check/"
+  run cat "$HOME/.cleat-e2e-check/last-times"
   assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
   run test -e "$HOME/.cleat-e2e"
   assert_failure
+  # CLEAT_E2E_ROOT is the harness's root. It moves nothing of the check and
+  # the check makes nothing in it.
+  rm -rf "$HOME/.cleat-e2e-check"
+  run env PATH="$BIN:$PATH" CLEAT_E2E_ROOT="$TEST_TEMP/a-root" bash "$TREE/test/e2e/check.sh" --only lint
+  assert_success
+  assert_line --partial "  logs   $HOME/.cleat-e2e-check/"
+  run cat "$HOME/.cleat-e2e-check/last-times"
+  assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
+  run test -e "$TEST_TEMP/a-root"
+  assert_failure
+  run test -e "$HOME/.cleat-e2e"
+  assert_failure
+}
+
+@test "check: the place of its logs is no root of the harness: the real harness takes its own root after a check that was given no --logs" {
+  # The real egress-real.sh is started here, with a docker first in PATH
+  # that answers nothing. It reads its root before it asks the daemon
+  # anything: it gets past the guard of the root, writes its mark and ends
+  # at the daemon that does not answer. No daemon is reached.
+  # It stands in a tree of its own with an empty file where it looks for
+  # the CLI and for the Dockerfile, neither of which it gets to use.
+  local h="$TEST_TEMP/harness"
+  mkdir -p "$TEST_TEMP/nodocker" "$h/test/e2e/lib" "$h/bin" "$h/docker"
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$TEST_TEMP/nodocker/docker"
+  chmod +x "$TEST_TEMP/nodocker/docker"
+  cp "$PROJECT_ROOT/test/e2e/egress-real.sh" "$h/test/e2e/egress-real.sh"
+  cp "$PROJECT_ROOT/test/e2e/lib/probe.py" "$h/test/e2e/lib/probe.py"
+  : > "$h/bin/cleat"
+  : > "$h/docker/Dockerfile"
+  run env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --only lint
+  assert_success
+  run env PATH="$TEST_TEMP/nodocker:$PATH" CLEAT_E2E_CLEAT= bash "$h/test/e2e/egress-real.sh"
+  assert_failure 2
+  refute_output --partial "was not made by this harness"
+  assert_output --partial "the Docker daemon does not answer"
+  run test -f "$HOME/.cleat-e2e/.cleat-e2e-root"
+  assert_success
+  # The same harness beside the logs of a check where they went until
+  # 2026-11-23: refused, in these words. A check with --native met them
+  # after the whole suite. The test below holds what spares a run that.
+  rm -rf "$HOME/.cleat-e2e"
+  mkdir -p "$HOME/.cleat-e2e/check/20261122-101500"
+  run env PATH="$TEST_TEMP/nodocker:$PATH" CLEAT_E2E_CLEAT= bash "$h/test/e2e/egress-real.sh"
+  assert_failure 2
+  assert_output --partial "CLEAT_E2E_ROOT exists, is not empty and was not made by this harness: $HOME/.cleat-e2e"
+}
+
+@test "check --native: where the logs of earlier checks still stand in the harness's root and the harness never left its mark, the check stops before any layer and names the command that moves them out" {
+  echo Linux > "$STUB/uname"
+  mkdir -p "$HOME/.cleat-e2e/check/20261122-101500"
+  check --native --only real
+  assert_failure 2
+  assert_output --partial "check: --native: $HOME/.cleat-e2e/check holds the logs of checks before 2026-11-23"
+  assert_output --partial "Nothing was run. Move the logs out and start again: mkdir -p \"$HOME/.cleat-e2e-check\" && mv \"$HOME/.cleat-e2e/check\" \"$HOME/.cleat-e2e-check/earlier\""
+  # Nothing was started and no directory was made for the logs.
+  run cat "$CALLS"
+  assert_output ""
+  run test -e "$TEST_TEMP/logs"
+  assert_failure
+  # The root the caller names for the harness is the one looked at.
+  mkdir -p "$TEST_TEMP/a-root/check"
+  CLEAT_E2E_ROOT="$TEST_TEMP/a-root" check --native --only real
+  assert_failure 2
+  assert_output --partial "check: --native: $TEST_TEMP/a-root/check holds the logs of checks before 2026-11-23"
+  # In a bottle the harness has a root of its own, inside the bottle. And a
+  # native run that starts no harness meets no guard. Neither stops.
+  check --only real
+  assert_success
+  check --native --only lint,facts
+  assert_success
+  # With the mark of the harness in its root the harness takes the root
+  # whatever else is in it, so the check goes on.
+  : > "$HOME/.cleat-e2e/.cleat-e2e-root"
+  check --native --only real
+  assert_success
+  rm -f "$HOME/.cleat-e2e/.cleat-e2e-root"
+  # The command the stop names, as it names it: the logs are out and the
+  # check runs.
+  check --native --only real
+  assert_failure 2
+  mkdir -p "$HOME/.cleat-e2e-check"
+  mv "$HOME/.cleat-e2e/check" "$HOME/.cleat-e2e-check/earlier"
+  check --native --only real
+  assert_success
+  run test -d "$HOME/.cleat-e2e-check/earlier/20261122-101500"
+  assert_success
+}
+
+@test "check: with no --logs the time a layer took is found again at the next run. A time kept at the old place inside the harness's root is not read" {
+  # What bounds this test: the harness stops for three seconds before its
+  # first case and a progress line is asked for every second.
+  printf '%s\n' 'PAUSE 3' 'ok    E01   shape   0s' 'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+  mkdir -p "$HOME/.cleat-e2e/check"
+  echo 'quick|0|real|ok|77' > "$HOME/.cleat-e2e/check/last-times"
+  run env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash "$TREE/test/e2e/check.sh" --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready$'
+  refute_output --partial "last run:"
+  # The file at the old place is as it was.
+  run cat "$HOME/.cleat-e2e/check/last-times"
+  assert_output 'quick|0|real|ok|77'
+  run cat "$HOME/.cleat-e2e-check/last-times"
+  assert_output --regexp '^quick\|0\|real\|ok\|[0-9]+$'
+  # The second run finds what the first kept.
+  run env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash "$TREE/test/e2e/check.sh" --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready \(last run: ok after [0-9]+s\)$'
 }
 
 @test "check: what a progress line quotes from a log is cut to 120 characters, the last line of a script and the last word of the bottle tool" {
@@ -2404,7 +2509,8 @@ SH
 @test "host-facts: --help prints the header whole with what is guessed and nothing of the code" {
   facts --help
   assert_success
-  assert_line --partial "UNVERIFIED: NEVER RUN ON macOS"
+  assert_line --partial "UNVERIFIED ON macOS. It ran there once"
+  assert_line --partial "neither the VM manager nor the file sharing kind and settled none of the"
   assert_line --partial "GUESSED"
   refute_output --partial "set -u"
 }

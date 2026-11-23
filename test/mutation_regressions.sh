@@ -9338,7 +9338,7 @@ try "vnext_instr_keeps_existing" "the host targets are created inert" "$CLI" "$K
 # prompt, so this advisory is the only signal an existing box gets.
 cat > "$SED_TMP" << 'SED'
 /^_maybe_note_missing_kit_masks()/,/^}$/{
-  s@^    if ! printf .%s.n. "[$]dests" | grep -qx "/home/coder/.claude/[$]_instr"; then$@    if false; then@
+  s@^    if ! _egress_in_list "/home/coder/.claude/[$]_instr" "[$]dests"; then$@    if false; then@
 }
 SED
 try "vnext_instr_recreate_note" "a box missing the instruction-surface masks is told" "$CLI" "$KITS_BATS"
@@ -9405,7 +9405,7 @@ try "vnext_ch3_instr_daemon_json" "the npm-local install and daemon.json are mas
 # A box that predates session-env, daemon and seed-admin as per-box dirs is told.
 cat > "$SED_TMP" << 'SED'
 /^_maybe_note_missing_kit_masks()/,/^}$/{
-  s@^    if ! printf .%s.n. "[$]dests" | grep -qx "/home/coder/.claude/[$]_priv"; then$@    if false; then@
+  s@^    if ! _egress_in_list "/home/coder/.claude/[$]_priv" "[$]dests"; then$@    if false; then@
 }
 SED
 try "vnext_ch3_private_recreate_note" "missing the per-box session-env, daemon and seed-admin dirs is told" "$CLI" "$KITS_BATS"
@@ -27035,6 +27035,51 @@ SED
 try "vnext_kit_text_chosen_on_screen_cut" "a window made too small while the models stand hands the kit that was chosen" "$CLI" "$KITS_BATS"
 
 # ── End of the mop-up's entries ─────────────────────────────────────────────
+
+# ── A list written into a grep that leaves, under the binary's pipefail ──────
+# Five lines piped a printf of a list into grep -q. grep leaves at its match,
+# the printf that is still writing gets a broken pipe and under pipefail the
+# pipeline is false though the line was found. Each entry puts one old line
+# back. The lists of the tests go on behind the match for longer than a pipe
+# holds, so the old line loses every time and not by chance.
+cat > "$SED_TMP" << 'SED'
+/^_container_has_kit_mounts()/,/^}$/{
+  s@^  _egress_in_list /home/coder/[.]claude/CLAUDE[.]md "[$]dests"$@  printf '%s\\n' "$dests" | grep -qx '/home/coder/.claude/CLAUDE.md'@
+}
+SED
+try "vnext_pipe_grep_kit_mounts" "a box that has the kit mounts was taken for one made before kits"
+
+# The three loops of the recreate note, one entry a loop: the five masks, the
+# per-box state directories and the instruction surfaces.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^    if ! _egress_in_list "[$]d" "[$]dests"; then$@    if ! printf '%s\\n' "$dests" | grep -qx "$d"; then@
+}
+SED
+try "vnext_pipe_grep_mask_note_masks" "a box that has every mask was told to recreate"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^    if ! _egress_in_list "/home/coder/.claude/[$]_priv" "[$]dests"; then$@    if ! printf '%s\\n' "$dests" | grep -qx "/home/coder/.claude/$_priv"; then@
+}
+SED
+try "vnext_pipe_grep_mask_note_private" "a box that has every mask was told to recreate"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^    if ! _egress_in_list "/home/coder/.claude/[$]_instr" "[$]dests"; then$@    if ! printf '%s\\n' "$dests" | grep -qx "/home/coder/.claude/$_instr"; then@
+}
+SED
+try "vnext_pipe_grep_mask_note_instr" "a box that has every mask was told to recreate"
+
+cat > "$SED_TMP" << 'SED'
+/^_image_referenced_by_container()/,/^}$/{
+  s@^  _egress_in_list "[$]iid" "[$][{]2:-[}]"$@  printf '%s\\n' "${2:-}" | grep -Fxq -- "$iid"@
+}
+SED
+try "vnext_pipe_grep_prune_pinned" "an image a container pins was counted by the prune offer"
+
+# ── End of the entries of the list written into a grep that leaves ──────────
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

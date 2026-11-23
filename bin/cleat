@@ -5182,7 +5182,10 @@ KIT_EOF
 _container_has_kit_mounts() {
   local dests
   dests="$(docker inspect "$1" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null)" || return 1
-  printf '%s\n' "$dests" | grep -qx '/home/coder/.claude/CLAUDE.md'
+  # Never a pipe into grep -q (see _egress_in_list): a grep that leaves at its
+  # match cuts the printf off and under pipefail a box that has the mount read
+  # as one without it, by chance.
+  _egress_in_list /home/coder/.claude/CLAUDE.md "$dests"
 }
 
 # Boxes created before the read-only ~/.claude masks existed (or before the
@@ -5213,7 +5216,9 @@ _maybe_note_missing_kit_masks() {
   for d in /home/coder/.claude/CLAUDE.md /home/coder/.claude/agents \
            /home/coder/.claude/commands /home/coder/.claude/skills \
            /home/coder/.claude/plugins; do
-    if ! printf '%s\n' "$dests" | grep -qx "$d"; then
+    # In the shell itself, as in _container_has_kit_mounts. A pipe into grep -q
+    # told a box that has every mask to recreate, by chance.
+    if ! _egress_in_list "$d" "$dests"; then
       info "This box predates the read-only ~/.claude masks. Recreate to enable them: ${BOLD}${_fix}${RESET}"
       return 0
     fi
@@ -5223,13 +5228,13 @@ _maybe_note_missing_kit_masks() {
   # still write the host's copies, so it is told the same way.
   local _priv
   for _priv in $_CLAUDE_PRIVATE_DIRS; do
-    if ! printf '%s\n' "$dests" | grep -qx "/home/coder/.claude/$_priv"; then
+    if ! _egress_in_list "/home/coder/.claude/$_priv" "$dests"; then
       info "This box predates the per-box ~/.claude state directories. Recreate to enable them: ${BOLD}${_fix}${RESET}"
       return 0
     fi
   done
   for _instr in $_CLAUDE_INSTR_DIRS $_CLAUDE_INSTR_FILES; do
-    if ! printf '%s\n' "$dests" | grep -qx "/home/coder/.claude/$_instr"; then
+    if ! _egress_in_list "/home/coder/.claude/$_instr" "$dests"; then
       info "This box predates the ~/.claude instruction-surface masks. Recreate to enable them: ${BOLD}${_fix}${RESET}"
       return 0
     fi
@@ -27034,13 +27039,15 @@ _image_id_of() {
 # True when image ref $1 is pinned by a container in the newline set $2 of
 # container image IDs: `docker rmi` would refuse it, so the prune OFFER must not
 # count it (the action, cmd_prune, keeps it and reports it as "kept"). Resolves
-# $1 to its full ID, tests whole-line (`-x`) membership with fixed strings
-# (`-F`, so a sha256 with no regex metachars matches literally, and a short ID
-# can't substring-match a longer one). False when $1 no longer resolves.
+# $1 to its full ID and tests whole-line membership with the ID as it is
+# written, never as a pattern (a short ID can't substring-match a longer one).
+# False when $1 no longer resolves.
 _image_referenced_by_container() {
   local iid; iid="$(_image_id_of "$1")"
   [[ -n "$iid" ]] || return 1
-  printf '%s\n' "${2:-}" | grep -Fxq -- "$iid"
+  # Never a pipe into grep -q (see _egress_in_list): under pipefail a pinned
+  # image read as unpinned by chance and the prune offer counted it.
+  _egress_in_list "$iid" "${2:-}"
 }
 
 # Count and approximate size (MB) of prunable cleat artifacts: "count<TAB>mb".

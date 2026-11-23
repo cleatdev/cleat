@@ -15770,3 +15770,104 @@ CALLER-EXIT"
   assert_line --index 1 "  your own ~/.claude login"
   refute_output --partial "no login recorded"
 }
+
+# vNEXT: five lines of the binary wrote a list into grep -q through a pipe.
+# grep leaves at its match. A printf that is still writing then gets a broken
+# pipe and under the binary's pipefail the pipeline is false though the line
+# was found: a wrong answer by chance, about one in some thousands on a
+# machine with every core busy. A test may not be a race, so each list below
+# goes on behind the match for longer than a pipe holds (a reader takes at
+# most what a pipe holds before it leaves and the pipe then holds as much
+# again, 128 KB on Linux and on macOS) and the writer loses every time.
+# test/setup.bash strips the strict line when it sources the CLI, so each
+# function runs in a shell of its own that sources the binary as it is and
+# sets the strict mode once more behind it.
+_lines_then_more() {                     # <lines> [<format of one more line>]
+  printf '%s\n' "$1"
+  awk -v f="${2:-/mnt/more/%05d-xxxxxxxxxxxx}" 'BEGIN { for (i = 0; i < 10000; i++) printf f "\n", i }'
+}
+
+@test "regression vNEXT: a box that has the kit mounts was taken for one made before kits when its list of mounts was still being written as the grep left" {
+  # _container_has_kit_mounts answered no for a box that has the mounts. Its
+  # callers then skipped the refresh of the kit overlay at a start, left the
+  # mask targets of a stopped box unmade and, in cleat kit, offered to rebuild
+  # a box that needs no rebuild.
+  local cn=cleat-proj-12345678 ask='source "$1"; set -euo pipefail
+    if _container_has_kit_mounts "$2"; then echo "has the kit mounts"; else echo "made before kits"; fi'
+  mock_docker_inspect "$(_lines_then_more /home/coder/.claude/CLAUDE.md)"
+  run bash -c "$ask" _ "$CLI" "$cn"
+  assert_success
+  assert_output "has the kit mounts"
+  # The list is read to its end and a box without the mount is still told so.
+  mock_docker_inspect "$(_lines_then_more /workspace)"$'\n'/home/coder/.claude/CLAUDE.md
+  run bash -c "$ask" _ "$CLI" "$cn"
+  assert_output "has the kit mounts"
+  mock_docker_inspect "$(_lines_then_more /workspace)"
+  run bash -c "$ask" _ "$CLI" "$cn"
+  assert_output "made before kits"
+}
+
+@test "regression vNEXT: a box that has every mask was told to recreate when its list of mounts was still being written as the grep left" {
+  # _maybe_note_missing_kit_masks asks for up to 32 mounts at every start, each
+  # with a pipe of its own until now. One lost race printed "This box predates
+  # ... Recreate to enable them: cleat rm && cleat" for a box that is fine. The
+  # list is built from the constants the mounts are built from.
+  local cn=cleat-proj-12345678 masks _p tell='source "$1"; set -euo pipefail
+    _maybe_note_missing_kit_masks "$2"
+    echo "the start goes on"'
+  masks=$'/home/coder/.claude/CLAUDE.md\n/home/coder/.claude/agents\n/home/coder/.claude/commands\n/home/coder/.claude/skills\n/home/coder/.claude/plugins'
+  for _p in $_CLAUDE_PRIVATE_DIRS $_CLAUDE_INSTR_DIRS $_CLAUDE_INSTR_FILES; do
+    masks="$masks"$'\n'"/home/coder/.claude/$_p"
+  done
+  mock_docker_ps_a "$cn"
+  mock_docker_inspect "$(_lines_then_more "$masks")"
+  run bash -c "$tell" _ "$CLI" "$cn"
+  assert_success
+  refute_output --partial "predates the read-only ~/.claude masks"
+  refute_output --partial "predates the per-box ~/.claude state directories"
+  refute_output --partial "predates the ~/.claude instruction-surface masks"
+  assert_output "the start goes on"
+  # The masks behind everything else: the list is read to its end.
+  mock_docker_inspect "$(_lines_then_more /workspace)"$'\n'"$masks"
+  run bash -c "$tell" _ "$CLI" "$cn"
+  assert_output "the start goes on"
+  # A box that does lack one is still told, whatever stands behind the rest.
+  mock_docker_inspect "$(_lines_then_more "${masks%$'\n'*}")"
+  run bash -c "$tell" _ "$CLI" "$cn"
+  assert_success
+  assert_line --index 0 --partial "This box predates the ~/.claude instruction-surface masks. Recreate to enable them:"
+  assert_line --index 1 "the start goes on"
+}
+
+@test "regression vNEXT: an image a container pins was counted by the prune offer when the list of the containers' images was still being written as the grep left" {
+  # _image_referenced_by_container answered no for an image a container pins.
+  # The offer then counted it and promised a prune that removes nothing. The
+  # seams are those of the prune tests.
+  local pinned other ask count
+  pinned="sha256:$(printf '%064d' 7 | tr 0 f)"
+  other="sha256:$(printf '%064d' 8 | tr 0 e)"
+  _lines_then_more "$pinned" 'sha256:%064d' > "$TEST_TEMP/first"
+  { _lines_then_more "$other" 'sha256:%064d'; printf '%s\n' "$pinned"; } > "$TEST_TEMP/last"
+  _lines_then_more "$other" 'sha256:%064d' > "$TEST_TEMP/absent"
+  ask='source "$1"; set -euo pipefail
+    _image_id_of() { printf "%s\n" "$PINNED"; }
+    if _image_referenced_by_container aaa111 "$(cat "$2")"; then echo "pinned"; else echo "no container uses it"; fi'
+  run env PINNED="$pinned" bash -c "$ask" _ "$CLI" "$TEST_TEMP/first"
+  assert_success
+  assert_output "pinned"
+  run env PINNED="$pinned" bash -c "$ask" _ "$CLI" "$TEST_TEMP/last"
+  assert_output "pinned"
+  run env PINNED="$pinned" bash -c "$ask" _ "$CLI" "$TEST_TEMP/absent"
+  assert_output "no container uses it"
+  # What a person saw: the count of the offer. Only the free tag counts.
+  count='source "$1"; set -euo pipefail
+    _dangling_cleat_images() { printf "aaa111\n"; }
+    _gateway_image_candidates() { :; }
+    _prebuilt_image_tags() { printf "%s\t%s\n" "${REGISTRY_BASE}:v0.12.2" "1.5GB"; }
+    _image_id_of() { case "$1" in aaa111) printf "%s\n" "$PINNED" ;; *v0.12.2) echo "sha256:freetag" ;; esac; }
+    _container_image_ids() { cat "$IDS"; }
+    _cleat_prunable_stats'
+  run env PINNED="$pinned" IDS="$TEST_TEMP/first" bash -c "$count" _ "$CLI"
+  assert_success
+  assert_output "$(printf '1\t1536')"
+}

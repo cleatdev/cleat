@@ -1074,13 +1074,16 @@ mac_harness_output() {
 # the driver of test/pty: that one judges every screen by the rules of
 # cleat's own screens, which a status line of a test script is not. With
 # :ctrl-c behind the size (24x60:ctrl-c) it types one Ctrl-C into the
-# terminal as soon as a status line stands there. It is asked for by that
-# word and by no variable, so nothing a caller of bats exported can ask.
+# terminal as soon as a status line stands there. With a file behind that
+# (24x60:ctrl-c:<file>) it types the Ctrl-C as soon as the file is there. It
+# is asked for by that word and by no variable, so nothing a caller of bats
+# exported can ask.
 terminal_tool() {
   cat > "$TEST_TEMP/in-a-terminal.py" <<'PY'
 import fcntl, os, pty, select, signal, struct, sys, termios, time
 size, _, typed = sys.argv[1].partition(":")
 rows, cols = [int(v) for v in size.split("x")]
+typed, _, mark = typed.partition(":")
 ctrl_c = typed == "ctrl-c"
 pid, fd = pty.fork()
 if pid == 0:
@@ -1100,7 +1103,7 @@ while True:
         if not data:
             break
         out += data
-    if ctrl_c and b"\r    " in out:
+    if ctrl_c and (os.path.exists(mark) if mark else b"\r    " in out):
         os.write(fd, b"\x03")
         ctrl_c = False
     if time.time() > deadline:
@@ -1507,6 +1510,43 @@ without_times() {
   # A carriage return and an erase to the end of the line, then the words:
   # they stand on a row of their own and not behind the status line.
   assert_line --regexp '^<CR><EL>  stopping: the running layer was told to end'
+  run tail -n 1 "$TEST_TEMP/terminal.out"
+  assert_output --regexp '^FAIL: stopped by a signal after '
+}
+
+@test "check: a Ctrl-C typed while a status line is being made: the words of the stop start a clean row and the line drawn after them is taken away before the next line" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # The test above types its Ctrl-C the moment a status line stands. The
+  # check had drawn the line by then and marked it as drawn one command
+  # later. A signal between the two found no mark, so the words of the stop
+  # were written behind the line: that test failed by chance on a busy
+  # machine. The mark stands before the draw now and again behind it. This
+  # test holds both with no chance in it. The check asks the terminal for
+  # its width while it makes a status line, which is after the first mark
+  # and before the draw. The stand-in for stty says that the check is there
+  # and waits. The Ctrl-C typed then reaches it too and ends it. What bounds
+  # the test: the stand-in waits five seconds for a key that is typed within
+  # a twentieth of a second after its file is there.
+  echo Linux > "$STUB/uname"
+  echo 8 > "$STUB/egress-real.sleep"
+  cat > "$BIN/stty" <<'SH'
+#!/usr/bin/env bash
+: > "$STUB/stty.asked"
+sleep 5
+echo "24 80"
+SH
+  chmod +x "$BIN/stty"
+  check_in_terminal "24x80:ctrl-c:$STUB/stty.asked" --native --only real
+  assert_failure 1
+  run cat "$TEST_TEMP/terminal.out"
+  # The first mark: whatever stands in the row is taken away before the
+  # words, here the two characters the terminal echoed for the key.
+  assert_line --regexp '^<CR><EL>  stopping: the running layer was told to end'
+  # The line was drawn after the words all the same, since the signal came
+  # before the draw. The second mark: it is taken away before the line that
+  # says how the layer ended and that line stands on a row of its own.
+  assert_line --regexp '^<CR>    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready<EL>$'
+  assert_line --regexp '^<CR><EL>  ended   real: stop after [0-9]+s\. stopped by a signal$'
   run tail -n 1 "$TEST_TEMP/terminal.out"
   assert_output --regexp '^FAIL: stopped by a signal after '
 }

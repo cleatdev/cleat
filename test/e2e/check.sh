@@ -496,8 +496,20 @@ progress_say() {                         # <log>
 # so that it never wraps, however narrow the window is. A window that does
 # not say its width, or says 0 as one that was never given a size does, is
 # taken for 80 columns.
+#
+# The line is marked as drawn twice. A signal is acted on between two
+# commands and what it says goes through say, which takes a marked line away
+# and the mark with it. The first mark stands before anything of the line is
+# made, so a signal that comes right after the draw finds it. With the one
+# mark behind the draw a signal could come between the two: the words of a
+# stop were then written behind the status line, half the time on a busy
+# machine. The second mark stands behind the draw for a signal that came
+# after the first one: that one took the mark away with nothing drawn yet
+# and the line drawn after it would stand unmarked, with the next line of
+# the check written behind it.
 progress_draw() {                        # <log>
   local line cols
+  P_DRAWN=1
   line="$(progress_say "$1")"
   cols="$({ stty size < /dev/tty; } 2>/dev/null | awk '{ print $2 }')"
   case "$cols" in ''|*[!0-9]*) cols=80 ;; esac

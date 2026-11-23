@@ -274,6 +274,18 @@ REPAIR = [
 ]
 BREAKS += REPAIR
 
+# The second repair, 2026-11-23, after a test of the first one failed by
+# chance on a busy machine. The first three are the two marks of a status
+# line. K03 is the order as it was with the moment between the draw and the
+# mark made long enough to type into: the race itself, which the test of a
+# Ctrl-C at a standing line lost now and then.
+SECOND = [
+ ("K01 a status line is marked as drawn only behind the draw", C, '  local line cols\n  P_DRAWN=1\n', '  local line cols\n', "typed while a status line is being made"),
+ ("K02 a status line drawn after a signal took its mark away stands unmarked", C, """  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n  P_DRAWN=1\n""", """  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n""", "typed while a status line is being made"),
+ ("K03 the order as it was, with two tenths of a second between the draw and the mark", C, """  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n  P_DRAWN=1\n""", """  P_DRAWN=0\n  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n  sleep 0.2\n  P_DRAWN=1\n""", "typed at a status line that stands"),
+]
+BREAKS += SECOND
+
 
 def main(argv):
     # A script's background command starts with the interrupt and quit signals

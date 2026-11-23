@@ -364,6 +364,11 @@ scenes_table() {
 # a scene of the form typed counts as the walk in one. Until 2026-11 such a
 # scene said typed and the one real scene of a screen in a window too small
 # could be deleted with this check silent.
+#
+# Each grep reads its list from a here-string, which has no writer. Until
+# 2026-11 a printf wrote the list into a pipe and the grep left at its first
+# match: on bash 3.2 the printf that lost that race said so on stderr and the
+# test that holds this check's whole output failed by chance.
 screens_coverage() {                     # <list> <table>
   local list="$1" table="$2" line name scene screen form how
   while IFS= read -r line; do
@@ -372,7 +377,7 @@ screens_coverage() {                     # <list> <table>
     scene="$1"; screen="$2"; form="$3"
     if [ "$screen" = - ]; then
       echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
-    elif ! printf '%s\n' "$list" | grep -q "^$screen:."; then
+    elif ! grep -q "^$screen:." <<< "$list"; then
       echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
     fi
     case "$form" in
@@ -383,10 +388,38 @@ screens_coverage() {                     # <list> <table>
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     name="${line%%:*}"
-    if ! printf '%s\n' "$table" | grep -q "^[^ ]* $name drawn "; then echo "The screen $name has no scene that walks it drawn."; fi
-    if ! printf '%s\n' "$table" | grep -q "^[^ ]* $name [a-z]* ctrl-c\$"; then echo "The screen $name has no scene that ends in Ctrl-C."; fi
-    if ! printf '%s\n' "$table" | grep -q "^[^ ]* $name typed "; then echo "The screen $name has no scene in a window too small for it (SCENE_FORM=typed)."; fi
+    if ! grep -q "^[^ ]* $name drawn " <<< "$table"; then echo "The screen $name has no scene that walks it drawn."; fi
+    if ! grep -q "^[^ ]* $name [a-z]* ctrl-c\$" <<< "$table"; then echo "The screen $name has no scene that ends in Ctrl-C."; fi
+    if ! grep -q "^[^ ]* $name typed " <<< "$table"; then echo "The screen $name has no scene in a window too small for it (SCENE_FORM=typed)."; fi
   done <<< "$list"
+}
+
+@test "screens: the check of the scenes writes nothing but its own lines when a list is longer than a pipe holds" {
+  # Each grep of the check leaves at its first match. Until 2026-11 a printf
+  # wrote the list into it through a pipe. A printf that is still writing
+  # when its reader has left gets a broken pipe. A bash 3.2 under a trap on
+  # EXIT, which every bats test has, then says "write error: Broken pipe" on
+  # stderr, run joins that into the output and the test above, which holds
+  # the whole output, failed by chance: one run of twelve on an idle
+  # machine. The lists here end in more empty lines than a pipe holds, so a
+  # writer loses that race every time. Only a bash 3.2 says the line, so
+  # only there this test fails on the old check. The source guard in
+  # regressions.bats holds the shape on every bash.
+  local list table pad i
+  list="config:Cleat config"
+  table="config-list config drawn keys"$'\n'"config-ctrl-c config drawn ctrl-c"$'\n'"config-small config typed keys"
+  # A reader takes at most what a pipe holds before it leaves and the pipe
+  # then holds as much again: 128 KB with the pipes of Linux and of macOS.
+  # A quarter more than that is left to write.
+  pad=$'\n'
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do pad="$pad$pad"; done
+  pad="$pad${pad:0:32768}"
+  assert_equal "${#pad}" 163840
+  # The greps of the first half read the list, those of the second the table.
+  run screens_coverage "$list$pad" "$table"$'\n'"status-list status drawn keys"
+  assert_output "status-list names the screen status, which _UI_SCREENS does not hold."
+  run screens_coverage "$list" "${table%config-small*}$pad"
+  assert_output "The screen config has no scene in a window too small for it (SCENE_FORM=typed)."
 }
 
 @test "screens: every screen the kit lists has scenes of its own name, one that ends in Ctrl-C and one in a window too small. Every scene opens on the screen it names" {

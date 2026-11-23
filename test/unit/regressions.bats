@@ -11489,6 +11489,114 @@ pack = npm"
   assert_output ""
 }
 
+@test "regression vNEXT: a helper of the tests wrote a list into a reader that leaves early, which bash 3.2 answers with a line of its own in the output a test holds" {
+  # The check of the scenes in pty_screens.bats piped a printf into a grep -q
+  # at four places. The grep leaves at its first match. A printf that is
+  # still writing then gets a broken pipe. A bash 3.2 under a trap on EXIT,
+  # which every bats test has, says "printf: write error: Broken pipe" on
+  # stderr, run joins that into the output and the test that holds the whole
+  # output failed by chance: one run of twelve on an idle machine, four of
+  # twenty-five on a busy one. No bash 5 says the line, so no run on Linux
+  # showed it. Under pipefail the same shape is a wrong answer: the pipeline
+  # is false though the reader found its line.
+  #
+  # The guard reads the helpers a test calls under run (every line of a bats
+  # file outside a test, the shared helper files) and every script of the
+  # test tree that runs under pipefail, found by its own set line.
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/pipe_into_leaver.awk" root="$BATS_TEST_DIRNAME/../.."
+  run bash -c 'cd "$1" && grep -lE "^[[:space:]]*set -[A-Za-z]*o pipefail" test.sh test/*.sh test/*/*.sh test/*/*.bash test/*/*/*.sh 2>/dev/null | grep -v -e "^test/bats/" -e "^test/test_helper/"' _ "$root"
+  assert_line "test.sh"
+  assert_line "test/mutation_regressions.sh"
+  assert_line "test/mutation_test.sh"
+  assert_line "test/integration/run.sh"
+  assert_line "test/manual/verify.sh"
+  assert_line "test/pty/walk.sh"
+  assert_line "test/pty/golden.sh"
+  assert_line "test/pty/demo-screen.bash"
+  local strict="$output"
+  run bash -c 'cd "$1" && ls test/unit/*.bats test/integration/*.bats test/setup.bash test/pty/*.bash test/lib/*' _ "$root"
+  assert_success
+  assert_line "test/unit/pty_screens.bats"
+  assert_line "test/setup.bash"
+  assert_line "test/pty/pty.bash"
+  assert_line "test/lib/testlock.sh"
+  local all="$output"$'\n'"$strict"
+  run bash -c 'cd "$1" && awk -f "$2" $3' _ "$root" "$awkf" "$all"
+  assert_success
+  assert_output ""
+  # It reads each of those files to its end: a helper of the shape added
+  # behind the last line of a copy is named at that line. A heredoc or a
+  # test the guard took for open would hide it.
+  local f copy n
+  for f in $all; do
+    copy="$TEST_TEMP/tail-${f##*/}"
+    { cat "$root/$f"; printf '\n%s\n' 'tail_helper() { printf "%s\n" "$1" | grep -q x; }'; } > "$copy"
+    n="$(awk 'END { print NR }' "$copy")"
+    run awk -f "$awkf" "$copy"
+    assert_failure
+    assert_output --partial "$copy:$n: grep -q and grep -m leave at a match"
+  done
+  # It flags every reader that may leave: grep -q alone and in a cluster,
+  # grep -m, head, a sed that quits at a line or a pattern, an awk with exit,
+  # a read, the same inside a command substitution and behind a variable set
+  # for the reader. In a bats file it flags a helper and what stands behind
+  # a test of one line.
+  printf '%s\n' 'f() { if ! printf "%s\n" "$list" | grep -q "^$x:"; then echo no; fi; }' > "$TEST_TEMP/p1.bash"
+  printf '%s\n' 'f() { echo "$out" | grep -Fxq -- "$want"; }' > "$TEST_TEMP/p2.bash"
+  printf '%s\n' 'f() { printf "%s\n" "$rows" | grep -m 1 x; }' > "$TEST_TEMP/p3.bash"
+  printf '%s\n' 'f() { printf "%s\n" "$rows" | head -n 1; }' > "$TEST_TEMP/p4.bash"
+  printf '%s\n' "f() { printf '%s\\n' \"\$rows\" | sed -n '1p;2q'; }" > "$TEST_TEMP/p5.bash"
+  printf '%s\n' "f() { printf '%s\\n' \"\$rows\" | sed '/^\$/q'; }" > "$TEST_TEMP/p6.bash"
+  printf '%s\n' "f() { printf '%s\\n' \"\$1\" | awk '/x/ { print; exit }'; }" > "$TEST_TEMP/p7.bash"
+  printf '%s\n' 'f() { printf "%s\n" "$rows" | { IFS= read -r first; echo "$first"; }; }' > "$TEST_TEMP/p8.bash"
+  printf '%s\n' 'f() { local x; x="$(echo "$all" | LC_ALL=C grep -q y && echo yes)"; }' > "$TEST_TEMP/p9.bash"
+  printf '%s\n' 'h() { printf "%s\n" "$1" | grep -q x; }' '@test "a" {' '  run h y' '}' > "$TEST_TEMP/p10.bats"
+  printf '%s\n' '@test "a" { run true; }' 'h() { printf "%s\n" "$1" | grep -q x; }' > "$TEST_TEMP/p11.bats"
+  for f in p1.bash p2.bash p3.bash p4.bash p5.bash p6.bash p7.bash p8.bash p9.bash p10.bats; do
+    run awk -f "$awkf" "$TEST_TEMP/$f"
+    assert_failure
+    assert_output --partial "$TEST_TEMP/$f:1: "
+  done
+  run awk -f "$awkf" "$TEST_TEMP/p11.bats"
+  assert_failure
+  assert_output --partial "$TEST_TEMP/p11.bats:2: "
+  # A heredoc or a test that never ends would hide the lines behind it, so
+  # each is named.
+  printf '%s\n' 'cat <<EOF' 'no end' > "$TEST_TEMP/p12.bash"
+  run awk -f "$awkf" "$TEST_TEMP/p12.bash"
+  assert_failure
+  assert_output "$TEST_TEMP/p12.bash:1: a heredoc that never ends, so the lines behind it were not read"
+  printf '%s\n' '@test "a" {' '  run true' > "$TEST_TEMP/p13.bats"
+  run awk -f "$awkf" "$TEST_TEMP/p13.bats"
+  assert_failure
+  assert_output "$TEST_TEMP/p13.bats:1: a test that never ends, so the lines behind it were not read"
+  # And stays quiet on what cannot lose the race or is not its to judge: a
+  # here-string, a reader that reads to the end, an OR list, a text in
+  # quotes, the script of a bash -c, a comment, the body of a heredoc, a
+  # shift in an arithmetic command, a command as the writer and, in a bats
+  # file, the body of a test.
+  {
+    printf '%s\n' 'a() { grep -q "^$x:" <<< "$list"; }'
+    printf '%s\n' 'b() { printf "%s\n" "$all" | grep -x "$pick" >/dev/null; }'
+    printf '%s\n' 'c() { printf "%s\n" "$all" | grep -c x; echo "$all" | grep -v x; }'
+    printf '%s\n' 'd() { printf "%s\n" "$all" | sort | head -n 1; }'
+    printf '%s\n' "e() { printf '%s\\n' \"\$all\" | sed -n 's/^a//p'; echo \"\$all\" | sed 's/x/q/'; }"
+    printf '%s\n' "g() { printf '%s\\n' \"\$all\" | awk '/x/ { n++ } END { exit (n ? 0 : 1) }'; }"
+    printf '%s\n' 'h() { printf "%s\n" "$all" | while IFS= read -r l; do echo "$l"; done; }'
+    printf '%s\n' 'i() { echo "$all" || head -n 1 f; }'
+    printf '%s\n' 'j() { echo "printf x | grep -q y"; }'
+    printf '%s\n' "k() { bash -c 'printf \"%s\\n\" \"\$1\" | grep -q x' _ \"\$v\"; }"
+    printf '%s\n' '# printf "%s\n" "$x" | grep -q y'
+    printf '%s\n' 'l() {' '  cat > "$f" <<EOF' 'printf "%s\n" "$x" | grep -q y' 'EOF' '}'
+    printf '%s\n' 'm() { (( n = 1 << k )); echo "$n" | tr 1 2; }'
+    printf '%s\n' 'o() { locale -a | grep -q UTF; md5sum < f | head -c 8; }'
+  } > "$TEST_TEMP/q1.bash"
+  printf '%s\n' '@test "a" {' '  printf "%s\n" "$output" | grep -q x' '  cat <<EOF' '}' 'EOF' '  echo "$output" | head -n 1' '}' '@test "b" { echo "$x" | grep -q y; }' > "$TEST_TEMP/q2.bats"
+  run awk -f "$awkf" "$TEST_TEMP/q1.bash" "$TEST_TEMP/q2.bats"
+  assert_success
+  assert_output ""
+}
+
 @test "regression vNEXT: cleat egress review died on a broken pipe" {
   # The held-host lookup piped the catalogue into an awk that exited at its
   # first match. The catalogue's printf then wrote to a closed pipe and, under

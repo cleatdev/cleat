@@ -1,0 +1,167 @@
+# A builtin that writes into a pipe whose reader leaves before the end. On
+# bash 3.2 under a trap on EXIT, which every bats test has, the printf or echo
+# that loses that race lives to say "write error: Broken pipe" on stderr. run
+# joins the line into $output and an assertion on the whole output fails by
+# chance: one run of twelve on an idle machine, more on a busy one. Under
+# pipefail the pipeline is false though its reader found the line. No bash 5
+# run shows the first and no idle run shows either.
+#
+# This flags, on one line, a printf or an echo whose next reader may leave:
+# a grep with -q or -m, a head, a sed that quits at a line, an awk with exit
+# and no END rule, a read. A here-string has no writer and is the mend:
+#
+#   grep -q "$want" <<< "$list"
+#
+# In a .bats file only the lines outside a test are read: the helpers a test
+# calls under run. Inside a test the line of bash goes to the test's own
+# stderr and fails nothing. Every other file is read whole.
+#
+# What it does not see: a pipeline that spans lines, a writer that is a
+# function, a loop, a group or a command (a command dies of the signal without
+# a word, but under pipefail it fails its pipeline all the same), text in
+# single quotes such as the script of a bash -c, the body of a heredoc and a
+# sed that quits by a form other than a line number, a pattern or a q of its
+# own behind a semicolon or a brace. A line is read by itself, so a quoted
+# text of several lines is read as code.
+#
+# Prints file:line for each and exits 1 when there is one. A heredoc or a
+# test that never ends is reported too: the lines behind it were not read.
+#
+#   awk -f pipe_into_leaver.awk test/setup.bash test/unit/*.bats
+
+function flag(why) { print FILENAME ":" FNR ": " why ": " substr(src, 1, 100); bad++ }
+
+# The line twice, each as long as the line: U with every quoted character
+# masked, K with only the quoted separators masked. A $( inside double quotes
+# opens code again. A comment is cut off both.
+function scan(line,    n, i, c, inq, depth, dqd, u, k, q) {
+  n = length(line); i = 1; inq = ""; depth = 0; dqd = 0; u = ""; k = ""
+  while (i <= n) {
+    c = substr(line, i, 1)
+    if (inq == "'") {
+      if (c == "'") inq = ""
+      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c)
+      i++; continue
+    }
+    if (inq == "$'") {
+      if (c == "\\") { u = u M M; k = k M M; i += 2; continue }
+      if (c == "'") inq = ""
+      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c)
+      i++; continue
+    }
+    if (c == "\\") { u = u M M; k = k M M; i += 2; continue }
+    if (c == "$" && substr(line, i + 1, 1) == "(") {
+      depth++; saveq[depth] = inq; savedqd[depth] = dqd; inq = ""
+      u = u "$("; k = k "$("; i += 2; continue
+    }
+    if (inq == "\"") {
+      if (c == "\"" && dqd == depth) { inq = ""; u = u M; k = k M; i++; continue }
+      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c)
+      i++; continue
+    }
+    if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t;(|&]/)) break
+    if (c == "$" && substr(line, i + 1, 1) == "'") { inq = "$'"; u = u M M; k = k M M; i += 2; continue }
+    if (c == "'") { inq = "'"; u = u M; k = k M; i++; continue }
+    if (c == "\"") { inq = "\""; dqd = depth; u = u M; k = k M; i++; continue }
+    if (c == ")" && depth) { inq = saveq[depth]; dqd = savedqd[depth]; depth-- }
+    u = u c; k = k c
+    i++
+  }
+  U = u; K = k
+}
+
+# The word that ends the heredoc a line opens, or "" for none. A shift inside
+# an arithmetic command is no heredoc.
+function heredoc_word(    i, w) {
+  i = index(U, "<<")
+  if (!i || substr(U, i + 2, 1) == "<" || substr(U, 1, i) ~ /\(\(/) return ""
+  w = substr(src, i + 2)
+  heretabs = (w ~ /^-/)
+  sub(/^-/, "", w)
+  sub(/^[ \t]*/, "", w)
+  gsub(/["'\\]/, "", w)
+  sub(/[^A-Za-z0-9_].*$/, "", w)
+  if (w !~ /^[A-Za-z_]/) return ""
+  return w
+}
+
+# Why the reader that starts at <from> may leave early, or "" when it reads on.
+function leaver(from,    su, sk, e, rest, w, t) {
+  rest = substr(U, from)
+  e = match(rest, /[|;&)]/)
+  su = e ? substr(rest, 1, e - 1) : rest
+  sk = substr(K, from, length(su))
+  sub(/^[ \t]+/, "", su)
+  t = su
+  sub(/^[({][ \t]*/, "", t)
+  if (t ~ /^(IFS=[^ \t]*[ \t]+)?read([ \t]|$)/) {
+    if (rest ~ /(^|[^A-Za-z0-9_])(while|until|cat)([^A-Za-z0-9_]|$)/) return ""
+    return "a read takes one line and leaves"
+  }
+  sub(/^command[ \t]+/, "", su)
+  while (su ~ /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/) sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", su)
+  w = su
+  sub(/[ \t].*$/, "", w)
+  if (w ~ /^[ef]?grep$/) {
+    if (su ~ /[ \t]-[A-Za-z]*[qm][A-Za-z0-9]*([ \t]|$)/ || su ~ /[ \t]--(quiet|silent|max-count)/) return "grep -q and grep -m leave at a match"
+    return ""
+  }
+  if (w == "head") return "head leaves when it has its lines"
+  if (w == "sed") {
+    if (sk ~ /(^|[^A-Za-z0-9_\/\\])[0-9]+[ \t]*q([^A-Za-z0-9_]|$)/) return "this sed quits at a line"
+    if (sk ~ /\/[ \t]*q([ \t}]|$)/ || sk ~ ("/[ \t]*q" M)) return "this sed quits at a line"
+    if (sk ~ ("[{" M "][ \t]*q[ \t]*([}]|" M "|$)")) return "this sed quits at a line"
+    return ""
+  }
+  if (w ~ /^[gmn]?awk$/) {
+    if (sk ~ /(^|[^A-Za-z0-9_])exit([^A-Za-z0-9_]|$)/ && sk !~ /(^|[^A-Za-z0-9_])END([^A-Za-z0-9_]|$)/) return "this awk exits before the end"
+    return ""
+  }
+  return ""
+}
+
+BEGIN { M = sprintf("%c", 1); hd = ""; intest = 0 }
+
+FNR == 1 {
+  if (hd != "") { print prev ":" hdline ": a heredoc that never ends, so the lines behind it were not read"; bad++ }
+  if (intest) { print prev ":" testline ": a test that never ends, so the lines behind it were not read"; bad++ }
+  hd = ""; intest = 0; prev = FILENAME; bats = (FILENAME ~ /\.bats$/)
+}
+
+{
+  src = $0
+  if (hd != "") {
+    t = src
+    if (heretabs) sub(/^[\t]*/, "", t)
+    if (t == hd) hd = ""
+    next
+  }
+  if (bats && !intest && src ~ /^@test /) {
+    # A test on one line opens no body.
+    if (src ~ /\{[ \t]*$/) { intest = 1; testline = FNR }
+    next
+  }
+  if (intest && src ~ /^}[ \t]*$/) { intest = 0; next }
+  if (src !~ /[|]/ && src !~ /<</) next
+  if (src ~ /^[ \t]*#/) next
+  scan(src)
+  w = heredoc_word()
+  if (w != "") { hd = w; hdline = FNR }
+  if (intest) next
+  rest = U; off = 0
+  while (match(rest, /(^|[^A-Za-z0-9_.\/$-])(printf|echo)([ \t][^|;&]*)?[|]/)) {
+    at = off + RSTART + RLENGTH
+    if (substr(U, at, 1) != "|") {
+      why = leaver(at)
+      if (why != "") { flag(why); break }
+    }
+    off = at - 1
+    rest = substr(U, at)
+  }
+}
+
+END {
+  if (hd != "") { print prev ":" hdline ": a heredoc that never ends, so the lines behind it were not read"; bad++ }
+  if (intest) { print prev ":" testline ": a test that never ends, so the lines behind it were not read"; bad++ }
+  exit bad ? 1 : 0
+}

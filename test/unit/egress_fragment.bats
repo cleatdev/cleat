@@ -25,9 +25,12 @@ teardown() { _common_teardown; }
 policy() { printf '[egress]\n%b' "$1" > "$CLEAT_GLOBAL_CONFIG"; }
 
 # The host block of a strict fragment: the lines after "on port 443:" and its
-# blank line, up to the next blank line.
+# blank line, up to the next blank line. The awk leaves at that line and
+# reads the text from a here-string, which has no writer: a printf that
+# wrote it into a pipe said "write error: Broken pipe" on bash 3.2 when the
+# awk had left first.
 fragment_hosts() {
-  printf '%s\n' "$1" | awk '/on port 443:$/ { f = 1; next } f == 1 && /^$/ { if (seen) exit; next } f == 1 { seen = 1; print }'
+  awk '/on port 443:$/ { f = 1; next } f == 1 && /^$/ { if (seen) exit; next } f == 1 { seen = 1; print }' <<< "$1"
 }
 
 # The words of the fragment on one line, so a sentence reads whole across the
@@ -62,6 +65,22 @@ joined() { printf '%s' "$1" | tr '\n' ' ' | tr -s ' '; }
   assert_line "uploads.github.com"
   assert_line "api.anthropic.com"
   refute_line "registry.npmjs.org"
+}
+
+@test "egress fragment: the helper that cuts the host block out writes that block alone when the text behind it is longer than a pipe holds" {
+  # The awk of fragment_hosts leaves at the blank line behind the block.
+  # Until 2026-11 a printf wrote the text into it through a pipe. A text
+  # that goes on for longer than a pipe holds makes that writer lose every
+  # time. On bash 3.2, under the trap on EXIT every bats test has, it then
+  # said "write error: Broken pipe" into the output this helper is held by.
+  # Only a bash 3.2 says the line, so only there this test fails on the old
+  # helper.
+  local pad i
+  pad="filler"$'\n'
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do pad="$pad$pad"; done
+  assert_equal "${#pad}" 229376
+  run fragment_hosts "Reachable, on port 443:"$'\n\n'"  api.anthropic.com"$'\n'"  example.com"$'\n\n'"$pad"
+  assert_output "  api.anthropic.com"$'\n'"  example.com"
 }
 
 @test "egress fragment: a sub-tick that is off never appears in the fragment host list" {

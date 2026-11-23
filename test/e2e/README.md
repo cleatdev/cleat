@@ -289,7 +289,7 @@ A removal that failed is said in a line above the table and the last line still 
 with the bottle possibly left on your daemon. `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (215 breaks) and expects the test
+Docker Desktop driver bite: it breaks one place at a time (217 breaks) and expects the test
 that guards it to fail. Five of the breaks are made in the tests themselves: two in their
 setup, which takes the variables of the progress out of what a caller of bats exported, one in
 the test that starts its check with the signal of a broken pipe at its default and two in the

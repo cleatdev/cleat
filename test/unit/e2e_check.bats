@@ -1717,21 +1717,24 @@ PY
   # broken number. The interval was checked for digits and then added to a
   # time: with 08 that was an error of bash which dropped the whole loop of
   # the layers. The check ended in its first second with FAIL: no layer ran
-  # and removed a bottle that was still starting. What bounds this test: a
-  # harness of two seconds and no interval under eight, so no line of the
-  # progress can come before the harness has ended.
-  echo 2 > "$STUB/egress-real.sleep"
+  # and removed a bottle that was still starting. It is eight seconds. What
+  # bounds this test: the harness runs eleven seconds, three more than the
+  # interval, so a line of the progress comes while it runs and none can
+  # come in the first eight.
+  echo 11 > "$STUB/egress-real.sleep"
   CLEAT_E2E_PROGRESS_EVERY=08 check --only real
   assert_success
   refute_output --partial "value too great"
+  assert_line --regexp '^    real ([89]|1[0-9])s: 0 of 3 cases done, 0 failed, getting ready$'
+  refute_line --regexp '^    real [0-7]s: '
   assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
-  refute_line --regexp '^    real [0-9]+s: '
   run last_line
   assert_output --regexp '^PASS: 1 layers ok, 9 not run\.'
   run cat "$CALLS"
   assert_line "egress-real --assume-validated --only E01,E20,E90"
   # Zeros alone are no interval, as one zero is none: thirty seconds, not a
-  # line at every look.
+  # line at every look. A harness of two seconds gets none.
+  echo 2 > "$STUB/egress-real.sleep"
   CLEAT_E2E_PROGRESS_EVERY=00 check --only real
   assert_success
   assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'

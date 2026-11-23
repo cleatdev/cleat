@@ -16,7 +16,9 @@
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
 # test.sh under a temporary directory, which is removed at the end. One bats
-# filter runs at a time. All of it takes about eight minutes. No Docker.
+# filter runs at a time. All of it takes about half an hour, which is a sum
+# of its parts: eight minutes for the 149 breaks it held before the progress
+# of check.sh, whose tests are paced by real pauses. No Docker.
 #
 # Before any break the tests run once on the unbroken copy and must pass. A
 # test that fails by itself would read as CAUGHT under every break, which
@@ -300,6 +302,8 @@ SECOND = [
  ("K17 a script with no list shows nothing of what it wrote", C, 'else if (s == "" && last != "") s = "its last line: " last', 'else if (0) s = ""', "does not name the flag is never asked"),
  ("K18 the program that types a Ctrl-C starts its command with the interrupt as bats was started with it", U, '    signal.signal(signal.SIGINT, signal.SIG_DFL)\n    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[2], sys.argv[2:])', '    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[2], sys.argv[2:])', "the tests that type a Ctrl-C hold where bats itself"),
  ("K19 the same for the program that runs the check in a terminal of a given size", U, '    signal.signal(signal.SIGINT, signal.SIG_DFL)\n    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[3], sys.argv[3:])', '    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[3], sys.argv[3:])', "the tests that type a Ctrl-C hold where bats itself"),
+ ("K20 an interval that begins with a zero is taken for the default", C, 'P_EVERY=$((10#$P_EVERY))\n', 'case "$P_EVERY" in 0*) P_EVERY=30 ;; esac\n', "an interval of 08 seconds"),
+ ("K21 a script with no list is shown with the counts of a list it never gave", C, 'then P_KIND=plain; return 0; fi', 'then return 0; fi', "does not name the flag is never asked"),
 ]
 BREAKS += SECOND
 

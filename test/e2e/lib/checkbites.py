@@ -265,6 +265,8 @@ REPAIR = [
  ("J16 a status line is drawn in a command's first second", C, '    [ "$naps" -ge 7 ] || continue\n', '', "on a terminal the progress is one line"),
  ("J17 the words of a stop are written into a status line that stands", C, 'say() { progress_clear; printf', 'say() { printf', "typed at a status line that stands"),
  ("J18 a script is asked for its list with --no-progress too", C, '  P_KIND=cases P_NOTE="" P_LIST=""\n  [ "$PROGRESS" = on ] || return 0\n', '  P_KIND=cases P_NOTE="" P_LIST=""\n', "no-progress and CLEAT_E2E_PROGRESS=0"),
+ ("J19 what bash says of a failed write reaches stderr, for a line between two layers", C, """printf '%s\\n' "$*" 2>/dev/null || out_gone""", """printf '%s\\n' "$*" || out_gone""", "a reader of its output that goes away"),
+ ("J20 the same for a line of the progress", C, """"$(progress_say "$log")" 2>/dev/null || out_gone""", """"$(progress_say "$log")" || out_gone""", "a reader of its output that goes away"),
 ]
 BREAKS += REPAIR
 

@@ -1547,6 +1547,25 @@ without_times() {
   # One line on stderr says what happened. Nothing there is from bash.
   run cat "$TEST_TEMP/err"
   assert_output "check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $TEST_TEMP/logs"
+  # Without the progress the check writes between two layers only, as it
+  # always did. It died of the same signal there, at its first line after
+  # the layer. That line is written by another line of the script than a
+  # line of the progress is. The same holds for it.
+  : > "$CALLS"
+  echo 1 > "$STUB/egress-real.sleep"
+  head -n 5 "$TEST_TEMP/pipe" > "$TEST_TEMP/out" 3>&- &
+  env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real --no-progress \
+    > "$TEST_TEMP/pipe" 2> "$TEST_TEMP/err" < /dev/null 3>&- &
+  pid=$!
+  rc=0
+  wait "$pid" || rc=$?
+  run echo "$rc"
+  assert_output 0
+  run cat "$CALLS"
+  assert_line "egress-real --assume-validated --only E01,E20,E90"
+  assert_line "bottle down check"
+  run cat "$TEST_TEMP/err"
+  assert_output "check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $TEST_TEMP/logs"
 }
 
 @test "check: a Ctrl-C typed while the output goes through tee, which the Ctrl-C ends first, still stops the layer and removes the bottle" {

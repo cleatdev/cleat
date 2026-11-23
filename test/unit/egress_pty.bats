@@ -1686,13 +1686,13 @@ print(key - wrote)' "$PTY_TAPE"
   # Mac. Were the variable read by nothing, such a run would be one with
   # /proc that reads as proof of a host without it. So one walk here ends
   # differently blind and seeing. Its program writes a byte, then works for
-  # two seconds and more with the terminal as it found it, echo on, and only
-  # then reads one key. A blind driver takes the terminal that echoes for a
-  # program that asks once the screen was still for a tenth of a second: the
-  # key goes out while the program works and the terminal echoes it. A
-  # driver that reads /proc sees the program run and holds the key until the
-  # read, which echoes nothing. What bounds the blind half: the program
-  # works twenty times as long as the blind driver waits.
+  # two seconds and more with the terminal as it found it, echo on. Only
+  # then does it read one key. A blind driver takes the terminal that
+  # echoes for a program that asks once the screen was still for a tenth of
+  # a second: the key goes out while the program works and the terminal
+  # echoes it. A driver that reads /proc sees the program run and holds the
+  # key until the read, which echoes nothing. What bounds the blind half:
+  # the program works twenty times as long as the blind driver waits.
   PTY_CLI=bash
   # The subject is a key the terminal echoed onto the screen, which the
   # rules exist to refuse.

@@ -575,10 +575,9 @@ duration_keep() {                        # <layer id> <result> <seconds>
 #    does that a second signal is no longer caught. So a Ctrl-C that reached
 #    it from the terminal and again from this script would cut the removal
 #    short and leave containers on the engine.
-#
 # 3. A shell that was itself started with the signal of a broken pipe
 #    ignored (some CI runners and service managers start their jobs so)
-#    hands that on, and tests of the suite count on a pipe that breaks.
+#    hands that on. Tests of the suite count on a pipe that breaks.
 #
 # as_own_group gives those signals their default back, starts a session of
 # its own for the command and then becomes it, with the same process id. A

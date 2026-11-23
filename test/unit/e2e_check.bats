@@ -28,10 +28,13 @@ setup() {
   printf '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": true}\n' > "$TEST_TEMP/dd-check/settings-store.json"
   : > "$CALLS"
   export STUB CALLS
-  # check.sh keeps what each layer took under this root, which is HOME when
-  # nothing names one. A root left in the environment would be one file for
-  # every test here.
-  unset CLEAT_E2E_ROOT
+  # What check.sh reads from its environment is the test's to give and never
+  # the caller's of bats. A root left there would be one place for what
+  # every test here keeps. The two variables of the progress are the ones a
+  # person is told to set: check.sh hands its environment to its layers and
+  # this file is in its unit layer, so CLEAT_E2E_PROGRESS=0 before the check
+  # once failed every test of the progress.
+  unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS CLEAT_E2E_PROGRESS_EVERY
   # The copy looks for the file that marks a throwaway engine in the test's
   # own directory, so a test can make it and none depends on this host's /etc.
   OWNED="$TEST_TEMP/owned-engine-mark"
@@ -1369,6 +1372,29 @@ without_times() {
   assert_output --regexp '^FAIL: stopped by a signal after '
   run cat "$CALLS"
   assert_line "bottle down check"
+}
+
+@test "check: at the default interval a layer of three seconds gets the line of its end and no line before it" {
+  echo 3 > "$STUB/egress-real.sleep"
+  check --only real
+  assert_success
+  assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
+  refute_line --regexp '^    real [0-9]+s: '
+}
+
+@test "check: the tests of this file hold whatever the caller of bats exported, the two variables of the progress among them" {
+  # check.sh hands its environment to its layers and the unit layer is this
+  # file. So CLEAT_E2E_PROGRESS=0 ./test/e2e/check.sh, the variable that
+  # does what --no-progress does, once failed every test of the progress
+  # here, half an hour into the run. A job of CI that sets the variable
+  # failed the same way. setup takes both variables out of the environment
+  # of every test. Held as a caller meets it: bats is started again on the
+  # test above with both exported, which fails that test under either one.
+  run env CLEAT_E2E_PROGRESS=0 CLEAT_E2E_PROGRESS_EVERY=1 \
+    "$PROJECT_ROOT/test/bats/bin/bats" -f "at the default interval a layer of three seconds" "$BATS_TEST_FILENAME"
+  assert_success
+  assert_line "1..1"
+  assert_line --regexp '^ok 1 check: at the default interval a layer of three seconds '
 }
 
 # ── portlint: the tripwire ───────────────────────────────────────────────────

@@ -18,6 +18,9 @@ setup() {
   chmod +x "$TEST_TEMP/stubbin/docker"
   FM_PID=""
   FM_PIDS=""
+  # How long fm_start waits is a test's to say and never the caller's of
+  # bats: a number left in the environment would be the wait of every start.
+  unset FM_WAIT
 }
 
 teardown() {
@@ -807,6 +810,17 @@ hanging_resolver() {
   pid="$(printf '%s\n' "$output" | sed -n 's/^fm_start: its process \([0-9]*\) was still running.*/\1/p')"
   run kill -0 "$pid"
   assert_failure
+}
+
+@test "fm_start: the ten seconds it waits are its own, whatever FM_WAIT the caller of bats exported" {
+  # FM_WAIT is read with a default and carries no prefix of this tree. Held
+  # as a caller meets it: bats is started again on one test that starts the
+  # stand-in, with a wait of no time at all exported.
+  need_python
+  run env FM_WAIT=0 "$PROJECT_ROOT/test/bats/bin/bats" -f "a request that is no turn is answered" "$BATS_TEST_FILENAME"
+  assert_success
+  assert_line "1..1"
+  assert_line --regexp '^ok 1 fakemodel: a request that is no turn '
 }
 
 @test "fakemodel: called with nothing it says how it is called" {

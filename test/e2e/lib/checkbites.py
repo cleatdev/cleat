@@ -297,16 +297,20 @@ SECOND = [
  ("K15 nothing says that bats ran its last test", C, 'if (plan && done >= plan) s = s ", bats is ending"', 'if (0) s = ""', "the unit and the terminal layer say"),
  ("K16 nothing says that the suite has not printed its first line yet", C, 'if (!plan) s = "the suite is starting"', 'if (0) s = ""', "the whole suite says the files done"),
  ("K17 a script with no list shows nothing of what it wrote", C, 'else if (s == "" && last != "") s = "its last line: " last', 'else if (0) s = ""', "does not name the flag is never asked"),
+ ("K18 the program that types a Ctrl-C starts its command with the interrupt as bats was started with it", U, '    signal.signal(signal.SIGINT, signal.SIG_DFL)\n    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[2], sys.argv[2:])', '    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[2], sys.argv[2:])', "the tests that type a Ctrl-C hold where bats itself"),
+ ("K19 the same for the program that runs the check in a terminal of a given size", U, '    signal.signal(signal.SIGINT, signal.SIG_DFL)\n    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[3], sys.argv[3:])', '    signal.signal(signal.SIGPIPE, signal.SIG_DFL)\n    os.execvp(sys.argv[3], sys.argv[3:])', "the tests that type a Ctrl-C hold where bats itself"),
 ]
 BREAKS += SECOND
 
 
 def main(argv):
     # A script's background command starts with the interrupt and quit signals
-    # ignored and every program under it inherits that. Three of the tests
-    # type Ctrl-C into a terminal and then fail by themselves. So both
-    # signals get a disposition a child starts afresh with, whatever this
-    # script was started under.
+    # ignored and every program under it inherits that. The tests that type
+    # a Ctrl-C into a terminal once failed by themselves when started so.
+    # Their small terminal programs give the interrupt back now and two
+    # breaks below take that away again. Both signals still get a
+    # disposition a child starts afresh with here, whatever this script was
+    # started under, so no other test can meet the same.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     if "--help" in argv or "-h" in argv:

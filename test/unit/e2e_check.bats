@@ -655,13 +655,17 @@ SH
 # argument names files, separated by commas. One Ctrl-C is typed for each, in
 # order, as soon as the file is there. The command starts with the signal of
 # a broken pipe at its default, as a terminal starts one: Python ignores it
-# and would hand that on.
+# and would hand that on. The interrupt gets its default back too. A caller
+# of bats that ignores it hands that on (a script's background job does) and
+# a shell that was started so can never catch it: the check then did not
+# hear the Ctrl-C and every test that types one failed.
 ctrl_c_tool() {
   cat > "$TEST_TEMP/ctrl-c.py" <<'PY'
 import os, pty, select, signal, sys, time
 marks = sys.argv[1].split(",")
 pid, fd = pty.fork()
 if pid == 0:
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[2], sys.argv[2:])
 out = b""
@@ -1080,7 +1084,8 @@ mac_harness_output() {
 # terminal as soon as a status line stands there. With a file behind that
 # (24x60:ctrl-c:<file>) it types the Ctrl-C as soon as the file is there. It
 # is asked for by that word and by no variable, so nothing a caller of bats
-# exported can ask.
+# exported can ask. The command starts with the interrupt and the signal of
+# a broken pipe at their defaults, as under ctrl_c_tool above.
 terminal_tool() {
   cat > "$TEST_TEMP/in-a-terminal.py" <<'PY'
 import fcntl, os, pty, select, signal, struct, sys, termios, time
@@ -1092,6 +1097,7 @@ pid, fd = pty.fork()
 if pid == 0:
     fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
     os.environ["TERM"] = "xterm"
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[3], sys.argv[3:])
 out = b""
@@ -1833,6 +1839,25 @@ SH
   assert_success
   assert_line "1..1"
   assert_line --regexp '^ok 1 check: a program a layer starts and a tool the check asks '
+}
+
+@test "check: the tests that type a Ctrl-C hold where bats itself was started with the interrupt ignored" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # A script's background command starts with the interrupt ignored and
+  # every program under it inherits that: a queue of test runs that was
+  # detached from its terminal, a step of a service manager. A shell cannot
+  # catch a signal it was started without, so under such a caller the check
+  # never heard the Ctrl-C a test typed and each of these tests failed. The
+  # two small terminal programs give the interrupt its default back before
+  # they become the command, as a terminal starts one. Held as such a caller
+  # meets it: bats is started again with the interrupt ignored, on one test
+  # of each program.
+  run bash -c 'trap "" INT; exec "$@"' _ \
+    "$PROJECT_ROOT/test/bats/bin/bats" -f "a Ctrl-C typed (while the bottle is removed|at a status line that stands)" "$BATS_TEST_FILENAME"
+  assert_success
+  assert_line "1..2"
+  assert_line --regexp '^ok [12] check: a Ctrl-C typed while the bottle is removed '
+  assert_line --regexp '^ok [12] check: a Ctrl-C typed at a status line that stands'
 }
 
 # ── portlint: the tripwire ───────────────────────────────────────────────────

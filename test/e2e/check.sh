@@ -235,10 +235,10 @@ EOF
 
 # No line of this script is written into a status line that stands on a
 # terminal (see the progress below). Most lines go through say, which takes
-# such a line away first. Two kinds do not: what the bottle tool said, which
-# is printed when its command has ended, and the table with what follows it.
-# The watch of a command takes its own line away when it ends, so both find
-# a clean row.
+# such a line away first. Two kinds do not. One is what the bottle tool
+# said, printed when its command has ended. The other is the table with what
+# follows it. The watch of a command takes its own line away when it ends,
+# so both find a clean row.
 P_DRAWN=0
 progress_clear() {
   if [ "$P_DRAWN" = 1 ]; then

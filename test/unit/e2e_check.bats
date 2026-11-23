@@ -877,6 +877,9 @@ PY
   assert_success
   assert_line --regexp '^  facts +- +- +here +neither the VM manager nor the file sharing kind could be read here \(no settings-store\.json or settings\.json in .*\), so this layer proved nothing$'
   refute_output --partial "For the validation record"
+  # The line of its end says so in words: a dash there would read as a
+  # result nobody knows.
+  assert_line --regexp '^  ended   facts: not counted after [0-9]+s\. neither the VM manager nor the file sharing kind could be read here '
   run last_line
   assert_output --regexp '^PASS: 1 layers ok, 9 not run\.'
   # Alone it is no layer that ran.
@@ -1180,15 +1183,20 @@ without_times() {
 
 @test "check: the unit and the terminal layer say the tests done of the plan, how many failed and the file bats is in" {
   # Two tests in the first file, one in each of the others, counted as bats
-  # counts them. The stand-in for bats stops while the third test runs and
-  # again while the fourth does.
+  # counts them. The stand-in for bats stops before it has printed its plan,
+  # while the third test runs, while the fourth does and once more after the
+  # last test, before it ends.
   printf '@test "a" {\n}\n  @test "b" {\n}\n# @test "no test" {\n' > "$TREE/test/unit/egress_alpha.bats"
   printf '@test "c" {\n}\n' > "$TREE/test/unit/egress_beta.bats"
   printf '@test "d" {\n}\n' > "$TREE/test/unit/e2e_gamma.bats"
-  printf '%s\n' '1..4' 'ok 1 a' 'not ok 2 b' '# (in test file egress_alpha.bats, line 3)' 'PAUSE 3' 'ok 3 c # skip no such tool' 'PAUSE 3' 'ok 4 d' > "$STUB/unit.out"
+  printf '%s\n' 'PAUSE 3' '1..4' 'ok 1 a' 'not ok 2 b' '# (in test file egress_alpha.bats, line 3)' 'PAUSE 3' 'ok 3 c # skip no such tool' 'PAUSE 3' 'ok 4 d' 'PAUSE 3' > "$STUB/unit.out"
   echo 1 > "$STUB/unit.rc"
   CLEAT_E2E_PROGRESS_EVERY=1 check --only unit
   assert_failure 1
+  # Before the plan there is no number to give and after the last test no
+  # file to name.
+  assert_line --regexp '^    unit [0-9]+s: bats is counting the tests$'
+  assert_line --regexp '^    unit [0-9]+s: 4 of 4 tests done, 1 failed, bats is ending$'
   assert_line --regexp '^    unit [0-9]+s: 2 of 4 tests done, 1 failed, in egress_beta\.bats$'
   assert_line --regexp '^    unit [0-9]+s: 3 of 4 tests done, 1 failed, in e2e_gamma\.bats$'
   assert_line --regexp '^  ended   unit: FAIL after [0-9]+s\. 2 passed, 1 failed in 3 egress files'
@@ -1210,8 +1218,9 @@ without_times() {
   # The suite prints a row when a file has ended. The stand-in stops after
   # the row of the first file and after the row of the second, which failed
   # and has the name of its failed test under it, which is no row.
-  # ESC[2m and ESC[0m stand around a row as in the real suite's output.
-  printf '%s\n' '  Running 5 test files...' '' \
+  # ESC[2m and ESC[0m stand around a row as in the real suite's output. It
+  # stops once before its first line too.
+  printf '%s\n' 'PAUSE 3' '  Running 5 test files...' '' \
     "  ✔ e2e_gamma  $(printf '\033[2m')(4 passed)$(printf '\033[0m')" 'PAUSE 3' \
     '  ✖ egress_alpha  (2 passed, 1 failed)' '      ✖ alpha: a test that says 2 passed where 3 passed' 'PAUSE 3' \
     '  ✔ egress_beta  (3 passed)' '  ✔ egress_pty  (40 passed)' '  ✔ other  (1 passed)' \
@@ -1219,6 +1228,7 @@ without_times() {
   echo 1 > "$STUB/suite.rc"
   CLEAT_E2E_PROGRESS_EVERY=1 check --full --only unit
   assert_failure 1
+  assert_line --regexp '^    unit [0-9]+s: the suite is starting$'
   assert_line --regexp '^    unit [0-9]+s: 1 of 5 files done, 0 with a failed test, 4 tests passed, in egress_alpha\.bats$'
   assert_line --regexp '^    unit [0-9]+s: 2 of 5 files done, 1 with a failed test, 6 tests passed, in egress_beta\.bats$'
   assert_line --regexp '^  ended   unit: FAIL after [0-9]+s\. 51 total  50 passed  1 failed  \(9s\)$'
@@ -1369,6 +1379,28 @@ without_times() {
   refute_line --partial "last run:"
   run grep -c -E '^quick\|0\|(lint|unit)\|' "$TEST_TEMP/logs/last-times"
   assert_output 0
+  # A time that begins with a zero is the decimal number it looks like. bash
+  # reads such a number as an octal one: 090 was an error of bash on stderr
+  # and 0100 would have been shown as 64 seconds.
+  printf '%s\n' 'PAUSE 3' 'ok    E01   shape   0s' 'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+  printf 'quick|0|real|ok|090\n' > "$TEST_TEMP/logs/last-times"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready \(last run: ok after 1m30s\)$'
+  refute_output --partial "value too great"
+  # A run on this machine's daemon and a run in a bottle keep their times
+  # apart: neither shows the other's and neither replaces the other's row.
+  # A row whose result is no word a layer ends with shows nothing.
+  echo Linux > "$STUB/uname"
+  printf 'quick|0|real|ok|77\nquick|1|real|stop|12\n' > "$TEST_TEMP/logs/last-times"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --native --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready$'
+  refute_line --partial "last run:"
+  run cat "$TEST_TEMP/logs/last-times"
+  assert_line "quick|0|real|ok|77"
+  assert_line --regexp '^quick\|1\|real\|ok\|[0-9]+$'
+  refute_line --partial "|stop|"
 }
 
 @test "check: nothing of the progress is left when the check has ended, after a run to its end and after a signal" {
@@ -1672,6 +1704,106 @@ PY
   assert_success
   assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
   refute_line --regexp '^    real [0-9]+s: '
+}
+
+@test "check: an interval of 08 seconds is the decimal number it looks like and does not end the check, an interval of nothing but zeros is the default" {
+  # bash reads a number that begins with a zero as an octal one and 08 as a
+  # broken number. The interval was checked for digits and then added to a
+  # time: with 08 that was an error of bash which dropped the whole loop of
+  # the layers. The check ended in its first second with FAIL: no layer ran
+  # and removed a bottle that was still starting. What bounds this test: a
+  # harness of two seconds and no interval under eight, so no line of the
+  # progress can come before the harness has ended.
+  echo 2 > "$STUB/egress-real.sleep"
+  CLEAT_E2E_PROGRESS_EVERY=08 check --only real
+  assert_success
+  refute_output --partial "value too great"
+  assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
+  refute_line --regexp '^    real [0-9]+s: '
+  run last_line
+  assert_output --regexp '^PASS: 1 layers ok, 9 not run\.'
+  run cat "$CALLS"
+  assert_line "egress-real --assume-validated --only E01,E20,E90"
+  # Zeros alone are no interval, as one zero is none: thirty seconds, not a
+  # line at every look.
+  CLEAT_E2E_PROGRESS_EVERY=00 check --only real
+  assert_success
+  assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
+  refute_line --regexp '^    real [0-9]+s: '
+}
+
+@test "check: a signal while the bottle starts ends the run there: the tree is not copied in and the harness is never started" {
+  # A command that was stopped under the progress ends with what a wait
+  # that a signal ended says, whatever the command itself goes on to end
+  # with. Taken for a success it let the check copy the tree in and run the
+  # whole harness before it said that it had been stopped. Without the
+  # progress the wait itself says so. Both ways are held.
+  local how
+  for how in "" --no-progress; do
+    : > "$CALLS"
+    rm -f "$TEST_TEMP/out"
+    echo 8 > "$STUB/bottle-up.sleep"
+    # Descriptor 3 is closed so that bats does not wait for the stand-in's sleep.
+    # shellcheck disable=SC2086
+    env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real $how \
+      > "$TEST_TEMP/out" 2>&1 < /dev/null 3>&- &
+    pid=$!
+    n=0
+    while ! grep -q '^bottle up ' "$CALLS" 2>/dev/null && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+    kill -TERM "$pid"
+    rc=0
+    wait "$pid" || rc=$?
+    run echo "$rc"
+    assert_output "1"
+    run cat "$CALLS"
+    assert_line "bottle up check"
+    assert_line "bottle down check"
+    refute_line --partial "bottle push"
+    refute_line --partial "bottle exec"
+    refute_line --partial "egress-real"
+    run cat "$TEST_TEMP/out"
+    assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+    run tail -n 1 "$TEST_TEMP/out"
+    assert_output --regexp '^FAIL: stopped by a signal after '
+  done
+}
+
+@test "check: on a terminal what the bottle tool said stands on a row of its own once its command has ended and not behind the status line" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # The words of the bottle tool are printed when its command has ended.
+  # They do not go through the function that takes a status line away
+  # first, so the watch of a command takes its own line away when it ends.
+  echo 3 > "$STUB/bottle-up.sleep"
+  printf 'bottle: building cleat-e2e-engine:abc123 from an engine directory (about a minute)\n' > "$STUB/bottle-up.says"
+  check_in_terminal 24x120 --only real
+  assert_success
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^<CR>    real [0-9]+s: starting the bottle\. The bottle tool says: building cleat-e2e-engine:abc123 '
+  assert_line "<CR><EL>  the bottle tool: building cleat-e2e-engine:abc123 from an engine directory (about a minute)"
+}
+
+@test "check: a script whose own text does not name the flag is never asked for its list: it is started once and the progress says the last line it wrote" {
+  # The list of a script's cases is asked on this machine, outside the
+  # bottle and before the layer. A script that took the word for nothing
+  # would run its cases there. So the word goes only to a script whose own
+  # text names it, as the two other flags do.
+  cat > "$TREE/test/e2e/egress-claude.sh" <<'SH'
+#!/usr/bin/env bash
+# A case script of another hand that reads no argument at all.
+printf 'egress-claude %s\n' "$*" >> "$CALLS"
+echo "probing the stand-in model"
+sleep 3
+echo "PASS: 2 ok, 0 failed, 0 known gaps still open. Cases run: 2, in 3s, on engine-linux"
+SH
+  chmod +x "$TREE/test/e2e/egress-claude.sh"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --full --only claude
+  assert_success
+  assert_line --regexp '^    claude [0-9]+s: its last line: probing the stand-in model$'
+  assert_line --regexp '^  ended   claude: ok after [0-9]+s\. 2 ok, 0 failed'
+  run grep -c '^egress-claude' "$CALLS"
+  assert_output 1
+  run grep -c -e '--list' "$CALLS"
+  assert_output 0
 }
 
 @test "check: the tests of this file hold whatever the caller of bats exported, the two variables of the progress among them" {

@@ -233,9 +233,12 @@ Not run here: test/mutation_regressions.sh (hours) and test/integration
 EOF
 }
 
-# Every line of this script goes through say or is printed after the last
-# layer has ended. say first takes away a status line that stands on a
-# terminal (see the progress below), so no line is ever written into one.
+# No line of this script is written into a status line that stands on a
+# terminal (see the progress below). Most lines go through say, which takes
+# such a line away first. Two kinds do not: what the bottle tool said, which
+# is printed when its command has ended, and the table with what follows it.
+# The watch of a command takes its own line away when it ends, so both find
+# a clean row.
 P_DRAWN=0
 progress_clear() {
   if [ "$P_DRAWN" = 1 ]; then
@@ -358,8 +361,14 @@ P_TTY=0
 if [ "$PROGRESS" = on ] && [ -t 1 ]; then
   case "${TERM:-dumb}" in dumb) ;; *) P_TTY=1 ;; esac
 fi
+# The interval is read as the decimal number it looks like. bash takes a
+# number that begins with a zero for an octal one and 08 for a broken one,
+# which once dropped the whole loop of the layers. No interval at all, be it
+# one zero or several, is the default.
 P_EVERY="${CLEAT_E2E_PROGRESS_EVERY:-30}"
-case "$P_EVERY" in ''|*[!0-9]*|0) P_EVERY=30 ;; esac
+case "$P_EVERY" in ''|*[!0-9]*) P_EVERY=30 ;; esac
+P_EVERY=$((10#$P_EVERY))
+[ "$P_EVERY" -gt 0 ] || P_EVERY=30
 # What the running command is, set by a layer before it starts one:
 #   P_KIND  tap     bats itself, handed files: P_LIST is "<file> <tests>" a line
 #           suite   ./test.sh whole: P_LIST is its files, one a line
@@ -393,10 +402,15 @@ progress_suite() {
   done
 }
 # The cases a script will run, from its own --list, which needs no engine.
-# With a list of ids only those, in the order of the script.
+# With a list of ids only those, in the order of the script. The list is
+# asked on this machine, outside the bottle and before the layer, so only of
+# a script whose own text names the flag (see takes_flag): one that took the
+# word for nothing would run its cases here. Of such a script the progress
+# says the last line it wrote.
 progress_cases() {                       # <script> [<ids, comma separated>]
   P_KIND=cases P_NOTE="" P_LIST=""
   [ "$PROGRESS" = on ] || return 0
+  if ! takes_flag "$1" "--list"; then P_KIND=plain; return 0; fi
   P_LIST="$(bash "$SELF_DIR/$1" --list 2>/dev/null < /dev/null \
     | awk -v only="${2:-}" 'BEGIN { n = split(only, a, ","); for (i = 1; i <= n; i++) pick[a[i]] = 1 }
         /^[^[:space:]]/ && (only == "" || ($1 in pick)) { print }')"
@@ -559,6 +573,8 @@ duration_last() {                        # <layer id>: sets P_LAST
   secs="$(printf '%s' "$row" | cut -d'|' -f5)"
   case "$secs" in ''|*[!0-9]*) return 0 ;; esac
   case "$res" in ok|FAIL) ;; *) return 0 ;; esac
+  # A decimal number whatever zeros a hand put before it (see P_EVERY).
+  secs=$((10#$secs))
   P_LAST=" (last run: $res after $(fmt_secs "$secs"))"
 }
 duration_keep() {                        # <layer id> <result> <seconds>
@@ -637,7 +653,9 @@ run_logged() {                           # <log file> <command...>
     progress_watch "$log"
     if [ "$STOPPED" = 1 ]; then
       # What a wait that a signal ended would have said: the run was
-      # stopped, whatever the command goes on to end with.
+      # stopped, whatever the command goes on to end with. Taken for a
+      # success, a stop while the bottle starts would let the tree be copied
+      # in and the harness run before the check says that it was stopped.
       rc=143
     else
       wait "$CHILD" 2>/dev/null

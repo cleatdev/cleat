@@ -283,6 +283,20 @@ SECOND = [
  ("K01 a status line is marked as drawn only behind the draw", C, '  local line cols\n  P_DRAWN=1\n', '  local line cols\n', "typed while a status line is being made"),
  ("K02 a status line drawn after a signal took its mark away stands unmarked", C, """  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n  P_DRAWN=1\n""", """  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n""", "typed while a status line is being made"),
  ("K03 the order as it was, with two tenths of a second between the draw and the mark", C, """  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n  P_DRAWN=1\n""", """  P_DRAWN=0\n  printf '\\r%s\\033[K' "${line:0:$((cols - 1))}"\n  sleep 0.2\n  P_DRAWN=1\n""", "typed at a status line that stands"),
+ ("K04 an interval that begins with a zero is read as bash reads it", C, 'P_EVERY=$((10#$P_EVERY))\n', '', "an interval of 08 seconds"),
+ ("K05 zeros alone are an interval of no seconds", C, '[ "$P_EVERY" -gt 0 ] || P_EVERY=30\n', '', "an interval of 08 seconds"),
+ ("K06 a kept time that begins with a zero is read as bash reads it", C, '  secs=$((10#$secs))\n', '', "the time a layer took is kept"),
+ ("K07 a command that was stopped under the progress reads as one that ended well", C, '      rc=143\n', '      rc=0\n', "a signal while the bottle starts"),
+ ("K08 the watch of a command leaves its status line standing when the command ends", C, '  done\n  progress_clear\n}\n', '  done\n}\n', "what the bottle tool said stands on a row of its own"),
+ ("K09 a script is asked for its list whether its own text names the flag or not", C, '  if ! takes_flag "$1" "--list"; then P_KIND=plain; return 0; fi\n', '', "does not name the flag is never asked"),
+ ("K10 a native run is shown the time of a run in a bottle", C, """row="$(grep -F -e "$MODE|$NATIVE|$1|\"""", """row="$(grep -F -e "$MODE|0|$1|\"""", "the time a layer took is kept"),
+ ("K11 a native run replaces the time of a run in a bottle", C, 'local key="$MODE|$NATIVE|$1"', 'local key="$MODE|0|$1"', "the time a layer took is kept"),
+ ("K12 the result of a kept row is not looked at when its time is read", C, """  case "$res" in ok|FAIL) ;; *) return 0 ;; esac\n  # A decimal number""", """  # A decimal number""", "the time a layer took is kept"),
+ ("K13 a layer that was not counted ends with a dash for its result", C, """    if [ "$how" = - ]; then how="not counted"; fi\n""", '', "a facts layer that read neither fact"),
+ ("K14 nothing says that bats has not printed its plan yet", C, 'if (!plan && !done) s = "bats is counting the tests"', 'if (0) s = ""', "the unit and the terminal layer say"),
+ ("K15 nothing says that bats ran its last test", C, 'if (plan && done >= plan) s = s ", bats is ending"', 'if (0) s = ""', "the unit and the terminal layer say"),
+ ("K16 nothing says that the suite has not printed its first line yet", C, 'if (!plan) s = "the suite is starting"', 'if (0) s = ""', "the whole suite says the files done"),
+ ("K17 a script with no list shows nothing of what it wrote", C, 'else if (s == "" && last != "") s = "its last line: " last', 'else if (0) s = ""', "does not name the flag is never asked"),
 ]
 BREAKS += SECOND
 

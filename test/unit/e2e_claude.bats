@@ -796,12 +796,18 @@ hanging_resolver() {
 
 @test "fm_start: a stand-in that never says it listens fails the start, is named as still running and is ended" {
   # A program that prints nothing and sleeps a minute. fm_start is told to
-  # wait one second, so the minute is what bounds this test.
+  # wait one second, so the minute is what bounds this test. The start has
+  # to be over long before that minute: with the stand-in only waited for
+  # and not ended, every assertion below held after a minute lost. Twenty
+  # seconds are twenty times what the start takes on an idle host and a
+  # third of what it took then.
   need_python
   printf 'import time\ntime.sleep(60)\n' > "$TEST_TEMP/mute.py"
   FAKEMODEL="$TEST_TEMP/mute.py"
   FM_WAIT=10
+  local t0="$SECONDS" took
   run fm_start_refused '[]'
+  took=$((SECONDS - t0))
   assert_failure
   assert_line --index 0 "fm_start: the stand-in did not say that it listens, waited 10 tenths of a second of 10"
   assert_line --index 1 --regexp '^fm_start: its process [0-9]+ was still running and is ended now$'
@@ -810,6 +816,8 @@ hanging_resolver() {
   pid="$(printf '%s\n' "$output" | sed -n 's/^fm_start: its process \([0-9]*\) was still running.*/\1/p')"
   run kill -0 "$pid"
   assert_failure
+  run test "$took" -lt 20
+  assert_success
 }
 
 @test "fm_start: the ten seconds it waits are its own, whatever FM_WAIT the caller of bats exported" {

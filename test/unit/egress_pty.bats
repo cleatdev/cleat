@@ -1681,6 +1681,41 @@ print(key - wrote)' "$PTY_TAPE"
   assert_success
 }
 
+# The milliseconds from the first key of the last walk to its last key.
+pty_keys_span_ms() {
+  python3 -c 'import json, sys
+keys = [e["ms"] for e in json.load(open(sys.argv[1]))["events"] if e["t"] == "key"]
+print(keys[-1] - keys[0])' "$PTY_TAPE"
+}
+
+@test "egress pty: once a program has written, no later key of a walk waits for a moment of quiet again: thirty keys of a typed line go out in a fraction of the three seconds that would take" {
+  # The wait for a program's first word is for the first key of a walk and
+  # for nothing after it. Were every key held for the moment of quiet, each
+  # key of a typed line would cost a blind driver a tenth of a second more
+  # and the walks of the screens would run longer on a Mac with every test
+  # green. What bounds this test: thirty keys after the first, each a step
+  # of its own. Held for a moment of quiet each they took 3.7 seconds when
+  # that was tried. As the driver is they go out in one burst, a thousandth
+  # of a second or two on an idle host, so the bound of a second and a half
+  # is far from both.
+  PTY_CLI=bash
+  export PTYDRIVE_BLIND=1
+  local steps=() typed="" i=0
+  while [ "$i" -lt 31 ]; do
+    steps+=("key:a")
+    typed="${typed}a"
+    i=$((i + 1))
+  done
+  run pty_walk 24x80 -c 'printf "name: "; read -r line; printf "got %s\\r\\n" "$line"' -- "${steps[@]}" "key:<ENTER>" "wait:got $typed" exit
+  assert_success
+  run pty_row end 2
+  assert_output "got $typed"
+  run pty_keys_span_ms
+  assert_success
+  run test "$output" -lt 1500
+  assert_success
+}
+
 @test "egress pty: PTYDRIVE_BLIND=1 does blind the driver: its key goes to a program still at work, which a driver that reads /proc holds until the program reads" {
   # Every run of these files under PTYDRIVE_BLIND=1 stands for a run on a
   # Mac. Were the variable read by nothing, such a run would be one with

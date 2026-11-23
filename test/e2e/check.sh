@@ -698,7 +698,7 @@ run_logged() {                           # <log file> <command...>
   # all the same and nobody was left to stop it, be it the suite of half an
   # hour or the harness.
   if [ "$STOPPED" = 1 ]; then
-    printf 'check: not started, the check had been told to stop\n' > "$log" 2>/dev/null
+    printf 'check: not started, the check had been told to stop\n' 2>/dev/null > "$log"
     return 143
   fi
   as_own_group "$@" > "$log" 2>&1 < /dev/null &

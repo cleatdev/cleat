@@ -16,6 +16,12 @@
 # calls under run. Inside a test the line of bash goes to the test's own
 # stderr and fails nothing. Every other file is read whole.
 #
+# Two tests of regressions.bats run it: one over the helpers of the tests and
+# every test script under pipefail, one over bin/cleat, install.sh and the
+# scripts of docker/. The binary runs under pipefail, so there the shape was
+# a wrong answer by chance. Its mends are a test in the shell itself
+# (_egress_in_list), a cut by expansion and a here-string.
+#
 # What it does not see: a pipeline that spans lines, a writer that is a
 # function, a loop, a group or a command (a command dies of the signal without
 # a word, but under pipefail it fails its pipeline all the same), a reader

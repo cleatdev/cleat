@@ -225,9 +225,8 @@ The check makes nothing in ~/.cleat-e2e, which the harness keeps for itself
 and refuses when it finds it not empty and without its own mark. Until
 2026-11-23 the logs went to ~/.cleat-e2e/check. Where that directory is still
 there and the harness never left its mark, a check with --native that would
-start the harness stops before any layer, with status 2, and names the
-command that moves the logs out. The times of the layers kept there are not
-read.
+start the harness stops before any layer with status 2. It names the command
+that moves the logs out. The times of the layers kept there are not read.
 
 Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
 default when unset. A full run may need more: BOTTLE_MEM=6g).

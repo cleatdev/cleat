@@ -1919,12 +1919,17 @@ PY
   # that a signal ended says, whatever the command itself goes on to end
   # with. Taken for a success it let the check copy the tree in and run the
   # whole harness before it said that it had been stopped. Without the
-  # progress the wait itself says so. Both ways are held.
+  # progress the wait itself says so. Both ways are held. Since 2026-11-23
+  # nothing is started behind a stop whatever a command ended with, so the
+  # copy and the harness no longer tell the two apart. What does: a start
+  # that was stopped is no start that went well, so what the bottle tool
+  # had said by then is not passed on as the words of one.
   local how
   for how in "" --no-progress; do
     : > "$CALLS"
     rm -f "$TEST_TEMP/out"
     echo 8 > "$STUB/bottle-up.sleep"
+    printf 'bottle: building cleat-e2e-engine:abc123 from an engine directory (about a minute)\n' > "$STUB/bottle-up.says"
     # Descriptor 3 is closed so that bats does not wait for the stand-in's sleep.
     # shellcheck disable=SC2086
     env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real $how \
@@ -1945,6 +1950,7 @@ PY
     refute_line --partial "egress-real"
     run cat "$TEST_TEMP/out"
     assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+    refute_line --partial "the bottle tool:"
     run tail -n 1 "$TEST_TEMP/out"
     assert_output --regexp '^FAIL: stopped by a signal after '
   done

@@ -11538,9 +11538,10 @@ pack = npm"
   done
   # It flags every reader that may leave: grep -q alone and in a cluster,
   # grep -m, head, a sed that quits at a line or a pattern, an awk with exit,
-  # a read, the same inside a command substitution and behind a variable set
-  # for the reader. In a bats file it flags a helper and what stands behind
-  # a test of one line.
+  # a read, the same inside a command substitution, behind a variable set
+  # for the reader, behind the word command, inside a group and where the
+  # writer sends its stderr along. In a bats file it flags a helper and what
+  # stands behind a test of one line.
   printf '%s\n' 'f() { if ! printf "%s\n" "$list" | grep -q "^$x:"; then echo no; fi; }' > "$TEST_TEMP/p1.bash"
   printf '%s\n' 'f() { echo "$out" | grep -Fxq -- "$want"; }' > "$TEST_TEMP/p2.bash"
   printf '%s\n' 'f() { printf "%s\n" "$rows" | grep -m 1 x; }' > "$TEST_TEMP/p3.bash"
@@ -11551,8 +11552,11 @@ pack = npm"
   printf '%s\n' 'f() { printf "%s\n" "$rows" | { IFS= read -r first; echo "$first"; }; }' > "$TEST_TEMP/p8.bash"
   printf '%s\n' 'f() { local x; x="$(echo "$all" | LC_ALL=C grep -q y && echo yes)"; }' > "$TEST_TEMP/p9.bash"
   printf '%s\n' 'h() { printf "%s\n" "$1" | grep -q x; }' '@test "a" {' '  run h y' '}' > "$TEST_TEMP/p10.bats"
+  printf '%s\n' 'f() { printf "%s\n" "$rows" | command grep -q x; }' > "$TEST_TEMP/p14.bash"
+  printf '%s\n' 'f() { printf "%s\n" "$rows" | { grep -q x; }; }' > "$TEST_TEMP/p15.bash"
+  printf '%s\n' 'f() { echo "$rows" 2>&1 | head -n 1; }' > "$TEST_TEMP/p16.bash"
   printf '%s\n' '@test "a" { run true; }' 'h() { printf "%s\n" "$1" | grep -q x; }' > "$TEST_TEMP/p11.bats"
-  for f in p1.bash p2.bash p3.bash p4.bash p5.bash p6.bash p7.bash p8.bash p9.bash p10.bats; do
+  for f in p1.bash p2.bash p3.bash p4.bash p5.bash p6.bash p7.bash p8.bash p9.bash p10.bats p14.bash p15.bash p16.bash; do
     run awk -f "$awkf" "$TEST_TEMP/$f"
     assert_failure
     assert_output --partial "$TEST_TEMP/$f:1: "

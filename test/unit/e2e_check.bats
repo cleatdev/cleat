@@ -1593,6 +1593,7 @@ without_times() {
 }
 
 @test "check: a program a layer starts and a tool the check asks still die of a pipe that breaks, a layer's also where the check was started with that signal ignored" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
   # The check catches the signal of a broken pipe for itself. What a shell
   # ignores every program under it ignores too and tests of the suite count
   # on a pipe that breaks, so the signal is caught and never ignored.
@@ -1603,7 +1604,17 @@ printf '1..1\n'
 if [ "$st" = 141 ]; then echo "ok 1 a pipe that broke ended its writer"; else echo "not ok 1 the writer ended with $st"; fi
 SH
   : > "$STUB/bottle-ls.probe"
-  check --only unit,real
+  # The check is started with the signal at its default, as a terminal
+  # starts a command, whatever bats itself was started with. A shell cannot
+  # give back a signal that was ignored when it started. python3 can.
+  cat > "$TEST_TEMP/pipe-default.py" <<'PY'
+import os, signal, sys
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])
+PY
+  run "$(command -v python3)" "$TEST_TEMP/pipe-default.py" env PATH="$BIN:$PATH" \
+    CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd-check" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+    bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only unit,real
   assert_success
   assert_line --regexp '^  unit +ok .* 1 passed'
   run cat "$STUB/bottle-ls.pipe"
@@ -1636,6 +1647,20 @@ SH
   assert_success
   assert_line "1..1"
   assert_line --regexp '^ok 1 check: at the default interval a layer of three seconds '
+}
+
+@test "check: the test of a pipe that breaks holds where bats itself was started with that signal ignored" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # Some CI runners and service managers start their steps with the signal
+  # of a broken pipe ignored and every program under them inherits that. The
+  # test of a tool the check asks counted on the default: started so it read
+  # 1 where it expects 141. It starts its check with the default now. Held
+  # as such a caller meets it: bats is started again with the signal ignored.
+  run bash -c 'trap "" PIPE; exec "$@"' _ \
+    "$PROJECT_ROOT/test/bats/bin/bats" -f "a program a layer starts and a tool the check asks" "$BATS_TEST_FILENAME"
+  assert_success
+  assert_line "1..1"
+  assert_line --regexp '^ok 1 check: a program a layer starts and a tool the check asks '
 }
 
 # ── portlint: the tripwire ───────────────────────────────────────────────────

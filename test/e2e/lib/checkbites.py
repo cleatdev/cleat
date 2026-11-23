@@ -8,8 +8,10 @@
 # each line of BREAKS this script breaks one place of check.sh, portlint.py,
 # host-facts.sh, engine-desktop-mac.sh or (for the seam the two share) of
 # bottle.sh, runs the one test that guards that place and expects it to FAIL. A break that no test notices is printed as
-# MISSED and the script ends with 1. Two breaks are of the setup of
-# e2e_check.bats itself: what it takes out of the environment of its tests.
+# MISSED and the script ends with 1. Three breaks are made in e2e_check.bats
+# itself: two in its setup, which takes variables out of the environment of
+# its tests, one in the test that starts its check with a signal at its
+# default.
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
 # test.sh under a temporary directory, which is removed at the end. One bats
@@ -244,8 +246,9 @@ PROGRESS = [
 ]
 BREAKS += PROGRESS
 
-# The repair after the check of the progress, 2026-11-23. The first two take
-# back what the setup of the tests does, the rest break check.sh.
+# The repair after the check of the progress, 2026-11-23. The first two and
+# the last take back what the tests do for themselves, the rest break
+# check.sh.
 REPAIR = [
  ("J01 the tests of the progress take CLEAT_E2E_PROGRESS from the caller of bats", U, 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS CLEAT_E2E_PROGRESS_EVERY', 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS_EVERY', "the tests of this file hold whatever"),
  ("J02 the tests of the progress take CLEAT_E2E_PROGRESS_EVERY from the caller of bats", U, 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS CLEAT_E2E_PROGRESS_EVERY', 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS', "the tests of this file hold whatever"),
@@ -267,6 +270,7 @@ REPAIR = [
  ("J18 a script is asked for its list with --no-progress too", C, '  P_KIND=cases P_NOTE="" P_LIST=""\n  [ "$PROGRESS" = on ] || return 0\n', '  P_KIND=cases P_NOTE="" P_LIST=""\n', "no-progress and CLEAT_E2E_PROGRESS=0"),
  ("J19 what bash says of a failed write reaches stderr, for a line between two layers", C, """printf '%s\\n' "$*" 2>/dev/null || out_gone""", """printf '%s\\n' "$*" || out_gone""", "a reader of its output that goes away"),
  ("J20 the same for a line of the progress", C, """"$(progress_say "$log")" 2>/dev/null || out_gone""", """"$(progress_say "$log")" || out_gone""", "a reader of its output that goes away"),
+ ("J21 the test of a tool the check asks takes the signal of a broken pipe as bats was started with it", U, 'import os, signal, sys\nsignal.signal(signal.SIGPIPE, signal.SIG_DFL)\nos.execvp', 'import os, signal, sys\nos.execvp', "the test of a pipe that breaks holds where bats itself"),
 ]
 BREAKS += REPAIR
 

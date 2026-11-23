@@ -1642,6 +1642,82 @@ print(next(e["ms"] for e in json.load(open(sys.argv[1]))["events"] if e["t"] == 
   assert_output "got x"
 }
 
+# The milliseconds from the first byte the program of the last walk wrote to
+# its first key.
+pty_quiet_ms() {
+  python3 -c 'import json, sys
+events = json.load(open(sys.argv[1]))["events"]
+wrote = next(e["ms"] for e in events if e["t"] == "out")
+key = next(e["ms"] for e in events if e["t"] == "key")
+print(key - wrote)' "$PTY_TAPE"
+}
+
+@test "egress pty: after a program's first byte its first key waits for the screen to be still, a tenth of a second where the driver is blind" {
+  # A program that asks for a typed line leaves the terminal in line mode
+  # with echo on. Nothing but a screen that stays still tells a blind driver
+  # that such a prompt is whole, so the first key waits for the moment of
+  # quiet the asks step waits for too: a tenth of a second blind, three
+  # hundredths where /proc shows the program asleep. What bounds this test:
+  # the key may not come sooner than that after the program's first byte. A
+  # busy host makes the wait longer and never shorter, so there is no upper
+  # bound here to miss.
+  PTY_CLI=bash
+  export PTYDRIVE_BLIND=1
+  run pty_walk 24x80 -c 'printf "name: "; read -r line; printf "got %s\\r\\n" "$line"' -- "key:abc<ENTER>" "wait:got abc" exit
+  assert_success
+  run pty_quiet_ms
+  assert_success
+  run test "$output" -ge 100
+  assert_success
+  run pty_row end 2
+  assert_output "got abc"
+  # As the host is. A Mac is blind here too and waits its tenth.
+  unset PTYDRIVE_BLIND
+  run pty_walk 24x80 -c 'printf "name: "; read -r line; printf "got %s\\r\\n" "$line"' -- "key:abc<ENTER>" "wait:got abc" exit
+  assert_success
+  run pty_quiet_ms
+  assert_success
+  run test "$output" -ge 30
+  assert_success
+}
+
+@test "egress pty: PTYDRIVE_BLIND=1 does blind the driver: its key goes to a program still at work, which a driver that reads /proc holds until the program reads" {
+  # Every run of these files under PTYDRIVE_BLIND=1 stands for a run on a
+  # Mac. Were the variable read by nothing, such a run would be one with
+  # /proc that reads as proof of a host without it. So one walk here ends
+  # differently blind and seeing. Its program writes a byte, then works for
+  # two seconds and more with the terminal as it found it, echo on, and only
+  # then reads one key. A blind driver takes the terminal that echoes for a
+  # program that asks once the screen was still for a tenth of a second: the
+  # key goes out while the program works and the terminal echoes it. A
+  # driver that reads /proc sees the program run and holds the key until the
+  # read, which echoes nothing. What bounds the blind half: the program
+  # works twenty times as long as the blind driver waits.
+  PTY_CLI=bash
+  # The subject is a key the terminal echoed onto the screen, which the
+  # rules exist to refuse.
+  PTY_RULES=0
+  local work='printf "a"; end=$((SECONDS + 3)); while [ "$SECONDS" -lt "$end" ]; do :; done; read -rsn1 k; printf "\\r\\ngot %s\\r\\n" "$k"'
+  export PTYDRIVE_BLIND=1
+  run pty_walk 24x80 -c "$work" -- key:x "wait:got x" exit
+  assert_success
+  run pty_row end 1
+  assert_output "ax"
+  run pty_row end 2
+  assert_output "got x"
+  # With /proc to read, which a Mac has not: there this half would be the
+  # first one again and is left out.
+  unset PTYDRIVE_BLIND
+  if [ -r "/proc/$$/stat" ]; then
+    run pty_walk 24x80 -c "$work" -- key:x "wait:got x" exit
+    assert_success
+    run pty_row end 1
+    assert_output "a"
+    run pty_row end 2
+    assert_output "got x"
+  fi
+}
+
 @test "egress pty: the rules refuse the alternate screen, a cursor address and a whole-screen erase in every walk and let only a small program of the instrument off" {
   PTY_CLI=bash
   # Each small program breaks the rule screen and no other.

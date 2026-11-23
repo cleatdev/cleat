@@ -105,6 +105,11 @@ after it, five seconds at most. `PTYDRIVE_BLIND=1` makes the driver as blind on 
 PTYDRIVE_BLIND=1 test/bats/bin/bats test/unit/egress_pty.bats test/unit/pty_screens.bats
 ```
 
+Such a run stands for a Mac only while the variable does blind the driver, so one test of `egress_pty.bats`
+holds that: a walk that ends differently blind and with `/proc`. Another holds the moment of quiet after the
+first byte, a tenth of a second blind and three hundredths with `/proc`. Neither registry of the tree reaches
+`test/pty`, so the breaks of the driver those tests must catch are run by hand in a copy of the tree.
+
 Which step after which key:
 
 - On the front screen, the list, a group and a service's hosts every key draws a frame. Use `press:`.

@@ -1551,17 +1551,19 @@ without_times() {
 
 @test "check: a Ctrl-C typed while the output goes through tee, which the Ctrl-C ends first, still stops the layer and removes the bottle" {
   command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
-  # ./test/e2e/check.sh | tee log is how a person keeps what a long run
-  # said. The Ctrl-C of the terminal goes to tee as well, which dies of it.
-  # The first thing the check then did was to write that it stops the layer,
-  # into a pipe nobody read any more: it died there, before the layer was
-  # told anything and with the bottle on the daemon.
+  # ./test/e2e/check.sh 2>&1 | tee log is how a person keeps what a long
+  # run said. The Ctrl-C of the terminal goes to tee as well, which dies of
+  # it. The first thing the check then did was to write that it stops the
+  # layer, into a pipe nobody read any more: it died there, before the layer
+  # was told anything and with the bottle on the daemon. Here stderr goes
+  # into the same pipe, so the one line that says the reader is gone has
+  # nowhere to go either and that too must end nothing.
   echo 8 > "$STUB/egress-real.sleep"
   ctrl_c_tool
   # The shell around the pipeline outlives the Ctrl-C to write down how
   # check.sh ended. A signal it catches is at its default in the two.
   run python3 "$TEST_TEMP/ctrl-c.py" "$STUB/egress-real.started" \
-    env PATH="$BIN:$PATH" bash -c 'trap : INT; bash "$1" --logs "$2" --only real | tee "$3" > /dev/null; echo "${PIPESTATUS[0]}" > "$4"' \
+    env PATH="$BIN:$PATH" bash -c 'trap : INT; bash "$1" --logs "$2" --only real 2>&1 | tee "$3" > /dev/null; echo "${PIPESTATUS[0]}" > "$4"' \
     _ "$TREE/test/e2e/check.sh" "$TEST_TEMP/logs" "$TEST_TEMP/tee.out" "$TEST_TEMP/check.rc"
   run cat "$TEST_TEMP/check.rc"
   assert_output 1
@@ -2124,9 +2126,12 @@ SH
   assert_success
   assert_line --regexp '^PASS: [0-9]+ breaks, each finds its text once$'
   # A rewrite of one guarded line in a copy of the tree leaves its entry behind.
-  mkdir -p "$TEST_TEMP/copy/test/pty"
+  # The copy holds every file a break is made in: the scripts of test/e2e,
+  # the walk tool and this file, whose setup two breaks take back.
+  mkdir -p "$TEST_TEMP/copy/test/pty" "$TEST_TEMP/copy/test/unit"
   cp -R "$PROJECT_ROOT/test/e2e" "$TEST_TEMP/copy/test/e2e"
   cp "$PROJECT_ROOT/test/pty/walk.sh" "$TEST_TEMP/copy/test/pty/walk.sh"
+  cp "$BATS_TEST_FILENAME" "$TEST_TEMP/copy/test/unit/e2e_check.bats"
   sed 's/^SLOW_CASES=/SLOW_ONES=/' "$PROJECT_ROOT/test/e2e/check.sh" > "$TEST_TEMP/copy/test/e2e/check.sh"
   run python3 "$TEST_TEMP/copy/test/e2e/lib/checkbites.py" --check
   assert_failure 1

@@ -184,7 +184,7 @@ While it runs the check says which layer it is, how long it has run and how far 
 ```
   running unit: unit tests against the docker stub (quick: the egress files and the file of the screen kit, full: all of ./test.sh)
     unit 12m05s: 412 of 1018 tests done, 0 failed, in egress_ui.bats (last run: FAIL after 35m12s)
-  ended   unit: ok after 34m50s. 1018 passed in 17 egress files
+  ended   unit: ok after 34m50s. 1018 passed in 15 egress files
   running real: the cage on a real engine (egress-real.sh, quick: all but the five cases that wait minutes)
   starting the bottle check (a disposable Linux host with its own Docker engine, memory cap: the bottle tool's default)
     real 40s: starting the bottle. The bottle tool says: building cleat-e2e-engine:ac0b13654697 from <this tree>/test/e2e/engine (about a minute)
@@ -205,14 +205,22 @@ The numbers above are made up. The indented line is the progress:
 - **The bottle.** Whether it starts, takes this tree or takes the box image, with what the bottle
   tool said last, which is how you see that it builds its engine image first.
 - **An earlier run.** What the layer took the last time it ran to its end in the same kind of
-  check and how that run ended. It is kept in `~/.cleat-e2e/check/last-times`. Nothing is worked
-  out from it.
+  check and how that run ended. Nothing is worked out from it. It is kept in a file `last-times`
+  beside the logs: in `~/.cleat-e2e/check/` where the logs go by default, in the directory named
+  with `--logs` where one is given. So a check that is told where to write makes nothing in
+  `~/.cleat-e2e`, which the harness refuses to use when it finds it not empty and without its
+  own mark.
 
-On a terminal the progress is one line, rewritten in place once a second and cut to the window.
-Off a terminal (a pipe, a log file, CI) it is a plain line every 30 seconds, with no carriage
-return and no escape sequence. `CLEAT_E2E_PROGRESS_EVERY` is that number of seconds. A line for
-every file or case that ends would be hundreds of lines in a log. One every half minute says as
-much to whoever looks at a CI job now and then. The line that starts `ended` says how a layer
+What a progress line quotes from a log, the last line of a script or the last word of the bottle
+tool, is cut to 120 characters and ends in three dots where it was longer. A build step inside a
+harness writes lines of thousands.
+
+On a terminal the progress is one line, rewritten in place once a second and cut to the window,
+however narrow that is. A window that says no width is taken for 80 columns. Off a terminal (a
+pipe, a log file, CI) it is a plain line every 30 seconds, with no carriage return and no escape
+sequence. `CLEAT_E2E_PROGRESS_EVERY` is that number of seconds. A line for every file or case
+that ends would be hundreds of lines in a log. One every half minute says as much to whoever
+looks at a CI job now and then. The line that starts `ended` says how a layer
 went as soon as it has ended, on a terminal and off. The table repeats it at the end in its own
 form, which is the one to read by a script.
 
@@ -221,6 +229,15 @@ form, which is the one to read by a script.
 the same either way. No second process reads the logs. The check's own shell looks at a layer's
 log between two sleeps of a second at the most while it waits for the layer, so nothing of the
 progress can be left running and a signal stops the layer as before, within that second.
+
+A reader that goes away does not end the check. `./test/e2e/check.sh | head` leaves when it has
+its lines and a `| tee` is ended by the Ctrl-C that was meant for the check. A line written into
+such a pipe used to end the check on the spot, with the layer still running and the bottle still
+on the daemon. A check that says where a layer is writes such lines all the time. Now the
+check says once on stderr that nothing reads its output, writes no more of it and goes on as it
+would have: the layer runs to its end or is stopped by the Ctrl-C, the bottle is removed and the
+exit status is the verdict. The programs of a layer are not touched by this: a pipe that breaks
+still ends its writer there.
 
 The progress has run with stand-in layers on Linux only (`test/unit/e2e_check.bats`). It has not
 run on a Mac and never around a real layer.
@@ -232,7 +249,7 @@ nested inside a bottle.
 |---|---|---|
 | Quick | 23 minutes 44 seconds | Measured once on the merged tree, five commits before its final one: lint 6 s, unit 886 s (926 tests in 14 egress files), pty 96 s (53 tests), real 435 s (75 cases, 72 ok and 3 known gaps) |
 | Quick, earlier runs | 28 minutes 16 seconds, 27 minutes 23 seconds | The first under load from another job in the same VM. The second with a bottle that built the box image itself, which costs about four and a half minutes |
-| Quick, on a Mac | 44 minutes | The one run on a Mac so far, 2026-11-22: macOS 27 on Apple silicon, bash 3.2.57, Docker Desktop. The unit layer took about 35 of them (1011 tests in 17 files, 3 failed), the harness in its bottle about 6 (75 cases in 349 s, 72 ok and 3 known gaps), the terminal layer 88 of 89. The four failures are mended since and that tree has not run on a Mac |
+| Quick, on a Mac | 44 minutes | The one run on a Mac so far, 2026-11-22: macOS 27 on Apple silicon, bash 3.2.57, Docker Desktop. The unit layer took about 35 of them (1011 tests in 15 files, 3 failed), the harness in its bottle about 6 (75 cases in 349 s, 72 ok and 3 known gaps), the terminal layer 88 of 89. The four failures are mended since and that tree has not run on a Mac |
 | Full | never measured | `--full` has never run whole anywhere. Its parts, each measured alone in a bottle, add up to about 70 minutes: the whole suite 38 minutes, the 80 cases 14, the engine cases 8, the owned cases 3, the Claude cases 2, the sign-in cases 3 and prove-bites 1 to 2. That is a sum and not a measurement |
 
 The quick check leaves out prove-bites, the scripts that need an engine of their own and the

@@ -8,7 +8,8 @@
 # each line of BREAKS this script breaks one place of check.sh, portlint.py,
 # host-facts.sh, engine-desktop-mac.sh or (for the seam the two share) of
 # bottle.sh, runs the one test that guards that place and expects it to FAIL. A break that no test notices is printed as
-# MISSED and the script ends with 1.
+# MISSED and the script ends with 1. Two breaks are of the setup of
+# e2e_check.bats itself: what it takes out of the environment of its tests.
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
 # test.sh under a temporary directory, which is removed at the end. One bats
@@ -42,6 +43,7 @@ P = "test/e2e/lib/portlint.py"
 H = "test/e2e/host-facts.sh"
 B = "test/e2e/bottle.sh"
 W = "test/pty/walk.sh"
+U = "test/unit/e2e_check.bats"
 BREAKS = [
  ("M01 bottle run without --assume-validated", C, 'if [ "$assume" = 1 ] && takes_flag "$script" "--assume-validated"; then', 'if false; then', "every case but the five"),
  ("M02 no slow case left out", C, 'SLOW_CASES="E76 E78 E79 E80 E84"', 'SLOW_CASES=""', "every case but the five"),
@@ -241,6 +243,30 @@ PROGRESS = [
  ("G26 the seconds start again with every command of a layer", C, '  local log="$1" naps=0 next\n', '  local log="$1" naps=0 next\n  P_T0=$SECONDS\n', "while the bottle starts and takes the tree"),
 ]
 BREAKS += PROGRESS
+
+# The repair after the check of the progress, 2026-11-23. The first two take
+# back what the setup of the tests does, the rest break check.sh.
+REPAIR = [
+ ("J01 the tests of the progress take CLEAT_E2E_PROGRESS from the caller of bats", U, 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS CLEAT_E2E_PROGRESS_EVERY', 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS_EVERY', "the tests of this file hold whatever"),
+ ("J02 the tests of the progress take CLEAT_E2E_PROGRESS_EVERY from the caller of bats", U, 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS CLEAT_E2E_PROGRESS_EVERY', 'unset CLEAT_E2E_ROOT CLEAT_E2E_PROGRESS', "the tests of this file hold whatever"),
+ ("J03 a line written to a reader that left ends the check", C, 'trap : PIPE\n', '', "a reader of its output that goes away"),
+ ("J04 the same where a Ctrl-C ended tee first", C, 'trap : PIPE\n', '', "typed while the output goes through tee"),
+ ("J05 the check ignores a broken pipe, so every tool it asks does", C, 'trap : PIPE\n', "trap '' PIPE\n", "a program a layer starts and a tool the check asks"),
+ ("J06 a layer keeps a broken pipe ignored that the check was started with", C, ' $SIG{PIPE} = "DEFAULT";', '', "a program a layer starts and a tool the check asks"),
+ ("J07 the check goes on writing to a reader that left", C, '  OUT_GONE=1\n  exec > /dev/null\n', '  OUT_GONE=1\n', "a reader of its output that goes away"),
+ ("J08 nothing says that the reader left", C, """  printf 'check: nothing reads the output of this check any more""", """  : || printf 'check: nothing reads the output of this check any more""", "a reader of its output that goes away"),
+ ("J09 a window under 20 columns is taken for one of 80", C, '  [ "$cols" -gt 0 ] || cols=80\n', '  [ "$cols" -ge 20 ] || cols=80\n', "cut to a window of any width"),
+ ("J10 a window that says 0 columns is cut to", C, '  [ "$cols" -gt 0 ] || cols=80\n', '', "cut to a window of any width"),
+ ("J11 the last line of a script is quoted whole", C, '      last = quoted(last)\n', '', "what a progress line quotes from a log"),
+ ("J12 the last word of the bottle tool is quoted whole", C, '      tool = quoted(tool)\n', '', "what a progress line quotes from a log"),
+ ("J13 a line of 120 characters is cut too", C, 'return length(text) > quote ?', 'return length(text) >= quote ?', "what a progress line quotes from a log"),
+ ("J14 the times go to the harness's root whatever --logs says", C, '[ -n "$TIMES_DIR" ] || TIMES_DIR="$LOGS"\n', 'TIMES_DIR="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check"\n', "with --logs the times of the layers"),
+ ("J15 the default place is deaf to CLEAT_E2E_ROOT", C, '  TIMES_DIR="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check"\n', '  TIMES_DIR="${HOME:-/tmp}/.cleat-e2e/check"\n', "with --logs the times of the layers"),
+ ("J16 a status line is drawn in a command's first second", C, '    [ "$naps" -ge 7 ] || continue\n', '', "on a terminal the progress is one line"),
+ ("J17 the words of a stop are written into a status line that stands", C, 'say() { progress_clear; printf', 'say() { printf', "typed at a status line that stands"),
+ ("J18 a script is asked for its list with --no-progress too", C, '  P_KIND=cases P_NOTE="" P_LIST=""\n  [ "$PROGRESS" = on ] || return 0\n', '  P_KIND=cases P_NOTE="" P_LIST=""\n', "no-progress and CLEAT_E2E_PROGRESS=0"),
+]
+BREAKS += REPAIR
 
 
 def main(argv):

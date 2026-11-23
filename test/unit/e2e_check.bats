@@ -102,10 +102,15 @@ SH
     { printf '#!/usr/bin/env bash\n%s\n' "$flags"; cat <<'SH'
 me="$(basename "$0" .sh)"
 if [ "${1:-}" = --list ]; then
+  # Asking for the list is no run and is not recorded with the runs. It is
+  # counted in a file of its own, for the test of who asks.
+  echo asked >> "$STUB/$me.lists"
   printf 'E01  shape\nE20  a denial\nE76  setup commands\nE78  relay death\nE79  orphaned gateway\nE80  gateway crash\nE84  out of pids\nE90  refusing engine\n'
   exit 0
 fi
 printf '%s %s\n' "$me" "$*" >> "$CALLS"
+# Its process, for a test that holds that nothing of a run is left.
+echo $$ > "$STUB/$me.pid"
 if [ -f "$STUB/$me.cleans-up" ]; then
   # Like the harness: one signal ends the run through a handler that removes
   # what was made, which takes a second here. While it runs a signal is no
@@ -139,6 +144,12 @@ SH
 verb="$1"
 if [ "$verb" = ls ]; then
   # The bottles on the daemon. Asking is not recorded: it changes nothing.
+  # When a test asks for it: how a writer ends here whose reader has left,
+  # 141 where a pipe that breaks is the signal it is by default.
+  if [ -f "$STUB/bottle-ls.probe" ]; then
+    yes 2>/dev/null | head -n 1 > /dev/null
+    echo "${PIPESTATUS[0]}" > "$STUB/bottle-ls.pipe"
+  fi
   cat "$STUB/bottle-ls.out" 2>/dev/null
   exit 0
 fi
@@ -642,13 +653,16 @@ SH
 # Ctrl-C into it: the byte is written to the terminal, which then signals
 # every program of its foreground group, as a real one does. The first
 # argument names files, separated by commas. One Ctrl-C is typed for each, in
-# order, as soon as the file is there.
+# order, as soon as the file is there. The command starts with the signal of
+# a broken pipe at its default, as a terminal starts one: Python ignores it
+# and would hand that on.
 ctrl_c_tool() {
   cat > "$TEST_TEMP/ctrl-c.py" <<'PY'
 import os, pty, select, signal, sys, time
 marks = sys.argv[1].split(",")
 pid, fd = pty.fork()
 if pid == 0:
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[2], sys.argv[2:])
 out = b""
 deadline = time.time() + 60
@@ -1058,15 +1072,21 @@ mac_harness_output() {
 # the end of the line as <EL>, so a test reads a status line that was
 # rewritten in place as text. A pseudo-terminal by a small program and not
 # the driver of test/pty: that one judges every screen by the rules of
-# cleat's own screens, which a status line of a test script is not.
+# cleat's own screens, which a status line of a test script is not. With
+# :ctrl-c behind the size (24x60:ctrl-c) it types one Ctrl-C into the
+# terminal as soon as a status line stands there. It is asked for by that
+# word and by no variable, so nothing a caller of bats exported can ask.
 terminal_tool() {
   cat > "$TEST_TEMP/in-a-terminal.py" <<'PY'
 import fcntl, os, pty, select, signal, struct, sys, termios, time
-rows, cols = [int(v) for v in sys.argv[1].split("x")]
+size, _, typed = sys.argv[1].partition(":")
+rows, cols = [int(v) for v in size.split("x")]
+ctrl_c = typed == "ctrl-c"
 pid, fd = pty.fork()
 if pid == 0:
     fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
     os.environ["TERM"] = "xterm"
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     os.execvp(sys.argv[3], sys.argv[3:])
 out = b""
 deadline = time.time() + 120
@@ -1080,6 +1100,9 @@ while True:
         if not data:
             break
         out += data
+    if ctrl_c and b"\r    " in out:
+        os.write(fd, b"\x03")
+        ctrl_c = False
     if time.time() > deadline:
         os.kill(pid, signal.SIGKILL)
         break
@@ -1093,7 +1116,7 @@ PY
 # check.sh in a terminal of that size. What the terminal was sent is in
 # $TEST_TEMP/terminal.out. The system's python3 runs the tool: the one first
 # in PATH for check.sh is the stand-in for the lint.
-check_in_terminal() {                    # <rows>x<columns> <argument of check.sh>...
+check_in_terminal() {                    # <rows>x<columns>[:ctrl-c] <argument of check.sh>...
   local size="$1" py
   shift
   py="$(command -v python3)"
@@ -1251,6 +1274,19 @@ without_times() {
   run cat "$TEST_TEMP/terminal.out"
   assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial \(last run: ok after [0-9]+s\)$'
   refute_line --partial "<CR>"
+  # Nothing is drawn in a command's first second. This harness takes three
+  # tenths of one and runs on this machine, so no command of a bottle comes
+  # before it. What bounds it: the check looks five times at a command of
+  # that length before it has ended and may draw at the seventh look, seven
+  # tenths of a second later.
+  echo Linux > "$STUB/uname"
+  printf '%s\n' 'PAUSE 0.3' 'ok    E01   shape   0s' 'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+  check_in_terminal 24x60 --native --only real
+  assert_success
+  run grep -c -e '<CR>' -e '<EL>' "$TEST_TEMP/terminal.out"
+  assert_output 0
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
 }
 
 @test "check: --no-progress and CLEAT_E2E_PROGRESS=0 say nothing while a layer runs, off a terminal and on one, with every other line the same" {
@@ -1283,13 +1319,25 @@ without_times() {
   run grep -c -e '<CR>' -e '  ended   ' "$TEST_TEMP/terminal.out"
   assert_output 0
   # Nothing of an earlier run's times is kept without progress.
-  run test -e "$HOME/.cleat-e2e/check/last-times"
+  run test -e "$TEST_TEMP/logs/last-times"
   assert_success
-  rm -f "$HOME/.cleat-e2e/check/last-times"
+  rm -f "$TEST_TEMP/logs/last-times"
   check --only lint --no-progress
   assert_success
-  run test -e "$HOME/.cleat-e2e/check/last-times"
+  run test -e "$TEST_TEMP/logs/last-times"
   assert_failure
+  # The list of a script's cases is asked for the progress alone. In the
+  # full check nothing else asks the harness for it, so without progress
+  # nobody does.
+  rm -f "$STUB/egress-real.lists"
+  check --full --only real --no-progress
+  assert_success
+  run test -e "$STUB/egress-real.lists"
+  assert_failure
+  check --full --only real
+  assert_success
+  run grep -c . "$STUB/egress-real.lists"
+  assert_output 1
 }
 
 @test "check: the time a layer took is kept beside the runs and shown at the next run of that layer, with how it ended" {
@@ -1298,25 +1346,25 @@ without_times() {
   assert_success
   # The first run had no earlier one to name.
   refute_line --partial "last run:"
-  run cat "$HOME/.cleat-e2e/check/last-times"
+  run cat "$TEST_TEMP/logs/last-times"
   assert_output --regexp '^quick\|0\|real\|ok\|[0-9]+$'
   # A layer that failed leaves its time too, with the word.
-  printf 'quick|0|real|FAIL|2112\nfull|0|real|ok|77\n' > "$HOME/.cleat-e2e/check/last-times"
+  printf 'quick|0|real|FAIL|2112\nfull|0|real|ok|77\n' > "$TEST_TEMP/logs/last-times"
   CLEAT_E2E_PROGRESS_EVERY=1 check --only real
   assert_success
   assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial \(last run: FAIL after 35m12s\)$'
   # The row of this layer in this kind of check is replaced and no other.
-  run cat "$HOME/.cleat-e2e/check/last-times"
+  run cat "$TEST_TEMP/logs/last-times"
   assert_line "full|0|real|ok|77"
   assert_line --regexp '^quick\|0\|real\|ok\|[0-9]+$'
   refute_line --partial "2112"
   # A layer that was left out leaves no row. A file nobody can read as
   # times is passed over.
-  printf 'not a row\nquick|0|real|ok|soon\n' > "$HOME/.cleat-e2e/check/last-times"
+  printf 'not a row\nquick|0|real|ok|soon\n' > "$TEST_TEMP/logs/last-times"
   CLEAT_E2E_PROGRESS_EVERY=1 check --only real --skip lint
   assert_success
   refute_line --partial "last run:"
-  run grep -c -E '^quick\|0\|(lint|unit)\|' "$HOME/.cleat-e2e/check/last-times"
+  run grep -c -E '^quick\|0\|(lint|unit)\|' "$TEST_TEMP/logs/last-times"
   assert_output 0
 }
 
@@ -1366,12 +1414,184 @@ without_times() {
   assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
   assert_line --regexp '^  ended   real: stop after [0-9]+s\. stopped by a signal$'
   # A layer that was stopped leaves no time for the next run to show.
-  run grep -c '|stop|' "$HOME/.cleat-e2e/check/last-times"
+  run grep -c '|stop|' "$TEST_TEMP/logs/last-times"
   assert_output 0
   run tail -n 1 "$TEST_TEMP/out"
   assert_output --regexp '^FAIL: stopped by a signal after '
   run cat "$CALLS"
   assert_line "bottle down check"
+}
+
+@test "check: with --logs the times of the layers are kept in that directory and nothing is made in the harness's own, without it they stand beside the runs" {
+  # The harness refuses its root when it finds it not empty and without its
+  # own mark (egress-real.sh). The times once went to ~/.cleat-e2e whatever
+  # --logs said, so a check that was told where to write made a later run of
+  # the harness on this machine refuse.
+  check --only lint
+  assert_success
+  run cat "$TEST_TEMP/logs/last-times"
+  assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
+  run test -e "$HOME/.cleat-e2e"
+  assert_failure
+  # With no --logs the logs go under the root and the times beside them.
+  run env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --only lint
+  assert_success
+  assert_line --partial "  logs   $HOME/.cleat-e2e/check/"
+  run cat "$HOME/.cleat-e2e/check/last-times"
+  assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
+  # CLEAT_E2E_ROOT moves both and that run adds nothing under the home.
+  rm -rf "$HOME/.cleat-e2e"
+  run env PATH="$BIN:$PATH" CLEAT_E2E_ROOT="$TEST_TEMP/a-root" bash "$TREE/test/e2e/check.sh" --only lint
+  assert_success
+  assert_line --partial "  logs   $TEST_TEMP/a-root/check/"
+  run cat "$TEST_TEMP/a-root/check/last-times"
+  assert_output --regexp '^quick\|0\|lint\|ok\|[0-9]+$'
+  run test -e "$HOME/.cleat-e2e"
+  assert_failure
+}
+
+@test "check: what a progress line quotes from a log is cut to 120 characters, the last line of a script and the last word of the bottle tool" {
+  # Off a terminal no window cuts a line. A build step inside a harness
+  # writes lines of thousands of characters and each was a progress line of
+  # that length every half minute.
+  local x y
+  x="$(printf '%*s' 3000 '' | tr ' ' x)"
+  y="$(printf '%*s' 3000 '' | tr ' ' y)"
+  printf '%s\n' "$x" 'PAUSE 3' 'ok    E01   shape   0s' 'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+  echo 3 > "$STUB/bottle-up.sleep"
+  printf 'bottle: %s\n' "$y" > "$STUB/bottle-up.says"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: starting the bottle\. The bottle tool says: y{117}\.\.\.$'
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready: x{117}\.\.\.$'
+  # No line of the progress is longer than its own words and the quote.
+  run awk '/^    real [0-9]+s: / && length($0) > 190 { n++ } END { print n + 0 }' <<< "$output"
+  assert_output 0
+  # A line that is short enough is quoted whole, with no dots.
+  printf '%s\n' "$(printf '%*s' 120 '' | tr ' ' z)" 'PAUSE 3' 'ok    E01   shape   0s' 'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+  rm -f "$STUB/bottle-up.sleep" "$STUB/bottle-up.says"
+  CLEAT_E2E_PROGRESS_EVERY=1 check --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready: z{120}( \(last run: ok after [0-9]+s\))?$'
+}
+
+@test "check: the status line is cut to a window of any width and a window that says no width at all is taken for 80 columns" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # A window under 20 columns was taken for one of 80: every status line was
+  # sent 79 columns wide, wrapped and scrolled the window a line a second.
+  printf '%s\n' 'PAUSE 3' 'ok    E01   shape   0s' 'PASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux' > "$STUB/egress-real.out"
+  check_in_terminal 24x15 --only real
+  assert_success
+  run cat "$TEST_TEMP/terminal.out"
+  # 14 characters in a window of 15.
+  assert_line --regexp '^<CR>    real ([0-9]s: 0|[0-9][0-9]s: )<EL>$'
+  run awk '/^<CR>    / { sub(/^<CR>/, ""); sub(/<EL>$/, ""); if (length($0) > 14) n++ } END { print n + 0 }' "$TEST_TEMP/terminal.out"
+  assert_output 0
+  # A terminal that was never given a size says 0 columns. That is no width
+  # to cut to: the line is sent as for 80 columns, which holds it whole.
+  rm -f "$TEST_TEMP/logs/last-times"
+  check_in_terminal 0x0 --only real
+  assert_success
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^<CR>    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready<EL>$'
+}
+
+@test "check: a Ctrl-C typed at a status line that stands: the line is taken away before the check says that it stops the layer" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  echo Linux > "$STUB/uname"
+  echo 8 > "$STUB/egress-real.sleep"
+  check_in_terminal 24x60:ctrl-c --native --only real
+  assert_failure 1
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^<CR>    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready<EL>'
+  # A carriage return and an erase to the end of the line, then the words:
+  # they stand on a row of their own and not behind the status line.
+  assert_line --regexp '^<CR><EL>  stopping: the running layer was told to end'
+  run tail -n 1 "$TEST_TEMP/terminal.out"
+  assert_output --regexp '^FAIL: stopped by a signal after '
+}
+
+@test "check: a reader of its output that goes away does not end the check: the layer runs to its end, the bottle is removed and nothing is left" {
+  # ./test/e2e/check.sh | head -n 5. head has its lines and leaves. The next
+  # line of the check is written into a pipe nobody reads, which is a signal
+  # that ended the check on the spot: the layer ran on with nobody left to
+  # stop it and the bottle stayed on the daemon. The check wrote such a line
+  # only between two layers once. Now that it says where a layer is it
+  # writes one a second here. What bounds this test: the harness runs four
+  # seconds and the reader leaves before it has started.
+  echo 4 > "$STUB/egress-real.sleep"
+  mkfifo "$TEST_TEMP/pipe"
+  head -n 5 "$TEST_TEMP/pipe" > "$TEST_TEMP/out" 3>&- &
+  reader=$!
+  env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real \
+    > "$TEST_TEMP/pipe" 2> "$TEST_TEMP/err" < /dev/null 3>&- &
+  pid=$!
+  rc=0
+  wait "$pid" || rc=$?
+  # The reader took five lines, the last of them before the bottle started.
+  run kill -0 "$reader"
+  assert_failure
+  run tail -n 1 "$TEST_TEMP/out"
+  assert_output --partial "  starting the bottle check"
+  # The check ran to its end and its exit status is its verdict.
+  run echo "$rc"
+  assert_output 0
+  run cat "$CALLS"
+  assert_line "egress-real --assume-validated --only E01,E20,E90"
+  assert_line "bottle down check"
+  run grep -c '^PASS: 3 ok' "$TEST_TEMP/logs/real.out"
+  assert_output 1
+  # Nothing of the layer is left.
+  run kill -0 "$(cat "$STUB/egress-real.pid")"
+  assert_failure
+  # One line on stderr says what happened. Nothing there is from bash.
+  run cat "$TEST_TEMP/err"
+  assert_output "check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $TEST_TEMP/logs"
+}
+
+@test "check: a Ctrl-C typed while the output goes through tee, which the Ctrl-C ends first, still stops the layer and removes the bottle" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # ./test/e2e/check.sh | tee log is how a person keeps what a long run
+  # said. The Ctrl-C of the terminal goes to tee as well, which dies of it.
+  # The first thing the check then did was to write that it stops the layer,
+  # into a pipe nobody read any more: it died there, before the layer was
+  # told anything and with the bottle on the daemon.
+  echo 8 > "$STUB/egress-real.sleep"
+  ctrl_c_tool
+  # The shell around the pipeline outlives the Ctrl-C to write down how
+  # check.sh ended. A signal it catches is at its default in the two.
+  run python3 "$TEST_TEMP/ctrl-c.py" "$STUB/egress-real.started" \
+    env PATH="$BIN:$PATH" bash -c 'trap : INT; bash "$1" --logs "$2" --only real | tee "$3" > /dev/null; echo "${PIPESTATUS[0]}" > "$4"' \
+    _ "$TREE/test/e2e/check.sh" "$TEST_TEMP/logs" "$TEST_TEMP/tee.out" "$TEST_TEMP/check.rc"
+  run cat "$TEST_TEMP/check.rc"
+  assert_output 1
+  run cat "$CALLS"
+  assert_line "bottle down check"
+  run kill -0 "$(cat "$STUB/egress-real.pid")"
+  assert_failure
+}
+
+@test "check: a program a layer starts and a tool the check asks still die of a pipe that breaks, a layer's also where the check was started with that signal ignored" {
+  # The check catches the signal of a broken pipe for itself. What a shell
+  # ignores every program under it ignores too and tests of the suite count
+  # on a pipe that breaks, so the signal is caught and never ignored.
+  cat > "$TREE/test.sh" <<'SH'
+#!/usr/bin/env bash
+st="$(bash -c 'yes 2>/dev/null | head -n 1 > /dev/null; echo "${PIPESTATUS[0]}"')"
+printf '1..1\n'
+if [ "$st" = 141 ]; then echo "ok 1 a pipe that broke ended its writer"; else echo "not ok 1 the writer ended with $st"; fi
+SH
+  : > "$STUB/bottle-ls.probe"
+  check --only unit,real
+  assert_success
+  assert_line --regexp '^  unit +ok .* 1 passed'
+  run cat "$STUB/bottle-ls.pipe"
+  assert_output 141
+  # A shell that was started with the signal ignored can never give it back
+  # by itself. The launcher of a layer does.
+  run env PATH="$BIN:$PATH" bash -c 'trap "" PIPE; exec bash "$@"' _ "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only unit
+  assert_success
+  assert_line --regexp '^  unit +ok .* 1 passed'
 }
 
 @test "check: at the default interval a layer of three seconds gets the line of its end and no line before it" {

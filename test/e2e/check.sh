@@ -176,7 +176,8 @@ test/e2e/check.sh: does the egress cage still hold? One table, one verdict.
                        is another check's. A run stopped by a signal removes
                        its bottle even so, to end what runs inside
   --bottle-name <n>    the bottle to use, default: check
-  --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>
+  --logs <dir>         where the logs go, default ~/.cleat-e2e/check/<time>.
+                       With it the check makes nothing in ~/.cleat-e2e
   --no-progress        say nothing while a layer runs (see below)
   --help
 
@@ -206,12 +207,18 @@ run and how far it got. For unit and pty that is the tests done of how many,
 how many failed and the file bats is in. For the harness and the other case
 scripts it is the cases done of how many and the case that runs. For the
 bottle it is what the bottle tool is doing. Where an earlier run of the layer
-left its time, that is shown too. On a terminal this is one line that is
-rewritten in place every second. Off a terminal (a pipe, a log file, CI) it
-is one plain line every 30 seconds, with no carriage return and no escape
-sequence. Either way one line says how a layer ended as soon as it has. The
-table, the list for a person and the verdict are the same with and without
-all of this. --no-progress or CLEAT_E2E_PROGRESS=0 turns it off.
+left its time, that is shown too (kept in a file last-times beside the logs).
+On a terminal this is one line that is rewritten in place every second and
+cut to the window. Off a terminal (a pipe, a log file, CI) it is one plain
+line every 30 seconds, with no carriage return and no escape sequence. What
+it quotes from a log is cut to 120 characters. Either way one line says how a
+layer ended as soon as it has. The table, the list for a person and the
+verdict are the same with and without all of this. --no-progress or
+CLEAT_E2E_PROGRESS=0 turns it off.
+
+When whatever read the output has gone away (| head, or | tee after a
+Ctrl-C), the check says so once on stderr, writes no more of it and goes on:
+what it made is removed and the exit status is the verdict.
 
 Environment: BOTTLE_MEM is the memory cap of a new bottle (the bottle tool's
 default when unset. A full run may need more: BOTTLE_MEM=6g).
@@ -236,7 +243,7 @@ progress_clear() {
     P_DRAWN=0
   fi
 }
-say() { progress_clear; printf '%s\n' "$*"; }
+say() { progress_clear; printf '%s\n' "$*" 2>/dev/null || out_gone; }
 die() { printf 'check: %s\n' "$*" >&2; exit 2; }
 
 ESC="$(printf '\033')"
@@ -288,9 +295,19 @@ fi
 
 # ── Bookkeeping ──────────────────────────────────────────────────────────────
 STAMP="$(date +%Y%m%d-%H%M%S)"
-[ -n "$LOGS" ] || LOGS="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check/$STAMP"
+# TIMES_DIR is where the times of the layers are kept (see the progress
+# below): beside the directories of the runs, or in the directory --logs
+# names. The default place is inside the harness's own root, which the
+# harness refuses when it finds it not empty and without its mark. So a
+# check that was told where to write makes nothing there.
+TIMES_DIR=""
+if [ -z "$LOGS" ]; then
+  TIMES_DIR="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check"
+  LOGS="$TIMES_DIR/$STAMP"
+fi
 mkdir -p "$LOGS" || die "cannot make the log directory $LOGS"
 LOGS="$(cd "$LOGS" && pwd)"
+[ -n "$TIMES_DIR" ] || TIMES_DIR="$LOGS"
 
 RECORDS=""                               # id|result|secs|where|detail, one a line
 N_OK=0 N_FAIL=0 N_OFF=0
@@ -332,7 +349,11 @@ result_of() { printf '%s' "$RECORDS" | awk -F'|' -v id="$1" '$1 == id { print $2
 #
 # What is shown comes from text other programs wrote, so every line of a
 # log and every row of a list is reduced to printable ASCII before anything
-# is made of it: no byte of a log can move the cursor.
+# is made of it: no byte of a log can move the cursor. What a line quotes
+# from a log is cut to P_QUOTE characters: a build step inside a harness
+# writes lines of thousands, which a window cuts on a terminal and nothing
+# cuts in the log of a CI job.
+P_QUOTE=120
 P_TTY=0
 if [ "$PROGRESS" = on ] && [ -t 1 ]; then
   case "${TERM:-dumb}" in dumb) ;; *) P_TTY=1 ;; esac
@@ -387,7 +408,8 @@ progress_plain() {                       # <what the command does>
 # One phrase for what the log shows, as it stands this moment.
 progress_text() {                        # <log>
   [ -f "$1" ] || return 0
-  P_ROWS="$P_LIST" LC_ALL=C awk -v kind="$P_KIND" -v note="$P_NOTE" '
+  P_ROWS="$P_LIST" LC_ALL=C awk -v kind="$P_KIND" -v note="$P_NOTE" -v quote="$P_QUOTE" '
+    function quoted(text) { return length(text) > quote ? substr(text, 1, quote - 3) "..." : text }
     BEGIN {
       n = split(ENVIRON["P_ROWS"], row, "\n")
       for (i = 1; i <= n; i++) {
@@ -428,6 +450,8 @@ progress_text() {                        # <log>
       }
     }
     END {
+      last = quoted(last)
+      tool = quoted(tool)
       if (kind == "tap") {
         if (!plan && !done) s = "bats is counting the tests"
         else {
@@ -469,14 +493,16 @@ progress_say() {                         # <log>
   printf '    %s %s: %s%s' "$P_ID" "$(fmt_secs "$((SECONDS - P_T0))")" "${text:-running}" "$P_LAST"
 }
 # On a terminal: the line again in place, cut one column short of the window
-# so that it never wraps. A window that does not say its width is taken for
-# 80 columns.
+# so that it never wraps, however narrow the window is. A window that does
+# not say its width, or says 0 as one that was never given a size does, is
+# taken for 80 columns.
 progress_draw() {                        # <log>
   local line cols
   line="$(progress_say "$1")"
   cols="$({ stty size < /dev/tty; } 2>/dev/null | awk '{ print $2 }')"
   case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
-  [ "$cols" -ge 20 ] || cols=80
+  cols=$((10#$cols))
+  [ "$cols" -gt 0 ] || cols=80
   printf '\r%s\033[K' "${line:0:$((cols - 1))}"
   P_DRAWN=1
 }
@@ -500,7 +526,7 @@ progress_watch() {                       # <log>
     if [ "$P_TTY" = 1 ]; then
       progress_draw "$log"
     elif [ "$SECONDS" -ge "$next" ]; then
-      printf '%s\n' "$(progress_say "$log")"
+      printf '%s\n' "$(progress_say "$log")" 2>/dev/null || out_gone
       next=$((SECONDS + P_EVERY))
     fi
   done
@@ -508,10 +534,10 @@ progress_watch() {                       # <log>
 }
 
 # What a layer took the last time it ran to its end, kept in one small file
-# beside the directories of the runs. Nothing fancier than that is made of
-# it: it is shown as it is, with how that run ended. A file that cannot be
-# written or read changes nothing but that.
-DUR_FILE="${CLEAT_E2E_ROOT:-${HOME:-/tmp}/.cleat-e2e}/check/last-times"
+# beside the logs (see TIMES_DIR above). Nothing fancier than that is made
+# of it: it is shown as it is, with how that run ended. A file that cannot
+# be written or read changes nothing but that.
+DUR_FILE="$TIMES_DIR/last-times"
 duration_last() {                        # <layer id>: sets P_LAST
   local row res secs
   P_LAST=""
@@ -536,7 +562,7 @@ duration_keep() {                        # <layer id> <result> <seconds>
   return 0
 }
 
-# How a layer's command is started. Two things bash cannot do for it:
+# How a layer's command is started. Three things bash cannot do for it:
 #
 # 1. A script's background command starts with the interrupt and quit signals
 #    ignored (bash does that when job control is off) and every program under
@@ -550,7 +576,11 @@ duration_keep() {                        # <layer id> <result> <seconds>
 #    it from the terminal and again from this script would cut the removal
 #    short and leave containers on the engine.
 #
-# as_own_group gives both signals their default back, starts a session of
+# 3. A shell that was itself started with the signal of a broken pipe
+#    ignored (some CI runners and service managers start their jobs so)
+#    hands that on, and tests of the suite count on a pipe that breaks.
+#
+# as_own_group gives those signals their default back, starts a session of
 # its own for the command and then becomes it, with the same process id. A
 # session of its own means a process group of its own and no controlling
 # terminal, which is how every CI leg runs the same commands. The terminal's
@@ -566,12 +596,13 @@ as_own_group() {                         # <command...>
   case "$SIG_RESET" in
     perl)
       # shellcheck disable=SC2016
-      exec perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT} = "DEFAULT"; $SIG{QUIT} = "DEFAULT"; exec { $ARGV[0] } @ARGV; exit 127' -- "$@" ;;
+      exec perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT} = "DEFAULT"; $SIG{QUIT} = "DEFAULT"; $SIG{PIPE} = "DEFAULT"; exec { $ARGV[0] } @ARGV; exit 127' -- "$@" ;;
     python3)
       exec python3 -c 'import os, signal, sys
 os.setsid()
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 try:
     os.execvp(sys.argv[1], sys.argv[1:])
 except OSError:
@@ -635,6 +666,33 @@ on_signal() {
   STOPPED=1
 }
 trap on_signal INT TERM HUP
+
+# Whatever reads the output of this script can go away while the check runs:
+# a "| head" that has its lines, a "| tee" that the Ctrl-C meant for the
+# check ended first. A line written into such a pipe is the signal of a
+# broken pipe, which ended this shell on the spot: the layer ran on with
+# nobody left to stop it and the bottle stayed on the daemon. Since the
+# check says where a layer is it writes such lines all the time.
+#
+# So the signal is caught, by a trap that does nothing: the write fails and
+# that is all. It is caught and not ignored: what a shell ignores every
+# program it starts ignores too, where a signal it catches is back at its
+# default in each of them. say and the line of the progress see the write
+# fail. After the first one nothing more is written to the output and one
+# line on stderr says so. The check goes on as it would have: a layer runs
+# to its end or is stopped by a signal, the bottle is removed and the exit
+# status is the verdict.
+OUT_GONE=0
+out_gone() {
+  [ "$OUT_GONE" = 0 ] || return 0
+  OUT_GONE=1
+  exec > /dev/null
+  # The line goes to stderr as it stood. Should that be the same pipe, what
+  # bash says of the failed write goes nowhere.
+  printf 'check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in %s\n' "$LOGS" >&2 2>/dev/null
+  return 0
+}
+trap : PIPE
 
 # The last line of a log that starts with PASS or FAIL, as every case script
 # prints one. Empty when the script was cut short.

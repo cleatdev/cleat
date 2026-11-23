@@ -47,7 +47,7 @@ The tools around them:
 | `engine/` | The image of a bottle (`Dockerfile`) and the program that starts its engine (`engine-init`) |
 | `check.sh` | The one command. Runs the layers of proof and prints one table, the list for a person and one verdict. See One command |
 | `ci-legs.sh` | The Linux legs of CI, run on the engine host of a bottle before anything is pushed |
-| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. First real run on macOS owed |
+| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. On Docker Desktop 4.97.0 the settings file was there and held none of the keys the script looks for, so it read the version of the app and neither the VM manager nor the file sharing kind |
 | `lib/` | Helpers. See The helpers in lib |
 
 ## Which scripts need an engine of their own
@@ -174,7 +174,7 @@ the layer is (see What a run looks like below). `--list` prints the layers:
 | owned | no | owned | `egress-owned.sh` |
 | claude | no | owned | `egress-claude.sh` |
 | login | no | owned | `egress-login.sh`, always with `--need-socat` |
-| facts | yes | here | `host-facts.sh`. Counted as ok only when it read a fact, so on Linux its row reads as not run |
+| facts | yes | here | `host-facts.sh`. Counted as ok only when it read a fact, so on Linux its row reads as not run. So did its row in the one run on a Mac, on Docker Desktop 4.97.0 |
 
 "here" is this machine with no Docker at all. "engine" is the bottle, or this machine's own
 daemon with `--native`. "owned" is the bottle, or this machine's daemon only where
@@ -245,6 +245,19 @@ would have: the layer runs to its end or is stopped by the Ctrl-C, the bottle is
 exit status is the verdict. The programs of a layer are not touched by this: a pipe that breaks
 still ends its writer there.
 
+A layer that a signal killed (a `kill -9`, a kill for want of memory, a crash) brings no line of
+bash's own. The row of the layer says how it ended: `egress-real.sh ended with 137 and printed
+no verdict`. With the progress on bash used to write its notice of the killed job to stderr,
+on a terminal behind the status line that stood there.
+
+Once the check was told to stop it starts nothing more. A Ctrl-C under a command of a layer ends
+that command, as it always did. One that came between two commands found none to tell and the
+next was started all the same, with nobody left to stop it: the harness after a Ctrl-C that
+ended the copy of the box image into a new bottle, the unit layer after one that came while the
+check counted the tests of its files, the bottle after one that came while the daemon was asked
+for its bottles. Now the row of that layer reads `stop`, the bottle is removed where one was
+made and the last line is `FAIL: stopped by a signal`.
+
 The progress has run with stand-in layers on Linux only (`test/unit/e2e_check.bats`). It has not
 run on a Mac and never around a real layer.
 
@@ -281,15 +294,14 @@ Mac has no tmux until you install it: `brew install tmux`. Not run by `check.sh`
 `test/mutation_regressions.sh` (hours) and `test/integration` (CI runs it on engines of its
 own).
 
-Three small things it does not handle well yet, all seen with a stand-in for the bottle tool.
-The first two give no wrong verdict. One Ctrl-C typed while the box image is copied into a new
-bottle does not stop the check: it goes on to run the cases and a second Ctrl-C ends it. While
-the bottle is being removed no signal ends the check, so a removal that hangs needs `kill -9`.
-A removal that failed is said in a line above the table and the last line still reads `PASS`,
-with the bottle possibly left on your daemon. `bottle.sh down <name>` removes it.
+Two small things it does not handle well yet, both seen with a stand-in for the bottle tool.
+While the bottle is being removed no signal ends the check, so a removal that hangs needs
+`kill -9`. That gives no wrong verdict. A removal that failed is said in a line above the table
+and the last line still reads `PASS`, with the bottle possibly left on your daemon.
+`bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (217 breaks) and expects the test
+Docker Desktop driver bite: it breaks one place at a time (225 breaks) and expects the test
 that guards it to fail. Five of the breaks are made in the tests themselves: two in their
 setup, which takes the variables of the progress out of what a caller of bats exported, one in
 the test that starts its check with the signal of a broken pipe at its default and two in the
@@ -873,7 +885,7 @@ The rest:
 | `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
 
 The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
-(22 tests), `e2e_check.bats` (119), `e2e_claude.bats` (42), `e2e_login.bats` (29),
+(22 tests), `e2e_check.bats` (123), `e2e_claude.bats` (42), `e2e_login.bats` (29),
 `e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
 
 ## macOS

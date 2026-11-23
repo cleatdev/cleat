@@ -166,7 +166,7 @@ The verdicts:
 | 0.1s | Three bats files and two relay regressions pass under the Mac's bash 3.2 | CI job `test-macos-bash32` runs the whole suite under `/bin/bash` 3.2, the `ps` branch of the relay tests included | automated |
 | 0.1x | The whole suite and the mutation harness pass on a Mac (extra) | CI jobs `test-macos-bash32` and `mutation-linux` | automated |
 | 0.2 | The env file: an isolated config and helper functions | Scaffolding. The harness makes its own sandbox (HOME, TMPDIR, config) and checks it before every cleat command | scaffolding |
-| 0.3 | Host facts: engine kind, API version, uid, bash, VM manager, file sharing | Harness header (engine, kind, bash). `egress_engine.bats` "egress engine: Docker Desktop splits by host into macOS, Windows and Linux", `egress_engine.bats` "egress engine: the API floor is 1.41, compared as integers". CI `e2e-egress-macos` fails unless the kind reads `desktop-macos`. The two Docker Desktop settings are facts of one machine: residue 8. `test/e2e/host-facts.sh` reads them from Docker Desktop's settings file. First real run owed: it has never run on macOS and three of the key names it reads are guesses | automated, one part for a person |
+| 0.3 | Host facts: engine kind, API version, uid, bash, VM manager, file sharing | Harness header (engine, kind, bash). `egress_engine.bats` "egress engine: Docker Desktop splits by host into macOS, Windows and Linux", `egress_engine.bats` "egress engine: the API floor is 1.41, compared as integers". CI `e2e-egress-macos` fails unless the kind reads `desktop-macos`. The two Docker Desktop settings are facts of one machine: residue 8. `test/e2e/host-facts.sh` reads them from Docker Desktop's settings file. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked, and read neither: on Docker Desktop 4.97.0 the settings file holds none of the keys it looks for. Three of those key names were guesses | automated, one part for a person |
 | 0.4 | Nothing of an earlier attempt is left, the real config holds no policy | Harness guards: leftovers by exact name, a foreign caged box, the inventory taken before | automated |
 | 0.5 | The box image is built from this tree, relay and entrypoint included | Harness `ensure_image`: built by hand from `docker/`, labelled with a hash of `docker/`, rebuilt when the hash moves. `egress_gateway.bats` "egress: a caged create refuses a box image older than the relay and creates nothing" | automated |
 | 0.6 | The pinned gateway digest resolves on amd64 and arm64 | E06 (the pin is a digest, the registry lists a linux/amd64 and a linux/arm64 build under it and the image carries this tree's gateway code). Started on arm64 in every run so far: from inside a box on 2026-11-10 and in a bottle in round two. Started on amd64 by both CI jobs, which have never run | automated |
@@ -338,8 +338,9 @@ copied in. The cases themselves used about 350 MB. One image stays on your daemo
 `cleat-e2e-engine` (about 900 MB). That size and the memory peak were measured before tmux went
 into the image. The image as it is now has never been built, so your first check builds it for
 the first time. The container and its volume are removed when the check ends, also after a
-failure and after one Ctrl-C. That was seen on Linux. Two things are known. A Ctrl-C typed while
-the box image is copied in does not stop the check. A removal that fails is said in a line above
+failure and after one Ctrl-C, wherever it comes: the check starts nothing more once it was
+told to stop. That was seen on Linux with a stand-in for the bottle tool. One thing is known. A
+removal that fails is said in a line above
 the table and the last line still reads `PASS`. `./test/e2e/bottle.sh ls` shows a bottle that
 stayed and `./test/e2e/bottle.sh down check` removes it. Your boxes and your saved policy are
 asked nothing. One image of yours is read when your daemon holds it: `cleat-mtval`, the
@@ -760,10 +761,19 @@ implementation, with the Docker Desktop version. They go into the validation rec
 engine kind the harness header printed. Pass: written down.
 
 `./test/e2e/host-facts.sh` reads the same facts from Docker Desktop's settings file and from
-the app bundle and prints where each came from. First real run owed: it has never run on macOS
-and three of the key names it reads are guesses its header names. Until one Mac run has been
-compared with Settings, write the facts down from Settings as above. It prints no folder, no
-path, no user name and no host name: a count, a word of its own or a version and nothing else.
+the app bundle and prints where each came from. It ran on a Mac once, in the quick check of
+2026-11-22, with the daemon not asked. What that run showed, on Docker Desktop 4.97.0: the
+version of the app was read from the app bundle. The settings file `settings-store.json` was
+there and held none of the four keys the script looks for, so the VM manager and the file
+sharing kind both read `unknown`. It held no list of shared folders under the name the script
+looks for either, so that row read `unknown` too. The script also counts every key whose name
+holds one of eight words for a VM manager or a file sharing kind (its `RELATED_KEYS`). It
+printed no such row, so the file held none. Three of the key names the script reads were
+guesses its header names and that run settled none of them: it did not say under which names
+Docker Desktop 4.97 keeps the two facts and no name is guessed here. So the quick check's
+facts row reads `-` on such a Mac, which is not a failure, and the two facts are written down
+from Settings as above. The script prints no folder, no path, no user name and no host name:
+a count, a word of its own or a version and nothing else.
 
 ### Afterwards
 

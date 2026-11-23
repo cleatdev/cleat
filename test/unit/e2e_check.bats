@@ -105,6 +105,8 @@ if [ "${1:-}" = --list ]; then
   # Asking for the list is no run and is not recorded with the runs. It is
   # counted in a file of its own, for the test of who asks.
   echo asked >> "$STUB/$me.lists"
+  # An answer that takes a while, when a test wants a signal to come under it.
+  if [ -f "$STUB/$me.list-sleep" ]; then : > "$STUB/$me.list-started"; sleep "$(cat "$STUB/$me.list-sleep")"; fi
   printf 'E01  shape\nE20  a denial\nE76  setup commands\nE78  relay death\nE79  orphaned gateway\nE80  gateway crash\nE84  out of pids\nE90  refusing engine\n'
   exit 0
 fi
@@ -129,6 +131,14 @@ if [ -f "$STUB/$me.cleans-up" ]; then
   : > "$STUB/$me.started"
   wait $!
 fi
+if [ -f "$STUB/$me.dies-of" ]; then
+  # A layer whose own process a signal ends, three seconds after its first
+  # row: a kill by hand, a kill for want of memory, a crash.
+  printf 'ok    E01   shape   0s\n'
+  sleep 3
+  kill -s "$(cat "$STUB/$me.dies-of")" $$
+  sleep 5
+fi
 [ -f "$STUB/$me.sleep" ] && { : > "$STUB/$me.started"; sleep "$(cat "$STUB/$me.sleep")"; }
 if [ -f "$STUB/$me.out" ]; then "$STUB/said" "$STUB/$me.out"; else printf 'ok    E01   shape\nPASS: 3 ok, 0 failed, 0 known gaps still open. Cases run: 3, in 5s, on engine-linux\n'; fi
 exit "$(cat "$STUB/$me.rc" 2>/dev/null || echo 0)"
@@ -150,6 +160,8 @@ if [ "$verb" = ls ]; then
     yes 2>/dev/null | head -n 1 > /dev/null
     echo "${PIPESTATUS[0]}" > "$STUB/bottle-ls.pipe"
   fi
+  # A list that takes a while, when a test wants a signal to come under it.
+  if [ -f "$STUB/bottle-ls.sleep" ]; then : > "$STUB/bottle-ls.started"; sleep "$(cat "$STUB/bottle-ls.sleep")"; fi
   cat "$STUB/bottle-ls.out" 2>/dev/null
   exit 0
 fi
@@ -1632,8 +1644,12 @@ SH
   : > "$CALLS"
   echo 1 > "$STUB/egress-real.sleep"
   head -n 5 "$TEST_TEMP/pipe" > "$TEST_TEMP/out" 3>&- &
+  # The check is started with a descriptor 9 of the caller's here. While a
+  # layer is watched the check keeps its real stderr under that number and
+  # at no other time, so it closes one it was started with: the line goes
+  # to stderr and not into whatever the caller had there.
   env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real --no-progress \
-    > "$TEST_TEMP/pipe" 2> "$TEST_TEMP/err" < /dev/null 3>&- &
+    > "$TEST_TEMP/pipe" 2> "$TEST_TEMP/err" < /dev/null 3>&- 9> "$TEST_TEMP/nine" &
   pid=$!
   rc=0
   wait "$pid" || rc=$?
@@ -1644,6 +1660,8 @@ SH
   assert_line "bottle down check"
   run cat "$TEST_TEMP/err"
   assert_output "check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $TEST_TEMP/logs"
+  run cat "$TEST_TEMP/nine"
+  assert_output ""
 }
 
 @test "check: a Ctrl-C typed while the output goes through tee, which the Ctrl-C ends first, still stops the layer and removes the bottle" {
@@ -1702,6 +1720,56 @@ PY
   run env PATH="$BIN:$PATH" bash -c 'trap "" PIPE; exec bash "$@"' _ "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only unit
   assert_success
   assert_line --regexp '^  unit +ok .* 1 passed'
+}
+
+@test "check: a layer that a signal killed brings no word of bash: stderr stays empty and the row of the layer says how it ended" {
+  # A layer whose own process dies of a signal the check does not catch (a
+  # kill -9, a kill for want of memory, a crash) made the check's bash write
+  # its notice of a job that ended so: "check.sh: line 544: 2531888 Killed
+  # as_own_group ...". Without the progress the wait for the layer takes
+  # that notice with its stderr closed. With the progress the shell met the
+  # death between two sleeps, with its own stderr open. The watch of a layer
+  # now runs with stderr closed too. What bounds this test: the stand-in
+  # kills itself three seconds after its first row and a progress line is
+  # asked for every second.
+  local sig
+  echo Linux > "$STUB/uname"
+  for sig in KILL USR1; do
+    echo "$sig" > "$STUB/egress-real.dies-of"
+    run bash -c 'err="$1"; shift; "$@" 2> "$err"' _ "$TEST_TEMP/err" env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 \
+      bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --native --only real
+    assert_failure 1
+    assert_line --regexp '^    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial'
+    # 137 is a death by KILL. USR1 is signal 10 on Linux and 30 on macOS.
+    assert_line --regexp '^  real +FAIL +[0-9]+s +native +egress-real\.sh ended with (137|138|158) and printed no verdict, see real\.out$'
+    run cat "$TEST_TEMP/err"
+    assert_output ""
+    # The same with no progress, where the wait always took the notice.
+    run bash -c 'err="$1"; shift; "$@" 2> "$err"' _ "$TEST_TEMP/err" env PATH="$BIN:$PATH" \
+      bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --native --only real --no-progress
+    assert_failure 1
+    assert_line --regexp '^  real +FAIL +[0-9]+s +native +egress-real\.sh ended with (137|138|158) and printed no verdict, see real\.out$'
+    run cat "$TEST_TEMP/err"
+    assert_output ""
+  done
+}
+
+@test "check: on a terminal a layer that a signal killed leaves its status line to the line of its end and no word of bash stands behind it" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # On a terminal the notice of bash was written behind the status line
+  # that stood there and both stayed on that row.
+  echo Linux > "$STUB/uname"
+  echo KILL > "$STUB/egress-real.dies-of"
+  check_in_terminal 24x80 --native --only real
+  assert_failure 1
+  run cat "$TEST_TEMP/terminal.out"
+  assert_line --regexp '^<CR>    real [0-9]+s: 1 of 3 cases done, 0 failed, now E20: a denial<EL>$'
+  assert_line --regexp '^<CR><EL>  ended   real: FAIL after [0-9]+s\. egress-real\.sh ended with 137 and printed no verdict, see real\.out$'
+  refute_output --partial "Killed"
+  refute_output --partial "as_own_group"
+  # Every status line ends at its erase: nothing was written behind one.
+  run grep -c -E '^<CR>    real .*<EL>.' "$TEST_TEMP/terminal.out"
+  assert_output 0
 }
 
 @test "check: at the default interval a layer of three seconds gets the line of its end and no line before it" {
@@ -1775,6 +1843,133 @@ PY
     run tail -n 1 "$TEST_TEMP/out"
     assert_output --regexp '^FAIL: stopped by a signal after '
   done
+}
+
+@test "check: a signal while the box image is copied into a new bottle ends the run there: the harness is neither started nor asked for its list" {
+  # A signal while the bottle tool copies the box image ends the copy. A
+  # copy that failed is no failure, so the check went on: it started the
+  # harness with nobody left to stop it and the cases ran to their end,
+  # six minutes on a Mac behind the line that says the layer was told to
+  # end. With the progress and without.
+  local how
+  for how in "" --no-progress; do
+    : > "$CALLS"
+    rm -f "$TEST_TEMP/out" "$STUB/egress-real.lists"
+    echo 8 > "$STUB/bottle-seed.sleep"
+    # Descriptor 3 is closed so that bats does not wait for the stand-in's sleep.
+    # shellcheck disable=SC2086
+    env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real $how \
+      > "$TEST_TEMP/out" 2>&1 < /dev/null 3>&- &
+    pid=$!
+    n=0
+    while ! grep -q '^bottle seed ' "$CALLS" 2>/dev/null && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+    kill -TERM "$pid"
+    rc=0
+    wait "$pid" || rc=$?
+    run echo "$rc"
+    assert_output "1"
+    run cat "$CALLS"
+    assert_line "bottle up check"
+    assert_line "bottle push check $TREE cli"
+    assert_line "bottle seed check"
+    assert_line "bottle down check"
+    refute_line --partial "bottle exec"
+    refute_line --partial "egress-real"
+    # The harness was asked for its list once, for the cases of the quick
+    # check, before the bottle. Nothing asked it again behind the stop.
+    run grep -c asked "$STUB/egress-real.lists"
+    assert_output 1
+    run cat "$TEST_TEMP/out"
+    assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+    run tail -n 1 "$TEST_TEMP/out"
+    assert_output --regexp '^FAIL: stopped by a signal after '
+  done
+}
+
+# check.sh in the background and one TERM for it as soon as <file> is there.
+# Its exit status is left in rc and what it wrote in $TEST_TEMP/out.
+# Descriptor 3 is closed so that bats does not wait for a stand-in's sleep.
+stopped_at() {                           # <file> <argument of check.sh>...
+  local mark="$1" pid n=0
+  shift
+  rm -f "$TEST_TEMP/out"
+  env PATH="$BIN:$PATH" bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" "$@" \
+    > "$TEST_TEMP/out" 2>&1 < /dev/null 3>&- &
+  pid=$!
+  while [ ! -e "$mark" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  kill -TERM "$pid"
+  rc=0
+  wait "$pid" || rc=$?
+}
+
+@test "check: a signal that comes between two commands of a layer starts nothing more: not the tests, not the bottle and not the harness" {
+  # A signal that comes while a command of a layer runs ends that command.
+  # One that comes while the check itself works (it counts the tests of a
+  # file, asks the daemon for its bottles, asks a script for its list)
+  # finds no command to tell. The next command was started all the same and
+  # nobody was left to stop it: the unit layer of half an hour, a bottle,
+  # the harness. What bounds each part: the stand-in the check asks waits
+  # two seconds and the signal is sent as soon as its file is there. bash
+  # acts on it when that stand-in has ended.
+  #
+  # 1. While the check counts the tests of the unit files: that grep is the
+  # one of the check with -c and -E. The first of them waits.
+  cat > "$BIN/grep" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = -c ] && [ "$2" = -E ] && [ ! -e "$STUB/grep.asked" ]; then : > "$STUB/grep.asked"; sleep 2; fi
+PATH="${PATH#*:}" exec grep "$@"
+SH
+  chmod +x "$BIN/grep"
+  stopped_at "$STUB/grep.asked" --only unit
+  rm -f "$BIN/grep"
+  run echo "$rc"
+  assert_output "1"
+  # Nothing at all was started: not the suite's test.sh, no other tool.
+  run cat "$CALLS"
+  assert_output ""
+  run cat "$TEST_TEMP/out"
+  assert_line --regexp '^  unit +stop +[0-9]+s +here +stopped by a signal$'
+  run cat "$TEST_TEMP/logs/unit.out"
+  assert_output "check: not started, the check had been told to stop"
+  run tail -n 1 "$TEST_TEMP/out"
+  assert_output --regexp '^FAIL: stopped by a signal after '
+  # 2. While the daemon is asked for its bottles: none is started, so none
+  # is this run's to remove. With the progress and without.
+  local how
+  echo 2 > "$STUB/bottle-ls.sleep"
+  for how in "" --no-progress; do
+    : > "$CALLS"
+    rm -f "$STUB/bottle-ls.started"
+    # shellcheck disable=SC2086
+    stopped_at "$STUB/bottle-ls.started" --only real $how
+    run echo "$rc"
+    assert_output "1"
+    # No verb of the bottle tool that changes anything, no harness.
+    run cat "$CALLS"
+    assert_output ""
+    run cat "$TEST_TEMP/out"
+    refute_line --partial "starting the bottle"
+    assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+    run tail -n 1 "$TEST_TEMP/out"
+    assert_output --regexp '^FAIL: stopped by a signal after '
+  done
+  rm -f "$STUB/bottle-ls.sleep"
+  # 3. While the harness is asked for its list, with the bottle up and the
+  # tree in it: the harness is not started and no evidence of a run is
+  # looked for in the bottle, which is removed.
+  : > "$CALLS"
+  echo 2 > "$STUB/egress-real.list-sleep"
+  stopped_at "$STUB/egress-real.list-started" --full --only real
+  run echo "$rc"
+  assert_output "1"
+  run cat "$CALLS"
+  assert_line "bottle up check"
+  assert_line "bottle down check"
+  refute_line --partial "bottle exec"
+  refute_line --partial "bottle pull"
+  refute_line --partial "egress-real"
+  run cat "$TEST_TEMP/out"
+  assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
 }
 
 @test "check: on a terminal what the bottle tool said stands on a row of its own once its command has ended and not behind the status line" {

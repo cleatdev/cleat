@@ -260,7 +260,7 @@ REPAIR = [
  ("J05 the check ignores a broken pipe, so every tool it asks does", C, 'trap : PIPE\n', "trap '' PIPE\n", "a program a layer starts and a tool the check asks"),
  ("J06 a layer keeps a broken pipe ignored that the check was started with", C, ' $SIG{PIPE} = "DEFAULT";', '', "a program a layer starts and a tool the check asks"),
  ("J07 the check goes on writing to a reader that left", C, '  OUT_GONE=1\n  exec > /dev/null\n', '  OUT_GONE=1\n', "a reader of its output that goes away"),
- ("J08 nothing says that the reader left", C, """  printf 'check: nothing reads the output of this check any more""", """  : || printf 'check: nothing reads the output of this check any more""", "a reader of its output that goes away"),
+ ("J08 nothing says that the reader left", C, """  { printf '%s\\n' "$GONE_LINE" >&9; } 2>/dev/null || printf '%s\\n' "$GONE_LINE" >&2 2>/dev/null\n""", '', "a reader of its output that goes away"),
  ("J09 a window under 20 columns is taken for one of 80", C, '  [ "$cols" -gt 0 ] || cols=80\n', '  [ "$cols" -ge 20 ] || cols=80\n', "cut to a window of any width"),
  ("J10 a window that says 0 columns is cut to", C, '  [ "$cols" -gt 0 ] || cols=80\n', '', "cut to a window of any width"),
  ("J11 the last line of a script is quoted whole", C, '      last = quoted(last)\n', '', "what a progress line quotes from a log"),
@@ -272,7 +272,7 @@ REPAIR = [
  ("J17 the words of a stop are written into a status line that stands", C, 'say() { progress_clear; printf', 'say() { printf', "typed at a status line that stands"),
  ("J18 a script is asked for its list with --no-progress too", C, '  P_KIND=cases P_NOTE="" P_LIST=""\n  [ "$PROGRESS" = on ] || return 0\n', '  P_KIND=cases P_NOTE="" P_LIST=""\n', "no-progress and CLEAT_E2E_PROGRESS=0"),
  ("J19 what bash says of a failed write reaches stderr, for a line between two layers", C, """printf '%s\\n' "$*" 2>/dev/null || out_gone""", """printf '%s\\n' "$*" || out_gone""", "a reader of its output that goes away"),
- ("J20 the same for a line of the progress", C, """"$(progress_say "$log")" 2>/dev/null || out_gone""", """"$(progress_say "$log")" || out_gone""", "a reader of its output that goes away"),
+ ("J20 the same for a line of the progress, which is written while a layer is watched", C, 'progress_watch "$log" 9>&2 2>/dev/null', 'progress_watch "$log" 9>&2', "a reader of its output that goes away"),
  ("J21 the test of a tool the check asks takes the signal of a broken pipe as bats was started with it", U, 'import os, signal, sys\nsignal.signal(signal.SIGPIPE, signal.SIG_DFL)\nos.execvp', 'import os, signal, sys\nos.execvp', "the test of a pipe that breaks holds where bats itself"),
 ]
 BREAKS += REPAIR
@@ -306,6 +306,22 @@ SECOND = [
  ("K21 a script with no list is shown with the counts of a list it never gave", C, 'then P_KIND=plain; return 0; fi', 'then return 0; fi', "does not name the flag is never asked"),
 ]
 BREAKS += SECOND
+
+# The third repair, 2026-11-23. L01 to L04 are the word of bash about a layer
+# that a signal killed and the descriptor that keeps the real stderr while a
+# layer is watched. L05 to L08 are the commands that were started after the
+# check had been told to stop.
+THIRD = [
+ ("L01 the watch of a layer runs with stderr open, so bash writes its word about a layer that a signal killed", C, 'progress_watch "$log" 9>&2 2>/dev/null', 'progress_watch "$log" 9>&2', "a layer that a signal killed brings no word of bash"),
+ ("L02 the same on a terminal, where that word stood behind the status line", C, 'progress_watch "$log" 9>&2 2>/dev/null', 'progress_watch "$log" 9>&2', "on a terminal a layer that a signal killed"),
+ ("L03 the line that says the reader left is written to the closed stderr of the watch", C, """  { printf '%s\\n' "$GONE_LINE" >&9; } 2>/dev/null || printf""", """  printf""", "a reader of its output that goes away"),
+ ("L04 a descriptor 9 the check was started with takes the line that says the reader left", C, 'exec 9>&-\n', '', "a reader of its output that goes away"),
+ ("L05 a signal while the box image is copied leaves the bottle ready, so the harness is asked for its list", C, '  if [ "$STOPPED" = 1 ]; then\n    BOTTLE_WHY="stopped by a signal while the bottle was made ready"\n    return 1\n  fi\n', '', "while the box image is copied into a new bottle"),
+ ("L06 a command is started although the check was told to stop", C, """  if [ "$STOPPED" = 1 ]; then\n    printf 'check: not started, the check had been told to stop\\n' > "$log" 2>/dev/null\n    return 143\n  fi\n""", '', "between two commands of a layer"),
+ ("L07 a bottle is claimed after a stop that came while the bottles were listed", C, '  if [ "$STOPPED" = 1 ]; then\n    BOTTLE_STATE=failed BOTTLE_WHY="stopped by a signal before the bottle was started"\n    return 1\n  fi\n', '', "between two commands of a layer"),
+ ("L08 the evidence of a run is looked for after a stop that came while the harness was asked for its list", C, '    if [ "$STOPPED" = 1 ]; then return; fi\n', '', "between two commands of a layer"),
+]
+BREAKS += THIRD
 
 
 def main(argv):

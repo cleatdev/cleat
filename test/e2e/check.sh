@@ -238,7 +238,9 @@ EOF
 # such a line away first. Two kinds do not. One is what the bottle tool
 # said, printed when its command has ended. The other is the table with what
 # follows it. The watch of a command takes its own line away when it ends,
-# so both find a clean row.
+# so both find a clean row. bash itself has a word of its own for a command
+# that a signal killed. The watch runs with stderr closed, so that word is
+# written nowhere (see run_logged).
 P_DRAWN=0
 progress_clear() {
   if [ "$P_DRAWN" = 1 ]; then
@@ -552,7 +554,9 @@ progress_watch() {                       # <log>
     if [ "$P_TTY" = 1 ]; then
       progress_draw "$log"
     elif [ "$SECONDS" -ge "$next" ]; then
-      printf '%s\n' "$(progress_say "$log")" 2>/dev/null || out_gone
+      # What bash says of a write that failed goes nowhere: the watch runs
+      # with stderr closed (see run_logged).
+      printf '%s\n' "$(progress_say "$log")" || out_gone
       next=$((SECONDS + P_EVERY))
     fi
   done
@@ -645,12 +649,31 @@ CHILD="" STOPPED=0 REMOVING=0
 run_logged() {                           # <log file> <command...>
   local log="$1" rc
   shift
+  # Once the check was told to stop it starts nothing more. A signal that
+  # comes while a command of a layer runs ends that command (on_signal). One
+  # that comes between two commands, while this script reads a list or counts
+  # the tests of a file, finds no command to tell. The next one was started
+  # all the same and nobody was left to stop it, be it the suite of half an
+  # hour or the harness.
+  if [ "$STOPPED" = 1 ]; then
+    printf 'check: not started, the check had been told to stop\n' > "$log" 2>/dev/null
+    return 143
+  fi
   as_own_group "$@" > "$log" 2>&1 < /dev/null &
   CHILD=$!
   if [ "$PROGRESS" = on ]; then
     # Back when the command has ended or a signal has stopped the run. It
     # takes the place of the first wait below and reaps nothing.
-    progress_watch "$log"
+    #
+    # It runs with stderr closed, as that wait does. A command that a signal
+    # killed (a kill -9, a kill for want of memory, a crash) makes bash write
+    # a notice of the job, "line 544: 2531888 Killed ...", when it next
+    # looks: between two sleeps of the watch, behind the status line that
+    # stood on the terminal. The row of the layer says how it ended. Descriptor
+    # 9 keeps the real stderr for the one line of this script that goes there
+    # while the watch runs (see out_gone). Nothing a layer starts holds it:
+    # the layer's command was started above.
+    progress_watch "$log" 9>&2 2>/dev/null
     if [ "$STOPPED" = 1 ]; then
       # What a wait that a signal ended would have said: the run was
       # stopped, whatever the command goes on to end with. Taken for a
@@ -716,11 +739,15 @@ out_gone() {
   [ "$OUT_GONE" = 0 ] || return 0
   OUT_GONE=1
   exec > /dev/null
+  GONE_LINE="check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $LOGS"
   # The line goes to stderr as it stood. Should that be the same pipe, what
-  # bash says of the failed write goes nowhere.
-  printf 'check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in %s\n' "$LOGS" >&2 2>/dev/null
+  # bash says of the failed write goes nowhere. While a command is watched
+  # stderr is closed and descriptor 9 is the real one (see run_logged). It
+  # is open at no other time: the script closes one it was started with.
+  { printf '%s\n' "$GONE_LINE" >&9; } 2>/dev/null || printf '%s\n' "$GONE_LINE" >&2 2>/dev/null
   return 0
 }
+exec 9>&-
 trap : PIPE
 
 # The last line of a log that starts with PASS or FAIL, as every case script
@@ -759,6 +786,12 @@ bottle_prepare() {
     return 1
   fi
   if bottle_exists; then was_there=1; fi
+  # Told to stop before anything was started, be it while the bottles were
+  # listed: no bottle is made and none is this run's to remove.
+  if [ "$STOPPED" = 1 ]; then
+    BOTTLE_STATE=failed BOTTLE_WHY="stopped by a signal before the bottle was started"
+    return 1
+  fi
   if [ "$was_there" = 1 ] && [ "$KEEP_BOTTLE" != 1 ]; then
     # Not ours: another check is using it, or one was kept. It is left as it
     # is. BOTTLE_OURS stays 0 so the end of this run does not remove it.
@@ -804,6 +837,14 @@ bottle_prepare() {
     if run_logged "$LOGS/bottle-seed.out" bash "$BOTTLE" seed "$BNAME"; then
       say "  the box image this machine's daemon holds was copied into the bottle"
     fi
+  fi
+  # A signal while the box image was copied ended the copy. A copy that
+  # failed is no failure, so the harness was started all the same with nobody
+  # left to stop it: the cases ran to their end, six minutes on a Mac, behind
+  # the line that says the layer was told to end.
+  if [ "$STOPPED" = 1 ]; then
+    BOTTLE_WHY="stopped by a signal while the bottle was made ready"
+    return 1
   fi
   return 0
 }
@@ -1048,6 +1089,10 @@ run_script() {                           # <layer id> <script name> <place: engi
       return
     fi
     progress_cases "$script" "$only"
+    # Told to stop while the script was asked for its list: it is not
+    # started and no evidence of a run is looked for in the bottle. The loop
+    # of the layers gives the row its words.
+    if [ "$STOPPED" = 1 ]; then return; fi
     run_logged "$LOGS/$id.out" bash "$BOTTLE" exec "$BNAME" "cd cli && ./test/e2e/$script $args" || rc=$?
     if [ "$rc" != 0 ]; then
       # The evidence of a failed run, out of the bottle before it is removed.

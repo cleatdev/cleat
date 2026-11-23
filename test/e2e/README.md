@@ -148,7 +148,9 @@ the merged tree only the harness has been started through this tree's `bottle.sh
 last built from `engine/Dockerfile` as it stood before tmux was added to it, so the size in the
 table is of that older image. `bottle.sh` is written for bash
 3.2 and BSD tar and its unit tests run under both (`test/unit/e2e_bottle.bats`, 22 tests). It
-has never been started from a Mac shell against Docker Desktop.
+was started from a Mac shell against Docker Desktop once, by the quick check of 2026-11-22: the
+bottle started, took the tree and the box image, ran the harness and was removed. Its verbs
+`run` and `pull` have not run there.
 
 ## One command: check.sh
 
@@ -201,7 +203,10 @@ The numbers above are made up. The indented line is the progress:
   done of how many, those with a failed test and the file the suite is in.
 - **The harness and the other case scripts.** The cases done of how many, how many failed and the
   case that runs. The list of cases is the script's own `--list`. Before the first case has ended
-  it shows the last line the script wrote.
+  it shows the last line the script wrote. The list is asked on this machine before the layer
+  starts, so only of a script whose own text names `--list`: one that took the word for nothing
+  would run its cases there. Of such a script the progress shows the last line it wrote and no
+  count.
 - **The bottle.** Whether it starts, takes this tree or takes the box image, with what the bottle
   tool said last, which is how you see that it builds its engine image first.
 - **An earlier run.** What the layer took the last time it ran to its end in the same kind of
@@ -218,7 +223,8 @@ harness writes lines of thousands.
 On a terminal the progress is one line, rewritten in place once a second and cut to the window,
 however narrow that is. A window that says no width is taken for 80 columns. Off a terminal (a
 pipe, a log file, CI) it is a plain line every 30 seconds, with no carriage return and no escape
-sequence. `CLEAT_E2E_PROGRESS_EVERY` is that number of seconds. A line for every file or case
+sequence. `CLEAT_E2E_PROGRESS_EVERY` is that number of seconds, read as the decimal number it
+looks like: 08 is eight seconds. A line for every file or case
 that ends would be hundreds of lines in a log. One every half minute says as much to whoever
 looks at a CI job now and then. The line that starts `ended` says how a layer
 went as soon as it has ended, on a terminal and off. The table repeats it at the end in its own
@@ -283,10 +289,11 @@ A removal that failed is said in a line above the table and the last line still 
 with the bottle possibly left on your daemon. `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (196 breaks) and expects the test
-that guards it to fail. Three of the breaks are made in the tests themselves: two in their
+Docker Desktop driver bite: it breaks one place at a time (215 breaks) and expects the test
+that guards it to fail. Five of the breaks are made in the tests themselves: two in their
 setup, which takes the variables of the progress out of what a caller of bats exported, one in
-the test that starts its check with the signal of a broken pipe at its default. It takes
+the test that starts its check with the signal of a broken pipe at its default and two in the
+small terminal programs, which give the interrupt its default back. It takes
 minutes and needs no Docker. `--check` only says whether every break still finds its text and
 runs in the suite.
 
@@ -866,15 +873,18 @@ The rest:
 | `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
 
 The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
-(22 tests), `e2e_check.bats` (94), `e2e_claude.bats` (36), `e2e_login.bats` (29),
+(22 tests), `e2e_check.bats` (119), `e2e_claude.bats` (42), `e2e_login.bats` (29),
 `e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
 
 ## macOS
 
 Every script here but the three marked Linux only (`ci-legs.sh`, `lib/engine-bottle.sh`,
 `lib/probe.py`) is written for bash 3.2 and BSD coreutils. `lib/portlint.py` holds them to that
-by rules and the BSD leg runs most of them under bash 3.2.57 with FreeBSD's tools. **None of
-them has run on macOS itself.** What that leaves unproven:
+by rules and the BSD leg runs most of them under bash 3.2.57 with FreeBSD's tools. **One run on
+macOS itself so far**, the quick check of 2026-11-22: `check.sh`, `lib/portlint.py`, `bottle.sh`,
+`host-facts.sh` without the daemon asked, the stand-in for the model and the terminal helpers
+ran on the Mac. The harness ran in the bottle, which is Linux. No other script of this directory
+has run on macOS. What that leaves unproven:
 
 - The BSD forms of `sed`, `awk`, `diff`, `date`, `find`, `cut` and `mktemp` as Apple ships
   them, where they differ from FreeBSD's.
@@ -893,7 +903,8 @@ them has run on macOS itself.** What that leaves unproven:
   Mac shell against Docker Desktop. The quick check ran there once, on 2026-11-22, with
   `bottle.sh` under it: the bottle started, took the tree and the box image and was removed.
 - Python: the terminal helpers use the standard library of Python 3.9 and later. They have run
-  on Linux only.
+  on Linux and, in that one quick check, under Python 3.14 on the Mac. No older Python has run
+  them on macOS.
 
 The first Mac run is the one to watch. It is item 1 of the short list in `COVERAGE.md`.
 

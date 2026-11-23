@@ -319,10 +319,14 @@ box before them and do them last.
 tests and 75 of the harness's 80 cases. On a Mac it also reads the engine facts of item 8. The
 cases run inside a bottle. It prints one table, the
 list of what is still for a person and one last line that starts `PASS:` or `FAIL:`. The
-terminal tests want python3 and tmux (`brew install tmux`). First real run on a Mac owed: it has
-only run on Linux, nested inside a bottle. Measured there on the merged tree: 23 minutes 44
-seconds. Two earlier runs took 28 minutes 16 seconds under load and 27 minutes 23 seconds with a
-bottle that had to build the box image itself.
+terminal tests want python3 and tmux (`brew install tmux`). While a layer runs it says where the
+layer is: the tests or cases done of how many, how many failed and the file or the case it is
+in (see One command in the README). It ran on a Mac once, on 2026-11-22: 44 minutes, the lint
+and the harness in its bottle ok, three tests of the unit layer and one of the terminal layer
+failed. The four are mended since and that tree has not run on a Mac. Measured on Linux on the
+merged tree, nested inside a bottle: 23 minutes 44 seconds. Two earlier runs there took 28
+minutes 16 seconds under load and 27 minutes 23 seconds with a bottle that had to build the box
+image itself.
 
 What it takes from your machine. The tree must be a git checkout: only the files git tracks
 are copied into the bottle and a file you have not added yet stays behind, which the check
@@ -831,8 +835,10 @@ drop the mark.
   branch of the CLI and Apple's own tools where they differ from FreeBSD's (its regex library
   takes no `\+` or `\|`, its date has no `%N`, its find no `-printf`). FreeBSD's forms of the
   tools and bash 3.2.57 are run by `test/e2e/bsd-leg.sh`, which lists what it cannot see in its
-  header. `check.sh`, `host-facts.sh`, the Docker Desktop driver, the bottle tool and the two
-  egress CI jobs have not run on macOS or on a runner either.
+  header. The Docker Desktop driver and the two egress CI jobs have not run on macOS or on a
+  runner either. `check.sh`, the bottle tool and `host-facts.sh` without the daemon asked ran on
+  a Mac once, in the quick check of 2026-11-22. `check.sh --full`, `check.sh --native` and
+  `host-facts.sh` with the daemon asked have not.
 - A form a Mac lacks in a test script. `test/e2e/lib/portlint.py` runs in the suite and fails
   it on a GNU-only form or a bash 4 form in the scripts a Mac run executes. It reads text by
   rules and a clean run says `no finding by the rules`, nothing more. It cannot see a BSD tool

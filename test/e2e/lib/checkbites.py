@@ -8,10 +8,11 @@
 # each line of BREAKS this script breaks one place of check.sh, portlint.py,
 # host-facts.sh, engine-desktop-mac.sh or (for the seam the two share) of
 # bottle.sh, runs the one test that guards that place and expects it to FAIL. A break that no test notices is printed as
-# MISSED and the script ends with 1. Three breaks are made in e2e_check.bats
+# MISSED and the script ends with 1. Five breaks are made in e2e_check.bats
 # itself: two in its setup, which takes variables out of the environment of
 # its tests, one in the test that starts its check with a signal at its
-# default.
+# default and two in the small terminal programs of the tests that type a
+# Ctrl-C.
 #
 # Nothing of the tree is written. The breaks are made in a copy of test/ and
 # test.sh under a temporary directory, which is removed at the end. One bats

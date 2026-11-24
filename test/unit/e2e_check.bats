@@ -1877,6 +1877,106 @@ PY
   assert_output 0
 }
 
+@test "check: started with stderr closed it still says where a layer is" {
+  # The watch of a layer keeps the real stderr under descriptor 9 (the test
+  # above this one's pair). A caller that closed stderr (2>&-, some job
+  # runners) left nothing to keep. bash 3.2 takes a copy of a closed
+  # descriptor for a redirection that failed and does not call the function
+  # behind it: the watch never ran and the check said nothing while a layer
+  # ran. bash 5 calls it, so only a bash 3.2 fails this test on that line.
+  # What bounds it: the harness runs four seconds and a line is asked for
+  # every second.
+  echo 4 > "$STUB/egress-real.sleep"
+  run env PATH="$BIN:$PATH" CLEAT_E2E_PROGRESS_EVERY=1 bash -c 'exec "$@" 2>&-' _ \
+    bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real
+  assert_success
+  assert_line --regexp '^    real [0-9]+s: 0 of 3 cases done, 0 failed, getting ready'
+  assert_line --regexp '^  ended   real: ok after [0-9]+s\. 3 ok, 0 failed'
+}
+
+# Two tests below put a probe into the check without a changed line of it.
+# bash reads the file BASH_ENV names before it reads a script, and a trap on
+# DEBUG set there runs before every command of the script. So a test can act
+# at one exact place of the check: a signal or a reader that leaves comes
+# between two lines that follow each other, where no timing could put it.
+# The file takes BASH_ENV away first, so nothing the check starts reads it.
+
+@test "check: a signal acted on in the moment between the start of a command and the note of it is passed on to that command" {
+  # run_logged starts nothing once the check was told to stop. A signal that
+  # bash acts on behind that guard and before the line that notes the
+  # command's process found no command to tell. It marked the stop and the
+  # command that was started in that moment ran to its own end: the harness
+  # of six minutes behind a Ctrl-C. A hairline, one fork wide, so the probe
+  # puts the signal there: before the note of the harness, once the harness
+  # has started. With the probe's functrace the trap also runs in the
+  # functions of the check.
+  echo Linux > "$STUB/uname"
+  : > "$STUB/egress-real.cleans-up"
+  cat > "$TEST_TEMP/probe.bash" <<'SH'
+unset BASH_ENV
+set -o functrace
+check_probe() {
+  [ "$BASH_COMMAND" = 'CHILD=$!' ] || return 0
+  case "${log:-}" in */real.out) ;; *) return 0 ;; esac
+  [ ! -e "$STUB/probe.fired" ] || return 0
+  : > "$STUB/probe.fired"
+  local n=0
+  while [ ! -e "$STUB/egress-real.started" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  kill -TERM $$
+}
+trap check_probe DEBUG
+SH
+  run env PATH="$BIN:$PATH" BASH_ENV="$TEST_TEMP/probe.bash" \
+    bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --native --only real
+  assert_failure 1
+  assert_line --regexp '^  real +stop +[0-9]+s +native +stopped by a signal$'
+  run ls "$STUB/probe.fired"
+  assert_success
+  # The harness was told: its handler ran and it never came to its verdict.
+  # Left alone it ends eight seconds later with a line PASS.
+  run cat "$CALLS"
+  assert_line "egress-real cleanup started"
+  assert_line "egress-real cleanup done"
+  run cat "$TEST_TEMP/logs/real.out"
+  refute_output --partial "PASS: 3 ok"
+  run kill -0 "$(cat "$STUB/egress-real.child")"
+  assert_failure
+}
+
+@test "check: a reader that leaves at the empty line before the table brings no word of bash" {
+  # ./test/e2e/check.sh --only lint | head -n 6. The sixth line is the empty
+  # one before the table. The head of the table was the one line this shell
+  # wrote neither through say nor into /dev/null, so a reader that left just
+  # there made bash say "check.sh: line 1255: printf: write error: Broken
+  # pipe" on stderr: some runs of thirty, by chance. Here the check holds the
+  # reading end of its own output and the probe closes it behind the empty
+  # line, before the next line of the script. No chance in it.
+  mkfifo "$TEST_TEMP/pipe"
+  cat > "$TEST_TEMP/probe.bash" <<'SH'
+unset BASH_ENV
+PROBE_AT=""
+check_probe() {
+  case "$PROBE_AT" in
+    "") if [ "$BASH_COMMAND" = 'say ""' ]; then PROBE_AT=behind; fi ;;
+    behind) PROBE_AT=done; exec 7<&-; : > "$STUB/probe.fired" ;;
+  esac
+}
+trap check_probe DEBUG
+SH
+  # Descriptor 5 opens the pipe both ways first, so that neither of the two
+  # that follow waits for the other. 7 is the reading end, the output goes
+  # into the writing end.
+  run bash -c 'exec 5<> "$1"; exec 7< "$1" 8> "$1" 5>&-; err="$2"; shift 2; exec "$@" >&8 8>&- 2> "$err"' _ \
+    "$TEST_TEMP/pipe" "$TEST_TEMP/err" env PATH="$BIN:$PATH" BASH_ENV="$TEST_TEMP/probe.bash" \
+    bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only lint
+  assert_success
+  run ls "$STUB/probe.fired"
+  assert_success
+  # One line on stderr says that the reader left. Nothing there is from bash.
+  run cat "$TEST_TEMP/err"
+  assert_output "check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $TEST_TEMP/logs"
+}
+
 @test "check: at the default interval a layer of three seconds gets the line of its end and no line before it" {
   echo 3 > "$STUB/egress-real.sleep"
   check --only real
@@ -2688,6 +2788,24 @@ SH
   assert_failure 1
   assert_line --regexp '^STALE +M02 .*0 times, not once$'
   assert_line --regexp '^FAIL: 1 of [0-9]+ breaks no longer find their text$'
+}
+
+@test "checkbites: a break that only a bash before 4 can show is run under such a bash and left out by name under a newer one" {
+  # Q01 puts back a line that only a bash 3.2 answers by saying nothing while
+  # a layer runs. Under a newer bash its test passes whatever that line says:
+  # run there it would read as MISSED for good. So it is left out there, by
+  # name, and counted as neither. This runs the real list on a copy of the
+  # tree, as a person does: one test once and, under a bash 3.2, once more.
+  run python3 "$PROJECT_ROOT/test/e2e/lib/checkbites.py" Q01
+  assert_success
+  assert_line "unbroken: 1 test filter(s) pass"
+  if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+    assert_line --regexp '^CAUGHT  Q01 '
+    assert_line "PASS: 1 breaks, each caught by its test"
+  else
+    assert_line --regexp '^LEFT OUT Q01 .*: it bites under a bash before 4 only and the bash here is [0-9]+$'
+    assert_line "PASS: 0 breaks, each caught by its test. 1 left out, for a bash before 4"
+  fi
 }
 
 # ── engine-desktop-mac: the driver that takes Docker Desktop away ────────────

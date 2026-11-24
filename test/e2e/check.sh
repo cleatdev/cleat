@@ -244,11 +244,16 @@ EOF
 # No line of this script is written into a status line that stands on a
 # terminal (see the progress below). Most lines go through say, which takes
 # such a line away first. Two kinds do not. One is what the bottle tool
-# said, printed when its command has ended. The other is the table with what
-# follows it. The watch of a command takes its own line away when it ends,
-# so both find a clean row. bash itself has a word of its own for a command
-# that a signal killed. The watch runs with stderr closed, so that word is
-# written nowhere (see run_logged).
+# said, printed when its command has ended. The other is the rows of the
+# table and the facts behind it. The watch of a command takes its own line
+# away when it ends, so both find a clean row. bash itself has a word of its
+# own for a command that a signal killed. The watch runs with stderr closed,
+# so that word is written nowhere (see run_logged).
+#
+# say is also the one way this shell writes to a reader that may have left
+# (see out_gone): a write that fails is silent there. The rows of the table
+# are written by a loop in a shell of its own and the facts by awk. Both die
+# of the broken pipe without a word.
 P_DRAWN=0
 progress_clear() {
   if [ "$P_DRAWN" = 1 ]; then
@@ -690,18 +695,25 @@ CHILD="" STOPPED=0 REMOVING=0
 run_logged() {                           # <log file> <command...>
   local log="$1" rc
   shift
-  # Once the check was told to stop it starts nothing more. A signal that
-  # comes while a command of a layer runs ends that command (on_signal). One
-  # that comes between two commands, while this script reads a list or counts
-  # the tests of a file, finds no command to tell. The next one was started
-  # all the same and nobody was left to stop it, be it the suite of half an
-  # hour or the harness.
+  # Once the check was told to stop it starts no layer and no command of
+  # one. A signal that comes while a command of a layer runs ends that
+  # command (on_signal). One that comes between two commands, while this
+  # script reads a list or counts the tests of a file, finds no command to
+  # tell. The next one was started all the same and nobody was left to stop
+  # it, be it the suite of half an hour or the harness. Two things are still
+  # done after a stop: the evidence of a harness that was stopped in the
+  # bottle is copied out (run_script) and the bottle is removed.
   if [ "$STOPPED" = 1 ]; then
     printf 'check: not started, the check had been told to stop\n' 2>/dev/null > "$log"
     return 143
   fi
   as_own_group "$@" > "$log" 2>&1 < /dev/null &
   CHILD=$!
+  # A signal that bash acted on behind the guard above and before the line
+  # that notes the command found none to tell and only marked the stop. The
+  # command that was started in that moment is told here. It ran to its own
+  # end otherwise.
+  if [ "$STOPPED" = 1 ]; then tell_child; fi
   if [ "$PROGRESS" = on ]; then
     # Back when the command has ended or a signal has stopped the run. It
     # takes the place of the first wait below and reaps nothing.
@@ -714,7 +726,16 @@ run_logged() {                           # <log file> <command...>
     # 9 keeps the real stderr for the one line of this script that goes there
     # while the watch runs (see out_gone). Nothing a layer starts holds it:
     # the layer's command was started above.
-    progress_watch "$log" 9>&2 2>/dev/null
+    #
+    # A check that was started with stderr closed has no stderr to keep. bash
+    # 3.2 takes a copy of a closed descriptor for a redirection that failed
+    # and does not call the function at all: the check said nothing while a
+    # layer ran. So the copy is made only where there is something to copy.
+    if true >&2; then
+      progress_watch "$log" 9>&2 2>/dev/null
+    else
+      progress_watch "$log" 2>/dev/null
+    fi
     if [ "$STOPPED" = 1 ]; then
       # What a wait that a signal ended would have said: the run was
       # stopped, whatever the command goes on to end with. Taken for a
@@ -740,6 +761,12 @@ run_logged() {                           # <log file> <command...>
   progress_plain ""
   return "$rc"
 }
+# One signal to the running command and everything under it. The group is
+# there once the launcher has run. Before that the command alone is told, as
+# it is when there is no launcher.
+tell_child() {
+  kill -TERM -- "-$CHILD" 2>/dev/null || kill -TERM "$CHILD" 2>/dev/null
+}
 on_signal() {
   if [ "$REMOVING" = 1 ]; then
     # Every layer has ended and has its row. The removal runs in a session
@@ -751,10 +778,7 @@ on_signal() {
     if [ "$STOPPED" = 0 ]; then
       say "  stopping: the running layer was told to end and gets time to remove what it made. A second Ctrl-C cuts that short"
     fi
-    # One signal to the command and everything under it. The group is there
-    # once the launcher has run. Before that the command alone is told, as it
-    # is when there is no launcher.
-    kill -TERM -- "-$CHILD" 2>/dev/null || kill -TERM "$CHILD" 2>/dev/null
+    tell_child
   fi
   STOPPED=1
 }
@@ -1139,6 +1163,9 @@ run_script() {                           # <layer id> <script name> <place: engi
       # The evidence of a failed run, out of the bottle before it is removed.
       # A script names its evidence on a line "  logs: <dir>". The last one
       # counts. A script cut short before that line used the harness's place.
+      # A run that a signal stopped is a failed run here: what it had done is
+      # copied out too, the one thing the check still starts after a stop
+      # besides the removal of the bottle.
       inlogs="$(strip_ansi < "$LOGS/$id.out" | sed -n 's/^ *logs: *\(\/[A-Za-z0-9/._-]*\) *$/\1/p' | tail -n 1)"
       [ -n "$inlogs" ] || inlogs=/home/dev/.cleat-e2e/logs
       bash "$BOTTLE" pull "$BNAME" "$inlogs" "$LOGS/$id-evidence" > /dev/null 2>&1 < /dev/null || true
@@ -1252,7 +1279,10 @@ bottle_remove
 
 # ── The table ────────────────────────────────────────────────────────────────
 say ""
-printf '  %-7s %-6s %6s  %-7s %s\n' "layer" "result" "time" "where" "what it said"
+# The head goes through say. Written by a printf of this shell, it met a
+# reader that left at the empty line above it with a word of bash on stderr:
+# "printf: write error: Broken pipe".
+say "$(printf '  %-7s %-6s %6s  %-7s %s' "layer" "result" "time" "where" "what it said")"
 printf '%s' "$RECORDS" | while IFS='|' read -r id res secs where detail; do
   [ -n "$id" ] || continue
   if [ "$res" = - ]; then t="-"; else t="${secs}s"; fi

@@ -32,6 +32,11 @@
 # text exactly once. The suite runs that, so a rewrite that leaves an entry
 # behind fails a test the same day and not at the next run by hand.
 #
+# A break named in OLD_BASH undoes a mend of something only a bash before 4
+# does (macOS has 3.2). Under a newer bash its test passes whatever the line
+# says, so there it is printed as LEFT OUT and is neither caught nor missed.
+# The bash that counts is the one PATH gives, which runs the tests.
+#
 # Runs on the host: Python 3.9 and the standard library only.
 # ─────────────────────────────────────────────────────────────────────────────
 import os
@@ -332,6 +337,30 @@ THIRD = [
 ]
 BREAKS += THIRD
 
+# The fourth repair, 2026-11-24. Q01: a check that was started with stderr
+# closed said nothing while a layer ran, under bash 3.2 only. Q02: a signal
+# that came between the start of a command and the note of its process was
+# not passed on to that command. Q03: the head of the table was the one line
+# this shell wrote to a reader that may have left with a word of bash to
+# follow.
+FOURTH = [
+ ("Q01 the watch copies stderr whether there is one or not, which a bash 3.2 takes for a failed redirection", C, '    if true >&2; then\n      progress_watch "$log" 9>&2 2>/dev/null\n    else\n      progress_watch "$log" 2>/dev/null\n    fi\n', '    progress_watch "$log" 9>&2 2>/dev/null\n', "started with stderr closed it still says"),
+ ("Q02 a stop that was marked before the command was noted is not passed on to it", C, '  if [ "$STOPPED" = 1 ]; then tell_child; fi\n', '', "between the start of a command and the note of it"),
+ ("Q03 the head of the table is written by a printf of the shell itself", C, """say "$(printf '  %-7s %-6s %6s  %-7s %s' "layer" "result" "time" "where" "what it said")\"""", """printf '  %-7s %-6s %6s  %-7s %s\\n' "layer" "result" "time" "where" "what it said\"""", "leaves at the empty line before the table"),
+]
+BREAKS += FOURTH
+OLD_BASH = ("Q01 ",)
+
+
+def bash_major():
+    """The first number of the version of the bash PATH gives, 0 when it says none."""
+    try:
+        r = subprocess.run(["bash", "-c", "echo ${BASH_VERSINFO[0]}"], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+        return int(r.stdout.strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
 
 def main(argv):
     # A script's background command starts with the interrupt and quit signals
@@ -369,7 +398,8 @@ def main(argv):
         return 0
     only = [a for a in argv if not a.startswith("-")]
     work = tempfile.mkdtemp(prefix="cleat-checkbites.")
-    caught = missed = 0
+    caught = missed = left = 0
+    major = bash_major()
     try:
         shutil.copytree(os.path.join(REPO, "test"), os.path.join(work, "test"), symlinks=True,
                         ignore=shutil.ignore_patterns("__pycache__"))
@@ -398,6 +428,10 @@ def main(argv):
         sys.stdout.write("unbroken: %s\n" % ("the whole file passes" if not only else "%d test filter(s) pass" % len(base)))
         sys.stdout.flush()
         for name, rel, old, new, flt in chosen:
+            if name.startswith(OLD_BASH) and major >= 4:
+                left += 1
+                sys.stdout.write("LEFT OUT %s: it bites under a bash before 4 only and the bash here is %d\n" % (name, major))
+                continue
             path = os.path.join(work, rel)
             with open(path) as f:
                 orig = f.read()
@@ -429,13 +463,14 @@ def main(argv):
             sys.stdout.flush()
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    if caught + missed == 0:
+    if caught + missed + left == 0:
         sys.stdout.write("FAIL: no break has a name that starts with %s\n" % " or ".join(only))
         return 1
     if missed:
         sys.stdout.write("FAIL: %d of %d breaks were not caught\n" % (missed, caught + missed))
         return 1
-    sys.stdout.write("PASS: %d breaks, each caught by its test\n" % caught)
+    sys.stdout.write("PASS: %d breaks, each caught by its test%s\n"
+                     % (caught, ". %d left out, for a bash before 4" % left if left else ""))
     return 0
 
 

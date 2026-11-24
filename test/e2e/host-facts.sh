@@ -37,9 +37,11 @@
 #
 # UNVERIFIED ON macOS. It ran there once, in the quick check of 2026-11-22
 # with the daemon not asked, on Docker Desktop 4.97.0. The version of the
-# app was read from the app bundle. The file settings-store.json was there
-# and held none of the four keys read below, no list of shared folders under
-# the name looked for and no key that RELATED_KEYS matches. So that run read
+# app was read from the app bundle. The file settings-store.json was there.
+# In it this script found none of the four keys read below, no list of shared
+# folders under the name looked for and no key that RELATED_KEYS matches. It
+# finds a key by a plain value: true or false for the four, a text or a
+# number as well for the others. So that run read
 # neither the VM manager nor the file sharing kind and settled none of the
 # guesses below: it did not show under which names that version keeps the
 # two and no name is guessed here. What each reading rests on:

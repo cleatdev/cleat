@@ -12,7 +12,9 @@ left to a person, left open or proved by unit tests alone. Four verdicts of 139 
 of the short list was retired.
 
 **Read this before any number below.** No test this file names has run on this tree on macOS, in
-CI or on amd64. Everything ran on Linux on arm64: the unit suite in a Cleat box and in Linux
+CI or on amd64. One run on a Mac came before the tree was as it is: the quick check of
+2026-11-22, which four mended tests failed (see After a small change). Everything else ran on
+Linux on arm64: the unit suite in a Cleat box and in Linux
 containers, the real-engine cases against the engine of Docker Desktop reached from inside a box
 (2026-11-10) and against a Linux engine in a bottle (round two). A bottle is a disposable Linux
 host with a Docker engine of its own, run as one container (`test/e2e/bottle.sh`). "Proven"
@@ -61,7 +63,8 @@ Six things keep these numbers honest:
 
 - The real-engine cases have never run on macOS itself. On 2026-11-10 they ran from inside a
   Cleat box against Docker Desktop on a Mac, where the engine reads as `desktop-linux`. In round
-  two they ran on a Linux engine in a bottle, where it reads as `engine-linux`. The shipped CLI
+  two they ran on a Linux engine in a bottle, where it reads as `engine-linux`. So did 75 of
+  them on 2026-11-22 in a bottle on a Mac, under the quick check. The shipped CLI
   refuses to cage on both, so every such run used `--assume-validated`. Item 1 of the short list
   is the first run on the engine the product validates.
 - Every case script passed on the merged tree on one Linux engine in a bottle, started by hand,
@@ -75,7 +78,8 @@ Six things keep these numbers honest:
   of container from another image, capped at 6 GB where `bottle.sh` gives 3 GB. The tree's own
   `bottle.sh run` has run end to end only nested, inside such a bottle. On the merged tree it
   started the harness alone, so every `bottle.sh run` line in this file is a first run as
-  written. It has never been started from a Mac.
+  written. `bottle.sh run` has never been started from a Mac. Its other verbs have, once: up,
+  push, seed, exec and down, under the quick check of 2026-11-22.
 - The CI workflow holds two jobs for this work, `e2e-egress-macos` and `e2e-egress-linux`, with
   steps for the harness, the engine cases, the owned cases, the Claude cases and the sign-in
   cases. Both jobs are advisory and neither has ever run, because nothing was pushed.
@@ -336,15 +340,23 @@ cannot run otherwise, so treat what runs inside it as able to reach that VM. In 
 its memory peaked at 2.3 GB of the 3 GB cap, counting the file cache, while the box image was
 copied in. The cases themselves used about 350 MB. One image stays on your daemon afterwards,
 `cleat-e2e-engine` (about 900 MB). That size and the memory peak were measured before tmux went
-into the image. The image as it is now has never been built, so your first check builds it for
-the first time. The container and its volume are removed when the check ends, also after a
-failure and after one Ctrl-C, wherever it comes: the check starts nothing more once it was
-told to stop. That was seen on Linux with a stand-in for the bottle tool. One thing is known. A
+into the image. The image as it is now was built once, on the Mac in the quick check of
+2026-11-22, so a check finds it there for as long as nobody removed it. The container and its
+volume are removed when the check ends, also after a
+failure and after one Ctrl-C, wherever it comes: the check starts no layer and no command of
+one once it was told to stop. One thing it still does first: what a harness that was stopped
+in the bottle had done is copied out, one `bottle.sh pull`. That was seen on Linux with a
+stand-in for the bottle tool. One thing is known. A
 removal that fails is said in a line above
 the table and the last line still reads `PASS`. `./test/e2e/bottle.sh ls` shows a bottle that
 stayed and `./test/e2e/bottle.sh down check` removes it. Your boxes and your saved policy are
 asked nothing. One image of yours is read when your daemon holds it: `cleat-mtval`, the
-harness's box image, which is copied into the bottle to save a build.
+harness's box image, which is copied into the bottle to save a build. It saves the build only
+while it was built from this tree's `docker/`. The clip shim under `docker/` changed on
+2026-11-23, so from this tree on the harness builds a new image inside the bottle at every
+check (Debian's mirrors, the npm registry and GHCR, with the status line at `getting ready:
+Building cleat-mtval ...`) until a run of the harness on your own daemon has built yours anew.
+On Linux that build cost about four and a half minutes. On a Mac it was never done.
 
 What a green quick check says: the cage's logic holds on a Linux engine. It says nothing
 about Docker Desktop on your Mac. The eight items below are untouched by it. Its own list
@@ -768,11 +780,13 @@ engine kind the harness header printed. Pass: written down.
 the app bundle and prints where each came from. It ran on a Mac once, in the quick check of
 2026-11-22, with the daemon not asked. What that run showed, on Docker Desktop 4.97.0: the
 version of the app was read from the app bundle. The settings file `settings-store.json` was
-there and held none of the four keys the script looks for, so the VM manager and the file
-sharing kind both read `unknown`. It held no list of shared folders under the name the script
-looks for either, so that row read `unknown` too. The script also counts every key whose name
-holds one of eight words for a VM manager or a file sharing kind (its `RELATED_KEYS`). It
-printed no such row, so the file held none. Three of the key names the script reads were
+there and the script found none of the four keys it looks for in it, so the VM manager and
+the file sharing kind both read `unknown`. It found no list of shared folders under the name
+it looks for either, so that row read `unknown` too. The script also counts every key whose
+name holds one of eight words for a VM manager or a file sharing kind (its `RELATED_KEYS`). It
+printed no such row, so it found none. What it can find is a key with a plain value: true or
+false for the four, a text or a number as well for the others. A key of such a name whose
+value is a list or a group of keys would have gone unseen. Three of the key names the script reads were
 guesses its header names and that run settled none of them: it did not say under which names
 Docker Desktop 4.97 keeps the two facts and no name is guessed here. So the quick check's
 facts row reads `-` on such a Mac, which is not a failure. The two facts are written down

@@ -15,8 +15,9 @@ a daemon that holds somebody's boxes and for what they cannot do with nobody sig
 this file maps every step of the manual release test to the test that proves it now and lists
 the eight things a person still does.
 
-**Where all of this has run.** On Linux on arm64 and nowhere else. Nothing here has run on
-macOS, in CI or on amd64. The 80 cases ran from inside a Cleat box against Docker Desktop's
+**Where all of this has run.** On Linux on arm64, with one exception: the quick check ran on
+a Mac once, on 2026-11-22 (see One command). Nothing else here has run on macOS and nothing
+has run in CI or on amd64. The 80 cases ran from inside a Cleat box against Docker Desktop's
 engine on 2026-11-10. In round two every case script passed once or twice on the merged tree on
 the Linux engine of a bottle, started by hand. The 80 cases, the engine cases and the owned
 cases ran on the final tree. The Claude cases, the sign-in cases, the BSD quick set and the
@@ -47,7 +48,7 @@ The tools around them:
 | `engine/` | The image of a bottle (`Dockerfile`) and the program that starts its engine (`engine-init`) |
 | `check.sh` | The one command. Runs the layers of proof and prints one table, the list for a person and one verdict. See One command |
 | `ci-legs.sh` | The Linux legs of CI, run on the engine host of a bottle before anything is pushed |
-| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. On Docker Desktop 4.97.0 the settings file was there and held none of the keys the script looks for, so it read the version of the app and neither the VM manager nor the file sharing kind |
+| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. On Docker Desktop 4.97.0 the settings file was there and the script found none of the keys it looks for in it (a key counts with a value of true or false), so it read the version of the app and neither the VM manager nor the file sharing kind |
 | `lib/` | Helpers. See The helpers in lib |
 
 ## Which scripts need an engine of their own
@@ -144,9 +145,10 @@ own branch and 75 of them in each nested run of `check.sh`. The runs of the merg
 a helper bottle capped at 6 GB. What needs more is shellcheck on `bin/cleat` (see ci-legs.sh).
 The case runs of round two used a helper bottle kept outside this tree, of another image. On
 the merged tree only the harness has been started through this tree's `bottle.sh run`, by
-`check.sh`, nested. The other five command lines above have not run as written. The image was
-last built from `engine/Dockerfile` as it stood before tmux was added to it, so the size in the
-table is of that older image. `bottle.sh` is written for bash
+`check.sh`, nested. The other five command lines above have not run as written. The image as
+it stands, with tmux in it, was built once: on the Mac, by the quick check of 2026-11-22. The
+size in the table was measured before tmux went in and is of that older image. `bottle.sh` is
+written for bash
 3.2 and BSD tar and its unit tests run under both (`test/unit/e2e_bottle.bats`, 22 tests). It
 was started from a Mac shell against Docker Desktop once, by the quick check of 2026-11-22: the
 bottle started, took the tree and the box image, ran the harness and was removed. Its verbs
@@ -234,8 +236,8 @@ the same either way. No second process reads the logs. The check's own shell loo
 log between two sleeps of a second at the most while it waits for the layer, so nothing of the
 progress can be left running and a signal stops the layer as before, within that second.
 
-A reader that goes away does not end the check. `./test/e2e/check.sh | head` leaves when it has
-its lines and a `| tee` is ended by the Ctrl-C that was meant for the check. A line written into
+A reader that goes away does not end the check and brings no line of bash's own, wherever it
+leaves. `./test/e2e/check.sh | head` leaves when it has its lines and a `| tee` is ended by the Ctrl-C that was meant for the check. A line written into
 such a pipe used to end the check on the spot, with the layer still running and the bottle still
 on the daemon. A check that says where a layer is writes such lines all the time. Now the
 check says once on stderr that nothing reads its output, writes no more of it and goes on as it
@@ -271,7 +273,14 @@ next was started all the same, with nobody left to stop it: the harness after a 
 ended the copy of the box image into a new bottle, the unit layer after one that came while the
 check counted the tests of its files, the bottle after one that came while the daemon was asked
 for its bottles. Now the row of that layer reads `stop`, the bottle is removed where one was
-made and the last line is `FAIL: stopped by a signal`.
+made and the last line is `FAIL: stopped by a signal`. A signal in the instant between the
+start of a command and the check's note of it is passed on to that command too. One thing is
+still started after a stop. When a harness in the bottle was stopped, what it had done is
+copied out of the bottle before the bottle goes: one `bottle.sh pull`, which is told nothing
+and takes as long as a `docker cp` of a log directory takes.
+
+A check that was started with stderr closed (`2>&-`) says where a layer is all the same. Under
+bash 3.2 it said nothing while a layer ran.
 
 The progress has run with stand-in layers on Linux only (`test/unit/e2e_check.bats`). It has not
 run on a Mac and never around a real layer.
@@ -294,7 +303,11 @@ What it takes from your machine is what a bottle takes (see above), capped at 3 
 In one Linux run the bottle's memory peaked at 2.3 GB of the cap, counting the file cache,
 while the box image was copied in. The cases themselves used about 350 MB. When your daemon
 holds the harness's box image `cleat-mtval`, it is read once and copied into the bottle to
-save a build. A bottle that is already there is refused unless `--keep-bottle` says it is yours
+save a build. That saves the build only while the image was built from this tree's `docker/`.
+After a change there the harness builds a new one inside the bottle, at every check, until a
+run of the harness on your own daemon (`--native`) has built the image anew. The status line
+then reads `getting ready: Building cleat-mtval ...` for the time of the build: about four and
+a half minutes on Linux, never measured on a Mac. A bottle that is already there is refused unless `--keep-bottle` says it is yours
 to use again.
 
 `--native` runs prove-bites and the harness on this machine's own daemon and not in a bottle.
@@ -318,8 +331,10 @@ and the last line still reads `PASS`, with the bottle possibly left on your daem
 `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (232 breaks) and expects the test
-that guards it to fail. Five of the breaks are made in the tests themselves: two in their
+Docker Desktop driver bite: it breaks one place at a time (235 breaks) and expects the test
+that guards it to fail. One break undoes the mend of something only a bash before 4 does. It
+is run under such a bash, which the bash of macOS is. Under a newer one it is printed as
+`LEFT OUT`. Five of the breaks are made in the tests themselves: two in their
 setup, which takes the variables of the progress out of what a caller of bats exported, one in
 the test that starts its check with the signal of a broken pipe at its default and two in the
 small terminal programs, which give the interrupt its default back. It takes

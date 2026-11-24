@@ -66,7 +66,12 @@ REPO_URL="https://github.com/cleatdev/cleat"
 #      its own, where they used to say reading the clipboard back never works
 #   6  the egress relay (docker/cleat-egress-shim), started by the entrypoint
 #      in a caged box only, with the proxy config for apt, pip, npm and git.
-#      Inert in every other box. Released users pay one recreate, 4 to 6
+#      Inert in every other box. Released users pay one recreate, 4 to 6.
+#      Folded in before 6 shipped, so its recorded hash moved and its number
+#      did not: docker/clip caps text given as arguments by expansion where
+#      it piped into head -c (a broken pipe ended it with nothing copied).
+#      A box image built from this tree before that keeps the old shim until
+#      cleat rebuild
 _IMAGE_SPEC_VERSION=6
 # The first image spec whose entrypoint starts the egress relay. A caged box on
 # an older image has no way out at all, so a caged create refuses below it.
@@ -32679,8 +32684,9 @@ _account_box_ready() {
   # `docker inspect`, not `docker exec`. exec needs a RUNNING container, so a
   # merely stopped box answered "no mount" and every switch against one was
   # refused with a recreate instruction it did not need. inspect reads the
-  # container's own mount table and works stopped. Same shape as
-  # _container_has_kit_mounts.
+  # container's own mount table and works stopped. The same inspect as
+  # _container_has_kit_mounts, which looks through a list it holds. Here
+  # docker itself writes into the grep: one write, so no writer is cut off.
   docker inspect "$cname" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null \
     | grep -qx "$_ACCOUNT_BOX_DIR" || return 1
   return 0

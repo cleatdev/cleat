@@ -27115,6 +27115,46 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_pipe_grep_legacy_key" "the binary and the shipped scripts wrote a list into a reader that leaves early"
 
+# The five places compare a whole line, as grep -x did. A compare that takes
+# a part of a line for the line passed every test of them: a mount that only
+# starts with a mask's path stood for the mask (the product's own daemon and
+# daemon.json, local and local-settings) and a short image ID for a longer
+# one. One entry a place puts such a compare in.
+cat > "$SED_TMP" << 'SED'
+/^_container_has_kit_mounts()/,/^}$/{
+  s@^  _egress_in_list /home/coder/[.]claude/CLAUDE[.]md "[$]dests"$@  [[ "$dests" == *"/home/coder/.claude/CLAUDE.md"* ]]@
+}
+SED
+try "vnext_whole_line_kit_mounts" "only starts or ends with the kit overlay" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^    if ! _egress_in_list "[$]d" "[$]dests"; then$@    if ! [[ "$dests" == *"$d"* ]]; then@
+}
+SED
+try "vnext_whole_line_mask_note_masks" "lacks a mask is told though a longer path" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^    if ! _egress_in_list "/home/coder/.claude/[$]_priv" "[$]dests"; then$@    if ! [[ "$dests" == *"/home/coder/.claude/$_priv"* ]]; then@
+}
+SED
+try "vnext_whole_line_mask_note_private" "lacks a mask is told though a longer path" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^    if ! _egress_in_list "/home/coder/.claude/[$]_instr" "[$]dests"; then$@    if ! [[ "$dests" == *"/home/coder/.claude/$_instr"* ]]; then@
+}
+SED
+try "vnext_whole_line_mask_note_instr" "lacks a mask is told though a longer path" "$CLI" "$KITS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_image_referenced_by_container()/,/^}$/{
+  s@^  _egress_in_list "[$]iid" "[$][{]2:-[}]"$@  [[ "${2:-}" == *"$iid"* ]]@
+}
+SED
+try "vnext_whole_line_prune_pinned" "only a part of an ID a container pins" "$CLI" "$PRUNE_BATS"
+
 # ── End of the entries of the list written into a grep that leaves ──────────
 
 echo ""

@@ -120,6 +120,17 @@ teardown() { _common_teardown; }
   assert_output "$(printf '1\t1536')"
 }
 
+@test "prune stats: an image whose ID is only a part of an ID a container pins is not taken for pinned" {
+  # The ID is looked for as one whole line of the containers' image IDs, as the
+  # comment above _image_referenced_by_container promises. With a part of a
+  # line taken for the line an image nothing pins would drop out of the offer.
+  _image_id_of() { echo "sha256:abc123"; }
+  run _image_referenced_by_container aaa111 $'sha256:abc123def456\nsha256:000sha256:abc123\nsha256:999'
+  assert_failure
+  run _image_referenced_by_container aaa111 $'sha256:abc123def456\nsha256:abc123\nsha256:999'
+  assert_success
+}
+
 @test "prune stats: the referenced set is built from ALL containers (docker ps -a -q)" {
   # docker rmi refuses an image a STOPPED container references too, so the set
   # must come from `docker ps -a` (all), not just running containers.

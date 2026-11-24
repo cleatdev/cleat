@@ -986,7 +986,32 @@ EOF
   assert_failure
 }
 
+@test "kit: a mount whose path only starts or ends with the kit overlay's is no kit mount" {
+  # The overlay's path is looked for as one whole line of the mount list. A
+  # compare that takes a part of a line for the line would take a box made
+  # before kits for one that has the overlay and write into a mount that is
+  # not there.
+  mock_docker_inspect $'/home/coder/.claude/CLAUDE.md.d\n/mnt/home/coder/.claude/CLAUDE.md\n/workspace'
+  run _container_has_kit_mounts "$CNAME"
+  assert_failure
+  mock_docker_inspect $'/home/coder/.claude/CLAUDE.md.d\n/home/coder/.claude/CLAUDE.md\n/workspace'
+  run _container_has_kit_mounts "$CNAME"
+  assert_success
+}
+
 # ── Pre-mask boxes: recreate note ────────────────────────────────────────────
+
+# A list of mounts without one of its lines, or with another line in its place.
+_kit_list_without() {                    # <list> <line> [<line in its place>]
+  local line
+  while IFS= read -r line; do
+    if [ "$line" != "$2" ]; then
+      printf '%s\n' "$line"
+    elif [ -n "${3:-}" ]; then
+      printf '%s\n' "$3"
+    fi
+  done <<< "$1"
+}
 
 @test "kit: a box missing the commands mask gets the recreate note" {
   container_exists() { return 0; }
@@ -1058,6 +1083,42 @@ EOF
   assert_success
   assert_output --partial "predates the per-box ~/.claude state directories"
   assert_output --partial "cleat rm && cleat"
+}
+
+@test "kit: a box that lacks a mask is told though a longer path of its mounts starts with that mask's" {
+  # Each of the three loops of the note looks for a whole line. The product's
+  # own names collide: the per-box directory daemon is the start of the
+  # instruction file daemon.json and the instruction directory local is the
+  # start of local-settings. A compare that takes a part of a line for the line
+  # told such a box nothing. One box a loop, each with every other mount.
+  container_exists() { return 0; }
+  local all=$'/home/coder/.claude/CLAUDE.md\n/home/coder/.claude/agents\n/home/coder/.claude/commands\n/home/coder/.claude/skills\n/home/coder/.claude/plugins' _p
+  for _p in $_CLAUDE_PRIVATE_DIRS $_CLAUDE_INSTR_DIRS $_CLAUDE_INSTR_FILES; do
+    all="$all"$'\n'"/home/coder/.claude/$_p"
+  done
+  # The agents mask is missing and a mount agents-old stands in the list.
+  run _kit_list_without "$all" /home/coder/.claude/agents /home/coder/.claude/agents-old
+  mock_docker_inspect "$output"
+  run _maybe_note_missing_kit_masks "$CNAME"
+  assert_success
+  assert_output --partial "predates the read-only ~/.claude masks"
+  # The per-box directory daemon is missing, the mask of daemon.json is there.
+  run _kit_list_without "$all" /home/coder/.claude/daemon
+  mock_docker_inspect "$output"
+  run _maybe_note_missing_kit_masks "$CNAME"
+  assert_success
+  assert_output --partial "predates the per-box ~/.claude state directories"
+  # The instruction directory local is missing, local-settings is there.
+  run _kit_list_without "$all" /home/coder/.claude/local
+  mock_docker_inspect "$output"
+  run _maybe_note_missing_kit_masks "$CNAME"
+  assert_success
+  assert_output --partial "predates the ~/.claude instruction-surface masks"
+  # And the list the three were cut from brings no note.
+  mock_docker_inspect "$all"
+  run _maybe_note_missing_kit_masks "$CNAME"
+  assert_success
+  refute_output --partial "predates"
 }
 
 @test "kit: a box missing the skills mask gets the recreate note" {

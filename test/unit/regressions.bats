@@ -11574,7 +11574,7 @@ pack = npm"
   # list and a semicolon inside a command substitution among the writer's
   # words (also one level down), a sed that quits at a line out of a
   # variable, an awk whose exit stands outside its END rule (before it,
-  # behind it, in BEGIN), grep -l and grep -L.
+  # behind it, in BEGIN), grep -l and grep -L, a read behind if and a bang.
   cat > "$TEST_TEMP/more.bash" <<'MORE'
 f() { printf '%s\n' "$list" | /usr/bin/grep -q x; }
 f() { printf '%s\n' "$list" | /usr/bin/head -n 1; }
@@ -11594,11 +11594,13 @@ f() { printf '%s\n' "$list" | awk 'END { exit !f } /x/ { f = 1; exit }'; }
 f() { printf '%s\n' "$list" | awk 'BEGIN { exit }'; }
 f() { printf '%s\n' "$list" | grep -l x; }
 f() { printf '%s\n' "$list" | grep -FL x; }
+f() { printf '%s\n' "$list" | if IFS= read -r first; then echo "$first"; fi; }
+f() { printf '%s\n' "$list" | ! read -r first; }
 MORE
   run awk -f "$awkf" "$TEST_TEMP/more.bash"
   assert_failure
-  assert_equal "${#lines[@]}" 18
-  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+  assert_equal "${#lines[@]}" 20
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     assert_output --partial "more.bash:$n: "
   done
   # A heredoc or a test that never ends would hide the lines behind it, so

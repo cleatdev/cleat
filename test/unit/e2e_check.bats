@@ -1878,9 +1878,9 @@ PY
 }
 
 @test "check: started with stderr closed it still says where a layer is" {
-  # The watch of a layer keeps the real stderr under descriptor 9 (the test
-  # above this one's pair). A caller that closed stderr (2>&-, some job
-  # runners) left nothing to keep. bash 3.2 takes a copy of a closed
+  # The watch of a layer keeps the real stderr under descriptor 9 (see the
+  # two tests above). A caller that closed stderr (2>&-, some job runners)
+  # left nothing to keep. bash 3.2 takes a copy of a closed
   # descriptor for a redirection that failed and does not call the function
   # behind it: the watch never ran and the check said nothing while a layer
   # ran. bash 5 calls it, so only a bash 3.2 fails this test on that line.

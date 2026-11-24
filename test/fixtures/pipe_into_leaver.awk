@@ -134,27 +134,25 @@ function heredoc_word(    i, w) {
 }
 
 # Why the reader that starts at <from> may leave early, or "" when it reads on.
-function leaver(from,    su, sk, e, rest, w, t) {
+function leaver(from,    su, sk, e, rest, w) {
   rest = substr(U, from)
   e = match(rest, /[|;&)]/)
   su = e ? substr(rest, 1, e - 1) : rest
   sk = substr(K, from, length(su))
   sub(/^[ \t]+/, "", su)
-  t = su
-  sub(/^[({][ \t]*/, "", t)
-  if (t ~ /^(IFS=[^ \t]*[ \t]+)?read([ \t]|$)/) {
-    if (rest ~ /(^|[^A-Za-z0-9_])(while|until|cat)([^A-Za-z0-9_]|$)/) return ""
-    return "a read takes one line and leaves"
-  }
   # A reader inside a group is the reader. So is one behind a bang, the word
   # if, command, env, timeout with its options and its time or a variable
   # set for it, in any order.
-  su = t
+  sub(/^[({][ \t]*/, "", su)
   while (1) {
     if (sub(/^(!|if|command|env)[ \t]+/, "", su)) continue
     if (sub(/^timeout[ \t]+((-[sk]|--signal|--kill-after)[ \t]+[^ \t]+[ \t]+|-[^ \t]*[ \t]+)*[^ \t]+[ \t]+/, "", su)) continue
     if (sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", su)) continue
     break
+  }
+  if (su ~ /^read([ \t]|$)/) {
+    if (rest ~ /(^|[^A-Za-z0-9_])(while|until|cat)([^A-Za-z0-9_]|$)/) return ""
+    return "a read takes one line and leaves"
   }
   w = su
   sub(/[ \t].*$/, "", w)

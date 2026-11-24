@@ -15823,8 +15823,11 @@ CALLER-EXIT"
 # vNEXT: five lines of the binary wrote a list into grep -q through a pipe.
 # grep leaves at its match. A printf that is still writing then gets a broken
 # pipe and under the binary's pipefail the pipeline is false though the line
-# was found: a wrong answer by chance, about one in some thousands on a
-# machine with every core busy. A test may not be a race, so each list below
+# was found: a wrong answer by chance on a busy machine, the busier the
+# likelier. Measured on 14 cores with the old functions: one such pipeline
+# in two to seven thousand beside one busy loop a core, one in about 190
+# beside two a core and a whole test run, where one start of a box in six
+# printed a recreate note. A test may not be a race, so each list below
 # goes on behind the match for longer than a pipe holds (a reader takes at
 # most what a pipe holds before it leaves and the pipe then holds as much
 # again, 128 KB on Linux and on macOS) and the writer loses every time.

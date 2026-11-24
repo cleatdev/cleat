@@ -7,8 +7,12 @@
 # run shows the first and no idle run shows either.
 #
 # This flags, on one line, a printf or an echo whose next reader may leave:
-# a grep with -q or -m, a head, a sed that quits at a line, an awk with exit
-# and no END rule, a read. A here-string has no writer and is the mend:
+# a grep with -q, -m, -l or -L, a head, a sed that quits at a line, an awk
+# with an exit outside its END rule, a read. The reader may stand behind a
+# bang, the word if, command, env, timeout with its time or a variable set
+# for it, inside a group and under its path (/usr/bin/grep). The writer's
+# words may hold a command substitution with a pipe of its own. A here-string
+# has no writer and is the mend:
 #
 #   grep -q "$want" <<< "$list"
 #
@@ -25,11 +29,15 @@
 # What it does not see: a pipeline that spans lines, a writer that is a
 # function, a loop, a group or a command (a command dies of the signal without
 # a word, but under pipefail it fails its pipeline all the same), a reader
-# that is a loop which leaves by break, text in single quotes such as the
-# script of a bash -c, the body of a heredoc and a sed that quits by a form
-# other than a line number, a pattern or a q of its own behind a semicolon or
-# a brace. A line is read by itself, so a quoted text of several lines is
-# read as code.
+# that is a loop which leaves by break, a reader named by a variable ("$GREP")
+# or behind a backslash (\grep), a function or another word than those above
+# (nohup, xargs, a tool of the tree that bounds a command), text in single
+# quotes such as the script of a bash -c, the body of a heredoc and a sed that
+# quits by a form other than a line number, a line number out of a variable
+# in braces ("${n}q"), a pattern or a q of its own behind a semicolon or a
+# brace. An awk is read by its braces: an exit behind an END whose brace
+# stands on another line is taken for one outside it. A line is read by
+# itself, so a quoted text of several lines is read as code.
 #
 # Prints file:line for each and exits 1 when there is one. A heredoc or a
 # test that never ends is reported too: the lines behind it were not read.
@@ -41,40 +49,73 @@ function flag(why) { print FILENAME ":" FNR ": " why ": " substr(src, 1, 100); b
 # The line twice, each as long as the line: U with every quoted character
 # masked, K with only the quoted separators masked. A $( inside double quotes
 # opens code again. A comment is cut off both.
-function scan(line,    n, i, c, inq, depth, dqd, u, k, q) {
-  n = length(line); i = 1; inq = ""; depth = 0; dqd = 0; u = ""; k = ""
+#
+# DP has the depth of every character of U: how many command substitutions
+# it stands in, 9 at the most. The two characters that open one and the one
+# that closes it count to the outside. DEEP is the deepest of the line.
+function scan(line,    n, i, c, inq, depth, dqd, u, k, q, dp, g) {
+  n = length(line); i = 1; inq = ""; depth = 0; dqd = 0; u = ""; k = ""; dp = ""; DEEP = 0
   while (i <= n) {
     c = substr(line, i, 1)
+    g = (depth > 9 ? 9 : depth) ""
     if (inq == "'") {
       if (c == "'") inq = ""
-      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c)
+      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c); dp = dp g
       i++; continue
     }
     if (inq == "$'") {
-      if (c == "\\") { u = u M M; k = k M M; i += 2; continue }
+      if (c == "\\") { u = u M M; k = k M M; dp = dp g g; i += 2; continue }
       if (c == "'") inq = ""
-      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c)
+      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c); dp = dp g
       i++; continue
     }
-    if (c == "\\") { u = u M M; k = k M M; i += 2; continue }
+    if (c == "\\") { u = u M M; k = k M M; dp = dp g g; i += 2; continue }
     if (c == "$" && substr(line, i + 1, 1) == "(") {
       depth++; saveq[depth] = inq; savedqd[depth] = dqd; inq = ""
-      u = u "$("; k = k "$("; i += 2; continue
+      if (depth > DEEP) DEEP = depth
+      u = u "$("; k = k "$("; dp = dp g g; i += 2; continue
     }
     if (inq == "\"") {
-      if (c == "\"" && dqd == depth) { inq = ""; u = u M; k = k M; i++; continue }
-      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c)
+      if (c == "\"" && dqd == depth) { inq = ""; u = u M; k = k M; dp = dp g; i++; continue }
+      u = u M; k = k (c ~ /[|;&()#'"]/ ? M : c); dp = dp g
       i++; continue
     }
     if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t;(|&]/)) break
-    if (c == "$" && substr(line, i + 1, 1) == "'") { inq = "$'"; u = u M M; k = k M M; i += 2; continue }
-    if (c == "'") { inq = "'"; u = u M; k = k M; i++; continue }
-    if (c == "\"") { inq = "\""; dqd = depth; u = u M; k = k M; i++; continue }
-    if (c == ")" && depth) { inq = saveq[depth]; dqd = savedqd[depth]; depth-- }
-    u = u c; k = k c
+    if (c == "$" && substr(line, i + 1, 1) == "'") { inq = "$'"; u = u M M; k = k M M; dp = dp g g; i += 2; continue }
+    if (c == "'") { inq = "'"; u = u M; k = k M; dp = dp g; i++; continue }
+    if (c == "\"") { inq = "\""; dqd = depth; u = u M; k = k M; dp = dp g; i++; continue }
+    if (c == ")" && depth) { inq = saveq[depth]; dqd = savedqd[depth]; depth--; g = (depth > 9 ? 9 : depth) "" }
+    u = u c; k = k c; dp = dp g
     i++
   }
-  U = u; K = k
+  U = u; K = k; DP = dp
+  if (DEEP > 9) DEEP = 9
+}
+
+# U with every character masked that stands deeper than <d> command
+# substitutions: the words of a writer at that depth with the pipes, the
+# semicolons and the ampersands of the substitutions among them taken away.
+function shallow(d,    i, n, v) {
+  n = length(U); v = ""
+  for (i = 1; i <= n; i++) v = v (substr(DP, i, 1) + 0 > d ? M : substr(U, i, 1))
+  return v
+}
+
+# True when an awk program has an exit outside its END rule. <p> is the
+# reader's words with only the quoted separators masked, so its braces stand.
+# Every END rule is taken out by its braces first.
+function awk_leaves(p,    i, j, n, c, d) {
+  while (match(p, /(^|[^A-Za-z0-9_])END[ \t]*[{]/)) {
+    i = RSTART; j = RSTART + RLENGTH; n = length(p); d = 1
+    while (j <= n && d > 0) {
+      c = substr(p, j, 1)
+      if (c == "{") d++
+      else if (c == "}") d--
+      j++
+    }
+    p = substr(p, 1, i - 1) " " substr(p, j)
+  }
+  return (p ~ /(^|[^A-Za-z0-9_])exit([^A-Za-z0-9_]|$)/)
 }
 
 # The word that ends the heredoc a line opens, or "" for none. A shift inside
@@ -105,14 +146,23 @@ function leaver(from,    su, sk, e, rest, w, t) {
     if (rest ~ /(^|[^A-Za-z0-9_])(while|until|cat)([^A-Za-z0-9_]|$)/) return ""
     return "a read takes one line and leaves"
   }
-  # A reader inside a group is the reader.
+  # A reader inside a group is the reader. So is one behind a bang, the word
+  # if, command, env, timeout with its options and its time or a variable
+  # set for it, in any order.
   su = t
-  sub(/^command[ \t]+/, "", su)
-  while (su ~ /^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/) sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", su)
+  while (1) {
+    if (sub(/^(!|if|command|env)[ \t]+/, "", su)) continue
+    if (sub(/^timeout[ \t]+((-[sk]|--signal|--kill-after)[ \t]+[^ \t]+[ \t]+|-[^ \t]*[ \t]+)*[^ \t]+[ \t]+/, "", su)) continue
+    if (sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", su)) continue
+    break
+  }
   w = su
   sub(/[ \t].*$/, "", w)
+  # Under its path the reader is the same reader.
+  sub(/^.*\//, "", w)
   if (w ~ /^[ef]?grep$/) {
     if (su ~ /[ \t]-[A-Za-z]*[qm][A-Za-z0-9]*([ \t]|$)/ || su ~ /[ \t]--(quiet|silent|max-count)/) return "grep -q and grep -m leave at a match"
+    if (su ~ /[ \t]-[A-Za-z]*[lL][A-Za-z]*([ \t]|$)/ || su ~ /[ \t]--files-with(out)?-match/) return "grep -l and grep -L leave at a match"
     return ""
   }
   if (w == "head") return "head leaves when it has its lines"
@@ -120,11 +170,28 @@ function leaver(from,    su, sk, e, rest, w, t) {
     if (sk ~ /(^|[^A-Za-z0-9_\/\\])[0-9]+[ \t]*q([^A-Za-z0-9_]|$)/) return "this sed quits at a line"
     if (sk ~ /\/[ \t]*q([ \t}]|$)/ || sk ~ ("/[ \t]*q" M)) return "this sed quits at a line"
     if (sk ~ ("[{" M "][ \t]*q[ \t]*([}]|" M "|$)")) return "this sed quits at a line"
+    if (sk ~ ("(^|[ \t" M "])[$][{][A-Za-z_][A-Za-z0-9_]*[}][ \t]*q([ \t}" M "]|$)")) return "this sed quits at a line"
     return ""
   }
   if (w ~ /^[gmn]?awk$/) {
-    if (sk ~ /(^|[^A-Za-z0-9_])exit([^A-Za-z0-9_]|$)/ && sk !~ /(^|[^A-Za-z0-9_])END([^A-Za-z0-9_]|$)/) return "this awk exits before the end"
+    if (awk_leaves(sk)) return "this awk exits before the end"
     return ""
+  }
+  return ""
+}
+
+# Every printf and echo of <v> with the reader its pipe leads to. Why the
+# first reader that may leave does so, or "" when none does.
+function sweep(v,    rest, off, at, why) {
+  rest = v; off = 0
+  while (match(rest, /(^|[^A-Za-z0-9_.\/$-])(printf|echo)([ \t][^|;&]*)?[|]/)) {
+    at = off + RSTART + RLENGTH
+    if (substr(v, at, 1) != "|") {
+      why = leaver(at)
+      if (why != "") return why
+    }
+    off = at - 1
+    rest = substr(v, at)
   }
   return ""
 }
@@ -159,16 +226,12 @@ FNR == 1 {
   if (intest) next
   # A descriptor sent to another (2>&1) is no end of the writer's words.
   gsub(/>&/, ">" M, U)
-  rest = U; off = 0
-  while (match(rest, /(^|[^A-Za-z0-9_.\/$-])(printf|echo)([ \t][^|;&]*)?[|]/)) {
-    at = off + RSTART + RLENGTH
-    if (substr(U, at, 1) != "|") {
-      why = leaver(at)
-      if (why != "") { flag(why); break }
-    }
-    off = at - 1
-    rest = substr(U, at)
-  }
+  # The line as it is, then once for each depth of command substitution with
+  # everything deeper masked: a pipe inside a substitution among the writer's
+  # words is no end of those words.
+  why = sweep(U)
+  for (d = 0; why == "" && d < DEEP; d++) why = sweep(shallow(d))
+  if (why != "") flag(why)
 }
 
 END {

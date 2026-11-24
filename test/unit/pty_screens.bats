@@ -420,6 +420,11 @@ screens_coverage() {                     # <list> <table>
   assert_output "status-list names the screen status, which _UI_SCREENS does not hold."
   run screens_coverage "$list" "${table%config-small*}$pad"
   assert_output "The screen config has no scene in a window too small for it (SCENE_FORM=typed)."
+  # With the scene of the small window in the table the grep for it leaves at
+  # its match too. In the run above it found nothing and read to the end, so
+  # that run could not show a writer behind it.
+  run screens_coverage "$list" "$table$pad"
+  assert_output ""
 }
 
 @test "screens: every screen the kit lists has scenes of its own name, one that ends in Ctrl-C and one in a window too small. Every scene opens on the screen it names" {

@@ -11501,10 +11501,13 @@ pack = npm"
   # is false though the reader found its line.
   #
   # The guard reads the helpers a test calls under run (every line of a bats
-  # file outside a test, the shared helper files) and every script of the
-  # test tree that runs under pipefail, found by its own set line.
+  # file outside a test, the shared helper files, the fixtures a test sources
+  # or starts) and every script of the test tree that runs under pipefail,
+  # found by its own set line however deep it stands and whatever its name
+  # ends in. A bats file that writes such a line into a script of its own is
+  # read as a bats file.
   local awkf="$BATS_TEST_DIRNAME/../fixtures/pipe_into_leaver.awk" root="$BATS_TEST_DIRNAME/../.."
-  run bash -c 'cd "$1" && grep -lE "^[[:space:]]*set -[A-Za-z]*o pipefail" test.sh test/*.sh test/*/*.sh test/*/*.bash test/*/*/*.sh 2>/dev/null | grep -v -e "^test/bats/" -e "^test/test_helper/"' _ "$root"
+  run bash -c 'cd "$1" && grep -rlE "^[[:space:]]*set -[A-Za-z]*o pipefail" test.sh test 2>/dev/null | grep -v -e "^test/bats/" -e "^test/test_helper/" -e "[.]bats$"' _ "$root"
   assert_line "test.sh"
   assert_line "test/mutation_regressions.sh"
   assert_line "test/mutation_test.sh"
@@ -11514,12 +11517,14 @@ pack = npm"
   assert_line "test/pty/golden.sh"
   assert_line "test/pty/demo-screen.bash"
   local strict="$output"
-  run bash -c 'cd "$1" && ls test/unit/*.bats test/integration/*.bats test/setup.bash test/pty/*.bash test/lib/*' _ "$root"
+  run bash -c 'cd "$1" && ls test/unit/*.bats test/integration/*.bats test/setup.bash test/pty/*.bash test/lib/* test/fixtures/*.bash test/fixtures/mock_bin/*' _ "$root"
   assert_success
   assert_line "test/unit/pty_screens.bats"
   assert_line "test/setup.bash"
   assert_line "test/pty/pty.bash"
   assert_line "test/lib/testlock.sh"
+  assert_line "test/fixtures/fingerprint_v154.bash"
+  assert_line "test/fixtures/mock_bin/docker"
   local all="$output"$'\n'"$strict"
   run bash -c 'cd "$1" && awk -f "$2" $3' _ "$root" "$awkf" "$all"
   assert_success
@@ -11564,6 +11569,38 @@ pack = npm"
   run awk -f "$awkf" "$TEST_TEMP/p11.bats"
   assert_failure
   assert_output --partial "$TEST_TEMP/p11.bats:2: "
+  # The same readers where they are harder to see, one a line and each line
+  # named: under a path, behind env, a bang, if and timeout, a pipe, an AND
+  # list and a semicolon inside a command substitution among the writer's
+  # words (also one level down), a sed that quits at a line out of a
+  # variable, an awk whose exit stands outside its END rule (before it,
+  # behind it, in BEGIN), grep -l and grep -L.
+  cat > "$TEST_TEMP/more.bash" <<'MORE'
+f() { printf '%s\n' "$list" | /usr/bin/grep -q x; }
+f() { printf '%s\n' "$list" | /usr/bin/head -n 1; }
+f() { printf '%s\n' "$list" | env LC_ALL=C grep -q x; }
+f() { printf '%s\n' "$list" | ! grep -q x; }
+f() { printf '%s\n' "$list" | if grep -q x; then echo y; fi; }
+f() { printf '%s\n' "$list" | timeout 3 grep -q x; }
+f() { printf '%s\n' "$list" | timeout -k 5 10 grep -q x; }
+f() { printf '%s\n' "$list" | env LC_ALL=C timeout --signal=KILL 3 command head -n 1; }
+f() { printf '%s\n' "$(ls | sort)" | grep -q x; }
+f() { printf '%s\n' "$(ls && ls)" | grep -q x; }
+f() { printf '%s\n' "$(ls; ls)" | head -n 1; }
+f() { x="$(printf '%s\n' "$(ls | sort)" | grep -q y && echo yes)"; }
+f() { printf '%s\n' "$list" | sed "${n}q"; }
+f() { printf '%s\n' "$list" | awk '/x/ { f = 1; exit } END { exit !f }'; }
+f() { printf '%s\n' "$list" | awk 'END { exit !f } /x/ { f = 1; exit }'; }
+f() { printf '%s\n' "$list" | awk 'BEGIN { exit }'; }
+f() { printf '%s\n' "$list" | grep -l x; }
+f() { printf '%s\n' "$list" | grep -FL x; }
+MORE
+  run awk -f "$awkf" "$TEST_TEMP/more.bash"
+  assert_failure
+  assert_equal "${#lines[@]}" 18
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+    assert_output --partial "more.bash:$n: "
+  done
   # A heredoc or a test that never ends would hide the lines behind it, so
   # each is named.
   printf '%s\n' 'cat <<EOF' 'no end' > "$TEST_TEMP/p12.bash"
@@ -11595,8 +11632,20 @@ pack = npm"
     printf '%s\n' 'm() { (( n = 1 << k )); echo "$n" | tr 1 2; }'
     printf '%s\n' 'o() { locale -a | grep -q UTF; md5sum < f | head -c 8; }'
   } > "$TEST_TEMP/q1.bash"
+  # The harder forms beside what they are not: a variable before a q that is
+  # a letter of the sed's own text, a reader that reads to the end under a
+  # path, behind timeout, env and a bang, a substitution with a pipe before
+  # such a reader, an awk whose every exit stands in its END rule.
+  cat > "$TEST_TEMP/q3.bash" <<'QUIET'
+p() { printf '%s\n' "$all" | sed "s/${a}q/x/"; printf '%s\n' "$all" | sed "/${pat}q/d"; }
+r() { printf '%s\n' "$all" | /usr/bin/grep -c x; printf '%s\n' "$all" | timeout 5 cat; }
+t() { printf '%s\n' "$all" | env LC_ALL=C sort; printf '%s\n' "$all" | ! grep -c x; }
+u() { printf '%s\n' "$(ls | sort)" | grep -c x; v="$(printf '%s' "$(ls | tr a b)" | tr -d ' ')"; }
+v() { printf '%s\n' "$all" | awk '{ n++ } END { if (n > 3) exit 1; exit 0 }'; }
+w() { printf '%s\n' "$all" | awk 'END { exit (NR ? 0 : 1) }'; printf '%s\n' "$all" | grep -E 'a|l'; }
+QUIET
   printf '%s\n' '@test "a" {' '  printf "%s\n" "$output" | grep -q x' '  cat <<EOF' '}' 'EOF' '  echo "$output" | head -n 1' '}' '@test "b" { echo "$x" | grep -q y; }' > "$TEST_TEMP/q2.bats"
-  run awk -f "$awkf" "$TEST_TEMP/q1.bash" "$TEST_TEMP/q2.bats"
+  run awk -f "$awkf" "$TEST_TEMP/q1.bash" "$TEST_TEMP/q2.bats" "$TEST_TEMP/q3.bash"
   assert_success
   assert_output ""
 }

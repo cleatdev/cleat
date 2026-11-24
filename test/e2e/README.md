@@ -237,7 +237,9 @@ log between two sleeps of a second at the most while it waits for the layer, so 
 progress can be left running and a signal stops the layer as before, within that second.
 
 A reader that goes away does not end the check and brings no line of bash's own, wherever it
-leaves. `./test/e2e/check.sh | head` leaves when it has its lines and a `| tee` is ended by the Ctrl-C that was meant for the check. A line written into
+leaves. (One corner is left: a check that a job runner started with the signal of a broken pipe
+ignored, whose reader leaves between the head of the table and its rows, gets a line of bash
+for each row.) `./test/e2e/check.sh | head` leaves when it has its lines and a `| tee` is ended by the Ctrl-C that was meant for the check. A line written into
 such a pipe used to end the check on the spot, with the layer still running and the bottle still
 on the daemon. A check that says where a layer is writes such lines all the time. Now the
 check says once on stderr that nothing reads its output, writes no more of it and goes on as it

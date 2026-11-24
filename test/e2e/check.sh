@@ -253,7 +253,9 @@ EOF
 # say is also the one way this shell writes to a reader that may have left
 # (see out_gone): a write that fails is silent there. The rows of the table
 # are written by a loop in a shell of its own and the facts by awk. Both die
-# of the broken pipe without a word.
+# of the broken pipe without a word, unless the check was started with that
+# signal ignored: there a reader that leaves between the head and the rows
+# gets a line of bash for each row on stderr.
 P_DRAWN=0
 progress_clear() {
   if [ "$P_DRAWN" = 1 ]; then

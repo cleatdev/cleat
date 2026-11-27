@@ -269,17 +269,19 @@ bash's own. The row of the layer says how it ended: `egress-real.sh ended with 1
 no verdict`. With the progress on bash used to write its notice of the killed job to stderr,
 on a terminal behind the status line that stood there.
 
-Once the check was told to stop it starts nothing more. A Ctrl-C under a command of a layer ends
-that command, as it always did. One that came between two commands found none to tell and the
+Once the check was told to stop it starts no layer and no command of one. A Ctrl-C under a
+command of a layer ends that command, as it always did. One that came between two commands found none to tell and the
 next was started all the same, with nobody left to stop it: the harness after a Ctrl-C that
 ended the copy of the box image into a new bottle, the unit layer after one that came while the
 check counted the tests of its files, the bottle after one that came while the daemon was asked
 for its bottles. Now the row of that layer reads `stop`, the bottle is removed where one was
 made and the last line is `FAIL: stopped by a signal`. A signal in the instant between the
-start of a command and the check's note of it is passed on to that command too. One thing is
-still started after a stop. When a harness in the bottle was stopped, what it had done is
-copied out of the bottle before the bottle goes: one `bottle.sh pull`, which is told nothing
-and takes as long as a `docker cp` of a log directory takes.
+start of a command and the check's note of it is passed on to that command too. Three things
+still happen after a stop and none of them is a layer. In a bottle the check may still ask the
+daemon for its bottles (`bottle.sh ls`, one `docker ps`) and then starts none. On this
+machine's own daemon with the progress on it may ask the script for its list a second time, which takes as long as that list takes. When a harness in the bottle was stopped, what it
+had done is copied out of the bottle before the bottle goes: one `bottle.sh pull`, which is
+told nothing and takes as long as a `docker cp` of a log directory takes.
 
 A check that was started with stderr closed (`2>&-`) says where a layer is all the same. Under
 bash 3.2 it said nothing while a layer ran.

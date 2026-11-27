@@ -349,6 +349,15 @@ FOURTH = [
  ("Q03 the head of the table is written by a printf of the shell itself", C, """say "$(printf '  %-7s %-6s %6s  %-7s %s' "layer" "result" "time" "where" "what it said")\"""", """printf '  %-7s %-6s %6s  %-7s %s\\n' "layer" "result" "time" "where" "what it said\"""", "leaves at the empty line before the table"),
 ]
 BREAKS += FOURTH
+
+# The fifth repair, 2026-11-27. Two halves of mends of the third that no
+# break held: the stop of a native run of the bites layer alone and the
+# guard of a command in a run without the progress.
+FIFTH = [
+ ("V01 the stop of a native run looks at the real layer only", C, ' || [ -z "$(wanted bites "$(layer_field bites 2)")" ]; then', '; then', "where the logs of earlier checks still stand"),
+ ("V02 a command is started after a stop where the progress does not watch", C, """  if [ "$STOPPED" = 1 ]; then\n    printf 'check: not started""", """  if [ "$STOPPED" = 1 ] && [ "$PROGRESS" = on ]; then\n    printf 'check: not started""", "between two commands of a layer"),
+]
+BREAKS += FIFTH
 OLD_BASH = ("Q01 ",)
 
 

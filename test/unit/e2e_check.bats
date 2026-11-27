@@ -1558,6 +1558,13 @@ without_times() {
   assert_output ""
   run test -e "$TEST_TEMP/logs"
   assert_failure
+  # prove-bites.sh runs the harness under the same root, so a native run of
+  # the bites layer alone stops the same way.
+  check --native --only bites
+  assert_failure 2
+  assert_output --partial "check: --native: $HOME/.cleat-e2e/check holds the logs of checks before 2026-11-23"
+  run cat "$CALLS"
+  assert_output ""
   # The root the caller names for the harness is the one looked at.
   mkdir -p "$TEST_TEMP/a-root/check"
   CLEAT_E2E_ROOT="$TEST_TEMP/a-root" check --native --only real
@@ -2202,6 +2209,23 @@ SH
   refute_line --partial "egress-real"
   run cat "$TEST_TEMP/out"
   assert_line --regexp '^  real +stop +[0-9]+s +bottle +stopped by a signal$'
+  # 4. The same on this machine's own daemon without the progress: the
+  # guard of a command holds whether the progress watches or not.
+  : > "$CALLS"
+  rm -f "$STUB/egress-real.list-started"
+  echo Linux > "$STUB/uname"
+  stopped_at "$STUB/egress-real.list-started" --native --no-progress --only real
+  run echo "$rc"
+  assert_output "1"
+  # Nothing was started on the daemon: no harness, no tool of the bottle.
+  # The log says so. A harness started after the stop and told at once
+  # leaves no line in the calls, but its log holds no such line.
+  run cat "$CALLS"
+  assert_output ""
+  run cat "$TEST_TEMP/logs/real.out"
+  assert_output "check: not started, the check had been told to stop"
+  run cat "$TEST_TEMP/out"
+  assert_line --regexp '^  real +stop +[0-9]+s +native +stopped by a signal$'
 }
 
 @test "check: on a terminal what the bottle tool said stands on a row of its own once its command has ended and not behind the status line" {

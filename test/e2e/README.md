@@ -333,7 +333,7 @@ and the last line still reads `PASS`, with the bottle possibly left on your daem
 `bottle.sh down <name>` removes it.
 
 `lib/checkbites.py` proves the tests of `check.sh`, `portlint.py`, `host-facts.sh` and the
-Docker Desktop driver bite: it breaks one place at a time (235 breaks) and expects the test
+Docker Desktop driver bite: it breaks one place at a time (237 breaks) and expects the test
 that guards it to fail. One break undoes the mend of something only a bash before 4 does. It
 is run under such a bash, which the bash of macOS is. Under a newer one it is printed as
 `LEFT OUT`. Five of the breaks are made in the tests themselves: two in their

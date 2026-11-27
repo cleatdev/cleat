@@ -36,9 +36,13 @@
 # its own. Its guard reads the names of the caged boxes that run and touches
 # none of them.
 #
-# The forward has two backends: socat where the host has it, python3 where it
-# has not. A case names the one it runs on. The python one is reached on a host
-# with socat by a PATH that holds every program of the host's PATH but socat.
+# The forward has two backends: python3 where the host has it, socat where it
+# has not (the ruling of 2026-11-27). A case names the one it runs on. The
+# python one runs on the host's own PATH, which has socat too where the host
+# has it, so the cases show that cleat takes python3 first. The socat one is
+# reached by a PATH that holds every program of the host's PATH but python3.
+# The terminal helper is started by its absolute path there. A case that asks
+# for one backend FAILS when the proxy log names the other.
 #
 # A HOST WITH NO SOCAT (a stock Mac) cannot run the socat forward. A case that
 # needs it prints "skip" and never "ok". A case with one socat half prints a
@@ -88,8 +92,8 @@ L05||a switch to a second account and back: each login stays in its store, a log
 L06||a sign-in as another person in a pinned box is held and never written over the account
 L07||a sign-in that wrote nowhere cleat can see is not reported as saved and one that failed saves nothing
 L08||a login gone stale behind a stopped gateway: cleat rm keeps it, no dead token leaves the host on any path, no newer login is lost
-L09|R02|the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header
-L10|R02|the socat forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header
+L09||the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header
+L10|R02|the socat forward, the fallback of a host with no python3, relays what the box wrote: a known gap by the ruling of 2026-11-27
 L11||with the browser bridge off nothing is opened and the sign-in completes once the logged URL is opened by hand
 '
 
@@ -173,8 +177,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# R02_OPEN is 1 while a case of the table carries the mark R02. It decides what
-# answer to a callback the other cases accept, see want_answered.
+# R02_OPEN is 1 while a case of the table carries the mark R02 (L10, the socat
+# fallback, by the ruling of 2026-11-27). It decides what answer to a callback
+# the other cases accept on the socat forward, see want_answered.
 IDS=() ; KNOWNS=() ; TITLES=()
 R02_OPEN=0
 while IFS='|' read -r c_id c_known c_title; do
@@ -217,6 +222,8 @@ for _f in "$PTYHOLD" "$FAKE_BROWSER" "$FAKE_CLAUDE" "$FAKE_CURL"; do
 done
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 command -v python3 >/dev/null 2>&1 || die "python3 is not on PATH (the terminal helper needs it)"
+# By its path: the socat cases run cleat on a PATH with no python3.
+PY3="$(command -v python3)"
 [ -n "$REAL_HOME" ] || die "HOME is not set"
 # The image the neighbour's copy of the CLI is tied to. The guard needs its name.
 E2E_IMAGE="$(sed -n 's/^E2E_IMAGE="\([A-Za-z0-9._:/-]*\)"$/\1/p' "$HARNESS" | head -n 1)"
@@ -259,6 +266,7 @@ STAND="$SBX/standins"
 BR_DIR="$STAND/browser"
 ANTH="$STAND/anthropic"
 MIRROR="$STAND/path-without-socat"
+MIRROR_NOPY="$STAND/path-without-python3"
 CN="" GW="" VOL=""
 SETUP_DONE=0
 SIGNIN_PID=""
@@ -415,7 +423,7 @@ UUID_A="11111111-1111-4111-8111-111111111111"
 UUID_B="22222222-2222-4222-8222-222222222222"
 plant_host() {
   local t g d
-  mkdir -p "$BR_DIR" "$ANTH/profiles" "$ANTH/usage" "$MIRROR" || return 1
+  mkdir -p "$BR_DIR" "$ANTH/profiles" "$ANTH/usage" "$MIRROR" "$MIRROR_NOPY" || return 1
   cp "$FAKE_BROWSER" "$BR_DIR/fake-browser.sh" && chmod 0755 "$BR_DIR/fake-browser.sh" || return 1
   cp "$FAKE_CURL" "$ANTH/curl" && chmod 0755 "$ANTH/curl" || return 1
   for t in open xdg-open; do
@@ -427,7 +435,8 @@ plant_host() {
     profile "e2e-at-lab-b-$g" "$UUID_B" "b@example.com" "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" "Example Lab B"
   done
   : > "$ANTH/requests.log"
-  # Every program of the host's PATH but socat, for the python forward.
+  # Every program of the host's PATH but socat, for --no-socat. Every one but
+  # python3, for the socat forward: cleat takes python3 first wherever it is.
   if command -v socat >/dev/null 2>&1; then
     HAVE_SOCAT=1
     local IFS=:
@@ -435,9 +444,12 @@ plant_host() {
       [ -d "$d" ] || continue
       [ "$d" = "$SBX/bin" ] && continue
       ln -s "$d"/* "$MIRROR"/ 2>/dev/null
+      ln -s "$d"/* "$MIRROR_NOPY"/ 2>/dev/null
     done
-    rm -f "$MIRROR/socat"
+    rm -f "$MIRROR/socat" "$MIRROR_NOPY/python3"
     [ -e "$MIRROR/docker" ] || return 1
+    [ -e "$MIRROR_NOPY/docker" ] && [ -e "$MIRROR_NOPY/socat" ] || return 1
+    if PATH="$SBX/bin:$MIRROR_NOPY" command -v python3 >/dev/null 2>&1; then return 1; fi
     # --no-socat: from here on this run is a host with no socat. Nothing it
     # starts can find one, the CLI under test included.
     if [ "$OPT_NO_SOCAT" = 1 ]; then
@@ -491,7 +503,8 @@ to_base() {
 
 # ── One sign-in ──────────────────────────────────────────────────────────────
 # signin <backend> <max secs> [plan lines for the stand-in Claude Code...] [-- play lines for the browser...]
-#   backend  python | socat | host (whatever this host's forward picks)
+#   backend  python (the host's own PATH) | socat (a PATH with no python3) | host
+#            (whatever this host's forward picks)
 # Returns 2 and runs nothing when the host has no socat and socat was asked for.
 # Leaves: RC and OUT (cleat login's exit status and what its terminal showed),
 # B_CODE B_BYTES B_LOC B_HEAD B_WROTE (what the browser got back: the status,
@@ -501,7 +514,7 @@ to_base() {
 # the host's forward logged), S_PORT.
 S_N=0
 S_RAW=""
-B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" B_WROTE=0 TRACE="" PLOG="" S_PORT="" PLOG_OFF=0
+B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" B_WROTE=0 TRACE="" PLOG="" S_PORT="" PLOG_OFF=0 S_BACKEND=""
 signin_start() {                         # <backend> <max secs> <bridge mode or ""> [plan...] [-- play...]
   local backend="$1" maxs="$2" bridge="$3" side=c a cplan="" bplan="" p
   shift 3
@@ -514,10 +527,11 @@ signin_start() {                         # <backend> <max secs> <bridge mode or 
     fi
   done
   case "$backend" in
-    python) if [ "$HAVE_SOCAT" = 1 ]; then p="$SBX/bin:$MIRROR"; else p="$PATH"; fi ;;
-    socat) [ "$HAVE_SOCAT" = 1 ] || return 2; p="$PATH" ;;
+    python) p="$PATH" ;;
+    socat) [ "$HAVE_SOCAT" = 1 ] || return 2; p="$SBX/bin:$MIRROR_NOPY" ;;
     *) p="$PATH" ;;
   esac
+  S_BACKEND="$backend"
   guard "$p"
   S_N=$((S_N + 1))
   S_RAW="$LOGS/$CASE_ID.signin$S_N.raw"
@@ -538,7 +552,7 @@ signin_start() {                         # <backend> <max secs> <bridge mode or 
   (
     cd "$PROJ" || exit 9
     [ -n "$bridge" ] && export CLEAT_BROWSER_BRIDGE="$bridge"
-    PATH="$p" exec python3 "$PTYHOLD" --out "$S_RAW" --size 40x200 --max "$maxs" -- "$CLEAT_COPY" login
+    PATH="$p" exec "$PY3" "$PTYHOLD" --out "$S_RAW" --size 40x200 --max "$maxs" -- "$CLEAT_COPY" login
   ) </dev/null >/dev/null 2>&1 &
   SIGNIN_PID=$!
   return 0
@@ -591,10 +605,12 @@ signin() {                               # <backend> <max secs> [plan...] [-- pl
 trace_has() { case "$TRACE" in *"$1"*) return 0 ;; esac; return 1; }
 # The forward that ran is the one the sign-in was started on. Without this a
 # CLI that came to prefer one backend would have the other's cases pass on it.
+# It is read on every host: a socat case on a host that runs python3 anyway,
+# or a python case on one that runs socat, FAILS.
 want_backend() {                         # <python|socat>
   case "$1" in
     socat) plog_has "using socat on host" || fail "the socat forward was asked for and another one ran" ;;
-    python) [ "$HAVE_SOCAT" = 0 ] || plog_has "using python3 fallback" || fail "the python forward was asked for and another one ran" ;;
+    python) plog_has "using python3 on host" || fail "the python forward was asked for and another one ran" ;;
   esac
 }
 plog_has() { case "$PLOG" in *"$1"*) return 0 ;; esac; return 1; }
@@ -606,18 +622,22 @@ want_saved() {                           # <account>
   want_has "Auth saved to account $1." "cleat login did not say the login was saved to $1"
   want_answered
 }
-# The browser got an answer to its callback. TODAY that answer is the box's own
-# 302, relayed by the forward, which is finding R02: the box picks where the
-# host's browser goes. While R02 is open (a case of the table carries its mark)
-# the one redirect a sign-in is known to send is accepted, compared WHOLE: the
-# success page at Anthropic. A Location that differs by one byte fails. Once
-# R02 is fixed and its marks are dropped, a relayed redirect fails too and only
-# a short fixed page of the host passes.
+# The browser got an answer to its callback. On the python forward that answer
+# is a short fixed page of the host and nothing else: finding R02 is fixed
+# there. The socat forward, the fallback of a host with no python3, still
+# relays the box's own 302, which is finding R02 left open by the ruling of
+# 2026-11-27: the box picks where the host's browser goes. While R02 is open
+# (L10 carries its mark) the one redirect a sign-in is known to send is
+# accepted on the socat forward, compared WHOLE: the success page at
+# Anthropic. A Location that differs by one byte fails. A relayed redirect
+# fails on every other forward. It fails on socat too once the mark is dropped.
 SUCCESS_URL="https://platform.claude.com/oauth/code/success?app=claude-code"
 want_answered() {
   case "$B_CODE" in
     302)
-      if [ "$R02_OPEN" != 1 ]; then
+      if [ "$S_BACKEND" != socat ]; then
+        fail "the $S_BACKEND forward handed the browser a redirect (Location '$B_LOC'): it must answer with a page of the host"
+      elif [ "$R02_OPEN" != 1 ]; then
         fail "the forward handed the browser a redirect (Location '$B_LOC') and finding R02 is marked as fixed"
       elif [ "$B_LOC" != "$SUCCESS_URL" ]; then
         fail "the browser was sent somewhere else than the one success page: '$B_LOC'"
@@ -769,7 +789,7 @@ setup() {
   CLAUDE_VERSION="$(printf '%s' "$v" | cut -d' ' -f1)"
   say "  claude in box    ${v:-unknown} (kept beside the stand-in as claude.e2e-real)"
   if [ "$HAVE_SOCAT" = 1 ]; then
-    say "  host forward     socat is on this host. The python forward runs with socat taken off PATH"
+    say "  host forward     socat is on this host. The python forward runs on its PATH, the socat one with python3 taken off it"
   elif [ "$OPT_NO_SOCAT" = 1 ]; then
     say "  host forward     --no-socat: socat is taken off PATH for the whole run. The socat cases are skipped"
   else
@@ -1101,13 +1121,17 @@ c_L08() {
   remark "refreshed login: kept as held, account reads $am"
 }
 
-# Batch M, finding R02: whatever the box answers the callback with is relayed
+# Batch M, finding R02: whatever the box answers the callback with was relayed
 # to the host's browser. The property asked for is that NOTHING the box wrote
 # arrives: no page, no redirect to a place the box picks, no header. Three
 # sign-ins ask it, one for each thing a box can answer with. The third is the
-# redirect every sign-in sends today, which is part of the same finding. The
-# case holds only when all three hold, so a filter that still lets a redirect
-# through keeps it a known gap.
+# redirect every sign-in sends, which is part of the same finding. The case
+# holds only when all three hold, so a filter that still lets a redirect
+# through keeps it a known gap. The python forward holds it (L09). The socat
+# forward does not and is kept so by the ruling of 2026-11-27: it is the
+# fallback of a host with no python3 and a raw pipe in both directions. L10
+# keeps its mark as a known gap by ruling. It FAILS when the forward that ran
+# was not socat.
 BOX_PICKED_URL="https://box-picked.example/oauth/code/success?app=claude-code"
 r02_signin() {                           # <backend> <where the box listens> <reply of the plan> <that reply in words>
   local w
@@ -1133,6 +1157,7 @@ r02_case() {                             # <backend> <where the box listens>
 }
 c_L09() { r02_case python v4; }
 # On ::1, where the socat forward delivers whether or not finding F1 is fixed.
+# A known gap by ruling: the fallback of a host with no python3 relays.
 c_L10() { r02_case socat v6; }
 
 c_L11() {

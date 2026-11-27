@@ -488,3 +488,63 @@ EOF
   run cat "$AN/requests.log"
   assert_output --partial "REFUSED https://api.anthropic.com/api/oauth/profile"
 }
+
+# ── Which forward ran and what answer a forward may give (finding R02) ───────
+# python3 is the first backend and socat the fallback of a host with no
+# python3 (the ruling of 2026-11-27). want_backend, want_answered and what they
+# read, cut out of the script and run with a fail that counts.
+case_checks() {                          # <commands that set the world and call the checks>
+  (
+    eval "$(sed -n '/^want_backend() {/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^plog_has() {/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^SUCCESS_URL=/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^want_answered() {/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    want_host_page() { printf 'a page of the host was asked for\n'; }
+    fail() { CASE_FAIL=$((CASE_FAIL + 1)); printf 'failed: %s\n' "$1"; }
+    CASE_FAIL=0 PLOG="" B_CODE="" B_LOC="" R02_OPEN=1 S_BACKEND="" HAVE_SOCAT=1
+    eval "$1"
+    printf 'failed checks %s\n' "$CASE_FAIL"
+  )
+}
+PY_LOG='[proxy 12:00:00] using python3 on host'
+SOCAT_LOG='[proxy 12:00:00] using socat on host, the fallback of a host with no python3: the answer of the box goes to the browser'
+
+@test "sign-in cases: a case that asked for the socat forward fails when python3 ran" {
+  run case_checks "PLOG='$PY_LOG'; want_backend socat"
+  assert_output --partial "failed: the socat forward was asked for and another one ran"
+  assert_output --partial "failed checks 1"
+  run case_checks "PLOG='$SOCAT_LOG'; want_backend socat"
+  assert_output "failed checks 0"
+}
+
+@test "sign-in cases: a case that asked for the python forward fails when socat ran, on a host with socat or without" {
+  run case_checks "PLOG='$SOCAT_LOG'; want_backend python"
+  assert_output --partial "failed: the python forward was asked for and another one ran"
+  run case_checks "HAVE_SOCAT=0; PLOG='$SOCAT_LOG'; want_backend python"
+  assert_output --partial "failed checks 1"
+  run case_checks "PLOG='$PY_LOG'; want_backend python"
+  assert_output "failed checks 0"
+}
+
+@test "sign-in cases: a redirect is taken on the socat forward alone, the one success page, while L10 carries R02" {
+  run case_checks "S_BACKEND=python B_CODE=302 B_LOC=\"\$SUCCESS_URL\"; want_answered"
+  assert_output --partial "failed: the python forward handed the browser a redirect"
+  assert_output --partial "failed checks 1"
+  run case_checks "S_BACKEND=socat B_CODE=302 B_LOC=\"\$SUCCESS_URL\"; want_answered"
+  assert_output "failed checks 0"
+  run case_checks "S_BACKEND=socat B_CODE=302 B_LOC=https://box-picked.example/; want_answered"
+  assert_output --partial "failed: the browser was sent somewhere else than the one success page"
+  run case_checks "R02_OPEN=0 S_BACKEND=socat B_CODE=302 B_LOC=\"\$SUCCESS_URL\"; want_answered"
+  assert_output --partial "finding R02 is marked as fixed"
+  run case_checks "S_BACKEND=python B_CODE=200; want_answered"
+  assert_output --partial "a page of the host was asked for"
+  assert_output --partial "failed checks 0"
+}
+
+@test "sign-in cases: L09 holds and carries no mark, L10 is the known gap R02 by ruling" {
+  run env PATH="/usr/bin:/bin" bash "$E2E_DIR/egress-login.sh" --list
+  assert_success
+  assert_line --partial "L09  the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header"
+  refute_line --partial "L09  the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header  (known gap"
+  assert_line --partial "L10  the socat forward, the fallback of a host with no python3, relays what the box wrote: a known gap by the ruling of 2026-11-27  (known gap: R02)"
+}

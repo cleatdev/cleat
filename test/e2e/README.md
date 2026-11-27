@@ -33,7 +33,7 @@ behind it is marked as a sum or as never measured.
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 18 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 31 breaks |
 | `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 18 breaks |
-| `egress-login.sh` | L | 11 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 22 breaks |
+| `egress-login.sh` | L | 11 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 23 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 
 Every case script answers `--list` (the ids and what each proves), `--only <ids>` and `--help`.
@@ -844,21 +844,30 @@ as it goes with a made-up code. That is one request to the real token endpoint f
 forward the host has, which the endpoint refuses. It fails on any host allowed for the sign-in
 outside the core five.
 
-The callback forward has two backends: socat where the host has it, python3 where it has not.
-**A host with no socat, which is a stock Mac, cannot run the socat forward.** A case that needs
-it prints `skip` and never `ok` and the last line counts those apart. `--need-socat` turns such
-a run into `FAIL`, which is how `check.sh`, CI and a release run start it. The same flag fails
-a run whose real sign-in (L01) was skipped for want of a route to Anthropic.
+The callback forward has two backends: python3 where the host has it, socat where it has not
+(the maintainer's ruling of 2026-11-27). The python cases run on the host's own PATH, socat
+included where the host has it, so they show that cleat takes python3 first. The socat cases
+run cleat on a PATH that holds every program of the host's but python3 (the terminal helper is
+started by its path). A case that asked for one forward FAILS when the proxy log names the
+other, never passes and never skips. **A host with no socat, which is a stock Mac, cannot run
+the socat forward.** A case that needs it prints `skip` and never `ok` and the last line counts
+those apart. `--need-socat` turns such a run into `FAIL`, which is how `check.sh`, CI and a
+release run start it. The same flag fails a run whose real sign-in (L01) was skipped for want
+of a route to Anthropic.
 
-Two known gaps, L09 and L10 (finding R02): the forward hands the host's browser whatever the
-box answers the callback with. The fix is the maintainer's decision.
+Finding R02 (the forward handed the host's browser whatever the box answered the callback with)
+is fixed on the python forward: L09 holds and carries no mark. The browser gets cleat's fixed
+page. L10 keeps the mark R02 as a known gap by ruling: socat is the fallback of a host with no
+python3 and a raw pipe in both directions, so there the box's answer still goes to the browser.
+It prints `known` and FAILS if a forward other than socat ran.
 
 What a run leaves under the home directory: `~/.cleat-e2e-login` (the logs of every run and
 the copy of the CLI) and, after the bite script, `~/.cleat-e2e-login-bites`. No teardown
 removes them. In a bottle they go with the bottle.
 
-`prove-login-bites.sh` makes 22 rows, two of them in the stand-in Claude Code and not in the
-CLI. About eleven minutes. `--check` needs no engine.
+`prove-login-bites.sh` makes 23 rows, two of them in the stand-in Claude Code and not in the
+CLI. Two put the relay of the box's answer back into the python forward (whole or for a
+redirect alone) and one puts socat first again: each must end FAIL. About eleven minutes. `--check` needs no engine.
 
 ## bsd-leg.sh, bash 3.2 and BSD tools without a Mac (B)
 
@@ -921,7 +930,7 @@ The rest:
 | `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
 
 The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
-(22 tests), `e2e_check.bats` (130), `e2e_claude.bats` (42), `e2e_login.bats` (29),
+(22 tests), `e2e_check.bats` (130), `e2e_claude.bats` (42), `e2e_login.bats` (33),
 `e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
 
 ## macOS

@@ -561,8 +561,11 @@ The first line pins this one box to a new, empty login named `lab-a`. It is stor
 browser tab on the Mac. Sign in. If it says the box is not running, start it with `rc`, type
 `/exit` and run `rc login` again.
 
-Pass: the tab loads Anthropic's sign-in page and ends on its success page. The terminal prints
-`Auth saved to account lab-a`. Then `rc` and `/status` inside Claude Code name that login.
+Pass: the tab loads Anthropic's sign-in page and ends on cleat's own page, titled `Cleat
+sign-in` with the heading `Go back to your terminal`. A Mac has python3, so the forward that
+runs is the python one, which answers the browser itself (finding R02, fixed there). The
+terminal prints `Auth saved to account lab-a`. Then `rc` and `/status` inside Claude Code name
+that login.
 
 When to do it. The image does not pin Claude Code, so nobody knows at release time whether its
 version changed. Every run of `egress-login.sh` prints the version it met (`claude code in the
@@ -577,11 +580,13 @@ box: <version>`, also in the line of L01). Sign in:
 
 Write the version beside this item in the validation record.
 
-Once, before the release that carries the fix of the socat callback forward (finding F1 of the
-sign-in cases): make the same sign-in on a Mac with Homebrew's socat. No sign-in case ran on
-macOS (the unit tests of the sign-in script did, in the quick check of 2026-11-22), the bottle's
-socat is 1.7.4.4 where Homebrew's is 1.8 and the browser of the cases is one curl request,
-where a real browser opens more than one connection to a forward that takes one.
+Once, before the release that carries the new order of the callback forward: make the same
+sign-in on a Mac with Homebrew's socat installed. Since the ruling of 2026-11-27 cleat takes
+python3 first and socat only on a host with no python3. A Mac has python3 (the Command Line
+Tools ship it), so this sign-in now takes the python forward even with socat there and shows
+cleat's page. No sign-in case ran on macOS (the unit tests of the sign-in script did, in the
+quick check of 2026-11-22) and the browser of the cases is one curl request, where a real
+browser opens more than one connection to a forward that takes one.
 
 ```bash
 brew install socat
@@ -590,15 +595,18 @@ rc account lab-a
 rc login
 ```
 
-Pass, all four. The browser tab ends on Anthropic's own page (its address starts
-`https://platform.claude.com/oauth/code/success`) and not on the browser's error for an empty
-reply. The terminal prints `Login successful.` and then `Auth saved to account lab-a.` and does
-not stay at `Paste code here if prompted >`. The forward that ran was socat:
-`tail -n 8 ~/.cleat-residue/config/cleat/run/*/bridge/proxy-log` shows `using socat on host` and
-`socat exited with status 0` and no `using python3 fallback`. `rc account list` reads `ok` for
-lab-a. On a fail keep the `proxy-log`. `brew unlink socat` makes the forward take its python
-backend, which is what a Mac with no socat does today, so a failed check holds the fix back and
-not the release.
+Pass, all four. The browser tab ends on cleat's page (title `Cleat sign-in`, heading `Go back
+to your terminal`) and not on the browser's error for an empty reply. The terminal prints
+`Login successful.` and then `Auth saved to account lab-a.` and does not stay at `Paste code
+here if prompted >`. The forward that ran was python3, with socat on the PATH:
+`tail -n 8 ~/.cleat-residue/config/cleat/run/*/bridge/proxy-log` shows `using python3 on host`
+and `python3 proxy exited with status 0` and no `using socat on host`. `rc account list` reads
+`ok` for lab-a. On a fail keep the `proxy-log`.
+
+What stays unproven on a Mac is the fallback: the socat forward (with the fix of finding F1) on
+a Mac with no python3. The bottle runs it on Linux with socat 1.7.4.4. Homebrew's is 1.8. A Mac
+with Homebrew has the Command Line Tools and so python3, so that fallback is a host a Mac user
+rarely has. Say so in the validation record and do not count the sign-in above for it.
 
 The second half of the manual step (2.25d) is a live switch to another account under an open
 session: the disclosure, one `Hand over? [Y/n]`, the session reopening on the other login,
@@ -849,9 +857,11 @@ drop the mark.
   the gate's own questions, so a run that passes has shown the wait.
 - E35, E47 and E48, findings of the audit of 2026-11-10 (R15, R01 with R09 and R16, R03). They
   wait on a new gateway image and are told in `README.md`.
-- L09 and L10, finding R02. The callback forward hands the host's browser whatever the box
-  answers the callback with: a page of any size, a redirect to a URL the box picks, its headers
-  (L09 on the python forward, L10 on the socat one). The fix is the maintainer's decision.
+- L10, finding R02, a known gap by the maintainer's ruling of 2026-11-27. The socat forward,
+  the fallback of a host with no python3, hands the host's browser whatever the box answers the
+  callback with: a page of any size, a redirect to a URL the box picks, its headers. Cleat is a
+  development tool first and socat stays as it is. L09 shows the python forward, the first
+  choice, hands the browser nothing the box wrote: it holds and carries no mark.
 - C07, finding T2-1. A session that asks for nothing still ends with a denial report on Claude
   Code 2.1.322 and 2.1.323.
 - C10, finding T2-2. A launch shows the Bypass Permissions warning again on a host whose
@@ -888,9 +898,11 @@ drop the mark.
   request, where a real browser opens more than one connection to a forward that takes one. So
   the real page, the real write of the credential and a signed-in session are item 4.
 - The socat callback forward on a host with no socat, which is a stock Mac. The cases that need
-  it print `skip` there and the last line counts them apart. Its fix is proven where socat is:
-  on a Linux engine in a bottle, with `--need-socat`. One sign-in on a Mac with Homebrew's
-  socat is owed before the release that carries it (item 4).
+  it print `skip` there and the last line counts them apart. They run cleat on a PATH with no
+  python3, since cleat takes python3 first. Its fix of finding F1 is proven where socat is: on a
+  Linux engine in a bottle, with `--need-socat`. On a Mac the socat forward is the fallback of a
+  host with no python3 and is not proven there. One sign-in on a Mac with Homebrew's socat is
+  owed before the release that carries the new order. It takes the python forward (item 4).
 - A newer Claude Code. The Claude cases wait for words of the screen of 2.1.322. The image does
   not pin Claude Code, so a new build can turn a case `blind` with no change in this
   repository. The merged tree met 2.1.323 and no case went blind.

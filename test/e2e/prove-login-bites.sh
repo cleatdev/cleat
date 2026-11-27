@@ -29,8 +29,10 @@
 # not run and is counted apart in the last line, never as a bite. With
 # --need-socat such a row fails this script.
 #
-# L10, the known gap R02 on the socat forward, has no one line fix and no HOLDS
-# row. It shares every line of its check with L09.
+# L10, finding R02 on the socat forward, is a known gap by the ruling of
+# 2026-11-27 (socat is the fallback of a host with no python3) and has no HOLDS
+# row. It shares every line of its check with L09, which holds now: its rows
+# put the relay back into the python forward and must end FAIL.
 #
 # What a run leaves under the home directory: the work directory, which is the
 # sandbox root of egress-login.sh with -bites added (default
@@ -55,7 +57,7 @@ login-without-the-proxy~L01~FAIL~cmd_login~  _egress_proxy_env_add~  :
 a-sign-in-needs-one-host-more~L01~FAIL~lib/fake-claude.py~    p["also"] = ""~    p["also"] = "github.com"
 login-never-harvests~L02~FAIL~cmd_login~  _account_sync_out "$cname" || _login_harvest=$?~  :
 login-into-the-shared-store~L02~FAIL~cmd_login~  _account_apply_exec_env "$cname" || _login_acct="$_ACCOUNT_DEFAULT"~  :
-the-box-picks-the-redirect~L02,L05,L11~FAIL~lib/fake-claude.py~SUCCESS = "https://platform.claude.com/oauth/code/success?app=claude-code"~SUCCESS = "https://evil.example/oauth/code/success?app=claude-code"
+the-box-picks-the-redirect~L03,L04~FAIL+socat~lib/fake-claude.py~SUCCESS = "https://platform.claude.com/oauth/code/success?app=claude-code"~SUCCESS = "https://evil.example/oauth/code/success?app=claude-code"
 socat-falls-back-on-the-host~L03~FAIL+socat~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
 no-socat-is-never-ok~L03,L04,L10~SKIP~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
 no-socat-fails-a-release-run~L03~NEEDS~_auth_callback_proxy~        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \~        "SYSTEM:docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
@@ -70,8 +72,9 @@ unsaved-reads-as-saved~L07~FAIL~cmd_login~  elif [[ $_login_harvest -eq 0 && "$(
 a-dead-token-is-sent~L08~FAIL~_account_cred_identity~  [[ "$exp" -gt "$now_ms" ]] || return 3~  :
 a-dead-token-asks-for-usage~L08~FAIL~_account_usage_fetch~  [[ "$exp" -gt $(( now * 1000 )) ]] || return 1~  :
 rm-drops-the-newer-login~L08~FAIL~_account_hold_staged_locked~  _account_hold_box "$snap" "$acct" "$cname" "$reason" || rc=1~  :
-python-answers-with-its-own-page~L09~HOLDS~_auth_callback_proxy~                cli.sendall(stdout)~                _send_generic_success(cli)
-python-relays-only-a-redirect~L09~KNOWN~_auth_callback_proxy~                cli.sendall(stdout)~                cli.sendall(stdout if stdout.startswith(b"HTTP/1.1 302") else b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+python-relays-the-box-again~L09~FAIL~_auth_callback_proxy~        _send_generic_success(cli)~        cli.sendall(stdout)
+python-relays-only-a-redirect~L09~FAIL~_auth_callback_proxy~        _send_generic_success(cli)~        cli.sendall(stdout) if stdout.startswith(b"HTTP/1.1 302") else _send_generic_success(cli)
+socat-first-again~L02,L09~FAIL+socat~_auth_callback_proxy~  if command -v python3 &>/dev/null; then~  if ! command -v socat &>/dev/null && command -v python3 &>/dev/null; then
 off-opens-anyway~L11~FAIL~_browser_should_open~    off)    return 1 ;;~    off)    return 0 ;;
 BREAKS_END
 }

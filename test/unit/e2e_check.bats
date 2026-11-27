@@ -1923,7 +1923,7 @@ PY
 }
 
 # Two tests below put a probe into the check without a changed line of it.
-# bash reads the file BASH_ENV names before it reads a script, and a trap on
+# bash reads the file BASH_ENV names before it reads a script. A trap on
 # DEBUG set there runs before every command of the script. So a test can act
 # at one exact place of the check: a signal or a reader that leaves comes
 # between two lines that follow each other, where no timing could put it.
@@ -2838,8 +2838,8 @@ SH
 @test "checkbites: a break that only a bash before 4 can show is run under such a bash and left out by name under a newer one" {
   # Q01 puts back a line that only a bash 3.2 answers by saying nothing while
   # a layer runs. Under a newer bash its test passes whatever that line says:
-  # run there it would read as MISSED for good. So it is left out there, by
-  # name, and counted as neither. This runs the real list on a copy of the
+  # run there it would read as MISSED for good. So it is left out there by
+  # name and counted as neither. This runs the real list on a copy of the
   # tree, as a person does: one test once and, under a bash 3.2, once more.
   run python3 "$PROJECT_ROOT/test/e2e/lib/checkbites.py" Q01
   assert_success

@@ -578,9 +578,10 @@ box: <version>`, also in the line of L01). Sign in:
 Write the version beside this item in the validation record.
 
 Once, before the release that carries the fix of the socat callback forward (finding F1 of the
-sign-in cases): make the same sign-in on a Mac with Homebrew's socat. No test ran on macOS, the
-bottle's socat is 1.7.4.4 where Homebrew's is 1.8 and the browser of the cases is one curl
-request, where a real browser opens more than one connection to a forward that takes one.
+sign-in cases): make the same sign-in on a Mac with Homebrew's socat. No sign-in case ran on
+macOS (the unit tests of the sign-in script did, in the quick check of 2026-11-22), the bottle's
+socat is 1.7.4.4 where Homebrew's is 1.8 and the browser of the cases is one curl request,
+where a real browser opens more than one connection to a forward that takes one.
 
 ```bash
 brew install socat

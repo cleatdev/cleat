@@ -27157,6 +27157,105 @@ try "vnext_whole_line_prune_pinned" "only a part of an ID a container pins" "$CL
 
 # ── End of the entries of the list written into a grep that leaves ──────────
 
+# ── Finding R02: the order of the sign-in forward and what python answers ────
+# python3 is the first backend and socat the fallback of a host with no python3
+# (the ruling of 2026-11-27). The order put back: socat first wherever it is.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^  if command -v python3 &>/dev/null; then$@  if ! command -v socat \&>/dev/null \&\& command -v python3 \&>/dev/null; then@
+}
+SED
+try "b2_forward_python_first" "a host with python3 and socat takes python3" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The fallback says in the proxy log that it is one and what it leaves open.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@_proxy_log "using socat on host, the fallback.*"$@_proxy_log "using socat on host"@
+}
+SED
+try "b2_forward_socat_fallback_log" "takes socat and logs that it is the fallback" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The values a real sign-in meets: 16384 bytes and 15 seconds for the head of
+# the request, 65536 bytes held of what the box writes back.
+cat > "$SED_TMP" << 'SED'
+s@^_ACP_HEAD_SECS=15$@_ACP_HEAD_SECS=150@
+SED
+try "b2_forward_head_secs_value" "is handed caps of 16384 bytes and 15 seconds" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The installer suggests python3 where it is missing, and only there.
+cat > "$SED_TMP" << 'SED'
+s@^if ! command -v python3 &>/dev/null; then$@if false; then@
+SED
+try "b2_installer_python_hint" "suggests python3 once where it is missing" "$INSTALLER" "$INSTALLER_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^if ! command -v python3 &>/dev/null; then$@if true; then@
+SED
+try "b2_installer_python_hint_only_where_missing" "says nothing of python3 where it is on PATH" "$INSTALLER" "$INSTALLER_BATS"
+
+# Registered only where python3 runs the paired tests: a skipped test reads as
+# a missed mutation.
+if command -v python3 >/dev/null 2>&1; then
+# The relay of the box's answer put back, as it was before the fix.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^        _send_generic_success(cli)$@        cli.sendall(stdout)@
+}
+SED
+try "b2_forward_relays_the_box" "python callback forward handed the host browser the redirect"
+try "b2_forward_relays_a_page" "a page of its own hands the browser none of it" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The words of the page. They must never say that the sign-in worked.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^PAGE_HEADING = b"Go back to your terminal"$@PAGE_HEADING = b"Authentication Successful"@
+}
+SED
+try "b2_forward_page_words" "a redirect of its own sends the browser nowhere" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The cap on the bytes of the request head taken away, then held one short.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^        if len(data) >= head_max:$@        if False:@
+}
+SED
+try "b2_forward_head_byte_cap" "a request head over 16384 bytes is refused" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^        if len(data) >= head_max:$@        if len(data) >= head_max - 1:@
+  s@chunk = conn.recv(min(4096, head_max - len(data)))@chunk = conn.recv(min(4096, head_max - 1 - len(data)))@
+}
+SED
+try "b2_forward_head_byte_cap_edge" "a request head of exactly 16384 bytes goes into the box" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The bound in time on the request head taken away.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^    deadline = time[.]monotonic() + head_secs$@    deadline = time.monotonic() + 3600@
+}
+SED
+try "b2_forward_head_time_cap" "a request head that never ends is refused" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The cap on what is held of the box's answer taken away.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^            if held >= reply_max:$@            if False:@
+  s@^            chunk = chunk\[:reply_max - held\]$@            pass@
+}
+SED
+try "b2_forward_reply_cap" "the forward holds 65536 and hands the browser none" "$CLI" "$BROWSER_BRIDGE_BATS"
+try "b2_forward_reply_cap_endless" "a box that writes without end is cut at the cap" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The stderr of the box into the proxy log whole, as before the fix.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@stderr={_one_line(stderr)}@stderr={stderr.decode(errors='replace').strip()}@
+}
+SED
+try "b2_forward_log_one_line" "a stderr of the box with a newline and a mark of the log stays one sanitized line" "$CLI" "$BROWSER_BRIDGE_BATS"
+fi
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

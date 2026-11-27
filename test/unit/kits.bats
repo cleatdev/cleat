@@ -1085,12 +1085,14 @@ _kit_list_without() {                    # <list> <line> [<line in its place>]
   assert_output --partial "cleat rm && cleat"
 }
 
-@test "kit: a box that lacks a mask is told though a longer path of its mounts starts with that mask's" {
+@test "kit: a box that lacks a mask is told though a longer path of its mounts starts or ends with that mask's" {
   # Each of the three loops of the note looks for a whole line. The product's
   # own names collide: the per-box directory daemon is the start of the
   # instruction file daemon.json and the instruction directory local is the
   # start of local-settings. A compare that takes a part of a line for the line
-  # told such a box nothing. One box a loop, each with every other mount.
+  # told such a box nothing. One box a loop, each with every other mount and
+  # one more that ends with the missing mask's path (/mnt/home/coder/...), so
+  # a compare that takes the end of a line for the line is told apart too.
   container_exists() { return 0; }
   local all=$'/home/coder/.claude/CLAUDE.md\n/home/coder/.claude/agents\n/home/coder/.claude/commands\n/home/coder/.claude/skills\n/home/coder/.claude/plugins' _p
   for _p in $_CLAUDE_PRIVATE_DIRS $_CLAUDE_INSTR_DIRS $_CLAUDE_INSTR_FILES; do
@@ -1098,19 +1100,19 @@ _kit_list_without() {                    # <list> <line> [<line in its place>]
   done
   # The agents mask is missing and a mount agents-old stands in the list.
   run _kit_list_without "$all" /home/coder/.claude/agents /home/coder/.claude/agents-old
-  mock_docker_inspect "$output"
+  mock_docker_inspect "$output"$'\n'/mnt/home/coder/.claude/agents
   run _maybe_note_missing_kit_masks "$CNAME"
   assert_success
   assert_output --partial "predates the read-only ~/.claude masks"
   # The per-box directory daemon is missing, the mask of daemon.json is there.
   run _kit_list_without "$all" /home/coder/.claude/daemon
-  mock_docker_inspect "$output"
+  mock_docker_inspect "$output"$'\n'/mnt/home/coder/.claude/daemon
   run _maybe_note_missing_kit_masks "$CNAME"
   assert_success
   assert_output --partial "predates the per-box ~/.claude state directories"
   # The instruction directory local is missing, local-settings is there.
   run _kit_list_without "$all" /home/coder/.claude/local
-  mock_docker_inspect "$output"
+  mock_docker_inspect "$output"$'\n'/mnt/home/coder/.claude/local
   run _maybe_note_missing_kit_masks "$CNAME"
   assert_success
   assert_output --partial "predates the ~/.claude instruction-surface masks"

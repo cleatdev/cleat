@@ -27182,7 +27182,7 @@ s@^_ACP_HEAD_SECS=15$@_ACP_HEAD_SECS=150@
 SED
 try "b2_forward_head_secs_value" "is handed caps of 16384 bytes and 15 seconds" "$CLI" "$BROWSER_BRIDGE_BATS"
 
-# The installer suggests python3 where it is missing, and only there.
+# The installer suggests python3 where it is missing and only there.
 cat > "$SED_TMP" << 'SED'
 s@^if ! command -v python3 &>/dev/null; then$@if false; then@
 SED

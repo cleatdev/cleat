@@ -37,7 +37,15 @@
 # in braces ("${n}q"), a pattern or a q of its own behind a semicolon or a
 # brace. An awk is read by its braces: an exit behind an END whose brace
 # stands on another line is taken for one outside it. A line is read by
-# itself, so a quoted text of several lines is read as code.
+# itself, so a quoted text of several lines is read as code. Nor does it see
+# a writer into a process substitution (printf ... > >(grep -q x)), an option
+# behind env or command in front of the reader (env -i grep, command -p grep),
+# a reader or a writer in quotes ("grep", "printf") or a writer behind a
+# backslash (\printf) or a reader that leaves at an error and not at a match
+# (jq stops at its first parse error). The other way round it names three
+# forms that read to the end: a sed whose script holds a q in quotes
+# (sed 's/a/ q /'), an awk that prints the word exit (awk '{ print "exit" }')
+# and a grep that looks for the text -q (grep -- -q). It errs towards naming.
 #
 # Prints file:line for each and exits 1 when there is one. A heredoc or a
 # test that never ends is reported too: the lines behind it were not read.

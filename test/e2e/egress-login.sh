@@ -804,6 +804,13 @@ setup() {
 # The five hosts of the pack every cage carries. Item 4 of the short list says
 # a sign-in that completes has needed nothing else.
 CORE_HOSTS="api.anthropic.com claude.ai claude.com platform.claude.com code.claude.com"
+# The words of the real Claude Code for a code the token endpoint refused:
+# "Login failed" up to 2.1.323, "Couldn't log in" by 2.1.332. The status is
+# read out of either. Two expressions, because \| in a sed pattern is GNU only.
+refused_status() {
+  printf '%s\n' "$OUT" | sed -n -e 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' -e "s/.*Couldn't log in.*status code \([0-9][0-9][0-9]\).*/\1/p" | head -n 1
+}
+said_refused() { has "Login failed" || has "Couldn't log in"; }
 c_L01() {
   local b counts0 counts1 rows0 url new="" seen="" h i port prc fam probe="" status="" said=""
   for b in python socat; do
@@ -857,7 +864,7 @@ c_L01() {
     # host's own network. One plain request tells which. A host that cannot
     # reach Anthropic cannot judge the rest of this case: it is skipped and
     # counted apart, never ok and never a product failure.
-    status="$(printf '%s\n' "$OUT" | sed -n 's/.*Login failed.*status code \([0-9][0-9][0-9]\).*/\1/p' | head -n 1)"
+    status="$(refused_status)"
     counts1="$(gw_counts)"
     new="$(gw_allow_hosts_since "$rows0")"
     note "gateway counts before '$counts0' after '$counts1', new allow rows for: $new, the token endpoint said: ${status:-nothing}"
@@ -867,7 +874,7 @@ c_L01() {
     esac
     [ "$RC" != 124 ] || fail "the real sign-in never ended by itself: nothing reached it, or it waits for a code to be pasted"
     want_answered
-    want_has "Login failed" "the real Claude Code did not report a failed sign-in for a made-up code"
+    said_refused || fail "the real Claude Code did not report a failed sign-in for a made-up code"
     [ "$RC" != 0 ] || fail "cleat login exited 0 for a sign-in the token endpoint refused"
     want_not "Auth saved" "cleat login said a refused sign-in was saved"
     [ ! -s "$(store_file lab-a)" ] || fail "account lab-a holds a credential after a refused sign-in"

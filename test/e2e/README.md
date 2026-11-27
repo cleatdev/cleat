@@ -930,7 +930,7 @@ The rest:
 | `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
 
 The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
-(22 tests), `e2e_check.bats` (130), `e2e_claude.bats` (42), `e2e_login.bats` (33),
+(22 tests), `e2e_check.bats` (130), `e2e_claude.bats` (42), `e2e_login.bats` (34),
 `e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
 
 ## macOS

@@ -548,3 +548,28 @@ SOCAT_LOG='[proxy 12:00:00] using socat on host, the fallback of a host with no 
   refute_line --partial "L09  the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header  (known gap"
   assert_line --partial "L10  the socat forward, the fallback of a host with no python3, relays what the box wrote: a known gap by the ruling of 2026-11-27  (known gap: R02)"
 }
+
+# What the real Claude Code said, run through the script's own two readers.
+refusal_read() {                         # <what the terminal showed>
+  (
+    eval "$(sed -n '/^has() {/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^refused_status() {/,/^}$/p' "$E2E_DIR/egress-login.sh")"
+    eval "$(sed -n '/^said_refused() {/p' "$E2E_DIR/egress-login.sh")"
+    OUT="$1"
+    s=no
+    if said_refused; then s=yes; fi
+    printf 'status [%s] said [%s]\n' "$(refused_status)" "$s"
+  )
+}
+
+@test "sign-in cases: L01 reads the refusal of the token endpoint in the words of each Claude Code" {
+  # Up to 2.1.323.
+  run refusal_read "$(printf 'Opening browser\nLogin failed: Request failed with status code 400\n')"
+  assert_output "status [400] said [yes]"
+  # By 2.1.332.
+  run refusal_read "$(printf "Opening browser\nCouldn't log in: Request failed with status code 429\n")"
+  assert_output "status [429] said [yes]"
+  # Neither: no status and no refusal.
+  run refusal_read "$(printf 'Opening browser\nLogin successful.\n')"
+  assert_output "status [] said [no]"
+}

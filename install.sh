@@ -128,6 +128,16 @@ if ! command -v docker &>/dev/null; then
   echo ""
 fi
 
+# A suggestion and never an error: cleat runs without python3. The test is
+# command -v, the same one cleat makes before it picks the forward of a sign-in.
+if ! command -v python3 &>/dev/null; then
+  warn "python3 is not installed. cleat finishes a browser sign-in through it."
+  echo -e "    ${DIM}With python3 cleat answers the browser with a page of its own. Without it cleat${RESET}"
+  echo -e "    ${DIM}falls back to socat, where the answer of the box goes to the browser, or to${RESET}"
+  echo -e "    ${DIM}pasting the code. Install python3 with the package manager of this machine.${RESET}"
+  echo ""
+fi
+
 # Validate HOME is set and is an absolute path
 if [[ -z "${HOME:-}" ]] || [[ "$HOME" != /* ]]; then
   error "HOME must be set to an absolute path."

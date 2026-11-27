@@ -318,3 +318,62 @@ _plant_git_install() {
   assert_output --partial "$HOME/.local/bin/cleat"
   assert_output --partial "Linked"
 }
+
+# ── The python3 hint ─────────────────────────────────────────────────────────
+# cleat finishes a browser sign-in through python3 and falls back to socat
+# without it, where the answer of the box goes to the browser. The installer
+# suggests python3 where it is missing. A note, never an error.
+
+# A PATH that holds every program of this one but python3, or with a stand-in
+# python3 when $2 is given.
+_nopy_path() {                           # <dir> [with-python3]
+  local farm="$1" d f IFS=:
+  mkdir -p "$farm"
+  for d in $PATH; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      [ -x "$f" ] || continue
+      [ -e "$farm/${f##*/}" ] || ln -s "$f" "$farm/${f##*/}"
+    done
+  done
+  rm -f "$farm/python3"
+  if [ -n "${2:-}" ]; then
+    printf '#!/bin/sh\nexit 0\n' > "$farm/python3"
+    chmod +x "$farm/python3"
+  fi
+}
+
+@test "installer: suggests python3 once where it is missing, as a note and never an error" {
+  _patch_installer
+  _nopy_path "$TEST_TEMP/nopy"
+  run env PATH="$TEST_TEMP/nopy" bash "$FAKE_REPO/install.sh" --local
+  assert_success
+  assert_output --partial "python3 is not installed. cleat finishes a browser sign-in through it."
+  assert_output --partial "falls back to socat, where the answer of the box goes to the browser"
+  assert_output --partial "Install python3 with the package manager of this machine."
+  assert_output --partial "Linked"
+  run grep -c "python3 is not installed" <<< "$output"
+  assert_output "1"
+}
+
+@test "installer: says nothing of python3 where it is on PATH" {
+  _patch_installer
+  _nopy_path "$TEST_TEMP/withpy" with-python3
+  run env PATH="$TEST_TEMP/withpy" bash "$FAKE_REPO/install.sh" --local
+  assert_success
+  refute_output --partial "python3"
+  assert_output --partial "Linked"
+}
+
+@test "installer: the python3 hint changes no exit status, on success or on failure" {
+  _patch_installer
+  _nopy_path "$TEST_TEMP/nopy"
+  _nopy_path "$TEST_TEMP/withpy" with-python3
+  rm "$FAKE_REPO/bin/cleat"
+  run env PATH="$TEST_TEMP/nopy" bash "$FAKE_REPO/install.sh" --local
+  assert_equal "$status" 1
+  assert_output --partial "python3 is not installed"
+  run env PATH="$TEST_TEMP/withpy" bash "$FAKE_REPO/install.sh" --local
+  assert_equal "$status" 1
+  refute_output --partial "python3"
+}

@@ -60,6 +60,7 @@ That's it. First run pulls the prebuilt image from GHCR (~30s), starts an isolat
 - **macOS or Linux** (Windows support via WSL2)
 - **An [Anthropic](https://www.anthropic.com/) account** -- Pro, Max, Team, or Enterprise plan, or an API key
 - **git** -- used by the installer
+- **python3**, recommended. Cleat finishes a browser sign-in through it and answers your browser with a page of its own. Without it Cleat falls back to socat or to pasting the code (see [Browser bridge](#browser-bridge)). The installer suggests it where it is missing. macOS ships it with the Command Line Tools.
 
 ---
 
@@ -1171,6 +1172,10 @@ Validation narrows what the box controls from any host path and any argv to any 
 ## Browser bridge
 
 When Claude Code or any tool inside the container calls `open` or `xdg-open` with a URL, Cleat can open it in your host browser. OAuth callbacks are proxied back to the container, so a login started inside a box completes without copy-paste. No capability needed.
+
+**What your browser gets back.** The sign-in page sends your browser to `localhost:PORT/callback`. Cleat listens on that port on the host for one connection and hands the request into the box, where the login tool takes the code. With python3 on the host (the first choice) your browser then gets a fixed page of Cleat, "Go back to your terminal". Nothing the box writes reaches your browser: not a page of its own, not a redirect to a place it picks, not a header. The terminal says whether the sign-in worked. The page never does, because it is shown before the token exchange in the box has finished. The forward also refuses a request head over 16 KB or one that takes more than 15 seconds and never holds more than 64 KB of what the box answers.
+
+**The fallback is socat. It relays.** On a host with no python3 Cleat uses socat, a raw pipe in both directions. There the box's answer goes to your browser as it is, so a box that was taken over could send your browser to a page or a URL of its own choosing during a sign-in. That is kept on purpose. Cleat is a development tool first, not a maximal sandbox. A working sign-in on a bare host matters more here. Install python3 to close it. With neither tool Cleat prints the URL and Claude Code asks you to paste the code.
 
 **Cleat checks the origin first.** A box that can aim your host browser anywhere is a box that can aim it at your own logged-in accounts, so the URL is opened only when its origin is on a list Cleat ships. Every login Cleat knows about is on that list by default and there is nothing to configure. A login at any other origin is refused and printed in full for you to open by hand when the session, `cleat shell` or `cleat login` ends, with the one command that allows it next time. By default a device-flow page or a plain link is never auto-opened, whatever its origin. You click the link the tool prints, so it is never reported as refused:
 

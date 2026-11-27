@@ -466,6 +466,20 @@ EOF
 # Node.js binds localhost to ::1. Every callback was Connection Refused.
 # Fix: try TCP6 first, fall back to TCP.
 # ─────────────────────────────────────────────────────────────────────────────
+# The socat forward is the fallback of a host with no python3 (the ruling of
+# 2026-11-27). A test of it runs on a PATH that holds the tools it needs and no
+# python3, so a host that has python3 still takes socat there. Each check of
+# the socat forward also reads that socat ran: a test that found python3 would
+# otherwise prove nothing about socat.
+_rg_nopy_farm() {
+  local farm="$1" t p
+  mkdir -p "$farm"
+  for t in bash sh cat seq sleep date timeout gtimeout perl socat; do
+    p="$(command -v "$t" 2>/dev/null)" || continue
+    ln -sf "$p" "$farm/$t"
+  done
+}
+
 @test "regression v0.6.4: the callback proxy forwards TCP6 first with ignoreeof" {
   # Was four separate `declare -f` source greps, every one of which passed
   # while the forward was completely broken. This asserts on the argv socat
@@ -477,7 +491,8 @@ printf '%s\n' "\$@" > "$TEST_TEMP/socat.argv"
 exit 0
 EOF
   chmod +x "$TEST_TEMP/bin/socat"
-  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45001 mybox "$TEST_TEMP/plog"
+  _rg_nopy_farm "$TEST_TEMP/nopy"
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45001 mybox "$TEST_TEMP/plog"
   run cat "$TEST_TEMP/socat.argv"
   assert_output --partial "TCP-LISTEN:45001"
   assert_output --partial "bind=127.0.0.1"
@@ -538,11 +553,49 @@ n=\$(cat "$TEST_TEMP/attempts" 2>/dev/null || echo 0); n=\$((n + 1)); echo "\$n"
 exit 1
 EOF
   chmod +x "$TEST_TEMP/bin/socat"
-  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45004 mybox "$TEST_TEMP/plog4"
+  _rg_nopy_farm "$TEST_TEMP/nopy"
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45004 mybox "$TEST_TEMP/plog4"
   run cat "$TEST_TEMP/attempts"
   assert_output "2"
   run cat "$TEST_TEMP/plog4"
   assert_output --partial "bind failed, retrying"
+}
+
+@test "regression vNEXT: the python callback forward handed the host browser the redirect the box answered with" {
+  # Finding R02 of the audit. The forward wrote the box's answer back to the
+  # host's browser byte for byte, so a box could send the real browser of the
+  # user to a URL it picked, or hand it a page or headers of its own. The
+  # python forward now hands the request in and answers with cleat's own page.
+  # Found on a real engine by test/e2e/egress-login.sh, case L09. The box here
+  # answers as every sign-in does today, with Anthropic's success page.
+  command -v python3 >/dev/null 2>&1 || skip "python3 not available"
+  local farm="$TEST_TEMP/r02" b
+  mkdir -p "$farm"
+  for b in bash date cat sleep seq python3; do ln -sf "$(command -v $b)" "$farm/$b"; done
+  cat > "$farm/docker" <<EOF
+#!/usr/bin/env bash
+cat > "$TEST_TEMP/r02.req"
+printf 'HTTP/1.1 302 Found\r\nLocation: https://platform.claude.com/oauth/code/success?app=claude-code\r\nContent-Length: 0\r\n\r\n'
+EOF
+  chmod +x "$farm/docker"
+  PATH="$farm" _auth_callback_proxy 45007 mybox "$TEST_TEMP/plog7" 3>&- &
+  local ppid=$!
+  local i connected=0
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if exec 9<>/dev/tcp/127.0.0.1/45007 2>/dev/null; then connected=1; break; fi
+    sleep 0.3
+  done
+  [ "$connected" = 1 ] || { kill "$ppid" 2>/dev/null; echo "python proxy never bound"; return 1; }
+  printf 'GET /callback?code=x&state=s HTTP/1.1\r\nHost: localhost\r\n\r\n' >&9
+  _portable_timeout 10 cat <&9 > "$TEST_TEMP/r02.reply" 2>/dev/null || true
+  exec 9<&- 2>/dev/null || true
+  kill "$ppid" 2>/dev/null || true; wait "$ppid" 2>/dev/null || true
+  run cat "$TEST_TEMP/r02.req"
+  assert_output --partial "GET /callback?code=x&state=s"
+  run cat "$TEST_TEMP/r02.reply"
+  assert_output --partial "<h1>Go back to your terminal</h1>"
+  refute_output --partial "Location"
+  refute_output --partial "platform.claude.com"
 }
 
 @test "regression v1.5.0: the callback proxy actually forwards, it is not an EXEC no-op" {
@@ -569,7 +622,8 @@ case "$6" in
 esac
 DOCKEOF
   chmod +x "$TEST_TEMP/bin/docker"
-  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45002 mybox "$TEST_TEMP/plog2" &
+  _rg_nopy_farm "$TEST_TEMP/nopy"
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45002 mybox "$TEST_TEMP/plog2" &
   local ppid=$!
   local i connected=0
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -585,6 +639,8 @@ DOCKEOF
     *OK*) : ;;
     *) echo "REGRESSION: the forward returned nothing usable: '$reply'"; return 1 ;;
   esac
+  run cat "$TEST_TEMP/plog2"
+  assert_output --partial "using socat on host"
 }
 
 @test "regression vNEXT: the socat callback forward lost the request of a box that listens on 127.0.0.1 alone" {
@@ -622,7 +678,8 @@ case "$target" in
 esac
 DOCKEOF
   chmod +x "$TEST_TEMP/bin/docker"
-  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45006 mybox "$TEST_TEMP/plog6" &
+  _rg_nopy_farm "$TEST_TEMP/nopy"
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45006 mybox "$TEST_TEMP/plog6" &
   local ppid=$!
   local i connected=0
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
@@ -638,6 +695,8 @@ DOCKEOF
     *OK*) : ;;
     *) echo "REGRESSION: the request never reached the 127.0.0.1 leg: '$reply'"; return 1 ;;
   esac
+  run cat "$TEST_TEMP/plog6"
+  assert_output --partial "using socat on host"
 }
 
 
@@ -1174,7 +1233,7 @@ EOF
   PATH="$TEST_TEMP/nosocat" _auth_callback_proxy 45003 mybox "$TEST_TEMP/plog3"
   [ -f "$TEST_TEMP/py.marker" ] || { echo "REGRESSION: python3 fallback never ran"; return 1; }
   run cat "$TEST_TEMP/plog3"
-  assert_output --partial "using python3 fallback"
+  assert_output --partial "using python3 on host"
 }
 
 @test "regression fallback: update check skips for non-git installs" {

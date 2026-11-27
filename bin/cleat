@@ -9992,7 +9992,13 @@ _extract_callback_port() {
 
 # TCP proxy: forwards one connection from host:PORT to container:PORT.
 # Enables OAuth callbacks to reach Claude Code's HTTP server inside Docker.
-# Uses socat on host if available, falls back to python3.
+# Uses python3 on the host when it is there. It hands the browser's request
+# into the box and answers the browser with a fixed page of cleat, so nothing
+# the box writes reaches the browser (finding R02 of the audit). socat is the
+# fallback of a host with no python3. It is a raw pipe in both directions, so
+# there the answer of the box goes to the browser. That fallback is kept by
+# the maintainer's ruling of 2026-11-27: Cleat is a development tool first and
+# not a maximal sandbox. install.sh suggests python3 where it is missing.
 # The exact token a refusal line carries. The foreground reads it back out of
 # the proxy log after the session, so it is a constant rather than prose: the
 # writer and the reader must never drift, and neither may a translation of the
@@ -10003,6 +10009,15 @@ _BROWSER_BLOCKED_MARK="BLOCKED-ORIGIN"
 # arrives, in seconds. Both backends read this one value, so they cannot
 # disagree about it.
 _ACP_WAIT_SECS=300
+
+# The caps of the python3 forward. The head of the browser's request must end
+# within _ACP_HEAD_MAX bytes and _ACP_HEAD_SECS seconds in all, or nothing of it
+# goes into the box and the browser gets a short refusal of cleat. Of what the
+# box writes back (stdout and stderr together) at most _ACP_REPLY_MAX bytes are
+# held. None of it reaches the browser, so more is never needed.
+_ACP_HEAD_MAX=16384
+_ACP_HEAD_SECS=15
+_ACP_REPLY_MAX=65536
 
 # The argv prefix that bounds a command to $1 seconds of wall clock, left in
 # _BOUNDED_ARGV. timeout(1) where it exists, then Homebrew coreutils' gtimeout,
@@ -10082,95 +10097,49 @@ _auth_callback_proxy() {
 
   _proxy_log "starting: port=$port container=$cname"
 
-  # Prefer socat on host → docker exec socat in container
-  # Try IPv6 first (Node.js binds to ::1 when given "localhost"), fall back to IPv4
-  # Use ignoreeof on the container side so stdin EOF doesn't kill the TCP read
-  # Retry bind up to 30s if the port is temporarily busy
-  if command -v socat &>/dev/null; then
-    _proxy_log "using socat on host"
-    local socat_rc=0 _attempt
-    for _attempt in $(seq 1 30); do
-      # SYSTEM:, not EXEC:. socat's EXEC address strips the quotes and splits
-      # the rest on whitespace without ever invoking a shell, so `sh -c
-      # 'docker exec ...'` ran `docker` with NO arguments (the rest became sh's
-      # positional parameters) and the forward returned an EMPTY reply on
-      # every host that has socat. The bug hid because a host without socat
-      # takes the python3 branch below, which works. SYSTEM: hands the whole
-      # string to a shell, which is what the `||` fallback needs.
-      #
-      # Inside a SYSTEM: parameter BOTH ',' and ':' are socat's own
-      # separators: an unescaped comma starts the option list and an unescaped
-      # colon ends the parameter, which silently truncated the command at
-      # `TCP6` and dropped the whole IPv4 fallback. Every one of them is
-      # escaped. Both interpolations are safe: the port is digits only
-      # (_extract_callback_port) and the container name is cleat-generated.
-      # Bounded by _ACP_WAIT_SECS, the value the python backend's
-      # srv.settimeout reads. socat has no timeout of its own, so without this
-      # the port the BOX named stays bound until a connection arrives or
-      # teardown runs, and the two backends disagree about how long that is.
-      # The prefix comes from _bounded_argv, which also bounds a stock macOS
-      # with no timeout(1), and it execs, so $! below is still the process the
-      # TERM trap has to reach.
-      #
-      # Which loopback the box listens on is asked FIRST, by a docker exec
-      # that has no -i and so reads nothing. The forward itself then runs
-      # once. The fallback used to be `docker exec -i ... TCP6 || docker exec
-      # -i ... TCP`: the first one read the browser's request off the socket
-      # while its socat in the box was being refused, so the second one
-      # connected with nothing left to send. A box that listens on 127.0.0.1
-      # alone, which Claude Code 2.1.322 does, got an empty request and the
-      # browser an empty reply, on every host that has socat. The python
-      # backend below never had this: it reads the request before it tries.
-      _bounded_argv "$_ACP_WAIT_SECS"
-      ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr" \
-        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
-        2>>"${log_file:-/dev/null}" &
-      _acp_child=$!
-      # socat exits within milliseconds on EADDRINUSE, so a child still alive
-      # after a short settle has bound. Not a probe: a connect would CONSUME the
-      # single connection TCP-LISTEN accepts without `fork`, which is the one
-      # connection the login needs.
-      if [ -n "$ready_file" ]; then
-        sleep 0.3
-        kill -0 "$_acp_child" 2>/dev/null && : > "$ready_file" 2>/dev/null || true
-      fi
-      # Quiet: a socat ended by the perl alarm makes `wait` print bash's
-      # "Alarm clock" job line, which would land in the watcher log as noise.
-      wait "$_acp_child" 2>/dev/null && socat_rc=0 || socat_rc=$?
-      _acp_child=""
-      [[ $socat_rc -eq 1 ]] || break
-      [[ $_attempt -eq 1 ]] && _proxy_log "socat bind failed, retrying..."
-      sleep 1
-    done
-    _proxy_log "socat exited with status $socat_rc"
-    return
-  fi
-
-  # Fallback: python3 HTTP-aware proxy with retry
+  # python3 first, where the host has it. It reads the head of the browser's
+  # request, hands it into the box and answers the browser with cleat's own
+  # fixed page, so nothing the box writes reaches the browser (finding R02 of
+  # the audit). The retry of the bind is its own.
   if command -v python3 &>/dev/null; then
-    _proxy_log "using python3 fallback"
+    _proxy_log "using python3 on host"
     local py_rc=0
-    python3 - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" <<'PYEOF' &
-import socket, subprocess, sys, signal, os, time
+    python3 - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" <<'PYEOF' &
+import socket, subprocess, sys, signal, os, time, selectors
 log_file = sys.argv[3] if len(sys.argv) > 3 else None
 ready_file = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None
 # _ACP_WAIT_SECS, the bound the socat backend reads too.
 wait_secs = int(sys.argv[5])
+# _ACP_HEAD_MAX, _ACP_HEAD_SECS and _ACP_REPLY_MAX.
+head_max, head_secs, reply_max = int(sys.argv[6]), int(sys.argv[7]), int(sys.argv[8])
+# The words of the page the browser gets once its request is in the box. They
+# stand here and nowhere else. They must stay true when the token exchange
+# fails afterwards or the callback carries an error, so they never say that
+# the sign-in worked. Claude Code says that in the terminal.
+PAGE_TITLE = b"Cleat sign-in"
+PAGE_HEADING = b"Go back to your terminal"
+PAGE_TEXT = (b"Cleat handed the sign-in to Claude Code in the box. "
+             b"Claude Code says there whether it worked. You can close this tab.")
 def _log(msg):
     if log_file:
         try:
             with open(log_file, 'a') as f: f.write(f"[proxy-py {msg}]\n")
         except: pass
+# What of the box's stderr goes into the log: one line of at most 200
+# printable ASCII characters, every other byte a question mark. The log is on
+# the host and is read back for the marks of the watcher, so a newline the box
+# wrote must never start a line of its own there.
+def _one_line(raw):
+    return "".join(chr(c) if 32 <= c < 127 else "?" for c in raw.strip()[:200])
 def _term(*_): os._exit(0)
 signal.signal(signal.SIGTERM, _term)
 signal.signal(signal.SIGINT, _term)
 def _send_generic_success(conn):
-    body = (b"<!doctype html><html><head><title>Authentication Successful</title>"
+    body = (b"<!doctype html><html><head><meta charset=\"utf-8\"><title>" + PAGE_TITLE + b"</title>"
             b"<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:32em;"
-            b"margin:4em auto;padding:2em;text-align:center;color:#222}"
-            b"h1{color:#22863a}</style></head><body>"
-            b"<h1>Authentication Successful</h1>"
-            b"<p>You can close this window and return to Claude Code.</p>"
+            b"margin:4em auto;padding:2em;text-align:center;color:#222}</style></head><body>"
+            b"<h1>" + PAGE_HEADING + b"</h1>"
+            b"<p>" + PAGE_TEXT + b"</p>"
             b"</body></html>")
     resp = (b"HTTP/1.1 200 OK\r\n"
             b"Content-Type: text/html; charset=utf-8\r\n"
@@ -10178,6 +10147,105 @@ def _send_generic_success(conn):
             b"Connection: close\r\n\r\n" + body)
     try: conn.sendall(resp)
     except Exception: pass
+def _send_refusal(conn, status):
+    body = b"Cleat refused this sign-in request before it reached the box.\n"
+    resp = (b"HTTP/1.1 " + status + b"\r\n"
+            b"Content-Type: text/plain; charset=utf-8\r\n"
+            b"Content-Length: " + str(len(body)).encode() + b"\r\n"
+            b"Connection: close\r\n\r\n" + body)
+    try: conn.sendall(resp)
+    except Exception: pass
+    # The rest of what the browser sent is read and dropped, at most 65536
+    # bytes in one second. A close with unread bytes resets the connection,
+    # and a reset can lose the refusal before the browser reads it.
+    try:
+        conn.shutdown(socket.SHUT_WR)
+        conn.settimeout(1)
+        left = 65536
+        while left > 0:
+            chunk = conn.recv(min(4096, left))
+            if not chunk: break
+            left -= len(chunk)
+    except Exception: pass
+# The head of the browser's request, up to its empty line. It must end within
+# head_max bytes and head_secs seconds in all. Returns the bytes read, then the
+# reason and the status of a refusal, or None twice.
+def _read_head(conn):
+    data = b""
+    deadline = time.monotonic() + head_secs
+    while b"\r\n\r\n" not in data:
+        if len(data) >= head_max:
+            return data, f"request head over {head_max} bytes", b"431 Request Header Fields Too Large"
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return data, f"request head not complete within {head_secs}s", b"408 Request Timeout"
+        conn.settimeout(left)
+        try:
+            chunk = conn.recv(min(4096, head_max - len(data)))
+        except socket.timeout:
+            return data, f"request head not complete within {head_secs}s", b"408 Request Timeout"
+        if not chunk: break
+        data += chunk
+    return data, None, None
+# One docker exec: the request goes in on its stdin, what the box writes comes
+# back on its stdout and stderr. At most reply_max bytes of the two together
+# are held: at the cap the exec is ended and the rest never read. The bound in
+# time is 30 seconds, as it was with communicate(). Returns stdout, stderr, the
+# exit status, whether the bound ended it and whether the cap did.
+def _exchange(argv, data):
+    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    got = {proc.stdout: b"", proc.stderr: b""}
+    sel = selectors.DefaultSelector()
+    sel.register(proc.stdout, selectors.EVENT_READ)
+    sel.register(proc.stderr, selectors.EVENT_READ)
+    if data:
+        os.set_blocking(proc.stdin.fileno(), False)
+        sel.register(proc.stdin, selectors.EVENT_WRITE)
+    else:
+        proc.stdin.close()
+    deadline = time.monotonic() + 30
+    held = 0
+    full = timed_out = False
+    while sel.get_map() and not full:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            timed_out = True
+            break
+        for key, _ in sel.select(left):
+            f = key.fileobj
+            if f is proc.stdin:
+                try:
+                    data = data[os.write(f.fileno(), data):]
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    data = b""
+                if not data:
+                    sel.unregister(f)
+                    f.close()
+                continue
+            chunk = os.read(f.fileno(), 4096)
+            if not chunk:
+                sel.unregister(f)
+                continue
+            chunk = chunk[:reply_max - held]
+            got[f] += chunk
+            held += len(chunk)
+            if held >= reply_max:
+                full = True
+                break
+    sel.close()
+    if not timed_out and not full:
+        try: proc.wait(timeout=max(deadline - time.monotonic(), 0.1))
+        except subprocess.TimeoutExpired: timed_out = True
+    if timed_out or full:
+        proc.kill()
+        try: proc.wait(timeout=2)
+        except subprocess.TimeoutExpired: pass
+    for f in (proc.stdin, proc.stdout, proc.stderr):
+        try: f.close()
+        except Exception: pass
+    return got[proc.stdout], got[proc.stderr], proc.returncode, timed_out, full
 port, cname = int(sys.argv[1]), sys.argv[2]
 srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -10211,18 +10279,14 @@ srv.settimeout(wait_secs)
 try:
     cli, addr = srv.accept()
     _log(f"accepted connection from {addr}")
-    # Read the full HTTP request from the browser
-    cli.settimeout(5)
-    req_data = b""
-    while True:
-        try:
-            chunk = cli.recv(4096)
-            if not chunk: break
-            req_data += chunk
-            # HTTP request ends with \r\n\r\n (GET has no body)
-            if b"\r\n\r\n" in req_data: break
-        except socket.timeout: break
+    # Read the head of the HTTP request from the browser, within its caps.
+    req_data, why, status = _read_head(cli)
     _log(f"got {len(req_data)} bytes from browser")
+    if why:
+        _log(f"{why}: refused, nothing went into the box")
+        _send_refusal(cli, status)
+        cli.close()
+        sys.exit(0)
     # Rewrite Connection: keep-alive → close so the container's server will
     # close the TCP connection after its response.
     req_data = req_data.replace(b"Connection: keep-alive", b"Connection: close      ")
@@ -10230,38 +10294,36 @@ try:
     # Forward to the container: try IPv6 first (Node.js binds to ::1), fall back to IPv4
     # Use `-,ignoreeof` so socat doesn't propagate stdin EOF to the TCP socket,
     # giving the container server time to write its response before closing.
+    # The request counts as handed over when bytes came back, when the exec
+    # ended 0 or when it ran into its bound. What the box wrote is never sent on.
     ok = False
     for proto in ['TCP6', 'TCP']:
-        proc = subprocess.Popen(
-            ['docker', 'exec', '-i', cname, 'socat', '-,ignoreeof', f'{proto}:localhost:{port}'],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        try:
-            stdout, stderr = proc.communicate(input=req_data, timeout=30)
-            errtxt = stderr.decode(errors='replace').strip() if stderr else ''
-            if stdout:
-                _log(f"forwarded OK via {proto}, got {len(stdout)} bytes back")
-                cli.sendall(stdout)
-                ok = True
-                break
-            if proc.returncode == 0:
-                # Connection succeeded, request delivered, but no response bytes.
-                _log(f"delivered via {proto} (empty response, assuming success)")
-                _send_generic_success(cli)
-                ok = True
-                break
-            if 'refused' in errtxt.lower():
-                _log(f"{proto} connection refused, trying next")
-                continue
-            _log(f"{proto} failed rc={proc.returncode} stderr={errtxt}")
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            try: proc.wait(timeout=2)
-            except subprocess.TimeoutExpired: pass
+        stdout, stderr, rc, timed_out, full = _exchange(
+            ['docker', 'exec', '-i', cname, 'socat', '-,ignoreeof', f'{proto}:localhost:{port}'], req_data)
+        if full:
+            _log(f"{proto}: the box wrote {reply_max} bytes or more, the rest was not read")
+        if timed_out:
             _log(f"{proto} timed out, assuming code was delivered")
-            _send_generic_success(cli)
             ok = True
             break
-    if not ok:
+        if stdout:
+            _log(f"forwarded via {proto}, took {len(stdout)} bytes back, none of them go to the browser")
+            ok = True
+            break
+        if rc == 0:
+            # Connection succeeded, request delivered, but no response bytes.
+            _log(f"delivered via {proto} (empty response, assuming success)")
+            ok = True
+            break
+        if b'refused' in stderr.lower():
+            _log(f"{proto} connection refused, trying next")
+            continue
+        _log(f"{proto} failed rc={rc} stderr={_one_line(stderr)}")
+    if ok:
+        # The browser gets cleat's fixed page and no byte the box wrote: no
+        # page of its own, no redirect it picks, no header of its own.
+        _send_generic_success(cli)
+    else:
         _log("forwarding failed on both IPv6 and IPv4")
         cli.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/html\r\n\r\n"
                     b"<h1>Cleat: callback forwarding failed</h1>"
@@ -10278,6 +10340,72 @@ PYEOF
     wait "$_acp_child" && py_rc=0 || py_rc=$?
     _acp_child=""
     _proxy_log "python3 proxy exited with status $py_rc"
+    return
+  fi
+
+  # The fallback of a host with no python3: socat on host → docker exec socat
+  # in container. A raw pipe in both directions, so the answer of the box goes
+  # to the browser here (finding R02 left open by the ruling of 2026-11-27).
+  # Try IPv6 first (Node.js binds to ::1 when given "localhost"), fall back to IPv4
+  # Use ignoreeof on the container side so stdin EOF doesn't kill the TCP read
+  # Retry bind up to 30s if the port is temporarily busy
+  if command -v socat &>/dev/null; then
+    _proxy_log "using socat on host, the fallback of a host with no python3: the answer of the box goes to the browser"
+    local socat_rc=0 _attempt
+    for _attempt in $(seq 1 30); do
+      # SYSTEM:, not EXEC:. socat's EXEC address strips the quotes and splits
+      # the rest on whitespace without ever invoking a shell, so `sh -c
+      # 'docker exec ...'` ran `docker` with NO arguments (the rest became sh's
+      # positional parameters) and the forward returned an EMPTY reply on
+      # every host that has socat. The bug hid because a host without socat
+      # took the python3 branch, which worked. SYSTEM: hands the whole
+      # string to a shell, which is what the `||` fallback needs.
+      #
+      # Inside a SYSTEM: parameter BOTH ',' and ':' are socat's own
+      # separators: an unescaped comma starts the option list and an unescaped
+      # colon ends the parameter, which silently truncated the command at
+      # `TCP6` and dropped the whole IPv4 fallback. Every one of them is
+      # escaped. Both interpolations are safe: the port is digits only
+      # (_extract_callback_port) and the container name is cleat-generated.
+      # Bounded by _ACP_WAIT_SECS, the value the python backend's
+      # srv.settimeout reads. socat has no timeout of its own, so without this
+      # the port the BOX named stays bound until a connection arrives or
+      # teardown runs, and the two backends disagree about how long that is.
+      # The prefix comes from _bounded_argv, which also bounds a stock macOS
+      # with no timeout(1), and it execs, so $! below is still the process the
+      # TERM trap has to reach.
+      #
+      # Which loopback the box listens on is asked FIRST, by a docker exec
+      # that has no -i and so reads nothing. The forward itself then runs
+      # once. The fallback used to be `docker exec -i ... TCP6 || docker exec
+      # -i ... TCP`: the first one read the browser's request off the socket
+      # while its socat in the box was being refused, so the second one
+      # connected with nothing left to send. A box that listens on 127.0.0.1
+      # alone, which Claude Code 2.1.322 does, got an empty request and the
+      # browser an empty reply, on every host that has socat. The python
+      # backend above never had this: it reads the request before it tries.
+      _bounded_argv "$_ACP_WAIT_SECS"
+      ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr" \
+        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
+        2>>"${log_file:-/dev/null}" &
+      _acp_child=$!
+      # socat exits within milliseconds on EADDRINUSE, so a child still alive
+      # after a short settle has bound. Not a probe: a connect would CONSUME the
+      # single connection TCP-LISTEN accepts without `fork`, which is the one
+      # connection the login needs.
+      if [ -n "$ready_file" ]; then
+        sleep 0.3
+        kill -0 "$_acp_child" 2>/dev/null && : > "$ready_file" 2>/dev/null || true
+      fi
+      # Quiet: a socat ended by the perl alarm makes `wait` print bash's
+      # "Alarm clock" job line, which would land in the watcher log as noise.
+      wait "$_acp_child" 2>/dev/null && socat_rc=0 || socat_rc=$?
+      _acp_child=""
+      [[ $socat_rc -eq 1 ]] || break
+      [[ $_attempt -eq 1 ]] && _proxy_log "socat bind failed, retrying..."
+      sleep 1
+    done
+    _proxy_log "socat exited with status $socat_rc"
     return
   fi
 

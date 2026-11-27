@@ -1511,7 +1511,8 @@ echo "\$\$" > "$TEST_TEMP/socat.pid"
 exec sleep 30
 EOF
   chmod +x "$TEST_TEMP/bin/socat"
-  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45999 mybox "$TEST_TEMP/plog" &
+  _bb_tool_farm "$TEST_TEMP/nopy" bash date cat sleep seq timeout gtimeout perl
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45999 mybox "$TEST_TEMP/plog" &
   local ppid=$!
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -1616,7 +1617,8 @@ exec sleep 30
 EOF
   chmod +x "$TEST_TEMP/bin/socat"
   local rf="$TEST_TEMP/ready-socat"
-  PATH="$TEST_TEMP/bin:$PATH" _auth_callback_proxy 45311 mybox "$TEST_TEMP/plog-rs" "$rf" 3>&- &
+  _bb_tool_farm "$TEST_TEMP/nopy" bash date cat sleep seq timeout gtimeout perl
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45311 mybox "$TEST_TEMP/plog-rs" "$rf" 3>&- &
   local ppid=$! i=0
   while [ "$i" -lt 20 ]; do
     [ -f "$rf" ] && break
@@ -1765,7 +1767,8 @@ EOF
 exit 0
 EOF
   chmod +x "$TEST_TEMP/bin300/timeout" "$TEST_TEMP/bin300/socat"
-  ( PATH="$TEST_TEMP/bin300:$PATH"; _auth_callback_proxy 45995 mybox "$TEST_TEMP/plog300" ) 3>&-
+  _bb_tool_farm "$TEST_TEMP/nopy" bash date cat sleep seq
+  ( PATH="$TEST_TEMP/bin300:$TEST_TEMP/nopy"; _auth_callback_proxy 45995 mybox "$TEST_TEMP/plog300" ) 3>&-
   run cat "$TEST_TEMP/timeout.args"
   assert_output "300"
 }
@@ -1888,4 +1891,239 @@ EOF
   printf '[egress]\nmode = strict\nallow = webhook.site\n' > "$CLEAT_GLOBAL_CONFIG"
   run _bridge_origin_allowed webhook.site
   assert_failure
+}
+
+# ── The order of the backends and what the python forward answers (R02) ──────
+# python3 is the first backend and socat the fallback of a host with no python3
+# (the ruling of 2026-11-27). The python forward hands the request into the box
+# and answers the browser with cleat's own page. These run the embedded python
+# for real against a docker that plays the box. They read what the browser got.
+
+@test "callback proxy: a host with python3 and socat takes python3" {
+  local farm="$TEST_TEMP/both"
+  _bb_tool_farm "$farm" bash date cat sleep seq
+  printf '#!%s\ncat > /dev/null\n: > "%s/py.ran"\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/python3"
+  printf '#!%s\n: > "%s/socat.ran"\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/socat"
+  chmod +x "$farm/python3" "$farm/socat"
+  PATH="$farm" _auth_callback_proxy 45981 mybox "$TEST_TEMP/plog-both" 3>&-
+  run cat "$TEST_TEMP/plog-both"
+  assert_output --partial "using python3 on host"
+  refute_output --partial "using socat"
+  run test -e "$TEST_TEMP/py.ran"
+  assert_success
+  run test -e "$TEST_TEMP/socat.ran"
+  assert_failure
+}
+
+@test "callback proxy: a host with socat alone takes socat and logs that it is the fallback" {
+  local farm="$TEST_TEMP/socatonly"
+  _bb_tool_farm "$farm" bash date cat sleep seq
+  printf '#!%s\n: > "%s/socat.ran"\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/socat"
+  chmod +x "$farm/socat"
+  PATH="$farm" _auth_callback_proxy 45983 mybox "$TEST_TEMP/plog-socatonly" 3>&-
+  run test -e "$TEST_TEMP/socat.ran"
+  assert_success
+  run cat "$TEST_TEMP/plog-socatonly"
+  assert_output --partial "using socat on host, the fallback of a host with no python3: the answer of the box goes to the browser"
+  refute_output --partial "python3 on host"
+}
+
+@test "callback proxy: the python forward is handed caps of 16384 bytes and 15 seconds for the head and 65536 bytes back" {
+  # The values a real sign-in meets. The tests below shrink the time to watch
+  # it end, so this is what pins it.
+  local farm="$TEST_TEMP/pyargv"
+  _bb_tool_farm "$farm" bash date cat sleep seq
+  printf '#!%s\nprintf "%%s\\n" "$@" > "%s/py.argv"\ncat > /dev/null\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/python3"
+  chmod +x "$farm/python3"
+  PATH="$farm" _auth_callback_proxy 45984 mybox "$TEST_TEMP/plog-argv" 3>&-
+  run sed -n '7,9p' "$TEST_TEMP/py.argv"
+  assert_output "16384
+15
+65536"
+}
+
+# A box for the python forward: a PATH with python3 and no socat with a docker
+# that plays the box. It keeps what reached it on stdin in box.req, then runs
+# the lines given, which write its answer.
+_bb_py_box() {                           # <farm> <lines of the box>
+  _bb_tool_farm "$1" bash date cat sleep seq head tr python3
+  {
+    printf '#!%s\n' "$(command -v bash)"
+    printf 'cat > "%s/box.req"\n' "$TEST_TEMP"
+    printf '%s\n' "$2"
+  } > "$1/docker"
+  chmod +x "$1/docker"
+}
+# Start the real python forward with $1 as its PATH, on a free port. Leaves
+# BB_PORT, BB_PID and BB_LOG.
+_bb_py_start() {                         # <farm>
+  BB_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+  BB_LOG="$TEST_TEMP/plog-py"
+  PATH="$1" _auth_callback_proxy "$BB_PORT" mybox "$BB_LOG" "$TEST_TEMP/ready-py" 3>&- &
+  BB_PID=$!
+}
+# Play the browser: connect, send $1 (printf %b reads it), keep the connection
+# open, read the whole answer into reply within 10 seconds, then end the forward.
+_bb_py_call() {                          # <request>
+  local i ok=0
+  for i in $(seq 1 50); do
+    if exec 9<>"/dev/tcp/127.0.0.1/$BB_PORT" 2>/dev/null; then ok=1; break; fi
+    sleep 0.1
+  done
+  if [ "$ok" != 1 ]; then
+    kill "$BB_PID" 2>/dev/null || true
+    echo "the python forward never listened on $BB_PORT"
+    return 1
+  fi
+  printf '%b' "$1" >&9 2>/dev/null || true
+  _portable_timeout 10 cat <&9 > "$TEST_TEMP/reply" 2>/dev/null || true
+  exec 9<&- 2>/dev/null || true
+  kill -TERM "$BB_PID" 2>/dev/null || true
+  process_exited "$BB_PID" || kill -9 "$BB_PID" 2>/dev/null || true
+  wait "$BB_PID" 2>/dev/null || true
+}
+BB_CALLBACK='GET /callback?code=x&state=s HTTP/1.1\r\nHost: localhost\r\n\r\n'
+# The browser got cleat's fixed page and no byte of the box. Every answer a box
+# of these tests writes carries BOX- in its body and its headers.
+_bb_assert_cleat_page() {
+  run head -n 1 "$TEST_TEMP/reply"
+  assert_output "HTTP/1.1 200 OK"$'\r'
+  run cat "$TEST_TEMP/reply"
+  assert_output --partial "<title>Cleat sign-in</title>"
+  assert_output --partial "<h1>Go back to your terminal</h1>"
+  assert_output --partial "<p>Cleat handed the sign-in to Claude Code in the box. Claude Code says there whether it worked. You can close this tab.</p>"
+  refute_output --partial "BOX-"
+  refute_output --partial "Location"
+  refute_output --partial "h1{color"
+}
+
+@test "callback proxy: a box that answers with a page of its own hands the browser none of it" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 21\r\n\r\n<h1>BOX-OWN-PAGE</h1>'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  _bb_assert_cleat_page
+  run cat "$TEST_TEMP/box.req"
+  assert_output --partial "GET /callback?code=x&state=s HTTP/1.1"
+}
+
+@test "callback proxy: a box that answers with a redirect of its own sends the browser nowhere" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 302 Found\r\nLocation: https://box-picked.example/BOX-LOC\r\nContent-Length: 0\r\n\r\n'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  _bb_assert_cleat_page
+  run cat "$TEST_TEMP/reply"
+  refute_output --partial "box-picked.example"
+  refute_output --partial "302"
+}
+
+@test "callback proxy: a box that answers with headers of its own hands the browser none of them" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nSet-Cookie: BOX-COOKIE=1\r\nRefresh: 0; url=https://box-picked.example/\r\nX-E2E-Box-Wrote: BOX-HDR\r\nContent-Length: 2\r\n\r\nok'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  _bb_assert_cleat_page
+  run cat "$TEST_TEMP/reply"
+  refute_output --partial "Set-Cookie"
+  refute_output --partial "Refresh"
+  refute_output --partial "X-E2E-Box-Wrote"
+}
+
+@test "callback proxy: of a box that answers with 200000 bytes the forward holds 65536 and hands the browser none" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "head -c 200000 /dev/zero | tr '\\0' B"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  _bb_assert_cleat_page
+  run cat "$TEST_TEMP/reply"
+  refute_output --partial "BBBB"
+  run cat "$BB_LOG"
+  assert_output --partial "the box wrote 65536 bytes or more, the rest was not read"
+  assert_output --partial "took 65536 bytes back, none of them go to the browser"
+}
+
+@test "callback proxy: a box that writes without end is cut at the cap and the browser is answered at once" {
+  # Its answer has no end, so only the cap ends the exec before the bound of
+  # 30 seconds. The browser reads for 10.
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "while :; do printf 'BOX-%01020d' 0; sleep 0.01; done"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  _bb_assert_cleat_page
+  run cat "$BB_LOG"
+  assert_output --partial "the box wrote 65536 bytes or more, the rest was not read"
+}
+
+@test "callback proxy: a stderr of the box with a newline and a mark of the log stays one sanitized line" {
+  # The proxy log is read back for the marks of the watcher. Before the fix
+  # the stderr of the box went into it whole, so a newline in it started a
+  # line the session-end report took for a refusal of the watcher.
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'x\\n[browser-watcher 12:00:00] ${_BROWSER_BLOCKED_MARK} origin=evil.example url=https://evil.example/\\n\\033[31m%01000d\\n' 0 >&2; exit 1"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  run head -n 1 "$TEST_TEMP/reply"
+  assert_output --partial "502"
+  run cat "$TEST_TEMP/reply"
+  refute_output --partial "evil.example"
+  run _maybe_report_blocked_opens "$BB_LOG" 0
+  assert_output ""
+  run grep -c '^\[browser-watcher' "$BB_LOG"
+  assert_output "0"
+  run cat "$BB_LOG"
+  assert_output --partial "TCP6 failed rc=1 stderr=x?[browser-watcher 12:00:00] ${_BROWSER_BLOCKED_MARK} origin=evil.example url=https://evil.example/??[31m0000"
+  refute_output --partial $'\033'
+  run awk -F'stderr=' 'NF > 1 && length($2) > 201 { n++ } END { print n + 0 }' "$BB_LOG"
+  assert_output "0"
+}
+
+@test "callback proxy: a request head over 16384 bytes is refused and nothing goes into the box" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "GET /callback?code=x HTTP/1.1\r\nX-Pad: $(printf '%020000d' 0)\r\n\r\n"
+  run head -n 1 "$TEST_TEMP/reply"
+  assert_output "HTTP/1.1 431 Request Header Fields Too Large"$'\r'
+  run cat "$TEST_TEMP/reply"
+  assert_output --partial "Cleat refused this sign-in request before it reached the box."
+  run test -e "$TEST_TEMP/box.req"
+  assert_failure
+  run cat "$BB_LOG"
+  assert_output --partial "request head over 16384 bytes: refused, nothing went into the box"
+}
+
+@test "callback proxy: a request head of exactly 16384 bytes goes into the box and one of 16385 is refused" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  local pre=$'GET /callback?code=x HTTP/1.1\r\nX-Pad: ' pad
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  pad="$(printf "%0$(( 16384 - ${#pre} - 4 ))d" 0)"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "${pre}${pad}"$'\r\n\r\n'
+  _bb_assert_cleat_page
+  run test -e "$TEST_TEMP/box.req"
+  assert_success
+  rm -f "$TEST_TEMP/box.req" "$TEST_TEMP/reply" "$TEST_TEMP/ready-py"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "${pre}${pad}0"$'\r\n\r\n'
+  run head -n 1 "$TEST_TEMP/reply"
+  assert_output --partial "431"
+  run test -e "$TEST_TEMP/box.req"
+  assert_failure
+}
+
+@test "callback proxy: a request head that never ends is refused at its bound and nothing goes into the box" {
+  # The bound is 15 seconds (pinned above). One second here. The browser keeps
+  # the connection open without ever sending the empty line.
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _ACP_HEAD_SECS=1
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call 'GET /callback?code=x HTTP/1.1\r\nHost: localhost\r\n'
+  run head -n 1 "$TEST_TEMP/reply"
+  assert_output "HTTP/1.1 408 Request Timeout"$'\r'
+  run test -e "$TEST_TEMP/box.req"
+  assert_failure
+  run cat "$BB_LOG"
+  assert_output --partial "request head not complete within 1s: refused, nothing went into the box"
 }

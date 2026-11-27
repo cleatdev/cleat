@@ -32686,7 +32686,9 @@ _account_box_ready() {
   # refused with a recreate instruction it did not need. inspect reads the
   # container's own mount table and works stopped. The same inspect as
   # _container_has_kit_mounts, which looks through a list it holds. Here
-  # docker itself writes into the grep: one write, so no writer is cut off.
+  # docker itself writes into the grep. By the source of the docker CLI it
+  # writes its whole answer with one write, so no writer is cut off. That was
+  # read in the source and never measured on an engine.
   docker inspect "$cname" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null \
     | grep -qx "$_ACCOUNT_BOX_DIR" || return 1
   return 0

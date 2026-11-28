@@ -16183,3 +16183,22 @@ OLD
   run cat "$TEST_TEMP/rr-plog"
   assert_output --partial "timeout waiting for callback (1s)"
 }
+
+# A python3 that is found and does not start (the stub of a Mac without the
+# Command Line Tools, a shim with no interpreter for its pin) ended the
+# sign-in forward at once: socat beside it was never tried and the session end
+# said that the callback port was busy.
+@test "regression vNEXT: a python3 that is found and does not start ended the sign-in forward before socat was tried" {
+  source_cli
+  local farm="$TEST_TEMP/rr2-farm" t p
+  mkdir -p "$farm"
+  for t in bash date cat sleep seq timeout gtimeout perl; do
+    p="$(command -v "$t")" && ln -sf "$p" "$farm/$t"
+  done
+  printf '#!%s\ncat > /dev/null\necho "xcode-select: note: No developer tools were found" >&2\nexit 1\n' "$(command -v bash)" > "$farm/python3"
+  printf '#!%s\n: > "%s/rr2-socat.ran"\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/socat"
+  chmod +x "$farm/python3" "$farm/socat"
+  PATH="$farm" _auth_callback_proxy 45979 mybox "$TEST_TEMP/rr2-plog" "$TEST_TEMP/rr2-ready" 2>/dev/null 3>&-
+  run test -e "$TEST_TEMP/rr2-socat.ran"
+  assert_success
+}

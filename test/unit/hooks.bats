@@ -1609,7 +1609,9 @@ SCRIPT
     builtin command "$@"
   }
 
-  _auth_callback_proxy 12345 fake-container "$log_file"
+  # With neither backend the forward ends with a status of its own.
+  run _auth_callback_proxy 12345 fake-container "$log_file"
+  assert_failure "$_ACP_NO_BACKEND_RC"
 
   [[ -f "$log_file" ]] || { echo "proxy log not written"; return 1; }
   run cat "$log_file"

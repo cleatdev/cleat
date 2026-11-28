@@ -10021,6 +10021,12 @@ _ACP_HEAD_SECS=15
 _ACP_REPLY_MAX=65536
 _ACP_EXEC_SECS=30
 
+# The exit status of a forward that could start no backend at all: neither
+# python3 nor socat ran. The watcher reads it once the forward has ended, so
+# the session end can say that and not blame a busy port. Every other end of
+# the forward is 0.
+_ACP_NO_BACKEND_RC=3
+
 # The argv prefix that bounds a command to $1 seconds of wall clock, left in
 # _BOUNDED_ARGV. timeout(1) where it exists, then Homebrew coreutils' gtimeout,
 # then perl's alarm. A stock macOS has no timeout(1), and every bound written as
@@ -10357,8 +10363,18 @@ PYEOF
     _acp_child=$!
     wait "$_acp_child" && py_rc=0 || py_rc=$?
     _acp_child=""
-    _proxy_log "python3 proxy exited with status $py_rc"
-    return
+    # A python3 that is found and does not run (the stub of a Mac without the
+    # Command Line Tools, a shim with no interpreter for its pin) ends in
+    # failure before it ever bound, so the ready file is not there. Then socat
+    # is tried. A python that bound, one that ended 0 and a TERM end here as
+    # before. With no ready file named there is no telling, so that ends here
+    # too.
+    if [ "$py_rc" -ne 0 ] && [ -n "$ready_file" ] && [ ! -e "$ready_file" ]; then
+      _proxy_log "python3 ended with status $py_rc before it bound, trying socat"
+    else
+      _proxy_log "python3 proxy exited with status $py_rc"
+      return 0
+    fi
   fi
 
   # The fallback of a host with no python3: socat on host → docker exec socat
@@ -10428,10 +10444,11 @@ PYEOF
       sleep 1
     done
     _proxy_log "socat exited with status $socat_rc"
-    return
+    return 0
   fi
 
   _proxy_log "FAILED: neither socat nor python3 available on host"
+  return "$_ACP_NO_BACKEND_RC"
 }
 
 # Atomically claim the URL pending in the bridge file. Prints the URL and returns
@@ -10658,6 +10675,11 @@ _BROWSER_CAPPED_MARK="RATE-CAPPED"
 # (2026-09-20). Same shape as the other two so the same session-end reader can
 # find it.
 _BROWSER_NOBIND_MARK="CALLBACK-UNAVAILABLE"
+# And the case where no forward could be started on this host at all: neither
+# python3 nor socat ran (_ACP_NO_BACKEND_RC). No port was busy, so it has a
+# mark of its own and words of its own at session end. It is no prefix of the
+# mark above and that mark is no prefix of it.
+_BROWSER_NOFORWARD_MARK="NO-SIGNIN-FORWARD"
 # Returns 0 and records the open when it fits under both caps, 1 when a cap is
 # reached. $1 is the ledger path. The watcher always passes one, because with no
 # claim dir outside the mount it does not run at all. Empty, from a direct
@@ -10974,6 +10996,14 @@ _browser_watcher() {
               if [ ! -f "$_bw_ready" ]; then
                 echo "[browser-watcher $(date +%H:%M:%S)] callback proxy never bound port=$cb_port, not opening" >> "$_bw_log"
                 _bind_failed=1
+                # A forward that has ended says by its status whether it could
+                # start a backend at all. One still running is read as before.
+                if ! kill -0 "$_proxy_pid" 2>/dev/null; then
+                  local _bw_prc=0
+                  wait "$_proxy_pid" 2>/dev/null && _bw_prc=0 || _bw_prc=$?
+                  _proxy_pid=""
+                  [ "$_bw_prc" -eq "$_ACP_NO_BACKEND_RC" ] && _bind_failed=2
+                fi
               fi
             fi
           } || {
@@ -10996,7 +11026,9 @@ _browser_watcher() {
         # (see _browser_proxy_log), so the box can neither read it nor choose
         # where these lines land. The copy in the clip dir that older releases
         # kept let it do both.
-        if [ "$_bind_failed" = 1 ]; then
+        if [ "$_bind_failed" = 2 ]; then
+          echo "[browser-watcher $(date +%H:%M:%S)] ${_BROWSER_NOFORWARD_MARK} deferring URL to terminal (no sign-in forward could be started on this host) url=$_clean_url" >> "$_bw_log"
+        elif [ "$_bind_failed" = 1 ]; then
           echo "[browser-watcher $(date +%H:%M:%S)] ${_BROWSER_NOBIND_MARK} deferring URL to terminal (callback port unavailable) url=$_clean_url" >> "$_bw_log"
         elif _browser_should_open "$bridge_mode" "$host_opens_clicks" "$_is_auth" "$_dest_ok"; then
           # Every mode, always included: the bypass lifts the destination gate,
@@ -23873,6 +23905,29 @@ EOF
   return 0
 }
 
+# The same deferral where no sign-in forward could be started on this host:
+# neither python3 nor socat ran. Parsed from the first byte as above and
+# counted from the lines. No URL is printed: with no forward the URL cannot
+# finish a sign-in. The code Claude Code shows can.
+_maybe_report_noforward_opens() {
+  local log="$1" off="${2:-0}" n
+  [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  n="$(_read_bounded "$log" "$_BOX_FILE_READ_MAX" "$(( off + 1 ))" \
+    | grep -c "^[[]browser-watcher [0-9][0-9]:[0-9][0-9]:[0-9][0-9][]] ${_BROWSER_NOFORWARD_MARK} " 2>/dev/null)" || true
+  n="$(printf '%s' "$n" | tr -d '[:space:]')"
+  case "$n" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$n" -gt 0 ] || return 0
+  echo ""
+  if [ "$n" -eq 1 ]; then
+    warn "Did not open ${BOLD}1${RESET} browser URL: cleat could not start its sign-in forward."
+  else
+    warn "Did not open ${BOLD}${n}${RESET} browser URLs: cleat could not start its sign-in forward."
+  fi
+  echo -e "    ${DIM}Neither python3 nor socat could be started on this host.${RESET}"
+  echo -e "    ${DIM}Until one can, sign in by pasting the code Claude Code shows.${RESET}"
+  return 0
+}
+
 # Report the image requests the rate cap refused this session, from the
 # session's window of the watcher log. That log is host-only (logs/), so the
 # box can no longer forge a line into it. The guards are the same second layer
@@ -24097,6 +24152,7 @@ _maybe_report_blocked_opens() {
   # here so every caller of this report gets all three.
   _maybe_report_capped_opens "$log" "$off"
   _maybe_report_nobind_opens "$log" "$off"
+  _maybe_report_noforward_opens "$log" "$off"
   lines="$(_read_bounded "$log" "$_BOX_FILE_READ_MAX" "$(( off + 1 ))" | grep "^[[]browser-watcher [0-9][0-9]:[0-9][0-9]:[0-9][0-9][]] ${_BROWSER_BLOCKED_MARK} origin=[^ ]* url=" 2>/dev/null)" || return 0
   [ -n "$lines" ] || return 0
   n="$(printf '%s\n' "$lines" | grep -c . 2>/dev/null || echo 0)"

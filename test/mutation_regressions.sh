@@ -27422,6 +27422,62 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rr_installer_ls_remote_outside" "not read through the config of the repository the installer was run in" "$INSTALLER" "$INSTALLER_BATS"
 
+# ── A python3 that is found and does not run ─────────────────────────────────
+# The fall-through to socat taken out: the forward ends after python3 again.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^    if \[ "[$]py_rc" -ne 0 \] && \[ -n "[$]ready_file" \] && \[ ! -e "[$]ready_file" \]; then$@    if false; then@
+}
+SED
+try "rr_forward_python_fails_falls_through" "a python3 that is found and does not start ended the sign-in forward"
+try "rr_forward_python_fails_falls_through_unit" "a python3 that ends in failure before it bound is followed by socat" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The fall-through taken for a python3 that bound too.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@ && \[ ! -e "[$]ready_file" \]; then$@; then@
+}
+SED
+try "rr_forward_python_bound_stays" "a python3 that bound and then ended in failure is not followed by socat" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# A forward that could start nothing ends 0, like every other.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^  return "[$]_ACP_NO_BACKEND_RC"$@  return 0@
+}
+SED
+try "rr_forward_no_backend_rc" "a forward that could start no backend ends with its own status" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The watcher writes the mark of the busy port for a forward that could start nothing.
+cat > "$SED_TMP" << 'SED'
+/^_browser_watcher()/,/^}$/{
+  s@^                  \[ "[$]_bw_prc" -eq "[$]_ACP_NO_BACKEND_RC" \] && _bind_failed=2$@                  :@
+}
+SED
+try "rr_noforward_mark" "a forward that could start no backend is logged with its own mark" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The new mark made the old one: the session end blames a busy port again.
+cat > "$SED_TMP" << 'SED'
+s@^_BROWSER_NOFORWARD_MARK="NO-SIGNIN-FORWARD"$@_BROWSER_NOFORWARD_MARK="CALLBACK-UNAVAILABLE"@
+SED
+try "rr_noforward_mark_own" "is never read as a busy port" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The session end without its report of no forward.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_blocked_opens()/,/^}$/{
+  /^  _maybe_report_noforward_opens "[$]log" "[$]off"$/d
+}
+SED
+try "rr_noforward_reported" "a login with no sign-in forward is reported as that" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The report searched instead of parsed from the first byte.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_noforward_opens()/,/^}$/{
+  s@grep -c "^\[\[\]browser-watcher \[0-9\]\[0-9\]:\[0-9\]\[0-9\]:\[0-9\]\[0-9\]\[\]\] [$]{_BROWSER_NOFORWARD_MARK} "@grep -c "${_BROWSER_NOFORWARD_MARK}"@
+}
+SED
+try "rr_noforward_anchored" "counts only from the first byte" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

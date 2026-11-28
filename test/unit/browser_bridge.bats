@@ -2283,3 +2283,173 @@ _bb_recording_tool() {                   # <farm> <name>
     assert_success
   done
 }
+
+# ── A python3 that is found and does not run (2026-11-28) ────────────────────
+# The stub of a Mac without the Command Line Tools or a shim with no
+# interpreter for its pin: command -v finds it, it ends in failure at once.
+# The forward then tries socat. Where neither can start the forward ends with
+# _ACP_NO_BACKEND_RC and the session end says so instead of blaming a port.
+
+# The output with its colours taken out.
+_bb_plain() { printf '%s' "$1" | sed $'s/\033\\[[0-9;]*m//g'; }
+
+# A python3 that runs $2 (shell lines) after reading its stdin.
+_bb_py_stand_in() {                      # <farm> <lines>
+  printf '#!%s\ncat > /dev/null\n%s\n' "$(command -v bash)" "$2" > "$1/python3"
+  chmod +x "$1/python3"
+}
+
+@test "callback proxy: a python3 that ends in failure before it bound is followed by socat, said in one line" {
+  local farm="$TEST_TEMP/pyfails"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  _bb_py_stand_in "$farm" "exit 1"
+  _bb_recording_tool "$farm" socat
+  PATH="$farm" _auth_callback_proxy 45990 mybox "$TEST_TEMP/plog-pyfails" "$TEST_TEMP/ready-pyfails" 3>&-
+  run test -e "$TEST_TEMP/socat.argv"
+  assert_success
+  run grep -c "python3" "$TEST_TEMP/plog-pyfails"
+  assert_output "3"
+  run grep -c "python3 ended with status 1 before it bound, trying socat" "$TEST_TEMP/plog-pyfails"
+  assert_output "1"
+  run grep -c "python3 proxy exited with status" "$TEST_TEMP/plog-pyfails"
+  assert_output "0"
+}
+
+@test "callback proxy: a python3 that bound and then ended in failure is not followed by socat" {
+  local farm="$TEST_TEMP/pyboundfails"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  # The ready file is the sixth argument: -I, -, port, container, log, ready.
+  _bb_py_stand_in "$farm" ': > "$6"; exit 1'
+  _bb_recording_tool "$farm" socat
+  PATH="$farm" _auth_callback_proxy 45991 mybox "$TEST_TEMP/plog-pybf" "$TEST_TEMP/ready-pybf" 3>&-
+  run test -e "$TEST_TEMP/ready-pybf"
+  assert_success
+  run test -e "$TEST_TEMP/socat.argv"
+  assert_failure
+  run cat "$TEST_TEMP/plog-pybf"
+  assert_output --partial "python3 proxy exited with status 1"
+}
+
+@test "callback proxy: a python3 that ended 0 without a bind is not followed by socat" {
+  local farm="$TEST_TEMP/pyzero"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  _bb_py_stand_in "$farm" "exit 0"
+  _bb_recording_tool "$farm" socat
+  PATH="$farm" _auth_callback_proxy 45992 mybox "$TEST_TEMP/plog-pyzero" "$TEST_TEMP/ready-pyzero" 3>&-
+  run test -e "$TEST_TEMP/socat.argv"
+  assert_failure
+  run cat "$TEST_TEMP/plog-pyzero"
+  assert_output --partial "python3 proxy exited with status 0"
+}
+
+@test "callback proxy: a TERM to the forward while python3 runs is not followed by socat" {
+  local farm="$TEST_TEMP/pyterm"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  _bb_py_stand_in "$farm" "echo \$\$ > \"$TEST_TEMP/pyterm.pid\"; exec sleep 30"
+  _bb_recording_tool "$farm" socat
+  PATH="$farm" _auth_callback_proxy 45993 mybox "$TEST_TEMP/plog-pyterm" "$TEST_TEMP/ready-pyterm" 3>&- &
+  local ppid=$! i
+  for i in $(seq 1 50); do
+    [ -s "$TEST_TEMP/pyterm.pid" ] && break
+    sleep 0.1
+  done
+  run test -s "$TEST_TEMP/pyterm.pid"
+  assert_success
+  kill -TERM "$ppid" 2>/dev/null || true
+  process_exited "$ppid" || kill -9 "$ppid" 2>/dev/null || true
+  process_exited "$(cat "$TEST_TEMP/pyterm.pid")" || kill -9 "$(cat "$TEST_TEMP/pyterm.pid")" 2>/dev/null || true
+  run test -e "$TEST_TEMP/socat.argv"
+  assert_failure
+}
+
+@test "callback proxy: a forward that could start no backend ends with its own status, on a bare host and after a failed python3" {
+  local farm="$TEST_TEMP/bare"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  run env PATH="$farm" bash -c 'command -v python3 || command -v socat'
+  assert_failure
+  PATH="$farm" run _auth_callback_proxy 45994 mybox "$TEST_TEMP/plog-bare" "$TEST_TEMP/ready-bare"
+  assert_failure "$_ACP_NO_BACKEND_RC"
+  _bb_py_stand_in "$farm" "exit 1"
+  PATH="$farm" run _auth_callback_proxy 45995 mybox "$TEST_TEMP/plog-bare2" "$TEST_TEMP/ready-bare2"
+  assert_failure "$_ACP_NO_BACKEND_RC"
+  run grep -c "FAILED: neither socat nor python3 available on host" "$TEST_TEMP/plog-bare2"
+  assert_output "1"
+}
+
+@test "callback proxy: a forward that ran a backend ends 0" {
+  local farm="$TEST_TEMP/ends0"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  _bb_recording_tool "$farm" python3
+  PATH="$farm" run _auth_callback_proxy 45996 mybox ""
+  assert_success
+  rm -f "$farm/python3"
+  _bb_recording_tool "$farm" socat
+  PATH="$farm" run _auth_callback_proxy 45996 mybox ""
+  assert_success
+}
+
+@test "browser bridge: a forward that could start no backend is logged with its own mark and opens nothing" {
+  _extract_callback_port() { echo "1455"; return 0; }
+  _auth_callback_proxy() { return "$_ACP_NO_BACKEND_RC"; }
+  _port_in_use() { return 1; }
+  _bw_run_once "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fcb" auto 1 "mybox" "deferring URL"
+  run test -e "$TEST_TEMP/opened.log"
+  assert_failure
+  run grep -c "^\[browser-watcher [0-9:]*\] NO-SIGNIN-FORWARD deferring URL to terminal" "$TEST_TEMP/bridge/proxy-log"
+  assert_output "1"
+  run grep -c "CALLBACK-UNAVAILABLE" "$TEST_TEMP/bridge/proxy-log"
+  assert_output "0"
+}
+
+@test "browser bridge: a forward that ended without a bind for any other reason keeps the mark of the busy port" {
+  _extract_callback_port() { echo "1455"; return 0; }
+  _auth_callback_proxy() { return 0; }
+  _port_in_use() { return 1; }
+  _bw_run_once "https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fcb" auto 1 "mybox" "deferring URL"
+  run grep -c "CALLBACK-UNAVAILABLE deferring URL to terminal" "$TEST_TEMP/bridge/proxy-log"
+  assert_output "1"
+  run grep -c "NO-SIGNIN-FORWARD" "$TEST_TEMP/bridge/proxy-log"
+  assert_output "0"
+}
+
+@test "browser: a login with no sign-in forward is reported as that, in its own words and with no URL" {
+  local log="$TEST_TEMP/noforward-log"
+  printf '[browser-watcher 12:00:01] %s deferring URL to terminal (no sign-in forward could be started on this host) url=https://claude.com/cai/oauth/authorize?code=true\n' \
+    "$_BROWSER_NOFORWARD_MARK" > "$log"
+  run _maybe_report_blocked_opens "$log" 0
+  run _bb_plain "$output"
+  assert_line "  ! Did not open 1 browser URL: cleat could not start its sign-in forward."
+  assert_line "    Neither python3 nor socat could be started on this host."
+  assert_line "    Until one can, sign in by pasting the code Claude Code shows."
+  refute_output --partial "https://"
+  refute_output --partial "busy"
+}
+
+@test "browser: several logins with no sign-in forward are counted from the lines" {
+  local log="$TEST_TEMP/noforward-log" i
+  : > "$log"
+  for i in 1 2 3; do
+    printf '[browser-watcher 12:00:0%s] %s deferring URL to terminal (no sign-in forward could be started on this host) url=https://claude.com/x%s\n' \
+      "$i" "$_BROWSER_NOFORWARD_MARK" "$i" >> "$log"
+  done
+  run _maybe_report_blocked_opens "$log" 0
+  run _bb_plain "$output"
+  assert_line "  ! Did not open 3 browser URLs: cleat could not start its sign-in forward."
+  run grep -c "Neither python3 nor socat" <<< "$output"
+  assert_output "1"
+}
+
+@test "browser: the mark of no sign-in forward counts only from the first byte and is never read as a busy port" {
+  local log="$TEST_TEMP/noforward-log"
+  # A busy port whose URL carries the new mark, and a line of the new mark.
+  printf '[browser-watcher 12:00:01] %s deferring URL to terminal (callback port unavailable) url=https://claude.com/a?x=%s\n' \
+    "$_BROWSER_NOBIND_MARK" "$_BROWSER_NOFORWARD_MARK" > "$log"
+  run _maybe_report_blocked_opens "$log" 0
+  run _bb_plain "$output"
+  assert_output --partial "the callback port it needs was busy on this host"
+  refute_output --partial "could not start its sign-in forward"
+  printf '[browser-watcher 12:00:02] %s deferring URL to terminal (no sign-in forward could be started on this host) url=https://claude.com/b\n' \
+    "$_BROWSER_NOFORWARD_MARK" > "$log"
+  run _maybe_report_nobind_opens "$log" 0
+  assert_output ""
+}

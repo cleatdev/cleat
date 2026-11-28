@@ -16246,6 +16246,41 @@ OLD
   assert_success
 }
 
+# The third attack on the repair (2026-11-28). Only PATH was rebuilt. An
+# empty element of LD_LIBRARY_PATH (the loader reads it as the working
+# directory, the project) or an element inside the project made every tool
+# cleat and its watchers start load a library the box wrote there. The
+# docker here records the loader's lists it was started with. No library is
+# planted: what a child sees is the assertion.
+@test "regression vNEXT: a library the box put into the project was loaded by the tools cleat started when a loader list of the user named the working directory or the project" {
+  local proj="$TEST_TEMP/rt-project" sys="$TEST_TEMP/rt-sys" wrap="$TEST_TEMP/rt-wrap"
+  mkdir -p "$proj/build/lib" "$sys/lib" "$wrap"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+{
+  printf 'L=[%s]\n' "\${LD_LIBRARY_PATH-unset}"
+  printf 'D=[%s]\n' "\${DYLD_LIBRARY_PATH-unset}"
+  printf 'P=[%s]\n' "\${LD_PRELOAD-unset}"
+  printf 'I=[%s]\n' "\${DYLD_INSERT_LIBRARIES-unset}"
+} >> "$TEST_TEMP/rt-env"
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  chmod +x "$wrap/docker"
+  printf '%s\n' "rt-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$proj"
+  run env PATH="$wrap:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+    LD_LIBRARY_PATH=":$sys/lib:$proj/build/lib" DYLD_LIBRARY_PATH="build/lib" \
+    LD_PRELOAD="$proj/build/lib/libc.so.6 libm.so.6" DYLD_INSERT_LIBRARIES="$proj/libx.dylib" "$CLI" ps
+  cd "$TEST_TEMP"
+  run sort -u "$TEST_TEMP/rt-env"
+  assert_line "L=[$sys/lib]"
+  assert_line "D=[unset]"
+  assert_line "P=[libm.so.6]"
+  assert_line "I=[unset]"
+  assert_equal "${#lines[@]}" 4
+}
+
 # The second attack on the repair (2026-11-28). -I does not stop python from
 # importing site, so a .pth file in the site directory of the python3 PATH
 # names was still read. An editable install into a venv outside the project

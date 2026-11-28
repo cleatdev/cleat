@@ -27685,7 +27685,7 @@ try "rr1_safe_path_project" "safe path: an entry at or under the project is drop
 # The physical path of an entry is not compared.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]PWD" "[$]{_roots\[@\]}"; then continue; fi$|      :|
+  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]PWD" "[$]{_roots\[@\]}"; then return 1; fi$|      :|
 }
 SED
 try "rr1_safe_path_physical" "safe path: a link outside the project that leads into it is dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27701,7 +27701,7 @@ try "rr1_safe_path_case" "safe path: an entry under the project spelled in anoth
 # A relative entry is kept.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^      \[\[ "[$]_e" == /\* \]\] || continue$@      [[ -n "$_e" ]] || continue@
+  s@^      \[\[ "[$]_n" == /\* \]\] || return 1$@      [[ -n "$_n" ]] || return 1@
 }
 SED
 try "rr1_safe_path_relative" "safe path: empty, relative and missing entries are dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27735,7 +27735,7 @@ try "rs_safe_path_home_identity" "safe path: a project named like HOME in anothe
 # that leads to a host folder is kept.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]_n" "[$]{_roots\[@\]}"; then continue; fi$|      :|
+  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]_n" "[$]{_roots\[@\]}"; then return 1; fi$|      :|
 }
 SED
 try "rs_safe_path_spelled" "safe path: a link outside the project that leads into it" "$CLI" "$EDGE_CASES_BATS"
@@ -27779,6 +27779,65 @@ cat > "$SED_TMP" << 'SED'
 s@^  _CLEAT_PATH_REBUILT=1$@  :@
 SED
 try "rs_path_rebuilt_mark" "inside a fork copy at a moved fork root ran on the host"
+
+# ── The loader's lists by the rule of PATH ──
+# The directory lists left alone.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s@^      [*]) _m=dirs ;;$@      *) continue ;;@
+}
+SED
+try "rt_loader_dirs" "a loader list of the user named the working directory or the project" "$CLI" "$REGRESSIONS"
+try "rt_loader_dirs_unit" "loader lists: each variable that is set is cleaned by its kind" "$CLI" "$EDGE_CASES_BATS"
+
+# The file lists left alone.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s@^      LD_PRELOAD) _m=preload ;;$@      LD_PRELOAD) continue ;;@
+  s@^      LD_AUDIT|DYLD_INSERT_LIBRARIES) _m=files ;;$@      LD_AUDIT|DYLD_INSERT_LIBRARIES) continue ;;@
+}
+SED
+try "rt_loader_files" "a loader list of the user named the working directory or the project" "$CLI" "$REGRESSIONS"
+try "rt_loader_files_unit" "loader lists: each variable that is set is cleaned by its kind" "$CLI" "$EDGE_CASES_BATS"
+
+# A list with nothing left kept as an empty assignment instead of unset.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s@^      unset "[$]_v"$@      export "$_v="@
+}
+SED
+try "rt_loader_unset" "loader path: a list with nothing left prints nothing and is unset" "$CLI" "$EDGE_CASES_BATS"
+try "rt_loader_unset_binary" "a loader list of the user named the working directory or the project" "$CLI" "$REGRESSIONS"
+
+# The rebuild at the start of the binary leaves the loader's lists alone.
+cat > "$SED_TMP" << 'SED'
+s@^  _cleat_safe_env "[$]{PWD-}" .*@  :@
+SED
+try "rt_loader_called" "a loader list of the user named the working directory or the project" "$CLI" "$REGRESSIONS"
+
+# The second rebuild, at the gate of a session verb, leaves them alone.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^    _cleat_safe_env "[$]_pw" .*@    :@
+}
+SED
+try "rt_loader_gate" "loader path: the gate of a session verb cleans the loader" "$CLI" "$EDGE_CASES_BATS"
+
+# A file list keeps an element with a slash whatever its directory.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@ || _dir_ok "[$]{_d:-/}"; then@ || true; then@
+}
+SED
+try "rt_loader_file_dir" "loader files: an element inside the project or relative with a slash goes" "$CLI" "$EDGE_CASES_BATS"
+
+# LD_PRELOAD parted by colons alone.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^      if \[\[ "[$]_mode" == preload \]\]; then _sep=": "; fi$@      :@
+}
+SED
+try "rt_loader_preload_spaces" "loader files: LD_PRELOAD is parted by spaces too" "$CLI" "$EDGE_CASES_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

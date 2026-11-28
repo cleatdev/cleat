@@ -32,9 +32,31 @@ set -euo pipefail
 # nor a moved fork root before the gate (the foreground of a verb up to the
 # gate runs with the first PATH). Nor the bash that runs this file, which the
 # caller's PATH picked before the first line ran.
+#
+# The loader's search lists are the same hole one layer down. An empty
+# element of LD_LIBRARY_PATH (what export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/x
+# leaves when the variable was unset) is read by the loader as the working
+# directory. A relative element is read from there too. An element inside
+# the project is the box's to fill. A library the box puts in one is loaded
+# by every tool cleat and its watchers start. So _cleat_safe_env cleans the
+# directory lists LD_LIBRARY_PATH, DYLD_LIBRARY_PATH,
+# DYLD_FALLBACK_LIBRARY_PATH, DYLD_FRAMEWORK_PATH and
+# DYLD_FALLBACK_FRAMEWORK_PATH by the rule of PATH, here and at the gate. A
+# list with nothing left is unset, never given the four directories. The
+# file lists LD_PRELOAD (colons and spaces part it), LD_AUDIT and
+# DYLD_INSERT_LIBRARIES keep an element with a slash only when it is
+# absolute and its directory passes the same rule. A bare name stays: the
+# loader looks it up through the cleaned directories. Only a variable that is
+# set is touched. On a Mac with System Integrity Protection on, the loader
+# drops every DYLD_ variable when a protected program such as /usr/bin/env
+# starts, so they are gone before the first line (read, not run here). The
+# mend is applied there all the same, for a Mac with that protection off.
 _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
+# _cleat_safe_path LIST PROJECT HOME CONFIG [MODE]. Without MODE LIST is PATH.
+# MODE dirs: a directory list, printed empty when nothing is left. MODE files:
+# a file list parted by colons. MODE preload: parted by colons and spaces.
 _cleat_safe_path() {
-  local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}"
+  local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}" _mode="${5-}"
   (
     unset CDPATH
     shopt -s nocasematch
@@ -86,24 +108,77 @@ _cleat_safe_path() {
       _add_root "$_home/.claude"
       _add_root "$_home/.config/gh"
     fi
-    _out=""
-    IFS=:
-    for _e in $_p; do
-      [[ "$_e" == /* ]] || continue
-      _n="$_e"
+    # The rule, the one place it is decided for every list: the directory $1
+    # is absolute, can be entered now and neither as written nor as its
+    # physical path is at or under a root.
+    _dir_ok() {
+      local _n="$1"
+      [[ "$_n" == /* ]] || return 1
       while [[ "$_n" == */ && "$_n" != / ]]; do _n="${_n%/}"; done
-      if [[ ${#_roots[@]} -gt 0 ]] && _under "$_n" "${_roots[@]}"; then continue; fi
-      cd -P -- "$_n" 2>/dev/null || continue
-      if [[ ${#_roots[@]} -gt 0 ]] && _under "$PWD" "${_roots[@]}"; then continue; fi
-      _out="${_out:+$_out:}$_e"
-    done
-    printf '%s' "${_out:-$_SAFE_PATH_FALLBACK}"
+      if [[ ${#_roots[@]} -gt 0 ]] && _under "$_n" "${_roots[@]}"; then return 1; fi
+      cd -P -- "$_n" 2>/dev/null || return 1
+      if [[ ${#_roots[@]} -gt 0 ]] && _under "$PWD" "${_roots[@]}"; then return 1; fi
+      return 0
+    }
+    _out=""
+    if [[ "$_mode" == files || "$_mode" == preload ]]; then
+      # Each kept element after the first keeps the separators that stood
+      # before it.
+      _sep=":"
+      if [[ "$_mode" == preload ]]; then _sep=": "; fi
+      _rest="$_p"
+      _gap="${_rest%%[!$_sep]*}"
+      _rest="${_rest#"$_gap"}"
+      while [[ -n "$_rest" ]]; do
+        _e="${_rest%%[$_sep]*}"
+        _rest="${_rest#"$_e"}"
+        _s="${_rest%%[!$_sep]*}"
+        _rest="${_rest#"$_s"}"
+        _d="${_e%/*}"
+        if [[ "$_e" != */* ]] || _dir_ok "${_d:-/}"; then
+          if [[ -n "$_out" ]]; then _out="$_out$_gap$_e"; else _out="$_e"; fi
+        fi
+        _gap="$_s"
+      done
+    else
+      IFS=:
+      for _e in $_p; do
+        _dir_ok "$_e" || continue
+        _out="${_out:+$_out:}$_e"
+      done
+    fi
+    if [[ -z "$_mode" ]]; then
+      printf '%s' "${_out:-$_SAFE_PATH_FALLBACK}"
+    else
+      printf '%s' "$_out"
+    fi
   )
+}
+# _cleat_safe_env PROJECT HOME CONFIG cleans the loader's lists that are set
+# by the rule of PATH and unsets each one with nothing left.
+_cleat_safe_env() {
+  local _v _m _val
+  for _v in LD_LIBRARY_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH \
+    DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES; do
+    [[ -n "${!_v+x}" ]] || continue
+    case "$_v" in
+      LD_PRELOAD) _m=preload ;;
+      LD_AUDIT|DYLD_INSERT_LIBRARIES) _m=files ;;
+      *) _m=dirs ;;
+    esac
+    _val="$(_cleat_safe_path "${!_v}" "${1-}" "${2-}" "${3-}" "$_m")"
+    if [[ -n "$_val" ]]; then
+      export "$_v=$_val"
+    else
+      unset "$_v"
+    fi
+  done
 }
 _CLEAT_PATH_REBUILT=0
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   PATH="$(_cleat_safe_path "${PATH-}" "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat")"
   export PATH
+  _cleat_safe_env "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat"
   _CLEAT_PATH_REBUILT=1
 fi
 
@@ -14359,15 +14434,16 @@ _EG_GATE_CN=""
 _egress_require() {                      # <cname> <verb> [started]
   local _c="$1" _kind _ws _here=0 _pw
   # Every session verb passes here before it starts a watcher or a forward.
-  # PATH is rebuilt once more against the directory this box mounts at
-  # /workspace: the project the verb resolved, or the copy of a fork box
-  # wherever [fork] dir puts it. The rebuild at the start of the binary knew
-  # only the working directory. Only where that rebuild ran.
+  # PATH and the loader's lists are rebuilt once more against the directory
+  # this box mounts at /workspace: the project the verb resolved, or the copy
+  # of a fork box wherever [fork] dir puts it. The rebuild at the start of the
+  # binary knew only the working directory. Only where that rebuild ran.
   if [ "$_CLEAT_PATH_REBUILT" = 1 ]; then
     _pw="${_RESOLVED_PROJECT:-$PWD}"
     if _box_is_fork "$_c" 2>/dev/null; then _pw="$(_fork_dir "$_c")"; fi
     PATH="$(_cleat_safe_path "${PATH-}" "$_pw" "${HOME-}" "$CLEAT_CONFIG_DIR")"
     export PATH
+    _cleat_safe_env "$_pw" "${HOME-}" "$CLEAT_CONFIG_DIR"
   fi
   _EG_REFUSED=""
   _EG_CAGED=0

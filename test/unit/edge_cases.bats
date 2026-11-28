@@ -492,3 +492,132 @@ _sp_tree() {
   run printf '%s' "$PWD"
   assert_output "$before"
 }
+
+# ── The loader's lists by the rule of PATH ───────────────────────────────────
+# An empty or relative element of a library path is read by the loader from
+# the working directory, the project. An element inside the project is the
+# box's to fill.
+
+@test "loader path: an empty element first, last or in the middle is dropped" {
+  _sp_tree
+  mkdir -p "$SP/sys/lib"
+  run _cleat_safe_path ":$SP/sys/lib" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/lib"
+  run _cleat_safe_path "$SP/sys/lib:" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/lib"
+  run _cleat_safe_path "$SP/sys/lib::$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/lib:$SP/sys/bin"
+}
+
+@test "loader path: a relative element and one inside the project as written or through a link are dropped" {
+  _sp_tree
+  mkdir -p "$SP/proj/build/lib" "$SP/sys/lib"
+  ln -s "$SP/proj/build/lib" "$SP/links/buildlib"
+  cd "$SP/proj"
+  run _cleat_safe_path "build/lib:$SP/sys/lib:./build/lib" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/lib"
+  # A relative element that leads to a host folder from any directory the
+  # rule may stand in: only being relative drops it.
+  local up="../../../../../../../../../../../../../../../../../../../../${SP#/}/sys/lib"
+  run _cleat_safe_path "$up:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/proj/build/lib:$SP/sys/lib" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/lib"
+  run _cleat_safe_path "$SP/links/buildlib:$SP/sys/lib" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/lib"
+}
+
+@test "loader path: a list with nothing left prints nothing and is unset, never the system's directories" {
+  _sp_tree
+  run _cleat_safe_path ":$SP/proj:." "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_success
+  assert_output ""
+  cd "$SP/proj"
+  export LD_LIBRARY_PATH=":$SP/proj" DYLD_FALLBACK_LIBRARY_PATH="$SP/proj" LD_PRELOAD="$SP/proj/libc.so.6"
+  _cleat_safe_env "$SP/proj" "$SP/home" "$SP_CFG"
+  cd "$TEST_TEMP"
+  run printf '%s' "${LD_LIBRARY_PATH-unset}"
+  assert_output "unset"
+  run printf '%s' "${DYLD_FALLBACK_LIBRARY_PATH-unset}"
+  assert_output "unset"
+  run printf '%s' "${LD_PRELOAD-unset}"
+  assert_output "unset"
+}
+
+@test "loader files: an element inside the project or relative with a slash goes and a bare name stays" {
+  _sp_tree
+  mkdir -p "$SP/proj/lib" "$SP/sys/lib"
+  cd "$SP/proj"
+  run _cleat_safe_path "$SP/proj/lib/libx.so:libm.so.6:lib/liby.so:$SP/sys/lib/libz.so" \
+    "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output "libm.so.6:$SP/sys/lib/libz.so"
+  run _cleat_safe_path "$SP/proj/lib/libx.so:./liby.so" "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output ""
+}
+
+@test "loader files: LD_PRELOAD is parted by spaces too and keeps the separators the user wrote" {
+  _sp_tree
+  mkdir -p "$SP/proj/lib" "$SP/sys/lib"
+  run _cleat_safe_path " libm.so.6 $SP/proj/lib/libx.so:$SP/sys/lib/libz.so  libq.so " \
+    "$SP/proj" "$SP/home" "$SP_CFG" preload
+  assert_output "libm.so.6:$SP/sys/lib/libz.so  libq.so"
+  # LD_AUDIT is parted by colons alone, so a space stays inside its element.
+  mkdir -p "$SP/sys/a b"
+  run _cleat_safe_path "$SP/sys/a b/libz.so:$SP/proj/lib/libx.so" "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output "$SP/sys/a b/libz.so"
+}
+
+@test "loader lists: each variable that is set is cleaned by its kind and one that is not set stays unset" {
+  _sp_tree
+  mkdir -p "$SP/proj/lib" "$SP/sys/lib"
+  local v
+  cd "$SP/proj"
+  for v in LD_LIBRARY_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH; do
+    export "$v=:$SP/sys/lib:$SP/proj/lib"
+  done
+  export LD_PRELOAD="$SP/proj/lib/a.so libm.so.6" LD_AUDIT="$SP/sys/lib/b.so:lib/c.so"
+  unset DYLD_INSERT_LIBRARIES
+  _cleat_safe_env "$SP/proj" "$SP/home" "$SP_CFG"
+  local dirs="$LD_LIBRARY_PATH|$DYLD_LIBRARY_PATH|$DYLD_FALLBACK_LIBRARY_PATH|$DYLD_FRAMEWORK_PATH|$DYLD_FALLBACK_FRAMEWORK_PATH"
+  local files="${LD_PRELOAD-unset}|${LD_AUDIT-unset}|${DYLD_INSERT_LIBRARIES-unset}"
+  # Out of the way before any tool of the test runs: b.so is no library.
+  unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT
+  cd "$TEST_TEMP"
+  run printf '%s' "$dirs"
+  assert_output "$SP/sys/lib|$SP/sys/lib|$SP/sys/lib|$SP/sys/lib|$SP/sys/lib"
+  run printf '%s' "$files"
+  assert_output "libm.so.6|$SP/sys/lib/b.so|unset"
+}
+
+# A session verb cleans the loader's lists once more at its gate, against the
+# directory it mounts: here a project handed in as the argument while the
+# working directory is elsewhere. The sourced CLI rebuilt nothing at its
+# start, so only the gate can drop the project's lib. The docker records the
+# list the session's exec was started with.
+@test "loader path: the gate of a session verb cleans the loader's lists against the project it mounts" {
+  local proj="$TEST_TEMP/lp-project" other="$TEST_TEMP/lp-elsewhere" sys="$TEST_TEMP/lp-sys"
+  local wrap="$TEST_TEMP/lp-wrap" cname
+  mkdir -p "$proj/lib" "$other" "$sys/lib" "$wrap"
+  cname="$(container_name_for "$proj")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+case "\$*" in
+  "exec -it "*) printf 'L=[%s] P=[%s]\n' "\${LD_LIBRARY_PATH-unset}" "\${LD_PRELOAD-unset}" >> "$TEST_TEMP/lp-env" ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  chmod +x "$wrap/docker"
+  cd "$other"
+  run _portable_timeout 30 env LD_LIBRARY_PATH="$sys/lib:$proj/lib" LD_PRELOAD="$proj/lib/x.so" bash -c '
+    source "$1"
+    set +e
+    _CLEAT_PATH_REBUILT=1
+    PATH="$2:$3:$PATH"
+    cmd_login "$4"
+  ' _ "$CLI" "$wrap" "$MOCK_BIN" "$proj"
+  cd "$TEST_TEMP"
+  run cat "$TEST_TEMP/lp-env"
+  assert_output "L=[$sys/lib] P=[unset]"
+}

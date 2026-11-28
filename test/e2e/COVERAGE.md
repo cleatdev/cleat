@@ -444,7 +444,8 @@ rc
 
 The first launch creates the caged box. If Claude Code opens on a sign-in screen, sign in: that
 is item 4 done early. It does not open on the Bypass Permissions warning: cleat keeps Claude
-Code's acceptance of that mode in the box's settings (finding T2-2, ruled and built 2026-11-27).
+Code's acceptance of that mode in the box's settings (finding T2-2, ruled 2026-11-27 and built
+2026-11-28).
 If the warning comes, that is a fail: press Down and then Enter to go on and note it. Look for a
 row that starts `Egress:     strict` in the launch summary.
 Then send:
@@ -518,9 +519,10 @@ What is yours here:
   keep Claude Code from calling them. The second of those only a signed-in session can show.
 
 What to expect in the report today. The pass line is `! 1 destination was denied by egress
-policy this session` with the row of the host you asked for. Claude Code 2.1.322 to 2.1.332
-calls `downloads.claude.ai` and `raw.githubusercontent.com` by itself at every start of its
-screen, now and then `cafe.github.com` too (finding T2-1, ruled and built 2026-11-27). The
+policy this session` with the row of the host you asked for. Claude Code 2.1.322, 2.1.323 and
+2.1.332 call `downloads.claude.ai` and `raw.githubusercontent.com` by themselves at every start
+of their screen. The GitHub CLI calls `cafe.github.com` now and then (finding T2-1, ruled
+2026-11-27 and built 2026-11-28). The
 policy still denies them. The report names them below the amber line in a block of their own
 that is no warning: `▸ N destinations the tools in the box call by themselves were denied`, a
 row for each and the line `Expected in every session. If something you ran needed one: cleat

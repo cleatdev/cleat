@@ -16277,10 +16277,10 @@ OLD
 
 # For the two tests below: a docker in $TEST_TEMP/wrap whose interactive exec
 # hands the watcher an authorize URL at an unlisted origin and returns once
-# the watcher has refused it, and in $2 a planted copy of each tool a watcher
-# or cleat may start. Each runs the real one, so the session goes on as it
-# would, and notes in $TEST_TEMP/<tool>.ran that it ran once the session's own
-# exec had begun, when the watchers run.
+# the watcher has refused it. In $2 a planted copy of each tool a watcher or
+# cleat may start. Each runs the real one, so the session goes on as it would.
+# Each notes in $TEST_TEMP/<tool>.ran that it ran once the session's own exec
+# had begun, when the watchers run.
 _rs_session_farm() {                     # <cname> <planted bin>
   local cname="$1" fbin="$2" wrap="$TEST_TEMP/wrap" t real
   local clip="$HOME/.config/cleat/run/$cname/clip" blog="$HOME/.config/cleat/run/$cname/bridge/proxy-log"

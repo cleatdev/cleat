@@ -25272,6 +25272,9 @@ URM_PY
 # file. Idempotent enough for the recreate rail (the overlay is rewritten from
 # scratch each cmd_run). Fails LOUD and leaves the guard on if jq is missing or
 # errors: the safe direction is the prompt staying, never silently-off.
+# It still reads the overlay back after cleat wrote it, which a running box can
+# write in between. That stays as released, behind its opt-in cap: the
+# acceptance of Bypass Permissions no longer reads the overlay (2026-11-28).
 _inject_unsafe_rm_hook() {
   local settings_file="$1"
   if ! command -v jq >/dev/null 2>&1; then
@@ -25293,29 +25296,23 @@ _inject_unsafe_rm_hook() {
   fi
 }
 
-# Keep Claude Code's acceptance of Bypass Permissions in the box's global
+# Claude Code's acceptance of Bypass Permissions, kept in the box's global
 # settings overlay. Claude Code saves it as skipDangerousModePermissionPrompt in
 # the user settings.json, which in a box is this overlay. Every launch rewrites
-# the overlay from the host file. So without this the acceptance was gone at
+# the overlay from the host file. So without the key the acceptance was gone at
 # each launch and Claude Code asked again, its marked choice "No, exit".
 # This weakens nothing: cleat starts Claude Code with --dangerously-skip-permissions
 # in the box by design. The key only takes away the question about that mode, in the box alone.
-# Written in place: the file is a single-file bind mount of a box that may run,
-# so its inode stays. It goes through a variable written only when jq produced
-# something. With no jq it does nothing: the overlay cleat then writes itself
-# (_SETTINGS_OVERLAY_EMPTY) holds the key. Never the host file, never a project overlay.
-_inject_bypass_acceptance() {
-  local settings_file="$1" _out
-  command -v jq >/dev/null 2>&1 || return 0
-  _out="$(jq '.skipDangerousModePermissionPrompt = true' "$settings_file" 2>/dev/null)" || _out=""
-  if [[ -n "$_out" ]]; then
-    printf '%s\n' "$_out" > "$settings_file"
-  fi
-  return 0
-}
-
+#
+# The key is set inside the jq programs that read the HOST file, in cmd_run and
+# in _refresh_settings_overlays, so the overlay is written once with it and
+# never read back for it (2026-11-28). A running box can write that file at any
+# time: a reader of it after the write read the box's bytes. A nested file
+# of under 1 MiB grew to 256 MB in jq's output. Never the host file, never a
+# project overlay.
+#
 # What cleat writes as the global overlay when it has nothing of the host's to
-# write: no host file, an empty one, one jq could not read, or no jq at all.
+# write: no host file, an empty one, one jq could not read at create, or no jq.
 _SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true}'
 
 # Create a missing file bind target, and never write through what is already
@@ -25559,6 +25556,7 @@ cmd_run() {
               ]
             ])
           else . end
+          | .skipDangerousModePermissionPrompt = true
         ' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
         if [[ -n "$_forwarded" ]]; then
           echo "$_forwarded" > "$settings_overlay_dir/settings.json"
@@ -25566,7 +25564,7 @@ cmd_run() {
         fi
       else
         local _stripped
-        _stripped="$(jq 'del(.hooks)' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
+        _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
         if [[ -n "$_stripped" ]]; then
           echo "$_stripped" > "$settings_overlay_dir/settings.json"
           _overlay_ok=true
@@ -25574,10 +25572,11 @@ cmd_run() {
       fi
     fi
   fi
+  # Either jq program above sets the acceptance of Bypass Permissions while it
+  # reads the host file (see _SETTINGS_OVERLAY_EMPTY), so nothing is read back
+  # out of the overlay for it.
   if ! $_overlay_ok; then
     printf '%s\n' "$_SETTINGS_OVERLAY_EMPTY" > "$settings_overlay_dir/settings.json"
-  else
-    _inject_bypass_acceptance "$settings_overlay_dir/settings.json"
   fi
 
   # ── unsafe-rm guard capability ─────────────────────────────────────────────
@@ -26101,6 +26100,19 @@ _project_settings_snapshot() {
   return 0
 }
 
+# Write the global settings overlay of a box that may run, in place: it is a
+# single-file bind mount, so its inode stays. The box can take the write bit
+# away (chmod 0444 on its side changes the host file), so the owner gets it
+# back first. A write that still fails is one warn line and the launch goes on
+# with the settings the box had, never a raw error of the shell that ends cleat.
+_settings_overlay_write() {              # <file> <content> <cname>
+  [ -w "$1" ] || chmod u+w "$1" 2>/dev/null || true
+  if { printf '%s\n' "$2" > "$1"; } 2>/dev/null; then return 0; fi
+  warn "Could not write the settings of ${BOLD}${3}${RESET}. It keeps the ones it had."
+  _EC_SAID=1
+  return 1
+}
+
 # Refresh the settings overlays from the host files (the user may have changed
 # hooks between sessions) and re-inject or drop the unsafe-rm hook to match the
 # caps resolved for THIS launch. cmd_resume and cmd_start both call it: only
@@ -26111,47 +26123,58 @@ _refresh_settings_overlays() {
   local cname="$1" project="$2"
   local settings_overlay_dir="$CLEAT_RUN_DIR/${cname}/settings"
   if [[ -d "$settings_overlay_dir" ]] && command -v jq &>/dev/null; then
-    # Global settings overlay
+    # Global settings overlay. _rso_wrote is 0 where nothing was written (or
+    # the write failed), so the unsafe-rm hook below is not put on a file
+    # cleat did not just write.
+    local _rso_wrote=1
     if [[ -f "${HOME}/.claude/settings.json" ]]; then
       # Into a variable, then written only if jq produced something. A redirect
       # truncates its target BEFORE jq runs, so a host settings.json with a
       # stray comma left the box with a zero-byte overlay: hook forwarding off
       # and the unsafe-rm guard gone, both without a word. The create path has
       # always written through a variable. This one now matches it.
+      # Each program sets the acceptance of Bypass Permissions while it reads
+      # the host file, so the overlay is never read back for it.
       local _rso=""
-      if cap_is_active hooks; then
-        _rso="$(jq '
-          if .hooks then
-            .hooks |= with_entries(.value |= [.[] |
-              .hooks = [.hooks[] | select(.type == "command") |
-                .command = "cat >> /var/log/cleat/events.jsonl" | .async = true
-              ]
-            ])
-          else . end
-        ' "${HOME}/.claude/settings.json" 2>/dev/null)" || _rso=""
+      if [[ -s "${HOME}/.claude/settings.json" ]]; then
+        if cap_is_active hooks; then
+          _rso="$(jq '
+            if .hooks then
+              .hooks |= with_entries(.value |= [.[] |
+                .hooks = [.hooks[] | select(.type == "command") |
+                  .command = "cat >> /var/log/cleat/events.jsonl" | .async = true
+                ]
+              ])
+            else . end
+            | .skipDangerousModePermissionPrompt = true
+          ' "${HOME}/.claude/settings.json" 2>/dev/null)" || _rso=""
+        else
+          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || _rso=""
+        fi
+        if [[ -n "$_rso" ]]; then
+          _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0
+        else
+          warn "Could not read ${BOLD}~/.claude/settings.json${RESET}, so ${BOLD}${cname}${RESET} keeps the settings it already had."
+          echo -e "    ${DIM}Check that the file is valid JSON. Host hooks and the unsafe-rm guard follow it.${RESET}"
+          _EC_SAID=1
+        fi
       else
-        _rso="$(jq 'del(.hooks)' "${HOME}/.claude/settings.json" 2>/dev/null)" || _rso=""
+        # An empty host file has nothing of the host's to write, as at create.
+        _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
       fi
-      if [[ -n "$_rso" ]]; then
-        printf '%s\n' "$_rso" > "$settings_overlay_dir/settings.json"
-        _inject_bypass_acceptance "$settings_overlay_dir/settings.json"
-      else
-        warn "Could not read ${BOLD}~/.claude/settings.json${RESET}, so ${BOLD}${cname}${RESET} keeps the settings it already had."
-        echo -e "    ${DIM}Check that the file is valid JSON. Host hooks and the unsafe-rm guard follow it.${RESET}"
-        _EC_SAID=1
-      fi
-      # This refresh REWRITES settings.json from the host file, which drops the
-      # unsafe-rm hook cmd_run injected at create. Without re-injecting here the
-      # cap silently stops working after a resume and the delete prompt returns.
-      if cap_is_active unsafe-rm && [[ -s "$settings_overlay_dir/settings.json" ]]; then
-        _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"
-      fi
-    elif [[ -f "$settings_overlay_dir/settings.json" && ! -L "$settings_overlay_dir/settings.json" ]] \
-        && [ "$(_path_size "$settings_overlay_dir/settings.json")" -le "$_BOX_FILE_READ_MAX" ]; then
-      # No host file: nothing to rewrite, but a box made before the acceptance
-      # was kept gets it here, at its next launch, with no recreate. The box
-      # may have written this file, so jq reads it only under the usual bound.
-      _inject_bypass_acceptance "$settings_overlay_dir/settings.json"
+    elif [[ -f "$settings_overlay_dir/settings.json" && ! -L "$settings_overlay_dir/settings.json" ]]; then
+      # No host file: nothing of the host's to write. The constant is written
+      # in place, so a box made before the acceptance was kept gets it at its
+      # next launch with no recreate. Nothing the box wrote is read.
+      _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
+    else
+      _rso_wrote=0
+    fi
+    # This refresh REWRITES settings.json, which drops the unsafe-rm hook
+    # cmd_run injected at create. Without re-injecting here the cap silently
+    # stops working after a resume and the delete prompt returns.
+    if [[ "$_rso_wrote" = 1 ]] && cap_is_active unsafe-rm && [[ -s "$settings_overlay_dir/settings.json" ]]; then
+      _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"
     fi
     # Project-level settings overlays (only when .claude/ exists). From the tree
     # cmd_run built them from: a fork box's own copy, never the live project.

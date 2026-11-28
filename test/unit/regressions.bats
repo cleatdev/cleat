@@ -16202,3 +16202,23 @@ OLD
   run test -e "$TEST_TEMP/rr2-socat.ran"
   assert_success
 }
+
+# CAGE-2 and GAP-2 of the final review: cleat had jq read the box's settings
+# overlay back after it wrote it, to add the acceptance of Bypass Permissions.
+# A running box writes that file whenever it likes. A nested file of under
+# 1 MiB grew to 256 MB in jq's output, held whole in the memory of cleat on the
+# host. The key is now set while the host file is read.
+@test "regression vNEXT: the refresh read back the settings file a box can write, so what the box wrote there set the size of what cleat held" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  source_cli
+  local dir="$CLEAT_RUN_DIR/nested-box/settings" i nest="1"
+  mkdir -p "$dir" "$TEST_TEMP/nproj"
+  for i in $(seq 1 60); do nest="{\"a\":[$nest]}"; done
+  printf '%s\n' "$nest" > "$dir/settings.json"
+  rm -f "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=()
+  run _refresh_settings_overlays "nested-box" "$TEST_TEMP/nproj"
+  assert_success
+  run cat "$dir/settings.json"
+  assert_output "$_SETTINGS_OVERLAY_EMPTY"
+}

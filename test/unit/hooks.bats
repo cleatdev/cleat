@@ -3215,12 +3215,14 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   local dir="$CLEAT_RUN_DIR/bypass-box/settings" shape
   mkdir -p "$dir" "$TEST_TEMP/proj"
   ACTIVE_CAPS=(hooks)
-  for shape in missing object false true hooks; do
+  for shape in missing empty object false true hooks; do
     # The overlay of a box made before the acceptance was kept.
     printf '{"model":"sonnet"}\n' > "$dir/settings.json"
     _bypass_host_shape "$shape"
     run _refresh_settings_overlays "bypass-box" "$TEST_TEMP/proj"
     assert_success
+    # An empty host file is nothing to warn about: cleat writes its own.
+    refute_output --partial "Could not read"
     run jq -r --arg s "$shape" '$s + " " + (.skipDangerousModePermissionPrompt | tostring)' "$dir/settings.json"
     assert_output "$shape true"
   done
@@ -3319,6 +3321,95 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   assert_output --partial "Could not read"
   run cmp "$dir/settings.json" "$TEST_TEMP/overlay-before"
   assert_success
+}
+
+# A jq that keeps every file it is handed by name, then runs the real one.
+_bypass_recording_jq() {                 # <dir>
+  local real; real="$(command -v jq)"
+  mkdir -p "$1"
+  printf '#!%s\nfor a; do [ -f "$a" ] && printf "%%s\\n" "$a" >> "%s/jq.files"; done\nexec "%s" "$@"\n' \
+    "$(command -v bash)" "$TEST_TEMP" "$real" > "$1/jq"
+  chmod +x "$1/jq"
+}
+
+@test "bypass acceptance: cleat never reads the overlay back for the key, at create or at the refresh" {
+  command -v jq >/dev/null 2>&1 || skip "the programs need jq on the host"
+  mock_docker_images "cleat"
+  _bypass_recording_jq "$TEST_TEMP/recjq"
+  local proj="$TEST_TEMP/noreadback" cname overlay shape caps
+  mkdir -p "$proj"
+  cname="$(container_name_for "$proj")"
+  overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  for caps in hooks ""; do
+    printf '[caps]\n%s\n' "$caps" > "$CLEAT_GLOBAL_CONFIG"
+    _bypass_host_shape hooks
+    PATH="$TEST_TEMP/recjq:$PATH" run cmd_run "$proj"
+    assert_success
+    ACTIVE_CAPS=()
+    [ -z "$caps" ] || ACTIVE_CAPS=(hooks)
+    for shape in object empty missing hooks; do
+      _bypass_host_shape "$shape"
+      PATH="$TEST_TEMP/recjq:$PATH" run _refresh_settings_overlays "$cname" "$proj"
+      assert_success
+      run jq -r '.skipDangerousModePermissionPrompt' "$overlay"
+      assert_output "true"
+    done
+  done
+  # The stand-in was used: it read the host file.
+  run grep -c "/.claude/settings.json$" "$TEST_TEMP/jq.files"
+  refute_output "0"
+  run grep -cxF "$overlay" "$TEST_TEMP/jq.files"
+  assert_output "0"
+}
+
+# The refresh as the binary runs it: strict mode in a subshell of its own.
+_bypass_strict_refresh() {               # <cname> <project>
+  ( set -euo pipefail; _refresh_settings_overlays "$1" "$2"; echo "the launch went on" )
+}
+
+@test "bypass acceptance: a box that made its settings file read-only gets it written again under the strict mode" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  [ "$(id -u)" != 0 ] || skip "root writes a file of mode 0444"
+  local dir="$CLEAT_RUN_DIR/ro-box/settings" before
+  mkdir -p "$dir" "$TEST_TEMP/proj"
+  printf '{"model":"sonnet"}\n' > "$dir/settings.json"
+  chmod 0444 "$dir/settings.json"
+  before="$(_inode "$dir/settings.json")"
+  printf '{"model":"opus"}\n' > "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=()
+  run _bypass_strict_refresh "ro-box" "$TEST_TEMP/proj"
+  assert_success
+  assert_line "the launch went on"
+  refute_output --partial "ermission denied"
+  run jq -r '.model + " " + (.skipDangerousModePermissionPrompt | tostring)' "$dir/settings.json"
+  assert_output "opus true"
+  run _inode "$dir/settings.json"
+  assert_output "$before"
+}
+
+@test "bypass acceptance: a settings file that stays read-only is one warn line and the launch goes on" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  [ "$(id -u)" != 0 ] || skip "root writes a file of mode 0444"
+  local dir="$CLEAT_RUN_DIR/ro2-box/settings" shape
+  mkdir -p "$dir" "$TEST_TEMP/proj"
+  # A chmod that cannot give the bit back.
+  chmod() { return 1; }
+  ACTIVE_CAPS=()
+  for shape in object missing; do
+    rm -f "$dir/settings.json"
+    printf '{"model":"sonnet"}\n' > "$dir/settings.json"
+    command chmod 0444 "$dir/settings.json"
+    _bypass_host_shape "$shape"
+    run _bypass_strict_refresh "ro2-box" "$TEST_TEMP/proj"
+    assert_success
+    assert_line "the launch went on"
+    refute_output --partial "ermission denied"
+    run grep -c "Could not write the settings of" <<< "$output"
+    assert_output "1"
+    run cat "$dir/settings.json"
+    assert_output '{"model":"sonnet"}'
+  done
+  unset -f chmod
 }
 
 @test "bypass acceptance: a box made before it gets the key at its next launch and is not recreated" {

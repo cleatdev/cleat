@@ -691,9 +691,11 @@ try "vnext_unsafe_rm_requires_a_removal" "refuses when the command removes nothi
 
 # vnext unsafe-rm: cmd_resume rewrites settings.json from the host file, so it
 # must RE-INJECT the hook or the cap silently dies after the first resume. The
-# 8-space indent targets the resume call only, not the one in cmd_run.
+# Retargeted (2026-11-28): the refresh makes its one call at a 6-space indent.
 cat > "$SED_TMP" << 'SED'
-s@^        _inject_unsafe_rm_hook @        : @
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^      _inject_unsafe_rm_hook @      : @
+}
 SED
 try "vnext_unsafe_rm_hook_survives_resume" "SURVIVES a resume" "$CLI" "$CAPABILITIES_BATS"
 
@@ -11938,7 +11940,7 @@ try "v150_spool_offset_consumed" "an event torn across two polls is not lost" "$
 # A redirect truncates before jq runs, so the refresh writes through a variable.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^      if \[\[ -n "[$]_rso" \]\]; then$@      if true; then@
+  s@^        if \[\[ -n "[$]_rso" \]\]; then$@        if true; then@
 }
 SED
 try "v150_overlay_refresh_keeps_last_good" "a malformed host settings file never empties the overlay" "$CLI" "$HOOKS_BATS"
@@ -27287,34 +27289,57 @@ try "f34_forward_one_line_ascii" "a stderr of the box with a newline and a mark 
 fi
 
 # ── Finding 3 (T2-2): the acceptance of Bypass Permissions kept in the overlay ──
-# The helper taken out of the create path, where the host file has content.
+# Reworked (2026-11-28): the key is set inside the jq programs that read the
+# host file and the overlay is never read back for it.
+# The key taken out of the programs of the create path.
 cat > "$SED_TMP" << 'SED'
 /^cmd_run()/,/^}$/{
-  s@^    _inject_bypass_acceptance "[$]settings_overlay_dir/settings.json"$@    :@
+  s@'del(.hooks) | [.]skipDangerousModePermissionPrompt = true'@'del(.hooks)'@
+  /^          | [.]skipDangerousModePermissionPrompt = true$/d
 }
 SED
 try "f34_bypass_create" "cmd_run writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
 
-# Out of the refresh, after the overlay is written again from the host file.
+# Out of the programs of the refresh.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^        _inject_bypass_acceptance "[$]settings_overlay_dir/settings.json"$@        :@
+  s@'del(.hooks) | [.]skipDangerousModePermissionPrompt = true'@'del(.hooks)'@
+  /^            | [.]skipDangerousModePermissionPrompt = true$/d
 }
 SED
 try "f34_bypass_refresh" "the Bypass Permissions warning again because the refresh"
 try "f34_bypass_refresh_old_box" "a box made before it gets the key at its next launch" "$CLI" "$HOOKS_BATS"
 
-# Out of the refresh where the host has no file at all.
+# The refresh where the host has no file at all writes nothing.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^      _inject_bypass_acceptance "[$]settings_overlay_dir/settings.json"$@      :@
+  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@      :@
 }
 SED
 try "f34_bypass_refresh_no_host_file" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
 
+# The refresh where the host file is empty writes nothing.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^        _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@        :@
+}
+SED
+try "rr_bypass_refresh_empty_host" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
+
+# The refresh with no host file reads the overlay back again, as released.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@      _o="$(jq '.skipDangerousModePermissionPrompt = true' "$settings_overlay_dir/settings.json")" \&\& _settings_overlay_write "$settings_overlay_dir/settings.json" "$_o" "$cname"@
+}
+SED
+try "rr_bypass_no_host_never_read" "set the size of what cleat held"
+
 # The key written false.
 cat > "$SED_TMP" << 'SED'
-/^_inject_bypass_acceptance()/,/^}$/{
+/^cmd_run()/,/^}$/{
+  s@[.]skipDangerousModePermissionPrompt = true@.skipDangerousModePermissionPrompt = false@
+}
+/^_refresh_settings_overlays()/,/^}$/{
   s@[.]skipDangerousModePermissionPrompt = true@.skipDangerousModePermissionPrompt = false@
 }
 s@^_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true}'$@_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":false}'@
@@ -27323,11 +27348,36 @@ try "f34_bypass_false" "the Bypass Permissions warning again because the refresh
 
 # A temp file renamed over the overlay: a running box keeps the old inode.
 cat > "$SED_TMP" << 'SED'
-/^_inject_bypass_acceptance()/,/^}$/{
-  s@^    printf '%s\\n' "[$]_out" > "[$]settings_file"$@    printf '%s\\n' "$_out" > "$settings_file.new" \&\& mv -f "$settings_file.new" "$settings_file"@
+/^_settings_overlay_write()/,/^}$/{
+  s@^  if { printf '%s\\n' "[$]2" > "[$]1"; } 2>/dev/null; then return 0; fi$@  if { printf '%s\\n' "$2" > "$1.new" \&\& mv -f "$1.new" "$1"; } 2>/dev/null; then return 0; fi@
 }
 SED
 try "f34_bypass_in_place" "the refresh writes the overlay in place and never the host file" "$CLI" "$HOOKS_BATS"
+
+# The overlay read back by jq after cleat wrote it.
+cat > "$SED_TMP" << 'SED'
+/^_settings_overlay_write()/,/^}$/{
+  s@^  if { printf '%s\\n' "[$]2" > "[$]1"; } 2>/dev/null; then return 0; fi$@  if { printf '%s\\n' "$2" > "$1"; } 2>/dev/null; then jq . "$1" >/dev/null 2>\&1; return 0; fi@
+}
+SED
+try "rr_bypass_never_read_back" "cleat never reads the overlay back for the key" "$CLI" "$HOOKS_BATS"
+
+# The owner's write bit not given back: a box that made the file read-only
+# ends cleat with a raw error of the shell.
+cat > "$SED_TMP" << 'SED'
+/^_settings_overlay_write()/,/^}$/{
+  /^  \[ -w "[$]1" \] || chmod u+w "[$]1" 2>\/dev\/null || true$/d
+}
+SED
+try "rr_overlay_write_bit_back" "a box that made its settings file read-only gets it written again" "$CLI" "$HOOKS_BATS"
+
+# A write that still fails ends cleat under the strict mode.
+cat > "$SED_TMP" << 'SED'
+/^_settings_overlay_write()/,/^}$/{
+  s@^  if { printf '%s\\n' "[$]2" > "[$]1"; } 2>/dev/null; then return 0; fi$@  printf '%s\\n' "$2" > "$1"; return 0@
+}
+SED
+try "rr_overlay_write_fails_said" "a settings file that stays read-only is one warn line" "$CLI" "$HOOKS_BATS"
 
 # ── Finding 4 (T2-1): the calls the tools in the box make by themselves ──────
 # The list emptied: every such host is an amber row again.

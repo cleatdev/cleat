@@ -132,7 +132,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/egress-claude.sh" --list
   assert_success
   assert_line --index 0 --partial "C01  "
-  assert_output --partial "C07  a session that asks for nothing ends with no denial and no report  (known gap: T2-1)"
+  assert_output --partial "C07  a session that asks for nothing ends with no amber report: the calls of the tools are named as such and the log keeps each"
+  refute_output --partial "known gap"
   assert_output --partial "C11  step 2.25c by script:"
   assert_output --partial "C24  real key:"
   run cat "$DOCKER_ASKED"
@@ -170,7 +171,9 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks shim-advisory-at-every-launch "
   assert_output --partial "breaks report-names-a-host-nobody-called "
   assert_output --partial "breaks gateway-never-rereads-the-policy "
-  assert_line --index 18 "PASS: 18 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks acceptance-not-put-back            one line of _refresh_settings_overlays, for C10"
+  assert_output --partial "breaks tools-list-emptied                 one line of (top), for C07"
+  assert_line --index 20 "PASS: 20 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and
@@ -309,7 +312,7 @@ report_of() {                            # <the report's lines>
   printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
   {
     fn_of "$E2E/egress-claude.sh" report_read
-    printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_read' 'printf "count=[%s] hosts=[%s] more=[%s]\n" "$R_COUNT" "$R_HOSTS" "$R_MORE"'
+    printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_read' 'printf "count=[%s] hosts=[%s] more=[%s] tools=[%s] of=[%s]\n" "$R_COUNT" "$R_HOSTS" "$R_MORE" "$T_COUNT" "$T_HOSTS"'
   } > "$TEST_TEMP/report.sh"
   REPORT_END="$TEST_TEMP/end.txt" run bash "$TEST_TEMP/report.sh"
 }
@@ -317,15 +320,35 @@ report_of() {                            # <the report's lines>
 @test "egress-claude: the report's count line, its rows and the ones it leaves out are read off the terminal's words" {
   report_of "
   BANG 5 destinations were denied by egress policy this session
-      raw.githubusercontent.com                    pack github-raw   open tenancy
-      downloads.claude.ai                          no pack      unaudited
+      registry.npmjs.org                           pack npm   contained
+      sentry.io                                    no pack      unaudited
       example.org                                  no pack      unaudited
       and 2 more
       1 connection on a port other than 443 was refused.
 
     cleat egress log     every denial with timestamps"
   assert_success
-  assert_output "count=[5] hosts=[raw.githubusercontent.com downloads.claude.ai example.org] more=[2]"
+  assert_output "count=[5] hosts=[registry.npmjs.org sentry.io example.org] more=[2] tools=[] of=[]"
+}
+
+@test "egress-claude: the block of the calls the tools make is read apart from the amber block" {
+  # Both blocks: the amber one has no log line of its own then.
+  report_of "
+  BANG 1 destination was denied by egress policy this session
+      example.org                                  no pack      unaudited
+
+  ▸ 2 destinations the tools in the box call by themselves were denied
+      downloads.claude.ai                          Claude Code at start
+      raw.githubusercontent.com                    Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log"
+  assert_success
+  assert_output "count=[1] hosts=[example.org] more=[0] tools=[2] of=[downloads.claude.ai raw.githubusercontent.com]"
+  # The block alone, in the singular.
+  report_of "
+  ▸ 1 destination the tools in the box call by themselves was denied
+      cafe.github.com                              GitHub CLI usage report
+      Expected in every session. If something you ran needed one: cleat egress log"
+  assert_output "count=[] hosts=[] more=[0] tools=[1] of=[cafe.github.com]"
 }
 
 @test "egress-claude: hosts of one pack share a row, a cut name is still a name and one denial is counted as one" {
@@ -336,25 +359,25 @@ report_of() {                            # <the report's lines>
 
     cleat egress log     every denial with timestamps"
   assert_success
-  assert_output "count=[3] hosts=[github.com api.github.com a-very-long-name.example.net] more=[0]"
+  assert_output "count=[3] hosts=[github.com api.github.com a-very-long-name.example.net] more=[0] tools=[] of=[]"
   report_of "
   BANG 1 destination was denied by egress policy this session
       example.org                                  no pack      unaudited
 
     cleat egress log     every denial with timestamps"
-  assert_output "count=[1] hosts=[example.org] more=[0]"
+  assert_output "count=[1] hosts=[example.org] more=[0] tools=[] of=[]"
 }
 
 @test "egress-claude: a session end with no report reads as no count and no host" {
   report_of ""
   assert_success
-  assert_output "count=[] hosts=[] more=[0]"
+  assert_output "count=[] hosts=[] more=[0] tools=[] of=[]"
   # A refusal on another port alone is no host the policy denied.
   report_of "
   BANG 2 connections on a port other than 443 were refused this session
 
     cleat egress log     every denial with timestamps"
-  assert_output "count=[] hosts=[] more=[0]"
+  assert_output "count=[] hosts=[] more=[0] tools=[] of=[]"
 }
 
 # The judge of that report, with the box's denial log read from a file. The
@@ -364,7 +387,8 @@ judge_of() {                             # <the report's lines> <the log's rows>
   printf '%s\n' "$2" | grep -v '^$' > "$TEST_TEMP/rows.txt" || true
   {
     printf '%s\n' 'fail() { echo "FAIL: $1"; }' 'denied_rows() { cat "$ROWS"; }'
-    printf '%s\n' 'UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"' 'CASE_LOG=/dev/null' 'S_T1="2026-11-12T10:00:30Z"'
+    grep '^UNASKED_KNOWN=' "$E2E/egress-claude.sh"
+    printf '%s\n' 'CASE_LOG=/dev/null' 'S_T1="2026-11-12T10:00:30Z"'
     grep -E '^(in_list|want_eq)\(\) \{' "$E2E/egress-claude.sh"
     fn_of "$E2E/egress-claude.sh" denied_policy_hosts report_read report_judge
     printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_judge "$ASKED"' 'echo "judged"'
@@ -375,19 +399,25 @@ ROW_RAW="2026-11-12T10:00:05Z code=policy sub=- origin=box host=raw.githubuserco
 ROW_DL="2026-11-12T10:00:06Z code=policy sub=- origin=box host=downloads.claude.ai port=443 trunc=0"
 ROW_ORG="2026-11-12T10:00:20Z code=policy sub=- origin=box host=example.org port=443 trunc=0"
 ROW_DOG="2026-11-12T10:00:21Z code=policy sub=- origin=box host=http-intake.logs.us5.datadoghq.com port=443 trunc=0"
+TOOLS_DL_RAW="
+  ▸ 2 destinations the tools in the box call by themselves were denied
+      downloads.claude.ai                          Claude Code at start
+      raw.githubusercontent.com                    Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log"
 
-@test "egress-claude: a report that names what the log holds, the asked-for host and the hosts a finding names, is judged sound" {
+@test "egress-claude: a report that names what the log holds, the asked-for host apart from the calls of the tools, is judged sound" {
   judge_of "
-  BANG 3 destinations were denied by egress policy this session
-      raw.githubusercontent.com                    pack github-raw   open tenancy
-      downloads.claude.ai                          no pack      unaudited
+  BANG 1 destination was denied by egress policy this session
       example.org                                  no pack      unaudited
-
-    cleat egress log     every denial with timestamps" "$ROW_RAW
+$TOOLS_DL_RAW" "$ROW_RAW
 $ROW_DL
 $ROW_ORG
 $ROW_ORG" "example.org"
   assert_success
+  assert_output "judged"
+  # The calls of the tools alone: no amber line.
+  judge_of "$TOOLS_DL_RAW" "$ROW_RAW
+$ROW_DL" ""
   assert_output "judged"
   # A row that is no denial of the policy is no host the report owes a line.
   # Neither is one from after the session's end.
@@ -407,23 +437,21 @@ $ROW_ORG" "example.org"
 @test "egress-claude: a report that names a host nobody asked for fails, in the log or not" {
   # The reviewer's break: the row is in the report alone.
   judge_of "
-  BANG 3 destinations were denied by egress policy this session
-      raw.githubusercontent.com                    pack github-raw   open tenancy
-      downloads.claude.ai                          no pack      unaudited
+  BANG 1 destination was denied by egress policy this session
       http-intake.logs.us5.datadoghq.com           no pack      unaudited
-
-    cleat egress log     every denial with timestamps" "$ROW_RAW
+$TOOLS_DL_RAW" "$ROW_RAW
 $ROW_DL" ""
   assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
   assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com and the denial log of this session has no row for it"
   assert_line --partial "FAIL: the number in the report's count line against the hosts the log holds"
   # The host was really called: the report is true and the session is not.
   judge_of "
-  BANG 2 destinations were denied by egress policy this session
-      downloads.claude.ai                          no pack      unaudited
+  BANG 1 destination was denied by egress policy this session
       http-intake.logs.us5.datadoghq.com           no pack      unaudited
 
-    cleat egress log     every denial with timestamps" "$ROW_DL
+  ▸ 1 destination the tools in the box call by themselves was denied
+      downloads.claude.ai                          Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_DL
 $ROW_DOG" ""
   assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
   assert_line "FAIL: the denial log names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
@@ -436,25 +464,55 @@ $ROW_DOG" ""
   assert_line "FAIL: the report names example.org, a host nobody asked for and no finding names"
 }
 
-@test "egress-claude: a report that keeps a denied host back, miscounts or is missing fails" {
-  judge_of "
-  BANG 1 destination was denied by egress policy this session
-      downloads.claude.ai                          no pack      unaudited
-
-    cleat egress log     every denial with timestamps" "$ROW_RAW
-$ROW_DL" ""
-  assert_line "FAIL: the number in the report's count line against the hosts the log holds (downloads.claude.ai raw.githubusercontent.com): expected '2', got '1'"
-  # The count is right and a row is gone.
+@test "egress-claude: a call of the tools in the amber line, or a host of no list in their block, fails" {
+  # As the report was before the ruling: the calls of the tools as amber rows.
   judge_of "
   BANG 2 destinations were denied by egress policy this session
+      raw.githubusercontent.com                    no pack      unaudited
       downloads.claude.ai                          no pack      unaudited
 
     cleat egress log     every denial with timestamps" "$ROW_RAW
 $ROW_DL" ""
+  assert_line "FAIL: the amber line of the report names raw.githubusercontent.com, a host the tools in the box call by themselves"
+  assert_line "FAIL: the amber line of the report names downloads.claude.ai, a host the tools in the box call by themselves"
+  assert_line --partial "FAIL: the denial log has rows of the calls of the tools"
+  # A host of no list in the block of the tools.
+  judge_of "
+  BANG 1 destination was denied by egress policy this session
+      example.org                                  no pack      unaudited
+
+  ▸ 1 destination the tools in the box call by themselves was denied
+      example.org                                  Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_ORG" "example.org"
+  assert_line "FAIL: the block of the calls of the tools names example.org, a host not of their list"
+}
+
+@test "egress-claude: a report that keeps a denied host back, miscounts or is missing fails" {
+  judge_of "
+  ▸ 1 destination the tools in the box call by themselves was denied
+      downloads.claude.ai                          Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_RAW
+$ROW_DL" ""
+  assert_line "FAIL: the number of the block of the calls of the tools against those the log holds (downloads.claude.ai raw.githubusercontent.com): expected '2', got '1'"
+  # The count is right and a row is gone.
+  judge_of "
+  ▸ 2 destinations the tools in the box call by themselves were denied
+      downloads.claude.ai                          Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_RAW
+$ROW_DL" ""
+  assert_line "FAIL: the rows of the block of the calls of the tools against its own count: expected '2', got '1'"
+  # Of the amber line, the same.
+  judge_of "
+  BANG 2 destinations were denied by egress policy this session
+      example.org                                  no pack      unaudited
+
+    cleat egress log     every denial with timestamps" "$ROW_ORG" "example.org"
   assert_line "FAIL: the rows of the report plus the ones it says it left out, against its own count line: expected '2', got '1'"
   # The log has rows and the session end says nothing.
   judge_of "" "$ROW_ORG" "example.org"
-  assert_line "FAIL: the denial log has new rows (example.org) and the session end reports none"
+  assert_line "FAIL: the denial log has new rows (example.org) and the session end has no amber line for them"
+  judge_of "" "$ROW_DL" ""
+  assert_line "FAIL: the denial log has rows of the calls of the tools (downloads.claude.ai) and the session end has no block for them"
 }
 
 # What the case script makes of the rows of a box's denial log.

@@ -23,10 +23,12 @@
 # the case script must refuse to run any case on (a policy wider than the core
 # pack, in what cleat resolves or in what the running gateway enforces).
 #
-# C07 and C10 are known gaps: the product does not hold them as it ships and
-# the cases say so. Both still have breaks here, for what is strict in them: a
-# host no finding names, a report that does not match the denial log and a
-# relay advisory in the session's text each fail them.
+# C07 and C10 were known gaps until the rulings of 2026-11-27 (T2-1, T2-2).
+# Both hold now and each has a break of its own: the list of the calls the
+# tools in the box make by themselves emptied fails C07, the acceptance of
+# Bypass Permissions taken out of the refresh fails C10. Beside them stay the
+# breaks of what was strict in them before: a host no finding names, a report
+# that does not match the denial log and a relay advisory in the session's text.
 #
 # The cases that need a real key (C20 to C24) have no break here. They have
 # never run.
@@ -71,6 +73,8 @@ summary-loses-its-egress-row~C06~FAIL~_egress_summary_row~    echo -e "  ${DIM}E
 launch-never-starts-claude~C06~FAIL~cmd_start~  exec_claude "$cname" --dangerously-skip-permissions~  sleep 600
 hook-not-made-with-the-box~C09~FAIL~cmd_run~    _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~    :
 hook-not-put-back~C09~FAIL~_refresh_settings_overlays~        _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~        :
+acceptance-not-put-back~C10~FAIL~_refresh_settings_overlays~        _inject_bypass_acceptance "$settings_overlay_dir/settings.json"~        :
+tools-list-emptied~C07~FAIL~(top)~_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start~_EGRESS_REPORT_TOOL_HOSTS=''; : '
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
 gateway-never-rereads-the-policy~C06~SETUP~_egress_reload~  _egress_admin "$1" reload >/dev/null || return 1~  :
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}

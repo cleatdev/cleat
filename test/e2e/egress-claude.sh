@@ -90,9 +90,15 @@ FM_DIR="/tmp/cleat-e2e-standin"
 # The hosts a session calls by itself when Claude Code 2.1.322 starts its
 # screen, which the base policy denies (finding T2-1): Claude Code's model
 # catalogue and its release notes on every start. Now and then also the usage
-# intake of the GitHub CLI the image ships, which Claude Code runs. Case C07
-# reads them as a known gap. Any other host fails it.
+# intake of the GitHub CLI the image ships, which Claude Code runs. Since the
+# ruling of 2026-11-27 the session end names them in a block of their own that
+# is no warning (_EGRESS_REPORT_TOOL_HOSTS of bin/cleat) and the amber line
+# counts the other hosts alone. Written out here and not read from the CLI
+# under test, so a CLI whose list lost a host is seen. Any other host a
+# session nobody asked anything of was denied fails case C07.
 UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"
+# The last line of that block, as cleat prints it.
+TOOLS_NOTE="Expected in every session. If something you ran needed one: cleat egress log"
 # The Claude Code these cases were written against (see the header).
 WRITTEN_FOR="2.1.322"
 # The one host outside Claude Code's own that a case may ask for: a Node
@@ -122,10 +128,10 @@ C03||tool turns by script: node fetch in a Bash turn reads 200 from the one host
 C04||tool turns by script: WebFetch reads the docs page and a listed page through the relay and is refused an unlisted one
 C05||a project deny of WebSearch takes the tool from the model and no search request leaves Claude Code
 C06||cleat opens the session in a terminal under the core pack alone: the Egress row, a typed message answered by the API, a clean end
-C07|T2-1|a session that asks for nothing ends with no denial and no report
+C07||a session that asks for nothing ends with no amber report: the calls of the tools are named as such and the log keeps each
 C08||cleat in a terminal, tool turns by script, then /exit: the four paired settings, the report names the denied host and the log command
 C09||unsafe-rm: the hook lets an asked-about delete through, the box can drop it and a resume puts it back
-C10|T2-2|a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
+C10||a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
 C11||step 2.25c by script: under the core pack alone a Bash turn and a WebFetch of the docs page work in a session of cleat
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
@@ -686,19 +692,28 @@ session_judge() {                        # <hosts the policy holds>
   fi
 }
 # The report cleat prints when a session ends, read off the terminal's own
-# words: the number of its count line (R_COUNT, empty with no such line), the
-# hosts its rows name (R_HOSTS) and how many more it says it left out (R_MORE).
-R_COUNT="" R_HOSTS="" R_MORE=0 R_LOGGED=""
+# words. Its amber block: the number of its count line (R_COUNT, empty with no
+# such line), the hosts its rows name (R_HOSTS) and how many more it says it
+# left out (R_MORE). The block of the calls the tools in the box make by
+# themselves: the number of its headline (T_COUNT, empty with none) and the
+# hosts of its rows (T_HOSTS). Each block ends at the next one or at the line
+# that names cleat egress log.
+R_COUNT="" R_HOSTS="" R_MORE=0 R_LOGGED="" T_COUNT="" T_HOSTS=""
 report_read() {
   local parsed
   parsed="$(printf '%s\n' "$S_END" | awk '
     /denied by egress policy this session/ {
       for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { n = $i; break }
-      inrep = 1; next
+      blk = "r"; next
     }
-    !inrep { next }
-    /cleat egress log/ { inrep = 0; next }
+    /the tools in the box call by themselves/ {
+      for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { t = $i; break }
+      blk = "t"; next
+    }
+    blk == "" { next }
+    /cleat egress log/ { blk = ""; next }
     NF == 0 { next }
+    blk == "t" { th = th (th == "" ? "" : " ") $1; next }
     $1 == "and" && $3 == "more" { more = $2; next }
     /on a port other than 443/ { next }
     {
@@ -709,36 +724,55 @@ report_read() {
         hosts = hosts (hosts == "" ? "" : " ") h
       }
     }
-    END { printf "%s|%s|%s\n", n, hosts, more + 0 }')"
+    END { printf "%s|%s|%s|%s|%s\n", n, hosts, more + 0, t, th }')"
   R_COUNT="${parsed%%|*}"; parsed="${parsed#*|}"
-  R_HOSTS="${parsed%%|*}"; R_MORE="${parsed#*|}"
+  R_HOSTS="${parsed%%|*}"; parsed="${parsed#*|}"
+  R_MORE="${parsed%%|*}"; parsed="${parsed#*|}"
+  T_COUNT="${parsed%%|*}"; T_HOSTS="${parsed#*|}"
   case "$R_MORE" in ""|*[!0-9]*) R_MORE=0 ;; esac
 }
-# Judges that report (item 3, second and third pass lines). Every host it
-# names is one the case asked for or one a finding names. The denial log has
-# a row for each. The number of its count line is the number of hosts the
-# policy denied in the log while the session ran. So a report that names a
-# host nobody called, or keeps one back, fails the case.
+# Judges that report (item 3, second and third pass lines). Every host of its
+# amber block is one the case asked for. Every host of the block of the tools
+# is one of UNASKED_KNOWN. The denial log has a row for each. The number of
+# each count line is the number of the hosts of its kind the policy denied in
+# the log while the session ran. So a report that names a host nobody called,
+# puts a call of the tools in the amber line or keeps one back fails the case.
 report_judge() {                         # <the hosts the case asked for and was refused>
-  local asked="$1" h n=0 shown=0
+  local asked="$1" h n=0 nt=0 shown=0 tshown=0
   report_read
   R_LOGGED="$(denied_policy_hosts "$S_T1")"
-  printf -- '--- the report: count [%s] rows [%s] more [%s]. The log to the end of the session: [%s]\n' "$R_COUNT" "$R_HOSTS" "$R_MORE" "$R_LOGGED" >> "$CASE_LOG"
+  printf -- '--- the report: count [%s] rows [%s] more [%s], of the tools count [%s] rows [%s]. The log to the end of the session: [%s]\n' "$R_COUNT" "$R_HOSTS" "$R_MORE" "$T_COUNT" "$T_HOSTS" "$R_LOGGED" >> "$CASE_LOG"
   OUT="$(printf '%s\n' "$S_END" | grep -v '^[[:space:]]*$' | cut -c1-160)"
   for h in $R_HOSTS; do
     shown=$((shown + 1))
-    if ! in_list "$h" "$asked $UNASKED_KNOWN"; then fail "the report names $h, a host nobody asked for and no finding names"; fi
+    if in_list "$h" "$UNASKED_KNOWN"; then
+      fail "the amber line of the report names $h, a host the tools in the box call by themselves"
+    elif ! in_list "$h" "$asked"; then
+      fail "the report names $h, a host nobody asked for and no finding names"
+    fi
     in_list "$h" "$R_LOGGED" || fail "the report names $h and the denial log of this session has no row for it"
   done
+  for h in $T_HOSTS; do
+    tshown=$((tshown + 1))
+    in_list "$h" "$UNASKED_KNOWN" || fail "the block of the calls of the tools names $h, a host not of their list"
+    in_list "$h" "$R_LOGGED" || fail "the block of the calls of the tools names $h and the denial log of this session has no row for it"
+  done
   for h in $R_LOGGED; do
+    if in_list "$h" "$UNASKED_KNOWN"; then nt=$((nt + 1)); continue; fi
     n=$((n + 1))
-    if ! in_list "$h" "$asked $UNASKED_KNOWN"; then fail "the denial log names $h, a host nobody asked for and no finding names"; fi
+    if ! in_list "$h" "$asked"; then fail "the denial log names $h, a host nobody asked for and no finding names"; fi
   done
   if [ -n "$R_COUNT" ]; then
-    want_eq "$R_COUNT" "$n" "the number in the report's count line against the hosts the log holds ($R_LOGGED)"
+    want_eq "$R_COUNT" "$n" "the number in the report's count line against the hosts the log holds apart from the calls of the tools ($R_LOGGED)"
     want_eq "$((shown + R_MORE))" "$R_COUNT" "the rows of the report plus the ones it says it left out, against its own count line"
   elif [ "$n" -gt 0 ]; then
-    fail "the denial log has new rows ($R_LOGGED) and the session end reports none"
+    fail "the denial log has new rows ($R_LOGGED) and the session end has no amber line for them"
+  fi
+  if [ -n "$T_COUNT" ]; then
+    want_eq "$T_COUNT" "$nt" "the number of the block of the calls of the tools against those the log holds ($R_LOGGED)"
+    want_eq "$tshown" "$T_COUNT" "the rows of the block of the calls of the tools against its own count"
+  elif [ "$nt" -gt 0 ]; then
+    fail "the denial log has rows of the calls of the tools ($R_LOGGED) and the session end has no block for them"
   fi
 }
 
@@ -1080,14 +1114,17 @@ c_C06() {
   hosts_read "" api.anthropic.com
   in_list api.anthropic.com "$A_HOSTS" || fail "the gateway let no connection to api.anthropic.com through (allowed: ${A_HOSTS:-none})"
   want_allowed_within
-  # Nobody asked for a host here, so the report may name only what T2-1 names.
+  # Nobody asked for a host here, so the report has no amber line and its
+  # block of the tools names only what T2-1 names.
   report_judge ""
   remark "the screen read: $got"
 }
 
-# Item 3, third pass line: every host the report names is one somebody asked
-# for. Nobody asks for anything here. The denial log is read and so is the
-# report as the terminal showed it: its rows and the number of its count line.
+# Item 3, third pass line: every host the amber line names is one somebody
+# asked for. Nobody asks for anything here, so it names none (finding T2-1,
+# ruled 2026-11-27). The calls the tools in the box make by themselves are
+# named in a block of their own and the denial log still holds each: the cage
+# held. The denial log is read and so is the report as the terminal showed it.
 c_C07() {
   local h
   need_main_keyed || { fail "box main could not be made again with the key"; return 0; }
@@ -1100,17 +1137,13 @@ c_C07() {
   session_judge "$N_CORE"
   hosts_read
   for h in $D_HOSTS; do
-    if in_list "$h" "$UNASKED_KNOWN"; then
-      gap "Claude Code called $h by itself and was denied"
-    else
-      OUT="$(denied_rows | tail -n 12)"
-      fail "Claude Code called $h by itself, a host no finding names"
-    fi
+    in_list "$h" "$UNASKED_KNOWN" && continue
+    OUT="$(denied_rows | tail -n 12)"
+    fail "Claude Code called $h by itself, a host no finding names"
   done
   report_judge ""
-  for h in $R_HOSTS; do
-    if in_list "$h" "$UNASKED_KNOWN"; then gap "the report at the session's end names $h, which nobody asked for"; fi
-  done
+  if [ -n "$R_COUNT$R_HOSTS" ]; then fail "the session end has an amber line (count [$R_COUNT], rows [$R_HOSTS]) though nobody asked for a host"; fi
+  remark "denied and named as calls of the tools: ${T_HOSTS:-none}"
   for h in $A_HOSTS; do
     [ "$h" = api.anthropic.com ] || fail "Claude Code reached $h, which nobody asked for"
   done
@@ -1147,15 +1180,17 @@ EOF
   [ -n "$R_COUNT" ] || fail "the session end has no line that counts the denied destinations"
   if in_list "$DENIED_HOST" "$R_HOSTS"; then
     if ! printf '%s\n' "$S_END" | grep -q "^ *$DENIED_HOST  *no pack"; then fail "the row of the report for $DENIED_HOST does not read no pack"; fi
-  elif [ "$R_MORE" -gt 0 ] && in_list "$DENIED_HOST" "$R_LOGGED"; then
-    # The report shows three hosts. When Claude Code called three by itself
-    # before the curl ran (finding T2-1), the asked-for one is in the count
-    # and behind "and N more".
-    remark "the row for $DENIED_HOST is behind and $R_MORE more: hosts nobody asked for came first (T2-1)"
   else
     fail "the report has no row for $DENIED_HOST"
   fi
-  end_has "cleat egress log     every denial with timestamps" || fail "the report does not name cleat egress log"
+  # The log command is named once: by the block of the tools where it is
+  # shown, by the amber block where it is not.
+  if [ -n "$T_COUNT" ]; then
+    end_has "$TOOLS_NOTE" || fail "the block of the calls of the tools does not end on: $TOOLS_NOTE"
+  else
+    end_has "cleat egress log     every denial with timestamps" || fail "the report does not name cleat egress log"
+  fi
+  if [ "$(printf '%s\n' "$S_END" | grep -c 'cleat egress log')" != 1 ]; then fail "the session end does not name cleat egress log exactly once"; fi
   fm_report
   turn_has 1 "result=status 200" || fail "node fetch inside a Bash turn of cleat's own session did not read 200"
   turn_has 2 "403" || fail "curl to an unlisted host did not read the proxy's 403 inside a Bash turn"
@@ -1249,9 +1284,10 @@ EOF
 # mode for the user, so a launch goes straight to the prompt.
 # Claude Code 2.1.322 keeps the acceptance as skipDangerousModePermissionPrompt
 # in the user's settings.json. In a box that file is cleat's overlay, which a
-# launch writes again from the host's file. The case reads the key in the box
-# after the first launch and watches for it to go during the second, so the
-# gap it reports says where the acceptance went.
+# launch writes again from the host's file. Cleat keeps the key in it at every
+# launch (finding T2-2, ruled 2026-11-27). The case reads the key in the box
+# after the first launch and watches for it to go during the second, so a
+# failure says where the acceptance went.
 skip_key() {                             # <box>: true, absent or unread
   docker exec -u coder "$1" python3 -c '
 import json
@@ -1289,10 +1325,16 @@ c_C10() {
   [ -f "$LOGS/$CASE_ID.lost" ] && lost=yes
   if grep -q 'skipDangerousModePermissionPrompt' "$SBX_HOME/.claude/settings.json" 2>/dev/null; then host_has=yes; else host_has=no; fi
   printf -- '--- skipDangerousModePermissionPrompt: in the box after the first launch [%s], seen gone during the second launch [%s], in the host file [%s]\n' "$after1" "$lost" "$host_has" >> "$CASE_LOG"
+  # Finding T2-2, ruled 2026-11-27: cleat keeps the acceptance in the overlay
+  # at every launch, so the second launch goes straight to the prompt. The
+  # host file stays as it was. A moment without the key while the refresh
+  # writes the file is logged above, never judged: Claude Code reads the file
+  # after the refresh.
   if has "answered Yes, I accept"; then
-    gap "the second launch of the same box showed the Bypass Permissions warning again, with No, exit as the marked choice"
-    gap "skipDangerousModePermissionPrompt in the box's settings.json after the first launch: $after1. Gone during the second launch: $lost. In the host's ~/.claude/settings.json, which the launch writes the box's file from: $host_has"
+    fail "the second launch of the same box showed the Bypass Permissions warning again (in the box after the first launch: $after1, in the host file: $host_has)"
   fi
+  [ "$after1" = true ] || fail "skipDangerousModePermissionPrompt in the box's settings.json after the first launch reads $after1, not true"
+  [ "$host_has" = no ] || fail "the host's ~/.claude/settings.json holds skipDangerousModePermissionPrompt, which cleat must never write there"
 }
 
 # Step 2.25c, the gate of the core pack, as far as a script can walk it: the

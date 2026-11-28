@@ -1983,7 +1983,7 @@ PY
       "+Your policy did not cause this.       cleat egress log --refused" \
       "~! [0-9]+ destinations were denied by egress policy this session" \
       "+1 connection on a port other than 443 was refused." \
-      "+cleat egress log     every denial with timestamps"
+      "~cleat egress log     every denial with timestamps|If something you ran needed one: cleat egress log"
   else
     if t_have_capture; then
       specs="~^ +example\\.org +[0-9]{2}:[0-9]{2}:[0-9]{2}\$"
@@ -1997,7 +1997,7 @@ PY
       "+Your policy did not cause this.       cleat egress log --refused" \
       "~! [0-9]+ destinations were denied by egress policy this session" \
       "+1 connection on a port other than 443 was refused." \
-      "+cleat egress log     every denial with timestamps"
+      "~cleat egress log     every denial with timestamps|If something you ran needed one: cleat egress log"
   fi
   record_value step23.report "$(tr '\n' '|' < "$OUT" 2>/dev/null | cut -c1-400)" "the session-end report as printed"
   clt -T 300 -- egress deny 10-0-0-1.sslip.io

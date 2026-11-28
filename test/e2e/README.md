@@ -32,7 +32,7 @@ behind it is marked as a sum or as never measured.
 | `egress-real.sh` | E | 80 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host | `prove-bites.sh`, 6 broken copies |
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 18 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 31 breaks |
-| `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 18 breaks |
+| `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 20 breaks |
 | `egress-login.sh` | L | 11 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 23 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 
@@ -811,9 +811,14 @@ last line names the Claude Code in the box and the one the cases were written ag
 (2.1.322). Read a blind or failed case against that before reading cleat. The merged tree met
 2.1.323 and no case went blind.
 
-Two known gaps, both findings about the product for the maintainer to rule on: C07 (a session
-that asks for nothing ends with a denial report, T2-1) and C10 (the Bypass Permissions warning
-at every launch on a host whose settings lack one key, T2-2).
+No known gap since the rulings of 2026-11-27. C07 and C10 were known gaps until then, both
+findings about the product: a session that asked for nothing ended with a denial report
+(T2-1) and the Bypass Permissions warning came at every launch on a host whose settings lack
+one key (T2-2). C07 now holds that such a session has no amber line and that the calls the
+tools in the box make by themselves are named in a block of their own, each still a row of the
+denial log. C10 holds that the second launch of a box goes straight to the prompt. Both held in
+a bottle on 2026-11-28, on Claude Code 2.1.332: `PASS: 11 ok, 0 failed, 0 blind`, 0 known gaps,
+5 skipped for want of a key.
 
 **C20 to C24 have never run.** `CLEAT_E2E_ANTHROPIC_API_KEY=<key> ./test/e2e/egress-claude.sh
 --only C20,C21,C22,C23,C24` would run the five cases that talk to the real model. What they
@@ -826,7 +831,7 @@ Two directories stay under the home directory after a run and no teardown remove
 `~/.cleat-e2e-claude-bites` (the outputs of the last bite run). In a bottle they go with the
 bottle.
 
-`prove-claude-bites.sh` makes 18 breaks. About eighteen minutes. `--check` needs no engine.
+`prove-claude-bites.sh` makes 20 breaks. About twenty minutes. `--check` needs no engine.
 
 ## egress-login.sh, a sign-in with no account (L)
 

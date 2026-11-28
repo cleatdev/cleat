@@ -443,9 +443,10 @@ rc
 ```
 
 The first launch creates the caged box. If Claude Code opens on a sign-in screen, sign in: that
-is item 4 done early. If it opens on its Bypass Permissions warning, press Down and then Enter.
-That warning at every launch is finding T2-2, which a host whose own settings already accept
-bypass mode never sees. Look for a row that starts `Egress:     strict` in the launch summary.
+is item 4 done early. It does not open on the Bypass Permissions warning: cleat keeps Claude
+Code's acceptance of that mode in the box's settings (finding T2-2, ruled and built 2026-11-27).
+If the warning comes, that is a fail: press Down and then Enter to go on and note it. Look for a
+row that starts `Egress:     strict` in the launch summary.
 Then send:
 
 ```
@@ -469,8 +470,8 @@ and leave this session as it is.
 ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
 ```
 
-Pass: the script's verdict line starts `PASS: 9 ok, 0 failed, 0 blind` and names 2 known gaps
-and 5 skipped for want of a key. The bottle tool prints that line once more near the end, after
+Pass: the script's verdict line starts `PASS: 11 ok, 0 failed, 0 blind` and names 0 known gaps
+and 5 skipped for want of a key (2 known gaps until the rulings of 2026-11-27 on T2-1 and T2-2). The bottle tool prints that line once more near the end, after
 `bottle e2e, test/e2e/egress-claude.sh:`. About two minutes once the bottle holds the box image.
 First run of this command line owed: the cases passed when the script was started inside a
 helper bottle. In that run the real Claude Code runs the Bash turn (C03, C08) and the WebFetch
@@ -516,25 +517,29 @@ What is yours here:
   `mcp-proxy.anthropic.com` is a fail: the four settings a caged session carries are meant to
   keep Claude Code from calling them. The second of those only a signed-in session can show.
 
-What to expect in the report today. The old pass line was `! 1 destination was denied by egress
-policy this session`. Claude Code 2.1.322 and 2.1.323 call `downloads.claude.ai` and
-`raw.githubusercontent.com` by themselves at every start of their screen, now and then
-`cafe.github.com` too. The policy denies them and the report lists them, so with nobody signed
-in the line reads `3 destinations`. A signed-in session was not measured. That is finding T2-1,
-open for your ruling. Until it is ruled on, rows for those three hosts are expected. Any other
-row for a host you did not ask for is a fail.
+What to expect in the report today. The pass line is `! 1 destination was denied by egress
+policy this session` with the row of the host you asked for. Claude Code 2.1.322 to 2.1.332
+calls `downloads.claude.ai` and `raw.githubusercontent.com` by itself at every start of its
+screen, now and then `cafe.github.com` too (finding T2-1, ruled and built 2026-11-27). The
+policy still denies them. The report names them below the amber line in a block of their own
+that is no warning: `▸ N destinations the tools in the box call by themselves were denied`, a
+row for each and the line `Expected in every session. If something you ran needed one: cleat
+egress log`. They are not counted on the amber line. A row for one of them on the amber line is
+a fail. So is any other row for a host you did not ask for. A signed-in session was not
+measured.
 
 What the cases hold when you have run the command of item 2, with nobody signed in, on a Linux
 engine in a bottle:
 
 - The 403 from the proxy in a Bash turn: C03 and C08, by script against a stand-in for the model.
-- The report after `/exit`: C08 reads the count line and the line
-  `cleat egress log     every denial with timestamps` off the terminal and compares the count
-  with the box's denial log. It reads the row for `example.org` when the report shows it. The
-  report shows three hosts. When Claude Code's own calls fill them the case passes on the count
-  and the log and says so in its remark.
-- Every host the report names was asked for: C06, C07, C08 and C11 fail on a row for any host
-  but the asked-for one and the three of finding T2-1. C07 is a known gap until T2-1 is ruled on.
+- The report after `/exit`: C08 reads the count line and the row for `example.org` off the
+  terminal and compares the count with the box's denial log. It reads `cleat egress log` named
+  once: on the last line of the block of the tools where that block shows, on the line
+  `cleat egress log     every denial with timestamps` where it does not.
+- Every host the amber line names was asked for: C06, C07, C08 and C11 fail on an amber row for
+  any host but the asked-for one, a call of the tools included. The block of the tools may name
+  only the three hosts of finding T2-1, each with a row in the denial log. C07 holds since the
+  ruling of 2026-11-27: a session nobody asked anything of has no amber line at all.
 - No line says `Shim not listening`: C06 to C11 read the whole text of every session, the
   launch included.
 
@@ -862,10 +867,14 @@ drop the mark.
   callback with: a page of any size, a redirect to a URL the box picks, its headers. Cleat is a
   development tool first and socat stays as it is. L09 shows the python forward, the first
   choice, hands the browser nothing the box wrote: it holds and carries no mark.
-- C07, finding T2-1. A session that asks for nothing still ends with a denial report on Claude
-  Code 2.1.322 and 2.1.323.
-- C10, finding T2-2. A launch shows the Bypass Permissions warning again on a host whose
-  `~/.claude/settings.json` lacks `skipDangerousModePermissionPrompt`.
+- C07, finding T2-1, was a known gap until the ruling of 2026-11-27. A session that asked for
+  nothing ended with a denial report on Claude Code 2.1.322 and 2.1.323. Built: the calls the
+  tools in the box make by themselves get a block of their own and no amber line. Held in a
+  bottle on 2026-11-28 on Claude Code 2.1.332.
+- C10, finding T2-2, was a known gap until the ruling of 2026-11-27. A launch showed the Bypass
+  Permissions warning again on a host whose `~/.claude/settings.json` lacks
+  `skipDangerousModePermissionPrompt`. Built: cleat keeps the key in the box's overlay at every
+  launch. Held in the same bottle run.
 
 ## What the automated side cannot say
 

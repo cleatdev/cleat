@@ -3172,6 +3172,7 @@ _bypass_host_shape() {                   # <shape>
   case "$1" in
     missing) rm -f "$HOME/.claude/settings.json" ;;
     empty)   : > "$HOME/.claude/settings.json" ;;
+    spaces)  printf '  \n\n ' > "$HOME/.claude/settings.json" ;;
     object)  printf '{}\n' > "$HOME/.claude/settings.json" ;;
     false)   printf '{"skipDangerousModePermissionPrompt":false,"model":"opus"}\n' > "$HOME/.claude/settings.json" ;;
     true)    printf '{"skipDangerousModePermissionPrompt":true}\n' > "$HOME/.claude/settings.json" ;;
@@ -3184,7 +3185,7 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   command -v jq >/dev/null 2>&1 || skip "the shapes with content need jq on the host"
   mock_docker_images "cleat"
   local shape proj cname overlay
-  for shape in missing empty object false true hooks; do
+  for shape in missing empty spaces object false true hooks; do
     proj="$TEST_TEMP/run-$shape"
     mkdir -p "$proj"
     _bypass_host_shape "$shape"
@@ -3215,13 +3216,14 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   local dir="$CLEAT_RUN_DIR/bypass-box/settings" shape
   mkdir -p "$dir" "$TEST_TEMP/proj"
   ACTIVE_CAPS=(hooks)
-  for shape in missing empty object false true hooks; do
+  for shape in missing empty spaces object false true hooks; do
     # The overlay of a box made before the acceptance was kept.
     printf '{"model":"sonnet"}\n' > "$dir/settings.json"
     _bypass_host_shape "$shape"
     run _refresh_settings_overlays "bypass-box" "$TEST_TEMP/proj"
     assert_success
-    # An empty host file is nothing to warn about: cleat writes its own.
+    # An empty host file, or one of only spaces, is nothing to warn about:
+    # cleat writes its own.
     refute_output --partial "Could not read"
     run jq -r --arg s "$shape" '$s + " " + (.skipDangerousModePermissionPrompt | tostring)' "$dir/settings.json"
     assert_output "$shape true"
@@ -3390,7 +3392,7 @@ _bypass_strict_refresh() {               # <cname> <project>
 @test "bypass acceptance: a settings file that stays read-only is one warn line and the launch goes on" {
   command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
   [ "$(id -u)" != 0 ] || skip "root writes a file of mode 0444"
-  local dir="$CLEAT_RUN_DIR/ro2-box/settings" shape
+  local dir="$CLEAT_RUN_DIR/cleat-a-longer-project-0f459ff8/settings" shape said
   mkdir -p "$dir" "$TEST_TEMP/proj"
   # A chmod that cannot give the bit back.
   chmod() { return 1; }
@@ -3400,12 +3402,16 @@ _bypass_strict_refresh() {               # <cname> <project>
     printf '{"model":"sonnet"}\n' > "$dir/settings.json"
     command chmod 0444 "$dir/settings.json"
     _bypass_host_shape "$shape"
-    run _bypass_strict_refresh "ro2-box" "$TEST_TEMP/proj"
+    run _bypass_strict_refresh "cleat-a-longer-project-0f459ff8" "$TEST_TEMP/proj"
     assert_success
     assert_line "the launch went on"
     refute_output --partial "ermission denied"
-    run grep -c "Could not write the settings of" <<< "$output"
+    said="$output"
+    run grep -c "Could not write the settings file of this box. It keeps the ones it had." <<< "$said"
     assert_output "1"
+    # Within 78 columns, whatever the name of the box.
+    run awk '{ gsub(/\033\[[0-9;]*m/, ""); if (length($0) > 78) print "too wide: " $0 }' <<< "$said"
+    assert_output ""
     run cat "$dir/settings.json"
     assert_output '{"model":"sonnet"}'
   done

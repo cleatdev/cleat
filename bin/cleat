@@ -26234,10 +26234,10 @@ _project_settings_snapshot() {
 # away (chmod 0444 on its side changes the host file), so the owner gets it
 # back first. A write that still fails is one warn line and the launch goes on
 # with the settings the box had, never a raw error of the shell that ends cleat.
-_settings_overlay_write() {              # <file> <content> <cname>
+_settings_overlay_write() {              # <file> <content> <cname, not printed>
   [ -w "$1" ] || chmod u+w "$1" 2>/dev/null || true
   if { printf '%s\n' "$2" > "$1"; } 2>/dev/null; then return 0; fi
-  warn "Could not write the settings of ${BOLD}${3}${RESET}. It keeps the ones it had."
+  warn "Could not write the settings file of this box. It keeps the ones it had."
   _EC_SAID=1
   return 1
 }
@@ -26264,7 +26264,7 @@ _refresh_settings_overlays() {
       # always written through a variable. This one now matches it.
       # Each program sets the acceptance of Bypass Permissions while it reads
       # the host file, so the overlay is never read back for it.
-      local _rso=""
+      local _rso="" _rso_jq=0
       if [[ -s "${HOME}/.claude/settings.json" ]]; then
         if cap_is_active hooks; then
           _rso="$(jq '
@@ -26276,12 +26276,16 @@ _refresh_settings_overlays() {
               ])
             else . end
             | .skipDangerousModePermissionPrompt = true
-          ' "${HOME}/.claude/settings.json" 2>/dev/null)" || _rso=""
+          ' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
         else
-          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || _rso=""
+          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
         fi
         if [[ -n "$_rso" ]]; then
           _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0
+        elif [[ "$_rso_jq" = 0 ]]; then
+          # jq read the file and found no value in it (only spaces): nothing
+          # of the host's to write, as for an empty file and as at create.
+          _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
         else
           warn "Could not read ${BOLD}~/.claude/settings.json${RESET}, so ${BOLD}${cname}${RESET} keeps the settings it already had."
           echo -e "    ${DIM}Check that the file is valid JSON. Host hooks and the unsafe-rm guard follow it.${RESET}"

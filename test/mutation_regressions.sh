@@ -27352,6 +27352,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rr_bypass_refresh_empty_host" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
 
+# A host file of only spaces read as unreadable again at the refresh.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^        elif \[\[ "[$]_rso_jq" = 0 \]\]; then$@        elif false; then@
+}
+SED
+try "rs_refresh_spaces_constant" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
+
+# A jq that failed taken for a file with no value in it.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@|| { _rso=""; _rso_jq=1; }$@|| _rso=""@
+}
+SED
+try "rs_refresh_jq_failed_warns" "a host file that is no valid JSON leaves the overlay as it was" "$CLI" "$HOOKS_BATS"
+
 # The refresh with no host file reads the overlay back again, as released.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
@@ -27404,6 +27420,14 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "rr_overlay_write_fails_said" "a settings file that stays read-only is one warn line" "$CLI" "$HOOKS_BATS"
+
+# The warn line that names the box again, 94 columns for a usual name.
+cat > "$SED_TMP" << 'SED'
+/^_settings_overlay_write()/,/^}$/{
+  s@^  warn "Could not write the settings file of this box. It keeps the ones it had."$@  warn "Could not write the settings of ${BOLD}${3}${RESET}. It keeps the ones it had."@
+}
+SED
+try "rs_overlay_write_words" "a settings file that stays read-only is one warn line" "$CLI" "$HOOKS_BATS"
 
 # ── Finding 4 (T2-1): the calls the tools in the box make by themselves ──────
 # The list emptied: every such host is an amber row again.

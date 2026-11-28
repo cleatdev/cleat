@@ -209,7 +209,11 @@ _cleat_safe_env() {
   done
 }
 _CLEAT_PATH_REBUILT=0
+# The PATH cleat was started with, kept unexported: main says when docker is
+# found only through it and _ensure_daemon rebuilds from it after an install.
+_CLEAT_FIRST_PATH=""
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  _CLEAT_FIRST_PATH="${PATH-}"
   PATH="$(_cleat_safe_path "${PATH-}" "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat")"
   export PATH
   _cleat_safe_env "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat"
@@ -3080,6 +3084,35 @@ _docker_cli_present() {
   command -v docker > /dev/null 2>&1
 }
 
+# Prints the folder of a docker the PATH cleat was started with finds where
+# the rebuilt PATH finds none: a folder at or under the working directory, so
+# the rebuild left it out. Decided by tests of the files alone. The docker
+# found there is never run. Ends 1 when there is no such folder.
+_CLEAT_DOCKER_LOST=""
+_docker_left_out() {
+  local _rest="$_CLEAT_FIRST_PATH" _d
+  [[ -n "$_rest" ]] || return 1
+  command -v docker > /dev/null 2>&1 && return 1
+  while :; do
+    _d="${_rest%%:*}"
+    if [[ -n "$_d" && -f "$_d/docker" && -x "$_d/docker" ]]; then
+      printf '%s' "$_d"
+      return 0
+    fi
+    [[ "$_rest" == *:* ]] || return 1
+    _rest="${_rest#*:}"
+  done
+}
+
+# Says once, on stderr, that docker is out of cleat's reach and where it is.
+_say_docker_left_out() {
+  {
+    warn "cleat cannot reach Docker: its folder is left out of cleat's PATH."
+    echo -e "    ${DIM}$(_sanitize_repo_str "$1")${RESET}"
+    echo -e "    ${DIM}A box could write there. Start cleat from another directory.${RESET}"
+  } >&2
+}
+
 # Daemon reachable? An EXIT-CODE gate, deliberately NOT a stderr string match:
 # the "Cannot connect to the Docker daemon" text is version- and locale-
 # dependent (Docker 29 says "failed to connect to the docker API").
@@ -3621,6 +3654,8 @@ _offer_docker_install() {
 # often 30-60s). Exits non-zero when Docker stays down; never loops forever.
 _ensure_daemon() {
   if ! _docker_cli_present; then
+    # main has said that docker is left out of cleat's PATH. It is installed.
+    [[ -z "$_CLEAT_DOCKER_LOST" ]] || exit 1
     error "Docker isn't installed."
     if [[ "${CLEAT_NO_AUTOSTART:-}" == "1" ]] || ! _is_tty; then
       echo -e "    ${DIM}Install it with: ${BOLD}$(_docker_install_hint)${RESET}"
@@ -27333,6 +27368,9 @@ cmd_status() {
     fi
   elif container_exists "$cname"; then
     echo -e "  ${BOLD}Status:${RESET}    ${YELLOW}● stopped${RESET}"
+  elif [[ -n "$_CLEAT_DOCKER_LOST" ]]; then
+    # Installed, out of reach: main has said where.
+    echo -e "  ${BOLD}Status:${RESET}    ${AMBER}● Docker out of reach${RESET}"
   elif ! _docker_cli_present; then
     # Not installed is distinct from not running: hand over the install command,
     # not a "start it" that can't work. Read-only verbs never act, only tell.
@@ -40060,6 +40098,18 @@ main() {
 
   local cmd="${1:-start}"
   shift 2>/dev/null || true
+
+  # A docker reached only through a folder the rebuild left out: said once,
+  # before any output of the verb, by every verb but the version and help.
+  case "$cmd" in
+    version|-v|--version|help|-h|--help) ;;
+    *)
+      if _CLEAT_DOCKER_LOST="$(_docker_left_out)"; then
+        _say_docker_left_out "$_CLEAT_DOCKER_LOST"
+      else
+        _CLEAT_DOCKER_LOST=""
+      fi ;;
+  esac
 
   # Interactive CLI self-update preflight: only for the session-launching
   # commands, and before any docker work: accepting re-execs the new version,

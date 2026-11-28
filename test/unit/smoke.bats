@@ -3984,3 +3984,88 @@ SH
   assert_success
   assert_line "   5 [✔] infra       ~/work/infra"
 }
+
+# ── docker left out of cleat's PATH ──────────────────────────────────────────
+# Started from a directory that holds the folder of docker (/usr/local/bin,
+# /opt/homebrew), cleat leaves that folder out of its PATH because a box of
+# that directory could write there. It says so instead of calling Docker not
+# installed. The farm holds every tool of the suite's PATH but docker, so the
+# docker of the project's folder is the only one. It notes when it runs.
+_dk_setup() {
+  DK="$TEST_TEMP/dk"
+  DK_FARM="$TEST_TEMP/dk-farm"
+  mkdir -p "$DK/bin" "$DK_FARM"
+  printf '#!/bin/sh\n: > "%s/dk-docker.ran"\nexit 0\n' "$TEST_TEMP" > "$DK/bin/docker"
+  chmod +x "$DK/bin/docker"
+  local d f n rest="$PATH"
+  while [ -n "$rest" ]; do
+    d="${rest%%:*}"
+    if [ "$rest" = "${rest#*:}" ]; then rest=""; else rest="${rest#*:}"; fi
+    [ -n "$d" ] && [ "$d" != "$MOCK_BIN" ] && [ -d "$d" ] || continue
+    for f in "$d"/*; do
+      n="${f##*/}"
+      [ "$n" != docker ] && [ -f "$f" ] && [ -x "$f" ] && [ ! -e "$DK_FARM/$n" ] || continue
+      ln -s "$f" "$DK_FARM/$n"
+    done
+  done
+}
+
+_dk_run() {                              # <PATH> <args...>
+  local p="$1"
+  shift
+  _portable_timeout 30 env PATH="$p" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$CLI" "$@"
+}
+
+@test "smoke: docker left out of cleat's PATH is named by ps and by a session verb, never called not installed" {
+  _dk_setup
+  cd "$DK"
+  run _dk_run "$DK/bin:$DK_FARM" ps
+  assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
+  assert_line --index 1 --partial "    "$'\e'"[2m$DK/bin"
+  assert_line --index 2 --partial "A box could write there. Start cleat from another directory."
+  run _dk_run "$DK/bin:$DK_FARM" start
+  cd "$TEST_TEMP"
+  assert_failure 1
+  assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
+  assert_line --index 1 --partial "    "$'\e'"[2m$DK/bin"
+  assert_line --index 2 --partial "A box could write there. Start cleat from another directory."
+  assert_equal "${#lines[@]}" 3
+  refute_output --partial "isn't installed"
+  refute_output --partial "Install"
+  run test -e "$TEST_TEMP/dk-docker.ran"
+  assert_failure
+}
+
+@test "smoke: status with docker left out of cleat's PATH says out of reach, not isn't installed" {
+  _dk_setup
+  cd "$DK"
+  run _dk_run "$DK/bin:$DK_FARM" status
+  cd "$TEST_TEMP"
+  assert_output --partial "Docker out of reach"
+  refute_output --partial "isn't installed"
+}
+
+@test "smoke: docker left out of cleat's PATH prints nothing for --version or help" {
+  _dk_setup
+  cd "$DK"
+  run _dk_run "$DK/bin:$DK_FARM" --version
+  assert_success
+  refute_output --partial "cannot reach Docker"
+  run _dk_run "$DK/bin:$DK_FARM" help
+  cd "$TEST_TEMP"
+  assert_success
+  refute_output --partial "cannot reach Docker"
+}
+
+@test "smoke: a docker on the rebuilt PATH beside the one left out prints no note" {
+  _dk_setup
+  printf '%s\n' "dk-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$DK"
+  run _dk_run "$DK/bin:$MOCK_BIN:$DK_FARM" ps
+  cd "$TEST_TEMP"
+  assert_success
+  refute_output --partial "cannot reach Docker"
+  run grep -c '^docker ps' "$DOCKER_CALLS"
+  assert_success
+}

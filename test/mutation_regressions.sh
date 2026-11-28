@@ -27864,6 +27864,47 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rt_loader_preload_spaces" "loader files: LD_PRELOAD is parted by spaces too" "$CLI" "$EDGE_CASES_BATS"
 
+# ── Docker left out of cleat's PATH ──
+# Never said.
+cat > "$SED_TMP" << 'SED'
+/^main()/,/^}$/{
+  s@^      if _CLEAT_DOCKER_LOST="[$](_docker_left_out)"; then$@      if false; then@
+}
+SED
+try "rt_docker_lost_said" "docker left out of cleat's PATH is named by ps and by a session verb" "$CLI" "$SMOKE_BATS"
+
+# Said by --version and help too.
+cat > "$SED_TMP" << 'SED'
+/^main()/,/^}$/{
+  s@^    version|-v|--version|help|-h|--help) ;;$@    __none) ;;@
+}
+SED
+try "rt_docker_lost_version_quiet" "docker left out of cleat's PATH prints nothing for --version" "$CLI" "$SMOKE_BATS"
+
+# Said although the rebuilt PATH finds a docker.
+cat > "$SED_TMP" << 'SED'
+/^_docker_left_out()/,/^}$/{
+  s@^  command -v docker > /dev/null 2>&1 && return 1$@  :@
+}
+SED
+try "rt_docker_lost_usual_quiet" "a docker on the rebuilt PATH beside the one left out prints no note" "$CLI" "$SMOKE_BATS"
+
+# The session verb goes on to call Docker not installed and to offer it.
+cat > "$SED_TMP" << 'SED'
+/^_ensure_daemon()/,/^}$/{
+  s@^    \[\[ -z "[$]_CLEAT_DOCKER_LOST" \]\] || exit 1$@    :@
+}
+SED
+try "rt_docker_lost_no_offer" "docker left out of cleat's PATH is named by ps and by a session verb" "$CLI" "$SMOKE_BATS"
+
+# status calls it not installed.
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^  elif \[\[ -n "[$]_CLEAT_DOCKER_LOST" \]\]; then$@  elif false; then@
+}
+SED
+try "rt_docker_lost_status" "status with docker left out of cleat's PATH says out of reach" "$CLI" "$SMOKE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

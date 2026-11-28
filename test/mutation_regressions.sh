@@ -14060,6 +14060,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rs_setup_stub_outside" "the stub directory survives the rebuilt PATH" \
     "$SETUP_BASH" "$STUB_VALIDATION_BATS"
+# The exception for the integration tests widened to the unit tests.
+cat > "$SED_TMP" << 'SED'
+/^_common_setup()/,/^}$/{
+  s@^    [*]/test/integration/[*]) ;;$@    */test/unit/*|*/test/integration/*) ;;@
+}
+SED
+try "rt_setup_exception_widened" "has no engine the real docker client could reach" \
+    "$SETUP_BASH" "$STUB_VALIDATION_BATS"
 
 # vNEXT: the recreate note was asked before the recreate decision, so an old
 # box heard "recreate to enable them" one line above the recreate that did it.

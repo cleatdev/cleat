@@ -895,7 +895,10 @@ SH
 # DOCKER_HOST at a socket that does not exist and takes DOCKER_CONTEXT away.
 
 @test "setup: a test whose setup did not load the stub has no engine the real docker client could reach" {
-  local f="$TEST_TEMP/nostub.bats"
+  # Where a unit file of the tree lives, so the exception of _common_setup
+  # for the integration tests cannot match it by mistake unseen.
+  local f="$TEST_TEMP/cli/test/unit/nostub.bats"
+  mkdir -p "${f%/*}"
   printf 'load "%s/test/setup"\nsetup() { _common_setup; }\nteardown() { _common_teardown; }\n' "$PROJECT_ROOT" > "$f"
   cat >> "$f" <<'NOSTUB'
 @test "what a test without the stub sees" {

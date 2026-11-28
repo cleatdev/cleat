@@ -16132,3 +16132,25 @@ OLD
   run cat "$HOME/.claude/settings.json"
   assert_output "{}"
 }
+
+# Finding 4 of round two (T2-1): at every start of its screen Claude Code calls
+# downloads.claude.ai and raw.githubusercontent.com by itself and the GitHub
+# CLI now and then sends cafe.github.com its usage. The policy denies them, so
+# a session nobody asked anything of ended on an amber line about them.
+@test "regression vNEXT: a session nobody asked anything of ended on an amber denial report of the calls the tools in the box make by themselves" {
+  mock_egress_caged_launch
+  CN=cleat-proj-12345678
+  egress_box_names
+  caged_box
+  mkdir -p "$DOCKER_MOCK_DIR/cp/$GW"
+  printf '2026-11-28T10:00:00Z code=policy sub=- origin=box host=downloads.claude.ai port=443 trunc=0\n2026-11-28T10:00:01Z code=policy sub=- origin=box host=raw.githubusercontent.com port=443 trunc=0\n' > "$DOCKER_MOCK_DIR/cp/$GW/denials.log"
+  mock_gw_admin log-state "ok log-state 1 0"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  refute_output --partial "denied by egress policy"
+  refute_output --partial "!"
+  assert_output --partial "2 destinations the tools in the box call by themselves were denied"
+  # The denial log still holds both: the cage held.
+  run grep -c "code=policy" "$CLEAT_RUN_DIR/$CN/egress/denials.log"
+  assert_output "2"
+}

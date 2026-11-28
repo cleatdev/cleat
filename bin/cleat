@@ -23888,6 +23888,36 @@ _maybe_report_capped_images() {
 # missing, because a window without its start would re-report earlier sessions.
 _EGRESS_REPORT_MAX=3
 
+# The hosts the tools in the box call by themselves, each with what calls it:
+# Claude Code at every start of its screen (its release notes and what is most
+# likely its model catalogue) and the usage report of the GitHub CLI the image
+# ships. A denial by policy of one of them is named as such at session end and
+# is not counted in the amber line. Nothing else changes: no host is allowed,
+# the denial log and cleat egress log show every row and a refused handshake
+# to one of them is still a security event. The gateway cannot tell who made a
+# call, so the words say what the tools do and never that nobody asked. A host
+# is of the list only when its whole name is one of these, as the denial log
+# holds it (lowercase, no trailing dot) and never on a truncated row.
+_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start
+raw.githubusercontent.com Claude Code at start
+cafe.github.com GitHub CLI usage report'
+# The words of that block, in one place.
+_EGRESS_REPORT_TOOL_ONE="1 destination the tools in the box call by themselves was denied"
+_EGRESS_REPORT_TOOL_MANY="destinations the tools in the box call by themselves were denied"
+_EGRESS_REPORT_TOOL_NOTE="Expected in every session. If something you ran needed one: cleat egress log"
+
+# The words of a host of that list, or rc 1 when the whole name is none of them.
+_egress_report_tool_words() {            # <host>
+  local l
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    if [ "${l%% *}" = "$1" ]; then printf '%s' "${l#* }"; return 0; fi
+  done <<EOF
+$_EGRESS_REPORT_TOOL_HOSTS
+EOF
+  return 1
+}
+
 # A relay that went silent while the session ran (8.6, residual 22). Its
 # gateway stayed healthy and wrote no denial, so the session met network
 # errors that named no cause. The end of the session names it in the gate's
@@ -23906,7 +23936,8 @@ _maybe_report_egress_relay() {           # <cname>
 
 _maybe_report_egress_denials() {         # <cname> <mark_gen> <mark_off>
   local cname="$1" mark_gen="$2" mark_off="$3" gw copy off rows sum k a b
-  local sec_n=0 sec_sni=1 pol_n=0 port_n=0 srows="" prows="" pairs="" h t p w line shown
+  local sec_n=0 sec_sni=1 pol_n=0 port_n=0 tool_n=0 srows="" prows="" trows="" pairs="" h t p w line shown
+  local tools="" l
   gw="$(_egress_gateway_name "$cname")"
   copy="$CLEAT_RUN_DIR/$cname/egress/denials.log"
   # A dead relay first: it is why every request of the session failed.
@@ -23920,32 +23951,42 @@ _maybe_report_egress_denials() {         # <cname> <mark_gen> <mark_off>
   off="$(_egress_denials_window "$gw" "$mark_gen:$mark_off" "$copy")"
   rows="$(_egress_denials_rows "$copy" "$off")"
   [ -n "$rows" ] || return 0
-  sum="$(printf '%s\n' "$rows" | LC_ALL=C awk -v max="$_EGRESS_REPORT_MAX" '
+  while IFS= read -r l; do
+    [ -n "$l" ] && tools+="${l%% *} "
+  done <<EOF
+$_EGRESS_REPORT_TOOL_HOSTS
+EOF
+  sum="$(printf '%s\n' "$rows" | LC_ALL=C awk -v max="$_EGRESS_REPORT_MAX" -v tools="$tools" '
+    BEGIN { n = split(tools, L, " "); for (i = 1; i <= n; i++) tool[L[i]] = 1 }
     {
       c = substr($2, 6); h = substr($5, 6); tr = substr($7, 7)
       if (c == "sni" || c == "handshake-flood" || c == "address") {
         sn++
         if (c != "sni") mixed = 1
         if (sn <= max) print "S", h, substr($1, 12, 8)
+      } else if (c == "policy" && tr == "0" && (h in tool)) {
+        if (!(h in seen)) { seen[h] = 1; tn++; print "T", h }
       } else if (c == "policy") {
         if (!(h in seen)) { seen[h] = 1; pn++; if (pn <= max) print "P", h, tr }
       } else if (c == "port") {
         on++
       }
     }
-    END { printf "SN %d %d\nPN %d\nON %d\n", sn, mixed ? 0 : 1, pn, on }')"
+    END { printf "SN %d %d\nPN %d\nON %d\nTN %d\n", sn, mixed ? 0 : 1, pn, on, tn }')"
   while IFS=' ' read -r k a b; do
     case "$k" in
       S) srows+="$a $b"$'\n' ;;
       P) prows+="$a $b"$'\n' ;;
+      T) trows+="$a"$'\n' ;;
       SN) sec_n="$a"; sec_sni="$b" ;;
       PN) pol_n="$a" ;;
       ON) port_n="$a" ;;
+      TN) tool_n="$a" ;;
     esac
   done <<EOF
 $sum
 EOF
-  case "$sec_n$pol_n$port_n" in *[!0-9]*) return 0 ;; esac
+  case "$sec_n$pol_n$port_n$tool_n" in *[!0-9]*) return 0 ;; esac
   if [ "$sec_n" -gt 0 ]; then
     echo ""
     if [ "$sec_sni" = 1 ]; then w="because the handshake did not match the tunnel"; else w="by the gateway's own checks, not your policy"; fi
@@ -24001,8 +24042,28 @@ EOF
     elif [ "$pol_n" -gt 0 ] && [ "$port_n" -gt 1 ]; then
       echo "      ${port_n} connections on a port other than 443 were refused."
     fi
+    # The block of the tools below names cleat egress log itself: once a session.
+    if [ "$tool_n" -eq 0 ]; then
+      echo ""
+      echo -e "    ${BOLD}cleat egress log${RESET}     ${DIM}every denial with timestamps${RESET}"
+    fi
+  fi
+  # The calls the tools in the box make by themselves. Not a warning: expected
+  # in every session and nothing the user can act on.
+  if [ "$tool_n" -gt 0 ]; then
     echo ""
-    echo -e "    ${BOLD}cleat egress log${RESET}     ${DIM}every denial with timestamps${RESET}"
+    if [ "$tool_n" -eq 1 ]; then
+      info "$_EGRESS_REPORT_TOOL_ONE"
+    else
+      info "${tool_n} $_EGRESS_REPORT_TOOL_MANY"
+    fi
+    while IFS= read -r h; do
+      [ -n "$h" ] || continue
+      printf '      %-44s %s\n' "$h" "$(_egress_report_tool_words "$h")"
+    done <<EOF
+$trows
+EOF
+    echo -e "      ${DIM}${_EGRESS_REPORT_TOOL_NOTE}${RESET}"
   fi
   return 0
 }

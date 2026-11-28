@@ -7656,6 +7656,105 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   [ ! -f "$TEST_TEMP/lookups" ]
 }
 
+# ── The calls the tools in the box make by themselves (T2-1) ──
+# Claude Code calls downloads.claude.ai and raw.githubusercontent.com at every
+# start of its screen and the GitHub CLI sends cafe.github.com its usage. A
+# session nobody asked anything of ended on an amber denial report of them.
+
+@test "egress report: only the hosts the tools call by themselves give no amber line and a block of their own" {
+  report_box "$(deny_row 1 policy downloads.claude.ai)$(deny_row 2 policy raw.githubusercontent.com)$(deny_row 3 policy downloads.claude.ai)$(deny_row 4 policy cafe.github.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  assert_success
+  run _plain "$output"
+  refute_output --partial "!"
+  refute_output --partial "denied by egress policy"
+  assert_output --partial "▸ 3 destinations the tools in the box call by themselves were denied"
+  assert_output --regexp "      downloads\.claude\.ai +Claude Code at start"
+  assert_output --regexp "      raw\.githubusercontent\.com +Claude Code at start"
+  assert_output --regexp "      cafe\.github\.com +GitHub CLI usage report"
+  assert_output --partial "      Expected in every session. If something you ran needed one: cleat egress log"
+  refute_output --partial "every denial with timestamps"
+  # Not a warning: no amber byte anywhere in what it prints.
+  run _maybe_report_egress_denials "$CN" 1 0
+  refute_output --partial "$(printf '%b' "$AMBER")"
+}
+
+@test "egress report: one host the tools call by themselves is named in the singular" {
+  report_box "$(deny_row 1 policy raw.githubusercontent.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "▸ 1 destination the tools in the box call by themselves was denied"
+  refute_output --partial "destinations"
+}
+
+@test "egress report: with other hosts denied the amber line counts only those and the log is named once" {
+  report_box "$(deny_row 1 policy downloads.claude.ai)$(deny_row 2 policy sentry.io)$(deny_row 3 policy raw.githubusercontent.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 1 destination was denied by egress policy this session"
+  assert_output --regexp "sentry\.io +no pack      unaudited"
+  assert_output --partial "▸ 2 destinations the tools in the box call by themselves were denied"
+  # The listed hosts are no rows of the amber block.
+  run bash -c 'printf "%s\n" "$1" | sed -n "/denied by egress policy/,/call by themselves/p"' _ "$output"
+  refute_output --partial "downloads.claude.ai"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  run grep -c "cleat egress log" <<< "$output"
+  assert_output "1"
+}
+
+@test "egress report: more other hosts than the cap count the others alone" {
+  report_box "$(deny_row 1 policy downloads.claude.ai)$(deny_row 2 policy a.example)$(deny_row 3 policy b.example)$(deny_row 4 policy cafe.github.com)$(deny_row 5 policy c.example)$(deny_row 6 policy d.example)$(deny_row 7 policy e.example)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 5 destinations were denied by egress policy this session"
+  assert_output --partial "      and 2 more"
+  refute_output --partial "d.example"
+  assert_output --partial "▸ 2 destinations the tools in the box call by themselves were denied"
+}
+
+@test "egress report: a host is of the list only by its whole name and never on a truncated row" {
+  # A name that only ends or only starts with a listed one stays amber.
+  report_box "$(deny_row 1 policy evil-downloads.claude.ai)$(deny_row 2 policy x.raw.githubusercontent.com)$(deny_row 3 policy cafe.github.com.evil.example)$(deny_row 4 policy downloads.claude.ai.example)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 4 destinations were denied by egress policy this session"
+  refute_output --partial "call by themselves"
+  # A truncated row of a listed name stays amber, as today.
+  report_box '2026-09-28T14:31:01Z code=policy sub=- origin=box host=downloads.claude.ai port=443 trunc=1\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 1 destination was denied by egress policy this session"
+  assert_output --regexp "downloads\.claude\.ai \(truncated\) +no pack"
+  refute_output --partial "call by themselves"
+  # A name with a byte the gateway never writes reads as truncated too.
+  report_box '2026-09-28T14:31:01Z code=policy sub=- origin=box host=Downloads.claude.ai port=443 trunc=0\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 1 destination was denied by egress policy this session"
+  refute_output --partial "call by themselves"
+}
+
+@test "egress report: a refused handshake to a listed host is still the red block" {
+  report_box "$(deny_row 1 sni downloads.claude.ai sni-mismatch)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "✖ 1 connection was refused because the handshake did not match the tunnel"
+  assert_output --regexp "downloads\.claude\.ai +14:31:01"
+  refute_output --partial "call by themselves"
+}
+
+@test "egress report: port refusals beside the hosts the tools call keep their own amber line" {
+  report_box "$(deny_row 1 port a.example - 80)$(deny_row 2 policy downloads.claude.ai)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 1 connection on a port other than 443 was refused this session"
+  refute_output --partial "denied by egress policy"
+  assert_output --partial "▸ 1 destination the tools in the box call by themselves was denied"
+  run grep -c "cleat egress log" <<< "$output"
+  assert_output "1"
+}
+
 @test "egress report: a silent relay is named at session end behind a healthy gateway only" {
   report_box ""
   mock_gw_admin last_shim_seen "ok last_shim_seen 300"

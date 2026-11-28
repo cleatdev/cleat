@@ -27299,6 +27299,51 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "f34_bypass_in_place" "the refresh writes the overlay in place and never the host file" "$CLI" "$HOOKS_BATS"
 
+# ── Finding 4 (T2-1): the calls the tools in the box make by themselves ──────
+# The list emptied: every such host is an amber row again.
+cat > "$SED_TMP" << 'SED'
+s@^_EGRESS_REPORT_TOOL_HOSTS='downloads[.]claude[.]ai Claude Code at start$@_EGRESS_REPORT_TOOL_HOSTS='@
+/^raw[.]githubusercontent[.]com Claude Code at start$/d
+/^cafe[.]github[.]com GitHub CLI usage report'$/d
+SED
+try "f34_tools_list_emptied" "an amber denial report of the calls the tools in the box make"
+try "f34_tools_list_emptied_block" "only the hosts the tools call by themselves give no amber line" "$CLI" "$EGRESS_UI_BATS"
+
+# The match loosened to a suffix: a name that only ends with a listed one
+# leaves the amber line.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s@ && (h in tool)) {$@ \&\& (h in tool || h ~ /[.-](downloads[.]claude[.]ai|raw[.]githubusercontent[.]com|cafe[.]github[.]com)$/)) {@
+}
+SED
+try "f34_tools_whole_name" "a host is of the list only by its whole name" "$CLI" "$EGRESS_UI_BATS"
+
+# A truncated row of a listed name taken for the name.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s@c == "policy" && tr == "0" && (h in tool)@c == "policy" \&\& (h in tool)@
+}
+SED
+try "f34_tools_never_truncated" "a host is of the list only by its whole name" "$CLI" "$EGRESS_UI_BATS"
+
+# The block made a warning.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s@^      info "[$]_EGRESS_REPORT_TOOL_ONE"$@      warn "$_EGRESS_REPORT_TOOL_ONE"@
+  s@^      info "[$][{]tool_n[}] [$]_EGRESS_REPORT_TOOL_MANY"$@      warn "${tool_n} $_EGRESS_REPORT_TOOL_MANY"@
+}
+SED
+try "f34_tools_not_a_warning" "an amber denial report of the calls the tools in the box make"
+try "f34_tools_not_a_warning_one" "one host the tools call by themselves is named in the singular" "$CLI" "$EGRESS_UI_BATS"
+
+# The log named twice in what a session prints at its end.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s@^    if \[ "[$]tool_n" -eq 0 \]; then$@    if true; then@
+}
+SED
+try "f34_tools_log_named_once" "with other hosts denied the amber line counts only those" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

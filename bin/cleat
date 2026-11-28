@@ -10296,27 +10296,32 @@ _auth_callback_proxy() {
   # Isolated and out of the project (2026-11-28). The directory cleat was
   # started in is the project, which the box writes. python3 reading its
   # program from stdin puts that directory first on its module path, so a
-  # socket.py the box wrote there ran on the host as the user. python is
-  # started so that it loads no module from the working directory, from the
-  # environment, from a user or site directory or from a .pth file. -I takes
-  # the working directory off the path and reads no PYTHON variable and no user
-  # site. -S (2026-11-28, the second attack) keeps python from importing site:
-  # without it a .pth file in the site directory of whatever python3 PATH names
-  # is still read. An editable install into a venv outside the project writes
-  # one that names the project, where a planted msvcrt.py or _winapi.py then
-  # runs at `import subprocess`. No sitecustomize or usercustomize is
-  # imported either. The program needs no site: it imports only modules of the
-  # standard library (socket, subprocess, sys, signal, os, time, selectors).
-  # The cd to / is for what neither flag can change: a version manager shim
-  # that stands for python3 picks the interpreter from files of the working
-  # directory. Only the backend's own subshell moves, which then execs, so the
-  # caller stays where it was and $! is still the backend the TERM trap kills.
+  # socket.py the box wrote there ran on the host as the user. What is shut
+  # out and how:
+  # - the working directory on the module path and the PYTHON variables
+  #   (PYTHONPATH, PYTHONHOME, PYTHONSTARTUP and the rest) and the user site,
+  #   by -I.
+  # - the site directories and every .pth file in them, with sitecustomize
+  #   and usercustomize, by -S (the second attack). Without it a .pth file in
+  #   the site directory of whatever python3 PATH names is read. An editable
+  #   install into a venv outside the project writes one that names the
+  #   project, where a planted msvcrt.py or _winapi.py runs at `import
+  #   subprocess`. The program needs no site: it imports only modules of the
+  #   standard library (socket, subprocess, sys, signal, os, time, selectors).
+  # - PYTHONEXECUTABLE and __PYVENV_LAUNCHER__, which python reads in spite of
+  #   -I (the third attack), by the unset in the subshell. Each names the path
+  #   python takes itself to be started as, and a pyvenv.cfg beside a path in
+  #   the project would move its whole standard library there.
+  # - a version manager shim that stands for python3 and picks the
+  #   interpreter from files of the working directory, by the cd to /.
+  # Only the backend's own subshell moves and unsets, then execs, so the
+  # caller stays as it was and $! is still the backend the TERM trap kills.
   # Every path handed in is absolute: the log and the ready file are made from
   # CLEAT_RUN_DIR, which a box needs absolute for its mounts.
   if command -v python3 &>/dev/null; then
     _proxy_log "using python3 on host"
     local py_rc=0
-    ( cd / && exec python3 -I -S - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
+    ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec python3 -I -S - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
 import socket, subprocess, sys, signal, os, time, selectors
 log_file = sys.argv[3] if len(sys.argv) > 3 else None
 ready_file = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None

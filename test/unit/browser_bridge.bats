@@ -2207,8 +2207,8 @@ PY
 # A stand-in for $1 (python3 or socat) that keeps its arguments and its
 # working directory and reads its stdin to the end.
 _bb_recording_tool() {                   # <farm> <name>
-  printf '#!%s\nprintf "%%s\\n" "$@" > "%s/%s.argv"\npwd > "%s/%s.cwd"\ncat > /dev/null\n' \
-    "$(command -v bash)" "$TEST_TEMP" "$2" "$TEST_TEMP" "$2" > "$1/$2"
+  printf '#!%s\nprintf "%%s\\n" "$@" > "%s/%s.argv"\npwd > "%s/%s.cwd"\nprintf "%%s\\n" "${PYTHONEXECUTABLE-unset}" "${__PYVENV_LAUNCHER__-unset}" > "%s/%s.env"\ncat > /dev/null\n' \
+    "$(command -v bash)" "$TEST_TEMP" "$2" "$TEST_TEMP" "$2" "$TEST_TEMP" "$2" > "$1/$2"
   chmod +x "$1/$2"
 }
 
@@ -2276,11 +2276,18 @@ _bb_editable_venv() {                    # <project>
   local farm="$TEST_TEMP/pyiso"
   _bb_tool_farm "$farm" bash date cat sleep seq
   _bb_recording_tool "$farm" python3
-  PATH="$farm" _auth_callback_proxy 45985 mybox "$TEST_TEMP/plog-iso" 3>&-
+  # Two variables python reads in spite of -I, aimed into a project.
+  PATH="$farm" PYTHONEXECUTABLE="$TEST_TEMP/proj/.venv/bin/python3" \
+    __PYVENV_LAUNCHER__="$TEST_TEMP/proj/.venv/bin/python3" \
+    _auth_callback_proxy 45985 mybox "$TEST_TEMP/plog-iso" 3>&-
   run head -n 3 "$TEST_TEMP/python3.argv"
   assert_output "-I
 -S
 -"
+  # Neither reaches python.
+  run cat "$TEST_TEMP/python3.env"
+  assert_output "unset
+unset"
 }
 
 @test "callback proxy: python3 runs from / and not from the directory the forward was called from" {

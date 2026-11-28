@@ -27429,7 +27429,7 @@ try "f34_tools_log_named_once" "with other hosts denied the amber line counts on
 # -I taken out of the python backend.
 cat > "$SED_TMP" << 'SED'
 /^_auth_callback_proxy()/,/^}$/{
-  s@( cd / && exec python3 -I - @( cd / \&\& exec python3 - @
+  s@( cd / && exec python3 -I -S - @( cd / \&\& exec python3 -S - @
 }
 SED
 try "rr_forward_python_isolated" "python3 is started with -I" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -27437,7 +27437,7 @@ try "rr_forward_python_isolated" "python3 is started with -I" "$CLI" "$BROWSER_B
 # The change of directory taken out of the python backend.
 cat > "$SED_TMP" << 'SED'
 /^_auth_callback_proxy()/,/^}$/{
-  s@( cd / && exec python3 -I - @( exec python3 -I - @
+  s@( cd / && exec python3 -I -S - @( exec python3 -I -S - @
 }
 SED
 try "rr_forward_python_cwd" "python3 runs from / and not from the directory" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -27453,7 +27453,7 @@ try "rr_forward_socat_cwd" "the socat fallback runs from / and not from the dire
 # The change of directory made in the caller instead of the backend's subshell.
 cat > "$SED_TMP" << 'SED'
 /^_auth_callback_proxy()/,/^}$/{
-  s@^    ( cd / && exec python3 -I - \(.*\) ) <<'PYEOF' &$@    cd /; python3 -I - \1 <<'PYEOF' \&@
+  s@^    ( cd / && exec python3 -I -S - \(.*\) ) <<'PYEOF' &$@    cd /; python3 -I -S - \1 <<'PYEOF' \&@
 }
 SED
 try "rr_forward_caller_stays" "the directory of the caller is the same after the forward ends" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -27462,11 +27462,24 @@ try "rr_forward_caller_stays" "the directory of the caller is the same after the
 if command -v python3 >/dev/null 2>&1; then
 cat > "$SED_TMP" << 'SED'
 /^_auth_callback_proxy()/,/^}$/{
-  s@( cd / && exec python3 -I - \(.*\) ) <<'PYEOF' &$@python3 - \1 <<'PYEOF' \&@
+  s@( cd / && exec python3 -I -S - \(.*\) ) <<'PYEOF' &$@python3 - \1 <<'PYEOF' \&@
 }
 SED
 try "rr_forward_planted_module" "a socket.py the box wrote into the project ran on the host"
 try "rr_forward_planted_modules" "selectors.py the box wrote into the project never run on the host" "$CLI" "$BROWSER_BRIDGE_BATS"
+fi
+
+# -S taken out: python imports site again and reads the .pth file of a venv
+# outside the project that names the project.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@( cd / && exec python3 -I -S - @( cd / \&\& exec python3 -I - @
+}
+SED
+try "rs_forward_python_no_site" "started with -I and -S"  "$CLI" "$BROWSER_BRIDGE_BATS"
+if command -v python3 >/dev/null 2>&1; then
+try "rs_forward_pth_venv" "a msvcrt.py the box wrote into a project that the pth file"
+try "rs_forward_pth_venv_unit" "names in a pth file never runs on the host" "$CLI" "$BROWSER_BRIDGE_BATS"
 fi
 
 # The installer reads the tags of a fresh install through the config of the

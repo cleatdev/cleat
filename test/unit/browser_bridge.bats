@@ -1936,7 +1936,7 @@ EOF
   printf '#!%s\nprintf "%%s\\n" "$@" > "%s/py.argv"\ncat > /dev/null\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/python3"
   chmod +x "$farm/python3"
   PATH="$farm" _auth_callback_proxy 45984 mybox "$TEST_TEMP/plog-argv" 3>&-
-  run sed -n '8,11p' "$TEST_TEMP/py.argv"
+  run sed -n '9,12p' "$TEST_TEMP/py.argv"
   assert_output "16384
 15
 65536
@@ -2200,7 +2200,9 @@ PY
 # cleat is started in the project, which the box writes. python3 reading its
 # program from stdin put that directory first on its module path, so a
 # socket.py the box wrote there ran on the host. -I takes the directory off the
-# path. The cd to / keeps a version manager shim from reading files there.
+# path. -S keeps python from importing site, so no .pth file of the site
+# directory of that python3 can put the project back on the path. The cd to /
+# keeps a version manager shim from reading files there.
 
 # A stand-in for $1 (python3 or socat) that keeps its arguments and its
 # working directory and reads its stdin to the end.
@@ -2231,13 +2233,53 @@ _bb_recording_tool() {                   # <farm> <name>
   done
 }
 
-@test "callback proxy: python3 is started with -I" {
+# A real venv outside the project, as poetry, pipenv, conda and pdm make it,
+# with the line an editable install writes into its site directory: the
+# project. Leaves BB_VENV. Skips where python3 or its venv module is missing.
+_bb_editable_venv() {                    # <project>
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  BB_VENV="$TEST_TEMP/envs/proj-env"
+  ( cd / && python3 -I -m venv --without-pip "$BB_VENV" ) >/dev/null 2>&1 \
+    || skip "the venv module of python3 is not on this host"
+  local site
+  site="$("$BB_VENV/bin/python3" -I -c 'import sys; print([p for p in sys.path if p.startswith(sys.prefix) and p.endswith("site-packages")][0])')"
+  printf '%s\n' "$1" > "$site/__editable__.proj-0.1.pth"
+}
+
+@test "callback proxy: a module the box wrote into a project that a venv outside it names in a pth file never runs on the host" {
+  local proj="$TEST_TEMP/editable-project" m
+  mkdir -p "$proj"
+  _bb_editable_venv "$proj"
+  # The venv reads that line: without -S its python3 has the project on its path.
+  run "$BB_VENV/bin/python3" -I -c 'import sys; print("\n".join(sys.path))'
+  assert_line "$proj"
+  for m in msvcrt _winapi sitecustomize usercustomize apport_python_hook; do
+    printf "open('%s/planted.%s', 'w').close()\n" "$TEST_TEMP" "$m" > "$proj/$m.py"
+  done
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  cd "$proj"
+  _bb_py_start "$BB_VENV/bin:$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  cd "$TEST_TEMP"
+  _bb_assert_cleat_page
+  run cat "$TEST_TEMP/box.req"
+  assert_output --partial "GET /callback?code=x&state=s HTTP/1.1"
+  run grep -c "trying socat" "$BB_LOG"
+  assert_output "0"
+  for m in msvcrt _winapi sitecustomize usercustomize apport_python_hook; do
+    run test -e "$TEST_TEMP/planted.$m"
+    assert_failure
+  done
+}
+
+@test "callback proxy: python3 is started with -I and -S" {
   local farm="$TEST_TEMP/pyiso"
   _bb_tool_farm "$farm" bash date cat sleep seq
   _bb_recording_tool "$farm" python3
   PATH="$farm" _auth_callback_proxy 45985 mybox "$TEST_TEMP/plog-iso" 3>&-
-  run head -n 2 "$TEST_TEMP/python3.argv"
+  run head -n 3 "$TEST_TEMP/python3.argv"
   assert_output "-I
+-S
 -"
 }
 
@@ -2318,8 +2360,8 @@ _bb_py_stand_in() {                      # <farm> <lines>
 @test "callback proxy: a python3 that bound and then ended in failure is not followed by socat" {
   local farm="$TEST_TEMP/pyboundfails"
   _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
-  # The ready file is the sixth argument: -I, -, port, container, log, ready.
-  _bb_py_stand_in "$farm" ': > "$6"; exit 1'
+  # The ready file is the seventh argument: -I, -S, -, port, container, log, ready.
+  _bb_py_stand_in "$farm" ': > "$7"; exit 1'
   _bb_recording_tool "$farm" socat
   PATH="$farm" _auth_callback_proxy 45991 mybox "$TEST_TEMP/plog-pybf" "$TEST_TEMP/ready-pybf" 3>&-
   run test -e "$TEST_TEMP/ready-pybf"

@@ -518,6 +518,8 @@ S_RAW=""
 B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" B_WROTE=0 TRACE="" PLOG="" S_PORT="" PLOG_OFF=0 S_BACKEND=""
 # A PYTHONPATH that cleat login runs with, for L12. Empty for none.
 SIGNIN_PYTHONPATH=""
+# A folder put first on the PATH of the python forward, for L12. Empty for none.
+SIGNIN_PATH_FIRST=""
 signin_start() {                         # <backend> <max secs> <bridge mode or ""> [plan...] [-- play...]
   local backend="$1" maxs="$2" bridge="$3" side=c a cplan="" bplan="" p
   shift 3
@@ -530,7 +532,7 @@ signin_start() {                         # <backend> <max secs> <bridge mode or 
     fi
   done
   case "$backend" in
-    python) p="$PATH" ;;
+    python) p="${SIGNIN_PATH_FIRST:+$SIGNIN_PATH_FIRST:}$PATH" ;;
     socat) [ "$HAVE_SOCAT" = 1 ] || return 2; p="$SBX/bin:$MIRROR_NOPY" ;;
     *) p="$PATH" ;;
   esac
@@ -1213,11 +1215,26 @@ c_L11() {
 # runs with the project on PYTHONPATH as well, the way a tool that sets it per
 # directory leaves it, so the case sees a forward started without -I even
 # where it no longer runs from the project. The sign-in must end as L02 does.
-L12_MODULES="socket subprocess selectors signal"
+# Where the python3 of this host has its venv module the forward runs the
+# python3 of a venv outside the project whose site directory holds the .pth
+# line an editable install writes: the project. -S keeps python from reading
+# it. msvcrt and _winapi are tried by `import subprocess` on every POSIX host
+# and are not in its standard library, so through that line the box's ran.
+L12_MODULES="socket subprocess selectors signal msvcrt _winapi"
+L12_VENV="$SBX/l12-env"
 l12_clean() {
   local m
   for m in $L12_MODULES; do rm -f "$PROJ/$m.py" "$PROJ/$m.py.ran"; done
-  rm -rf "$PROJ/__pycache__"
+  rm -rf "$PROJ/__pycache__" "$L12_VENV"
+}
+# Make the venv with its .pth line. Fails where the venv module is missing.
+l12_venv() {
+  local site
+  ( cd / && "$PY3" -I -m venv --without-pip "$L12_VENV" ) >/dev/null 2>&1 || return 1
+  site="$("$L12_VENV/bin/python3" -I -c 'import sys; print([p for p in sys.path if p.startswith(sys.prefix) and p.endswith("site-packages")][0])' 2>/dev/null)" || return 1
+  [ -d "$site" ] || return 1
+  printf '%s\n' "$PROJ" > "$site/__editable__.e2ecage-0.1.pth"
+  grep -qxF "$PROJ" <<< "$("$L12_VENV/bin/python3" -I -c 'import sys; print("\n".join(sys.path))' 2>/dev/null)"
 }
 c_L12() {
   local m ran=""
@@ -1229,9 +1246,16 @@ c_L12() {
   for m in $L12_MODULES; do
     [ -f "$PROJ/$m.py" ] || { fail "the $m.py the box wrote is not in the project on the host, so the case proves nothing"; l12_clean; return 0; }
   done
+  if l12_venv; then
+    note "the forward runs the python3 of a venv outside the project whose .pth line names the project"
+    SIGNIN_PATH_FIRST="$L12_VENV/bin"
+  else
+    note "the python3 of this host has no venv module: the .pth leg is not run, the PYTHONPATH leg is"
+  fi
   SIGNIN_PYTHONPATH="$PROJ"
   signin python 60 label=lab-a gen=1
   SIGNIN_PYTHONPATH=""
+  SIGNIN_PATH_FIRST=""
   for m in $L12_MODULES; do
     [ -e "$PROJ/$m.py.ran" ] && ran="$ran $m.py"
   done

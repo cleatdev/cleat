@@ -16245,3 +16245,32 @@ OLD
   run grep -c '^docker ps' "$DOCKER_CALLS"
   assert_success
 }
+
+# The second attack on the repair (2026-11-28). -I does not stop python from
+# importing site, so a .pth file in the site directory of the python3 PATH
+# names was still read. An editable install into a venv outside the project
+# (the default of poetry, pipenv, conda and pdm) writes one that names the
+# project. A msvcrt.py the box wrote there ran at `import subprocess`.
+@test "regression vNEXT: a msvcrt.py the box wrote into a project that the pth file of a venv outside it names ran on the host when a sign-in started the forward" {
+  command -v python3 >/dev/null 2>&1 || skip "the forward needs python3 on the host"
+  source_cli
+  local proj="$TEST_TEMP/rs-project" venv="$TEST_TEMP/rs-envs/proj" farm="$TEST_TEMP/rs-farm" t p site
+  mkdir -p "$proj" "$farm"
+  ( cd / && python3 -I -m venv --without-pip "$venv" ) >/dev/null 2>&1 \
+    || skip "the venv module of python3 is not on this host"
+  site="$("$venv/bin/python3" -I -c 'import sys; print([p for p in sys.path if p.startswith(sys.prefix) and p.endswith("site-packages")][0])')"
+  printf '%s\n' "$proj" > "$site/__editable__.proj-0.1.pth"
+  for t in bash date cat sleep; do
+    p="$(command -v "$t")" && ln -sf "$p" "$farm/$t"
+  done
+  printf "open('%s/planted.ran', 'w').close()\n" "$TEST_TEMP" > "$proj/msvcrt.py"
+  _ACP_WAIT_SECS=1
+  cd "$proj"
+  PATH="$venv/bin:$farm" _auth_callback_proxy 45978 mybox "$TEST_TEMP/rs-plog" "$TEST_TEMP/rs-ready" 3>&-
+  cd "$TEST_TEMP"
+  run test -e "$TEST_TEMP/planted.ran"
+  assert_failure
+  # It bound and waited its second for a browser that never came.
+  run test -e "$TEST_TEMP/rs-ready"
+  assert_success
+}

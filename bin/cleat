@@ -10202,10 +10202,19 @@ _auth_callback_proxy() {
   # Isolated and out of the project (2026-11-28). The directory cleat was
   # started in is the project, which the box writes. python3 reading its
   # program from stdin puts that directory first on its module path, so a
-  # socket.py the box wrote there ran on the host as the user. -I takes the
-  # working directory off the path and reads no PYTHON variable and no user
-  # site. The cd to / is for what -I cannot change: a version manager shim that
-  # stands for python3 picks the interpreter from files of the working
+  # socket.py the box wrote there ran on the host as the user. python is
+  # started so that it loads no module from the working directory, from the
+  # environment, from a user or site directory or from a .pth file. -I takes
+  # the working directory off the path and reads no PYTHON variable and no user
+  # site. -S (2026-11-28, the second attack) keeps python from importing site:
+  # without it a .pth file in the site directory of whatever python3 PATH names
+  # is still read. An editable install into a venv outside the project writes
+  # one that names the project, where a planted msvcrt.py or _winapi.py then
+  # runs at `import subprocess`. No sitecustomize or usercustomize is
+  # imported either. The program needs no site: it imports only modules of the
+  # standard library (socket, subprocess, sys, signal, os, time, selectors).
+  # The cd to / is for what neither flag can change: a version manager shim
+  # that stands for python3 picks the interpreter from files of the working
   # directory. Only the backend's own subshell moves, which then execs, so the
   # caller stays where it was and $! is still the backend the TERM trap kills.
   # Every path handed in is absolute: the log and the ready file are made from
@@ -10213,7 +10222,7 @@ _auth_callback_proxy() {
   if command -v python3 &>/dev/null; then
     _proxy_log "using python3 on host"
     local py_rc=0
-    ( cd / && exec python3 -I - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
+    ( cd / && exec python3 -I -S - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
 import socket, subprocess, sys, signal, os, time, selectors
 log_file = sys.argv[3] if len(sys.argv) > 3 else None
 ready_file = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None

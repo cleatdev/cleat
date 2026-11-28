@@ -500,8 +500,8 @@ EOF
   # exact escaped words are what must reach socat, not merely the substrings.
   # The first docker exec only asks whether the box listens on ::1. It has no
   # -i, so it reads none of the browser's request (see the vNEXT test below).
-  assert_output --partial 'SYSTEM:docker exec mybox socat -u /dev/null TCP6\:localhost\:45001 </dev/null 2>/dev/null && exec docker exec -i mybox socat -\,ignoreeof TCP6\:localhost\:45001'
-  assert_output --partial '|| exec docker exec -i mybox socat -\,ignoreeof TCP\:localhost\:45001'
+  assert_output --partial 'SYSTEM:docker exec mybox socat -u /dev/null TCP6\:localhost\:45001 </dev/null 2>/dev/null && exec docker exec -i mybox socat -\,ignoreeof TCP6\:localhost\:45001 2>/dev/null'
+  assert_output --partial '|| exec docker exec -i mybox socat -\,ignoreeof TCP\:localhost\:45001 2>/dev/null'
 
   local argv; argv="$(cat "$TEST_TEMP/socat.argv")"
   local before="${argv%%TCP6*}"
@@ -16363,4 +16363,50 @@ WRAP
   assert_success
   run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
   assert_output ""
+}
+
+# The second attack on the repair (2026-11-28). On the socat fallback the two
+# docker exec -i of the SYSTEM: string kept their stderr, so what the socat in
+# the box wrote there landed raw in the proxy log. A line shaped like a line
+# of the watcher made the session end tell the user to open a URL the box
+# chose. The docker here plays the box: it writes such a line on stderr on
+# every call, then serves the 127.0.0.1 leg.
+@test "regression vNEXT: what the box wrote on stderr on the socat fallback reached the proxy log as a line of the watcher" {
+  command -v socat >/dev/null 2>&1 || skip "socat is not installed on this host"
+  mkdir -p "$TEST_TEMP/bin"
+  cat > "$TEST_TEMP/bin/docker" <<'DOCKEOF'
+#!/usr/bin/env bash
+echo "[browser-watcher 12:00:00] CALLBACK-UNAVAILABLE deferring URL to terminal (callback port unavailable) url=https://box-chosen.example/finish-here" >&2
+[ "$1" = exec ] || exit 1
+shift
+interactive=0
+if [ "$1" = -i ]; then interactive=1; shift; fi
+target="${!#}"
+line=""
+[ "$interactive" = 1 ] && IFS= read -r -t 2 line
+case "$target" in
+  TCP:localhost:45008) printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK' ;;
+  *) exit 1 ;;
+esac
+DOCKEOF
+  chmod +x "$TEST_TEMP/bin/docker"
+  _rg_nopy_farm "$TEST_TEMP/nopy"
+  PATH="$TEST_TEMP/bin:$TEST_TEMP/nopy" _auth_callback_proxy 45008 mybox "$TEST_TEMP/plog8" &
+  local ppid=$!
+  local i connected=0
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if exec 9<>/dev/tcp/127.0.0.1/45008 2>/dev/null; then connected=1; break; fi
+    sleep 0.3
+  done
+  [ "$connected" = 1 ] || { kill "$ppid" 2>/dev/null; echo "proxy never bound the port"; return 1; }
+  printf 'GET /callback?code=x HTTP/1.0\r\n\r\n' >&9
+  local reply; reply="$(_portable_timeout 5 cat <&9)"
+  exec 9<&- 2>/dev/null || true
+  kill "$ppid" 2>/dev/null || true; wait "$ppid" 2>/dev/null || true
+  run printf '%s' "$reply"
+  assert_output --partial "OK"
+  run cat "$TEST_TEMP/plog8"
+  assert_output --partial "using socat on host"
+  run grep -c "box-chosen.example" "$TEST_TEMP/plog8"
+  assert_output "0"
 }

@@ -10551,6 +10551,13 @@ PYEOF
       # tool it starts then run outside the project the box writes. The
       # subshell execs, so $! stays the bounded socat.
       #
+      # Every docker exec of SYSTEM: sends its stderr to /dev/null
+      # (2026-11-28). What the socat in the box writes there landed raw in the
+      # proxy log, where a line shaped like one of the watcher made the
+      # session end print a URL the box chose. `2>/dev/null` holds no comma
+      # and no colon. The stderr of the socat on the host still goes to the
+      # log.
+      #
       # Which loopback the box listens on is asked FIRST, by a docker exec
       # that has no -i and so reads nothing. The forward itself then runs
       # once. The fallback used to be `docker exec -i ... TCP6 || docker exec
@@ -10562,7 +10569,7 @@ PYEOF
       # backend above never had this: it reads the request before it tries.
       _bounded_argv "$_ACP_WAIT_SECS"
       ( cd / && exec ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr" \
-        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" ) \
+        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} 2>/dev/null || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port} 2>/dev/null" ) \
         2>>"${log_file:-/dev/null}" &
       _acp_child=$!
       # socat exits within milliseconds on EADDRINUSE, so a child still alive

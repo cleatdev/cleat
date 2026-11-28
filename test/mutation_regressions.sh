@@ -5827,7 +5827,7 @@ try "vnext_cap_log_symlink" "cap watcher log does not truncate a host file throu
 if command -v socat >/dev/null 2>&1; then
 cat > "$SED_TMP" << 'SED'
 s@"SYSTEM:docker exec@"EXEC:sh -c 'docker exec@
-s@TCP\\\\:localhost\\\\:${port}"@TCP\\\\:localhost\\\\:${port}'"@
+s@TCP\\\\:localhost\\\\:${port} 2>/dev/null"@TCP\\\\:localhost\\\\:${port} 2>/dev/null'"@
 SED
 try "vnext_socat_system_address" "actually forwards, it is not an EXEC no-op"
 
@@ -5848,6 +5848,17 @@ cat > "$SED_TMP" << 'SED'
 s@docker exec \${cname} socat -u /dev/null TCP6\\\\:localhost\\\\:\${port} </dev/null 2>/dev/null && exec docker exec -i@docker exec -i@
 SED
 try "vnext_socat_asks_before_it_sends" "socat callback forward lost the request"
+
+# The stderr of the two docker exec -i of SYSTEM: back into the proxy log,
+# where the box can forge a line of the watcher.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@ 2>/dev/null || exec docker exec -i @ || exec docker exec -i @
+  s@TCP\\\\:localhost\\\\:[$]{port} 2>/dev/null" ) \\$@TCP\\\\:localhost\\\\:${port}" ) \\@
+}
+SED
+try "rs_socat_box_stderr" "what the box wrote on stderr on the socat fallback reached the proxy log"
+try "rs_socat_box_stderr_argv" "forwards TCP6 first with ignoreeof"
 fi
 
 # The backend must be a BACKGROUND child or bash defers the trap and the

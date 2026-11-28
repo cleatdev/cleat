@@ -32915,9 +32915,13 @@ _account_box_ready() {
   # refused with a recreate instruction it did not need. inspect reads the
   # container's own mount table and works stopped. The same inspect as
   # _container_has_kit_mounts, which looks through a list it holds. Here
-  # docker itself writes into the grep. By the source of the docker CLI it
-  # writes its whole answer with one write, so no writer is cut off. That was
-  # read in the source and never measured on an engine.
+  # docker itself writes into the grep. The docker CLI writes its whole answer
+  # with one write, so no writer is cut off. Measured on 2026-11-28 with strace
+  # on docker 29.10.0 (client and engine) in a Linux bottle: this inspect gave
+  # one write to stdout for 12 mounts (412 bytes) and for 600 (61693 bytes).
+  # So did docker images, docker ps -a with a name or a label filter, up to
+  # 87038 bytes. One write over the 64 KB a pipe holds can still be cut by a
+  # reader that leaves, which a mount list does not reach.
   docker inspect "$cname" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null \
     | grep -qx "$_ACCOUNT_BOX_DIR" || return 1
   return 0

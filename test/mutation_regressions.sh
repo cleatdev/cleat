@@ -27905,6 +27905,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rt_docker_lost_status" "status with docker left out of cleat's PATH says out of reach" "$CLI" "$SMOKE_BATS"
 
+# PATH not rebuilt after the install offer: a folder it made stays out.
+cat > "$SED_TMP" << 'SED'
+/^_ensure_daemon()/,/^}$/{
+  s@^      PATH="[$](_cleat_safe_path "[$]_CLEAT_FIRST_PATH" .*@      :@
+}
+SED
+try "rt_install_late_folder" "install offer: a folder of docker the install made is on PATH afterwards" "$CLI" "$AUTOSTART_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -794,6 +794,36 @@ teardown() { _common_teardown; }
   [ ! -f "$TEST_TEMP/installed" ]
 }
 
+# The rebuild at the start drops a PATH entry that does not exist yet. An
+# install that makes the folder of docker (the cask links into a new
+# /usr/local/bin on a Mac) must count, as it did before the rebuild. The
+# installer here makes that folder with a docker in it. PATH holds no other
+# docker: the rest of the walk runs on builtins and the stubs.
+@test "install offer: a folder of docker the install made is on PATH afterwards" {
+  local late="$TEST_TEMP/late/bin" none="$TEST_TEMP/nodocker"
+  mkdir -p "$none"
+  # The CLI's own lookup, not the stub of setup.
+  _docker_cli_present() { command -v docker > /dev/null 2>&1; }
+  _is_tty() { return 0; }
+  RT_MKDIR="$(command -v mkdir)"
+  RT_CHMOD="$(command -v chmod)"
+  _offer_docker_install() {
+    "$RT_MKDIR" -p "$late"
+    printf '#!/bin/sh\nexit 0\n' > "$late/docker"
+    "$RT_CHMOD" +x "$late/docker"
+  }
+  _daemon_up() { return 0; }
+  _CLEAT_PATH_REBUILT=1
+  _CLEAT_FIRST_PATH="$late:$none"
+  local saved="$PATH"
+  PATH="$none"
+  run _ensure_daemon
+  PATH="$saved"
+  assert_success
+  assert_output --partial "Docker installed."
+  refute_output --partial "isn't on PATH"
+}
+
 @test "install offer: a successful install falls through to the autopilot launch flow" {
   # After the install runs, the CLI "appears" and the normal down-daemon flow
   # takes over: pick, launch, poll.

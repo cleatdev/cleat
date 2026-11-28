@@ -3664,6 +3664,12 @@ _ensure_daemon() {
     # Consent-first install offer; on success the CLI exists now, so fall
     # through to the normal autopilot flow (down daemon → launch → poll).
     _offer_docker_install
+    # The install may have made the folder of docker (/usr/local/bin on a new
+    # Mac), which the rebuild at the start dropped for not being there yet.
+    if [ "$_CLEAT_PATH_REBUILT" = 1 ]; then
+      PATH="$(_cleat_safe_path "$_CLEAT_FIRST_PATH" "${PWD-}" "${HOME-}" "$CLEAT_CONFIG_DIR")"
+      export PATH
+    fi
     if ! _docker_cli_present; then
       if _is_wsl; then
         error "docker isn't on PATH yet."

@@ -36,6 +36,19 @@ _common_setup() {
   TEST_TEMP="$(mktemp -d "$(_test_tmp_base)/cleat.XXXXXXXX")"
   export TEST_TEMP
 
+  # No test reaches a real Docker engine. A test that forgets the stub, or
+  # whose stub directory the binary's rebuilt PATH drops, meets a socket that
+  # does not exist and fails loudly. The stub reads neither variable. A test
+  # that needs either sets it itself. The integration tests are meant to reach
+  # the engine their runner names, so they keep it.
+  case "${BATS_TEST_FILENAME:-}" in
+    */test/integration/*) ;;
+    *)
+      export DOCKER_HOST=unix:///nonexistent-cleat-test.sock
+      unset DOCKER_CONTEXT
+      ;;
+  esac
+
   # The stub's directory sits beside TEST_TEMP, outside the checkout and
   # outside TEST_TEMP, its files links to the stubs of fixtures/mock_bin (so a
   # mutation of a stub is still seen). bin/cleat drops every PATH entry at or

@@ -14025,6 +14025,31 @@ SED
 try "vnext_run_lacks_needs_a_line" "assert_docker_run_lacks fails when no run line names the container" \
     "$SETUP_BASH" "$STUB_VALIDATION_BATS"
 
+# No test reaches a real engine: the socket of _common_setup taken out, then
+# the context left as the caller had it, then the stub directory moved under
+# ~/.claude of the test, which the rebuilt PATH of the binary drops.
+cat > "$SED_TMP" << 'SED'
+/^_common_setup()/,/^}$/{
+  /^      export DOCKER_HOST=unix:\/\/\/nonexistent-cleat-test.sock$/d
+}
+SED
+try "rs_setup_engine_guard" "has no engine the real docker client could reach" \
+    "$SETUP_BASH" "$STUB_VALIDATION_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_common_setup()/,/^}$/{
+  /^      unset DOCKER_CONTEXT$/d
+}
+SED
+try "rs_setup_context_guard" "has no engine the real docker client could reach" \
+    "$SETUP_BASH" "$STUB_VALIDATION_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_common_setup()/,/^}$/{
+  s@^  MOCK_BIN="[$]TEST_TEMP.mock_bin"$@  MOCK_BIN="$TEST_TEMP/home/.claude/mock_bin"@
+}
+SED
+try "rs_setup_stub_outside" "the stub directory survives the rebuilt PATH" \
+    "$SETUP_BASH" "$STUB_VALIDATION_BATS"
+
 # vNEXT: the recreate note was asked before the recreate decision, so an old
 # box heard "recreate to enable them" one line above the recreate that did it.
 # Put the early call back in each verb: the note then prints ahead of

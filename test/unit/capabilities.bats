@@ -774,6 +774,8 @@ EOF
 }
 
 @test "docker cap: via --cap flag (session-only) mounts socket" {
+  # The cap mounts the socket DOCKER_HOST names, the default one where it is unset.
+  unset DOCKER_HOST
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   local cname
@@ -798,6 +800,8 @@ EOF
 }
 
 @test "docker cap + git cap together: both mounts present" {
+  # The cap mounts the socket DOCKER_HOST names, the default one where it is unset.
+  unset DOCKER_HOST
   # Combining caps shouldn't have any cross-interaction. docker mount and
   # git mount should both appear in docker run args.
   mock_docker_images "cleat"

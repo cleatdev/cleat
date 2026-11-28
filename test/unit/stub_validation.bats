@@ -888,3 +888,39 @@ SH
   assert_failure
   assert_output --partial "no docker exec recorded for container 'cleat-demo-1234'"
 }
+
+# ── No test reaches a real engine (2026-11-28) ──────────────────────────────
+# A scratch test of a hostile check once called cmd_run with no stub in its
+# setup and the docker CLI of the machine answered. _common_setup now points
+# DOCKER_HOST at a socket that does not exist and takes DOCKER_CONTEXT away.
+
+@test "setup: a test whose setup did not load the stub has no engine the real docker client could reach" {
+  local f="$TEST_TEMP/nostub.bats"
+  printf 'load "%s/test/setup"\nsetup() { _common_setup; }\nteardown() { _common_teardown; }\n' "$PROJECT_ROOT" > "$f"
+  cat >> "$f" <<'NOSTUB'
+@test "what a test without the stub sees" {
+  case ":$PATH:" in *":$MOCK_BIN:"*) echo "stub on PATH" ;; *) echo "no stub on PATH" ;; esac
+  echo "host=$DOCKER_HOST"
+  if [ -e "${DOCKER_HOST#unix://}" ]; then echo "socket exists"; else echo "no socket"; fi
+  echo "context=${DOCKER_CONTEXT-unset}"
+  false
+}
+NOSTUB
+  run env DOCKER_HOST=unix:///var/run/docker.sock DOCKER_CONTEXT=desktop-linux \
+    "$PROJECT_ROOT/test/bats/bin/bats" "$f"
+  assert_line --partial "no stub on PATH"
+  assert_line --partial "host=unix:///nonexistent-cleat-test.sock"
+  assert_line --partial "no socket"
+  assert_line --partial "context=unset"
+}
+
+@test "setup: the stub directory survives the rebuilt PATH of the binary from every directory a test runs it in" {
+  source_cli
+  local d out
+  mkdir -p "$TEST_TEMP/project"
+  for d in "$PROJECT_ROOT" "$TEST_TEMP" "$TEST_TEMP/project" "$HOME"; do
+    out="$(_cleat_safe_path "$MOCK_BIN:/usr/bin" "$d" "$HOME" "$HOME/.config/cleat")"
+    run printf '%s' "${out%%:*}"
+    assert_output "$MOCK_BIN"
+  done
+}

@@ -8,7 +8,8 @@
 #   test/pty/walk.sh -s sessions 24x80 session -- 'wait:rename or delete' asks 'key:<DOWN>' asks key:q exit
 #
 # It never reaches a real Docker daemon: the docker stub of this checkout is
-# first in PATH, HOME is a fresh scratch directory and the command runs in an
+# first in PATH, DOCKER_HOST names a socket that does not exist (so a missed
+# stub fails), HOME is a fresh scratch directory and the command runs in an
 # empty project inside it. -g writes one line of a global [egress] section
 # before the run and -b one line of the main box's own file. -s plants the
 # files of a seed of test/pty/pty.bash first (sessions, accounts). -k keeps
@@ -96,7 +97,8 @@ if [ -z "$utf8" ]; then
 fi
 
 rc=0
-env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME \
+env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME -u DOCKER_CONTEXT \
+  DOCKER_HOST=unix:///nonexistent-cleat-test.sock \
   PATH="$ROOT/test/fixtures/mock_bin:$PATH" HOME="$scratch/home" \
   LC_ALL="${utf8:-C}" LANG="${utf8:-C}" CLEAT_TRUST_PROJECT=1 \
   DOCKER_CALLS="$scratch/docker_calls" DOCKER_MOCK_DIR="$scratch/docker_mock" DOCKER_EXIT_CODE=0 \

@@ -2487,3 +2487,41 @@ _bb_py_stand_in() {                      # <farm> <lines>
   run head -n 1 "$TEST_TEMP/box.req"
   assert_output "${line}"$'\r'
 }
+
+# ── A TERM ends the docker exec of the exchange too (2026-11-28) ─────────────
+# The handler left at once and a docker exec that was in the exchange stayed
+# behind with init as its parent, bounded by nothing.
+
+# Is $1 gone? A zombie counts as gone: nothing of it runs.
+_bb_gone() { kill -0 "$1" 2>/dev/null || return 0; case "$(_proc_state "$1")" in Z*) return 0 ;; esac; return 1; }
+
+@test "callback proxy: a TERM during the exchange ends the docker exec as well as the forward" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  # A box that takes the request and never answers or ends.
+  _bb_py_box "$TEST_TEMP/pybox" "echo \$\$ > \"$TEST_TEMP/docker.pid\"; exec sleep 30"
+  _bb_py_start "$TEST_TEMP/pybox"
+  local i ok=0 dpid pypid gone=0
+  for i in $(seq 1 50); do
+    if exec 9<>"/dev/tcp/127.0.0.1/$BB_PORT" 2>/dev/null; then ok=1; break; fi
+    sleep 0.1
+  done
+  assert_equal "$ok" "1"
+  printf 'GET /callback?code=x HTTP/1.1\r\nHost: localhost\r\n\r\n' >&9
+  for i in $(seq 1 100); do
+    [ -s "$TEST_TEMP/docker.pid" ] && break
+    sleep 0.1
+  done
+  run test -s "$TEST_TEMP/docker.pid"
+  assert_success
+  dpid="$(cat "$TEST_TEMP/docker.pid")"
+  kill -TERM "$BB_PID" 2>/dev/null || true
+  for i in $(seq 1 20); do
+    if _bb_gone "$BB_PID" && _bb_gone "$dpid"; then gone=1; break; fi
+    sleep 0.1
+  done
+  exec 9<&- 2>/dev/null || true
+  _bb_gone "$dpid" || kill -9 "$dpid" 2>/dev/null || true
+  _bb_gone "$BB_PID" || kill -9 "$BB_PID" 2>/dev/null || true
+  wait "$BB_PID" 2>/dev/null || true
+  assert_equal "$gone" "1"
+}

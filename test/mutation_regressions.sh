@@ -27552,6 +27552,17 @@ SED
 try "rr_forward_request_line_unchanged" "a request line with a long query, percent signs and a plus reaches the box unchanged" "$CLI" "$BROWSER_BRIDGE_BATS"
 fi
 
+# ── A TERM ends the docker exec of the exchange ──────────────────────────────
+if command -v python3 >/dev/null 2>&1; then
+# The handler leaves without ending the child, as released.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^            p[.]kill()$@            pass@
+}
+SED
+try "rr_forward_term_ends_exec" "a TERM during the exchange ends the docker exec as well as the forward" "$CLI" "$BROWSER_BRIDGE_BATS"
+fi
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

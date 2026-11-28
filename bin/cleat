@@ -10154,7 +10154,18 @@ def _log(msg):
 # wrote must never start a line of its own there.
 def _one_line(raw):
     return "".join(chr(c) if 32 <= c < 127 else "?" for c in raw.strip()[:200])
-def _term(*_): os._exit(0)
+# The docker exec of the exchange, while one runs. A TERM ends it before the
+# forward leaves: left alone it stayed with init as its parent, bounded by
+# nothing, until the box closed its end.
+_child = None
+def _term(*_):
+    p = _child
+    if p is not None:
+        try:
+            p.kill()
+            p.wait(timeout=2)
+        except Exception: pass
+    os._exit(0)
 signal.signal(signal.SIGTERM, _term)
 signal.signal(signal.SIGINT, _term)
 def _send_generic_success(conn):
@@ -10219,7 +10230,9 @@ def _read_head(conn):
 # time is exec_secs (30 seconds, as it was with communicate()). Returns stdout, stderr, the
 # exit status, whether the bound ended it and whether the cap did.
 def _exchange(argv, data):
+    global _child
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    _child = proc
     got = {proc.stdout: b"", proc.stderr: b""}
     sel = selectors.DefaultSelector()
     sel.register(proc.stdout, selectors.EVENT_READ)
@@ -10271,6 +10284,7 @@ def _exchange(argv, data):
     for f in (proc.stdin, proc.stdout, proc.stderr):
         try: f.close()
         except Exception: pass
+    _child = None
     return got[proc.stdout], got[proc.stderr], proc.returncode, timed_out, full
 port, cname = int(sys.argv[1]), sys.argv[2]
 srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

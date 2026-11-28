@@ -27254,6 +27254,31 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "b2_forward_log_one_line" "a stderr of the box with a newline and a mark of the log stays one sanitized line" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The riders of the forward. The drain after a refusal waits one second for
+# each recv again, so a browser that trickles holds the port.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^            wait = end - time[.]monotonic()$@            wait = 1@
+}
+SED
+try "f34_forward_drain_deadline" "a browser that trickles after a refusal holds the port one second at most" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The bytes of the box handed to the browser where the bound ended the exchange.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^            _log(f"{proto} timed out, assuming code was delivered")$@            cli.sendall(stdout); _log(f"{proto} timed out, assuming code was delivered")@
+}
+SED
+try "f34_forward_bound_relays" "a box that writes a page and runs past the bound of the exchange" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# Every byte under 256 kept in the stderr line of the log.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@if 32 <= c < 127 else "?"@if 32 <= c < 256 else "?"@
+}
+SED
+try "f34_forward_one_line_ascii" "a stderr of the box with a newline and a mark of the log stays one sanitized line" "$CLI" "$BROWSER_BRIDGE_BATS"
 fi
 
 # ── Finding 3 (T2-2): the acceptance of Bypass Permissions kept in the overlay ──

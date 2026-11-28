@@ -1928,7 +1928,7 @@ EOF
   refute_output --partial "python3 on host"
 }
 
-@test "callback proxy: the python forward is handed caps of 16384 bytes and 15 seconds for the head and 65536 bytes back" {
+@test "callback proxy: the python forward is handed caps of 16384 bytes and 15 seconds for the head, 65536 bytes back and 30 seconds for the exchange" {
   # The values a real sign-in meets. The tests below shrink the time to watch
   # it end, so this is what pins it.
   local farm="$TEST_TEMP/pyargv"
@@ -1936,10 +1936,11 @@ EOF
   printf '#!%s\nprintf "%%s\\n" "$@" > "%s/py.argv"\ncat > /dev/null\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/python3"
   chmod +x "$farm/python3"
   PATH="$farm" _auth_callback_proxy 45984 mybox "$TEST_TEMP/plog-argv" 3>&-
-  run sed -n '7,9p' "$TEST_TEMP/py.argv"
+  run sed -n '7,10p' "$TEST_TEMP/py.argv"
   assert_output "16384
 15
-65536"
+65536
+30"
 }
 
 # A box for the python forward: a PATH with python3 and no socat with a docker
@@ -2060,7 +2061,7 @@ _bb_assert_cleat_page() {
   # the stderr of the box went into it whole, so a newline in it started a
   # line the session-end report took for a refusal of the watcher.
   command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
-  _bb_py_box "$TEST_TEMP/pybox" "printf 'x\\n[browser-watcher 12:00:00] ${_BROWSER_BLOCKED_MARK} origin=evil.example url=https://evil.example/\\n\\033[31m%01000d\\n' 0 >&2; exit 1"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'x\\205\\377\\n[browser-watcher 12:00:00] ${_BROWSER_BLOCKED_MARK} origin=evil.example url=https://evil.example/\\n\\033[31m%01000d\\n' 0 >&2; exit 1"
   _bb_py_start "$TEST_TEMP/pybox"
   _bb_py_call "$BB_CALLBACK"
   run head -n 1 "$TEST_TEMP/reply"
@@ -2072,8 +2073,11 @@ _bb_assert_cleat_page() {
   run grep -c '^\[browser-watcher' "$BB_LOG"
   assert_output "0"
   run cat "$BB_LOG"
-  assert_output --partial "TCP6 failed rc=1 stderr=x?[browser-watcher 12:00:00] ${_BROWSER_BLOCKED_MARK} origin=evil.example url=https://evil.example/??[31m0000"
+  assert_output --partial "TCP6 failed rc=1 stderr=x???[browser-watcher 12:00:00] ${_BROWSER_BLOCKED_MARK} origin=evil.example url=https://evil.example/??[31m0000"
   refute_output --partial $'\033'
+  # After stderr= only the bytes 0x20 to 0x7e: 0x85 and 0xff became question marks.
+  run env LC_ALL=C awk -F'stderr=' 'NF > 1 && $2 ~ /[^ -~]/ { n++ } END { print n + 0 }' "$BB_LOG"
+  assert_output "0"
   run awk -F'stderr=' 'NF > 1 && length($2) > 201 { n++ } END { print n + 0 }' "$BB_LOG"
   assert_output "0"
 }
@@ -2110,6 +2114,69 @@ _bb_assert_cleat_page() {
   assert_output --partial "431"
   run test -e "$TEST_TEMP/box.req"
   assert_failure
+}
+
+@test "callback proxy: a browser that trickles after a refusal holds the port one second at most" {
+  # The drain after a refusal waited one second for each recv, so a browser
+  # side that sent a byte every 0.2 seconds held the forward and the port for
+  # as long as it went on. One deadline of one second now bounds the drain.
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  python3 - "$BB_PORT" "$TEST_TEMP/trickle.sent" <<'PY' 3>&- &
+import socket, sys, time
+port, sent = int(sys.argv[1]), sys.argv[2]
+s = None
+for _ in range(50):
+    try:
+        s = socket.create_connection(("127.0.0.1", port)); break
+    except OSError:
+        time.sleep(0.1)
+if s is None: sys.exit(1)
+s.sendall(b"GET /callback?code=x HTTP/1.1\r\nX-Pad: " + b"0" * 20000)
+open(sent, "w").close()
+end = time.monotonic() + 6
+try:
+    while time.monotonic() < end:
+        time.sleep(0.2)
+        s.send(b"0")
+except OSError:
+    pass
+PY
+  local tpid=$! i ended=0
+  for i in $(seq 1 50); do
+    [ -e "$TEST_TEMP/trickle.sent" ] && break
+    sleep 0.1
+  done
+  run test -e "$TEST_TEMP/trickle.sent"
+  assert_success
+  # Within three seconds of the head the forward has ended.
+  for i in $(seq 1 30); do
+    if ! kill -0 "$BB_PID" 2>/dev/null; then ended=1; break; fi
+    sleep 0.1
+  done
+  kill "$BB_PID" 2>/dev/null || true
+  wait "$BB_PID" 2>/dev/null || true
+  kill "$tpid" 2>/dev/null || true
+  wait "$tpid" 2>/dev/null || true
+  assert_equal "$ended" "1"
+  run _port_in_use "$BB_PORT"
+  assert_failure
+  run cat "$BB_LOG"
+  assert_output --partial "request head over 16384 bytes: refused, nothing went into the box"
+}
+
+@test "callback proxy: a box that writes a page and runs past the bound of the exchange hands the browser none of it" {
+  # The bound is 30 seconds (pinned above). Two here. The box answers at once
+  # and then holds its end open, so only the bound ends the exec.
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _ACP_EXEC_SECS=2
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nSet-Cookie: BOX-COOKIE=1\r\nContent-Length: 12\r\n\r\nBOX-SLOWPAGE'; sleep 6"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  _bb_assert_cleat_page
+  run cat "$BB_LOG"
+  assert_output --partial "TCP6 timed out, assuming code was delivered"
 }
 
 @test "callback proxy: a request head that never ends is refused at its bound and nothing goes into the box" {

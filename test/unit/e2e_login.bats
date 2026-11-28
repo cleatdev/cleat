@@ -572,4 +572,7 @@ refusal_read() {                         # <what the terminal showed>
   # Neither: no status and no refusal.
   run refusal_read "$(printf 'Opening browser\nLogin successful.\n')"
   assert_output "status [] said [no]"
+  # A status code in other words is no refusal of the token endpoint.
+  run refusal_read "$(printf 'Opening browser\nRequest failed with status code 400\n')"
+  assert_output "status [] said [no]"
 }

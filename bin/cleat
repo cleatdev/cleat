@@ -10014,10 +10014,12 @@ _ACP_WAIT_SECS=300
 # within _ACP_HEAD_MAX bytes and _ACP_HEAD_SECS seconds in all, or nothing of it
 # goes into the box and the browser gets a short refusal of cleat. Of what the
 # box writes back (stdout and stderr together) at most _ACP_REPLY_MAX bytes are
-# held. None of it reaches the browser, so more is never needed.
+# held. None of it reaches the browser, so more is never needed. The exchange
+# with the box ends after _ACP_EXEC_SECS seconds in all.
 _ACP_HEAD_MAX=16384
 _ACP_HEAD_SECS=15
 _ACP_REPLY_MAX=65536
+_ACP_EXEC_SECS=30
 
 # The argv prefix that bounds a command to $1 seconds of wall clock, left in
 # _BOUNDED_ARGV. timeout(1) where it exists, then Homebrew coreutils' gtimeout,
@@ -10104,14 +10106,15 @@ _auth_callback_proxy() {
   if command -v python3 &>/dev/null; then
     _proxy_log "using python3 on host"
     local py_rc=0
-    python3 - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" <<'PYEOF' &
+    python3 - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" <<'PYEOF' &
 import socket, subprocess, sys, signal, os, time, selectors
 log_file = sys.argv[3] if len(sys.argv) > 3 else None
 ready_file = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None
 # _ACP_WAIT_SECS, the bound the socat backend reads too.
 wait_secs = int(sys.argv[5])
-# _ACP_HEAD_MAX, _ACP_HEAD_SECS and _ACP_REPLY_MAX.
+# _ACP_HEAD_MAX, _ACP_HEAD_SECS, _ACP_REPLY_MAX and _ACP_EXEC_SECS.
 head_max, head_secs, reply_max = int(sys.argv[6]), int(sys.argv[7]), int(sys.argv[8])
+exec_secs = int(sys.argv[9])
 # The words of the page the browser gets once its request is in the box. They
 # stand here and nowhere else. They must stay true when the token exchange
 # fails afterwards or the callback carries an error, so they never say that
@@ -10156,13 +10159,16 @@ def _send_refusal(conn, status):
     try: conn.sendall(resp)
     except Exception: pass
     # The rest of what the browser sent is read and dropped, at most 65536
-    # bytes in one second. A close with unread bytes resets the connection,
-    # and a reset can lose the refusal before the browser reads it.
+    # bytes within one second in all. A close with unread bytes resets the
+    # connection. A reset can lose the refusal before the browser reads it.
     try:
         conn.shutdown(socket.SHUT_WR)
-        conn.settimeout(1)
+        end = time.monotonic() + 1
         left = 65536
         while left > 0:
+            wait = end - time.monotonic()
+            if wait <= 0: break
+            conn.settimeout(wait)
             chunk = conn.recv(min(4096, left))
             if not chunk: break
             left -= len(chunk)
@@ -10190,7 +10196,7 @@ def _read_head(conn):
 # One docker exec: the request goes in on its stdin, what the box writes comes
 # back on its stdout and stderr. At most reply_max bytes of the two together
 # are held: at the cap the exec is ended and the rest never read. The bound in
-# time is 30 seconds, as it was with communicate(). Returns stdout, stderr, the
+# time is exec_secs (30 seconds, as it was with communicate()). Returns stdout, stderr, the
 # exit status, whether the bound ended it and whether the cap did.
 def _exchange(argv, data):
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -10203,7 +10209,7 @@ def _exchange(argv, data):
         sel.register(proc.stdin, selectors.EVENT_WRITE)
     else:
         proc.stdin.close()
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + exec_secs
     held = 0
     full = timed_out = False
     while sel.get_map() and not full:

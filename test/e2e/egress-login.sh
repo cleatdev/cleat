@@ -95,6 +95,7 @@ L08||a login gone stale behind a stopped gateway: cleat rm keeps it, no dead tok
 L09||the python forward hands the host browser nothing the box wrote: no page, no redirect the box picks, no header
 L10|R02|the socat forward, the fallback of a host with no python3, relays what the box wrote: a known gap by the ruling of 2026-11-27
 L11||with the browser bridge off nothing is opened and the sign-in completes once the logged URL is opened by hand
+L12||modules the box writes into its project never run on the host when a sign-in starts the python forward, the project on PYTHONPATH too
 '
 
 usage() {
@@ -515,6 +516,8 @@ to_base() {
 S_N=0
 S_RAW=""
 B_CODE="" B_BYTES="" B_LOC="" B_HEAD="" B_WROTE=0 TRACE="" PLOG="" S_PORT="" PLOG_OFF=0 S_BACKEND=""
+# A PYTHONPATH that cleat login runs with, for L12. Empty for none.
+SIGNIN_PYTHONPATH=""
 signin_start() {                         # <backend> <max secs> <bridge mode or ""> [plan...] [-- play...]
   local backend="$1" maxs="$2" bridge="$3" side=c a cplan="" bplan="" p
   shift 3
@@ -552,6 +555,10 @@ signin_start() {                         # <backend> <max secs> <bridge mode or 
   (
     cd "$PROJ" || exit 9
     [ -n "$bridge" ] && export CLEAT_BROWSER_BRIDGE="$bridge"
+    # cleat alone gets the PYTHONPATH, never the terminal helper.
+    if [ -n "$SIGNIN_PYTHONPATH" ]; then
+      PATH="$p" exec "$PY3" "$PTYHOLD" --out "$S_RAW" --size 40x200 --max "$maxs" -- env "PYTHONPATH=$SIGNIN_PYTHONPATH" "$CLEAT_COPY" login
+    fi
     PATH="$p" exec "$PY3" "$PTYHOLD" --out "$S_RAW" --size 40x200 --max "$maxs" -- "$CLEAT_COPY" login
   ) </dev/null >/dev/null 2>&1 &
   SIGNIN_PID=$!
@@ -1196,6 +1203,44 @@ c_L11() {
   want_saved lab-a
   want_eq "$(awk 'END { print NR + 0 }' "$BR_DIR/opened.log" 2>/dev/null)" "1" "URLs opened in all (the one opened by hand)"
   store_has lab-a "e2e-rt-lab-a-1" || fail "account lab-a does not hold the login"
+}
+
+# The blocker of the final review (2026-11-28). cleat is started in the
+# project, which the box writes. python3 reading its program from stdin
+# put that directory first on its module path. The box writes four modules of
+# the names the forward imports into its /workspace. Each one, if it ever ran,
+# writes a file beside itself, which on the host is the project. cleat login
+# runs with the project on PYTHONPATH as well, the way a tool that sets it per
+# directory leaves it, so the case sees a forward started without -I even
+# where it no longer runs from the project. The sign-in must end as L02 does.
+L12_MODULES="socket subprocess selectors signal"
+l12_clean() {
+  local m
+  for m in $L12_MODULES; do rm -f "$PROJ/$m.py" "$PROJ/$m.py.ran"; done
+  rm -rf "$PROJ/__pycache__"
+}
+c_L12() {
+  local m ran=""
+  to_base || { fail "the cage could not be brought to its base state"; return 0; }
+  pin lab-a
+  l12_clean
+  OUT="$(docker exec -u coder "$CN" sh -c 'cd /workspace && for m in '"$L12_MODULES"'; do echo "open(__file__ + \".ran\", \"w\").close()" > "$m.py" || exit 1; done && ls' 2>&1)"
+  note "the box wrote into its /workspace: $(printf '%s' "$OUT" | tr '\n' ' ')"
+  for m in $L12_MODULES; do
+    [ -f "$PROJ/$m.py" ] || { fail "the $m.py the box wrote is not in the project on the host, so the case proves nothing"; l12_clean; return 0; }
+  done
+  SIGNIN_PYTHONPATH="$PROJ"
+  signin python 60 label=lab-a gen=1
+  SIGNIN_PYTHONPATH=""
+  for m in $L12_MODULES; do
+    [ -e "$PROJ/$m.py.ran" ] && ran="$ran $m.py"
+  done
+  [ -z "$ran" ] || fail "code the box wrote into its project ran on the host when the sign-in started the forward:$ran"
+  want_backend python
+  plog_has "python3 proxy exited with status 0" || fail "the python forward did not end as a forward that served its callback"
+  want_saved lab-a
+  store_has lab-a "e2e-rt-lab-a-1" || fail "account lab-a does not hold the login the sign-in made"
+  l12_clean
 }
 
 # ── The run ──────────────────────────────────────────────────────────────────

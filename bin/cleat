@@ -10103,10 +10103,22 @@ _auth_callback_proxy() {
   # request, hands it into the box and answers the browser with cleat's own
   # fixed page, so nothing the box writes reaches the browser (finding R02 of
   # the audit). The retry of the bind is its own.
+  #
+  # Isolated and out of the project (2026-11-28). The directory cleat was
+  # started in is the project, which the box writes. python3 reading its
+  # program from stdin puts that directory first on its module path, so a
+  # socket.py the box wrote there ran on the host as the user. -I takes the
+  # working directory off the path and reads no PYTHON variable and no user
+  # site. The cd to / is for what -I cannot change: a version manager shim that
+  # stands for python3 picks the interpreter from files of the working
+  # directory. Only the backend's own subshell moves, which then execs, so the
+  # caller stays where it was and $! is still the backend the TERM trap kills.
+  # Every path handed in is absolute: the log and the ready file are made from
+  # CLEAT_RUN_DIR, which a box needs absolute for its mounts.
   if command -v python3 &>/dev/null; then
     _proxy_log "using python3 on host"
     local py_rc=0
-    python3 - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" <<'PYEOF' &
+    ( cd / && exec python3 -I - "$port" "$cname" "$log_file" "$ready_file" "$_ACP_WAIT_SECS" "$_ACP_HEAD_MAX" "$_ACP_HEAD_SECS" "$_ACP_REPLY_MAX" "$_ACP_EXEC_SECS" ) <<'PYEOF' &
 import socket, subprocess, sys, signal, os, time, selectors
 log_file = sys.argv[3] if len(sys.argv) > 3 else None
 ready_file = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None
@@ -10381,6 +10393,10 @@ PYEOF
       # with no timeout(1), and it execs, so $! below is still the process the
       # TERM trap has to reach.
       #
+      # From /, as the python backend above: the shell of SYSTEM: and every
+      # tool it starts then run outside the project the box writes. The
+      # subshell execs, so $! stays the bounded socat.
+      #
       # Which loopback the box listens on is asked FIRST, by a docker exec
       # that has no -i and so reads nothing. The forward itself then runs
       # once. The fallback used to be `docker exec -i ... TCP6 || docker exec
@@ -10391,8 +10407,8 @@ PYEOF
       # browser an empty reply, on every host that has socat. The python
       # backend above never had this: it reads the request before it tries.
       _bounded_argv "$_ACP_WAIT_SECS"
-      ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr" \
-        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" \
+      ( cd / && exec ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} socat "TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr" \
+        "SYSTEM:docker exec ${cname} socat -u /dev/null TCP6\\:localhost\\:${port} </dev/null 2>/dev/null && exec docker exec -i ${cname} socat -\\,ignoreeof TCP6\\:localhost\\:${port} || exec docker exec -i ${cname} socat -\\,ignoreeof TCP\\:localhost\\:${port}" ) \
         2>>"${log_file:-/dev/null}" &
       _acp_child=$!
       # socat exits within milliseconds on EADDRINUSE, so a child still alive

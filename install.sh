@@ -346,8 +346,11 @@ for check_path in /usr/local/bin/cleat "$HOME/.local/bin/cleat"; do
 done
 
 # Resolve the latest semver tag from a repo (local clone or ls-remote for fresh installs)
+# From /: ls-remote reads the config of a repository it finds in the working
+# directory, so run from a project a box writes its rules could choose what
+# git runs or where it asks.
 latest_tag_from_remote() {
-  git ls-remote --tags --refs "$1" 2>/dev/null \
+  git -C / ls-remote --tags --refs "$1" 2>/dev/null \
     | awk '{print $2}' \
     | sed 's|refs/tags/v\{0,1\}||' \
     | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \

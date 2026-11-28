@@ -1936,7 +1936,7 @@ EOF
   printf '#!%s\nprintf "%%s\\n" "$@" > "%s/py.argv"\ncat > /dev/null\n' "$(command -v bash)" "$TEST_TEMP" > "$farm/python3"
   chmod +x "$farm/python3"
   PATH="$farm" _auth_callback_proxy 45984 mybox "$TEST_TEMP/plog-argv" 3>&-
-  run sed -n '7,10p' "$TEST_TEMP/py.argv"
+  run sed -n '8,11p' "$TEST_TEMP/py.argv"
   assert_output "16384
 15
 65536
@@ -1958,7 +1958,8 @@ _bb_py_box() {                           # <farm> <lines of the box>
 # Start the real python forward with $1 as its PATH, on a free port. Leaves
 # BB_PORT, BB_PID and BB_LOG.
 _bb_py_start() {                         # <farm>
-  BB_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+  # -I, so a test that calls it from a directory with planted modules gets a port.
+  BB_PORT="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
   BB_LOG="$TEST_TEMP/plog-py"
   PATH="$1" _auth_callback_proxy "$BB_PORT" mybox "$BB_LOG" "$TEST_TEMP/ready-py" 3>&- &
   BB_PID=$!
@@ -2193,4 +2194,92 @@ PY
   assert_failure
   run cat "$BB_LOG"
   assert_output --partial "request head not complete within 1s: refused, nothing went into the box"
+}
+
+# ── The forward is started isolated and outside the project (2026-11-28) ─────
+# cleat is started in the project, which the box writes. python3 reading its
+# program from stdin put that directory first on its module path, so a
+# socket.py the box wrote there ran on the host. -I takes the directory off the
+# path. The cd to / keeps a version manager shim from reading files there.
+
+# A stand-in for $1 (python3 or socat) that keeps its arguments and its
+# working directory and reads its stdin to the end.
+_bb_recording_tool() {                   # <farm> <name>
+  printf '#!%s\nprintf "%%s\\n" "$@" > "%s/%s.argv"\npwd > "%s/%s.cwd"\ncat > /dev/null\n' \
+    "$(command -v bash)" "$TEST_TEMP" "$2" "$TEST_TEMP" "$2" > "$1/$2"
+  chmod +x "$1/$2"
+}
+
+@test "callback proxy: a socket.py, subprocess.py and selectors.py the box wrote into the project never run on the host" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  local proj="$TEST_TEMP/planted-project" m
+  mkdir -p "$proj"
+  for m in socket subprocess selectors; do
+    printf "open('%s/planted.%s', 'w').close()\n" "$TEST_TEMP" "$m" > "$proj/$m.py"
+  done
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  cd "$proj"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call "$BB_CALLBACK"
+  cd "$TEST_TEMP"
+  _bb_assert_cleat_page
+  run cat "$TEST_TEMP/box.req"
+  assert_output --partial "GET /callback?code=x&state=s HTTP/1.1"
+  for m in socket subprocess selectors; do
+    run test -e "$TEST_TEMP/planted.$m"
+    assert_failure
+  done
+}
+
+@test "callback proxy: python3 is started with -I" {
+  local farm="$TEST_TEMP/pyiso"
+  _bb_tool_farm "$farm" bash date cat sleep seq
+  _bb_recording_tool "$farm" python3
+  PATH="$farm" _auth_callback_proxy 45985 mybox "$TEST_TEMP/plog-iso" 3>&-
+  run head -n 2 "$TEST_TEMP/python3.argv"
+  assert_output "-I
+-"
+}
+
+@test "callback proxy: python3 runs from / and not from the directory the forward was called from" {
+  local farm="$TEST_TEMP/pycwd" call="$TEST_TEMP/caller-py"
+  mkdir -p "$call"
+  _bb_tool_farm "$farm" bash date cat sleep seq
+  _bb_recording_tool "$farm" python3
+  cd "$call"
+  PATH="$farm" _auth_callback_proxy 45986 mybox "$TEST_TEMP/plog-pycwd" 3>&-
+  cd "$TEST_TEMP"
+  run cat "$TEST_TEMP/python3.cwd"
+  assert_output "/"
+}
+
+@test "callback proxy: the socat fallback runs from / and not from the directory the forward was called from" {
+  local farm="$TEST_TEMP/socatcwd" call="$TEST_TEMP/caller-socat"
+  mkdir -p "$call"
+  _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+  _bb_recording_tool "$farm" socat
+  cd "$call"
+  PATH="$farm" _auth_callback_proxy 45987 mybox "$TEST_TEMP/plog-socatcwd" 3>&-
+  cd "$TEST_TEMP"
+  run cat "$TEST_TEMP/socat.cwd"
+  assert_output "/"
+  run grep -c "TCP-LISTEN:45987" "$TEST_TEMP/socat.argv"
+  assert_output "1"
+}
+
+@test "callback proxy: the directory of the caller is the same after the forward ends, on either backend" {
+  local farm="$TEST_TEMP/stay" call="$TEST_TEMP/caller-stays" b
+  mkdir -p "$call"
+  for b in python3 socat; do
+    rm -rf "$farm"
+    _bb_tool_farm "$farm" bash date cat sleep seq timeout gtimeout perl
+    _bb_recording_tool "$farm" "$b"
+    cd "$call"
+    PATH="$farm" _auth_callback_proxy 45988 mybox "$TEST_TEMP/plog-stay-$b" 3>&-
+    run pwd
+    cd "$TEST_TEMP"
+    assert_output "$call"
+    run test -e "$TEST_TEMP/$b.cwd"
+    assert_success
+  done
 }

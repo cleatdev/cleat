@@ -65,7 +65,7 @@ wait_for_file() {
   assert_output --partial "L08  "
   assert_output --partial "(known gap: R02)"
   run bash -c 'bash "$1" --list | grep -c "^L[0-9][0-9]  "' _ "$E2E_DIR/egress-login.sh"
-  assert_output "11"
+  assert_output "12"
 }
 
 @test "sign-in bites: every break still names exactly one line of the file it breaks" {

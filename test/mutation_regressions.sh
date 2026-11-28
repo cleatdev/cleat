@@ -10334,7 +10334,7 @@ try "vnext_bounded_gtimeout_arm" "the bound falls back to gtimeout when there is
 # The call sites. socat back to bare, and the hook back to bare.
 cat > "$SED_TMP" << 'SED'
 /^_auth_callback_proxy()/,/^}$/{
-  s@^      [$]{_BOUNDED_ARGV.*} socat "TCP-LISTEN@      socat "TCP-LISTEN@
+  s@^      ( cd / && exec [$]{_BOUNDED_ARGV.*} socat "TCP-LISTEN@      ( cd / \&\& exec socat "TCP-LISTEN@
 }
 SED
 try "vnext_bounded_socat_site" "the socat wait stays bounded on a host with no timeout" "$CLI" "$BROWSER_BRIDGE_BATS"
@@ -27368,6 +27368,59 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "f34_tools_log_named_once" "with other hosts denied the amber line counts only those" "$CLI" "$EGRESS_UI_BATS"
+
+# ── The blocker of the final review: the forward isolated and out of the project ──
+# -I taken out of the python backend.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@( cd / && exec python3 -I - @( cd / \&\& exec python3 - @
+}
+SED
+try "rr_forward_python_isolated" "python3 is started with -I" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The change of directory taken out of the python backend.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@( cd / && exec python3 -I - @( exec python3 -I - @
+}
+SED
+try "rr_forward_python_cwd" "python3 runs from / and not from the directory" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The change of directory taken out of the socat backend.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^      ( cd / && exec [$]{_BOUNDED_ARGV@      ( exec ${_BOUNDED_ARGV@
+}
+SED
+try "rr_forward_socat_cwd" "the socat fallback runs from / and not from the directory" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The change of directory made in the caller instead of the backend's subshell.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^    ( cd / && exec python3 -I - \(.*\) ) <<'PYEOF' &$@    cd /; python3 -I - \1 <<'PYEOF' \&@
+}
+SED
+try "rr_forward_caller_stays" "the directory of the caller is the same after the forward ends" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# Both taken out: the line as it was released.
+if command -v python3 >/dev/null 2>&1; then
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@( cd / && exec python3 -I - \(.*\) ) <<'PYEOF' &$@python3 - \1 <<'PYEOF' \&@
+}
+SED
+try "rr_forward_planted_module" "a socket.py the box wrote into the project ran on the host"
+try "rr_forward_planted_modules" "selectors.py the box wrote into the project never run on the host" "$CLI" "$BROWSER_BRIDGE_BATS"
+fi
+
+# The installer reads the tags of a fresh install through the config of the
+# repository it was run in again.
+cat > "$SED_TMP" << 'SED'
+/^latest_tag_from_remote()/,/^}$/{
+  s@^  git -C / ls-remote @  git ls-remote @
+}
+SED
+try "rr_installer_ls_remote_outside" "not read through the config of the repository the installer was run in" "$INSTALLER" "$INSTALLER_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

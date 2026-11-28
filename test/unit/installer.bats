@@ -377,3 +377,21 @@ _nopy_path() {                           # <dir> [with-python3]
   assert_equal "$status" 1
   refute_output --partial "python3"
 }
+
+# ── The tags of a fresh install are read outside the working directory ──────
+# git ls-remote reads the config of a repository it finds in the working
+# directory. Run from a project a box writes, that config could say what git
+# runs or where it asks. Here it sends the question to another repository.
+@test "installer: the tags of a fresh install are not read through the config of the repository the installer was run in" {
+  eval "$(sed -n '/^latest_tag_from_remote() {/,/^}$/p' "$PROJECT_ROOT/install.sh")"
+  _create_fake_install "$TEST_TEMP/real-remote" v0.5.0
+  _create_fake_install "$TEST_TEMP/other-remote" v9.9.9
+  local proj="$TEST_TEMP/box-project"
+  mkdir -p "$proj"
+  git -C "$proj" init --quiet
+  git -C "$proj" config "url.$TEST_TEMP/other-remote.insteadOf" "$TEST_TEMP/real-remote"
+  cd "$proj"
+  run latest_tag_from_remote "$TEST_TEMP/real-remote"
+  cd "$TEST_TEMP"
+  assert_output "0.5.0"
+}

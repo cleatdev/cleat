@@ -33,7 +33,7 @@ behind it is marked as a sum or as never measured.
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 18 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 31 breaks |
 | `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 20 breaks |
-| `egress-login.sh` | L | 11 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 23 breaks |
+| `egress-login.sh` | L | 12 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 24 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 
 Every case script answers `--list` (the ids and what each proves), `--only <ids>` and `--help`.
@@ -835,7 +835,7 @@ bottle.
 
 ## egress-login.sh, a sign-in with no account (L)
 
-Eleven cases, about two and a half minutes. Nobody signs in. No real credential is read, made
+Twelve cases, about three minutes. Nobody signs in. No real credential is read, made
 or sent. Three stand-ins under `lib/` make that possible:
 
 | Stand-in | In place of | What it does |
@@ -866,13 +866,22 @@ page. L10 keeps the mark R02 as a known gap by ruling: socat is the fallback of 
 python3 and a raw pipe in both directions, so there the box's answer still goes to the browser.
 It prints `known` and FAILS if a forward other than socat ran.
 
+L12 holds the mend of the blocker of the final review (2026-11-28). The box writes a `socket.py`,
+a `subprocess.py`, a `selectors.py` and a `signal.py` into its `/workspace`, each of which would
+write a file beside itself if it ran. `cleat login` runs from the project with the project on
+`PYTHONPATH` too, the way a tool that sets it for a directory leaves it. No such file may appear
+on the host and the sign-in must end as L02 does. Its bite row takes `-I` out of the python
+forward and must end FAIL. What the case cannot show is a version manager shim that stands for
+python3, which is why the forward also runs from `/`: the unit tests hold that.
+
 What a run leaves under the home directory: `~/.cleat-e2e-login` (the logs of every run and
 the copy of the CLI) and, after the bite script, `~/.cleat-e2e-login-bites`. No teardown
 removes them. In a bottle they go with the bottle.
 
-`prove-login-bites.sh` makes 23 rows, two of them in the stand-in Claude Code and not in the
+`prove-login-bites.sh` makes 24 rows, two of them in the stand-in Claude Code and not in the
 CLI. Two put the relay of the box's answer back into the python forward (whole or for a
-redirect alone) and one puts socat first again: each must end FAIL. About eleven minutes. `--check` needs no engine.
+redirect alone), one puts socat first again and one starts python3 without `-I`: each must end
+FAIL. About twelve minutes. `--check` needs no engine.
 
 ## bsd-leg.sh, bash 3.2 and BSD tools without a Mac (B)
 

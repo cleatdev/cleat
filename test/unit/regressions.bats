@@ -16154,3 +16154,32 @@ OLD
   run grep -c "code=policy" "$CLEAT_RUN_DIR/$CN/egress/denials.log"
   assert_output "2"
 }
+
+# The blocker of the final review (2026-11-28). The sign-in forward started
+# python3 with its program on stdin from the directory cleat was started in,
+# which is the project the box writes. python3 put that directory first on its
+# module path, so a socket.py the box wrote there ran on the host as the user
+# as soon as a sign-in URL started the forward. The released versions have the
+# same line as their fallback where socat is missing.
+@test "regression vNEXT: a socket.py the box wrote into the project ran on the host as the user when a sign-in started the forward" {
+  command -v python3 >/dev/null 2>&1 || skip "the forward needs python3 on the host"
+  # setup() stubs functions this test needs whole.
+  source_cli
+  local proj="$TEST_TEMP/rr-project" farm="$TEST_TEMP/rr-farm" t p
+  mkdir -p "$proj" "$farm"
+  for t in bash date cat sleep python3; do
+    p="$(command -v "$t")" && ln -sf "$p" "$farm/$t"
+  done
+  printf "open('%s/planted.ran', 'w').close()\n" "$TEST_TEMP" > "$proj/socket.py"
+  _ACP_WAIT_SECS=1
+  cd "$proj"
+  PATH="$farm" _auth_callback_proxy 45989 mybox "$TEST_TEMP/rr-plog" "$TEST_TEMP/rr-ready" 3>&-
+  cd "$TEST_TEMP"
+  run test -e "$TEST_TEMP/planted.ran"
+  assert_failure
+  # It bound and waited its second for a browser that never came.
+  run test -e "$TEST_TEMP/rr-ready"
+  assert_success
+  run cat "$TEST_TEMP/rr-plog"
+  assert_output --partial "timeout waiting for callback (1s)"
+}

@@ -11,8 +11,8 @@ set -euo pipefail
 # do. So before the first external command PATH is rebuilt from the entries
 # that are absolute, can be entered now and are neither at nor under the
 # project (the working directory, as resolve_project reads it), cleat's own
-# config directory (the run directory and the fork copies), ~/.claude or
-# ~/.config/gh. Each entry is compared as written and as its physical path,
+# config directory (the run directory and the fork copies at their default
+# place), ~/.claude or ~/.config/gh. Each entry is compared as written and as its physical path,
 # so a link into the project goes too. Case is ignored in the comparison
 # because APFS ignores it. A project that holds HOME (HOME itself, or cleat
 # run from /) is no root of its own. Such a box writes all of HOME anyway.
@@ -20,8 +20,14 @@ set -euo pipefail
 # subshell does the work, so the caller's directory never moves. When nothing
 # is left PATH is the system's four directories, never empty, because an
 # empty PATH searches the working directory. Only the executed binary does
-# this: a sourced CLI leaves the PATH of its caller alone. Not covered: the
-# projects of other boxes. Nor the bash that runs this file, which the
+# this: a sourced CLI leaves the PATH of its caller alone. A session verb
+# rebuilds it once more in _egress_require, before it starts a watcher or a
+# forward, against the directory it mounts at /workspace: the project it
+# resolved or the copy of a fork box wherever [fork] dir puts it. So the roots
+# are the working directory, that workspace, cleat's config directory, ~/.claude
+# and ~/.config/gh. No root: the project of any other box and its fork copy,
+# nor a moved fork root before the gate (the foreground of a verb up to the
+# gate runs with the first PATH). Nor the bash that runs this file, which the
 # caller's PATH picked before the first line ran.
 _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
 _cleat_safe_path() {
@@ -83,9 +89,11 @@ _cleat_safe_path() {
     printf '%s' "${_out:-$_SAFE_PATH_FALLBACK}"
   )
 }
+_CLEAT_PATH_REBUILT=0
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   PATH="$(_cleat_safe_path "${PATH-}" "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat")"
   export PATH
+  _CLEAT_PATH_REBUILT=1
 fi
 
 # ── Config ──────────────────────────────────────────────────────────────────
@@ -14329,7 +14337,18 @@ _egress_refuse_before_teardown() {       # <cname> [project]
 _EG_CAGED=0
 _EG_GATE_CN=""
 _egress_require() {                      # <cname> <verb> [started]
-  local _c="$1" _kind _ws _here=0
+  local _c="$1" _kind _ws _here=0 _pw
+  # Every session verb passes here before it starts a watcher or a forward.
+  # PATH is rebuilt once more against the directory this box mounts at
+  # /workspace: the project the verb resolved, or the copy of a fork box
+  # wherever [fork] dir puts it. The rebuild at the start of the binary knew
+  # only the working directory. Only where that rebuild ran.
+  if [ "$_CLEAT_PATH_REBUILT" = 1 ]; then
+    _pw="${_RESOLVED_PROJECT:-$PWD}"
+    if _box_is_fork "$_c" 2>/dev/null; then _pw="$(_fork_dir "$_c")"; fi
+    PATH="$(_cleat_safe_path "${PATH-}" "$_pw" "${HOME-}" "$CLEAT_CONFIG_DIR")"
+    export PATH
+  fi
   _EG_REFUSED=""
   _EG_CAGED=0
   _EG_GATE_CN="$_c"

@@ -16274,3 +16274,93 @@ OLD
   run test -e "$TEST_TEMP/rs-ready"
   assert_success
 }
+
+# For the two tests below: a docker in $TEST_TEMP/wrap whose interactive exec
+# hands the watcher an authorize URL at an unlisted origin and returns once
+# the watcher has refused it, and in $2 a planted copy of each tool a watcher
+# or cleat may start. Each runs the real one, so the session goes on as it
+# would, and notes in $TEST_TEMP/<tool>.ran that it ran once the session's own
+# exec had begun, when the watchers run.
+_rs_session_farm() {                     # <cname> <planted bin>
+  local cname="$1" fbin="$2" wrap="$TEST_TEMP/wrap" t real
+  local clip="$HOME/.config/cleat/run/$cname/clip" blog="$HOME/.config/cleat/run/$cname/bridge/proxy-log"
+  mkdir -p "$wrap" "$fbin"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+case "\$*" in
+  "exec -it "*)
+    : > "$TEST_TEMP/session-began"
+    printf '%s' 'https://auth.example.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2Flocalhost%3A45454%2Fcallback' > "$clip/.browser-open"
+    i=0
+    while [ "\$i" -lt 100 ]; do
+      grep -q 'BLOCKED-ORIGIN origin=auth.example.com' "$blog" 2>/dev/null && break
+      sleep 0.1
+      i=\$((i + 1))
+    done ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$wrap/xdg-open"
+  chmod +x "$wrap/docker" "$wrap/xdg-open"
+  for t in docker date sleep grep sed tr awk cat head tail wc mkdir mktemp stat rm mv cut sort basename dirname id uname python3 jq; do
+    if [ "$t" = docker ]; then real="$wrap/docker"; else real="$(command -v "$t")" || continue; fi
+    printf '#!/bin/sh\n[ -e "%s/session-began" ] && : > "%s/%s.ran"\nexec "%s" "$@"\n' \
+      "$TEST_TEMP" "$TEST_TEMP" "$t" "$real" > "$fbin/$t"
+    chmod +x "$fbin/$t"
+  done
+}
+
+# The rebuild of PATH at the start of the binary took the working directory
+# for the project. A fork box mounts a copy that [fork] dir of the global
+# config can place anywhere, so an entry under that copy (its venv, activated
+# after work inside the copy) stayed on PATH and the box chose the tools the
+# watchers of its session ran on the host. Each planted tool notes when it
+# runs once the session's own exec has begun, when the watchers run.
+@test "regression vNEXT: a tool the box put into a PATH entry inside a fork copy at a moved fork root ran on the host while the session ran" {
+  local proj="$TEST_TEMP/project" forks="$TEST_TEMP/myforks" cname fbin
+  mkdir -p "$proj" "$HOME/.config/cleat/boxes"
+  cname="$(container_name_for "$proj" feat-a)"
+  fbin="$forks/$cname/.venv/bin"
+  : > "$HOME/.config/cleat/boxes/$cname.fork"
+  printf '[fork]\ndir = %s\n' "$forks" > "$HOME/.config/cleat/config"
+  _rs_session_farm "$cname" "$fbin"
+  cd "$proj"
+  run _portable_timeout 30 env PATH="$fbin:$TEST_TEMP/wrap:$MOCK_BIN:$PATH" HOME="$HOME" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$CLI" login feat-a
+  cd "$TEST_TEMP"
+  assert_success
+  assert_output --partial "cleat browser allow auth.example.com"
+  run test -e "$TEST_TEMP/session-began"
+  assert_success
+  run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
+  assert_output ""
+}
+
+# The same for a project handed to a session verb as its argument. No verb of
+# the command line takes a path today (main hands them a box name alone), so
+# the CLI is sourced, the rebuild marked as run and cmd_login called from
+# another directory with the project, the way resolve_project allows.
+@test "regression vNEXT: a tool the box put into a PATH entry inside a project given as the argument of a session verb ran on the host while the session ran" {
+  local proj="$TEST_TEMP/argproject" other="$TEST_TEMP/elsewhere" cname pbin
+  mkdir -p "$proj" "$other"
+  cname="$(container_name_for "$proj")"
+  pbin="$proj/.venv/bin"
+  _rs_session_farm "$cname" "$pbin"
+  cd "$other"
+  run _portable_timeout 30 bash -c '
+    source "$1"
+    set +e
+    _CLEAT_PATH_REBUILT=1
+    PATH="$2:$3:$4:$PATH"
+    cmd_login "$5"
+  ' _ "$CLI" "$pbin" "$TEST_TEMP/wrap" "$MOCK_BIN" "$proj"
+  cd "$TEST_TEMP"
+  assert_success
+  assert_output --partial "cleat browser allow auth.example.com"
+  run test -e "$TEST_TEMP/session-began"
+  assert_success
+  run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
+  assert_output ""
+}

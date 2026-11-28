@@ -27654,6 +27654,38 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rr1_safe_path_fallback" "safe path: a PATH with nothing left is the system" "$CLI" "$EDGE_CASES_BATS"
 
+# ── PATH rebuilt against the workspace the session verb mounts ──
+# The rebuild in the gate taken out.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^  if \[ "[$]_CLEAT_PATH_REBUILT" = 1 \]; then$@  if false; then@
+}
+SED
+try "rs_path_gate_fork" "inside a fork copy at a moved fork root ran on the host"
+try "rs_path_gate_project" "inside a project given as the argument of a session verb ran"
+
+# The copy of a fork box not taken for the workspace.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^    if _box_is_fork "[$]_c" 2>/dev/null; then _pw="[$](_fork_dir "[$]_c")"; fi$@    :@
+}
+SED
+try "rs_path_gate_fork_copy" "inside a fork copy at a moved fork root ran on the host"
+
+# The project the verb resolved not taken for the workspace.
+cat > "$SED_TMP" << 'SED'
+/^_egress_require()/,/^}$/{
+  s@^    _pw="[$]{_RESOLVED_PROJECT:-[$]PWD}"$@    _pw="$PWD"@
+}
+SED
+try "rs_path_gate_resolved" "inside a project given as the argument of a session verb ran"
+
+# The executed binary never marks its rebuild, so the gate never rebuilds.
+cat > "$SED_TMP" << 'SED'
+s@^  _CLEAT_PATH_REBUILT=1$@  :@
+SED
+try "rs_path_rebuilt_mark" "inside a fork copy at a moved fork root ran on the host"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

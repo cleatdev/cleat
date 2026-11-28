@@ -27256,6 +27256,49 @@ SED
 try "b2_forward_log_one_line" "a stderr of the box with a newline and a mark of the log stays one sanitized line" "$CLI" "$BROWSER_BRIDGE_BATS"
 fi
 
+# ── Finding 3 (T2-2): the acceptance of Bypass Permissions kept in the overlay ──
+# The helper taken out of the create path, where the host file has content.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run()/,/^}$/{
+  s@^    _inject_bypass_acceptance "[$]settings_overlay_dir/settings.json"$@    :@
+}
+SED
+try "f34_bypass_create" "cmd_run writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
+
+# Out of the refresh, after the overlay is written again from the host file.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^        _inject_bypass_acceptance "[$]settings_overlay_dir/settings.json"$@        :@
+}
+SED
+try "f34_bypass_refresh" "the Bypass Permissions warning again because the refresh"
+try "f34_bypass_refresh_old_box" "a box made before it gets the key at its next launch" "$CLI" "$HOOKS_BATS"
+
+# Out of the refresh where the host has no file at all.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^      _inject_bypass_acceptance "[$]settings_overlay_dir/settings.json"$@      :@
+}
+SED
+try "f34_bypass_refresh_no_host_file" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
+
+# The key written false.
+cat > "$SED_TMP" << 'SED'
+/^_inject_bypass_acceptance()/,/^}$/{
+  s@[.]skipDangerousModePermissionPrompt = true@.skipDangerousModePermissionPrompt = false@
+}
+s@^_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true}'$@_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":false}'@
+SED
+try "f34_bypass_false" "the Bypass Permissions warning again because the refresh"
+
+# A temp file renamed over the overlay: a running box keeps the old inode.
+cat > "$SED_TMP" << 'SED'
+/^_inject_bypass_acceptance()/,/^}$/{
+  s@^    printf '%s\\n' "[$]_out" > "[$]settings_file"$@    printf '%s\\n' "$_out" > "$settings_file.new" \&\& mv -f "$settings_file.new" "$settings_file"@
+}
+SED
+try "f34_bypass_in_place" "the refresh writes the overlay in place and never the host file" "$CLI" "$HOOKS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

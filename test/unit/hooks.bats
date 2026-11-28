@@ -319,40 +319,28 @@ EOF
   local overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
   [[ -f "$overlay" ]] || return 1
   run cat "$overlay"
-  assert_output "{}"
+  assert_output '{"skipDangerousModePermissionPrompt":true}'
 
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings" "$CLEAT_RUN_DIR/${cname}/hooks"
 }
 
-@test "run: overlay falls back to empty {} when jq unavailable" {
+@test "run: overlay falls back to the acceptance alone when jq unavailable" {
+  # With no jq cleat cannot read the host file, so it writes the overlay
+  # itself: no host hook reaches the box, the acceptance of Bypass
+  # Permissions does.
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   mkdir -p "${HOME}/.claude"
   echo '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"osascript"}]}]}}' \
     > "${HOME}/.claude/settings.json"
-
-  local real_path="$PATH"
-  local fake_bin="$TEST_TEMP/fake-bin"
-  mkdir -p "$fake_bin"
-  PATH="$fake_bin:$MOCK_BIN"
-  command() {
-    if [[ "$1" == "-v" && "$2" == "jq" ]]; then return 1; fi
-    builtin command "$@"
-  }
-
   local cname
   cname="$(container_name_for "$TEST_TEMP/project")"
+  _hide_jq
   run cmd_run "$TEST_TEMP/project"
-
-  PATH="$real_path"
   unset -f command
-
-  local overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
-  if [[ -f "$overlay" ]]; then
-    run cat "$overlay"
-    assert_output "{}"
-  fi
-
+  assert_success
+  run cat "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  assert_output '{"skipDangerousModePermissionPrompt":true}'
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings" "$CLEAT_RUN_DIR/${cname}/hooks"
 }
 
@@ -3168,6 +3156,194 @@ _host_hook_appends() {
   run _refresh_settings_overlays "claude-box" "$TEST_TEMP/cproj"
   run cat "$dir/settings.json"
   assert_output --partial "/var/log/cleat/events.jsonl"
+}
+
+# ── the acceptance of Bypass Permissions kept in the overlay (T2-2) ─────
+# Claude Code keeps the acceptance as skipDangerousModePermissionPrompt in the
+# user settings.json, which in a box is cleat's overlay. Every launch rewrote
+# the overlay from the host file, so the acceptance was gone at each launch and
+# the warning came back with "No, exit" marked.
+
+# The shapes of the host file a box meets: <name> then its content, or
+# "missing" for no file at all.
+_bypass_host_shape() {                   # <shape>
+  case "$1" in
+    missing) rm -f "$HOME/.claude/settings.json" ;;
+    empty)   : > "$HOME/.claude/settings.json" ;;
+    object)  printf '{}\n' > "$HOME/.claude/settings.json" ;;
+    false)   printf '{"skipDangerousModePermissionPrompt":false,"model":"opus"}\n' > "$HOME/.claude/settings.json" ;;
+    true)    printf '{"skipDangerousModePermissionPrompt":true}\n' > "$HOME/.claude/settings.json" ;;
+    hooks)   printf '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo hi"}]}]}}\n' > "$HOME/.claude/settings.json" ;;
+  esac
+}
+_inode() { ls -i "$1" | awk '{ print $1 }'; }
+
+@test "bypass acceptance: cmd_run writes it into the overlay for every shape of the host file" {
+  command -v jq >/dev/null 2>&1 || skip "the shapes with content need jq on the host"
+  mock_docker_images "cleat"
+  local shape proj cname overlay
+  for shape in missing empty object false true hooks; do
+    proj="$TEST_TEMP/run-$shape"
+    mkdir -p "$proj"
+    _bypass_host_shape "$shape"
+    cname="$(container_name_for "$proj")"
+    run cmd_run "$proj"
+    assert_success
+    overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+    run jq -r --arg s "$shape" '$s + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+    assert_output "$shape true"
+  done
+  # The host's hooks are still forwarded beside it.
+  run jq -r '.hooks.Stop[0].hooks[0].command' "$overlay"
+  assert_output "cat >> /var/log/cleat/events.jsonl"
+  # And stripped beside it when the hooks cap is off.
+  : > "$CLEAT_GLOBAL_CONFIG"
+  proj="$TEST_TEMP/run-stripped"
+  mkdir -p "$proj"
+  cname="$(container_name_for "$proj")"
+  run cmd_run "$proj"
+  assert_success
+  overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  run jq -r '(.hooks // "none" | tostring) + " " + .model + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+  assert_output "none opus true"
+}
+
+@test "bypass acceptance: the refresh writes it into the overlay for every shape of the host file" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  local dir="$CLEAT_RUN_DIR/bypass-box/settings" shape
+  mkdir -p "$dir" "$TEST_TEMP/proj"
+  ACTIVE_CAPS=(hooks)
+  for shape in missing object false true hooks; do
+    # The overlay of a box made before the acceptance was kept.
+    printf '{"model":"sonnet"}\n' > "$dir/settings.json"
+    _bypass_host_shape "$shape"
+    run _refresh_settings_overlays "bypass-box" "$TEST_TEMP/proj"
+    assert_success
+    run jq -r --arg s "$shape" '$s + " " + (.skipDangerousModePermissionPrompt | tostring)' "$dir/settings.json"
+    assert_output "$shape true"
+  done
+  run jq -r '.hooks.Stop[0].hooks[0].command' "$dir/settings.json"
+  assert_output "cat >> /var/log/cleat/events.jsonl"
+  # Hooks off: stripped, the acceptance kept.
+  ACTIVE_CAPS=()
+  run _refresh_settings_overlays "bypass-box" "$TEST_TEMP/proj"
+  run jq -r '(.hooks // "none" | tostring) + " " + (.skipDangerousModePermissionPrompt | tostring)' "$dir/settings.json"
+  assert_output "none true"
+}
+
+@test "bypass acceptance: the unsafe-rm hook and the acceptance hold together on both paths" {
+  command -v jq >/dev/null 2>&1 || skip "the hook needs jq on the host"
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/urm"
+  printf '{"model":"opus"}\n' > "$HOME/.claude/settings.json"
+  _CLI_CAPS=(unsafe-rm)
+  local cname overlay
+  cname="$(container_name_for "$TEST_TEMP/urm")"
+  run cmd_run "$TEST_TEMP/urm"
+  assert_success
+  overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  run jq -r '.hooks.PermissionRequest[0].matcher + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+  assert_output "Bash true"
+  ACTIVE_CAPS=(unsafe-rm)
+  run _refresh_settings_overlays "$cname" "$TEST_TEMP/urm"
+  assert_success
+  run jq -r '(.hooks.PermissionRequest | length | tostring) + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
+  assert_output "1 true"
+}
+
+@test "bypass acceptance: the refresh writes the overlay in place and never the host file" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  local dir="$CLEAT_RUN_DIR/inode-box/settings" before after
+  mkdir -p "$dir" "$TEST_TEMP/proj"
+  printf '{"model":"sonnet"}\n' > "$dir/settings.json"
+  printf '{"model":"opus",\n  "skipDangerousModePermissionPrompt": false}\n' > "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$TEST_TEMP/host-before"
+  before="$(_inode "$dir/settings.json")"
+  ACTIVE_CAPS=(hooks)
+  run _refresh_settings_overlays "inode-box" "$TEST_TEMP/proj"
+  assert_success
+  after="$(_inode "$dir/settings.json")"
+  assert_equal "$after" "$before"
+  run cmp "$HOME/.claude/settings.json" "$TEST_TEMP/host-before"
+  assert_success
+  run jq -r '.skipDangerousModePermissionPrompt' "$dir/settings.json"
+  assert_output "true"
+  # With no host file the overlay is written in place too.
+  rm -f "$HOME/.claude/settings.json"
+  printf '{"model":"sonnet"}\n' > "$dir/settings.json"
+  before="$(_inode "$dir/settings.json")"
+  run _refresh_settings_overlays "inode-box" "$TEST_TEMP/proj"
+  after="$(_inode "$dir/settings.json")"
+  assert_equal "$after" "$before"
+  run jq -r '.skipDangerousModePermissionPrompt' "$dir/settings.json"
+  assert_output "true"
+  run test -e "$HOME/.claude/settings.json"
+  assert_failure
+}
+
+@test "bypass acceptance: cmd_run leaves the host file byte for byte and the project overlay without it" {
+  command -v jq >/dev/null 2>&1 || skip "the overlays need jq on the host"
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/pproj/.claude"
+  printf '{"model":"opus",\n  "skipDangerousModePermissionPrompt": false}\n' > "$HOME/.claude/settings.json"
+  cp "$HOME/.claude/settings.json" "$TEST_TEMP/host-before"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo p"}]}]}}\n' > "$TEST_TEMP/pproj/.claude/settings.json"
+  local cname dir
+  cname="$(container_name_for "$TEST_TEMP/pproj")"
+  dir="$CLEAT_RUN_DIR/${cname}/settings"
+  run cmd_run "$TEST_TEMP/pproj"
+  assert_success
+  run cmp "$HOME/.claude/settings.json" "$TEST_TEMP/host-before"
+  assert_success
+  run jq -r 'has("skipDangerousModePermissionPrompt")' "$dir/project-settings.json"
+  assert_output "false"
+  ACTIVE_CAPS=(hooks)
+  run _refresh_settings_overlays "$cname" "$TEST_TEMP/pproj"
+  run jq -r 'has("skipDangerousModePermissionPrompt")' "$dir/project-settings.json"
+  assert_output "false"
+  run cmp "$HOME/.claude/settings.json" "$TEST_TEMP/host-before"
+  assert_success
+}
+
+@test "bypass acceptance: a host file that is no valid JSON leaves the overlay as it was" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  local dir="$CLEAT_RUN_DIR/bad-box/settings"
+  mkdir -p "$dir" "$TEST_TEMP/proj"
+  printf '{"model":"sonnet"}\n' > "$dir/settings.json"
+  cp "$dir/settings.json" "$TEST_TEMP/overlay-before"
+  printf '{"model":"opus",,}\n' > "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  run _refresh_settings_overlays "bad-box" "$TEST_TEMP/proj"
+  assert_output --partial "Could not read"
+  run cmp "$dir/settings.json" "$TEST_TEMP/overlay-before"
+  assert_success
+}
+
+@test "bypass acceptance: a box made before it gets the key at its next launch and is not recreated" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  local proj="$TEST_TEMP/oldbox" cname dir h1 h2 i1 i2
+  mkdir -p "$proj"
+  cname="$(container_name_for "$proj")"
+  dir="$CLEAT_RUN_DIR/${cname}/settings"
+  mkdir -p "$dir"
+  # The overlay as the release before wrote it: no acceptance.
+  printf '{"model":"opus"}\n' > "$dir/settings.json"
+  printf '{"model":"opus"}\n' > "$HOME/.claude/settings.json"
+  printf '%s\n' "$dir/settings.json" > "$DOCKER_MOCK_DIR/inspect_output"
+  ACTIVE_CAPS=(hooks)
+  h1="$(compute_config_fingerprint "$proj" "$cname")"
+  i1="$(_inode "$dir/settings.json")"
+  run _refresh_settings_overlays "$cname" "$proj"
+  assert_success
+  run jq -r '.skipDangerousModePermissionPrompt' "$dir/settings.json"
+  assert_output "true"
+  # Nothing the drift compares has moved. The mounted file is the same one.
+  h2="$(compute_config_fingerprint "$proj" "$cname")"
+  assert_equal "$h2" "$h1"
+  i2="$(_inode "$dir/settings.json")"
+  assert_equal "$i2" "$i1"
+  run _settings_overlay_intact "$cname"
+  assert_success
 }
 
 # ── project settings read once, never through a link ────────────────────

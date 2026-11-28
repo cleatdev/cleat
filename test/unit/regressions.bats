@@ -16101,3 +16101,34 @@ OLD
     assert_output --partial "old-lines.bash:$n: "
   done
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Finding 3 of round two (T2-2): Claude Code keeps the acceptance of Bypass
+# Permissions as skipDangerousModePermissionPrompt in the user settings.json,
+# which in a box is cleat's overlay. Every launch wrote the overlay again from
+# the host file, so on a host whose file lacks the key (every new user: cleat
+# itself writes it as {}) each launch opened on the warning with "No, exit"
+# marked.
+@test "regression vNEXT: every launch showed the Bypass Permissions warning again because the refresh of the overlay dropped its acceptance" {
+  command -v jq >/dev/null 2>&1 || skip "the refresh needs jq on the host"
+  # setup() stubs functions this test needs whole.
+  source_cli
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/t22"
+  printf '{}\n' > "$HOME/.claude/settings.json"
+  local cname overlay
+  cname="$(container_name_for "$TEST_TEMP/t22")"
+  overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  run cmd_run "$TEST_TEMP/t22"
+  assert_success
+  run jq -r '.skipDangerousModePermissionPrompt' "$overlay"
+  assert_output "true"
+  # The next launch writes the overlay again from the host file.
+  ACTIVE_CAPS=()
+  run _refresh_settings_overlays "$cname" "$TEST_TEMP/t22"
+  assert_success
+  run jq -r '.skipDangerousModePermissionPrompt' "$overlay"
+  assert_output "true"
+  run cat "$HOME/.claude/settings.json"
+  assert_output "{}"
+}

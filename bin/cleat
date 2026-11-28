@@ -10310,8 +10310,8 @@ _auth_callback_proxy() {
   #   standard library (socket, subprocess, sys, signal, os, time, selectors).
   # - PYTHONEXECUTABLE and __PYVENV_LAUNCHER__, which python reads in spite of
   #   -I (the third attack), by the unset in the subshell. Each names the path
-  #   python takes itself to be started as, and a pyvenv.cfg beside a path in
-  #   the project would move its whole standard library there.
+  #   python takes itself to be started as. A pyvenv.cfg beside a path in the
+  #   project would move its whole standard library there.
   # - a version manager shim that stands for python3 and picks the
   #   interpreter from files of the working directory, by the cd to /.
   # Only the backend's own subshell moves and unsets, then execs, so the

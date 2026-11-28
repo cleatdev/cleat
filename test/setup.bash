@@ -36,7 +36,18 @@ _common_setup() {
   TEST_TEMP="$(mktemp -d "$(_test_tmp_base)/cleat.XXXXXXXX")"
   export TEST_TEMP
 
-  MOCK_BIN="$TEST_DIR/fixtures/mock_bin"
+  # The stub's directory sits beside TEST_TEMP, outside the checkout and
+  # outside TEST_TEMP, its files links to the stubs of fixtures/mock_bin (so a
+  # mutation of a stub is still seen). bin/cleat drops every PATH entry at or
+  # under its working directory (a box writes its project). A test runs from
+  # the checkout or cds into TEST_TEMP. A stub directory under either would
+  # leave the binary with the real docker of the machine.
+  MOCK_BIN="$TEST_TEMP.mock_bin"
+  mkdir -p "$MOCK_BIN"
+  local _stub
+  for _stub in "$TEST_DIR"/fixtures/mock_bin/*; do
+    ln -sf "$_stub" "$MOCK_BIN/${_stub##*/}"
+  done
   export MOCK_BIN
 
   # ── Host isolation ─────────────────────────────────────────────────────
@@ -183,6 +194,7 @@ _common_teardown() {
   # remap hides it; on macOS Docker Desktop it does not, and the failing rm made
   # teardown return non-zero, which bats reports as the TEST failing. A leftover
   # temp dir is not a test result, so never let it decide one.
+  rm -rf "$TEST_TEMP.mock_bin" 2>/dev/null || true
   rm -rf "$TEST_TEMP" 2>/dev/null
   if [[ -d "$TEST_TEMP" ]]; then
     chmod -R u+rwX "$TEST_TEMP" 2>/dev/null || true

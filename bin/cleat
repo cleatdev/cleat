@@ -1,6 +1,93 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ── PATH ────────────────────────────────────────────────────────────────────
+# A box writes its project and every other host path cleat mounts read-write
+# into it. A PATH entry at or under such a path (an activated .venv of the
+# project, the venv direnv keeps under .direnv, a bin directory of the
+# project) let the box choose every tool cleat and its long-lived watchers
+# start on the host: the python3 of the sign-in forward and the sleep, date,
+# grep or docker of a watcher, as the user and with nothing for the user to
+# do. So before the first external command PATH is rebuilt from the entries
+# that are absolute, can be entered now and are neither at nor under the
+# project (the working directory, as resolve_project reads it), cleat's own
+# config directory (the run directory and the fork copies), ~/.claude or
+# ~/.config/gh. Each entry is compared as written and as its physical path,
+# so a link into the project goes too. Case is ignored in the comparison
+# because APFS ignores it. A project that holds HOME (HOME itself, or cleat
+# run from /) is no root of its own. Such a box writes all of HOME anyway.
+# Dropping every entry under HOME would only lose the docker of the user. One
+# subshell does the work, so the caller's directory never moves. When nothing
+# is left PATH is the system's four directories, never empty, because an
+# empty PATH searches the working directory. Only the executed binary does
+# this: a sourced CLI leaves the PATH of its caller alone. Not covered: the
+# projects of other boxes. Nor the bash that runs this file, which the
+# caller's PATH picked before the first line ran.
+_SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
+_cleat_safe_path() {
+  local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}"
+  (
+    unset CDPATH
+    shopt -s nocasematch
+    set -f
+    _roots=()
+    _under() {
+      local _x="$1" _r
+      shift
+      for _r in "$@"; do
+        if [[ "$_x" == "$_r" || "$_x" == "$_r"/* ]]; then return 0; fi
+      done
+      return 1
+    }
+    _home_phys=""
+    if [[ "$_home" == /* ]] && cd -P -- "$_home" 2>/dev/null; then _home_phys="$PWD"; fi
+    _holds_home() {
+      if [[ "$_home" == /* ]] && _under "$_home" "$1"; then return 0; fi
+      if [[ -n "$_home_phys" ]] && _under "$_home_phys" "$1"; then return 0; fi
+      return 1
+    }
+    # A root as written and as its physical path. "project" as $2 skips a
+    # project that holds HOME, by either spelling.
+    _add_root() {
+      local _r="$1" _ph=""
+      [[ "$_r" == /* ]] || return 0
+      while [[ "$_r" == */ ]]; do _r="${_r%/}"; done
+      [[ -n "$_r" ]] || return 0
+      if cd -P -- "$_r" 2>/dev/null; then _ph="$PWD"; fi
+      [[ "$_ph" != "/" ]] || return 0
+      if [[ "${2-}" == project ]]; then
+        if _holds_home "$_r"; then return 0; fi
+        if [[ -n "$_ph" ]] && _holds_home "$_ph"; then return 0; fi
+      fi
+      _roots+=("$_r")
+      if [[ -n "$_ph" ]]; then _roots+=("$_ph"); fi
+      return 0
+    }
+    _add_root "$_proj" project
+    _add_root "$_cfg"
+    if [[ "$_home" == /* ]]; then
+      _add_root "$_home/.claude"
+      _add_root "$_home/.config/gh"
+    fi
+    _out=""
+    IFS=:
+    for _e in $_p; do
+      [[ "$_e" == /* ]] || continue
+      _n="$_e"
+      while [[ "$_n" == */ && "$_n" != / ]]; do _n="${_n%/}"; done
+      if [[ ${#_roots[@]} -gt 0 ]] && _under "$_n" "${_roots[@]}"; then continue; fi
+      cd -P -- "$_n" 2>/dev/null || continue
+      if [[ ${#_roots[@]} -gt 0 ]] && _under "$PWD" "${_roots[@]}"; then continue; fi
+      _out="${_out:+$_out:}$_e"
+    done
+    printf '%s' "${_out:-$_SAFE_PATH_FALLBACK}"
+  )
+}
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  PATH="$(_cleat_safe_path "${PATH-}" "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat")"
+  export PATH
+fi
+
 # ── Config ──────────────────────────────────────────────────────────────────
 VERSION="1.5.4"
 # Gates the on-start release highlight (_maybe_show_release_highlight): must

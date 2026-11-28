@@ -374,3 +374,95 @@ EOF
   parse_global_flags --env-file "/tmp/absolute.env" start
   [[ "${_CLI_ENV_FILES[0]}" == "/tmp/absolute.env" ]] || return 1
 }
+
+# ── PATH rebuilt at the start: nothing the box writes picks a host tool ──────
+# _cleat_safe_path PATH PROJECT HOME CONFIG prints the PATH the binary runs
+# with. A box writes its project, cleat's config directory, ~/.claude and
+# ~/.config/gh, so no entry at or under one of them may pick a tool.
+
+_sp_tree() {
+  SP="$TEST_TEMP/sp"
+  mkdir -p "$SP/proj/.venv/bin" "$SP/proj/node_modules/.bin" "$SP/home/.claude/local" \
+    "$SP/home/.config/gh/bin" "$SP/home/.config/cleat/run/bin" "$SP/home/bin" "$SP/sys/bin" \
+    "$SP/sys/sbin" "$SP/links"
+  SP_CFG="$SP/home/.config/cleat"
+}
+
+@test "safe path: an entry at or under the project is dropped and the rest keep their order and spelling" {
+  _sp_tree
+  run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin/:$SP/proj:$SP/proj/node_modules/.bin:$SP/sys/sbin" \
+    "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/sys/bin/:$SP/sys/sbin"
+}
+
+@test "safe path: an entry under the project spelled in another case is dropped, as APFS reads it" {
+  _sp_tree
+  # On a case-sensitive disk this is a directory of its own, so it can be
+  # entered either way and only the comparison drops it.
+  mkdir -p "$SP/PROJ/.VENV/BIN"
+  run _cleat_safe_path "$SP/PROJ/.VENV/BIN:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/sys/bin"
+}
+
+@test "safe path: a link outside the project that leads into it is dropped as is the project reached through a link" {
+  _sp_tree
+  ln -s "$SP/proj/.venv/bin" "$SP/links/venvbin"
+  ln -s "$SP/proj" "$SP/links/proj"
+  run _cleat_safe_path "$SP/links/venvbin:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/sys/bin"
+  # The project as the shell spelled it (a link, the way /tmp is on a Mac) and
+  # the entry as its physical path.
+  run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "$SP/links/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/sys/bin"
+}
+
+@test "safe path: empty, relative and missing entries are dropped" {
+  _sp_tree
+  mkdir -p "$TEST_TEMP/w/bin"
+  cd "$TEST_TEMP/w"
+  # No root at all, so a relative entry would be read from this directory.
+  run _cleat_safe_path ":.:bin::./bin:$SP/sys/bin:$SP/nowhere:" "" "" ""
+  assert_success
+  assert_output "$SP/sys/bin"
+}
+
+@test "safe path: cleat's config directory, ~/.claude and ~/.config/gh are dropped wherever the project is" {
+  _sp_tree
+  run _cleat_safe_path "$SP_CFG/run/bin:$SP/home/.claude/local:$SP/home/.config/gh/bin:$SP/home/bin:$SP/sys/bin" \
+    "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/home/bin:$SP/sys/bin"
+}
+
+@test "safe path: a project that holds HOME keeps the entries of HOME and still drops ~/.claude" {
+  _sp_tree
+  run _cleat_safe_path "$SP/home/bin:$SP/home/.claude/local:$SP/sys/bin" "$SP/home" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/home/bin:$SP/sys/bin"
+  run _cleat_safe_path "$SP/home/bin:$SP/sys/bin" "/" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/home/bin:$SP/sys/bin"
+}
+
+@test "safe path: a PATH with nothing left is the system's four directories, never empty" {
+  _sp_tree
+  run _cleat_safe_path "$SP/proj/.venv/bin:.:" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "/usr/bin:/bin:/usr/sbin:/sbin"
+}
+
+@test "safe path: names with spaces and glob characters pass whole and the caller's directory stays" {
+  _sp_tree
+  mkdir -p "$SP/sys/a b*c"
+  cd "$TEST_TEMP"
+  local before="$PWD" out
+  out="$(_cleat_safe_path "$SP/sys/a b*c:$SP/proj/.venv/bin:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG")"
+  run printf '%s' "$out"
+  assert_output "$SP/sys/a b*c:$SP/sys/bin"
+  run printf '%s' "$PWD"
+  assert_output "$before"
+}

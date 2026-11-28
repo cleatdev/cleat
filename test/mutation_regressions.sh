@@ -43,6 +43,7 @@ BOXES_BATS="$REPO_ROOT/test/unit/boxes.bats"
 BOX_HARDENING_BATS="$REPO_ROOT/test/unit/box_hardening.bats"
 DOCKER_CAP_BATS="$REPO_ROOT/test/unit/docker_cap.bats"
 BROWSER_BRIDGE_BATS="$REPO_ROOT/test/unit/browser_bridge.bats"
+EDGE_CASES_BATS="$REPO_ROOT/test/unit/edge_cases.bats"
 WHATS_NEW_BATS="$REPO_ROOT/test/unit/whats_new.bats"
 INSTALL_NOTICE_BATS="$REPO_ROOT/test/unit/install_notice.bats"
 CAPABILITIES_BATS="$REPO_ROOT/test/unit/capabilities.bats"
@@ -27575,6 +27576,70 @@ cat > "$SED_TMP" << 'SED'
 s@^  echo -e "    [$]{DIM}With python3 cleat answers the browser with a page of its own. Without it[$]{RESET}"$@  echo -e "    ${DIM}With python3 cleat answers the browser with a page of its own. Without it cleat${RESET}"@
 SED
 try "rr_installer_hint_width" "no line of the python3 hint is wider than 78 columns" "$INSTALLER" "$INSTALLER_BATS"
+
+# ── PATH rebuilt at the start of the binary ──────────────────────────────────
+# The rebuild of PATH taken out: the binary runs with the PATH it was given.
+cat > "$SED_TMP" << 'SED'
+s@^  PATH="[$](_cleat_safe_path "[$]{PATH-}" .*@  :@
+SED
+try "rr1_safe_path_called" "a tool the box put into a PATH entry inside the project ran on the host" "$CLI" "$REGRESSIONS"
+
+# The project is no root.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    _add_root "[$]_proj" project$@    :@
+}
+SED
+try "rr1_safe_path_project" "safe path: an entry at or under the project is dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# The physical path of an entry is not compared.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]PWD" "[$]{_roots\[@\]}"; then continue; fi$|      :|
+}
+SED
+try "rr1_safe_path_physical" "safe path: a link outside the project that leads into it is dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# Case counts.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    shopt -s nocasematch$@    :@
+}
+SED
+try "rr1_safe_path_case" "safe path: an entry under the project spelled in another case is dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# A relative entry is kept.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^      \[\[ "[$]_e" == /\* \]\] || continue$@      [[ -n "$_e" ]] || continue@
+}
+SED
+try "rr1_safe_path_relative" "safe path: empty, relative and missing entries are dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# The config directory and the two mounts of HOME are no roots.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    _add_root "[$]_cfg"$@    :@
+  s@^      _add_root "[$]_home/[.]claude"$@      :@
+}
+SED
+try "rr1_safe_path_mounts" "safe path: cleat's config directory, ~/.claude and ~/.config/gh are dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# A project that holds HOME is a root as any other.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^      if \[\[ "[$]{2-}" == project \]\]; then$@      if false; then@
+}
+SED
+try "rr1_safe_path_home_project" "safe path: a project that holds HOME keeps the entries of HOME" "$CLI" "$EDGE_CASES_BATS"
+
+# Nothing left gives an empty PATH.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@printf '%s' "[$]{_out:-[$]_SAFE_PATH_FALLBACK}"@printf '%s' "$_out"@
+}
+SED
+try "rr1_safe_path_fallback" "safe path: a PATH with nothing left is the system" "$CLI" "$EDGE_CASES_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

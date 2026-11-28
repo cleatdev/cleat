@@ -16222,3 +16222,26 @@ OLD
   run cat "$dir/settings.json"
   assert_output "$_SETTINGS_OVERLAY_EMPTY"
 }
+
+# A PATH entry inside the project (an activated .venv, the venv direnv keeps
+# under .direnv, a bin directory of the project) let the box pick every tool
+# cleat and its watchers start on the host. The binary now rebuilds PATH
+# before its first external command. The planted tools each leave a marker.
+@test "regression vNEXT: a tool the box put into a PATH entry inside the project ran on the host when cleat started" {
+  local proj="$TEST_TEMP/rr1-project" t
+  mkdir -p "$proj/.venv/bin"
+  for t in docker id readlink dirname uname sleep date grep tr sed awk jq python3 mkdir cat mktemp; do
+    printf '#!/bin/sh\n: > "%s/%s.ran"\nexit 1\n' "$TEST_TEMP" "$t" > "$proj/.venv/bin/$t"
+    chmod +x "$proj/.venv/bin/$t"
+  done
+  printf '%s\n' "rr1-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$proj"
+  run env PATH="$proj/.venv/bin:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$CLI" ps
+  cd "$TEST_TEMP"
+  run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
+  assert_output ""
+  # The stub of the docker CLI took the calls, so cleat ran and asked docker.
+  run grep -c '^docker ps' "$DOCKER_CALLS"
+  assert_success
+}

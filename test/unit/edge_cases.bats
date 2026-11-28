@@ -418,6 +418,13 @@ _sp_tree() {
   run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "$SP/links/proj" "$SP/home" "$SP_CFG"
   assert_success
   assert_output "$SP/sys/bin"
+  # A link inside the project that leads to a host folder: its physical path
+  # is outside every root, so only its spelling drops it. Kept, the box could
+  # point it at a folder of its own later.
+  ln -s "$SP/sys/bin" "$SP/proj/vbin"
+  run _cleat_safe_path "$SP/proj/vbin:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/sys/sbin"
 }
 
 @test "safe path: empty, relative and missing entries are dropped" {
@@ -446,6 +453,25 @@ _sp_tree() {
   run _cleat_safe_path "$SP/home/bin:$SP/sys/bin" "/" "$SP/home" "$SP_CFG"
   assert_success
   assert_output "$SP/home/bin:$SP/sys/bin"
+}
+
+@test "safe path: a project named like HOME in another case holds HOME only where it is HOME" {
+  _sp_tree
+  mkdir -p "$SP/hm/u" "$SP/hm/U/.venv/bin"
+  if [ "$SP/hm/U" -ef "$SP/hm/u" ]; then
+    # A disk that ignores case: the two names are HOME itself.
+    run _cleat_safe_path "$SP/hm/U/.venv/bin:$SP/sys/bin" "$SP/hm/U" "$SP/hm/u" "$SP_CFG"
+    assert_output "$SP/hm/U/.venv/bin:$SP/sys/bin"
+  else
+    run _cleat_safe_path "$SP/hm/U/.venv/bin:$SP/sys/bin" "$SP/hm/U" "$SP/hm/u" "$SP_CFG"
+    assert_output "$SP/sys/bin"
+  fi
+  # An ancestor of HOME in another case, on such a disk a directory apart.
+  mkdir -p "$SP/HM/.venv/bin"
+  if [ ! "$SP/HM" -ef "$SP/hm" ]; then
+    run _cleat_safe_path "$SP/HM/.venv/bin:$SP/sys/bin" "$SP/HM" "$SP/hm/u" "$SP_CFG"
+    assert_output "$SP/sys/bin"
+  fi
 }
 
 @test "safe path: a PATH with nothing left is the system's four directories, never empty" {

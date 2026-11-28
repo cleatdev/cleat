@@ -12,10 +12,13 @@ set -euo pipefail
 # that are absolute, can be entered now and are neither at nor under the
 # project (the working directory, as resolve_project reads it), cleat's own
 # config directory (the run directory and the fork copies at their default
-# place), ~/.claude or ~/.config/gh. Each entry is compared as written and as its physical path,
-# so a link into the project goes too. Case is ignored in the comparison
-# because APFS ignores it. A project that holds HOME (HOME itself, or cleat
-# run from /) is no root of its own. Such a box writes all of HOME anyway.
+# place), ~/.claude or ~/.config/gh. An entry written with a tilde is dropped
+# on purpose: only bash reads it as HOME, so it is not absolute. Each entry is
+# compared as written and as its physical path, so a link into the project
+# goes too. Case is ignored in the comparison because APFS ignores it. A
+# project that holds HOME (HOME itself, or cleat run from /) is no root of its
+# own, which is decided by identity and never by case. Such a box writes all
+# of HOME anyway.
 # Dropping every entry under HOME would only lose the docker of the user. One
 # subshell does the work, so the caller's directory never moves. When nothing
 # is left PATH is the system's four directories, never empty, because an
@@ -47,10 +50,18 @@ _cleat_safe_path() {
     }
     _home_phys=""
     if [[ "$_home" == /* ]] && cd -P -- "$_home" 2>/dev/null; then _home_phys="$PWD"; fi
+    # Whether $1 is HOME or an ancestor of it, by identity: each directory
+    # from the physical HOME up is tested with -ef, so neither case nor a
+    # spelling decides it.
     _holds_home() {
-      if [[ "$_home" == /* ]] && _under "$_home" "$1"; then return 0; fi
-      if [[ -n "$_home_phys" ]] && _under "$_home_phys" "$1"; then return 0; fi
-      return 1
+      local _d="$_home_phys"
+      [[ -n "$_d" ]] || return 1
+      while :; do
+        if [[ "$_d" -ef "$1" ]]; then return 0; fi
+        [[ "$_d" != / ]] || return 1
+        _d="${_d%/*}"
+        [[ -n "$_d" ]] || _d=/
+      done
     }
     # A root as written and as its physical path. "project" as $2 skips a
     # project that holds HOME, by either spelling.

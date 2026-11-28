@@ -27703,6 +27703,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rr1_safe_path_home_project" "safe path: a project that holds HOME keeps the entries of HOME" "$CLI" "$EDGE_CASES_BATS"
 
+# Whether the project holds HOME decided by spelling, where case is ignored.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^        if \[\[ "[$]_d" -ef "[$]1" \]\]; then return 0; fi$@        if [[ "$_d" == "$1" ]]; then return 0; fi@
+}
+SED
+try "rs_safe_path_home_identity" "safe path: a project named like HOME in another case" "$CLI" "$EDGE_CASES_BATS"
+
+# The check of an entry as written made a no-op: a link inside the project
+# that leads to a host folder is kept.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]_n" "[$]{_roots\[@\]}"; then continue; fi$|      :|
+}
+SED
+try "rs_safe_path_spelled" "safe path: a link outside the project that leads into it" "$CLI" "$EDGE_CASES_BATS"
+
 # Nothing left gives an empty PATH.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{

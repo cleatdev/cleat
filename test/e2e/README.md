@@ -835,7 +835,7 @@ bottle.
 
 ## egress-login.sh, a sign-in with no account (L)
 
-Twelve cases, about three minutes. Nobody signs in. No real credential is read, made
+Twelve cases, about three and a half minutes. Nobody signs in. No real credential is read, made
 or sent. Three stand-ins under `lib/` make that possible:
 
 | Stand-in | In place of | What it does |

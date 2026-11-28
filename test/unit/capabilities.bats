@@ -662,6 +662,8 @@ EOF
   _is_macos() { return 1; }
   _is_docker_desktop() { return 1; }
   _docker_context_endpoint() { echo "unix:///.colima/default/docker.sock"; }
+  # The endpoint is asked only where DOCKER_HOST is unset, so the guard of setup.bash goes.
+  unset DOCKER_HOST
   local _saved_home="$HOME"
   HOME=""
   run _docker_pool_is_vm

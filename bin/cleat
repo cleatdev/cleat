@@ -9996,7 +9996,9 @@ _extract_callback_port() {
 # into the box and answers the browser with a fixed page of cleat, so nothing
 # the box writes reaches the browser (finding R02 of the audit). socat is the
 # fallback of a host with no python3. It is a raw pipe in both directions, so
-# there the answer of the box goes to the browser. That fallback is kept by
+# there the answer of the box goes to the browser and the whole request of the
+# browser goes into the box, cookies for localhost included (the python forward
+# hands in the request line alone). That fallback is kept by
 # the maintainer's ruling of 2026-11-27: Cleat is a development tool first and
 # not a maximal sandbox. install.sh suggests python3 where it is missing.
 # The exact token a refusal line carries. The foreground reads it back out of
@@ -10311,10 +10313,15 @@ try:
         _send_refusal(cli, status)
         cli.close()
         sys.exit(0)
-    # Rewrite Connection: keep-alive → close so the container's server will
-    # close the TCP connection after its response.
-    req_data = req_data.replace(b"Connection: keep-alive", b"Connection: close      ")
-    req_data = req_data.replace(b"connection: keep-alive", b"connection: close      ")
+    # Only what the box needs goes into it: the request line as the browser
+    # sent it, a Host line of cleat's own and Connection: close, which makes
+    # the server in the box close after its answer. No other header of the
+    # browser goes in. Among them are the cookies the browser holds for the
+    # name localhost, which belong to every local service on that name. A
+    # connection that sent nothing hands in nothing, as before.
+    if req_data:
+        req_line = req_data.split(b"\n", 1)[0].rstrip(b"\r")
+        req_data = req_line + b"\r\nHost: localhost:" + str(port).encode() + b"\r\nConnection: close\r\n\r\n"
     # Forward to the container: try IPv6 first (Node.js binds to ::1), fall back to IPv4
     # Use `-,ignoreeof` so socat doesn't propagate stdin EOF to the TCP socket,
     # giving the container server time to write its response before closing.
@@ -10380,6 +10387,8 @@ PYEOF
   # The fallback of a host with no python3: socat on host → docker exec socat
   # in container. A raw pipe in both directions, so the answer of the box goes
   # to the browser here (finding R02 left open by the ruling of 2026-11-27).
+  # The whole request of the browser goes into the box too, every header with
+  # it. The same ruling keeps that.
   # Try IPv6 first (Node.js binds to ::1 when given "localhost"), fall back to IPv4
   # Use ignoreeof on the container side so stdin EOF doesn't kill the TCP read
   # Retry bind up to 30s if the port is temporarily busy

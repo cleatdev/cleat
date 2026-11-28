@@ -5994,8 +5994,13 @@ SED
 try "vnext_proxy_python_background" "takes the python backend down too" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 if command -v python3 >/dev/null 2>&1; then
+# Retargeted (2026-11-28): the forward no longer rewrites the browser's head,
+# it hands in the request line and lines of its own. The whole head handed in
+# again carries keep-alive into the box.
 cat > "$SED_TMP" << 'SED'
-s|req_data = req_data.replace(b"Connection: keep-alive", b"Connection: close      ")|req_data = req_data|
+/^_auth_callback_proxy()/,/^}$/{
+  s@^        req_data = req_line + .*Connection: close.*@        pass@
+}
 SED
 try "v0.6.4_keepalive_rewrite" "rewrites keep-alive to close before forwarding"
 fi
@@ -27477,6 +27482,25 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "rr_noforward_anchored" "counts only from the first byte" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# ── Only the request line goes into the box ──────────────────────────────────
+if command -v python3 >/dev/null 2>&1; then
+# The whole head of the browser handed in again, its cookies with it.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^        req_data = req_line + .*Connection: close.*@        pass@
+}
+SED
+try "rr_forward_whole_head" "a Host line of cleat and Connection: close and no other header of the browser" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The request line changed on its way in: every plus made a space.
+cat > "$SED_TMP" << 'SED'
+/^_auth_callback_proxy()/,/^}$/{
+  s@^        req_line = req_data.split(b"\\n", 1)\[0\].rstrip(b"\\r")$@        req_line = req_data.split(b"\\n", 1)[0].rstrip(b"\\r").replace(b"+", b" ")@
+}
+SED
+try "rr_forward_request_line_unchanged" "a request line with a long query, percent signs and a plus reaches the box unchanged" "$CLI" "$BROWSER_BRIDGE_BATS"
+fi
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

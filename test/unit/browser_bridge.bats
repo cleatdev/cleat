@@ -2441,7 +2441,7 @@ _bb_py_stand_in() {                      # <farm> <lines>
 
 @test "browser: the mark of no sign-in forward counts only from the first byte and is never read as a busy port" {
   local log="$TEST_TEMP/noforward-log"
-  # A busy port whose URL carries the new mark, and a line of the new mark.
+  # A busy port whose URL carries the new mark. Then a line of the new mark.
   printf '[browser-watcher 12:00:01] %s deferring URL to terminal (callback port unavailable) url=https://claude.com/a?x=%s\n' \
     "$_BROWSER_NOBIND_MARK" "$_BROWSER_NOFORWARD_MARK" > "$log"
   run _maybe_report_blocked_opens "$log" 0
@@ -2452,4 +2452,38 @@ _bb_py_stand_in() {                      # <farm> <lines>
     "$_BROWSER_NOFORWARD_MARK" > "$log"
   run _maybe_report_nobind_opens "$log" 0
   assert_output ""
+}
+
+# ── Only what the box needs goes into the box (2026-11-28) ───────────────────
+# The python forward hands the box the request line as the browser sent it, a
+# Host line of its own and Connection: close. The browser's own headers carry
+# the cookies it holds for the name localhost, which belong to every local
+# service on that name, so none of them goes in.
+
+@test "callback proxy: the box receives the request line, a Host line of cleat and Connection: close and no other header of the browser" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  _bb_py_call 'GET /callback?code=x&state=s HTTP/1.1\r\nHost: localhost:1\r\nCookie: devsession=HOST-COOKIE-1; other=HOST-COOKIE-2\r\nAuthorization: Bearer HOST-AUTH-3\r\nX-Probe: HOST-X-4\r\nConnection: keep-alive\r\n\r\n'
+  _bb_assert_cleat_page
+  printf 'GET /callback?code=x&state=s HTTP/1.1\r\nHost: localhost:%s\r\nConnection: close\r\n\r\n' "$BB_PORT" > "$TEST_TEMP/want.req"
+  run cmp "$TEST_TEMP/want.req" "$TEST_TEMP/box.req"
+  assert_success
+  run cat "$TEST_TEMP/box.req"
+  refute_output --partial "HOST-COOKIE"
+  refute_output --partial "HOST-AUTH"
+  refute_output --partial "HOST-X"
+}
+
+@test "callback proxy: a request line with a long query, percent signs and a plus reaches the box unchanged" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not on this host"
+  local line
+  line="GET /callback?code=4%2F0AbC-_.~%2B%25+x+y&state=a+b%3D%3D&pad=$(printf '%03000d' 0)&z=%E2%9C%93 HTTP/1.1"
+  _bb_py_box "$TEST_TEMP/pybox" "printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok'"
+  _bb_py_start "$TEST_TEMP/pybox"
+  # printf %b reads the request, so its percent signs and backslashes are its own.
+  _bb_py_call "${line}"'\r\nHost: localhost\r\n\r\n'
+  _bb_assert_cleat_page
+  run head -n 1 "$TEST_TEMP/box.req"
+  assert_output "${line}"$'\r'
 }

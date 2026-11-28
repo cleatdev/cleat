@@ -24004,7 +24004,7 @@ cafe.github.com GitHub CLI usage report'
 # The words of that block, in one place.
 _EGRESS_REPORT_TOOL_ONE="1 destination the tools in the box call by themselves was denied"
 _EGRESS_REPORT_TOOL_MANY="destinations the tools in the box call by themselves were denied"
-_EGRESS_REPORT_TOOL_NOTE="Expected in every session. If something you ran needed one: cleat egress log"
+_EGRESS_REPORT_TOOL_NOTE="Expected in every session. If you needed one: cleat egress log"
 
 # The words of a host of that list, or rc 1 when the whole name is none of them.
 _egress_report_tool_words() {            # <host>

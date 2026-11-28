@@ -984,7 +984,7 @@ st_1_4a() {
     expect_match "printed: ! 1 destination was (or N destinations were) denied by egress policy this session" '! (1 destination was|[0-9]+ destinations were) denied by egress policy this session'   # bin/cleat:20682, 20684
     # Where the calls the tools in the box make by themselves were denied too, their block names
     # the log command and the amber block does not (T2-1, ruled 2026-11-27).
-    expect_match "printed: cleat egress log once, on its own line or at the end of the block of the tools" 'cleat egress log     every denial with timestamps|If something you ran needed one: cleat egress log'
+    expect_match "printed: cleat egress log once, on its own line or at the end of the block of the tools" 'cleat egress log     every denial with timestamps|If you needed one: cleat egress log'
     expect_not_contains "never names http-intake.logs.us5.datadoghq.com (W7)" "http-intake.logs.us5.datadoghq.com"
     expect_not_contains "never names browser-intake-us5-datadoghq.com (W7)" "browser-intake-us5-datadoghq.com"
     expect_not_contains "never names mcp-proxy.anthropic.com (W7)" "mcp-proxy.anthropic.com"
@@ -1000,7 +1000,7 @@ st_1_4a() {
     while :; do
       t_checks_or_ask report \
         "+! 1 destination was denied by egress policy this session (or N destinations were denied)" \
-        "~cleat egress log     every denial with timestamps|If something you ran needed one: cleat egress log" \
+        "~cleat egress log     every denial with timestamps|If you needed one: cleat egress log" \
         "-http-intake.logs.us5.datadoghq.com" \
         "-browser-intake-us5-datadoghq.com" \
         "-mcp-proxy.anthropic.com" \

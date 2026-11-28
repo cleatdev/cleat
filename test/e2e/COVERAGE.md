@@ -525,8 +525,8 @@ of their screen. The GitHub CLI calls `cafe.github.com` now and then (finding T2
 2026-11-27 and built 2026-11-28). The
 policy still denies them. The report names them below the amber line in a block of their own
 that is no warning: `▸ N destinations the tools in the box call by themselves were denied`, a
-row for each and the line `Expected in every session. If something you ran needed one: cleat
-egress log`. They are not counted on the amber line. A row for one of them on the amber line is
+row for each and the line `Expected in every session. If you needed one: cleat egress log`.
+They are not counted on the amber line. A row for one of them on the amber line is
 a fail. So is any other row for a host you did not ask for. A signed-in session was not
 measured.
 

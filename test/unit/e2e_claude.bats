@@ -340,14 +340,14 @@ report_of() {                            # <the report's lines>
   ▸ 2 destinations the tools in the box call by themselves were denied
       downloads.claude.ai                          Claude Code at start
       raw.githubusercontent.com                    Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log"
+      Expected in every session. If you needed one: cleat egress log"
   assert_success
   assert_output "count=[1] hosts=[example.org] more=[0] tools=[2] of=[downloads.claude.ai raw.githubusercontent.com]"
   # The block alone, in the singular.
   report_of "
   ▸ 1 destination the tools in the box call by themselves was denied
       cafe.github.com                              GitHub CLI usage report
-      Expected in every session. If something you ran needed one: cleat egress log"
+      Expected in every session. If you needed one: cleat egress log"
   assert_output "count=[] hosts=[] more=[0] tools=[1] of=[cafe.github.com]"
 }
 
@@ -403,7 +403,7 @@ TOOLS_DL_RAW="
   ▸ 2 destinations the tools in the box call by themselves were denied
       downloads.claude.ai                          Claude Code at start
       raw.githubusercontent.com                    Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log"
+      Expected in every session. If you needed one: cleat egress log"
 
 @test "egress-claude: a report that names what the log holds, the asked-for host apart from the calls of the tools, is judged sound" {
   judge_of "
@@ -451,7 +451,7 @@ $ROW_DL" ""
 
   ▸ 1 destination the tools in the box call by themselves was denied
       downloads.claude.ai                          Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_DL
+      Expected in every session. If you needed one: cleat egress log" "$ROW_DL
 $ROW_DOG" ""
   assert_line "FAIL: the report names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
   assert_line "FAIL: the denial log names http-intake.logs.us5.datadoghq.com, a host nobody asked for and no finding names"
@@ -483,7 +483,7 @@ $ROW_DL" ""
 
   ▸ 1 destination the tools in the box call by themselves was denied
       example.org                                  Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_ORG" "example.org"
+      Expected in every session. If you needed one: cleat egress log" "$ROW_ORG" "example.org"
   assert_line "FAIL: the block of the calls of the tools names example.org, a host not of their list"
 }
 
@@ -491,14 +491,14 @@ $ROW_DL" ""
   judge_of "
   ▸ 1 destination the tools in the box call by themselves was denied
       downloads.claude.ai                          Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_RAW
+      Expected in every session. If you needed one: cleat egress log" "$ROW_RAW
 $ROW_DL" ""
   assert_line "FAIL: the number of the block of the calls of the tools against those the log holds (downloads.claude.ai raw.githubusercontent.com): expected '2', got '1'"
   # The count is right and a row is gone.
   judge_of "
   ▸ 2 destinations the tools in the box call by themselves were denied
       downloads.claude.ai                          Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log" "$ROW_RAW
+      Expected in every session. If you needed one: cleat egress log" "$ROW_RAW
 $ROW_DL" ""
   assert_line "FAIL: the rows of the block of the calls of the tools against its own count: expected '2', got '1'"
   # Of the amber line, the same.

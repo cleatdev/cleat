@@ -98,7 +98,7 @@ FM_DIR="/tmp/cleat-e2e-standin"
 # session nobody asked anything of was denied fails case C07.
 UNASKED_KNOWN="downloads.claude.ai raw.githubusercontent.com cafe.github.com"
 # The last line of that block, as cleat prints it.
-TOOLS_NOTE="Expected in every session. If something you ran needed one: cleat egress log"
+TOOLS_NOTE="Expected in every session. If you needed one: cleat egress log"
 # The Claude Code these cases were written against (see the header).
 WRITTEN_FOR="2.1.322"
 # The one host outside Claude Code's own that a case may ask for: a Node

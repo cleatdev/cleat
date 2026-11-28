@@ -349,11 +349,24 @@ _nopy_path() {                           # <dir> [with-python3]
   run env PATH="$TEST_TEMP/nopy" bash "$FAKE_REPO/install.sh" --local
   assert_success
   assert_output --partial "python3 is not installed. cleat finishes a browser sign-in through it."
-  assert_output --partial "falls back to socat, where the answer of the box goes to the browser"
-  assert_output --partial "Install python3 with the package manager of this machine."
+  assert_output --partial "With python3 cleat answers the browser with a page of its own. Without it"
+  assert_output --partial "cleat falls back to socat, where the answer of the box goes to the"
+  assert_output --partial "browser, or to pasting the code. Install python3 with the package manager"
+  assert_output --partial "of this machine."
   assert_output --partial "Linked"
   run grep -c "python3 is not installed" <<< "$output"
   assert_output "1"
+}
+
+@test "installer: no line of the python3 hint is wider than 78 columns" {
+  _patch_installer
+  _nopy_path "$TEST_TEMP/nopy"
+  run env PATH="$TEST_TEMP/nopy" bash "$FAKE_REPO/install.sh" --local
+  assert_success
+  assert_output --partial "python3 is not installed"
+  run bash -c 'printf "%s\n" "$1" | sed "s/$(printf "\033")\[[0-9;]*m//g" | LC_ALL=C awk "/python3 is not installed/ { on = 1 } on { m++; if (length > 78) n++ } /of this machine[.]/ { on = 0 } END { print m + 0, n + 0 }"' _ "$output"
+  # Its four lines and the warn line above them, none wider.
+  assert_output "5 0"
 }
 
 @test "installer: says nothing of python3 where it is on PATH" {

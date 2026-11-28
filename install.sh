@@ -132,9 +132,10 @@ fi
 # command -v, the same one cleat makes before it picks the forward of a sign-in.
 if ! command -v python3 &>/dev/null; then
   warn "python3 is not installed. cleat finishes a browser sign-in through it."
-  echo -e "    ${DIM}With python3 cleat answers the browser with a page of its own. Without it cleat${RESET}"
-  echo -e "    ${DIM}falls back to socat, where the answer of the box goes to the browser, or to${RESET}"
-  echo -e "    ${DIM}pasting the code. Install python3 with the package manager of this machine.${RESET}"
+  echo -e "    ${DIM}With python3 cleat answers the browser with a page of its own. Without it${RESET}"
+  echo -e "    ${DIM}cleat falls back to socat, where the answer of the box goes to the${RESET}"
+  echo -e "    ${DIM}browser, or to pasting the code. Install python3 with the package manager${RESET}"
+  echo -e "    ${DIM}of this machine.${RESET}"
   echo ""
 fi
 

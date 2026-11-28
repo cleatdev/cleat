@@ -1142,7 +1142,7 @@ With egress control on, the end of a session also reports what the policy denied
   ▸ 2 destinations the tools in the box call by themselves were denied
       downloads.claude.ai                          Claude Code at start
       raw.githubusercontent.com                    Claude Code at start
-      Expected in every session. If something you ran needed one: cleat egress log
+      Expected in every session. If you needed one: cleat egress log
 ```
 
 Claude Code calls those two hosts at every start of its screen. The GitHub CLI of the image sends its usage report to `cafe.github.com` now and then. Only these three whole names are named this way. Every other host the policy denied is counted on an amber line above that block. Nothing is allowed by it: the denial log and `cleat egress log` keep every row. A refused handshake to one of these hosts is still reported in red as a security event.

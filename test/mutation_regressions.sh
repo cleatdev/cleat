@@ -27563,6 +27563,19 @@ SED
 try "rr_forward_term_ends_exec" "a TERM during the exchange ends the docker exec as well as the forward" "$CLI" "$BROWSER_BRIDGE_BATS"
 fi
 
+# ── No new line wider than 78 columns ────────────────────────────────────────
+# The words of the tools block as they were: 82 columns.
+cat > "$SED_TMP" << 'SED'
+s@^_EGRESS_REPORT_TOOL_NOTE="Expected in every session. If you needed one: cleat egress log"$@_EGRESS_REPORT_TOOL_NOTE="Expected in every session. If something you ran needed one: cleat egress log"@
+SED
+try "rr_tool_note_width" "no line of the block of the tools is wider than 78 columns" "$CLI" "$EGRESS_UI_BATS"
+
+# The first line of the python3 hint as it was: 83 columns.
+cat > "$SED_TMP" << 'SED'
+s@^  echo -e "    [$]{DIM}With python3 cleat answers the browser with a page of its own. Without it[$]{RESET}"$@  echo -e "    ${DIM}With python3 cleat answers the browser with a page of its own. Without it cleat${RESET}"@
+SED
+try "rr_installer_hint_width" "no line of the python3 hint is wider than 78 columns" "$INSTALLER" "$INSTALLER_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

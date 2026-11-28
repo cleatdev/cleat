@@ -7672,11 +7672,22 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   assert_output --regexp "      downloads\.claude\.ai +Claude Code at start"
   assert_output --regexp "      raw\.githubusercontent\.com +Claude Code at start"
   assert_output --regexp "      cafe\.github\.com +GitHub CLI usage report"
-  assert_output --partial "      Expected in every session. If something you ran needed one: cleat egress log"
+  assert_output --partial "      Expected in every session. If you needed one: cleat egress log"
   refute_output --partial "every denial with timestamps"
   # Not a warning: no amber byte anywhere in what it prints.
   run _maybe_report_egress_denials "$CN" 1 0
   refute_output --partial "$(printf '%b' "$AMBER")"
+}
+
+@test "egress report: no line of the block of the tools is wider than 78 columns with the longest host in it" {
+  report_box "$(deny_row 1 policy raw.githubusercontent.com)$(deny_row 2 policy downloads.claude.ai)$(deny_row 3 policy cafe.github.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "raw.githubusercontent.com"
+  assert_output --partial "Expected in every session."
+  # The one glyph of the block that is more than a byte counts as one column.
+  run bash -c 'printf "%s\n" "$1" | sed "s/▸/>/g" | LC_ALL=C awk "length > 78 { n++ } END { print n + 0 }"' _ "$output"
+  assert_output "0"
 }
 
 @test "egress report: one host the tools call by themselves is named in the singular" {

@@ -1128,11 +1128,24 @@ Cleat uses a clean, consistent output format with no Docker noise.
 
 Slow operations (image build, container start) show animated braille spinners that resolve to checkmarks. When stdout is not a TTY (piped, CI), spinners degrade to static lines.
 
+Claude Code opens on its prompt. Cleat starts it with `--dangerously-skip-permissions` in the box and keeps Claude Code's acceptance of that mode in the box's own copy of `~/.claude/settings.json` (`skipDangerousModePermissionPrompt`). So the Bypass Permissions warning of Claude Code is not shown at a launch. Your host file is never changed. On a host without jq the box's copy gets the key only when the box is created: a box made by an older Cleat shows the warning there until it is recreated.
+
 ### Exit
 
 ```
   ✔ Session ended. Resume with: cleat resume
 ```
+
+With egress control on, the end of a session also reports what the policy denied. The calls the tools in the box make by themselves are named apart and are no warning:
+
+```
+  ▸ 2 destinations the tools in the box call by themselves were denied
+      downloads.claude.ai                          Claude Code at start
+      raw.githubusercontent.com                    Claude Code at start
+      Expected in every session. If something you ran needed one: cleat egress log
+```
+
+Claude Code calls those two hosts at every start of its screen. The GitHub CLI of the image sends its usage report to `cafe.github.com` now and then. Only these three whole names are named this way. Every other host the policy denied is counted on an amber line above that block. Nothing is allowed by it: the denial log and `cleat egress log` keep every row. A refused handshake to one of these hosts is still reported in red as a security event.
 
 Docker's "What's next?" promo text and clipboard watcher cleanup messages are suppressed.
 

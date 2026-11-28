@@ -11140,7 +11140,9 @@ _browser_watcher() {
                   local _bw_prc=0
                   wait "$_proxy_pid" 2>/dev/null && _bw_prc=0 || _bw_prc=$?
                   _proxy_pid=""
-                  [ "$_bw_prc" -eq "$_ACP_NO_BACKEND_RC" ] && _bind_failed=2
+                  # An if: as the last command of the group a false test made
+                  # the group false and logged "no redirect_uri port found".
+                  if [ "$_bw_prc" -eq "$_ACP_NO_BACKEND_RC" ]; then _bind_failed=2; fi
                 fi
               fi
             fi

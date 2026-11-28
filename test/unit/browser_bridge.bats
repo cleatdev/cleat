@@ -2452,6 +2452,9 @@ _bb_py_stand_in() {                      # <farm> <lines>
   assert_output "1"
   run grep -c "NO-SIGNIN-FORWARD" "$TEST_TEMP/bridge/proxy-log"
   assert_output "0"
+  # The URL had a port: no line may say it had none.
+  run grep -c "no redirect_uri port found in URL" "$TEST_TEMP/bridge/proxy-log"
+  assert_output "0"
 }
 
 @test "browser: a login with no sign-in forward is reported as that, in its own words and with no URL" {

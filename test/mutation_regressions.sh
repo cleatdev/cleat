@@ -27569,10 +27569,19 @@ try "rr_forward_no_backend_rc" "a forward that could start no backend ends with 
 # The watcher writes the mark of the busy port for a forward that could start nothing.
 cat > "$SED_TMP" << 'SED'
 /^_browser_watcher()/,/^}$/{
-  s@^                  \[ "[$]_bw_prc" -eq "[$]_ACP_NO_BACKEND_RC" \] && _bind_failed=2$@                  :@
+  s@^                  if \[ "[$]_bw_prc" -eq "[$]_ACP_NO_BACKEND_RC" \]; then _bind_failed=2; fi$@                  :@
 }
 SED
 try "rr_noforward_mark" "a forward that could start no backend is logged with its own mark" "$CLI" "$BROWSER_BRIDGE_BATS"
+
+# The test of the status as the last command of the group again: a status
+# other than the no-backend one logs that the URL had no port.
+cat > "$SED_TMP" << 'SED'
+/^_browser_watcher()/,/^}$/{
+  s@^                  if \[ "[$]_bw_prc" -eq "[$]_ACP_NO_BACKEND_RC" \]; then _bind_failed=2; fi$@                  [ "$_bw_prc" -eq "$_ACP_NO_BACKEND_RC" ] \&\& _bind_failed=2@
+}
+SED
+try "rs_watcher_status_if" "a forward that ended without a bind for any other reason keeps the mark" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # The new mark made the old one: the session end blames a busy port again.
 cat > "$SED_TMP" << 'SED'

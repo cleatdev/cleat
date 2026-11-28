@@ -27693,7 +27693,7 @@ try "rr1_safe_path_project" "safe path: an entry at or under the project is drop
 # The physical path of an entry is not compared.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]PWD" "[$]{_roots\[@\]}"; then return 1; fi$|      :|
+  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]_f" "[$]{_roots\[@\]}"; then return 1; fi$|      :|
 }
 SED
 try "rr1_safe_path_physical" "safe path: a link outside the project that leads into it is dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27755,6 +27755,23 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "rr1_safe_path_fallback" "safe path: a PATH with nothing left is the system" "$CLI" "$EDGE_CASES_BATS"
+
+# A leading run of slashes left as written: a project or an entry spelled
+# with two is under no root.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^      while \[\[ "[$]_f" == //\* \]\]; do _f="[$]{_f#/}"; done$@      :@
+}
+SED
+try "rt_safe_path_slashes" "safe path: an entry or a project spelled with two leading slashes" "$CLI" "$EDGE_CASES_BATS"
+
+# A project handed in empty or relative adds no root.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    if \[\[ "[$]_proj" != /\* \]\]; then$@    if false; then@
+}
+SED
+try "rt_safe_path_relative_project" "safe path: a project handed in empty or relative" "$CLI" "$EDGE_CASES_BATS"
 
 # ── PATH rebuilt against the workspace the session verb mounts ──
 # The rebuild in the gate taken out.

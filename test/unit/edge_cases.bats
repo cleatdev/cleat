@@ -431,8 +431,11 @@ _sp_tree() {
   _sp_tree
   mkdir -p "$TEST_TEMP/w/bin"
   cd "$TEST_TEMP/w"
-  # No root at all, so a relative entry would be read from this directory.
-  run _cleat_safe_path ":.:bin::./bin:$SP/sys/bin:$SP/nowhere:" "" "" ""
+  # A relative entry would be read from this directory. The project handed
+  # in empty is this directory, so bin is under it. The last relative entry
+  # leads to a host folder from any directory, so only being relative drops it.
+  local up="../../../../../../../../../../../../../../../../../../../../${SP#/}/sys/sbin"
+  run _cleat_safe_path ":.:bin::./bin:$SP/sys/bin:$SP/nowhere:$up:" "" "" ""
   assert_success
   assert_output "$SP/sys/bin"
 }
@@ -491,6 +494,50 @@ _sp_tree() {
   assert_output "$SP/sys/a b*c:$SP/sys/bin"
   run printf '%s' "$PWD"
   assert_output "$before"
+}
+
+@test "safe path: an entry or a project spelled with two leading slashes is compared as one" {
+  _sp_tree
+  # bash keeps exactly two leading slashes in PWD, so a working directory
+  # reached as //... is handed in so.
+  run _cleat_safe_path "/$SP/proj/.venv/bin:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "/$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  # The physical path of a project cd -P spells with two.
+  cd "/$SP/proj"
+  run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+}
+
+@test "safe path: a project handed in empty or relative is the physical working directory" {
+  _sp_tree
+  cd "$SP/proj"
+  run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "." "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+}
+
+# bash 3.2, the bash of every Mac, keeps a relative PWD it inherited and even
+# cd -P . leaves it so. The real binary started that way. Under bash 5 the
+# PWD is recomputed, so there it holds the plain case.
+@test "safe path: the real binary started with a relative PWD drops the project's entries" {
+  _sp_tree
+  local t
+  for t in docker id readlink dirname uname date grep tr sed awk mkdir cat; do
+    printf '#!/bin/sh\n: > "%s/%s.ran"\nexit 1\n' "$TEST_TEMP" "$t" > "$SP/proj/.venv/bin/$t"
+    chmod +x "$SP/proj/.venv/bin/$t"
+  done
+  printf '%s\n' "sp-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$SP/proj"
+  run env PWD=. PATH="$SP/proj/.venv/bin:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 bash "$CLI" ps
+  cd "$TEST_TEMP"
+  run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
+  assert_output ""
+  run grep -c '^docker ps' "$DOCKER_CALLS"
+  assert_success
 }
 
 # ── The loader's lists by the rule of PATH ───────────────────────────────────

@@ -15,7 +15,8 @@ set -euo pipefail
 # place), ~/.claude or ~/.config/gh. An entry written with a tilde is dropped
 # on purpose: only bash reads it as HOME, so it is not absolute. Each entry is
 # compared as written and as its physical path, so a link into the project
-# goes too. Case is ignored in the comparison because APFS ignores it. A
+# goes too. A leading run of slashes is cut to one in every entry, root and
+# physical path before a comparison. Case is ignored in the comparison because APFS ignores it. A
 # project that holds HOME (HOME itself, or cleat run from /) is no root of its
 # own, which is decided by identity and never by case. Such a box writes all
 # of HOME anyway.
@@ -61,6 +62,34 @@ _cleat_safe_path() {
     unset CDPATH
     shopt -s nocasematch
     set -f
+    # A leading run of slashes is cut to one in $1, into _f. bash keeps two
+    # leading slashes in PWD, the same directory as one on Linux and macOS.
+    _fold() {
+      _f="$1"
+      while [[ "$_f" == //* ]]; do _f="${_f#/}"; done
+    }
+    # A project handed in empty or not absolute (bash 3.2 keeps a relative
+    # PWD it inherited) is the physical working directory, found before any
+    # cd of this subshell. bash 3.2 keeps even a cd -P . relative then, so
+    # the directory is found by its name in the parent: the step into
+    # ../<name> makes it read the working directory anew.
+    if [[ "$_proj" != /* ]]; then
+      _proj=""
+      if cd -P . 2>/dev/null && [[ "$PWD" == /* ]]; then
+        _proj="$PWD"
+      elif [[ . -ef / ]]; then
+        _proj=/
+      else
+        set +f
+        for _e in ../* ../.*; do
+          if [[ "$_e" != ../. && "$_e" != ../.. && -d "$_e" && "$_e" -ef . ]]; then
+            if cd -P -- "$_e" 2>/dev/null && [[ "$PWD" == /* ]]; then _proj="$PWD"; fi
+            break
+          fi
+        done
+        set -f
+      fi
+    fi
     _roots=()
     _under() {
       local _x="$1" _r
@@ -71,7 +100,7 @@ _cleat_safe_path() {
       return 1
     }
     _home_phys=""
-    if [[ "$_home" == /* ]] && cd -P -- "$_home" 2>/dev/null; then _home_phys="$PWD"; fi
+    if [[ "$_home" == /* ]] && cd -P -- "$_home" 2>/dev/null; then _fold "$PWD"; _home_phys="$_f"; fi
     # Whether $1 is HOME or an ancestor of it, by identity: each directory
     # from the physical HOME up is tested with -ef, so neither case nor a
     # spelling decides it.
@@ -90,9 +119,11 @@ _cleat_safe_path() {
     _add_root() {
       local _r="$1" _ph=""
       [[ "$_r" == /* ]] || return 0
+      _fold "$_r"
+      _r="$_f"
       while [[ "$_r" == */ ]]; do _r="${_r%/}"; done
       [[ -n "$_r" ]] || return 0
-      if cd -P -- "$_r" 2>/dev/null; then _ph="$PWD"; fi
+      if cd -P -- "$_r" 2>/dev/null; then _fold "$PWD"; _ph="$_f"; fi
       [[ "$_ph" != "/" ]] || return 0
       if [[ "${2-}" == project ]]; then
         if _holds_home "$_r"; then return 0; fi
@@ -114,10 +145,13 @@ _cleat_safe_path() {
     _dir_ok() {
       local _n="$1"
       [[ "$_n" == /* ]] || return 1
+      _fold "$_n"
+      _n="$_f"
       while [[ "$_n" == */ && "$_n" != / ]]; do _n="${_n%/}"; done
       if [[ ${#_roots[@]} -gt 0 ]] && _under "$_n" "${_roots[@]}"; then return 1; fi
       cd -P -- "$_n" 2>/dev/null || return 1
-      if [[ ${#_roots[@]} -gt 0 ]] && _under "$PWD" "${_roots[@]}"; then return 1; fi
+      _fold "$PWD"
+      if [[ ${#_roots[@]} -gt 0 ]] && _under "$_f" "${_roots[@]}"; then return 1; fi
       return 0
     }
     _out=""

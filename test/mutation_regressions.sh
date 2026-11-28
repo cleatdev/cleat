@@ -27572,6 +27572,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rr_noforward_anchored" "counts only from the first byte" "$CLI" "$BROWSER_BRIDGE_BATS"
 
+# The same search with its trailing space kept.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_noforward_opens()/,/^}$/{
+  s@grep -c "^\[\[\]browser-watcher \[0-9\]\[0-9\]:\[0-9\]\[0-9\]:\[0-9\]\[0-9\]\[\]\] [$]{_BROWSER_NOFORWARD_MARK} "@grep -c "${_BROWSER_NOFORWARD_MARK} "@
+}
+SED
+try "rs_noforward_anchored_space" "counts only from the first byte" "$CLI" "$BROWSER_BRIDGE_BATS"
+
 # ── Only the request line goes into the box ──────────────────────────────────
 if command -v python3 >/dev/null 2>&1; then
 # The whole head of the browser handed in again, its cookies with it.

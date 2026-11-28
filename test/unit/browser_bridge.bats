@@ -2483,8 +2483,9 @@ _bb_py_stand_in() {                      # <farm> <lines>
 
 @test "browser: the mark of no sign-in forward counts only from the first byte and is never read as a busy port" {
   local log="$TEST_TEMP/noforward-log"
-  # A busy port whose URL carries the new mark. Then a line of the new mark.
-  printf '[browser-watcher 12:00:01] %s deferring URL to terminal (callback port unavailable) url=https://claude.com/a?x=%s\n' \
+  # A busy port whose URL carries the new mark followed by a space, as the
+  # report's own search has it. Then a line of the new mark.
+  printf '[browser-watcher 12:00:01] %s deferring URL to terminal (callback port unavailable) url=https://claude.com/a?x=%s y\n' \
     "$_BROWSER_NOBIND_MARK" "$_BROWSER_NOFORWARD_MARK" > "$log"
   run _maybe_report_blocked_opens "$log" 0
   run _bb_plain "$output"

@@ -99,7 +99,8 @@ _cleat_safe_path() {
     # project (a project handed in empty or not absolute is the working
     # directory, written as a dot), the config directory, ~/.claude and
     # ~/.config/gh, then /proc and /dev, whose links lead where the one who
-    # asks stands. Each only when it is a directory now and not /.
+    # asks stands, and /.vol of a Mac, which names a folder by its inode.
+    # Each only when it is a directory now and not /.
     _iroots=()
     _add_iroot() {
       [[ -d "$1" ]] || return 0
@@ -138,6 +139,7 @@ _cleat_safe_path() {
     fi
     _add_iroot /proc
     _add_iroot /dev
+    _add_iroot /.vol
     # The rule, the one place it is decided for every list. The directory $1
     # goes unless it is absolute, holds no newline and can be entered now,
     # no prefix of its text cut at a slash is a root and, when the text is

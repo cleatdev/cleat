@@ -4067,6 +4067,25 @@ _dk_run() {                              # <PATH> <args...>
   assert_failure
 }
 
+# The note goes to stderr whole: a script that reads the output of cleat ps
+# gets none of it.
+@test "smoke: the three lines of the docker note go to stderr and none to stdout" {
+  _dk_setup
+  cd "$DK"
+  local out err
+  out="$(_dk_run "$DK/bin:$DK_FARM" ps 2>/dev/null)" || true
+  err="$(_dk_run "$DK/bin:$DK_FARM" ps 2>&1 >/dev/null)" || true
+  cd "$TEST_TEMP"
+  run printf '%s' "$out"
+  refute_output --partial "cannot reach Docker"
+  refute_output --partial "$DK/bin"
+  refute_output --partial "A box could write there"
+  run printf '%s\n' "$err"
+  assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
+  assert_line --index 1 --partial "$DK/bin"
+  assert_line --index 2 --partial "A box could write there. Start cleat from another directory."
+}
+
 @test "smoke: status with docker left out of cleat's PATH says out of reach, not isn't installed" {
   _dk_setup
   cd "$DK"

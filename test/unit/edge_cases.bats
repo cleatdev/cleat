@@ -760,6 +760,32 @@ WRAP
   assert_failure
 }
 
+# Only the executed binary rebuilds. A caller that sources the file (the
+# tests, a tool of the user) keeps its PATH, its loader lists and TMPDIR.
+@test "safe path: a sourced CLI rebuilds nothing and PATH, a loader list and TMPDIR stay as they were" {
+  local proj="$TEST_TEMP/src-project" saved_path="$PATH" saved_tmp="$TMPDIR" got
+  mkdir -p "$proj/bin" "$proj/tmp"
+  cd "$proj"
+  export PATH="$proj/bin:$PATH" LD_LIBRARY_PATH=":$proj/bin" TMPDIR="$proj/tmp"
+  source_cli
+  got="${PATH%%:*}|${LD_LIBRARY_PATH-unset}|${TMPDIR-unset}"
+  export PATH="$saved_path" TMPDIR="$saved_tmp"
+  unset LD_LIBRARY_PATH
+  cd "$TEST_TEMP"
+  run printf '%s' "$got"
+  assert_output "$proj/bin|:$proj/bin|$proj/tmp"
+}
+
+# A file element whose directory is / (LD_PRELOAD=/libx.so) is kept: / is
+# never a root.
+@test "loader files: a file element whose directory is / is kept" {
+  _sp_tree
+  run _cleat_safe_path "/libq.so:$SP/proj/x.so" "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output "/libq.so"
+  run _cleat_safe_path "/libq.so $SP/proj/x.so" "$SP/proj" "$SP/home" "$SP_CFG" preload
+  assert_output "/libq.so"
+}
+
 # ── The loader's lists by the rule of PATH ───────────────────────────────────
 # An empty or relative element of a library path is read by the loader from
 # the working directory, the project. An element inside the project is the

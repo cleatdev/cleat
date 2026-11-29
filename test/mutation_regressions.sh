@@ -27910,6 +27910,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ru_insert_bare_name" "loader files: a bare name goes from DYLD_INSERT_LIBRARIES" "$CLI" "$EDGE_CASES_BATS"
 
+# ── The breaks no test caught ──
+# A sourced CLI rebuilds PATH, the loader's lists and TMPDIR.
+cat > "$SED_TMP" << 'SED'
+/^_CLEAT_FIRST_PATH=""$/,/^fi$/{
+  s@^if \[\[ "[$]{BASH_SOURCE\[0\]}" == "[$]{0}" \]\]; then$@if true; then@
+}
+SED
+try "ru_sourced_rebuilds_nothing" "safe path: a sourced CLI rebuilds nothing" "$CLI" "$EDGE_CASES_BATS"
+
+# A file element whose directory is / dropped.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if _judge "[$]{_d:-/}"; then$@          if _judge "${_d:-.}"; then@
+}
+SED
+try "ru_file_in_root_kept" "loader files: a file element whose directory is / is kept" "$CLI" "$EDGE_CASES_BATS"
+
 # ── PATH rebuilt against the workspace the session verb mounts ──
 # The rebuild in the gate taken out.
 cat > "$SED_TMP" << 'SED'
@@ -28058,6 +28075,14 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "ru_docker_lost_tilde_line" "docker behind a PATH entry written with a tilde is named as written" "$CLI" "$SMOKE_BATS"
+
+# The note on stdout.
+cat > "$SED_TMP" << 'SED'
+/^_say_docker_left_out()/,/^}$/{
+  s@^  } >&2$@  }@
+}
+SED
+try "ru_docker_note_stderr" "the three lines of the docker note go to stderr and none to stdout" "$CLI" "$SMOKE_BATS"
 
 # PATH not rebuilt after the install offer: a folder it made stays out.
 cat > "$SED_TMP" << 'SED'

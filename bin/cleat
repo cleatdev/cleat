@@ -117,13 +117,21 @@ _cleat_safe_path() {
       if [[ "$1" -ef / ]]; then return 0; fi
       _iroots+=("$1")
     }
+    # The roots, their chains and the judgments compare bytes and paths
+    # alone, so they run in the C locale: bash 3.2 matches a pattern in a
+    # UTF-8 locale at half the speed. The second net runs in the caller's
+    # locale, which folds the case of every letter.
+    _lc="${LC_ALL-}"
+    _lcset="${LC_ALL+x}"
+    LC_ALL=C
     # The data volume of a Mac, the second way to its folders.
     _sysd=""
     if [[ -d /System/Volumes/Data ]]; then _sysd=/System/Volumes/Data; fi
     # HOME and its ancestors up to /, by identity: HOME, HOME/.. and so on,
-    # bottom up in _hc, _hn of them. _hok is 1 when / was reached, _hsys 1
-    # when the walk passed the data volume of a Mac. Bounded.
-    _hc=()
+    # top down in _ht (HOME last), _hn of them. _hok is 1 when / was
+    # reached, _hsys 1 when the walk passed the data volume of a Mac.
+    # Bounded.
+    _ht=()
     _hn=0
     _hok=0
     _hsys=0
@@ -132,7 +140,7 @@ _cleat_safe_path() {
       while [[ $_hn -lt 256 && -d "$_h" ]]; do
         if [[ "$_h" -ef / ]]; then _hok=1; break; fi
         if [[ -n "$_sysd" && "$_h" -ef "$_sysd" ]]; then _hsys=1; fi
-        _hc[$_hn]="$_h"
+        _ht=("$_h" ${_ht[@]+"${_ht[@]}"})
         _h="$_h/.."
         _hn=$((_hn + 1))
       done
@@ -141,12 +149,10 @@ _cleat_safe_path() {
     # walk of HOME and / are tested with -ef. No when a step cannot be read,
     # so the project stays a root.
     _holds_home() {
-      local _h _i=0
+      local _h
       [[ "$_home" == /* ]] || return 1
-      while [[ $_i -lt $_hn ]]; do
-        _h="${_hc[$_i]}"
+      for _h in ${_ht[@]+"${_ht[@]}"}; do
         if [[ "$_h" -ef "$1" ]]; then return 0; fi
-        _i=$((_i + 1))
       done
       if [[ "$_hok" == 1 ]] && [[ / -ef "$1" ]]; then return 0; fi
       return 1
@@ -171,14 +177,8 @@ _cleat_safe_path() {
     # root (in _cu) is compared at every depth. So is a chain that passes the
     # data volume of a Mac, which the model of one physical path per folder
     # does not hold there. _call lists the roots whose chain was read.
-    _ht=()
-    if [[ "$_hok" == 1 && "$_hsys" == 0 ]]; then
-      _m=$_hn
-      while [[ $_m -gt 0 ]]; do
-        _m=$((_m - 1))
-        _ht+=("${_hc[$_m]}")
-      done
-    fi
+    _hu=0
+    if [[ "$_hok" == 1 && "$_hsys" == 0 && $_hn -gt 0 ]]; then _hu=1; fi
     _ra=()
     _rs=()
     _rd=()
@@ -198,10 +198,10 @@ _cleat_safe_path() {
         continue
       fi
       _up=0
-      [[ ${#_ht[@]} == 0 || "$_q" != "$_home"/* ]] || _up=1
+      [[ "$_hu" == 0 || "$_q" != "$_home"/* ]] || _up=1
       _rt=()
       while [[ $_m -lt 256 && -d "$_q" ]]; do
-        if [[ "$_up" == 1 && "$_q" -ef "${_hc[0]}" ]]; then _ok=2; break; fi
+        if [[ "$_up" == 1 && "$_q" -ef "$_home" ]]; then _ok=2; break; fi
         if [[ "$_q" -ef / ]]; then _ok=1; break; fi
         if [[ -n "$_sysd" && "$_q" -ef "$_sysd" ]]; then break; fi
         _rt[$_m]="$_q"
@@ -346,13 +346,7 @@ _cleat_safe_path() {
       return 0
     }
     # The judgments, element by element, before any cd. A file list keeps the
-    # separators that stood before each element in _kg. They compare bytes
-    # and paths alone, so they run in the C locale: bash 3.2 matches a
-    # pattern in a UTF-8 locale at half the speed. The second net runs in
-    # the caller's locale, which folds the case of every letter.
-    _lc="${LC_ALL-}"
-    _lcset="${LC_ALL+x}"
-    LC_ALL=C
+    # separators that stood before each element in _kg.
     _kept=()
     _kp=()
     _kg=()

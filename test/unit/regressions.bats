@@ -16574,3 +16574,36 @@ WRAP
     assert_output "1"
   fi
 }
+
+# The first run of CI on WSL2 (2026-11-29). There PATH holds dozens of
+# Windows folders under /mnt/c, where every file test is a round trip to
+# Windows. The rebuild at the start compared every prefix of every such
+# folder with every root by identity: 592 file tests for thirty folders, so
+# cleat start and cleat shell ran out of time in smoke.bats. A prefix whose
+# text is its own physical path is now compared only with the ancestor of
+# each root at its depth, so a folder below the last place a root could lie
+# is asked whether it is a link and nothing else. The trace of bash shows
+# every comparison the start makes. Those of a folder of the far tree stop at
+# the tree itself.
+@test "regression vNEXT: the start compared every folder of a far disk in PATH with every root" {
+  local far proj="$TEST_TEMP/fd-project" p="" d
+  mkdir -p "$TEST_TEMP/fd-far" "$proj"
+  far="$(cd -P "$TEST_TEMP/fd-far" && pwd -P)"
+  for d in WINDOWS/system32 WINDOWS/System32/Wbem "Program Files/Git/cmd" "Program Files/nodejs" \
+    "Program Files/Docker/Docker/resources/bin" Users/u/AppData/Local/Microsoft/WindowsApps \
+    "Users/u/AppData/Local/Programs/Microsoft VS Code/bin" Users/u/AppData/Roaming/npm \
+    Users/u/.cargo/bin Users/u/scoop/shims; do
+    mkdir -p "$far/$d"
+    p="$p:$far/$d"
+  done
+  cd "$proj"
+  run env PATH="$MOCK_BIN:$PATH$p" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" bash -c 'bash -x "$1" --version 2> "$2"' _ "$CLI" "$TEST_TEMP/fd-trace"
+  cd "$TEST_TEMP"
+  assert_success
+  # The trace was written: the far tree itself is compared with the roots.
+  run grep -c -F -- "[[ $far -ef " "$TEST_TEMP/fd-trace"
+  assert_success
+  run grep -F -- "[[ $far/" "$TEST_TEMP/fd-trace"
+  refute_output --partial " -ef "
+}

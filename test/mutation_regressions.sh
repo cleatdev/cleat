@@ -27787,10 +27787,12 @@ SED
 try "rt_safe_path_relative_project" "safe path: a project handed in empty or relative" "$CLI" "$EDGE_CASES_BATS"
 
 # ── The rule decides by identity ──
-# No prefix of the text of an entry is compared with the roots by identity.
+# No prefix of the text of an entry is compared with the roots by identity:
+# neither with every root nor with the candidates left.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^        if _is_iroot "[$]_pre"; then _cn=[$]_k; return 1; fi$@        :@
+  s@^            if \[\[ "[$]_pre" -ef "[$]_r" \]\]; then _cn=[$]_k; return 1; fi$@            :@
+  s@^            \[\[ "[$]{_rd\[[$]_j\]}" != [$]((_k + 1)) \]\] || { _cn=[$]_k; return 1; }$@            :@
 }
 SED
 try "ru_identity_prefix" "safe path: a link of the project that leads out is dropped under every spelling" "$CLI" "$EDGE_CASES_BATS"
@@ -27800,7 +27802,7 @@ try "ru_identity_prefix_binary" "a link of the project that leads out named by a
 # compared with the roots by identity.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^          if _is_iroot "[$]_q"; then return 1; fi$@          :@
+  s@^            if \[\[ "[$]_q" -ef "[$]_r" \]\]; then return 1; fi$@            :@
 }
 SED
 try "ru_identity_ancestors" "safe path: /proc and /dev are roots and so is a link outside that leads into one" "$CLI" "$EDGE_CASES_BATS"
@@ -27894,7 +27896,10 @@ try "rv_trailing_slash_kept" "safe path: an entry at or under the project is dro
 # taken as its own physical path and its ancestors are not walked.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^            if \[\[ "[$]{_cl\[[$]_k\]}" == 1 \]\]; then _plain=0; fi$@            :@
+  /^          if \[\[ "[$]_c2" == L \]\]; then$/,/^            _cand=L$/{
+    /^            _plain=0$/d
+  }
+  s@^      if \[\[ "[$]_hit" == 1 && [$]_k -gt 0 && "[$]{_cc\[[$]((_k - 1))\]}" == L \]\]; then _plain=0; fi$@      :@
 }
 SED
 try "rv_chain_link" "safe path: an entry that shares prefixes with the entry before is judged as fully" "$CLI" "$EDGE_CASES_BATS"
@@ -27907,6 +27912,59 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "rv_chain_text" "safe path: an entry that shares prefixes with the entry before is judged as fully" "$CLI" "$EDGE_CASES_BATS"
+
+# ── The candidates: a prefix is compared with the ancestor of each root at
+# its depth only ──
+# A candidate kept after its prefix differed: every folder of a far disk is
+# compared with roots that can no longer lie below it.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^            \[\[ "[$]_pre" -ef "[$]{_ra\[[$]((.*))\]}" \]\] || continue$@            [[ "$_pre" -ef "${_ra[$((${_rs[$_j]} + _k))]}" ]] || { _nc="$_nc${_nc:+/}$_j"; continue; }@
+}
+SED
+try "rw_candidate_kept" "the start compared every folder of a far disk in PATH with every root" "$CLI" "$REGRESSIONS"
+
+# A root dropped from the candidates when its prefix matched: no entry with
+# no link in it reaches a root deeper than its first folder by identity. On a
+# disk whose inode numbers are stable the second net still drops every such
+# entry under the roots it holds (/proc, /dev and /.vol lie at the first
+# folder), so the bite is the trace: no root is a candidate at the depth of
+# the far tree any more.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^            _nc="[$]_nc[$]{_nc:+/}[$]_j"$@            :@
+}
+SED
+try "rw_candidate_dropped" "the start compared every folder of a far disk in PATH with every root" "$CLI" "$REGRESSIONS"
+
+# The depth of a root off by one: the parent of a root is taken for it.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@"[$]{_rd\[[$]_j\]}" != [$]((_k + 1))@"${_rd[$_j]}" != $((_k + 2))@
+}
+SED
+try "rw_root_depth" "safe path: an entry that leaves a root at its fourth folder" "$CLI" "$EDGE_CASES_BATS"
+
+# The switch to the full comparison at a link taken out: a link that leads
+# to another depth is compared with the ancestors of the depth it stands at.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  /^        if \[\[ -L "[$]_pre" || /,/^        fi$/{
+    /^          _full=1$/d
+    /^          _cand=L$/d
+  }
+}
+SED
+try "rw_link_full" "safe path: an entry that leaves a root at its fourth folder" "$CLI" "$EDGE_CASES_BATS"
+
+# The candidates of the chain not taken over: every entry that shares a
+# prefix with the entry before starts again with every root.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^            _c2="[$]{_cc\[[$]((_k - 1))\]}"$@            _c2="$_call"@
+}
+SED
+try "rw_chain_candidates" "the start compared every folder of a far disk in PATH with every root" "$CLI" "$REGRESSIONS"
 
 # ── cd is the builtin ──
 # The subshell of the rebuild keeps a function named cd.

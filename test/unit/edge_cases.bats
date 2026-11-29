@@ -1039,6 +1039,87 @@ WRAP
   fi
 }
 
+# While the text of an entry is its own physical path it is compared at each
+# depth with the ancestor of each root at that depth only. These entries are
+# written by their physical paths (on a Mac TEST_TEMP goes through /var), so
+# they take that way.
+_sp_phys() {
+  _sp_tree
+  SPP="$(cd -P "$SP" && pwd -P)"
+  mkdir -p "$SPP/f1/f2/f3/proj/.venv/bin" "$SPP/f1/f2/f3/other/bin" "$SPP/f1/f2/x/bin" \
+    "$SPP/f1/f2/x/sbin"
+}
+
+@test "safe path: an entry above a root stays and a root above another root drops what is under each" {
+  _sp_phys
+  # The roots lie deeper than these entries.
+  run _cleat_safe_path "$SPP/home/.config:$SPP/home:$SPP/f1/f2:$SPP/sys/bin" "$SPP/f1/f2/f3/proj" \
+    "$SPP/home" "$SPP/home/.config/cleat"
+  assert_output "$SPP/home/.config:$SPP/home:$SPP/f1/f2:$SPP/sys/bin"
+  # The project holds the config directory and ~/.config/gh.
+  run _cleat_safe_path "$SPP/home/.config/cleat/run/bin:$SPP/home/.config/gh/bin:$SPP/home/.config:$SPP/home/bin" \
+    "$SPP/home/.config" "$SPP/home" "$SPP/home/.config/cleat"
+  assert_output "$SPP/home/bin"
+}
+
+@test "safe path: an entry that leaves a root at its fourth folder stays and goes when a link there leads back in" {
+  _sp_phys
+  local r="$SPP/f1/f2/f3/proj"
+  run _cleat_safe_path "$SPP/f1/f2/f3/other/bin:$r/.venv/bin:$SPP/sys/bin" "$r" "$SPP/home" "$SP_CFG"
+  assert_output "$SPP/f1/f2/f3/other/bin:$SPP/sys/bin"
+  # A link at the second folder that leads one folder deeper: from there
+  # every prefix is compared with every root. The entry leads out of the
+  # project through a link of the project, so its physical path is outside
+  # every root and only the prefix that is the project drops it.
+  ln -s "$SPP/f1/f2/f3" "$SPP/f1/l2"
+  ln -s "$SPP/f1/f2/f3/other" "$r/out"
+  run _cleat_safe_path "$SPP/f1/l2/other/bin:$SPP/f1/l2/proj/out/bin:$SPP/sys/bin" "$r" \
+    "$SPP/home" "$SP_CFG"
+  assert_output "$SPP/f1/l2/other/bin:$SPP/sys/bin"
+}
+
+@test "safe path: a root given through a link is held by its physical chain" {
+  _sp_phys
+  # The link stands at another depth than the folder it names.
+  ln -s "$SPP/f1/f2/f3/proj" "$SPP/links/deep"
+  run _cleat_safe_path "$SPP/f1/f2/f3/proj/.venv/bin:$SPP/f1/f2/f3/other/bin" "$SPP/links/deep" \
+    "$SPP/home" "$SP_CFG"
+  assert_output "$SPP/f1/f2/f3/other/bin"
+}
+
+@test "safe path: an entry that takes over a prefix keeps the candidates that prefix left" {
+  _sp_phys
+  local r="$SPP/f1/f2/f3/proj"
+  # The first entry drops the project at f1/f2/x, the second shares that
+  # prefix. The third shares f1/f2 only, where the project is still a
+  # candidate.
+  run _cleat_safe_path "$SPP/f1/f2/x/bin:$SPP/f1/f2/x/sbin:$r/.venv/bin:$SPP/f1/f2/x/bin" "$r" \
+    "$SPP/home" "$SP_CFG"
+  assert_output "$SPP/f1/f2/x/bin:$SPP/f1/f2/x/sbin:$SPP/f1/f2/x/bin"
+}
+
+# A Mac reaches its data volume a second way with no link in the text. /.vol
+# names a folder by its device and inode.
+@test "safe path: a folder of the project spelled through the data volume of a Mac goes" {
+  [ -d /System/Volumes/Data ] || skip "no data volume of a Mac on this host"
+  _sp_phys
+  local r="$SPP/f1/f2/f3/proj"
+  [ -d "/System/Volumes/Data$r/.venv/bin" ] || skip "this TMPDIR is not on the data volume"
+  run _cleat_safe_path "/System/Volumes/Data$r/.venv/bin:$SPP/sys/bin" "$r" "$SPP/home" "$SP_CFG"
+  assert_output "$SPP/sys/bin"
+}
+
+@test "safe path: a folder of the project spelled by /.vol goes" {
+  [ -d /.vol ] || skip "no /.vol on this host"
+  _sp_phys
+  local r="$SPP/f1/f2/f3/proj" d i
+  d="$(stat -f %d "$r/.venv/bin")"
+  i="$(stat -f %i "$r/.venv/bin")"
+  [ -d "/.vol/$d/$i" ] || skip "this host names no folder under /.vol"
+  run _cleat_safe_path "/.vol/$d/$i:$SPP/sys/bin" "$r" "$SPP/home" "$SP_CFG"
+  assert_output "$SPP/sys/bin"
+}
+
 # The judgments run in the C locale, the second net in the caller's. bash 5
 # warns when a locale the host lacks is set again: cleat sets it back
 # silently, so a cleat started under such an LC_ALL adds no line of its own.

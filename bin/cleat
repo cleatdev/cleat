@@ -18,8 +18,13 @@ set -euo pipefail
 # purpose: only bash reads it as HOME, so it is not absolute. The rule decides
 # by identity: the -ef test asks the kernel whether two paths are one
 # directory. An entry goes when a prefix of its text cut at a slash is a
-# root. When its text is not its own physical path (a link, an empty
-# component, a dot or two dots on the way) it also goes when the entry, its
+# root. While the text is its own physical path a prefix is only compared
+# with the ancestor of each root at the same depth, so the folders of a far
+# disk (the /mnt/c of WSL2) are asked little once no root can lie below
+# them. A second mount of the disk of a root under another folder is not
+# seen for such an entry. When its text is not its own physical path (a
+# link, an empty component, a dot or two dots on the way) every prefix is
+# compared with every root and the entry also goes when the entry, its
 # parent and so on up to / is a root. Every judgment is made before the rule
 # moves, so a dot and /proc/self/cwd mean the directory cleat stands in. An
 # entry that stays is written exactly as the user wrote it. An entry with a
@@ -112,26 +117,38 @@ _cleat_safe_path() {
       if [[ "$1" -ef / ]]; then return 0; fi
       _iroots+=("$1")
     }
-    _is_iroot() {
-      local _r
-      [[ ${#_iroots[@]} -gt 0 ]] || return 1
-      for _r in "${_iroots[@]}"; do
-        if [[ "$1" -ef "$_r" ]]; then return 0; fi
-      done
-      return 1
-    }
-    # Whether $1 is HOME or an ancestor of it, by identity: HOME, HOME/..
-    # and so on up to / are each tested with -ef. Bounded. No when a step
-    # cannot be read, so the project stays a root.
-    _holds_home() {
-      local _h="$_home" _i=0
-      [[ "$_h" == /* ]] || return 1
-      while [[ $_i -lt 256 && -d "$_h" ]]; do
-        if [[ "$_h" -ef "$1" ]]; then return 0; fi
-        if [[ "$_h" -ef / ]]; then return 1; fi
+    # The data volume of a Mac, the second way to its folders.
+    _sysd=""
+    if [[ -d /System/Volumes/Data ]]; then _sysd=/System/Volumes/Data; fi
+    # HOME and its ancestors up to /, by identity: HOME, HOME/.. and so on,
+    # bottom up in _hc, _hn of them. _hok is 1 when / was reached, _hsys 1
+    # when the walk passed the data volume of a Mac. Bounded.
+    _hc=()
+    _hn=0
+    _hok=0
+    _hsys=0
+    if [[ "$_home" == /* ]]; then
+      _h="$_home"
+      while [[ $_hn -lt 256 && -d "$_h" ]]; do
+        if [[ "$_h" -ef / ]]; then _hok=1; break; fi
+        if [[ -n "$_sysd" && "$_h" -ef "$_sysd" ]]; then _hsys=1; fi
+        _hc[$_hn]="$_h"
         _h="$_h/.."
+        _hn=$((_hn + 1))
+      done
+    fi
+    # Whether $1 is HOME or an ancestor of it, by identity: each step of the
+    # walk of HOME and / are tested with -ef. No when a step cannot be read,
+    # so the project stays a root.
+    _holds_home() {
+      local _h _i=0
+      [[ "$_home" == /* ]] || return 1
+      while [[ $_i -lt $_hn ]]; do
+        _h="${_hc[$_i]}"
+        if [[ "$_h" -ef "$1" ]]; then return 0; fi
         _i=$((_i + 1))
       done
+      if [[ "$_hok" == 1 ]] && [[ / -ef "$1" ]]; then return 0; fi
       return 1
     }
     [[ "$_proj" == /* ]] || _proj=.
@@ -145,56 +162,181 @@ _cleat_safe_path() {
     _add_iroot /proc
     _add_iroot /dev
     _add_iroot /.vol
+    # The chain of each root, taken once before the judgments: its physical
+    # ancestors, found by the two-dots walk (the root, its /.. and so on
+    # until that is /), top down from _rs in _ra, _rd of them. A root written
+    # under HOME stops where the walk reaches HOME and takes the walk of HOME
+    # above it (_ht). A folder of one name that is no link stands right
+    # under /. Bounded. A chain that cannot be read is no candidate: that
+    # root (in _cu) is compared at every depth. So is a chain that passes the
+    # data volume of a Mac, which the model of one physical path per folder
+    # does not hold there. _call lists the roots whose chain was read.
+    _ht=()
+    if [[ "$_hok" == 1 && "$_hsys" == 0 ]]; then
+      _m=$_hn
+      while [[ $_m -gt 0 ]]; do
+        _m=$((_m - 1))
+        _ht+=("${_hc[$_m]}")
+      done
+    fi
+    _ra=()
+    _rs=()
+    _rd=()
+    _call=""
+    _cu=""
+    _j=0
+    while [[ $_j -lt ${#_iroots[@]} ]]; do
+      _q="${_iroots[$_j]}"
+      _rs[$_j]=${#_ra[@]}
+      _m=0
+      _ok=0
+      if [[ "$_q" == /* && "${_q#/}" != */* && ! -L "$_q" ]]; then
+        _ra+=("$_q")
+        _rd[$_j]=1
+        _call="$_call${_call:+/}$_j"
+        _j=$((_j + 1))
+        continue
+      fi
+      _up=0
+      [[ ${#_ht[@]} == 0 || "$_q" != "$_home"/* ]] || _up=1
+      _rt=()
+      while [[ $_m -lt 256 && -d "$_q" ]]; do
+        if [[ "$_up" == 1 && "$_q" -ef "${_hc[0]}" ]]; then _ok=2; break; fi
+        if [[ "$_q" -ef / ]]; then _ok=1; break; fi
+        if [[ -n "$_sysd" && "$_q" -ef "$_sysd" ]]; then break; fi
+        _rt[$_m]="$_q"
+        _q="$_q/.."
+        _m=$((_m + 1))
+      done
+      if [[ "$_ok" == 0 ]]; then
+        _rd[$_j]=0
+        _cu="$_cu${_cu:+/}$_j"
+      else
+        if [[ "$_ok" == 2 ]]; then _ra+=("${_ht[@]}"); fi
+        while [[ $_m -gt 0 ]]; do
+          _m=$((_m - 1))
+          _ra+=("${_rt[$_m]}")
+        done
+        _rd[$_j]=$((${#_ra[@]} - ${_rs[$_j]}))
+        _call="$_call${_call:+/}$_j"
+      fi
+      _j=$((_j + 1))
+    done
     # The rule, the one place it is decided for every list. The directory $1
     # goes unless it is absolute, holds no newline and can be entered now,
     # no prefix of its text cut at a slash is a root and, when the text is
     # not its own physical path, no physical ancestor is a root either. Sets
-    # _plain to 1 when the text is its own physical path. The chain of the
-    # entry judged before is kept by position: its prefixes that are no root
-    # in _cp, whether each is a link in _cl, how many in _cn. A prefix at the
-    # same position with the same text takes its answers. Every judgment is
+    # _plain to 1 when the text is its own physical path.
+    # While the text is its own physical path so far, its prefixes are its
+    # physical ancestors: it passes through a root exactly when the prefix
+    # at each depth is the ancestor of that root at the same depth, down to
+    # the root. So every root starts as a candidate and a prefix is asked
+    # only of the candidates left. A root whose ancestor it is not is no
+    # candidate for this entry any more. The root itself drops it. From
+    # the first prefix that is a link, an empty, dot or two-dots component,
+    # two leading slashes or the data volume of a Mac on, every prefix is
+    # compared with every root (_full) and the physical ancestors are
+    # walked. A second mount of the disk of a root under another folder is
+    # not seen for an entry with no link in it.
+    # The chain of the entry judged before is kept by position: its prefixes
+    # that are no root in _cp, how many in _cn. _cc holds what stood after
+    # each: L when a link or the data volume came at or before it (the full
+    # comparison and the walk of the ancestors), F when the comparison was
+    # full for another reason, else the candidates left. A prefix at the
+    # same position with the same text takes that answer. Every judgment is
     # made before the first cd.
     _cp=()
-    _cl=()
+    _cc=()
     _cn=0
     _judge() {
       local _n="$1" _pre="" _c _q _i=0 _k=0 _hit=1 IFS=/
       _plain=1
+      _full=0
+      _cand=""
       [[ "$_n" == /* && "$_n" != *$'\n'* ]] || return 1
       [[ -d "$_n" && -x "$_n" ]] || return 1
-      if [[ "$_n" == //* ]]; then _plain=0; fi
+      if [[ "$_n" == //* ]]; then
+        _plain=0
+        _full=1
+        _cand=F
+      fi
       for _c in $_n; do
         if [[ -z "$_c" ]]; then
-          if [[ -n "$_pre" ]]; then _plain=0; fi
+          if [[ -n "$_pre" ]]; then
+            _plain=0
+            _full=1
+            if [[ "$_cand" != L ]]; then _cand=F; fi
+          fi
           continue
         fi
-        if [[ "$_c" == . || "$_c" == .. ]]; then _plain=0; fi
+        if [[ "$_c" == . || "$_c" == .. ]]; then
+          _plain=0
+          _full=1
+          if [[ "$_cand" != L ]]; then _cand=F; fi
+        fi
         _pre="$_pre/$_c"
         # Past the first prefix that differs from the chain no longer one is
-        # the same.
+        # the same. What stood after the last one taken stands now.
         if [[ "$_hit" == 1 ]]; then
           if [[ $_k -lt $_cn && "${_cp[$_k]}" == "$_pre" ]]; then
-            if [[ "${_cl[$_k]}" == 1 ]]; then _plain=0; fi
             _k=$((_k + 1))
             continue
           fi
           _hit=0
+          if [[ $_k -gt 0 ]]; then
+            _c2="${_cc[$((_k - 1))]}"
+          else
+            _c2="$_call"
+          fi
+          if [[ "$_c2" == L ]]; then
+            _plain=0
+            _full=1
+            _cand=L
+          elif [[ "$_c2" == F ]]; then
+            _full=1
+            _cand=F
+          elif [[ "$_full" == 0 ]]; then
+            _cand="$_c2"
+          fi
         fi
-        if _is_iroot "$_pre"; then _cn=$_k; return 1; fi
-        _cp[$_k]="$_pre"
-        if [[ -L "$_pre" ]]; then
+        if [[ -L "$_pre" || ( -n "$_sysd" && "$_plain" == 1 && "$_pre" -ef "$_sysd" ) ]]; then
           _plain=0
-          _cl[$_k]=1
-        else
-          _cl[$_k]=0
+          _full=1
+          _cand=L
         fi
+        if [[ "$_full" == 1 ]]; then
+          # Every root, written out here: a function call costs more than a
+          # comparison on bash 3.2.
+          for _r in ${_iroots[@]+"${_iroots[@]}"}; do
+            if [[ "$_pre" -ef "$_r" ]]; then _cn=$_k; return 1; fi
+          done
+        else
+          # The depth of this prefix is _k + 1. A root whose chain cannot be
+          # read is compared with every prefix.
+          for _j in $_cu; do
+            if [[ "$_pre" -ef "${_iroots[$_j]}" ]]; then _cn=$_k; return 1; fi
+          done
+          _nc=""
+          for _j in $_cand; do
+            [[ "$_pre" -ef "${_ra[$((${_rs[$_j]} + _k))]}" ]] || continue
+            [[ "${_rd[$_j]}" != $((_k + 1)) ]] || { _cn=$_k; return 1; }
+            _nc="$_nc${_nc:+/}$_j"
+          done
+          _cand="$_nc"
+        fi
+        _cc[$_k]="$_cand"
+        _cp[$_k]="$_pre"
         _k=$((_k + 1))
       done
+      # An entry the chain held whole: a link in it still means the walk.
+      if [[ "$_hit" == 1 && $_k -gt 0 && "${_cc[$((_k - 1))]}" == L ]]; then _plain=0; fi
       _cn=$_k
       if [[ "$_plain" == 0 ]]; then
         _q="$_n"
         while :; do
-          if _is_iroot "$_q"; then return 1; fi
+          for _r in ${_iroots[@]+"${_iroots[@]}"}; do
+            if [[ "$_q" -ef "$_r" ]]; then return 1; fi
+          done
           if [[ "$_q" -ef / ]]; then break; fi
           _q="$_q/.."
           _i=$((_i + 1))

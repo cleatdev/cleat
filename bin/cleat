@@ -13,7 +13,8 @@ set -euo pipefail
 # the project (the working directory, as resolve_project reads it), cleat's
 # own config directory (the run directory and the fork copies at their
 # default place), ~/.claude, ~/.config/gh, /proc and /dev (their links lead
-# where the one who asks stands). An entry written with a tilde is dropped on
+# where the one who asks stands) and /.vol of a Mac (it names a folder by its
+# inode). An entry written with a tilde is dropped on
 # purpose: only bash reads it as HOME, so it is not absolute. The rule decides
 # by identity: the -ef test asks the kernel whether two paths are one
 # directory. An entry goes when a prefix of its text cut at a slash is a
@@ -37,7 +38,7 @@ set -euo pipefail
 # forward, against the directory it mounts at /workspace: the project it
 # resolved or the copy of a fork box wherever [fork] dir puts it. So the roots
 # are the working directory, that workspace, cleat's config directory,
-# ~/.claude, ~/.config/gh, /proc and /dev. A function named cd that the
+# ~/.claude, ~/.config/gh, /proc, /dev and /.vol. A function named cd that the
 # environment brought is unset first, so every cd is the builtin. No root:
 # the project of any other box and its fork copy, nor a moved fork root
 # before the gate (the foreground of a verb up to the gate runs with the
@@ -72,8 +73,12 @@ set -euo pipefail
 # TMPDIR names where cleat writes its scratch files, such as the private copy
 # of a caps file it parses. When it is set it is judged as one directory by
 # the same rule. It is kept exactly as written when it passes (on a Mac it
-# goes through the link /var) and unset when it does not, so those files go
-# to /tmp and never into a folder a box can write.
+# goes through the link /var) and unset when it does not, a TMPDIR under /dev
+# (a /dev/shm) too. Unset, cleat names /tmp for the scratch files it names
+# itself. A project that is /tmp or holds it is written by its box anyway. A
+# TMPDIR that is a link outside the project and leads through a link inside
+# it passes by the folder it reaches at the start and the box can turn the
+# inner link while cleat runs.
 _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
 # _cleat_safe_path LIST PROJECT HOME CONFIG [MODE]. Without MODE LIST is PATH.
 # MODE dirs: a directory list, printed empty when nothing is left. MODE ldlib:

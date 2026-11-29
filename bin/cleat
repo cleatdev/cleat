@@ -8334,7 +8334,7 @@ compute_config_fingerprint() {
   # Caps (sorted)
   fingerprint_input+="caps:"
   if [[ ${#ACTIVE_CAPS[@]} -gt 0 ]]; then
-    fingerprint_input+="$(printf '%s\n' "${ACTIVE_CAPS[@]}" | sort | tr '\n' ',')"
+    fingerprint_input+="$(_cleat_locale_user; printf '%s\n' "${ACTIVE_CAPS[@]}" | sort | tr '\n' ',')"
   fi
   fingerprint_input+=$'\n'
 
@@ -8343,6 +8343,8 @@ compute_config_fingerprint() {
   # sorted today, but folding that assumption in means a different ordering (a
   # refactor, a new env source) would silently change the hash and fire a false
   # "caps or env keys differ" drift notice on an otherwise-unchanged setup.
+  # Both sorts run in the user's collation, as every release before the pin
+  # did, so the hash of a box made then does not move under a locale.
   fingerprint_input+="env-keys:"
   if [[ ${#_RESOLVED_ENV_ARGS[@]} -gt 0 ]]; then
     local _ekeys=""
@@ -8350,7 +8352,7 @@ compute_config_fingerprint() {
       [[ "$arg" == -e ]] && continue
       _ekeys+="${arg%%=*}"$'\n'
     done
-    fingerprint_input+="$(printf '%s' "$_ekeys" | sort | tr '\n' ',')"
+    fingerprint_input+="$(_cleat_locale_user; printf '%s' "$_ekeys" | sort | tr '\n' ',')"
   fi
   fingerprint_input+=$'\n'
 

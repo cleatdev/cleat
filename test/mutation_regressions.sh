@@ -28260,6 +28260,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_locale_box_pinned" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
 
+# The env keys of the fingerprint sorted in the pinned collation: the hash of
+# a box made before the pin moves under a natural-language locale.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@[$](_cleat_locale_user; printf '%s' "[$]_ekeys"@$(printf '%s' "$_ekeys"@
+}
+SED
+try "cjb_fingerprint_user_collation" "the collation pin moved the config fingerprint" "$CLI" "$REGRESSIONS"
+
 # The roots and their chains taken before the first judgment again: a call
 # whose every entry is refused by text, -d or -x asks -ef of every root.
 cat > "$SED_TMP" << 'SED'

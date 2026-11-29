@@ -16743,3 +16743,36 @@ FIXTURE
   assert_failure 1
   refute_output --partial "-f $long"
 }
+
+# Found by the check of CI round 2 (2026-11-29). The fingerprint of a box
+# sorts its env keys and caps with sort. Every release before the collation
+# pin ran that sort in the user's collation, so under a natural-language
+# locale GIT_AUTHOR_NAME went before GITHUB_TOKEN. Sorted in C after the pin,
+# the hash of an unchanged box moved and the start offered to recreate it,
+# yes by default. Both sorts run in the user's collation again.
+@test "regression vNEXT: the collation pin moved the config fingerprint of an unchanged box under a natural-language locale" {
+  local loc how want
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  want="$(env -u LANG -u LC_COLLATE LC_ALL="$loc" sort <<< $'GITHUB_TOKEN\nGIT_AUTHOR_NAME' | tr '\n' ',')"
+  [ "$want" != "GITHUB_TOKEN,GIT_AUTHOR_NAME," ] || \
+    skip "the natural-language locale of this host sorts these keys as C does"
+  mkdir -p "$TEST_TEMP/fp-project"
+  for how in LANG LC_ALL; do
+    rm -f "$TEST_TEMP/fp-input"
+    run env -u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE "$how=$loc" HOME="$HOME" \
+      "$BASH" -c '
+      source "$1" > /dev/null 2>&1
+      ACTIVE_CAPS=(ssh git); _RESOLVED_ENV_ARGS=(-e GITHUB_TOKEN=y -e GIT_AUTHOR_NAME=x)
+      CLEAT_GLOBAL_CONFIG="$2/no-such-config"
+      _fp_out="$3"
+      sha256sum() { cat > "$_fp_out"; }
+      compute_config_fingerprint "$2" > /dev/null
+    ' _ "$CLI" "$TEST_TEMP/fp-project" "$TEST_TEMP/fp-input"
+    assert_success
+    run grep -x "env-keys:$want" "$TEST_TEMP/fp-input"
+    assert_success
+    run grep -x "caps:git,ssh," "$TEST_TEMP/fp-input"
+    assert_success
+  done
+}

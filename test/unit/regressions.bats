@@ -13325,6 +13325,10 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
 # is kept.
 exec 2> "$2"
 source "$1"
+# bin/cleat moves a LC_ALL it starts with into LANG and the other categories
+# as it loads. A caller that sets LC_ALL after the load names the missing
+# locale to the kit again. Its own warning is not the kit's.
+if [ -n "${3-}" ]; then { LC_ALL="$3"; } 2>/dev/null; fi
 _term_rows() { echo 24; }
 _term_cols() { echo 60; }
 _ui_colours
@@ -13336,7 +13340,7 @@ _ui_keys "↑/↓ move" "space toggle" "→ open" "⏎ save" "q cancel"
 printf '%s\n' "$_UI_F"
 printf 'kept=[%s]\n' "$_UI_LOCALE"
 EOS
-  env LC_ALL=xx_NOSUCH.UTF-8 LANG=xx_NOSUCH.UTF-8 bash "$TEST_TEMP/frame.sh" "$CLI" "$TEST_TEMP/missing.err" > "$TEST_TEMP/missing.out" 2>/dev/null
+  env LC_ALL=xx_NOSUCH.UTF-8 LANG=xx_NOSUCH.UTF-8 bash "$TEST_TEMP/frame.sh" "$CLI" "$TEST_TEMP/missing.err" xx_NOSUCH.UTF-8 > "$TEST_TEMP/missing.out" 2>/dev/null
   run cat "$TEST_TEMP/missing.err"
   assert_output ""
   # The frame is the one a shell in a UTF-8 locale builds, byte for byte,

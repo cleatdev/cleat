@@ -15,7 +15,7 @@ _shim_setup() {
   SHIM="$SHIM_DIR/cleat-egress-shim"
   SHIM_LOG="$SHIM_DIR/shim.log"; SHIM_LOCK="$SHIM_DIR/shim.lock"
   SHIM_SOCK="$SHIM_DIR/run-egress/proxy.sock"
-  sed -e "s#^LOG=.*#LOG=$SHIM_LOG#" -e "s#^LOCK=.*#LOCK=$SHIM_LOCK#" -e "s#^SOCK=.*#SOCK=$SHIM_SOCK#" \
+  LC_ALL=C sed -e "s#^LOG=.*#LOG=$SHIM_LOG#" -e "s#^LOCK=.*#LOCK=$SHIM_LOCK#" -e "s#^SOCK=.*#SOCK=$SHIM_SOCK#" \
     "$BATS_TEST_DIRNAME/../../docker/cleat-egress-shim" > "$SHIM"
   SOCAT_LOG="$SHIM_DIR/socat.log"; BEAT_LOG="$SHIM_DIR/beat.log"
   FLOCK_LOG="$SHIM_DIR/flock.log"; TIMEOUT_LOG="$SHIM_DIR/timeout.log"
@@ -102,7 +102,7 @@ _shim_run_bounded() {
 _shim_await() {
   local file="$1" pattern="$2" n="${3:-1}" i=0 c
   while [ "$i" -lt 50 ]; do
-    c="$(grep -c -- "$pattern" "$file" 2>/dev/null)" || true
+    c="$(LC_ALL=C grep -c -- "$pattern" "$file" 2>/dev/null)" || true
     [ "${c:-0}" -ge "$n" ] && return 0
     sleep 0.1; i=$((i + 1))
   done
@@ -113,10 +113,10 @@ _shim_await() {
 # and a scan of /proc show a person. /proc on Linux and WSL2, ps on macOS.
 _shim_cmdline() {
   if [ -r "/proc/$1/cmdline" ]; then
-    tr '\0' ' ' < "/proc/$1/cmdline"
+    LC_ALL=C tr '\0' ' ' < "/proc/$1/cmdline"
   else
     ps -ww -o args= -p "$1"
-  fi | sed 's/[[:space:]]*$//'
+  fi | LC_ALL=C sed 's/[[:space:]]*$//'
 }
 
 # Waits up to 5 s for the command line of <pid> to contain <text>.

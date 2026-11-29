@@ -59,9 +59,9 @@ _tl_refuse() {   # owner-record
 _tl_owner_is_stale() {   # owner-record
   local owner="$1" o_host o_pid o_at age
   [[ -n "$owner" ]] || return 1
-  o_host="$(printf '%s' "$owner" | sed -n 's/.* host \(.*\) pid .*/\1/p')"
-  o_pid="$(printf '%s'  "$owner" | sed -n 's/.* pid \([0-9][0-9]*\) at .*/\1/p')"
-  o_at="$(printf '%s'   "$owner" | sed -n 's/.* at \([0-9][0-9]*\)$/\1/p')"
+  o_host="$(printf '%s' "$owner" | LC_ALL=C sed -n 's/.* host \(.*\) pid .*/\1/p')"
+  o_pid="$(printf '%s'  "$owner" | LC_ALL=C sed -n 's/.* pid \([0-9][0-9]*\) at .*/\1/p')"
+  o_at="$(printf '%s'   "$owner" | LC_ALL=C sed -n 's/.* at \([0-9][0-9]*\)$/\1/p')"
   [[ -n "$o_pid" && -n "$o_at" ]] || return 1
 
   age=$(( $(_tl_now) - o_at ))

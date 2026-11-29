@@ -86,7 +86,7 @@ hb_proc_view() {
   for p in /proc/[0-9]*; do
     pid="${p##*/}"
     [[ -r "$p/environ" ]] || continue
-    if tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qxF "HB_TEST_MARK=$TEST_TEMP"; then
+    if LC_ALL=C tr '\0' '\n' < "$p/environ" 2>/dev/null | LC_ALL=C grep -qxF "HB_TEST_MARK=$TEST_TEMP"; then
       ln -sfn "$p" "$dir/$pid"
     fi
   done
@@ -103,7 +103,7 @@ hb_spawn_claude() {
   local sf="${BH:-$HOME}/.claude/sessions"; mkdir -p "$sf"
   local info="$TEST_TEMP/hb_info.$$.$RANDOM"; : > "$info"
   cat > "$TEST_TEMP/hb_child.sh" <<'CHILD'
-RS=$(sed 's/.*) //' "/proc/$$/stat" | awk '{print $20}')
+RS=$(LC_ALL=C sed 's/.*) //' "/proc/$$/stat" | LC_ALL=C awk '{print $20}')
 printf '{"pid":%s,"sessionId":"%s","procStart":"%s","version":"2.1.270","kind":"interactive","entrypoint":"cli","status":"%s"}' "$$" "$HB_SID" "$RS" "$HB_STATUS" > "$HB_SF/$$.json"
 printf '%s %s\n' "$$" "$RS" > "$HB_INFO"
 _hb_on_term() {
@@ -168,7 +168,7 @@ hb_run_box() {
     while [[ $i -lt ${#args[@]} ]]; do
       p="${args[$i]}"
       if [[ "$p" =~ ^[1-9][0-9]*$ ]] && kill -0 "$p" 2>/dev/null; then
-        if ! grep -qxF "$p" "$TEST_TEMP/hb_pids" 2>/dev/null; then
+        if ! LC_ALL=C grep -qxF "$p" "$TEST_TEMP/hb_pids" 2>/dev/null; then
           echo "hb_run_box: refusing terminate of live pid $p not spawned by this test"
           return 99
         fi
@@ -247,7 +247,7 @@ hb_teardown_pids() {
   while read -r pid; do
     [[ "$pid" =~ ^[0-9]+$ ]] || continue
     if [[ -r "/proc/$pid/environ" ]] && \
-       tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qxF "HB_TEST_MARK=$TEST_TEMP"; then
+       LC_ALL=C tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | LC_ALL=C grep -qxF "HB_TEST_MARK=$TEST_TEMP"; then
       kill -KILL "$pid" 2>/dev/null || true
     fi
   done < "$TEST_TEMP/hb_pids"

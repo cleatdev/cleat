@@ -106,16 +106,20 @@ for f in "${files[@]}"; do
   # instead of blocking forever on the developer's terminal.
   output=$("$BATS" "$f" </dev/null 2>&1)
   bats_rc=$?
-  file_pass=$(echo "$output" | grep -c "^ok " || true)
-  file_fail=$(echo "$output" | grep -c "^not ok " || true)
-  file_skip=$(echo "$output" | grep -c "# skip" || true)
+  # Every reader of a test's output runs in the C locale. A byte that is no
+  # UTF-8 in that output (a test that prints one, a guard that cut a
+  # character in two) ends the awk of macOS in a UTF-8 locale. The report of
+  # every failure after it went with it.
+  file_pass=$(echo "$output" | LC_ALL=C grep -c "^ok " || true)
+  file_fail=$(echo "$output" | LC_ALL=C grep -c "^not ok " || true)
+  file_skip=$(echo "$output" | LC_ALL=C grep -c "# skip" || true)
   # Skips split in two. A TOOL skip means the runner is missing something the
   # leg is supposed to install, which silently drops coverage: that is what the
   # budget is for. An ENVIRONMENT skip is a fact about the host the suite
   # cannot install its way out of (running as root, no UTF-8 locale, no IPv6
   # loopback, a BSD script(1), inotifywait on macOS) and the matrix covers the
   # other side of it elsewhere. Counting those made six honest legs red.
-  file_tool_skip=$(echo "$output" | grep "# skip" | grep -cE "needs jq|needs socat|socat is not installed|python3|perl|needs curl|needs tmux" || true)
+  file_tool_skip=$(echo "$output" | LC_ALL=C grep "# skip" | LC_ALL=C grep -cE "needs jq|needs socat|socat is not installed|python3|perl|needs curl|needs tmux" || true)
 
   # Trust bats' EXIT STATUS, not just the "not ok" lines. A file whose bats run
   # is killed (OOM, the job timeout, a crashed helper) can exit non-zero having
@@ -142,14 +146,14 @@ not ok (harness) bats exited $bats_rc without reporting a failure: the run was k
     # off what it saw. A CI-only failure on 2026-09-22 was undiagnosable because
     # of it. Every `#` line up to the next test is kept, capped at 80 per failure
     # so a runaway dump cannot bury the summary.
-    echo "$output" | awk '
+    echo "$output" | LC_ALL=C awk '
       /^not ok / { show = 1; n = 0; print; next }
       /^ok / { show = 0; next }
       show && /^#/ {
         n++
         if (n <= 80) print
         else if (n == 81) print "# ... (cut at 80 lines)"
-      }' | sed 's/^/      /'
+      }' | LC_ALL=C sed 's/^/      /'
   else
     local_info=""
     if [[ "$file_skip" -gt 0 ]]; then

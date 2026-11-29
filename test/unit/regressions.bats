@@ -11492,7 +11492,7 @@ pack = npm"
   # network fragment's resolution had one, so every macOS box kept the full
   # network sentence while caged. Only a Mac runs 3.2, so a source guard, like
   # every other bash 3.2 rule here: no case inside a $( ) that spans lines.
-  run awk -f "$BATS_TEST_DIRNAME/../fixtures/case_in_subst.awk" "$CLI"
+  run env LC_ALL=C awk -f "$BATS_TEST_DIRNAME/../fixtures/case_in_subst.awk" "$CLI"
   assert_success
   assert_output ""
   # The guard finds the substitution the way bash 3.2 does, so it catches the
@@ -11503,13 +11503,13 @@ pack = npm"
   printf 'out="$(g "$(h)"\n  case "$m" in a) exit 1 ;; esac\n  printf x)"\n' > "$TEST_TEMP/c2"
   printf 'out="$(\n  y="$(h)"\n  case "$m" in\n    a) exit 1 ;;\n  esac\n  printf x)"\n' > "$TEST_TEMP/c3"
   for f in c1 c2 c3; do
-    run awk -f "$BATS_TEST_DIRNAME/../fixtures/case_in_subst.awk" "$TEST_TEMP/$f"
+    run env LC_ALL=C awk -f "$BATS_TEST_DIRNAME/../fixtures/case_in_subst.awk" "$TEST_TEMP/$f"
     assert_failure
   done
   # And stays quiet on what 3.2 parses: a case outside any substitution, the
   # word inside quotes, and a heredoc body.
   printf 'case "$m" in a) x="$(h)" ;; esac\ny="$(echo "no case here")"\ncat <<EOF\n$(case)\nEOF\n' > "$TEST_TEMP/c4"
-  run awk -f "$BATS_TEST_DIRNAME/../fixtures/case_in_subst.awk" "$TEST_TEMP/c4"
+  run env LC_ALL=C awk -f "$BATS_TEST_DIRNAME/../fixtures/case_in_subst.awk" "$TEST_TEMP/c4"
   assert_success
 }
 
@@ -11520,7 +11520,7 @@ pack = npm"
   # leg's only proof of the 12-hex gateway hash among them, and each passed
   # there whatever it found.
   local awkf="$BATS_TEST_DIRNAME/../fixtures/bare_check_midtest.awk"
-  run awk -f "$awkf" "$BATS_TEST_DIRNAME"/*.bats "$BATS_TEST_DIRNAME"/../integration/*.bats
+  run env LC_ALL=C awk -f "$awkf" "$BATS_TEST_DIRNAME"/*.bats "$BATS_TEST_DIRNAME"/../integration/*.bats
   assert_success
   assert_output ""
   # It flags a check followed by another statement, a negated command, a
@@ -11533,7 +11533,7 @@ pack = npm"
   printf '@test "a" {\n  (( 1 > 2 ))\n  echo more\n}\n' > "$TEST_TEMP/b4.bats"
   printf '@test "a" {\n  [ x = y ] && [ a = a ]\n  echo more\n}\n' > "$TEST_TEMP/b5.bats"
   for f in b1 b2 b3 b4 b5; do
-    run awk -f "$awkf" "$TEST_TEMP/$f.bats"
+    run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/$f.bats"
     assert_failure
     assert_output --partial "$TEST_TEMP/$f.bats:"
   done
@@ -11543,7 +11543,7 @@ pack = npm"
   printf '@test "a" {\n  [[ x == x ]] || fail "no"\n  echo more\n}\n' > "$TEST_TEMP/q2.bats"
   printf '@test "a" {\n  f() {\n    [[ -n x ]]\n  }\n  run f\n}\n' > "$TEST_TEMP/q3.bats"
   printf '@test "a" {\n  [ -f x ] && rm x\n  echo more\n}\n' > "$TEST_TEMP/q4.bats"
-  run awk -f "$awkf" "$TEST_TEMP/q1.bats" "$TEST_TEMP/q2.bats" "$TEST_TEMP/q3.bats" "$TEST_TEMP/q4.bats"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/q1.bats" "$TEST_TEMP/q2.bats" "$TEST_TEMP/q3.bats" "$TEST_TEMP/q4.bats"
   assert_success
   assert_output ""
 }
@@ -11585,7 +11585,7 @@ pack = npm"
   assert_line "test/fixtures/fingerprint_v154.bash"
   assert_line "test/fixtures/mock_bin/docker"
   local all="$output"$'\n'"$strict"
-  run bash -c 'cd "$1" && awk -f "$2" $3' _ "$root" "$awkf" "$all"
+  run bash -c 'cd "$1" && LC_ALL=C awk -f "$2" $3' _ "$root" "$awkf" "$all"
   assert_success
   assert_output ""
   # It reads each of those files to its end: a helper of the shape added
@@ -11595,8 +11595,8 @@ pack = npm"
   for f in $all; do
     copy="$TEST_TEMP/tail-${f##*/}"
     { cat "$root/$f"; printf '\n%s\n' 'tail_helper() { printf "%s\n" "$1" | grep -q x; }'; } > "$copy"
-    n="$(awk 'END { print NR }' "$copy")"
-    run awk -f "$awkf" "$copy"
+    n="$(LC_ALL=C awk 'END { print NR }' "$copy")"
+    run env LC_ALL=C awk -f "$awkf" "$copy"
     assert_failure
     assert_output --partial "$copy:$n: grep -q and grep -m leave at a match"
   done
@@ -11621,11 +11621,11 @@ pack = npm"
   printf '%s\n' 'f() { echo "$rows" 2>&1 | head -n 1; }' > "$TEST_TEMP/p16.bash"
   printf '%s\n' '@test "a" { run true; }' 'h() { printf "%s\n" "$1" | grep -q x; }' > "$TEST_TEMP/p11.bats"
   for f in p1.bash p2.bash p3.bash p4.bash p5.bash p6.bash p7.bash p8.bash p9.bash p10.bats p14.bash p15.bash p16.bash; do
-    run awk -f "$awkf" "$TEST_TEMP/$f"
+    run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/$f"
     assert_failure
     assert_output --partial "$TEST_TEMP/$f:1: "
   done
-  run awk -f "$awkf" "$TEST_TEMP/p11.bats"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/p11.bats"
   assert_failure
   assert_output --partial "$TEST_TEMP/p11.bats:2: "
   # The same readers where they are harder to see, one a line and each line
@@ -11656,7 +11656,7 @@ f() { printf '%s\n' "$list" | grep -FL x; }
 f() { printf '%s\n' "$list" | if IFS= read -r first; then echo "$first"; fi; }
 f() { printf '%s\n' "$list" | ! read -r first; }
 MORE
-  run awk -f "$awkf" "$TEST_TEMP/more.bash"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/more.bash"
   assert_failure
   assert_equal "${#lines[@]}" 20
   for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
@@ -11665,11 +11665,11 @@ MORE
   # A heredoc or a test that never ends would hide the lines behind it, so
   # each is named.
   printf '%s\n' 'cat <<EOF' 'no end' > "$TEST_TEMP/p12.bash"
-  run awk -f "$awkf" "$TEST_TEMP/p12.bash"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/p12.bash"
   assert_failure
   assert_output "$TEST_TEMP/p12.bash:1: a heredoc that never ends, so the lines behind it were not read"
   printf '%s\n' '@test "a" {' '  run true' > "$TEST_TEMP/p13.bats"
-  run awk -f "$awkf" "$TEST_TEMP/p13.bats"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/p13.bats"
   assert_failure
   assert_output "$TEST_TEMP/p13.bats:1: a test that never ends, so the lines behind it were not read"
   # And stays quiet on what cannot lose the race or is not its to judge: a
@@ -11706,7 +11706,7 @@ v() { printf '%s\n' "$all" | awk '{ n++ } END { if (n > 3) exit 1; exit 0 }'; }
 w() { printf '%s\n' "$all" | awk 'END { exit (NR ? 0 : 1) }'; printf '%s\n' "$all" | grep -E 'a|l'; }
 QUIET
   printf '%s\n' '@test "a" {' '  printf "%s\n" "$output" | grep -q x' '  cat <<EOF' '}' 'EOF' '  echo "$output" | head -n 1' '}' '@test "b" { echo "$x" | grep -q y; }' > "$TEST_TEMP/q2.bats"
-  run awk -f "$awkf" "$TEST_TEMP/q1.bash" "$TEST_TEMP/q2.bats" "$TEST_TEMP/q3.bash"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/q1.bash" "$TEST_TEMP/q2.bats" "$TEST_TEMP/q3.bash"
   assert_success
   assert_output ""
 }
@@ -13413,7 +13413,7 @@ SCREEN_OPENS="_config_picker_tui:config _egress_picker_tui:egress _kit_picker_tu
 _screen_guard() {                        # <file> <keys|paint|frame|ask|open>
   local file="$1" kind="$2" d="$TEST_TEMP/screen-guard" n line bad=0
   mkdir -p "$d"
-  awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
+  LC_ALL=C awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
   {
     if [ "$kind" = keys ]; then
       for n in $SCREEN_READS; do echo "read $n"; done
@@ -13734,7 +13734,7 @@ _screen_guard_copy() {                   # <line>...
   assert_output ""
   assert_success
   # The worked example a new screen is copied from keeps to it as well.
-  run bash -c 'awk -f "$1" "$2" | grep "^frame "' _ "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$PROJECT_ROOT/test/pty/demo-screen.bash"
+  run bash -c 'LC_ALL=C awk -f "$1" "$2" | grep "^frame "' _ "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$PROJECT_ROOT/test/pty/demo-screen.bash"
   assert_output ""
 }
 
@@ -13874,7 +13874,7 @@ _screen_guard_copy() {                   # <line>...
   assert_success
   assert_output "$(printf '%s' "$names" | LC_ALL=C sort)"
   # The worked example a new screen is copied from opens its own name once.
-  run bash -c 'awk -f "$1" "$2" | grep "^open "' _ "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$PROJECT_ROOT/test/pty/demo-screen.bash"
+  run bash -c 'LC_ALL=C awk -f "$1" "$2" | grep "^open "' _ "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$PROJECT_ROOT/test/pty/demo-screen.bash"
   assert_output "open demo_trust_pick trust"
 }
 
@@ -16060,7 +16060,7 @@ _lines_then_more() {                     # <lines> [<format of one more line>]
   # writer that is a command or a function among it.
   local awkf="$BATS_TEST_DIRNAME/../fixtures/pipe_into_leaver.awk" f copy n
   local files="bin/cleat install.sh docker/entrypoint.sh docker/open-bridge docker/clip docker/clip-daemon docker/cleat-egress-shim"
-  run bash -c 'cd "$1" && awk -f "$2" $3' _ "$PROJECT_ROOT" "$awkf" "$files"
+  run bash -c 'cd "$1" && LC_ALL=C awk -f "$2" $3' _ "$PROJECT_ROOT" "$awkf" "$files"
   assert_success
   assert_output ""
   # It reads each of those files to its end: the shape behind the last line
@@ -16068,8 +16068,8 @@ _lines_then_more() {                     # <lines> [<format of one more line>]
   for f in $files; do
     copy="$TEST_TEMP/tail-${f##*/}"
     { cat "$PROJECT_ROOT/$f"; printf '\n%s\n' 'tail_helper() { printf "%s\n" "$1" | grep -q x; }'; } > "$copy"
-    n="$(awk 'END { print NR }' "$copy")"
-    run awk -f "$awkf" "$copy"
+    n="$(LC_ALL=C awk 'END { print NR }' "$copy")"
+    run env LC_ALL=C awk -f "$awkf" "$copy"
     assert_failure
     assert_output --partial "$copy:$n: grep -q and grep -m leave at a match"
   done
@@ -16094,7 +16094,7 @@ if [ $# -gt 0 ]; then
   printf '%s' "$*" | head -c "$MAX_PAYLOAD" > "$tmpfile"
 fi
 OLD
-  run awk -f "$awkf" "$TEST_TEMP/old-lines.bash"
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/old-lines.bash"
   assert_failure
   assert_equal "${#lines[@]}" 8
   for n in 1 3 4 5 8 11 15 17; do
@@ -16606,4 +16606,53 @@ WRAP
   assert_success
   run grep -F -- "[[ $far/" "$TEST_TEMP/fd-trace"
   refute_output --partial " -ef "
+}
+
+# The first run of the suite on macOS (2026-11-29). A guard of the tests
+# printed a character it had cut in two. The awk of test.sh that prints the
+# diagnostic block of each failing test met that byte in a UTF-8 locale and
+# the awk of macOS stops there ("towc: multibyte conversion failure"), so of
+# five failures of regressions.bats one was named. Every reader of a test's
+# output in test.sh runs in the C locale now. The awk here stands in for the
+# one of macOS: it stops on the byte 0xff unless the locale is C.
+@test "regression vNEXT: a byte that is no UTF-8 in the output of a failing test ended the report of test.sh" {
+  local h="$TEST_TEMP/runner-bytes" real
+  real="$(command -v awk)"
+  mkdir -p "$h/test/unit" "$h/test/lib" "$h/bin"
+  cp "$PROJECT_ROOT/test.sh" "$h/test.sh"
+  cp "$PROJECT_ROOT/test/lib/testlock.sh" "$h/test/lib/testlock.sh"
+  ln -s "$PROJECT_ROOT/test/bats" "$h/test/bats"
+  cat > "$h/bin/awk" <<STUB
+#!/bin/sh
+case "\${LC_ALL-}" in C|POSIX) exec "$real" "\$@" ;; esac
+cat > "$h/awk-in.\$\$"
+if LC_ALL=C grep -q "\$(printf '\\377')" "$h/awk-in.\$\$"; then
+  echo "awk: towc: multibyte conversion failure" >&2
+  rm -f "$h/awk-in.\$\$"
+  exit 2
+fi
+"$real" "\$@" < "$h/awk-in.\$\$"
+rc=\$?
+rm -f "$h/awk-in.\$\$"
+exit \$rc
+STUB
+  chmod +x "$h/bin/awk"
+  cat > "$h/test/unit/fixture.bats" <<FIXTURE
+load '$PROJECT_ROOT/test/test_helper/bats-support/load'
+load '$PROJECT_ROOT/test/test_helper/bats-assert/load'
+@test "the first fixture prints a byte that is no UTF-8" {
+  run printf 'cut \\377 here\\n'
+  assert_output "whole"
+}
+@test "the second fixture fails behind it" {
+  run echo "the-value-the-second-saw"
+  assert_output "what-it-expected"
+}
+FIXTURE
+  run env -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_MAX_SKIPPED -u LC_ALL \
+    PATH="$h/bin:$PATH" LANG=en_US.UTF-8 bash "$h/test.sh" < /dev/null
+  assert_failure
+  refute_output --partial "multibyte conversion failure"
+  assert_output --partial "the second fixture fails behind it"
+  assert_output --partial "the-value-the-second-saw"
 }

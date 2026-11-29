@@ -3737,9 +3737,17 @@ try "v1.5.1_uid_map_macos_gate" "macOS host keeps its own ids and never measures
 # off, which is what made a CI-only failure undiagnosable. The awk program runs
 # over several lines, so the rest of it is swallowed as a quoted argument.
 cat > "$SED_TMP" << 'SED'
-s#^    echo "$output" | awk '$#    echo "$output" | grep -A5 "^not ok" | sed 's/^/      /'; true '#
+s#^    echo "$output" | LC_ALL=C awk '$#    echo "$output" | grep -A5 "^not ok" | sed 's/^/      /'; true '#
 SED
 try "v1.5.2_testsh_full_failure_block" "test runner shows what a failed assertion actually saw" "$TEST_SH" "$REGRESSIONS"
+
+# The awk that prints the diagnostic block of a failing test back in the
+# caller's locale: the awk of macOS stops on a byte that is no UTF-8 there and
+# every failure behind it goes unnamed. The test's awk stands in for that one.
+cat > "$SED_TMP" << 'SED'
+s#^    echo "$output" | LC_ALL=C awk '$#    echo "$output" | awk '#
+SED
+try "vnext_testsh_report_locale" "a byte that is no UTF-8 in the output of a failing test ended the report" "$TEST_SH" "$REGRESSIONS"
 
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box

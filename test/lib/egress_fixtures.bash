@@ -35,7 +35,7 @@ if [ ! -f "$f" ]; then
   exit 2
 fi
 n=0; [ -f "$f.seq" ] && n=$(cat "$f.seq")
-line=$(sed -n "$((n + 1))p" "$f")
+line=$(LC_ALL=C sed -n "$((n + 1))p" "$f")
 [ -n "$line" ] || line=$(tail -n 1 "$f")
 echo $((n + 1)) > "$f.seq"
 printf '%s\n' "$line"
@@ -160,7 +160,7 @@ current_digest() {
 }
 
 # How many times the stub recorded a docker call carrying this text.
-count_calls() { grep -cF -- "$1" "$DOCKER_CALLS" || true; }
+count_calls() { LC_ALL=C grep -cF -- "$1" "$DOCKER_CALLS" || true; }
 
 # Output with its colour codes removed, for assertions on the words.
-_plain() { printf '%s' "$1" | sed $'s/\033\\[[0-9;]*m//g'; }
+_plain() { printf '%s' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }

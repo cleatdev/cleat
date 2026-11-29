@@ -356,6 +356,11 @@ _cleat_safe_path() {
       _full=0
       _cand=""
       [[ "$_n" == /* && "$_n" != *$'\n'* ]] || return 1
+      # The test builtin of bash 3.2 copies a name that begins with /dev/fd/
+      # into a buffer of 32 bytes, so a longer one ends the shell with a bus
+      # error. /dev is a root: such an entry goes by its text, before any
+      # test of a file.
+      [[ "$_n" != /dev/fd/* ]] || return 1
       [[ -d "$_n" && -x "$_n" ]] || return 1
       if [[ "$_n" == //* ]]; then
         _plain=0
@@ -3535,6 +3540,9 @@ _docker_left_out() {
         "~/"*) _t="$HOME/${_d#"~/"}" ;;
       esac
     fi
+    # Never a test of a name under /dev/fd/: bash 3.2 ends with a bus error
+    # on a long one (see _judge).
+    case "$_t" in /dev/fd/*) _t="" ;; esac
     if [[ -n "$_t" && -f "$_t/docker" && -x "$_t/docker" ]]; then
       printf '%s' "$_d"
       return 0

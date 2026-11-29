@@ -28269,6 +28269,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cja_safe_path_lazy_roots" "a list whose every entry is refused before a prefix never takes the roots" "$CLI" "$EDGE_CASES_BATS"
 
+# An entry under /dev/fd/ asked of the test builtin again: bash 3.2 ends with
+# a bus error on a long name there, bash 5 asks -d of it (the trace).
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^      [[][[] "[$]_n" != /dev/fd/[*] []][]] || return 1$@      :@
+}
+SED
+try "cja_safe_path_devfd" "a PATH entry under /dev/fd/ with a long name ended cleat" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

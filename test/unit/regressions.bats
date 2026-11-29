@@ -16702,3 +16702,31 @@ FIXTURE
     assert_output --partial "TEST_SHARD_TOTAL must be a positive integer"
   done
 }
+
+# Found by a fuzz run of the check of round 1 (2026-11-29). The test builtin of
+# bash 3.2 copies a name that begins with /dev/fd/ into a buffer of 32 bytes.
+# A PATH entry under /dev/fd/ with a long name ended the start with a bus
+# error there. The same name in the PATH the user started with ended the
+# search for a docker that was left out. Both go by their text now, before
+# any test of a file. bash 5 asked -d of it and went on.
+@test "regression vNEXT: a PATH entry under /dev/fd/ with a long name ended cleat with a bus error on bash 3.2" {
+  local long="/dev/fd/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" copy
+  mkdir -p "$TEST_TEMP/df-project"
+  cd "$TEST_TEMP/df-project"
+  run env PATH="$long:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" bash -c 'bash -x "$1" --version > /dev/null 2> "$2"' _ "$CLI" \
+    "$TEST_TEMP/df-trace"
+  cd "$TEST_TEMP"
+  assert_success
+  run grep -c -F -- "-d $long" "$TEST_TEMP/df-trace"
+  assert_output 0
+  run grep '^+ PATH=' "$TEST_TEMP/df-trace"
+  assert_success
+  refute_output --partial "/dev/fd/"
+  # The search for a docker the rebuilt PATH left out.
+  copy="$TEST_TEMP/df-cleat.bash"
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$copy"
+  run "$BASH" -c 'source "$1" > /dev/null 2>&1; PATH=/nonexistent-df; _CLEAT_FIRST_PATH="$2:/nonexistent-df2"; set -x; _docker_left_out' _ "$copy" "$long"
+  assert_failure 1
+  refute_output --partial "-f $long"
+}

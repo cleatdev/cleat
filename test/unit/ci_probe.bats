@@ -33,6 +33,7 @@ teardown() {
   assert_line --regexp '^awk-ff: LC_ALL=C status='
   assert_line --regexp '^awk-length: runner '
   assert_line --regexp '^dotdot: '
+  assert_line --regexp '^devfd: /bin/bash status=[0-9]+$'
   assert_line --regexp '^path-entries: [0-9]+$'
   assert_line --regexp '^path-mnt: [0-9]+$'
   assert_line --regexp '^rebuild-5: /bin/bash [0-9.]+ seconds$'

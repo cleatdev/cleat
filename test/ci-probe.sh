@@ -83,6 +83,13 @@ else
   say "dotdot: no data volume of a Mac on this host"
 fi
 
+# Whether the test builtin of /bin/bash survives a long name under /dev/fd/.
+# bash 3.2.57 of Linux copies such a name into a buffer of 32 bytes and ends
+# with a bus error (status 135). 1 is the answer of a bash that holds.
+long=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+( /bin/bash -c "[[ -d /dev/fd/$long ]]" ) > /dev/null 2>&1
+say "devfd: /bin/bash status=$?"
+
 n=0
 m=0
 rest="$PATH:"

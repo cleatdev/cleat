@@ -1110,7 +1110,7 @@ _sp_phys() {
   assert_output "/usr/bin:/bin:/usr/sbin:/sbin"
   run grep -c -e ' -ef ' -e '_ht=' "$TEST_TEMP/sp-trace"
   assert_output 0
-  # One entry that passes takes them, and the second net runs.
+  # One entry that passes takes them. The second net runs then too.
   (set -x; _cleat_safe_path "$SPP/nothere/bin:$SPP/sys/bin" "$r" "$SPP/home" "$SP_CFG") \
     > "$TEST_TEMP/sp-out" 2> "$TEST_TEMP/sp-trace"
   run cat "$TEST_TEMP/sp-out"

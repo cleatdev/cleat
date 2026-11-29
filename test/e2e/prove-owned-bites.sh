@@ -112,7 +112,7 @@ break_line() {                           # <src> <dst> <function> <old line> <ne
   case "$fn" in
     *"#"*/*)
       k="${fn#*#}"; m="${k#*/}"; k="${k%%/*}"; fn="${fn%%#*}"
-      case "$k$m" in ''|*[!0-9]*) die "the break table names an occurrence this script cannot read: $3" ;; esac
+      case "$k$m" in ''|*[!0123456789]*) die "the break table names an occurrence this script cannot read: $3" ;; esac
       if [ "$k" -lt 1 ] || [ "$k" -gt "$m" ]; then die "the break table names occurrence $k of $m: $3"; fi ;;
   esac
   if [ "$fn" = "(top)" ]; then

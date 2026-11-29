@@ -172,7 +172,7 @@ fi
 WORK="${CLEAT_E2E_LOGIN_ROOT:-${HOME:-}/.cleat-e2e-login}"
 WORK="${WORK%/}-bites"
 case "$WORK" in /*) ;; *) die "the work directory must be an absolute path: $WORK" ;; esac
-case "$WORK" in *[!A-Za-z0-9/._-]*) die "the work directory may hold only letters, digits, / . _ and -: $WORK" ;; esac
+case "$WORK" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._-]*) die "the work directory may hold only letters, digits, / . _ and -: $WORK" ;; esac
 case "$WORK" in */../*|*/..|*/./*) die "the work directory may not hold a . or .. step: $WORK" ;; esac
 if [ -e "$WORK" ] || [ -L "$WORK" ]; then
   if [ ! -d "$WORK" ] || [ -L "$WORK" ]; then die "the work directory is not a plain directory: $WORK"; fi

@@ -36,7 +36,7 @@ if [ $# -eq 2 ] && [ "$1" = "--config" ] && [ "$2" = "-" ]; then
   wants_code=0
   case "$cfg" in *'write-out = '*) wants_code=1 ;; esac
   case "$tok" in
-    ''|*[!A-Za-z0-9._-]*) tokfile="" ;;
+    ''|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) tokfile="" ;;
     *) tokfile="$tok" ;;
   esac
   kind=""

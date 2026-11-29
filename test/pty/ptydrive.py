@@ -831,16 +831,53 @@ class Session:
         return lflag is not None and not (lflag & termios.ICANON)
 
     def _wait_asking(self):
-        end = time.monotonic() + self.deadline
+        start = time.monotonic()
+        end = start + self.deadline
+        out0 = self.out_bytes
+        seen = []
         while self.rc is None and not self._asking():
+            # Every change of the terminal's modes while the driver waits, for
+            # the words of a wait that is never met.
+            lflag = self._lflag()
+            if not seen or seen[-1][1] != lflag:
+                seen.append((int((time.monotonic() - start) * 1000), lflag))
             if time.monotonic() >= end:
                 lflag = self._lflag()
                 if lflag is not None and (lflag & termios.ICANON) and not (lflag & termios.ECHO):
                     why = "the terminal stayed in line mode with echo off"
                 else:
                     why = "it never stopped running"
-                raise WalkError("the program did not ask for a key within %g seconds: %s" % (self.deadline, why))
+                raise WalkError("the program did not ask for a key within %g seconds: %s\n%s"
+                                % (self.deadline, why, self._stuck_words(seen, out0)))
             self.pump(0.005)
+
+    def _stuck_words(self, seen, out0):
+        """What the driver saw while it waited: the modes of the terminal as
+        they changed, the bytes the program wrote and what the system says of
+        the program: ps, which a Mac has, then /proc where there is one."""
+        def mode(lflag):
+            if lflag is None:
+                return "unreadable"
+            return "%s,%s" % ("line" if lflag & termios.ICANON else "keys",
+                              "echo" if lflag & termios.ECHO else "no echo")
+        lines = ["  modes while it waited: " + "; ".join(
+            "+%dms %s" % (ms, mode(lf)) for ms, lf in seen[:20])]
+        tail = bytes(self.raw[-160:])
+        lines.append("  bytes written while it waited: %d, the last %d of all: %r"
+                     % (self.out_bytes - out0, len(tail), tail))
+        try:
+            import subprocess
+            ps = subprocess.run(["ps", "-o", "stat=,wchan=,command=", "-p", str(self.pid)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5)
+            lines.append("  ps: " + ps.stdout.decode("utf-8", "replace").strip()[:200])
+        except Exception as e:
+            lines.append("  ps: %s" % e)
+        try:
+            with open("/proc/%d/wchan" % self.pid) as f:
+                lines.append("  /proc wchan: %s" % f.read().strip())
+        except OSError:
+            pass
+        return "\n".join(lines)
 
     def _wait_first_word(self):
         """Hold a key until the program has written something.

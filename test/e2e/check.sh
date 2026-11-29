@@ -301,7 +301,7 @@ OPT_SKIP="$(printf '%s' "$OPT_SKIP" | tr ',' ' ')"
 for l in $OPT_ONLY $OPT_SKIP; do
   is_layer "$l" || die "no such layer: $l (see --list)"
 done
-case "$BNAME" in ""|*[!a-z0-9]*) die "--bottle-name takes lowercase letters and digits" ;; esac
+case "$BNAME" in ""|*[!abcdefghijklmnopqrstuvwxyz0123456789]*) die "--bottle-name takes lowercase letters and digits" ;; esac
 [ "${#BNAME}" -le 12 ] || die "--bottle-name takes at most 12 characters"
 
 if [ "$OPT_LIST" = 1 ]; then
@@ -416,7 +416,7 @@ fi
 # which once dropped the whole loop of the layers. No interval at all, be it
 # one zero or several, is the default.
 P_EVERY="${CLEAT_E2E_PROGRESS_EVERY:-30}"
-case "$P_EVERY" in ''|*[!0-9]*) P_EVERY=30 ;; esac
+case "$P_EVERY" in ''|*[!0123456789]*) P_EVERY=30 ;; esac
 P_EVERY=$((10#$P_EVERY))
 [ "$P_EVERY" -gt 0 ] || P_EVERY=30
 # What the running command is, set by a layer before it starts one:
@@ -576,7 +576,7 @@ progress_draw() {                        # <log>
   P_DRAWN=1
   line="$(progress_say "$1")"
   cols="$({ stty size < /dev/tty; } 2>/dev/null | awk '{ print $2 }')"
-  case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
+  case "$cols" in ''|*[!0123456789]*) cols=80 ;; esac
   cols=$((10#$cols))
   [ "$cols" -gt 0 ] || cols=80
   printf '\r%s\033[K' "${line:0:$((cols - 1))}"
@@ -623,7 +623,7 @@ duration_last() {                        # <layer id>: sets P_LAST
   row="$(grep -F -e "$MODE|$NATIVE|$1|" "$DUR_FILE" 2>/dev/null | tail -n 1)"
   res="$(printf '%s' "$row" | cut -d'|' -f4)"
   secs="$(printf '%s' "$row" | cut -d'|' -f5)"
-  case "$secs" in ''|*[!0-9]*) return 0 ;; esac
+  case "$secs" in ''|*[!0123456789]*) return 0 ;; esac
   case "$res" in ok|FAIL) ;; *) return 0 ;; esac
   # A decimal number whatever zeros a hand put before it (see P_EVERY).
   secs=$((10#$secs))
@@ -806,6 +806,13 @@ out_gone() {
   [ "$OUT_GONE" = 0 ] || return 0
   OUT_GONE=1
   exec > /dev/null
+  # The line whose write failed can still stand in the buffer bash writes
+  # its own output through: the C library of a Mac keeps what it could not
+  # write and writes it with the next line bash prints, wherever that goes.
+  # The first run on a Mac had the line of the progress or the head of the
+  # table on stderr before the line below. An empty write sends it into
+  # /dev/null first.
+  printf '' 2>/dev/null || :
   GONE_LINE="check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $LOGS"
   # The line goes to stderr as it stood. Should that be the same pipe, what
   # bash says of the failed write goes nowhere. While a command is watched

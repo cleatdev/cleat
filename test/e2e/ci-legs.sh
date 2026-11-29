@@ -66,7 +66,7 @@ MARK_AWAY="$MARK.moved-aside-by-ci-legs"
 LINT_NEED_MB=11000
 LINT_LEAVE_MB=2000
 at_least() {                             # <floor> <a value from the environment>: the larger, the floor when the value is no number
-  case "$2" in ''|*[!0-9]*) printf '%s' "$1"; return 0 ;; esac
+  case "$2" in ''|*[!0123456789]*) printf '%s' "$1"; return 0 ;; esac
   if [ "${#2}" -le 9 ] && [ "$2" -gt "$1" ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
 }
 LINT_NEED_MB="$(at_least "$LINT_NEED_MB" "${CLEAT_E2E_LINT_NEED_MB:-}")"
@@ -247,9 +247,9 @@ mem_cap_mb() {
     if [ -r "$f" ]; then c="$(cat "$f" 2>/dev/null)"; break; fi
   done
   t="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
-  case "$t" in ''|*[!0-9]*) t=0 ;; esac
+  case "$t" in ''|*[!0123456789]*) t=0 ;; esac
   case "$c" in
-    ''|max|*[!0-9]*) printf '%s' "$t" ;;
+    ''|max|*[!0123456789]*) printf '%s' "$t" ;;
     *) c=$((c / 1048576)); if [ "$t" -gt 0 ] && [ "$t" -lt "$c" ]; then printf '%s' "$t"; else printf '%s' "$c"; fi ;;
   esac
 }
@@ -264,9 +264,9 @@ mem_cap_mb() {
 mem_available_mb() {
   local a claim="${CLEAT_E2E_LINT_MEM_AVAILABLE_MB:-}"
   a="$(awk '/^MemAvailable:/ { print int($2 / 1024); exit }' /proc/meminfo 2>/dev/null)"
-  case "$a" in ''|*[!0-9]*) a=0 ;; esac
+  case "$a" in ''|*[!0123456789]*) a=0 ;; esac
   case "$claim" in
-    ''|*[!0-9]*) ;;
+    ''|*[!0123456789]*) ;;
     *) if [ "${#claim}" -le 9 ] && [ "$claim" -lt "$a" ]; then a="$claim"; fi ;;
   esac
   printf '%s' "$a"

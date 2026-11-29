@@ -241,7 +241,7 @@ PROGRESS = [
  ("G14 no line says how a layer ended", C, """    say "  ended   $id: $how after $(fmt_secs "$((SECONDS - t0))"). ${L_DETAIL:-the layer set no result}\"""", '    :', "off a terminal a case script that runs"),
  ("G15 the times are kept with --no-progress too", C, """  local key="$MODE|$NATIVE|$1" tmp="$DUR_FILE.$$"\n  [ "$PROGRESS" = on ] || return 0\n""", """  local key="$MODE|$NATIVE|$1" tmp="$DUR_FILE.$$"\n""", "no-progress and CLEAT_E2E_PROGRESS=0"),
  ("G16 what the layer took last time is not shown", C, """  P_LAST=" (last run: $res after $(fmt_secs "$secs"))\"""", """  P_LAST=\"\"""", "the time a layer took is kept"),
- ("G17 a time that is no number is shown", C, """  case "$secs" in ''|*[!0-9]*) return 0 ;; esac\n""", '', "the time a layer took is kept"),
+ ("G17 a time that is no number is shown", C, """  case "$secs" in ''|*[!0123456789]*) return 0 ;; esac\n""", '', "the time a layer took is kept"),
  ("G18 a layer that was stopped leaves its time", C, """  case "$2" in ok|FAIL) ;; *) return 0 ;; esac\n  mkdir -p""", """  mkdir -p""", "nothing of the progress is left"),
  ("G19 the copy of the tree into the bottle is not said", C, '  progress_plain "copying this tree into the bottle"\n', '', "while the bottle starts and takes the tree"),
  ("G20 what the bottle tool said is not shown", C, 'if (tool != "") s = s (s != "" ? ". " : "") "The bottle tool says: " tool', 'if (0) s = s', "while the bottle starts and takes the tree"),

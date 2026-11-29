@@ -100,7 +100,7 @@ image_name() {
 }
 
 cname() {
-  case "${1:-}" in ""|*[!a-z0-9]*) die "a bottle name is lowercase letters and digits" ;; esac
+  case "${1:-}" in ""|*[!abcdefghijklmnopqrstuvwxyz0123456789]*) die "a bottle name is lowercase letters and digits" ;; esac
   [ "${#1}" -le 12 ] || die "a bottle name has at most 12 characters"
   printf 'mtbottle-%s' "$1"
 }
@@ -214,7 +214,7 @@ want_checkout() {                        # <dir>
 
 do_push() {
   local c="$1" src="$2" as="$3" left n
-  case "$as" in ""|.|..|*[!A-Za-z0-9._-]*) die "bad destination name: $as" ;; esac
+  case "$as" in ""|.|..|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) die "bad destination name: $as" ;; esac
   [ -d "$src" ] || die "no such directory: $src"
   want_checkout "$src"
   docker exec "$c" sh -c "rm -rf '/work/$as' && mkdir -p '/work/$as' && chown dev:dev '/work/$as'" \
@@ -305,7 +305,7 @@ case "$verb" in
   pause)
     mine "$c"
     s="${1:-}"
-    case "$s" in ""|*[!0-9]*) die "pause needs a number of seconds" ;; esac
+    case "$s" in ""|*[!0123456789]*) die "pause needs a number of seconds" ;; esac
     # Whatever ends this script, the bottle goes on. The traps are set before
     # the pause, so no signal can land between the two and leave it paused. The
     # sleep runs beside the shell, because bash holds a trap back until a

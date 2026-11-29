@@ -241,7 +241,7 @@ for want in $OPT_ONLY; do
   for c_id in "${IDS[@]}"; do [ "$c_id" = "$want" ] && found=1; done
   [ "$found" = 1 ] || die "no such case: $want (see --list)"
 done
-case "$OPT_REAL_ONLY" in *[!A-Za-z0-9\ ]*) die "--real-only takes case ids of egress-real.sh" ;; esac
+case "$OPT_REAL_ONLY" in *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789\ ]*) die "--real-only takes case ids of egress-real.sh" ;; esac
 selected() {                             # <id> <set>
   if [ -n "${OPT_ONLY// /}" ]; then
     case " $OPT_ONLY " in *" $1 "*) return 0 ;; esac
@@ -368,7 +368,7 @@ case "$ROOT" in
   *) die "CLEAT_E2E_BSD_ROOT must be an absolute path: $ROOT" ;;
 esac
 case "$ROOT" in
-  *[!A-Za-z0-9/._-]*) die "CLEAT_E2E_BSD_ROOT may hold only letters, digits, / . _ and -: $ROOT" ;;
+  *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._-]*) die "CLEAT_E2E_BSD_ROOT may hold only letters, digits, / . _ and -: $ROOT" ;;
 esac
 ROOT="${ROOT%/}"
 case "$ROOT" in
@@ -445,7 +445,7 @@ start_leg() {                            # <name> [socket]
   local args=()
   if [ -n "$sock" ]; then
     gid="$(stat -c %g "$sock" 2>/dev/null || stat -f %g "$sock" 2>/dev/null || true)"
-    case "$gid" in ""|*[!0-9]*) say "      cannot read the group of $sock"; return 1 ;; esac
+    case "$gid" in ""|*[!0123456789]*) say "      cannot read the group of $sock"; return 1 ;; esac
     args=(-v "$sock:$sock" --group-add "$gid" --hostname "$(docker info --format '{{.Name}}' 2>/dev/null)")
   else
     args=(--hostname bsdleg)

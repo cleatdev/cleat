@@ -130,6 +130,11 @@ teardown() { _common_teardown; }
   # (mkdir → mkdir -p makes the claim non-exclusive and this fails).
   local dir="$TEST_TEMP/clip"; mkdir -p "$dir"
   local n=24 i wins
+  # Every racer sweeps a marker older than the window, so on a runner slow
+  # enough that the racers take longer than the window of 2 seconds a second
+  # opener is elected by design (two of 24 on the first CI run). The window
+  # here outlives any racer: what is held is the claim itself.
+  _BROWSER_DEBOUNCE_SECS=3600
   local results="$TEST_TEMP/race_wins"; : > "$results"
   local go="$TEST_TEMP/race_go"
   for i in $(seq 1 "$n"); do

@@ -6,6 +6,14 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      # The egress e2e job on macOS installs Docker Desktop with
+      # --accept-license. Whether this project may do that in CI is the
+      # maintainer's decision, so the job runs only when a dispatch asks for it.
+      egress_macos:
+        description: 'Also run the egress e2e job that installs Docker Desktop on a macOS runner'
+        type: boolean
+        default: false
 
 # Only need to read the repo. No write access for CI.
 permissions:
@@ -47,14 +55,21 @@ jobs:
   # timeout that way with the suite green. A straggler holding a plain file
   # blocks nobody. Costs live streaming, buys deterministic step exit.
   test-linux:
-    name: test (ubuntu, bash 5.x)
+    name: test (ubuntu, bash 5.x) shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     # 23-24 minutes on a slow day (2026-09-22), so 40 rather than 30. The
     # egress tests added about 350 by 2026-09-26 and a run was cancelled at 40,
     # so 60. The ubuntu-latest leg took 52 of those on 2026-09-28 and the egress
-    # editor rewrite added about two local minutes, so 75 until the Linux legs
-    # shard the way macOS and WSL2 do.
+    # editor rewrite added about two local minutes, so 75.
+    # 2026-11-29: the suite grew from 4343 tests to 5244, which at the rate of
+    # that run is past an hour here and past the cap on the 22.04 leg. The
+    # three Linux suite legs run as two shards each, the way macOS and WSL2
+    # shard. By count the halves hold 2691 and 2553 tests. The cap stays.
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,16 +86,20 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash version
         run: bash --version
-      - name: Run full BATS suite
+      - name: Run suite shard ${{ matrix.shard }}/2
         # TEST_MAX_SKIPPED: a skipped test reads as green, and most skips here
         # are tool-gated (jq alone gates 52 of them). With every tool installed
         # above, this leg must skip NOTHING, so losing a tool fails the job
         # instead of quietly dropping coverage.
         # CLEAT_GATEWAY_TESTS: this leg also runs the egress gateway corpus
-        # (test/gateway/), python3 and openssl and curl only, no Docker.
+        # (test/gateway/), python3 and openssl and curl only, no Docker. test.sh
+        # runs it after the files of whatever shard it has, so only shard 0
+        # sets it. Empty reads as unset there.
         env:
+          TEST_SHARD_TOTAL: '2'
+          TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
-          CLEAT_GATEWAY_TESTS: '1'
+          CLEAT_GATEWAY_TESTS: ${{ matrix.shard == 0 && '1' || '' }}
         run: |
           rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; exit "$rc"
@@ -92,14 +111,15 @@ jobs:
   # (bash 5.1.16, coreutils 8.32, in standard support to Apr 2027). Gating: same
   # suite, stock runner, exercises the GNU side at a second coreutils version.
   test-linux-2204:
-    name: test (ubuntu 22.04, bash 5.1)
+    name: test (ubuntu 22.04, bash 5.1) shard ${{ matrix.shard }}
     runs-on: ubuntu-22.04
-    # 23-24 minutes on a slow day (2026-09-22), so 40 rather than 30. The
-    # egress tests added about 350 by 2026-09-26 and a run was cancelled at 40,
-    # so 60. The ubuntu-latest leg took 52 of those on 2026-09-28 and the egress
-    # editor rewrite added about two local minutes, so 75 until the Linux legs
-    # shard the way macOS and WSL2 do.
+    # This leg took 63 minutes whole on 2026-10-03 with 4343 tests. Two shards
+    # since 2026-11-29, see test-linux.
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -108,8 +128,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash and coreutils versions
         run: bash --version | head -1; cp --version | head -1
-      - name: Run full BATS suite
+      - name: Run suite shard ${{ matrix.shard }}/2
         env:
+          TEST_SHARD_TOTAL: '2'
+          TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
         run: |
           rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
@@ -136,6 +158,9 @@ jobs:
   # job survives to print how far it got, see the step after it.
   # 2026-09-28: egress stage three took the registry to about 1920 entries and
   # two of four shards reached the 40-minute step cap, so it runs as six.
+  # 2026-11-29: the registry holds 3463 entries. Six shards took 33 to 35
+  # minutes each with 2181 on 2026-10-03, so six would now pass the cap. It
+  # runs as twelve, about 290 entries and under half an hour each.
   mutation-linux:
     name: mutation (ubuntu) shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -143,7 +168,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,10 +177,10 @@ jobs:
         run: bash --version
       - name: Install socat (the OAuth forward mutations drive the real one)
         run: sudo apt-get update && sudo apt-get install -y socat
-      - name: Mutation test the regression registry, shard ${{ matrix.shard }}/6
+      - name: Mutation test the regression registry, shard ${{ matrix.shard }}/12
         timeout-minutes: 40
         env:
-          MUTATION_SHARD_TOTAL: '6'
+          MUTATION_SHARD_TOTAL: '12'
           MUTATION_SHARD_INDEX: ${{ matrix.shard }}
           # A sed that matches nothing proves nothing. Fail the shard on one.
           MUTATION_MAX_SKIPPED: '0'
@@ -199,7 +224,8 @@ jobs:
     runs-on: macos-15
     # Shard 3 carries egress_ui.bats and regressions.bats and took 34 minutes
     # on 2026-09-30, after a test that redrew once a byte ran it past 45.
-    timeout-minutes: 55
+    # 2026-11-29: the suite is a fifth larger than on that day, so 75.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -374,11 +400,17 @@ jobs:
   # harness here: like the intel leg this job is about arch, not test depth, and
   # mutation is already covered on two runners.
   test-linux-arm64:
-    name: test (ubuntu arm64, bash 5.x)
+    name: test (ubuntu arm64, bash 5.x) shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04-arm
     # Cancelled at 40 on 2026-09-27 with the egress tests in, as the other
-    # Linux legs were. 60 until the Linux legs shard.
+    # Linux legs were. It took 58 of its 60 minutes whole on 2026-10-03. Two
+    # shards since 2026-11-29, see test-linux. Shard 0 alone builds and runs
+    # the arm64 image afterwards.
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -387,15 +419,19 @@ jobs:
         run: bash --version | head -1; uname -m
       - name: Install inotify-tools (exercise the inotifywait watcher branch) and tmux (the screen tests)
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
-      - name: Run full BATS suite
+      - name: Run suite shard ${{ matrix.shard }}/2
         env:
+          TEST_SHARD_TOTAL: '2'
+          TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
         run: |
           rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; exit "$rc"
       - name: Verify docker available
+        if: matrix.shard == 0
         run: docker version
       - name: Run integration suite (builds and runs the arm64 cleat image)
+        if: matrix.shard == 0
         env:
           CLEAT_INT_EXPECT_ENGINE: engine-linux
         run: ./test/integration/run.sh
@@ -421,8 +457,9 @@ jobs:
     # killed at the old 45 with nothing printed. Four shards like the macOS leg,
     # each about a quarter of that. The step times out before the job so the job
     # survives to print how far it got. Shard 3 took 37 of the step's 40 minutes
-    # on 2026-09-30, so both went up by ten.
-    timeout-minutes: 60
+    # on 2026-09-30, so both went up by ten. 2026-11-29: the suite is a fifth
+    # larger, so both went up by twenty.
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -493,7 +530,7 @@ jobs:
           rc=0; bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
           cat /tmp/suite.log; : > /tmp/suite.printed; exit "$rc"
         # 25 cancelled a shard mid regressions.bats on 2026-09-26.
-        timeout-minutes: 50
+        timeout-minutes: 70
       # Same reason as the mutation job: the suite writes to a file, so a killed
       # step prints nothing. This runs only when the step above failed, and
       # prints only when it never reached its own cat.
@@ -771,6 +808,8 @@ jobs:
     # run should take well under one and a half.
     timeout-minutes: 240
     needs: test-linux
+    # Only when a dispatch asks for it: see the input egress_macos at the top.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.egress_macos }}
     continue-on-error: true       # advisory: never run, see the banner above
     defaults:
       run:

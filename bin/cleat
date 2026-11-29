@@ -22,7 +22,8 @@ set -euo pipefail
 # parent and so on up to / is a root. Every judgment is made before the rule
 # moves, so a dot and /proc/self/cwd mean the directory cleat stands in. An
 # entry reached that way is written by its physical path, so nothing the box
-# turns later changes what it names. The comparison by text of the earlier
+# turns later changes what it names. It goes when that path holds a
+# separator of its list or a newline. The comparison by text of the earlier
 # rule stays behind identity as a second net (as written and as the physical
 # path, case ignored as APFS ignores it) for a disk whose inode numbers are
 # not stable. A project that holds HOME (HOME itself, or cleat run from /) is
@@ -36,10 +37,12 @@ set -euo pipefail
 # rebuilds it once more in _egress_require, before it starts a watcher or a
 # forward, against the directory it mounts at /workspace: the project it
 # resolved or the copy of a fork box wherever [fork] dir puts it. So the roots
-# are the working directory, that workspace, cleat's config directory, ~/.claude
-# and ~/.config/gh. No root: the project of any other box and its fork copy,
-# nor a moved fork root before the gate (the foreground of a verb up to the
-# gate runs with the first PATH). Nor the bash that runs this file, which the
+# are the working directory, that workspace, cleat's config directory,
+# ~/.claude, ~/.config/gh, /proc and /dev. A function named cd that the
+# environment brought is unset first, so every cd is the builtin. No root:
+# the project of any other box and its fork copy, nor a moved fork root
+# before the gate (the foreground of a verb up to the gate runs with the
+# first PATH). Nor the bash that runs this file, which the
 # caller's PATH picked before the first line ran.
 #
 # The loader's search lists are the same hole one layer down. An empty
@@ -52,7 +55,9 @@ set -euo pipefail
 # DYLD_FALLBACK_LIBRARY_PATH, DYLD_FRAMEWORK_PATH,
 # DYLD_FALLBACK_FRAMEWORK_PATH, DYLD_VERSIONED_LIBRARY_PATH,
 # DYLD_VERSIONED_FRAMEWORK_PATH, DYLD_ROOT_PATH and GCONV_PATH (the iconv
-# modules of glibc) by the rule of PATH, here and at the gate. A
+# modules of glibc) by the rule of PATH, here and at the gate. glibc parts
+# LD_LIBRARY_PATH on a semicolon too and reads $ORIGIN, $LIB and $PLATFORM
+# as tokens, so an element of a loader list that holds a dollar sign goes. A
 # list with nothing left is unset, never given the four directories. The
 # file lists LD_PRELOAD (colons and spaces part it), LD_AUDIT and
 # DYLD_INSERT_LIBRARIES keep an element with a slash only when it is

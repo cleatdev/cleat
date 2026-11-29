@@ -56,8 +56,10 @@ set -euo pipefail
 # list with nothing left is unset, never given the four directories. The
 # file lists LD_PRELOAD (colons and spaces part it), LD_AUDIT and
 # DYLD_INSERT_LIBRARIES keep an element with a slash only when it is
-# absolute and its directory passes the same rule. A bare name stays: the
-# loader looks it up through the cleaned directories. Only a variable that is
+# absolute and its directory passes the same rule. A bare name stays in
+# LD_PRELOAD and LD_AUDIT only: glibc looks it up through the cleaned
+# directories. dyld opens a bare name in DYLD_INSERT_LIBRARIES from the
+# working directory, so there it goes. Only a variable that is
 # set is touched. On a Mac with System Integrity Protection on, the loader
 # drops every DYLD_ variable when a protected program such as /usr/bin/env
 # starts, so they are gone before the first line (read, not run here). The
@@ -72,8 +74,9 @@ _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
 # _cleat_safe_path LIST PROJECT HOME CONFIG [MODE]. Without MODE LIST is PATH.
 # MODE dirs: a directory list, printed empty when nothing is left. MODE ldlib:
 # the same, a semicolon parts it too. MODE files: a file list parted by
-# colons. MODE preload: parted by colons and spaces. MODE one: LIST is one
-# directory, printed exactly as written when it passes, else empty.
+# colons. MODE preload: parted by colons and spaces. MODE insert: as files,
+# with no bare name. MODE one: LIST is one directory, printed exactly as
+# written when it passes, else empty.
 _cleat_safe_path() {
   local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}" _mode="${5-}"
   (
@@ -191,7 +194,7 @@ _cleat_safe_path() {
     _kept=()
     _kp=()
     _kg=()
-    if [[ "$_mode" == files || "$_mode" == preload ]]; then
+    if [[ "$_mode" == files || "$_mode" == preload || "$_mode" == insert ]]; then
       _sep=":"
       if [[ "$_mode" == preload ]]; then _sep=": "; fi
       _rest="$_p"
@@ -206,9 +209,11 @@ _cleat_safe_path() {
         if [[ "$_e" == *'$'* || "$_e" == *$'\n'* ]]; then
           :
         elif [[ "$_e" != */* ]]; then
-          _kept+=("$_e")
-          _kp+=(1)
-          _kg+=("$_gap")
+          if [[ "$_mode" != insert ]]; then
+            _kept+=("$_e")
+            _kp+=(1)
+            _kg+=("$_gap")
+          fi
         else
           _d="${_e%/*}"
           if _judge "${_d:-/}"; then
@@ -284,7 +289,7 @@ _cleat_safe_path() {
     while [[ $_i -lt ${#_kept[@]} ]]; do
       _e="${_kept[$_i]}"
       _b=""
-      if [[ "$_mode" == files || "$_mode" == preload ]]; then
+      if [[ "$_mode" == files || "$_mode" == preload || "$_mode" == insert ]]; then
         if [[ "$_e" == */* ]]; then
           _b="/${_e##*/}"
           _e="${_e%/*}"
@@ -317,7 +322,7 @@ _cleat_safe_path() {
       if [[ -n "$_w" ]]; then
         if [[ -z "$_out" ]]; then
           _out="$_w"
-        elif [[ "$_mode" == files || "$_mode" == preload ]]; then
+        elif [[ "$_mode" == files || "$_mode" == preload || "$_mode" == insert ]]; then
           _out="$_out${_kg[$_i]}$_w"
         else
           _out="$_out:$_w"
@@ -346,7 +351,8 @@ _cleat_safe_env() {
     case "$_v" in
       LD_LIBRARY_PATH) _m=ldlib ;;
       LD_PRELOAD) _m=preload ;;
-      LD_AUDIT|DYLD_INSERT_LIBRARIES) _m=files ;;
+      LD_AUDIT) _m=files ;;
+      DYLD_INSERT_LIBRARIES) _m=insert ;;
       TMPDIR) _m=one ;;
       *) _m=dirs ;;
     esac

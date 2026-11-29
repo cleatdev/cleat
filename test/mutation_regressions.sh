@@ -27902,6 +27902,14 @@ SED
 try "ru_tmpdir_as_written" "tmpdir: TMPDIR is one directory kept exactly as written" "$CLI" "$EDGE_CASES_BATS"
 try "ru_tmpdir_as_written_binary" "tmpdir: the real binary hands a child no TMPDIR in the project" "$CLI" "$EDGE_CASES_BATS"
 
+# ── A bare name in DYLD_INSERT_LIBRARIES goes ──
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s@^      DYLD_INSERT_LIBRARIES) _m=insert ;;$@      DYLD_INSERT_LIBRARIES) _m=files ;;@
+}
+SED
+try "ru_insert_bare_name" "loader files: a bare name goes from DYLD_INSERT_LIBRARIES" "$CLI" "$EDGE_CASES_BATS"
+
 # ── PATH rebuilt against the workspace the session verb mounts ──
 # The rebuild in the gate taken out.
 cat > "$SED_TMP" << 'SED'
@@ -27948,7 +27956,8 @@ try "rt_loader_dirs_unit" "loader lists: each variable that is set is cleaned by
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
   s@^      LD_PRELOAD) _m=preload ;;$@      LD_PRELOAD) continue ;;@
-  s@^      LD_AUDIT|DYLD_INSERT_LIBRARIES) _m=files ;;$@      LD_AUDIT|DYLD_INSERT_LIBRARIES) continue ;;@
+  s@^      LD_AUDIT) _m=files ;;$@      LD_AUDIT) continue ;;@
+  s@^      DYLD_INSERT_LIBRARIES) _m=insert ;;$@      DYLD_INSERT_LIBRARIES) continue ;;@
 }
 SED
 try "rt_loader_files" "a loader list of the user named the working directory or the project" "$CLI" "$REGRESSIONS"

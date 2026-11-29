@@ -709,6 +709,57 @@ _sp_tree() {
   assert_success
 }
 
+# An exported function named cd that prints (the cd-then-ls habit) printed
+# into the list the rebuild wrote, which then began with a relative element
+# the working directory could answer. cd is the builtin in the rebuild and in
+# the whole executed binary.
+@test "safe path: a function named cd that prints changes no list the rule writes" {
+  _sp_tree
+  mkdir -p "$SP/sys/lib"
+  ln -s "$SP/sys/bin" "$SP/links/sb"
+  cd "$SP/proj"
+  local out
+  cd() { builtin cd "$@" && echo "now in $PWD"; }
+  out="$(_cleat_safe_path "$SP/links/sb:$SP/proj/.venv/bin:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG")"
+  unset -f cd
+  run printf '%s' "$out"
+  assert_output "$SP/sys/bin:$SP/sys/sbin"
+}
+
+@test "safe path: the real binary started with an exported function cd that prints hands a child no line of it" {
+  local proj="$TEST_TEMP/cd-project" sys wrap="$TEST_TEMP/cd-wrap"
+  sys="$(cd -P "$TEST_TEMP" && pwd -P)/cd-sys"
+  mkdir -p "$proj" "$sys/lib" "$sys/bin" "$wrap"
+  ln -s "$sys/lib" "$TEST_TEMP/cd-lib"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+{
+  printf 'PATH=[%s]\n' "\$PATH"
+  printf 'L=[%s]\n' "\${LD_LIBRARY_PATH-unset}"
+} >> "$TEST_TEMP/cd-env"
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  chmod +x "$wrap/docker"
+  printf '%s\n' "cd-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$proj"
+  run env PATH="$wrap:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 LD_LIBRARY_PATH="$TEST_TEMP/cd-lib" \
+    CD_MARK="$TEST_TEMP/cd-ran" bash -c '
+      cd() { : > "$CD_MARK"; builtin cd "$@" && echo "now in $PWD"; }
+      export -f cd
+      exec "$1" ps
+    ' _ "$CLI"
+  cd "$TEST_TEMP"
+  run grep -c '^PATH=' "$TEST_TEMP/cd-env"
+  assert_success
+  run grep -E 'now in|PATH=\[[^/]|:[^/]' "$TEST_TEMP/cd-env"
+  assert_failure
+  run sort -u "$TEST_TEMP/cd-env"
+  assert_line "L=[$sys/lib]"
+  run test -e "$TEST_TEMP/cd-ran"
+  assert_failure
+}
+
 # ── The loader's lists by the rule of PATH ───────────────────────────────────
 # An empty or relative element of a library path is read by the loader from
 # the working directory, the project. An element inside the project is the

@@ -67,6 +67,9 @@ _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
 _cleat_safe_path() {
   local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}" _mode="${5-}"
   (
+    # cd is the builtin: a function of that name the environment brought
+    # would print into the list.
+    unset -f cd
     unset CDPATH
     shopt -u nocasematch
     set -f
@@ -336,6 +339,8 @@ _CLEAT_PATH_REBUILT=0
 # found only through it and _ensure_daemon rebuilds from it after an install.
 _CLEAT_FIRST_PATH=""
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # No cd of this file runs a function named cd that the environment brought.
+  unset -f cd
   _CLEAT_FIRST_PATH="${PATH-}"
   PATH="$(_cleat_safe_path "${PATH-}" "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat")"
   export PATH

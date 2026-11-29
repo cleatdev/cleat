@@ -27859,6 +27859,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ru_loader_dollar" "safe path: an entry whose physical path holds a separator of its list goes" "$CLI" "$EDGE_CASES_BATS"
 
+# ── cd is the builtin ──
+# The subshell of the rebuild keeps a function named cd.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    unset -f cd$@    :@
+}
+SED
+try "ru_cd_builtin_rule" "safe path: a function named cd that prints changes no list the rule writes" "$CLI" "$EDGE_CASES_BATS"
+
+# The executed binary keeps a function named cd the environment brought.
+cat > "$SED_TMP" << 'SED'
+s@^  unset -f cd$@  :@
+SED
+try "ru_cd_builtin_binary" "safe path: the real binary started with an exported function cd that prints" "$CLI" "$EDGE_CASES_BATS"
+
 # ── PATH rebuilt against the workspace the session verb mounts ──
 # The rebuild in the gate taken out.
 cat > "$SED_TMP" << 'SED'

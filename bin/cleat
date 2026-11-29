@@ -21,9 +21,8 @@ set -euo pipefail
 # component, a dot or two dots on the way) it also goes when the entry, its
 # parent and so on up to / is a root. Every judgment is made before the rule
 # moves, so a dot and /proc/self/cwd mean the directory cleat stands in. An
-# entry reached that way is written by its physical path, so nothing the box
-# turns later changes what it names. It goes when that path holds a
-# separator of its list or a newline. The comparison by text of the earlier
+# entry that stays is written exactly as the user wrote it. An entry with a
+# newline goes. The comparison by text of the earlier
 # rule stays behind identity as a second net (as written and as the physical
 # path, case ignored as APFS ignores it) for a disk whose inode numbers are
 # not stable. A project that holds HOME (HOME itself, or cleat run from /) is
@@ -282,21 +281,18 @@ _cleat_safe_path() {
       _add_root "$_home/.claude"
       _add_root "$_home/.config/gh"
     fi
-    # What is written: an entry whose text is its own physical path as
-    # written with its trailing slashes cut, every other one by its physical
-    # path. It goes when that path holds a separator of its list or a
-    # newline. A file element keeps the name of its file as written.
+    # What is written: an entry that stays is written exactly as it stood in
+    # the list. The physical path of an entry that is not its own is taken
+    # for the comparison alone. An element of LD_LIBRARY_PATH that holds a
+    # semicolon goes.
     _bad=":"
     if [[ "$_mode" == ldlib ]]; then _bad=":;"; fi
-    if [[ "$_mode" == preload ]]; then _bad=": "; fi
     _out=""
     _i=0
     while [[ $_i -lt ${#_kept[@]} ]]; do
       _e="${_kept[$_i]}"
-      _b=""
       if [[ "$_mode" == files || "$_mode" == preload || "$_mode" == insert ]]; then
         if [[ "$_e" == */* ]]; then
-          _b="/${_e##*/}"
           _e="${_e%/*}"
           _e="${_e:-/}"
         else
@@ -310,13 +306,10 @@ _cleat_safe_path() {
         _fold "$_e"
         while [[ "$_f" == */ && "$_f" != / ]]; do _f="${_f%/}"; done
         if ! _under "$_f" && [[ "${_kp[$_i]}" == 1 ]]; then
-          _w="$_f"
+          _w="${_kept[$_i]}"
         elif ! _under "$_f" && cd -P -- "$_e" 2>/dev/null; then
           _fold "$PWD"
-          if [[ "$_f" == /* ]] && ! _under "$_f"; then _w="$_f"; fi
-        fi
-        if [[ -n "$_w" && -n "$_b" ]]; then
-          if [[ "${_kp[$_i]}" == 1 ]]; then _w="${_kept[$_i]}"; else _w="${_w%/}$_b"; fi
+          if [[ "$_f" == /* ]] && ! _under "$_f"; then _w="${_kept[$_i]}"; fi
         fi
       fi
       if [[ "$_mode" == one ]]; then

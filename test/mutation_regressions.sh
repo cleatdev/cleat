@@ -27702,7 +27702,7 @@ try "rr1_safe_path_project" "safe path: an entry at or under the project is drop
 # The physical path of an entry is not compared by text (the second net).
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]_f"; fi$@          if [[ "$_f" == /* ]]; then _w="$_f"; fi@
+  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]{_kept\[[$]_i\]}"; fi$@          if [[ "$_f" == /* ]]; then _w="${_kept[$_i]}"; fi@
 }
 SED
 try "rr1_safe_path_physical" "safe path: an entry under the project spelled in another case is dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27815,16 +27815,6 @@ SED
 try "ru_cd_before_judgments" "safe path: /proc/self/cwd is the project wherever it stands and through a link" "$CLI" "$EDGE_CASES_BATS"
 try "ru_cd_before_judgments_relative" "safe path: a project handed in empty or relative is the physical working directory" "$CLI" "$EDGE_CASES_BATS"
 
-# An entry reached through a link written as it stands instead of by its
-# physical path.
-cat > "$SED_TMP" << 'SED'
-/^_cleat_safe_path()/,/^}$/{
-  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]_f"; fi$@          if [[ "$_f" == /* ]] \&\& ! _under "$_f"; then _w="$_e"; fi@
-}
-SED
-try "ru_physical_written" "safe path: a link that leads through a link of the project is written by the folder it reaches" "$CLI" "$EDGE_CASES_BATS"
-try "ru_physical_written_stay" "safe path: the parent, a sibling, /, a name with a space and a link that touches no root stay" "$CLI" "$EDGE_CASES_BATS"
-
 # The second net taken out: no comparison by text at all.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
@@ -27842,13 +27832,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ru_magic_roots" "safe path: /proc and /dev are roots and so is a link outside that leads into one" "$CLI" "$EDGE_CASES_BATS"
 
-# The physical path written although it holds a separator of its list.
+# An element of LD_LIBRARY_PATH that holds a semicolon kept.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
   s@^      if \[\[ "[$]_w" == \*\[[$]_bad\]\* || "[$]_w" == \*[$]'\\n'\* \]\]; then _w=""; fi$@      :@
 }
 SED
-try "ru_separator_written" "safe path: an entry whose physical path holds a separator of its list goes" "$CLI" "$EDGE_CASES_BATS"
+try "ru_separator_written" "safe path: a separator in the text goes and a link to a folder whose name holds one stays" "$CLI" "$EDGE_CASES_BATS"
 
 # An element of a loader list that holds a dollar sign kept.
 cat > "$SED_TMP" << 'SED'
@@ -27857,7 +27847,47 @@ cat > "$SED_TMP" << 'SED'
   s@^        if \[\[ "[$]_e" == \*'[$]'\* || "[$]_e" == \*[$]'\\n'\* \]\]; then$@        if false; then@
 }
 SED
-try "ru_loader_dollar" "safe path: an entry whose physical path holds a separator of its list goes" "$CLI" "$EDGE_CASES_BATS"
+try "ru_loader_dollar" "safe path: a separator in the text goes and a link to a folder whose name holds one stays" "$CLI" "$EDGE_CASES_BATS"
+
+# ── An entry that stays is written as the user wrote it ──
+# PATH: an entry reached through a link written by its physical path again.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]{_kept\[[$]_i\]}"; fi$@          if [[ "$_f" == /* ]] \&\& ! _under "$_f"; then if [[ -z "$_mode" ]]; then _w="$_f"; else _w="${_kept[$_i]}"; fi; fi@
+}
+SED
+try "rv_physical_path" "safe path: known shape, a link outside that leads through a link of the project is kept as written" "$CLI" "$EDGE_CASES_BATS"
+try "rv_physical_path_install" "one cleat in a ~/.local/bin that is a link was counted as two installs" "$CLI" "$REGRESSIONS"
+try "rv_physical_path_fork" "a link of the fork copy that leads out stayed past the gate" "$CLI" "$REGRESSIONS"
+
+# A directory list: an element reached through a link written by its
+# physical path again.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]{_kept\[[$]_i\]}"; fi$@          if [[ "$_f" == /* ]] \&\& ! _under "$_f"; then if [[ "$_mode" == dirs || "$_mode" == ldlib ]]; then _w="$_f"; else _w="${_kept[$_i]}"; fi; fi@
+}
+SED
+try "rv_physical_dirs" "safe path: a separator in the text goes and a link to a folder whose name holds one stays" "$CLI" "$EDGE_CASES_BATS"
+try "rv_physical_dirs_binary" "safe path: the real binary hands a child a linked folder outside every root exactly" "$CLI" "$EDGE_CASES_BATS"
+
+# A file element: its folder reached through a link written by its physical
+# path again.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]{_kept\[[$]_i\]}"; fi$@          if [[ "$_f" == /* ]] \&\& ! _under "$_f"; then if [[ "${_kept[$_i]}" == */* \&\& "$_mode" != dirs \&\& "$_mode" != ldlib \&\& -n "$_mode" ]]; then _w="${_f%/}/${_kept[$_i]##*/}"; else _w="${_kept[$_i]}"; fi; fi@
+}
+SED
+try "rv_physical_files" "safe path: the parent, a sibling, /, a name with a space and a link that touches no root stay" "$CLI" "$EDGE_CASES_BATS"
+try "rv_physical_files_binary" "safe path: the real binary hands a child a linked folder outside every root exactly" "$CLI" "$EDGE_CASES_BATS"
+
+# An entry whose text is its own physical path written with its trailing
+# slashes cut, as round four did.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          _w="[$]{_kept\[[$]_i\]}"$@          _w="$_f"@
+}
+SED
+try "rv_trailing_slash_kept" "safe path: an entry at or under the project is dropped" "$CLI" "$EDGE_CASES_BATS"
 
 # ── cd is the builtin ──
 # The subshell of the rebuild keeps a function named cd.
@@ -27893,10 +27923,11 @@ try "ru_tmpdir_judged" "tmpdir: TMPDIR is one directory kept exactly as written"
 try "ru_tmpdir_judged_binary" "tmpdir: the real binary hands a child no TMPDIR in the project" "$CLI" "$EDGE_CASES_BATS"
 try "ru_tmpdir_judged_gate" "loader path: the gate of a session verb cleans the loader" "$CLI" "$EDGE_CASES_BATS"
 
-# TMPDIR written by its physical path instead of as the user wrote it.
+# TMPDIR written by its physical path (or with its trailing slashes cut)
+# instead of as the user wrote it.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^        if \[\[ -n "[$]_w" \]\]; then printf '%s' "[$]_p"; fi$@        if [[ -n "$_w" ]]; then printf '%s' "$_w"; fi@
+  s@^        if \[\[ -n "[$]_w" \]\]; then printf '%s' "[$]_p"; fi$@        if [[ -n "$_w" ]]; then printf '%s' "$_f"; fi@
 }
 SED
 try "ru_tmpdir_as_written" "tmpdir: TMPDIR is one directory kept exactly as written" "$CLI" "$EDGE_CASES_BATS"

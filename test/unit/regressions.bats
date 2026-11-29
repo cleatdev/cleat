@@ -16273,9 +16273,6 @@ WRAP
     LD_LIBRARY_PATH=":$sys/lib:$proj/build/lib" DYLD_LIBRARY_PATH="build/lib" \
     LD_PRELOAD="$proj/build/lib/libc.so.6 libm.so.6" DYLD_INSERT_LIBRARIES="$proj/libx.dylib" "$CLI" ps
   cd "$TEST_TEMP"
-  # A folder reached through a link is written by its physical path. On a
-  # Mac TEST_TEMP goes through the link /var.
-  sys="$(cd -P "$sys" && pwd -P)"
   run sort -u "$TEST_TEMP/rt-env"
   assert_line "L=[$sys/lib]"
   assert_line "D=[unset]"
@@ -16454,9 +16451,9 @@ DOCKEOF
 # doubled slash, .. or a second link to the project, was under no root as
 # written, so it stayed and the box could turn it into a folder of its own.
 # /proc/self/cwd after a kept entry was judged from wherever the rule stood
-# by then. The rule now decides by identity before it moves and writes an
-# entry reached through a link by its physical path. The docker here records
-# what it was started with.
+# by then. The rule now decides by identity before it moves. An entry that
+# stays is written as it stood. The docker here records what it was started
+# with.
 @test "regression vNEXT: a link of the project that leads out named by a spelling the rule did not know or /proc/self/cwd after a kept entry let the box pick what the tools cleat started ran or loaded" {
   local proj="$TEST_TEMP/ru-project" sys="$TEST_TEMP/ru-sys" wrap="$TEST_TEMP/ru-wrap" magic=""
   mkdir -p "$proj" "$sys/tools" "$sys/lib" "$TEST_TEMP/ru-other" "$wrap"
@@ -16480,8 +16477,6 @@ WRAP
     LD_LIBRARY_PATH="$TEST_TEMP/ru-other/../ru-project/out:$sys/lib" \
     LD_PRELOAD="$TEST_TEMP/ru-p2/out/libx.so libm.so.6" "$CLI" ps
   cd "$TEST_TEMP"
-  sys="$(cd -P "$sys" && pwd -P)"
-  wrap="$(cd -P "$wrap" && pwd -P)"
   run grep -c '^PATH=' "$TEST_TEMP/ru-env"
   assert_success
   run grep -E '^PATH=.*(ru-project|ru-p2|/proc/|ru-sys/tools)' "$TEST_TEMP/ru-env"
@@ -16491,4 +16486,91 @@ WRAP
   run sort -u "$TEST_TEMP/ru-env"
   assert_line "L=[$sys/lib]"
   assert_line "P=[libm.so.6]"
+}
+
+# The fifth reading (2026-11-29). Round four wrote an entry reached through a
+# link by its physical path. Where the box mounts a directory other than the
+# one cleat was started in (the copy of a fork box that [fork] dir puts
+# outside the config directory), an entry through a link of that copy that
+# leads out was under no root at the start, so the start wrote its target and
+# the gate could no longer tell where it came from. It stayed. The box
+# picked which host folder it named by turning the link before the start. An
+# entry that stays is now written as it stood, so the gate sees the copy in
+# its text and drops it. The docker records the lists the session's exec was
+# started with.
+@test "regression vNEXT: a link of the fork copy that leads out stayed past the gate where the copy is not the working directory" {
+  local proj="$TEST_TEMP/rv-project" sys="$TEST_TEMP/rv-sys" forks="$TEST_TEMP/rv-forks"
+  local wrap="$TEST_TEMP/rv-wrap" cname cfg="$HOME/.config/cleat"
+  cname="$(container_name_for "$proj" review)"
+  mkdir -p "$proj" "$sys/tools/bin" "$sys/tools/lib" "$sys/lib" "$forks/$cname" "$wrap" "$cfg/boxes"
+  ln -s "$sys/tools" "$forks/$cname/out"
+  printf '[fork]\ndir = %s\n' "$forks" > "$cfg/config"
+  : > "$cfg/boxes/$cname.fork"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+case "\$*" in
+  "exec -it "*)
+    {
+      printf 'PATH=[%s]\n' "\$PATH"
+      printf 'L=[%s] P=[%s]\n' "\${LD_LIBRARY_PATH-unset}" "\${LD_PRELOAD-unset}"
+    } >> "$TEST_TEMP/rv-env"
+    ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  chmod +x "$wrap/docker"
+  cd "$proj"
+  run _portable_timeout 60 env PATH="$wrap:$forks/$cname/out/bin:$MOCK_BIN:$PATH" HOME="$HOME" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+    LD_LIBRARY_PATH="$forks/$cname/out/lib:$sys/lib" LD_PRELOAD="$forks/$cname/out/lib/libr.so libm.so.6" \
+    "$CLI" login review
+  cd "$TEST_TEMP"
+  run grep -c '^PATH=' "$TEST_TEMP/rv-env"
+  assert_success
+  run grep -E '^PATH=.*(rv-forks|rv-sys)' "$TEST_TEMP/rv-env"
+  assert_failure
+  run grep -c "^PATH=\[$wrap:" "$TEST_TEMP/rv-env"
+  assert_success
+  run sort -u "$TEST_TEMP/rv-env"
+  assert_line "L=[$sys/lib] P=[libm.so.6]"
+}
+
+# The fifth reading (2026-11-29). Round four wrote a PATH folder reached
+# through a link by its physical path. The install scan compares the text of
+# a bin path with the fixed folders it also walks (~/.local/bin among them),
+# so where ~/.local/bin is a link (what stow leaves) the one cleat in it was
+# counted twice: cleat status said "2 installs found" and the refusal of
+# cleat install named the one install by its two spellings. An entry that
+# stays is now written as it stood, so the scan names it once. cleat install
+# writes /usr/local/bin, so it still refuses the install in ~/.local/bin, by
+# its one name. ln, rm and sudo are recording stubs: a regression records a
+# line instead of writing to /usr/local/bin.
+@test "regression vNEXT: one cleat in a ~/.local/bin that is a link was counted as two installs" {
+  local away="$TEST_TEMP/li-elsewhere" stubs="$TEST_TEMP/li-stubs" c
+  mkdir -p "$away/bin" "$HOME/.local" "$stubs" "$TEST_TEMP/li-work"
+  ln -s "$away/bin" "$HOME/.local/bin"
+  ln -s "$CLI" "$away/bin/cleat"
+  for c in ln rm sudo; do
+    printf '#!/bin/sh\necho "STUB-%s $*"\n' "$c" > "$stubs/$c"
+    chmod +x "$stubs/$c"
+  done
+  cd "$TEST_TEMP/li-work"
+  run env PATH="$stubs:$HOME/.local/bin:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$HOME/.local/bin/cleat" status
+  refute_output --partial "li-elsewhere"
+  if [ ! -e /usr/local/bin/cleat ] && [ ! -e /opt/homebrew/bin/cleat ] && [ ! -e /home/linuxbrew/.linuxbrew/bin/cleat ]; then
+    refute_output --partial "installs found"
+  fi
+  run env PATH="$stubs:$HOME/.local/bin:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$HOME/.local/bin/cleat" install
+  cd "$TEST_TEMP"
+  assert_failure
+  refute_output --partial "li-elsewhere"
+  refute_output --partial "STUB-"
+  if [ ! -e /opt/homebrew/bin/cleat ] && [ ! -e /home/linuxbrew/.linuxbrew/bin/cleat ]; then
+    run grep -c "^ *$HOME/.local/bin/cleat" <<< "$(printf '%s\n' "$output" | sed 's/\x1b\[[0-9;]*m//g')"
+    assert_output "1"
+  fi
 }

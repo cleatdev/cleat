@@ -27790,7 +27790,7 @@ try "rt_safe_path_relative_project" "safe path: a project handed in empty or rel
 # No prefix of the text of an entry is compared with the roots by identity.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^        if _is_iroot "[$]_pre"; then return 1; fi$@        :@
+  s@^        if _is_iroot "[$]_pre"; then _cn=[$]_k; return 1; fi$@        :@
 }
 SED
 try "ru_identity_prefix" "safe path: a link of the project that leads out is dropped under every spelling" "$CLI" "$EDGE_CASES_BATS"
@@ -27888,6 +27888,25 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "rv_trailing_slash_kept" "safe path: an entry at or under the project is dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# ── The chain of the entry before ──
+# The chain answers "no link" for a prefix that is a link: the entry is
+# taken as its own physical path and its ancestors are not walked.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^            if \[\[ "[$]{_cl\[[$]_k\]}" == 1 \]\]; then _plain=0; fi$@            :@
+}
+SED
+try "rv_chain_link" "safe path: an entry that shares prefixes with the entry before is judged as fully" "$CLI" "$EDGE_CASES_BATS"
+
+# The chain answers "no root" for a prefix it never judged: a prefix is
+# taken over by its position alone.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if \[\[ [$]_k -lt [$]_cn && "[$]{_cp\[[$]_k\]}" == "[$]_pre" \]\]; then$@          if [[ $_k -lt $_cn ]]; then@
+}
+SED
+try "rv_chain_text" "safe path: an entry that shares prefixes with the entry before is judged as fully" "$CLI" "$EDGE_CASES_BATS"
 
 # ── cd is the builtin ──
 # The subshell of the rebuild keeps a function named cd.

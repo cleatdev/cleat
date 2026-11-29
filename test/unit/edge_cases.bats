@@ -1012,6 +1012,63 @@ WRAP
   assert_line "L=[$brew/opt/nodelib/] P=[$brew/opt/nodelib/libq.so]"
 }
 
+# The rule keeps the chain of the entry before: its prefixes by position with
+# their answers. An entry that shares a prefix with it takes those answers
+# and judges the rest. A link prefix taken over still makes the entry walk
+# its physical ancestors. A prefix at a place the chain held is taken over
+# only when its text is the same.
+@test "safe path: an entry that shares prefixes with the entry before is judged as fully as the first" {
+  _sp_tree
+  # Two entries through one link into the project: the second goes too.
+  ln -s "$SP/proj/.venv" "$SP/links/ve"
+  run _cleat_safe_path "$SP/links/ve:$SP/links/ve/bin:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  # A root at the place where the entry before had a host folder. /dev is
+  # a root the comparison by text does not hold, so only the chain can
+  # keep it.
+  run _cleat_safe_path "$SP/sys/bin:$SP/proj/.venv/bin:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin:$SP/sys/sbin"
+  local t
+  for t in /dev/shm /dev/fd /dev/pts; do
+    if [ -d "$t" ] && [ -x "$t" ]; then break; fi
+    t=""
+  done
+  if [ -n "$t" ]; then
+    run _cleat_safe_path "/usr/bin:$t" "$SP/proj" "$SP/home" "$SP_CFG"
+    assert_output "/usr/bin"
+  fi
+}
+
+# The judgments run in the C locale, the second net in the caller's. bash 5
+# warns when a locale the host lacks is set again: cleat sets it back
+# silently, so a cleat started under such an LC_ALL adds no line of its own.
+@test "safe path: the real binary under an LC_ALL the host lacks prints no setlocale line of its own" {
+  local proj="$TEST_TEMP/lc-project"
+  mkdir -p "$proj" "$TEST_TEMP/lc-tmp"
+  cd "$proj"
+  run env PATH="$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" LC_ALL=xx_YY.UTF-8 LD_LIBRARY_PATH="$TEST_TEMP:$proj" \
+    TMPDIR="$TEST_TEMP/lc-tmp" "$CLI" --version
+  cd "$TEST_TEMP"
+  assert_success
+  refute_output --regexp 'line [0-9]+: warning: setlocale'
+}
+
+# The second net folds the case of a letter outside ASCII only in the
+# caller's UTF-8 locale. On a disk that keeps case a folder named like the
+# project in another case is a folder of its own, so only the net drops it.
+@test "safe path: the second net runs in the caller's locale and folds a letter outside ASCII" {
+  _sp_tree
+  local loc="" l
+  for l in C.UTF-8 C.utf8 en_US.UTF-8; do
+    if LC_ALL="$l" bash -c 'shopt -s nocasematch; [[ "É" == "é" ]]' 2>/dev/null; then loc="$l"; break; fi
+  done
+  [ -n "$loc" ] || skip "no UTF-8 locale on this host"
+  mkdir -p "$SP/Écrit" "$SP/éCRIT/.venv/bin"
+  run env LC_ALL="$loc" bash -c 'source "$1" 2>/dev/null; _cleat_safe_path "$2/éCRIT/.venv/bin:$2/sys/bin" "$2/Écrit" "$2/home" "$2/home/.config/cleat"' _ "$CLI" "$SP"
+  assert_output "$SP/sys/bin"
+}
+
 # A session verb cleans the loader's lists once more at its gate, against the
 # directory it mounts: here a project handed in as the argument while the
 # working directory is elsewhere. The sourced CLI rebuilt nothing at its

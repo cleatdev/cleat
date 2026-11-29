@@ -142,13 +142,16 @@ _cleat_safe_path() {
     # goes unless it is absolute, holds no newline and can be entered now,
     # no prefix of its text cut at a slash is a root and, when the text is
     # not its own physical path, no physical ancestor is a root either. Sets
-    # _plain to 1 when the text is its own physical path. The prefixes judged
-    # within this call are kept in _seen (and _seenl for links), so a folder
-    # is asked once. Every judgment is made before the first cd.
-    _seen=$'\n'
-    _seenl=$'\n'
+    # _plain to 1 when the text is its own physical path. The chain of the
+    # entry judged before is kept by position: its prefixes that are no root
+    # in _cp, whether each is a link in _cl, how many in _cn. A prefix at the
+    # same position with the same text takes its answers. Every judgment is
+    # made before the first cd.
+    _cp=()
+    _cl=()
+    _cn=0
     _judge() {
-      local _n="$1" _pre="" _c _q _i=0 _hit=1 IFS=/
+      local _n="$1" _pre="" _c _q _i=0 _k=0 _hit=1 IFS=/
       _plain=1
       [[ "$_n" == /* && "$_n" != *$'\n'* ]] || return 1
       [[ -d "$_n" && -x "$_n" ]] || return 1
@@ -160,21 +163,27 @@ _cleat_safe_path() {
         fi
         if [[ "$_c" == . || "$_c" == .. ]]; then _plain=0; fi
         _pre="$_pre/$_c"
-        # A prefix is kept only after every shorter one, so past the first
-        # that is not kept no longer one is.
+        # Past the first prefix that differs from the chain no longer one is
+        # the same.
         if [[ "$_hit" == 1 ]]; then
-          if [[ "$_seen" == *$'\n'"$_pre"$'\n'* ]]; then continue; fi
-          if [[ "$_seenl" == *$'\n'"$_pre"$'\n'* ]]; then _plain=0; continue; fi
+          if [[ $_k -lt $_cn && "${_cp[$_k]}" == "$_pre" ]]; then
+            if [[ "${_cl[$_k]}" == 1 ]]; then _plain=0; fi
+            _k=$((_k + 1))
+            continue
+          fi
           _hit=0
         fi
-        if _is_iroot "$_pre"; then return 1; fi
+        if _is_iroot "$_pre"; then _cn=$_k; return 1; fi
+        _cp[$_k]="$_pre"
         if [[ -L "$_pre" ]]; then
           _plain=0
-          _seenl="$_seenl$_pre"$'\n'
+          _cl[$_k]=1
         else
-          _seen="$_seen$_pre"$'\n'
+          _cl[$_k]=0
         fi
+        _k=$((_k + 1))
       done
+      _cn=$_k
       if [[ "$_plain" == 0 ]]; then
         _q="$_n"
         while :; do
@@ -248,7 +257,12 @@ _cleat_safe_path() {
     # before. An entry goes when its text or its physical path is at or
     # under a root as written or as its physical path, case ignored as APFS
     # ignores it. It holds where inode numbers are not stable.
-    if [[ -n "$_lcset" ]]; then LC_ALL="$_lc"; else unset LC_ALL; fi
+    # Silenced: bash 5 warns when a locale the host lacks is set again.
+    if [[ -n "$_lcset" ]]; then
+      { LC_ALL="$_lc"; } 2>/dev/null
+    else
+      { unset LC_ALL; } 2>/dev/null
+    fi
     shopt -s nocasematch
     _roots=()
     _under() {
@@ -288,6 +302,7 @@ _cleat_safe_path() {
     _bad=":"
     if [[ "$_mode" == ldlib ]]; then _bad=":;"; fi
     _out=""
+    _outa=()
     _i=0
     while [[ $_i -lt ${#_kept[@]} ]]; do
       _e="${_kept[$_i]}"
@@ -323,11 +338,16 @@ _cleat_safe_path() {
         elif [[ "$_mode" == files || "$_mode" == preload || "$_mode" == insert ]]; then
           _out="$_out${_kg[$_i]}$_w"
         else
-          _out="$_out:$_w"
+          _outa+=("$_w")
         fi
       fi
       _i=$((_i + 1))
     done
+    # Joined once: bash 3.2 copies a growing string at every append.
+    if [[ ${#_outa[@]} -gt 0 ]]; then
+      IFS=:
+      _out="$_out:${_outa[*]}"
+    fi
     if [[ -z "$_mode" ]]; then
       printf '%s' "${_out:-$_SAFE_PATH_FALLBACK}"
     else

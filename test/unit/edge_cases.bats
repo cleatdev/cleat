@@ -1098,6 +1098,27 @@ _sp_phys() {
   assert_output "$SPP/f1/f2/x/bin:$SPP/f1/f2/x/sbin:$SPP/f1/f2/x/bin"
 }
 
+# The walk of HOME and the chains of the roots are taken at the first
+# judgment that passes the checks of its entry and reaches a prefix. A list
+# whose every entry goes by its text, by -d or by -x asks no -ef at all.
+@test "safe path: a list whose every entry is refused before a prefix never takes the roots" {
+  _sp_phys
+  local r="$SPP/f1/f2/f3/proj"
+  (set -x; _cleat_safe_path "$SPP/nothere/bin:relative/bin::~/bin:$SPP/nothere2" "$r" "$SPP/home" \
+    "$SP_CFG") > "$TEST_TEMP/sp-out" 2> "$TEST_TEMP/sp-trace"
+  run cat "$TEST_TEMP/sp-out"
+  assert_output "/usr/bin:/bin:/usr/sbin:/sbin"
+  run grep -c -e ' -ef ' -e '_ht=' "$TEST_TEMP/sp-trace"
+  assert_output 0
+  # One entry that passes takes them, and the second net runs.
+  (set -x; _cleat_safe_path "$SPP/nothere/bin:$SPP/sys/bin" "$r" "$SPP/home" "$SP_CFG") \
+    > "$TEST_TEMP/sp-out" 2> "$TEST_TEMP/sp-trace"
+  run cat "$TEST_TEMP/sp-out"
+  assert_output "$SPP/sys/bin"
+  run grep -c ' -ef ' "$TEST_TEMP/sp-trace"
+  refute_output 0
+}
+
 # A Mac reaches its data volume a second way with no link in the text. /.vol
 # names a folder by its device and inode.
 @test "safe path: a folder of the project spelled through the data volume of a Mac goes" {

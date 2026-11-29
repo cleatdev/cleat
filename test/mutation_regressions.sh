@@ -27706,9 +27706,11 @@ try "rr1_safe_path_called" "a tool the box put into a PATH entry inside the proj
 
 # The project is no root.
 cat > "$SED_TMP" << 'SED'
-/^_cleat_safe_path()/,/^}$/{
+/^_cleat_roots_prep()/,/^}$/{
   s@ else _add_iroot "[$]_proj"; fi$@ fi@
-  s@^      _add_root "[$]_proj"$@      :@
+}
+/^_cleat_safe_path()/,/^}$/{
+  s@^        _add_root "[$]_proj"$@        :@
 }
 SED
 try "rr1_safe_path_project" "safe path: an entry at or under the project is dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27740,18 +27742,20 @@ try "rr1_safe_path_relative" "safe path: empty, relative and missing entries are
 # The config directory and the two mounts of HOME are no roots.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^    _add_root "[$]_cfg"$@    :@
-  s@^      _add_root "[$]_home/[.]claude"$@      :@
-  s@^    if \[\[ "[$]_cfg" == /\* \]\]; then _add_iroot "[$]_cfg"; fi$@    :@
-  s@^      _add_iroot "[$]_home/[.]claude"$@      :@
+  s@^      _add_root "[$]_cfg"$@      :@
+  s@^        _add_root "[$]_home/[.]claude"$@        :@
+}
+/^_cleat_roots_prep()/,/^}$/{
+  s@^  if \[\[ "[$]_cfg" == /\* \]\]; then _add_iroot "[$]_cfg"; fi$@  :@
+  s@^    _add_iroot "[$]_home/[.]claude"$@    :@
 }
 SED
 try "rr1_safe_path_mounts" "safe path: cleat's config directory, ~/.claude and ~/.config/gh are dropped" "$CLI" "$EDGE_CASES_BATS"
 
 # A project that holds HOME is a root as any other.
 cat > "$SED_TMP" << 'SED'
-/^_cleat_safe_path()/,/^}$/{
-  s@^    if _holds_home "[$]_proj"; then _proj_home=1; else@    if false; then _proj_home=1; else@
+/^_cleat_roots_prep()/,/^}$/{
+  s@^  if _holds_home "[$]_proj"; then _proj_home=1; else@  if false; then _proj_home=1; else@
 }
 SED
 try "rr1_safe_path_home_project" "safe path: a project that holds HOME keeps the entries of HOME" "$CLI" "$EDGE_CASES_BATS"
@@ -27794,8 +27798,8 @@ try "rt_safe_path_slashes" "safe path: an entry or a project spelled with two le
 
 # A project handed in empty or relative adds no root.
 cat > "$SED_TMP" << 'SED'
-/^_cleat_safe_path()/,/^}$/{
-  s@^    \[\[ "[$]_proj" == /\* \]\] || _proj=[.]$@    :@
+/^_cleat_roots_prep()/,/^}$/{
+  s@^  \[\[ "[$]_proj" == /\* \]\] || _proj=[.]$@  :@
 }
 SED
 try "rt_safe_path_relative_project" "safe path: a project handed in empty or relative" "$CLI" "$EDGE_CASES_BATS"
@@ -27841,9 +27845,9 @@ try "ru_second_net" "safe path: an entry under the project spelled in another ca
 
 # /proc and /dev are no roots.
 cat > "$SED_TMP" << 'SED'
-/^_cleat_safe_path()/,/^}$/{
-  s@^    _add_iroot /proc$@    :@
-  s@^    _add_iroot /dev$@    :@
+/^_cleat_roots_prep()/,/^}$/{
+  s@^  _add_iroot /proc$@  :@
+  s@^  _add_iroot /dev$@  :@
 }
 SED
 try "ru_magic_roots" "safe path: /proc and /dev are roots and so is a link outside that leads into one" "$CLI" "$EDGE_CASES_BATS"
@@ -28255,6 +28259,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_locale_box_pinned" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
+
+# The roots and their chains taken before the first judgment again: a call
+# whose every entry is refused by text, -d or -x asks -ef of every root.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    _cp=()$@    _cp=(); _cleat_roots_prep@
+}
+SED
+try "cja_safe_path_lazy_roots" "a list whose every entry is refused before a prefix never takes the roots" "$CLI" "$EDGE_CASES_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

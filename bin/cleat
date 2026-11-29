@@ -175,6 +175,102 @@ _cleat_locale_pin
 # it passes by the folder it reaches at the start and the box can turn the
 # inner link while cleat runs.
 _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
+# The roots of _cleat_safe_path and their chains, taken by it once, at the
+# first judgment that passes its checks of the entry and reaches a prefix
+# (or for the second net when an entry stayed without one). A call whose
+# every entry is refused by its text, by -d or by -x never takes them. It
+# runs in the subshell of _cleat_safe_path and sets its variables. Defined
+# here and not in that subshell: a definition there is copied at every call.
+_cleat_roots_prep() {
+  local IFS=$' \t\n'
+  _pd=1
+  # The data volume of a Mac, the second way to its folders.
+  _sysd=""
+  if [[ -d /System/Volumes/Data ]]; then _sysd=/System/Volumes/Data; fi
+  # HOME and its ancestors up to /, by identity: HOME, HOME/.. and so on,
+  # top down in _ht (HOME last), _hn of them. _hok is 1 when / was
+  # reached, _hsys 1 when the walk passed the data volume of a Mac.
+  # Bounded.
+  _ht=()
+  _hn=0
+  _hok=0
+  _hsys=0
+  if [[ "$_home" == /* ]]; then
+    _h="$_home"
+    while [[ $_hn -lt 256 && -d "$_h" ]]; do
+      if [[ "$_h" -ef / ]]; then _hok=1; break; fi
+      if [[ -n "$_sysd" && "$_h" -ef "$_sysd" ]]; then _hsys=1; fi
+      _ht=("$_h" ${_ht[@]+"${_ht[@]}"})
+      _h="$_h/.."
+      _hn=$((_hn + 1))
+    done
+  fi
+  [[ "$_proj" == /* ]] || _proj=.
+  _proj_home=0
+  if _holds_home "$_proj"; then _proj_home=1; else _add_iroot "$_proj"; fi
+  if [[ "$_cfg" == /* ]]; then _add_iroot "$_cfg"; fi
+  if [[ "$_home" == /* ]]; then
+    _add_iroot "$_home/.claude"
+    _add_iroot "$_home/.config/gh"
+  fi
+  _add_iroot /proc
+  _add_iroot /dev
+  _add_iroot /.vol
+  # The chain of each root, taken once: its physical ancestors, found by
+  # the two-dots walk (the root, its /.. and so on until that is /), top
+  # down from _rs in _ra, _rd of them. A root written under HOME stops
+  # where the walk reaches HOME and takes the walk of HOME above it
+  # (_ht). A folder of one name that is no link stands right under /.
+  # Bounded. A chain that cannot be read is no candidate: that root (in
+  # _cu) is compared at every depth. So is a chain that passes the data
+  # volume of a Mac, which the model of one physical path per folder
+  # does not hold there. _call lists the roots whose chain was read.
+  _hu=0
+  if [[ "$_hok" == 1 && "$_hsys" == 0 && $_hn -gt 0 ]]; then _hu=1; fi
+  _ra=()
+  _rs=()
+  _rd=()
+  _call=""
+  _cu=""
+  _j=0
+  while [[ $_j -lt ${#_iroots[@]} ]]; do
+    _q="${_iroots[$_j]}"
+    _rs[$_j]=${#_ra[@]}
+    _m=0
+    _ok=0
+    if [[ "$_q" == /* && "${_q#/}" != */* && ! -L "$_q" ]]; then
+      _ra+=("$_q")
+      _rd[$_j]=1
+      _call="$_call${_call:+/}$_j"
+      _j=$((_j + 1))
+      continue
+    fi
+    _up=0
+    [[ "$_hu" == 0 || "$_q" != "$_home"/* ]] || _up=1
+    _rt=()
+    while [[ $_m -lt 256 && -d "$_q" ]]; do
+      if [[ "$_up" == 1 && "$_q" -ef "$_home" ]]; then _ok=2; break; fi
+      if [[ "$_q" -ef / ]]; then _ok=1; break; fi
+      if [[ -n "$_sysd" && "$_q" -ef "$_sysd" ]]; then break; fi
+      _rt[$_m]="$_q"
+      _q="$_q/.."
+      _m=$((_m + 1))
+    done
+    if [[ "$_ok" == 0 ]]; then
+      _rd[$_j]=0
+      _cu="$_cu${_cu:+/}$_j"
+    else
+      if [[ "$_ok" == 2 ]]; then _ra+=("${_ht[@]}"); fi
+      while [[ $_m -gt 0 ]]; do
+        _m=$((_m - 1))
+        _ra+=("${_rt[$_m]}")
+      done
+      _rd[$_j]=$((${#_ra[@]} - ${_rs[$_j]}))
+      _call="$_call${_call:+/}$_j"
+    fi
+    _j=$((_j + 1))
+  done
+}
 # _cleat_safe_path LIST PROJECT HOME CONFIG [MODE]. Without MODE LIST is PATH.
 # MODE dirs: a directory list, printed empty when nothing is left. MODE ldlib:
 # the same, a semicolon parts it too. MODE files: a file list parted by
@@ -214,27 +310,6 @@ _cleat_safe_path() {
     _lc="${LC_ALL-}"
     _lcset="${LC_ALL+x}"
     LC_ALL=C
-    # The data volume of a Mac, the second way to its folders.
-    _sysd=""
-    if [[ -d /System/Volumes/Data ]]; then _sysd=/System/Volumes/Data; fi
-    # HOME and its ancestors up to /, by identity: HOME, HOME/.. and so on,
-    # top down in _ht (HOME last), _hn of them. _hok is 1 when / was
-    # reached, _hsys 1 when the walk passed the data volume of a Mac.
-    # Bounded.
-    _ht=()
-    _hn=0
-    _hok=0
-    _hsys=0
-    if [[ "$_home" == /* ]]; then
-      _h="$_home"
-      while [[ $_hn -lt 256 && -d "$_h" ]]; do
-        if [[ "$_h" -ef / ]]; then _hok=1; break; fi
-        if [[ -n "$_sysd" && "$_h" -ef "$_sysd" ]]; then _hsys=1; fi
-        _ht=("$_h" ${_ht[@]+"${_ht[@]}"})
-        _h="$_h/.."
-        _hn=$((_hn + 1))
-      done
-    fi
     # Whether $1 is HOME or an ancestor of it, by identity: each step of the
     # walk of HOME and / are tested with -ef. No when a step cannot be read,
     # so the project stays a root.
@@ -247,71 +322,8 @@ _cleat_safe_path() {
       if [[ "$_hok" == 1 ]] && [[ / -ef "$1" ]]; then return 0; fi
       return 1
     }
-    [[ "$_proj" == /* ]] || _proj=.
-    _proj_home=0
-    if _holds_home "$_proj"; then _proj_home=1; else _add_iroot "$_proj"; fi
-    if [[ "$_cfg" == /* ]]; then _add_iroot "$_cfg"; fi
-    if [[ "$_home" == /* ]]; then
-      _add_iroot "$_home/.claude"
-      _add_iroot "$_home/.config/gh"
-    fi
-    _add_iroot /proc
-    _add_iroot /dev
-    _add_iroot /.vol
-    # The chain of each root, taken once before the judgments: its physical
-    # ancestors, found by the two-dots walk (the root, its /.. and so on
-    # until that is /), top down from _rs in _ra, _rd of them. A root written
-    # under HOME stops where the walk reaches HOME and takes the walk of HOME
-    # above it (_ht). A folder of one name that is no link stands right
-    # under /. Bounded. A chain that cannot be read is no candidate: that
-    # root (in _cu) is compared at every depth. So is a chain that passes the
-    # data volume of a Mac, which the model of one physical path per folder
-    # does not hold there. _call lists the roots whose chain was read.
-    _hu=0
-    if [[ "$_hok" == 1 && "$_hsys" == 0 && $_hn -gt 0 ]]; then _hu=1; fi
-    _ra=()
-    _rs=()
-    _rd=()
-    _call=""
-    _cu=""
-    _j=0
-    while [[ $_j -lt ${#_iroots[@]} ]]; do
-      _q="${_iroots[$_j]}"
-      _rs[$_j]=${#_ra[@]}
-      _m=0
-      _ok=0
-      if [[ "$_q" == /* && "${_q#/}" != */* && ! -L "$_q" ]]; then
-        _ra+=("$_q")
-        _rd[$_j]=1
-        _call="$_call${_call:+/}$_j"
-        _j=$((_j + 1))
-        continue
-      fi
-      _up=0
-      [[ "$_hu" == 0 || "$_q" != "$_home"/* ]] || _up=1
-      _rt=()
-      while [[ $_m -lt 256 && -d "$_q" ]]; do
-        if [[ "$_up" == 1 && "$_q" -ef "$_home" ]]; then _ok=2; break; fi
-        if [[ "$_q" -ef / ]]; then _ok=1; break; fi
-        if [[ -n "$_sysd" && "$_q" -ef "$_sysd" ]]; then break; fi
-        _rt[$_m]="$_q"
-        _q="$_q/.."
-        _m=$((_m + 1))
-      done
-      if [[ "$_ok" == 0 ]]; then
-        _rd[$_j]=0
-        _cu="$_cu${_cu:+/}$_j"
-      else
-        if [[ "$_ok" == 2 ]]; then _ra+=("${_ht[@]}"); fi
-        while [[ $_m -gt 0 ]]; do
-          _m=$((_m - 1))
-          _ra+=("${_rt[$_m]}")
-        done
-        _rd[$_j]=$((${#_ra[@]} - ${_rs[$_j]}))
-        _call="$_call${_call:+/}$_j"
-      fi
-      _j=$((_j + 1))
-    done
+    # 1 once _cleat_roots_prep took the roots and their chains.
+    _pd=0
     # The rule, the one place it is decided for every list. The directory $1
     # goes unless it is absolute, holds no newline and can be entered now,
     # no prefix of its text cut at a slash is a root and, when the text is
@@ -376,6 +388,9 @@ _cleat_safe_path() {
           if [[ $_k -gt 0 ]]; then
             _c2="${_cc[$((_k - 1))]}"
           else
+            # The first prefix of the first entry that reaches one takes
+            # the roots: no chain is kept before it.
+            [[ "$_pd" == 1 ]] || _cleat_roots_prep
             _c2="$_call"
           fi
           if [[ "$_c2" == L ]]; then
@@ -486,6 +501,9 @@ _cleat_safe_path() {
       done
       IFS=$' \t\n'
     fi
+    # An entry that stayed without a prefix (/ or a bare name of a file
+    # list) still needs the roots of the second net.
+    if [[ ${#_kept[@]} -gt 0 && "$_pd" == 0 ]]; then _cleat_roots_prep; fi
     # The second net, behind identity: the comparison by text of the rounds
     # before. An entry goes when its text or its physical path is at or
     # under a root as written or as its physical path, case ignored as APFS
@@ -519,14 +537,16 @@ _cleat_safe_path() {
       if [[ -n "$_ph" ]]; then _roots+=("$_ph"); fi
       return 0
     }
-    if [[ "$_proj_home" == 0 ]]; then
-      if [[ "$_proj" == . ]] && cd -P . 2>/dev/null; then _proj="$PWD"; fi
-      _add_root "$_proj"
-    fi
-    _add_root "$_cfg"
-    if [[ "$_home" == /* ]]; then
-      _add_root "$_home/.claude"
-      _add_root "$_home/.config/gh"
+    if [[ "$_pd" == 1 ]]; then
+      if [[ "$_proj_home" == 0 ]]; then
+        if [[ "$_proj" == . ]] && cd -P . 2>/dev/null; then _proj="$PWD"; fi
+        _add_root "$_proj"
+      fi
+      _add_root "$_cfg"
+      if [[ "$_home" == /* ]]; then
+        _add_root "$_home/.claude"
+        _add_root "$_home/.config/gh"
+      fi
     fi
     # What is written: an entry that stays is written exactly as it stood in
     # the list. The physical path of an entry that is not its own is taken

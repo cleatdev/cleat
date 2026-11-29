@@ -28269,6 +28269,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cja_safe_path_lazy_roots" "a list whose every entry is refused before a prefix never takes the roots" "$CLI" "$EDGE_CASES_BATS"
 
+# The chain of a root built from its text in place of the two-dots walk (B3 of
+# the check of round 1): a root given through a link gets the depth and the
+# ancestors of the link. The second net still drops the entry, so the bite is
+# the identity step the test reads in the trace.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_roots_prep()/,/^}$/{
+  s@^      _q="[$]_q/[.][.]"$@      _q="${_q%/*}"; _q="${_q:-/}"@
+}
+SED
+try "cja_root_chain_text" "a root given through a link is held by its physical chain" "$CLI" "$EDGE_CASES_BATS"
+
 # An entry under /dev/fd/ asked of the test builtin again: bash 3.2 ends with
 # a bus error on a long name there, bash 5 asks -d of it (the trace).
 cat > "$SED_TMP" << 'SED'

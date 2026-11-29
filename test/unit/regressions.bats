@@ -16586,7 +16586,20 @@ WRAP
 # every comparison the start makes. Those of a folder of the far tree stop at
 # the tree itself.
 @test "regression vNEXT: the start compared every folder of a far disk in PATH with every root" {
-  local far proj="$TEST_TEMP/fd-project" p="" d
+  local far proj="$TEST_TEMP/fd-project" p="" d q="$TEST_TEMP" n=0
+  # Where the two dots of a folder lead to the data volume of a Mac before /,
+  # the chain of a root under TEST_TEMP cannot be read and that root is
+  # compared with every prefix, the far ones too. Found by -ef, as the code
+  # finds it.
+  if [ -d /System/Volumes/Data ]; then
+    while [ "$n" -lt 256 ] && ! [ "$q" -ef / ]; do
+      if [ "$q" -ef /System/Volumes/Data ]; then
+        skip "the folders of this host lead to the data volume of a Mac before /"
+      fi
+      q="$q/.."
+      n=$((n + 1))
+    done
+  fi
   mkdir -p "$TEST_TEMP/fd-far" "$proj"
   far="$(cd -P "$TEST_TEMP/fd-far" && pwd -P)"
   for d in WINDOWS/system32 WINDOWS/System32/Wbem "Program Files/Git/cmd" "Program Files/nodejs" \

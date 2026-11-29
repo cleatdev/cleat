@@ -1085,6 +1085,13 @@ _sp_phys() {
   run _cleat_safe_path "$SPP/f1/f2/f3/proj/.venv/bin:$SPP/f1/f2/f3/other/bin" "$SPP/links/deep" \
     "$SPP/home" "$SP_CFG"
   assert_output "$SPP/f1/f2/f3/other/bin"
+  # The identity step itself: the project's folder, at the depth of the
+  # physical chain, is asked of the root as it was given. The second net
+  # drops the entry by text too, so only the trace tells the two apart.
+  (set -x; _cleat_safe_path "$SPP/f1/f2/f3/proj/.venv/bin" "$SPP/links/deep" "$SPP/home" \
+    "$SP_CFG") > /dev/null 2> "$TEST_TEMP/sp-trace"
+  run grep -c -F -- "[[ $SPP/f1/f2/f3/proj -ef $SPP/links/deep ]]" "$TEST_TEMP/sp-trace"
+  assert_success
 }
 
 @test "safe path: an entry that takes over a prefix keeps the candidates that prefix left" {
@@ -1096,6 +1103,13 @@ _sp_phys() {
   run _cleat_safe_path "$SPP/f1/f2/x/bin:$SPP/f1/f2/x/sbin:$r/.venv/bin:$SPP/f1/f2/x/bin" "$r" \
     "$SPP/home" "$SP_CFG"
   assert_output "$SPP/f1/f2/x/bin:$SPP/f1/f2/x/sbin:$SPP/f1/f2/x/bin"
+  # The third entry took over the candidates left after f1/f2, so the
+  # project is asked of its own folder there. With the candidates left
+  # after f1/f2/x it would not be. Only the second net would drop it then.
+  (set -x; _cleat_safe_path "$SPP/f1/f2/x/sbin:$r/.venv/bin" "$r" "$SPP/home" "$SP_CFG") \
+    > /dev/null 2> "$TEST_TEMP/sp-trace"
+  run grep -c -F -- "[[ $r -ef $r ]]" "$TEST_TEMP/sp-trace"
+  assert_success
 }
 
 # The walk of HOME and the chains of the roots are taken at the first

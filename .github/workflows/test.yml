@@ -87,6 +87,12 @@ jobs:
         # which test.sh counts as a missing tool, so the budget of 0 below
         # fails the job. Every suite leg installs it for that reason.
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
+      # A natural-language locale for the tests of the collation pin
+      # (test/unit/collation.bats and one test of each script family). They
+      # skip where the host has none, so a runner that cannot make it goes on.
+      - name: Generate en_US.UTF-8 (the collation tests)
+        continue-on-error: true
+        run: sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation tests skip"
       - name: Bash version
         run: bash --version
       # What the shell, the locale and awk of this runner do with a range, a
@@ -134,6 +140,12 @@ jobs:
           submodules: recursive
       - name: Install inotify-tools (exercise the inotifywait watcher branch) and tmux (the screen tests)
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
+      # A natural-language locale for the tests of the collation pin
+      # (test/unit/collation.bats and one test of each script family). They
+      # skip where the host has none, so a runner that cannot make it goes on.
+      - name: Generate en_US.UTF-8 (the collation tests)
+        continue-on-error: true
+        run: sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation tests skip"
       - name: Bash and coreutils versions
         run: bash --version | head -1; cp --version | head -1
       - name: Run suite shard ${{ matrix.shard }}/4
@@ -185,6 +197,12 @@ jobs:
           submodules: recursive
       - name: Bash version
         run: bash --version
+      # The four registry entries of the collation pin bite only under a
+      # natural-language locale: their tests skip without one and the entries
+      # would read as missed.
+      - name: Generate en_US.UTF-8 (the collation entries)
+        continue-on-error: true
+        run: sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation entries read as missed"
       - name: Install socat (the OAuth forward mutations drive the real one)
         run: sudo apt-get update && sudo apt-get install -y socat
       - name: Mutation test the regression registry, shard ${{ matrix.shard }}/20
@@ -437,6 +455,12 @@ jobs:
         run: bash --version | head -1; uname -m
       - name: Install inotify-tools (exercise the inotifywait watcher branch) and tmux (the screen tests)
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
+      # A natural-language locale for the tests of the collation pin
+      # (test/unit/collation.bats and one test of each script family). They
+      # skip where the host has none, so a runner that cannot make it goes on.
+      - name: Generate en_US.UTF-8 (the collation tests)
+        continue-on-error: true
+        run: sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation tests skip"
       - name: Run suite shard ${{ matrix.shard }}/4
         env:
           TEST_SHARD_TOTAL: '4'
@@ -533,6 +557,13 @@ jobs:
         shell: wsl-bash {0}
         run: |
           sudo apt-get update && sudo apt-get install -y jq socat inotify-tools tmux
+      # The collation tests want a natural-language locale. The WSL rootfs may
+      # lack the locales package. They skip where none can be made.
+      - name: Generate en_US.UTF-8 (inside WSL2, the collation tests)
+        continue-on-error: true
+        shell: wsl-bash {0}
+        run: |
+          sudo apt-get install -y locales && sudo locale-gen en_US.UTF-8 || echo "could not generate en_US.UTF-8, the collation tests skip"
       # The first run here ran out of time where the rebuild of PATH asked
       # every folder under /mnt/c. This says how many entries PATH holds there
       # and what a rebuild costs. It never fails.

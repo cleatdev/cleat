@@ -594,6 +594,21 @@ SH
   assert_output --partial "at most 12 characters"
 }
 
+@test "check: a bottle name with an upper case letter is refused under a natural-language locale" {
+  local loc how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  for how in LANG LC_ALL; do
+    run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" PATH="$BIN:$PATH" \
+      CLEAT_FACTS_DD_DIR="$TEST_TEMP/dd-check" CLEAT_FACTS_DD_APP="$TEST_TEMP/no-app" \
+      bash "$TREE/test/e2e/check.sh" --logs "$TEST_TEMP/logs" --only real --bottle-name My
+    assert_failure 2
+    assert_output --partial "--bottle-name takes lowercase letters and digits"
+  done
+  run grep -c '^bottle ' "$CALLS"
+  assert_output "0"
+}
+
 @test "check --native on a Mac: the harness runs on this machine's engine with the shipped validated line" {
   echo Darwin > "$STUB/uname"
   check --full --native

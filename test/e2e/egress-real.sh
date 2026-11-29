@@ -14,6 +14,11 @@
 # associative arrays, no mapfile, no sed -i, no GNU-only flags, no timeout(1).
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
+# Every range of a pattern here reads ASCII in every locale, as in bin/cleat:
+# a LC_ALL that names a locale gives its value to LANG and the other
+# categories. The collation is C.
+case "${LC_ALL-}" in "" | C | POSIX) ;; *) { LANG="$LC_ALL"; LC_CTYPE="$LC_ALL"; LC_NUMERIC="$LC_ALL"; LC_TIME="$LC_ALL"; LC_MONETARY="$LC_ALL"; LC_MESSAGES="$LC_ALL"; export LANG LC_CTYPE LC_NUMERIC LC_TIME LC_MONETARY LC_MESSAGES; unset LC_ALL; } 2>/dev/null ;; esac
+{ LC_COLLATE=C; export LC_COLLATE; } 2>/dev/null
 
 E2E_IMAGE="cleat-mtval"
 E2E_HASH_LABEL="sh.cleat.e2e-docker-hash"

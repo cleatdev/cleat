@@ -16681,3 +16681,24 @@ FIXTURE
   run grep -c '^docker run' "$DOCKER_CALLS"
   assert_output 0
 }
+
+# The first run on macOS (2026-11-29). The test scripts that run on a Mac host
+# read a range of a pattern by the collation of its terminal, where bash 3.2
+# took My as lowercase letters. Each pins the collation now as bin/cleat
+# does. test.sh is the one every leg starts: its regex of the shard count took
+# a superscript two under a natural-language locale on every bash.
+@test "regression vNEXT: test.sh took a shard count with a superscript two in a terminal with a natural-language locale" {
+  local loc h="$TEST_TEMP/runner-shard" how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  mkdir -p "$h/test/unit" "$h/test/lib"
+  cp "$PROJECT_ROOT/test.sh" "$h/test.sh"
+  cp "$PROJECT_ROOT/test/lib/testlock.sh" "$h/test/lib/testlock.sh"
+  ln -s "$PROJECT_ROOT/test/bats" "$h/test/bats"
+  for how in LANG LC_ALL; do
+    run env -u LANG -u LC_ALL -u LC_COLLATE -u TEST_SHARD_INDEX -u TEST_MAX_SKIPPED "$how=$loc" \
+      TEST_SHARD_TOTAL=2² bash "$h/test.sh" < /dev/null
+    assert_failure
+    assert_output --partial "TEST_SHARD_TOTAL must be a positive integer"
+  done
+}

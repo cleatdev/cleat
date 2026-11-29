@@ -162,6 +162,25 @@ harness"
   assert_output "0"
 }
 
+# A digit range of the CI legs script took a superscript two under a
+# natural-language locale on bash 3.2, and the test of the number behind it
+# said a raw error. The script pins the collation.
+@test "ci legs: a need of memory with a superscript two is no number under a natural-language locale" {
+  local loc how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  export CLEAT_E2E_CI_ROOT="$TEST_TEMP/ci"
+  for how in LANG LC_ALL; do
+    : > "$OWNED_CALLS"
+    run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" CLEAT_E2E_LINT_NEED_MB=2²000 \
+      CLEAT_E2E_LINT_MEM_AVAILABLE_MB=4000 "$PROJECT_ROOT/test/e2e/ci-legs.sh" --only lint
+    assert_failure
+    refute_output --partial "integer expression"
+    run grep -c '^shellcheck' "$OWNED_CALLS"
+    assert_output "0"
+  done
+}
+
 # A leg that needs an engine made for a test is skipped where the file is
 # missing. A run that skipped a leg it was asked for ends as failed and names
 # the leg, so --all on the wrong host never reads as a pass.

@@ -80,6 +80,21 @@ _leg_tree_copy() {
   assert_failure 2
 }
 
+# Under a natural-language locale bash 3.2 took a superscript two inside
+# [1-8]. The script pins the collation.
+@test "bsd leg: a job count with a superscript two is refused under a natural-language locale" {
+  local loc how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  for how in LANG LC_ALL; do
+    run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" PATH="$TEST_TEMP/stubbin:$PATH" "$LEG" --jobs ² --list
+    assert_failure 2
+    assert_output --partial "--jobs takes a number from 1 to 8"
+  done
+  run cat "$LEG_DOCKER_CALLS"
+  assert_output ""
+}
+
 @test "bsd leg: --help names the refusal and the last line's promise" {
   run "$LEG" --help
   assert_success

@@ -37,6 +37,11 @@
 # far as --list and its refusal (test/unit/e2e_bottle.bats).
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
+# Every range of a pattern here reads ASCII in every locale, as in bin/cleat:
+# a LC_ALL that names a locale gives its value to LANG and the other
+# categories. The collation is C.
+case "${LC_ALL-}" in "" | C | POSIX) ;; *) { LANG="$LC_ALL"; LC_CTYPE="$LC_ALL"; LC_NUMERIC="$LC_ALL"; LC_TIME="$LC_ALL"; LC_MONETARY="$LC_ALL"; LC_MESSAGES="$LC_ALL"; export LANG LC_CTYPE LC_NUMERIC LC_TIME LC_MONETARY LC_MESSAGES; unset LC_ALL; } 2>/dev/null ;; esac
+{ LC_COLLATE=C; export LC_COLLATE; } 2>/dev/null
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SELF_DIR/../.." && pwd)"

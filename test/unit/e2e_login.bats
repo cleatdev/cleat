@@ -84,6 +84,29 @@ wait_for_file() {
   assert_output "keep"
 }
 
+# The sign-in cases and the harness they hand over to hold their root to
+# letters, digits and four marks. Under a natural-language locale bash 3.2
+# took a letter with an accent there. Both scripts pin the collation.
+@test "sign-in cases: a root with a letter with an accent is refused under a natural-language locale" {
+  local loc how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP/bin/docker"
+  chmod +x "$TEST_TEMP/bin/docker"
+  for how in LANG LC_ALL; do
+    run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" PATH="$TEST_TEMP/bin:$PATH" \
+      CLEAT_E2E_LOGIN_ROOT="$TEST_TEMP/rooté" bash "$E2E_DIR/egress-login.sh"
+    assert_failure
+    assert_output --partial "CLEAT_E2E_LOGIN_ROOT may hold only letters, digits, / . _ and -"
+    run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" PATH="$TEST_TEMP/bin:$PATH" \
+      CLEAT_E2E_ROOT="$TEST_TEMP/rooté" bash "$E2E_DIR/egress-real.sh"
+    assert_failure
+    assert_output --partial "CLEAT_E2E_ROOT may hold only letters, digits, / . _ and -"
+  done
+  run ls "$TEST_TEMP"
+  refute_output --partial "rooté"
+}
+
 @test "sign-in bites: a work directory that carries the mark is emptied and used again" {
   mkdir -p "$TEST_TEMP/root-bites"
   : > "$TEST_TEMP/root-bites/.cleat-e2e-login-bites"

@@ -179,6 +179,23 @@ exec mtbottle-t1 sh -c mkdir -p /work && chown dev:dev /work"
   done
 }
 
+# A range of a pattern follows the collation of the locale: bash 3.2 of a Mac
+# took My as lowercase letters under en_US.UTF-8. The script pins it.
+@test "bottle: a name with an upper case letter is refused under a natural-language locale" {
+  local loc how n
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  for how in LANG LC_ALL; do
+    for n in My café; do
+      : > "$BOTTLE_CALLS"
+      run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" "$BOTTLE_SH" up "$n"
+      assert_failure
+      run cat "$BOTTLE_CALLS"
+      assert_output ""
+    done
+  done
+}
+
 @test "bottle: down removes the bottle with its volume and never a volume that is not a bottle's" {
   _a_bottle t1
   : > "$BOTTLE_STATE/v-mtbottle-t1-data"

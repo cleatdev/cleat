@@ -227,6 +227,20 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_failure
 }
 
+@test "prove-claude-bites: a root with a letter with an accent is refused under a natural-language locale" {
+  local loc how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  for how in LANG LC_ALL; do
+    run env -u LANG -u LC_ALL -u LC_COLLATE "$how=$loc" CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/rooté" \
+      PATH="$TEST_TEMP/stubbin:$PATH" bash "$E2E/prove-claude-bites.sh" --only deny-that-denies-nothing
+    assert_failure
+    assert_output --partial "the work directory may hold only letters, digits, / . _ and -"
+  done
+  run ls "$TEST_TEMP"
+  refute_output --partial "rooté"
+}
+
 @test "prove-claude-bites: a break whose ending the script does not know stops the check" {
   # A copy of the script with one ending misspelt. It looks for the CLI and
   # the case script where the tree keeps them, two directories above itself.

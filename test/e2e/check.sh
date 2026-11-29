@@ -811,8 +811,10 @@ out_gone() {
   # write and writes it with the next line bash prints, wherever that goes.
   # The first run on a Mac had the line of the progress or the head of the
   # table on stderr before the line below. An empty write sends it into
-  # /dev/null first.
-  printf '' 2>/dev/null || :
+  # /dev/null first. Its format must not be empty: bash 3.2 returns from
+  # printf '' before it reaches the flush. A format with an empty argument
+  # flushes on bash 3.2 and on bash 5.
+  printf '%s' '' 2>/dev/null || :
   GONE_LINE="check: nothing reads the output of this check any more, so no more of it is written. Nothing else changes: its exit status is its verdict and its logs are in $LOGS"
   # The line goes to stderr as it stood. Should that be the same pipe, what
   # bash says of the failed write goes nowhere. While a command is watched

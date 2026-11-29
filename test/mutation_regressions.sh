@@ -28126,6 +28126,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ru_docker_lost_tilde_line" "docker behind a PATH entry written with a tilde is named as written" "$CLI" "$SMOKE_BATS"
 
+# A tilde entry read as HOME although HOME is not absolute: the folder of
+# that relative name under the working directory got the tilde note.
+cat > "$SED_TMP" << 'SED'
+/^_docker_left_out()/,/^}$/{
+  s@^    if \[\[ "[$]{HOME-}" == /\* \]\]; then$@    if :; then@
+}
+SED
+try "rv_docker_tilde_home_absolute" "docker behind a PATH entry written with a tilde is named as written" "$CLI" "$SMOKE_BATS"
+
 # The note on stdout.
 cat > "$SED_TMP" << 'SED'
 /^_say_docker_left_out()/,/^}$/{

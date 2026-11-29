@@ -4063,6 +4063,16 @@ _dk_run() {                              # <PATH> <args...>
   run _dk_run "~:$DK_FARM" ps
   assert_line --index 1 --partial "    "$'\e'"[2m~"$'\e'
   assert_line --index 2 --partial "Only bash reads a tilde in PATH. Write the folder as a full path."
+  # A HOME that is not absolute is no home a tilde could stand for: no
+  # tilde note, even where a folder of that relative name holds a docker.
+  mkdir -p "$TEST_TEMP/dk-rel/relhome/dkt"
+  cp "$DK/bin/docker" "$TEST_TEMP/dk-rel/relhome/dkt/docker"
+  cd "$TEST_TEMP/dk-rel"
+  run _portable_timeout 30 env PATH="~/dkt:$DK_FARM" HOME=relhome XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 "$CLI" ps
+  cd "$TEST_TEMP"
+  refute_output --partial "Only bash reads a tilde"
+  refute_output --partial "cannot reach Docker"
   run test -e "$TEST_TEMP/dk-docker.ran"
   assert_failure
 }

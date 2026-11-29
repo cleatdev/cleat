@@ -104,7 +104,7 @@ _cleat_safe_path() {
     # project (a project handed in empty or not absolute is the working
     # directory, written as a dot), the config directory, ~/.claude and
     # ~/.config/gh, then /proc and /dev, whose links lead where the one who
-    # asks stands, and /.vol of a Mac, which names a folder by its inode.
+    # asks stands. Last /.vol of a Mac, which names a folder by its inode.
     # Each only when it is a directory now and not /.
     _iroots=()
     _add_iroot() {

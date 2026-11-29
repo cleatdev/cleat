@@ -8,12 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       # The egress e2e job on macOS installs Docker Desktop with
-      # --accept-license. Whether this project may do that in CI is the
-      # maintainer's decision, so the job runs only when a dispatch asks for it.
+      # --accept-license. The maintainer ruled on 2026-11-29 that this project
+      # may run Docker Desktop in CI under its free terms, so the job runs on a
+      # push and a pull request and on a dispatch unless this is set to false.
       egress_macos:
-        description: 'Also run the egress e2e job that installs Docker Desktop on a macOS runner'
+        description: 'Run the egress e2e job that installs Docker Desktop on a macOS runner'
         type: boolean
-        default: false
+        default: true
 
 # Only need to read the repo. No write access for CI.
 permissions:
@@ -63,13 +64,15 @@ jobs:
     # editor rewrite added about two local minutes, so 75.
     # 2026-11-29: the suite grew from 4343 tests to 5244, which at the rate of
     # that run is past an hour here and past the cap on the 22.04 leg. The
-    # three Linux suite legs run as two shards each, the way macOS and WSL2
-    # shard. By count the halves hold 2691 and 2553 tests. The cap stays.
+    # three Linux suite legs ran as two shards each that day (run 46232561162):
+    # the first half took 57 minutes here, 68 on 22.04 and was cancelled at 60
+    # on arm64. So they run as four shards each, the way macOS and WSL2 shard,
+    # every fourth file of test/unit in each. The cap stays.
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,7 +89,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash version
         run: bash --version
-      - name: Run suite shard ${{ matrix.shard }}/2
+      - name: Run suite shard ${{ matrix.shard }}/4
         # TEST_MAX_SKIPPED: a skipped test reads as green, and most skips here
         # are tool-gated (jq alone gates 52 of them). With every tool installed
         # above, this leg must skip NOTHING, so losing a tool fails the job
@@ -96,7 +99,7 @@ jobs:
         # runs it after the files of whatever shard it has, so only shard 0
         # sets it. Empty reads as unset there.
         env:
-          TEST_SHARD_TOTAL: '2'
+          TEST_SHARD_TOTAL: '4'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
           CLEAT_GATEWAY_TESTS: ${{ matrix.shard == 0 && '1' || '' }}
@@ -113,13 +116,13 @@ jobs:
   test-linux-2204:
     name: test (ubuntu 22.04, bash 5.1) shard ${{ matrix.shard }}
     runs-on: ubuntu-22.04
-    # This leg took 63 minutes whole on 2026-10-03 with 4343 tests. Two shards
-    # since 2026-11-29, see test-linux.
+    # This leg took 63 minutes whole on 2026-10-03 with 4343 tests and the
+    # first of two shards 68 on 2026-11-29. Four shards since, see test-linux.
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,9 +131,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash and coreutils versions
         run: bash --version | head -1; cp --version | head -1
-      - name: Run suite shard ${{ matrix.shard }}/2
+      - name: Run suite shard ${{ matrix.shard }}/4
         env:
-          TEST_SHARD_TOTAL: '2'
+          TEST_SHARD_TOTAL: '4'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
         run: |
@@ -160,7 +163,9 @@ jobs:
   # two of four shards reached the 40-minute step cap, so it runs as six.
   # 2026-11-29: the registry holds 3463 entries. Six shards took 33 to 35
   # minutes each with 2181 on 2026-10-03, so six would now pass the cap. It
-  # runs as twelve, about 290 entries and under half an hour each.
+  # ran as twelve on 2026-11-29 (run 46232561162): two shards reached the
+  # 40-minute step cap and the slowest green one took 37. So it runs as
+  # twenty, about 175 entries each.
   mutation-linux:
     name: mutation (ubuntu) shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -168,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -177,10 +182,10 @@ jobs:
         run: bash --version
       - name: Install socat (the OAuth forward mutations drive the real one)
         run: sudo apt-get update && sudo apt-get install -y socat
-      - name: Mutation test the regression registry, shard ${{ matrix.shard }}/12
+      - name: Mutation test the regression registry, shard ${{ matrix.shard }}/20
         timeout-minutes: 40
         env:
-          MUTATION_SHARD_TOTAL: '12'
+          MUTATION_SHARD_TOTAL: '20'
           MUTATION_SHARD_INDEX: ${{ matrix.shard }}
           # A sed that matches nothing proves nothing. Fail the shard on one.
           MUTATION_MAX_SKIPPED: '0'
@@ -403,14 +408,15 @@ jobs:
     name: test (ubuntu arm64, bash 5.x) shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04-arm
     # Cancelled at 40 on 2026-09-27 with the egress tests in, as the other
-    # Linux legs were. It took 58 of its 60 minutes whole on 2026-10-03. Two
-    # shards since 2026-11-29, see test-linux. Shard 0 alone builds and runs
-    # the arm64 image afterwards.
+    # Linux legs were. It took 58 of its 60 minutes whole on 2026-10-03. The
+    # first of two shards was cancelled at 60 on 2026-11-29. Four shards
+    # since, see test-linux. Shard 0 alone builds and runs the arm64 image
+    # afterwards.
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -419,9 +425,9 @@ jobs:
         run: bash --version | head -1; uname -m
       - name: Install inotify-tools (exercise the inotifywait watcher branch) and tmux (the screen tests)
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
-      - name: Run suite shard ${{ matrix.shard }}/2
+      - name: Run suite shard ${{ matrix.shard }}/4
         env:
-          TEST_SHARD_TOTAL: '2'
+          TEST_SHARD_TOTAL: '4'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
         run: |
@@ -798,9 +804,10 @@ jobs:
   #             Docker replaces in place fails the step at the hash.
   #   caveat    Docker Desktop does not start in a job that grants id-token:
   #             write. This workflow grants contents: read only. Keep it so.
-  #   licence   The install passes --accept-license. Whether this project may
-  #             run Docker Desktop in CI under Docker's subscription terms is
-  #             the maintainer's decision, to be taken before the first push.
+  #   licence   The install passes --accept-license. The maintainer ruled on
+  #             2026-11-29 that this project may run Docker Desktop in CI
+  #             under its free terms. The job runs on a push and a pull
+  #             request and on a dispatch unless egress_macos is false.
   e2e-egress-macos:
     name: egress e2e (macos intel, Docker Desktop, the validated engine)
     runs-on: macos-15-intel
@@ -808,8 +815,8 @@ jobs:
     # run should take well under one and a half.
     timeout-minutes: 240
     needs: test-linux
-    # Only when a dispatch asks for it: see the input egress_macos at the top.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.egress_macos }}
+    # On a push and a pull request, on a dispatch unless egress_macos is false.
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.egress_macos }}
     continue-on-error: true       # advisory: never run, see the banner above
     defaults:
       run:

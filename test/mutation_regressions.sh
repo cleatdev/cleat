@@ -28043,6 +28043,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "rt_docker_lost_status" "status with docker left out of cleat's PATH says out of reach" "$CLI" "$SMOKE_BATS"
 
+# A tilde entry read as written: no docker found behind it.
+cat > "$SED_TMP" << 'SED'
+/^_docker_left_out()/,/^}$/{
+  s@^    if \[\[ "[$]{HOME-}" == /\* \]\]; then$@    if false; then@
+}
+SED
+try "ru_docker_lost_tilde" "docker behind a PATH entry written with a tilde is named as written" "$CLI" "$SMOKE_BATS"
+
+# The line of a tilde entry replaced by the advice of a folder of the project.
+cat > "$SED_TMP" << 'SED'
+/^_say_docker_left_out()/,/^}$/{
+  s@^      "~"|"~/"\*) echo -e .*@      __none) ;;@
+}
+SED
+try "ru_docker_lost_tilde_line" "docker behind a PATH entry written with a tilde is named as written" "$CLI" "$SMOKE_BATS"
+
 # PATH not rebuilt after the install offer: a folder it made stays out.
 cat > "$SED_TMP" << 'SED'
 /^_ensure_daemon()/,/^}$/{

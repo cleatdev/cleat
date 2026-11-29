@@ -3245,15 +3245,25 @@ _docker_cli_present() {
 # Prints the folder of a docker the PATH cleat was started with finds where
 # the rebuilt PATH finds none: a folder at or under the working directory, so
 # the rebuild left it out. Decided by tests of the files alone. The docker
-# found there is never run. Ends 1 when there is no such folder.
+# found there is never run. Ends 1 when there is no such folder. bash reads
+# an entry that is a tilde or begins with a tilde and a slash as HOME, so
+# the test of the file does too when HOME is absolute. The folder is printed
+# as the user wrote it.
 _CLEAT_DOCKER_LOST=""
 _docker_left_out() {
-  local _rest="$_CLEAT_FIRST_PATH" _d
+  local _rest="$_CLEAT_FIRST_PATH" _d _t
   [[ -n "$_rest" ]] || return 1
   command -v docker > /dev/null 2>&1 && return 1
   while :; do
     _d="${_rest%%:*}"
-    if [[ -n "$_d" && -f "$_d/docker" && -x "$_d/docker" ]]; then
+    _t="$_d"
+    if [[ "${HOME-}" == /* ]]; then
+      case "$_d" in
+        "~") _t="$HOME" ;;
+        "~/"*) _t="$HOME/${_d#"~/"}" ;;
+      esac
+    fi
+    if [[ -n "$_t" && -f "$_t/docker" && -x "$_t/docker" ]]; then
       printf '%s' "$_d"
       return 0
     fi
@@ -3267,7 +3277,10 @@ _say_docker_left_out() {
   {
     warn "cleat cannot reach Docker: its folder is left out of cleat's PATH."
     echo -e "    ${DIM}$(_sanitize_repo_str "$1")${RESET}"
-    echo -e "    ${DIM}A box could write there. Start cleat from another directory.${RESET}"
+    case "$1" in
+      "~"|"~/"*) echo -e "    ${DIM}Only bash reads a tilde in PATH. Write the folder as a full path.${RESET}" ;;
+      *) echo -e "    ${DIM}A box could write there. Start cleat from another directory.${RESET}" ;;
+    esac
   } >&2
 }
 

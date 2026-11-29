@@ -4037,6 +4037,36 @@ _dk_run() {                              # <PATH> <args...>
   assert_failure
 }
 
+# bash reads a PATH entry written as ~ or ~/folder as HOME, so a user who wrote
+# one ran that docker. The rebuild drops it on purpose: it is not absolute.
+# cleat names the folder as written with the line of its own.
+@test "smoke: docker behind a PATH entry written with a tilde is named as written, never called not installed" {
+  _dk_setup
+  mkdir -p "$HOME/dkt"
+  cp "$DK/bin/docker" "$HOME/dkt/docker"
+  cd "$TEST_TEMP"
+  run _dk_run "~/dkt:$DK_FARM" ps
+  assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
+  assert_line --index 1 --partial "    "$'\e'"[2m~/dkt"$'\e'
+  assert_line --index 2 --partial "Only bash reads a tilde in PATH. Write the folder as a full path."
+  refute_output --partial "A box could write there"
+  run _dk_run "~/dkt:$DK_FARM" start
+  assert_failure 1
+  assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
+  assert_line --index 2 --partial "Only bash reads a tilde in PATH. Write the folder as a full path."
+  assert_equal "${#lines[@]}" 3
+  refute_output --partial "isn't installed"
+  refute_output --partial "Install"
+  # A lone tilde is HOME itself.
+  rm "$HOME/dkt/docker"
+  cp "$DK/bin/docker" "$HOME/docker"
+  run _dk_run "~:$DK_FARM" ps
+  assert_line --index 1 --partial "    "$'\e'"[2m~"$'\e'
+  assert_line --index 2 --partial "Only bash reads a tilde in PATH. Write the folder as a full path."
+  run test -e "$TEST_TEMP/dk-docker.ran"
+  assert_failure
+}
+
 @test "smoke: status with docker left out of cleat's PATH says out of reach, not isn't installed" {
   _dk_setup
   cd "$DK"

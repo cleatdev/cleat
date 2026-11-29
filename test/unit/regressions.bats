@@ -16656,3 +16656,28 @@ FIXTURE
   assert_output --partial "the second fixture fails behind it"
   assert_output --partial "the-value-the-second-saw"
 }
+
+# Shown on a Mac and on Linux (2026-11-29). bash reads a range of a pattern by
+# the collation of the locale. Every test of the tree ran under C.UTF-8.
+# In a terminal with a natural-language locale (Terminal.app, LANG=en_US.UTF-8
+# of a Linux desktop) the regex of the box name took a letter with an accent
+# on every bash, so cleat made a box named with one. bin/cleat pins
+# LC_COLLATE=C at its first line now and moves a LC_ALL that names a locale
+# into LANG and the other categories.
+@test "regression vNEXT: a box name with a letter with an accent was taken in a terminal with a natural-language locale" {
+  local loc how
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "no natural-language UTF-8 locale on this host"
+  mkdir -p "$TEST_TEMP/nl-project"
+  cd "$TEST_TEMP/nl-project"
+  for how in LANG LC_ALL; do
+    run env -u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE "$how=$loc" \
+      PATH="$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+      DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$CLI" start café < /dev/null
+    assert_failure
+    assert_output --partial "Invalid box name"
+  done
+  cd "$TEST_TEMP"
+  run grep -c '^docker run' "$DOCKER_CALLS"
+  assert_output 0
+}

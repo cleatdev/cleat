@@ -1,6 +1,96 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ── Collation ───────────────────────────────────────────────────────────────
+# bash reads a range of a pattern ([a-z], [0-9a-f]) by the collation of the
+# locale. Under a natural-language UTF-8 locale (the default of Terminal.app,
+# LANG=en_US.UTF-8 on most Linux desktops) bash 3.2 takes an upper case letter
+# and a letter with an accent in a range of case, [[ == ]] and an expansion.
+# Every bash takes a letter with an accent in a range of [[ =~ ]] and a digit
+# range takes a superscript two. So every check of a box name, an account, a
+# host, an id or a number would pass more than it says. The collation is
+# pinned to C before anything else runs, here, for the executed binary and a
+# sourced CLI alike. A LC_ALL that names a locale would override it: its
+# value goes to LANG and to every other category of POSIX and LC_ALL is
+# unset, which is what it meant for every category but the collation. The
+# character type is not touched, so a count of characters stays what it
+# was. LC_COLLATE=C is exported, so the tools cleat starts read ranges and
+# sort the same way. The values the user had are kept unexported in
+# _CLEAT_USER_<name> (_CLEAT_USERSET_<name> is x when it was set): a box
+# gets those (_cleat_user_value), never the pinned ones. Silenced: bash 5
+# warns when a locale the host lacks is assigned.
+_CLEAT_LOCALE_VARS="LC_ALL LANG LC_COLLATE LC_CTYPE LC_NUMERIC LC_TIME LC_MONETARY LC_MESSAGES"
+# Assignments and keywords, then export and unset alone. No other command
+# whose name a function of the environment could take. No NAME=value word
+# given to export, which set -k would make an assignment for the export
+# alone.
+_cleat_locale_pin() {
+  _CLEAT_USER_LC_ALL="${LC_ALL-}"
+  _CLEAT_USERSET_LC_ALL="${LC_ALL+x}"
+  _CLEAT_USER_LANG="${LANG-}"
+  _CLEAT_USERSET_LANG="${LANG+x}"
+  _CLEAT_USER_LC_COLLATE="${LC_COLLATE-}"
+  _CLEAT_USERSET_LC_COLLATE="${LC_COLLATE+x}"
+  _CLEAT_USER_LC_CTYPE="${LC_CTYPE-}"
+  _CLEAT_USERSET_LC_CTYPE="${LC_CTYPE+x}"
+  _CLEAT_USER_LC_NUMERIC="${LC_NUMERIC-}"
+  _CLEAT_USERSET_LC_NUMERIC="${LC_NUMERIC+x}"
+  _CLEAT_USER_LC_TIME="${LC_TIME-}"
+  _CLEAT_USERSET_LC_TIME="${LC_TIME+x}"
+  _CLEAT_USER_LC_MONETARY="${LC_MONETARY-}"
+  _CLEAT_USERSET_LC_MONETARY="${LC_MONETARY+x}"
+  _CLEAT_USER_LC_MESSAGES="${LC_MESSAGES-}"
+  _CLEAT_USERSET_LC_MESSAGES="${LC_MESSAGES+x}"
+  {
+    case "${LC_ALL-}" in
+      "" | C | POSIX) ;;
+      *)
+        LANG="$LC_ALL"
+        LC_CTYPE="$LC_ALL"
+        LC_NUMERIC="$LC_ALL"
+        LC_TIME="$LC_ALL"
+        LC_MONETARY="$LC_ALL"
+        LC_MESSAGES="$LC_ALL"
+        export LANG LC_CTYPE LC_NUMERIC LC_TIME LC_MONETARY LC_MESSAGES
+        unset LC_ALL
+        ;;
+    esac
+    LC_COLLATE=C
+    export LC_COLLATE
+  } 2>/dev/null
+}
+# Puts back the locale the user had, in the shell that calls it: a subshell
+# that must run a tool as the user ran it, or an exec of cleat itself.
+_cleat_locale_user() {
+  local _v _s _k
+  {
+    for _v in $_CLEAT_LOCALE_VARS; do
+      _s="_CLEAT_USERSET_$_v"
+      _k="_CLEAT_USER_$_v"
+      if [[ -n "${!_s-}" ]]; then
+        printf -v "$_v" '%s' "${!_k-}"
+        export "$_v"
+      else
+        unset "$_v"
+      fi
+    done
+  } 2>/dev/null
+}
+# _cleat_user_value NAME: the value the variable NAME had when cleat started,
+# in _CLEAT_UV, empty when it was unset. A host value cleat copies into a box
+# is read here, so a locale variable is the user's and not the pinned one.
+_cleat_user_value() {
+  local _k
+  case "$1" in
+    LC_ALL | LANG | LC_COLLATE | LC_CTYPE | LC_NUMERIC | LC_TIME | LC_MONETARY | LC_MESSAGES)
+      _k="_CLEAT_USER_$1"
+      _CLEAT_UV="${!_k-}"
+      ;;
+    *) _CLEAT_UV="${!1-}" ;;
+  esac
+}
+_cleat_locale_pin
+
 # ── PATH ────────────────────────────────────────────────────────────────────
 # A box writes its project and every other host path cleat mounts read-write
 # into it. A PATH entry at or under such a path (an activated .venv of the
@@ -2781,7 +2871,8 @@ _validate_box_name() {
 # basename. A non-ASCII basename that v1.4.3 keyed under a UTF-8 locale keeps
 # that key while its session directory exists and the C key's does not.
 #
-# The legacy lookup tries the caller's own locale first (what v1.4.3 ran), then
+# The legacy lookup tries the caller's own locale first (what v1.4.3 ran, the
+# one the user had and not the pinned collation of the start), then
 # C.UTF-8, then en_US.UTF-8. A locale the host does not have makes tr and sed
 # fall back to C, so that candidate equals the C key and is skipped. Only an
 # existing real directory adopts a legacy key: a symlink never does.
@@ -2798,7 +2889,7 @@ _derive_project_session_key() {
      && LC_ALL=C grep -q '[^[:print:]]' 2>/dev/null <<< "$(basename "$project")"; then
     for _loc in "" C.UTF-8 en_US.UTF-8; do
       if [[ -z "$_loc" ]]; then
-        _legacy="$(basename "$project" 2>/dev/null | tr '[:upper:]' '[:lower:]' 2>/dev/null | sed 's/[^a-z0-9-]/-/g' 2>/dev/null)"
+        _legacy="$(_cleat_locale_user; basename "$project" 2>/dev/null | tr '[:upper:]' '[:lower:]' 2>/dev/null | sed 's/[^a-z0-9-]/-/g' 2>/dev/null)"
       else
         _legacy="$(basename "$project" 2>/dev/null | LC_ALL="$_loc" tr '[:upper:]' '[:lower:]' 2>/dev/null | LC_ALL="$_loc" sed 's/[^a-z0-9-]/-/g' 2>/dev/null)"
       fi
@@ -7925,7 +8016,9 @@ _parse_env_file() {
         echo "$line"
         continue
       fi
-      local val="${!line:-}"
+      local val
+      _cleat_user_value "$line"
+      val="$_CLEAT_UV"
       if [[ -n "$val" ]]; then
         echo "${line}=${val}"
       fi
@@ -7996,7 +8089,8 @@ _project_env_lines() {
     fi
     [[ "$_PENV_APPROVED" == 1 ]] || continue
     [[ "$e" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || continue
-    val="${!e:-}"
+    _cleat_user_value "$e"
+    val="$_CLEAT_UV"
     if [[ -n "$val" ]]; then
       printf '%s=%s\n' "$e" "$val"
     fi
@@ -8104,7 +8198,8 @@ resolve_env_args() {
       _env_set "$key" "$val"
     else
       # Bare key: resolve from host
-      val="${!entry:-}"
+      _cleat_user_value "$entry"
+      val="$_CLEAT_UV"
       if [[ -n "$val" ]]; then
         _env_set "$entry" "$val"
       fi
@@ -25161,7 +25256,10 @@ _reexec_cli() {
   # with no session. The fallback re-enters main in-process (old in-memory code,
   # but a working session); CLEAT_SKIP_CLI_UPDATE prevents a re-prompt loop.
   shopt -s execfail 2>/dev/null || true
+  # The new process pins the collation itself from the locale the user had.
+  _cleat_locale_user
   exec "$0" "${_CLEAT_ORIG_ARGV[@]+"${_CLEAT_ORIG_ARGV[@]}"}" || true
+  _cleat_locale_pin
   warn "Could not restart automatically. Continuing in this session."
   main "${_CLEAT_ORIG_ARGV[@]+"${_CLEAT_ORIG_ARGV[@]}"}"
   exit $?

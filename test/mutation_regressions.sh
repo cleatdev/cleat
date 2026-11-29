@@ -87,6 +87,7 @@ EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
 EGRESS_BROKER_BATS="$REPO_ROOT/test/unit/egress_broker.bats"
 STUB_VALIDATION_BATS="$REPO_ROOT/test/unit/stub_validation.bats"
+COLLATION_BATS="$REPO_ROOT/test/unit/collation.bats"
 INT_LIFECYCLE_BATS="$REPO_ROOT/test/integration/lifecycle.bats"
 SETUP_BASH="$REPO_ROOT/test/setup.bash"
 ENTRYPOINT="$REPO_ROOT/docker/entrypoint.sh"
@@ -28216,6 +28217,39 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "rt_install_late_folder" "install offer: a folder of docker the install made is on PATH afterwards" "$CLI" "$AUTOSTART_BATS"
+
+# The collation pin taken out: a box name with a letter with an accent passes
+# the regex of the box name under a natural-language locale on every bash.
+# The bite is read under such a locale only (a host with none skips it).
+cat > "$SED_TMP" << 'SED'
+s@^_cleat_locale_pin$@:@
+SED
+try "vnext_locale_pin_out" "a box name with a letter with an accent was taken in a terminal" "$CLI" "$REGRESSIONS"
+
+# LC_ALL not moved: it overrides the pinned collation for every check.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_locale_pin()/,/^}$/{
+  s@^        unset LC_ALL$@        :@
+}
+SED
+try "vnext_locale_lc_all_kept" "a box name with a letter with an accent was taken in a terminal" "$CLI" "$REGRESSIONS"
+
+# LC_COLLATE=C not exported: bash itself still reads it, the tools cleat
+# starts do not.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_locale_pin()/,/^}$/{
+  s@^    export LC_COLLATE$@    :@
+}
+SED
+try "vnext_locale_collate_export" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
+
+# The box handed the pinned values of the locale in place of the user's.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_user_value()/,/^}$/{
+  s@^      _CLEAT_UV="[$][{]!_k-[}]"$@      _CLEAT_UV="${!1-}"@
+}
+SED
+try "vnext_locale_box_pinned" "docker gets the pinned collation and a box the locale the user had" "$CLI" "$COLLATION_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

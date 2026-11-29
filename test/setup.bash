@@ -344,6 +344,24 @@ ui_utf8_locale() {
   printf '%s\n' "$all" | grep -iE '\.(utf-?8)$' | head -1 || true
 }
 
+# A natural-language UTF-8 locale this host has, the kind a person's terminal
+# runs in (en_US.UTF-8 on a Mac and on most Linux desktops), or nothing. Never
+# C, POSIX or C.UTF-8: under those a range of a pattern is ASCII anyway, so a
+# test of the collation pin would pass whether the pin is there or not.
+ui_natural_locale() {
+  local all pick
+  all="$(locale -a 2>/dev/null || true)"
+  for pick in en_US.UTF-8 en_US.utf8 en_GB.UTF-8 en_GB.utf8; do
+    if printf '%s\n' "$all" | grep -x "$pick" >/dev/null; then
+      printf '%s' "$pick"
+      return 0
+    fi
+  done
+  # grep in C reads the ranges as ASCII, whatever locale the test runs in.
+  pick="$(LC_ALL=C grep -E '^[a-z][a-z]_[A-Z][A-Z]\.(UTF-?8|utf-?8)$' <<< "$all" || true)"
+  printf '%s' "${pick%%$'\n'*}"
+}
+
 # For a test of a screen made of the screen kit's builders that holds a row
 # to a width. The kit counts characters, which bash does in the locale it
 # runs in. A person's terminal is UTF-8, so the test runs in a UTF-8 locale

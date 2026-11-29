@@ -89,6 +89,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y inotify-tools socat jq tmux
       - name: Bash version
         run: bash --version
+      # What the shell, the locale and awk of this runner do with a range, a
+      # byte that is no UTF-8 and one rebuild of PATH. It never fails.
+      - name: What this runner is
+        if: matrix.shard == 0
+        run: bash test/ci-probe.sh
       - name: Run suite shard ${{ matrix.shard }}/4
         # TEST_MAX_SKIPPED: a skipped test reads as green, and most skips here
         # are tool-gated (jq alone gates 52 of them). With every tool installed
@@ -255,6 +260,13 @@ jobs:
           for t in jq socat python3 perl curl tmux; do
             command -v "$t" >/dev/null || { echo "missing $t on this runner"; exit 1; }
           done
+      # The first run on a Mac failed where a range of bash 3.2 followed the
+      # collation of the runner and where awk met a byte that is no UTF-8.
+      # This says what the shell, the locale and awk of this runner do. It
+      # never fails.
+      - name: What this runner is
+        if: matrix.shard == 0
+        run: /bin/bash test/ci-probe.sh
       - name: Run suite shard ${{ matrix.shard }}/4 via /bin/bash
         env:
           TEST_SHARD_TOTAL: '4'
@@ -521,6 +533,15 @@ jobs:
         shell: wsl-bash {0}
         run: |
           sudo apt-get update && sudo apt-get install -y jq socat inotify-tools tmux
+      # The first run here ran out of time where the rebuild of PATH asked
+      # every folder under /mnt/c. This says how many entries PATH holds there
+      # and what a rebuild costs. It never fails.
+      - name: What this runner is (inside WSL2)
+        if: matrix.shard == 0
+        shell: wsl-bash {0}
+        run: |
+          cd "$(wslpath '${{ github.workspace }}')"
+          bash test/ci-probe.sh
       - name: Run suite shard ${{ matrix.shard }}/4 inside WSL2 (mock docker, no real daemon)
         shell: wsl-bash {0}
         # TEST_MAX_SKIPPED=0: with the tools installed above, a skip here means

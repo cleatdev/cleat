@@ -381,7 +381,9 @@ EOF
 # ~/.config/gh, so no entry at or under one of them may pick a tool.
 
 _sp_tree() {
-  SP="$TEST_TEMP/sp"
+  # The physical path: a folder reached through a link is written by its
+  # physical path. On a Mac TEST_TEMP goes through the link /var.
+  SP="$(cd -P "$TEST_TEMP" && pwd -P)/sp"
   mkdir -p "$SP/proj/.venv/bin" "$SP/proj/node_modules/.bin" "$SP/home/.claude/local" \
     "$SP/home/.config/gh/bin" "$SP/home/.config/cleat/run/bin" "$SP/home/bin" "$SP/sys/bin" \
     "$SP/sys/sbin" "$SP/links"
@@ -393,7 +395,8 @@ _sp_tree() {
   run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin/:$SP/proj:$SP/proj/node_modules/.bin:$SP/sys/sbin" \
     "$SP/proj" "$SP/home" "$SP_CFG"
   assert_success
-  assert_output "$SP/sys/bin/:$SP/sys/sbin"
+  # Its own physical path, so written as it stands with the trailing slash cut.
+  assert_output "$SP/sys/bin:$SP/sys/sbin"
 }
 
 @test "safe path: an entry under the project spelled in another case is dropped, as APFS reads it" {
@@ -402,6 +405,12 @@ _sp_tree() {
   # entered either way and only the comparison drops it.
   mkdir -p "$SP/PROJ/.VENV/BIN"
   run _cleat_safe_path "$SP/PROJ/.VENV/BIN:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_success
+  assert_output "$SP/sys/bin"
+  # A link outside to it: only its physical path spelled in another case
+  # tells, so the comparison of the physical path by text drops it.
+  ln -s "$SP/PROJ/.VENV/BIN" "$SP/links/upper"
+  run _cleat_safe_path "$SP/links/upper:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
   assert_success
   assert_output "$SP/sys/bin"
 }
@@ -508,6 +517,11 @@ _sp_tree() {
   cd "/$SP/proj"
   run _cleat_safe_path "$SP/proj/.venv/bin:$SP/sys/bin" "" "$SP/home" "$SP_CFG"
   assert_output "$SP/sys/bin"
+  # An entry spelled with two is written by its physical path, which cd -P
+  # spells with two as well: the run is cut to one.
+  cd "$TEST_TEMP"
+  run _cleat_safe_path "/$SP/sys/bin:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin:$SP/sys/sbin"
 }
 
 @test "safe path: a project handed in empty or relative is the physical working directory" {
@@ -534,6 +548,161 @@ _sp_tree() {
   run env PWD=. PATH="$SP/proj/.venv/bin:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
     DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 bash "$CLI" ps
   cd "$TEST_TEMP"
+  run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
+  assert_output ""
+  run grep -c '^docker ps' "$DOCKER_CALLS"
+  assert_success
+}
+
+# ── The rule decides by identity ─────────────────────────────────────────────
+# A root is compared with -ef, which asks the kernel whether two paths are one
+# directory, so no spelling of the way to it hides it. An entry that is not
+# its own physical path is written by that path, which the box cannot turn.
+
+# A link of the project that leads out to a host folder: the box can turn it
+# into a folder of its own at any time. Named through a doubled slash, /./,
+# .. or a second link to the project, its text is under no root.
+@test "safe path: a link of the project that leads out is dropped under every spelling of the way to it" {
+  _sp_tree
+  mkdir -p "$SP/other" "$SP/sys/lib"
+  ln -s "$SP/sys/bin" "$SP/proj/out"
+  ln -s "$SP/proj" "$SP/p2"
+  local e s
+  for s in "$SP//proj/out" "$SP/./proj/out" "$SP/other/../proj/out" "$SP/p2/out"; do
+    run _cleat_safe_path "$s:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+    assert_output "$SP/sys/sbin"
+    run _cleat_safe_path "$s:$SP/sys/lib" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+    assert_output "$SP/sys/lib"
+    run _cleat_safe_path "$s/libx.so:$SP/sys/lib/liby.so" "$SP/proj" "$SP/home" "$SP_CFG" files
+    assert_output "$SP/sys/lib/liby.so"
+  done
+}
+
+# /proc/self/cwd is the directory of whoever asks. Every judgment is made
+# before the rule moves, so it means the directory cleat stands in.
+@test "safe path: /proc/self/cwd is the project wherever it stands and through a link" {
+  [ -d /proc/self/cwd ] || skip "no /proc on this host"
+  _sp_tree
+  ln -s /proc/self/cwd "$SP/links/here"
+  cd "$SP/proj"
+  run _cleat_safe_path "/proc/self/cwd:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/sys/bin:/proc/self/cwd" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/sys/bin:$SP/links/here" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/sys/bin:$SP/links/here" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/bin"
+  # A project that holds HOME is no root, so the link stays. It is written as
+  # the directory it named when cleat started, not where the rule went.
+  mkdir -p "$SP/h2"
+  cd "$SP/h2"
+  run _cleat_safe_path "$SP/links/here:$SP/sys/bin" "$SP/h2" "$SP/h2" "$SP/h2/.config/cleat"
+  assert_output "$SP/h2:$SP/sys/bin"
+}
+
+# A link under /proc or /dev leads where the one who asks stands, so both
+# are roots. Here the project is handed in while the rule stands in a host
+# folder, the way the gate of a session verb hands it.
+@test "safe path: /proc and /dev are roots and so is a link outside that leads into one" {
+  _sp_tree
+  cd "$SP/sys"
+  run _cleat_safe_path "/dev:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/sbin"
+  local t
+  for t in /dev/fd /dev/pts /dev/shm; do
+    if [ -d "$t" ] && [ -x "$t" ]; then break; fi
+    t=""
+  done
+  if [ -n "$t" ]; then
+    ln -s "$t" "$SP/links/dv"
+    run _cleat_safe_path "$SP/links/dv:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+    assert_output "$SP/sys/sbin"
+  fi
+  [ -d /proc/self/cwd ] || return 0
+  run _cleat_safe_path "/proc/self/cwd:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/sbin"
+}
+
+# A link outside the project that leads to a link inside it that leads out.
+# What is written is the host folder it leads to now, so a child sees that
+# folder and the box turning the inner link later changes nothing.
+@test "safe path: a link that leads through a link of the project is written by the folder it reaches" {
+  _sp_tree
+  ln -s "$SP/sys/bin" "$SP/proj/out"
+  ln -s "$SP/proj/out" "$SP/links/l1"
+  local out
+  out="$(_cleat_safe_path "$SP/links/l1:$SP/sys/sbin" "$SP/proj" "$SP/home" "$SP_CFG")"
+  run printf '%s' "$out"
+  assert_output "$SP/sys/bin:$SP/sys/sbin"
+  rm "$SP/proj/out"
+  mkdir "$SP/proj/out"
+  run test "${out%%:*}" -ef "$SP/sys/bin"
+  assert_success
+  run test "$SP/links/l1" -ef "$SP/proj/out"
+  assert_success
+}
+
+@test "safe path: the parent, a sibling, /, a name with a space and a link that touches no root stay" {
+  _sp_tree
+  mkdir -p "$SP/sys/a b"
+  ln -s "$SP/sys/sbin" "$SP/links/sb"
+  run _cleat_safe_path "$SP:$SP/sys:/:$SP/sys/a b:$SP/links/sb" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP:$SP/sys:/:$SP/sys/a b:$SP/sys/sbin"
+  # The folder of a file element reached through such a link: the physical
+  # folder with the name of the file as written.
+  run _cleat_safe_path "$SP/links/sb/libq.so:libm.so.6" "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output "$SP/sys/sbin/libq.so:libm.so.6"
+}
+
+# The physical path is written, so it must not part its list where the
+# entry as written did not.
+@test "safe path: an entry whose physical path holds a separator of its list goes" {
+  _sp_tree
+  mkdir -p "$SP/sys/a:b" "$SP/sys/c;d" "$SP/sys/e f" "$SP/sys/\$LIB"
+  ln -s "$SP/sys/a:b" "$SP/links/colon"
+  ln -s "$SP/sys/e f" "$SP/links/space"
+  run _cleat_safe_path "$SP/links/colon:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/links/colon:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/bin"
+  # glibc parts LD_LIBRARY_PATH on a semicolon too.
+  run _cleat_safe_path "$SP/sys/c;d:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG" ldlib
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/sys/c;d:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/c;d:$SP/sys/bin"
+  # LD_PRELOAD is parted by spaces, LD_AUDIT is not.
+  run _cleat_safe_path "$SP/links/space/x.so:libm.so.6" "$SP/proj" "$SP/home" "$SP_CFG" preload
+  assert_output "libm.so.6"
+  run _cleat_safe_path "$SP/links/space/x.so:libm.so.6" "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output "$SP/sys/e f/x.so:libm.so.6"
+  # glibc reads $ORIGIN, $LIB and $PLATFORM as tokens in a loader list.
+  run _cleat_safe_path "$SP/sys/\$LIB:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG" dirs
+  assert_output "$SP/sys/bin"
+  run _cleat_safe_path "$SP/sys/\$LIB/x.so:lib\$PLATFORM.so:libm.so.6" "$SP/proj" "$SP/home" "$SP_CFG" files
+  assert_output "libm.so.6"
+  run _cleat_safe_path "$SP/sys/\$LIB:$SP/sys/bin" "$SP/proj" "$SP/home" "$SP_CFG"
+  assert_output "$SP/sys/\$LIB:$SP/sys/bin"
+}
+
+# bash 3.2 keeps a relative PWD it inherited. The rule needs no name of the
+# project: the directory it stands in is a root by identity, even when its
+# parent cannot be listed.
+@test "safe path: the real binary started with a relative PWD under a parent that cannot be listed drops the project's entries" {
+  _sp_tree
+  local t proj="$SP/nolist/proj"
+  mkdir -p "$proj/.venv/bin"
+  for t in docker id readlink dirname uname date grep tr sed awk mkdir cat; do
+    printf '#!/bin/sh\n: > "%s/%s.ran"\nexit 1\n' "$TEST_TEMP" "$t" > "$proj/.venv/bin/$t"
+    chmod +x "$proj/.venv/bin/$t"
+  done
+  printf '%s\n' "sp-box" > "$DOCKER_MOCK_DIR/ps"
+  chmod 311 "$SP/nolist"
+  cd "$proj"
+  run env PWD=. PATH="$proj/.venv/bin:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 bash "$CLI" ps
+  cd "$TEST_TEMP"
+  chmod 755 "$SP/nolist"
   run bash -c 'ls "$1" | grep "\.ran$" || true' _ "$TEST_TEMP"
   assert_output ""
   run grep -c '^docker ps' "$DOCKER_CALLS"
@@ -665,6 +834,7 @@ WRAP
     cmd_login "$4"
   ' _ "$CLI" "$wrap" "$MOCK_BIN" "$proj"
   cd "$TEST_TEMP"
+  sys="$(cd -P "$sys" && pwd -P)"
   run cat "$TEST_TEMP/lp-env"
   assert_output "L=[$sys/lib] P=[unset]"
 }

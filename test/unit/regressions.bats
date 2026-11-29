@@ -16273,6 +16273,9 @@ WRAP
     LD_LIBRARY_PATH=":$sys/lib:$proj/build/lib" DYLD_LIBRARY_PATH="build/lib" \
     LD_PRELOAD="$proj/build/lib/libc.so.6 libm.so.6" DYLD_INSERT_LIBRARIES="$proj/libx.dylib" "$CLI" ps
   cd "$TEST_TEMP"
+  # A folder reached through a link is written by its physical path. On a
+  # Mac TEST_TEMP goes through the link /var.
+  sys="$(cd -P "$sys" && pwd -P)"
   run sort -u "$TEST_TEMP/rt-env"
   assert_line "L=[$sys/lib]"
   assert_line "D=[unset]"
@@ -16444,4 +16447,48 @@ DOCKEOF
   assert_output --partial "using socat on host"
   run grep -c "box-chosen.example" "$TEST_TEMP/plog8"
   assert_output "0"
+}
+
+# The fourth attack on the repair (2026-11-28). The rule compared spellings.
+# A link of the project that leads out to a host folder, named through a
+# doubled slash, .. or a second link to the project, was under no root as
+# written, so it stayed and the box could turn it into a folder of its own.
+# /proc/self/cwd after a kept entry was judged from wherever the rule stood
+# by then. The rule now decides by identity before it moves and writes an
+# entry reached through a link by its physical path. The docker here records
+# what it was started with.
+@test "regression vNEXT: a link of the project that leads out named by a spelling the rule did not know or /proc/self/cwd after a kept entry let the box pick what the tools cleat started ran or loaded" {
+  local proj="$TEST_TEMP/ru-project" sys="$TEST_TEMP/ru-sys" wrap="$TEST_TEMP/ru-wrap" magic=""
+  mkdir -p "$proj" "$sys/tools" "$sys/lib" "$TEST_TEMP/ru-other" "$wrap"
+  ln -s "$sys/tools" "$proj/out"
+  ln -s "$proj" "$TEST_TEMP/ru-p2"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+{
+  printf 'PATH=[%s]\n' "\$PATH"
+  printf 'L=[%s]\n' "\${LD_LIBRARY_PATH-unset}"
+  printf 'P=[%s]\n' "\${LD_PRELOAD-unset}"
+} >> "$TEST_TEMP/ru-env"
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  chmod +x "$wrap/docker"
+  if [ -d /proc/self/cwd ]; then magic=":/proc/self/cwd"; fi
+  printf '%s\n' "ru-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$proj"
+  run env PATH="$wrap:$TEST_TEMP//ru-project/out$magic:$TEST_TEMP/ru-p2/out:$MOCK_BIN:$PATH" \
+    HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
+    LD_LIBRARY_PATH="$TEST_TEMP/ru-other/../ru-project/out:$sys/lib" \
+    LD_PRELOAD="$TEST_TEMP/ru-p2/out/libx.so libm.so.6" "$CLI" ps
+  cd "$TEST_TEMP"
+  sys="$(cd -P "$sys" && pwd -P)"
+  wrap="$(cd -P "$wrap" && pwd -P)"
+  run grep -c '^PATH=' "$TEST_TEMP/ru-env"
+  assert_success
+  run grep -E '^PATH=.*(ru-project|ru-p2|/proc/|ru-sys/tools)' "$TEST_TEMP/ru-env"
+  assert_failure
+  run grep -c "^PATH=\[$wrap:" "$TEST_TEMP/ru-env"
+  assert_success
+  run sort -u "$TEST_TEMP/ru-env"
+  assert_line "L=[$sys/lib]"
+  assert_line "P=[libm.so.6]"
 }

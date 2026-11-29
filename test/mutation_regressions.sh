@@ -27693,18 +27693,19 @@ try "rr1_safe_path_called" "a tool the box put into a PATH entry inside the proj
 # The project is no root.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^    _add_root "[$]_proj" project$@    :@
+  s@ else _add_iroot "[$]_proj"; fi$@ fi@
+  s@^      _add_root "[$]_proj"$@      :@
 }
 SED
 try "rr1_safe_path_project" "safe path: an entry at or under the project is dropped" "$CLI" "$EDGE_CASES_BATS"
 
-# The physical path of an entry is not compared.
+# The physical path of an entry is not compared by text (the second net).
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]_f" "[$]{_roots\[@\]}"; then return 1; fi$|      :|
+  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]_f"; fi$@          if [[ "$_f" == /* ]]; then _w="$_f"; fi@
 }
 SED
-try "rr1_safe_path_physical" "safe path: a link outside the project that leads into it is dropped" "$CLI" "$EDGE_CASES_BATS"
+try "rr1_safe_path_physical" "safe path: an entry under the project spelled in another case is dropped" "$CLI" "$EDGE_CASES_BATS"
 
 # Case counts.
 cat > "$SED_TMP" << 'SED'
@@ -27717,7 +27718,7 @@ try "rr1_safe_path_case" "safe path: an entry under the project spelled in anoth
 # A relative entry is kept.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^      \[\[ "[$]_n" == /\* \]\] || return 1$@      [[ -n "$_n" ]] || return 1@
+  s@^      \[\[ "[$]_n" == /\* && "[$]_n" != \*[$]'\\n'\* \]\] || return 1$@      [[ -n "$_n" ]] || return 1@
 }
 SED
 try "rr1_safe_path_relative" "safe path: empty, relative and missing entries are dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27727,6 +27728,8 @@ cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
   s@^    _add_root "[$]_cfg"$@    :@
   s@^      _add_root "[$]_home/[.]claude"$@      :@
+  s@^    if \[\[ "[$]_cfg" == /\* \]\]; then _add_iroot "[$]_cfg"; fi$@    :@
+  s@^      _add_iroot "[$]_home/[.]claude"$@      :@
 }
 SED
 try "rr1_safe_path_mounts" "safe path: cleat's config directory, ~/.claude and ~/.config/gh are dropped" "$CLI" "$EDGE_CASES_BATS"
@@ -27734,7 +27737,7 @@ try "rr1_safe_path_mounts" "safe path: cleat's config directory, ~/.claude and ~
 # A project that holds HOME is a root as any other.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^      if \[\[ "[$]{2-}" == project \]\]; then$@      if false; then@
+  s@^    if _holds_home "[$]_proj"; then _proj_home=1; else@    if false; then _proj_home=1; else@
 }
 SED
 try "rr1_safe_path_home_project" "safe path: a project that holds HOME keeps the entries of HOME" "$CLI" "$EDGE_CASES_BATS"
@@ -27742,19 +27745,21 @@ try "rr1_safe_path_home_project" "safe path: a project that holds HOME keeps the
 # Whether the project holds HOME decided by spelling, where case is ignored.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^        if \[\[ "[$]_d" -ef "[$]1" \]\]; then return 0; fi$@        if [[ "$_d" == "$1" ]]; then return 0; fi@
+  s@^        if \[\[ "[$]_h" -ef "[$]1" \]\]; then return 0; fi$@        if shopt -s nocasematch; [[ "$_h" == "$1" ]]; then return 0; fi@
 }
 SED
 try "rs_safe_path_home_identity" "safe path: a project named like HOME in another case" "$CLI" "$EDGE_CASES_BATS"
 
-# The check of an entry as written made a no-op: a link inside the project
-# that leads to a host folder is kept.
+# The comparison of an entry as written by text made a no-op (the second
+# net): a folder of its own named like one under the project in another case
+# is kept on a disk that keeps case.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s|^      if \[\[ [$]{#_roots\[@\]} -gt 0 \]\] && _under "[$]_n" "[$]{_roots\[@\]}"; then return 1; fi$|      :|
+  s@^        if ! _under "[$]_f" && \[\[ "[$]{_kp\[[$]_i\]}" == 1 \]\]; then$@        if [[ "${_kp[$_i]}" == 1 ]]; then@
+  s@^        elif ! _under "[$]_f" && cd -P -- "[$]_e" 2>/dev/null; then$@        elif cd -P -- "$_e" 2>/dev/null; then@
 }
 SED
-try "rs_safe_path_spelled" "safe path: a link outside the project that leads into it" "$CLI" "$EDGE_CASES_BATS"
+try "rs_safe_path_spelled" "safe path: an entry under the project spelled in another case is dropped" "$CLI" "$EDGE_CASES_BATS"
 
 # Nothing left gives an empty PATH.
 cat > "$SED_TMP" << 'SED'
@@ -27776,10 +27781,83 @@ try "rt_safe_path_slashes" "safe path: an entry or a project spelled with two le
 # A project handed in empty or relative adds no root.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@^    if \[\[ "[$]_proj" != /\* \]\]; then$@    if false; then@
+  s@^    \[\[ "[$]_proj" == /\* \]\] || _proj=[.]$@    :@
 }
 SED
 try "rt_safe_path_relative_project" "safe path: a project handed in empty or relative" "$CLI" "$EDGE_CASES_BATS"
+
+# ── The rule decides by identity ──
+# No prefix of the text of an entry is compared with the roots by identity.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^        if _is_iroot "[$]_pre"; then return 1; fi$@        :@
+}
+SED
+try "ru_identity_prefix" "safe path: a link of the project that leads out is dropped under every spelling" "$CLI" "$EDGE_CASES_BATS"
+try "ru_identity_prefix_binary" "a link of the project that leads out named by a spelling the rule did not know" "$CLI" "$REGRESSIONS"
+
+# No physical ancestor of an entry that is not its own physical path is
+# compared with the roots by identity.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if _is_iroot "[$]_q"; then return 1; fi$@          :@
+}
+SED
+try "ru_identity_ancestors" "safe path: /proc and /dev are roots and so is a link outside that leads into one" "$CLI" "$EDGE_CASES_BATS"
+
+# A cd before the judgments: the dot and /proc/self/cwd mean wherever the
+# rule stands by then.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    _kept=()$@    cd / || :; _kept=()@
+}
+SED
+try "ru_cd_before_judgments" "safe path: /proc/self/cwd is the project wherever it stands and through a link" "$CLI" "$EDGE_CASES_BATS"
+try "ru_cd_before_judgments_relative" "safe path: a project handed in empty or relative is the physical working directory" "$CLI" "$EDGE_CASES_BATS"
+
+# An entry reached through a link written as it stands instead of by its
+# physical path.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^          if \[\[ "[$]_f" == /\* \]\] && ! _under "[$]_f"; then _w="[$]_f"; fi$@          if [[ "$_f" == /* ]] \&\& ! _under "$_f"; then _w="$_e"; fi@
+}
+SED
+try "ru_physical_written" "safe path: a link that leads through a link of the project is written by the folder it reaches" "$CLI" "$EDGE_CASES_BATS"
+try "ru_physical_written_stay" "safe path: the parent, a sibling, /, a name with a space and a link that touches no root stay" "$CLI" "$EDGE_CASES_BATS"
+
+# The second net taken out: no comparison by text at all.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^        if \[\[ "[$]_x" == "[$]_r" || "[$]_x" == "[$]_r"/\* \]\]; then return 0; fi$@        :@
+}
+SED
+try "ru_second_net" "safe path: an entry under the project spelled in another case is dropped" "$CLI" "$EDGE_CASES_BATS"
+
+# /proc and /dev are no roots.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^    _add_iroot /proc$@    :@
+  s@^    _add_iroot /dev$@    :@
+}
+SED
+try "ru_magic_roots" "safe path: /proc and /dev are roots and so is a link outside that leads into one" "$CLI" "$EDGE_CASES_BATS"
+
+# The physical path written although it holds a separator of its list.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^      if \[\[ "[$]_w" == \*\[[$]_bad\]\* || "[$]_w" == \*[$]'\\n'\* \]\]; then _w=""; fi$@      :@
+}
+SED
+try "ru_separator_written" "safe path: an entry whose physical path holds a separator of its list goes" "$CLI" "$EDGE_CASES_BATS"
+
+# An element of a loader list that holds a dollar sign kept.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^        if \[\[ -n "[$]_mode" && "[$]_e" == \*'[$]'\* \]\]; then continue; fi$@        :@
+  s@^        if \[\[ "[$]_e" == \*'[$]'\* || "[$]_e" == \*[$]'\\n'\* \]\]; then$@        if false; then@
+}
+SED
+try "ru_loader_dollar" "safe path: an entry whose physical path holds a separator of its list goes" "$CLI" "$EDGE_CASES_BATS"
 
 # ── PATH rebuilt against the workspace the session verb mounts ──
 # The rebuild in the gate taken out.
@@ -27859,7 +27937,7 @@ try "rt_loader_gate" "loader path: the gate of a session verb cleans the loader"
 # A file list keeps an element with a slash whatever its directory.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_path()/,/^}$/{
-  s@ || _dir_ok "[$]{_d:-/}"; then@ || true; then@
+  s@^          if _judge "[$]{_d:-/}"; then$@          if true; then@
 }
 SED
 try "rt_loader_file_dir" "loader files: an element inside the project or relative with a slash goes" "$CLI" "$EDGE_CASES_BATS"

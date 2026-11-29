@@ -919,11 +919,14 @@ NOSTUB
 
 @test "setup: the stub directory survives the rebuilt PATH of the binary from every directory a test runs it in" {
   source_cli
-  local d out
+  local d out phys
   mkdir -p "$TEST_TEMP/project"
+  # Written by its physical path where it is reached through a link (on a
+  # Mac TEST_TEMP goes through the link /var).
+  phys="$(cd -P "$MOCK_BIN" && pwd -P)"
   for d in "$PROJECT_ROOT" "$TEST_TEMP" "$TEST_TEMP/project" "$HOME"; do
     out="$(_cleat_safe_path "$MOCK_BIN:/usr/bin" "$d" "$HOME" "$HOME/.config/cleat")"
     run printf '%s' "${out%%:*}"
-    assert_output "$MOCK_BIN"
+    assert_output "$phys"
   done
 }

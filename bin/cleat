@@ -9,17 +9,25 @@ set -euo pipefail
 # start on the host: the python3 of the sign-in forward and the sleep, date,
 # grep or docker of a watcher, as the user and with nothing for the user to
 # do. So before the first external command PATH is rebuilt from the entries
-# that are absolute, can be entered now and are neither at nor under the
-# project (the working directory, as resolve_project reads it), cleat's own
-# config directory (the run directory and the fork copies at their default
-# place), ~/.claude or ~/.config/gh. An entry written with a tilde is dropped
-# on purpose: only bash reads it as HOME, so it is not absolute. Each entry is
-# compared as written and as its physical path, so a link into the project
-# goes too. A leading run of slashes is cut to one in every entry, root and
-# physical path before a comparison. Case is ignored in the comparison because APFS ignores it. A
-# project that holds HOME (HOME itself, or cleat run from /) is no root of its
-# own, which is decided by identity and never by case. Such a box writes all
-# of HOME anyway.
+# that are absolute, can be entered now and are neither at nor under a root:
+# the project (the working directory, as resolve_project reads it), cleat's
+# own config directory (the run directory and the fork copies at their
+# default place), ~/.claude, ~/.config/gh, /proc and /dev (their links lead
+# where the one who asks stands). An entry written with a tilde is dropped on
+# purpose: only bash reads it as HOME, so it is not absolute. The rule decides
+# by identity: the -ef test asks the kernel whether two paths are one
+# directory. An entry goes when a prefix of its text cut at a slash is a
+# root. When its text is not its own physical path (a link, an empty
+# component, a dot or two dots on the way) it also goes when the entry, its
+# parent and so on up to / is a root. Every judgment is made before the rule
+# moves, so a dot and /proc/self/cwd mean the directory cleat stands in. An
+# entry reached that way is written by its physical path, so nothing the box
+# turns later changes what it names. The comparison by text of the earlier
+# rule stays behind identity as a second net (as written and as the physical
+# path, case ignored as APFS ignores it) for a disk whose inode numbers are
+# not stable. A project that holds HOME (HOME itself, or cleat run from /) is
+# no root of its own, which is decided by identity and never by case. Such a
+# box writes all of HOME anyway.
 # Dropping every entry under HOME would only lose the docker of the user. One
 # subshell does the work, so the caller's directory never moves. When nothing
 # is left PATH is the system's four directories, never empty, because an
@@ -60,104 +68,117 @@ _cleat_safe_path() {
   local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}" _mode="${5-}"
   (
     unset CDPATH
-    shopt -s nocasematch
+    shopt -u nocasematch
     set -f
-    # A leading run of slashes is cut to one in $1, into _f. bash keeps two
-    # leading slashes in PWD, the same directory as one on Linux and macOS.
+    # A leading run of slashes is cut to one in $1, into _f.
     _fold() {
       _f="$1"
       while [[ "$_f" == //* ]]; do _f="${_f#/}"; done
     }
-    # A project handed in empty or not absolute (bash 3.2 keeps a relative
-    # PWD it inherited) is the physical working directory, found before any
-    # cd of this subshell. bash 3.2 keeps even a cd -P . relative then, so
-    # the directory is found by its name in the parent: the step into
-    # ../<name> makes it read the working directory anew.
-    if [[ "$_proj" != /* ]]; then
-      _proj=""
-      if cd -P . 2>/dev/null && [[ "$PWD" == /* ]]; then
-        _proj="$PWD"
-      elif [[ . -ef / ]]; then
-        _proj=/
-      else
-        set +f
-        for _e in ../* ../.*; do
-          if [[ "$_e" != ../. && "$_e" != ../.. && -d "$_e" && "$_e" -ef . ]]; then
-            if cd -P -- "$_e" 2>/dev/null && [[ "$PWD" == /* ]]; then _proj="$PWD"; fi
-            break
-          fi
-        done
-        set -f
-      fi
-    fi
-    _roots=()
-    _under() {
-      local _x="$1" _r
-      shift
-      for _r in "$@"; do
-        if [[ "$_x" == "$_r" || "$_x" == "$_r"/* ]]; then return 0; fi
+    # The roots by identity, held as paths and compared with -ef alone: the
+    # project (a project handed in empty or not absolute is the working
+    # directory, written as a dot), the config directory, ~/.claude and
+    # ~/.config/gh, then /proc and /dev, whose links lead where the one who
+    # asks stands. Each only when it is a directory now and not /.
+    _iroots=()
+    _add_iroot() {
+      [[ -d "$1" ]] || return 0
+      if [[ "$1" -ef / ]]; then return 0; fi
+      _iroots+=("$1")
+    }
+    _is_iroot() {
+      local _r
+      [[ ${#_iroots[@]} -gt 0 ]] || return 1
+      for _r in "${_iroots[@]}"; do
+        if [[ "$1" -ef "$_r" ]]; then return 0; fi
       done
       return 1
     }
-    _home_phys=""
-    if [[ "$_home" == /* ]] && cd -P -- "$_home" 2>/dev/null; then _fold "$PWD"; _home_phys="$_f"; fi
-    # Whether $1 is HOME or an ancestor of it, by identity: each directory
-    # from the physical HOME up is tested with -ef, so neither case nor a
-    # spelling decides it.
+    # Whether $1 is HOME or an ancestor of it, by identity: HOME, HOME/..
+    # and so on up to / are each tested with -ef. Bounded. No when a step
+    # cannot be read, so the project stays a root.
     _holds_home() {
-      local _d="$_home_phys"
-      [[ -n "$_d" ]] || return 1
-      while :; do
-        if [[ "$_d" -ef "$1" ]]; then return 0; fi
-        [[ "$_d" != / ]] || return 1
-        _d="${_d%/*}"
-        [[ -n "$_d" ]] || _d=/
+      local _h="$_home" _i=0
+      [[ "$_h" == /* ]] || return 1
+      while [[ $_i -lt 256 && -d "$_h" ]]; do
+        if [[ "$_h" -ef "$1" ]]; then return 0; fi
+        if [[ "$_h" -ef / ]]; then return 1; fi
+        _h="$_h/.."
+        _i=$((_i + 1))
       done
+      return 1
     }
-    # A root as written and as its physical path. "project" as $2 skips a
-    # project that holds HOME, by either spelling.
-    _add_root() {
-      local _r="$1" _ph=""
-      [[ "$_r" == /* ]] || return 0
-      _fold "$_r"
-      _r="$_f"
-      while [[ "$_r" == */ ]]; do _r="${_r%/}"; done
-      [[ -n "$_r" ]] || return 0
-      if cd -P -- "$_r" 2>/dev/null; then _fold "$PWD"; _ph="$_f"; fi
-      [[ "$_ph" != "/" ]] || return 0
-      if [[ "${2-}" == project ]]; then
-        if _holds_home "$_r"; then return 0; fi
-        if [[ -n "$_ph" ]] && _holds_home "$_ph"; then return 0; fi
-      fi
-      _roots+=("$_r")
-      if [[ -n "$_ph" ]]; then _roots+=("$_ph"); fi
-      return 0
-    }
-    _add_root "$_proj" project
-    _add_root "$_cfg"
+    [[ "$_proj" == /* ]] || _proj=.
+    _proj_home=0
+    if _holds_home "$_proj"; then _proj_home=1; else _add_iroot "$_proj"; fi
+    if [[ "$_cfg" == /* ]]; then _add_iroot "$_cfg"; fi
     if [[ "$_home" == /* ]]; then
-      _add_root "$_home/.claude"
-      _add_root "$_home/.config/gh"
+      _add_iroot "$_home/.claude"
+      _add_iroot "$_home/.config/gh"
     fi
-    # The rule, the one place it is decided for every list: the directory $1
-    # is absolute, can be entered now and neither as written nor as its
-    # physical path is at or under a root.
-    _dir_ok() {
-      local _n="$1"
-      [[ "$_n" == /* ]] || return 1
-      _fold "$_n"
-      _n="$_f"
-      while [[ "$_n" == */ && "$_n" != / ]]; do _n="${_n%/}"; done
-      if [[ ${#_roots[@]} -gt 0 ]] && _under "$_n" "${_roots[@]}"; then return 1; fi
-      cd -P -- "$_n" 2>/dev/null || return 1
-      _fold "$PWD"
-      if [[ ${#_roots[@]} -gt 0 ]] && _under "$_f" "${_roots[@]}"; then return 1; fi
+    _add_iroot /proc
+    _add_iroot /dev
+    # The rule, the one place it is decided for every list. The directory $1
+    # goes unless it is absolute, holds no newline and can be entered now,
+    # no prefix of its text cut at a slash is a root and, when the text is
+    # not its own physical path, no physical ancestor is a root either. Sets
+    # _plain to 1 when the text is its own physical path. The prefixes judged
+    # within this call are kept in _seen (and _seenl for links), so a folder
+    # is asked once. Every judgment is made before the first cd.
+    _seen=$'\n'
+    _seenl=$'\n'
+    _judge() {
+      local _n="$1" _pre="" _c _q _i=0 _hit=1 IFS=/
+      _plain=1
+      [[ "$_n" == /* && "$_n" != *$'\n'* ]] || return 1
+      [[ -d "$_n" && -x "$_n" ]] || return 1
+      if [[ "$_n" == //* ]]; then _plain=0; fi
+      for _c in $_n; do
+        if [[ -z "$_c" ]]; then
+          if [[ -n "$_pre" ]]; then _plain=0; fi
+          continue
+        fi
+        if [[ "$_c" == . || "$_c" == .. ]]; then _plain=0; fi
+        _pre="$_pre/$_c"
+        # A prefix is kept only after every shorter one, so past the first
+        # that is not kept no longer one is.
+        if [[ "$_hit" == 1 ]]; then
+          if [[ "$_seen" == *$'\n'"$_pre"$'\n'* ]]; then continue; fi
+          if [[ "$_seenl" == *$'\n'"$_pre"$'\n'* ]]; then _plain=0; continue; fi
+          _hit=0
+        fi
+        if _is_iroot "$_pre"; then return 1; fi
+        if [[ -L "$_pre" ]]; then
+          _plain=0
+          _seenl="$_seenl$_pre"$'\n'
+        else
+          _seen="$_seen$_pre"$'\n'
+        fi
+      done
+      if [[ "$_plain" == 0 ]]; then
+        _q="$_n"
+        while :; do
+          if _is_iroot "$_q"; then return 1; fi
+          if [[ "$_q" -ef / ]]; then break; fi
+          _q="$_q/.."
+          _i=$((_i + 1))
+          if [[ $_i -gt 256 || ! -d "$_q" ]]; then return 1; fi
+        done
+      fi
       return 0
     }
-    _out=""
+    # The judgments, element by element, before any cd. A file list keeps the
+    # separators that stood before each element in _kg. They compare bytes
+    # and paths alone, so they run in the C locale: bash 3.2 matches a
+    # pattern in a UTF-8 locale at half the speed. The second net runs in
+    # the caller's locale, which folds the case of every letter.
+    _lc="${LC_ALL-}"
+    _lcset="${LC_ALL+x}"
+    LC_ALL=C
+    _kept=()
+    _kp=()
+    _kg=()
     if [[ "$_mode" == files || "$_mode" == preload ]]; then
-      # Each kept element after the first keeps the separators that stood
-      # before it.
       _sep=":"
       if [[ "$_mode" == preload ]]; then _sep=": "; fi
       _rest="$_p"
@@ -168,19 +189,120 @@ _cleat_safe_path() {
         _rest="${_rest#"$_e"}"
         _s="${_rest%%[!$_sep]*}"
         _rest="${_rest#"$_s"}"
-        _d="${_e%/*}"
-        if [[ "$_e" != */* ]] || _dir_ok "${_d:-/}"; then
-          if [[ -n "$_out" ]]; then _out="$_out$_gap$_e"; else _out="$_e"; fi
+        _plain=1
+        if [[ "$_e" == *'$'* || "$_e" == *$'\n'* ]]; then
+          :
+        elif [[ "$_e" != */* ]]; then
+          _kept+=("$_e")
+          _kp+=(1)
+          _kg+=("$_gap")
+        else
+          _d="${_e%/*}"
+          if _judge "${_d:-/}"; then
+            _kept+=("$_e")
+            _kp+=("$_plain")
+            _kg+=("$_gap")
+          fi
         fi
         _gap="$_s"
       done
     else
       IFS=:
       for _e in $_p; do
-        _dir_ok "$_e" || continue
-        _out="${_out:+$_out:}$_e"
+        if [[ -n "$_mode" && "$_e" == *'$'* ]]; then continue; fi
+        if _judge "$_e"; then
+          _kept+=("$_e")
+          _kp+=("$_plain")
+        fi
       done
+      IFS=$' \t\n'
     fi
+    # The second net, behind identity: the comparison by text of the rounds
+    # before. An entry goes when its text or its physical path is at or
+    # under a root as written or as its physical path, case ignored as APFS
+    # ignores it. It holds where inode numbers are not stable.
+    if [[ -n "$_lcset" ]]; then LC_ALL="$_lc"; else unset LC_ALL; fi
+    shopt -s nocasematch
+    _roots=()
+    _under() {
+      local _x="$1" _r
+      [[ ${#_roots[@]} -gt 0 ]] || return 1
+      for _r in "${_roots[@]}"; do
+        if [[ "$_x" == "$_r" || "$_x" == "$_r"/* ]]; then return 0; fi
+      done
+      return 1
+    }
+    _add_root() {
+      local _r="$1" _ph=""
+      [[ "$_r" == /* ]] || return 0
+      _fold "$_r"
+      _r="$_f"
+      while [[ "$_r" == */ ]]; do _r="${_r%/}"; done
+      [[ -n "$_r" ]] || return 0
+      if cd -P -- "$_r" 2>/dev/null; then _fold "$PWD"; _ph="$_f"; fi
+      [[ "$_ph" != "/" ]] || return 0
+      _roots+=("$_r")
+      if [[ -n "$_ph" ]]; then _roots+=("$_ph"); fi
+      return 0
+    }
+    if [[ "$_proj_home" == 0 ]]; then
+      if [[ "$_proj" == . ]] && cd -P . 2>/dev/null; then _proj="$PWD"; fi
+      _add_root "$_proj"
+    fi
+    _add_root "$_cfg"
+    if [[ "$_home" == /* ]]; then
+      _add_root "$_home/.claude"
+      _add_root "$_home/.config/gh"
+    fi
+    # What is written: an entry whose text is its own physical path as
+    # written with its trailing slashes cut, every other one by its physical
+    # path. It goes when that path holds a separator of its list or a
+    # newline. A file element keeps the name of its file as written.
+    _bad=":"
+    if [[ "$_mode" == ldlib ]]; then _bad=":;"; fi
+    if [[ "$_mode" == preload ]]; then _bad=": "; fi
+    _out=""
+    _i=0
+    while [[ $_i -lt ${#_kept[@]} ]]; do
+      _e="${_kept[$_i]}"
+      _b=""
+      if [[ "$_mode" == files || "$_mode" == preload ]]; then
+        if [[ "$_e" == */* ]]; then
+          _b="/${_e##*/}"
+          _e="${_e%/*}"
+          _e="${_e:-/}"
+        else
+          _e=""
+        fi
+      fi
+      _w=""
+      if [[ -z "$_e" ]]; then
+        _w="${_kept[$_i]}"
+      else
+        _fold "$_e"
+        while [[ "$_f" == */ && "$_f" != / ]]; do _f="${_f%/}"; done
+        if ! _under "$_f" && [[ "${_kp[$_i]}" == 1 ]]; then
+          _w="$_f"
+        elif ! _under "$_f" && cd -P -- "$_e" 2>/dev/null; then
+          _fold "$PWD"
+          if [[ "$_f" == /* ]] && ! _under "$_f"; then _w="$_f"; fi
+        fi
+        if [[ -n "$_w" && -n "$_b" ]]; then
+          if [[ "${_kp[$_i]}" == 1 ]]; then _w="${_kept[$_i]}"; else _w="${_w%/}$_b"; fi
+        fi
+      fi
+      if [[ "$_w" == *[$_bad]* || "$_w" == *$'\n'* ]]; then _w=""; fi
+      if [[ -n "$_w" ]]; then
+        if [[ -z "$_out" ]]; then
+          _out="$_w"
+        elif [[ "$_mode" == files || "$_mode" == preload ]]; then
+          _out="$_out${_kg[$_i]}$_w"
+        else
+          _out="$_out:$_w"
+        fi
+      fi
+      _i=$((_i + 1))
+    done
     if [[ -z "$_mode" ]]; then
       printf '%s' "${_out:-$_SAFE_PATH_FALLBACK}"
     else
@@ -196,6 +318,7 @@ _cleat_safe_env() {
     DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES; do
     [[ -n "${!_v+x}" ]] || continue
     case "$_v" in
+      LD_LIBRARY_PATH) _m=ldlib ;;
       LD_PRELOAD) _m=preload ;;
       LD_AUDIT|DYLD_INSERT_LIBRARIES) _m=files ;;
       *) _m=dirs ;;

@@ -856,6 +856,78 @@ WRAP
   assert_output "libm.so.6|$SP/sys/lib/b.so|unset"
 }
 
+@test "loader lists: the versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH are cleaned as directory lists" {
+  _sp_tree
+  mkdir -p "$SP/proj/lib" "$SP/sys/lib"
+  local v got=""
+  cd "$SP/proj"
+  for v in DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH; do
+    export "$v=:$SP/sys/lib:$SP/proj/lib:lib"
+  done
+  export GCONV_PATH="$SP/proj/lib"
+  _cleat_safe_env "$SP/proj" "$SP/home" "$SP_CFG"
+  got="$DYLD_VERSIONED_LIBRARY_PATH|$DYLD_VERSIONED_FRAMEWORK_PATH|$DYLD_ROOT_PATH|${GCONV_PATH-unset}"
+  unset DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH
+  cd "$TEST_TEMP"
+  run printf '%s' "$got"
+  assert_output "$SP/sys/lib|$SP/sys/lib|$SP/sys/lib|unset"
+}
+
+# TMPDIR is where cleat writes its scratch files. It is one directory, judged
+# by the rule. Kept exactly as written when it passes, trailing slash and a
+# link on the way included (a Mac's goes through /var). Unset when not.
+@test "tmpdir: TMPDIR is one directory kept exactly as written when it passes and unset when it does not" {
+  _sp_tree
+  mkdir -p "$SP/proj/tmp" "$SP/sys/tmp" "$SP/sys/a:b"
+  ln -s "$SP/sys/tmp" "$SP/links/t"
+  ln -s "$SP/proj/tmp" "$SP/links/pt"
+  cd "$SP/proj"
+  run _cleat_safe_path "$SP/links/t/" "$SP/proj" "$SP/home" "$SP_CFG" one
+  assert_output "$SP/links/t/"
+  run _cleat_safe_path "$SP/sys/a:b" "$SP/proj" "$SP/home" "$SP_CFG" one
+  assert_output "$SP/sys/a:b"
+  run _cleat_safe_path "$SP/proj/tmp" "$SP/proj" "$SP/home" "$SP_CFG" one
+  assert_output ""
+  run _cleat_safe_path "$SP/links/pt" "$SP/proj" "$SP/home" "$SP_CFG" one
+  assert_output ""
+  run _cleat_safe_path "tmp" "$SP/proj" "$SP/home" "$SP_CFG" one
+  assert_output ""
+  local saved="$TMPDIR" got
+  export TMPDIR="$SP/proj/tmp"
+  _cleat_safe_env "$SP/proj" "$SP/home" "$SP_CFG"
+  got="${TMPDIR-unset}"
+  export TMPDIR="$SP/links/t/"
+  _cleat_safe_env "$SP/proj" "$SP/home" "$SP_CFG"
+  got="$got|${TMPDIR-unset}"
+  export TMPDIR="$saved"
+  cd "$TEST_TEMP"
+  run printf '%s' "$got"
+  assert_output "unset|$SP/links/t/"
+}
+
+@test "tmpdir: the real binary hands a child no TMPDIR in the project and one through a link outside as written" {
+  local proj="$TEST_TEMP/td-project" wrap="$TEST_TEMP/td-wrap"
+  mkdir -p "$proj/tmp" "$TEST_TEMP/td-sys" "$wrap"
+  ln -s "$TEST_TEMP/td-sys" "$TEST_TEMP/td-link"
+  cat > "$wrap/docker" <<WRAP
+#!/usr/bin/env bash
+printf 'T=[%s]\n' "\${TMPDIR-unset}" >> "$TEST_TEMP/td-env"
+exec "$MOCK_BIN/docker" "\$@"
+WRAP
+  chmod +x "$wrap/docker"
+  printf '%s\n' "td-box" > "$DOCKER_MOCK_DIR/ps"
+  cd "$proj"
+  run env PATH="$wrap:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 TMPDIR="$proj/tmp" "$CLI" ps
+  run env PATH="$wrap:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 TMPDIR="$TEST_TEMP/td-link/" "$CLI" ps
+  cd "$TEST_TEMP"
+  run sort -u "$TEST_TEMP/td-env"
+  assert_line "T=[unset]"
+  assert_line "T=[$TEST_TEMP/td-link/]"
+  assert_equal "${#lines[@]}" 2
+}
+
 # A session verb cleans the loader's lists once more at its gate, against the
 # directory it mounts: here a project handed in as the argument while the
 # working directory is elsewhere. The sourced CLI rebuilt nothing at its
@@ -871,13 +943,15 @@ WRAP
   cat > "$wrap/docker" <<WRAP
 #!/usr/bin/env bash
 case "\$*" in
-  "exec -it "*) printf 'L=[%s] P=[%s]\n' "\${LD_LIBRARY_PATH-unset}" "\${LD_PRELOAD-unset}" >> "$TEST_TEMP/lp-env" ;;
+  "exec -it "*) printf 'L=[%s] P=[%s] T=[%s]\n' "\${LD_LIBRARY_PATH-unset}" "\${LD_PRELOAD-unset}" "\${TMPDIR-unset}" >> "$TEST_TEMP/lp-env" ;;
 esac
 exec "$MOCK_BIN/docker" "\$@"
 WRAP
   chmod +x "$wrap/docker"
   cd "$other"
-  run _portable_timeout 30 env LD_LIBRARY_PATH="$sys/lib:$proj/lib" LD_PRELOAD="$proj/lib/x.so" bash -c '
+  mkdir -p "$proj/tmp"
+  run _portable_timeout 30 env LD_LIBRARY_PATH="$sys/lib:$proj/lib" LD_PRELOAD="$proj/lib/x.so" \
+    TMPDIR="$proj/tmp" bash -c '
     source "$1"
     set +e
     _CLEAT_PATH_REBUILT=1
@@ -887,5 +961,5 @@ WRAP
   cd "$TEST_TEMP"
   sys="$(cd -P "$sys" && pwd -P)"
   run cat "$TEST_TEMP/lp-env"
-  assert_output "L=[$sys/lib] P=[unset]"
+  assert_output "L=[$sys/lib] P=[unset] T=[unset]"
 }

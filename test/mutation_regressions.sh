@@ -27874,6 +27874,34 @@ s@^  unset -f cd$@  :@
 SED
 try "ru_cd_builtin_binary" "safe path: the real binary started with an exported function cd that prints" "$CLI" "$EDGE_CASES_BATS"
 
+# ── The lists that were missing and TMPDIR ──
+# The versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH left alone.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s@^    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH \\$@    \\@
+}
+SED
+try "ru_loader_more_lists" "loader lists: the versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH" "$CLI" "$EDGE_CASES_BATS"
+
+# TMPDIR left alone.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s@^      TMPDIR) _m=one ;;$@      TMPDIR) continue ;;@
+}
+SED
+try "ru_tmpdir_judged" "tmpdir: TMPDIR is one directory kept exactly as written" "$CLI" "$EDGE_CASES_BATS"
+try "ru_tmpdir_judged_binary" "tmpdir: the real binary hands a child no TMPDIR in the project" "$CLI" "$EDGE_CASES_BATS"
+try "ru_tmpdir_judged_gate" "loader path: the gate of a session verb cleans the loader" "$CLI" "$EDGE_CASES_BATS"
+
+# TMPDIR written by its physical path instead of as the user wrote it.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_path()/,/^}$/{
+  s@^        if \[\[ -n "[$]_w" \]\]; then printf '%s' "[$]_p"; fi$@        if [[ -n "$_w" ]]; then printf '%s' "$_w"; fi@
+}
+SED
+try "ru_tmpdir_as_written" "tmpdir: TMPDIR is one directory kept exactly as written" "$CLI" "$EDGE_CASES_BATS"
+try "ru_tmpdir_as_written_binary" "tmpdir: the real binary hands a child no TMPDIR in the project" "$CLI" "$EDGE_CASES_BATS"
+
 # ── PATH rebuilt against the workspace the session verb mounts ──
 # The rebuild in the gate taken out.
 cat > "$SED_TMP" << 'SED'

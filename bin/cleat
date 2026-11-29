@@ -49,8 +49,10 @@ set -euo pipefail
 # the project is the box's to fill. A library the box puts in one is loaded
 # by every tool cleat and its watchers start. So _cleat_safe_env cleans the
 # directory lists LD_LIBRARY_PATH, DYLD_LIBRARY_PATH,
-# DYLD_FALLBACK_LIBRARY_PATH, DYLD_FRAMEWORK_PATH and
-# DYLD_FALLBACK_FRAMEWORK_PATH by the rule of PATH, here and at the gate. A
+# DYLD_FALLBACK_LIBRARY_PATH, DYLD_FRAMEWORK_PATH,
+# DYLD_FALLBACK_FRAMEWORK_PATH, DYLD_VERSIONED_LIBRARY_PATH,
+# DYLD_VERSIONED_FRAMEWORK_PATH, DYLD_ROOT_PATH and GCONV_PATH (the iconv
+# modules of glibc) by the rule of PATH, here and at the gate. A
 # list with nothing left is unset, never given the four directories. The
 # file lists LD_PRELOAD (colons and spaces part it), LD_AUDIT and
 # DYLD_INSERT_LIBRARIES keep an element with a slash only when it is
@@ -60,10 +62,18 @@ set -euo pipefail
 # drops every DYLD_ variable when a protected program such as /usr/bin/env
 # starts, so they are gone before the first line (read, not run here). The
 # mend is applied there all the same, for a Mac with that protection off.
+#
+# TMPDIR names where cleat writes its scratch files, such as the private copy
+# of a caps file it parses. When it is set it is judged as one directory by
+# the same rule. It is kept exactly as written when it passes (on a Mac it
+# goes through the link /var) and unset when it does not, so those files go
+# to /tmp and never into a folder a box can write.
 _SAFE_PATH_FALLBACK="/usr/bin:/bin:/usr/sbin:/sbin"
 # _cleat_safe_path LIST PROJECT HOME CONFIG [MODE]. Without MODE LIST is PATH.
-# MODE dirs: a directory list, printed empty when nothing is left. MODE files:
-# a file list parted by colons. MODE preload: parted by colons and spaces.
+# MODE dirs: a directory list, printed empty when nothing is left. MODE ldlib:
+# the same, a semicolon parts it too. MODE files: a file list parted by
+# colons. MODE preload: parted by colons and spaces. MODE one: LIST is one
+# directory, printed exactly as written when it passes, else empty.
 _cleat_safe_path() {
   local _p="${1-}" _proj="${2-}" _home="${3-}" _cfg="${4-}" _mode="${5-}"
   (
@@ -209,6 +219,11 @@ _cleat_safe_path() {
         fi
         _gap="$_s"
       done
+    elif [[ "$_mode" == one ]]; then
+      if _judge "$_p"; then
+        _kept+=("$_p")
+        _kp+=("$_plain")
+      fi
     else
       IFS=:
       for _e in $_p; do
@@ -294,6 +309,10 @@ _cleat_safe_path() {
           if [[ "${_kp[$_i]}" == 1 ]]; then _w="${_kept[$_i]}"; else _w="${_w%/}$_b"; fi
         fi
       fi
+      if [[ "$_mode" == one ]]; then
+        if [[ -n "$_w" ]]; then printf '%s' "$_p"; fi
+        exit 0
+      fi
       if [[ "$_w" == *[$_bad]* || "$_w" == *$'\n'* ]]; then _w=""; fi
       if [[ -n "$_w" ]]; then
         if [[ -z "$_out" ]]; then
@@ -314,16 +333,21 @@ _cleat_safe_path() {
   )
 }
 # _cleat_safe_env PROJECT HOME CONFIG cleans the loader's lists that are set
-# by the rule of PATH and unsets each one with nothing left.
+# by the rule of PATH and unsets each one with nothing left. TMPDIR, when
+# set, is one directory by the same rule: kept exactly as written when it
+# passes, unset when it does not, so cleat's scratch files go to /tmp.
 _cleat_safe_env() {
   local _v _m _val
   for _v in LD_LIBRARY_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH \
-    DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES; do
+    DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH \
+    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH \
+    LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES TMPDIR; do
     [[ -n "${!_v+x}" ]] || continue
     case "$_v" in
       LD_LIBRARY_PATH) _m=ldlib ;;
       LD_PRELOAD) _m=preload ;;
       LD_AUDIT|DYLD_INSERT_LIBRARIES) _m=files ;;
+      TMPDIR) _m=one ;;
       *) _m=dirs ;;
     esac
     _val="$(_cleat_safe_path "${!_v}" "${1-}" "${2-}" "${3-}" "$_m")"

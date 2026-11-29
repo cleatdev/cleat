@@ -163,7 +163,7 @@ harness"
 }
 
 # A digit range of the CI legs script took a superscript two under a
-# natural-language locale on bash 3.2, and the test of the number behind it
+# natural-language locale on bash 3.2. The test of the number behind it then
 # said a raw error. The script pins the collation.
 @test "ci legs: a need of memory with a superscript two is no number under a natural-language locale" {
   local loc how

@@ -1800,6 +1800,14 @@ _ui_resume() {
 # BSD tty flushes pending input when a mode changes, so the queue is read
 # empty. Never `read -t 0`. Nothing off a terminal, so a piped answer is kept.
 #
+# Echo goes off in the same change as line mode. A BSD terminal driver that
+# goes from key mode to line mode with input waiting marks it to be put
+# through the line discipline again (PENDIN), and stty writes the modes back
+# with that mark in them. The read below then ran the waiting input through
+# once more with echo on, so a word typed before the question stood on a
+# line of its own above it (the macOS leg of CI). With echo off nothing the
+# driver handles again reaches the screen. The saved modes go back after.
+#
 # The queue is the controlling terminal's, /dev/tty. A command started with
 # no controlling terminal (setsid, some CI wrappers that hand it a pty) has
 # none to open. Nothing is dropped there and nothing is said: until 2026-11
@@ -1811,7 +1819,7 @@ _ui_drain() {
   _UI_DRAIN=0
   _is_interactive || return 0
   saved="$( { stty -g </dev/tty; } 2>/dev/null)" || return 0
-  { stty -icanon min 0 time 0 && dd bs=4096 count=64 of=/dev/null 2>/dev/null; } </dev/tty 2>/dev/null || true
+  { stty -icanon -echo min 0 time 0 && dd bs=4096 count=64 of=/dev/null 2>/dev/null; } </dev/tty 2>/dev/null || true
   stty "$saved" </dev/tty 2>/dev/null || true
   return 0
 }

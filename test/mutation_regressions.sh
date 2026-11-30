@@ -24302,6 +24302,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_drain_no_tty_silent" "the drop of typed-ahead keys printed the shell's complaint about /dev/tty"
 
+# The drain took the terminal out of line mode with echo left on. On a BSD
+# driver the waiting input went through the line discipline once more with
+# echo on and a word typed before a question stood above it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_drain()/,/^}$/{
+  s@stty -icanon -echo min 0 time 0@stty -icanon min 0 time 0@
+}
+SED
+try "cla_drain_echo_off" "the drain of typed-ahead keys asks for echo off in the change to key mode" "$CLI" "$EGRESS_PTY_BATS"
+
 # cleat session asked only whether its input and output were terminals, so a
 # terminal that takes no escape sequence got the drawn screen.
 cat > "$SED_TMP" << 'SED'

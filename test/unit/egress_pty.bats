@@ -1512,6 +1512,46 @@ SH
   assert_output "exit 0, terminal sane"
 }
 
+@test "egress pty: the drain of typed-ahead keys asks for echo off in the change to key mode, before it reads the queue" {
+  # A BSD terminal driver that goes from key mode to line mode with input
+  # waiting marks it to be put through the line discipline again (PENDIN).
+  # stty writes the modes back with the mark and the drain's read then ran a
+  # word typed before a question through once more with echo on: it stood on
+  # its own line above the question on the macOS leg of CI. Linux has no
+  # PENDIN, so no test here can see the echo. What is held is the order of
+  # the calls: the saved modes, then echo off and key mode in one change,
+  # then the read, then the saved modes back. stty and dd are recorded on
+  # their way to the real ones.
+  _pty_setup
+  local bin="$TEST_TEMP/drain-bin" log="$TEST_TEMP/drain.log" real
+  mkdir -p "$bin"
+  for real in stty dd; do
+    printf '#!/bin/sh\nprintf "%%s %%s\\n" "%s" "$*" >> "%s"\nexec "%s" "$@"\n' "$real" "$log" "$(command -v "$real")" > "$bin/$real"
+    chmod +x "$bin/$real"
+  done
+  cat > "$TEST_TEMP/kit-drain-modes" <<SH
+PATH="$bin:\$PATH"
+source "$CLI"
+printf 'one> '
+IFS= read -rsn1 k
+printf '\n'
+: > "$log"
+_ui_drain
+printf 'ask> '
+IFS= read -r b
+printf 'answer:%s\n' "\$b"
+SH
+  PTY_CLI=bash
+  run pty_walk 24x80 "$TEST_TEMP/kit-drain-modes" -- "at:one>" asks "raw:xcd<ENTER>" "at:ask>" asks "key:ef<ENTER>" "wait:answer:ef" exit
+  assert_success
+  run cat "$log"
+  assert_line --index 0 "stty -g"
+  assert_line --index 1 "stty -icanon -echo min 0 time 0"
+  assert_line --index 2 --partial "dd bs=4096"
+  assert_line --index 3 --regexp '^stty [^-]'
+  assert_equal "${#lines[@]}" 4
+}
+
 # ── The driver itself ───────────────────────────────────────────────────────
 # Tests of the instrument, so a green run above means something: it sees a
 # terminal left dirty, it names what it cannot model, it says what it waited

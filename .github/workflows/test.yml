@@ -912,9 +912,12 @@ jobs:
   e2e-egress-macos:
     name: egress e2e (macos intel, Docker Desktop, the validated engine)
     runs-on: macos-15-intel
-    # The sum of the step limits below is three and a half hours. A healthy
-    # run should take well under one and a half.
-    timeout-minutes: 240
+    # The sum of the step limits below is 301 minutes. The harness step was
+    # 60 minutes and the first run on this runner (46370929034) got through
+    # 63 cases in them: a case takes five to ten times as long as on Linux
+    # (E04 70 s, E62 184 s, the setup 119 s), so E67 and every case after it
+    # never ran. That step has 150 now and the job cap rises to fit the sum.
+    timeout-minutes: 310
     needs: test-linux
     # On a push and a pull request, on a dispatch unless egress_macos is false.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.egress_macos }}
@@ -979,7 +982,9 @@ jobs:
         # The first run builds the box image and lets cleat pull the gateway
         # image, so most of this step's time is the build. The sandbox is
         # ~/.cleat-e2e, under /Users, which Docker Desktop shares by default.
-        timeout-minutes: 60
+        # 60 minutes ran 63 cases on the first run, see the job's cap. When
+        # the limit cuts the step, the step after it prints the log.
+        timeout-minutes: 150
         run: |
           rc=0; /bin/bash ./test/e2e/egress-real.sh > "$RUNNER_TEMP/e2e.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/e2e.log"; : > "$RUNNER_TEMP/e2e.printed"; exit "$rc"
@@ -1088,8 +1093,25 @@ jobs:
           /bin/bash ./test/e2e/egress-engine.sh --driver "$PWD/test/e2e/lib/engine-desktop-mac.sh" \
             --only G01,G02,G03,G04,G05,G06,G07,G10 > "$RUNNER_TEMP/engine.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/engine.log"
+          # Every block a driver call wrote into a case log, whole: the verb,
+          # its status and each command it ran with its status and words.
           echo "=== what the driver did, verb by verb"
-          grep -h -A 3 '^--- engine ' "$HOME"/.cleat-e2e-engine/logs/*/*.log 2>/dev/null || echo "no case log names a driver call"
+          n=0
+          for f in "$HOME"/.cleat-e2e-engine/logs/*/*.log; do
+            [ -f "$f" ] || continue
+            echo "--- in ${f##*/}"
+            awk '/^--- engine /{ p = 1; print; next } /^--- /{ p = 0 } p' "$f"
+            n=$((n + 1))
+          done
+          [ "$n" -gt 0 ] || echo "no case log names a driver call"
+          # Observation O1 of the first run: the session stayed open after
+          # the VM was killed. G06 writes what it showed and what of docker
+          # still ran a minute after the kill.
+          echo "=== G06, a minute after the machine died"
+          for f in "$HOME"/.cleat-e2e-engine/logs/*/G06.log; do
+            [ -f "$f" ] || { echo "G06 wrote no case log"; continue; }
+            awk '/^--- a minute after the machine died/{ p = 1; print; next } /^--- /{ p = 0 } p' "$f"
+          done
           exit "$rc"
 
   e2e-egress-linux:

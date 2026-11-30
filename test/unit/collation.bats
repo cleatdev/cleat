@@ -29,6 +29,13 @@ teardown() {
   _common_teardown
 }
 
+# Every locale variable of POSIX, as options of env that take it out of a
+# child's environment: a test that sets one of them itself does so after
+# them. Whatever the caller had (a runner with LC_ALL set, which test.sh
+# moves into LANG and the five categories) then reaches no child, so a test
+# that reads the locale of a child reads only what it set.
+CL_NO_LOCALE=(-u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE -u LC_MESSAGES -u LC_MONETARY -u LC_NUMERIC -u LC_TIME)
+
 # _cl_bin lang|all ARGS...: the real binary with the natural locale in LANG
 # (LC_ALL unset) or in LC_ALL, from the project folder.
 _cl_bin() {
@@ -36,9 +43,9 @@ _cl_bin() {
   shift
   local -a loc
   if [ "$how" = lang ]; then
-    loc=(-u LC_ALL -u LC_COLLATE -u LC_CTYPE "LANG=$NAT")
+    loc=("${CL_NO_LOCALE[@]}" "LANG=$NAT")
   else
-    loc=(-u LANG -u LC_COLLATE -u LC_CTYPE "LC_ALL=$NAT")
+    loc=("${CL_NO_LOCALE[@]}" "LC_ALL=$NAT")
   fi
   (cd "$TEST_TEMP/project" && _portable_timeout 10 env "${loc[@]}" \
     PATH="$MOCK_BIN:$PATH" \
@@ -56,9 +63,9 @@ _cl_fn() {
   sed 's/^set -euo pipefail$/:/' "$CLI" > "$copy"
   local -a loc
   if [ "$how" = lang ]; then
-    loc=(-u LC_ALL -u LC_COLLATE -u LC_CTYPE "LANG=$NAT")
+    loc=("${CL_NO_LOCALE[@]}" "LANG=$NAT")
   else
-    loc=(-u LANG -u LC_COLLATE -u LC_CTYPE "LC_ALL=$NAT")
+    loc=("${CL_NO_LOCALE[@]}" "LC_ALL=$NAT")
   fi
   env "${loc[@]}" "$BASH" -c 'source "$1" >/dev/null 2>&1; eval "$2"' _ "$copy" "$code"
 }
@@ -167,7 +174,7 @@ _cl_fn() {
   printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
   printf 'LANG\nLC_ALL\nLC_COLLATE\n' > "$TEST_TEMP/bare.env"
   cd "$TEST_TEMP/project"
-  run _portable_timeout 10 env -u LC_COLLATE -u LC_CTYPE "LC_ALL=$NAT" LANG=C \
+  run _portable_timeout 10 env "${CL_NO_LOCALE[@]}" "LC_ALL=$NAT" LANG=C \
     PATH="$bin:$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     "$CLI" --env LANG --env LC_ALL --env LC_COLLATE \
@@ -241,7 +248,7 @@ _cl_fn() {
 @test "collation: the locale the user had is put back whole for a tool run as the user ran it" {
   local copy="$TEST_TEMP/cleat-src.bash"
   sed 's/^set -euo pipefail$/:/' "$CLI" > "$copy"
-  run env -u LC_COLLATE -u LC_CTYPE -u LC_TIME "LC_ALL=$NAT" LANG=C "$BASH" -c \
+  run env "${CL_NO_LOCALE[@]}" "LC_ALL=$NAT" LANG=C "$BASH" -c \
     'source "$1" >/dev/null 2>&1; (_cleat_locale_user; env) | LC_ALL=C grep -E "^(LANG|LC_[A-Z]+)=" | LC_ALL=C sort' _ "$copy"
   assert_success
   assert_output "LANG=C

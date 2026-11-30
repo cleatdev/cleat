@@ -16389,11 +16389,20 @@ exec "$MOCK_BIN/docker" "\$@"
 WRAP
   chmod +x "$wrap/docker"
   printf '%s\n' "rt-box" > "$DOCKER_MOCK_DIR/ps"
+  # A Mac whose System Integrity Protection is off (a CI runner) ends every
+  # program started with a DYLD_INSERT_LIBRARIES that names a missing file
+  # before its first line, and where it is on /usr/bin/env drops every DYLD_
+  # variable. So on Darwin the binary gets none: the name is held there by
+  # the test of _cleat_safe_env in edge_cases.bats, with the variable set in
+  # the shell and not exported. Off Darwin it is handed over as before.
+  local -a insert=()
+  if [ "$(uname -s)" != Darwin ]; then insert=("DYLD_INSERT_LIBRARIES=$proj/libx.dylib"); fi
   cd "$proj"
   run env PATH="$wrap:$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
     DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" DOCKER_EXIT_CODE=0 \
     LD_LIBRARY_PATH=":$sys/lib:$proj/build/lib" DYLD_LIBRARY_PATH="build/lib" \
-    LD_PRELOAD="$proj/build/lib/libc.so.6 libm.so.6" DYLD_INSERT_LIBRARIES="$proj/libx.dylib" "$CLI" ps
+    LD_PRELOAD="$proj/build/lib/libc.so.6 libm.so.6" ${insert[@]+"${insert[@]}"} "$CLI" ps
+  assert_success
   cd "$TEST_TEMP"
   run sort -u "$TEST_TEMP/rt-env"
   assert_line "L=[$sys/lib]"
@@ -16739,7 +16748,12 @@ WRAP
   # The trace was written: the far tree itself is compared with the roots.
   run grep -c -F -- "[[ $far -ef " "$TEST_TEMP/fd-trace"
   assert_success
-  run grep -F -- "[[ $far/" "$TEST_TEMP/fd-trace"
+  # Every comparison of a folder of the far tree with a root is refused. The
+  # one form let pass is the check of each prefix against the data volume
+  # of a Mac, which the rule makes once for every prefix, as built: the
+  # macOS leg showed it on a runner where the two dots of /private lead to
+  # / and the skip above did not apply.
+  run bash -c 'grep -F -- "[[ $1/" "$2" | grep -v -F -- " -ef /System/Volumes/Data ]]" || true' _ "$far" "$TEST_TEMP/fd-trace"
   refute_output --partial " -ef "
 }
 

@@ -897,12 +897,21 @@ WRAP
 # dyld opens a name with no slash in DYLD_INSERT_LIBRARIES from the working
 # directory, not through the search lists. So there a bare name goes. glibc
 # looks one up through the cleaned folders, so it stays in the two LD_ lists.
+#
+# DYLD_INSERT_LIBRARIES is set in this shell and not exported, as a value
+# the user had would be seen by the function, and nothing the test starts
+# gets it. On a Mac whose System Integrity Protection is off (a CI runner)
+# the loader ends every program started with a name there that does not
+# exist, before its first line. This is the one test that holds the name.
 @test "loader files: a bare name goes from DYLD_INSERT_LIBRARIES and stays in LD_PRELOAD and LD_AUDIT" {
   _sp_tree
   mkdir -p "$SP/sys/lib"
   cd "$SP/proj"
-  export LD_PRELOAD="libm.so.6" LD_AUDIT="libaudit.so" DYLD_INSERT_LIBRARIES="libx.dylib:$SP/sys/lib/liby.dylib"
+  export LD_PRELOAD="libm.so.6" LD_AUDIT="libaudit.so"
+  export -n DYLD_INSERT_LIBRARIES 2>/dev/null || true
+  DYLD_INSERT_LIBRARIES="libx.dylib:$SP/sys/lib/liby.dylib"
   _cleat_safe_env "$SP/proj" "$SP/home" "$SP_CFG"
+  export -n DYLD_INSERT_LIBRARIES 2>/dev/null || true
   local got="${LD_PRELOAD-unset}|${LD_AUDIT-unset}|${DYLD_INSERT_LIBRARIES-unset}"
   unset LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES
   cd "$TEST_TEMP"

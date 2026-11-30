@@ -482,6 +482,8 @@ want_reach() {                           # <label>
 # ── The session: the CLI under a real terminal, held in the background ───────
 claude_count() { docker top "$CN" -eo pid,args 2>/dev/null | awk '$2 == "claude" || $2 ~ /\/claude$/ { n++ } END { print n + 0 }'; }
 S_RAW=""
+# Seconds a session must outlive the moment its Claude Code is counted.
+SESSION_HOLD="${CLEAT_E2E_SESSION_HOLD:-5}"
 # SESSION_PATH, when set, is the PATH of the session alone: a case puts a
 # docker of its own in front of cleat there and nowhere else.
 SESSION_PATH=""
@@ -496,7 +498,23 @@ session_open() {                         # <tag> [cleat args...] : rc 0 once a n
   printf -- '--- session %s opened: cleat %s (terminal bytes in %s)\n' "$tag" "$*" "$S_RAW" >> "$CASE_LOG"
   while [ "$i" -lt 90 ]; do
     [ -f "$S_RAW.status" ] && return 1
-    if engine_is_up && [ "$(claude_count)" -gt "$before" ]; then return 0; fi
+    if engine_is_up && [ "$(claude_count)" -gt "$before" ]; then
+      # Open means it stays open. A Claude Code that ends at once (no
+      # conversation to continue, a transcript it would not read) is counted
+      # by luck or not at all: G04 won that race on a runner and G07 lost it.
+      # So the session must still run a few seconds later.
+      i=0
+      while [ "$i" -lt "$SESSION_HOLD" ]; do
+        sleep 1
+        if [ -f "$S_RAW.status" ]; then
+          printf -- '--- session %s ended %s s after Claude Code was counted in the box (status: %s)\n' \
+            "$tag" "$((i + 1))" "$(cat "$S_RAW.status" 2>/dev/null)" >> "$CASE_LOG"
+          return 1
+        fi
+        i=$((i + 1))
+      done
+      return 0
+    fi
     sleep 1
     i=$((i + 1))
   done
@@ -622,6 +640,30 @@ to_back_crash() {
   PHASE=back-crash
 }
 
+# ── The conversation a resume opens ──────────────────────────────────────────
+# cleat resume names the newest conversation of the box's session directory
+# (_resume_pick_session in bin/cleat: a <uuid>.jsonl, not a side chain, with a
+# parentUuid) and starts claude --resume <uuid>. With none it passes
+# --continue and Claude Code says "No conversation found to continue" and ends
+# at once. Until the Bypass Permissions answer was kept in the box's settings
+# that session stayed open on the question, so the resumes of G04, G07 and
+# G09 passed with no conversation at all. One is seeded here, in the
+# directory cleat itself derives (_sessions_key_dir), in the shape Claude
+# Code writes: a user turn and the answer to it.
+SEED_ID="0e2e5eed-c0de-4a11-8e55-000000000001"
+seed_conversation() {
+  local dir now
+  dir="$(cd "$PROJ" && bash -c 'source "$1" >/dev/null 2>&1; _sessions_key_dir "$(resolve_project "")" main' _ "$ROOT/cli/bin/cleat-source.sh" 2>/dev/null)"
+  case "$dir" in "$SBX_HOME"/.claude/projects/?*) ;; *) return 1 ;; esac
+  mkdir -p "$dir" || return 1
+  now="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+  {
+    printf '{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/workspace","sessionId":"%s","version":"2.1.0","gitBranch":"","type":"user","message":{"role":"user","content":"Say hello."},"uuid":"0e2e5eed-c0de-4a11-8e55-0000000000a1","timestamp":"%s"}\n' "$SEED_ID" "$now"
+    printf '{"parentUuid":"0e2e5eed-c0de-4a11-8e55-0000000000a1","isSidechain":false,"userType":"external","cwd":"/workspace","sessionId":"%s","version":"2.1.0","gitBranch":"","type":"assistant","message":{"id":"msg_e2e_seed","type":"message","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Hello."}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}},"uuid":"0e2e5eed-c0de-4a11-8e55-0000000000a2","timestamp":"%s"}\n' "$SEED_ID" "$now"
+  } > "$dir/$SEED_ID.jsonl" || return 1
+  printf -- '--- seeded conversation %s in %s\n' "$SEED_ID" "$dir" >> "$LOGS/setup.log"
+}
+
 # ── Setup ────────────────────────────────────────────────────────────────────
 setup() {
   local t0=$SECONDS line v
@@ -673,6 +715,7 @@ setup() {
   unset COLORTERM XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
   export PATH="$SBX/bin:$PATH"
   PHASE=caged
+  seed_conversation || die "could not seed the conversation a resume opens under $SBX_HOME/.claude/projects"
   # What no line of this tree pins: the engine and the Claude Code in the box.
   # A run that turns red after one of them moved says so here.
   v="$(bounded 20 docker version --format '{{.Server.Version}} on {{.Server.Os}}/{{.Server.Arch}}' 2>/dev/null)"

@@ -3456,6 +3456,8 @@ case " $* " in
     r="$CLEAT_E2E_ROOT"
     mkdir -p "$r/cli/bin" "$r/sbx/proj/e2ecage" "$r/sbx/home"
     printf '#!/bin/sh\nexit 0\n' > "$r/cli/bin/cleat"; chmod +x "$r/cli/bin/cleat"
+    # The sourceable copy the engine script asks where a conversation goes.
+    printf 'resolve_project() { pwd; }\n_sessions_key_dir() { printf "%%s" "$HOME/.claude/projects/e2ecage-0123abcd"; }\n' > "$r/cli/bin/cleat-source.sh"
     : > "$r/base-config"
     # The engine goes away once the cage is made.
     rm -f "$STUB/engine.up"
@@ -3510,6 +3512,21 @@ SH
   # ask again.
   run grep -c '^driver start$' "$CALLS"
   assert_output "1"
+}
+
+@test "engine cases: the setup seeds one conversation where cleat resume looks and in the shape its picker takes" {
+  engine_world
+  local d="$TEST_TEMP/etree/test/e2e" sdir="$TEST_TEMP/eroot/sbx/home/.claude/projects/e2ecage-0123abcd"
+  run env PATH="$TEST_TEMP/ebin:$PATH" HOME="$TEST_TEMP/ehome" CLEAT_E2E_ENGINE_ROOT="$TEST_TEMP/eroot" \
+    bash "$d/egress-engine.sh" --driver "$d/lib/stand-in-driver.sh" --only G02
+  assert_line --regexp '^ok    setup '
+  run ls "$sdir"
+  assert_output "0e2e5eed-c0de-4a11-8e55-000000000001.jsonl"
+  # The picker of the CLI under test names it, so cleat resume passes
+  # --resume with its id and never --continue.
+  sed 's/^set -euo pipefail$/:/' "$PROJECT_ROOT/bin/cleat" > "$TEST_TEMP/cleat-src.bash"
+  run bash -c 'source "$1" >/dev/null 2>&1; _resume_pick_session "$2" ""' _ "$TEST_TEMP/cleat-src.bash" "$sdir"
+  assert_output "0e2e5eed-c0de-4a11-8e55-000000000001"
 }
 
 @test "desktop driver: freeze fails and says the sleep step stays one for a person" {

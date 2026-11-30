@@ -3896,6 +3896,14 @@ s/^  if \[ "\$ENGINE_LOST" = 0 \]; then engine_is_up || "\$DRIVER" start >\/dev\
 SED
 try "cm4_engine_teardown_asks_once" "engine cases: a start the driver could not make ends the run" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
 
+# The engine cases seeded no conversation, so cleat resume ran claude
+# --continue in a box with none. Claude Code ended at once and G07 lost the
+# race to count it on a runner.
+cat > "$SED_TMP" << 'SED'
+/^  seed_conversation || die /d
+SED
+try "cm4_engine_seeds_conversation" "engine cases: the setup seeds one conversation" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
+
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box
 # under Docker Desktop's Rosetta, where the final scan missed a Claude started in

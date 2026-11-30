@@ -16780,3 +16780,41 @@ FIXTURE
     assert_success
   done
 }
+
+# Found by the check of CI round 2 (2026-11-29). With the hooks cap the host
+# resolves the path of a hook event through the links of the workspace, which
+# the box writes. The test builtin of bash 3.2 copies a name that begins with
+# /dev/fd/ into a buffer of 32 bytes, and such a name exists through two
+# dots, so a link the box planted ended the host's bash with a bus error. A
+# target that begins with /dev/fd/ is refused by its text. The same for the
+# physical path of a fork root.
+@test "regression vNEXT: a link of the workspace to a name under /dev/fd/ ended the host's bash 3.2 where the path of a hook was resolved" {
+  local ws="$TEST_TEMP/dfws" phys copy evil
+  mkdir -p "$ws/real"
+  : > "$ws/real/afile"
+  phys="$(cd -P "$ws" && pwd -P)"
+  # Two dots too many are no step at /, so this names the file on Linux
+  # (where /dev/fd is a link) and on a Mac alike.
+  evil="/dev/fd/../../../../../..$phys/real/afile"
+  ln -s "$evil" "$ws/evil"
+  ln -s "$phys/real/afile" "$ws/good"
+  copy="$TEST_TEMP/dfws-cleat.bash"
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$copy"
+  # In a child shell with a limit: without the guard bash 3.2 ends with a bus
+  # error or never comes back, and either must fail this test in seconds.
+  _df_child() {
+    _portable_timeout 20 "$BASH" -c 'source "$1" > /dev/null 2>&1
+      rc=0
+      _hook_physical_path "$2" || rc=$?
+      printf "hook rc=%s phys=%s\n" "$rc" "${_HOOK_PHYS-}"
+      printf "best=%s\n" "$(_phys_or_best "$3")"' _ "$copy" "$1" "$2"
+  }
+  run _df_child "$ws/evil" "$evil"
+  assert_success
+  assert_line --index 0 "hook rc=1 phys="
+  assert_line --index 1 "best=$evil"
+  run _df_child "$ws/good" "$ws/real/missing/leaf"
+  assert_success
+  assert_line --index 0 "hook rc=0 phys=$phys/real/afile"
+  assert_line --index 1 "best=$phys/real/missing/leaf"
+}

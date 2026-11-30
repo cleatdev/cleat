@@ -6619,6 +6619,10 @@ _generate_instr_overlay() {
 _phys_or_best() {
   local p="$1" rest="" base
   [[ -n "$p" ]] || return 0
+  # A name under /dev/fd/ is never asked of the test builtin (bash 3.2 ends
+  # on a long one). It is handed back as it came, as a path that cannot be
+  # entered is.
+  [[ "$p" != /dev/fd/* ]] || { printf '%s' "$1"; return 0; }
   while [[ "$p" != "/" && -n "$p" && ! -d "$p" ]]; do
     rest="/${p##*/}$rest"
     p="${p%/*}"
@@ -22684,6 +22688,11 @@ _hook_physical_path() {
     n=$(( n + 1 ))
     [ "$n" -le "$_HOOK_WALK_MAX" ] || return 1
     while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p="${p%/}"; done
+    # The test builtin of bash 3.2 copies a name that begins with /dev/fd/
+    # into a buffer of 32 bytes, so a long one ends the shell. The target of
+    # a link in the workspace is the box's to choose and such a name exists
+    # through two dots. Refused by its text before any test of a file.
+    case "$p" in /dev/fd/*) return 1 ;; esac
     if [ -d "$p" ]; then
       # `cd -P` in this shell and read $PWD, rather than `$(cd -P ... && pwd
       # -P)`: a Glob or Grep response lists hundreds of files, and this saves a

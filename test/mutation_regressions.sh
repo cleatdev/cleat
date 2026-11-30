@@ -28298,6 +28298,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cja_safe_path_devfd" "a PATH entry under /dev/fd/ with a long name ended cleat" "$CLI" "$REGRESSIONS"
 
+# The target of a link of the workspace asked of the test builtin again where
+# the path of a hook event is resolved, and the same for a fork root: bash 3.2
+# ends with a bus error on a name under /dev/fd/, bash 5 follows it.
+cat > "$SED_TMP" << 'SED'
+/^_hook_physical_path()/,/^}$/{
+  s@^    case "[$]p" in /dev/fd/[*]) return 1 ;; esac$@    :@
+}
+SED
+try "ck_hook_path_devfd" "a link of the workspace to a name under /dev/fd/ ended the host" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_phys_or_best()/,/^}$/{
+  s@^  [[][[] "[$]p" != /dev/fd/[*] []][]] || { printf '%s' "[$]1"; return 0; }$@  :@
+}
+SED
+try "ck_phys_or_best_devfd" "a link of the workspace to a name under /dev/fd/ ended the host" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

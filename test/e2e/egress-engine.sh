@@ -270,12 +270,22 @@ engine_guard() {                         # <when> <names that are this run's>
 
 # ── The engine, through its driver ───────────────────────────────────────────
 ENG_OUT=""
+# Set when the driver could not start the engine. The run then stops after
+# the case it happened in: every later case would wait for an engine that is
+# not coming (on the first macOS runner three such waits cost 2732 s to say
+# the same thing eight times). ENGINE_LOST_WORDS keeps what the driver said.
+ENGINE_LOST=0
+ENGINE_LOST_WORDS=""
 eng() {                                  # <verb> [arg]
   local rc=0
   case "$1" in stop|crash|freeze) engine_guard "before the engine event $1" "$CN $GW" ;; esac
   # The driver is told the same two names and keeps the same rule by itself.
   ENG_OUT="$(CLEAT_E2E_ENGINE_MINE="$CN $GW" "$DRIVER" "$@" 2>&1)" || rc=$?
   { printf -- '--- engine %s (rc=%s) at %s\n' "$*" "$rc" "$(date -u +%H:%M:%S)"; printf '%s\n' "$ENG_OUT"; } >> "${CASE_LOG:-$LOGS/setup.log}"
+  if [ "$1" = start ] && [ "$rc" != 0 ]; then
+    ENGINE_LOST=1
+    ENGINE_LOST_WORDS="$ENG_OUT"
+  fi
   return "$rc"
 }
 engine_is_up() { [ "$("$DRIVER" state 2>/dev/null)" = up ]; }
@@ -323,7 +333,9 @@ teardown() {
   TORN_DOWN=1
   session_kill
   rm -rf "$ROOT/shim"
-  engine_is_up || "$DRIVER" start >/dev/null 2>&1
+  # After a start that failed the driver is not asked a second time: its
+  # words are printed and the run ends on them.
+  if [ "$ENGINE_LOST" = 0 ]; then engine_is_up || "$DRIVER" start >/dev/null 2>&1; fi
   if [ "$SETUP_DONE" = 1 ]; then
     harness --teardown > "$LOGS/teardown.out" 2>&1 || true
   fi
@@ -834,6 +846,14 @@ c_G06() {
     remark "cleat: $(cat "$S_RAW.status"), last line: $(printf '%s\n' "$OUT" | tail -n 1 | sed 's/^ *//' | cut -c1-60)"
   else
     session_text "a minute after the machine died"
+    # O1 of the first macOS runner: the session stayed open on its launch
+    # summary. What it showed and what of docker still ran then, for the
+    # next run to read (the workflow prints this block).
+    { printf -- '--- a minute after the machine died: the terminal, last 40 lines\n'
+      printf '%s\n' "$OUT" | tail -n 40 | cut -c1-200
+      printf -- '--- a minute after the machine died: the processes of docker and Docker Desktop on this host\n'
+      ps -axo pid=,ppid=,stat=,etime=,command= 2>/dev/null | grep -i -e docker -e virtualization -e cleat | grep -v -e 'grep -i' | cut -c1-220
+    } >> "$CASE_LOG"
     fail "the session did not end by itself within a minute of the machine dying"
     session_kill
   fi
@@ -1310,12 +1330,26 @@ run_case() {                             # <index>
 
 SETUP_OK=1
 setup || SETUP_OK=0
+NOT_RUN=""
 if [ "$SETUP_OK" = 1 ]; then
   i=0
   while [ "$i" -lt "${#IDS[@]}" ]; do
-    if selected "${IDS[$i]}"; then run_case "$i"; fi
+    if selected "${IDS[$i]}"; then
+      if [ "$ENGINE_LOST" = 1 ]; then
+        NOT_RUN="$NOT_RUN ${IDS[$i]}"
+        printf '%-5s %-5s %-76s\n' "-" "${IDS[$i]}" "${TITLES[$i]}"
+        say "      not run: no engine, the driver could not start it"
+      else
+        run_case "$i"
+      fi
+    fi
     i=$((i + 1))
   done
+fi
+if [ "$ENGINE_LOST" = 1 ]; then
+  say ""
+  say "The engine did not come back, so the run stopped. The driver said:"
+  printf '%s\n' "$ENGINE_LOST_WORDS" | sed 's/^/  | /'
 fi
 
 say ""
@@ -1343,8 +1377,10 @@ if [ "$SETUP_OK" != 1 ]; then verdict="FAIL (setup)"; rc=1; fi
 if [ "$N_FAIL" -gt 0 ]; then verdict="FAIL"; rc=1; fi
 if [ -n "$LEFT" ]; then verdict="FAIL (objects left behind)"; rc=1; fi
 if [ "$ENGINE_LEFT_DOWN" = 1 ]; then verdict="FAIL (the engine was left down)"; rc=1; fi
+if [ "$ENGINE_LOST" = 1 ]; then verdict="FAIL (the driver could not start the engine)"; rc=1; fi
 if [ "$N_FIXED" -gt 0 ]; then say "  $N_FIXED known gap(s) hold now. Drop their marks in the case table."; fi
 if [ -n "$FAILED_IDS" ]; then say "  failed:$FAILED_IDS"; fi
+if [ -n "$NOT_RUN" ]; then say "  not run for want of an engine:$NOT_RUN"; fi
 say "  logs: $LOGS"
 say "$verdict: $N_OK ok, $N_FAIL failed, $N_KNOWN known gaps still open. Cases run: $N_RUN, in $((SECONDS - T_START))s"
 exit "$rc"

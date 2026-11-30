@@ -55,7 +55,12 @@
 #   freeze  NOT MODELLED. The verb fails. A stopped VM process is not a Mac
 #           asleep and a hosted runner has no lid. That step stays manual
 # Every verb prints which of its ways it took, so the log of the first run
-# settles each guess.
+# settles each guess. Every command it runs to stop, crash or start (osascript,
+# docker desktop stop, docker desktop restart, open, kill) is printed with its
+# status and the first twenty lines of what it said on stdout and stderr, so
+# a run on a Mac shows why a verb failed. A verb that fails names them in its
+# last line. The first run on a runner (2026-11-30) could not stop the engine
+# and threw those words away: "osascript ended with 1" was all it knew.
 #
 # Written for bash 3.2 and BSD tools. There is no timeout(1) on a Mac: a
 # command that may never return runs beside the shell and is ended after a
@@ -107,13 +112,20 @@ fi
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 
 # A command that may never return, ended after a bound. 124 when it was.
-# What it prints goes to the file BOUNDED_OUT names, which is nowhere unless
-# a caller sets it for one call.
+# What it prints goes to the file BOUNDED_OUT names and its stderr to the one
+# BOUNDED_ERR names, both nowhere unless a caller sets them for one call.
 BOUNDED_OUT=/dev/null
+BOUNDED_ERR=/dev/null
 bounded() {                              # <secs> <command...>
   local secs="$1" p i=0
   shift
-  "$@" > "$BOUNDED_OUT" 2> /dev/null < /dev/null &
+  # One file for both is opened once: two opens of it would each write
+  # from its start and the second would overwrite the first.
+  if [ "$BOUNDED_ERR" = "$BOUNDED_OUT" ]; then
+    "$@" > "$BOUNDED_OUT" 2>&1 < /dev/null &
+  else
+    "$@" > "$BOUNDED_OUT" 2> "$BOUNDED_ERR" < /dev/null &
+  fi
   p=$!
   while kill -0 "$p" 2>/dev/null; do
     if [ "$i" -ge $((secs * 5)) ]; then
@@ -128,6 +140,37 @@ bounded() {                              # <secs> <command...>
 }
 
 engine_answers() { bounded "$ANSWER_BOUND" docker info; }
+
+# A command of a verb, run and told: its status and the first twenty lines of
+# what it printed, each cut to 200 characters, go to stdout under a line that
+# names it. TOLD gathers "name (status)" for the verb's last line. <secs> 0
+# runs the command with no bound, as open always ran.
+TOLD=""
+told() {                                 # <name> <secs> <command...>
+  local name="$1" secs="$2" tmp rc=0
+  shift 2
+  tmp="$(mktemp "${TMPDIR:-/tmp}/cleat-e2e-desktop.XXXXXX")" || tmp=/dev/null
+  if [ "$secs" = 0 ]; then
+    "$@" > "$tmp" 2>&1 < /dev/null || rc=$?
+  else
+    BOUNDED_OUT="$tmp" BOUNDED_ERR="$tmp"
+    bounded "$secs" "$@" || rc=$?
+    BOUNDED_OUT=/dev/null BOUNDED_ERR=/dev/null
+  fi
+  if [ "$rc" = 124 ] && [ "$secs" != 0 ]; then
+    printf -- '- %s: status 124, ended after %s s. It said:\n' "$name" "$secs"
+  else
+    printf -- '- %s: status %s. It said:\n' "$name" "$rc"
+  fi
+  if [ -s "$tmp" ]; then
+    LC_ALL=C awk 'NR <= 20 { print "    | " substr($0, 1, 200) } END { if (NR > 20) print "    | (" NR - 20 " more lines not shown)" }' "$tmp"
+  else
+    printf '    | (nothing)\n'
+  fi
+  [ "$tmp" = /dev/null ] || rm -f "$tmp"
+  TOLD="$TOLD${TOLD:+, }$name ($rc)"
+  return "$rc"
+}
 
 wait_down() {                            # <secs>: 0 once the engine no longer answers
   local end=$((SECONDS + $1))
@@ -223,7 +266,7 @@ case "$verb" in
     guard stop
     how="the quit Apple event" why=""
     rc=0
-    bounded 30 osascript -e "tell application id \"$APP_ID\" to quit" || rc=$?
+    told osascript 30 osascript -e "tell application id \"$APP_ID\" to quit" || rc=$?
     if [ "$rc" != 0 ]; then
       why="osascript ended with $rc"
     elif ! wait_down "$QUIT_WAIT"; then
@@ -231,8 +274,8 @@ case "$verb" in
     fi
     if [ -n "$why" ]; then
       how="docker desktop stop ($why)"
-      bounded "$STOP_WAIT" docker desktop stop
-      wait_down "$DOWN_WAIT" || die "the engine still answers after the quit Apple event and after docker desktop stop ($why)"
+      told "docker desktop stop" "$STOP_WAIT" docker desktop stop || true
+      wait_down "$DOWN_WAIT" || die "the engine still answers after the quit Apple event and after docker desktop stop ($why). Commands: $TOLD"
     fi
     left="$(vm_pids)"
     echo "stopped: by $how. Processes that hold a VM afterwards: ${left:-none}"
@@ -245,8 +288,8 @@ case "$verb" in
     # shellcheck disable=SC2086
     what="$(names_of $pids)"
     # shellcheck disable=SC2086
-    kill -KILL $pids 2>/dev/null
-    wait_down "$CRASH_WAIT" || die "SIGKILL went to $pids ($what) and the engine still answers $CRASH_WAIT s later: that process is not the VM, or Docker Desktop started a new one at once"
+    told "kill -KILL $pids" 0 kill -KILL $pids || true
+    wait_down "$CRASH_WAIT" || die "SIGKILL went to $pids ($what) and the engine still answers $CRASH_WAIT s later: that process is not the VM, or Docker Desktop started a new one at once. Commands: $TOLD"
     echo "crashed: SIGKILL to $pids ($what). The engine no longer answers. Docker Desktop itself was left running"
     ;;
 
@@ -258,12 +301,12 @@ case "$verb" in
         exit 0
       fi
       how="docker desktop restart (the application ran and the engine did not come back in $HEAL_WAIT s)"
-      bounded "$START_WAIT" docker desktop restart
+      told "docker desktop restart" "$START_WAIT" docker desktop restart || true
     else
       how="open on the application"
-      open -g -b "$APP_ID" || die "open could not start $APP_ID"
+      told open 0 open -g -b "$APP_ID" || die "open could not start $APP_ID. Commands: $TOLD"
     fi
-    wait_up "$START_WAIT" || die "the engine did not answer within $START_WAIT s of $how. What runs of Docker Desktop: $(desktop_procs)"
+    wait_up "$START_WAIT" || die "the engine did not answer within $START_WAIT s of $how. Commands: $TOLD. What runs of Docker Desktop: $(desktop_procs)"
     echo "started: by $how"
     ;;
 

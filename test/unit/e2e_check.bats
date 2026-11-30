@@ -3098,8 +3098,13 @@ case "$1" in
   desktop)
     printf 'docker %s\n' "$*" >> "$CALLS"
     case "$2" in
-      stop) [ -f "$STUB/desktop-stop.fails" ] && exit 1; vm-end; rm -f "$STUB/app.running" ;;
-      restart) vm-end; vm-start; : > "$STUB/app.running" ;;
+      stop)
+        # What a test gives it to say, on stdout and on stderr.
+        cat "$STUB/desktop-stop.says" 2>/dev/null
+        cat "$STUB/desktop-stop.err" >&2 2>/dev/null
+        [ -f "$STUB/desktop-stop.hangs" ] && sleep 30
+        [ -f "$STUB/desktop-stop.fails" ] && exit 1; vm-end; rm -f "$STUB/app.running" ;;
+      restart) cat "$STUB/desktop-restart.says" 2>/dev/null; vm-end; vm-start; : > "$STUB/app.running" ;;
     esac ;;
 esac
 exit 0
@@ -3202,7 +3207,10 @@ driver() {
   driver_setup
   driver stop
   assert_success
-  assert_output "stopped: by the quit Apple event. Processes that hold a VM afterwards: none"
+  assert_line --index 0 "- osascript: status 0. It said:"
+  assert_line --index 1 "    | (nothing)"
+  assert_line --index 2 "stopped: by the quit Apple event. Processes that hold a VM afterwards: none"
+  assert_equal "${#lines[@]}" 3
   run cat "$CALLS"
   assert_output 'osascript -e tell application id "com.docker.docker" to quit'
   driver stop
@@ -3332,7 +3340,10 @@ driver() {
   : > "$CALLS"
   driver start
   assert_success
-  assert_output "started: by open on the application"
+  assert_line --index 0 "- open: status 0. It said:"
+  assert_line --index 1 "    | (nothing)"
+  assert_line --index 2 "started: by open on the application"
+  assert_equal "${#lines[@]}" 3
   run cat "$CALLS"
   assert_output "open -g -b com.docker.docker"
   driver start
@@ -3363,6 +3374,142 @@ driver() {
   driver start
   assert_failure 2
   assert_output --partial "the engine did not answer within 5 s of docker desktop restart"
+}
+
+# The first run on a runner could not stop the engine and said only
+# "osascript ended with 1": the driver sent what each command printed to
+# /dev/null. Now each command of stop, crash and start is printed with its
+# status and the first twenty lines it said, stdout and stderr together, and
+# a verb that fails names them in its last line.
+@test "desktop driver: every command of stop, crash and start is printed with its status and what it said. A failed verb names them last" {
+  local i long
+  driver_setup
+  : > "$STUB/osascript.refused"
+  : > "$STUB/desktop-stop.fails"
+  for i in $(seq 1 25); do echo "stop line $i"; done > "$STUB/desktop-stop.says"
+  echo "stop says this on stderr" > "$STUB/desktop-stop.err"
+  driver stop
+  assert_failure 2
+  assert_line "- osascript: status 1. It said:"
+  assert_line "    | execution error: Not authorized to send Apple events"
+  assert_line "- docker desktop stop: status 1. It said:"
+  assert_line "    | stop line 1"
+  assert_line "    | stop line 20"
+  refute_line "    | stop line 21"
+  # Twenty lines of all it said, the line of stderr among the rest.
+  assert_line "    | (6 more lines not shown)"
+  run last_line
+  assert_output "engine-desktop-mac: the engine still answers after the quit Apple event and after docker desktop stop (osascript ended with 1). Commands: osascript (1), docker desktop stop (1)"
+  # The stderr of a command is kept, its line cut at 200 characters.
+  long="$(printf 'e%.0s' $(seq 1 250))"
+  printf 'one\n' > "$STUB/desktop-stop.says"
+  printf '%s\n' "$long" > "$STUB/desktop-stop.err"
+  driver stop
+  assert_failure 2
+  assert_line "    | one"
+  assert_line "    | ${long:0:200}"
+  # A command that outlives its bound says so, still bounded as before.
+  rm -f "$STUB/desktop-stop.says" "$STUB/desktop-stop.err"
+  : > "$STUB/desktop-stop.hangs"
+  driver stop
+  assert_failure 2
+  assert_line "- docker desktop stop: status 124, ended after 5 s. It said:"
+  run last_line
+  assert_output --partial "Commands: osascript (1), docker desktop stop (124)"
+  rm -f "$STUB/desktop-stop.hangs" "$STUB/desktop-stop.fails" "$STUB/osascript.refused"
+  # crash: the kill and its status.
+  vm="$(cat "$STUB/vm.pid")"
+  driver crash
+  assert_success
+  assert_line "- kill -KILL $vm: status 0. It said:"
+  # start: the restart and what it said, named in the last line when the
+  # engine does not come back.
+  echo "restarting Docker Desktop" > "$STUB/desktop-restart.says"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$DBIN/vm-start"
+  driver start
+  assert_failure 2
+  assert_line "- docker desktop restart: status 0. It said:"
+  assert_line "    | restarting Docker Desktop"
+  run last_line
+  assert_output --partial "the engine did not answer within 5 s of docker desktop restart (the application ran and the engine did not come back in 2 s). Commands: docker desktop restart (0). What runs of Docker Desktop: "
+}
+
+# ── egress-engine.sh: a run whose engine does not come back ─────────────────
+# On the first macOS runner the driver could not start the engine after a
+# crash and every later case waited for it again: 2732 s to say the same
+# thing eight times. Now one failed start ends the run: the cases left are
+# marked as not run, the driver's words are printed once and the driver is
+# not asked again. The stand-ins: a neighbour that makes the sandbox and
+# names a box, a driver whose engine goes down once the cage is made and
+# never starts, a docker that answers nothing.
+engine_world() {
+  local d="$TEST_TEMP/etree/test/e2e"
+  mkdir -p "$d/lib" "$TEST_TEMP/ebin" "$TEST_TEMP/ehome"
+  sed "s|^OWNED_MARK=.*|OWNED_MARK=\"$TEST_TEMP/owned-engine-mark\"|" "$PROJECT_ROOT/test/e2e/egress-engine.sh" > "$d/egress-engine.sh"
+  : > "$TEST_TEMP/owned-engine-mark"
+  : > "$d/lib/ptyhold.py"
+  : > "$STUB/engine.up"
+  cat > "$d/egress-real.sh" <<'SH'
+#!/usr/bin/env bash
+case " $* " in
+  *" --keep "*)
+    r="$CLEAT_E2E_ROOT"
+    mkdir -p "$r/cli/bin" "$r/sbx/proj/e2ecage" "$r/sbx/home"
+    printf '#!/bin/sh\nexit 0\n' > "$r/cli/bin/cleat"; chmod +x "$r/cli/bin/cleat"
+    : > "$r/base-config"
+    # The engine goes away once the cage is made.
+    rm -f "$STUB/engine.up"
+    echo "Kept for debugging: cleat-e2ecage-0123abcd cleat-gw-0123456789ab" ;;
+esac
+exit 0
+SH
+  cat > "$d/lib/stand-in-driver.sh" <<'SH'
+#!/usr/bin/env bash
+echo "driver $1" >> "$CALLS"
+case "$1" in
+  state) if [ -f "$STUB/engine.up" ]; then echo up; else echo down; fi ;;
+  describe) echo "driver: a stand-in" ;;
+  start)
+    echo "- docker desktop restart: status 0. It said:"
+    echo "    | (nothing)"
+    echo "engine-stand-in: the engine did not answer within 300 s. Commands: docker desktop restart (0)" >&2
+    exit 2 ;;
+esac
+exit 0
+SH
+  printf '#!/bin/sh\ncase "$1" in version) echo "29.9.2 on linux/amd64" ;; ps) ;; *) exit 1 ;; esac\n' > "$TEST_TEMP/ebin/docker"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP/ebin/python3"
+  chmod +x "$d/egress-real.sh" "$d/lib/stand-in-driver.sh" "$TEST_TEMP/ebin/docker" "$TEST_TEMP/ebin/python3"
+}
+
+@test "engine cases: a start the driver could not make ends the run, marks the cases left as not run and prints the driver's words once" {
+  engine_world
+  local d="$TEST_TEMP/etree/test/e2e" out
+  run env PATH="$TEST_TEMP/ebin:$PATH" HOME="$TEST_TEMP/ehome" CLEAT_E2E_ENGINE_ROOT="$TEST_TEMP/eroot" \
+    bash "$d/egress-engine.sh" --driver "$d/lib/stand-in-driver.sh" --only G02,G03,G07,G10
+  assert_failure 1
+  out="$output"
+  # The case whose start failed fails as before.
+  assert_line --regexp '^FAIL  G02 '
+  # The rest are not run.
+  assert_line --regexp '^-     G03   after a quit and reopen'
+  assert_line --regexp '^-     G07   the resume after that death'
+  assert_line --regexp '^-     G10   a docker read that fails'
+  assert_line "The engine did not come back, so the run stopped. The driver said:"
+  assert_line "  | - docker desktop restart: status 0. It said:"
+  assert_line "  | engine-stand-in: the engine did not answer within 300 s. Commands: docker desktop restart (0)"
+  assert_line "  not run for want of an engine: G03 G07 G10"
+  run last_line
+  assert_output --regexp '^FAIL \(the driver could not start the engine\): 0 ok, 1 failed, 0 known gaps still open\. Cases run: 1, in [0-9]+s$'
+  # Each case left is said once and the driver's words once.
+  run grep -c '^      not run: no engine, the driver could not start it$' <<< "$out"
+  assert_output "3"
+  run grep -c 'engine-stand-in: the engine did not answer' <<< "$out"
+  assert_output "1"
+  # The driver was asked for a start once, by the case. The teardown did not
+  # ask again.
+  run grep -c '^driver start$' "$CALLS"
+  assert_output "1"
 }
 
 @test "desktop driver: freeze fails and says the sleep step stays one for a person" {

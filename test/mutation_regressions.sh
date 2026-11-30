@@ -3853,6 +3853,49 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cm4_facts_vm_inside_app" "host-facts: a VM program outside Docker.app, none at all or two at once" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
 
+# The Docker Desktop driver sent what its commands said to /dev/null, so the
+# first runner that could not stop the engine said only "osascript ended
+# with 1". Each way it now tells them, taken out one at a time: the words of
+# docker desktop stop and of docker desktop restart, the names in the last
+# line of a failed verb, the bound of twenty lines, what was said on stderr.
+cat > "$SED_TMP" << 'SED'
+s/^      told "docker desktop stop" "\$STOP_WAIT" docker desktop stop || true$/      bounded "$STOP_WAIT" docker desktop stop || true/
+SED
+try "cm4_driver_tells_stop" "desktop driver: every command of stop, crash and start is printed" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^      told "docker desktop restart" "\$START_WAIT" docker desktop restart || true$/      bounded "$START_WAIT" docker desktop restart || true/
+SED
+try "cm4_driver_tells_restart" "desktop driver: every command of stop, crash and start is printed" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/ (\$why)\. Commands: \$TOLD"$/ ($why)"/
+SED
+try "cm4_driver_names_commands" "desktop driver: every command of stop, crash and start is printed" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/NR <= 20 { print "    | "/NR <= 200 { print "    | "/
+SED
+try "cm4_driver_twenty_lines" "desktop driver: every command of stop, crash and start is printed" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^    "\$@" > "\$BOUNDED_OUT" 2>&1 < \/dev\/null &$/    "$@" > "$BOUNDED_OUT" 2> \/dev\/null < \/dev\/null \&/
+SED
+try "cm4_driver_keeps_stderr" "desktop driver: every command of stop, crash and start is printed" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+# egress-engine.sh tried every case against an engine the driver could not
+# start: 2732 s on the first macOS runner. A failed start no longer stops the
+# run, then the teardown asks the driver a second time.
+cat > "$SED_TMP" << 'SED'
+/^    ENGINE_LOST=1$/d
+SED
+try "cm4_engine_stops_without_engine" "engine cases: a start the driver could not make ends the run" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  if \[ "\$ENGINE_LOST" = 0 \]; then engine_is_up || "\$DRIVER" start >\/dev\/null 2>&1; fi$/  engine_is_up || "$DRIVER" start >\/dev\/null 2>\&1/
+SED
+try "cm4_engine_teardown_asks_once" "engine cases: a start the driver could not make ends the run" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
+
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box
 # under Docker Desktop's Rosetta, where the final scan missed a Claude started in

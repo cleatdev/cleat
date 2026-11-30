@@ -20967,6 +20967,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_drain_reads_queue" "the kit's drain drops what was typed at the terminal" "$CLI" "$EGRESS_PTY_BATS"
 
+# An ordinary screen reads the window once before every frame. The fork
+# tests of the screens held only a floor on the readings, so a second
+# reading on every key passed them. The loop that reads twice.
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  s/^    _ui_resized || true$/    _ui_resized || true; _ui_resized || true/
+}
+SED
+try "clb_ui_loop_reads_twice" "a key writes one frame and forks nothing" "$CLI" "$SESSIONS_BATS"
+
 # The handover to printed lines forgot the terminal's saved state with the
 # echo it gave back, so the way out could only say stty echo: Ctrl-C at a
 # pause on bash 3.2 left the terminal out of line mode. First the handover

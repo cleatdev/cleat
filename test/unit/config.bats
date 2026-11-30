@@ -2091,8 +2091,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   # Every key was read and one frame was painted before each: a paint is
   # one write that ends in ESC[J.
   assert_equal "$KI" "${#K[@]}"
-  # The window was read before every frame after the first key.
-  assert [ "$UI_READS" -ge $(( KI - 1 )) ]
+  # The window was read once before every frame after the first key.
+  assert_equal "$UI_READS" $(( KI - 1 ))
   run grep -o $'\033\\[J' "$TEST_TEMP/frames"
   assert_equal "${#lines[@]}" "${#K[@]}"
   run grep -c "Cancelled." "$TEST_TEMP/frames"
@@ -2121,8 +2121,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
     run cat "$DOCKER_CALLS"
     assert_output ""
     assert_equal "$KI" "${#K[@]}"
-    # The window was read before every frame after the first key.
-    assert [ "$UI_READS" -ge $(( KI - 1 )) ]
+    # The window was read once before every frame after the first key.
+    assert_equal "$UI_READS" $(( KI - 1 ))
     run grep -o $'\033\\[J' "$TEST_TEMP/frames"
     assert_equal "${#lines[@]}" "${#K[@]}"
     # The walk went through the branch its window is here for.

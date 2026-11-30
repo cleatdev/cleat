@@ -2796,8 +2796,8 @@ Use"
     trap - DEBUG
     set +T
     KN=$(( KN + KI ))
-    # The window was read before every frame after the first key.
-    assert [ "$UI_READS" -ge $(( KI - 1 )) ]
+    # The window was read once before every frame after the first key.
+    assert_equal "$UI_READS" $(( KI - 1 ))
     assert_equal "$KI" "${#K[@]}"
   }
   KN=0

@@ -538,8 +538,8 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   # Every key was read and one frame was painted before each: a paint is
   # one write that ends in ESC[J.
   assert_equal "$KI" "${#K[@]}"
-  # The window was read before every frame after the first key.
-  assert [ "$UI_READS" -ge $(( KI - 1 )) ]
+  # The window was read once before every frame after the first key.
+  assert_equal "$UI_READS" $(( KI - 1 ))
   run grep -o $'\033\\[J' "$TEST_TEMP/frames"
   assert_equal "${#lines[@]}" "${#K[@]}"
   # The walk went where it says: the window followed the cursor down and the

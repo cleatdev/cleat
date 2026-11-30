@@ -2393,8 +2393,8 @@ _kit_widest_wide() {
   # Every key was read and one frame was painted before each: a paint is
   # one write that ends in ESC[J.
   assert_equal "$KI" "${#K[@]}"
-  # The window was read before every frame after the first key.
-  assert [ "$UI_READS" -ge $(( KI - 1 )) ]
+  # The window was read once before every frame after the first key.
+  assert_equal "$UI_READS" $(( KI - 1 ))
   run grep -o $'\033\\[J' "$TEST_TEMP/frames"
   assert_equal "${#lines[@]}" "${#K[@]}"
   run grep -c "Cancelled." "$TEST_TEMP/frames"

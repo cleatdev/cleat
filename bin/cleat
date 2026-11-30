@@ -1802,7 +1802,7 @@ _ui_resume() {
 #
 # Echo goes off in the same change as line mode. A BSD terminal driver that
 # goes from key mode to line mode with input waiting marks it to be put
-# through the line discipline again (PENDIN), and stty writes the modes back
+# through the line discipline again (PENDIN). stty writes the modes back
 # with that mark in them. The read below then ran the waiting input through
 # once more with echo on, so a word typed before the question stood on a
 # line of its own above it (the macOS leg of CI). With echo off nothing the

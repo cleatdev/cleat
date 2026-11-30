@@ -16784,7 +16784,7 @@ FIXTURE
 # Found by the check of CI round 2 (2026-11-29). With the hooks cap the host
 # resolves the path of a hook event through the links of the workspace, which
 # the box writes. The test builtin of bash 3.2 copies a name that begins with
-# /dev/fd/ into a buffer of 32 bytes, and such a name exists through two
+# /dev/fd/ into a buffer of 32 bytes. Such a name exists through two
 # dots, so a link the box planted ended the host's bash with a bus error. A
 # target that begins with /dev/fd/ is refused by its text. The same for the
 # physical path of a fork root.
@@ -16801,7 +16801,7 @@ FIXTURE
   copy="$TEST_TEMP/dfws-cleat.bash"
   sed 's/^set -euo pipefail$/:/' "$CLI" > "$copy"
   # In a child shell with a limit: without the guard bash 3.2 ends with a bus
-  # error or never comes back, and either must fail this test in seconds.
+  # error or never comes back. Either must fail this test in seconds.
   _df_child() {
     _portable_timeout 20 "$BASH" -c 'source "$1" > /dev/null 2>&1
       rc=0

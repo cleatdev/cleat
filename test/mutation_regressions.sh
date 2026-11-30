@@ -28299,7 +28299,7 @@ SED
 try "cja_safe_path_devfd" "a PATH entry under /dev/fd/ with a long name ended cleat" "$CLI" "$REGRESSIONS"
 
 # The target of a link of the workspace asked of the test builtin again where
-# the path of a hook event is resolved, and the same for a fork root: bash 3.2
+# the path of a hook event is resolved. The same for a fork root: bash 3.2
 # ends with a bus error on a name under /dev/fd/, bash 5 follows it.
 cat > "$SED_TMP" << 'SED'
 /^_hook_physical_path()/,/^}$/{

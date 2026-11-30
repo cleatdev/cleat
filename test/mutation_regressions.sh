@@ -3755,6 +3755,21 @@ s#^    echo "$output" | LC_ALL=C awk '$#    echo "$output" | awk '#
 SED
 try "vnext_testsh_report_locale" "a byte that is no UTF-8 in the output of a failing test ended the report" "$TEST_SH" "$REGRESSIONS"
 
+# The deal of the files to the shards by their place in the sorted list put
+# back: shard 0 of 4 held the eight heaviest files on the second CI run of
+# the egress branch and the macOS job was cut at its cap.
+cat > "$SED_TMP" << 'SED'
+s#^\$(_shard_deal "\$TEST_SHARD_TOTAL" "\${TEST_SHARD_INDEX:-0}" "\${files\[@\]}")$#$(_i=0; for _f in "${files[@]}"; do if [ $((_i % TEST_SHARD_TOTAL)) -eq "${TEST_SHARD_INDEX:-0}" ]; then printf '%s\\n' "$_f"; fi; _i=$((_i + 1)); done)#
+SED
+try "cla_testsh_deal_by_place" "test.sh refuses a shard with no file and says the seconds of each file only when asked" "$TEST_SH" "$REGRESSIONS"
+
+# The seconds of each file printed whether asked for or not: the lines that
+# test/e2e/check.sh reads would change under it.
+cat > "$SED_TMP" << 'SED'
+s@^_show_times=0$@_show_times=1@
+SED
+try "cla_testsh_times_only_when_asked" "test.sh refuses a shard with no file and says the seconds of each file only when asked" "$TEST_SH" "$REGRESSIONS"
+
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box
 # under Docker Desktop's Rosetta, where the final scan missed a Claude started in

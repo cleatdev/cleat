@@ -57,11 +57,13 @@ start_time=$(date +%s)
 files=("$SCRIPT_DIR"/test/unit/*.bats)
 
 # Optional sharding for slow CI runners: TEST_SHARD_TOTAL=N + TEST_SHARD_INDEX=K
-# runs only the files at positions where (pos % N == K), so CI can split the
-# suite across N parallel runners. macOS runners are slow and highly variable, so
-# one shard finishes under the job timeout where the whole suite would not. Unset
-# (the default: local runs and the Linux CI legs) runs every file. Modulo-by-
-# position interleaves the list so each shard draws a mix of large and small files.
+# runs only the files that the deal of test/lib/shard.sh gives shard K of N, so
+# CI can split the suite across N parallel runners. macOS runners are slow and
+# highly variable, so one shard finishes under the job timeout where the whole
+# suite would not. Unset (the default: local runs) runs every file. The deal is
+# by weight, the tests of a file times a factor for the files known to run long.
+# Until 2026-11-30 it was by position in the sorted list (pos % N == K), which
+# gave shard 0 of 4 the eight heaviest files and cut the macOS job at its cap.
 _shard_note=""
 if [[ -n "${TEST_SHARD_TOTAL:-}" ]]; then
   # REFUSE a nonsense shard spec instead of running a subset (or nothing) and
@@ -75,14 +77,13 @@ if [[ -n "${TEST_SHARD_TOTAL:-}" ]]; then
     echo "TEST_SHARD_INDEX must be an integer in 0..$((TEST_SHARD_TOTAL - 1)), got '${TEST_SHARD_INDEX:-0}'." >&2
     exit 1
   fi
+  . "$SCRIPT_DIR/test/lib/shard.sh"
   _shard_files=()
-  _shard_i=0
-  for _sf in "${files[@]}"; do
-    if [[ $((_shard_i % TEST_SHARD_TOTAL)) -eq "${TEST_SHARD_INDEX:-0}" ]]; then
-      _shard_files+=("$_sf")
-    fi
-    _shard_i=$((_shard_i + 1))
-  done
+  while IFS= read -r _sf; do
+    [[ -n "$_sf" ]] && _shard_files+=("$_sf")
+  done <<SHARD_EOF
+$(_shard_deal "$TEST_SHARD_TOTAL" "${TEST_SHARD_INDEX:-0}" "${files[@]}")
+SHARD_EOF
   # ${#arr[@]} is safe under set -u even when empty; a bare "${arr[@]}" is not on
   # bash 3.2, so bail before the loop rather than expand an empty array. With a
   # validated spec this means more shards than files: still a misconfiguration,
@@ -102,9 +103,16 @@ echo -e "${BOLD}${CYAN}  └─────────────────�
 echo -e "  ${DIM}Running ${#files[@]} test files...${RESET}${_shard_note}"
 echo ""
 
+# TEST_SHOW_TIMES=1 ends the line of each file with the seconds it ran, for
+# a CI leg whose shards are dealt by weight (test/lib/shard.sh). Without it
+# the lines are as they always were: test/e2e/check.sh reads them.
+_show_times=0
+case "${TEST_SHOW_TIMES:-}" in 1) _show_times=1 ;; esac
+
 for f in "${files[@]}"; do
   fname="$(basename "$f" .bats)"
   total_files=$((total_files + 1))
+  if [[ "$_show_times" == 1 ]]; then _file_start=$(date +%s); fi
 
   # Redirect bats stdin from /dev/null so an interactive `./test.sh` matches CI:
   # any test that reads fd0 (e.g. a shim that falls through to `cat`) gets EOF
@@ -142,8 +150,11 @@ not ok (harness) bats exited $bats_rc without reporting a failure: the run was k
   total_skip=$((total_skip + file_skip))
   total_tool_skip=$((total_tool_skip + file_tool_skip))
 
+  _took=""
+  if [[ "$_show_times" == 1 ]]; then _took="  ${DIM}$(( $(date +%s) - _file_start ))s${RESET}"; fi
+
   if [[ "$file_fail" -gt 0 ]]; then
-    echo -e "  ${RED}✖${RESET} ${fname}  ${DIM}(${file_pass} passed, ${RED}${file_fail} failed${RESET}${DIM})${RESET}"
+    echo -e "  ${RED}✖${RESET} ${fname}  ${DIM}(${file_pass} passed, ${RED}${file_fail} failed${RESET}${DIM})${RESET}${_took}"
     failed_files+=("$fname")
     # Show each failing test's WHOLE diagnostic block, indented. It used to be
     # `grep -A5`, but bats-assert prints the expected and actual values AFTER
@@ -164,7 +175,7 @@ not ok (harness) bats exited $bats_rc without reporting a failure: the run was k
     if [[ "$file_skip" -gt 0 ]]; then
       local_info="  ${DIM}(${file_skip} skipped)${RESET}"
     fi
-    echo -e "  ${GREEN}✔${RESET} ${fname}  ${DIM}(${file_pass} passed)${RESET}${local_info}"
+    echo -e "  ${GREEN}✔${RESET} ${fname}  ${DIM}(${file_pass} passed)${RESET}${local_info}${_took}"
   fi
 done
 

@@ -3041,6 +3041,103 @@ EOF
   assert_output --partial "the-value-it-really-saw"
 }
 
+# The second CI run of the egress branch (2026-11-30). test.sh dealt the files
+# to the shards by their place in the sorted list, so shard 0 of 4 held the
+# eight heaviest files and the macOS job was cut at its cap of 75 minutes
+# with nothing printed. The deal is by weight now (test/lib/shard.sh): the
+# tests of a file times a factor for the files known to run long, the
+# heaviest first, each to the lightest shard. The real files of the tree are
+# dealt here, no bats run.
+@test "regression vNEXT: the shards of the suite were dealt by place in the list and shard 0 of 4 held the eight heaviest files" {
+  . "$PROJECT_ROOT/test/lib/shard.sh"
+  local -a files=()
+  local f total i all want got w load min max n alone=""
+  for f in "$PROJECT_ROOT"/test/unit/*.bats; do files+=("$f"); done
+  want="$(printf '%s\n' "${files[@]}" | LC_ALL=C sort)"
+  for total in 1 2 4 6 20; do
+    all=""
+    i=0
+    while [ "$i" -lt "$total" ]; do
+      got="$(_shard_deal "$total" "$i" "${files[@]}")"
+      # The same deal on every call.
+      assert_equal "$(_shard_deal "$total" "$i" "${files[@]}")" "$got"
+      all="$all$got
+"
+      i=$((i + 1))
+    done
+    # Every file in exactly one shard: all the shards together are the list,
+    # with no file twice and none left out.
+    run bash -c 'printf "%s" "$1" | grep . | LC_ALL=C sort' _ "$all"
+    assert_equal "$total: $output" "$total: $want"
+  done
+  # Four and six shards carry even loads: none more than 1.3 times the
+  # lightest, by the weights the deal itself uses. The deal by place gave
+  # shard 0 of 4 the eight files that run longest. The weights are the
+  # timed seconds of each file, near enough, so this is the time too.
+  for total in 4 6; do
+    min=""
+    max=0
+    i=0
+    while [ "$i" -lt "$total" ]; do
+      load=0
+      while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        w="$(grep -c '^@test ' "$f")"
+        f="${f##*/}"
+        _shard_factor "${f%.bats}"
+        load=$(( load + w * _SHARD_F ))
+      done <<< "$(_shard_deal "$total" "$i" "${files[@]}")"
+      # A file heavier than an even share stands in a shard of its own,
+      # which no deal can make lighter: egress_ui is a fifth of the suite's
+      # seconds and six shards share a sixth each. Such a shard is left out
+      # of the comparison.
+      n="$(_shard_deal "$total" "$i" "${files[@]}" | grep -c .)"
+      if [ "$n" -gt 1 ]; then
+        if [ -z "$min" ] || [ "$load" -lt "$min" ]; then min="$load"; fi
+        if [ "$load" -gt "$max" ]; then max="$load"; fi
+      else
+        alone="$alone $i"
+      fi
+      i=$((i + 1))
+    done
+    assert_equal "$total: $(( max * 10 <= min * 13 ))" "$total: 1"
+    # At most one shard holds a file alone.
+    run bash -c 'set -- $1; echo $#' _ "$alone"
+    assert [ "$output" -le 1 ]
+    alone=""
+  done
+}
+
+# test.sh still refuses more shards than files: a shard with nothing to run
+# is a misconfiguration, not a green job. TEST_SHOW_TIMES=1 ends the line of
+# each file with its seconds. Without it the line is as it was, which
+# test/e2e/check.sh reads.
+@test "regression vNEXT: test.sh refuses a shard with no file and says the seconds of each file only when asked" {
+  local h="$TEST_TEMP/runner-shards"
+  mkdir -p "$h/test/unit" "$h/test/lib"
+  cp "$PROJECT_ROOT/test.sh" "$h/test.sh"
+  cp "$PROJECT_ROOT/test/lib/testlock.sh" "$PROJECT_ROOT/test/lib/shard.sh" "$h/test/lib/"
+  ln -s "$PROJECT_ROOT/test/bats" "$h/test/bats"
+  printf '@test "one" {\n  true\n}\n' > "$h/test/unit/a.bats"
+  printf '@test "two" {\n  true\n}\n@test "three" {\n  true\n}\n' > "$h/test/unit/b.bats"
+  # Two files, three shards: the third has nothing to run.
+  run env -u TEST_MAX_SKIPPED -u TEST_SHOW_TIMES TEST_SHARD_TOTAL=3 TEST_SHARD_INDEX=2 bash "$h/test.sh" < /dev/null
+  assert_failure
+  assert_output --partial "more shards than test files"
+  # The heavier file goes to shard 0, the other to shard 1.
+  run env -u TEST_MAX_SKIPPED -u TEST_SHOW_TIMES TEST_SHARD_TOTAL=3 TEST_SHARD_INDEX=0 bash "$h/test.sh" < /dev/null
+  assert_success
+  assert_output --partial "(2 passed)"
+  refute_output --partial "(1 passed)"
+  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES bash "$h/test.sh" < /dev/null
+  assert_success
+  assert_line --regexp $'^  .*✔.* a  .*\\(1 passed\\)\033\\[0m$'
+  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX TEST_SHOW_TIMES=1 bash "$h/test.sh" < /dev/null
+  assert_success
+  assert_line --regexp $'^  .*✔.* a  .*\\(1 passed\\)\033\\[0m  \033\\[2m[0-9]+s\033\\[0m$'
+  assert_line --regexp $'^  .*✔.* b  .*\\(2 passed\\)\033\\[0m  \033\\[2m[0-9]+s\033\\[0m$'
+}
+
 # ─────────────────────────────────────────────────────────────────────────────
 # v1.5.2: the live switch's note naming a Claude Code version cleat had not
 # checked the handoff against (disclosure D10) could never appear. The probe

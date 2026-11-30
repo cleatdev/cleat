@@ -114,9 +114,20 @@ jobs:
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
           CLEAT_GATEWAY_TESTS: ${{ matrix.shard == 0 && '1' || '' }}
+          TEST_SHOW_TIMES: '1'
+        timeout-minutes: 65
         run: |
           rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/suite.log"; exit "$rc"
+          cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
+      # The suite writes to a file, never the step's pipe, so a test that
+      # leaves a straggler cannot hold the step open. A killed step prints
+      # nothing: its own limit sits ten minutes under the job's, so the job
+      # lives on and this prints the tail. A step that printed its log left
+      # the marker and this stays quiet.
+      - name: Suite log (only when the step above did not print it)
+        if: always()
+        run: |
+          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
 
   # ── Full test suite on the OLDER Ubuntu (bash 5.1 / GNU coreutils 8.x) ──────
   # Every other Linux leg pins ubuntu-latest (24.04: bash 5.2, coreutils 9.4).
@@ -153,9 +164,20 @@ jobs:
           TEST_SHARD_TOTAL: '4'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
+          TEST_SHOW_TIMES: '1'
+        timeout-minutes: 65
         run: |
           rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/suite.log"; exit "$rc"
+          cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
+      # The suite writes to a file, never the step's pipe, so a test that
+      # leaves a straggler cannot hold the step open. A killed step prints
+      # nothing: its own limit sits ten minutes under the job's, so the job
+      # lives on and this prints the tail. A step that printed its log left
+      # the marker and this stays quiet.
+      - name: Suite log (only when the step above did not print it)
+        if: always()
+        run: |
+          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
 
   # ── Mutation harness, its OWN job on purpose ────────────────────────────────
   # It used to run as a second step inside test-linux. The suite alone reached
@@ -253,11 +275,14 @@ jobs:
     # Shard 3 carries egress_ui.bats and regressions.bats and took 34 minutes
     # on 2026-09-30, after a test that redrew once a byte ran it past 45.
     # 2026-11-29: the suite is a fifth larger than on that day, so 75.
+    # 2026-11-30: shard 0 of 4 was cut at 75 with nothing printed. It held the
+    # eight heaviest files, dealt by their place in the list. Six shards now,
+    # dealt by weight (test/lib/shard.sh).
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     defaults:
       run:
         shell: /bin/bash --noprofile --norc -eo pipefail {0}
@@ -285,16 +310,27 @@ jobs:
       - name: What this runner is
         if: matrix.shard == 0
         run: /bin/bash test/ci-probe.sh
-      - name: Run suite shard ${{ matrix.shard }}/4 via /bin/bash
+      - name: Run suite shard ${{ matrix.shard }}/6 via /bin/bash
         env:
-          TEST_SHARD_TOTAL: '4'
+          TEST_SHARD_TOTAL: '6'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           # One skip is legitimate here and only here: inotifywait is Linux-only,
           # and the macOS leg exists to cover the polling fallback instead.
           TEST_MAX_SKIPPED: '1'
+          TEST_SHOW_TIMES: '1'
+        timeout-minutes: 65
         run: |
           rc=0; /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/suite.log"; exit "$rc"
+          cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
+      # The suite writes to a file, never the step's pipe, so a test that
+      # leaves a straggler cannot hold the step open. A killed step prints
+      # nothing: its own limit sits ten minutes under the job's, so the job
+      # lives on and this prints the tail. A step that printed its log left
+      # the marker and this stays quiet.
+      - name: Suite log (only when the step above did not print it)
+        if: always()
+        run: |
+          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
 
   # ── GNU-coreutils-on-Darwin profile (ADVISORY) ──────────────────────────────
   # Plenty of macOS developers put GNU coreutils ahead of the system tools
@@ -466,9 +502,20 @@ jobs:
           TEST_SHARD_TOTAL: '4'
           TEST_SHARD_INDEX: ${{ matrix.shard }}
           TEST_MAX_SKIPPED: '0'
+          TEST_SHOW_TIMES: '1'
+        timeout-minutes: 50
         run: |
           rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
-          cat "$RUNNER_TEMP/suite.log"; exit "$rc"
+          cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
+      # The suite writes to a file, never the step's pipe, so a test that
+      # leaves a straggler cannot hold the step open. A killed step prints
+      # nothing: its own limit sits ten minutes under the job's, so the job
+      # lives on and this prints the tail. A step that printed its log left
+      # the marker and this stays quiet.
+      - name: Suite log (only when the step above did not print it)
+        if: always()
+        run: |
+          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
       - name: Verify docker available
         if: matrix.shard == 0
         run: docker version
@@ -501,11 +548,13 @@ jobs:
     # survives to print how far it got. Shard 3 took 37 of the step's 40 minutes
     # on 2026-09-30, so both went up by ten. 2026-11-29: the suite is a fifth
     # larger, so both went up by twenty.
+    # 2026-11-30: shard 0 of 4 ran 64 minutes where shard 3 ran 26, dealt by
+    # place in the list. Six shards now, dealt by weight (test/lib/shard.sh).
     timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     # Green, but kept advisory: WSL2 provisioning on windows-2025 has a known
     # intermittent per-user issue (actions/runner-images#14499); do not gate the
     # board on it until it has a longer green streak.
@@ -573,7 +622,7 @@ jobs:
         run: |
           cd "$(wslpath '${{ github.workspace }}')"
           bash test/ci-probe.sh
-      - name: Run suite shard ${{ matrix.shard }}/4 inside WSL2 (mock docker, no real daemon)
+      - name: Run suite shard ${{ matrix.shard }}/6 inside WSL2 (mock docker, no real daemon)
         shell: wsl-bash {0}
         # TEST_MAX_SKIPPED=0: with the tools installed above, a skip here means
         # this leg lost coverage rather than that WSL2 is different. Advisory
@@ -583,17 +632,17 @@ jobs:
         # the usual way could silently not arrive and every shard would run the
         # whole suite. test.sh prints the shard it ran in its header.
         run: |
-          export TEST_MAX_SKIPPED=0 TEST_SHARD_TOTAL=4 TEST_SHARD_INDEX=${{ matrix.shard }}
+          export TEST_MAX_SKIPPED=0 TEST_SHARD_TOTAL=6 TEST_SHARD_INDEX=${{ matrix.shard }} TEST_SHOW_TIMES=1
           cd "$(wslpath '${{ github.workspace }}')"
           rc=0; bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
           cat /tmp/suite.log; : > /tmp/suite.printed; exit "$rc"
         # 25 cancelled a shard mid regressions.bats on 2026-09-26.
         timeout-minutes: 70
       # Same reason as the mutation job: the suite writes to a file, so a killed
-      # step prints nothing. This runs only when the step above failed, and
-      # prints only when it never reached its own cat.
-      - name: Suite log (only when the step above was killed)
-        if: failure()
+      # step prints nothing. This runs whatever the step above did and prints
+      # only when it never reached its own cat.
+      - name: Suite log (only when the step above did not print it)
+        if: always()
         shell: wsl-bash {0}
         run: |
           [ -e /tmp/suite.printed ] || tail -n 400 /tmp/suite.log 2>/dev/null || echo "no suite log was written"

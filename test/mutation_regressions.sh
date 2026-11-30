@@ -20962,7 +20962,7 @@ try "vnext_ui_drain_off_terminal" "the kit's drain drops what was typed at the t
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_drain()/,/^}$/{
-  /^  { stty -icanon min 0 time 0 /d
+  /^  { stty -icanon -echo min 0 time 0 /d
 }
 SED
 try "vnext_ui_drain_reads_queue" "the kit's drain drops what was typed at the terminal" "$CLI" "$EGRESS_PTY_BATS"

@@ -633,12 +633,14 @@ int_uidmap_write() {
 mutation_harness_tree() {
   local t="$TEST_TEMP/harness" f
   mkdir -p "$t/bin" "$t/docker" "$t/test/lib" "$t/test/unit" "$t/test/integration" \
-    "$t/test/fixtures/mock_bin"
+    "$t/test/fixtures/mock_bin" "$t/test/e2e/lib"
   cp "$PROJECT_ROOT/test/lib/testlock.sh" "$t/test/lib/"
   ln -s "$PROJECT_ROOT/test/bats" "$t/test/bats"
   for f in bin/cleat install.sh docker/entrypoint.sh docker/open-bridge docker/clip-daemon \
     docker/clip docker/cleat-egress-shim test.sh test/integration/lifecycle.bats test/setup.bash \
-    test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash; do
+    test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash \
+    test/e2e/check.sh test/e2e/host-facts.sh test/e2e/lib/engine-desktop-mac.sh test/e2e/egress-real.sh \
+    test/e2e/egress-engine.sh; do
     printf 'pristine %s\n' "$f" > "$t/$f"
   done
   awk -v reg="$1" '

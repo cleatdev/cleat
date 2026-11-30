@@ -540,7 +540,7 @@ EOF
 }
 
 # ── The suite and the mutation harness must never run at once ───────────────
-# The harness rewrites thirteen tracked files in place. Anything reading or
+# The harness rewrites eighteen tracked files in place. Anything reading or
 # EXECUTING them meanwhile fails for reasons unrelated to any change, and the
 # harness reports false MISSED against source someone else restored. Both
 # happened for real, including ACROSS MACHINES: a run inside a Cleat box and a
@@ -647,16 +647,18 @@ EOF
 
 @test "lock: the harness refuses while the suite holds it, WITHOUT writing anything" {
   # The refusal path must run before the backups and before the cleanup trap.
-  # Both of those cp over the thirteen tracked files, so a refused harness that
+  # Both of those cp over the eighteen tracked files, so a refused harness that
   # reached them would perform the very write the lock exists to prevent. A
   # content checksum cannot see a restore that writes the same bytes back, so
-  # the thirteen targets are backdated and the check is that none of them moved.
+  # the eighteen targets are backdated and the check is that none of them moved.
   : > "$TEST_TEMP/registry"
   mutation_harness_tree "$TEST_TEMP/registry"
   local h="$TEST_TEMP/harness" f targets=()
   for f in bin/cleat install.sh docker/entrypoint.sh docker/open-bridge docker/clip-daemon \
     docker/clip docker/cleat-egress-shim test.sh test/integration/lifecycle.bats test/setup.bash \
-    test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash; do
+    test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash \
+    test/e2e/check.sh test/e2e/host-facts.sh test/e2e/lib/engine-desktop-mac.sh test/e2e/egress-real.sh \
+    test/e2e/egress-engine.sh; do
     touch -t 200001010000 "$h/$f"
     targets+=("$h/$f")
   done

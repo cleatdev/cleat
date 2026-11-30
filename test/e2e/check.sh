@@ -1014,7 +1014,9 @@ l_unit() {
     # The suite fails by itself when more tests skipped for a missing tool
     # than the number it is handed. Without that number it would not.
     progress_suite
-    run_logged "$LOGS/unit.out" env "TEST_MAX_SKIPPED=$budget" "$REPO/test.sh" || rc=$?
+    # The rows of each file are read below and by the terminal layer: with
+    # TEST_SHOW_TIMES=1 from the caller each would end in its seconds.
+    run_logged "$LOGS/unit.out" env -u TEST_SHOW_TIMES "TEST_MAX_SKIPPED=$budget" "$REPO/test.sh" || rc=$?
     line="$(strip_ansi < "$LOGS/unit.out" | grep -E '^ *[0-9]+ total ' | tail -n 1 | sed 's/^ *//')"
     over="$(strip_ansi < "$LOGS/unit.out" | grep -E 'skipped for a missing tool, budget is' | tail -n 1 | sed 's/^ *//')"
     if [ -z "$line" ]; then
@@ -1042,7 +1044,7 @@ l_unit() {
     return
   fi
   progress_tap "${files[@]}"
-  run_logged "$LOGS/unit.out" "$REPO/test.sh" "${files[@]}" || rc=$?
+  run_logged "$LOGS/unit.out" env -u TEST_SHOW_TIMES "$REPO/test.sh" "${files[@]}" || rc=$?
   counts="$(tap_counts "$LOGS/unit.out")"
   # shellcheck disable=SC2086
   set -- $counts
@@ -1104,7 +1106,7 @@ l_pty() {
     return
   fi
   progress_tap "${files[@]}"
-  run_logged "$LOGS/pty.out" "$REPO/test.sh" "${files[@]}" || rc=$?
+  run_logged "$LOGS/pty.out" env -u TEST_SHOW_TIMES "$REPO/test.sh" "${files[@]}" || rc=$?
   counts="$(tap_counts "$LOGS/pty.out")"
   # shellcheck disable=SC2086
   set -- $counts

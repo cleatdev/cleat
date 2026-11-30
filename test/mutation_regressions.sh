@@ -105,6 +105,13 @@ TEST_SH="$REPO_ROOT/test.sh"
 MOCK_DOCKER="$REPO_ROOT/test/fixtures/mock_bin/docker"
 EGRESS_INT_TEARDOWN="$REPO_ROOT/test/lib/egress_int_teardown.bash"
 EGRESS_SHIM_LIB="$REPO_ROOT/test/lib/egress_shim.bash"
+# Scripts of test/e2e whose own logic a unit file holds against stand-ins
+# (e2e_check.bats): a mutation of one must fail a test there.
+CHECK_SH="$REPO_ROOT/test/e2e/check.sh"
+HOST_FACTS="$REPO_ROOT/test/e2e/host-facts.sh"
+DESKTOP_DRIVER="$REPO_ROOT/test/e2e/lib/engine-desktop-mac.sh"
+EGRESS_REAL="$REPO_ROOT/test/e2e/egress-real.sh"
+EGRESS_ENGINE="$REPO_ROOT/test/e2e/egress-engine.sh"
 BACKUP="/tmp/cleat-regression-mutation-backup-$$"
 INSTALLER_BACKUP="/tmp/cleat-regression-mutation-installer-backup-$$"
 ENTRYPOINT_BACKUP="/tmp/cleat-regression-mutation-entrypoint-backup-$$"
@@ -118,6 +125,11 @@ SETUP_BASH_BACKUP="/tmp/cleat-regression-mutation-setupbash-backup-$$"
 MOCK_DOCKER_BACKUP="/tmp/cleat-regression-mutation-mockdocker-backup-$$"
 EGRESS_INT_TEARDOWN_BACKUP="/tmp/cleat-regression-mutation-egressintteardown-backup-$$"
 EGRESS_SHIM_LIB_BACKUP="/tmp/cleat-regression-mutation-egressshimlib-backup-$$"
+CHECK_SH_BACKUP="/tmp/cleat-regression-mutation-checksh-backup-$$"
+HOST_FACTS_BACKUP="/tmp/cleat-regression-mutation-hostfacts-backup-$$"
+DESKTOP_DRIVER_BACKUP="/tmp/cleat-regression-mutation-desktopdriver-backup-$$"
+EGRESS_REAL_BACKUP="/tmp/cleat-regression-mutation-egressreal-backup-$$"
+EGRESS_ENGINE_BACKUP="/tmp/cleat-regression-mutation-egressengine-backup-$$"
 
 BOLD=$'\033[1m'
 RED=$'\033[0;31m'
@@ -127,7 +139,7 @@ DIM=$'\033[2m'
 RESET=$'\033[0m'
 
 # Mutual exclusion, taken BEFORE the backups and BEFORE the cleanup trap. Both
-# of those WRITE the thirteen tracked files this lock exists to protect, so a run
+# of those WRITE the eighteen tracked files this lock exists to protect, so a run
 # that is correctly refused must not have reached them.
 _CLEAT_TEST_LOCK_ROOT="$REPO_ROOT"
 # Optional sharding for CI, the same shape test.sh uses: MUTATION_SHARD_TOTAL=N
@@ -170,6 +182,11 @@ _restore_targets() {
   [[ -f "$MOCK_DOCKER_BACKUP" ]] && cp "$MOCK_DOCKER_BACKUP" "$MOCK_DOCKER"
   [[ -f "$EGRESS_INT_TEARDOWN_BACKUP" ]] && cp "$EGRESS_INT_TEARDOWN_BACKUP" "$EGRESS_INT_TEARDOWN"
   [[ -f "$EGRESS_SHIM_LIB_BACKUP" ]] && cp "$EGRESS_SHIM_LIB_BACKUP" "$EGRESS_SHIM_LIB"
+  [[ -f "$CHECK_SH_BACKUP" ]] && cp "$CHECK_SH_BACKUP" "$CHECK_SH"
+  [[ -f "$HOST_FACTS_BACKUP" ]] && cp "$HOST_FACTS_BACKUP" "$HOST_FACTS"
+  [[ -f "$DESKTOP_DRIVER_BACKUP" ]] && cp "$DESKTOP_DRIVER_BACKUP" "$DESKTOP_DRIVER"
+  [[ -f "$EGRESS_REAL_BACKUP" ]] && cp "$EGRESS_REAL_BACKUP" "$EGRESS_REAL"
+  [[ -f "$EGRESS_ENGINE_BACKUP" ]] && cp "$EGRESS_ENGINE_BACKUP" "$EGRESS_ENGINE"
   return 0
 }
 
@@ -178,7 +195,8 @@ cleanup() {
   rm -f "$BACKUP" "$INSTALLER_BACKUP" "$ENTRYPOINT_BACKUP" \
         "$OPENBRIDGE_BACKUP" "$CLIP_DAEMON_BACKUP" "$CLIP_SHIM_BACKUP" "$EGRESS_SHIM_BACKUP" "$TEST_SH_BACKUP" \
         "$INT_LIFECYCLE_BACKUP" "$SETUP_BASH_BACKUP" "$MOCK_DOCKER_BACKUP" "$EGRESS_INT_TEARDOWN_BACKUP" \
-        "$EGRESS_SHIM_LIB_BACKUP"
+        "$EGRESS_SHIM_LIB_BACKUP" "$CHECK_SH_BACKUP" "$HOST_FACTS_BACKUP" "$DESKTOP_DRIVER_BACKUP" \
+        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP"
 }
 # A signal only exits, and the EXIT trap does the restoring, exactly once. A
 # trap that ran cleanup on INT or TERM without exiting sent bash back into the
@@ -201,11 +219,16 @@ cp "$SETUP_BASH" "$SETUP_BASH_BACKUP"
 cp "$MOCK_DOCKER" "$MOCK_DOCKER_BACKUP"
 cp "$EGRESS_INT_TEARDOWN" "$EGRESS_INT_TEARDOWN_BACKUP"
 cp "$EGRESS_SHIM_LIB" "$EGRESS_SHIM_LIB_BACKUP"
+cp "$CHECK_SH" "$CHECK_SH_BACKUP"
+cp "$HOST_FACTS" "$HOST_FACTS_BACKUP"
+cp "$DESKTOP_DRIVER" "$DESKTOP_DRIVER_BACKUP"
+cp "$EGRESS_REAL" "$EGRESS_REAL_BACKUP"
+cp "$EGRESS_ENGINE" "$EGRESS_ENGINE_BACKUP"
 filter="${1:-}"
 
 
 # Run a mutation: apply sed, run one regression test by filter, expect failure.
-# Target file defaults to $CLI; pass another of the thirteen tracked targets
+# Target file defaults to $CLI. Pass another of the eighteen tracked targets
 # ($INSTALLER, $SETUP_BASH, $MOCK_DOCKER, ...) to mutate a companion file. A
 # path with no backup is refused rather than mutated, because nothing could
 # restore it. Returns 0 if mutation caught, 1 if missed, 2 if skipped.
@@ -235,6 +258,16 @@ run_mutation() {
     backup="$EGRESS_INT_TEARDOWN_BACKUP"
   elif [[ "$target" == "$EGRESS_SHIM_LIB" ]]; then
     backup="$EGRESS_SHIM_LIB_BACKUP"
+  elif [[ "$target" == "$CHECK_SH" ]]; then
+    backup="$CHECK_SH_BACKUP"
+  elif [[ "$target" == "$HOST_FACTS" ]]; then
+    backup="$HOST_FACTS_BACKUP"
+  elif [[ "$target" == "$DESKTOP_DRIVER" ]]; then
+    backup="$DESKTOP_DRIVER_BACKUP"
+  elif [[ "$target" == "$EGRESS_REAL" ]]; then
+    backup="$EGRESS_REAL_BACKUP"
+  elif [[ "$target" == "$EGRESS_ENGINE" ]]; then
+    backup="$EGRESS_ENGINE_BACKUP"
   elif [[ "$target" == "$CLI" ]]; then
     backup="$BACKUP"
   else
@@ -3769,6 +3802,13 @@ cat > "$SED_TMP" << 'SED'
 s@^_show_times=0$@_show_times=1@
 SED
 try "cla_testsh_times_only_when_asked" "test.sh refuses a shard with no file and says the seconds of each file only when asked" "$TEST_SH" "$REGRESSIONS"
+
+# check.sh handed the caller's TEST_SHOW_TIMES to the suite: every row then
+# ended in its seconds and a file that ran no test passed the layer.
+cat > "$SED_TMP" << 'SED'
+s@^    run_logged "\$LOGS/unit.out" env -u TEST_SHOW_TIMES "TEST_MAX_SKIPPED=@    run_logged "$LOGS/unit.out" env "TEST_MAX_SKIPPED=@
+SED
+try "cm4_check_rows_with_times" "check full: the rows of the suite read the same whatever TEST_SHOW_TIMES the caller exports" "$CHECK_SH" "$REPO_ROOT/test/unit/e2e_check.bats"
 
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box

@@ -78,10 +78,13 @@ done
 case "$names" in *egress_pty.bats*) key=pty ;; esac
 printf 'test.sh%s\n' "$names" >> "$CALLS"
 echo "${TEST_MAX_SKIPPED:-unset}" > "$STUB/$key.budget"
+echo "${TEST_SHOW_TIMES-unset}" > "$STUB/$key.times"
+# Asked for the seconds of each file, the real suite ends each row with them.
+times() { if [ "${TEST_SHOW_TIMES:-}" = 1 ]; then sed 's/)$/)  7s/'; else cat; fi; }
 if [ -f "$STUB/$key.out" ]; then
-  "$STUB/said" "$STUB/$key.out"
+  "$STUB/said" "$STUB/$key.out" | times
 elif [ "$key" = suite ]; then
-  printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (40 passed)\n  All tests passed\n  43 total  43 passed  (9s)\n'
+  printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (40 passed)\n  All tests passed\n  43 total  43 passed  (9s)\n' | times
 else
   printf '1..2\nok 1 first\nok 2 second\n'
 fi
@@ -769,6 +772,23 @@ PY
   check --full --only unit,pty
   assert_failure 1
   assert_line --regexp '^  pty +FAIL .*egress_pty: no test ran'
+}
+
+@test "check full: the rows of the suite read the same whatever TEST_SHOW_TIMES the caller exports" {
+  # Asked for its seconds, test.sh ends each row of a file with them. The
+  # rows read here would then end in "7s" and not in ")": a file that ran no
+  # test would pass the layer. So the suite is run with the variable unset.
+  printf '  ✔ egress_alpha  (3 passed)\n  ✔ egress_pty  (0 passed)\n  All tests passed\n  3 total  3 passed  (9s)\n' > "$STUB/suite.out"
+  TEST_SHOW_TIMES=1 check --full --only unit,pty
+  assert_failure 1
+  assert_line --regexp '^  pty +FAIL .*egress_pty: no test ran \(inside the unit run\)$'
+  run cat "$STUB/suite.times"
+  assert_output "unset"
+  TEST_SHOW_TIMES=1 check --only unit,pty
+  run cat "$STUB/unit.times"
+  assert_output "unset"
+  run cat "$STUB/pty.times"
+  assert_output "unset"
 }
 
 @test "check full: the suite is handed the skip budget of the CI legs, whatever the environment holds, and a suite that fails on it says why" {

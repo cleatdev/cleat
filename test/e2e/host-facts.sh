@@ -74,6 +74,21 @@
 # machine manager and the file sharing choice, Resources for the shared
 # folders).
 #
+# WHAT A FRESH INSTALL WRITES. The first run on a CI runner (Docker Desktop
+# 4.96.3 on an Intel Mac, 2026-11-30) found settings-store.json with seven
+# keys: AutoStart, DisplayedOnboarding, DockerAppLaunchPath,
+# LastContainerdSnapshotterEnable, LicenseTermsVersion, SettingsVersion and
+# ShowInstallScreen. None names the VM manager or the file sharing. So when
+# the file names no VM manager the script reads the programs that run under
+# Docker.app: com.docker.virtualization (the Apple Virtualization
+# framework), com.docker.krun (Docker VMM), com.docker.hyperkit and
+# qemu-system, the names the Docker Desktop driver of test/e2e looks for.
+# That run's process list named com.docker.virtualization under Docker.app.
+# The row says it was read from the processes and not from the settings.
+# When the file names no file sharing kind and --measure was given, the row
+# takes what the VM measured and says so. What neither the file nor a
+# measurement gave stays unknown.
+#
 # Written for bash 3.2 and BSD coreutils. No jq, no python.
 # ─────────────────────────────────────────────────────────────────────────────
 set -u
@@ -176,6 +191,54 @@ is_known_key() {                         # <name>
   return 1
 }
 
+# The VM managers whose program may hold Docker Desktop's VM, by the name of
+# that program, with the word for each.
+VM_PROGRAMS="com.docker.virtualization com.docker.krun com.docker.hyperkit qemu-system"
+vm_word() {                              # <program name>
+  case "$1" in
+    com.docker.virtualization) printf '%s' "Apple Virtualization framework" ;;
+    com.docker.krun) printf '%s' "Docker VMM" ;;
+    com.docker.hyperkit) printf '%s' "HyperKit" ;;
+    qemu-system) printf '%s' "QEMU" ;;
+  esac
+}
+# The names out of VM_PROGRAMS that run, one a line. A process counts only
+# when its program sits inside Docker.app and its name starts with one of
+# them: another tool's qemu-system is not Docker Desktop's VM. What is
+# printed is the script's own word for the name, never the path of a
+# program (it holds the folder Docker.app was put in).
+vm_programs() {
+  ps -axo pid=,comm= 2>/dev/null | LC_ALL=C awk -v names="$VM_PROGRAMS" '
+    BEGIN { n = split(names, want, " ") }
+    {
+      path = $0
+      sub(/^[ \t]*[0-9]+[ \t]+/, "", path)
+      if (index(path, "/Docker.app/Contents/") == 0) next
+      base = path
+      sub(/.*\//, "", base)
+      for (i = 1; i <= n; i++) if (index(base, want[i]) == 1) { seen[want[i]] = 1 }
+    }
+    END { for (i = 1; i <= n; i++) if (want[i] in seen) print want[i] }'
+}
+# The VM manager from the processes, into VMM_P and VMM_P_FROM. VMM_P stays
+# unknown when none or more than one runs.
+vm_from_processes() {                    # <what the settings said, for the record>
+  local progs n
+  progs="$(vm_programs)"
+  n=0
+  [ -z "$progs" ] || n="$(printf '%s\n' "$progs" | grep -c '')"
+  if [ "$n" = 1 ]; then
+    VMM_P="$(vm_word "$progs")"
+    VMM_P_FROM="the processes under Docker.app ($progs runs), not the settings. $1"
+  elif [ "$n" = 0 ]; then
+    VMM_P="unknown"
+    VMM_P_FROM="$1. No process under Docker.app is one of $VM_PROGRAMS"
+  else
+    VMM_P="unknown"
+    VMM_P_FROM="$1. The processes under Docker.app name more than one VM manager: $(printf '%s' "$progs" | tr '\n' ' ')"
+  fi
+}
+
 say "Host facts for the validation record"
 
 # ── The host ─────────────────────────────────────────────────────────────────
@@ -226,6 +289,58 @@ else
   esac
 fi
 
+# ── What the VM itself says (optional, one container for a second) ───────────
+# A settings file records what was asked for. The mount table of a container
+# records what the VM does. A bind from the Mac reads as fakeowner (over
+# virtiofs) or fuse.grpcfuse. A VM that shares by VirtioFS has virtio
+# devices of type 26. It is measured before the settings are read, so the
+# row of the file sharing can take it when the file names no kind, and
+# printed after them.
+# The text runs in the container, so nothing in it is for this shell.
+# shellcheck disable=SC2016
+MEASURE_SH='
+t="$(awk "\$5 == \"/facts-src\" { for (i = 1; i <= NF; i++) if (\$i == \"-\") { print \$(i + 1); exit } }" /proc/self/mountinfo)"
+n=0
+for d in /sys/bus/virtio/devices/*; do
+  [ -r "$d/device" ] || continue
+  [ "$(cat "$d/device")" = 0x001a ] && n=$((n + 1))
+done
+echo "bind_fstype=${t:-none}"
+echo "virtiofs_devices=$n"
+'
+fst="" word="" nfs=""
+if [ -n "$OPT_MEASURE" ]; then
+  [ "$OPT_NO_DOCKER" = 0 ] || die "--measure starts a container, so it cannot go with --no-docker"
+  command -v docker >/dev/null 2>&1 || die "--measure needs docker"
+  docker image inspect "$OPT_MEASURE" >/dev/null 2>&1 || die "--measure: this daemon holds no image of that name. Nothing is pulled for this."
+  src="${CLEAT_E2E_ROOT:-${HOME:-}/.cleat-e2e}"
+  if [ ! -d "$src" ] || [ -L "$src" ]; then
+    die "--measure: the harness's directory (~/.cleat-e2e, or CLEAT_E2E_ROOT) is not a plain directory. Run the harness once first."
+  fi
+  name="cleat-e2e-facts-$$"
+  got="$(docker run --rm --name "$name" --network none --entrypoint sh \
+    --mount "type=bind,source=$src,target=/facts-src,readonly" "$OPT_MEASURE" -c "$MEASURE_SH" 2>/dev/null)" || got=""
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  fst="$(printf '%s\n' "$got" | sed -n 's/^bind_fstype=//p')"
+  nfs="$(expected "$(printf '%s\n' "$got" | sed -n 's/^virtiofs_devices=//p')" '[0-9]{1,4}')" || nfs="an unknown number of"
+  if [ -n "$fst" ]; then
+    # The file system type is the kernel's word. It is printed when it is
+    # one of these and never otherwise.
+    case "$fst" in
+      fakeowner|virtiofs) word="VirtioFS" ;;
+      fuse.grpcfuse) word="gRPC FUSE" ;;
+      fuse.osxfs|osxfs) word="osxfs" ;;
+      ext4|xfs|btrfs|overlay|tmpfs|9p|fuse) word="not a Mac's share" ;;
+      *) word="a kind this script does not know" fst="a type that is not printed" ;;
+    esac
+  fi
+fi
+# The file sharing kind the VM measured, for a settings file that names
+# none. Empty when nothing was measured or the bind is no Mac's share.
+measured_share() {
+  case "$word" in VirtioFS|"gRPC FUSE"|osxfs) printf '%s' "$word" ;; esac
+}
+
 # ── Its settings file ────────────────────────────────────────────────────────
 settings=""
 for f in "$DD_DIR/settings-store.json" "$DD_DIR/settings.json"; do
@@ -235,9 +350,17 @@ done
 # never by its path.
 shown="${settings##*/}"
 
+share=""
 if [ -z "$settings" ]; then
-  fact "vm manager" "unknown" "no settings-store.json or settings.json in $DD_WHERE"
-  fact "file sharing" "unknown" "the same"
+  vm_from_processes "no settings-store.json or settings.json in $DD_WHERE"
+  fact "vm manager" "$VMM_P" "$VMM_P_FROM"
+  share="$(measured_share)"
+  if [ -n "$share" ]; then
+    fact "file sharing" "$share" "measured in the VM (--measure), not the settings: there is no settings file"
+  else
+    share="unknown"
+    fact "file sharing" "unknown" "no settings file and nothing measured (--measure)"
+  fi
 else
   vf="$(dd_bool "$settings" usevirtualizationframework)"
   krun="$(dd_bool "$settings" uselibkrun)"
@@ -250,8 +373,11 @@ else
   elif [ "$vf" = false ]; then vmm="not the Apple Virtualization framework (QEMU or HyperKit, by the age of the app)"
   else vmm="unknown"
   fi
-  fact "vm manager" "$vmm" "$shown: UseVirtualizationFramework=${vf:-absent} UseLibkrun=${krun:-absent}"
-  if [ "$vmm" != unknown ]; then
+  if [ "$vmm" = unknown ]; then
+    vm_from_processes "$shown: UseVirtualizationFramework=${vf:-absent} UseLibkrun=${krun:-absent}"
+    fact "vm manager" "$VMM_P" "$VMM_P_FROM"
+  else
+    fact "vm manager" "$vmm" "$shown: UseVirtualizationFramework=${vf:-absent} UseLibkrun=${krun:-absent}"
     say "  ! the VM manager is read from two keys that Docker's pages do not name. Check it once against Settings, General."
   fi
 
@@ -262,7 +388,12 @@ else
   elif [ "$vfs" = false ] && [ "$grpc" = false ]; then share="osxfs (legacy)"
   else share="unknown"
   fi
-  fact "file sharing" "$share" "$shown: UseVirtualizationFrameworkVirtioFS=${vfs:-absent} UseGrpcfuse=${grpc:-absent}"
+  if [ "$share" = unknown ] && [ -n "$(measured_share)" ]; then
+    share="$(measured_share)"
+    fact "file sharing" "$share" "measured in the VM (--measure), not the settings. $shown: UseVirtualizationFrameworkVirtioFS=${vfs:-absent} UseGrpcfuse=${grpc:-absent}"
+  else
+    fact "file sharing" "$share" "$shown: UseVirtualizationFrameworkVirtioFS=${vfs:-absent} UseGrpcfuse=${grpc:-absent}"
+  fi
 
   # The folders are counted and compared with Docker's default five. Not
   # one is named: a folder is a project, a client, a volume called after a
@@ -305,49 +436,10 @@ EOF_RELATED
   fi
 fi
 
-# ── What the VM itself says (optional, one container for a second) ───────────
-# A settings file records what was asked for. The mount table of a container
-# records what the VM does. A bind from the Mac reads as fakeowner (over
-# virtiofs) or fuse.grpcfuse. A VM that shares by VirtioFS has virtio
-# devices of type 26.
-# The text runs in the container, so nothing in it is for this shell.
-# shellcheck disable=SC2016
-MEASURE_SH='
-t="$(awk "\$5 == \"/facts-src\" { for (i = 1; i <= NF; i++) if (\$i == \"-\") { print \$(i + 1); exit } }" /proc/self/mountinfo)"
-n=0
-for d in /sys/bus/virtio/devices/*; do
-  [ -r "$d/device" ] || continue
-  [ "$(cat "$d/device")" = 0x001a ] && n=$((n + 1))
-done
-echo "bind_fstype=${t:-none}"
-echo "virtiofs_devices=$n"
-'
 if [ -n "$OPT_MEASURE" ]; then
-  [ "$OPT_NO_DOCKER" = 0 ] || die "--measure starts a container, so it cannot go with --no-docker"
-  command -v docker >/dev/null 2>&1 || die "--measure needs docker"
-  docker image inspect "$OPT_MEASURE" >/dev/null 2>&1 || die "--measure: this daemon holds no image of that name. Nothing is pulled for this."
-  src="${CLEAT_E2E_ROOT:-${HOME:-}/.cleat-e2e}"
-  if [ ! -d "$src" ] || [ -L "$src" ]; then
-    die "--measure: the harness's directory (~/.cleat-e2e, or CLEAT_E2E_ROOT) is not a plain directory. Run the harness once first."
-  fi
-  name="cleat-e2e-facts-$$"
-  got="$(docker run --rm --name "$name" --network none --entrypoint sh \
-    --mount "type=bind,source=$src,target=/facts-src,readonly" "$OPT_MEASURE" -c "$MEASURE_SH" 2>/dev/null)" || got=""
-  docker rm -f "$name" >/dev/null 2>&1 || true
-  fst="$(printf '%s\n' "$got" | sed -n 's/^bind_fstype=//p')"
-  nfs="$(expected "$(printf '%s\n' "$got" | sed -n 's/^virtiofs_devices=//p')" '[0-9]{1,4}')" || nfs="an unknown number of"
   if [ -z "$fst" ]; then
     fact "measured" "unknown" "a container of the image named with --measure did not answer"
   else
-    # The file system type is the kernel's word. It is printed when it is
-    # one of these and never otherwise.
-    case "$fst" in
-      fakeowner|virtiofs) word="VirtioFS" ;;
-      fuse.grpcfuse) word="gRPC FUSE" ;;
-      fuse.osxfs|osxfs) word="osxfs" ;;
-      ext4|xfs|btrfs|overlay|tmpfs|9p|fuse) word="not a Mac's share" ;;
-      *) word="a kind this script does not know" fst="a type that is not printed" ;;
-    esac
     fact "measured" "$word (the bind reads as $fst, $nfs virtio file system devices)" "the mount table of a container of the image named with --measure"
     case "${share:-}" in
       "unknown"|"") ;;

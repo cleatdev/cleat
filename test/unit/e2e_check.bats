@@ -225,6 +225,15 @@ case "${1:-}" in
   -m) echo x86_64 ;;
 esac
 SH
+  # The process list host-facts reads, as a Mac prints it (the comm column is
+  # the whole path of a program): the test's own lines and nothing of this
+  # host, where a Docker Desktop may run. Any other question goes to ps.
+  REAL_PS="$(command -v ps)"
+  cat > "$BIN/ps" <<SH
+#!/usr/bin/env bash
+if [ "\$*" = "-axo pid=,comm=" ]; then cat "\$STUB/facts-ps.out" 2>/dev/null; exit 0; fi
+exec "$REAL_PS" "\$@"
+SH
   chmod +x "$BIN"/*
 }
 
@@ -942,7 +951,7 @@ PY
   printf '%s\n' '{"Cpus": 8, "MemoryMiB": 8192}' > "$TEST_TEMP/dd-check/settings-store.json"
   check --only lint,facts
   assert_success
-  assert_line --regexp '^  facts +- +- +here +neither the VM manager nor the file sharing kind could be read here \(settings-store\.json: UseVirtualizationFramework=absent UseLibkrun=absent\)'
+  assert_line --regexp '^  facts +- +- +here +neither the VM manager nor the file sharing kind could be read here \(settings-store\.json: UseVirtualizationFramework=absent UseLibkrun=absent\. No process under Docker\.app is one of .*\), so this layer proved nothing$'
 }
 
 # ── check.sh: what is still for a person ─────────────────────────────────────
@@ -2570,6 +2579,122 @@ JSON
   assert_line --regexp '^  vm manager +unknown$'
   assert_line --regexp '^  file sharing +unknown$'
   refute_output --partial "the VM manager is read from two keys"
+}
+
+# What a fresh Docker Desktop wrote on the first CI run (4.96.3, Intel): seven
+# keys, none of the VM manager or the file sharing. The process list of that
+# run, as a Mac prints it.
+fresh_settings() {
+  printf '%s\n' '{"AutoStart": false, "DisplayedOnboarding": true, "DockerAppLaunchPath": "/Applications/Docker.app", "LastContainerdSnapshotterEnable": 1, "LicenseTermsVersion": 2, "SettingsVersion": 43, "ShowInstallScreen": false}' \
+    > "$TEST_TEMP/dd/settings-store.json"
+}
+runner_ps() {
+  printf '%s\n' \
+    " 5578     /Library/PrivilegedHelperTools/com.docker.vmnetd" \
+    " 5590     /Applications/Docker.app/Contents/MacOS/com.docker.backend" \
+    " 5612     /Applications/Docker.app/Contents/MacOS/com.docker.${1:-virtualization}" \
+    " 5614     /Applications/Docker.app/Contents/MacOS/Docker Desktop.app/Contents/MacOS/Docker Desktop" \
+    " 5619     /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine" \
+    > "$STUB/facts-ps.out"
+}
+measuring_docker() {
+  cat > "$BIN/docker" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  version) echo "Docker Desktop 4.96.3 (244472)" ;;
+  image) exit 0 ;;
+  run) printf 'bind_fstype=fakeowner\nvirtiofs_devices=5\n' ;;
+esac
+exit 0
+SH
+  chmod +x "$BIN/docker"
+  mkdir -p "$TEST_TEMP/home/.cleat-e2e"
+}
+
+@test "host-facts: a fresh install names no VM: the VM manager is read from the processes and the file sharing from what --measure measured" {
+  fresh_settings
+  runner_ps
+  measuring_docker
+  facts --tsv "$TEST_TEMP/facts.tsv" --measure cleat-mtval
+  assert_success
+  assert_line --regexp '^  vm manager +Apple Virtualization framework$'
+  assert_line --partial "read from: the processes under Docker.app (com.docker.virtualization runs), not the settings. settings-store.json: UseVirtualizationFramework=absent UseLibkrun=absent"
+  assert_line --regexp '^  file sharing +VirtioFS$'
+  assert_line --partial "read from: measured in the VM (--measure), not the settings. settings-store.json: UseVirtualizationFrameworkVirtioFS=absent UseGrpcfuse=absent"
+  assert_line --regexp '^  measured +VirtioFS \(the bind reads as fakeowner, 5 virtio file system devices\)$'
+  # Read from the processes, so no warning about the two keys.
+  refute_output --partial "the VM manager is read from two keys"
+  refute_output --partial "/Applications"
+  # The record the workflow step reads: both rows known, no path in it.
+  run grep -c -e '^vm manager	Apple Virtualization framework	' -e '^file sharing	VirtioFS	' "$TEST_TEMP/facts.tsv"
+  assert_output "2"
+  run grep -c -e "/Applications" "$TEST_TEMP/facts.tsv"
+  assert_output "0"
+  # Docker VMM, HyperKit and QEMU by the names the driver looks for.
+  runner_ps krun
+  facts --no-docker
+  assert_line --regexp '^  vm manager +Docker VMM$'
+  runner_ps hyperkit
+  facts --no-docker
+  assert_line --regexp '^  vm manager +HyperKit$'
+  printf '%s\n' " 77 /Applications/Docker.app/Contents/MacOS/qemu-system-x86_64" > "$STUB/facts-ps.out"
+  facts --no-docker
+  assert_line --regexp '^  vm manager +QEMU$'
+  # Without --measure nothing measured the sharing: it stays unknown.
+  runner_ps
+  facts --no-docker
+  assert_line --regexp '^  file sharing +unknown$'
+  assert_line --partial "read from: settings-store.json: UseVirtualizationFrameworkVirtioFS=absent UseGrpcfuse=absent"
+}
+
+@test "host-facts: a VM program outside Docker.app, none at all or two at once leave the VM manager unknown" {
+  fresh_settings
+  # Colima's qemu and Apple's own VM process are nobody's word for Docker
+  # Desktop's VM manager.
+  printf '%s\n' " 61 /opt/homebrew/bin/qemu-system-aarch64" \
+    " 62 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine" \
+    " 63 /Applications/Docker.app/Contents/MacOS/com.docker.backend" > "$STUB/facts-ps.out"
+  facts --no-docker
+  assert_line --regexp '^  vm manager +unknown$'
+  assert_line --partial "read from: settings-store.json: UseVirtualizationFramework=absent UseLibkrun=absent. No process under Docker.app is one of com.docker.virtualization com.docker.krun com.docker.hyperkit qemu-system"
+  refute_output --partial "homebrew"
+  printf '%s\n' " 64 /Applications/Docker.app/Contents/MacOS/com.docker.virtualization" \
+    " 65 /Applications/Docker.app/Contents/MacOS/com.docker.krun" >> "$STUB/facts-ps.out"
+  facts --no-docker
+  assert_line --regexp '^  vm manager +unknown$'
+  assert_line --partial "The processes under Docker.app name more than one VM manager: com.docker.virtualization com.docker.krun"
+}
+
+@test "host-facts: a file with the keys is read as before and the processes are not asked" {
+  printf '%s\n' '{"UseVirtualizationFramework": true, "UseVirtualizationFrameworkVirtioFS": false, "UseGrpcfuse": true}' > "$TEST_TEMP/dd/settings-store.json"
+  runner_ps krun
+  measuring_docker
+  facts --measure cleat-mtval
+  assert_success
+  assert_line --regexp '^  vm manager +Apple Virtualization framework$'
+  assert_line --partial "read from: settings-store.json: UseVirtualizationFramework=true UseLibkrun=absent"
+  assert_line --regexp '^  file sharing +gRPC FUSE$'
+  refute_output --partial "the processes under Docker.app"
+  refute_output --partial "measured in the VM"
+  # The VM said otherwise and the record takes its word, as before.
+  assert_line --partial "! the settings file says gRPC FUSE and the VM says VirtioFS"
+}
+
+@test "host-facts: with no Docker Desktop at all both facts are unknown and with its VM running and no settings file the processes and --measure still answer" {
+  facts --no-docker
+  assert_success
+  assert_line --regexp '^  vm manager +unknown$'
+  assert_line --partial "read from: no settings-store.json or settings.json in Docker Desktop's settings folder (Library/Group Containers/group.com.docker in the home directory). No process under Docker.app is one of"
+  assert_line --regexp '^  file sharing +unknown$'
+  assert_line --partial "read from: no settings file and nothing measured (--measure)"
+  runner_ps
+  measuring_docker
+  facts --measure cleat-mtval
+  assert_success
+  assert_line --regexp '^  vm manager +Apple Virtualization framework$'
+  assert_line --partial "read from: the processes under Docker.app (com.docker.virtualization runs), not the settings. no settings-store.json"
+  assert_line --regexp '^  file sharing +VirtioFS$'
+  assert_line --partial "read from: measured in the VM (--measure), not the settings: there is no settings file"
 }
 
 @test "host-facts: --no-docker asks the daemon nothing and without it one question is asked" {

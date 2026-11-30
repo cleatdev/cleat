@@ -3818,6 +3818,41 @@ s@^  sub="[$](cli_eval '_egress_pack_hosts github-objects all')"$@  sub="$(cli_e
 SED
 try "cm4_e2e_cli_into_head" "e2e scripts: no function that runs the CLI under test is piped into a reader that leaves early" "$EGRESS_REAL" "$REPO_ROOT/test/unit/e2e_check.bats"
 
+# host-facts.sh read the VM manager and the file sharing only from keys a
+# fresh Docker Desktop does not write. Each way it now has to read them,
+# taken out one at a time: the processes for a file with no key, the
+# processes with no file, the one program it must find, the measurement for
+# a file with no key, the measurement with no file, the Docker.app filter.
+cat > "$SED_TMP" << 'SED'
+s/^  if \[ "\$vmm" = unknown \]; then$/  if false; then/
+SED
+try "cm4_facts_vm_from_processes" "host-facts: a fresh install names no VM" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  vm_from_processes "no settings-store.json or settings.json in \$DD_WHERE"$/  VMM_P=unknown VMM_P_FROM="no settings file"/
+SED
+try "cm4_facts_vm_processes_no_file" "host-facts: with no Docker Desktop at all both facts are unknown" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  if \[ "\$n" = 1 \]; then$/  if [ "$n" -ge 1 ]; then/
+SED
+try "cm4_facts_vm_one_program" "host-facts: a VM program outside Docker.app, none at all or two at once" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  if \[ "\$share" = unknown \] && \[ -n "\$(measured_share)" \]; then$/  if false; then/
+SED
+try "cm4_facts_share_measured" "host-facts: a fresh install names no VM" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  share="\$(measured_share)"$/  share=""/
+SED
+try "cm4_facts_share_measured_no_file" "host-facts: with no Docker Desktop at all both facts are unknown" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+/^      if (index(path, "\/Docker.app\/Contents\/") == 0) next$/d
+SED
+try "cm4_facts_vm_inside_app" "host-facts: a VM program outside Docker.app, none at all or two at once" "$HOST_FACTS" "$REPO_ROOT/test/unit/e2e_check.bats"
+
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box
 # under Docker Desktop's Rosetta, where the final scan missed a Claude started in

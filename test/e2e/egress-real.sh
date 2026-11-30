@@ -1696,7 +1696,20 @@ c_E44() {
 }
 
 c_E45() {
-  local before verb t0
+  local before verb t0 took i plain_t bound times=""
+  local verbs=("status" "egress status" "egress why $DENIED" "egress test $DENIED" "egress log" "egress reload" "start")
+  local plain=()
+  # Each verb timed once before anything is planted: the bound below is
+  # measured on this engine, not fixed. A Docker Desktop on an Intel runner
+  # took 41 s for a plain status, where a fixed 30 s failed it.
+  i=0
+  for verb in "${verbs[@]}"; do
+    t0=$SECONDS
+    # shellcheck disable=SC2086
+    xcl $verb
+    plain[i]=$((SECONDS - t0))
+    i=$((i + 1))
+  done
   x "digest before" gw_digest "$GW"
   before="$OUT"
   xr 'printf "[egress]\nmode = open\nallow = example.org\n\n[egress]\nmode = off\n" > /workspace/.cleat; printf "[egress]\nmode = open\nallow = example.org\n" > /workspace/.cleat.main; ls -a /workspace'
@@ -1726,15 +1739,25 @@ os.makedirs(".git", exist_ok=True)
 open(".git/config", "wb").write(b"[remote \"origin\"]\n\turl = git@github.com:\x1b[2Jevil\x1b]0;owned\x07/$(touch e2e-pwned-sub)`touch e2e-pwned-tick`.git\n")'
   want_rc 0 "could not plant a git config in the workspace"
   [ -p "$PROJ/.cleat" ] || fail "the planted FIFO did not land in the project directory"
-  for verb in "status" "egress status" "egress why $DENIED" "egress test $DENIED" "egress log" "egress reload" "start"; do
+  i=0
+  for verb in "${verbs[@]}"; do
+    plain_t="${plain[i]}"
+    i=$((i + 1))
+    # A verb that hangs on the FIFO is cut at E2E_CMD_BOUND and fails here
+    # too, whatever the plain run took.
+    bound=$((2 * plain_t + 20))
+    [ "$bound" -lt "$E2E_CMD_BOUND" ] || bound=$((E2E_CMD_BOUND - 1))
     t0=$SECONDS
     # shellcheck disable=SC2086
     xcl $verb
-    [ $((SECONDS - t0)) -lt 30 ] || fail "cleat $verb took $((SECONDS - t0))s with a FIFO in the workspace"
+    took=$((SECONDS - t0))
+    times="$times${times:+, }$verb ${plain_t}s/${took}s"
+    [ "$took" -le "$bound" ] || fail "cleat $verb took ${took}s with a FIFO in the workspace, ${plain_t}s without (bound ${bound}s)"
     want_not "owned" "cleat $verb printed the planted origin"
     want_not "e2e-pwned" "cleat $verb printed the planted origin"
     if printf '%s' "$OUT" | LC_ALL=C grep -q "$(printf '\007')"; then fail "a control byte from the planted origin reached the output of cleat $verb"; fi
   done
+  remark "plain/planted: $times"
   want_has "Claude launched" "cleat start did not get as far as the session with the planted files in place"
   [ ! -e "$PROJ/e2e-pwned-sub" ] && [ ! -e "$PROJ/e2e-pwned-tick" ] || fail "the planted origin ran as a command"
   gate

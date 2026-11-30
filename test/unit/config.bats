@@ -2031,6 +2031,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   _fd_trap() {
     # First, before any command of the trap replaces them.
     [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    # The one reading of the window before a frame (ui_reading).
+    ui_reading "$BASH_COMMAND" "${FUNCNAME[1]:-}" && return 0
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0
@@ -2065,6 +2067,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
     KI=$((KI + 1))
   }
   _cfg_window "$1" "$2"
+  ui_window "$1 $2"
+  UI_READS=0
   _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/fk-proj" > "$TEST_TEMP/frames" < /dev/null
   trap - DEBUG
   set +T
@@ -2087,6 +2091,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   # Every key was read and one frame was painted before each: a paint is
   # one write that ends in ESC[J.
   assert_equal "$KI" "${#K[@]}"
+  # The window was read before every frame after the first key.
+  assert [ "$UI_READS" -ge $(( KI - 1 )) ]
   run grep -o $'\033\\[J' "$TEST_TEMP/frames"
   assert_equal "${#lines[@]}" "${#K[@]}"
   run grep -c "Cancelled." "$TEST_TEMP/frames"
@@ -2115,6 +2121,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
     run cat "$DOCKER_CALLS"
     assert_output ""
     assert_equal "$KI" "${#K[@]}"
+    # The window was read before every frame after the first key.
+    assert [ "$UI_READS" -ge $(( KI - 1 )) ]
     run grep -o $'\033\\[J' "$TEST_TEMP/frames"
     assert_equal "${#lines[@]}" "${#K[@]}"
     # The walk went through the branch its window is here for.
@@ -2187,7 +2195,7 @@ _cfg_fork_walk() {                       # <rows> <columns>
   for (( i = 0; i < n; i++ )); do downs="$downs DOWN"; done
   _cfg_window 24 80
   # git ticked and memory turned to 4g, then the window shrinks to 10 rows:
-  # the terminal says so and the next key finds no room for a frame.
+  # the next frame reads it and finds no room for a frame.
   K=(SPACE $downs RIGHT SHRINK DOWN)
   KI=0
   _ui_key() {
@@ -2195,7 +2203,6 @@ _cfg_fork_walk() {                       # <rows> <columns>
     KI=$((KI + 1))
     if [ "$_UI_KEY" = SHRINK ]; then
       _term_rows() { echo 10; }
-      _UI_WINCH=1
       _UI_KEY=OTHER
     fi
   }
@@ -2245,7 +2252,6 @@ _cfg_fork_walk() {                       # <rows> <columns>
     if [ "$_UI_KEY" = SHRINK ]; then
       _term_rows() { echo 10; }
       _config_vm_gb() { echo 64; }
-      _UI_WINCH=1
       _UI_KEY=OTHER
     fi
   }

@@ -137,19 +137,23 @@ _run_of() {                              # <n> <character>
 @test "screen kit: a region that opens after another starts with no frame standing, nothing to drop and no resize pending" {
   # What the region before left behind is not this one's. A frame's height
   # kept from it would send the first close up over rows this region never
-  # drew. A resize it never answered would measure again for no reason.
+  # drew. No resize is pending because none is caught: the window is read
+  # before every frame (_ui_loop), so there is nothing to reset.
   _ui_echo_off() { :; }
   _probe() {
-    _UI_AT=top; _UI_DRAWN=7; _UI_DRAIN=1; _UI_WINCH=1
+    _UI_AT=top; _UI_DRAWN=7; _UI_DRAIN=1
     _ui_open egress > /dev/null
-    echo "$_UI_ON $_UI_AT $_UI_DRAWN $_UI_DRAIN $_UI_WINCH"
+    echo "$_UI_ON $_UI_AT $_UI_DRAWN $_UI_DRAIN"
     _ui_close keep > /dev/null
   }
   run _probe
-  assert_output "1 none 0 0 0"
+  assert_output "1 none 0 0"
 }
 
 @test "screen kit: a region holds the interrupt and the resize while it is open and leaves the traps as they were when it closes" {
+  # The resize is held by being read, not caught: a region sets no trap on
+  # WINCH (_ui_measure says why), so none is in what trap -p prints while it
+  # is open.
   # What runs after a screen (a save that talks to Docker, the command that
   # opened the editor from cleat config) must not meet the screen's own
   # traps: they belong to a screen that is gone. Nor may a close leave a
@@ -188,7 +192,7 @@ _run_of() {                              # <n> <character>
   for how in keep erase; do
     run _probe "$how"
     assert_output --partial "exit 130"
-    assert_output --partial "((_UI_WINCH = 1))"
+    refute_output --partial "WINCH"
     assert_equal "${output##*closed:}" ""
   done
 }
@@ -491,7 +495,8 @@ _run_of() {                              # <n> <character>
   stty() { echo "24 80"; }
   _ui_can_draw 40 10
   stty() { echo "24 30"; }
-  _UI_WINCH=1
+  run _ui_resized
+  assert_success
   _ui_resized
   assert_equal "$_UI_ROWS $_UI_COLS" "24 30"
   _ui_begin
@@ -506,6 +511,29 @@ _run_of() {                              # <n> <character>
   tput() { return 1; }
   _ui_measure
   assert_equal "$_UI_ROWS $_UI_COLS" "24 80"
+}
+
+@test "screen kit: one reading of the window answers what the two readers answered, for every answer a terminal can give" {
+  # The kit reads the window before every frame and after every key of a
+  # typed field, by one stty size run by exec: one fork and one exec. Until
+  # 2026-11-30 it took two command substitutions, each through _term_size.
+  # The one reading must give what _term_rows real and _term_cols real give,
+  # and where it gets no two numbers above zero it reads the window as they
+  # do. Here the real readers from the file, the terminal's answer by a stub
+  # stty in PATH and a tput that answers 33 lines and 77 columns, so a
+  # fallback shows in the table.
+  eval "$(sed -n '/^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  tput() { case "$1" in lines) echo 33 ;; cols) echo 77 ;; esac; }
+  local row answer want
+  for row in "24 80=24 80" "23 60=23 60" "300 500=200 200" "010 080=33 77" "0 0=33 77" "=33 77" "rows cols=33 77" "24=24 77" "24 80 1=24 80"; do
+    answer="${row%%=*}"
+    want="${row#*=}"
+    ui_window "$answer"
+    _UI_ROWS=1; _UI_COLS=1
+    _ui_measure
+    assert_equal "$answer: $_UI_ROWS $_UI_COLS" "$answer: $want"
+    assert_equal "$answer: $(_term_rows real) $(_term_cols real)" "$answer: $want"
+  done
 }
 
 @test "screen kit: no frame is painted in a window narrower than the screen asked for, from its yes until its region closes" {
@@ -1990,23 +2018,28 @@ key ENTER"
 }
 
 @test "screen kit: the loop measures the window again once after the terminal said it was resized and draws the next frame at that size" {
+  # No signal says so: the loop reads the window before every frame. The
+  # terminal answers 24 by 80, then 30 by 100 after the first key.
   LOOP_N=0
-  _ui_measure() { echo "measured" >> "$TEST_TEMP/loop.log"; _UI_ROWS=30; _UI_COLS=100; }
-  _UI_WINCH=1
+  ui_window "24 80"
+  _ui_measure
   ui_keys DOWN ENTER
+  eval "_loop_key_plain() $(declare -f _loop_key | sed 1d)"
+  _loop_key() { _loop_key_plain; ui_window "30 100"; }
   _ui_loop _loop_frame _loop_key > /dev/null
   run cat "$TEST_TEMP/loop.log"
-  assert_output "measured
-frame 100
+  assert_output "frame 80
 key DOWN
 frame 100
 key ENTER"
-  assert_equal "$_UI_WINCH $_UI_W" "0 99"
-  # Asked alone: yes once, then no until the terminal says so again.
-  _UI_WINCH=1
+  assert_equal "$_UI_ROWS $_UI_W" "30 99"
+  # Asked alone: yes once the window changed, then no until it changes
+  # again.
+  ui_window "40 120"
   run _ui_resized
   assert_success
   _ui_resized
+  assert_equal "$_UI_ROWS $_UI_COLS" "40 120"
   run _ui_resized
   assert_failure 1
 }

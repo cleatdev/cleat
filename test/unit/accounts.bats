@@ -1401,8 +1401,8 @@ bbb"
 _acct_keys() { ui_keys "$@"; }
 
 # A walk whose window changes under it. The word RESIZE:<rows>x<columns> among
-# the keys makes the terminal that size and tells the screen so with a real
-# SIGWINCH, as a terminal does, then counts as a key that does nothing.
+# the keys makes the terminal that size, then counts as a key that does
+# nothing. No signal tells the screen: it reads the window before every frame.
 _acct_keys_resizing() {
   ui_keys "$@"
   eval "_ui_key_plain() $(declare -f _ui_key | sed 1d)"
@@ -1412,7 +1412,6 @@ _acct_keys_resizing() {
       RESIZE:*)
         local size="${_UI_KEY#RESIZE:}"
         eval "_term_rows() { echo ${size%x*}; }; _term_cols() { echo ${size#*x}; }"
-        sh -c 'kill -WINCH $PPID'
         _UI_KEY=OTHER ;;
     esac
   }
@@ -2754,6 +2753,8 @@ Use"
   _fk_trap() {
     # First, before any command of the trap replaces them.
     [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    # The one reading of the window before a frame (ui_reading).
+    ui_reading "$BASH_COMMAND" "${FUNCNAME[1]:-}" && return 0
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0
@@ -2777,6 +2778,7 @@ Use"
     shift 2
     K=("$@")
     KI=0
+    UI_READS=0
     _ui_key() {
       if [ "$KI" = 0 ]; then
         set -T
@@ -2794,6 +2796,8 @@ Use"
     trap - DEBUG
     set +T
     KN=$(( KN + KI ))
+    # The window was read before every frame after the first key.
+    assert [ "$UI_READS" -ge $(( KI - 1 )) ]
     assert_equal "$KI" "${#K[@]}"
   }
   KN=0
@@ -2803,6 +2807,7 @@ Use"
     # The accounts in a window that holds them all: every key of the list
     # that loads nothing, the cursor down past the word now and back.
     _acct_window 30 100
+    ui_window "30 100"
     _ui_measure
     _ACCT_VIEW=live; _ACCT_TRASH_N=0; _ACCT_HELD_N=0; _ACCT_FORCED=0
     _accounts_load_rows acct2
@@ -2818,6 +2823,7 @@ Use"
     # a trash and a held login to name: the counter, the status line, the
     # name column held to the window.
     _acct_window 14 44
+    ui_window "14 44"
     _ui_measure
     _ACCT_TRASH_N=6; _ACCT_HELD_N=2
     _ACCT_CURSOR=0; _ACCT_OFFSET=0
@@ -2839,6 +2845,7 @@ Use"
     # in it: the two ways its status line counts a list that is not cut.
     _ACCT_FORCED=0
     _acct_window 30 100
+    ui_window "30 100"
     _ui_measure
     _acct_walk _accounts_list_frame _accounts_list_key DOWN UP QUIT
     rm -rf "$CLEAT_ACCOUNTS_DIR"/.trash/*-gone[2-6]

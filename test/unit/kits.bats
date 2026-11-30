@@ -2350,6 +2350,8 @@ _kit_widest_wide() {
   _fk_trap() {
     # First, before any command of the trap replaces them.
     [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    # The one reading of the window before a frame (ui_reading).
+    ui_reading "$BASH_COMMAND" "${FUNCNAME[1]:-}" && return 0
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0
@@ -2379,6 +2381,8 @@ _kit_widest_wide() {
     KI=$((KI + 1))
   }
   _kit_window 24 80
+  ui_window "24 80"
+  UI_READS=0
   _kit_picker_tui > "$TEST_TEMP/frames" < /dev/null
   trap - DEBUG
   set +T
@@ -2389,6 +2393,8 @@ _kit_widest_wide() {
   # Every key was read and one frame was painted before each: a paint is
   # one write that ends in ESC[J.
   assert_equal "$KI" "${#K[@]}"
+  # The window was read before every frame after the first key.
+  assert [ "$UI_READS" -ge $(( KI - 1 )) ]
   run grep -o $'\033\\[J' "$TEST_TEMP/frames"
   assert_equal "${#lines[@]}" "${#K[@]}"
   run grep -c "Cancelled." "$TEST_TEMP/frames"
@@ -2435,8 +2441,7 @@ _kit_widest_wide() {
   mock_docker_ps_a ""
   _kit_window 24 80
   # The kit chosen and its worker turned to haiku, then the window shrinks
-  # to 9 rows: the terminal says so and the next key finds no room for a
-  # frame.
+  # to 9 rows: the next frame reads it and finds no room for a frame.
   K=(ENTER RIGHT SHRINK DOWN)
   KI=0
   _ui_key() {
@@ -2444,7 +2449,6 @@ _kit_widest_wide() {
     KI=$((KI + 1))
     if [ "$_UI_KEY" = SHRINK ]; then
       _term_rows() { echo 9; }
-      _UI_WINCH=1
       _UI_KEY=OTHER
     fi
   }
@@ -2476,7 +2480,6 @@ _kit_widest_wide() {
     KI=$((KI + 1))
     if [ "$_UI_KEY" = SHRINK ]; then
       _term_cols() { echo 30; }
-      _UI_WINCH=1
       _UI_KEY=OTHER
     fi
   }
@@ -2498,7 +2501,6 @@ _kit_widest_wide() {
     KI=$((KI + 1))
     if [ "$_UI_KEY" = SHRINK ]; then
       _term_cols() { echo 39; }
-      _UI_WINCH=1
       _UI_KEY=OTHER
     fi
   }

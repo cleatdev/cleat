@@ -17857,22 +17857,32 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_typed_fallback_leaves" "a resize to a window too small erases the frame and runs the typed picker" "$CLI" "$EGRESS_UI_BATS"
 
+# The editor's loop no longer read the window before a frame: with no
+# signal to say so, a resize was drawn at the old size. (Until 2026-11-30 this
+# entry took the trap on WINCH out, which the kit no longer sets.)
 cat > "$SED_TMP" << 'SED'
-/^_ui_open()/,/^}$/{
-  /^  trap '((_UI_WINCH = 1))' WINCH$/d
+/^_egress_picker_tui()/,/^}$/{
+  /^    _ui_resized || true$/d
 }
 SED
-try "vnext_egress_winch_trap" "a resize signal is measured at the next key" "$CLI" "$EGRESS_UI_BATS"
+try "vnext_egress_winch_trap" "a resize is measured at the next key" "$CLI" "$EGRESS_UI_BATS"
 
 # A resize while no field was open is measured before the field draws.
 cat > "$SED_TMP" << 'SED'
 /^_ui_field()/,/^}$/{
-  /^  if \[ "\$_UI_WINCH" = 1 \]; then$/,/^  fi$/{
-    /^    _ui_measure$/d
-  }
+  /^  _ui_resized || true$/d
 }
 SED
 try "vnext_egress_prompt_resize" "a resize during a prompt ends it" "$CLI" "$EGRESS_UI_BATS"
+
+# A resize while the field is open, read after a key, no longer drew the
+# frame again: the field went on at the old size.
+cat > "$SED_TMP" << 'SED'
+/^_ui_field()/,/^}$/{
+  s@^    if _ui_resized; then$@    if false; then@
+}
+SED
+try "cla_field_resize_after_key" "a resize while typing ends the prompt" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
@@ -17895,13 +17905,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_ctrl_c_exit_only" "at the top level Ctrl-C only exits" "$CLI" "$EGRESS_UI_BATS"
 
-# No fork in the loop around a key, nor in the key reader.
+# No fork in the loop around a key but the one reading of the window, nor in
+# the key reader. Here a second reading by the old reader on every frame.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  s@^    if \[ "\$_UI_WINCH" = 1 \]; then$@    if true; then@
+  s@^    _ui_resized || true$@    _ui_resized || true; _UI_ROWS="$(_term_rows real)"@
 }
 SED
 try "vnext_egress_loop_no_fork" "a keypress forks nothing and calls docker nothing" "$CLI" "$EGRESS_UI_BATS"
+
+# The one reading of the window without its exec: a fork for the command
+# substitution and another for stty.
+cat > "$SED_TMP" << 'SED'
+/^_term_size()/,/^}$/{
+  s@^    _TERM_SZ="\$(exec stty size 2>/dev/null)" || _TERM_SZ=""$@    _TERM_SZ="$(stty size 2>/dev/null)" || _TERM_SZ=""@
+}
+SED
+try "cla_measure_one_exec" "a keypress forks nothing and calls docker nothing" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_key()/,/^}$/{
@@ -20251,13 +20271,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_pty_esc_wait_rest" "an arrow split across two reads" "$CLI" "$EGRESS_PTY_BATS"
 
-# The resize signal set nothing, so every frame kept the size the editor opened at.
+# The editor's loop read the window no more, so every frame kept the size the
+# editor opened at. (Until 2026-11-30 the trap on WINCH set nothing.)
 cat > "$SED_TMP" << 'SED'
-/^_ui_open()/,/^}$/{
-  s@^  trap '((_UI_WINCH = 1))' WINCH$@  trap ':' WINCH@
+/^_egress_picker_tui()/,/^}$/{
+  /^    _ui_resized || true$/d
 }
 SED
 try "vnext_egress_pty_winch_trap" "a resize redraws the front screen" "$CLI" "$EGRESS_PTY_BATS"
+
+# The one reading of the window kept the columns it had: every key of the
+# sweep after a resize was read at the size before it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  s@^    _UI_COLS="\$c"$@    _UI_COLS="${_UI_COLS:-80}"@
+}
+SED
+try "cla_pty_sweep_size" "a key pressed right after a resize is read as the key it is" "$CLI" "$EGRESS_PTY_BATS"
 
 # A window shrunk below the minimum got the typed choices with the region
 # still open: no echo and no cursor.
@@ -20403,14 +20433,52 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_open_always_line_fits" "the global policy is open and what a refused engine means" "$CLI" "$EGRESS_UI_BATS"
 
-# The resize trap is an arithmetic command. As a plain assignment bash 3.2
-# ran it inside the read and the next key came back empty for some bytes.
+# A trap on WINCH back in the kit. As a plain assignment bash 3.2 ran it
+# inside the read and the next key came back empty for some bytes. As the
+# arithmetic command that mended that, a caught resize still left a Mac's
+# terminal in line mode. The guard finds the trap whatever it runs.
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  s@^  trap '((_UI_WINCH = 1))' WINCH$@  trap '_UI_WINCH=1' WINCH@
+  /^  _UI_DRAIN=0$/a\
+  trap '((_UI_WINCH = 1))' WINCH
 }
 SED
 try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
+
+# The interrupt's trap of a screen took the resize in with it: the first
+# signal of a resize ended the screen with status 130.
+cat > "$SED_TMP" << 'SED'
+/^_ui_open()/,/^}$/{
+  s@^    trap 'exit 130' INT TERM HUP$@    trap 'exit 130' INT TERM HUP WINCH@
+}
+SED
+try "cla_signals_change_nothing" "a hundred resize signals while a screen waits for a key change nothing"
+
+# The window no longer read before a frame of an ordinary screen, or no
+# longer after a key of a typed field: with no signal the frame kept the old
+# width.
+cat > "$SED_TMP" << 'SED'
+/^_ui_loop()/,/^}$/{
+  /^    _ui_resized || true$/d
+}
+SED
+try "cla_no_signal_loop" "a resize with no signal at all is drawn at the next key"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_field()/,/^}$/{
+  s@^    if _ui_resized; then$@    if false; then@
+}
+SED
+try "cla_no_signal_field" "a resize with no signal at all is drawn at the next key"
+
+# A typed field drew its frame again after every key, resized or not: a
+# paste was a redraw a byte.
+cat > "$SED_TMP" << 'SED'
+/^_ui_field()/,/^}$/{
+  s@^    if _ui_resized; then$@    if _ui_resized || true; then@
+}
+SED
+try "cla_field_redraw_on_change_only" "a resize with no signal at all is drawn at the next key"
 
 # The remap wait reads the box twice as a session starts. Each read sat in a
 # bare assignment, so one that failed ended the CLI under errexit and pipefail
@@ -20851,7 +20919,7 @@ try "vnext_ui_open_echo_off" "a region opens with one blank line and the cursor 
 # after the screen.
 cat > "$SED_TMP" << 'SED'
 /^_ui_close()/,/^}$/{
-  /^  trap - INT TERM HUP WINCH$/d
+  /^  trap - INT TERM HUP$/d
 }
 SED
 try "vnext_ui_close_drops_traps" "a region holds the interrupt and the resize while it is open" "$CLI" "$UI_KIT_BATS"
@@ -20862,7 +20930,7 @@ try "vnext_ui_close_drops_traps" "a region holds the interrupt and the resize wh
 # signal out of what it compared.
 cat > "$SED_TMP" << 'SED'
 /^_ui_close()/,/^}$/{
-  s/^  trap - INT TERM HUP WINCH$/  trap - WINCH; trap '' INT TERM HUP/
+  s/^  trap - INT TERM HUP$/  trap '' INT TERM HUP/
 }
 SED
 try "vnext_ui_close_ignores_signals" "a region holds the interrupt and the resize while it is open" "$CLI" "$UI_KIT_BATS"
@@ -20944,12 +21012,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_open_resets_drain" "a region that opens after another starts with no frame standing" "$CLI" "$UI_KIT_BATS"
 
+# A region that catches the resize to read the window at once. Nothing is
+# caught now (2026-11-30): until then this entry took out the reset of the
+# flag that trap set.
 cat > "$SED_TMP" << 'SED'
 /^_ui_open()/,/^}$/{
-  /^  _UI_WINCH=0$/d
+  /^  _UI_DRAIN=0$/a\
+  trap '_ui_resized || true' WINCH
 }
 SED
-try "vnext_ui_open_resets_resize" "a region that opens after another starts with no frame standing" "$CLI" "$UI_KIT_BATS"
+try "vnext_ui_open_resets_resize" "a region holds the interrupt and the resize while it is open" "$CLI" "$UI_KIT_BATS"
 
 # The other half of the cursor helpers' fault: tput civis was the last
 # command of its list, so the spinner ended a command with status 1 in a
@@ -21869,9 +21941,10 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_loop_resize" "the loop measures the window again once" "$CLI" "$UI_KIT_BATS"
 
+# Asked alone, the reading said resized when the window was as before.
 cat > "$SED_TMP" << 'SED'
 /^_ui_resized()/,/^}$/{
-  /^  _UI_WINCH=0$/d
+  s@^  \[ "\$_UI_ROWS \$_UI_COLS" != "\$was" \]$@  return 0@
 }
 SED
 try "vnext_ui_resized_once" "the loop measures the window again once" "$CLI" "$UI_KIT_BATS"
@@ -22232,12 +22305,30 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_ui_loop_too_tall_status" "the loop ends with status 1 and nothing drawn" "$CLI" "$UI_KIT_BATS"
 
+# The reading never said resized, so a typed field kept its frame.
 cat > "$SED_TMP" << 'SED'
 /^_ui_resized()/,/^}$/{
-  s@^  \[ "\$_UI_WINCH" = 1 \] || return 1$@  [ "$_UI_WINCH" = 1 ] || return 2@
+  s@^  \[ "\$_UI_ROWS \$_UI_COLS" != "\$was" \]$@  return 1@
 }
 SED
 try "vnext_ui_resized_status" "the loop measures the window again once" "$CLI" "$UI_KIT_BATS"
+
+# The one reading of the window took what the two readers refuse: a number
+# with a leading zero (octal to the shell) or a size of 0 0.
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  s@''|0\*|\*\[!0-9\]\*)@''|*[!0-9]*)@
+}
+SED
+try "cla_measure_table_zero" "one reading of the window answers what the two readers answered" "$CLI" "$UI_KIT_BATS"
+
+# The one reading of the window lost its ceiling of 200 columns.
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  /^    if (( c > 200 )); then c=200; fi$/d
+}
+SED
+try "cla_measure_table_cap" "one reading of the window answers what the two readers answered" "$CLI" "$UI_KIT_BATS"
 
 
 # ── The grammar of a screen, read off a real terminal (2026-11) ──
@@ -22362,6 +22453,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_ui_measure_real_cols" "the window is held as the terminal told it" "$CLI" "$UI_KIT_BATS"
+
+# The same floor where a terminal answers: since 2026-11-30 a real terminal
+# is read by one stty size and never reaches _term_cols, so the floor is put
+# on that reading as well as on the fallback.
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  s@^    if (( c > 200 )); then c=200; fi$@    if (( c > 200 )); then c=200; fi; if (( c < 40 )); then c=40; fi@
+  s@^  _UI_COLS="\$(_term_cols real)"$@  _UI_COLS="$(_term_cols)"@
+}
+SED
 try "vnext_ui_window_under_40_columns" "the screen kit took a window under 40 columns for one of 40"
 try "vnext_screens_demo_under_40_columns" "the screen kit's demo screen draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
 

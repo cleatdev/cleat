@@ -1064,8 +1064,18 @@ _has_unicode() {
 # The reject pattern includes `0*`, which covers two real cases in one: a pty
 # whose window size was never set reports "0 0" with rc 0, and a leading-zero
 # value would be read as octal by (( )) and kill the binary under `set -e`.
+#
+# Asked with the word once it prints nothing: the raw answer of one stty
+# size goes into _TERM_SZ, empty where stty failed. One fork and one exec,
+# since the command substitution runs stty by exec. The screen kit reads the
+# window so before every frame (_ui_measure) and judges the answer itself.
+_TERM_SZ=""
 _term_size() {
   local rows="" cols="" sz want="${1:-}"
+  if [[ "$want" == once ]]; then
+    _TERM_SZ="$(exec stty size 2>/dev/null)" || _TERM_SZ=""
+    return 0
+  fi
   sz="$(stty size 2>/dev/null || true)"
   set -- $sz
   rows="${1:-}"; cols="${2:-}"
@@ -1340,10 +1350,10 @@ _read_esc_rest() {
 #
 # The engine is the egress editor's own under shared names: the frame line,
 # the cut, the fold, the colours, the key reader, the way into a screen and
-# out of it, the echo pair and the resize flag. The editor runs on all of it
-# and every line of its frame is made by a builder. cleat config, cleat kit,
-# cleat session and cleat account are made of the builders too and run in
-# the loop. Every screen that reads keys is on the kit.
+# out of it, the echo pair and the reading of the window. The editor runs on
+# all of it and every line of its frame is made by a builder. cleat config,
+# cleat kit, cleat session and cleat account are made of the builders too
+# and run in the loop. Every screen that reads keys is on the kit.
 #
 # A screen is a region on the shell's own screen, under the command line: the
 # lines from its frame's first line down. It is drawn in place and stays in
@@ -1372,8 +1382,6 @@ _UI_COLS=80
 # screen said: a region that closes takes its number with it and so does
 # the next question, whatever its answer.
 _UI_MIN_COLS=0
-# 1 after the terminal said it was resized. The next key measures again.
-_UI_WINCH=0
 # The key _ui_key read: UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC OTHER.
 _UI_KEY=""
 # The caller's EXIT trap while a region is open and whether it was chained.
@@ -1483,8 +1491,23 @@ _ui_colours() {
   _UI_K=$'\033[K'
 }
 
-# The window, measured when a screen opens and again after the terminal says
-# it was resized (SIGWINCH), never on a key. A function, so a test can set it.
+# The window, read when a screen opens, before every frame of a screen and
+# after every key of a typed field. A resize is read, never caught: no
+# screen traps SIGWINCH. A key is the next moment anything would be drawn
+# anyway, which is the reasoning of the released CLI (a trap buys nothing a
+# reading at the next key does not). The kit trapped it for a while. The
+# macOS leg of CI showed what that costs. bash 3.2 changes the terminal's
+# modes with TCSADRAIN as its key read begins, which waits for the output to
+# drain. A caught signal ends that wait on a BSD terminal with EINTR and bash
+# 3.2 does not look. The read that follows waits in line mode with echo off:
+# a resize while a frame was drawn left the screen deaf to every key until
+# Enter. A signal nobody catches interrupts nothing.
+#
+# One reading costs one fork and one exec: stty size, run by exec in the
+# command substitution of _term_size once. Where it fails or answers no two
+# numbers above zero without a leading zero, the window is read as
+# _term_rows and _term_cols read it (with the word real), so a pipe, a test
+# or a terminal that told no size is measured as it always was.
 #
 # The window as it is (real): _term_rows and _term_cols otherwise answer no
 # fewer than 5 rows and 40 columns, the least a layout of rows can use. With
@@ -1492,8 +1515,34 @@ _ui_colours() {
 # that asked for 40 was drawn there, every row cut to 39 columns wrapped and
 # the frame walked down the window a row on every key.
 _ui_measure() {
+  local sz r c
+  # Cleared first and nothing printed: a _term_size a test stands in with
+  # answers on stdout and sets nothing, which reads as no answer here.
+  _TERM_SZ=""
+  _term_size once > /dev/null
+  sz="$_TERM_SZ"
+  r="${sz%% *}"
+  c="${sz#* }"
+  case "$r" in ''|0*|*[!0-9]*) r="" ;; esac
+  case "$c" in ''|0*|*[!0-9]*) c="" ;; esac
+  if [ -n "$r" ] && [ -n "$c" ] && [ "$sz" = "$r $c" ]; then
+    if (( r > 200 )); then r=200; fi
+    if (( c > 200 )); then c=200; fi
+    _UI_ROWS="$r"
+    _UI_COLS="$c"
+    return 0
+  fi
   _UI_ROWS="$(_term_rows real)"
   _UI_COLS="$(_term_cols real)"
+  return 0
+}
+
+# The window read again, rc 0 when its rows or its columns are not what the
+# reading before said.
+_ui_resized() {
+  local was="$_UI_ROWS $_UI_COLS"
+  _ui_measure
+  [ "$_UI_ROWS $_UI_COLS" != "$was" ]
 }
 
 # The terminal's own echo off for as long as a screen reads keys, then back
@@ -1581,17 +1630,10 @@ _ui_can_draw() {                         # <min columns> <min rows>
 
 # Opens a region: echo off, the cursor hidden, one blank line under the
 # command line. The frame's first line is the row under that blank. Its traps
-# give the terminal back on Ctrl-C or on any exit, however abrupt. A resize
-# only sets a flag and the next key measures again. The key reader is not
-# interrupted by it (bash 3.2.57 and 5.2). A key is the next moment anything
-# would be drawn anyway.
-#
-# The flag is set by an arithmetic command on purpose. bash 3.2 runs a trap
-# inside the signal handler while read waits. A plain assignment there is a
-# simple command, which ends by dropping the temporary environment: the IFS=
-# in front of the read it interrupted. That read then split its key on freed
-# memory. About six byte values in every process came back empty, which a
-# screen takes for Enter. An arithmetic command drops nothing.
+# give the terminal back on Ctrl-C or on any exit, however abrupt. Those are
+# the only signals it catches and each ends the screen. A resize is not
+# caught: the window is read again before the next frame (_ui_measure says
+# why).
 #
 # A region opens under the name of its screen. A name _UI_SCREENS does not
 # hold is refused with nothing written, so a screen cannot be drawn that no
@@ -1613,11 +1655,9 @@ _ui_open() {                             # <screen name>
   fi
   _ui_colours
   _UI_ON=1
-  _UI_WINCH=0
   _UI_AT=none
   _UI_DRAWN=0
   _UI_DRAIN=0
-  trap '((_UI_WINCH = 1))' WINCH
   # A strict-mode exit inside a screen must not leave the terminal with no
   # cursor and no echo, so the EXIT trap gives it back. Ctrl-C only exits: on
   # bash 4 and later the trap runs inside the key reader, which puts back its
@@ -1712,7 +1752,7 @@ _ui_close() {                            # keep | erase
   _UI_AT=none
   printf '\033[?25h'
   _ui_echo_restore
-  trap - INT TERM HUP WINCH
+  trap - INT TERM HUP
   if [ "$_UI_EXIT_SET" = 1 ]; then
     if [ -n "$_UI_OLD_EXIT" ]; then trap -- "$_UI_OLD_EXIT" EXIT; else trap - EXIT; fi
     _UI_EXIT_SET=0
@@ -1830,16 +1870,15 @@ _ui_paint() {
 # or any other key sequence is ignored. A character outside ASCII shows as ?
 # and leaves a note in _UI_NOTE for the screen's pane. rc 1 on Esc, at end of
 # input, or when a resize leaves a window too small for the screen. After a
-# key only the field's row is written. A key runs no subshell.
+# key the window is read again (_ui_measure, one fork and one exec) and only
+# the field's row is written, unless the rows or the columns changed: then
+# the frame is drawn again at the new size.
 _ui_field() {                            # <label> <frame function>
   local c rc=0
   _UI_IN=""
   _UI_NOTE=""
-  # A resize while no field was open: measure first.
-  if [ "$_UI_WINCH" = 1 ]; then
-    _UI_WINCH=0
-    _ui_measure
-  fi
+  # The window as it is now: a resize while no field was open is read here.
+  _ui_resized || true
   _UI_FIELD="$1"
   if ! "$2" || ! _ui_paint; then
     _UI_FIELD=""
@@ -1875,9 +1914,7 @@ _ui_field() {                            # <label> <frame function>
             fi ;;
         esac ;;
     esac
-    if [ "$_UI_WINCH" = 1 ]; then
-      _UI_WINCH=0
-      _ui_measure
+    if _ui_resized; then
       if ! "$2" || ! _ui_paint; then rc=1; break; fi
     fi
   done
@@ -2797,24 +2834,15 @@ _ui_keys() {                             # <item>...
 
 # ── The loop ──
 
-# rc 0 once after the terminal said it was resized, with the window measured
-# again. Asked before a frame is built, so nothing is drawn on the signal
-# itself: a key is the next moment anything would be drawn anyway.
-_ui_resized() {
-  [ "$_UI_WINCH" = 1 ] || return 1
-  _UI_WINCH=0
-  _ui_measure
-  return 0
-}
-
 # The loop of an ordinary screen, between _ui_open and _ui_close. <frame
 # function> builds the frame from the builders and returns 1 when the window
 # cannot hold the screen. <key function> reads _UI_KEY: it moves the cursor,
 # changes what is shown or sets _UI_ACT to say how the screen ends. Neither
 # prints anything and neither runs a command: what they need was loaded into
-# arrays before. rc 0 with _UI_ACT set. rc 1 when the window got too small,
-# with the frame still standing: the caller closes the region with erase and
-# runs its typed form.
+# arrays before. The window is read before every frame (_ui_measure): no
+# signal says it was resized. rc 0 with _UI_ACT set. rc 1 when the window
+# got too small, with the frame still standing: the caller closes the region
+# with erase and runs its typed form.
 _ui_loop() {                             # <frame function> <key function>
   _UI_ACT=""
   while [ -z "$_UI_ACT" ]; do
@@ -20910,10 +20938,9 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
   if [ "$_EGE_FRONT" = 1 ]; then _egress_front_open; fi
   _ui_open egress || return 1
   while :; do
-    if [ "$_UI_WINCH" = 1 ]; then
-      _UI_WINCH=0
-      _ui_measure
-    fi
+    # The window read again before every frame: a resize is read, never
+    # caught (_ui_measure).
+    _ui_resized || true
     # A window that got too small: the frame is erased and the typed picker
     # goes on under the blank line the editor opened with.
     if ! _egress_measure || ! _egress_draw "$_EG_CUR"; then
@@ -30482,10 +30509,10 @@ _sessions_load_rows() {
 # forty-odd blanks. Floored at 1 so a window of the fewest rows still has a
 # cursor row.
 #
-# The window is the screen kit's reading of it (_ui_measure), which forks. So
-# the frame function asks for a measure only when one is due: after the list
-# was loaded and after the kit read another window than the one the viewport
-# was sized for. A key alone measures nothing.
+# The window is the screen kit's reading of it (_ui_measure), which the loop
+# takes before every frame. The frame function sizes the viewport again only
+# when that is due: after the list was loaded and after the kit read another
+# window than the one the viewport was sized for.
 _sessions_measure() {
   local total="${1:-0}" avail
   _ui_measure
@@ -36389,10 +36416,10 @@ _accounts_load_trash_rows() {
 # the answer for the frame. Until 2026-11 that line stood between the rows
 # and the pane, where it was empty most of the time.
 #
-# The window is the screen kit's reading of it (_ui_measure), which forks. So
-# the frame function asks for a measure only when one is due: after the list
-# was loaded and after the kit read a window of another height than the one
-# the viewport was sized for. A key alone measures nothing.
+# The window is the screen kit's reading of it (_ui_measure), which the loop
+# takes before every frame. The frame function sizes the viewport again only
+# when that is due: after the list was loaded and after the kit read a window
+# of another height than the one the viewport was sized for.
 _accounts_measure() {
   local total="${1:-0}" avail
   _ui_measure

@@ -53,8 +53,8 @@ _downs() { local i; for ((i = 0; i < $1; i++)); do printf 'DOWN '; done; }
 _ups() { local i; for ((i = 0; i < $1; i++)); do printf 'UP '; done; }
 
 # A walk whose window changes under it. The word RESIZE:<rows>x<columns> among
-# the keys makes the terminal that size and tells the screen so with a real
-# SIGWINCH, as a terminal does, then counts as a key that does nothing.
+# the keys makes the terminal that size, then counts as a key that does
+# nothing. No signal tells the screen: it reads the window before every frame.
 _tui_keys_resizing() {
   ui_keys "$@"
   eval "_ui_key_plain() $(declare -f _ui_key | sed 1d)"
@@ -64,7 +64,6 @@ _tui_keys_resizing() {
       RESIZE:*)
         local size="${_UI_KEY#RESIZE:}"
         eval "_term_rows() { echo ${size%x*}; }; _term_cols() { echo ${size#*x}; }"
-        sh -c 'kill -WINCH $PPID'
         _UI_KEY=OTHER ;;
     esac
   }
@@ -484,6 +483,8 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   # change of view and an action load rows, which forks. Neither is in it.
   _mk_rows 40
   _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  ui_window "24 100"
+  UI_READS=0
   local words log="$TEST_TEMP/forks" me
   words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
   me="${BASHPID:-}"
@@ -491,6 +492,8 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   _fk_trap() {
     # First, before any command of the trap replaces them.
     [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    # The one reading of the window before a frame (ui_reading).
+    ui_reading "$BASH_COMMAND" "${FUNCNAME[1]:-}" && return 0
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0
@@ -535,6 +538,8 @@ _pin_geom() { _term_rows() { echo "${1:-24}"; }; _term_cols() { echo "${2:-100}"
   # Every key was read and one frame was painted before each: a paint is
   # one write that ends in ESC[J.
   assert_equal "$KI" "${#K[@]}"
+  # The window was read before every frame after the first key.
+  assert [ "$UI_READS" -ge $(( KI - 1 )) ]
   run grep -o $'\033\\[J' "$TEST_TEMP/frames"
   assert_equal "${#lines[@]}" "${#K[@]}"
   # The walk went where it says: the window followed the cursor down and the
@@ -3145,7 +3150,6 @@ stty ORIGINAL"
   _sessions_do_rename() {
     _real_rename "$@"
     _term_cols() { echo 30; }
-    sh -c 'kill -WINCH $PPID'
   }
   _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 1 > "$TEST_TEMP/tui.out" <<< "after"
   run _shown "$TEST_TEMP/tui.out"

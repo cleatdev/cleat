@@ -7,30 +7,37 @@ ones a key reader took for Enter.
 Runs `bash <script>` in a pseudo-terminal, with the bash that is first in
 PATH. The script prints READY, then reads one key at a time for ever and
 prints one line for each key: ENTER for an empty key, any other word for the
-rest. For each byte of the sweep the driver sends SIGWINCH while the script
-waits in its read, then the byte. Then it reads the line that answers it.
+rest, then a space and the columns it read the window at after the key.
+For each byte of the sweep the driver resizes the window (TIOCSWINSZ, to 80
+and to 100 columns by turns) and sends SIGWINCH while the script waits in
+its read, then the byte. Then it reads the line that answers it.
 
 Why it exists: bash 3.2 runs a trap inside the signal handler while read
 waits. A trap that is a simple command drops the temporary environment of
 the read it interrupted, the IFS= in front of it. The read then splits its
 key on freed memory. A few byte values come back empty in every process.
 Which ones depends on where the heap lies, so one key proves nothing and the
-whole sweep does. bash 4 and later run the trap after the read.
+whole sweep does. bash 4 and later run the trap after the read. The screen
+kit catches no resize now: the signal must change nothing and the window
+must still be read at the size it was given.
 
 The sweep is every byte a terminal passes through untouched in both of its
 modes: 32 to 126 and 128 to 255. The control bytes are left out because the
 terminal acts on some of them between two reads. The script runs under
 LC_ALL=C, so a byte is a key on every bash.
 
-Prints one line, `<n> keys after a resize each, <m> read as Enter`, then the
-bytes that were. Exit 0 when every key was answered, 1 when one was not
+Prints one line, `<n> keys after a resize each, <m> read as Enter, <k> read
+at the wrong size`, then the bytes that were read as Enter. Exit 0 when every key was answered, 1 when one was not
 within the deadline. Python 3.9 standard library only, macOS and Linux.
 """
+import fcntl
 import os
 import pty
 import select
 import signal
+import struct
 import sys
+import termios
 import time
 
 DEADLINE = 10.0
@@ -76,18 +83,24 @@ def main():
         return True
 
     taken = []
+    stale = 0
     ok = wait_lines(1) and lines()[0] == b"READY"
     if ok:
         for i, byte in enumerate(keys):
+            cols = 100 if i % 2 == 0 else 80
             pump(SETTLE)
+            fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, cols, 0, 0))
             os.kill(pid, signal.SIGWINCH)
             pump(SETTLE)
             os.write(fd, bytes([byte]))
             if not wait_lines(i + 2):
                 ok = False
                 break
-            if lines()[i + 1] == b"ENTER":
+            words = lines()[i + 1].split(b" ")
+            if words[0] == b"ENTER":
                 taken.append(byte)
+            if words[-1] != str(cols).encode():
+                stale += 1
     try:
         os.kill(pid, signal.SIGKILL)
         os.waitpid(pid, 0)
@@ -98,7 +111,7 @@ def main():
         sys.stdout.write("keysweep: the script stopped answering after %d keys\n" % max(len(lines()) - 1, 0))
         sys.stdout.write(buf[0].decode("latin-1")[-400:] + "\n")
         return 1
-    sys.stdout.write("%d keys after a resize each, %d read as Enter\n" % (len(keys), len(taken)))
+    sys.stdout.write("%d keys after a resize each, %d read as Enter, %d read at the wrong size\n" % (len(keys), len(taken), stale))
     if taken:
         sys.stdout.write("read as Enter: " + " ".join("0x%02x" % b for b in taken) + "\n")
     return 0

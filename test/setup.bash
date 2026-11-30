@@ -423,6 +423,48 @@ ui_key_word() {
   printf '%s\n' "$_UI_KEY"
 }
 
+# The window the terminal answers stty size with: ui_window <answer>. The kit
+# reads the window by running stty itself (exec stty size), which no function
+# can stand in for. So a stub named stty goes first in PATH. It prints the
+# answer for size and does nothing for anything else. The answer is a file,
+# $TEST_TEMP/tty-size, so a second call changes the window under a screen
+# that stands, as a resize does. No signal says so. An empty answer
+# makes size fail, as on a terminal that cannot tell.
+ui_window() {                            # <answer, as "24 80">
+  mkdir -p "$TEST_TEMP/tty-bin"
+  if [ ! -x "$TEST_TEMP/tty-bin/stty" ]; then
+    cat > "$TEST_TEMP/tty-bin/stty" <<STUB
+#!/bin/sh
+[ "\$1" = size ] || exit 0
+[ -s "$TEST_TEMP/tty-size" ] || exit 1
+cat "$TEST_TEMP/tty-size"
+STUB
+    chmod +x "$TEST_TEMP/tty-bin/stty"
+    PATH="$TEST_TEMP/tty-bin:$PATH"
+  fi
+  if [ -n "$1" ]; then printf '%s\n' "$1" > "$TEST_TEMP/tty-size"; else : > "$TEST_TEMP/tty-size"; fi
+}
+
+# For a test whose DEBUG trap records every fork a key costs. The kit reads
+# the window before every frame and after every key of a typed field, by one
+# command substitution that runs stty by exec (_term_size once, called by
+# _ui_measure). That one is allowed: rc 0 when <command> is it or the exec
+# inside it, run by <function> (the trap passes ${FUNCNAME[1]}). The reading
+# in the trap's own shell is counted in UI_READS, so the test can hold that
+# a frame read the window. Anything else is no exception: the two readings
+# _ui_measure falls back to are recorded. A test that uses it puts a window
+# in with ui_window.
+ui_reading() {                           # <command> <function>
+  [ "${2:-}" = _term_size ] || return 1
+  case "$1" in
+    '_TERM_SZ="$(exec stty size 2>/dev/null)"'|'_TERM_SZ="$(exec stty size 2> /dev/null)"')
+      UI_READS=$(( ${UI_READS:-0} + 1 ))
+      return 0 ;;
+    'exec stty size 2>/dev/null'|'exec stty size 2> /dev/null') return 0 ;;
+  esac
+  return 1
+}
+
 # Typing that holds an Esc and goes on later, for a test of a typed field.
 # Esc alone goes back once nothing has followed it for a second
 # (_read_esc_rest). What is typed after it must then stay unread.

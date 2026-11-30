@@ -3,7 +3,7 @@
 `test/unit/egress_pty.bats` runs `bin/cleat` as a program inside a pseudo-terminal, sends it real key bytes and
 asserts on the screen a person would see. The sourced tests call the editor's functions with canned keys. This
 layer is the only one that sees the terminal itself: where a frame is drawn and what it leaves in the scrollback,
-echo, the cursor, a resize signal, an escape sequence that arrives in two reads and what is left behind after
+echo, the cursor, a resize, an escape sequence that arrives in two reads and what is left behind after
 Ctrl-C.
 
 Every screen of cleat is drawn in place under the command line, on the screen kit of `bin/cleat` (the `_ui_`
@@ -35,7 +35,7 @@ leaves to a person is said at the end, under What these tests cannot see.
 | `demo-screen.bash` | The worked example of a screen on the kit: a list, a second level, a typed field and a typed form made of nothing but the builders. No command of cleat. Walked by the `demo-*` scenes. See The demo screen |
 | `golden.sh` | `check`, `update`, `review`, `gallery` |
 | `golden/` | The golden frames, `glyphs.list`, `keys.list` and `gallery.html`. Written by `golden.sh update`, never by hand |
-| `keysweep.py` | Presses every key byte once, each right after a resize. Counts the ones a key reader took for Enter. For the bash 3.2 trap bug told in its header |
+| `keysweep.py` | Presses every key byte once, each right after a resize and its signal. Counts the ones a key reader took for Enter and the ones it read at another size than the window had. For the bash 3.2 trap bug told in its header |
 | `pyte_compare.py` | Optional. Checks the emulator against pyte on recorded walks. Never run by the suite |
 
 ## Run one walk by hand
@@ -87,7 +87,7 @@ A walk is a list of steps, one argument each. None of them sleeps a fixed time. 
 | `key:KEYS` | Sends the keys and waits for nothing |
 | `raw:KEYS` | Sends the bytes in one write with no holding back |
 | `pause:MS` | Reads for that many milliseconds. Only for a test whose subject is the gap itself |
-| `resize:RxC` | Resizes the window: `TIOCSWINSZ`, then `SIGWINCH` |
+| `resize:RxC` | Resizes the window: `TIOCSWINSZ`, then `SIGWINCH`, as a terminal does. No screen of cleat catches the signal: it reads the window before its next frame |
 | `hangup` | Closes the terminal under the program, as closing its window does |
 | `exit` | Waits for the program to end and notes its exit status |
 
@@ -145,7 +145,10 @@ A lone Esc is handled by the driver. bash only takes `ESC` as the Esc key when n
 after `<ESC>` the driver sends nothing more until that second is over and the program has answered. Follow it with
 `frame` or `wait:` as with any key. `press:<ESC>` does that by itself and costs one second.
 
-A resize is noticed by the editor when the next key comes, so a resize step is followed by a key.
+A resize is noticed by a screen when the next key comes: it reads the window before every frame and a typed field
+reads it after every key. No screen traps `SIGWINCH`. On a Mac a caught signal ended the wait of bash 3.2 for a
+change of the terminal's modes and left the screen in line mode, deaf to every key until Enter (the macOS leg of
+CI, 2026-11-30). So a resize step is followed by a key.
 
 `at:` is met the moment the cursor sits after the text, also when the program goes on at once: a question that a
 typed-ahead key answers is on the screen for an instant. A test whose subject is that the program waits there
@@ -713,7 +716,7 @@ they were not made again on the merged tree.
 The entries named `vnext_egress_pty_*` in `test/mutation_regressions.sh` break one terminal behaviour each in
 `bin/cleat` and expect a test of `egress_pty.bats` to fail: the restore on each exit path, the alternate screen
 put back, the blank line above the title, the cursor left on the title, the way back up one row short, the
-escape reader's one second, the resize signal, the bytes of the arrows. `vnext_egress_pty_rule_frame_scrolls`
+escape reader's one second, the resize, the bytes of the arrows. `vnext_egress_pty_rule_frame_scrolls`
 breaks a thing no assertion looks at and the rules must catch. The entries named `vnext_screens_*` break
 one thing a test of `pty_screens.bats` must see: a colour, one column, a word, the window of a long list, a
 row erased before its text, a whole-screen erase, a new character and an escape sequence the emulator does not

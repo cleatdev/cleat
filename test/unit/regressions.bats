@@ -13233,14 +13233,133 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   # by dropping the temporary environment: the IFS= in front of the read it
   # interrupted. The key was then split on freed memory and about six byte
   # values in every process came back empty, the space bar among them on one
-  # machine. An empty key is Enter, so a tick opened the save review. Only
-  # bash 3.2 shows it, where egress_pty.bats presses every byte after a
-  # resize. This guards the source on every bash: the one trap on WINCH is an
-  # arithmetic command, which drops nothing.
-  run grep -cE "^[[:space:]]*trap '[^']*' ([A-Z]+ )*WINCH( [A-Z]+)*\$" "$CLI"
+  # machine. An empty key is Enter, so a tick opened the save review. The
+  # trap was made an arithmetic command, which drops nothing. Then the macOS
+  # leg of CI showed that any caught resize costs a BSD terminal its key
+  # mode: bash 3.2 does not look when the signal ends the wait of its mode
+  # change. So no trap names WINCH at all, in the binary or in a shipped
+  # script: a resize is read before the next frame. egress_pty.bats still
+  # presses every byte after a real resize.
+  local files="bin/cleat install.sh coverage.sh docker/entrypoint.sh docker/open-bridge docker/clip docker/clip-daemon docker/cleat-egress-shim"
+  local pat='^[^#]*trap[[:space:]][^#]*(WINCH|[[:space:]]28)([[:space:]]|;|$)'
+  run bash -c 'cd "$1" && grep -nE "$2" $3' _ "$PROJECT_ROOT" "$pat" "$files"
+  assert_failure 1
+  assert_output ""
+  # The pattern finds a trap that names the signal, setting it or taking it
+  # back, by its name or by its number. It passes over a comment.
+  printf '%s\n' "  trap '((_UI_WINCH = 1))' WINCH" "  trap - INT TERM HUP WINCH" "trap 'x=1' SIGWINCH; read -r k" "  trap : 28" "  # no screen traps SIGWINCH" "  trap 'exit 130' INT TERM HUP" > "$TEST_TEMP/traps.sh"
+  run grep -cE "$pat" "$TEST_TEMP/traps.sh"
+  assert_output 4
+}
+
+@test "regression vNEXT: a resize with no signal at all is drawn at the next key, in an ordinary screen and in a typed field" {
+  # A resize is read, never caught: the kit reads the window before every
+  # frame and after every key of a typed field. A trap on WINCH left a
+  # screen on a Mac deaf to every key until Enter (_ui_measure says why).
+  # So no signal comes here at all. The terminal answers another size and
+  # the next frame must be drawn at it. A field draws its frame again only
+  # when the size changed: the keys before the resize write its row alone.
+  source_cli
+  _ui_colours
+  local long
+  long="$(printf 'x%.0s' $(seq 1 150))"
+  ui_window "24 80"
+  _rz_frame() {
+    echo "frame $_UI_COLS" >> "$TEST_TEMP/rz.log"
+    _ui_begin
+    _ui_title "Resized"
+    _ui_note "$long"
+    _ui_keys "q close"
+  }
+  _rz_key() {
+    echo "key $_UI_KEY" >> "$TEST_TEMP/rz.log"
+    case "$_UI_KEY" in
+      DOWN) ui_window "24 50" ;;
+      QUIT) _UI_ACT=close ;;
+    esac
+  }
+  ui_keys DOWN QUIT
+  _ui_open config > /dev/null
+  _ui_loop _rz_frame _rz_key > "$TEST_TEMP/rz.out"
+  _ui_close keep > /dev/null
+  run cat "$TEST_TEMP/rz.log"
+  assert_output "frame 80
+key DOWN
+frame 50
+key QUIT"
+  # The frame after the key is cut to the new width: 47 columns of text,
+  # 45 of them x and two the ellipsis, which the kit budgets two columns.
+  # The frame before it was cut to 77.
+  run grep -c "mx\{45\}…" "$TEST_TEMP/rz.out"
   assert_output 1
-  run grep -cE "^[[:space:]]*trap '\(\(_UI_WINCH = 1\)\)' WINCH\$" "$CLI"
+  run grep -c "mx\{75\}…" "$TEST_TEMP/rz.out"
   assert_output 1
+  # The typed field: a, then b, then the window is 60 columns, then c and
+  # Enter. Only the key after the resize draws the frame again.
+  : > "$TEST_TEMP/rz.log"
+  ui_window "24 80"
+  _ui_measure
+  eval "_rz_echo_real() $(declare -f _ui_field_echo | sed 1d)"
+  RZ_ECHO=0
+  _ui_field_echo() {
+    RZ_ECHO=$((RZ_ECHO + 1))
+    if [ "$RZ_ECHO" = 2 ]; then ui_window "24 60"; fi
+    _rz_echo_real
+  }
+  _ui_open config > /dev/null
+  _ui_field "Name >" _rz_frame > "$TEST_TEMP/rz.out" < <(printf 'abc\n')
+  _ui_close keep > /dev/null
+  run cat "$TEST_TEMP/rz.log"
+  assert_output "frame 80
+frame 60"
+  assert_equal "$_UI_IN" "abc"
+  run grep -c "mx\{55\}…" "$TEST_TEMP/rz.out"
+  assert_output 1
+}
+
+@test "regression vNEXT: a hundred resize signals while a screen waits for a key change nothing and the key after them is read as itself" {
+  # The kit catches no WINCH, so a signal of a resize interrupts nothing: not
+  # the key read and not the change of the terminal's modes bash 3.2 makes
+  # as the read begins, which a caught signal ended on a Mac and left the
+  # terminal in line mode. A screen in a shell of its own waits for its
+  # first key. A hundred signals come, then the down arrow, then q.
+  local mark="$TEST_TEMP/hs.frames" pidf="$TEST_TEMP/hs.pid" keys="$TEST_TEMP/hs.keys"
+  : > "$mark"
+  : > "$keys"
+  ui_window "24 80"
+  _hs_lines() { wc -l < "$1" | tr -d ' '; }
+  _hs_typist() {
+    local n=0 i=0
+    until { [ -s "$pidf" ] && [ "$(_hs_lines "$mark")" -ge 1 ]; } || [ "$n" -ge 200 ]; do sleep 0.1; n=$((n + 1)); done
+    while [ "$i" -lt 100 ]; do kill -WINCH "$(cat "$pidf")" 2>/dev/null || true; i=$((i + 1)); done
+    printf '\033[B'
+    n=0
+    until [ "$(_hs_lines "$mark")" -ge 2 ] || [ "$n" -ge 200 ]; do sleep 0.1; n=$((n + 1)); done
+    printf q
+  }
+  _hs_walk() {
+    _hs_typist | _portable_timeout 30 bash -c '
+      echo $$ > "$2"
+      HS_MARK="$3"
+      HS_KEYS="$4"
+      source "$1"
+      _hs_frame() { echo frame >> "$HS_MARK"; _ui_begin; _ui_title Waiting; _ui_keys "q close"; }
+      _hs_key() { echo "key $_UI_KEY" >> "$HS_KEYS"; case "$_UI_KEY" in QUIT) _UI_ACT=close ;; esac; }
+      _ui_open config > /dev/null
+      _ui_loop _hs_frame _hs_key > /dev/null
+      _ui_close keep > /dev/null
+      echo "left with $?"
+    ' _ "$CLI" "$pidf" "$mark" "$keys"
+  }
+  run _hs_walk
+  assert_success
+  assert_output "left with 0"
+  run cat "$keys"
+  assert_output "key DOWN
+key QUIT"
+  run cat "$mark"
+  assert_output "frame
+frame"
 }
 
 @test "regression vNEXT: esc and the left arrow in the trash an emptied list of cleat session opens on printed its line again on every press" {
@@ -15538,13 +15657,12 @@ _account_seed() {
           EMPTY) rm -rf "$CLEAT_ACCOUNTS_DIR/lab-a" "$CLEAT_ACCOUNTS_DIR/work" ;;
           NARROW)
             # The key x, which does nothing, is the moment the window gets
-            # too narrow: the terminal says so with a real SIGWINCH.
+            # too narrow. No signal says so: the next frame reads it.
             eval "_ui_key_real() $(declare -f _ui_key | sed 1d)"
             _ui_key() {
               _ui_key_real
               if [ "$_UI_KEY" = OTHER ]; then
                 _term_cols() { echo 30; }
-                kill -WINCH $$
               fi
             } ;;
           *) keys="$keys$k" ;;

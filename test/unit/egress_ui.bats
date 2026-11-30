@@ -1005,10 +1005,14 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   done
 }
 
-@test "egress picker: a keypress forks nothing and calls docker nothing" {
+@test "egress picker: a keypress forks nothing and calls docker nothing but the one reading of the window" {
   trap - DEBUG
   # The first editor ran about 300 processes and 3 docker calls on every key,
-  # which was its lag. The real loop runs over every row kind, both editors,
+  # which was its lag. One fork and one exec a frame are what is left: the
+  # window is read before every frame (stty size, run by exec in a command
+  # substitution), since no signal says it was resized. The terminal here
+  # answers 30 by 110, so that one reading is all it takes. It is counted
+  # and not recorded (ui_reading). The two readings it replaced are. The real loop runs over every row kind, both editors,
   # with a DEBUG trap armed from its first key. It records any command
   # substitution, any command run in a child process (a subshell, a pipeline,
   # a process substitution) and any command that is not a builtin, a keyword
@@ -1030,9 +1034,13 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
   me="${BASHPID:-}"
   : > "$log"
+  UI_READS=0
+  ui_window "30 110"
   _fd_trap() {
     # First, before any command of the trap replaces them.
     [ "${#PIPESTATUS[@]}" -le 1 ] || printf 'pipeline before: %s\n' "$BASH_COMMAND" >> "$log"
+    # The one reading of the window before a frame (ui_reading).
+    ui_reading "$BASH_COMMAND" "${FUNCNAME[1]:-}" && return 0
     if [ "$BASH_SUBSHELL" -gt 0 ] || { [ -n "$me" ] && [ "${BASHPID:-$me}" != "$me" ]; }; then
       printf 'child: %s\n' "$BASH_COMMAND" >> "$log"
       return 0
@@ -1115,6 +1123,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     fi
     K+=(QUIT)
     KI=0
+    UI_READS=0
     _ui_key() {
       if [ "$KI" = 0 ]; then
         : > "$DOCKER_CALLS"
@@ -1139,6 +1148,9 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     run cat "$DOCKER_CALLS"
     assert_output ""
     assert [ "$KI" -gt 30 ]
+    # The window was read before every frame after the first key: the last
+    # key leaves with no frame after it.
+    assert [ "$UI_READS" -ge $(( KI - 1 )) ]
     # The third walk drew both screens, so its keys landed where they say.
     if [ "$box" = front ]; then
       run _plainw < "$TEST_TEMP/frames"
@@ -1700,8 +1712,7 @@ allow = registry.yarnpkg.com"
   _ui_field_echo() {
     _EG_NECHO=$((_EG_NECHO + 1))
     if [ "$_EG_NECHO" = 3 ]; then
-      _UI_WINCH=1
-      eval "_ui_measure() { _UI_ROWS=$_EG_TO; _UI_COLS=110; }"
+      _rows_of "$_EG_TO"
     fi
     _eg_echo_real
   }
@@ -1715,7 +1726,7 @@ allow = registry.yarnpkg.com"
   # closes the one whose prompt ended.
   _UI_AT=none
   _UI_DRAWN=0
-  _ui_measure() { _UI_ROWS=30; _UI_COLS=110; }
+  _rows_of 30
   _ui_measure
   _egress_measure
   _EG_NECHO=0
@@ -1774,7 +1785,7 @@ allow = registry.yarnpkg.com"
   done
 }
 
-@test "egress picker: typing in a prompt forks nothing" {
+@test "egress picker: typing in a prompt forks nothing but the one reading of the window after each key" {
   _rows_of 30
   _egress_editor_load ""
   _egress_measure
@@ -1783,8 +1794,15 @@ allow = registry.yarnpkg.com"
   : > "$log"
   # The field runs its frame function as "$2". The trap sees those words in
   # _ui_field, where it is given that second argument, then on the way into
-  # the frame function. Any other "$2" is recorded.
+  # the frame function. Any other "$2" is recorded. The window is read after
+  # every key, since no signal says it was resized: one stty size run by
+  # exec in a command substitution. The terminal answers 30 by 110, so that
+  # reading is all it takes. It is counted and not recorded.
+  UI_READS=0
+  ui_window "30 110"
   _fd_trap() {
+    # The one reading of the window before a frame (ui_reading).
+    ui_reading "$BASH_COMMAND" "${FUNCNAME[1]:-}" && return 0
     case "${BASH_COMMAND//'$(('/}" in *'$('*|*'`'*|*'<('*|*'>('*|*' | '*) printf 'subst: %s\n' "$BASH_COMMAND" >> "$log" ;; esac
     local w="${BASH_COMMAND%% *}"
     case "$w" in *=*) return 0 ;; esac
@@ -1806,6 +1824,9 @@ allow = registry.yarnpkg.com"
   assert_output ""
   run printf '%s' "$_UI_IN"
   assert_output "docs.rs"
+  # Once before the frame and once after each of the 19 keys before the
+  # Enter that ends the line (an arrow is one key).
+  assert_equal "$UI_READS" 20
 }
 
 @test "egress draw: one blank line always sits over the footer, however full the pane" {
@@ -2481,8 +2502,7 @@ allow = extra.example.com"
   _rows_of 30
   _egress_editor_load ""
   _egress_measure
-  _UI_WINCH=1
-  _ui_measure() { _UI_ROWS=15; _UI_COLS=80; }
+  _rows_of 15 80
   run _egress_add_prompt <<< "docs.rs"
   assert_failure
   refute_output --partial "Add a host >"
@@ -2554,7 +2574,7 @@ allow = extra.example.com"
   _keys DOWN DOWN SPACE OTHER DOWN
   _ui_key() {
     _UI_KEY="$(ui_keys_next)"
-    if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; _UI_WINCH=1; fi
+    if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; fi
   }
   run _egress_picker_tui "" <<< "q"
   local drawn="$output"
@@ -2571,13 +2591,13 @@ allow = extra.example.com"
   assert_output --regexp "\[✔\] github"
 }
 
-@test "egress picker: a resize signal is measured at the next key" {
+@test "egress picker: a resize is measured at the next key, with no signal to say so" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
-  _keys DOWN WINCH DOWN QUIT
+  _keys DOWN RESIZE DOWN QUIT
   _ui_key() {
     _UI_KEY="$(ui_keys_next)"
-    if [ "$_UI_KEY" = WINCH ]; then _rows_of 40; sh -c 'kill -WINCH $PPID'; _UI_KEY=OTHER; fi
+    if [ "$_UI_KEY" = RESIZE ]; then _rows_of 40; _UI_KEY=OTHER; fi
   }
   _egress_picker_tui "" > "$TEST_TEMP/frames"
   assert_equal "$_UI_ROWS" 40

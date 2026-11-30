@@ -1322,20 +1322,26 @@ teardown() {
   # read it interrupted. The key was then split on freed memory: about six
   # byte values in every process came back empty, which is Enter. Which six
   # moves with the heap, so every byte is pressed once, each after a resize.
-  # The editor's own key reader and its own trap line, in a loop.
+  # The kit catches no resize now (a caught one cost a Mac its key mode), so
+  # the signal still comes and the window still changes: the editor's own
+  # key reader and its reading of the window run in a loop, with any trap
+  # line _ui_open would set on WINCH. Each key must come back as itself
+  # at the size the window was given before it.
   local probe="$TEST_TEMP/keys.sh"
   {
-    printf '%s\n' 'set -euo pipefail' '_UI_WINCH=0'
+    printf '%s\n' 'set -euo pipefail'
     awk '/^_read_esc_rest\(\)/,/^}$/' "$CLI"
     awk '/^_ui_key\(\)/,/^}$/' "$CLI"
+    awk '/^_term_size\(\)/,/^}$/' "$CLI"
+    awk '/^_term_rows\(\)/,/^}$/' "$CLI"
+    awk '/^_term_cols\(\)/,/^}$/' "$CLI"
+    awk '/^_ui_measure\(\)/,/^}$/' "$CLI"
     sed -n '/^_ui_open()/,/^}$/{/ WINCH$/p;}' "$CLI"
-    printf '%s\n' 'stty -echo' 'echo READY' 'while :; do _ui_key; echo "$_UI_KEY"; done'
+    printf '%s\n' 'stty -echo' 'echo READY' 'while :; do _ui_key; _ui_measure; echo "$_UI_KEY $_UI_COLS"; done'
   } > "$probe"
-  run grep -c "^  trap '.*' WINCH\$" "$probe"
-  assert_output 1
   run python3 "$PROJECT_ROOT/test/pty/keysweep.py" "$probe"
   assert_success
-  assert_output "223 keys after a resize each, 0 read as Enter"
+  assert_output "223 keys after a resize each, 0 read as Enter, 0 read at the wrong size"
 }
 
 @test "egress pty: both byte forms of every arrow work and an unknown key sequence changes nothing" {

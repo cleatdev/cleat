@@ -48,7 +48,7 @@ The tools around them:
 | `engine/` | The image of a bottle (`Dockerfile`) and the program that starts its engine (`engine-init`) |
 | `check.sh` | The one command. Runs the layers of proof and prints one table, the list for a person and one verdict. See One command |
 | `ci-legs.sh` | The Linux legs of CI, run on the engine host of a bottle before anything is pushed |
-| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. On Docker Desktop 4.97.0 the settings file was there and the script found none of the keys it looks for in it (a key counts with a value of true or false), so it read the version of the app and neither the VM manager nor the file sharing kind |
+| `host-facts.sh` | The engine facts for the validation record: counts and words of its own, no folder, path or name. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. On Docker Desktop 4.97.0 the settings file was there and the script found none of the keys it looks for in it (a key counts with a value of true or false), so it read the version of the app and neither the VM manager nor the file sharing kind. A fresh Docker Desktop 4.96.3 on a CI runner wrote none of those keys either. Since then, with no key for the VM manager it reads the programs that run under Docker.app (`com.docker.virtualization`, `com.docker.krun`, `com.docker.hyperkit`, `qemu-system`) and says it read them from the processes. With no key for the file sharing and `--measure` it takes the kind the VM measured and says so. What neither gave stays `unknown` |
 | `lib/` | Helpers. See The helpers in lib |
 
 ## Which scripts need an engine of their own
@@ -542,7 +542,9 @@ They all run before anything is created. Several run again before every cleat co
   to the socket volume, the admin socket, a second listener, killing the relay, hostile host
   names aimed at the log. In the workspace: an `[egress]` section, a FIFO where `.cleat`
   belongs, a link to the saved policy and a git config whose origin carries terminal escapes
-  and shell syntax.
+  and shell syntax. E45 times every verb once before those files are planted and once after:
+  a verb fails when the planted run takes more than twice the plain one plus 20 seconds, or
+  reaches the bound of every command of the harness. Its remark names both times of each.
 - **E50 to E59, policy changes on a running box.** Allow, deny, a hand edit and reload,
   restart, a box file that narrows, one that widens, mode off, Development tools saved through
   the front screen's own function then checked host by host, five policies that do not parse
@@ -714,7 +716,13 @@ each on where there is one:
 ## egress-engine.sh, the engine going away (G)
 
 Twelve cases. The session in the box is the real Claude Code, not signed in, held at its first
-screen in a pseudo-terminal by `lib/ptyhold.py`. The cage is made and removed by
+screen in a pseudo-terminal by `lib/ptyhold.py`. A session counts as open only when it still
+runs five seconds after its Claude Code was counted in the box. The setup seeds one
+conversation (a user turn and its answer) in the directory cleat derives for the box, so every
+`cleat resume` (G04, G07, G09) opens it by its id with `claude --resume`. Without it the resume
+passed `--continue`, Claude Code said "No conversation found to continue" and ended at once. In
+a bottle Claude Code with nobody signed in opens the seeded conversation and shows its first
+turn. The cage is made and removed by
 `egress-real.sh` under a sandbox root of this script's own (`~/.cleat-e2e-engine`). About eight
 minutes.
 
@@ -738,8 +746,14 @@ minutes.
 How the engine is taken away is a driver's business: a program that takes the verbs `state`,
 `stop`, `crash`, `start`, `freeze <secs>` and `describe`. The default is `lib/engine-bottle.sh`,
 for the Linux engine of a bottle. `lib/engine-desktop-mac.sh` is a second one for Docker
-Desktop on a throwaway macOS runner. It was written on Linux, its header names what in it is a
-guess and it has never run. `--check` says whether this engine may be used and stops.
+Desktop on a throwaway macOS runner. It was written on Linux and its header names what in it is
+a guess. Its one run, on a CI runner, could not stop the engine and could not start it again
+after its crash. So it now prints every command it runs for stop, crash and start (osascript,
+`docker desktop stop`, `docker desktop restart`, `open`, the kill) with its status and the
+first twenty lines it said. A failed verb names them in its last line. When the driver
+cannot start the engine the script stops there: the cases left are marked as not run, the
+driver's words are printed once and the run fails. `--check` says whether this engine may be
+used and stops.
 
 What it has not met: Docker Desktop. Not the code its quit gives a session, not the order it
 ends containers in, not its VM, not cleat starting it, not a real sleep. Item 6 of the short
@@ -939,7 +953,7 @@ The rest:
 |---|---|
 | `probe.py` | The adversary's tool of `egress-real.sh`. It runs inside the caged box as box root and never on the host |
 | `engine-bottle.sh` | The driver that takes the engine of a bottle away: `stop`, `crash`, `start`, `freeze <secs>`, `state`, `describe`. Linux only |
-| `engine-desktop-mac.sh` | The same six verbs for Docker Desktop on a throwaway macOS runner. Never run. It refuses without the owned-engine file and while the engine holds a container its caller did not name |
+| `engine-desktop-mac.sh` | The same six verbs for Docker Desktop on a throwaway macOS runner. Run once on a runner, where stop and the start after a crash failed. Every command it runs is printed with its status and words. It refuses without the owned-engine file and while the engine holds a container its caller did not name |
 | `fakemodel.py` | The scripted stand-in for the model, inside the box |
 | `fake-browser.sh`, `fake-claude.py`, `fake-curl.sh` | The three stand-ins of the sign-in cases |
 | `portlint.py` | Fails the suite on a form a Mac lacks in the scripts a Mac run executes. A script that runs on Linux only says so with the header line `# portlint: linux-only, <why>` |
@@ -947,8 +961,8 @@ The rest:
 | `bsd-userland/` | The image of the BSD leg: its `Dockerfile`, the build of bash 3.2.57, a `locale` command and `known-noise.txt` |
 
 The unit suite tests the parts of all this that need no engine: `test/unit/e2e_bottle.bats`
-(22 tests), `e2e_check.bats` (130), `e2e_claude.bats` (42), `e2e_login.bats` (34),
-`e2e_owned.bats` (7) and `e2e_bsd_leg.bats` (11).
+(23 tests), `e2e_check.bats` (140), `e2e_claude.bats` (45), `e2e_login.bats` (35),
+`e2e_owned.bats` (8) and `e2e_bsd_leg.bats` (12).
 
 ## macOS
 

@@ -768,9 +768,12 @@ order it ends containers in, not its VM, not cleat starting it. This item stays 
 release until a macOS runner has run those cases green once.
 
 The same steps are written as the last step of the CI job `e2e-egress-macos`, on a runner that
-is thrown away: `egress-engine.sh` with the driver `lib/engine-desktop-mac.sh`. First real run
-owed: the driver was written on Linux, its header names the things in it that are guesses and
-the job has never run. Never create `/etc/cleat-e2e-owned-engine` on your Mac.
+is thrown away: `egress-engine.sh` with the driver `lib/engine-desktop-mac.sh`. Its first run
+(46370929034) could not stop Docker Desktop and could not start it again after the VM was
+killed. The session did not end within a minute of that kill either. Why is not known: the driver
+threw away what its commands said. It now prints each command with its status and words, G06
+keeps the terminal and the docker processes a minute after the kill and the step prints both,
+for the next run to read. Never create `/etc/cleat-e2e-owned-engine` on your Mac.
 
 ### 7. A sleep under a caged session
 
@@ -810,6 +813,13 @@ Docker Desktop 4.97 keeps the two facts and no name is guessed here. So the quic
 facts row reads `-` on such a Mac, which is not a failure. The two facts are written down
 from Settings as above. The script prints no folder, no path, no user name and no host name:
 a count, a word of its own or a version and nothing else.
+
+A fresh Docker Desktop 4.96.3 on a CI runner (46370929034) wrote seven keys, none of the two
+facts. Since then the script reads the VM manager from the programs that run under Docker.app
+when no key names it (that runner showed `com.docker.virtualization`, the Apple Virtualization
+framework) and the file sharing from what `--measure` measured when no key names it (that
+runner measured VirtioFS). Each row says it came from the processes or from the measurement,
+not from the settings. The rows of item 8 are still written down from Settings.
 
 ### Afterwards
 

@@ -16391,7 +16391,7 @@ WRAP
   printf '%s\n' "rt-box" > "$DOCKER_MOCK_DIR/ps"
   # A Mac whose System Integrity Protection is off (a CI runner) ends every
   # program started with a DYLD_INSERT_LIBRARIES that names a missing file
-  # before its first line, and where it is on /usr/bin/env drops every DYLD_
+  # before its first line. Where it is on, /usr/bin/env drops every DYLD_
   # variable. So on Darwin the binary gets none: the name is held there by
   # the test of _cleat_safe_env in edge_cases.bats, with the variable set in
   # the shell and not exported. Off Darwin it is handed over as before.

@@ -899,7 +899,7 @@ WRAP
 # looks one up through the cleaned folders, so it stays in the two LD_ lists.
 #
 # DYLD_INSERT_LIBRARIES is set in this shell and not exported, as a value
-# the user had would be seen by the function, and nothing the test starts
+# the user had would be seen by the function. Nothing the test starts
 # gets it. On a Mac whose System Integrity Protection is off (a CI runner)
 # the loader ends every program started with a name there that does not
 # exist, before its first line. This is the one test that holds the name.

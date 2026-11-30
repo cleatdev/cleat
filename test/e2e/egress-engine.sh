@@ -482,13 +482,13 @@ want_reach() {                           # <label>
 # ── The session: the CLI under a real terminal, held in the background ───────
 claude_count() { docker top "$CN" -eo pid,args 2>/dev/null | awk '$2 == "claude" || $2 ~ /\/claude$/ { n++ } END { print n + 0 }'; }
 S_RAW=""
-# Seconds a session must outlive the moment its Claude Code is counted.
+# Seconds a resumed session must outlive the moment its Claude Code is counted.
 SESSION_HOLD="${CLEAT_E2E_SESSION_HOLD:-5}"
 # SESSION_PATH, when set, is the PATH of the session alone: a case puts a
 # docker of its own in front of cleat there and nowhere else.
 SESSION_PATH=""
 session_open() {                         # <tag> [cleat args...] : rc 0 once a new claude runs in the box
-  local tag="$1" before i=0
+  local tag="$1" before i=0 hold
   shift
   S_RAW="$LOGS/$CASE_ID.$tag.raw"
   rm -f "$S_RAW" "$S_RAW.status" "$S_RAW.keys"
@@ -499,12 +499,16 @@ session_open() {                         # <tag> [cleat args...] : rc 0 once a n
   while [ "$i" -lt 90 ]; do
     [ -f "$S_RAW.status" ] && return 1
     if engine_is_up && [ "$(claude_count)" -gt "$before" ]; then
-      # Open means it stays open. A Claude Code that ends at once (no
-      # conversation to continue, a transcript it would not read) is counted
-      # by luck or not at all: G04 won that race on a runner and G07 lost it.
-      # So the session must still run a few seconds later.
+      # A resume that opened means one that stays open. A Claude Code that
+      # ends at once (no conversation to continue, a transcript it would not
+      # read) is counted by luck or not at all: G04 won that race on a runner
+      # and G07 lost it. So a resume must still run a few seconds later. A
+      # plain launch is not held: the five seconds moved the freeze of G08
+      # and its bite relay-dead-after-thaw no longer bit (2026-11-30).
+      hold=0
+      case " $* " in *" resume "*) hold="$SESSION_HOLD" ;; esac
       i=0
-      while [ "$i" -lt "$SESSION_HOLD" ]; do
+      while [ "$i" -lt "$hold" ]; do
         sleep 1
         if [ -f "$S_RAW.status" ]; then
           printf -- '--- session %s ended %s s after Claude Code was counted in the box (status: %s)\n' \

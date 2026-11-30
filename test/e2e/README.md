@@ -716,8 +716,8 @@ each on where there is one:
 ## egress-engine.sh, the engine going away (G)
 
 Twelve cases. The session in the box is the real Claude Code, not signed in, held at its first
-screen in a pseudo-terminal by `lib/ptyhold.py`. A session counts as open only when it still
-runs five seconds after its Claude Code was counted in the box. The setup seeds one
+screen in a pseudo-terminal by `lib/ptyhold.py`. A resumed session counts as open only when it
+still runs five seconds after its Claude Code was counted in the box. The setup seeds one
 conversation (a user turn and its answer) in the directory cleat derives for the box, so every
 `cleat resume` (G04, G07, G09) opens it by its id with `claude --resume`. Without it the resume
 passed `--continue`, Claude Code said "No conversation found to continue" and ended at once. In

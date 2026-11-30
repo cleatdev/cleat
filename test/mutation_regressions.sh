@@ -3810,6 +3810,14 @@ s@^    run_logged "\$LOGS/unit.out" env -u TEST_SHOW_TIMES "TEST_MAX_SKIPPED=@  
 SED
 try "cm4_check_rows_with_times" "check full: the rows of the suite read the same whatever TEST_SHOW_TIMES the caller exports" "$CHECK_SH" "$REPO_ROOT/test/unit/e2e_check.bats"
 
+# E18 of egress-real.sh took the first host of a pack through a head that
+# leaves after one line. The CLI's printf went on writing and bash 3.2 said
+# "write error: Broken pipe" into the log of the macOS runner.
+cat > "$SED_TMP" << 'SED'
+s@^  sub="[$](cli_eval '_egress_pack_hosts github-objects all')"$@  sub="$(cli_eval '_egress_pack_hosts github-objects all' | head -n 1)"@
+SED
+try "cm4_e2e_cli_into_head" "e2e scripts: no function that runs the CLI under test is piped into a reader that leaves early" "$EGRESS_REAL" "$REPO_ROOT/test/unit/e2e_check.bats"
+
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box
 # under Docker Desktop's Rosetta, where the final scan missed a Claude started in

@@ -2349,6 +2349,44 @@ SH
   assert_line --regexp '^ok [12] check: a Ctrl-C typed at a status line that stands'
 }
 
+# ── the CLI under test never written into a reader that leaves early ────────
+
+# egress-real.sh took the first host of a pack as
+# $(cli_eval '_egress_pack_hosts rust' | head -n 1). The head left after one
+# line, the CLI's printf went on writing and bash 3.2 said "printf: write
+# error: Broken pipe" four times into the log of the macOS runner (E18 and
+# E24). The guard of the tree reads these scripts for the writers that run
+# the CLI (cli_eval, xeval). Their own printf into a grep -q is not read:
+# they run without pipefail, so it risks no wrong answer.
+@test "e2e scripts: no function that runs the CLI under test is piped into a reader that leaves early" {
+  local awkf="$PROJECT_ROOT/test/fixtures/pipe_into_leaver.awk" f
+  local files=()
+  for f in "$PROJECT_ROOT"/test/e2e/*.sh "$PROJECT_ROOT"/test/e2e/lib/*.sh "$PROJECT_ROOT"/test/manual/*.sh \
+    "$PROJECT_ROOT"/test/manual/egress-release.d/*.sh; do
+    files+=("$f")
+  done
+  assert [ "${#files[@]}" -gt 20 ]
+  run env LC_ALL=C awk -v writers='cli_eval|xeval' -f "$awkf" "${files[@]}"
+  assert_success
+  assert_output ""
+  # The guard in that mode finds the shape and passes what reads to the end
+  # or is no writer of the CLI.
+  cat > "$TEST_TEMP/shape.sh" <<'SH'
+  sub="$(cli_eval '_egress_pack_hosts github-objects all' | head -n 1)"
+  xeval "label" 'f' | grep -q here || fail "x"
+  cli_eval 'g' | sed 3q
+  all="$(cli_eval '{ a; b; } | grep -v "^$" | LC_ALL=C sort -u' "$x")"
+  sub="$(cli_eval 'f')"
+  printf '%s\n' "$OUT" | grep -q there
+SH
+  run env LC_ALL=C awk -v writers='cli_eval|xeval' -f "$awkf" "$TEST_TEMP/shape.sh"
+  assert_failure 1
+  assert_line --regexp '^.*shape\.sh:1: head leaves when it has its lines: '
+  assert_line --regexp '^.*shape\.sh:2: grep -q and grep -m leave at a match: '
+  assert_line --regexp '^.*shape\.sh:3: this sed quits at a line: '
+  assert_equal "${#lines[@]}" 3
+}
+
 # ── portlint: the tripwire ───────────────────────────────────────────────────
 
 @test "portlint: every script a Mac run executes is free of GNU-only forms and parses under every bash here" {

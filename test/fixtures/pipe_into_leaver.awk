@@ -51,6 +51,17 @@
 # test that never ends is reported too: the lines behind it were not read.
 #
 #   awk -f pipe_into_leaver.awk test/setup.bash test/unit/*.bats
+#
+# With -v writers=<names> the writers are those words alone, a list joined
+# by bars, in place of printf and echo. The scripts of test/e2e and
+# test/manual run the CLI under test through a function of their own
+# (cli_eval, xeval), a bash that sources bin/cleat. Such a writer piped into
+# a head said "printf: write error: Broken pipe" four times on the bash 3.2
+# of a Mac runner. Those scripts run without pipefail, so their own printf
+# into a grep -q risks no wrong answer and is not read there. A test of
+# e2e_check.bats reads them for the CLI's writers alone:
+#
+#   awk -v writers='cli_eval|xeval' -f pipe_into_leaver.awk test/e2e/*.sh
 
 function flag(why) { print FILENAME ":" FNR ": " why ": " substr(src, 1, 100); bad++ }
 
@@ -190,7 +201,7 @@ function leaver(from,    su, sk, e, rest, w) {
 # first reader that may leave does so, or "" when none does.
 function sweep(v,    rest, off, at, why) {
   rest = v; off = 0
-  while (match(rest, /(^|[^A-Za-z0-9_.\/$-])(printf|echo)([ \t][^|;&]*)?[|]/)) {
+  while (match(rest, WRITER)) {
     at = off + RSTART + RLENGTH
     if (substr(v, at, 1) != "|") {
       why = leaver(at)
@@ -202,7 +213,10 @@ function sweep(v,    rest, off, at, why) {
   return ""
 }
 
-BEGIN { M = sprintf("%c", 1); hd = ""; intest = 0 }
+BEGIN {
+  M = sprintf("%c", 1); hd = ""; intest = 0
+  WRITER = "(^|[^A-Za-z0-9_./$-])(" (writers != "" ? writers : "printf|echo") ")([ \t][^|;&]*)?[|]"
+}
 
 FNR == 1 {
   if (hd != "") { print prev ":" hdline ": a heredoc that never ends, so the lines behind it were not read"; bad++ }

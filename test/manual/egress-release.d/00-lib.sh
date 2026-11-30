@@ -1674,7 +1674,9 @@ env_write() {
 }
 # env_check: block B under MT_BASH (the env file sourced first). The output is in OUT.
 env_check() {
-  run_cmd -t 180 -n "env file, block B" -- "$MT_BASH" -c 'source "$1"; type cleat | head -1; cleat --version; cleat egress --help | grep -c '"'egress why'" _ "$ENVF"
+  # sed -n 1p reads type's whole answer (the function cleat, many lines): a
+  # head that leaves after the first made bash 3.2 say "write error".
+  run_cmd -t 180 -n "env file, block B" -- "$MT_BASH" -c 'source "$1"; type cleat | sed -n 1p; cleat --version; cleat egress --help | grep -c '"'egress why'" _ "$ENVF"
 }
 
 # ---------------------------------------------------------------------------------------------

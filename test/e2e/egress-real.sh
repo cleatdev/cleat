@@ -1286,7 +1286,11 @@ c_E17() {
 
 c_E18() {
   local sub said
-  sub="$(cli_eval '_egress_pack_hosts github-objects all' | head -n 1)"
+  # The whole list into a variable, then its first line by expansion: a
+  # head that leaves after one line made the CLI's printf say "write error:
+  # Broken pipe" on bash 3.2.
+  sub="$(cli_eval '_egress_pack_hosts github-objects all')"
+  sub="${sub%%$'\n'*}"
   if [ -z "$sub" ] || [ -n "$(cli_eval '_egress_pack_hosts github-objects')" ]; then
     OUT="$sub"
     fail "the CLI under test has no pack whose hosts are all off by default, so the case has nothing to try"
@@ -1396,7 +1400,8 @@ c_E23() {
 c_E24() {
   local old="old-$RUN_ID.example.org" a="a-$RUN_ID.example.org" b="b-$RUN_ID.example.org" c="c-$RUN_ID.example.org"
   local gen off h packhost
-  packhost="$(cli_eval '_egress_pack_hosts rust' | head -n 1)"
+  packhost="$(cli_eval '_egress_pack_hosts rust')"
+  packhost="${packhost%%$'\n'*}"
   [ -n "$packhost" ] || { OUT=""; fail "the CLI under test has no rust pack to take an unlisted pack host from"; return 0; }
   # A denial from before the session: it must not be counted.
   xp connect "$old:443"

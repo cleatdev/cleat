@@ -29,12 +29,15 @@ teardown() {
   _common_teardown
 }
 
-# Every locale variable of POSIX, as options of env that take it out of a
-# child's environment: a test that sets one of them itself does so after
-# them. Whatever the caller had (a runner with LC_ALL set, which test.sh
-# moves into LANG and the five categories) then reaches no child, so a test
-# that reads the locale of a child reads only what it set.
-CL_NO_LOCALE=(-u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE -u LC_MESSAGES -u LC_MONETARY -u LC_NUMERIC -u LC_TIME)
+# Every locale variable of POSIX and the ones glibc adds, as options of env
+# that take it out of a child's environment: a test that sets one of them
+# itself does so after them. Whatever the caller had (a runner with LC_ALL
+# set, which test.sh moves into LANG and the five categories, or a Linux
+# desktop whose regional formats differ from its language: LC_PAPER,
+# LC_MEASUREMENT and their kin, LANGUAGE beside them) then reaches no child,
+# so a test that reads the locale of a child reads only what it set.
+CL_NO_LOCALE=(-u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE -u LC_MESSAGES -u LC_MONETARY -u LC_NUMERIC -u LC_TIME
+  -u LC_PAPER -u LC_NAME -u LC_ADDRESS -u LC_TELEPHONE -u LC_MEASUREMENT -u LC_IDENTIFICATION -u LANGUAGE)
 
 # _cl_bin lang|all ARGS...: the real binary with the natural locale in LANG
 # (LC_ALL unset) or in LC_ALL, from the project folder.
@@ -214,8 +217,8 @@ _cl_fn() {
 @test "collation: a LC_ALL the host lacks puts no line of cleat on stderr" {
   # bash 5 says its own line at its start, before cleat runs. cleat adds none.
   local own
-  own="$(env -u LANG -u LC_COLLATE LC_ALL=xx_NO.UTF-8 "$BASH" -c : 2>&1 | LC_ALL=C grep -c . || true)"
-  run env -u LANG -u LC_COLLATE LC_ALL=xx_NO.UTF-8 \
+  own="$(env "${CL_NO_LOCALE[@]}" LC_ALL=xx_NO.UTF-8 "$BASH" -c : 2>&1 | LC_ALL=C grep -c . || true)"
+  run env "${CL_NO_LOCALE[@]}" LC_ALL=xx_NO.UTF-8 \
     PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     "$BASH" -c '"$1" --version 2>"$2" >/dev/null' _ "$CLI" "$TEST_TEMP/err"
@@ -227,17 +230,17 @@ _cl_fn() {
 }
 
 @test "collation: strict mode holds with no locale variable and with LC_ALL set and empty" {
-  run env -u LANG -u LC_ALL -u LC_COLLATE -u LC_CTYPE \
+  run env "${CL_NO_LOCALE[@]}" \
     PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$CLI" --version
   assert_success
   refute_output --partial "unbound variable"
-  run env -u LANG -u LC_COLLATE LC_ALL= \
+  run env "${CL_NO_LOCALE[@]}" LC_ALL= \
     PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$CLI" --version
   assert_success
   refute_output --partial "unbound variable"
-  run env -u LANG -u LC_COLLATE LC_ALL= \
+  run env "${CL_NO_LOCALE[@]}" LC_ALL= \
     PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" \
     DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$CLI" start BadName
   assert_failure

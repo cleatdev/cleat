@@ -1030,7 +1030,7 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
   # Until 2026-11-15 the test let such a pipeline pass.
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\npack = github\npack = npm\nallow = docs.rs\ndeny = api.github.com\n' > "$CLEAT_GLOBAL_CONFIG"
-  local words box log="$TEST_TEMP/forks" me i j n
+  local words box log="$TEST_TEMP/forks" me i j n fields
   words=" $(compgen -b | tr '\n' ' ') $(compgen -k | tr '\n' ' ') (( [[ "
   me="${BASHPID:-}"
   : > "$log"
@@ -1148,9 +1148,16 @@ _validated() { _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }; }
     run cat "$DOCKER_CALLS"
     assert_output ""
     assert [ "$KI" -gt 30 ]
-    # The window was read before every frame after the first key: the last
-    # key leaves with no frame after it.
-    assert [ "$UI_READS" -ge $(( KI - 1 )) ]
+    # The window was read once before every frame after the first key (the
+    # last key leaves with no frame after it) and once more each time a typed
+    # field opened (_ui_field reads at its start). Only the walk with no box
+    # opens one: the first DOWN puts the cursor on the find row, so the first
+    # SPACE of the first pack's keys opens the filter field and the SPACE two
+    # keys later opens it again. Each reads end of input at once and closes.
+    # No other walk keys a SPACE on that row. Not a floor: a second reading
+    # a key is a fork a key nobody asked for.
+    if [ -z "$box" ]; then fields=2; else fields=0; fi
+    assert_equal "$UI_READS" $(( KI - 1 + fields ))
     # The third walk drew both screens, so its keys landed where they say.
     if [ "$box" = front ]; then
       run _plainw < "$TEST_TEMP/frames"

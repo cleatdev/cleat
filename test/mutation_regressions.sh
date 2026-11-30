@@ -20460,6 +20460,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_winch_trap_arith" "a key pressed right after a resize was read as Enter on bash 3.2"
 
+# bash takes the signal's name in lower case too. The guard read only the
+# upper case and passed this trap.
+cat > "$SED_TMP" << 'SED'
+/^_ui_measure()/,/^}$/{
+  s/^  local sz r c$/  local sz r c; trap 'x=1' winch/
+}
+SED
+try "cm4_winch_trap_lower_case" "a key pressed right after a resize was read as Enter on bash 3.2"
+
 # The interrupt's trap of a screen took the resize in with it: the first
 # signal of a resize ended the screen with status 130.
 cat > "$SED_TMP" << 'SED'
@@ -20976,6 +20985,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "clb_ui_loop_reads_twice" "a key writes one frame and forks nothing" "$CLI" "$SESSIONS_BATS"
+
+# The egress editor reads the window once before every frame and once when a
+# typed field opens. Its fork test held only a floor on the readings, so a
+# second reading on every key passed it. The editor loop that reads twice.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s/^    _ui_resized || true$/    _ui_resized || true; _ui_resized || true/
+}
+SED
+try "cm4_egress_loop_reads_twice" "egress picker: a keypress forks nothing and calls docker nothing but the one reading of the window" "$CLI" "$EGRESS_UI_BATS"
 
 # The handover to printed lines forgot the terminal's saved state with the
 # echo it gave back, so the way out could only say stty echo: Ctrl-C at a

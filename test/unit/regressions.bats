@@ -13338,15 +13338,22 @@ _near_miss_refused() {                   # <file content> <words of the refusal>
   # script: a resize is read before the next frame. egress_pty.bats still
   # presses every byte after a real resize.
   local files="bin/cleat install.sh coverage.sh docker/entrypoint.sh docker/open-bridge docker/clip docker/clip-daemon docker/cleat-egress-shim"
-  local pat='^[^#]*trap[[:space:]][^#]*(WINCH|[[:space:]]28)([[:space:]]|;|$)'
-  run bash -c 'cd "$1" && grep -nE "$2" $3' _ "$PROJECT_ROOT" "$pat" "$files"
+  # bash takes the name in any case, with or without SIG, in quotes or not,
+  # and the number 28. The grep reads it all with -i. A trap whose command
+  # holds a # before the signal (trap 'a=1 # b' WINCH) is not seen: the
+  # pattern takes the # for a comment. None is in the tree.
+  local pat='^[^#]*trap[[:space:]][^#]*(winch|[[:space:]"'"'"']28)([[:space:];"'"'"']|$)'
+  run bash -c 'cd "$1" && grep -inE "$2" $3' _ "$PROJECT_ROOT" "$pat" "$files"
   assert_failure 1
   assert_output ""
   # The pattern finds a trap that names the signal, setting it or taking it
-  # back, by its name or by its number. It passes over a comment.
-  printf '%s\n' "  trap '((_UI_WINCH = 1))' WINCH" "  trap - INT TERM HUP WINCH" "trap 'x=1' SIGWINCH; read -r k" "  trap : 28" "  # no screen traps SIGWINCH" "  trap 'exit 130' INT TERM HUP" > "$TEST_TEMP/traps.sh"
-  run grep -cE "$pat" "$TEST_TEMP/traps.sh"
-  assert_output 4
+  # back, by its name in each spelling bash takes or by its number. It passes
+  # over a comment, another signal and a number that only ends in 28.
+  printf '%s\n' "  trap '((_UI_WINCH = 1))' WINCH" "  trap - INT TERM HUP WINCH" "trap 'x=1' SIGWINCH; read -r k" "  trap : 28" \
+    "  trap 'x=1' winch" "  trap 'x=1' sigwinch" "  trap - SigWinch" "  trap 'x=1' \"WINCH\"" "  trap 'x=1' '28'" \
+    "  # no screen traps SIGWINCH" "  trap 'exit 130' INT TERM HUP" "  trap : 128" > "$TEST_TEMP/traps.sh"
+  run grep -ciE "$pat" "$TEST_TEMP/traps.sh"
+  assert_output 9
 }
 
 @test "regression vNEXT: a resize with no signal at all is drawn at the next key, in an ordinary screen and in a typed field" {

@@ -100,12 +100,14 @@ Six things keep these numbers honest:
   B30 and B31 last ran on the track's own branch, before the merge: B30 with the harness that
   carries the E40 fix read 72 ok, 0 failed and 3 known gaps of 75 cases, B31 caught 6 of 6
   broken copies.
-- From inside a box a `cleat start` after a stop sometimes makes the container again, because
-  the engine reports bind sources that box cannot see. A case that meets this says so in its
-  remark and leaves out the half that needed the same container (E62, E64, E71, E79). In a
-  bottle the sources are real paths and those halves ran: E62 printed `same container` and the
-  other three printed no such remark. On a Mac outside a box E62 printing `same container` in
-  item 1 is still the sign to look for.
+- A `cleat start` of a stopped box that is kept must start the same container (E62, E64, E71,
+  E79). Those cases used to pass a recreate there with a remark, taken for a run from inside a
+  box. That hid a fault of the product: Docker Desktop reports most bind sources of a stopped
+  box under `/host_mnt`, cleat read them as gone and made the box again at every start. The
+  Mac sitting of 2026-12-01 and the macOS e2e job of CI both showed it. cleat reads both forms
+  since CI round 6. A recreate there now fails the case with the mounts Docker reported before
+  the start. E62 also fails when the box comes back as another container. On a Mac E62 printing
+  `same container` in item 1 is the sign to look for.
 
 ## How to read the map
 
@@ -231,7 +233,7 @@ The verdicts:
 | 2.17-pre | A running box with no session | Scaffolding. Harness setup | scaffolding |
 | 2.17a | A crash the engine restarts (extra) | E80 | automated |
 | 2.17b | The gateway removed under a running box (extra) | E64 | automated |
-| 2.17c | The gateway removed under a stopped box (extra) | E64, its second half. From inside a box that half ran in one full run of 2026-11-10 and gave way to a recreate in the others (see the note on recreates above). `egress_gateway.bats` "egress restart: a stopped box gets its gateway ready and stopped, and names cleat start" | automated |
+| 2.17c | The gateway removed under a stopped box (extra) | E64, its second half. From inside a box that half ran in one full run of 2026-11-10 and gave way to a recreate in the others. A recreate there fails the case now (see the note on recreates above). `egress_gateway.bats` "egress restart: a stopped box gets its gateway ready and stopped, and names cleat start" | automated |
 | 2.17d | A launch beside an orphaned gateway waits for the new relay | E79. CI integration `egress integration: gateway alive and box gone reports orphaned rather than healthy` | automated |
 | 2.17e | The host loses its network: rows say the name did not resolve | E81 (a listed name that resolves nowhere gives the same row and words). Nothing is switched off | automated |
 | 2.18a | Fork exhaustion with no traffic: the heartbeat loop starts itself again | E84, first hold (60 s at the pid limit, idle). `regressions.bats` "regression vNEXT: a pid exhaustion ended the relay supervisor or its heartbeat loop for good" | automated |
@@ -417,7 +419,8 @@ Look at:
   the engine was not read as Docker Desktop on macOS.
 - The line for E77. It must carry no remark about the box user being root. That half has run in
   a bottle. On a Mac it runs for the first time.
-- The line for E62, which should say `same container`.
+- The line for E62, which should say `same container`. A line for E62, E64, E71 or E79 that
+  says `the stopped box was made again at its start` is the fault of CI round 6 come back.
 - The last line of the first command: `PASS: every broken copy was caught (6 of 6)`.
 - The last lines of the second: `nothing of this run is left`, then `PASS: ... 0 failed`.
 

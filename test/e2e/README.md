@@ -981,10 +981,12 @@ has run on macOS. What that leaves unproven:
 - The engine reading as `desktop-macos`, which is the only path where the validated line is
   the shipped one.
 - `cleat start` on a Mac with no terminal, with the Keychain stand-in in place.
-- A stop and start that keeps the same container. From inside a box cleat sometimes reads the
-  box's bind sources as gone and recreates it. A case that meets this passes, says which
-  happened and leaves out the half that needed the same container (in E62, E64, E71, E79). In
-  a bottle those halves ran.
+- A stop and start that keeps the same container (E62, E64, E71, E79). These cases once passed
+  a recreate there as a run from inside a box and so hid a fault of the product: Docker Desktop
+  reports most bind sources of a stopped box under `/host_mnt` and cleat read them as gone, on
+  the Mac sitting of 2026-12-01 and in the macOS e2e job of CI. cleat reads both forms now. A
+  recreate at such a start fails the case and prints the mounts Docker reported before it.
+  E62 also fails when the box comes back as another container. In a bottle those halves ran.
 - The socket's owner on a Mac. E03 expects the box user's uid, which is 0 from inside a box,
   1001 in a bottle and 501 on a Mac.
 - `check.sh --full`, `check.sh --native` and `host-facts.sh` with the daemon asked, started from a

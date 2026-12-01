@@ -595,6 +595,25 @@ want_kv_in() {                           # <key> <a|b|c> [what]
   case "|$2|" in *"|$v|"*) ;; *) fail "${3:-$1}: expected $1 to be one of $2, got '$v'" ;; esac
 }
 
+# The mounts Docker reports for a box, type and source, on one line. Read
+# before the start of a stopped box, so a failure shows what cleat read.
+box_mounts() {                           # <cname>
+  docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} | {{end}}' "$1" 2>/dev/null || true
+}
+# A stopped box that is to be kept starts as the same container. cleat makes it
+# again when it reads a bind source as gone. Docker Desktop reports most sources
+# of a stopped box in the form of its VM (/host_mnt before the host path), so a
+# Mac lost its box at a start until cleat read both forms. These cases took that
+# recreate for a box seen from inside a box and passed. A recreate here fails
+# the case, with the mounts read before the start.
+want_kept() {                            # <mounts read before the start>
+  if has "Recreating container"; then
+    fail "the stopped box was made again at its start. Docker reports its mounts as: ${1:-nothing}"
+    return 1
+  fi
+  return 0
+}
+
 # The denial log as the gateway wrote it, read in the box (read-only there).
 # The last few hundred rows: a case looks for what it just caused.
 rows_of() { x "denials.log in $1 (tail)" box_root_sh "$1" 'tail -n 400 /run/cleat-egress/denials.log 2>/dev/null'; }
@@ -2253,7 +2272,7 @@ c_E61() {
 }
 
 c_E62() {
-  local b gs bs
+  local b gs bs m
   b="$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)"
   xcl stop
   want_rc 0 "cleat stop"
@@ -2271,12 +2290,14 @@ c_E62() {
   want_not "gateway stopped" "cleat status reports a fault for a box that was stopped on purpose"
   # cleat start goes on to open a session, which needs a terminal this run does
   # not have. Everything up to that point is the product's own start.
+  m="$(box_mounts "$CN")"
   xcl start
+  want_kept "$m"
   want_has "Claude launched" "cleat start did not get as far as the session"
   want_has "Egress" "the launch summary has no egress row"
   want_not "Shim not listening" "the launch warned about the relay it had just started"
   is_up "$CN" || { fail "the box is not running after cleat start"; return 0; }
-  if [ "$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)" = "$b" ]; then remark "same container"; else remark "cleat recreated the container"; fi
+  if [ "$(docker inspect -f '{{.Id}}' "$CN" 2>/dev/null)" = "$b" ]; then remark "same container"; else fail "the stopped box came back as another container. Docker reported its mounts as: ${m:-nothing}"; fi
   x "relay start against box start" box_root_sh "$CN" 'sed -n "s/ relay started pid=.*//p" /tmp/cleat-egress-shim.log | tail -n 1'
   OUT="relay $OUT, box $(docker inspect -f '{{.State.StartedAt}}' "$CN" 2>/dev/null)"
   [ "$(relay_lag "$OUT")" -le 10 ] 2>/dev/null || fail "the relay started more than 10 s after its box, or its start could not be read"
@@ -2334,6 +2355,7 @@ c_E63() {
 }
 
 c_E64() {
+  local m
   x "remove the gateway from outside" docker rm -f "$GW"
   want_rc 0 "docker rm of this run's own gateway"
   xp connect example.com:443
@@ -2360,14 +2382,9 @@ c_E64() {
   x "remove the gateway of the stopped box" docker rm -f "$GW"
   want_rc 0 "docker rm of this run's own gateway"
   created container "$GW" "(the gateway, rebuilt for the stopped box)"
+  m="$(box_mounts "$CN")"
   xcl start
-  if has "Recreating container"; then
-    # Reached from inside a box the engine reports bind sources this run cannot
-    # see, so cleat makes the box again, gateway and all. The refusal of a
-    # stopped box that is kept is then not what ran.
-    remark "the box was recreated, so the stopped-box refusal did not run"
-    want_has "Claude launched" "the recreate did not get as far as the session"
-  else
+  if want_kept "$m"; then
     want_fail_rc "cleat start of a stopped box whose gateway is gone"
     want_has "gateway is missing" "the refusal does not say the gateway is missing"
     want_has "cleat egress restart" "the refusal does not name its fix"
@@ -2592,7 +2609,7 @@ c_E68() {
 # The upgrade path without an old release: a box made while there was no
 # policy, then a policy saved while it runs.
 c_E71() {
-  local keep_xdg="$XDG_CONFIG_HOME" b
+  local keep_xdg="$XDG_CONFIG_HOME" b m
   # Its own config directory: the note under test prints at the write that
   # turns the policy on, and the main one has been on since setup.
   export XDG_CONFIG_HOME="$SBX_HOME/.config-before"
@@ -2630,13 +2647,9 @@ c_E71() {
   xcl_in "$PROJ_PLAIN" stop
   created container "$GWP" "(only if the stopped box is recreated under the policy)"
   created volume "$VOLP" "(only if the stopped box is recreated under the policy)"
+  m="$(box_mounts "$CNP")"
   xcl_in "$PROJ_PLAIN" start
-  if has "Recreating container"; then
-    # See the note in the gateway-removed case: from inside a box cleat reads
-    # the stopped box's bind sources as gone and makes it again, caged this time.
-    remark "the stopped box was recreated, so its refusal did not run"
-    want_eq "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$CNP" 2>/dev/null)" none "a box recreated under the policy"
-  else
+  if want_kept "$m"; then
     want_fail_rc "cleat start on a stopped box made before the policy"
     want_has "created before its egress policy" "the refusal on the stopped box does not say why"
     is_up "$CNP" && fail "the stopped uncaged box was started under a policy"
@@ -2923,7 +2936,7 @@ c_E78() {
 # before the stop. Once that beat is stale it says nothing about the relay the
 # next launch starts, so the launch must wait for the new one and not warn.
 c_E79() {
-  local age="" n=0 gs
+  local age="" n=0 gs m
   x "stop the box from outside" docker stop -t 2 "$CN"
   want_rc 0 "docker stop of this run's own box"
   is_up "$GW" || { fail "the gateway went down with a box stopped from outside, so there is no orphan to test"; return 0; }
@@ -2941,13 +2954,13 @@ c_E79() {
   OUT="last heartbeat ${age:-unknown}s old after $((n * 5))s"
   case "$age" in ''|*[!0-9]*) fail "the gateway did not say when it last heard the relay" ;; *) [ "$age" -gt 93 ] || fail "the last heartbeat never went stale, so the case cannot show" ;; esac
   remark "beat ${age:-?}s old"
+  m="$(box_mounts "$CN")"
   xcl start
+  want_kept "$m"
   want_has "Claude launched" "cleat start beside an orphaned gateway did not get as far as the session"
   want_not "Shim not listening" "the launch warned about the relay it had just started"
   is_up "$CN" || { fail "the box is not running after cleat start"; return 0; }
-  if has "Recreating container"; then
-    remark "the box was recreated, gateway and all"
-  else
+  if ! has "Recreating container"; then
     want_eq "$(docker inspect -f '{{.State.StartedAt}}' "$GW" 2>/dev/null)" "$gs" "the launch restarted a gateway that was already running"
   fi
   xcl egress status

@@ -16437,6 +16437,9 @@ _egress_refusing_boxes_note() {
     # The box name last: each row's remedy names its own box, which may not
     # be the one this verb is for.
     src="${meta%|*}"; bx="${meta##*|}"
+    # The row prints the folder as this host names it (Docker Desktop
+    # reports most sources under /host_mnt).
+    _bind_source_host_form "$src"; src="$_BIND_SRC_HOST"
     case "$role" in ROLE=|ROLE=box|"") ;; *) continue ;; esac
     [ "$lbl" = HASH ] && continue
     # A box its own file turns off is not asked to change.
@@ -16805,6 +16808,7 @@ _egress_caged_boxes() {
     meta="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format \
       '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
     role="${meta%%|*}"; src="${meta#*|}"
+    _bind_source_host_form "$src"; src="$_BIND_SRC_HOST"
     case "$role" in ROLE=|ROLE=box|"") ;; *) continue ;; esac
     if [ -e "$_EGRESS_BOXES_DIR/$n" ]; then
       ( _egress_read_file "$_EGRESS_BOXES_DIR/$n" egress >/dev/null 2>&1 && [ "$_m_mode" = absent ] ) || continue
@@ -27939,6 +27943,9 @@ cmd_ps() {
       rest="${meta#*|}"
       running="${rest%%|*}"
       project_path="${rest#*|}"
+      # Printed as this host names it: Docker Desktop reports most sources
+      # under /host_mnt.
+      _bind_source_host_form "$project_path"; project_path="$_BIND_SRC_HOST"
 
       if [[ "$running" == "true" ]]; then color="$GREEN"; else color="$YELLOW"; fi
 
@@ -28203,6 +28210,9 @@ cmd_status() {
     _rest="${_meta#*|}"
     _running="${_rest%%|*}"
     _src="${_rest#*|}"
+    # Compared in its host form: Docker Desktop reports most sources under
+    # /host_mnt, which could hide every named box of the project here.
+    _bind_source_host_form "$_src"; _src="$_BIND_SRC_HOST"
     if [[ -z "$_b" || "$_b" == "<no value>" ]]; then _b="main"; fi
     # A fork box mounts its own COPY at /workspace, so its mount source is the
     # forks path, not the project path. Match that too, or every fork box

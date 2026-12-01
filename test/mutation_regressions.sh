@@ -28891,6 +28891,35 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cpa_m3_host_form_strips" "the host form of a bind source takes off host_mnt before a slash only" "$CLI" "$REGRESSIONS"
 
+# CI round 6, W2: a workspace source printed or compared in its host form.
+cat > "$SED_TMP" << 'SED'
+/^cmd_ps()/,/^}$/{
+  /^      _bind_source_host_form "[$]project_path"; project_path="[$]_BIND_SRC_HOST"$/d
+}
+SED
+try "cpa_w2_ps_host_form" "cleat ps prints a workspace Docker reports under host_mnt as the host path" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  /^    _bind_source_host_form "[$]_src"; _src="[$]_BIND_SRC_HOST"$/d
+}
+SED
+try "cpa_w2_status_host_form" "cleat status lists a named box whose workspace Docker reports under host_mnt" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_refusing_boxes_note()/,/^}$/{
+  /^    _bind_source_host_form "[$]src"; src="[$]_BIND_SRC_HOST"$/d
+}
+SED
+try "cpa_w2_refusing_note_host_form" "the boxes a policy or its removal names print a workspace under host_mnt" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_caged_boxes()/,/^}$/{
+  /^    _bind_source_host_form "[$]src"; src="[$]_BIND_SRC_HOST"$/d
+}
+SED
+try "cpa_w2_caged_boxes_host_form" "the boxes a policy or its removal names print a workspace under host_mnt" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

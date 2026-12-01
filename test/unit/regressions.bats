@@ -17677,3 +17677,49 @@ _m3_blob() {
   _bind_source_host_form ""
   assert_equal "$_BIND_SRC_HOST" ""
 }
+
+# The same form where a workspace source is printed or compared (CI round 6,
+# W2): cleat ps printed it under /host_mnt and cleat status left out every
+# named box whose source came that way.
+@test "regression v1.5.4: cleat ps prints a workspace Docker reports under host_mnt as the host path" {
+  local box=cleat-proj-abcdef12
+  printf '%s\tExited (0) 1 minute ago\n' "$box" > "$DOCKER_MOCK_DIR/ps_a_output"
+  mock_docker_inspect_field "$box" "$T_PSMETA" "|main|false|/host_mnt$TEST_TEMP/project"
+  run cmd_ps
+  assert_success
+  assert_output --partial "$TEST_TEMP/project"
+  refute_output --partial "/host_mnt"
+}
+
+@test "regression v1.5.4: cleat status lists a named box whose workspace Docker reports under host_mnt" {
+  mkdir -p "$TEST_TEMP/project"
+  local main api
+  main="$(container_name_for "$TEST_TEMP/project")"
+  api="$(container_name_for "$TEST_TEMP/project" api)"
+  printf '%s\n%s\n' "$main" "$api" > "$DOCKER_MOCK_DIR/ps_a_output"
+  mock_docker_inspect_field "$main" "$T_PSMETA" "|main|false|/host_mnt$TEST_TEMP/project"
+  mock_docker_inspect_field "$api" "$T_PSMETA" "|api|false|/host_mnt$TEST_TEMP/project"
+  run cmd_status "$TEST_TEMP/project"
+  run _plain "$output"
+  assert_output --partial "● api stopped"
+}
+
+@test "regression vNEXT: the boxes a policy or its removal names print a workspace under host_mnt as the host path" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'cleat-a-11111111\n' > "$DOCKER_MOCK_DIR/ps_a_output"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}'
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/host_mnt/work/a|main|cleat"
+  run _egress_refusing_boxes_note
+  run _plain "$output"
+  assert_output --partial "cleat-a-11111111   cleat rm && cleat   /work/a"
+  refute_output --partial "/host_mnt"
+  fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
+  mock_docker_ps_filter "cleat-b-22222222" "name=^cleat-" "label=sh.cleat.egress-hash"
+  mock_docker_inspect_field cleat-b-22222222 "$fmt" "|/host_mnt/work/b"
+  run _egress_caged_boxes
+  assert_output "cleat-b-22222222 strict /work/b"
+}

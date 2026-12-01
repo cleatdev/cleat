@@ -981,13 +981,14 @@ jobs:
           # One && chain: -e is ignored on the left of ||, so a list of plain
           # lines here would run on past a failed download.
           # The download died once on a timed out read (curl: (56)) with no
-          # try after it. Six tries of at most 100 s with 15 s between them
-          # take 675 s at most, which leaves the check, the mount and the
-          # install four minutes of the step's fifteen.
+          # try after it. Five tries now. A try is given up when it stalls
+          # (under 100 kB a second for 30 s), never because a healthy transfer
+          # is slow: a cap on the whole transfer failed every try on a slow
+          # day. The step's own limit bounds the sum.
           rc=0
           {
             set -x
-            curl -fsSL --retry 5 --retry-all-errors --retry-delay 15 --max-time 100 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/amd64/$DD_BUILD/Docker.dmg" \
+            curl -fsSL --retry 4 --retry-all-errors --retry-delay 15 --connect-timeout 30 --speed-limit 100000 --speed-time 30 -o "$RUNNER_TEMP/Docker.dmg" "https://desktop.docker.com/mac/main/amd64/$DD_BUILD/Docker.dmg" \
               && echo "$DD_SHA256  $RUNNER_TEMP/Docker.dmg" | shasum -a 256 -c - \
               && sudo hdiutil attach "$RUNNER_TEMP/Docker.dmg" \
               && sudo /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license --user="$USER"

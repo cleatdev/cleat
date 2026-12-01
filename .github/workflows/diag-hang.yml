@@ -3,11 +3,8 @@
 # Two tests of terminal_ux.bats fail on a loaded macOS runner and on no Linux
 # leg. The first round of this job (2026-12-01) caught both.
 #
-# spin: the script of the test "a second spin stops the first frame loop"
-# stood for good with one frame loop alive under it: a stop sends the loop
-# TERM and waits for it, and the loop went on. This job runs that script in
-# a tight loop. On a hang it prints which signals the loop holds pending,
-# blocked, ignored and caught, and whether a second TERM ends it.
+# spin: answered by the second round. The TERM a stop sends right after the
+# loop starts is lost about once in 850 runs. A second TERM ends the loop.
 #
 # held: the test "a held-additions line names cleat egress review" found the
 # held line somewhere else than under the Egress row. This job runs it with
@@ -25,93 +22,6 @@ permissions:
   contents: read
 
 jobs:
-  spin:
-    name: diag spin ${{ matrix.load }}
-    runs-on: macos-15
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        load: [loaded, plain]
-    defaults:
-      run:
-        shell: /bin/bash --noprofile --norc -eo pipefail {0}
-    steps:
-      - uses: actions/checkout@v4
-      - name: The spinner started twice and stopped, until it hangs or 25 minutes pass
-        env:
-          LOAD: ${{ matrix.load }}
-        run: |
-          set +e
-          T="$RUNNER_TEMP/spin"
-          mkdir -p "$T"
-          sed 's/^set -euo pipefail$/:/' bin/cleat > "$T/cli_stripped"
-          cat > "$T/spin_twice.sh" <<SCRIPT
-          source "$T/cli_stripped"
-          _is_tty() { return 0; }
-          spin "one" > /dev/null
-          first=\$_SPIN_PID
-          echo "loop1=\$first" >> "$T/pids"
-          spin "two" > /dev/null
-          echo "loop2=\$_SPIN_PID" >> "$T/pids"
-          if kill -0 "\$first" 2>/dev/null; then
-            echo "FIRST_LOOP_STILL_RUNNING"
-            spin_stop 0 "x" > /dev/null
-            exit 1
-          fi
-          spin_stop 0 "x" > /dev/null
-          echo "FIRST_LOOP_REAPED"
-          SCRIPT
-          sed 's/^          //' "$T/spin_twice.sh" > "$T/s.sh"
-          L1="" L2="" L3=""
-          if [ "$LOAD" = loaded ]; then
-            ( while :; do :; done ) & L1=$!
-            ( while :; do :; done ) & L2=$!
-            ( while :; do :; done ) & L3=$!
-          fi
-          n=0 odd=0 hung=0 start=$SECONDS
-          while [ $((SECONDS - start)) -lt 1500 ] && [ "$hung" -lt 3 ]; do
-            n=$((n + 1))
-            : > "$T/pids"
-            /bin/bash "$T/s.sh" > "$T/out" 2> "$T/err" < /dev/null &
-            sp=$!
-            t0=$SECONDS
-            while kill -0 "$sp" 2>/dev/null && [ $((SECONDS - t0)) -lt 20 ]; do sleep 0.2; done
-            if kill -0 "$sp" 2>/dev/null; then
-              hung=$((hung + 1))
-              echo "=== HUNG at run $n. The script said: $(cat "$T/out") / $(cat "$T/err" | head -n 3)"
-              echo "    its notes: $(tr '\n' ' ' < "$T/pids")"
-              echo "    pid ppid state pending blocked ignored caught command"
-              ps -axo pid=,ppid=,stat=,sig=,sigmask=,sigignore=,sigcatch=,command= | awk -v sp="$sp" '$1 == sp || $2 == sp { print "    " $0 }' | cut -c1-200
-              lp="$(ps -axo pid=,ppid=,command= | awk -v sp="$sp" '$2 == sp && $0 !~ /sleep/ { print $1 }' | head -n 1)"
-              if [ -n "$lp" ]; then
-                kill -TERM "$lp" 2>/dev/null
-                sleep 1
-                if kill -0 "$lp" 2>/dev/null; then
-                  echo "    a second TERM did not end loop $lp. After it:"
-                  ps -o pid=,stat=,sig=,sigmask=,sigignore=,sigcatch= -p "$lp" | sed 's/^/    /'
-                  kill -KILL "$lp" 2>/dev/null
-                else
-                  echo "    a second TERM ended loop $lp"
-                fi
-              else
-                echo "    no loop found under the script"
-              fi
-              sleep 1
-              if kill -0 "$sp" 2>/dev/null; then echo "    the script still stands, killed"; kill -KILL "$sp" 2>/dev/null; else echo "    the script went on and ended: $(cat "$T/out")"; fi
-            else
-              wait "$sp"
-              rc=$?
-              if [ "$rc" != 0 ] || [ "$(cat "$T/out")" != FIRST_LOOP_REAPED ]; then
-                odd=$((odd + 1))
-                [ "$odd" -gt 5 ] || echo "odd at run $n: rc=$rc out=$(cat "$T/out") err=$(head -n 2 "$T/err")"
-              fi
-            fi
-          done
-          [ -z "$L1" ] || kill "$L1" "$L2" "$L3" 2>/dev/null
-          echo "runs: $n, odd: $odd, hung: $hung, in $((SECONDS - start)) s"
-          [ "$hung" = 0 ] || exit 1
-
   held:
     name: diag held line
     runs-on: macos-15
@@ -140,7 +50,7 @@ jobs:
             if [ "$rc" != 0 ]; then
               bad=$((bad + 1))
               echo "=== FAILED at run $n"
-              cut -c1-240 "$RUNNER_TEMP/held.tap" | head -n 70
+              LC_ALL=C sed -n '1,80p' "$RUNNER_TEMP/held.tap" | LC_ALL=C cut -c1-260
             fi
           done
           kill "$L1" "$L2" "$L3" 2>/dev/null

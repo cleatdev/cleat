@@ -117,7 +117,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 65
         run: |
-          rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -127,7 +127,14 @@ jobs:
       - name: Suite log (only when the step above did not print it)
         if: always()
         run: |
-          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          [ -e "$RUNNER_TEMP/suite.printed" ] && exit 0
+          tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          # Where the suite stood when it was cut: the file it had started
+          # and the lines bats printed of it, then what is still running.
+          echo "--- the last lines of the progress file"
+          tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
+          echo "--- the processes still there"
+          ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
 
   # ── Full test suite on the OLDER Ubuntu (bash 5.1 / GNU coreutils 8.x) ──────
   # Every other Linux leg pins ubuntu-latest (24.04: bash 5.2, coreutils 9.4).
@@ -167,7 +174,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 65
         run: |
-          rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -177,7 +184,14 @@ jobs:
       - name: Suite log (only when the step above did not print it)
         if: always()
         run: |
-          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          [ -e "$RUNNER_TEMP/suite.printed" ] && exit 0
+          tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          # Where the suite stood when it was cut: the file it had started
+          # and the lines bats printed of it, then what is still running.
+          echo "--- the last lines of the progress file"
+          tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
+          echo "--- the processes still there"
+          ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
 
   # ── Mutation harness, its OWN job on purpose ────────────────────────────────
   # It used to run as a second step inside test-linux. The suite alone reached
@@ -320,7 +334,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 65
         run: |
-          rc=0; /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" /bin/bash ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -330,7 +344,14 @@ jobs:
       - name: Suite log (only when the step above did not print it)
         if: always()
         run: |
-          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          [ -e "$RUNNER_TEMP/suite.printed" ] && exit 0
+          tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          # Where the suite stood when it was cut: the file it had started
+          # and the lines bats printed of it, then what is still running.
+          echo "--- the last lines of the progress file"
+          tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
+          echo "--- the processes still there"
+          ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
 
   # ── GNU-coreutils-on-Darwin profile (ADVISORY) ──────────────────────────────
   # Plenty of macOS developers put GNU coreutils ahead of the system tools
@@ -505,7 +526,7 @@ jobs:
           TEST_SHOW_TIMES: '1'
         timeout-minutes: 50
         run: |
-          rc=0; ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
+          rc=0; TEST_PROGRESS_FILE="$RUNNER_TEMP/suite.progress" ./test.sh > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/suite.log"; : > "$RUNNER_TEMP/suite.printed"; exit "$rc"
       # The suite writes to a file, never the step's pipe, so a test that
       # leaves a straggler cannot hold the step open. A killed step prints
@@ -515,7 +536,14 @@ jobs:
       - name: Suite log (only when the step above did not print it)
         if: always()
         run: |
-          [ -e "$RUNNER_TEMP/suite.printed" ] || tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          [ -e "$RUNNER_TEMP/suite.printed" ] && exit 0
+          tail -n 400 "$RUNNER_TEMP/suite.log" 2>/dev/null || echo "no suite log was written"
+          # Where the suite stood when it was cut: the file it had started
+          # and the lines bats printed of it, then what is still running.
+          echo "--- the last lines of the progress file"
+          tail -n 15 "$RUNNER_TEMP/suite.progress" 2>/dev/null || echo "no progress file was written"
+          echo "--- the processes still there"
+          ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
       - name: Verify docker available
         if: matrix.shard == 0
         run: docker version
@@ -634,7 +662,7 @@ jobs:
         run: |
           export TEST_MAX_SKIPPED=0 TEST_SHARD_TOTAL=6 TEST_SHARD_INDEX=${{ matrix.shard }} TEST_SHOW_TIMES=1
           cd "$(wslpath '${{ github.workspace }}')"
-          rc=0; bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
+          rc=0; TEST_PROGRESS_FILE=/tmp/suite.progress bash ./test.sh > /tmp/suite.log 2>&1 < /dev/null || rc=$?
           cat /tmp/suite.log; : > /tmp/suite.printed; exit "$rc"
         # 25 cancelled a shard mid regressions.bats on 2026-09-26.
         timeout-minutes: 70
@@ -645,7 +673,12 @@ jobs:
         if: always()
         shell: wsl-bash {0}
         run: |
-          [ -e /tmp/suite.printed ] || tail -n 400 /tmp/suite.log 2>/dev/null || echo "no suite log was written"
+          [ -e /tmp/suite.printed ] && exit 0
+          tail -n 400 /tmp/suite.log 2>/dev/null || echo "no suite log was written"
+          echo "--- the last lines of the progress file"
+          tail -n 15 /tmp/suite.progress 2>/dev/null || echo "no progress file was written"
+          echo "--- the processes still there"
+          ps -eo pid,ppid,etime,command 2>/dev/null | cut -c1-300
 
   # ── Colima on macOS (alternate Docker engine, real integration) ─────────────
   # docker-autopilot targets Docker Desktop, OrbStack, Colima and rootless, but CI

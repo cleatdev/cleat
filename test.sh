@@ -117,7 +117,18 @@ for f in "${files[@]}"; do
   # Redirect bats stdin from /dev/null so an interactive `./test.sh` matches CI:
   # any test that reads fd0 (e.g. a shim that falls through to `cat`) gets EOF
   # instead of blocking forever on the developer's terminal.
-  output=$("$BATS" "$f" </dev/null 2>&1)
+  if [[ -n "${TEST_PROGRESS_FILE:-}" ]]; then
+    # Where the suite stands, as it goes: the name of the file it starts,
+    # then every line bats prints as it prints it (an ok line as its test
+    # ends). A leg cut at its step limit printed nothing of the file that
+    # hung, because the lines below come only when a file ends. What this
+    # prints and its status stay bats' own: tee's complaints go nowhere and
+    # the substitution exits with the status of bats, not of the pipe.
+    { printf '== %s\n' "$fname" >> "$TEST_PROGRESS_FILE"; } 2>/dev/null || true
+    output=$("$BATS" "$f" </dev/null 2>&1 | tee -a "$TEST_PROGRESS_FILE" 2>/dev/null; exit "${PIPESTATUS[0]}")
+  else
+    output=$("$BATS" "$f" </dev/null 2>&1)
+  fi
   bats_rc=$?
   # Every reader of a test's output runs in the C locale. A byte that is no
   # UTF-8 in that output (a test that prints one, a guard that cut a

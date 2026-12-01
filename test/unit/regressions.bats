@@ -3138,6 +3138,72 @@ EOF
   assert_line --regexp $'^  .*✔.* b  .*\\(2 passed\\)\033\\[0m  \033\\[2m[0-9]+s\033\\[0m$'
 }
 
+# A macOS leg was cut at its step limit while terminal_ux.bats hung: test.sh
+# prints the lines of a file only when the file ends, so the run named
+# neither the file nor the test. With TEST_PROGRESS_FILE it writes the name
+# of every file it starts and every line bats prints, as bats prints it.
+# What it prints is the same byte for byte.
+_progress_harness() {                    # <dir>
+  mkdir -p "$1/test/unit" "$1/test/lib"
+  cp "$PROJECT_ROOT/test.sh" "$1/test.sh"
+  cp "$PROJECT_ROOT/test/lib/testlock.sh" "$PROJECT_ROOT/test/lib/shard.sh" "$1/test/lib/"
+}
+
+@test "regression vNEXT: test.sh writes into TEST_PROGRESS_FILE where it stands and prints the same" {
+  local h="$TEST_TEMP/runner-progress" p="$TEST_TEMP/progress" first
+  _progress_harness "$h"
+  ln -s "$PROJECT_ROOT/test/bats" "$h/test/bats"
+  printf '@test "one" {\n  true\n}\n' > "$h/test/unit/a.bats"
+  # The second test passes only when the line of the first is in the file
+  # before the file ends.
+  cat > "$h/test/unit/b.bats" <<'EOF'
+@test "two" {
+  true
+}
+@test "three sees the line of two" {
+  i=0
+  while [ "$i" -lt 50 ] && ! grep -q '^ok 1 two' "$PROGRESS"; do sleep 0.1; i=$((i + 1)); done
+  grep -q '^ok 1 two' "$PROGRESS"
+}
+EOF
+  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
+    PROGRESS="$p" TEST_PROGRESS_FILE="$p" bash "$h/test.sh" < /dev/null
+  assert_success
+  # The name of the first file comes first. The lines of bats came as they
+  # were printed, or the third test would have failed.
+  run cat "$p"
+  assert_line --index 0 "== a"
+  # The same bytes with the file named and without, but for the seconds. A
+  # file that cannot be opened makes the printf and the tee complain. Neither
+  # complaint reaches what test.sh prints.
+  printf '@test "four" {\n  false\n}\n' > "$h/test/unit/b.bats"
+  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
+    TEST_PROGRESS_FILE="$TEST_TEMP/no-such-dir/progress" bash -c '"$@" 2>&1 | sed "s/([0-9]*s)//"; exit "${PIPESTATUS[0]}"' _ bash "$h/test.sh" < /dev/null
+  assert_failure 1
+  first="$output"
+  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES -u TEST_PROGRESS_FILE \
+    bash -c '"$@" 2>&1 | sed "s/([0-9]*s)//"; exit "${PIPESTATUS[0]}"' _ bash "$h/test.sh" < /dev/null
+  assert_failure 1
+  assert_equal "$output" "$first"
+}
+
+@test "regression vNEXT: test.sh keeps the status of bats when it writes where it stands" {
+  # A bats that printed an ok line and then died: test.sh charges the file a
+  # failure from the status of bats. A tee that could not open the file
+  # fails too. Under pipefail the pipe would give its status in place of
+  # the status of bats.
+  local h="$TEST_TEMP/runner-progress-rc"
+  _progress_harness "$h"
+  mkdir -p "$h/test/bats/bin"
+  printf '#!/usr/bin/env bash\necho "1..1"\necho "ok 1 x"\nexit 3\n' > "$h/test/bats/bin/bats"
+  chmod +x "$h/test/bats/bin/bats"
+  printf '@test "x" {\n  true\n}\n' > "$h/test/unit/a.bats"
+  run env -u TEST_MAX_SKIPPED -u TEST_SHARD_TOTAL -u TEST_SHARD_INDEX -u TEST_SHOW_TIMES \
+    TEST_PROGRESS_FILE="$TEST_TEMP/no-such-dir/progress" bash "$h/test.sh" < /dev/null
+  assert_failure
+  assert_output --partial "bats exited 3 without reporting a failure"
+}
+
 # ─────────────────────────────────────────────────────────────────────────────
 # v1.5.2: the live switch's note naming a Claude Code version cleat had not
 # checked the handoff against (disclosure D10) could never appear. The probe

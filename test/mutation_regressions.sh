@@ -28808,6 +28808,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cna_loop_hook_project_files" "the notice of hooks in the project left the writer of the names" "$CLI" "$REGRESSIONS"
 
+# test.sh with TEST_PROGRESS_FILE takes the status of the pipe into tee in
+# place of the status of bats (CI round 5, V3).
+cat > "$SED_TMP" << 'SED'
+s@ | tee -a "[$]TEST_PROGRESS_FILE" 2>/dev/null; exit "[$]{PIPESTATUS\[0\]}")$@ | tee -a "$TEST_PROGRESS_FILE" 2>/dev/null)@
+SED
+try "cna_testsh_progress_status" "test.sh keeps the status of bats when it writes where it stands" "$TEST_SH" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

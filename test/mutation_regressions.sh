@@ -19840,7 +19840,7 @@ try "vnext_egress_push_workspace_unread" "a push whose box does not say what it 
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_box_workspace()/,/^}$/{
-  s@^  printf '%s' "[$]{_s#/host_mnt}"$@  printf '%s' "$_s"@
+  s@^  _bind_source_host_form "[$]_s"$@  _BIND_SRC_HOST="$_s"@
 }
 SED
 try "vnext_egress_push_workspace_host_mnt" "the workspace a push checks is the box's own mount" "$CLI" "$EGRESS_GATEWAY_BATS"
@@ -20358,7 +20358,7 @@ try "vnext_egress_gateway_here_same_folder" "names this directory's policy folde
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_gateway_policy_here()/,/^}$/{
-  s@^  _src="[$]{_src#/host_mnt}"$@  :@
+  s@^  _bind_source_host_form "[$]_src"$@  _BIND_SRC_HOST="$_src"@
 }
 SED
 try "vnext_egress_gateway_here_host_mnt" "names this directory's policy folder by another path is still this directory's"
@@ -28819,6 +28819,77 @@ cat > "$SED_TMP" << 'SED'
 s@ | tee -a "[$]TEST_PROGRESS_FILE" 2>/dev/null; exit "[$]{PIPESTATUS\[0\]}")$@ | tee -a "$TEST_PROGRESS_FILE" 2>/dev/null)@
 SED
 try "cna_testsh_progress_status" "test.sh keeps the status of bats when it writes where it stands" "$TEST_SH" "$REGRESSIONS"
+
+# v1.5.4 (CI round 6, M3): a bind source Docker Desktop reports under
+# /host_mnt is read in both forms. Each entry puts back one reading of the
+# reported text alone, or breaks the host form itself.
+cat > "$SED_TMP" << 'SED'
+/^_container_bind_sources_present()/,/^}$/{
+  s@^    \[\[ "[$]_BIND_SRC_HOST" != "[$]src" && -e "[$]_BIND_SRC_HOST" \]\] || return 1$@    return 1@
+}
+SED
+try "cpa_m3_bind_present_vm_form_resume" "cleat resume keeps a stopped box whose bind sources Docker reports under host_mnt" "$CLI" "$REGRESSIONS"
+try "cpa_m3_bind_present_vm_form_start" "cleat start keeps a stopped box whose bind sources Docker reports under host_mnt" "$CLI" "$REGRESSIONS"
+try "cpa_m3_bind_present_mixed_forms" "a stopped box with its bind sources in both forms at once is kept" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_container_bind_sources_present()/,/^}$/{
+  s@^    \[\[ "[$]_BIND_SRC_HOST" != "[$]src" && -e "[$]_BIND_SRC_HOST" \]\] || return 1$@    :@
+}
+SED
+try "cpa_m3_bind_gone_both_forms" "a bind source gone from the host and reported under host_mnt still recreates" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_settings_overlay_intact()/,/^}$/{
+  s@^      _bind_source_host_form "[$]src"$@      _BIND_SRC_HOST="$src"@
+}
+SED
+try "cpa_m3_overlay_vm_form_matched" "the settings overlay file is checked when Docker reports it under host_mnt" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_settings_overlay_intact()/,/^}$/{
+  s@^    \[\[ -f "[$]hit" \]\] || return 1$@    [[ -f "$src" ]] || return 1@
+}
+SED
+try "cpa_m3_overlay_file_test_on_match" "the settings overlay file is checked when Docker reports it under host_mnt" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_history_bind_in_session_dir()/,/^}$/{
+  /^  _bind_source_host_form "[$]hist"; hist="[$]_BIND_SRC_HOST"$/d
+}
+SED
+try "cpa_m3_history_hist_host_form" "a history file inside its session dir is found in every mix of source forms" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_history_bind_in_session_dir()/,/^}$/{
+  /^  _bind_source_host_form "[$]sess"; sess="[$]_BIND_SRC_HOST"$/d
+}
+SED
+try "cpa_m3_history_sess_host_form" "a history file inside its session dir is found in every mix of source forms" "$CLI" "$REGRESSIONS"
+
+# A comparison loose enough to see past the forms (the folder of the history
+# file named like the session dir) takes every box of the new layout for an
+# old one, whose history folder is named by the same key.
+cat > "$SED_TMP" << 'SED'
+/^_history_bind_in_session_dir()/,/^}$/{
+  s@^  case "[$]hist" in "[$]sess"/\*) return 0 ;; esac$@  case "${hist%/*}" in */"${sess##*/}") return 0 ;; esac@
+}
+SED
+try "cpa_m3_history_new_layout_not_old" "a box on the host-only history store is never read as old in any mix of forms" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_bind_source_host_form()/,/^}$/{
+  s@^    /host_mnt/\*) _BIND_SRC_HOST="[$]{1#/host_mnt}" ;;$@    /host_mnt*) _BIND_SRC_HOST="${1#/host_mnt}" ;;@
+}
+SED
+try "cpa_m3_host_form_slash_only" "the host form of a bind source takes off host_mnt before a slash only" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_bind_source_host_form()/,/^}$/{
+  s@^    /host_mnt/\*) _BIND_SRC_HOST="[$]{1#/host_mnt}" ;;$@    /host_mnt/*) : ;;@
+}
+SED
+try "cpa_m3_host_form_strips" "the host form of a bind source takes off host_mnt before a slash only" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -17520,3 +17520,160 @@ echo "made=$(grep -c made "$MARK")"'
   assert_success
   assert_line "made=1"
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# v1.5.4 (CI round 6, M3): Docker Desktop reports most bind sources of a
+# stopped box in the form of its VM, the host path with /host_mnt before it,
+# and some as the plain host path, mixed in one container. The start checks
+# tested the reported text alone, so every source in VM form read as gone and
+# cleat start and cleat resume made the box again: what was installed in it was
+# lost and [setup] ran again. Every Linux engine reports the host form, so no
+# test saw it. A source is now read in both forms.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# A stopped box with every bind source present on the host, of the new layout
+# (the history store is host-only).
+_m3_box() {
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project"
+  M3_CN="$(container_name_for "$TEST_TEMP/project")"
+  M3_KEY="$(_derive_project_session_key "$TEST_TEMP/project")"
+  M3_S="$HOME/.claude/projects/$M3_KEY"
+  M3_H="$CLEAT_HISTORY_DIR/$M3_KEY/history.jsonl"
+  M3_SET="$CLEAT_RUN_DIR/$M3_CN/settings/settings.json"
+  M3_CJ="$CLEAT_PROJECTS_DIR/$M3_KEY/claude.json"
+  M3_CLIP="$CLEAT_RUN_DIR/$M3_CN/clip"
+  mkdir -p "$M3_S" "${M3_H%/*}" "${M3_SET%/*}" "${M3_CJ%/*}" "$M3_CLIP"
+  echo '{}' > "$M3_SET"
+  echo '{}' > "$M3_CJ"
+  : > "$M3_H"
+  is_running() { return 1; }
+  mock_docker_ps_a "$M3_CN"
+}
+
+# One inspect blob that answers all three checks of a start: bind|<source>
+# lines for _container_bind_sources_present, bare source lines for
+# _settings_overlay_intact and H/S lines for _history_bind_in_session_dir.
+# Each argument is v (VM form) or h (host form), one per source in the order
+# workspace, ~/.claude, settings.json, claude.json, session dir, history, clip.
+_m3_blob() {
+  local srcs i=0 f s out=""
+  srcs=("$TEST_TEMP/project" "$HOME/.claude" "$M3_SET" "$M3_CJ" "$M3_S" "$M3_H" "$M3_CLIP")
+  for f in "$@"; do
+    s="${srcs[$i]}"
+    [ "$f" = v ] && s="/host_mnt$s"
+    out+="bind|$s"$'\n'
+    case "$i" in
+      2|3) out+="$s"$'\n' ;;
+      4) out+="S$s"$'\n' ;;
+      5) out+="H$s"$'\n' ;;
+    esac
+    i=$((i + 1))
+  done
+  printf '%s' "$out"
+}
+
+@test "regression v1.5.4: cleat resume keeps a stopped box whose bind sources Docker reports under host_mnt" {
+  _m3_box
+  mock_docker_inspect "$(_m3_blob v v v v v v v)"
+  run cmd_resume "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "Recreating container"
+  run docker_calls
+  assert_output --partial "docker start $M3_CN"
+  refute_output --partial "docker rm -f $M3_CN"
+  run docker_run_calls
+  refute_output --partial "$M3_CN"
+}
+
+@test "regression v1.5.4: cleat start keeps a stopped box whose bind sources Docker reports under host_mnt" {
+  _m3_box
+  mock_docker_inspect "$(_m3_blob v v v v v v v)"
+  run cmd_start "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "Recreating container"
+  run docker_calls
+  assert_output --partial "docker start $M3_CN"
+  refute_output --partial "docker rm -f $M3_CN"
+  run docker_run_calls
+  refute_output --partial "$M3_CN"
+}
+
+@test "regression v1.5.4: a stopped box with its bind sources in both forms at once is kept" {
+  _m3_box
+  mock_docker_inspect "$(_m3_blob v h v h v h v)"
+  run cmd_resume "$TEST_TEMP/project"
+  assert_success
+  refute_output --partial "Recreating container"
+  run docker_calls
+  assert_output --partial "docker start $M3_CN"
+  refute_output --partial "docker rm -f $M3_CN"
+  run docker_run_calls
+  refute_output --partial "$M3_CN"
+}
+
+@test "regression v1.5.4: a bind source gone from the host and reported under host_mnt still recreates" {
+  _m3_box
+  local gone="$TEST_TEMP/run/com.apple.launchd.GONE/Listeners"
+  mock_docker_inspect "$(_m3_blob v h v h v h v; printf 'bind|/host_mnt%s\n' "$gone")"
+  run cmd_resume "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "Recreating container"
+  run docker_calls
+  assert_output --partial "docker rm -f $M3_CN"
+  refute_output --partial "docker start $M3_CN"
+}
+
+@test "regression v1.5.4: the settings overlay file is checked when Docker reports it under host_mnt" {
+  _m3_box
+  mock_docker_inspect "/host_mnt$M3_SET"
+  run _settings_overlay_intact "$M3_CN"
+  assert_success
+  rm -f "$M3_SET"
+  run _settings_overlay_intact "$M3_CN"
+  assert_failure
+  mkdir -p "$M3_SET"
+  run _settings_overlay_intact "$M3_CN"
+  assert_failure
+}
+
+@test "regression v1.5.4: a history file inside its session dir is found in every mix of source forms" {
+  _m3_box
+  local old="$M3_S/history.jsonl"
+  mock_docker_inspect "$(printf 'H%s\nS/host_mnt%s\n' "$old" "$M3_S")"
+  run _history_bind_in_session_dir "$M3_CN"
+  assert_success
+  mock_docker_inspect "$(printf 'H/host_mnt%s\nS%s\n' "$old" "$M3_S")"
+  run _history_bind_in_session_dir "$M3_CN"
+  assert_success
+  mock_docker_inspect "$(printf 'H/host_mnt%s\nS/host_mnt%s\n' "$old" "$M3_S")"
+  run _history_bind_in_session_dir "$M3_CN"
+  assert_success
+}
+
+@test "regression v1.5.4: a box on the host-only history store is never read as old in any mix of forms" {
+  _m3_box
+  local h s
+  for h in "$M3_H" "/host_mnt$M3_H"; do
+    for s in "$M3_S" "/host_mnt$M3_S"; do
+      mock_docker_inspect "$(printf 'H%s\nS%s\n' "$h" "$s")"
+      run _history_bind_in_session_dir "$M3_CN"
+      assert_failure
+    done
+  done
+}
+
+@test "regression v1.5.4: the host form of a bind source takes off host_mnt before a slash only" {
+  _bind_source_host_form "/host_mnt/Users/a/project"
+  assert_equal "$_BIND_SRC_HOST" "/Users/a/project"
+  _bind_source_host_form "/Users/a/project"
+  assert_equal "$_BIND_SRC_HOST" "/Users/a/project"
+  _bind_source_host_form "/host_mnt"
+  assert_equal "$_BIND_SRC_HOST" "/host_mnt"
+  _bind_source_host_form "/host_mntx/a"
+  assert_equal "$_BIND_SRC_HOST" "/host_mntx/a"
+  _bind_source_host_form "/a/host_mnt/b"
+  assert_equal "$_BIND_SRC_HOST" "/a/host_mnt/b"
+  _bind_source_host_form ""
+  assert_equal "$_BIND_SRC_HOST" ""
+}

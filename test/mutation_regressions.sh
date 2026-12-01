@@ -911,7 +911,7 @@ try "v0.12.1_drift_prompt_ansi" "drift recreate prompt interprets ANSI escapes"
 # `docker start` and the regression test's recreate assertions would fail.
 cat > "$SED_TMP" << 'SED'
 /^_settings_overlay_intact()/,/^}$/{
-  /\[\[ -f "\$src" \]\] || return 1/d
+  /\[\[ -f "\$hit" \]\] || return 1/d
 }
 SED
 try "v0.12.3_overlay_intact_per_file_check" "cmd_start auto-recreates when overlay dir survives but a file is missing"
@@ -1439,7 +1439,7 @@ try "v0.15.1_highlight_trailing_blank" "trailing blank separates the highlight" 
 # source check so it always reports present: the rotated-SSH-socket regression
 # then sees `docker start` instead of a recreate and fails.
 cat > "$SED_TMP" << 'SED'
-s#\[\[ -e "\$src" \]\] || return 1#true#
+s#^    \[\[ -e "\$src" \]\] && continue$#    continue#
 SED
 try "v0.15.1_bind_sources_vanished_recreates" "rotated SSH-agent socket after reboot recreates"
 

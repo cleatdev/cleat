@@ -2042,9 +2042,12 @@ try "vnext_caps_reader_no_trailing_newline" "caps reader keeps a final line" "$C
 # ceiling. Revert the `|| [[ -n "$line" ]]` fallback INSIDE
 # _read_section_from_file only (range-scoped so the caps/env readers are
 # untouched): the [resources] no-trailing-newline regression test then sees
-# an empty read and fails.
+# an empty read and fails. The reader takes the file whole and loops over a
+# here-string, which ends in a newline of its own, so the mutant also feeds
+# the text without one: the shape a reader of the file itself has.
 cat > "$SED_TMP" << 'SED'
 /^_read_section_from_file()/,/^}/ s#while IFS= read -r line || \[\[ -n "\$line" \]\]; do#while IFS= read -r line; do#
+/^_read_section_from_file()/,/^}/ s#^  done <<< "\$_text"$#  done < <(printf '%s' "$_text")#
 SED
 try "vnext_resources_reader_no_trailing_newline" "resources. reader keeps a final line" "$CLI" "$REGRESSIONS"
 
@@ -12544,7 +12547,7 @@ try "v154_spool_size_read_quiet" "a claimed spool leaves no error in the watcher
 cat > "$SED_TMP" << 'SED'
 /^_read_section_from_file()/,/^}$/{
   s@^  \[\[ -f "[$]file" && -r "[$]file" \]\] || return 0$@  [[ -r "$file" ]] || return 0@
-  s@^  done < <(_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")$@  done < "$file"@
+  s@^  { _text="[$](_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")"; } 2>/dev/null$@  _text="$(cat "$file")"@
 }
 SED
 try "v154_boxread_fingerprint_reader" "does not hang the launch fingerprint"
@@ -12552,7 +12555,7 @@ try "v154_boxread_fingerprint_reader" "does not hang the launch fingerprint"
 cat > "$SED_TMP" << 'SED'
 /^_cleat_section_present()/,/^}$/{
   s@^  \[\[ -f "[$]file" && -r "[$]file" \]\] || return 1$@  [[ -r "$file" ]] || return 1@
-  s@^  done < <(_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")$@  done < "$file"@
+  s@^  { _text="[$](_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")"; } 2>/dev/null$@  _text="$(cat "$file")"@
 }
 SED
 try "v154_boxread_section_present" "reader opens a FIFO"

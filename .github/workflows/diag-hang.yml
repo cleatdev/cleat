@@ -16,6 +16,11 @@
 # load.
 #
 # It runs only when this file itself changes on the branch.
+# 2026-12-01: the first proving run was green for the spinner (5725 runs on
+# two runners, none over one second, no flag left) and for the whole file
+# (eight rounds under load). The held line job met no failure but was cut at
+# its 40 minutes before it had counted 80 runs, so it is run once more by
+# the clock. The other jobs are gone.
 name: diag hang (temporary)
 
 on:
@@ -27,83 +32,6 @@ permissions:
   contents: read
 
 jobs:
-  spin:
-    name: prove spin ${{ matrix.load }}
-    runs-on: macos-15
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        load: [loaded, plain]
-    defaults:
-      run:
-        shell: /bin/bash --noprofile --norc -eo pipefail {0}
-    steps:
-      - uses: actions/checkout@v4
-      - name: The spinner started twice and stopped, for 25 minutes or until a run takes over 20 seconds
-        env:
-          LOAD: ${{ matrix.load }}
-        run: |
-          set +e
-          T="$RUNNER_TEMP/spin"
-          mkdir -p "$T/home"
-          sed 's/^set -euo pipefail$/:/' bin/cleat > "$T/cli_stripped"
-          cat > "$T/s.sh" <<SCRIPT
-          export HOME="$T/home"
-          source "$T/cli_stripped"
-          _is_tty() { return 0; }
-          spin "one" > /dev/null
-          first=\$_SPIN_PID
-          echo "loop1=\$first" >> "$T/pids"
-          spin "two" > /dev/null
-          echo "loop2=\$_SPIN_PID" >> "$T/pids"
-          if kill -0 "\$first" 2>/dev/null; then
-            echo "FIRST_LOOP_STILL_RUNNING"
-            spin_stop 0 "x" > /dev/null
-            exit 1
-          fi
-          spin_stop 0 "x" > /dev/null
-          echo "FIRST_LOOP_REAPED"
-          SCRIPT
-          L1="" L2="" L3=""
-          if [ "$LOAD" = loaded ]; then
-            ( while :; do :; done ) & L1=$!
-            ( while :; do :; done ) & L2=$!
-            ( while :; do :; done ) & L3=$!
-          fi
-          n=0 odd=0 hung=0 max=0 start=$SECONDS
-          while [ $((SECONDS - start)) -lt 1500 ] && [ "$hung" = 0 ]; do
-            n=$((n + 1))
-            : > "$T/pids"
-            /bin/bash "$T/s.sh" > "$T/out" 2> "$T/err" < /dev/null &
-            sp=$!
-            t0=$SECONDS
-            while kill -0 "$sp" 2>/dev/null && [ $((SECONDS - t0)) -le 20 ]; do sleep 0.1; done
-            took=$((SECONDS - t0))
-            [ "$took" -gt "$max" ] && max=$took
-            if kill -0 "$sp" 2>/dev/null; then
-              hung=1
-              echo "=== HUNG at run $n. The script said: $(cat "$T/out") / $(head -n 3 "$T/err")"
-              echo "    its notes: $(tr '\n' ' ' < "$T/pids")"
-              echo "    flags left: $(ls -A "$T/home/.config/cleat/state/spin" 2>/dev/null | tr '\n' ' ')"
-              echo "    pid ppid state pending blocked ignored caught command"
-              ps -axo pid=,ppid=,stat=,sig=,sigmask=,sigignore=,sigcatch=,command= | awk -v sp="$sp" '$1 == sp || $2 == sp { print "    " $0 }' | cut -c1-200
-              for c in $(ps -axo pid=,ppid= | awk -v sp="$sp" '$2 == sp { print $1 }'); do kill -KILL "$c" 2>/dev/null; done
-              kill -KILL "$sp" 2>/dev/null
-            else
-              wait "$sp"
-              rc=$?
-              if [ "$rc" != 0 ] || [ "$(cat "$T/out")" != FIRST_LOOP_REAPED ]; then
-                odd=$((odd + 1))
-                [ "$odd" -gt 5 ] || echo "odd at run $n: rc=$rc out=$(cat "$T/out") err=$(head -n 2 "$T/err")"
-              fi
-            fi
-          done
-          [ -z "$L1" ] || kill "$L1" "$L2" "$L3" 2>/dev/null
-          left="$(ls -A "$T/home/.config/cleat/state/spin" 2>/dev/null | wc -l | tr -d ' ')"
-          echo "runs: $n, odd: $odd, hung: $hung, longest: $max s, flags left: $left, in $((SECONDS - start)) s"
-          [ "$hung" = 0 ] && [ "$odd" = 0 ] && [ "$left" = 0 ] || exit 1
-
   held:
     name: prove held line
     runs-on: macos-15
@@ -115,14 +43,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: The held line test 80 times beside three busy shells, until it fails
+      - name: The held line test beside three busy shells for 25 minutes, until it fails
         run: |
           set +e
           ( while :; do :; done ) & L1=$!
           ( while :; do :; done ) & L2=$!
           ( while :; do :; done ) & L3=$!
           n=0 bad=0 start=$SECONDS
-          while [ "$n" -lt 80 ] && [ "$bad" = 0 ]; do
+          while [ $((SECONDS - start)) -lt 1500 ] && [ "$bad" = 0 ]; do
             n=$((n + 1))
             /bin/bash test/bats/bin/bats --tap --filter 'held-additions line names' test/unit/terminal_ux.bats > "$RUNNER_TEMP/held.tap" 2>&1 < /dev/null
             rc=$?
@@ -136,58 +64,3 @@ jobs:
           echo "runs: $n, failed: $bad, in $((SECONDS - start)) s"
           [ "$bad" = 0 ] || exit 1
 
-  file:
-    name: prove terminal_ux.bats
-    runs-on: macos-15
-    timeout-minutes: 75
-    defaults:
-      run:
-        shell: /bin/bash --noprofile --norc -eo pipefail {0}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Tools the suite leg installs
-        run: |
-          brew list socat >/dev/null 2>&1 || brew install socat
-          brew list tmux >/dev/null 2>&1 || brew install tmux
-      - name: terminal_ux.bats eight times beside three busy shells
-        run: |
-          set +e
-          ( while :; do :; done ) & L1=$!
-          ( while :; do :; done ) & L2=$!
-          ( while :; do :; done ) & L3=$!
-          bad=0 i=1
-          while [ "$i" -le 8 ] && [ "$bad" = 0 ]; do
-            tap="$RUNNER_TEMP/tux.$i.tap"
-            /bin/bash test/bats/bin/bats --tap test/unit/terminal_ux.bats > "$tap" 2>&1 < /dev/null &
-            bp=$!
-            t0=$SECONDS
-            while kill -0 "$bp" 2>/dev/null && [ $((SECONDS - t0)) -lt 420 ]; do sleep 2; done
-            if kill -0 "$bp" 2>/dev/null; then
-              bad=1
-              echo "=== HUNG in round $i: terminal_ux.bats did not end in 420 s. The last lines bats wrote:"
-              tail -n 8 "$tap"
-              ps -axo pid=,ppid=,stat=,etime=,command= > "$RUNNER_TEMP/ps.txt"
-              echo "=== what descends from bats (pid ppid state elapsed command)"
-              awk -v root="$bp" '
-                { pp[$1] = $2; line[$1] = $0 }
-                END {
-                  for (p in pp) {
-                    q = p; n = 0
-                    while (q != root && q != 1 && q != "" && n < 60) { q = pp[q]; n++ }
-                    if (q == root) print line[p]
-                  }
-                }' "$RUNNER_TEMP/ps.txt" | sort -n | cut -c1-600
-              kill -KILL "$bp" 2>/dev/null
-              break
-            fi
-            wait "$bp"
-            rc=$?
-            echo "round $i: terminal_ux rc=$rc in $((SECONDS - t0)) s, $(grep -c '^ok ' "$tap") ok, $(grep -c '^not ok ' "$tap") not ok"
-            if [ "$rc" != 0 ]; then bad=1; grep -A 14 '^not ok ' "$tap" | head -n 60; fi
-            i=$((i + 1))
-          done
-          kill "$L1" "$L2" "$L3" 2>/dev/null
-          echo "rounds run: $((i - 1)), failed or hung: $bad"
-          [ "$bad" = 0 ] || exit 1

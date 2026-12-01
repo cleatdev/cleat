@@ -338,6 +338,34 @@ EOF
   docker rm -f "$cname" >/dev/null 2>&1 || true
 }
 
+# ── v1.5.4: a stopped box starts again as the same container ───────────────
+# Docker Desktop reports most bind sources of a stopped box under /host_mnt and
+# cleat read them as gone, so every start made the box again. Only a real engine
+# says which form it reports: each engine leg of CI runs this. A recreate fails
+# with the mounts the engine reported for the stopped box.
+@test "integration: a stopped box starts again as the same container" {
+  cd "$INT_PROJECT"
+  run "$CLI" run
+  assert_success
+  local cname before after mounts
+  cname="$(int_cname)"
+  before="$(docker inspect -f '{{.Id}}' "$cname")"
+  run "$CLI" stop
+  assert_success
+  mounts="$(docker inspect -f '{{range .Mounts}}{{.Type}} {{.Source}} | {{end}}' "$cname")"
+  # No terminal, so the session itself ends at once: what is asserted is what
+  # happened before it.
+  run _portable_timeout 180 "$CLI" start < /dev/null
+  if [[ "$output" == *"Recreating container"* ]]; then
+    echo "# the stopped box was made again. The engine reported: $mounts" >&3
+  fi
+  refute_output --partial "Recreating container"
+  assert_output --partial "Claude launched"
+  after="$(docker inspect -f '{{.Id}}' "$cname")"
+  assert_equal "$after" "$before"
+  docker rm -f "$cname" >/dev/null 2>&1 || true
+}
+
 # ── v1.5.4: clipboard readiness is written inside the box ──────────────────
 # The host used to touch .host-ready in the clip dir the box has read-write, so
 # a link renamed over it had the host create or re-stamp a file the box chose.

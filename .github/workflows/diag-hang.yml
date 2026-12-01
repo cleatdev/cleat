@@ -1,0 +1,100 @@
+# TEMPORARY. Remove before the release.
+#
+# The macOS suite leg was cut at its step limit on 2026-12-01: terminal_ux.bats
+# hung for 42 minutes after 15 files had passed, on code that had passed the
+# same leg the run before. The suite prints a file's lines only when the file
+# ends, so the run did not say which test hung. This job runs that file again
+# and again on the same runner image. When a round does not end in seven
+# minutes it prints the last test bats reported, the processes that are left
+# and the files the youngest shells hold open, then fails.
+#
+# It runs only when this file itself changes on the branch.
+name: diag hang (temporary)
+
+on:
+  push:
+    branches: [egress-stage3]
+    paths: ['.github/workflows/diag-hang.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  loop:
+    name: diag ${{ matrix.mode }}
+    runs-on: macos-15
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [alone, alone-loaded, after-provision, after-provision-loaded]
+    defaults:
+      run:
+        shell: /bin/bash --noprofile --norc -eo pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Tools the suite leg installs
+        run: |
+          brew list socat >/dev/null 2>&1 || brew install socat
+          brew list tmux >/dev/null 2>&1 || brew install tmux
+      - name: Run terminal_ux.bats until a round hangs or 44 minutes pass
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          set +e
+          L1="" L2=""
+          case "$MODE" in
+            *loaded)
+              ( while :; do :; done ) & L1=$!
+              ( while :; do :; done ) & L2=$!
+              echo "two shells spin beside the rounds: $L1 $L2" ;;
+          esac
+          pre=""
+          case "$MODE" in after-provision*) pre="nuke provision" ;; esac
+          hung=0 i=1 start=$SECONDS
+          while [ $((SECONDS - start)) -lt 2640 ]; do
+            for p in $pre; do
+              /bin/bash test/bats/bin/bats --tap "test/unit/$p.bats" > "$RUNNER_TEMP/pre.tap" 2>&1 < /dev/null
+              echo "round $i: $p rc=$? ($(grep -c '^ok ' "$RUNNER_TEMP/pre.tap") ok)"
+            done
+            tap="$RUNNER_TEMP/tux.$i.tap"
+            /bin/bash test/bats/bin/bats --tap test/unit/terminal_ux.bats > "$tap" 2>&1 < /dev/null &
+            bp=$!
+            t0=$SECONDS
+            while kill -0 "$bp" 2>/dev/null && [ $((SECONDS - t0)) -lt 420 ]; do sleep 2; done
+            if kill -0 "$bp" 2>/dev/null; then
+              hung=1
+              echo "=== HUNG in round $i: terminal_ux.bats did not end in 420 s. The last lines bats wrote:"
+              tail -n 8 "$tap"
+              ps -axo pid=,ppid=,stat=,etime=,command= > "$RUNNER_TEMP/ps.txt"
+              echo "=== what descends from bats (pid ppid state elapsed command)"
+              awk -v root="$bp" '
+                { pp[$1] = $2; line[$1] = $0 }
+                END {
+                  for (p in pp) {
+                    q = p; n = 0
+                    while (q != root && q != 1 && q != "" && n < 60) { q = pp[q]; n++ }
+                    if (q == root) print line[p]
+                  }
+                }' "$RUNNER_TEMP/ps.txt" | sort -n | cut -c1-600
+              echo "=== every shell and every sleep, whoever its parent is"
+              awk '{ c = $5; sub(/.*\//, "", c) } c == "bash" || c == "sh" || c == "sleep" || c == "-bash"' "$RUNNER_TEMP/ps.txt" | sort -n | cut -c1-600 | tail -n 60
+              echo "=== the files the six youngest shells hold open"
+              for p in $(awk '{ c = $5; sub(/.*\//, "", c) } c == "bash" { print $1 }' "$RUNNER_TEMP/ps.txt" | sort -n | tail -n 6); do
+                echo "--- lsof -p $p"
+                lsof -p "$p" 2>/dev/null | awk 'NR == 1 || $4 ~ /^[0-9]+[rwu]?$/' | cut -c1-220 | head -n 30
+              done
+              kill -KILL "$bp" 2>/dev/null
+              break
+            fi
+            wait "$bp"
+            rc=$?
+            echo "round $i: terminal_ux rc=$rc in $((SECONDS - t0)) s, $(grep -c '^ok ' "$tap") ok, $(grep -c '^not ok ' "$tap") not ok"
+            if [ "$rc" != 0 ]; then grep -A 14 '^not ok ' "$tap" | head -n 60; fi
+            i=$((i + 1))
+          done
+          [ -z "$L1" ] || kill "$L1" "$L2" 2>/dev/null
+          echo "rounds run: $((i - 1)), hung: $hung"
+          [ "$hung" = 0 ] || exit 1

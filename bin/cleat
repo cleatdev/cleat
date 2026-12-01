@@ -994,7 +994,12 @@ _C1_UTF8=($'\302\200' $'\302\201' $'\302\202' $'\302\203' $'\302\204' $'\302\205
           $'\302\230' $'\302\231' $'\302\232' $'\302\233' $'\302\234' $'\302\235' $'\302\236' $'\302\237')
 
 # ── Spinner ────────────────────────────────────────────────────────────────
+# _SPIN_PID is the frame loop of the running spinner. _SPIN_FLAG is the name
+# of its stop flag (see _spin_flag_new) and _SPIN_SEQ numbers the spinners of
+# this shell so that every one has a flag of its own.
 _SPIN_PID=""
+_SPIN_FLAG=""
+_SPIN_SEQ=0
 
 _is_tty() { [[ -t 1 ]]; }
 
@@ -1233,6 +1238,12 @@ spin() {
   # A second spin() before spin_stop would orphan the first frame loop and
   # interleave two \r-animations into garbage. Stop the old one first.
   [[ -n "${_SPIN_PID:-}" ]] && _cleanup_spin
+  # A loop that cannot be stopped for certain is not started: with no flag
+  # the message prints once, the way it does off a terminal.
+  if ! _spin_flag_new; then
+    info "$msg"
+    return
+  fi
   local frames
   if _has_unicode; then
     frames=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
@@ -1240,15 +1251,24 @@ spin() {
     frames=('-' '\' '|' '/')
   fi
   _cursor_hide
-  local _spin_parent=$$
+  local _spin_parent=$$ _spin_flag=$_SPIN_FLAG
   (
     trap 'exit 0' TERM INT
     local i=0
-    while kill -0 "$_spin_parent" 2>/dev/null; do
+    # The flag is read before every frame by a builtin. It is what ends the
+    # loop for certain: a TERM sent right after the fork can be lost on a
+    # Mac. A shell that ignored TERM on entry cannot trap it at all.
+    while [[ ! -e "$_spin_flag" ]] && kill -0 "$_spin_parent" 2>/dev/null; do
       printf "\r  ${BLUE}%s${RESET} %s" "${frames[$i]}" "$msg"
       i=$(( (i + 1) % ${#frames[@]} ))
       sleep 0.08
     done
+    # Stopped by the flag: the stop erases the line and removes the flag
+    # once its wait is over. A parent that died after making it cannot.
+    if [[ -e "$_spin_flag" ]]; then
+      kill -0 "$_spin_parent" 2>/dev/null || rm -f "$_spin_flag" 2>/dev/null
+      exit 0
+    fi
     # Parent died without spin_stop (SIGKILL, hard crash): erase the frame and
     # restore the cursor instead of overwriting the shell prompt every 80 ms
     # with the cursor left hidden. The old spinner was un-disownable spam.
@@ -1261,12 +1281,67 @@ spin() {
   # no-op race).
 }
 
+# Put the name of a new stop flag in _SPIN_FLAG, or fail when none can be
+# made. The flag lives in a directory of cleat's own state that only the user
+# can write (made with umask 077, owned by the user, not a link), never under
+# a world-writable one where a planted link would make the redirect truncate
+# another file. The name holds the shell, a number and a random part, so two
+# spinners never share one. Making it once here proves the stop can make it.
+# Removing it at once clears a flag that a killed process left under the
+# same name, which would otherwise end the new loop before its first frame.
+_spin_flag_new() {
+  local d="$CLEAT_STATE_DIR/spin" f
+  _SPIN_FLAG=""
+  if [[ ! -d "$d" ]]; then
+    ( umask 077; mkdir -p "$d" ) 2>/dev/null || return 1
+  fi
+  [[ -d "$d" && ! -L "$d" && -O "$d" && -w "$d" ]] || return 1
+  _SPIN_SEQ=$(( _SPIN_SEQ + 1 ))
+  f="$d/${BASHPID:-$$}.$_SPIN_SEQ.$RANDOM"
+  { : > "$f"; } 2>/dev/null || return 1
+  rm -f "$f" 2>/dev/null || return 1
+  [[ ! -e "$f" && ! -L "$f" ]] || return 1
+  _SPIN_FLAG=$f
+}
+
+# Stop the frame loop of the running spinner. The one way spin_stop and
+# _cleanup_spin stop it. The flag is made by a builtin, so the stop needs no
+# fork. The loop reads it before its next frame. TERM still goes too: it
+# ends the loop sooner where it lands. The wait keeps a last frame from
+# printing after the line of the result. It ends on every path. The loop
+# reads the flag within one frame (80 ms) whether or not the TERM arrived.
+# A loop already gone is reaped at once. A wait cut short by a trapped
+# signal is taken up again only while the loop is still there (a pid that is
+# no child of this shell ends the wait with 127). Where the flag cannot be
+# made after all the loop gets TERM then KILL and nothing waits for it, since
+# a wait on a signal alone can last for ever.
+_spin_halt() {
+  local pid="${_SPIN_PID:-}" flag="${_SPIN_FLAG:-}" rc=0
+  _SPIN_PID=""
+  _SPIN_FLAG=""
+  [[ -n "$pid" ]] || return 0
+  if [[ -n "$flag" ]] && { : > "$flag"; } 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+    while :; do
+      rc=0
+      wait "$pid" 2>/dev/null || rc=$?
+      (( rc > 128 )) || break
+      kill -0 "$pid" 2>/dev/null || break
+    done
+    rm -f "$flag" 2>/dev/null || true
+  else
+    # Disowned first, or bash reports the KILL as a line of its own.
+    disown "$pid" 2>/dev/null || true
+    kill "$pid" 2>/dev/null || true
+    kill -KILL "$pid" 2>/dev/null || true
+  fi
+  return 0
+}
+
 spin_stop() {
   local code="$1" ok_msg="$2" fail_msg="${3:-$2}"
   if [[ -n "$_SPIN_PID" ]]; then
-    kill "$_SPIN_PID" 2>/dev/null || true
-    wait "$_SPIN_PID" 2>/dev/null || true
-    _SPIN_PID=""
+    _spin_halt
     _cursor_show
   fi
   if ! _is_tty; then
@@ -1281,11 +1356,7 @@ spin_stop() {
 }
 
 _cleanup_spin() {
-  if [[ -n "${_SPIN_PID:-}" ]]; then
-    kill "$_SPIN_PID" 2>/dev/null || true
-    wait "$_SPIN_PID" 2>/dev/null || true
-    _SPIN_PID=""
-  fi
+  _spin_halt
   _cursor_show
 }
 

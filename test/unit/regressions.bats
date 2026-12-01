@@ -17054,3 +17054,161 @@ FIXTURE
   assert_line --index 0 "hook rc=0 phys=$phys/real/afile"
   assert_line --index 1 "best=$phys/real/missing/leaf"
 }
+
+# Found by the diagnostic rounds on macOS (2026-12-01). The stop of a spinner
+# sent its frame loop TERM and waited for it. The loop ended only on that
+# TERM or when its parent was gone. On a loaded Mac a TERM sent right after
+# the fork was lost about once in 850 runs and cleat stood for good with the
+# loop turning under it. The released spinner is the same code. On Linux the
+# same picture without a race: a shell that ignored TERM on entry cannot trap
+# it, so the stop's TERM does nothing. The loop now reads a flag the stop
+# makes before every frame.
+#
+# Runs SCRIPT (with the CLI copy as $1) under a parent that ignores TERM, the
+# way the lead showed it, with no timeout tool between the trap and the
+# script (GNU timeout hands its child the default again and hides it). The
+# bound is the test's own: the script has two seconds. Past them the script
+# and all under it are killed by pid and a line of the output says so.
+_spin_run_term_ignored() {
+  local script="$1" copy="$TEST_TEMP/spin-cli" pid i kids k
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$copy"
+  ( trap '' TERM; exec "$BASH" "$script" "$copy" > "$TEST_TEMP/spin-out" 2>&1 < /dev/null ) &
+  pid=$!
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kids="$(ps -A -o pid=,ppid= | awk -v root="$pid" '
+      { pp[$1] = $2 }
+      END { for (p in pp) { q = p; n = 0
+              while (q != root && q != "" && q > 1 && n < 50) { q = pp[q]; n++ }
+              if (q == root && p != root) print p } }')"
+    kill -KILL "$pid" 2>/dev/null || true
+    for k in $kids; do kill -KILL "$k" 2>/dev/null || true; done
+    wait "$pid" 2>/dev/null || true
+    echo "STILL_THERE_AFTER_TWO_SECONDS" >> "$TEST_TEMP/spin-out"
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+@test "regression vNEXT: the stop of a spinner waited for good on a frame loop that a TERM could not end" {
+  cat > "$TEST_TEMP/spin-twice.sh" <<'EOF'
+source "$1"
+_is_tty() { return 0; }
+spin "one" > /dev/null
+spin "two" > /dev/null
+spin_stop 0 "x" > /dev/null
+echo "SPIN_STOPPED"
+EOF
+  _spin_run_term_ignored "$TEST_TEMP/spin-twice.sh"
+  run cat "$TEST_TEMP/spin-out"
+  assert_output "SPIN_STOPPED"
+}
+
+@test "regression vNEXT: a stop that cannot make the flag of the spinner does not wait for a loop only a signal can end" {
+  cat > "$TEST_TEMP/spin-noflag.sh" <<'EOF'
+source "$1"
+_is_tty() { return 0; }
+spin "one" > /dev/null
+loop=$_SPIN_PID
+rm -rf "$CLEAT_STATE_DIR/spin"
+spin_stop 0 "x" > /dev/null
+sleep 0.3
+kill -0 "$loop" 2>/dev/null && echo "LOOP_LEFT"
+echo "SPIN_STOPPED"
+EOF
+  _spin_run_term_ignored "$TEST_TEMP/spin-noflag.sh"
+  run cat "$TEST_TEMP/spin-out"
+  assert_output "SPIN_STOPPED"
+}
+
+@test "regression vNEXT: where the flag of a spinner cannot be made no frame loop starts and the message prints once" {
+  local how
+  for how in file link; do
+    rm -rf "$HOME/.config/cleat/state"
+    mkdir -p "$HOME/.config/cleat/state" "$TEST_TEMP/elsewhere"
+    if [ "$how" = file ]; then
+      : > "$HOME/.config/cleat/state/spin"
+    else
+      ln -s "$TEST_TEMP/elsewhere" "$HOME/.config/cleat/state/spin"
+    fi
+    run env HOME="$HOME" "$BASH" -c 'sed "s/^set -euo pipefail\$/:/" "$1" > "$2"
+      source "$2"
+      _is_tty() { return 0; }
+      spin "Building image..."
+      printf "loop=[%s]\n" "$_SPIN_PID"
+      spin_stop 0 "Image ready" > /dev/null' _ "$CLI" "$TEST_TEMP/spin-cli"
+    assert_success
+    assert_line "loop=[]"
+    run grep -c "Building image" <<< "$output"
+    assert_output 1
+  done
+}
+
+@test "regression vNEXT: a spinner flag left by a killed process does not keep the next spinner of its name from turning" {
+  local d="$HOME/.config/cleat/state/spin"
+  run env HOME="$HOME" "$BASH" -c 'sed "s/^set -euo pipefail\$/:/" "$1" > "$2"
+      source "$2"
+      _is_tty() { return 0; }
+      ( umask 077; mkdir -p "$CLEAT_STATE_DIR/spin" )
+      RANDOM=7; r=$RANDOM; RANDOM=7
+      : > "$CLEAT_STATE_DIR/spin/$$.1.$r"
+      spin "x" > /dev/null
+      [ "$_SPIN_FLAG" = "$CLEAT_STATE_DIR/spin/$$.1.$r" ] && echo SAME_NAME
+      sleep 0.3
+      kill -0 "$_SPIN_PID" 2>/dev/null && echo TURNING
+      spin_stop 0 "x" > /dev/null' _ "$CLI" "$TEST_TEMP/spin-cli"
+  assert_success
+  assert_line "SAME_NAME"
+  assert_line "TURNING"
+  run ls -A "$d"
+  assert_output ""
+}
+
+@test "regression vNEXT: a frame loop whose parent died after the stop made its flag removes the flag" {
+  local d="$HOME/.config/cleat/state/spin" loop
+  cat > "$TEST_TEMP/spin-orphan-flag.sh" <<'EOF'
+source "$1"
+_is_tty() { return 0; }
+spin "x" > /dev/null
+echo "$_SPIN_PID" > "$2"
+kill -STOP "$_SPIN_PID"
+: > "$_SPIN_FLAG"
+kill -9 $$
+EOF
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$TEST_TEMP/spin-cli"
+  HOME="$HOME" "$BASH" "$TEST_TEMP/spin-orphan-flag.sh" "$TEST_TEMP/spin-cli" "$TEST_TEMP/spin-pid" > /dev/null 2>&1 || true
+  loop="$(cat "$TEST_TEMP/spin-pid")"
+  kill -CONT "$loop" 2>/dev/null || true
+  process_exited "$loop" || true
+  kill -KILL "$loop" 2>/dev/null || true
+  run ls -A "$d"
+  assert_output ""
+}
+
+@test "regression vNEXT: the stop of a spinner waits again when a trapped signal cuts its wait short" {
+  cat > "$TEST_TEMP/spin-usr1.sh" <<'EOF'
+source "$1"
+_is_tty() { return 0; }
+trap ':' USR1
+spin "x" > /dev/null
+loop=$_SPIN_PID
+flag=$_SPIN_FLAG
+kill -STOP "$loop"
+me=$$
+( i=0
+  while [ ! -e "$flag" ] && [ "$i" -lt 100 ]; do sleep 0.02; i=$((i + 1)); done
+  sleep 0.2
+  kill -USR1 "$me"
+  sleep 0.3
+  kill -CONT "$loop" ) &
+spin_stop 0 "x" > /dev/null
+kill -0 "$loop" 2>/dev/null && echo "LOOP_OUTLIVED_STOP"
+wait
+echo "SPIN_STOPPED"
+EOF
+  _spin_run_term_ignored "$TEST_TEMP/spin-usr1.sh"
+  run cat "$TEST_TEMP/spin-out"
+  assert_output "SPIN_STOPPED"
+}

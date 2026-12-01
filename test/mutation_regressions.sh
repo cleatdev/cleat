@@ -28604,6 +28604,92 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "ck_phys_or_best_devfd" "a link of the workspace to a name under /dev/fd/ ended the host" "$CLI" "$REGRESSIONS"
 
+# The stop of a spinner (CI round 5, V1). Each bite takes one part of the
+# flag away. The tests that a mutant hangs run their subject under a bound of
+# their own, so the entry fails in seconds rather than standing.
+# The loop no longer reads the flag: only the TERM can end it.
+cat > "$SED_TMP" << 'SED'
+/^spin()/,/^}$/{
+  s@^    while [[][[] ! -e "[$]_spin_flag" []][]] && kill -0@    while kill -0@
+}
+SED
+try "cna_spin_loop_reads_flag" "the stop of a spinner waited for good on a frame loop that a TERM" "$CLI" "$REGRESSIONS"
+
+# The stop no longer makes the flag.
+cat > "$SED_TMP" << 'SED'
+/^_spin_halt()/,/^}$/{
+  s@^  if [[][[] -n "[$]flag" []][]] && { : > "[$]flag"; } 2>/dev/null; then$@  if [[ -n "$flag" ]]; then@
+}
+SED
+try "cna_spin_halt_makes_flag" "the stop of a spinner waited for good on a frame loop that a TERM" "$CLI" "$REGRESSIONS"
+
+# Where the stop cannot make the flag a TERM alone is left to end the loop.
+cat > "$SED_TMP" << 'SED'
+/^_spin_halt()/,/^}$/{
+  s@^    kill -KILL "[$]pid" 2>/dev/null || true$@    :@
+}
+SED
+try "cna_spin_halt_noflag_nowait" "a stop that cannot make the flag of the spinner does not wait" "$CLI" "$REGRESSIONS"
+
+# A loop is started where no flag can be made.
+cat > "$SED_TMP" << 'SED'
+/^spin()/,/^}$/{
+  s@^  if ! _spin_flag_new; then$@  if ! _spin_flag_new \&\& false; then@
+}
+SED
+try "cna_spin_noflag_noloop" "where the flag of a spinner cannot be made no frame loop starts" "$CLI" "$REGRESSIONS"
+
+# Where no flag can be made the message does not print at all.
+cat > "$SED_TMP" << 'SED'
+/^spin()/,/^}$/{
+  /^  if ! _spin_flag_new; then$/{
+    n
+    s@^    info "[$]msg"$@    :@
+  }
+}
+SED
+try "cna_spin_noflag_message" "where the flag of a spinner cannot be made no frame loop starts" "$CLI" "$REGRESSIONS"
+
+# The directory of the flags may be a link.
+cat > "$SED_TMP" << 'SED'
+/^_spin_flag_new()/,/^}$/{
+  s@^  [[][[] -d "[$]d" && ! -L "[$]d" && @  [[ -d "$d" \&\& @
+}
+SED
+try "cna_spin_flag_dir_link" "where the flag of a spinner cannot be made no frame loop starts" "$CLI" "$REGRESSIONS"
+
+# A flag left under the same name is not cleared.
+cat > "$SED_TMP" << 'SED'
+/^_spin_flag_new()/,/^}$/{
+  s@^  rm -f "[$]f" 2>/dev/null || return 1$@  :@
+}
+SED
+try "cna_spin_flag_stale" "a spinner flag left by a killed process does not keep the next spinner" "$CLI" "$REGRESSIONS"
+
+# The stop leaves its flag behind.
+cat > "$SED_TMP" << 'SED'
+/^_spin_halt()/,/^}$/{
+  s@^    rm -f "[$]flag" 2>/dev/null || true$@    :@
+}
+SED
+try "cna_spin_halt_removes_flag" "a spinner flag left by a killed process does not keep the next spinner" "$CLI" "$REGRESSIONS"
+
+# A loop whose parent died after the stop made its flag leaves it.
+cat > "$SED_TMP" << 'SED'
+/^spin()/,/^}$/{
+  s@^      kill -0 "[$]_spin_parent" 2>/dev/null || rm -f "[$]_spin_flag" 2>/dev/null$@      :@
+}
+SED
+try "cna_spin_orphan_removes_flag" "a frame loop whose parent died after the stop made its flag" "$CLI" "$REGRESSIONS"
+
+# A wait cut short by a trapped signal is not taken up again.
+cat > "$SED_TMP" << 'SED'
+/^_spin_halt()/,/^}$/{
+  s@^      (( rc > 128 )) || break$@      break@
+}
+SED
+try "cna_spin_halt_wait_again" "the stop of a spinner waits again when a trapped signal cuts its wait" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

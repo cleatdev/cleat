@@ -1811,9 +1811,11 @@ SED
 try "vnext_spin_nested_guard" "second spin stops the first frame loop" "$CLI" "$TERMINAL_UX_BATS"
 
 # vnext: the frame loop must exit on its own when its parent dies without
-# spin_stop. Make it loop forever: the orphan-spinner test fails.
+# spin_stop. Make it loop forever: the orphan-spinner test fails. Anchored on
+# the head the flag of the stop added: the loop reads the flag, then whether
+# its parent lives.
 cat > "$SED_TMP" << 'SED'
-s|while kill -0 "\$_spin_parent" 2>/dev/null; do|while true; do|
+/^spin()/,/^}$/ s|&& kill -0 "\$_spin_parent" 2>/dev/null; do|\&\& true; do|
 SED
 try "vnext_spin_parent_liveness" "frame loop exits on its own" "$CLI" "$TERMINAL_UX_BATS"
 

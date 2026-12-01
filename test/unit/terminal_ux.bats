@@ -454,6 +454,10 @@ _summary_old_pin() {
   run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
   assert_success
   _plain_output
+  # A lookup of the catalogue that left its writer still writing put
+  # "printf: write error: Broken pipe" between the row and this line on a
+  # loaded Mac, in about half the runs.
+  refute_output --partial "write error"
   # A sub-line of the row at its 14-space indent. _plain_output rewrites
   # output and not lines, so the line is matched with its newline.
   assert_output --partial $'\n''              1 new host in pack "github" held. Run cleat egress review.'

@@ -16286,7 +16286,14 @@ _lines_then_more() {                     # <lines> [<format of one more line>]
   # writer that is a command or a function among it.
   local awkf="$BATS_TEST_DIRNAME/../fixtures/pipe_into_leaver.awk" f copy n
   local files="bin/cleat install.sh docker/entrypoint.sh docker/open-bridge docker/clip docker/clip-daemon docker/cleat-egress-shim"
-  run bash -c 'cd "$1" && LC_ALL=C awk -f "$2" $3' _ "$PROJECT_ROOT" "$awkf" "$files"
+  # One loop of the product may leave while a function writes to it: the
+  # hook bridge's. Its writer is _read_bounded at an offset, whose bytes come
+  # from tail and head with their stderr on /dev/null and an || true behind,
+  # and nothing reads the status of a process substitution. It reads a byte
+  # window chunk by chunk, so taking it whole into a variable would change
+  # what a trailing empty line counts. A new loop of the shape fails here
+  # until someone looks at it.
+  run bash -c 'cd "$1" && LC_ALL=C awk -v allowed=_hook_bridge_watcher -f "$2" $3' _ "$PROJECT_ROOT" "$awkf" "$files"
   assert_success
   assert_output ""
   # It reads each of those files to its end: the shape behind the last line
@@ -17211,4 +17218,239 @@ EOF
   _spin_run_term_ignored "$TEST_TEMP/spin-usr1.sh"
   run cat "$TEST_TEMP/spin-out"
   assert_output "SPIN_STOPPED"
+}
+
+# Found by the diagnostic rounds on macOS (2026-12-01). The launch summary
+# held "printf: write error: Broken pipe" between the Egress row and the
+# held line in about half the runs on a loaded Mac. The lookups of the egress
+# catalogue read it behind a process substitution and returned at their
+# match while the printf of the whole catalogue still wrote. A pipe of Linux
+# took the write at once, a pipe of a Mac in parts. Rule 16 in a shape its
+# guard did not see. The same shape stood in six more loops. Each now takes
+# its writer's output whole first and reads a here-string.
+#
+# The stand-in writers mark a file when they start, print what the reader
+# looks for, then more than a pipe holds, then mark the file again once
+# their last write has landed. A writer whose reader left at the match fails
+# at the next write, by the signal or by a write error. The && then keeps it
+# from the second mark, so the marks of a cut writer do not pair up. Every
+# one runs in a child under the strict mode with a trap on EXIT, the way the
+# binary runs.
+_v2_filler() {
+  awk 'BEGIN { for (i = 0; i < 6000; i++) printf "zz\tfiller%d.example\tB\t-\t-\t-\tFiller of a pipe\n", i }'
+}
+
+# Runs <script> in a child bash that sourced the CLI. MARK names the file a
+# stand-in marks. $1 of the script is the copy of the CLI.
+_v2_run() {
+  sed 's/^set -euo pipefail$/:/' "$CLI" > "$TEST_TEMP/v2-cli"
+  declare -f _v2_filler > "$TEST_TEMP/v2-filler.bash"
+  printf '%s\n' "$1" > "$TEST_TEMP/v2-script.bash"
+  rm -f "$TEST_TEMP/v2-mark"
+  run env HOME="$HOME" MARK="$TEST_TEMP/v2-mark" T="$TEST_TEMP" "$BASH" -c '
+    source "$1" > /dev/null 2>&1
+    source "$2"
+    set -euo pipefail
+    trap ":" EXIT
+    source "$3"' _ "$TEST_TEMP/v2-cli" "$TEST_TEMP/v2-filler.bash" "$TEST_TEMP/v2-script.bash"
+}
+
+# Every write of a stand-in that started has finished.
+_v2_assert_whole() {
+  local n
+  run grep -c started "$TEST_TEMP/v2-mark"
+  refute_output "0"
+  n="$output"
+  run grep -c finished "$TEST_TEMP/v2-mark"
+  assert_output "$n"
+}
+
+@test "regression vNEXT: a lookup in the egress catalogue left the writer of the catalogue still writing" {
+  local call want
+  for call in "_egress_host_pack api.anthropic.com=claude" \
+              "_egress_host_word api.anthropic.com=contained" \
+              "_egress_pin_class_key api.anthropic.com=B" \
+              "_egress_cert_siblings api.anthropic.com=api.anthropic.com"; do
+    want="${call#*=}"
+    _v2_run '
+eval "_real_records() $(declare -f _egress_catalogue_records | sed 1d)"
+_egress_catalogue_records() {
+  echo started >> "$MARK"
+  _real_records
+  _v2_filler && echo finished >> "$MARK"
+}
+printf "got=%s\n" "$('"${call%%=*}"')"'
+    assert_success
+    assert_line "got=$want"
+    _v2_assert_whole
+  done
+}
+
+@test "regression vNEXT: the check of the egress catalogue left its writer still writing at a refused token" {
+  _v2_run '
+_egress_pack_catalogue() {
+  echo started >> "$MARK"
+  printf "probe\tprobe.example\tB\topen-tenancyy\th1+h2, 2026-09-21\t00:11\tA crafted record\n"
+  _v2_filler && echo finished >> "$MARK"
+}
+rc=0
+_egress_catalogue_records > /dev/null || rc=$?
+echo "rc=$rc"'
+  assert_success
+  assert_line "rc=1"
+  assert_output --partial 'catalogue: unknown flag token "open-tenancyy" on probe/probe.example'
+  _v2_assert_whole
+}
+
+@test "regression vNEXT: a reader of a config file that leaves at its match left the writer still writing" {
+  local call first want
+  : > "$TEST_TEMP/v2.cleat"
+  for call in "_cleat_section_present|[egress]|found" \
+              "_read_section_from_file|[resources]\nmemory = 4g|4g" \
+              "_egress_project_ignores|[egress]|found"; do
+    first="${call#*|}"
+    want="${first#*|}"
+    first="${first%|*}"
+    _v2_run '
+_read_bounded() {
+  echo started >> "$MARK"
+  printf "%b\n" "'"$first"'"
+  _v2_filler && echo finished >> "$MARK"
+}
+f="$T/v2.cleat"
+case '"${call%%|*}"' in
+  _cleat_section_present) if _cleat_section_present "$f" egress; then echo "got=found"; else echo "got=none"; fi ;;
+  _read_section_from_file) echo "got=$(_read_section_from_file "$f" resources memory)" ;;
+  _egress_project_ignores) if _egress_project_ignores "$f"; then echo "got=found"; else echo "got=none"; fi ;;
+esac'
+    assert_success
+    assert_line "got=$want"
+    _v2_assert_whole
+  done
+}
+
+@test "regression vNEXT: the setup payload left its writer still writing when it refused a script" {
+  mkdir -p "$TEST_TEMP/v2-proj"
+  printf '[setup]\nscript /etc/hosts\n' > "$TEST_TEMP/v2-proj/.cleat"
+  _v2_run '
+_read_setup_from_file() {
+  echo started >> "$MARK"
+  printf "script /etc/hosts\n"
+  _v2_filler && echo finished >> "$MARK"
+}
+rc=0
+_build_setup_payload "$T/v2-proj" > /dev/null || rc=$?
+echo "rc=$rc"'
+  assert_success
+  assert_line "rc=1"
+  assert_output --partial "must be project-relative"
+  _v2_assert_whole
+}
+
+@test "regression vNEXT: the remote of a project was read with its writer left still writing" {
+  mkdir -p "$TEST_TEMP/v2-proj/.git"
+  _v2_run '
+_read_unlinked_bounded() {
+  echo started >> "$MARK"
+  printf "[remote \"origin\"]\n\turl = git@github.com:a/b.git\n"
+  _v2_filler && echo finished >> "$MARK"
+}
+rc=0
+_egress_origin_is_ssh "$T/v2-proj" || rc=$?
+echo "rc=$rc"'
+  assert_success
+  assert_line "rc=0"
+  _v2_assert_whole
+}
+
+@test "regression vNEXT: the notice of hooks in the project left the writer of the names still writing" {
+  command -v jq >/dev/null 2>&1 || skip "the hook bridge needs jq on the host"
+  _host_open_cmd() { echo ""; }
+  export DOCKER_EXIT_CODE=0
+  mkdir -p "$HOME/.claude"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  _hook_project_files_with_hooks() {
+    echo started >> "$TEST_TEMP/v2-mark"
+    printf '%s\n' "$TEST_TEMP/project/.claude/settings.json"
+    _v2_filler && echo finished >> "$TEST_TEMP/v2-mark"
+  }
+  run exec_claude "test-v2-pf" --dangerously-skip-permissions
+  assert_output --partial "This project defines hooks in its own"
+  _v2_assert_whole
+}
+
+@test "regression vNEXT: the held egress catalogue is made again when what it is made from changes" {
+  _v2_run '
+eval "_real_records() $(declare -f _egress_catalogue_records | sed 1d)"
+# Every lookup in this shell, not in a $( ): a lookup in a subshell holds
+# nothing for the next one.
+_egress_host_word api.anthropic.com; echo
+_egress_pack_catalogue() { printf "claude\tapi.anthropic.com\tC\t-\th1+h2, 2026-09-21\t00:11\tSwapped\n"; }
+printf "catalogue="; _egress_host_word api.anthropic.com; echo
+_egress_catalogue_records() { printf "claude\tapi.anthropic.com\tA\t-\th1+h2, 2026-09-21\t00:11\tSwapped\n"; }
+printf "records="; _egress_host_word api.anthropic.com; echo
+eval "_egress_catalogue_records() $(declare -f _real_records | sed 1d)"
+_egress_pack_catalogue() { printf "claude\tapi.anthropic.com\tB\topen-tenancy\th1+h2, 2026-09-21\t00:11\tSwapped\n"; }
+printf "before="; _egress_host_word api.anthropic.com; echo
+_EGRESS_FLAG_TOKENS="core locked default"
+printf "tokens="; _egress_host_word api.anthropic.com 2>&1; echo
+printf "again="; _egress_host_word api.anthropic.com 2>&1; echo'
+  assert_success
+  assert_line "contained"
+  assert_line "catalogue=shared"
+  assert_line "records=single origin"
+  assert_line "before=open tenancy"
+  # A refused catalogue is not held: the second lookup is refused again.
+  assert_line 'tokens=catalogue: unknown flag token "open-tenancy" on claude/api.anthropic.com'
+  assert_line 'again=catalogue: unknown flag token "open-tenancy" on claude/api.anthropic.com'
+  assert_line --index 5 "unaudited"
+}
+
+# The guard of rule 16 learned the shape of the catalogue: a loop that can
+# leave while a function, a builtin or a command list writes to it behind a
+# process substitution. An external writer last in the substitution dies of
+# the signal without a word. Nothing reads the status of the substitution,
+# so it is not named. Nor is a break of an inner loop, a word
+# in quotes, a here-string or a loop of a function the caller allows.
+@test "regression vNEXT: the guard of rule 16 names a loop that leaves while a function writes to it behind a process substitution" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/pipe_into_leaver.awk" n
+  cat > "$TEST_TEMP/loops.bash" <<'LOOPS'
+f1() { while read -r l; do [ "$l" = x ] && return 0; done < <(a_func); }
+a_func() { printf 'x\n'; }
+f2() { while read -r l; do break; done < <(printf '%s\n' "$v"); }
+f3() { while read -r l; do exit 1; done < <(a_func; true); }
+f4() { while read -r l; do return 0; done < <(git ls-files | sort); }
+f5() { while read -r l; do for x in a; do break; done; done < <(a_func); }
+f6() { while read -r l; do case "$l" in x) return 0 ;; esac; done < <(a_func); }
+f7() { while read -r l; do echo "return $l"; done < <(a_func); }
+allowed_fn() { while read -r l; do return 0; done < <(a_func); }
+f8() {
+  while read -r l; do
+    [ -n "$l" ] || break
+  done < <(a_func | a_func)
+}
+f9() { while read -r l; do return 0; done <<< "$(a_func)"; }
+LOOPS
+  run env LC_ALL=C awk -v allowed=allowed_fn -f "$awkf" "$TEST_TEMP/loops.bash"
+  assert_failure
+  for n in 1 3 4 7 13; do
+    assert_output --partial "loops.bash:$n: a loop that can leave reads"
+  done
+  assert_equal "${#lines[@]}" 5
+  run env LC_ALL=C awk -f "$awkf" "$TEST_TEMP/loops.bash"
+  assert_output --partial "loops.bash:9: a loop that can leave reads a function"
+  assert_equal "${#lines[@]}" 6
+}
+
+@test "regression vNEXT: the egress catalogue is checked once for many lookups in one process" {
+  _v2_run '
+eval "_real_records() $(declare -f _egress_catalogue_records | sed 1d)"
+_egress_catalogue_records() { echo made >> "$MARK"; _real_records; }
+_egress_host_pack api.anthropic.com > /dev/null
+_egress_host_word claude.ai > /dev/null
+_egress_pin_class_key pkg.go.dev > /dev/null
+echo "made=$(grep -c made "$MARK")"'
+  assert_success
+  assert_line "made=1"
 }

@@ -4586,15 +4586,19 @@ _seed_macos_credentials() {
 # absent. The read itself goes through _read_bounded, which bounds a FIFO the
 # box swaps in after the check.
 _cleat_section_present() {
-  local file="$1" want="[$2]" line
+  local file="$1" want="[$2]" line _text
   [[ -f "$file" && -r "$file" ]] || return 1
+  # Taken whole before the loop, which leaves at its match: a writer behind a
+  # process substitution would then still be writing (rule 16). The braces
+  # keep bash 5's warning about a NUL byte the box wrote off the terminal.
+  { _text="$(_read_bounded "$file" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     line="${line#$'\xef\xbb\xbf'}"
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ "$line" == "$want" ]] && return 0
-  done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
+  done <<< "$_text"
   return 1
 }
 
@@ -5037,7 +5041,11 @@ _build_setup_payload() {
   caps_file="$(_project_caps_file "$project")"
   [[ -f "$caps_file" ]] || return 0
 
-  local line
+  local line _lines
+  # Taken whole before the loop, which leaves at a script it refuses: a
+  # writer behind a process substitution would then still be writing.
+  _lines="$(_read_setup_from_file "$caps_file" "$box")" || _lines=""
+  [[ -n "$_lines" ]] || return 0
   while IFS= read -r line; do
     case "$line" in
       # Any whitespace after the directive, not just a space. A tab fell
@@ -5115,7 +5123,7 @@ _build_setup_payload() {
         printf '%s\n' "$line"
         ;;
     esac
-  done < <(_read_setup_from_file "$caps_file" "$box")
+  done <<< "$_lines"
 }
 
 # Same fallback shape for the env file: .cleat.<box>.env else .cleat.env, so
@@ -5136,7 +5144,11 @@ _project_env_file() {
 _read_section_from_file() {
   local file="$1" section="$2" key="$3"
   [[ -f "$file" && -r "$file" ]] || return 0
-  local in_section=false line k v
+  local in_section=false line k v _text
+  # Taken whole before the loop, which leaves at its match: a writer behind a
+  # process substitution would then still be writing (rule 16). The braces
+  # keep bash 5's warning about a NUL byte the box wrote off the terminal.
+  { _text="$(_read_bounded "$file" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
   # `|| [[ -n "$line" ]]` so a final line with no trailing newline (a hand-edited
   # `.cleat` ending in `memory = 8g`) is still read; without it `read` returns
   # non-zero at EOF and the configured value is silently dropped, falling back
@@ -5161,7 +5173,7 @@ _read_section_from_file() {
       echo "$v"
       return 0
     fi
-  done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
+  done <<< "$_text"
 }
 
 # Back-compat wrapper: every existing [resources] call site keeps its shape.
@@ -12762,8 +12774,11 @@ more|More tools|Docker Hub, Hugging Face, Playwright, docs|containers huggingfac
 # looking like an ordinary contained row. Prints the records, or an error on
 # stderr and returns 1.
 _egress_catalogue_records() {
-  local _pack _host _cls _flags _legs _cert _why _t _rest
+  local _pack _host _cls _flags _legs _cert _why _t _rest _raw
   local _out=""
+  # Taken whole first: the loop leaves at a refused token. A writer behind
+  # a process substitution would then still be writing.
+  _raw="$(_egress_pack_catalogue)"
   while IFS=$'\t' read -r _pack _host _cls _flags _legs _cert _why; do
     [ -n "$_pack" ] || continue
     if [ "$_flags" != "-" ]; then
@@ -12779,8 +12794,38 @@ _egress_catalogue_records() {
       done
     fi
     _out+="$_pack"$'\t'"$_host"$'\t'"$_cls"$'\t'"$_flags"$'\t'"$_legs"$'\t'"$_cert"$'\t'"$_why"$'\n'
-  done < <(_egress_pack_catalogue)
+  done <<< "$_raw"
   printf '%s' "$_out"
+}
+
+# The records, worked out at most once in a process and held in _EGRESS_CAT
+# for the readers below. A reader that leaves at its match once read them
+# behind a process substitution while the writer still wrote. On a Mac the
+# pipe takes the catalogue in parts. The printf then said "write error:
+# Broken pipe" into the launch summary. A here-string is written whole before the
+# read starts. _EGRESS_CAT_KEY is what the records are made from: the flag
+# set, the definition of the function that checks them and the catalogue
+# itself (the revision only names it). Whatever replaces one of these (a test does) gets records
+# made again, so the held ones are never stale. A refused catalogue is not
+# held: every load prints the refusal and leaves _EGRESS_CAT empty, as every
+# read of the writer did. Costs one fork for the key where the writer cost
+# one. The check of every record is done once.
+_EGRESS_CAT=""
+_EGRESS_CAT_KEY=""
+_egress_catalogue_load() {
+  local _key _recs
+  # The x ends the substitution with a status of 0 whatever a replaced
+  # catalogue returns, which under set -e would end cleat here.
+  _key="$_EGRESS_FLAG_TOKENS"$'\n'"$(declare -f _egress_catalogue_records; _egress_pack_catalogue; printf x)"
+  if [ -n "$_EGRESS_CAT_KEY" ] && [ "$_key" = "$_EGRESS_CAT_KEY" ]; then
+    return 0
+  fi
+  _EGRESS_CAT=""
+  _EGRESS_CAT_KEY=""
+  _recs="$(_egress_catalogue_records)" || return 0
+  _EGRESS_CAT="$_recs"
+  _EGRESS_CAT_KEY="$_key"
+  return 0
 }
 
 # A class field as stored: A, B, C or unaudited. Anything else, an empty field
@@ -12807,11 +12852,13 @@ _egress_class_word() {                   # <class> <flags>
 # The pack ids in catalogue order, the locked core first.
 _egress_pack_ids() {
   local _p _seen=" "
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _; do
+    [ -n "$_p" ] || continue
     case "$_seen" in *" $_p "*) continue ;; esac
     _seen+="$_p "
     printf '%s\n' "$_p"
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
 }
 
 # The hosts a pack ticks by default, or every host with `all`. A sub-tick is a
@@ -12819,13 +12866,15 @@ _egress_pack_ids() {
 # user types, so neither is part of the default set.
 _egress_pack_hosts() {                   # <pack> [all]
   local _want="$1" _all="${2:-}" _p _h _c _f
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _h _c _f _; do
+    [ -n "$_p" ] || continue
     [ "$_p" = "$_want" ] || continue
     if [ "$_all" != all ]; then
       case ",$_f," in *,sub-tick,*|*,parameterised,*) continue ;; esac
     fi
     printf '%s\n' "$_h"
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
 }
 
 # The records a pack's summary is taken over: the hosts it ticks by default,
@@ -12833,12 +12882,14 @@ _egress_pack_hosts() {                   # <pack> [all]
 # class<TAB>flags per line.
 _egress_pack_summary_rows() {            # <pack>
   local _want="$1" _p _h _c _f _def="" _any=""
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _h _c _f _; do
+    [ -n "$_p" ] || continue
     [ "$_p" = "$_want" ] || continue
     _any+="$_c"$'\t'"$_f"$'\n'
     case ",$_f," in *,sub-tick,*|*,parameterised,*) continue ;; esac
     _def+="$_c"$'\t'"$_f"$'\n'
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
   printf '%s' "${_def:-$_any}"
 }
 
@@ -12872,9 +12923,11 @@ _egress_pack_flags() {                   # <pack>
 # carries the same class and the same host flags.
 _egress_host_word() {                    # <host>
   local _want="$1" _p _h _c _f
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _h _c _f _; do
+    [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then _egress_class_word "$_c" "$_f"; return 0; fi
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
   printf 'unaudited'
 }
 
@@ -12883,13 +12936,15 @@ _egress_host_word() {                    # <host>
 # pane offering one of them names the rest and ticks them together.
 _egress_cert_siblings() {                # <host>
   local _want="$1" _p _h _c _f _l _cert _fp=""
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _h _c _f _l _cert _; do
+    [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then _fp="$_cert"; break; fi
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
   case "$_fp" in ""|-) printf '%s\n' "$_want"; return 0 ;; esac
   while IFS=$'\t' read -r _p _h _c _f _l _cert _; do
     [ "$_cert" = "$_fp" ] && printf '%s\n' "$_h"
-  done < <(_egress_catalogue_records) | LC_ALL=C sort -u
+  done <<< "$_EGRESS_CAT" | LC_ALL=C sort -u
 }
 
 # One predicate decides whether a class may arrive ticked (6.4). 1 for
@@ -13406,7 +13461,9 @@ _EGRESS_PINS_DIR="$CLEAT_CONFIG_DIR/egress-pins"
 # A pinned host's class key: the letter, plus open-tenancy when set.
 _egress_pin_class_key() {                # <host>
   local _want="$1" _p _h _c _f
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _h _c _f _; do
+    [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then
       case ",$_f," in
         *,open-tenancy,*) printf '%s open-tenancy' "$(_egress_class_of "$_c")" ;;
@@ -13414,7 +13471,7 @@ _egress_pin_class_key() {                # <host>
       esac
       return 0
     fi
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
   printf '%s' "$_EGRESS_CLASS_UNKNOWN"
 }
 
@@ -13517,9 +13574,11 @@ EOF
 # The first pack that carries a host, or nothing.
 _egress_host_pack() {                    # <host>
   local _want="$1" _p _h
+  _egress_catalogue_load
   while IFS=$'\t' read -r _p _h _; do
+    [ -n "$_p" ] || continue
     if [ "$_h" = "$_want" ]; then printf '%s' "$_p"; return 0; fi
-  done < <(_egress_catalogue_records)
+  done <<< "$_EGRESS_CAT"
 }
 
 # The launch summary's lines for a pin diff (7.5). Additions are held and named
@@ -15353,8 +15412,11 @@ _egress_notices_shown() {                # <cname> <token>
 # box's to author. rc 0 for an ssh remote, 1 for another, 2 when it cannot be
 # told (no .git directory, no origin, unreadable).
 _egress_origin_is_ssh() {                # <project>
-  local _line _in=0 _u="" _hdr _k
+  local _line _in=0 _u="" _hdr _k _text
   [ -n "$1" ] && [ -d "$1/.git" ] && [ ! -L "$1/.git" ] || return 2
+  # Taken whole before the loop, which leaves at the url: the tr behind a
+  # process substitution would then still be writing (rule 16).
+  { _text="$(_read_unlinked_bounded "$1/.git/config" 65536 | LC_ALL=C tr '\200-\377' '?')"; } 2>/dev/null || _text=""
   while IFS= read -r _line; do
     _line="${_line%$'\r'}"
     _line="${_line#"${_line%%[![:space:]]*}"}"
@@ -15376,7 +15438,7 @@ _egress_origin_is_ssh() {                # <project>
     _u="${_u%"${_u##*[![:space:]]}"}"
     _u="${_u#\"}"; _u="${_u%\"}"
     break
-  done < <(_read_unlinked_bounded "$1/.git/config" 65536 | LC_ALL=C tr '\200-\377' '?')
+  done <<< "$_text"
   [ -n "$_u" ] || return 2
   case "$_u" in
     ssh://*|git+ssh://*|ssh+git://*) return 0 ;;
@@ -22000,8 +22062,12 @@ _egress_config_text_line() {
 # Whether a project's file carries [egress] or a [box.<name>.egress] section,
 # which nothing reads.
 _egress_project_ignores() {              # <project .cleat>
-  local f="$1" line
+  local f="$1" line _text
   [ -f "$f" ] || return 1
+  # Taken whole before the loop, which leaves at its match: a writer behind a
+  # process substitution would then still be writing (rule 16). The braces
+  # keep bash 5's warning about a NUL byte the box wrote off the terminal.
+  { _text="$(_read_bounded "$f" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
   while IFS= read -r line; do
     line="${line%$'\r'}"
     line="${line#$'\xef\xbb\xbf'}"
@@ -22010,7 +22076,7 @@ _egress_project_ignores() {              # <project .cleat>
     case "$line" in
       "[egress]"|"[box."*".egress]") return 0 ;;
     esac
-  done < <(_read_bounded "$f" "$_BOX_FILE_READ_MAX")
+  done <<< "$_text"
   return 1
 }
 
@@ -24290,11 +24356,10 @@ exec_claude() {
   # they will not run on the host. Silence here would read as "my hooks broke".
   if cap_is_active hooks 2>/dev/null && command -v jq >/dev/null 2>&1; then
     local _pf _pf_seen=0
-    while IFS= read -r _pf; do
-      [ -n "$_pf" ] || continue
-      _pf_seen=1
-      break
-    done < <(_hook_project_files_with_hooks 2>/dev/null)
+    # Taken whole: a loop that left at the first name read it behind a
+    # process substitution while the writer could still write the second.
+    _pf="$(_hook_project_files_with_hooks 2>/dev/null)" || _pf=""
+    [ -z "$_pf" ] || _pf_seen=1
     if [ "$_pf_seen" = "1" ]; then
       warn "This project defines hooks in its own ${BOLD}.claude/settings*.json${RESET}. They do not run on the host."
       echo -e "    ${DIM}Those files live in the directory the agent edits, so a command read from one is a command the box can write.${RESET}"

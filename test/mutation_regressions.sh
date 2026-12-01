@@ -28690,6 +28690,124 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cna_spin_halt_wait_again" "the stop of a spinner waits again when a trapped signal cuts its wait" "$CLI" "$REGRESSIONS"
 
+# The readers of the egress catalogue (CI round 5, V2). Each bite puts one
+# reader back behind a process substitution of the writer.
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_pack()/,/^}$/{
+  s@^  done <<< "[$]_EGRESS_CAT"$@  done < <(_egress_catalogue_records)@
+}
+SED
+try "cna_cat_host_pack" "a lookup in the egress catalogue left the writer of the catalogue" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_host_word()/,/^}$/{
+  s@^  done <<< "[$]_EGRESS_CAT"$@  done < <(_egress_catalogue_records)@
+}
+SED
+try "cna_cat_host_word" "a lookup in the egress catalogue left the writer of the catalogue" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_pin_class_key()/,/^}$/{
+  s@^  done <<< "[$]_EGRESS_CAT"$@  done < <(_egress_catalogue_records)@
+}
+SED
+try "cna_cat_pin_class_key" "a lookup in the egress catalogue left the writer of the catalogue" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cert_siblings()/,/^}$/{
+  s@^  done <<< "[$]_EGRESS_CAT"$@  done < <(_egress_catalogue_records)@
+}
+SED
+try "cna_cat_cert_siblings" "a lookup in the egress catalogue left the writer of the catalogue" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_catalogue_records()/,/^}$/{
+  s@^  done <<< "[$]_raw"$@  done < <(_egress_pack_catalogue)@
+}
+SED
+try "cna_cat_builder_raw" "the check of the egress catalogue left its writer still writing" "$CLI" "$REGRESSIONS"
+
+# The key of the held catalogue loses one of what the records are made from.
+cat > "$SED_TMP" << 'SED'
+/^_egress_catalogue_load()/,/^}$/{
+  s@declare -f _egress_catalogue_records; _egress_pack_catalogue; printf x@declare -f _egress_catalogue_records; printf x@
+}
+SED
+try "cna_cat_key_catalogue" "the held egress catalogue is made again when what it is made from" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_catalogue_load()/,/^}$/{
+  s@declare -f _egress_catalogue_records; _egress_pack_catalogue; printf x@_egress_pack_catalogue; printf x@
+}
+SED
+try "cna_cat_key_records" "the held egress catalogue is made again when what it is made from" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_catalogue_load()/,/^}$/{
+  s@^  _key="[$]_EGRESS_FLAG_TOKENS"[$]'\\n'"@  _key="@
+}
+SED
+try "cna_cat_key_tokens" "the held egress catalogue is made again when what it is made from" "$CLI" "$REGRESSIONS"
+
+# A refused catalogue is held, so the next lookup says nothing.
+cat > "$SED_TMP" << 'SED'
+/^_egress_catalogue_load()/,/^}$/{
+  s@^  _recs="[$](_egress_catalogue_records)" || return 0$@  _recs="$(_egress_catalogue_records)" || _recs=""@
+}
+SED
+try "cna_cat_refused_not_held" "the held egress catalogue is made again when what it is made from" "$CLI" "$REGRESSIONS"
+
+# The catalogue is checked again for every lookup.
+cat > "$SED_TMP" << 'SED'
+/^_egress_catalogue_load()/,/^}$/{
+  s@^  if \[ -n "[$]_EGRESS_CAT_KEY" \] && \[ "[$]_key" = "[$]_EGRESS_CAT_KEY" \]; then$@  if false; then@
+}
+SED
+try "cna_cat_checked_once" "the egress catalogue is checked once for many lookups" "$CLI" "$REGRESSIONS"
+
+# The other loops that leave at their match, each back behind its writer.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_present()/,/^}$/{
+  s@^  done <<< "[$]_text"$@  done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")@
+}
+SED
+try "cna_loop_section_present" "a reader of a config file that leaves at its match left the writer" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_section_from_file()/,/^}$/{
+  s@^  done <<< "[$]_text"$@  done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")@
+}
+SED
+try "cna_loop_read_section" "a reader of a config file that leaves at its match left the writer" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_project_ignores()/,/^}$/{
+  s@^  done <<< "[$]_text"$@  done < <(_read_bounded "$f" "$_BOX_FILE_READ_MAX")@
+}
+SED
+try "cna_loop_project_ignores" "a reader of a config file that leaves at its match left the writer" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/{
+  s@^  done <<< "[$]_lines"$@  done < <(_read_setup_from_file "$caps_file" "$box")@
+}
+SED
+try "cna_loop_setup_payload" "the setup payload left its writer still writing when it refused" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_origin_is_ssh()/,/^}$/{
+  s@^  done <<< "[$]_text"$@  done < <(_read_unlinked_bounded "$1/.git/config" 65536 | LC_ALL=C tr '\\200-\\377' '?')@
+}
+SED
+try "cna_loop_origin_is_ssh" "the remote of a project was read with its writer left still writing" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    _pf="[$](_hook_project_files_with_hooks 2>/dev/null)" || _pf=""$@    IFS= read -r _pf < <(_hook_project_files_with_hooks 2>/dev/null) || true@
+}
+SED
+try "cna_loop_hook_project_files" "the notice of hooks in the project left the writer of the names" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -62,6 +62,28 @@
 # e2e_check.bats reads them for the CLI's writers alone:
 #
 #   awk -v writers='cli_eval|xeval' -f pipe_into_leaver.awk test/e2e/*.sh
+#
+# Without writers it also reads loops. A loop that can leave (return, exit,
+# or a break of its own) while a process substitution writes to it is
+# flagged when that writer is a function of the files read, a printf or an
+# echo, or a command list:
+#
+#   while read -r l; do [ "$l" = x ] && return 0; done < <(a_function)
+#
+# The function goes on writing after the loop has left. On a Mac the pipe
+# takes a long write in parts. The catalogue of egress said "printf: write
+# error: Broken pipe" into the launch summary that way. The writer of
+# a pipeline in the substitution is its last command: an external one there
+# dies of the signal without a word. Nothing reads the status of a process
+# substitution. The mend is the output taken whole first and a
+# here-string. -v allowed=<names> lets the loops of those functions through,
+# a list joined by bars. The test that runs this over the product names the
+# one loop allowed there and why. A keyword counts at the start of a command
+# only (after a separator, the parenthesis of a case arm, then, do, else
+# or a bang). It does not see a
+# substitution that spans lines, a break with a count of a variable or a
+# writer behind a word it does not know (command, env). An exit inside a
+# subshell of the loop is taken for one that leaves it.
 
 function flag(why) { print FILENAME ":" FNR ": " why ": " substr(src, 1, 100); bad++ }
 
@@ -216,9 +238,88 @@ function sweep(v,    rest, off, at, why) {
 BEGIN {
   M = sprintf("%c", 1); hd = ""; intest = 0
   WRITER = "(^|[^A-Za-z0-9_./$-])(" (writers != "" ? writers : "printf|echo") ")([ \t][^|;&]*)?[|]"
+  LOOPS = (writers == "")
+  # The functions of every file, before the first line is read: a loop may
+  # stand above the function that writes to it.
+  if (LOOPS) for (i = 1; i < ARGC; i++) {
+    if (ARGV[i] == "" || ARGV[i] ~ /=/) continue
+    while ((getline l < ARGV[i]) > 0)
+      if (match(l, /^[ \t]*(function[ \t]+)?[A-Za-z_][A-Za-z0-9_:.-]*[ \t]*\(\)/)) {
+        fn = substr(l, RSTART, RLENGTH)
+        sub(/^[ \t]*(function[ \t]+)?/, "", fn); sub(/[ \t]*\(\)$/, "", fn)
+        FUNCS[fn] = 1
+      }
+    close(ARGV[i])
+  }
+  nal = split(allowed, al, "|")
+  for (i = 1; i <= nal; i++) ALLOWED[al[i]] = 1
+}
+
+# True when the text before a keyword at <pos> of U puts it at the start of
+# a command.
+function cmd_start(pos,    pre) {
+  pre = substr(U, 1, pos - 1)
+  sub(/^.*[;&|(){]/, "", pre)
+  gsub(/^[ \t]+|[ \t]+$/, "", pre)
+  return (pre == "" || pre == "then" || pre == "do" || pre == "else" || pre == "!")
+}
+
+# The writer of a process substitution that starts right after <from> in U
+# (at "< <("), or "" when it is none this guard names.
+function subst_writer(from,    rest, i, n, d, c, w, last, k) {
+  rest = substr(U, from)
+  if (!match(rest, /^[ \t]*<[ \t]*<\(/)) return ""
+  rest = substr(rest, RLENGTH + 1)
+  n = length(rest); d = 1
+  for (i = 1; i <= n && d > 0; i++) {
+    c = substr(rest, i, 1)
+    if (c == "(") d++
+    else if (c == ")") d--
+  }
+  w = (d == 0) ? substr(rest, 1, i - 2) : rest
+  gsub(/>&/, ">" M, w)
+  if (w ~ /;|&&|[|][|]/ || w ~ /^[ \t]*[({]/) return "a command list"
+  k = split(w, parts, "|")
+  last = parts[k]
+  sub(/^[ \t]+/, "", last)
+  while (sub(/^[A-Za-z_][A-Za-z0-9_]*=[^ \t]*[ \t]+/, "", last)) ;
+  sub(/[ \t].*$/, "", last)
+  sub(/^.*\//, "", last)
+  if (last == "printf" || last == "echo") return "a builtin"
+  if (last in FUNCS) return "a function"
+  return ""
+}
+
+# The loops of the line: a frame for each while, until and for, marked by
+# what leaves it and judged at its done.
+function loops(    rest, off, at, kw, n, k, why) {
+  rest = U; off = 0
+  while (match(rest, /(^|[^A-Za-z0-9_$.\/-])(while|until|for|done|return|break|exit)([^A-Za-z0-9_.=\/-]|$)/)) {
+    kw = substr(rest, RSTART, RLENGTH)
+    sub(/^[^a-z]/, "", kw); sub(/[^a-z]$/, "", kw)
+    at = off + RSTART + (substr(rest, RSTART, 1) ~ /[a-z]/ ? 0 : 1)
+    off = at + length(kw) - 1
+    rest = substr(U, off + 1)
+    if (!cmd_start(at)) continue
+    if (kw == "while" || kw == "until" || kw == "for") { SP++; LEAVES[SP] = 0; continue }
+    if (kw == "break") {
+      n = 1
+      if (match(rest, /^[ \t]+[0-9]+/)) n = substr(rest, RSTART, RLENGTH) + 0
+      for (k = 0; k < n && SP - k >= 1; k++) LEAVES[SP - k] = 1
+      continue
+    }
+    if (kw == "return" || kw == "exit") { for (k = 1; k <= SP; k++) LEAVES[k] = 1; continue }
+    if (kw == "done" && SP > 0) {
+      why = subst_writer(off + 1)
+      if (LEAVES[SP] && why != "" && !(CURF in ALLOWED))
+        flag("a loop that can leave reads " why " behind a process substitution")
+      SP--
+    }
+  }
 }
 
 FNR == 1 {
+  SP = 0; CURF = ""
   if (hd != "") { print prev ":" hdline ": a heredoc that never ends, so the lines behind it were not read"; bad++ }
   if (intest) { print prev ":" testline ": a test that never ends, so the lines behind it were not read"; bad++ }
   hd = ""; intest = 0; prev = FILENAME; bats = (FILENAME ~ /\.bats$/)
@@ -238,12 +339,19 @@ FNR == 1 {
     next
   }
   if (intest && src ~ /^}[ \t]*$/) { intest = 0; next }
-  if (src !~ /[|]/ && src !~ /<</) next
+  if (LOOPS && !intest && match(src, /^[ \t]*(function[ \t]+)?[A-Za-z_][A-Za-z0-9_:.-]*[ \t]*\(\)/)) {
+    CURF = substr(src, RSTART, RLENGTH)
+    sub(/^[ \t]*(function[ \t]+)?/, "", CURF); sub(/[ \t]*\(\)$/, "", CURF)
+  }
+  kw = LOOPS && src ~ /(while|until|for|done|return|break|exit)/
+  if (src !~ /[|]/ && src !~ /<</ && !kw) next
   if (src ~ /^[ \t]*#/) next
   scan(src)
   w = heredoc_word()
   if (w != "") { hd = w; hdline = FNR }
   if (intest) next
+  if (kw) loops()
+  if (src !~ /[|]/ && src !~ /<</) next
   # A descriptor sent to another (2>&1) is no end of the writer's words.
   gsub(/>&/, ">" M, U)
   # The line as it is, then once for each depth of command substitution with

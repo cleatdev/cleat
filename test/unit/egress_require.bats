@@ -1414,7 +1414,7 @@ old_image_box() {
   run _egress_require "$CN" start
   assert_failure
   assert_output --partial "not validated on this Docker engine yet"
-  assert_output --partial "docs/egress-validation.md"
+  assert_output --partial "https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
   run count_calls "$T_NETMODE"
   assert_output "0"
 }

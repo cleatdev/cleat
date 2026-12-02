@@ -28,6 +28,10 @@ setup() {
 }
 teardown() { _common_teardown; }
 
+# A refusal with its colours taken off, and the lines of one wider than 78.
+_plain_refusal() { printf '%s\n' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }
+_wide_lines() { _plain_refusal "$1" | awk 'length($0) > 78 { print "too wide: " $0 }'; }
+
 desktop() {
   INFO_OS="Docker Desktop"
   INFO_NAME="docker-desktop"
@@ -211,9 +215,12 @@ desktop() {
   run _egress_engine_refusal desktop-windows
   assert_output --partial "not validated on this Docker engine yet"
   assert_output --partial "Docker Desktop on Windows"
-  assert_output --partial "docs/egress-validation.md"
   assert_output --partial "cleat egress off"
   refute_output --partial "cleat egress open"
+  # The record as a URL a Homebrew or curl install can open, under its label.
+  run _plain_refusal "$output"
+  assert_line "    Track it:"
+  assert_line "    https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
 }
 
 @test "egress engine: a refused engine names both ways forward" {
@@ -223,6 +230,24 @@ desktop() {
   assert_output --partial "cleat egress off"
   assert_output --partial "Windows through WSL2 is not validated yet"
   refute_output --partial "cleat egress open"
+  run _plain_refusal "$output"
+  assert_line "    Track it:"
+  assert_line "    https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
+}
+
+@test "egress engine: no line of either refusal is wider than 78 columns" {
+  # The URL is 69 columns, so it cannot stand beside its label. The engine
+  # words of both kinds here are short: the line under test is the URL's.
+  local out
+  out="$(_egress_engine_refusal desktop-windows 2>&1)"
+  run _wide_lines "$out"
+  assert_output ""
+  out="$(_egress_engine_refusal rootless 2>&1)"
+  run _wide_lines "$out"
+  assert_output ""
+  # Both refusals were read: each names the record.
+  run _plain_refusal "$out"
+  assert_line "    https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
 }
 
 @test "egress engine: the Needed line follows the validated set" {

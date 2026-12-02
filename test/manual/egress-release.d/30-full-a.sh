@@ -424,7 +424,7 @@ st_2_1() {
   expect_contains "the reason, first half" "Until the validation checklist passes here, cleat refuses rather than"   # bin/cleat:10979
   expect_contains "the reason, second half" "claiming a cage it has not tested."                       # bin/cleat:10980
   expect_contains "cleat egress off is named" "Run without it:  cleat egress off"                      # bin/cleat:10982
-  expect_contains "the tracking pointer" "Track it:        docs/egress-validation.md"                  # bin/cleat:10983
+  expect_contains "the tracking pointer" "https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md"
   expect_not_contains "cleat egress open is never named" "cleat egress open"
   val n -t 60 -- p30_names_count '^cleat-eg-refuse-'
   expect_num "no eg-refuse box exists" "$n" eq 0

@@ -13910,9 +13910,12 @@ _egress_engine_words() {                 # <kind>
 
 # The two refusals of 10.6. Both name a command that resolves them, and the
 # Needed: line follows _EGRESS_VALIDATED_ENGINES, so a narrower set never
-# prints an engine it refuses.
+# prints an engine it refuses. Both end with the record of the validation as a
+# URL, which a Homebrew or curl install can open: it has no docs/ of its own.
+# The URL is 69 columns, so it stands on a line of its own at the indent of
+# its label and no line passes 78.
 _egress_engine_refusal() {               # <kind>
-  local _k="$1" _v _need=""
+  local _k="$1" _v _need="" _url="${REPO_URL}/blob/main/docs/egress-validation.md"
   for _v in $_EGRESS_VALIDATED_ENGINES; do
     _need="${_need:+$_need, or }$(_egress_engine_words "$_v")"
   done
@@ -13927,7 +13930,8 @@ _egress_engine_refusal() {               # <kind>
     echo -e "    claiming a cage it has not tested."
     echo ""
     echo -e "    Run without it:  ${BOLD}cleat egress off${RESET}"
-    echo -e "    Track it:        docs/egress-validation.md"
+    echo -e "    Track it:"
+    echo -e "    ${_url}"
     return 0
   fi
   error "Egress control is not available on this Docker engine"
@@ -13937,7 +13941,8 @@ _egress_engine_refusal() {               # <kind>
   if ! _egress_engine_validated desktop-windows; then
     echo -e "             ${DIM}Windows through WSL2 is not validated yet${RESET}"
   fi
-  echo -e "             ${DIM}Track it: docs/egress-validation.md${RESET}"
+  echo -e "    ${DIM}Track it:${RESET}"
+  echo -e "    ${DIM}${_url}${RESET}"
   echo ""
   echo -e "    You have an [egress] policy, so cleat will not start a box that cannot"
   echo -e "    enforce it."

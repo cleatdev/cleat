@@ -163,9 +163,47 @@ relay or the box restarts. Its supervisor is alive and keeps the lock, so
 
 One row per step per leg. A step is passed only once its row is here.
 
+### The runs
+
+- **2026-12-01, a Mac with Apple Silicon.** macOS with its `/bin/bash` 3.2.57, Docker Desktop
+  4.97, engine kind `desktop-macos`, the CLI of commit 6fb5ae6 (VERSION 1.5.4 until the tag),
+  image spec 6. `test/e2e/egress-real.sh` with the validated line as shipped: PASS, 76 ok, 0
+  failed, 4 known gaps still open (E35, E47, E48 and E80), 80 cases in 934 s.
+  `test/e2e/check.sh` passed with every layer it runs. By hand: a sign-in through the cage, real
+  Claude Code sessions answered under the core pack alone with no Bypass Permissions screen, a
+  resize and keys typed ahead in three terminals and the Docker VM killed under an open caged
+  session. Not recorded: the Docker API version, the host uid, the box uid and the three
+  normalization strings of step 4.
+- **2026-12-02, CI run 46777798701 on commit 4828bcd, the macOS e2e job.** An Intel runner,
+  Docker Desktop 4.96.3, engine 29.9.2, API 1.56, engine kind `desktop-macos`, bash 3.2.57, CLI
+  1.5.4 with image spec 6. The same 80 cases with the recreate fix of CI round 6: 76 ok, 1 failed,
+  3 known gaps still open (E35, E47 and E48). E80 held there. E84 failed in its own setup (the
+  exhauster did not hold the box: a fork still worked). `test/integration/egress.bats` on that
+  engine: 14 of 14 ok. The engine cases G01 to G06 failed because the driver could not start the
+  engine on the runner. Not recorded: the host uid, the box uid and the three normalization
+  strings of step 4.
+
+E01 and its like are cases of `test/e2e/egress-real.sh`. A step reads passed only where a run did
+exactly what the step asks. Where a run did part of it the row says which part and stays not yet
+run.
+
 | Date | Engine kind | Step | Result | Notes |
 |---|---|---|---|---|
-| | desktop-macos | 1 to 15 | not yet run | |
+| 2026-12-01 | desktop-macos | 1 | passed | E90 on the Mac: with this leg off the validated set of a copy of the CLI, `cleat egress status` under a policy printed `Egress control is not available on` and the engine. A launch then refused and created nothing. Again in CI run 46777798701 |
+| 2026-12-01 | desktop-macos | 2 | passed | The leg ships in the set, so no local copy was needed. E90 on the Mac: `cleat egress status` under a policy with no box printed `No box yet` and no refusal. E04: once the box ran, status read it caged with its gateway healthy. Again in CI run 46777798701 |
+| | desktop-macos | 3 | not yet run | The probe of the step was not run. Beside it, on the Mac and in CI: E31 (the name does not resolve in a caged box) and E70 (it resolves in a box with no policy) |
+| | desktop-macos | 4 | not yet run | E01 (`NetworkMode` none, `NET_RAW` dropped) and E03 (the socket volume read-only in the box) passed on the Mac and in CI. The three throwaway containers and their normalization strings were not recorded |
+| 2026-12-01 | desktop-macos | 5 | passed | E10 on the Mac: curl and python3 in the box reached example.com over 443 through the gateway. Again in CI run 46777798701 with its integration test `an allowed host over 443 succeeds and the gateway runs unprivileged` |
+| 2026-12-01 | desktop-macos | 6 | passed | E20 on the Mac: an unlisted host got a 403 naming it, the answer read whole: `403 cleat egress: <host> is not on the allowlist`, the reason header and both sentences of the body. Again in CI run 46777798701, whose integration test read `cleat egress: example.org is not on the allowlist.` |
+| | desktop-macos | 7 | not yet run | E03 (`proxy.sock` 0600 for the box uid) and E77 (a socket handed to another uid cuts the box off, `cleat egress restart` heals it) passed on the Mac and in CI. Not taken: `docker top` of the `socat` processes, the owner `0:0`, step 6 failing and `cleat egress status` naming the shim |
+| | desktop-macos | 8 | not yet run | E30 (the routing table holds its header alone, only `lo` is up, no direct connection), E31 (`getent hosts` exits 2) and E32 (`AF_PACKET` refused with EPERM) passed on the Mac and in CI. The request to the host's own public address under `cleat egress open` was not taken |
+| | desktop-macos | 9 | not yet run | E62 in CI run 46777798701: after `cleat stop` status read the gateway stopped, `cleat start` brought the gateway up before the same container, a listed host answered and an unlisted one got a 403 again. It uses `cleat start`, not `cleat resume`, reads no body of the 403 and does not repeat step 7. On the Mac of 2026-12-01 that start made the box again, the fault mended in CI round 6 |
+| | desktop-macos | 10 | not yet run | In CI run 46777798701 the integration test `a killed gateway is an outage and a restart heals it with no box restart` got no 403 after a `docker kill` of the gateway and E63 got no 200 after a `docker stop`. No run checked both after a kill |
+| | desktop-macos | 11 | not yet run | No suspend of the host under a caged box is on record |
+| 2026-12-01 | desktop-macos | 12 | passed | E76 on the Mac: `[setup]` ran `sudo apt-get update` and installed `sl` with its pack on the list. With that pack denied for the box and `cowsay` in the line, `cleat setup` printed `Setup failed with exit code 100`, `cowsay` stayed absent and `cleat egress why cowsay` named `apt-debian`. Again in CI run 46777798701 |
+| 2026-12-02 | desktop-macos | 13 | passed | CI run 46777798701, integration test `cleat rm removes the gateway and the volume`: the gateway, the socket volume, the rendered policy and the box's files in `egress-boxes`, `egress-pins` and `egress-notices` were gone and `docker volume ls` by the box's label was empty. E69 on the Mac of 2026-12-01 read all but `egress-notices` |
+| | desktop-macos | 14 | not yet run | On the Mac of 2026-12-01 the Docker VM was killed under an open caged session, an unclean end and not the restart this step names: the session ended with code 255, after Docker Desktop was started again `cleat egress status` named the orphaned gateway with its fix and `cleat resume` brought the conversation back. The volume's `CreatedAt` and labels, `proxy.sock` and the exit codes were not recorded |
+| | desktop-macos | 15 | not yet run | No overnight run is on record |
 
 ## Earlier evidence, not a validation
 

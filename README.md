@@ -575,6 +575,68 @@ Only a real session id is ever touched. That directory also holds this project's
 
 Listing works with Docker down, which is usually when you want it.
 
+### Egress: pick the hosts a box may reach
+
+Off by default. A box reaches any host on any port, the same as every box on your machine today. When the work is sensitive, you can turn a box into a caged box: it keeps no network of its own and a small gateway in front of it proxies only the hosts you allow, on port 443 and nothing else. One policy covers every box. Until you turn it on, nothing about your boxes changes.
+
+```bash
+cleat egress                     # pick what every box may reach (a terminal editor)
+cleat egress allow github npm    # or name packs on the command line: turns it on, mode strict
+cleat egress status              # what is saved and what it does not cover
+cleat egress off                 # give this box a normal network back (it recreates the box)
+```
+
+`cleat egress` with no arguments opens an editor under your prompt. The four choices are the whole decision for most people: no limits, a strict policy of development tools, Claude Code only, or a custom pick:
+
+```
+  Cleat egress (what every box may reach)
+  Claude Code's own 5 hosts are always allowed.
+
+    ○ No limits           any site, nothing blocked                       now
+  ▸ ● Development tools   GitHub, npm, PyPI, apt and the usual registries
+    ○ Claude only         nothing but Claude Code itself
+    ○ Custom              pick services and sites yourself
+
+    Boxes reach GitHub, GitLab, npm, PyPI, apt and the
+    other everyday tools over HTTPS. Nothing else.
+    ! Not a wall for data: a token in the box can still
+      push through them.
+
+  On save: 49 hosts allowed, was no control
+  ↑/↓ move  → open  ⏎ save  q cancel
+```
+
+Custom opens five groups (Code hosting, Package registries, System packages, Cloud and More tools) where you tick a service or type a host of your own. Off a terminal the editor cannot draw, so a pipe prints the status instead and changes nothing. There `cleat egress allow <pack|host>...` and `cleat egress deny <pack|host>...` do the same job one argument at a time. The first `allow` turns the policy on in strict mode.
+
+**The five Claude Code hosts are always on.** `api.anthropic.com`, `claude.ai`, `claude.com`, `platform.claude.com` and `code.claude.com` make up a core pack that no mode removes and `cleat egress deny` refuses to touch. `cleat egress packs` prints every pack and every host it carries, each with a measured class word.
+
+**Three modes, one of them unwritten.** `strict` allows only the hosts you listed, on port 443. `open` allows any TLS name on port 443 and logs every destination, which is a log and not a boundary. `off` is full network egress, the default. A per-box file that carries no `mode` line inherits the global mode. `inherit` names that state but is never a value you write: the policy reader accepts only `strict`, `open` or `off` and refuses any other word, so writing `mode = inherit` would stop the box from starting.
+
+**The policy is global and a box cannot reach it.** It lives in `~/.config/cleat/config` under an `[egress]` section, host-side, where the status screen says plainly `host-side, the box cannot read or write it`. A project `.cleat` cannot hold it: egress is not a project capability. One box can differ from the rest with `cleat egress <box>` or `cleat egress allow --box <name>`, which writes a small per-box file under `~/.config/cleat/egress-boxes/`. `cleat egress <box> --inherit` drops that file and the box follows the global policy again.
+
+**What a caged box is.** When a policy applies, Cleat creates the box with `--network none` and the `NET_RAW` capability dropped, mounts a read-only socket at `/run/cleat-egress` and runs a separate gateway container that holds the only route off the machine. The gateway allows the hosts in your policy on port 443 and refuses everything else. Port 80 carries no TLS handshake to check, so nothing on it is allowed in any mode. IP literals are refused, a name is always required. Any name that resolves to a private, loopback or link-local address is refused at connect, listed or not. A client in the box that is denied gets an HTTP 403 whose first line is `cleat egress: <host> is not on the allowlist`, so the agent sees a policy decision rather than a network outage.
+
+The `docker`, `ssh` and `hooks` capabilities reach networks a policy cannot govern, so each is refused while a policy is on. `hooks` can be let through for a box with `CLEAT_EGRESS_ALLOW_HOOKS=1` set when the box is created, which the status screen then reports as a void claim for that box.
+
+**At launch you always see where you stand.** The summary prints an `Egress:` row on every start, between `Caps:` and `Browser:`:
+
+```
+  Caps:       git
+  Egress:     off  ·  full network egress
+```
+
+A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:     open  ·  every TLS host allowed, every host logged` in amber. `cleat status` shows an `Egress:` row too.
+
+**Engines.** Egress control is enforced on one engine today: Docker Desktop on macOS. What its validation has covered, step by step, is recorded in [docs/egress-validation.md](docs/egress-validation.md). On Docker Desktop for Windows or Docker Engine on Linux (rootful) the design is supported but not yet checked on that platform, so a box with a policy refuses to start rather than claim a cage Cleat has not tested: `Egress control is not validated on this Docker engine yet`, with `Run without it:  cleat egress off`. On every other engine (Docker Desktop on Linux, rootless Docker, a VM engine like Colima, Docker inside WSL, a remote endpoint) it reads `Egress control is not available on this Docker engine` and refuses the same way. Both refusals end with the address of that record, `https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md`. On any engine, a box with no policy is unaffected.
+
+**When something is denied.** The session end reports what the policy turned away. The hosts the tools call on their own (`downloads.claude.ai` and `raw.githubusercontent.com` at Claude Code's start, `cafe.github.com` for the GitHub CLI usage report) are named apart as no warning. Everything else is counted on an amber line. A refused TLS handshake is flagged in red as a security event, not a policy denial. To dig in: `cleat egress why <host>` names the reason and the fix, `cleat egress log` prints every decision with timestamps, `cleat egress test <host>` asks the running gateway whether a host is allowed and `cleat egress audit <host>` classifies a host by dialing it from your machine.
+
+**What the policy does not cover.** The status screen is honest about the channels egress does not police, under a `Not covered by egress policy` heading: the browser bridge, the box's OAuth store (which holds a refresh token this policy cannot reach), Claude Code's web search (which runs on Anthropic's servers, so the proxy sees one allowed connection and not the search), the clipboard and the mounted working tree itself. As it says, `Anything you do allow can still carry data out.` `cleat account`'s own calls to `api.anthropic.com` run on the host, outside the policy, so they never show in the log.
+
+**Opening up and turning it off.** `cleat egress open` allows every TLS name for one run of the box and logs each one, with no recreate. `cleat egress off` gives the box a real Docker network back, which it can only do by recreating the box: `Box <box> recreated with a normal network. Egress control stays off for it:  cleat egress <box> turns it back on.` Your workspace is untouched, but anything installed inside that box since it was created is gone, the same as `cleat rm` followed by `cleat`.
+
+**Upgrading.** The release that ships egress control changes what is in the box image. The first start on a terminal after the upgrade says `Cleat image is out of date` and asks once whether to refresh it, which recreates that box (`Refresh the image now?`, default yes). A box you put under a policy gets the same refresh inside the one recreate that cages it, so it is asked once too. Your workspace is untouched either way.
+
 ### Command reference
 
 #### Quick start
@@ -654,6 +716,28 @@ The editor also has a **generate** row (global scope): it stamps your current ca
 |---|---|
 | `cleat browser origins` | List the origins a box may ask your host to open, including any you added and any entry ignored. `cleat browser` alone does the same |
 | `cleat browser allow <host>` | Add one origin for every box. Stored under `[browser]` in `~/.config/cleat/config` |
+
+#### Egress
+| Command | Description |
+|---|---|
+| `cleat egress [box]` | The hosts a box may reach. Off until you turn it on. Opens the editor on a terminal, prints status on a pipe |
+| `cleat egress [box] --list` | The effective policy, global or for one box |
+| `cleat egress status [box]` | What is saved and what it does not cover |
+| `cleat egress packs` | Every pack and its hosts, with their classes |
+| `cleat egress allow <pack\|host>...` | Add to the policy (turns it on, mode strict) |
+| `cleat egress deny <pack\|host>...` | Take out of the policy |
+| `cleat egress <box> --inherit` | Drop a box's own additions (`--yes` on a pipe if it widens) |
+| `cleat egress audit [host]` | Classify a host you type (dials it from this machine) |
+| `cleat egress why <host\|pkg> [box]` | Why a host was denied, with its fix |
+| `cleat egress test <host> [box]` | Ask the running gateway whether it allows a host |
+| `cleat egress log [box] [--refused]` | Every decision, reason-coded (`--refused`: security codes) |
+| `cleat egress reload [box]` | Push the saved policy to a running gateway |
+| `cleat egress restart [box]` | Replace a box's gateway (`--shim`: the relay, `--pull`: fetch first) |
+| `cleat egress review [box]` | Accept pack changes held by an upgrade (`--yes` on a pipe) |
+| `cleat egress open [box]` | Allow every TLS name this session, logged (`--always`: every box) |
+| `cleat egress off [box]` | Give the box a normal network back (it recreates the box) |
+
+`--box <name>` targets a box whose name is also a subcommand, like `status`. The policy lives in `~/.config/cleat/config [egress]`, never in a project `.cleat`.
 
 #### Interact
 | Command | Description |

@@ -7,8 +7,10 @@ Every host Cleat's egress editor can offer, grouped into the packs it offers the
 the published copy of the table built into `bin/cleat` (`_egress_pack_catalogue`), and a test
 fails when the two differ.
 
-Egress control is not enforced yet. A saved policy is configuration only. See
-[concept/46](https://cleat.sh/docs) for what that means today.
+Egress control is enforced. On a validated engine a caged box's traffic runs through a per-box
+gateway: under a strict policy it reaches only the hosts you allow, on port 443. See
+[concept/46](https://cleat.sh/docs) for the other modes, which engines are validated and what the
+policy does not cover.
 
 ## How to read a row
 

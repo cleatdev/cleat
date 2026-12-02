@@ -13910,10 +13910,10 @@ _egress_engine_words() {                 # <kind>
 
 # The two refusals of 10.6. Both name a command that resolves them, and the
 # Needed: line follows _EGRESS_VALIDATED_ENGINES, so a narrower set never
-# prints an engine it refuses. Both end with the record of the validation as a
+# prints an engine it refuses. Both name the record of the validation by its
 # URL, which a Homebrew or curl install can open: it has no docs/ of its own.
 # The URL is 69 columns, so it stands on a line of its own at the indent of
-# its label and no line passes 78.
+# its label and neither of those two lines passes 78.
 _egress_engine_refusal() {               # <kind>
   local _k="$1" _v _need="" _url="${REPO_URL}/blob/main/docs/egress-validation.md"
   for _v in $_EGRESS_VALIDATED_ENGINES; do

@@ -749,7 +749,7 @@ p50_gen_owed() {
   fi
   printf '| The core pack against a real Claude Code session (2.25). The line that said it was not yet validated was removed before the release (2026-12-02) | %s |\n' "$(p50_cell "$t")"
   printf '| Merge egress-dev into main (a fast-forward of 41 commits plus 2a831dc, cbb4297, 68f1153, ac6ee85 and the commit that adds this script) | %s |\n' "your call"
-  printf '| EGRESS-CATALOGUE.md:10 still says egress is not enforced | %s |\n' "set aside with the catalogue: a reminder only"
+  printf '| EGRESS-CATALOGUE.md:10 says egress control is enforced (mended 2026-12-02) | %s |\n' "done before the release: nothing to rule"
   printf '\n**After the tag (W8).** First check after publishing the image: on a Mac holding a v1.5.4 box and the\n'
   printf 'v1.5.4 image, `cleat` on a terminal asks `Refresh the image and recreate <box> now? [Y/n]` once. A yes\n'
   printf 'leaves the image-spec label at 6, the box on `none` and Claude caged. `Refresh the image now?` never\n'

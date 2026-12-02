@@ -619,7 +619,7 @@ st_1_2a() {
   expect_contains "mode = strict (the policy was off)" "mode = strict (the policy was off)"   # bin/cleat:14216
   expect_match "the host line: example.com" '^ +example\.com$'   # bin/cleat:14260
   expect_contains "Now strict, 6 hosts allowed, port 443 only." "Now strict, 6 hosts allowed, port 443 only."   # bin/cleat:14265
-  expect_contains "The core pack has not yet been validated against a real Claude Code session." "The core pack has not yet been validated against a real Claude Code session."   # bin/cleat:12533
+  expect_not_contains "never printed: the line on the core pack, removed before the release (2026-12-02)" "validated against a real Claude Code session"
   note_check
   tests=$(p20_note_rows "$allow_out" | awk '/^cleat-eg-/ { n++ } END { print n + 0 }')
   expect_num "the note lists no test box (every row is a daily box)" "$tests" eq 0

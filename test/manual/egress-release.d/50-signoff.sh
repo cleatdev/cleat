@@ -26,9 +26,11 @@
 #     cut attempt and a step not run all leave a box unticked and a fix unconfirmed. The one
 #     exception: a re-entry skip whose note says the earlier attempt's result stands (1.1b-*, 1.2a,
 #     2.27a) keeps the last PASS or FAIL before it (p50_load).
-#   - The 5.4 checklist is the scenario's thirteen rows verbatim (DESIGN 7.4 merged three of them).
-#     Rows that are no hand test on the Mac (CI, 5.1 complete, release notes) stay unticked: by
-#     hand. Rows with a hand part (filing, the reword) tick their steps and leave the hand part open.
+#   - The 5.4 checklist is the scenario's thirteen rows verbatim (DESIGN 7.4 merged three of them),
+#     but for row 8: it no longer asks for a reword of the line on the core pack, which was removed
+#     before the release (2026-12-02). Rows that are no hand test on the Mac (CI, 5.1 complete,
+#     release notes) stay unticked: by hand. Rows with a hand part (filing) tick their steps and
+#     leave the hand part open.
 #   - W3 and Review: surfaces count 2.10a with 2.10c. The scenario's "2.10 (quiet)" covers the
 #     gateway down (2.10a checks it) and just restarted by Docker (2.10c). DESIGN 7.3 named 2.10c.
 #   - An EXTRA named in a fix (P50_F_PART) leaves the fix "partly confirmed" when it did not run,
@@ -50,10 +52,10 @@
 #   - 5.5 copies ~/mt-egress-readings.txt into the run dir, then asks before deleting it (keep is
 #     the first answer), so "the run dir keeps a copy" holds whatever the answer.
 #
-# Expected strings: this part checks no product output. Its reminders quote three product
+# Expected strings: this part checks no product output. Its reminders quote two product
 # strings, each read in bin/cleat at ac6ee85: "Refresh the image and recreate <box> now? [Y/n]"
-# (bin/cleat:6861), "Refresh the image now?" (bin/cleat:6952) and "The core pack has not yet been
-# validated against a real Claude Code session." (bin/cleat:12533).
+# (bin/cleat:6861) and "Refresh the image now?" (bin/cleat:6952). The line on the core pack it
+# once offered to reword was removed before the release (2026-12-02).
 #
 # Helpers (p50_): p50_ci_run, p50_ci_repo, p50_cert, p50_is_int, p50_find, p50_load, p50_stv,
 # p50_word, p50_eval, p50_span, p50_ymd, p50_need, p50_kvq, p50_cell, p50_sentence, p50_andsep,
@@ -741,11 +743,11 @@ p50_gen_owed() {
   cv=$(kv_get image.claude "")
   date=$(p50_span "2.25c")
   if [ "$P50_V" = pass ]; then
-    t="2.25 passed on ${date:-?}: before the tag reword it with its tests, naming Claude Code ${cv:-<version>} and that date, for example: The core pack was checked against Claude Code ${cv:-<version>} on ${date:-<date>}. Never remove it"
+    t="2.25 passed on ${date:-?} against Claude Code ${cv:-<version>}. Nothing to reword: the line on the core pack was removed before the release (2026-12-02)"
   else
-    t="2.25 did not pass ($P50_WHY): the line stays as it is (The core pack has not yet been validated against a real Claude Code session.). A G2 failure is a core-pack change decided in writing before the tag"
+    t="2.25 did not pass ($P50_WHY). A G2 failure is a core-pack change decided in writing before the tag"
   fi
-  printf '| _egress_unmeasured_line reworded with its tests, naming the Claude Code version and date, if 2.25 passed. Never removed | %s |\n' "$(p50_cell "$t")"
+  printf '| The core pack against a real Claude Code session (2.25). The line that said it was not yet validated was removed before the release (2026-12-02) | %s |\n' "$(p50_cell "$t")"
   printf '| Merge egress-dev into main (a fast-forward of 41 commits plus 2a831dc, cbb4297, 68f1153, ac6ee85 and the commit that adds this script) | %s |\n' "your call"
   printf '| EGRESS-CATALOGUE.md:10 still says egress is not enforced | %s |\n' "set aside with the catalogue: a reminder only"
   printf '\n**After the tag (W8).** First check after publishing the image: on a Mac holding a v1.5.4 box and the\n'
@@ -1040,12 +1042,10 @@ p50_gen_decision() {
   p50_row_done steps "2.15 b, d, g and h, 2.16, 2.17 d and e, 2.18, 2.20, 2.21 (e included), 2.24 (a to j), 2.27 pass" ""
   # 8
   p50_eval "2.25a 2.25b 2.25c 2.25d"
-  if [ "$P50_V" = pass ]; then
-    p50_row_done mixed "2.25 run: passed and \`_egress_unmeasured_line\` reworded (naming the version and date), or failed with the core-pack change decided in writing" "reword _egress_unmeasured_line with its tests, naming Claude Code $(p50_kvq image.claude) and $(p50_span "2.25c")"
-  else
+  if [ "$P50_V" != pass ]; then
     P50_WHY="$P50_WHY. By hand: decide the core-pack change in writing before the tag"
-    p50_row_done steps "2.25 run: passed and \`_egress_unmeasured_line\` reworded (naming the version and date), or failed with the core-pack change decided in writing" ""
   fi
+  p50_row_done steps "2.25 run: passed, or failed with the core-pack change decided in writing" ""
   # 9
   if [ -z "${P50_FIX_BAD:-}" ] && [ -z "${P50_FIX_PART:-}" ]; then P50_V=pass; P50_IDS="all twenty-one confirmed"
   else

@@ -5977,13 +5977,14 @@ mode = strict"
   assert_output --partial "/home/coder/.cleat-auth"
 }
 
-@test "egress status: a saved policy says it is not enforced, in two lines" {
+@test "egress status: with enforcement off a saved policy says it is not enforced, in one line" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _EGRESS_ENFORCING=0
   printf '[egress]\nmode = strict\npack = pypi\n' > "$CLEAT_GLOBAL_CONFIG"
   run cmd_egress status
   assert_output --partial "Policy saved. Enforcement lands in a later release."
-  assert_output --partial "not yet been validated against a real Claude Code session"
+  # The line on the core pack was removed before the release (2026-12-02).
+  refute_output --partial "validated against a real Claude Code session"
   assert_output --partial "pypi.org (shared)"
 }
 
@@ -6715,6 +6716,7 @@ good.example.test
   _EGE_MODE=open
   out+="$(_egress_pane_text mode 2>&1)"
   out+="$(_egress_config_enable 2>&1)"
+  out+="$(cmd_egress allow npm 2>&1)"
   run printf '%s' "$out"
   refute_output --partial "lands with enforcement"
   refute_output --partial "land with enforcement"
@@ -6722,8 +6724,26 @@ good.example.test
   refute_output --partial "not enforced yet"
   refute_output --partial "Nothing is filtered today"
   refute_output --partial "nothing is filtered yet"
-  # The unmeasured-core line stays until the maintainer's measurement.
-  assert_output --partial "not yet been validated against a real Claude Code session"
+  # The line on the core pack was removed before the release (2026-12-02).
+  refute_output --partial "validated against a real Claude Code session"
+  # The write verb ran and printed its summary.
+  assert_output --partial "Now strict, "
+}
+
+@test "egress status and list: with enforcement live no two blank lines stand together" {
+  _EGRESS_ENFORCING=1
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\npack = pypi\n' > "$CLEAT_GLOBAL_CONFIG"
+  local out
+  # The x keeps the blank lines at the end, which a command substitution drops.
+  out="$(cmd_egress status 2>&1; printf x)"
+  run printf '%s' "$out"
+  assert_output --partial "Not covered by egress policy"
+  refute_output --partial $'\n\n\n'
+  out="$(cmd_egress --list 2>&1; printf x)"
+  run printf '%s' "$out"
+  assert_output --partial "pypi.org"
+  refute_output --partial $'\n\n\n'
 }
 
 @test "egress require: the editor still opens on a refused engine" {

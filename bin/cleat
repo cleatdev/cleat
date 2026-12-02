@@ -15558,17 +15558,12 @@ EOF
 # EGRESS-SPEC.md 6.2. fix and tighten stay reserved barewords that say they
 # land in a later release. Every other verb is dispatched below.
 
-# The sentences a saved policy prints. The first only while enforcement has
-# not shipped. The second stays until the core pack is measured against a real
-# Claude Code session (12.5).
+# The sentence a saved policy prints while enforcement is off. Enforcement
+# ships on (_EGRESS_ENFORCING=1), so a release prints nothing here.
 _egress_not_enforced_lines() {
   if [ "$_EGRESS_ENFORCING" != 1 ]; then
     echo -e "  ${AMBER}Policy saved. Enforcement lands in a later release.${RESET}"
   fi
-  _egress_unmeasured_line
-}
-_egress_unmeasured_line() {
-  echo -e "  ${DIM}The core pack has not yet been validated against a real Claude Code session.${RESET}"
 }
 
 # The reason codes a denial row carries (9.2), and the only place one becomes
@@ -17627,7 +17622,6 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
     _egress_apply_now "$cname"
     # A write that turned the policy on names every box that will refuse.
     if [ -z "$box" ] && [[ "$changed" == *"(the policy was off)"* ]]; then _egress_refusing_boxes_note; fi
-    _egress_unmeasured_line
   else
     _egress_not_enforced_lines
   fi
@@ -17664,7 +17658,6 @@ $_EG_HOSTS
 EOF
   echo ""
   _egress_not_enforced_lines
-  echo ""
 }
 
 _egress_why_text() {
@@ -17937,7 +17930,6 @@ EOF
   fi
   echo ""
   _egress_not_enforced_lines
-  echo ""
   _egress_status_channels
   echo -e "  ${DIM}cleat account's own calls to api.anthropic.com run on the host, outside this${RESET}"
   echo -e "  ${DIM}policy, so they never appear in the log above.${RESET}"

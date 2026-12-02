@@ -1309,7 +1309,7 @@ _kit_list_without() {                    # <list> <line> [<line in its place>]
   assert_output --partial "applies from the next session"
   # The post-enable nudge names the mechanism for the named pairing: the kit
   # never touches the session model, /model inside the session does.
-  assert_output --partial "pick Fable 5.1 with"
+  assert_output --partial "pick Fable 5.2 with"
 }
 
 @test "kit: enable on an existing mounted box regenerates the overlay immediately (F34)" {
@@ -1534,7 +1534,7 @@ _kit_list_without() {                    # <list> <line> [<line in its place>]
   _kit_window 24 80
   run _kit_picker_text <<< "q"
   run _kit_plain <<< "$output"
-  assert_line "      Run your session on Fable 5.1: it plans and reviews while"
+  assert_line "      Run your session on Fable 5.2: it plans and reviews while"
   assert_line "      Adapted from Anthropic's coordinator-pattern cookbook."
   # The line about the models has no such cap. It is folded to the window.
   assert_line "  models: worker=sonnet scout=sonnet (global, all kitted boxes; planner = your"
@@ -1603,7 +1603,7 @@ _kit_list_without() {                    # <list> <line> [<line in its place>]
   run sed -n 3p <<< "$out"
   assert_output "  Box: main · other boxes: cleat kit <na…"
   run sed -n 6p <<< "$out"
-  assert_output "      Run your session on Fable 5.1: it"
+  assert_output "      Run your session on Fable 5.2: it"
   run printf '%s\n' "$out"
   assert_line "  models: worker=sonnet scout=sonnet"
   assert_line "  Select: a kit name or \"none\";"

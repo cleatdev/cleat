@@ -5837,12 +5837,12 @@ _egress_fragment_refresh() {             # <cname>
 _kit_description() {
   case "$1" in
     plan-big-execute-small)
-      echo "Run your session on Fable 5.1: it plans and reviews while worker and scout subagents (Sonnet 5 by default) execute and explore, each in its own context window so the main session stays lean. Flagship judgment on the plan and every review, the mechanical bulk billed at the worker model's rate, so heavy work burns your rate limit far slower. Adapted from Anthropic's coordinator-pattern cookbook."
+      echo "Run your session on Fable 5.2: it plans and reviews while worker and scout subagents (Sonnet 5 by default) execute and explore, each in its own context window so the main session stays lean. Flagship judgment on the plan and every review, the mechanical bulk billed at the worker model's rate, so heavy work burns your rate limit far slower. Adapted from Anthropic's coordinator-pattern cookbook."
       ;;
   esac
 }
 
-# Post-enable nudge, per kit. The flagship pairing names Fable 5.1 as the
+# Post-enable nudge, per kit. The flagship pairing names Fable 5.2 as the
 # planner, but the kit never touches the session model (concept/34): the
 # user's knob is /model inside the session, so name it at the moment they
 # are about to start one. Claude Code saves /model as the default for new
@@ -5862,7 +5862,7 @@ _kit_reference_line() {
 _kit_post_enable_hint() {
   case "$1" in
     plan-big-execute-small)
-      echo -e "    ${DIM}The planner is your session's model: pick Fable 5.1 with ${RESET}${BOLD}/model${RESET}${DIM} in-session (it sticks for new sessions).${RESET}"
+      echo -e "    ${DIM}The planner is your session's model: pick Fable 5.2 with ${RESET}${BOLD}/model${RESET}${DIM} in-session (it sticks for new sessions).${RESET}"
       ;;
   esac
 }

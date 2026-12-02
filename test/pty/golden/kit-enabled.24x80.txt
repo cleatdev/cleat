@@ -38,7 +38,7 @@ ended    exit 0, terminal sane
   9|
  10|  ✔ Kit plan-big-execute-small enabled for box main.
  11|    Takes effect next session: cleat
- 12|    The planner is your session's model: pick Fable 5.1 with /model in-session (
+ 12|    The planner is your session's model: pick Fable 5.2 with /model in-session (
  13|it sticks for new sessions).
 --- colour
   2 3-28 bold: Kit plan-big-execute-small
@@ -54,7 +54,7 @@ ended    exit 0, terminal sane
  10 48-51 bold: main
  11 5-30 dim: Takes effect next session:
  11 32-36 bold dim: cleat
- 12 5-60 dim: The planner is your session's model: pick Fable 5.1 with
+ 12 5-60 dim: The planner is your session's model: pick Fable 5.2 with
  12 62-67 bold: /model
  12 69-80 dim: in-session (
  13 1-28 dim: it sticks for new sessions).

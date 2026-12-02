@@ -15,7 +15,7 @@ ended    exit 0, terminal sane
   5|  ▸ ● plan-big-execute-small
   6|    ○ none                     now
   7|
-  8|    Run your session on Fable 5.1: it
+  8|    Run your session on Fable 5.2: it
   9|    plans and reviews while worker and
  10|    scout subagents (Sonnet 5 by
  11|    default) execute and explore, each
@@ -33,7 +33,7 @@ ended    exit 0, terminal sane
   5 7-28 bold: plan-big-execute-small
   6 5-5 dim: ○
   6 32-34 dim: now
-  8 5-37 dim: Run your session on Fable 5.1: it
+  8 5-37 dim: Run your session on Fable 5.2: it
   9 5-38 dim: plans and reviews while worker and
  10 5-32 dim: scout subagents (Sonnet 5 by
  11 5-38 dim: default) execute and explore, each
@@ -101,7 +101,7 @@ ended    exit 0, terminal sane
   5|  ▸ ● plan-big-execute-small
   6|    ○ none                     now
   7|
-  8|    Run your session on Fable 5.1: it
+  8|    Run your session on Fable 5.2: it
   9|    plans and reviews while worker and
  10|    scout subagents (Sonnet 5 by
  11|    default) execute and explore, each
@@ -119,7 +119,7 @@ ended    exit 0, terminal sane
   5 7-28 bold: plan-big-execute-small
   6 5-5 dim: ○
   6 32-34 dim: now
-  8 5-37 dim: Run your session on Fable 5.1: it
+  8 5-37 dim: Run your session on Fable 5.2: it
   9 5-38 dim: plans and reviews while worker and
  10 5-32 dim: scout subagents (Sonnet 5 by
  11 5-38 dim: default) execute and explore, each
@@ -136,7 +136,7 @@ ended    exit 0, terminal sane
   5|  ▸ ● plan-big-execute-small
   6|    ○ none                     now
   7|
-  8|    Run your session on Fable 5.1: it
+  8|    Run your session on Fable 5.2: it
   9|    plans and reviews while worker and
  10|    scout subagents (Sonnet 5 by
  11|    default) execute and explore, each
@@ -156,7 +156,7 @@ ended    exit 0, terminal sane
   5 7-28 bold: plan-big-execute-small
   6 5-5 dim: ○
   6 32-34 dim: now
-  8 5-37 dim: Run your session on Fable 5.1: it
+  8 5-37 dim: Run your session on Fable 5.2: it
   9 5-38 dim: plans and reviews while worker and
  10 5-32 dim: scout subagents (Sonnet 5 by
  11 5-38 dim: default) execute and explore, each

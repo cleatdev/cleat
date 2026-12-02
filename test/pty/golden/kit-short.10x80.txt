@@ -15,7 +15,7 @@ ended    exit 0, terminal sane
   5|  ▸ ● plan-big-execute-small
   6|    ○ none                    your own config, no kit                     now
   7|
-  8|    Run your session on Fable 5.1: it plans and reviews while …
+  8|    Run your session on Fable 5.2: it plans and reviews while …
   9|
  10|  ↑/↓ move  ⏎ choose  q cancel
 --- colour
@@ -27,7 +27,7 @@ ended    exit 0, terminal sane
   5 7-28 bold: plan-big-execute-small
   6 5-5 dim: ○
   6 31-77 dim: your own config, no kit                     now
-  8 5-63 dim: Run your session on Fable 5.1: it plans and reviews while …
+  8 5-63 dim: Run your session on Fable 5.2: it plans and reviews while …
  10 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
 
 === on-none: main screen, cursor hidden
@@ -80,7 +80,7 @@ ended    exit 0, terminal sane
   5|  ▸ ● plan-big-execute-small
   6|    ○ none                    your own config, no kit                     now
   7|
-  8|    Run your session on Fable 5.1: it plans and reviews while …
+  8|    Run your session on Fable 5.2: it plans and reviews while …
   9|
  10|  ↑/↓ move  ⏎ choose  q cancel
 --- colour
@@ -92,7 +92,7 @@ ended    exit 0, terminal sane
   5 7-28 bold: plan-big-execute-small
   6 5-5 dim: ○
   6 31-77 dim: your own config, no kit                     now
-  8 5-63 dim: Run your session on Fable 5.1: it plans and reviews while …
+  8 5-63 dim: Run your session on Fable 5.2: it plans and reviews while …
  10 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
 
 === end: main screen, cursor at row 10 col 1
@@ -100,7 +100,7 @@ ended    exit 0, terminal sane
   2|  ▸ ● plan-big-execute-small
   3|    ○ none                    your own config, no kit                     now
   4|
-  5|    Run your session on Fable 5.1: it plans and reviews while …
+  5|    Run your session on Fable 5.2: it plans and reviews while …
   6|
   7|  ↑/↓ move  ⏎ choose  q cancel
   8|
@@ -111,6 +111,6 @@ ended    exit 0, terminal sane
   2 7-28 bold: plan-big-execute-small
   3 5-5 dim: ○
   3 31-77 dim: your own config, no kit                     now
-  5 5-63 dim: Run your session on Fable 5.1: it plans and reviews while …
+  5 5-63 dim: Run your session on Fable 5.2: it plans and reviews while …
   7 3-30 dim: ↑/↓ move  ⏎ choose  q cancel
   9 3-3 fg=blue: ▸

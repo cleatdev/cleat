@@ -423,7 +423,7 @@ subagents) that you enable for one box with one command. The flagship kit,
 `plan-big-execute-small`, adapts the coordinator pattern from
 [Anthropic's cookbook](https://github.com/anthropics/claude-cookbooks/blob/main/managed_agents/CMA_plan_big_execute_small.ipynb)
 (big models for planning, small models for execution):
-run your session on Fable 5.1 (set once with `/model` inside the session) and
+run your session on Fable 5.2 (set once with `/model` inside the session) and
 it plans and reviews while `worker` and `scout` subagents (Sonnet 5 by
 default) execute and explore, each in its own context window so the main
 session stays lean. Flagship judgment on the plan

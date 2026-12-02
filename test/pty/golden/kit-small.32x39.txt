@@ -13,7 +13,7 @@ ended    exit 0, terminal sane
   3|  Box: main · other boxes: cleat ki…
   4|
   5|    ○ plan-big-execute-small
-  6|      Run your session on Fable 5.1:
+  6|      Run your session on Fable 5.2:
   7|      it plans and reviews while
   8|      worker and scout subagents
   9|      (Sonnet 5 by default) execute
@@ -43,7 +43,7 @@ ended    exit 0, terminal sane
   3 3-36 dim: Box: main · other boxes: cleat ki…
   5 5-5 dim: ○
   5 7-28 bold: plan-big-execute-small
-  6 7-36 dim: Run your session on Fable 5.1:
+  6 7-36 dim: Run your session on Fable 5.2:
   7 7-32 dim: it plans and reviews while
   8 7-32 dim: worker and scout subagents
   9 7-35 dim: (Sonnet 5 by default) execute
@@ -72,7 +72,7 @@ ended    exit 0, terminal sane
   3|  Box: main · other boxes: cleat ki…
   4|
   5|    ○ plan-big-execute-small
-  6|      Run your session on Fable 5.1:
+  6|      Run your session on Fable 5.2:
   7|      it plans and reviews while
   8|      worker and scout subagents
   9|      (Sonnet 5 by default) execute
@@ -104,7 +104,7 @@ ended    exit 0, terminal sane
   3 3-36 dim: Box: main · other boxes: cleat ki…
   5 5-5 dim: ○
   5 7-28 bold: plan-big-execute-small
-  6 7-36 dim: Run your session on Fable 5.1:
+  6 7-36 dim: Run your session on Fable 5.2:
   7 7-32 dim: it plans and reviews while
   8 7-32 dim: worker and scout subagents
   9 7-35 dim: (Sonnet 5 by default) execute
@@ -133,7 +133,7 @@ ended    exit 0, terminal sane
   2|  Box: main · other boxes: cleat ki…
   3|
   4|    ○ plan-big-execute-small
-  5|      Run your session on Fable 5.1:
+  5|      Run your session on Fable 5.2:
   6|      it plans and reviews while
   7|      worker and scout subagents
   8|      (Sonnet 5 by default) execute
@@ -166,7 +166,7 @@ ended    exit 0, terminal sane
   2 3-36 dim: Box: main · other boxes: cleat ki…
   4 5-5 dim: ○
   4 7-28 bold: plan-big-execute-small
-  5 7-36 dim: Run your session on Fable 5.1:
+  5 7-36 dim: Run your session on Fable 5.2:
   6 7-32 dim: it plans and reviews while
   7 7-32 dim: worker and scout subagents
   8 7-35 dim: (Sonnet 5 by default) execute

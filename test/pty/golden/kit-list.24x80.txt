@@ -15,7 +15,7 @@ ended    exit 0, terminal sane
   5|  ▸ ● plan-big-execute-small
   6|    ○ none                    your own config, no kit                     now
   7|
-  8|    Run your session on Fable 5.1: it plans and reviews while
+  8|    Run your session on Fable 5.2: it plans and reviews while
   9|    worker and scout subagents (Sonnet 5 by default) execute
  10|    and explore, each in its own context window so the main
  11|    session stays lean. Flagship judgment on the plan and every
@@ -33,7 +33,7 @@ ended    exit 0, terminal sane
   5 7-28 bold: plan-big-execute-small
   6 5-5 dim: ○
   6 31-77 dim: your own config, no kit                     now
-  8 5-61 dim: Run your session on Fable 5.1: it plans and reviews while
+  8 5-61 dim: Run your session on Fable 5.2: it plans and reviews while
   9 5-60 dim: worker and scout subagents (Sonnet 5 by default) execute
  10 5-59 dim: and explore, each in its own context window so the main
  11 5-63 dim: session stays lean. Flagship judgment on the plan and every

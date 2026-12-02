@@ -28,7 +28,7 @@ setup() {
 }
 teardown() { _common_teardown; }
 
-# A refusal with its colours taken off, and the lines of one wider than 78.
+# A refusal with its colours taken off. Then the lines of one wider than 78.
 _plain_refusal() { printf '%s\n' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }
 _wide_lines() { _plain_refusal "$1" | awk 'length($0) > 78 { print "too wide: " $0 }'; }
 

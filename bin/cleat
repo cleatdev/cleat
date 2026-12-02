@@ -8596,7 +8596,7 @@ _settings_overlay_intact() {
     # history store are bind sources mounted onto file destinations. If one
     # was deleted, Docker would auto-create it as a directory and the start
     # would fail with an opaque OCI error. Recreate instead. Each is matched
-    # as reported and in its host form (Docker Desktop reports most sources
+    # as reported and in its host form (Docker Desktop can report a source
     # under /host_mnt) and the file test is made on the form that matched.
     hit=""
     case "$src" in
@@ -8631,11 +8631,13 @@ _settings_overlay_intact() {
 # stat. Unreadable inspect (no daemon, gone container) → treat as present (0):
 # the start path that follows surfaces the real error.
 #
-# Docker Desktop reports most bind sources of a stopped box in the form of its
-# VM, the host path under /host_mnt. Some come as the plain host path, by no
-# rule anyone can name. A source is present when it exists as reported or in
-# its host form. Read as reported alone, every start of a stopped box on a Mac
-# made it again, which lost what was installed in it and ran [setup] again.
+# Docker Desktop can report a bind source in the form of its VM, the host path
+# under /host_mnt. It can report the sources of one container in both forms, by
+# no rule anyone can name. In a survey of boxes on one Mac only caged boxes
+# showed it, most of their sources. The uncaged boxes showed none. A source is
+# present when it exists as reported or in its host form. Read as reported
+# alone, a start of such a box made it again, which lost what was installed in
+# it and ran [setup] again.
 _container_bind_sources_present() {
   local cname="$1"
   local mounts line typ src
@@ -16438,7 +16440,7 @@ _egress_refusing_boxes_note() {
     # be the one this verb is for.
     src="${meta%|*}"; bx="${meta##*|}"
     # The row prints the folder as this host names it (Docker Desktop
-    # reports most sources under /host_mnt).
+    # can report a source under /host_mnt).
     _bind_source_host_form "$src"; src="$_BIND_SRC_HOST"
     case "$role" in ROLE=|ROLE=box|"") ;; *) continue ;; esac
     [ "$lbl" = HASH ] && continue
@@ -27943,7 +27945,7 @@ cmd_ps() {
       rest="${meta#*|}"
       running="${rest%%|*}"
       project_path="${rest#*|}"
-      # Printed as this host names it: Docker Desktop reports most sources
+      # Printed as this host names it: Docker Desktop can report a source
       # under /host_mnt.
       _bind_source_host_form "$project_path"; project_path="$_BIND_SRC_HOST"
 
@@ -28210,7 +28212,7 @@ cmd_status() {
     _rest="${_meta#*|}"
     _running="${_rest%%|*}"
     _src="${_rest#*|}"
-    # Compared in its host form: Docker Desktop reports most sources under
+    # Compared in its host form: Docker Desktop can report a source under
     # /host_mnt, which could hide every named box of the project here.
     _bind_source_host_form "$_src"; _src="$_BIND_SRC_HOST"
     if [[ -z "$_b" || "$_b" == "<no value>" ]]; then _b="main"; fi

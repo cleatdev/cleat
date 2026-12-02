@@ -339,10 +339,10 @@ EOF
 }
 
 # ── v1.5.4: a stopped box starts again as the same container ───────────────
-# Docker Desktop reports most bind sources of a stopped box under /host_mnt and
-# cleat read them as gone, so every start made the box again. Only a real engine
-# says which form it reports: each engine leg of CI runs this. A recreate fails
-# with the mounts the engine reported for the stopped box.
+# Docker Desktop can report a box's bind sources under /host_mnt and cleat read
+# them as gone, so a start made the box again (seen for caged boxes on a Mac).
+# Only a real engine says which form it reports: each engine leg of CI runs
+# this. A recreate fails with the mounts the engine reported for the stopped box.
 @test "integration: a stopped box starts again as the same container" {
   cd "$INT_PROJECT"
   run "$CLI" run

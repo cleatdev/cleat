@@ -1,6 +1,6 @@
 # Security policy
 
-Cleat is a container sandbox for AI coding agents, so a hole in the
+Cleat runs Claude Code in a container sandbox, so a hole in the
 boundary is the bug that matters most here. Please report it privately.
 
 ## How to report

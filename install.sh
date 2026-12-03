@@ -111,8 +111,8 @@ trap _cleanup_spin EXIT
 echo ""
 echo -e "${BOLD}${CYAN}  ┌───────────────────────────────────────────┐${RESET}"
 echo -e "${BOLD}${CYAN}  │   Cleat                                   │${RESET}"
-echo -e "${BOLD}${CYAN}  │   Give the agent a cage, not your keys.   │${RESET}"
-echo -e "${BOLD}${CYAN}  │   Unattended, not unguarded.              │${RESET}"
+echo -e "${BOLD}${CYAN}  │   Claude Code with permissions off.       │${RESET}"
+echo -e "${BOLD}${CYAN}  │   Your machine stays clean.               │${RESET}"
 echo -e "${BOLD}${CYAN}  └───────────────────────────────────────────┘${RESET}"
 echo ""
 

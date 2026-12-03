@@ -12,13 +12,9 @@
   <a href="https://cleat.sh/changelog"><img alt="Changelog" src="https://img.shields.io/badge/Changelog-16181d?style=for-the-badge&labelColor=0d0e11"></a>
 </p>
 
-**Give the agent a cage, not your keys.**
+**Claude Code with permissions off. Your machine stays clean.**
 
-*Unattended, not unguarded.*
-
-Run AI coding agents with full autonomous permissions, safely sandboxed in Docker.
-
-One command. Per-project isolation. Your host stays untouched.
+One command, one Docker box per project. Install anything, leave it running overnight. Your host stays clean and your keys stay out.
 
 <p align="center">
   <img src="assets/cleat-demo.gif" alt="A real Claude Code session inside a Cleat box: credential probes come up empty, the agent deletes the box's own OS on purpose and the host machine (SSH keys, files) is untouched" width="800">
@@ -123,7 +119,7 @@ Cleat gives you the best of both worlds:
 - **Lightweight** -- Node.js-based image with Python, Git, GitHub CLI, jq and socat
 - **Capabilities** -- opt-in access to host git identity (`--cap git`), SSH keys (`--cap ssh`), env var passthrough (`--cap env`), host hook execution (`--cap hooks`), GitHub CLI auth (`--cap gh`), host Docker daemon for testing dockerized apps (`--cap docker`) and a guard that answers Claude Code's dangerous-rm prompt (`--cap unsafe-rm`). All disabled by default
 - **Pre-built image** -- `cleat start` pulls from `ghcr.io/cleatdev/cleat` (~30s) instead of building locally (~2-5 min), with automatic local-build fallback
-- **Forked workspaces** -- `--fork` gives a box its own copy of the project, so several agents can work in parallel without touching your tree
+- **Forked workspaces** -- `--fork` gives a box its own copy of the project, so several Claude Code sessions can work in parallel without touching your tree
 - **Contained Claude home** -- a box sees only its own project's Claude history. The instruction surfaces your host `claude` obeys are read-only inside the cage
 - **Account switching** -- `cleat account` keeps two or more Claude logins under names and pins a box to one, so hitting the five-hour limit on one Max account is one command instead of a browser login. Conversations and project history are shared across the switch
 - **Session management** -- `cleat session` lists a box's Claude conversations with their real sizes, deletes the ones you are done with (which the Claude Code CLI itself cannot do for a single conversation) and keeps them restorable in a trash for 30 days
@@ -331,7 +327,7 @@ cleat start feat-a --fork    # its own copy of the project
 cleat start feat-b --fork    # another one, independent
 ```
 
-Run it a few times and you have several agents on the same project, each in its
+Run it a few times and you have several Claude Code sessions on the same project, each in its
 own container working on its own files. They still share what every box shares:
 your Claude login (unless a box is pinned with `cleat account`) and the host
 `~/.claude/plugins`.
@@ -1543,4 +1539,4 @@ The installer and updater both resolve the latest semver tag automatically. No r
 
 ---
 
-<sub>Cleat. Give the agent a cage, not your keys. | Docker sandbox for AI coding agents | <a href="https://cleat.sh">cleat.sh</a></sub>
+<sub>Cleat. Claude Code with permissions off. Your machine stays clean. | <a href="https://cleat.sh">cleat.sh</a></sub>

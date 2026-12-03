@@ -822,8 +822,8 @@ EOF
 @test "header: prints branded banner" {
   run header
   assert_output --partial "Cleat"
-  assert_output --partial "Give the agent a cage, not your keys."
-  assert_output --partial "Unattended, not unguarded."
+  assert_output --partial "Claude Code with permissions off."
+  assert_output --partial "Your machine stays clean."
 }
 
 # ── info/success/warn/error prefix functions ─────────────────────────────

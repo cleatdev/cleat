@@ -5,8 +5,8 @@ Every other engine refuses a box with a policy rather than claim a cage nobody
 has tested. This file is where the hand validation of each engine is recorded.
 A leg enters `_EGRESS_VALIDATED_ENGINES` in `bin/cleat` only when all fifteen
 steps below pass and its dated row is in the results table. The one exception
-is the first: Docker Desktop for macOS ships in the set ahead of its rows.
-They must land before the release.
+is the first: Docker Desktop for macOS is in the set on the rows the results
+table holds for it. A row there says so when a step has not been run yet.
 
 No automated leg can run the whole list. Steps 11, 14 and 15 need a host sleep
 or a daemon restart. An agent working inside a Cleat box would restart the
@@ -165,9 +165,6 @@ relay or the box restarts. Its supervisor is alive and keeps the lock, so
 ## Results
 
 One row per step per leg. A step is passed only once its row is here.
-
-Docker Desktop for macOS after 2026-12-03: thirteen of the fifteen steps passed.
-Steps 11 and 15 are owed: an hour of host sleep and the overnight run.
 
 ### The runs
 

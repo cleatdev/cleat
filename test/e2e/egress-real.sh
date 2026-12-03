@@ -962,7 +962,6 @@ prove_visible() {
   if [ "$got" != "$token" ]; then
     die "the Docker host cannot see $ROOT (it read '${got:-nothing}' where this run wrote '$token').
   Set CLEAT_E2E_ROOT to a directory that exists on the Docker host under the same path.
-  From inside a Cleat box that is a path under the workspace the box mounts.
   What docker said: $(head -n 3 "$LOGS/visible.err" 2>/dev/null | tr '\n' ' ')"
   fi
 }

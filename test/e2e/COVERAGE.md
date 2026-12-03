@@ -13,8 +13,8 @@ of the short list was retired. Brought up to the runs of CI and of a Mac on 2026
 
 **Read this before any number below.** The tests this file names have run on Linux on arm64 (the
 unit suite in a Cleat box and in Linux containers, the real-engine cases against a Linux engine
-in a bottle in round two), in CI and on a Mac. CI has run the two advisory e2e jobs in each of
-the eight runs of the release branch: the case scripts on a Linux runner and the harness on a
+in a bottle in round two), in CI and on a Mac. CI has run the two advisory e2e jobs in every CI
+run of the release branch from the second on: the case scripts on a Linux runner and the harness on a
 macOS Intel runner with Docker Desktop, where E84 and the lifecycle cases G01 to G06 fail for
 reasons of the runner. On a Mac with Docker Desktop on 2026-12-01 the quick check passed with
 every layer it runs and the 80 cases read 76 ok, 0 failed and the 4 known gaps E35, E47, E48
@@ -54,7 +54,7 @@ What moved in round two, step by step:
 
 - 2.25b went from a person to automated but for one part. Its automated half is the sign-in cases
   (L01 to L04, L11), which use stand-ins and have run in a bottle, by hand. Nothing in the suite
-  stands behind that half and no CI job has run it, so it is proof of the same kind as the three
+  stands behind that half and no CI job had run it then, so it is proof of the same kind as the three
   steps of the next line.
 - 2.24-pre, 2.24-down and 2.25e went from open to a case in a bottle, by hand (O01, O08, C05).
 - Nothing else changed its verdict. Many rows gained a real-engine case beside the unit tests
@@ -88,8 +88,8 @@ Six things keep these numbers honest:
   push, seed, exec and down, under the quick checks of 2026-11-22 and 2026-12-01.
 - The CI workflow holds two jobs for this work, `e2e-egress-macos` and `e2e-egress-linux`, with
   steps for the harness, the engine cases, the owned cases, the Claude cases and the sign-in
-  cases. Both jobs are advisory and both have run in each of the eight CI runs of the release
-  branch. The Linux job has been green from the fourth run on. The macOS job is red for reasons
+  cases. Both jobs are advisory and both have run in every CI run of the release branch from
+  the second on. The Linux job has been green from the fourth run on. The macOS job is red for reasons
   of the runner: E84 fails in its own setup and G01 to G06 fail because the Docker Desktop
   driver cannot drive the engine on a VM inside a VM. In the sixth run the harness read 76 ok of
   80 on that runner, with E84 the one failure.
@@ -186,7 +186,7 @@ The verdicts:
 | 0.3 | Host facts: engine kind, API version, uid, bash, VM manager, file sharing | Harness header (engine, kind, bash). `egress_engine.bats` "egress engine: Docker Desktop splits by host into macOS, Windows and Linux", `egress_engine.bats` "egress engine: the API floor is 1.41, compared as integers". CI `e2e-egress-macos` fails unless the kind reads `desktop-macos`. The two Docker Desktop settings are facts of one machine: residue 8. `test/e2e/host-facts.sh` reads them from Docker Desktop's settings file. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. It read neither: on Docker Desktop 4.97.0 the settings file holds none of the keys it looks for. Three of those key names were guesses | automated, one part for a person |
 | 0.4 | Nothing of an earlier attempt is left, the real config holds no policy | Harness guards: leftovers by exact name, a foreign caged box, the inventory taken before | automated |
 | 0.5 | The box image is built from this tree, relay and entrypoint included | Harness `ensure_image`: built by hand from `docker/`, labelled with a hash of `docker/`, rebuilt when the hash moves. `egress_gateway.bats` "egress: a caged create refuses a box image older than the relay and creates nothing" | automated |
-| 0.6 | The pinned gateway digest resolves on amd64 and arm64 | E06 (the pin is a digest, the registry lists a linux/amd64 and a linux/arm64 build under it and the image carries this tree's gateway code). Started on arm64 in every run so far: from inside a box on 2026-11-10 and in a bottle in round two. Started on amd64 by both CI e2e jobs in each of their runs | automated |
+| 0.6 | The pinned gateway digest resolves on amd64 and arm64 | E06 (the pin is a digest, the registry lists a linux/amd64 and a linux/arm64 build under it and the image carries this tree's gateway code). Started on arm64 in every run so far: from inside a box on 2026-11-10 and in a bottle in round two. Started on amd64 by both CI e2e jobs in every CI run of the release branch from the second on | automated |
 | 1.1 | The integration file's allowing branch passes 14 of 14 outside a box | CI `e2e-egress-macos`, step `Integration file, the allowing branch`, 14 of 14 on Docker Desktop. All but one of its properties are also cases of the harness: E02, E03, E10, E20, E31, E32, E62, E63, E65, E69, E76, E79, E90. A socket volume removed between create and start is the integration file's alone | automated |
 | 1.1b-prep | With no policy nothing pulls the gateway image | E70 (no gateway object, no volume, nothing rendered). `egress_config.bats` "egress default: no egress section means the box is created with a normal network". The harness never removes the gateway image, which other boxes may use | automated |
 | 1.1b-launch | Two launches with no policy read `Egress: off` | E70. `egress_ui.bats` "egress ui: with no policy the summary reads off and records nothing" | automated |
@@ -295,9 +295,9 @@ The verdicts:
 | 2.28-clean | Cleanup of the sweep scenario | Scaffolding | scaffolding |
 | 2.29 | `cleat run` on a stopped box and `upgrade-claude` leave no second gateway (extra) | E82. `egress_gateway.bats` "egress: teardown removes the gateway before the box at every removal family", `regressions.bats` "regression vNEXT: the Claude Code upgrade recreate removed a caged box before the capability refusal" | automated |
 | 2.30 | Can a box disarm its own unsafe-rm guard (extra) | Nothing that counts yet. With a stand-in for the model, on a Linux engine in a bottle, by hand: C09 uses a delete Claude Code really asks about (the manual step's own, `rm -rf /workspace/scratch`, is never asked about). A box made with `--cap unsafe-rm` has the hook, the delete runs, the box drops the hook, a new Claude Code refuses the delete and `cleat resume --cap unsafe-rm` puts the hook back. The reading the step takes (the open session asks again once the hook is gone) was taken on a Linux engine alone. It turns on Claude Code noticing a file rewritten under a bind mount, so the Mac's reading is owed. It gates no code of the cage | open |
-| 2.31 | The amd64 gateway starts and enforces (extra) | Both CI e2e jobs run the amd64 gateway natively, in each of their runs | automated |
+| 2.31 | The amd64 gateway starts and enforces (extra) | Both CI e2e jobs run the amd64 gateway natively, in every CI run of the release branch from the second on | automated |
 | 3.0 | Sitting 3 starts on the right commit and image | Scaffolding | scaffolding |
-| 3.1a | A caged session and its readings before the quit | Residue 6. On a Linux engine in a bottle, by hand: G01 opens the session it then takes the engine from. It does not read the step's launch lines one by one. On Docker Desktop itself: the last step of CI `e2e-egress-macos` runs G01 to G07 and G10 with the driver `lib/engine-desktop-mac.sh`. That step has run in each CI run and fails there: the driver cannot drive Docker Desktop on a VM inside a VM, so G01 to G06 fail for reasons of the runner. That holds for 3.1b to 3.1e and 3.2 as well | a person |
+| 3.1a | A caged session and its readings before the quit | Residue 6. On a Linux engine in a bottle, by hand: G01 opens the session it then takes the engine from. It does not read the step's launch lines one by one. On Docker Desktop itself: the last step of CI `e2e-egress-macos` runs G01 to G07 and G10 with the driver `lib/engine-desktop-mac.sh`. That step has run in every CI run of the release branch from the second on and fails there: the driver cannot drive Docker Desktop on a VM inside a VM, so G01 to G06 fail for reasons of the runner. That holds for 3.1b to 3.1e and 3.2 as well | a person |
 | 3.1b | Docker Desktop quit: the session ends with no out-of-memory line | Residue 6. The rule itself: `regressions.bats` "regression vNEXT: a session ended by a box stop was reported as out of memory". On a Linux engine in a bottle, by hand: G11 ends a session with code 137 twice (a docker stop and a docker kill of the box from outside, the engine up) and reads no out-of-memory line. G01 does it for a quit of the engine, which ends the session with 255 there and so never asks the rule. The rule's second read of the box is proven by the unit regression alone: with that line cut out G11 still passes in a bottle. Which code a Docker Desktop quit gives a session is not known from any of this | a person |
 | 3.1-down | While Docker is down cleat says so and never says refused (extra) | `egress_ui.bats` "egress status: status exits 0 on a refused engine, with the gateway down and with Docker down", `egress_ui.bats` "egress log: a down daemon is a daemon error, and a missing gateway says so". On a Linux engine in a bottle, by hand: G02, the engine really down, eleven commands | automated |
 | 3.1c | After the reopen every state is named before any cleat command | Residue 6. The states themselves: E62 (both stopped), E79 (orphaned). On a Linux engine in a bottle, by hand: G03 (both stopped after a quit) and G06 (the gateway back alone after the machine died: orphaned on every read while its health goes from starting to healthy, never healthy while the box is down). Which of the two shapes a Docker Desktop quit leaves is not known from this | a person |
@@ -904,7 +904,8 @@ about eight minutes). Both refuse to start where `/etc/cleat-e2e-owned-engine` i
 `prove-owned-bites.sh` proves seventeen of the eighteen fail on 31 broken copies of the CLI (O15
 judges nothing and has no break) and `prove-engine-bites.sh` proves the twelve fail on 18
 breaks, each on the line its break was made for. The workflow file holds a step for each on a
-throwaway runner. Both run in the advisory Linux e2e job of CI in each of its runs.
+throwaway runner. Both run in the advisory Linux e2e job of CI in every CI run of the release
+branch from the second on.
 
 Eight cases hold a known gap open: a property the product does not have yet. Each prints
 `known` and does not fail its run. The day the property holds, the line prints `ok` and says to

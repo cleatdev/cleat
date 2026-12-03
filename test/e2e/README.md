@@ -17,8 +17,8 @@ the eight things a person still does.
 
 **Where all of this has run.** In bottles on Linux on arm64, in CI and on a Mac. In round two
 every case script passed once or twice on the merged tree on the Linux engine of a bottle,
-started by hand. CI has run the two advisory jobs of this directory in each of the eight runs
-of the release branch: the case scripts on a Linux runner and the harness on a macOS Intel
+started by hand. CI has run the two advisory jobs of this directory in every CI run of the
+release branch from the second on: the case scripts on a Linux runner and the harness on a macOS Intel
 runner with Docker Desktop (see CI). The macOS job is red there for reasons of the runner. On a
 Mac with Docker Desktop, on 2026-12-01: the quick check passed with every layer it runs, the 80
 cases read 76 ok, 0 failed and the 4 known gaps E35, E47, E48 and E80, a sign-in went through
@@ -620,7 +620,7 @@ path of the case's full log:
 FAIL  E05   the gateway enforces exactly the hosts the saved policy lists, no more         1s
       - the rendered policy does not list exactly the hosts the saved policy names
           | > telemetry.example.net
-      full evidence: /Users/you/.cleat-e2e/logs/20261110-091500-4242/E05.log
+      full evidence: ~/.cleat-e2e/logs/20261110-091500-4242/E05.log
 ```
 
 The last lines are the teardown report and the verdict:
@@ -1002,7 +1002,7 @@ Item 1 of the short list in `COVERAGE.md` is the harness on the Mac at a release
 ## CI
 
 `.github/workflows/test.yml` has two jobs for this directory. Both are advisory and both have
-run in each of the eight CI runs of the release branch.
+run in every CI run of the release branch from the second on.
 
 - `e2e-egress-macos` installs Docker Desktop on a macOS Intel runner, checks that the engine
   reads as `desktop-macos`, then runs the harness with nothing patched, `prove-bites.sh`,

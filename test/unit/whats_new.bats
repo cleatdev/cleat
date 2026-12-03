@@ -28,15 +28,16 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   run _maybe_show_release_highlight
   assert_success
-  assert_output --partial "New in v1.5.0"
-  # "Accounts" and "sessions" each carry the cyan accent, so they are wrapped in
-  # color codes; assert the accent words plus the plain-text support lines, which
-  # proves both headline features and the live switch are actually advertised.
-  assert_output --partial "Accounts"
-  assert_output --partial "sessions"
-  assert_output --partial "conversations one at a time"
-  assert_output --partial "Pin a box to a named Claude login"
-  assert_output --partial "Out of usage mid-run?"
+  assert_output --partial "New in v1.6.0"
+  # "Egress control" carries the cyan accent and the command its bold, both
+  # asserted with their colour bytes, so a plain copy of the words fails.
+  assert_output --partial "$(printf '%b' "${CYAN}Egress control${RESET}.")"
+  assert_output --partial "$(printf '%b' "    ${DIM}Choose the hosts a box may reach. Off until you turn it on: ${RESET}")"
+  assert_output --partial "$(printf '%b' "${RESET}${BOLD}cleat egress${RESET}")"
+  # The three dim lines of the v1.5.0 copy are gone. A copy that brings one back fails.
+  refute_output --partial "conversations one at a time"
+  refute_output --partial "Pin a box to a named Claude login"
+  refute_output --partial "Out of usage mid-run?"
   run cat "$LAST_SEEN_VERSION_FILE"
   assert_output "$VERSION 1"
 }
@@ -45,9 +46,9 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   run _maybe_show_release_highlight
   assert_success
-  # Anchored to this release's section (#v1.5.0), not the bare changelog page:
+  # Anchored to this release's section (#v1.6.0), not the bare changelog page:
   # the /changelog page IDs each release by its version.
-  assert_output --partial "cleat.sh/changelog#v1.5.0"
+  assert_output --partial "cleat.sh/changelog#v1.6.0"
 }
 
 @test "whats-new: the changelog link is a clickable OSC 8 hyperlink in supporting terminals" {
@@ -55,8 +56,9 @@ teardown() { _common_teardown; }
   _supports_osc8() { return 0; }   # e.g. iTerm2 / VS Code / WezTerm
   run _maybe_show_release_highlight
   assert_success
-  # OSC 8 link target is the full https URL (the visible label can be the short form).
-  assert_output --partial "$(printf '\033]8;;https://cleat.sh/changelog#v1.5.0\033\\')"
+  # OSC 8 link target is the full https URL and its visible label the short form,
+  # both on this release's anchor.
+  assert_output --partial "$(printf '\033]8;;https://cleat.sh/changelog#v1.6.0\033\\cleat.sh/changelog#v1.6.0\033]8;;\033\\')"
 }
 
 @test "whats-new: the changelog link sits on its own line, not crammed onto the prose" {
@@ -66,10 +68,26 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   local out cl_line; out="$(_maybe_show_release_highlight)"
   cl_line="$(printf '%s\n' "$out" | grep -F 'cleat.sh/changelog')"
-  printf '%s' "$cl_line" | grep -qF "New in v1.5.0" \
+  printf '%s' "$cl_line" | grep -qF "New in v1.6.0" \
     && { echo "changelog crammed onto the headline line"; return 1; } || true
-  printf '%s' "$cl_line" | grep -qF "one at a time" \
+  printf '%s' "$cl_line" | grep -qF "Choose the hosts" \
     && { echo "changelog crammed onto a support line"; return 1; } || true
+}
+
+@test "whats-new: no printed line of the highlight is wider than 76 columns" {
+  _is_tty() { return 0; }
+  _supports_osc8() { return 1; }   # the long form: the bare URL is printed
+  local out line plain widest=0
+  out="$(_maybe_show_release_highlight)"
+  while IFS= read -r line; do
+    # Colour codes take no column. The one glyph (the info arrow) takes one.
+    plain="$(printf '%s' "$line" | sed $'s/\033\\[[0-9;]*m//g')"
+    plain="${plain//▸/x}"
+    if (( ${#plain} > widest )); then widest=${#plain}; fi
+  done <<< "$out"
+  # The headline alone is 34 columns, so a narrower widest means nothing printed.
+  run echo "$widest"
+  assert_output --regexp '^(3[4-9]|[4-6][0-9]|7[0-6])$'
 }
 
 @test "whats-new: a trailing blank separates the highlight from the bring-up block" {

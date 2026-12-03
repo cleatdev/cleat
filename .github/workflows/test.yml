@@ -899,10 +899,11 @@ jobs:
   #                     the gateway, the relay and the CLI agree with each
   #                     other. It does not say the product may enforce on Linux.
   #
-  # BOTH ARE ADVISORY AND NEITHER HAS EVER RUN. They were written on 2026-11-10
-  # in a session that pushed nothing, so the first push is their first run.
-  # Expect to fix the bring-up before trusting a red or a green. Promote the
-  # macOS leg to blocking once it has been green for a few weeks.
+  # BOTH ARE ADVISORY. They were written on 2026-11-10 and have run since the
+  # branch was first pushed. A red job here does not fail the workflow, so read
+  # the job itself. On the hosted macOS runner the case E84 and the Docker
+  # Desktop lifecycle cases G01 to G06 have failed for reasons of the runner.
+  # Promote the macOS leg to blocking once it has been green for a few weeks.
   #
   # Read again on 2026-11-11 against colima-macos and integration-rootless,
   # the two jobs beside them that are proven. Three things were changed:
@@ -959,7 +960,7 @@ jobs:
     needs: test-linux
     # On a push and a pull request, on a dispatch unless egress_macos is false.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.egress_macos }}
-    continue-on-error: true       # advisory: never run, see the banner above
+    continue-on-error: true       # advisory, see the banner above
     defaults:
       run:
         shell: /bin/bash --noprofile --norc -eo pipefail {0}
@@ -1164,7 +1165,7 @@ jobs:
     # run should take about an hour.
     timeout-minutes: 270
     needs: test-linux
-    continue-on-error: true       # advisory: never run, see the banner above
+    continue-on-error: true       # advisory, see the banner above
     steps:
       - uses: actions/checkout@v4
       - name: Verify docker available

@@ -129,7 +129,7 @@ Cleat gives you the best of both worlds:
 - **Session management** -- `cleat session` lists a box's Claude conversations with their real sizes, deletes the ones you are done with (which the Claude Code CLI itself cannot do for a single conversation) and keeps them restorable in a trash for 30 days
 - **Hook execution on host** -- the hooks in your `~/.claude/settings.json` run on the host, not in the container. Hooks a project defines never run there. The event queue the box writes is bounded at every session start and while a hook bridge runs
 - **Browser bridge** -- `open` and `xdg-open` inside the container forward URLs to your host browser. Cleat checks the origin first, so the box cannot choose where your logged-in browser goes
-- **Host connectivity** -- `host.docker.internal` always available, user-defined hooks and MCP servers work out of the box
+- **Host connectivity** -- `host.docker.internal` available with no capability, user-defined hooks and MCP servers work out of the box (a box under an egress policy cannot reach it)
 - **Configuration drift detection** -- notifies when config has changed since container creation
 - **Clean terminal output** -- braille spinners for slow operations, suppressed Docker noise, canonical startup/exit sequences
 - **Auto-upgrade notifications** -- checks for updates every 10 minutes and notifies you before launching Claude
@@ -538,20 +538,20 @@ The Claude Code CLI can rename a conversation but not delete one. `claude projec
 
 ```bash
 cleat session                    # list this project's conversations, with sizes
-cleat session rm 1f204d6c        # move one to the trash
+cleat session rm 3b9e41d7        # move one to the trash
 cleat session trash              # see what is in the trash
-cleat session restore 1f204d6c   # change your mind, within 30 days
-cleat session rename 1f204d6c --title "site redesign"
+cleat session restore 3b9e41d7   # change your mind, within 30 days
+cleat session rename 3b9e41d7 --title "checkout flow"
 ```
 
 ```
   Claude sessions (cleat)
-  /Users/you/.claude/projects/cleat-0f459ff8
+  /Users/you/.claude/projects/shop-4c2d9a7e
 
-  ▸ 20h ago     1007 MB 1f204d6c  site-redesign
-    3d ago        91 MB aa9375b7  egress-audit
-    4d ago       248 MB 68975fe4  cli-work
-    27d ago       11 MB 49d8c600  growth-fable
+  ▸ 20h ago     1007 MB 3b9e41d7  checkout-flow
+    3d ago        91 MB c05f2a18  flaky-tests
+    4d ago       248 MB 7d6e0b93  api-cleanup
+    27d ago       11 MB e1a4c7f2  docs-pass
 
     4 sessions    → trash (2)
   up/down move  enter rename or delete  q close
@@ -1305,7 +1305,7 @@ Missing a login worth shipping? Cleat prints the exact origin when it refuses on
 
 ## Host connectivity
 
-Containers can always reach services on the host via `host.docker.internal`. No capability needed. User-defined hooks, MCP servers and HTTP endpoints on the host work out of the box.
+Containers can reach services on the host via `host.docker.internal`. No capability needed. User-defined hooks, MCP servers and HTTP endpoints on the host work out of the box. The one exception is a box under an [egress policy](#egress-pick-the-hosts-a-box-may-reach): it has no network of its own, so `host.docker.internal` is not reachable from it.
 
 ```bash
 # In .cleat.env (with env capability enabled)

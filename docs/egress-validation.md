@@ -5,8 +5,8 @@ Every other engine refuses a box with a policy rather than claim a cage nobody
 has tested. This file is where the hand validation of each engine is recorded.
 A leg enters `_EGRESS_VALIDATED_ENGINES` in `bin/cleat` only when all fifteen
 steps below pass and its dated row is in the results table. The one exception
-is the first: Docker Desktop for macOS ships in the set ahead of its row, and
-the row must land before the release.
+is the first: Docker Desktop for macOS ships in the set ahead of its rows.
+They must land before the release.
 
 No automated leg can run the whole list. Steps 11, 14 and 15 need a host sleep
 or a daemon restart. An agent working inside a Cleat box would restart the
@@ -98,15 +98,18 @@ of a rule or a config file.
     where `<volume>` is the name on the `Socket:` row of `cleat egress status`.
     Neither may change. The socket's inode is no evidence about the volume.
     Every gateway start unlinks `proxy.sock` and binds a new socket, which may
-    get a new inode number or the old one back. Expected, not yet confirmed:
-    after a clean quit and reopen both stay stopped and the next `cleat start`
-    brings the gateway back before the box. After a daemon killed uncleanly the
-    gateway returns without its box and `cleat egress status` shows it
-    orphaned. Read both containers before any cleat command. A gateway the
-    daemon started again reads exit code 0, because a start clears the code.
-    Its return shows as `.State.Running` true with a `.State.StartedAt` later
-    than the reopen. The box tells the two cases apart: 255 means the daemon
-    found it still marked running, which is the unclean case.
+    get a new inode number or the old one back. Seen on Docker Desktop for
+    macOS on 2026-12-03: after a clean quit and reopen both stay stopped, the
+    box with exit code 143 and the gateway with 0. The next `cleat start`
+    brings the gateway back before the box. Seen there on 2026-12-01 through
+    `cleat egress status` alone: after the Docker VM was killed the gateway
+    ran without its box and status showed it orphaned. Both are to be
+    confirmed on each other leg. Read both containers before any cleat
+    command. Expected, read on no leg yet: a gateway the daemon started again
+    reads exit code 0, because a start clears the code. Its return shows as
+    `.State.Running` true with a `.State.StartedAt` later than the reopen. The
+    box tells the two cases apart: 255 means the daemon found it still marked
+    running, which is the unclean case.
 15. The overnight run, below.
 
 ## Step 15, the overnight run
@@ -163,6 +166,9 @@ relay or the box restarts. Its supervisor is alive and keeps the lock, so
 
 One row per step per leg. A step is passed only once its row is here.
 
+Docker Desktop for macOS after 2026-12-03: thirteen of the fifteen steps passed.
+Steps 11 and 15 are owed: an hour of host sleep and the overnight run.
+
 ### The runs
 
 - **2026-12-01, a Mac with Apple Silicon.** macOS with its `/bin/bash` 3.2.57, Docker Desktop
@@ -182,6 +188,24 @@ One row per step per leg. A step is passed only once its row is here.
   engine: 14 of 14 ok. The engine cases G01 to G06 failed because the driver could not start the
   engine on the runner. Not recorded: the host uid, the box uid and the three normalization
   strings of step 4.
+- **2026-12-03, the same Mac, the steps the harness does not take.** macOS 27.0.1, `/bin/bash`
+  3.2.57, Docker Desktop 4.97.0, engine 29.9.2, API 1.56, engine kind `desktop-macos`, host uid
+  501, box uid 501. The CLI of commit 65164d7 (VERSION 1.5.4 until the tag) as
+  `test/e2e/egress-real.sh` copies it. The copy differs from the commit in one line, the image
+  name: the box ran the image `cleat-mtval`, which the harness built on 2026-12-01 from the
+  tree's `docker/` and found unchanged by its hash on this day, image spec 6. First
+  `test/e2e/egress-real.sh` on that commit, read from its case files: 80 cases, 76 ok, 0 failed,
+  the 4 known gaps still open (E35, E47, E48 and E80). E62, E64, E71 and E79 were among the 76,
+  the cases that fail on Docker Desktop when a start makes the box again. On 2026-12-01 a start
+  after a stop made the box again on this Mac and those cases passed it with a remark. Then by
+  hand, through a helper script that ran each step's commands and logged what they printed, with
+  a config directory of its own and with the CLI's update checks, idle sweep, Docker autostart
+  and clipboard image watcher switched off: steps 3 to 10, 13 and 14, on one box under a strict
+  policy of one host (`example.com`, six with the core pack), put on a named account before its
+  first launch. The sign-in through the cage and one answer of Claude Code were read on the
+  screen and are in no log. The three normalization strings of step 4: `["CAP_NET_RAW"]` after
+  `--cap-drop NET_RAW`, `["ALL"]` after `--cap-drop ALL` and `["seccomp=unconfined"]` after
+  `--security-opt seccomp=unconfined`. Steps 11 and 15 were not run.
 
 E01 and its like are cases of `test/e2e/egress-real.sh`. A step reads passed only where a run did
 exactly what the step asks. Where a run did part of it the row says which part and stays not yet
@@ -189,21 +213,21 @@ run.
 
 | Date | Engine kind | Step | Result | Notes |
 |---|---|---|---|---|
-| 2026-12-01 | desktop-macos | 1 | passed | E90 on the Mac: with this leg off the validated set of a copy of the CLI, `cleat egress status` under a policy printed `Egress control is not available on` and the engine. A launch then refused and created nothing. Again in CI run 46777798701 |
-| 2026-12-01 | desktop-macos | 2 | passed | The leg ships in the set, so no local copy was needed. E90 on the Mac: `cleat egress status` under a policy with no box printed `No box yet` and no refusal. E04: once the box ran, status read it caged with its gateway healthy. Again in CI run 46777798701 |
-| | desktop-macos | 3 | not yet run | The probe of the step was not run. Beside it, on the Mac and in CI: E31 (the name does not resolve in a caged box) and E70 (it resolves in a box with no policy) |
-| | desktop-macos | 4 | not yet run | E01 (`NetworkMode` none, `NET_RAW` dropped) and E03 (the socket volume read-only in the box) passed on the Mac and in CI. The three throwaway containers and their normalization strings were not recorded |
-| 2026-12-01 | desktop-macos | 5 | passed | E10 on the Mac: curl and python3 in the box reached example.com over 443 through the gateway. Again in CI run 46777798701 with its integration test `an allowed host over 443 succeeds and the gateway runs unprivileged` |
-| 2026-12-01 | desktop-macos | 6 | passed | E20 on the Mac: an unlisted host got a 403 naming it, the answer read whole: `403 cleat egress: <host> is not on the allowlist`, the reason header and both sentences of the body. Again in CI run 46777798701, whose integration test read `cleat egress: example.org is not on the allowlist.` |
-| | desktop-macos | 7 | not yet run | E03 (`proxy.sock` 0600 for the box uid) and E77 (a socket handed to another uid cuts the box off, `cleat egress restart` heals it) passed on the Mac and in CI. Not taken: `docker top` of the `socat` processes, the owner `0:0`, step 6 failing and `cleat egress status` naming the shim |
-| | desktop-macos | 8 | not yet run | E30 (the routing table holds its header alone, only `lo` is up, no direct connection), E31 (`getent hosts` exits 2) and E32 (`AF_PACKET` refused with EPERM) passed on the Mac and in CI. The request to the host's own public address under `cleat egress open` was not taken |
-| | desktop-macos | 9 | not yet run | E62 in CI run 46777798701: after `cleat stop` status read the gateway stopped, `cleat start` brought the gateway up before the same container, a listed host answered and an unlisted one got a 403 again. It uses `cleat start`, not `cleat resume`, reads no body of the 403 and does not repeat step 7. On the Mac of 2026-12-01 that start made the box again, the fault mended in CI round 6 |
-| | desktop-macos | 10 | not yet run | In CI run 46777798701 the integration test `a killed gateway is an outage and a restart heals it with no box restart` got no 403 after a `docker kill` of the gateway and E63 got no 200 after a `docker stop`. No run checked both after a kill |
-| | desktop-macos | 11 | not yet run | No suspend of the host under a caged box is on record |
-| 2026-12-01 | desktop-macos | 12 | passed | E76 on the Mac: `[setup]` ran `sudo apt-get update` and installed `sl` with its pack on the list. With that pack denied for the box and `cowsay` in the line, `cleat setup` printed `Setup failed with exit code 100`, `cowsay` stayed absent and `cleat egress why cowsay` named `apt-debian`. Again in CI run 46777798701 |
-| 2026-12-02 | desktop-macos | 13 | passed | CI run 46777798701, integration test `cleat rm removes the gateway and the volume`: the gateway, the socket volume, the rendered policy and the box's files in `egress-boxes`, `egress-pins` and `egress-notices` were gone and `docker volume ls` by the box's label was empty. E69 on the Mac of 2026-12-01 read all but `egress-notices` |
-| | desktop-macos | 14 | not yet run | On the Mac of 2026-12-01 the Docker VM was killed under an open caged session, an unclean end and not the restart this step names: the session ended with code 255, after Docker Desktop was started again `cleat egress status` named the orphaned gateway with its fix and `cleat resume` brought the conversation back. The volume's `CreatedAt` and labels, `proxy.sock` and the exit codes were not recorded |
-| | desktop-macos | 15 | not yet run | No overnight run is on record |
+| 2026-12-01 | desktop-macos | 1 | passed | E90 on the Mac: with this leg off the validated set of a copy of the CLI, `cleat egress status` under a policy printed `Egress control is not available on` and the engine. A launch then refused and created nothing. Again in CI run 46777798701. Again on 2026-12-03 in the harness on commit 65164d7 |
+| 2026-12-01 | desktop-macos | 2 | passed | The leg ships in the set, so no local copy was needed. E90 on the Mac: `cleat egress status` under a policy with no box printed `No box yet` and no refusal. E04: once the box ran, status read it caged with its gateway healthy. Again in CI run 46777798701. Again on 2026-12-03 in the harness on commit 65164d7 |
+| 2026-12-03 | desktop-macos | 3 | passed | The step's create exited 0 and `/etc/hosts` in it held `192.168.65.254` for `host.docker.internal` beside an IPv6 line. Then the same create line on the box image, as a throwaway container that ran a five second `curl -sS http://host.docker.internal/` (the alpine image has no curl): the name resolved in 0.2 ms and the connect failed at once (`Failed to connect to host.docker.internal port 80 after 0 ms`, exit 7, 0.3 ms in all). In the caged box itself, which is created without `--add-host`, the name does not resolve: `getent hosts` exit 2 and curl exit 6. Beside it, on 2026-12-01, in CI and in the harness of this day: E31 (no name resolves in a caged box) and E70 (in a box with no policy the name resolves) |
+| 2026-12-03 | desktop-macos | 4 | passed | A box under a strict policy of one host beside the core pack: `NetworkMode` `none`, `CapDrop` `["CAP_NET_RAW"]`, `CapAdd` null, not privileged, no extra hosts, the socket volume at `/run/cleat-egress` with `rw=false`. On three throwaway containers, created and never started: `CapDrop` `["CAP_NET_RAW"]` after `--cap-drop NET_RAW` and `["ALL"]` after `--cap-drop ALL`, `SecurityOpt` `["seccomp=unconfined"]` after `--security-opt seccomp=unconfined`. The launch gate reads `"CAP_NET_RAW"` or `"ALL"` in `CapDrop` and refuses a `SecurityOpt` that holds `=unconfined"`, the forms this engine writes |
+| 2026-12-01 | desktop-macos | 5 | passed | E10 on the Mac: curl and python3 in the box reached example.com over 443 through the gateway. Again in CI run 46777798701 with its integration test `an allowed host over 443 succeeds and the gateway runs unprivileged`. Again by hand on 2026-12-03: curl in the box got a 200 from `example.com` over a CONNECT the gateway answered with 200 |
+| 2026-12-01 | desktop-macos | 6 | passed | E20 on the Mac: an unlisted host got a 403 naming it, the answer read whole: `403 cleat egress: <host> is not on the allowlist`, the reason header and both sentences of the body. Again in CI run 46777798701, whose integration test read `cleat egress: example.org is not on the allowlist.` Again by hand on 2026-12-03, the reply read whole: the status line `403 cleat egress: example.org is not on the allowlist`, `X-Cleat-Reason: policy` and the body of 192 bytes |
+| 2026-12-03 | desktop-macos | 7 | passed | `docker top <box> -o pid,uid,comm` showed the one `socat` process at uid 501, the box's `HOST_UID`. `stat -c '%u %a'` of `proxy.sock` printed `501 600`. The box uid is not 1000, so the check was made to fail: a throwaway container that mounts the volume by name chowned the socket to `0:0` (`0 600` after). Step 5 then failed (`Proxy CONNECT aborted`, no 200) and step 6 failed (the connection closed with no answer, no 403). After 100 s `cleat egress status` read `! Shim not listening    last seen 1m52s ago, no heartbeat since`. `cleat egress restart` put the socket back to `501 600` with the box not restarted. Steps 5 and 6 then passed again |
+| 2026-12-03 | desktop-macos | 8 | passed | From box root: `getent hosts example.com` exit 2, an `AF_PACKET` socket refused with EPERM (a raw ICMP socket too), `/proc/net/route` its header line alone, `/etc/resolv.conf` still there and `lo` the only interface up. The host holds no public IPv4, so the request under `cleat egress open` does not apply and what it guards stays untried on this leg |
+| 2026-12-03 | desktop-macos | 9 | passed | `cleat stop`, then `cleat egress status` read `Gateway stopped       its box is stopped too`, then `cleat resume` brought the box back in the same container (the same id as before the stop). The gateway started 5.7 s before the box. On the screen and in no log: `Session resumed` and the earlier conversation. Steps 5, 6 and 7 repeated with the same outcome, the failing half of 7 among them |
+| 2026-12-03 | desktop-macos | 10 | passed | `docker kill` of the gateway (exit code 137, the engine did not start it again). The next request to the listed host and to an unlisted one failed alike: `Proxy CONNECT aborted`, the raw reply empty, no 200, no 403 and no word of the policy. `cleat egress status` read `Gateway stopped       exited, 0 restarts` and `The box has no egress at all right now. This is not a policy denial.` `cleat egress restart` healed it with the box not restarted |
+| | desktop-macos | 11 | not yet run | Owed. It takes an hour of host sleep under a caged box. No such suspend is on record |
+| 2026-12-01 | desktop-macos | 12 | passed | E76 on the Mac: `[setup]` ran `sudo apt-get update` and installed `sl` with its pack on the list. With that pack denied for the box and `cowsay` in the line, `cleat setup` printed `Setup failed with exit code 100`, `cowsay` stayed absent and `cleat egress why cowsay` named `apt-debian`. Again in CI run 46777798701. Again on 2026-12-03 in the harness on commit 65164d7 |
+| 2026-12-02 | desktop-macos | 13 | passed | CI run 46777798701, integration test `cleat rm removes the gateway and the volume`: the gateway, the socket volume, the rendered policy and the box's files in `egress-boxes`, `egress-pins` and `egress-notices` were gone and `docker volume ls` by the box's label was empty. E69 on the Mac of 2026-12-01 read all but `egress-notices`. Again by hand on the Mac on 2026-12-03. After `cleat rm` nothing was left: the box, its gateway, the socket volume, the rendered policy and the box's file in `egress-notices` were gone and no volume carried the box's label. Its policy was the global one, so it had no file of its own in `egress-boxes` or `egress-pins` to remove. E69 of the harness made a file in `egress-boxes` first and saw it go. No run has made a box's own file in `egress-pins` first |
+| 2026-12-03 | desktop-macos | 14 | passed | A clean restart: with the box and its gateway running, Docker Desktop was quit from its menu and opened again by hand (live restore off). The reads show it by its effect: both containers ended within 20 s of the read before the quit, two seconds apart. The uptime of the engine's VM, read later from another box on it, began between the two reads. Read after the reopen and before any cleat command of the sitting: neither container had returned (both stopped, the same ids, the box with exit code 143 and the gateway with 0), the socket volume's `CreatedAt` (`2026-12-03T11:52:04Z`) and its two labels (`sh.cleat.gateway-for`, `sh.cleat.role`) read the same as before the quit and `proxy.sock` was still in the volume. `cleat egress status` read `Gateway stopped       its box is stopped too`. `cleat start` then started the gateway 5.7 s before the box, in the same two containers, with the volume's line the same a third time and the socket at `501 600`. The relay came up with the box (one more `relay started` line, no `relay exited`, no `supervisor started again in place`), status read `Gateway healthy` and `Shim listening` and steps 5 and 6 passed. The unclean end is no part of this row. It was seen on 2026-12-01: the Docker VM killed under an open caged session, the session ended with code 255, after Docker Desktop was started again `cleat egress status` named the orphaned gateway with its fix and `cleat resume` brought the conversation back. The volume, `proxy.sock` and the exit codes of the two containers were not read that day |
+| | desktop-macos | 15 | not yet run | Owed. It takes a night. No overnight run is on record |
 
 ## Earlier evidence, not a validation
 

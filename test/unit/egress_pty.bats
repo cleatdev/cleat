@@ -2071,9 +2071,17 @@ keys: 8 items in the key hints of 1 walk"
 # frame, then one key and the way out. B D A E G C are bold, dim, amber, red,
 # green and cyan and R resets, so a line reads as the builders write it.
 # Into $TEST_TEMP/grammar.prog. Run by: pty_walk <size> "$TEST_TEMP/grammar.prog".
+#
+# It turns the echo off before its first frame, as a screen of the kit does
+# (_ui_echo_off). A driver that cannot see the program sleep (a Mac) sends
+# the key a moment after the frame stood still. Where the program had not
+# reached its read by then, the terminal echoed the key into the title row
+# of the frame and the rules read a frame nobody drew: on a loaded macOS
+# runner test 60 failed that way on 2026-12-03.
 grammar_screen() {                       # <line>...
   {
     cat <<'SH'
+stty -echo 2>/dev/null
 B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'; A=$'\033[38;5;214m'; E=$'\033[0;31m'; G=$'\033[0;32m'; C=$'\033[0;36m'
 frame() {
   local out="" n=$# first=1 line
@@ -2092,7 +2100,7 @@ frame() {
 SH
     printf 'frame'
     printf ' "%s"' "$@"
-    printf '\n'
+    printf '\nstty echo 2>/dev/null\n'
   } > "$TEST_TEMP/grammar.prog"
 }
 
@@ -2279,7 +2287,7 @@ grammar_field_screen() {                 # <typed> [<index> <line>]
   fi
   field="${GL[${#GL[@]}-1]}"
   {
-    printf '%s\n' "$lead"
+    printf '%s\n' 'stty -echo 2>/dev/null' "$lead"
     cat <<'SH'
 B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'; A=$'\033[38;5;214m'; E=$'\033[0;31m'; G=$'\033[0;32m'; C=$'\033[0;36m'
 paint() {
@@ -2308,7 +2316,7 @@ SH
       printf '\nprintf '"'"'\\033[%%dB\\r\\033[K%%s\\033[?25h'"'"' %d "%s"\n' "$(( ${#GL[@]} - 1 ))" "$field"
       printf 'IFS= read -rsn1 _\n'
     fi
-    printf 'printf '"'"'\\r\\n\\n'"'"'\n'
+    printf 'printf '"'"'\\r\\n\\n'"'"'\nstty echo 2>/dev/null\n'
   } > "$TEST_TEMP/grammar.prog"
 }
 

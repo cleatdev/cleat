@@ -1369,7 +1369,13 @@ def _():
                            [bytes([b]) for b in raw[:1030]] + [raw[1030:]]):
                 s = g.connect()
                 for c in chunks:
-                    s.sendall(c)
+                    try:
+                        s.sendall(c)
+                    except ConnectionError:
+                        # The gateway closes a line that can no longer fit at
+                        # once, so a later chunk can meet a closed socket. The
+                        # answer read below is what this row judges.
+                        break
                 r = read_response(s)
                 got = None if r is None else r.status
                 check(got == want, "%d-byte request line in %d chunks: got %s, wanted %s" % (

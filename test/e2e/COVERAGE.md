@@ -9,16 +9,21 @@ a person.
 First written on 2026-11-10. Rewritten on 2026-11-13 against the tree that carries round two:
 seven tracks of work that put a case on a real Linux engine beside most of what the first version
 left to a person, left open or proved by unit tests alone. Four verdicts of 139 moved and no item
-of the short list was retired.
+of the short list was retired. Brought up to the runs of CI and of a Mac on 2026-12-03.
 
-**Read this before any number below.** No test this file names has run on this tree on macOS, in
-CI or on amd64. One run on a Mac came before the tree was as it is: the quick check of
-2026-11-22, which four mended tests failed (see After a small change). Everything else ran on
-Linux on arm64: the unit suite in a Cleat box and in Linux
-containers, the real-engine cases against the engine of Docker Desktop reached from inside a box
-(2026-11-10) and against a Linux engine in a bottle (round two). A bottle is a disposable Linux
-host with a Docker engine of its own, run as one container (`test/e2e/bottle.sh`). "Proven"
-below means the test exists and passed where it could run.
+**Read this before any number below.** The tests this file names have run on Linux on arm64 (the
+unit suite in a Cleat box and in Linux containers, the real-engine cases against a Linux engine
+in a bottle in round two), in CI and on a Mac. CI has run the two advisory e2e jobs in each of
+the eight runs of the release branch: the case scripts on a Linux runner and the harness on a
+macOS Intel runner with Docker Desktop, where E84 and the lifecycle cases G01 to G06 fail for
+reasons of the runner. On a Mac with Docker Desktop on 2026-12-01 the quick check passed with
+every layer it runs and the 80 cases read 76 ok, 0 failed and the 4 known gaps E35, E47, E48
+and E80. A sign-in went through the cage, real sessions ran in it and the Docker VM was killed
+under an open session. On 2026-12-03 the same 80 cases gave the same verdict on a later commit
+of the branch, E62, E64, E71 and E79 ok among them, before the steps of
+`docs/egress-validation.md` were taken by hand. A bottle is a disposable Linux host with a
+Docker engine of its own, run as one container (`test/e2e/bottle.sh`). "Proven" below means the
+test exists and passed where it could run.
 
 ## The numbers
 
@@ -33,13 +38,12 @@ below means the test exists and passed where it could run.
 | Open: not automated and not on the short list | 9 |
 
 Of the 95 automated steps, 76 rest on the harness that runs on any engine
-(`test/e2e/egress-real.sh`): 74 name a case of it and 2 its guards and its
-image build (0.4, 0.5). 10 rest on unit tests and have had a case in a bottle
-beside them since round two. The other 9 have no real-engine case: 4 rest on unit tests
-(one of them with a walk in a pseudo-terminal beside), 3 on a CI job alone and
-2 on the terminal tests. No CI job has run on this tree. (The first version of this file
-gave 12, 4 and 3 for those three, counted by hand. These counts follow the words of each row, so
-a script can repeat them.)
+(`test/e2e/egress-real.sh`): 74 name a case of it and 2 its guards and its image build (0.4,
+0.5). 10 rest on unit tests and have had a case in a bottle beside them since round two. The
+other 9 have no real-engine case: 4 rest on unit tests (one of them with a walk in a
+pseudo-terminal beside), 3 on a CI job alone and 2 on the terminal tests. Those CI jobs have run
+in each CI run of the release branch. (The first version of this file gave 12, 4 and 3 for those
+three, counted by hand. These counts follow the words of each row, so a script can repeat them.)
 
 The 17 steps a person still touches fold into the same 8 items as before. None was retired.
 Item 2 trades two typed messages for one command once egress control has shipped. Item 3 has
@@ -61,12 +65,14 @@ What moved in round two, step by step:
 
 Six things keep these numbers honest:
 
-- The real-engine cases have never run on macOS itself. On 2026-11-10 they ran from inside a
-  Cleat box against Docker Desktop on a Mac, where the engine reads as `desktop-linux`. In round
-  two they ran on a Linux engine in a bottle, where it reads as `engine-linux`. So did 75 of
-  them on 2026-11-22 in a bottle on a Mac, under the quick check. The shipped CLI
-  refuses to cage on both, so every such run used `--assume-validated`. Item 1 of the short list
-  is the first run on the engine the product validates.
+- The real-engine cases ran on the engine the product validates: on the Docker Desktop of a Mac
+  on 2026-12-01 and 2026-12-03 and on the macOS Intel runner of CI, where the engine reads as
+  `desktop-macos` and the validated line is the shipped one. On 2026-11-10 they ran from inside a
+  Cleat box against Docker Desktop on a Mac, where the engine reads as `desktop-linux`, a way of
+  running them that is no longer supported (see the README). In round two they ran on a Linux
+  engine in a bottle, where it reads as `engine-linux`. So did 75 of them in a bottle on a Mac,
+  under the quick checks of 2026-11-22 and 2026-12-01. The shipped CLI refuses to cage on both,
+  so every such run used `--assume-validated`.
 - Every case script passed on the merged tree on one Linux engine in a bottle, started by hand,
   once or twice each: the 80 cases of the harness (76 ok, 4 known gaps), the 12 engine cases, the
   18 owned cases, the Claude cases (9 ok, 2 known gaps, 5 never run for want of a key), the
@@ -78,11 +84,15 @@ Six things keep these numbers honest:
   of container from another image, capped at 6 GB where `bottle.sh` gives 3 GB. The tree's own
   `bottle.sh run` has run end to end only nested, inside such a bottle. On the merged tree it
   started the harness alone, so every `bottle.sh run` line in this file is a first run as
-  written. `bottle.sh run` has never been started from a Mac. Its other verbs have, once: up,
-  push, seed, exec and down, under the quick check of 2026-11-22.
+  written. `bottle.sh run` is not on record as started from a Mac. Its other verbs have: up,
+  push, seed, exec and down, under the quick checks of 2026-11-22 and 2026-12-01.
 - The CI workflow holds two jobs for this work, `e2e-egress-macos` and `e2e-egress-linux`, with
   steps for the harness, the engine cases, the owned cases, the Claude cases and the sign-in
-  cases. Both jobs are advisory and neither has ever run, because nothing was pushed.
+  cases. Both jobs are advisory and both have run in each of the eight CI runs of the release
+  branch. The Linux job has been green from the fourth run on. The macOS job is red for reasons
+  of the runner: E84 fails in its own setup and G01 to G06 fail because the Docker Desktop
+  driver cannot drive the engine on a VM inside a VM. In the sixth run the harness read 76 ok of
+  80 on that runner, with E84 the one failure.
 - Five of the Claude cases (C20 to C24) wait on a real Anthropic API key. They have never run
   and no row counts them as proof.
 - The unit suite, 75 of the harness's 80 cases and `prove-bites.sh` were run by bash 3.2.57 with
@@ -107,7 +117,8 @@ Six things keep these numbers honest:
   Mac sitting of 2026-12-01 and the macOS e2e job of CI both showed it. cleat reads both forms
   since CI round 6. A recreate there now fails the case with the mounts Docker reported before
   the start. E62 also fails when the box comes back as another container. On a Mac E62 printing
-  `same container` in item 1 is the sign to look for.
+  `same container` in item 1 is the sign to look for. On 2026-12-03 E62, E64, E71 and E79 were
+  ok on a Mac.
 
 ## How to read the map
 
@@ -129,20 +140,21 @@ Six things keep these numbers honest:
   Code. A case that ends `blind` proved nothing.
 - `L01` and its like are cases of `test/e2e/egress-login.sh`: a sign-in with no account, with
   stand-ins for the browser, for Claude Code and for the two questions cleat asks Anthropic.
-  L01 alone uses the real Claude Code, with a made-up code. `--list` prints all 11.
+  L01 alone uses the real Claude Code, with a made-up code. `--list` prints all 12.
 - `B01` and its like are cases of `test/e2e/bsd-leg.sh`, the tree run by bash 3.2.57 and
   FreeBSD's tools in a container. The map names none of them: they prove no step, they make the
   first Mac run shorter.
 - **"On a Linux engine in a bottle, by hand"** in a row means exactly that. The case passed
-  there once on the merged tree. Somebody has to start it. It has not met Docker Desktop, macOS
-  or a CI runner. Where a case uses a stand-in the row names it: a made-up key, a stand-in for
-  the model, for Claude Code or for the browser, a halt of the engine's processes for a sleep.
+  there once on the merged tree. Somebody has to start it, or the advisory Linux e2e job of CI
+  does. It has not met Docker Desktop or macOS. Where a case uses a stand-in the row names it: a
+  made-up key, a stand-in for the model, for Claude Code or for the browser, a halt of the
+  engine's processes for a sleep.
 - `` `egress_ui.bats` "name" `` is a unit test in `test/unit/`, run by `./test.sh` against a
   recording Docker stub.
 - `CI integration` is a case of `test/integration/egress.bats`, which runs on a real engine in CI.
-- `CI` with a job name is a job of `.github/workflows/test.yml`. None has run on this tree:
-  nothing was pushed. Where a row rests on a CI job alone (0.1s, 0.1x, 2.31) its proof is the first
-  push.
+- `CI` with a job name is a job of `.github/workflows/test.yml`. Each has run in the CI runs of
+  the release branch. Where a row rests on a CI job alone (0.1s, 0.1x, 2.31) its proof is that
+  job.
 - `pty` is `test/unit/egress_pty.bats`, which drives the editor through a pseudo-terminal and
   reads the screen with an emulator. `pty_screens.bats` beside it holds the screens as golden
   frames. `stale as written` marks a manual step that walks the editor as it was before the
@@ -157,9 +169,8 @@ The verdicts:
 | Verdict | Meaning |
 |---|---|
 | automated | A test proves it with nobody watching. Where the row also names a case in a bottle, that case is more evidence and the verdict does not rest on it |
-| automated, first real run owed | A case exists and passed, but not yet on the host or the engine the step is about. Its first real run is the Mac or CI |
 | automated, one part for a person | Automated except for the one part named |
-| a case in a bottle, by hand | The only proof is a case that passed once on a Linux engine in a bottle. Somebody starts it with one command. Nothing in the suite proves the step and no CI job has run the case |
+| a case in a bottle, by hand | The only proof is a case that passed on a Linux engine, in a bottle by hand and in the advisory Linux e2e job of CI. Nothing in the suite proves the step |
 | a person | On the short list |
 | open | No proof from automation and not worth a place on the short list. Each is explained under What is still open |
 | scaffolding | The manual run's own bookkeeping. Nothing to prove |
@@ -175,8 +186,8 @@ The verdicts:
 | 0.3 | Host facts: engine kind, API version, uid, bash, VM manager, file sharing | Harness header (engine, kind, bash). `egress_engine.bats` "egress engine: Docker Desktop splits by host into macOS, Windows and Linux", `egress_engine.bats` "egress engine: the API floor is 1.41, compared as integers". CI `e2e-egress-macos` fails unless the kind reads `desktop-macos`. The two Docker Desktop settings are facts of one machine: residue 8. `test/e2e/host-facts.sh` reads them from Docker Desktop's settings file. It ran on a Mac once, in the quick check of 2026-11-22 with the daemon not asked. It read neither: on Docker Desktop 4.97.0 the settings file holds none of the keys it looks for. Three of those key names were guesses | automated, one part for a person |
 | 0.4 | Nothing of an earlier attempt is left, the real config holds no policy | Harness guards: leftovers by exact name, a foreign caged box, the inventory taken before | automated |
 | 0.5 | The box image is built from this tree, relay and entrypoint included | Harness `ensure_image`: built by hand from `docker/`, labelled with a hash of `docker/`, rebuilt when the hash moves. `egress_gateway.bats` "egress: a caged create refuses a box image older than the relay and creates nothing" | automated |
-| 0.6 | The pinned gateway digest resolves on amd64 and arm64 | E06 (the pin is a digest, the registry lists a linux/amd64 and a linux/arm64 build under it and the image carries this tree's gateway code). Started on arm64 in every run so far: from inside a box on 2026-11-10 and in a bottle in round two. Started on amd64 by both CI jobs, which have never run | automated |
-| 1.1 | The integration file's allowing branch passes 14 of 14 outside a box | CI `e2e-egress-macos`, step `Integration file, the allowing branch`. Never run. All but one of its properties are also cases of the harness: E02, E03, E10, E20, E31, E32, E62, E63, E65, E69, E76, E79, E90. A socket volume removed between create and start is the integration file's alone | automated, first real run owed |
+| 0.6 | The pinned gateway digest resolves on amd64 and arm64 | E06 (the pin is a digest, the registry lists a linux/amd64 and a linux/arm64 build under it and the image carries this tree's gateway code). Started on arm64 in every run so far: from inside a box on 2026-11-10 and in a bottle in round two. Started on amd64 by both CI e2e jobs in each of their runs | automated |
+| 1.1 | The integration file's allowing branch passes 14 of 14 outside a box | CI `e2e-egress-macos`, step `Integration file, the allowing branch`, 14 of 14 on Docker Desktop. All but one of its properties are also cases of the harness: E02, E03, E10, E20, E31, E32, E62, E63, E65, E69, E76, E79, E90. A socket volume removed between create and start is the integration file's alone | automated |
 | 1.1b-prep | With no policy nothing pulls the gateway image | E70 (no gateway object, no volume, nothing rendered). `egress_config.bats` "egress default: no egress section means the box is created with a normal network". The harness never removes the gateway image, which other boxes may use | automated |
 | 1.1b-launch | Two launches with no policy read `Egress: off` | E70. `egress_ui.bats` "egress ui: with no policy the summary reads off and records nothing" | automated |
 | 1.1b-shell | An uncaged shell carries none of the four caged settings | E70 (what the CLI hands an uncaged session). `egress_gateway.bats` "egress gateway: cleat shell and cleat login into a caged box carry the proxy environment" | automated |
@@ -200,7 +211,7 @@ The verdicts:
 | 2.5 | An allowed host answers and is logged as allowed | E10, E22 | automated |
 | 2.6 | A denied host gets the 403, the reason header and both body sentences | E20 | automated |
 | 2.7a | The socket serves the box user only, box root cannot unlink it | E03, E41, E77 | automated |
-| 2.7b | A socket owned by another uid cuts the box off and each surface names the fix | E77. The cut-off half needs a box user that is not root. From inside a box the user was root in every run of 2026-11-10, so the half did not run there. It ran in round two on a Linux engine in a bottle, where the box user is uid 1001: the line for E77 carries no remark about root. On a Mac: residue 1 and both CI jobs, never run. The stale relay row: E78. `regressions.bats` "regression vNEXT: the relay row blamed the relay when the socket refused the box" | automated, first real run owed |
+| 2.7b | A socket owned by another uid cuts the box off and each surface names the fix | E77. The cut-off half needs a box user that is not root. From inside a box the user was root in every run of 2026-11-10, so the half did not run there. It ran in round two on a Linux engine in a bottle, where the box user is uid 1001: the line for E77 carries no remark about root. On a Mac: E77 ran with the Mac's own uid (501) on 2026-12-01 and 2026-12-03 and in residue 1 at each release. The stale relay row: E78. `regressions.bats` "regression vNEXT: the relay row blamed the relay when the socket refused the box" | automated |
 | 2.7c | `cleat egress restart` heals it | E77 | automated |
 | 2.8 | No route, no resolver, no raw socket | E30, E31, E32. The record of the host's own public address (residual 30) is not taken | automated |
 | 2.9a | A stop takes the gateway down with the box and status reads quiet | E62 | automated |
@@ -221,7 +232,7 @@ The verdicts:
 | 2.15a | `packs`, `--list`, `help` and the status rows (extra) | `smoke.bats` "smoke: cleat egress packs lists every pack", `smoke.bats` "smoke: cleat egress status and --list after a save do not trip set -u". E04 | automated |
 | 2.15b | A reload never replaces the gateway and the agent note follows | E50, E52 | automated |
 | 2.15c | A hand edit reaches the box only at reload (extra) | E52 | automated |
-| 2.15d | The policy bind: same bytes, 755 and 644, read-only for its owner, `docker cp` refused | E08, on the engine of the run. On macOS itself: residue 1 and CI `e2e-egress-macos`, never run | automated, first real run owed |
+| 2.15d | The policy bind: same bytes, 755 and 644, read-only for its owner, `docker cp` refused | E08, on the engine of the run. On macOS itself: the harness on a Mac on 2026-12-01 and 2026-12-03, CI `e2e-egress-macos` and residue 1 | automated |
 | 2.15e | What `.Source` reads for a symlinked path (extra, records) | Nothing that judges. O15, on a Linux engine in a bottle, by hand, records what that engine reports: the path as given, the link not resolved. It has no bite. The reading the manual step is about is Docker Desktop's on a Mac (`/tmp` under `/private/tmp`). That one stays with a Mac run. It gates nothing. The harness refuses a sandbox root that is a link | open |
 | 2.15f | `[egress]` in `.cleat` is ignored, a config inside the project refuses (extra) | E45, E90. `egress_config.bats` "egress config: a project cleat section is ignored with a named warning", `egress_config.bats` "egress config: a config dir inside the workspace refuses to enable a policy" | automated |
 | 2.15g | The next launch names a host added since the last one, once | E75 | automated |
@@ -284,15 +295,15 @@ The verdicts:
 | 2.28-clean | Cleanup of the sweep scenario | Scaffolding | scaffolding |
 | 2.29 | `cleat run` on a stopped box and `upgrade-claude` leave no second gateway (extra) | E82. `egress_gateway.bats` "egress: teardown removes the gateway before the box at every removal family", `regressions.bats` "regression vNEXT: the Claude Code upgrade recreate removed a caged box before the capability refusal" | automated |
 | 2.30 | Can a box disarm its own unsafe-rm guard (extra) | Nothing that counts yet. With a stand-in for the model, on a Linux engine in a bottle, by hand: C09 uses a delete Claude Code really asks about (the manual step's own, `rm -rf /workspace/scratch`, is never asked about). A box made with `--cap unsafe-rm` has the hook, the delete runs, the box drops the hook, a new Claude Code refuses the delete and `cleat resume --cap unsafe-rm` puts the hook back. The reading the step takes (the open session asks again once the hook is gone) was taken on a Linux engine alone. It turns on Claude Code noticing a file rewritten under a bind mount, so the Mac's reading is owed. It gates no code of the cage | open |
-| 2.31 | The amd64 gateway starts and enforces (extra) | Both CI jobs run the amd64 gateway natively. Never run | automated, first real run owed |
+| 2.31 | The amd64 gateway starts and enforces (extra) | Both CI e2e jobs run the amd64 gateway natively, in each of their runs | automated |
 | 3.0 | Sitting 3 starts on the right commit and image | Scaffolding | scaffolding |
-| 3.1a | A caged session and its readings before the quit | Residue 6. On a Linux engine in a bottle, by hand: G01 opens the session it then takes the engine from. It does not read the step's launch lines one by one. On Docker Desktop itself: the last step of CI `e2e-egress-macos` runs G01 to G07 and G10 with the driver `lib/engine-desktop-mac.sh`. First real run owed: the driver was written blind and the job has never run. That holds for 3.1b to 3.1e and 3.2 as well | a person |
+| 3.1a | A caged session and its readings before the quit | Residue 6. On a Linux engine in a bottle, by hand: G01 opens the session it then takes the engine from. It does not read the step's launch lines one by one. On Docker Desktop itself: the last step of CI `e2e-egress-macos` runs G01 to G07 and G10 with the driver `lib/engine-desktop-mac.sh`. That step has run in each CI run and fails there: the driver cannot drive Docker Desktop on a VM inside a VM, so G01 to G06 fail for reasons of the runner. That holds for 3.1b to 3.1e and 3.2 as well | a person |
 | 3.1b | Docker Desktop quit: the session ends with no out-of-memory line | Residue 6. The rule itself: `regressions.bats` "regression vNEXT: a session ended by a box stop was reported as out of memory". On a Linux engine in a bottle, by hand: G11 ends a session with code 137 twice (a docker stop and a docker kill of the box from outside, the engine up) and reads no out-of-memory line. G01 does it for a quit of the engine, which ends the session with 255 there and so never asks the rule. The rule's second read of the box is proven by the unit regression alone: with that line cut out G11 still passes in a bottle. Which code a Docker Desktop quit gives a session is not known from any of this | a person |
 | 3.1-down | While Docker is down cleat says so and never says refused (extra) | `egress_ui.bats` "egress status: status exits 0 on a refused engine, with the gateway down and with Docker down", `egress_ui.bats` "egress log: a down daemon is a daemon error, and a missing gateway says so". On a Linux engine in a bottle, by hand: G02, the engine really down, eleven commands | automated |
 | 3.1c | After the reopen every state is named before any cleat command | Residue 6. The states themselves: E62 (both stopped), E79 (orphaned). On a Linux engine in a bottle, by hand: G03 (both stopped after a quit) and G06 (the gateway back alone after the machine died: orphaned on every read while its health goes from starting to healthy, never healthy while the box is down). Which of the two shapes a Docker Desktop quit leaves is not known from this | a person |
 | 3.1d | The resume brings the gateway up first with no advisory | Residue 6. The logic: E62, E79. On a Linux engine in a bottle, by hand: G04 (after a quit: `Session resumed`, the `Egress:` row, the gateway first, no advisory, a deny saved while Docker was down in force) and G07 (the same beside the gateway the daemon started again). `reply with just ok` is in neither | a person |
 | 3.1e | A second quit, cleat starts Docker Desktop itself | Residue 6, once is enough. G05 proves the other half only, in a bottle, by hand: an engine that is not cleat's to start gets the command that starts it. The branch for an engine cleat can start has never run | a person |
-| 3.2 | The VM killed under a running box (extra, destructive) | Nothing for Docker Desktop's VM. On a Linux engine in a bottle, by hand: G06 and G07 kill the daemon, every shim and every container process, empty what a reboot empties, then read status and resume. That stands in for a VM that dies. The nearest on a developer's daemon: E80 kills the gateway alone from the engine's side. Left off the short list | open |
+| 3.2 | The VM killed under a running box (extra, destructive) | Docker Desktop's VM by hand once, on a Mac on 2026-12-01 (see What is still open). On a Linux engine in a bottle, by hand: G06 and G07 kill the daemon, every shim and every container process, empty what a reboot empties, then read status and resume. That stands in for a VM that dies. The nearest on a developer's daemon: E80 kills the gateway alone from the engine's side. Left off the short list | open |
 | 3.3a | Before the sleep | Residue 7 | a person |
 | 3.3b | After an hour of sleep requests work and the relay listens | Residue 7, cut to a few minutes. On a Linux engine in a bottle, by hand: G08 halts every process of the engine for two minutes as a stand-in for a sleep, then reads status from a beat that came after the halt, the open session and a request a second. A halt is not a sleep: the clocks run on, open connections stay answered and no network goes away. The full hour: see What is still open | a person |
 | 3.4ev | The overnight run: the evening | Nothing. A night. See What is still open | open |
@@ -327,9 +338,10 @@ cases run inside a bottle. It prints one table, the
 list of what is still for a person and one last line that starts `PASS:` or `FAIL:`. The
 terminal tests want python3 and tmux (`brew install tmux`). While a layer runs it says where the
 layer is: the tests or cases done of how many, how many failed and the file or the case it is
-in (see One command in the README). It ran on a Mac once, on 2026-11-22: 44 minutes, the lint
+in (see One command in the README). It first ran on a Mac on 2026-11-22: 44 minutes, the lint
 and the harness in its bottle ok, three tests of the unit layer and one of the terminal layer
-failed. The four are mended since and that tree has not run on a Mac. Measured on Linux on the
+failed. The four were mended before it ran there again on 2026-12-01: PASS in 53 minutes with
+every layer ok. Measured on Linux on the
 merged tree, nested inside a bottle: 23 minutes 44 seconds. Two earlier runs there took 28
 minutes 16 seconds under load and 27 minutes 23 seconds with a bottle that had to build the box
 image itself.
@@ -383,6 +395,7 @@ nothing below can reach it.
 rc() { XDG_CONFIG_HOME="$HOME/.cleat-residue/config" CLEAT_NO_IDLE_SWEEP=1 CLEAT_NO_UPDATE_CHECK=1 CLEAT_NO_CLAUDE_UPDATE_CHECK=1 "$HOME/.cleat-e2e/cli/bin/cleat" "$@"; }
 mkdir -p ~/.cleat-residue/proj && cd ~/.cleat-residue/proj
 rc egress allow example.com
+grep -c skipDangerousModePermissionPrompt ~/.claude/settings.json   # note the number for item 3
 ```
 
 The first two lines are item 1. The second also builds the box image `cleat-mtval` from this
@@ -417,8 +430,8 @@ Look at:
 
 - The header line `validated line   as shipped (desktop-macos is on it)`. Any other wording means
   the engine was not read as Docker Desktop on macOS.
-- The line for E77. It must carry no remark about the box user being root. That half has run in
-  a bottle. On a Mac it runs for the first time.
+- The line for E77. It must carry no remark about the box user being root. That half ran on a
+  Mac with the Mac's own uid on 2026-12-01 and 2026-12-03.
 - The line for E62, which should say `same container`. A line for E62, E64, E71 or E79 that
   says `the stopped box was made again at its start` is the fault of CI round 6 come back.
 - The last line of the first command: `PASS: every broken copy was caught (6 of 6)`.
@@ -429,8 +442,8 @@ failure. Anything else: keep the `logs` directory the last line names.
 
 `./test/e2e/check.sh --full --native` is written to run these two commands in this order on this
 Mac's Docker Desktop, with the whole suite and the terminal tests before them and the scripts
-that need an engine of their own in a bottle after them. First real run owed: it has never run
-on a Mac and its full mode has never run whole anywhere. The list it prints names that command
+that need an engine of their own in a bottle after them. No run of it on a Mac is on record and
+no whole run of its full mode anywhere. The list it prints names that command
 for this item all the same. Until 2026-11-23 it could not have passed as typed on a Mac where
 the harness had never run: the check kept its own logs in `~/.cleat-e2e/check`, inside the
 directory the harness refuses when it finds it not empty and without its mark. The logs go to
@@ -438,6 +451,9 @@ directory the harness refuses when it finds it not empty and without its mark. T
 command stops before any layer and names the `mv` that moves them out. Until it has run once, type the two commands above. When
 prove-bites and the harness both passed in that very run, its list drops this item and prints
 the first three lines above out of `real.out` for you to read. It does not judge them.
+
+The harness of this item ran on a Mac with Docker Desktop on 2026-12-01 and on 2026-12-03: 76
+ok, 0 failed and the 4 known gaps E35, E47, E48 and E80 both times.
 
 ### 2. A real Claude Code session inside the cage
 
@@ -457,7 +473,8 @@ Then send:
 reply with just ok
 ```
 
-Pass: Claude answers.
+Pass: Claude answers. On a Mac on 2026-12-01 a signed-in session opened with no Bypass
+Permissions screen and answered a turn.
 
 This is the one check no test here can make. A caged session sets `NODE_USE_ENV_PROXY=1` so
 that Node programs use the relay. Claude Code may read that variable too, which would change
@@ -466,9 +483,10 @@ the cage, but only as far as its own 401 to a made-up key. A whole answer on a r
 yours.
 
 The old item had two more messages. A script can send them now. Start it yourself at every
-release, because nothing else does: the quick check leaves it out, the full check has never run
-whole and no CI job has run. It runs from the `cli` checkout, so use another terminal window
-and leave this session as it is.
+release: the quick check leaves it out and no whole run of the full check is on record. The
+advisory Linux e2e job of CI runs the same cases on its runner and no CI job runs them on a Mac.
+It runs from the `cli` checkout, so use another terminal window and leave this session as it
+is.
 
 ```bash
 ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
@@ -520,6 +538,14 @@ What is yours here:
 - Read the report of this signed-in session. A row for `http-intake.logs.us5.datadoghq.com` or
   `mcp-proxy.anthropic.com` is a fail: the four settings a caged session carries are meant to
   keep Claude Code from calling them. The second of those only a signed-in session can show.
+- The acceptance of Bypass Permissions stands in the box's settings and nowhere else. After
+  `/exit` this prints 1 and the count of the host's own file is still the one you noted before
+  you started:
+
+  ```bash
+  grep -c skipDangerousModePermissionPrompt ~/.cleat-residue/config/cleat/run/*/settings/settings.json
+  grep -c skipDangerousModePermissionPrompt ~/.claude/settings.json
+  ```
 
 What to expect in the report today. The pass line is `! 1 destination was denied by egress
 policy this session` with the row of the host you asked for. Claude Code 2.1.322, 2.1.323 and
@@ -530,8 +556,9 @@ policy still denies them. The report names them below the amber line in a block 
 that is no warning: `▸ N destinations the tools in the box call by themselves were denied`, a
 row for each and the line `Expected in every session. If you needed one: cleat egress log`.
 They are not counted on the amber line. A row for one of them on the amber line is
-a fail. So is any other row for a host you did not ask for. A signed-in session was not
-measured.
+a fail. So is any other row for a host you did not ask for, but for one: an account with an MCP
+connector also gets an amber row for that connector's host. That row is right, by design. A
+signed-in session was not measured.
 
 What the cases hold when you have run the command of item 2, with nobody signed in, on a Linux
 engine in a bottle:
@@ -596,9 +623,10 @@ Once, before the release that carries the new order of the callback forward: mak
 sign-in on a Mac with Homebrew's socat installed. Since the ruling of 2026-11-27 cleat takes
 python3 first and socat only on a host with no python3. A Mac has python3 (the Command Line
 Tools ship it), so this sign-in now takes the python forward even with socat there and shows
-cleat's page. No sign-in case ran on macOS (the unit tests of the sign-in script did, in the
-quick check of 2026-11-22) and the browser of the cases is one curl request, where a real
-browser opens more than one connection to a forward that takes one.
+cleat's page. No sign-in case has run on macOS (the unit tests of the sign-in script did, in
+the quick checks) and the browser of the cases is one curl request, where a real browser opens
+more than one connection to a forward that takes one. A real sign-in through the cage did run on
+a Mac, on 2026-12-01: it took the python3 forward and ended on `Login successful.`
 
 ```bash
 brew install socat
@@ -611,9 +639,15 @@ Pass, all four. The browser tab ends on cleat's page (title `Cleat sign-in`, hea
 to your terminal`) and not on the browser's error for an empty reply. The terminal prints
 `Login successful.` and then `Auth saved to account lab-a.` and does not stay at `Paste code
 here if prompted >`. The forward that ran was python3, with socat on the PATH:
-`tail -n 8 ~/.cleat-residue/config/cleat/run/*/bridge/proxy-log` shows `using python3 on host`
-and `python3 proxy exited with status 0` and no `using socat on host`. `rc account list` reads
-`ok` for lab-a. On a fail keep the `proxy-log`.
+
+```bash
+grep -hE 'using .* on host|proxy exited' ~/.cleat-residue/config/cleat/run/*/bridge/proxy-log | tail -n 2
+```
+
+shows `using python3 on host` and `python3 proxy exited with status 0` and no `using socat on
+host`. Read the log through that grep alone and never whole: it also holds a line with the
+sign-in URL, which is not to be pasted anywhere. `rc account list` reads `ok` for lab-a. On a
+fail keep the `proxy-log`.
 
 What stays unproven on a Mac is the fallback: the socat forward (with the fix of finding F1) on
 a Mac with no python3. The bottle runs it on Linux with socat 1.7.4.4. Homebrew's is 1.8. A Mac
@@ -775,8 +809,12 @@ is thrown away: `egress-engine.sh` with the driver `lib/engine-desktop-mac.sh`. 
 (46370929034) could not stop Docker Desktop and could not start it again after the VM was
 killed. The session did not end within a minute of that kill either. Why is not known: the driver
 threw away what its commands said. It now prints each command with its status and words, G06
-keeps the terminal and the docker processes a minute after the kill and the step prints both,
-for the next run to read. Never create `/etc/cleat-e2e-owned-engine` on your Mac.
+keeps the terminal and the docker processes a minute after the kill and the step prints both.
+The step has run in each CI run since and G01 to G06 still fail there: the driver cannot drive
+Docker Desktop on a VM inside a VM. By hand on a Mac the VM was killed under an open session on
+2026-12-01 (row 3.2 of What is still open) and a clean quit and reopen was step 14 of
+`docs/egress-validation.md` on 2026-12-03. Never create `/etc/cleat-e2e-owned-engine` on your
+Mac.
 
 ### 7. A sleep under a caged session
 
@@ -843,7 +881,7 @@ Nine steps have no proof from automation and no place on the short list. None is
 |---|---|---|
 | 3.4ev, 3.4lid, 3.4am, 3.4dd | A caged session left working overnight, with a lid sleep inside it | It takes a night. Item 7 is the two-minute version. Run steps 3.3 and 3.4 of the manual script before a release that touches the relay, the gateway's restart policy or sleep handling. Case G09 of `egress-engine.sh` (in a bottle, by hand) is a smoke test of a night's events and not a night: three halts of 25 seconds, a request a second, a quit, a reopen and a resume. No halt of it crosses the 90 second stale bound and nothing of it waits an hour |
 | 3.4b-ev, 3.4b-am | A login that goes stale overnight | cleat's side runs with stand-ins (L08, in a bottle, by hand). What the step reads is whether the account still works in the morning. `cleat account list` says `ok` for any login with a refresh token, so that takes eight hours and a second login |
-| 3.2 | Docker Desktop's VM killed under a running box | Destructive on a developer's machine. On a Linux engine in a bottle G06 and G07 kill the daemon and every container process and run the resume, by hand. The last step of CI `e2e-egress-macos` would kill Docker Desktop's VM on a throwaway runner and has never run. E80 kills the gateway alone from the engine's side |
+| 3.2 | Docker Desktop's VM killed under a running box | Destructive on a developer's machine. Done by hand on a Mac on 2026-12-01: Docker Desktop raised its own error dialog. The session stayed open while it stood and ended with `! Claude exited with code 255` once Docker Desktop was quit. The engine came back 146 s after Docker Desktop was started by hand, `cleat egress status` named `Gateway orphaned` with its fix and `cleat resume` brought the conversation back. That resume made the box again (`Recreating container (host paths changed)`), the fault mended in CI round 6. On a Linux engine in a bottle G06 and G07 kill the daemon and every container process and run the resume, by hand. The last step of CI `e2e-egress-macos` would kill Docker Desktop's VM on a throwaway runner and fails before it can, for reasons of the runner. E80 kills the gateway alone from the engine's side |
 | 2.30 | Whether a box can disarm its own unsafe-rm guard | C09 takes the reading with a stand-in for the model on a Linux engine in a bottle. The Mac's reading is owed: it turns on Claude Code noticing a file rewritten under a bind mount. The manual step's own delete is one Claude Code never asks about, so the step as written cannot tell a hook from no hook (finding T2-3). It gates no code of the cage |
 | 2.15e | What Docker Desktop reports as the source of a bind under `/tmp` on a Mac | A reading of Docker and not a claim of the product. O15 records the reading of a Linux engine and judges nothing. The harness refuses a sandbox root that is a link |
 
@@ -866,7 +904,7 @@ about eight minutes). Both refuse to start where `/etc/cleat-e2e-owned-engine` i
 `prove-owned-bites.sh` proves seventeen of the eighteen fail on 31 broken copies of the CLI (O15
 judges nothing and has no break) and `prove-engine-bites.sh` proves the twelve fail on 18
 breaks, each on the line its break was made for. The workflow file holds a step for each on a
-throwaway runner. Neither step has run.
+throwaway runner. Both run in the advisory Linux e2e job of CI in each of its runs.
 
 Eight cases hold a known gap open: a property the product does not have yet. Each prints
 `known` and does not fail its run. The day the property holds, the line prints `ok` and says to
@@ -895,23 +933,24 @@ drop the mark.
 
 ## What the automated side cannot say
 
-- macOS, until item 1 has run once: the engine reading as `desktop-macos`, the Keychain
-  stand-in, a box user of the Mac's own uid, a file system that folds case, every `_is_macos`
-  branch of the CLI and Apple's own tools where they differ from FreeBSD's (its regex library
-  takes no `\+` or `\|`, its date has no `%N`, its find no `-printf`). FreeBSD's forms of the
-  tools and bash 3.2.57 are run by `test/e2e/bsd-leg.sh`, which lists what it cannot see in its
-  header. The Docker Desktop driver and the two egress CI jobs have not run on macOS or on a
-  runner either. `check.sh`, the bottle tool and `host-facts.sh` without the daemon asked ran on
-  a Mac once, in the quick check of 2026-11-22. `check.sh --full`, `check.sh --native` and
-  `host-facts.sh` with the daemon asked have not.
+- macOS beyond what ran there. The harness, the quick check, the bottle tool and `host-facts.sh`
+  without the daemon asked ran on a Mac, so the engine reading as `desktop-macos`, the Keychain
+  stand-in and a box user of the Mac's own uid have met one. The owned, Claude and sign-in
+  scripts have not, the engine script only up to where its driver fails on the runner, nor
+  `check.sh --full`, `check.sh --native` or `host-facts.sh` with the daemon asked, so Apple's
+  own tools in those (its regex library takes no `\+` or `\|`, its date has no `%N`, its find no
+  `-printf`) are held by rules alone. FreeBSD's forms of the tools and bash 3.2.57 are run by
+  `test/e2e/bsd-leg.sh`, which lists what it cannot see in its header. The Docker Desktop driver
+  has run on the macOS runner of CI and cannot drive the engine there.
 - A form a Mac lacks in a test script. `test/e2e/lib/portlint.py` runs in the suite and fails
   it on a GNU-only form or a bash 4 form in the scripts a Mac run executes. It reads text by
   rules and a clean run says `no finding by the rules`, nothing more. It cannot see a BSD tool
   that takes the same flag and means something else. The first Mac run of a new script is still
   the proof.
-- Docker Desktop itself, when the engine goes away. The engine cases have run on a Linux
-  dockerd inside a bottle and nowhere else. Docker Desktop's quit, its VM, its file sharing and
-  cleat starting it are not under test.
+- Docker Desktop itself, when the engine goes away. The engine cases have passed on a Linux
+  dockerd only, in a bottle and on the Linux runner of CI. Docker Desktop's quit and its VM were
+  met by hand on a Mac (item 6, row 3.2 of What is still open). Its file sharing and cleat
+  starting it are not under test.
 - Sleep. G08 and G09 halt processes. Nothing else of a sleep is in them.
 - Time. No test waits an hour or a night.
 - What a signed-in Claude Code does. The tests run the real Claude Code with no login: its API

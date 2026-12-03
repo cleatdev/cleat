@@ -15,15 +15,18 @@ a daemon that holds somebody's boxes and for what they cannot do with nobody sig
 this file maps every step of the manual release test to the test that proves it now and lists
 the eight things a person still does.
 
-**Where all of this has run.** On Linux on arm64, with one exception: the quick check ran on
-a Mac once, on 2026-11-22 (see One command). Nothing else here has run on macOS and nothing
-has run in CI or on amd64. The 80 cases ran from inside a Cleat box against Docker Desktop's
-engine on 2026-11-10. In round two every case script passed once or twice on the merged tree on
-the Linux engine of a bottle, started by hand. The 80 cases, the engine cases and the owned
-cases ran on the final tree. The Claude cases, the sign-in cases, the BSD quick set and the
-quick check ran five commits earlier, on a tree whose CLI, box image files and Claude and
-sign-in scripts are the same bytes. The numbers below are from those runs. A number with no run
-behind it is marked as a sum or as never measured.
+**Where all of this has run.** In bottles on Linux on arm64, in CI and on a Mac. In round two
+every case script passed once or twice on the merged tree on the Linux engine of a bottle,
+started by hand. CI has run the two advisory jobs of this directory in each of the eight runs
+of the release branch: the case scripts on a Linux runner and the harness on a macOS Intel
+runner with Docker Desktop (see CI). The macOS job is red there for reasons of the runner. On a
+Mac with Docker Desktop, on 2026-12-01: the quick check passed with every layer it runs, the 80
+cases read 76 ok, 0 failed and the 4 known gaps E35, E47, E48 and E80, a sign-in went through
+the cage, real sessions ran in it and the Docker VM was killed under an open session. On
+2026-12-03 the same 80 cases gave the same verdict on a later commit of the branch, with E62,
+E64, E71 and E79 ok, before the steps of `docs/egress-validation.md` were taken by hand. The
+numbers below are from those runs. A number with no run behind it is marked as a sum or as
+never measured.
 
 ## The scripts
 
@@ -150,9 +153,9 @@ it stands, with tmux in it, was built once: on the Mac, by the quick check of 20
 size in the table was measured before tmux went in and is of that older image. `bottle.sh` is
 written for bash
 3.2 and BSD tar and its unit tests run under both (`test/unit/e2e_bottle.bats`, 22 tests). It
-was started from a Mac shell against Docker Desktop once, by the quick check of 2026-11-22: the
-bottle started, took the tree and the box image, ran the harness and was removed. Its verbs
-`run` and `pull` have not run there.
+was started from a Mac shell against Docker Desktop by the quick checks of 2026-11-22 and
+2026-12-01: the bottle started, took the tree and the box image, ran the harness and was
+removed. Its verbs `run` and `pull` are not on record as run there.
 
 ## One command: check.sh
 
@@ -289,14 +292,15 @@ bash 3.2 it said nothing while a layer ran.
 The progress has run with stand-in layers on Linux only (`test/unit/e2e_check.bats`). It has not
 run on a Mac and never around a real layer.
 
-**What each mode costs.** All but one row measured on Linux on arm64, with the check itself
-nested inside a bottle.
+**What each mode costs.** All but the two rows of a Mac measured on Linux on arm64, with the
+check itself nested inside a bottle.
 
 | Mode | Time | What the time is |
 |---|---|---|
 | Quick | 23 minutes 44 seconds | Measured once on the merged tree, five commits before its final one: lint 6 s, unit 886 s (926 tests in 14 egress files), pty 96 s (53 tests), real 435 s (75 cases, 72 ok and 3 known gaps) |
 | Quick, earlier runs | 28 minutes 16 seconds, 27 minutes 23 seconds | The first under load from another job in the same VM. The second with a bottle that built the box image itself, which costs about four and a half minutes |
-| Quick, on a Mac | 44 minutes | The one run on a Mac so far, 2026-11-22: macOS 27 on Apple silicon, bash 3.2.57, Docker Desktop. The unit layer took about 35 of them (1011 tests in 15 files, 3 failed), the harness in its bottle about 6 (75 cases in 349 s, 72 ok and 3 known gaps), the terminal layer 88 of 89. The four failures are mended since and that tree has not run on a Mac |
+| Quick, on a Mac | 44 minutes | The first run on a Mac, 2026-11-22: macOS 27 on Apple silicon, bash 3.2.57, Docker Desktop. The unit layer took about 35 of them (1011 tests in 15 files, 3 failed), the harness in its bottle about 6 (75 cases in 349 s, 72 ok and 3 known gaps), the terminal layer 88 of 89. The four failures were mended before the next run |
+| Quick, on a Mac, green | 53 minutes | 2026-12-01, the same kind of Mac: PASS with every layer ok. The unit layer 1084 tests in 15 egress files, the terminal layer 96, the harness in its bottle 72 ok of 75 with 3 known gaps |
 | Full | never measured | `--full` has never run whole anywhere. Its parts, each measured alone in a bottle, add up to about 70 minutes: the whole suite 38 minutes, the 80 cases 14, the engine cases 8, the owned cases 3, the Claude cases 2, the sign-in cases 3 and prove-bites 1 to 2. That is a sum and not a measurement |
 
 The quick check leaves out prove-bites, the scripts that need an engine of their own and the
@@ -402,22 +406,20 @@ On the Mac, outside any box, from the `cli` checkout:
 ```
 
 Nothing to configure. The sandbox lands in `~/.cleat-e2e`, which Docker Desktop can see. A full
-run takes about fourteen minutes once the box image is built. The first run builds that image,
-which adds three to five minutes. Four cases wait on purpose and make up half of that time: a
-relay's heartbeat going stale (E78, E79), a gateway restart timed against the heartbeat (E80)
-and two holds at the pid limit (E84).
+run took 934 seconds on a Mac on 2026-12-01, once the box image was built. The first run builds
+that image, which adds three to five minutes. Four cases wait on purpose and make up half of
+that time: a relay's heartbeat going stale (E78, E79), a gateway restart timed against the
+heartbeat (E80) and two holds at the pid limit (E84).
 
-From inside a Cleat box the checkout may sit on a disk the Docker host cannot see, so name a
-sandbox root the host does see, under the workspace the box mounts. The engine then reads as
-`desktop-linux`, which the shipped CLI refuses to cage on, so say that you accept that:
+Run it on the host and never from inside a Cleat box. Since CI round 6 a run from inside a box
+is not supported on Docker Desktop: the four cases that hold a stopped box to the same container
+(E62, E64, E71 and E79) fail there on a box made again at its start, which they once let pass
+with a remark and so hid a fault of the product.
 
-```bash
-CLEAT_E2E_ROOT=/Users/you/Workspaces/cleat/.e2e-sandbox ./test/e2e/egress-real.sh --assume-validated
-```
-
-The script proves the root is visible before it relies on it: it writes a token into the root,
-mounts the existing root read-only into a container of the box image and reads the token back.
-If the host reads something else it stops and says what to set.
+`CLEAT_E2E_ROOT` names another sandbox root. The script proves the root is visible before it
+relies on it: it writes a token into the root, mounts the existing root read-only into a
+container of the box image and reads the token back. If the host reads something else it stops
+and says what to set.
 
 | Option | What it does |
 |---|---|
@@ -441,12 +443,12 @@ proven to change exactly one line:
 2. Only when the engine reads as something other than `desktop-macos` and you passed
    `--assume-validated`: that engine kind is added to `_EGRESS_VALIDATED_ENGINES`.
 
-On a Mac outside a box the validated line is therefore the shipped one. The header of every run
-says which of the two happened:
+On a Mac the validated line is therefore the shipped one. The header of every run says which of
+the two happened:
 
 ```
   validated line   as shipped (desktop-macos is on it)
-  validated line   EDITED in the copy: desktop-linux added (--assume-validated). The shipped line refuses this engine
+  validated line   EDITED in the copy: engine-linux added (--assume-validated). The shipped line refuses this engine
 ```
 
 The gateway is the image the CLI pins by digest, pulled by the CLI's own path if it is not
@@ -627,7 +629,7 @@ The last lines are the teardown report and the verdict:
 Teardown: by exact name. Daemon inventory against the start of the run:
   nothing of this run is left
 
-PASS: 76 ok, 0 failed, 4 known gaps still open. Cases run: 80, in 885s, on desktop-linux
+PASS: 76 ok, 0 failed, 4 known gaps still open. Cases run: 80, in 934s, on desktop-macos
 ```
 
 The exit status is 0 only when every case passed and nothing of the run was left behind. It is
@@ -652,7 +654,7 @@ A harness that passes on a good tree says little until it has been seen to fail 
 
 ```bash
 ./test/e2e/prove-bites.sh                      # on the Mac
-./test/e2e/prove-bites.sh --assume-validated   # from inside a box, with CLEAT_E2E_ROOT set
+./test/e2e/prove-bites.sh --assume-validated   # on a Linux engine, which the shipped CLI does not cage on
 ```
 
 It makes six broken copies of the CLI, runs `egress-real.sh --cleat <copy>` on the cases that
@@ -709,9 +711,6 @@ each on where there is one:
   tunnels against the gateway's memory ceiling.
 - A listed name that resolves to a public address its owner controls. That is the documented
   residual of an allowlist by name.
-- The box user's uid on a Mac. From inside a box the engine maps the box user to 0. In a bottle
-  it is 1001, so the half of E77 that cuts the box off from a socket it does not own has run
-  there. On a Mac it is 501.
 
 ## egress-engine.sh, the engine going away (G)
 
@@ -747,20 +746,22 @@ How the engine is taken away is a driver's business: a program that takes the ve
 `stop`, `crash`, `start`, `freeze <secs>` and `describe`. The default is `lib/engine-bottle.sh`,
 for the Linux engine of a bottle. `lib/engine-desktop-mac.sh` is a second one for Docker
 Desktop on a throwaway macOS runner. It was written on Linux and its header names what in it is
-a guess. Its one run, on a CI runner, could not stop the engine and could not start it again
-after its crash. So it now prints every command it runs for stop, crash and start (osascript,
-`docker desktop stop`, `docker desktop restart`, `open`, the kill) with its status and the
-first twenty lines it said. A failed verb names them in its last line. When the driver
+a guess. On the macOS runner of CI it has never stopped and started the engine: G01 to G06
+have failed there in every run read so far, because the driver cannot drive Docker Desktop on a
+VM inside a VM. It prints every command it runs for stop, crash and start (osascript, `docker
+desktop stop`, `docker desktop restart`, `open`, the kill) with its status and the first twenty
+lines it said. A failed verb names them in its last line. When the driver
 cannot start the engine the script stops there: the cases left are marked as not run, the
 driver's words are printed once and the run fails. `--check` says whether this engine may be
 used and stops.
 
-What it has not met: Docker Desktop. Not the code its quit gives a session, not the order it
-ends containers in, not its VM, not cleat starting it, not a real sleep. Item 6 of the short
+What it has not met in a passing run: Docker Desktop. Not the code its quit gives a session,
+not the order it ends containers in, not its VM, not cleat starting it, not a real sleep. A
+person met two of those on a Mac: the VM killed under an open session on 2026-12-01 and a clean
+quit and reopen on 2026-12-03 (step 14 of `docs/egress-validation.md`). Item 6 of the short
 list stays with a person until a macOS runner has run these cases green once. Item 7 stays
 after that too: the runner's step leaves G08 out and a halt is not a sleep. The script is
-written for bash 3.2 and BSD tools so that the Mac driver can run it. No case of it has run
-under bash 3.2 or with BSD tools.
+written for bash 3.2 and BSD tools so that the Mac driver can run it.
 
 `prove-engine-bites.sh` makes 18 breaks and checks each fails the case it was made for on the
 line it was made for. About twenty minutes.
@@ -968,53 +969,57 @@ The unit suite tests the parts of all this that need no engine: `test/unit/e2e_b
 
 Every script here but the three marked Linux only (`ci-legs.sh`, `lib/engine-bottle.sh`,
 `lib/probe.py`) is written for bash 3.2 and BSD coreutils. `lib/portlint.py` holds them to that
-by rules and the BSD leg runs most of them under bash 3.2.57 with FreeBSD's tools. **One run on
-macOS itself so far**, the quick check of 2026-11-22: `check.sh`, `lib/portlint.py`, `bottle.sh`,
-`host-facts.sh` without the daemon asked, the stand-in for the model and the terminal helpers
-ran on the Mac. The harness ran in the bottle, which is Linux. No other script of this directory
-has run on macOS. What that leaves unproven:
+by rules and the BSD leg runs most of them under bash 3.2.57 with FreeBSD's tools.
+
+**What ran on macOS itself.** The quick check twice: on 2026-11-22 (four tests failed, mended
+since) and on 2026-12-01 (PASS, every layer ok). `egress-real.sh` on the Docker Desktop of a Mac
+on 2026-12-01 and on 2026-12-03, each time 76 ok, 0 failed and the 4 known gaps, with the engine
+read as `desktop-macos` and nothing of the copy edited but the image name. The same harness,
+`prove-bites.sh`, `host-facts.sh`, the integration file's allowing branch and the engine cases
+on the macOS Intel runner of CI (see CI). So the Docker endpoint pin, the engine reading as
+`desktop-macos`, `cleat start` on a Mac with no terminal and with the Keychain stand-in in place
+and the socket's owner of a Mac (E03 and E77 with the Mac's own uid, 501) have all met a Mac. A
+stop and start keeps the same container there too: E62, E64, E71 and E79 were ok on the Mac on
+2026-12-03. These cases once passed a recreate as a run from inside a box and so hid a fault of
+the product: Docker Desktop reports most bind sources of a stopped caged box under `/host_mnt`
+and cleat read them as gone. cleat reads both forms now. A recreate at such a start fails the
+case and prints the mounts Docker reported before it.
+
+What that leaves unproven:
 
 - The BSD forms of `sed`, `awk`, `diff`, `date`, `find`, `cut` and `mktemp` as Apple ships
-  them, where they differ from FreeBSD's.
-- The Docker endpoint pin. The docker CLI finds its context under HOME, so the harness reads
-  the endpoint before it moves HOME and exports it as `DOCKER_HOST`.
-- The engine reading as `desktop-macos`, which is the only path where the validated line is
-  the shipped one.
-- `cleat start` on a Mac with no terminal, with the Keychain stand-in in place.
-- A stop and start that keeps the same container (E62, E64, E71, E79). These cases once passed
-  a recreate there as a run from inside a box and so hid a fault of the product: Docker Desktop
-  reports most bind sources of a stopped box under `/host_mnt` and cleat read them as gone, on
-  the Mac sitting of 2026-12-01 and in the macOS e2e job of CI. cleat reads both forms now. A
-  recreate at such a start fails the case and prints the mounts Docker reported before it.
-  E62 also fails when the box comes back as another container. In a bottle those halves ran.
-- The socket's owner on a Mac. E03 expects the box user's uid, which is 0 from inside a box,
-  1001 in a bottle and 501 on a Mac.
+  them, in the scripts that have not run on a Mac: `egress-owned.sh`, `egress-claude.sh`,
+  `egress-login.sh` and `bsd-leg.sh`, with `egress-engine.sh` past the point where the driver
+  fails on the runner.
 - `check.sh --full`, `check.sh --native` and `host-facts.sh` with the daemon asked, started from a
-  Mac shell against Docker Desktop. The quick check ran there once, on 2026-11-22, with
-  `bottle.sh` under it: the bottle started, took the tree and the box image and was removed.
+  Mac shell against Docker Desktop. None of them is on record as run there.
 - Python: the terminal helpers use the standard library of Python 3.9 and later. They have run
-  on Linux and, in that one quick check, under Python 3.14 on the Mac. No older Python has run
-  them on macOS.
+  on Linux and, in the quick checks, under Python 3.14 on the Mac. No older Python has run them
+  on macOS.
 
-The first Mac run is the one to watch. It is item 1 of the short list in `COVERAGE.md`.
+Item 1 of the short list in `COVERAGE.md` is the harness on the Mac at a release.
 
 ## CI
 
-`.github/workflows/test.yml` has two jobs for this directory. Both are advisory and neither has
-ever run, because nothing was pushed.
+`.github/workflows/test.yml` has two jobs for this directory. Both are advisory and both have
+run in each of the eight CI runs of the release branch.
 
 - `e2e-egress-macos` installs Docker Desktop on a macOS Intel runner, checks that the engine
   reads as `desktop-macos`, then runs the harness with nothing patched, `prove-bites.sh`,
   `host-facts.sh` and the integration file's allowing branch. Its last step writes the
   owned-engine file on that throwaway runner and runs G01 to G07 and G10 of `egress-engine.sh`
-  with the Docker Desktop driver, which was built blind.
+  with the Docker Desktop driver. The job is red there for reasons of the runner: E84 fails in
+  its own setup ("a fork still worked, so the hold proves nothing") and G01 to G06 fail because
+  the driver cannot drive the engine on a VM inside a VM. In the sixth run the harness read 76
+  ok of 80 there, with E84 the one failure and 3 known gaps. E84 passed on the Docker Desktop of
+  a Mac and on Linux.
 - `e2e-egress-linux` runs the harness and `prove-bites.sh` on the Linux runner's own daemon
   with `--assume-validated`. Then it writes the owned-engine file and runs the owned, Claude
   and sign-in cases through `check.sh --full --native`, three layers of the quick check in a
-  bottle (lint, real, facts) and the engine cases in that bottle. It installs socat before the sign-in step. The Claude step
-  should stay advisory for as long as the image does not pin Claude Code: a new Claude Code
-  can turn it red or blind with no change in the repository.
+  bottle (lint, real, facts) and the engine cases in that bottle. It installs socat before the
+  sign-in step. It has been green from the fourth run on. The Claude step should stay advisory
+  for as long as the image does not pin Claude Code: a new Claude Code can turn it red or blind
+  with no change in the repository.
 
-The suite legs install tmux, which the screen tests need. Whether this project may run Docker
-Desktop in CI under Docker's terms is the maintainer's decision, to be taken before the first
-push.
+The suite legs install tmux, which the screen tests need. The maintainer ruled on 2026-11-29
+that this project may run Docker Desktop in CI under its free terms.

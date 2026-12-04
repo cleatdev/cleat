@@ -38,14 +38,21 @@ In scope, anything that breaks the boundary Cleat claims:
   with the `ssh` capability off
 - The installer or the update path fetching or running code from
   somewhere it should not
-- Gaining write access to the host through the clipboard bridge or a
+- Gaining write access to the host through a host bridge (the
+  clipboard, image paste, the browser opener or the hook runner) or a
   mounted path outside the project
+- A box under an egress policy reaching a host or a port the policy
+  does not allow, on an engine where Cleat enforces egress control
 
 Out of scope, because it is documented behaviour rather than a defect:
 
 - Escapes that need a capability you turned on yourself. The `docker`
   capability mounts the host Docker socket, which is root-equivalent by
   design. The README says so and the CLI warns at startup.
+- Data leaving through a host you allowed in an egress policy, or
+  through a channel `cleat egress status` lists under
+  `Not covered by egress policy`. The policy bounds where a box may
+  connect, not what it sends.
 - The agent modifying files in the project directory you mounted. That is
   the point of the tool. Reviewing the diff stays your job.
 - Kernel or hypervisor bugs in Docker itself. Report those upstream.

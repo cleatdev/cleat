@@ -2034,7 +2034,7 @@ EOF
   # This assertion originally hardcoded slash-only replacement, and it passed
   # because the code did the same thing. Both were wrong. Measured against a
   # live box on 2026-07-29, Claude reported its own session path for a workspace
-  # under /Users/marcin/.config/... as -Users-marcin--config-..., a DOUBLE dash
+  # under /Users/me/.config/... as -Users-me--config-..., a DOUBLE dash
   # where "/." appeared. So the docker cap's session unification silently missed
   # for every project path containing a dot, which this test's own mktemp dir
   # (/tmp/tmp.XXXX) is an example of. Now shares one encoder with the overlay
@@ -4621,8 +4621,8 @@ _bridge_opens_from() {
 @test "regression v1.5.0: an ASCII project keys byte-identically to the pre-pin form" {
   # The pin must not re-key anybody. This is the exact string the old code
   # produced for this path.
-  run _derive_project_session_key "/Users/marcin/Workspaces/cleat"
-  assert_output "cleat-0f459ff8"
+  run _derive_project_session_key "/Users/me/Workspaces/cleat"
+  assert_output "cleat-74dbf16f"
 }
 
 # ── browser refusal reporting, 2026-09-13 ───────────────────────────────────

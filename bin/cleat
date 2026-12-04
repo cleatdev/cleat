@@ -6559,9 +6559,9 @@ _claude_instr_is_passthrough() {
 # directory name: every '/' AND every '.' becomes a dash.
 #
 # Measured against a live box on 2026-07-29. With the workspace at
-#   /Users/marcin/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a
+#   /Users/me/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a
 # Claude reported its own session path as
-#   ~/.claude/projects/-Users-marcin--config-cleat-forks-cleat-demo-ab8ed4e5-feat-a
+#   ~/.claude/projects/-Users-me--config-cleat-forks-cleat-demo-ab8ed4e5-feat-a
 # Note the DOUBLE dash where '/.' appeared. Replacing only slashes matched for a
 # project path with no dot in it, which is why this went unnoticed for so long,
 # but the default fork root is ~/.config/cleat/forks, so every fork box under the
@@ -26877,7 +26877,7 @@ cmd_run() {
     docker_args+=(--workdir "$_workspace" -e "CLEAT_HOST_PROJECT=$_workspace")
     # Session-dir unification: with the docker cap, workdir is the host path
     # (not /workspace), so Claude Code encodes its session directory from
-    # that path ('/Users/marcin/proj' → 'projects/-Users-marcin-proj/')
+    # that path ('/Users/me/proj' → 'projects/-Users-me-proj/')
     # instead of the v0.8.0-assumed 'projects/-workspace/'. Overlay the
     # per-project session dir at the host-path-derived location too, so
     # sessions land in the same place regardless of which cap was active

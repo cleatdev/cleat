@@ -184,14 +184,14 @@ teardown() { _common_teardown; }
 @test "fork: the session key replaces dots as well as slashes" {
   # The half my first fix missed. Claude Code encodes BOTH / and . as a dash:
   # measured on a live box, the workspace
-  #   /Users/marcin/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a
-  # became  -Users-marcin--config-cleat-forks-...  with a DOUBLE dash for "/.".
+  #   /Users/me/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a
+  # became  -Users-me--config-cleat-forks-...  with a DOUBLE dash for "/.".
   # Slash-only matched for a dotless project path, so this hid, but the DEFAULT
   # fork root is ~/.config/cleat/forks, so every fork box under the docker cap
   # missed its session dir.
-  run _claude_session_key "/Users/marcin/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a"
+  run _claude_session_key "/Users/me/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a"
   assert_success
-  assert_output "-Users-marcin--config-cleat-forks-cleat-demo-ab8ed4e5-feat-a"
+  assert_output "-Users-me--config-cleat-forks-cleat-demo-ab8ed4e5-feat-a"
 }
 
 @test "fork: a dotted fork root still gets a session mountpoint the box can find" {
@@ -1394,10 +1394,10 @@ SHIM
 @test "fork: the session key leaves an already-safe path byte-identical" {
   # The compatibility half: widening the encoder must not re-key the paths
   # that were already correct, or every existing user loses their history.
-  run _claude_session_key "/Users/marcin/Workspaces/cleat"
-  assert_output "-Users-marcin-Workspaces-cleat"
-  run _claude_session_key "/Users/marcin/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a"
-  assert_output "-Users-marcin--config-cleat-forks-cleat-demo-ab8ed4e5-feat-a"
+  run _claude_session_key "/Users/me/Workspaces/cleat"
+  assert_output "-Users-me-Workspaces-cleat"
+  run _claude_session_key "/Users/me/.config/cleat/forks/cleat-demo-ab8ed4e5-feat-a"
+  assert_output "-Users-me--config-cleat-forks-cleat-demo-ab8ed4e5-feat-a"
 }
 
 @test "fork verb: rm drops a fork marker whose copy is already gone" {

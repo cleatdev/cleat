@@ -113,7 +113,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 **Egress control.** *Optional and off by default.*
 
-- [`cleat egress`](#egress-pick-the-hosts-a-box-may-reach) picks the hosts a box may reach: development tools, Claude Code only or your own list. Validated on Docker Desktop for macOS. On every other engine a box with a policy refuses to start.
+- [`cleat egress`](#egress-pick-the-hosts-a-box-may-reach) picks the hosts a box may reach: development tools, Claude Code only or your own list. It bounds where a box connects, not what it sends. Validated on Docker Desktop for macOS. On every other engine a box with a policy refuses to start.
 
 ---
 

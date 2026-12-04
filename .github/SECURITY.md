@@ -49,7 +49,7 @@ Out of scope, because it is documented behaviour rather than a defect:
 - Escapes that need a capability you turned on yourself. The `docker`
   capability mounts the host Docker socket, which is root-equivalent by
   design. The README says so and the CLI warns at startup.
-- Data leaving through a host you allowed in an egress policy, or
+- Data leaving through a host an egress policy allows, or
   through a channel `cleat egress status` lists under
   `Not covered by egress policy`. The policy bounds where a box may
   connect, not what it sends.

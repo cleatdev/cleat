@@ -1195,6 +1195,9 @@ c_O04() {
   want_old_kept
 }
 
+# Set by O05 when its refresh brought the relay and its launch made the box
+# caged. That launch made the machine's first pin. O07 reads it.
+O05_CAGED=""
 c_O05() {
   image_put released || { fail "the released image is not here"; return 0; }
   if [ "$CLI_VERSION" != "$REL_VERSION" ]; then
@@ -1225,6 +1228,7 @@ c_O05() {
       *" none [v"*)
         want_has "Recreating container..." "the box is caged but the launch never said it recreates"
         want_eq "$(gw_health "$G_OLD")" healthy "the gateway of the box the refresh recreated"
+        O05_CAGED=1
         remark "the refresh brought an image with the relay and the box came back caged" ;;
       *)
         want_not "Recreating container" "the box was recreated on an image without the relay"
@@ -1259,15 +1263,18 @@ O07_REV="1"
 # which outlives the box, its policy and wipe_box. When the CLI under test is
 # newer than the release, O05's refresh brings an image with the relay and
 # recreates this box caged: that launch makes the pin and this one would be a
-# second launch, rightly with no pin line. So the case makes its own
-# precondition: no pin, as on a machine where only the released CLI ever ran.
-# Then the line is owed in both branches of O05, and the pin it names must be
-# on disk at that revision after the launch.
+# second launch, rightly with no pin line. Only then does the case remove the
+# pin first, as on a machine where only the released CLI ever ran. In every
+# other branch each launch before this one refused, so a pin found here was
+# left by a refusal and fails the case. The line is owed in every branch. The
+# pin it names must be on disk at that revision after the launch.
 c_O07() {
   local p had=""
   image_put candidate || { fail "this tree's image is not here"; return 0; }
   for p in global "$C_OLD"; do
-    if [ -e "$CFG_DIR/egress-pins/$p" ]; then had="$had $p"; rm -f "$CFG_DIR/egress-pins/$p"; fi
+    [ -e "$CFG_DIR/egress-pins/$p" ] || continue
+    if [ "$O05_CAGED" = 1 ]; then had="$had $p"; rm -f "$CFG_DIR/egress-pins/$p"
+    else fail "a launch that refused left a pin: egress-pins/$p"; fi
   done
   [ -z "$had" ] || remark "a pin an earlier launch made was removed first:$had"
   xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start

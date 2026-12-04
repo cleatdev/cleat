@@ -17,10 +17,10 @@
 One command, one Docker box per project. Install anything, leave it running overnight. Your host stays clean and your keys stay out.
 
 <p align="center">
-  <img src="assets/cleat-demo.gif" alt="A real Claude Code session inside a Cleat box: credential probes come up empty, the agent deletes the box's own OS on purpose and the host machine (SSH keys, files) is untouched" width="800">
+  <img src="assets/cleat-demo.gif" alt="A recorded Cleat session on a Mac: the host lists SSH keys, cleat starts the box, three commands typed into Claude Code's shell mode find no keys in the box and delete the box's own /usr/bin and /bin, then the host lists the same keys" width="800">
 </p>
 <p align="center">
-  <sub>A real session, not a mockup: Claude Code hunts for keys, finds nothing, then <code>rm -rf</code>'s the box's own OS. The host doesn't notice.</sub>
+  <sub>A recorded session. Typed into Claude Code in the box: two commands that look for your keys and find none, then one that deletes the box's own OS. The host doesn't notice. Edited for the GIF: the host's key listing is a sample and the closing <code>/exit</code> was redrawn.</sub>
 </p>
 
 ```bash
@@ -31,10 +31,10 @@ curl -fsSL https://cleat.sh/install | bash
 cd ~/your-project && cleat
 ```
 
-That's it. First run pulls the prebuilt image from GHCR (~30s), starts an isolated container for your project and drops you into Claude Code with full permissions, all sandboxed. If the prebuilt image is unavailable for your CLI version, it falls back to a local build (~2 min) automatically.
+That's it. The first run pulls the prebuilt image from GHCR, starts an isolated container for your project and drops you into Claude Code with full permissions, all sandboxed. If the prebuilt image is unavailable for your CLI version, it falls back to a local build automatically.
 
 ```
-┌─────────────────────┐      ┌─────────────────────────────────┐
+┌──────────────────────┐      ┌──────────────────────────────────┐
 │  Your machine        │      │  Docker container                │
 │                      │      │                                  │
 │  ~/my-project ───────────>  │  /workspace                      │
@@ -43,7 +43,7 @@ That's it. First run pulls the prebuilt image from GHCR (~30s), starts an isolat
 │  Everything else     │      │  Claude Code runs free here:     │
 │  is untouched.       │      │  install, build, delete, run     │
 │                      │      │  anything. Fully sandboxed.      │
-└─────────────────────┘      └─────────────────────────────────┘
+└──────────────────────┘      └──────────────────────────────────┘
 ```
 
 **Stay updated:** Watch → Custom → Releases on this repo and upgrade any time with `cleat update`.
@@ -52,17 +52,18 @@ That's it. First run pulls the prebuilt image from GHCR (~30s), starts an isolat
 
 ## Requirements
 
-- **[Docker](https://docs.docker.com/get-docker/)** -- must be installed and running
+- **[Docker](https://docs.docker.com/get-docker/)**: installed and running
 - **macOS or Linux** (Windows support via WSL2)
-- **An [Anthropic](https://www.anthropic.com/) account** -- Pro, Max, Team, or Enterprise plan, or an API key
-- **git** -- used by the installer
+- **An [Anthropic](https://www.anthropic.com/) account**: a Pro, Max, Team or Enterprise plan, or an API key
+- **git**: used by the installer
 - **python3**, recommended. Cleat finishes a browser sign-in through it and answers your browser with a page of its own. Without it Cleat falls back to socat, or with neither tool to pasting the code Claude Code shows (see [Browser bridge](#browser-bridge)). The installer suggests it where it is missing. macOS ships it with the Command Line Tools.
+- **jq**, recommended. With it your `~/.claude/settings.json` reaches the box and the `hooks` and `unsafe-rm` capabilities work. Without it the box gets none of your settings and those two capabilities stay off.
 
 ---
 
 ## Compatibility
 
-Cleat is a single bash script plus a Docker image. It runs anywhere Docker and bash do. Every axis below is covered by the test suite. Most of them run on real hardware in CI on every push.
+Cleat is a single bash script plus a Docker image. It runs anywhere Docker and bash do. Every axis below is covered by the test suite. Most of them run on real hardware in CI on every push. Rancher Desktop, OrbStack and plain Lima are covered by unit tests only.
 
 | Axis | Runs on |
 |---|---|
@@ -74,7 +75,7 @@ Cleat is a single bash script plus a Docker image. It runs anywhere Docker and b
 
 Cleat needs a daemon it can reach on the local machine, because a box mounts your project by host path. A remote daemon over `tcp://` or `ssh://` is not a supported target.
 
-The `docker` capability is engine-aware: it binds the right daemon socket for where the daemon actually runs, so a caged agent builds and runs containers on your engine whether that daemon lives in a VM (Docker Desktop, OrbStack, Colima, Lima), on the host, or rootless under `/run/user`.
+The `docker` capability is engine-aware: it binds the right daemon socket for where the daemon actually runs, so the agent in a box builds and runs containers on your engine whether that daemon lives in a VM (Docker Desktop, OrbStack, Colima, Lima), on the host or rootless under `/run/user`. A box under an egress policy cannot have it.
 
 ---
 
@@ -82,13 +83,13 @@ The `docker` capability is engine-aware: it binds the right daemon socket for wh
 
 ### The problem
 
-Claude Code with `--dangerously-skip-permissions` is the fastest way to build software with AI. No confirmation dialogs, no permission prompts. Claude just does what you ask. But on your actual machine, that means:
+Claude Code with `--dangerously-skip-permissions` stops asking. It edits, installs and runs commands without a prompt, which is what lets a long run go on while you are away. One check stays: it still asks before an `rm` it judges dangerous and, when nobody answers, refuses that removal and the run goes on without it. On your own machine, running with no prompts means:
 
 - System files and configs can be modified or deleted
-- Packages can be installed, upgraded, or removed system-wide
-- Dotfiles, SSH keys, or credentials can be read or overwritten
+- Packages can be installed, upgraded or removed system-wide
+- Dotfiles, SSH keys or credentials can be read or overwritten
 - Other projects on your machine can be accessed or changed
-- A single bad command can irreversibly delete your work -- on a Mac's internal SSD, TRIM means there is no undo and no undelete, only your last backup -- or leak a live credential to the internet, where it is abused in minutes
+- A single bad command can delete your work for good. On a Mac's internal SSD, TRIM means there is no undelete, only your last backup.
 
 ### The solution
 
@@ -108,28 +109,28 @@ Cleat gives you the best of both worlds:
 
 ### Key features
 
-- **One command** -- `cleat` pulls (or builds) the image, starts a container and launches Claude Code
-- **Per-project isolation** -- each project gets its own container, run multiple projects in parallel
-- **Session persistence** -- stop and resume sessions without losing context, each project's history is isolated
-- **Safe for unattended use** -- let Claude work overnight without risking your system
-- **Zero file permission issues** -- container user matches your host UID/GID automatically
-- **Shared auth** -- log in once and every box uses the same credentials, unless you pin a box to a named login with `cleat account`
-- **Clipboard support** -- `pbcopy`, `xclip` and `xsel` shims route to your host clipboard via a file bridge -- no X11 or special terminal features needed
-- **Image paste (ctrl+v)** -- paste a screenshot from your host clipboard straight into Claude Code inside a box. No install, no capability, images only (clipboard text never crosses this channel). At most 12 requests a minute reach your clipboard
-- **Lightweight** -- Node.js-based image with Python, Git, GitHub CLI, jq and socat
-- **Capabilities** -- opt-in access to host git identity (`--cap git`), SSH keys (`--cap ssh`), env var passthrough (`--cap env`), host hook execution (`--cap hooks`), GitHub CLI auth (`--cap gh`), host Docker daemon for testing dockerized apps (`--cap docker`) and a guard that answers Claude Code's dangerous-rm prompt (`--cap unsafe-rm`). All disabled by default
-- **Pre-built image** -- `cleat start` pulls from `ghcr.io/cleatdev/cleat` (~30s) instead of building locally (~2-5 min), with automatic local-build fallback
-- **Forked workspaces** -- `--fork` gives a box its own copy of the project, so several Claude Code sessions can work in parallel without touching your tree
-- **Contained Claude home** -- a box sees only its own project's Claude history. The instruction surfaces your host `claude` obeys are read-only inside the cage
-- **Account switching** -- `cleat account` keeps two or more Claude logins under names and pins a box to one, so hitting the five-hour limit on one Max account is one command instead of a browser login. Conversations and project history are shared across the switch
-- **Session management** -- `cleat session` lists a box's Claude conversations with their real sizes, deletes the ones you are done with (which the Claude Code CLI itself cannot do for a single conversation) and keeps them restorable in a trash for 30 days
-- **Hook execution on host** -- the hooks in your `~/.claude/settings.json` run on the host, not in the container. Hooks a project defines never run there. The event queue the box writes is bounded at every session start and while a hook bridge runs
-- **Browser bridge** -- `open` and `xdg-open` inside the container forward URLs to your host browser. Cleat checks the origin first, so the box cannot choose where your logged-in browser goes
-- **Host connectivity** -- `host.docker.internal` available with no capability, user-defined hooks and MCP servers work out of the box (a box under an egress policy cannot reach it)
-- **Configuration drift detection** -- notifies when config has changed since container creation
-- **Clean terminal output** -- braille spinners for slow operations, suppressed Docker noise, canonical startup/exit sequences
-- **Auto-upgrade notifications** -- checks for updates every 10 minutes and notifies you before launching Claude
-- **Release highlights** -- a short, non-blocking note on the first few runs after an update tells you the new version's headline feature
+- **One command**: `cleat` pulls (or builds) the image, starts a container and launches Claude Code
+- **Per-project isolation**: each project gets its own container, run multiple projects in parallel
+- **Session persistence**: stop and resume sessions without losing context, each project's history is isolated
+- **Safe for unattended use**: let Claude work overnight without risking your system
+- **Zero file permission issues**: container user matches your host UID/GID automatically
+- **Shared auth**: log in once and every box uses the same credentials, unless you pin a box to a named login with `cleat account`
+- **Clipboard support**: `pbcopy`, `xclip` and `xsel` shims route to your host clipboard via a file bridge. No X11 or special terminal features needed
+- **Image paste (ctrl+v)**: paste a screenshot from your host clipboard straight into Claude Code inside a box. No install, no capability, images only (clipboard text never crosses this channel). At most 12 requests a minute reach your clipboard
+- **Lightweight**: Node.js-based image with Python, Git, GitHub CLI, jq and socat
+- **Capabilities**: opt-in access to host git identity (`--cap git`), SSH keys (`--cap ssh`), env var passthrough (`--cap env`), host hook execution (`--cap hooks`), GitHub CLI auth (`--cap gh`), host Docker daemon for testing dockerized apps (`--cap docker`) and a guard that answers Claude Code's prompt before an `rm` it judges dangerous, though not every shape of one (`--cap unsafe-rm`, global config or `--cap` only). All disabled by default
+- **Pre-built image**: `cleat start` pulls `ghcr.io/cleatdev/cleat` instead of building locally, with a local build as the fallback
+- **Forked workspaces**: `--fork` gives a box its own copy of the project, so several Claude Code sessions can work in parallel without touching your tree
+- **Contained Claude home**: a box sees only its own project's Claude history. The instruction surfaces your host `claude` obeys are read-only inside the cage
+- **Account switching**: `cleat account` keeps two or more Claude logins under names and pins a box to one, so hitting the usage limit of one account is one command instead of a browser login. Conversations and project history are shared across the switch
+- **Session management**: `cleat session` lists a box's Claude conversations with their real sizes, deletes the ones you are done with (which the Claude Code CLI itself cannot do for a single conversation) and keeps them restorable in a trash for 30 days
+- **Hook execution on host** (with `--cap hooks`): the hooks in your `~/.claude/settings.json` run on the host, not in the container. Hooks a project defines never run there. The event queue the box writes is bounded at every session start and while a hook bridge runs
+- **Browser bridge**: `open` and `xdg-open` inside the container forward URLs to your host browser. Cleat checks the origin first, so the box cannot choose where your logged-in browser goes
+- **Host connectivity**: `host.docker.internal` available with no capability, user-defined hooks and MCP servers work out of the box (a box under an egress policy cannot reach it)
+- **Configuration drift detection**: asks to recreate a box when its capabilities, env keys or resource limits have changed since it was created
+- **Clean terminal output**: braille spinners for slow operations, suppressed Docker noise, canonical startup/exit sequences
+- **Update offers**: checks for a new release at most every 10 minutes and asks before Claude Code launches
+- **Release highlights**: a short, non-blocking note on the first few runs after an update tells you the new version's headline feature
 
 ---
 
@@ -137,17 +138,17 @@ Cleat gives you the best of both worlds:
 
 I was deep into vibe coding, letting Claude Code run with `--dangerously-skip-permissions` so it could ship without interrupting my flow. Kick off a task, step away, come back to working code. Multiple projects on my Mac, sometimes left running overnight through a big refactor.
 
-The campfire version of the story is that one night it went rogue and bricked my Mac. The honest version is scarier, because it actually happens. The hardware was never in danger -- Apple sealed the OS so thoroughly that not even root can modify `/System` in place. Any Mac you can boot into Internet Recovery or DFU you can bring back. What an agent running with no gates can actually destroy is everything that *isn't* the OS. It runs as *you*.
+The campfire version of the story is that one night it went rogue and bricked my Mac. The honest version is scarier, because it actually happens. The hardware was never in danger. Apple sealed the OS so thoroughly that not even root can modify `/System` in place. Any Mac you can boot into Internet Recovery or DFU you can bring back. What an agent running with no gates can actually destroy is everything that *isn't* the OS. It runs as *you*.
 
-So it installs packages system-wide and litters configs across your home directory until the machine you keep clean is quietly rotting. It reads `~/.ssh`, `~/.aws`, your `.npmrc` tokens and your `.env` files -- and it can commit or deploy those secrets straight to the internet. That one isn't hypothetical for us: one night an agent wired up a deploy and an API key rode along into a public static deployment. Nothing was "hacked" -- it was running as us, it had the key, it shipped it. Public keys get scraped and abused in minutes, not days. Providers rarely refund fraud on technically-valid requests. By the time we rotated it, roughly $10,000 was already gone.
+So it installs packages system-wide and litters configs across your home directory until the machine you keep clean is quietly rotting. It reads `~/.ssh`, `~/.aws`, your `.npmrc` tokens and your `.env` files. It can commit or deploy those secrets straight to the internet. That one isn't hypothetical for us: one night an agent wired up a deploy and an API key rode along into a public static deployment. Nothing was "hacked". It was running as us, it had the key, it shipped it. Public keys get scraped and abused in minutes, not days. Providers rarely refund fraud on technically-valid requests. By the time we rotated it, roughly $10,000 was already gone.
 
-And one bad glob ends the rest: developers have wiped entire home folders with a trailing `~/` on an `rm -rf`, where the shell expands the tilde to your whole home directory *after* the agent's own check passes. On a Mac's internal SSD, TRIM is on by default, so the freed blocks are discarded and the per-file encryption key is destroyed within seconds. No undo. No undelete. Only your last backup, if you had one. Gemini CLI destroyed a user's project files the same way. Replit's agent dropped a production database. These are not hypotheticals -- they are documented and all within the last year. Data and credentials die. The hardware survives them.
+And one bad glob ends the rest: developers have wiped entire home folders with a trailing `~/` on an `rm -rf`, where the shell expands the tilde to your whole home directory *after* the agent's own check passes. On a Mac's internal SSD, TRIM is on by default, so the freed blocks are discarded and the per-file encryption key is destroyed within seconds. No undo. No undelete. Only your last backup, if you had one. Gemini CLI destroyed a user's project files the same way. Replit's agent dropped a production database. These are not hypotheticals. They are documented and all within the last year. Data and credentials die. The hardware survives them.
 
 You can defend the host by hand: never run `--dangerously-skip-permissions` on your machine, never give the agent passwordless sudo, never pre-approve broad globs like `Bash(sudo *)` or `Bash(*)` and keep real backups. That is a lot of discipline to maintain on every project, forever, at 2am.
 
-So I built Cleat. Same unrestricted power, but inside a per-project Docker sandbox where, by default, the blast radius stops at the container. Your host system stays untouched. Capabilities -- ssh, git, env, gh, docker -- are all off until you opt in. Claude can `rm -rf /` inside the container and the rest of your Mac won't even notice. Give the agent a cage, not your keys.
+So I built Cleat. Same unrestricted power, but inside a per-project Docker sandbox where, by default, the blast radius stops at the container. Your host system stays untouched. Capabilities (git, ssh, env, hooks, gh, docker and unsafe-rm) are all off until you opt in. Claude can delete the box's own system and the rest of your Mac won't even notice. Give the agent a cage, not your keys.
 
-We haven't leaked a key, lost a home folder, or restored from a backup since.
+We haven't leaked a key, lost a home folder or restored from a backup since.
 
 ---
 
@@ -197,7 +198,7 @@ cleat upgrade-claude 2.1.156    # pin a version
 
 This re-runs the official installer in the image and commits it back, then offers to recreate the current project's container so the new version takes effect immediately. The change is local-only. `cleat rebuild`/`update`/`nuke` reset the image to a fresh release build (which already bundles a current Claude Code).
 
-You don't have to remember to run it: when you start `cleat` interactively, it checks (at most once every 10 minutes) whether a newer Claude Code is out and offers to upgrade before starting. The check is skipped for non-interactive runs, never blocks on a slow network, defaults to the `latest` channel (`CLEAT_CLAUDE_CHANNEL=stable` to change it) and can be turned off with `CLEAT_NO_CLAUDE_UPDATE_CHECK=1`.
+You don't have to remember to run it: when `cleat` creates a box on a terminal, it checks (at most once every 10 minutes) whether a newer Claude Code is out and offers to update the image first. For a box you already have, run `cleat upgrade-claude`. The check is skipped for non-interactive runs, never blocks on a slow network, defaults to the `latest` channel (`CLEAT_CLAUDE_CHANNEL=stable` to change it) and can be turned off with `CLEAT_NO_CLAUDE_UPDATE_CHECK=1`.
 
 To rebuild the whole image from scratch instead:
 
@@ -288,6 +289,8 @@ cleat ps
     ● cleat-frontend-5e6f7a8b
       Up 3 minutes
       /Users/you/frontend
+
+  Resume with: cd <project-dir> && cleat resume
 ```
 
 ### Boxes: multiple sandboxes per project
@@ -295,14 +298,14 @@ cleat ps
 A **box** is a named, isolated container scoped to the current directory. By
 default every box mounts the **same** live files (a fork box is the exception,
 see below), but each has its own capabilities, writable
-layer and Claude session, so a locked-down `dev` box can run beside a
-cloud-capable `az` box over the same repo. The agent in `dev` can't reach the
-Docker socket or cloud token that `az` holds.
+layer and Claude session, so a locked-down `dev` box can run beside a `ci` box
+that has the Docker socket, over the same repo. The agent in `dev` can't reach
+the Docker socket that `ci` holds.
 
 ```bash
-cleat start                       # the default box (main)
-cleat start az --desc "cloud box" # a separate az sandbox
-cleat config az --enable docker   # give just the az box the docker cap
+cleat start                        # the default box (main)
+cleat start ci --desc "docker box" # a separate ci sandbox
+cleat config ci --enable docker    # give just the ci box the docker cap
 cleat resume dev                  # resume the dev box's last session
 cleat status                      # list this project's boxes
 ```
@@ -313,9 +316,9 @@ is byte-identical to the pre-boxes container, so existing projects keep working
 unchanged. Per-box config lives in `[box.<name>.<kind>]` sections of the one
 project `.cleat`. A declared section replaces the project default rather than
 merging it, so a box can hold *fewer* caps than the project. See **Per-box
-capabilities** below. One caveat: `~/.claude` (your Anthropic auth) is shared
-across boxes. A box isolates host capabilities and the writable layer, not your
-Claude login.
+capabilities** below. One caveat: by default every box shares your Claude login
+in `~/.claude`. A box isolates host capabilities and the writable layer. To give
+a box a login of its own, pin it with `cleat account` (see **Accounts** below).
 
 ### Forked workspaces
 
@@ -346,14 +349,14 @@ macOS the copy is copy-on-write, so it is close to instant and costs almost no
 disk until something changes. Exclude what you do not want with
 `[fork] exclude = node_modules` in `.cleat` (`[box.<name>.fork]` to scope the
 excludes to one box). An exclude that is an absolute
-path, contains `..`, names the workspace root, or resolves outside the copy
+path, contains `..`, names the workspace root or resolves outside the copy
 through a symlink is refused with a warning instead of being deleted.
 
 The launch summary names the copy and how old it is, so a stale fork is never
 silent:
 
 ```
-  Fork:       ~/.config/cleat/forks/cleat-myproj-2f96c884-feat-a  (copied 3h ago)
+  Fork:       ~/.config/cleat/forks/cleat-myproj-2f96c884-feat-a → /workspace (copied 3h ago)
 ```
 
 Move the fork root with `[fork] dir` in your **global** config
@@ -400,10 +403,12 @@ cleat fork refresh feat-a    # replace a copy with a fresh one from the project
 ```
   Fork workspaces in ~/.config/cleat/forks
 
-    cleat-demo-ab8ed4e5-feat-a                     412 MB  3h ago     box exists
-    cleat-demo-ab8ed4e5-feat-b                      12 MB  2d ago     no box
+    cleat-demo-ab8ed4e5-feat-a                       412 MB  3h ago     box exists
+    cleat-demo-ab8ed4e5-feat-b                        12 MB  2d ago     no box
 
     2 copies, 424 MB apparent.
+    Apparent, not reclaimable: a copy-on-write copy shares blocks with the project until something changes.
+    Rows marked no box have no container left. cleat fork prune clears those.
 ```
 
 Size is **apparent, not reclaimable**: `du` is not copy-on-write aware, so a
@@ -423,8 +428,8 @@ run your session on Fable 5.2 (set once with `/model` inside the session) and
 it plans and reviews while `worker` and `scout` subagents (Sonnet 5 by
 default) execute and explore, each in its own context window so the main
 session stays lean. Flagship judgment on the plan
-and every review, the mechanical bulk billed at the worker model's rate, so
-heavy work burns your rate limit far slower. Prefer different economics? Pin or swap the agent
+and every review, the mechanical bulk billed at the worker model's rate.
+For different economics, pin or swap the agent
 models under a `[kits]` section in `~/.config/cleat/config`
 (`worker_model = haiku`). The planner is always your session's model.
 
@@ -495,7 +500,7 @@ again. Anything you installed inside the box outside `[setup]` is gone.
 
 ### Accounts: two Claude logins, one command to switch
 
-A Claude Max account has a five-hour window. With two of them the only way to move between them is `/login`, in a browser, both directions, every time one runs out. `cleat account` gives each login a name and pins a box to one of them.
+Each Claude account has its own usage limit. With two of them the only way to move between them is `/login`, in a browser, both directions, every time one runs out. `cleat account` gives each login a name and pins a box to one of them.
 
 ```bash
 cleat account work2      # pin this box to a login called work2
@@ -541,16 +546,16 @@ cleat session rename 3b9e41d7 --title "checkout flow"
 ```
 
 ```
-  Claude sessions (cleat)
-  /Users/you/.claude/projects/shop-4c2d9a7e
+  Claude sessions (shop)
+  ~/.claude/projects/shop-4c2d9a7e
 
   ▸ 20h ago     1007 MB 3b9e41d7  checkout-flow
     3d ago        91 MB c05f2a18  flaky-tests
     4d ago       248 MB 7d6e0b93  api-cleanup
     27d ago       11 MB e1a4c7f2  docs-pass
 
-    4 sessions    → trash (2)
-  up/down move  enter rename or delete  q close
+  4 sessions  → trash (2)
+  ↑/↓ move  ⏎ rename or delete  q close
 ```
 
 On a terminal that list is a picker: `up`/`down` to move, `enter` to open Rename / Delete / Cancel, `right` to open the trash, `q` to leave. Piped or redirected it prints the rows and exits, so it doubles as the dry run for `rm`.
@@ -614,7 +619,7 @@ Custom opens five groups (Code hosting, Package registries, System packages, Clo
 
 The `docker`, `ssh` and `hooks` capabilities reach networks a policy cannot govern, so each is refused while a policy is on. `hooks` can be let through for a box with `CLEAT_EGRESS_ALLOW_HOOKS=1` set when the box is created, which the status screen then reports as a void claim for that box.
 
-**At launch you always see where you stand.** The summary prints an `Egress:` row on every start, between `Caps:` and `Browser:`:
+**At launch you always see where you stand.** The summary prints an `Egress:` row on every start, after the capabilities:
 
 ```
   Caps:       git
@@ -623,7 +628,7 @@ The `docker`, `ssh` and `hooks` capabilities reach networks a policy cannot gove
 
 A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:     open  ·  every TLS host allowed, every host logged` in amber. `cleat status` shows an `Egress:` row too.
 
-**Engines.** Egress control is enforced on one engine today: Docker Desktop on macOS. What its validation has covered, step by step, is recorded in [docs/egress-validation.md](docs/egress-validation.md). On Docker Desktop for Windows or Docker Engine on Linux (rootful) the design is supported but not yet checked on that platform, so a box with a policy refuses to start rather than claim a cage Cleat has not tested: `Egress control is not validated on this Docker engine yet`, with `Run without it:  cleat egress off`. On every other engine (Docker Desktop on Linux, rootless Docker, a VM engine like Colima, Docker inside WSL, a remote endpoint) it reads `Egress control is not available on this Docker engine` and refuses the same way. Both refusals give the address of that record, `https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md`. On any engine, a box with no policy is unaffected.
+**Engines.** Egress control is validated on Docker Desktop for macOS. What its validation has covered, step by step, is recorded in [docs/egress-validation.md](docs/egress-validation.md). On Docker Desktop for Windows or Docker Engine on Linux (rootful) the design is supported but not yet checked on that platform, so a box with a policy refuses to start rather than claim a cage Cleat has not tested: `Egress control is not validated on this Docker engine yet`, with `Run without it:  cleat egress off`. On every other engine (Docker Desktop on Linux, rootless Docker, a VM engine like Colima, Docker inside WSL, a remote endpoint) it reads `Egress control is not available on this Docker engine` and refuses the same way. Both refusals give the address of that record, `https://github.com/cleatdev/cleat/blob/main/docs/egress-validation.md`. On any engine, a box with no policy is unaffected.
 
 **When something is denied.** The session end reports what the policy turned away. The hosts the tools call on their own (`downloads.claude.ai` and `raw.githubusercontent.com` at Claude Code's start, `cafe.github.com` for the GitHub CLI usage report) are named apart as no warning. Everything else is counted on an amber line. A refused TLS handshake is flagged in red as a security event, not a policy denial. To dig in: `cleat egress why <host>` names the reason and the fix, `cleat egress log` prints every decision with timestamps, `cleat egress test <host>` asks the running gateway whether a host is allowed and `cleat egress audit <host>` classifies a host by dialing it from your machine.
 
@@ -639,11 +644,13 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 | Command | Description |
 |---|---|
 | `cleat` | Build + run + launch Claude Code (all-in-one) |
-| `cleat resume` | Resume the most recent conversation not open in another terminal, keeping its 1M context (recreates the container if `cleat rm` was run since: sessions persist on the host) |
+| `cleat start [box]` | The same as `cleat`, for the default box or a named one |
+| `cleat resume [box]` | Resume the most recent conversation not open in another terminal, keeping its 1M context when it had one (recreates the container if `cleat rm` was run since: sessions persist on the host) |
 
 #### Lifecycle
 | Command | Description |
 |---|---|
+| `cleat run [box]` | Create and start the box without launching Claude Code |
 | `cleat stop [box]` | Stop this project's container (keeps it for resume) |
 | `cleat rm [box]` | Stop and remove container permanently (session history on the host is preserved) |
 | `cleat stop-all` | Stop all Cleat containers |
@@ -659,7 +666,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 #### Capabilities
 | Command | Description |
 |---|---|
-| `cleat config` | Open the `.cleat` editor: a keyboard TUI for capabilities + resources |
+| `cleat config` | Open the `.cleat` editor: a keyboard screen for capabilities, resources and the egress switch |
 | `cleat config --list` | List capabilities and resources (memory, cpus) and their status |
 | `cleat config --enable <cap>` | Enable a capability (e.g. `git`, `ssh`, `env`) |
 | `cleat config --disable <cap>` | Disable a capability |
@@ -669,7 +676,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 | `cleat config <box> --enable <cap>` | Per-box config (writes `[box.<box>.caps]` in `.cleat`, replacing the project set for that box) |
 | `cleat config <box> --list` | Per-box view: names the box and marks each value declared or inherited |
 
-The editor also has a **generate** row (global scope): it stamps your current caps + resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections) and does not auto-trust (the file goes through the normal trust prompt on the next run).
+In the global scope the editor's last row, **Also write these to this project's .cleat**, writes your current caps and resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections) and does not auto-trust (the file goes through the normal trust prompt on the next run).
 
 #### Workspace trust
 | Command | Description |
@@ -694,7 +701,9 @@ The editor also has a **generate** row (global scope): it stamps your current ca
 | `cleat setup [box]` | Run this project's `[setup]` provisioning now (the box must already be running) |
 | `cleat setup [box] --show` | Preview the payload, trust state and marker state without running anything |
 
-#### Flags (apply to `start`, `run`, `resume`, `claude`, `shell`, `login`)
+<a name="flags-apply-to-start-run-resume-claude-shell-login"></a>
+
+#### Flags (apply to `start`, `run`, `resume`, `claude`)
 | Flag | Description |
 |---|---|
 | `--cap <name>` | Enable a capability for this session only |
@@ -705,7 +714,17 @@ The editor also has a **generate** row (global scope): it stamps your current ca
 | `--trust-setup` | Auto-approve the current project's `[setup]` provisioning without prompting |
 | `--desc <text>` | Set the box's description at start (host-side, never recreates) |
 | `--fork` | Give the box its own copy of the project instead of the live tree (create time only) |
-| `fork [sub]` | Fork a box (`start`, `run`) or manage the copies (`list`, `path`, `rm`, `prune`, `refresh`) |
+
+#### Forks
+| Command | Description |
+|---|---|
+| `cleat fork start [box]` | Create a fork box and launch Claude Code (the same as `start <box> --fork`) |
+| `cleat fork run [box]` | Create it without launching Claude Code |
+| `cleat fork` | List every workspace copy (size, age, whether its box is left). `cleat fork list` does the same |
+| `cleat fork path [box]` | Print a copy's path (`cd "$(cleat fork path feat-a)"`) |
+| `cleat fork rm [box]` | Delete a copy and drop the fork marker |
+| `cleat fork prune` | Delete copies whose container is gone |
+| `cleat fork refresh [box]` | Copy the live project again (after changing `[fork] exclude`) |
 
 #### Browser
 | Command | Description |
@@ -770,6 +789,8 @@ The editor also has a **generate** row (global scope): it stamps your current ca
 | `cleat ps` | List all Cleat containers (running and stopped, with a box column) |
 | `cleat update` | Check for updates and install the latest version (a Homebrew install runs `brew upgrade` instead, or prints it when `brew` is off `PATH`) |
 | `cleat version` | Show current version |
+| `cleat install` | Symlink `cleat` to `/usr/local/bin` |
+| `cleat uninstall` | Remove the symlinks |
 
 All commands operate on the current working directory. The optional `[box]` is a
 named sandbox for the project (default: `main`). See **Boxes** above.
@@ -784,20 +805,19 @@ named sandbox for the project (default: `main`). See **Boxes** above.
 ┌──────────────────────────────────────────────────────────────┐
 │  Your machine                                                │
 │                                                              │
-│   ~/.claude ──────────────┐  (auth, sessions, settings)      │
-│   ~/.claude.json ─────────┼── (config)                       │
+│   ~/.claude ──────────────┐  (login, settings, sessions)     │
 │   ~/my-project ───────────┼──────────────────────┐           │
 │                           │                      │           │
 │  ┌────────────────────────┼──────────────────────┼───────┐   │
 │  │  Docker container      │                      │       │   │
 │  │                        v                      v       │   │
 │  │  /home/coder/.claude        /workspace                │   │
-│  │  /home/coder/.claude.json                             │   │
 │  │                                                       │   │
 │  │  Claude Code (--dangerously-skip-permissions)         │   │
 │  │                                                       │   │
 │  │  Can: read/write project, install packages, run cmds  │   │
-│  │  Cannot: touch host system, access other projects     │   │
+│  │  Cannot: reach the rest of your host or other         │   │
+│  │  projects (unless a capability opens it)              │   │
 │  └───────────────────────────────────────────────────────┘   │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -809,37 +829,40 @@ named sandbox for the project (default: `main`). See **Boxes** above.
 | `bin/cleat` | CLI script (symlinked as `cleat`) |
 | `docker/Dockerfile` | Node.js bookworm-slim image with Claude Code (native installer) |
 | `docker/entrypoint.sh` | Maps host UID/GID into the container so files are owned by you |
-| `docker/clip` | Clipboard shim -- writes to file bridge (primary) or OSC 52 daemon (fallback). Symlinked as `pbcopy`, `xclip`, `xsel` |
-| `docker/clip-daemon` | Background daemon -- relays clipboard data to the host terminal via OSC 52 (fallback for terminals that support it) |
+| `docker/clip` | Clipboard shim: writes to the file bridge (primary) or the OSC 52 daemon (fallback). Symlinked as `pbcopy`, `xclip` and `xsel` |
+| `docker/clip-daemon` | Background daemon: relays clipboard data to the host terminal via OSC 52 (fallback for terminals that support it) |
+| `docker/open-bridge` | Browser shim, installed as `open`, `xdg-open` and `sensible-browser`: hands a URL to the host watcher |
+| `docker/cleat-egress-shim` | The relay of a box under an egress policy: carries each connection to the egress gateway and decides nothing |
+| `docker/gateway/` | The egress gateway image that enforces a box's policy (only a box under an egress policy uses it) |
 | `docker/CLAUDE.md` | User-level instructions for Claude Code (clipboard usage, paste limitations) |
 | `install.sh` | One-line installer (`curl \| bash`) |
 
 ### What happens when you run `cleat`
 
-1. **Pulls or builds the Docker image** (first run only) -- pulls pre-built image from registry (~30s), falls back to local build if unavailable. Image includes Node.js, Python, Git, GitHub CLI, jq, socat and Claude Code CLI
+1. **Pulls or builds the Docker image** (first run only): pulls the prebuilt multi-arch image, or builds it locally when none is published. The image holds Node.js, Python, Git, the GitHub CLI, the Docker CLI with Compose, jq, socat and Claude Code, with passwordless sudo so the agent can install anything
 2. **Starts a container** named `cleat-<dirname>-<hash>` (hash derived from the full project path) with your project mounted at `/workspace`
 3. **Maps your UID/GID** into the container so files created by Claude are owned by you on the host
-4. **Mounts `~/.claude`** for shared authentication across all containers
-5. **Starts the clipboard bridge** -- a host-side watcher and a shared file mount so `pbcopy`/`xclip`/`xsel` relay to your host clipboard
+4. **Mounts `~/.claude`** for your login and settings. Your instruction files (CLAUDE.md, agents, commands, skills, plugins) are read-only in the box. Each project keeps its own conversations and its own `~/.claude.json`. A box pinned with `cleat account` reads its own login
+5. **Starts the clipboard bridge**: a host-side watcher and a shared file mount so `pbcopy`/`xclip`/`xsel` relay to your host clipboard
 6. **Launches Claude Code** with `--dangerously-skip-permissions` inside the sandbox
 
 ### Security hardening
 
 Containers run with these protections by default:
 
-- `--pids-limit 4096` -- prevents fork bombs from affecting the host
-- A per-box memory ceiling (a quarter of your Docker VM's memory, clamped to 4-8 GB) with swap disabled -- a runaway process OOMs inside its own box instead of swap-thrashing every session at once. Set it with `cleat config` (the arrow-key editor has a Resources group) or `cleat config --memory 4g --cpus 2`, or hand-write a `[resources]` section in `~/.config/cleat/config` or `<project>/.cleat` (`[box.<name>.resources]` to change one box). The editor's choices are built from your actual machine. Cpus come from the core count Docker reports. On a VM bigger than 8 GB the memory ring climbs in real stops to the VM's size, so a 24 GB VM can be asked for all 24 GB. Past 8 GB it annotates instead of blocking, with a note that gets blunter as the number climbs and the full reason at the whole-VM value (a box that grows into everything starves the daemon and the VM's own OOM killer starts firing). Repo-supplied values are capped (8g memory, your core count for cpus). CPU is unlimited unless you set it -- an idle core costs nothing. If a session is ever OOM-killed (often a test runner spawning one worker per host core), Cleat says so and how to fix it: raise `memory`, cap workers (`jest --maxWorkers=2`), or set `cpus`
-- `--init` -- a real PID 1 reaps orphaned processes, so long sessions can't wedge on zombie buildup and `cleat stop` is instant
+- `--pids-limit 4096`: a fork bomb stays inside the box
+- A per-box memory ceiling (a quarter of your Docker VM's memory, clamped to 4–8 GB, or 2 GB when Docker does not report its VM size) with swap disabled. A runaway process OOMs inside its own box instead of swap-thrashing every session at once. Set it with `cleat config` (the arrow-key editor has a Resources group) or `cleat config --memory 4g --cpus 2`, or hand-write a `[resources]` section in `~/.config/cleat/config` or `<project>/.cleat` (`[box.<name>.resources]` to change one box). The editor's choices are built from your actual machine. Cpus come from the core count Docker reports. On a VM bigger than 8 GB the memory ring climbs in real stops to the VM's size, so a 24 GB VM can be asked for all 24 GB. Past 8 GB it annotates instead of blocking, with a note that gets blunter as the number climbs and the full reason at the whole-VM value (a box that grows into everything starves the daemon and the VM's own OOM killer starts firing). Repo-supplied values are capped (8g memory, your core count for cpus). CPU is unlimited unless you set it, since an idle core costs nothing. If a session is ever OOM-killed (often a test runner spawning one worker per host core), Cleat says so and how to fix it: raise `memory`, cap workers (`jest --maxWorkers=2`) or set `cpus`
+- `--init`: a real PID 1 reaps orphaned processes, so long sessions can't wedge on zombie buildup and `cleat stop` is instant
 - Numeric UID/GID validation in the entrypoint to prevent injection attacks
-- Node.js bookworm-slim base image with minimal attack surface
+- Node.js bookworm-slim base image, pinned by digest, so it changes only in a release
 
 Images are published multi-arch (amd64 + arm64): Apple Silicon runs natively, never under emulation. `cleat prune` clears cleat's own stale images (cleat also offers this automatically when they pile up). Boxes and other projects' images are never touched.
 
 Closing a terminal ends the session but leaves the box running, still reserving its memory ceiling. On every interactive start, Cleat stops other idle boxes that are safe to stop (detached, no agent running, idle past a 30-minute grace) and tells you what it freed. A box working unattended (terminal left open, agent still running) is never touched. Disable with `CLEAT_NO_IDLE_SWEEP=1`. Tune the grace with `CLEAT_IDLE_GRACE_MINS`.
 
-If your Docker VM memory is set too low, or swap is left at the default, Cleat **holds the launch** on a prominent amber banner and waits for you to press Enter, instead of letting the warning scroll past unread into Claude's TUI. It fires only on a genuine config problem (never the transient overload notice) and only on a real interactive terminal, so cron, pipes and CI never block. Press Enter to launch anyway, Ctrl-C to go fix Docker, or set `CLEAT_NO_DOCKER_GATE=1` to keep the advisory but skip the hold.
+If your Docker VM memory is set too low, or swap is left at the default, Cleat **holds the launch** on a prominent amber banner and waits for you to press Enter, instead of letting the warning scroll past unread into Claude's TUI. It fires only on a genuine config problem (never the transient overload notice) and only on a real interactive terminal, so cron, pipes and CI never block. Press Enter to launch anyway, Ctrl-C to go fix Docker or set `CLEAT_NO_DOCKER_GATE=1` to keep the advisory but skip the hold.
 
-Disk is watched the same way. Every box shares one Docker store, so a box that reads 100% full is really the whole store filling up. When it crosses about 85% full with little free space Cleat drops a one-line advisory naming what you can reclaim (`cleat storage` shows the full breakdown, `cleat prune --cache` clears the shared build cache). When it crosses 95% with under 10 GB free it **holds the launch** like the memory gate, with `CLEAT_NO_DISK_GATE=1` to skip the hold. The trigger is the fill percentage, so a 60 GB disk and a 1.8 TB one trip at the same fullness. The fix guidance is written for your engine (Docker Desktop, OrbStack, Colima, native Linux or WSL). If a store is too full for a box to start at all, Cleat catches the out-of-space error and prints the same guidance.
+Disk is watched the same way. Every box shares one Docker store, so a box that reads 100% full is really the whole store filling up. When it crosses about 85% full with little free space Cleat drops a one-line advisory naming what you can reclaim (`cleat storage` shows the full breakdown, `cleat prune --cache` clears the shared build cache). When it crosses 95% with under 10 GB free it **holds the launch** like the memory gate, with `CLEAT_NO_DISK_GATE=1` to skip the hold. Both need the free space to be low too (under 25 GB for the advisory, under 10 GB for the hold), so a large disk with plenty left is never held. The fix guidance is written for your engine (Docker Desktop, OrbStack, Colima, native Linux or WSL). If a store is too full for a box to start at all, Cleat catches the out-of-space error and prints the same guidance.
 
 ---
 
@@ -871,10 +894,10 @@ cleat --cap ssh start
 | `env` | mount | Auto-loads env vars from `~/.config/cleat/env` (global) and `.cleat.env` (project). |
 | `hooks` | mount | Runs the hooks in `~/.claude/settings.json` on the host. Hooks from the project's own `.claude/settings*.json` never run there. |
 | `gh` | mount | Mounts `~/.config/gh` (read-write). `gh auth login` inside container writes tokens to host. |
-| `docker` | sandbox | Mounts `/var/run/docker.sock`. `docker`, `docker compose` and anything that talks to the daemon run against your host: sibling containers, zero overhead. **Sandbox-escaping. See security note below.** |
-| `unsafe-rm` | guard | Answers the one prompt a night run meets under `--dangerously-skip-permissions`: Claude Code asks before an `rm` it judges dangerous, such as `cd build && rm -rf *`. Left unanswered, current Claude Code refuses that removal after two minutes by default and the run goes on without it. With the capability on, Cleat installs a `PermissionRequest` hook that answers when a top-level part of the command starts with `rm` or `rmdir`, so the cleanup runs. It does not answer a removal behind `bash -c`, `timeout`, `command`, `env` or an `if`. A command that removes nothing is never answered. **This disarms a real guard**: `/workspace` and `~/.claude` are read-write host mounts. The guard is a rail against an accidental `rm`, not a boundary, because it runs inside the box with the agent. Global or `--cap` only, never a project `.cleat`. Default off, red warning every launch. |
+| `docker` | sandbox | Mounts the host's Docker socket at `/var/run/docker.sock` (or passes `DOCKER_HOST` for a daemon reached over TCP). `docker`, `docker compose` and anything that talks to the daemon run against your host: sibling containers, zero overhead. **Sandbox-escaping. See security note below.** |
+| `unsafe-rm` | guard | Answers the prompt a night run meets under `--dangerously-skip-permissions`: Claude Code asks before an `rm` it judges dangerous, such as `cd build && rm -rf *`. Left unanswered, current Claude Code refuses that removal after two minutes by default and the run goes on without it. With the capability on, Cleat installs a `PermissionRequest` hook that answers when a top-level part of the command starts with `rm` or `rmdir`, so the cleanup runs. It does not answer a removal behind `bash -c`, `timeout`, `command`, `env` or an `if`. A command that removes nothing is never answered. **This disarms a real guard**: `/workspace` and `~/.claude` are read-write host mounts. The guard is a rail against an accidental `rm`, not a boundary, because it runs inside the box with the agent. Global or `--cap` only, never a project `.cleat`. Default off, red warning every launch. |
 
-> Cloud CLI caps (`az`, `aws`, `gcloud`) and the lazy-install framework that backed them shipped in v0.11.0 / v0.12.0 and were removed after v0.12.3. They bloated first-run time without earning their weight. Install the CLI on the host and pass credentials via the `env` cap.
+> Cloud CLI caps (`az`, `aws`, `gcloud`) and the lazy-install framework that backed them shipped in v0.11.0 / v0.12.0 and were removed after v0.12.3. They bloated first-run time without earning their weight. Install the CLI in the box with a `[setup]` section and pass credentials with `--env` or the `env` cap.
 
 ### Per-box capabilities
 
@@ -963,7 +986,7 @@ something else is never mistaken for the project default:
 
 Say yes and the approval is stored at `~/.config/cleat/trust`. Next launch, nothing to see. Cleat silently applies the caps.
 
-Approval is keyed on the **canonical list of capabilities** declared in `.cleat`, not the raw file. Comment edits and cap reordering don't invalidate trust. Adding, removing, or changing a cap triggers a re-prompt with an "…has changed since you trusted it" framing.
+Approval is keyed on the **canonical list of capabilities** declared in `.cleat`, not the raw file. Comment edits and cap reordering don't invalidate trust. Adding, removing or changing a cap triggers a re-prompt that says `changed since you trusted it`.
 
 Only capabilities Cleat knows count. A name it does not know (a typo, a cap this version lacks or a line like `docker,git`) is ignored with a warning and grants nothing. It never appears in the prompt and never counts toward the approval. The same goes for `unsafe-rm`, which a project file can never grant. Cleat reads `.cleat` once per check: the caps it shows you, the caps it records and the caps it applies all come from that one read, so a file rewritten during a launch is checked again.
 
@@ -986,7 +1009,7 @@ a warning and the file's `KEY=VALUE` lines still apply. `cleat trust` and
 
 #### Scripting & CI
 
-Non-interactive contexts (pipes, CI, `cleat … | tee log`) can't answer a prompt, so they default-deny: project `.cleat` caps are silently dropped, global config and `--cap` flags still apply. To opt in explicitly:
+Non-interactive contexts (pipes, CI, `cleat … | tee log`) can't answer a prompt, so they default-deny: project `.cleat` caps are dropped with a one-line warning (`Project .cleat skipped in non-interactive mode`), global config and `--cap` flags still apply. To opt in explicitly:
 
 `CLEAT_TRUST_SETUP=1` (or `--trust-setup`) approves a project's `[setup]` commands only. `CLEAT_TRUST_PROJECT=1` never covers it: caps and setup are separate consent classes.
 
@@ -1086,28 +1109,28 @@ The `CLEAT_HOST_PROJECT` environment variable is exported with your project's ho
 >
 > Enable this capability only in projects you trust and disable it when you don't need it. It's off by default and every activation is explicit (`cleat config --enable docker` or `--cap docker`).
 
-Known limitations in v0.10.0:
+Known limitations:
 - Literal `/workspace/…` paths in `-v` aren't translated. Docker errors cleanly that the source doesn't exist. Use `$(pwd)` or the host path instead.
 - Paths created inside Cleat at locations that don't exist on the host (e.g. `/tmp/scratch` after `mkdir -p /tmp/scratch` inside Cleat) will be created on the host as empty directories. Keep bind-mount sources under your project path.
 
 ### Docker autopilot
 
-Daemon down after a reboot? Run `cleat` and it starts Docker for you, waits
+When the daemon is down after a reboot, run `cleat` and it starts Docker for you, waits
 with a spinner, then continues your command. On macOS that means Docker
-Desktop, OrbStack, or Colima (named Colima profiles included), on Linux Docker
+Desktop, OrbStack or Colima (named Colima profiles included), on Linux Docker
 Desktop or a rootless engine via `systemctl --user`, from WSL2 the
 Windows-side Docker Desktop when interop is enabled. Where it can't start Docker safely it prints the
 exact fix instead: a root-owned Linux engine (or an in-distro engine inside
 WSL2, which wins over the Windows Desktop) gets `sudo systemctl start docker`,
 a socket you can't write means Docker is up and you're not in the `docker`
 group (the message hands you `sudo usermod -aG docker <user>`) and a remote
-endpoint (`tcp://`, `ssh://`, `npipe://`, `fd://`) is refused with "start it
-where it runs". Fires only on session verbs and only in an interactive
+endpoint (`tcp://`, `ssh://`, `npipe://`, `fd://`) is refused with `Start it
+where it runs, then retry.` Fires only on session verbs and only in an interactive
 terminal, so scripts and CI are untouched. The wait is bounded
 (`CLEAT_AUTOSTART_TIMEOUT_SECS`, default 90s) and `CLEAT_NO_AUTOSTART=1`
 turns it off.
 
-No Docker installed at all? Cleat offers to install it, consent-first: on
+With no Docker installed at all, Cleat offers to install it, consent-first: on
 macOS a menu of Docker Desktop / OrbStack / Colima via Homebrew's official
 packages (casks for Desktop/OrbStack, formulae for Colima, with the licensing
 difference stated), on Linux Docker's official install script downloaded to a
@@ -1141,16 +1164,18 @@ still apply. A project env file that is a symlink is not read at all.
 
 ### Configuration drift detection
 
-When you change **capabilities or env keys** after a container was created, Cleat detects the mismatch the next time you run `cleat`, `cleat resume`, or `cleat claude`. On a TTY it prompts you to recreate (a plain-text line, no box):
+When you change **capabilities, env keys or resource limits** after a container was created, Cleat detects the mismatch the next time you run `cleat`, `cleat resume` or `cleat claude`. On a TTY it prompts you to recreate (a plain-text line, no box):
 
 ```
-  ▸ Config changed since cleat-<project> was created: caps or env keys differ from the running setup
-    Recreate cleat-<project> now? [Y/n]
+  ▸ Config changed since cleat-backend-a1b2c3d4 was created: its capabilities, environment, or resource limits differ from your current setup
+    Recreate cleat-backend-a1b2c3d4 now? [Y/n]
 ```
+
+A box made before you turned egress control on is told instead that it has no egress cage and your policy needs one. When its image is older than the egress relay, the question is `Refresh the image and recreate <container> now?`.
 
 Accepting removes the container and rebuilds it with the new caps/env. Sessions persist on the host (`~/.claude/projects/<key>/`) and are never touched. Declining keeps the existing container.
 
-A Cleat version bump on its own does **not** trigger this: the drift check looks only at caps and env keys. Image freshness is handled separately and is also content-aware: the on-start image-refresh prompt fires only when the image's actual contents change (the entrypoint, the clipboard or browser bridge, the Dockerfile, or the pinned base), not on every version bump. The base image is pinned by digest, so a routine release leaves your container and everything you installed in it untouched. A base or security update ships through the same refresh prompt.
+A Cleat version bump on its own does **not** trigger this: the drift check looks only at caps, env keys, resources and (for a box under an egress policy) its egress cage. Image freshness is handled separately and is also content-aware: the on-start image-refresh prompt fires only when the image's actual contents change (the entrypoint, the clipboard or browser bridge, the egress relay, the Dockerfile or the pinned base), not on every version bump. The base image is pinned by digest, so a routine release leaves your container and everything you installed in it untouched. A base or security update ships through the same refresh prompt.
 
 Non-TTY runs (CI, scripts) print the notice and continue with the existing container. They never auto-destroy.
 
@@ -1158,9 +1183,12 @@ Non-TTY runs (CI, scripts) print the notice and continue with the existing conta
 
 ```
 ~/.config/cleat/config    ← global capabilities, [resources], [kits], [fork] dir,
-                            [browser] origins added with cleat browser allow
+                            [browser] origins added with cleat browser allow,
+                            [egress] policy
 ~/.config/cleat/env       ← global env vars
 ~/.config/cleat/forks/    ← fork workspace copies (default root, moved by [fork] dir)
+~/.config/cleat/egress-boxes/ ← a box's own egress additions (cleat egress <box>)
+~/.config/cleat/accounts/ ← named logins (cleat account)
 <project>/.cleat          ← project capabilities (extends global), [resources], [setup],
                             [fork] exclude, plus any [box.<name>.<kind>] overrides
 <project>/.cleat.env      ← project-level env vars (bare KEY lines need trust)
@@ -1191,7 +1219,7 @@ renamed into the project, where nothing at the final name is followed. A
 
 ## Terminal output
 
-Cleat uses a clean, consistent output format with no Docker noise.
+What Cleat prints at start and at exit.
 
 ### Startup
 
@@ -1204,6 +1232,7 @@ Cleat uses a clean, consistent output format with no Docker noise.
   Container:  cleat-backend-a1b2c3d4
   Project:    ~/backend → /workspace
   Caps:       git, ssh
+  Egress:     off  ·  full network egress
 ```
 
 Slow operations (image build, container start) show animated braille spinners that resolve to checkmarks. When stdout is not a TTY (piped, CI), spinners degrade to static lines.
@@ -1295,13 +1324,15 @@ An origin on the list can still redirect your browser somewhere else, because fo
 CLEAT_BROWSER_ORIGINS="auth.acme.example,oidc.eu-west-1.amazonaws.com" cleat
 ```
 
-Missing a login worth shipping? Cleat prints the exact origin when it refuses one, so paste that into [an issue](https://github.com/cleatdev/cleat/issues/new) and it can ship as a default.
+For a login worth shipping, Cleat prints the exact origin when it refuses one, so paste that into [an issue](https://github.com/cleatdev/cleat/issues/new) and it can ship as a default.
 
 ---
 
 ## Host connectivity
 
 Containers can reach services on the host via `host.docker.internal`. No capability needed. User-defined hooks, MCP servers and HTTP endpoints on the host work out of the box. The one exception is a box under an [egress policy](#egress-pick-the-hosts-a-box-may-reach): it has no network of its own, so `host.docker.internal` is not reachable from it.
+
+Cleat passes no `-p`, so a dev server Claude starts inside a box does not answer at `localhost` on your machine. Test it from inside the box: `cleat shell`, then `curl localhost:3000`.
 
 ```bash
 # In .cleat.env (with env capability enabled)
@@ -1322,31 +1353,32 @@ A box created on a namespaced engine before v1.5.1 keeps the old number frozen i
 
 ---
 
-## Auto-upgrade notifications
+<a name="auto-upgrade-notifications"></a>
 
-Cleat checks for new release tags at most once every 10 minutes via `git ls-remote --tags` (a lightweight network call that fetches no objects). When a newer version is available, you'll see a notice before Claude Code launches:
+## Update offers
+
+Cleat checks for new release tags at most once every 10 minutes via `git ls-remote --tags` (a lightweight network call that fetches no objects). When a newer version is out, an interactive start asks before Claude Code launches:
 
 ```
-  ┌──────────────────────────────────────────────────────┐
-  │  Update available  v0.4.0 → v0.5.0                   │
-  │  Run cleat update to install the latest version.      │
-  └──────────────────────────────────────────────────────┘
+  ▸ Cleat update available: v1.5.4 → v1.6.0
+    Upgrade now? (re-runs as the new version) [Y/n]
 ```
 
-- The check runs at most **once every 10 minutes**. It will not slow down subsequent launches.
+- Yes updates and re-runs your command on the new version. A Homebrew install runs `brew upgrade` instead. No keeps the version you have. Cleat does not ask again for that release.
+- Scripts and pipes are never asked. Neither is a git checkout with local changes: run `cleat update` there.
+- Turn the check off with `CLEAT_NO_UPDATE_CHECK=1`.
 - The result is cached in `update_check` under `~/.config/cleat/state/` (older installs are migrated automatically from `~/.cleat/.update_check`).
-- The notification is informational only. It will never interrupt or block your workflow.
-- To upgrade, run `cleat update`. To also update Claude Code inside containers, follow up with `cleat rebuild`.
+- A newer Claude Code is offered too, when a box is created (see [Update](#update)).
 
 ---
 
 ## Clipboard support
 
-Clipboard works out of the box. When Claude Code (or any tool) calls `pbcopy`, `xclip`, or `xsel` inside the container, the text is copied to your **host machine's clipboard** -- no X11, display server, or special terminal features required.
+Clipboard works out of the box. When Claude Code (or any tool) calls `pbcopy`, `xclip` or `xsel` inside the container, the text is copied to your **host machine's clipboard**. No X11, display server or special terminal feature is required.
 
 ### How it works
 
-A host-side clipboard watcher starts automatically alongside every Claude Code session. The container writes clipboard data to a shared file via a bind mount. The watcher claims the file and copies the content to your real clipboard using `pbcopy` (macOS), `xclip`, `xsel`, or `wl-copy` (Linux). Each copy is picked up once and never replayed: the watcher consumes the payload as it delivers it and discards anything left over from an earlier session instead of replaying it onto your clipboard.
+A host-side clipboard watcher starts automatically alongside every Claude Code session. The container writes clipboard data to a shared file via a bind mount. The watcher claims the file and copies the content to your real clipboard using `pbcopy` (macOS), `xclip`, `xsel` or `wl-copy` (Linux). Each copy is picked up once and never replayed: the watcher consumes the payload as it delivers it and discards anything left over from an earlier session instead of replaying it onto your clipboard.
 
 ```
 ┌─────────────────────────────┐      ┌─────────────────────────────────┐
@@ -1354,8 +1386,9 @@ A host-side clipboard watcher starts automatically alongside every Claude Code s
 │                             │      │                                 │
 │  Claude Code                │      │                                 │
 │    └─ echo "text" | pbcopy  │      │                                 │
-│         └─ writes to ──────────────>  ~/.config/cleat/run/<box>/clip/│
-│           /tmp/cleat-clip/  │      │    └─ watcher claims the file   │
+│         └─ writes to ──────────────>  ~/.config/cleat/run/           │
+│           /tmp/cleat-clip/  │      │  <container>/clip/              │
+│                             │      │    └─ watcher claims the file   │
 │                             │      │         └─ pbcopy / xclip       │
 │                             │      │              └─ ✔ clipboard!    │
 └─────────────────────────────┘      └─────────────────────────────────┘
@@ -1364,7 +1397,7 @@ A host-side clipboard watcher starts automatically alongside every Claude Code s
 An [OSC 52](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html#h3-Operating-System-Commands) fallback is available for terminals that support it, used automatically when the file bridge is not active.
 
 ```bash
-# These all work inside the container -- including from Claude Code:
+# These all work inside the container, including from Claude Code:
 echo "hello" | clip              # dedicated helper
 echo "hello" | pbcopy            # macOS-style
 echo "hello" | xclip -selection clipboard  # Linux-style
@@ -1403,9 +1436,10 @@ it off entirely with `CLEAT_NO_CLIPBOARD_IMAGE=1`.
 
 If you run Cleat on macOS, [Clyde](https://github.com/kl0sin/clyde) is a menu-bar
 monitor for Claude Code sessions. It tags sessions running inside a Cleat box with
-a **cleat** badge so you can tell caged sessions apart from native ones. It also
+a **cleat** badge so you can tell sessions in a box apart from native ones. It also
 shows attention alerts when a session needs you. Enable the host hook bridge once
 with `cleat config --enable hooks` and Clyde picks up your boxes automatically.
+Turning on `hooks` lets the box choose when your host hooks run (see [Hooks](#hooks)).
 Separate MIT project, no affiliation.
 
 ---
@@ -1416,10 +1450,10 @@ Separate MIT project, no affiliation.
 
 If `pbcopy`/`xclip`/`xsel` inside the container doesn't copy to your host clipboard:
 
-1. **Check the bridge is active** -- inside the container, run `ls /tmp/cleat-clip/.host-ready`. If the file exists, the host watcher is running.
-2. **Check clipboard commands on the host** -- the watcher needs `pbcopy` (macOS), `xclip`, `xsel`, or `wl-copy` (Linux) available on your PATH.
-3. **Rebuild the container** -- if you upgraded from an older version, run `cleat rm && cleat start` so the new clipboard mount is created.
-4. **Large payloads** -- clipboard is capped at 100KB. For larger content, write it to a file in `/workspace` and copy from the host.
+1. **Check the bridge is active.** Inside the container, run `ls /tmp/cleat-clip/.host-ready`. If the file exists, the host watcher is running.
+2. **Check clipboard commands on the host.** The watcher needs `pbcopy` (macOS), `xclip`, `xsel` or `wl-copy` (Linux) available on your PATH.
+3. **Rebuild the container.** If you upgraded from an older version, run `cleat rm && cleat start` so the new clipboard mount is created.
+4. **Large payloads.** The clipboard is capped at 100KB. For larger content, write it to a file in `/workspace` and copy from the host.
 
 ### Docker not running
 
@@ -1429,11 +1463,11 @@ the exact start command it shows. This happens by design when the auto-launch ca
 help: a script or CI run (no TTY), `CLEAT_NO_AUTOSTART=1`, a root-owned Linux engine
 or an in-distro WSL2 engine (the message hands you `sudo systemctl start docker`), a
 WSL2 distro with interop disabled (start Docker Desktop on Windows and enable WSL
-integration for the distro), or a remote `tcp://`/`ssh://`/`npipe://`/`fd://`
+integration for the distro) or a remote `tcp://`/`ssh://`/`npipe://`/`fd://`
 endpoint (start it where it runs). `Docker is running, but you can't reach its
 socket` is permission, not a down daemon: add yourself to the docker group with the
-printed `sudo usermod -aG docker <user>`, then log out and back in. `Docker isn't
-installed` instead? Take the install offer, or run the printed install command.
+printed `sudo usermod -aG docker <user>`, then log out and back in. When it says `Docker isn't
+installed` instead, take the install offer or run the printed install command.
 
 ### Permission denied on install
 
@@ -1449,10 +1483,10 @@ Each container is named `cleat-<dirname>-<hash>` where the hash is derived from 
 
 ### Rebuilding after Claude Code updates
 
-The Claude Code CLI is baked into the Docker image. To get the latest version:
+Claude Code is baked into the image. When Cleat creates a box and a newer Claude Code has shipped, it offers to update the image first. For a box you already have, run `cleat upgrade-claude` (`latest` by default, or `stable` or a version): it updates the image in place and offers to recreate the box. `cleat rebuild` builds the whole image again on your machine and recreates no box.
 
 ```bash
-cleat rebuild
+cleat upgrade-claude
 ```
 
 ### Files created as root
@@ -1469,17 +1503,19 @@ id    # should show your UID/GID
 ## Uninstall
 
 ```bash
-cleat clean       # remove all containers + image
+cleat nuke        # remove every box, the image and the shared build cache (asks you to type nuke)
 cleat uninstall   # remove CLI symlinks
 rm -rf ~/.cleat   # remove the repo clone
 ```
 
-Your project files and `~/.claude` credentials are never touched.
+Fork copies are kept. `cleat fork prune` removes them once their boxes are gone. Your project files and `~/.claude` credentials are never touched.
+
+`~/.config/cleat` (config, trust, fork copies and the logins of `cleat account`) stays. Remove it with `rm -rf ~/.config/cleat` once you no longer need them.
 
 If `cleat` came from a Homebrew keg rather than this installer, the commands defer
 to brew. `cleat update` runs `brew upgrade cleatdev/tap/cleat`. `cleat uninstall`
 asks first, because `brew uninstall` removes the whole keg where this command
-normally just drops a symlink, then runs it on a yes. Deleting the prefix symlink
+only drops a symlink, then runs it on a yes. Deleting the prefix symlink
 by hand would leave brew believing cleat is installed while the command is gone
 from your `PATH`. `cleat install` refuses outright: brew already linked it.
 
@@ -1511,13 +1547,13 @@ more than one.
 
 ## Contributing
 
-Contributions are welcome! Please open an issue or submit a pull request.
+Open an issue, or work on a branch and open a pull request.
 
 ```bash
 git clone https://github.com/cleatdev/cleat.git
 cd cleat
-# Make your changes on main, test locally
-./bin/cleat start ~/some-test-project
+./test.sh                                         # the suite stays green
+(cd ~/some-test-project && "$OLDPWD/bin/cleat")   # try the change on a project
 ```
 
 ### Releasing
@@ -1525,7 +1561,7 @@ cd cleat
 Releases are cut by tagging a commit on `main`:
 
 ```bash
-git tag v0.3.0
+git tag vX.Y.Z
 git push --tags
 ```
 

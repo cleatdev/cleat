@@ -1254,8 +1254,22 @@ c_O06() {
 # manual step writes them, so a CLI that counts or pins otherwise fails O07.
 O07_ROW="6 hosts, 1 pack"
 O07_REV="1"
+# The pin line is printed only by the launch that makes the first pin. A box
+# with no egress file of its own takes the machine's pin, egress-pins/global,
+# which outlives the box, its policy and wipe_box. When the CLI under test is
+# newer than the release, O05's refresh brings an image with the relay and
+# recreates this box caged: that launch makes the pin and this one would be a
+# second launch, rightly with no pin line. So the case makes its own
+# precondition: no pin, as on a machine where only the released CLI ever ran.
+# Then the line is owed in both branches of O05, and the pin it names must be
+# on disk at that revision after the launch.
 c_O07() {
+  local p had=""
   image_put candidate || { fail "this tree's image is not here"; return 0; }
+  for p in global "$C_OLD"; do
+    if [ -e "$CFG_DIR/egress-pins/$p" ]; then had="$had $p"; rm -f "$CFG_DIR/egress-pins/$p"; fi
+  done
+  [ -z "$had" ] || remark "a pin an earlier launch made was removed first:$had"
   xpty "$P_OLD" --answer '[Y/n] =y' --run "Claude launched=e2e-end-session $C_OLD" -- start
   want_has "Recreate $C_OLD now? [Y/n]" "the plain recreate question was not asked"
   want_has "Recreating container..." "a yes did not start the recreate"
@@ -1267,6 +1281,9 @@ c_O07() {
   want_line "Egress:     strict  ·  $O07_ROW" "the summary of the recreated box has no row reading exactly: Egress:     strict  ·  $O07_ROW"
   want_not "saved, not verified on this launch" "the summary says the cage was not verified on this launch"
   want_line "Packs pinned at catalogue rev $O07_REV. Later additions wait for review." "the summary does not say the packs were pinned at catalogue rev $O07_REV"
+  p="$CFG_DIR/egress-pins/global"
+  if [ -e "$CFG_DIR/egress-pins/$C_OLD" ]; then p="$CFG_DIR/egress-pins/$C_OLD"; fi
+  grep -qx "catalogue_rev = $O07_REV" "$p" 2>/dev/null || fail "the launch left no pin at catalogue rev $O07_REV in ${p##*/cleat/}"
   want_not "Refresh the image" "an image question was asked"
   # This line of the manual step is read here and cannot fail here: the check
   # for a newer Claude Code is switched off in the sandbox, as it is for every

@@ -119,19 +119,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 ## The story behind this
 
-I was deep into vibe coding, letting Claude Code run with `--dangerously-skip-permissions` so it could ship without interrupting my flow. Kick off a task, step away, come back to working code. Multiple projects on my Mac, sometimes left running overnight through a big refactor.
-
-The campfire version of the story is that one night it went rogue and bricked my Mac. The honest version is scarier, because it actually happens. The hardware was never in danger. Apple sealed the OS so thoroughly that not even root can modify `/System` in place. Any Mac you can boot into Internet Recovery or DFU you can bring back. What an agent running with no gates can actually destroy is everything that *isn't* the OS. It runs as *you*.
-
-So it installs packages system-wide and litters configs across your home directory until the machine you keep clean is quietly rotting. It reads `~/.ssh`, `~/.aws`, your `.npmrc` tokens and your `.env` files. It can commit or deploy those secrets straight to the internet. That one isn't hypothetical for us: one night an agent wired up a deploy and an API key rode along into a public static deployment. Nothing was "hacked". It was running as us, it had the key, it shipped it. Public keys get scraped and abused in minutes, not days. Providers rarely refund fraud on technically-valid requests. By the time we rotated it, roughly $10,000 was already gone.
-
-And one bad glob ends the rest: developers have wiped entire home folders with a trailing `~/` on an `rm -rf`, where the shell expands the tilde to your whole home directory *after* the agent's own check passes. On a Mac's internal SSD, TRIM is on by default, so the freed blocks are discarded and the per-file encryption key is destroyed within seconds. No undo. No undelete. Only your last backup, if you had one. Gemini CLI destroyed a user's project files the same way. Replit's agent dropped a production database. These are not hypotheticals. They are documented and all within the last year. Data and credentials die. The hardware survives them.
-
-You can defend the host by hand: never run `--dangerously-skip-permissions` on your machine, never give the agent passwordless sudo, never pre-approve broad globs like `Bash(sudo *)` or `Bash(*)` and keep real backups. That is a lot of discipline to maintain on every project, forever, at 2am.
-
-So I built Cleat. Same unrestricted power, but inside a per-project Docker sandbox where, by default, the blast radius stops at the container. Your host system stays untouched. Capabilities (git, ssh, env, hooks, gh, docker and unsafe-rm) are all off until you opt in. Claude can delete the box's own system and the rest of your Mac won't even notice. Give the agent a cage, not your keys.
-
-We haven't leaked a key, lost a home folder or restored from a backup since.
+I leave Claude Code running workflows for hours, often overnight. The campfire version is that one night it bricked my Mac. It didn't. A shell can't. It left a flood of packages I never asked for and a new Python on top, so I reinstalled anyway. Then I built Cleat. Now those runs happen in a box.
 
 ---
 

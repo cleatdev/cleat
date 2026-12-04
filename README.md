@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
-  <a href="https://cleat.sh"><img alt="Website" src="https://img.shields.io/badge/Website-60a5fa?style=for-the-badge&labelColor=0d0e11"></a>
+  <a href="https://cleat.sh"><img alt="Website" src="https://img.shields.io/badge/Website-f5b14c?style=for-the-badge&labelColor=0d0e11"></a>
   <a href="https://cleat.sh/docs"><img alt="Docs" src="https://img.shields.io/badge/Docs-16181d?style=for-the-badge&labelColor=0d0e11"></a>
   <a href="https://cleat.sh/compare"><img alt="Compare" src="https://img.shields.io/badge/Compare-16181d?style=for-the-badge&labelColor=0d0e11"></a>
   <a href="https://cleat.sh/changelog"><img alt="Changelog" src="https://img.shields.io/badge/Changelog-16181d?style=for-the-badge&labelColor=0d0e11"></a>
@@ -16,6 +16,18 @@
 
 One command, one Docker box per project. Install anything, leave it running overnight. Your host stays clean and your keys stay out.
 
+```bash
+curl -fsSL https://cleat.sh/install | bash
+```
+
+Or with Homebrew: `brew install cleatdev/tap/cleat`. Then:
+
+```bash
+cd ~/your-project && cleat
+```
+
+You type `cleat` where you typed `claude`. The first run pulls the prebuilt image, starts a box for your project and drops you into Claude Code with permissions off. If you have never signed in to Claude Code, it asks you to log in. If you have, the box uses that login. If no prebuilt image matches your CLI version, Cleat builds one locally instead.
+
 <p align="center">
   <img src="assets/cleat-demo.gif" alt="A recorded Cleat session on a Mac: the host lists SSH keys, cleat starts the box, three commands typed into Claude Code's shell mode find no keys in the box and delete the box's own /usr/bin and /bin, then the host lists the same keys" width="800">
 </p>
@@ -23,30 +35,103 @@ One command, one Docker box per project. Install anything, leave it running over
   <sub>A recorded session. Typed into Claude Code in the box: two commands that look for your keys and find none, then one that deletes the box's own OS. The host doesn't notice. Edited for the GIF: the host's key listing is a sample and the closing <code>/exit</code> was redrawn.</sub>
 </p>
 
-```bash
-curl -fsSL https://cleat.sh/install | bash
 ```
-
-```bash
-cd ~/your-project && cleat
-```
-
-That's it. The first run pulls the prebuilt image from GHCR, starts an isolated container for your project and drops you into Claude Code with full permissions, all sandboxed. If the prebuilt image is unavailable for your CLI version, it falls back to a local build automatically.
-
-```
-┌──────────────────────┐      ┌──────────────────────────────────┐
-│  Your machine        │      │  Docker container                │
-│                      │      │                                  │
-│  ~/my-project ───────────>  │  /workspace                      │
-│  ~/.claude ──────────────>  │  /home/coder/.claude             │
-│                      │      │                                  │
-│  Everything else     │      │  Claude Code runs free here:     │
-│  is untouched.       │      │  install, build, delete, run     │
-│                      │      │  anything. Fully sandboxed.      │
-└──────────────────────┘      └──────────────────────────────────┘
+┌──────────────────────────┐      ┌────────────────────────────────────┐
+│  Your machine            │      │  A box, one per project            │
+│                          │      │                                    │
+│  ~/my-project ─────────────────>│  /workspace (read-write)           │
+│  ~/.claude ────────────────────>│  /home/coder/.claude (your login)  │
+│                          │      │                                    │
+│  ~/.ssh, ~/.aws and      │      │  Claude Code, permissions off.     │
+│  your other projects     │      │  Toolchains and system packages    │
+│  stay here.              │      │  it installs land here, not on     │
+│                          │      │  your machine.                     │
+└──────────────────────────┘      └────────────────────────────────────┘
 ```
 
 **Stay updated:** Watch → Custom → Releases on this repo and upgrade any time with `cleat update`.
+
+---
+
+## Why Cleat?
+
+Claude installs, builds and runs your tests while you do something else.
+
+<a name="the-problem"></a>
+
+### Cleat and auto mode
+
+Since Claude Code v2.1.283 an interactive session starts in auto mode. A second model reviews the riskier actions in your place. [Anthropic's docs](https://code.claude.com/docs/en/sandbox-environments) say that reviewer is no isolation boundary. The session still runs on your machine as you. What it installs lands on your host. Outside your project it asks before the first read. After 3 blocked actions in a row, or 20 in a session, it goes back to asking.
+
+<a name="the-solution"></a>
+
+| | Claude Code on your machine | Claude Code in a Cleat box |
+|---|---|---|
+| Permission prompts | Auto mode asks again after 3 blocks in a row | Off. One check we know of stays: it asks before an `rm` it judges dangerous ([`unsafe-rm`](#available-capabilities) answers most shapes of it) |
+| Toolchains and system packages Claude installs | Land on your host | Land in the box. `cleat rm` throws them away |
+| Your project | Read-write | Read-write, the same folder. `node_modules` and `.venv` stay in it |
+| A dev server Claude starts | Answers at `localhost` | Not at `localhost` on your machine. Cleat publishes no port ([Host connectivity](#host-connectivity)) |
+| Your Claude login | On your machine | In the box too. Claude Code needs it |
+| `~/.ssh`, `~/.aws`, other projects | Auto mode asks before the first read | Not mounted. Add host access one capability at a time |
+| The network | Open | Open by default. [Egress control](#egress-pick-the-hosts-a-box-may-reach) can narrow it |
+| Files Claude writes | Owned by you | Owned by you. The box runs as your UID |
+
+### Key features
+
+**Work fast.**
+
+- **One command**: `cleat` starts the box for the project you are in. `cleat resume` picks the last conversation back up, even after `cleat rm`.
+- **Account switching**: `cleat account` keeps two or more Claude logins under names. Hit a usage limit and move a box to another login you signed in to before. No browser.
+- **Kits**: add one with `cleat kit` and the session plans while `worker` and `scout` subagents do the bulk on Sonnet 5 by default.
+- **Screenshots in, text out**: ctrl+v pastes an image from your host clipboard into Claude Code in the box. `pbcopy`, `xclip` and `xsel` in the box copy to your host clipboard.
+- **Session management**: `cleat session` lists a box's conversations with their real sizes and deletes the one you pick. It stays restorable for 30 days.
+- **Your host's services**: MCP servers and endpoints on your host answer at `host.docker.internal`, with no capability.
+
+**Stay clean.**
+
+- **One box per project**: the toolchains, global packages and system libraries Claude reaches for land in that project's box, not on your machine. Your conversations outlive the box.
+- **Your toolchain, in the box**: the image carries Node.js, Python, Git, the GitHub CLI, the Docker CLI with Compose (it reaches your engine with the `docker` capability), jq and socat. A `[setup]` section in `.cleat` installs the rest once per box. Cleat shows you the commands and asks first.
+- **Files owned by you**: the box user matches your host UID/GID.
+- **Offers, not installs**: a newer Cleat or Claude Code is offered, never installed behind your back. `cleat storage` shows what Cleat can reclaim from the Docker store.
+
+**Run overnight.** *Unattended, not unguarded.*
+
+- **Boxes and forks**: several named boxes per project, or `--fork` to give parallel sessions their own copy of the repo.
+- **Idle sweep**: on the next interactive start Cleat stops the boxes you walked away from. A box with a live session is never touched.
+- **Docker autopilot**: after a reboot Cleat starts Docker Desktop, OrbStack, Colima or rootless Docker and carries on.
+- **A wall for runaways**: every box has a memory ceiling and a process limit. When a box dies of memory Cleat says why and names the fix.
+- **`unsafe-rm`**: an opt-in capability that answers Claude Code's prompt before an `rm` it judges dangerous, though not every shape of one. Global config or `--cap` only.
+- **Sleep is yours to stop**: Cleat does not keep the machine awake. Keep it awake yourself for a night run.
+
+**Stay safe.** *Give the agent a cage, not your keys.*
+
+- **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `unsafe-rm`, all off by default. Each names what it opens.
+- **Workspace trust**: a cloned repo's `.cleat` cannot grant itself host access. It waits for your yes.
+- **Contained Claude home**: a box sees only its own project's history. Your CLAUDE.md, agents, commands, skills and plugins are read-only in it.
+- **Bridges with limits**: your own hooks run on the host only with `hooks` on. A URL the box opens reaches your browser only at a listed origin, unless you set `CLEAT_BROWSER_BRIDGE=always`.
+- **Still in reach**: your project with everything in it, a `.env` included. Your Claude login. The open internet and the services on your host at `host.docker.internal`, unless an egress policy is on. A URL the box writes can open in your browser and text it copies lands on your clipboard, each within stated limits.
+
+**Egress control.** *Optional and off by default.*
+
+- [`cleat egress`](#egress-pick-the-hosts-a-box-may-reach) picks the hosts a box may reach: development tools, Claude Code only or your own list. Validated on Docker Desktop for macOS. On every other engine a box with a policy refuses to start.
+
+---
+
+## The story behind this
+
+I was deep into vibe coding, letting Claude Code run with `--dangerously-skip-permissions` so it could ship without interrupting my flow. Kick off a task, step away, come back to working code. Multiple projects on my Mac, sometimes left running overnight through a big refactor.
+
+The campfire version of the story is that one night it went rogue and bricked my Mac. The honest version is scarier, because it actually happens. The hardware was never in danger. Apple sealed the OS so thoroughly that not even root can modify `/System` in place. Any Mac you can boot into Internet Recovery or DFU you can bring back. What an agent running with no gates can actually destroy is everything that *isn't* the OS. It runs as *you*.
+
+So it installs packages system-wide and litters configs across your home directory until the machine you keep clean is quietly rotting. It reads `~/.ssh`, `~/.aws`, your `.npmrc` tokens and your `.env` files. It can commit or deploy those secrets straight to the internet. That one isn't hypothetical for us: one night an agent wired up a deploy and an API key rode along into a public static deployment. Nothing was "hacked". It was running as us, it had the key, it shipped it. Public keys get scraped and abused in minutes, not days. Providers rarely refund fraud on technically-valid requests. By the time we rotated it, roughly $10,000 was already gone.
+
+And one bad glob ends the rest: developers have wiped entire home folders with a trailing `~/` on an `rm -rf`, where the shell expands the tilde to your whole home directory *after* the agent's own check passes. On a Mac's internal SSD, TRIM is on by default, so the freed blocks are discarded and the per-file encryption key is destroyed within seconds. No undo. No undelete. Only your last backup, if you had one. Gemini CLI destroyed a user's project files the same way. Replit's agent dropped a production database. These are not hypotheticals. They are documented and all within the last year. Data and credentials die. The hardware survives them.
+
+You can defend the host by hand: never run `--dangerously-skip-permissions` on your machine, never give the agent passwordless sudo, never pre-approve broad globs like `Bash(sudo *)` or `Bash(*)` and keep real backups. That is a lot of discipline to maintain on every project, forever, at 2am.
+
+So I built Cleat. Same unrestricted power, but inside a per-project Docker sandbox where, by default, the blast radius stops at the container. Your host system stays untouched. Capabilities (git, ssh, env, hooks, gh, docker and unsafe-rm) are all off until you opt in. Claude can delete the box's own system and the rest of your Mac won't even notice. Give the agent a cage, not your keys.
+
+We haven't leaked a key, lost a home folder or restored from a backup since.
 
 ---
 
@@ -76,79 +161,6 @@ Cleat is a single bash script plus a Docker image. It runs anywhere Docker and b
 Cleat needs a daemon it can reach on the local machine, because a box mounts your project by host path. A remote daemon over `tcp://` or `ssh://` is not a supported target.
 
 The `docker` capability is engine-aware: it binds the right daemon socket for where the daemon actually runs, so the agent in a box builds and runs containers on your engine whether that daemon lives in a VM (Docker Desktop, OrbStack, Colima, Lima), on the host or rootless under `/run/user`. A box under an egress policy cannot have it.
-
----
-
-## Why Cleat?
-
-### The problem
-
-Claude Code with `--dangerously-skip-permissions` stops asking. It edits, installs and runs commands without a prompt, which is what lets a long run go on while you are away. One check stays: it still asks before an `rm` it judges dangerous and, when nobody answers, refuses that removal and the run goes on without it. On your own machine, running with no prompts means:
-
-- System files and configs can be modified or deleted
-- Packages can be installed, upgraded or removed system-wide
-- Dotfiles, SSH keys or credentials can be read or overwritten
-- Other projects on your machine can be accessed or changed
-- A single bad command can delete your work for good. On a Mac's internal SSD, TRIM means there is no undelete, only your last backup.
-
-### The solution
-
-Cleat gives you the best of both worlds:
-
-| | Without isolation | With Cleat |
-|---|---|---|
-| Claude can edit project files | Yes | Yes |
-| Claude can install packages | Yes (on your system) | Yes (in container) |
-| Claude can run any command | Yes (on your system) | Yes (in container) |
-| Claude can access other projects | Yes | **No** |
-| Claude can modify your system | Yes | **No** |
-| Claude can read ~/.ssh, credentials | Yes | **Opt-in** (via `cleat config`) |
-| Safe to leave running overnight | No | **Yes** |
-| File ownership issues | N/A | **None** (UID/GID mapped) |
-| Copy to host clipboard | Yes | **Yes** (via clipboard bridge) |
-
-### Key features
-
-- **One command**: `cleat` pulls (or builds) the image, starts a container and launches Claude Code
-- **Per-project isolation**: each project gets its own container, run multiple projects in parallel
-- **Session persistence**: stop and resume sessions without losing context, each project's history is isolated
-- **Safe for unattended use**: let Claude work overnight without risking your system
-- **Zero file permission issues**: container user matches your host UID/GID automatically
-- **Shared auth**: log in once and every box uses the same credentials, unless you pin a box to a named login with `cleat account`
-- **Clipboard support**: `pbcopy`, `xclip` and `xsel` shims route to your host clipboard via a file bridge. No X11 or special terminal features needed
-- **Image paste (ctrl+v)**: paste a screenshot from your host clipboard straight into Claude Code inside a box. No install, no capability, images only (clipboard text never crosses this channel). At most 12 requests a minute reach your clipboard
-- **Lightweight**: Node.js-based image with Python, Git, GitHub CLI, jq and socat
-- **Capabilities**: opt-in access to host git identity (`--cap git`), SSH keys (`--cap ssh`), env var passthrough (`--cap env`), host hook execution (`--cap hooks`), GitHub CLI auth (`--cap gh`), host Docker daemon for testing dockerized apps (`--cap docker`) and a guard that answers Claude Code's prompt before an `rm` it judges dangerous, though not every shape of one (`--cap unsafe-rm`, global config or `--cap` only). All disabled by default
-- **Pre-built image**: `cleat start` pulls `ghcr.io/cleatdev/cleat` instead of building locally, with a local build as the fallback
-- **Forked workspaces**: `--fork` gives a box its own copy of the project, so several Claude Code sessions can work in parallel without touching your tree
-- **Contained Claude home**: a box sees only its own project's Claude history. The instruction surfaces your host `claude` obeys are read-only inside the cage
-- **Account switching**: `cleat account` keeps two or more Claude logins under names and pins a box to one, so hitting the usage limit of one account is one command instead of a browser login. Conversations and project history are shared across the switch
-- **Session management**: `cleat session` lists a box's Claude conversations with their real sizes, deletes the ones you are done with (which the Claude Code CLI itself cannot do for a single conversation) and keeps them restorable in a trash for 30 days
-- **Hook execution on host** (with `--cap hooks`): the hooks in your `~/.claude/settings.json` run on the host, not in the container. Hooks a project defines never run there. The event queue the box writes is bounded at every session start and while a hook bridge runs
-- **Browser bridge**: `open` and `xdg-open` inside the container forward URLs to your host browser. Cleat checks the origin first, so the box cannot choose where your logged-in browser goes
-- **Host connectivity**: `host.docker.internal` available with no capability, user-defined hooks and MCP servers work out of the box (a box under an egress policy cannot reach it)
-- **Configuration drift detection**: asks to recreate a box when its capabilities, env keys or resource limits have changed since it was created
-- **Clean terminal output**: braille spinners for slow operations, suppressed Docker noise, canonical startup/exit sequences
-- **Update offers**: checks for a new release at most every 10 minutes and asks before Claude Code launches
-- **Release highlights**: a short, non-blocking note on the first few runs after an update tells you the new version's headline feature
-
----
-
-## The story behind this
-
-I was deep into vibe coding, letting Claude Code run with `--dangerously-skip-permissions` so it could ship without interrupting my flow. Kick off a task, step away, come back to working code. Multiple projects on my Mac, sometimes left running overnight through a big refactor.
-
-The campfire version of the story is that one night it went rogue and bricked my Mac. The honest version is scarier, because it actually happens. The hardware was never in danger. Apple sealed the OS so thoroughly that not even root can modify `/System` in place. Any Mac you can boot into Internet Recovery or DFU you can bring back. What an agent running with no gates can actually destroy is everything that *isn't* the OS. It runs as *you*.
-
-So it installs packages system-wide and litters configs across your home directory until the machine you keep clean is quietly rotting. It reads `~/.ssh`, `~/.aws`, your `.npmrc` tokens and your `.env` files. It can commit or deploy those secrets straight to the internet. That one isn't hypothetical for us: one night an agent wired up a deploy and an API key rode along into a public static deployment. Nothing was "hacked". It was running as us, it had the key, it shipped it. Public keys get scraped and abused in minutes, not days. Providers rarely refund fraud on technically-valid requests. By the time we rotated it, roughly $10,000 was already gone.
-
-And one bad glob ends the rest: developers have wiped entire home folders with a trailing `~/` on an `rm -rf`, where the shell expands the tilde to your whole home directory *after* the agent's own check passes. On a Mac's internal SSD, TRIM is on by default, so the freed blocks are discarded and the per-file encryption key is destroyed within seconds. No undo. No undelete. Only your last backup, if you had one. Gemini CLI destroyed a user's project files the same way. Replit's agent dropped a production database. These are not hypotheticals. They are documented and all within the last year. Data and credentials die. The hardware survives them.
-
-You can defend the host by hand: never run `--dangerously-skip-permissions` on your machine, never give the agent passwordless sudo, never pre-approve broad globs like `Bash(sudo *)` or `Bash(*)` and keep real backups. That is a lot of discipline to maintain on every project, forever, at 2am.
-
-So I built Cleat. Same unrestricted power, but inside a per-project Docker sandbox where, by default, the blast radius stops at the container. Your host system stays untouched. Capabilities (git, ssh, env, hooks, gh, docker and unsafe-rm) are all off until you opt in. Claude can delete the box's own system and the rest of your Mac won't even notice. Give the agent a cage, not your keys.
-
-We haven't leaked a key, lost a home folder or restored from a backup since.
 
 ---
 
@@ -234,7 +246,7 @@ cd ~/your-project
 cleat
 ```
 
-That's it. You're inside Claude Code with full autonomous permissions, sandboxed in Docker.
+That's it. You're in Claude Code with permissions off, in this project's box.
 
 ---
 
@@ -446,57 +458,11 @@ CLAUDE.md and agents keep working: the kit section is appended and clearly
 marked, after a `Cleat box notes` section every box carries with the
 clipboard-bridge rules. Its content stays off the host: kits live in generated
 mask files mounted into the box, nothing kit-related lands in your `~/.claude`
-and native `claude` never sees them. (Creating a box does seed inert placeholders there
-when missing: an empty `CLAUDE.md`, empty directories for every masked or per-box path,
-an empty `loop.md`, `{"bindings":[]}` for `keybindings.json` and `{}` for the other
-masked JSON files. Mount targets, not content.) Different boxes can run different kits on the
+and native `claude` never sees them. Different boxes can run different kits on the
 same repo. Kits contain instructions and subagents only, no hooks and no settings.
-Whatever they steer the agent to do happens inside the cage. As a
-hardening side effect, your five user-level instruction surfaces
-(`~/.claude/CLAUDE.md`, `agents`, `commands`, `skills` and `plugins`) are
-mounted read-only in every box: the agent reads them but can't plant a
-host-user-level command, agent or skill that your host `claude` would later
-obey. `skills` matters most, because Claude Code loads whatever it finds there
-on its own and can invoke it without you typing anything. Author those at
-project level (`.claude/agents/`, `.claude/commands/`, `.claude/skills/`)
-instead. Plugins you already have stay readable and usable in a box, but installing a
-new one from inside a box fails, because that directory is read-only. Install
-plugins on the host and every box sees them. Those read-only copies dereference
-a top-level symlink (a dotfile-repo `commands` dir shows up as real files in the
-box) but keep a symlink nested inside a skill as a link, so a skill pointing at
-`~/.ssh` cannot pull real key bytes into the box. Other projects stay invisible: `~/.claude/projects` holds a full transcript of
-every project you have ever run Claude Code on, so a box gets a generated
-directory containing only its own project's sessions. Its own session stays
-writable, so `--continue` and `--resume` work normally. `file-history`,
-`paste-cache`, `uploads`, `backups`, `shell-snapshots`, `session-env`, `daemon`,
-`seed-admin`, `sessions`, `tasks`, `jobs` and `hooks` each become an empty
-per-box directory, created without group or other write. `hooks` is the one
-that matters most. It is also why these are generated empties rather than
-read-only views. The `hooks` capability runs your hook commands on the **host**
-and the usual way to write one names a script under `~/.claude/hooks/`, so a box
-able to write there could rewrite what your host runs. What a box can still
-reach is the project you mounted plus your Claude login, which it needs to
-authenticate. Fifteen more instruction surfaces at the root of `~/.claude`
-(`rules/`, `workflows/`, `output-styles/`, `themes/`, `keybindings.json`,
-`loop.md`, `settings.local.json` and eight others) are read-only in a box too.
-Six of them show your own content, copied fresh on every create, start and
-resume. That copy is stricter: it takes directories and regular files only and
-follows no symlink at all, not even a top-level one, so a dotfile-repo symlink at
-one of those names is not seen in a box. The other nine are empty. A broken
-symlink at one of the mask paths stops box create with a
-clear fix-or-remove error (your symlink is never deleted) and a box created
-before these masks existed prints a recreate note on every start with the
-command for that box: `cleat rm && cleat` for the default box,
-`cleat rm <box> && cleat start <box>` for a named one.
-
-Arrow-up prompt history is per project too. It lives in
-`~/.config/cleat/history/<key>/`, outside every folder a box can see, so a box
-can add lines to it but can never swap the file for a link to one of yours. A
-history file an older release kept in the session folder is carried over once.
-A box created before this move is recreated once, with no prompt, the next time
-Cleat starts or resumes it: its old history mount cannot be changed any other
-way. The recreate keeps conversations, logins and trust, then runs `[setup]`
-again. Anything you installed inside the box outside `[setup]` is gone.
+Whatever they steer the agent to do happens inside the cage.
+What a box sees of the rest of your `~/.claude` is under
+[What a box sees of `~/.claude`](#what-a-box-sees-of-claude).
 
 ### Accounts: two Claude logins, one command to switch
 
@@ -844,7 +810,7 @@ named sandbox for the project (default: `main`). See **Boxes** above.
 3. **Maps your UID/GID** into the container so files created by Claude are owned by you on the host
 4. **Mounts `~/.claude`** for your login and settings. Your instruction files (CLAUDE.md, agents, commands, skills, plugins) are read-only in the box. Each project keeps its own conversations and its own `~/.claude.json`. A box pinned with `cleat account` reads its own login
 5. **Starts the clipboard bridge**: a host-side watcher and a shared file mount so `pbcopy`/`xclip`/`xsel` relay to your host clipboard
-6. **Launches Claude Code** with `--dangerously-skip-permissions` inside the sandbox
+6. **Launches Claude Code** with `--dangerously-skip-permissions` inside the box
 
 ### Security hardening
 
@@ -863,6 +829,65 @@ Closing a terminal ends the session but leaves the box running, still reserving 
 If your Docker VM memory is set too low, or swap is left at the default, Cleat **holds the launch** on a prominent amber banner and waits for you to press Enter, instead of letting the warning scroll past unread into Claude's TUI. It fires only on a genuine config problem (never the transient overload notice) and only on a real interactive terminal, so cron, pipes and CI never block. Press Enter to launch anyway, Ctrl-C to go fix Docker or set `CLEAT_NO_DOCKER_GATE=1` to keep the advisory but skip the hold.
 
 Disk is watched the same way. Every box shares one Docker store, so a box that reads 100% full is really the whole store filling up. When it crosses about 85% full with little free space Cleat drops a one-line advisory naming what you can reclaim (`cleat storage` shows the full breakdown, `cleat prune --cache` clears the shared build cache). When it crosses 95% with under 10 GB free it **holds the launch** like the memory gate, with `CLEAT_NO_DISK_GATE=1` to skip the hold. Both need the free space to be low too (under 25 GB for the advisory, under 10 GB for the hold), so a large disk with plenty left is never held. The fix guidance is written for your engine (Docker Desktop, OrbStack, Colima, native Linux or WSL). If a store is too full for a box to start at all, Cleat catches the out-of-space error and prints the same guidance.
+
+### What a box sees of `~/.claude`
+
+Your five user-level instruction surfaces
+(`~/.claude/CLAUDE.md`, `agents`, `commands`, `skills` and `plugins`) are
+mounted read-only in every box: the agent reads them but can't plant a
+host-user-level command, agent or skill that your host `claude` would later
+obey. `skills` matters most, because Claude Code loads whatever it finds there
+on its own and can invoke it without you typing anything. Author those at
+project level (`.claude/agents/`, `.claude/commands/`, `.claude/skills/`)
+instead. Plugins you already have stay readable and usable in a box, but installing a
+new one from inside a box fails, because that directory is read-only. Install
+plugins on the host and every box sees them. Those read-only copies dereference
+a top-level symlink (a dotfile-repo `commands` dir shows up as real files in the
+box) but keep a symlink nested inside a skill as a link, so a skill pointing at
+`~/.ssh` cannot pull real key bytes into the box. Other projects stay invisible: `~/.claude/projects` holds a full transcript of
+every project you have ever run Claude Code on, so a box gets a generated
+directory containing only its own project's sessions. Its own session stays
+writable, so `--continue` and `--resume` work normally. `file-history`,
+`paste-cache`, `uploads`, `backups`, `shell-snapshots`, `session-env`, `daemon`,
+`seed-admin`, `sessions`, `tasks`, `jobs` and `hooks` each become an empty
+per-box directory, created without group or other write. `hooks` is the one
+that matters most. It is also why these are generated empties rather than
+read-only views. The `hooks` capability runs your hook commands on the **host**
+and the usual way to write one names a script under `~/.claude/hooks/`, so a box
+able to write there could rewrite what your host runs. What a box can still
+reach is the project you mounted plus your Claude login, which it needs to
+authenticate. Fifteen more instruction surfaces at the root of `~/.claude`
+(`rules/`, `workflows/`, `output-styles/`, `themes/`, `keybindings.json`,
+`loop.md`, `settings.local.json` and eight others) are read-only in a box too.
+Six of them show your own content, copied fresh on every create, start and
+resume. That copy is stricter: it takes directories and regular files only and
+follows no symlink at all, not even a top-level one, so a dotfile-repo symlink at
+one of those names is not seen in a box. The other nine are empty. A broken
+symlink at one of the mask paths stops box create with a
+clear fix-or-remove error (your symlink is never deleted) and a box created
+before these masks existed prints a recreate note on every start with the
+command for that box: `cleat rm && cleat` for the default box,
+`cleat rm <box> && cleat start <box>` for a named one.
+
+Arrow-up prompt history is per project too. It lives in
+`~/.config/cleat/history/<key>/`, outside every folder a box can see, so a box
+can add lines to it but can never swap the file for a link to one of yours. A
+history file an older release kept in the session folder is carried over once.
+A box created before this move is recreated once, with no prompt, the next time
+Cleat starts or resumes it: its old history mount cannot be changed any other
+way. The recreate keeps conversations, logins and trust, then runs `[setup]`
+again. Anything you installed inside the box outside `[setup]` is gone.
+
+Creating a box seeds inert placeholders in your `~/.claude`
+when missing: an empty `CLAUDE.md`, empty directories for every masked or per-box path,
+an empty `loop.md`, `{"bindings":[]}` for `keybindings.json` and `{}` for the other
+masked JSON files. Mount targets, not content.
+
+### Host environment
+
+What Cleat cleans from the environment it starts in, so a folder the box writes does not pick a tool Cleat runs on your host. The limits follow the list.
+
+Before its first command Cleat rebuilds its own `PATH` and the loader's lists: `LD_LIBRARY_PATH`, `LD_PRELOAD`, `LD_AUDIT`, `GCONV_PATH`, `DYLD_LIBRARY_PATH`, `DYLD_FALLBACK_LIBRARY_PATH`, `DYLD_FRAMEWORK_PATH`, `DYLD_FALLBACK_FRAMEWORK_PATH`, `DYLD_VERSIONED_LIBRARY_PATH`, `DYLD_VERSIONED_FRAMEWORK_PATH`, `DYLD_ROOT_PATH` and `DYLD_INSERT_LIBRARIES`. A list that is not set is left unset. An entry stays when it is absolute, can be entered at the start and is not inside the project or the fork copy of the box, `~/.claude`, `~/.config/gh`, Cleat's config directory, `/proc`, `/dev` or (on a Mac) `/.vol`. A project that holds your home folder (Cleat started in your home folder or in `/`) is no such root: its box writes all of your home folder anyway. Cleat decides that by identity: it asks the kernel whether two paths are one folder, so neither a spelling nor a link hides the project. An entry that stays is written exactly as you wrote it. An empty entry goes too: the loader reads it as the working directory. So does an entry written with a tilde (only bash reads it as your home), an element of a loader list that holds a dollar sign (glibc reads it as a token) and an element of `LD_LIBRARY_PATH` that holds a semicolon (glibc parts the list there too). A bare library name stays in `LD_PRELOAD` and `LD_AUDIT` only, where the loader looks it up through the cleaned folders. It goes from `DYLD_INSERT_LIBRARIES`, which macOS opens from the working directory. A `PATH` with nothing left gets the system's four folders. Every other list with nothing left is unset. `TMPDIR`, where Cleat writes its scratch files, is judged as one folder by the same rule. It is kept exactly as you wrote it when it passes and unset when it does not, a `TMPDIR` under `/dev` (a `/dev/shm`) too. With `TMPDIR` unset Cleat names `/tmp` for the scratch files it names itself. The others go where `mktemp` puts them by default. A project that is `/tmp` or holds it is written by its box anyway. The python3 that finishes a browser sign-in (the forward of [Browser bridge](#browser-bridge)) is cleaned as said there. What stays yours: a `PATH` entry, a list element or a `TMPDIR` that is a link outside the project and leads through a link inside it. Cleat sees the folder it reaches at the start and the box can turn the inner link while Cleat runs. A command you type yourself in a shell whose `PATH` holds a folder of the project runs what the box wrote there. So do the bash and the cleat that shell picks before Cleat runs. A host tool or library that is itself a link into the project runs what the box left there: Cleat judges the folders of a list, not each file in them. A version manager shim (asdf, mise, pyenv) reads the files of the working directory. Cleat starts its host tools while it stands in the project, so the files the box wrote there steer such a shim for those tools. The python of the forward is the exception: it is started from `/`. Any other variable that points a tool into the project (`BASH_ENV`, `PERL5OPT`, `DOCKER_CONFIG`, `GIT_CONFIG_GLOBAL` and the like) is left as it is. A file under `~/.claude` that your host settings name as a command (a status line script, a key helper) can be rewritten by the box. Your own Claude Code then runs it. If the folder of `docker` is one Cleat leaves out (you started it in `/usr/local/bin`), Cleat says so on stderr and names the folder instead of offering to install Docker. If you wrote that folder with a tilde, Cleat says that only bash reads a tilde in `PATH` and asks for the folder as a full path. Cleat reads names and numbers by ASCII in every locale: before anything else it sets `LC_COLLATE=C` and moves a `LC_ALL` that names a locale into `LANG` and the other categories, so its host tools and your host hooks start with that collation while a box still gets the locale variables you named for it.
 
 ---
 
@@ -1090,7 +1115,7 @@ When `docker` is enabled, the container mounts the host Docker socket and can bu
 cleat config --enable docker        # persistent
 cleat --cap docker                  # one-off session
 
-# Then, inside the sandbox:
+# Then, inside the box:
 docker compose up -d
 docker compose exec app npm run test:ci
 docker build -t myapp .
@@ -1101,7 +1126,7 @@ Cleat also bind-mounts your project at its **host path** inside the container (i
 
 The `CLEAT_HOST_PROJECT` environment variable is exported with your project's host path for scripts that want it explicitly.
 
-> **Security note.** The Docker socket grants root-equivalent access to your host. Any process inside the container that can reach `/var/run/docker.sock` can create a container that mounts `/` from the host and escape the sandbox (this is a property of Docker, not Cleat). When the capability is active, Cleat prints an amber warning on startup:
+> **Security note.** The Docker socket grants root-equivalent access to your host. Any process inside the container that can reach `/var/run/docker.sock` can create a container that mounts `/` from the host and escape the box (this is a property of Docker, not Cleat). When the capability is active, Cleat prints an amber warning on startup:
 >
 > ```
 >   ! Docker socket mounted. Container can create host-level processes
@@ -1297,14 +1322,14 @@ When Claude Code or any tool inside the container calls `open` or `xdg-open` wit
 
 **What your browser gets back.** The sign-in page sends your browser to `localhost:PORT/callback`. Cleat listens on that port on the host for one connection and hands the request into the box, where the login tool takes the code. With python3 only the request line goes in, with a Host line of Cleat's own: no cookie or other header of your browser reaches the box. python3 is started as `python3 -I -S` from `/` with `PYTHONEXECUTABLE` and `__PYVENV_LAUNCHER__` unset (the two variables python reads in spite of `-I`), so it loads no module from the working directory, from a `PYTHON` variable, from a user or site directory or from a `.pth` file. No file the box writes into the project is loaded by it on your host. Cleat also leaves out of its own `PATH` every entry inside the project or inside the copy a fork box works in (an activated `.venv`, a `bin` folder of the project), so a folder the box writes cannot pick a tool that Cleat or its watchers run on your host. For a fork copy at a moved `[fork] dir` that holds from the check a session makes before it starts its watchers: what the verb does before that runs with the `PATH` of the start. One way stays open: the watchers run from the project, so a version manager shim (asdf, mise) that stands for a tool Cleat starts could read a pin the box wrote there. An entry inside the project of another box is kept, so deactivate a project's venv before you run Cleat for another project. With python3 on the host (the first choice) your browser then gets a fixed page of Cleat, "Go back to your terminal". Nothing the box writes reaches your browser: not a page of its own, not a redirect to a place it picks, not a header. The terminal says whether the sign-in worked. The page never does: it is the same page whether the sign-in worked or not. The forward also refuses a request head over 16 KB or one that takes more than 15 seconds and never holds more than 64 KB of what the box answers.
 
-**What Cleat cleans from the environment it starts in.** Before its first command Cleat rebuilds its own `PATH` and the loader's lists: `LD_LIBRARY_PATH`, `LD_PRELOAD`, `LD_AUDIT`, `GCONV_PATH`, `DYLD_LIBRARY_PATH`, `DYLD_FALLBACK_LIBRARY_PATH`, `DYLD_FRAMEWORK_PATH`, `DYLD_FALLBACK_FRAMEWORK_PATH`, `DYLD_VERSIONED_LIBRARY_PATH`, `DYLD_VERSIONED_FRAMEWORK_PATH`, `DYLD_ROOT_PATH` and `DYLD_INSERT_LIBRARIES`. A list that is not set is left unset. An entry stays when it is absolute, can be entered at the start and is not inside the project or the fork copy of the box, `~/.claude`, `~/.config/gh`, Cleat's config directory, `/proc`, `/dev` or (on a Mac) `/.vol`. A project that holds your home folder (Cleat started in your home folder or in `/`) is no such root: its box writes all of your home folder anyway. Cleat decides that by identity: it asks the kernel whether two paths are one folder, so neither a spelling nor a link hides the project. An entry that stays is written exactly as you wrote it. An empty entry goes too: the loader reads it as the working directory. So does an entry written with a tilde (only bash reads it as your home), an element of a loader list that holds a dollar sign (glibc reads it as a token) and an element of `LD_LIBRARY_PATH` that holds a semicolon (glibc parts the list there too). A bare library name stays in `LD_PRELOAD` and `LD_AUDIT` only, where the loader looks it up through the cleaned folders. It goes from `DYLD_INSERT_LIBRARIES`, which macOS opens from the working directory. A `PATH` with nothing left gets the system's four folders. Every other list with nothing left is unset. `TMPDIR`, where Cleat writes its scratch files, is judged as one folder by the same rule. It is kept exactly as you wrote it when it passes and unset when it does not, a `TMPDIR` under `/dev` (a `/dev/shm`) too. With `TMPDIR` unset Cleat names `/tmp` for the scratch files it names itself. The others go where `mktemp` puts them by default. A project that is `/tmp` or holds it is written by its box anyway. The python start of the forward is cleaned as said above. What stays yours: a `PATH` entry, a list element or a `TMPDIR` that is a link outside the project and leads through a link inside it. Cleat sees the folder it reaches at the start and the box can turn the inner link while Cleat runs. A command you type yourself in a shell whose `PATH` holds a folder of the project runs what the box wrote there. So do the bash and the cleat that shell picks before Cleat runs. A host tool or library that is itself a link into the project runs what the box left there: Cleat judges the folders of a list, not each file in them. A version manager shim (asdf, mise, pyenv) reads the files of the working directory. Cleat starts its host tools while it stands in the project, so the files the box wrote there steer such a shim for those tools. The python of the forward is the exception: it is started from `/`. Any other variable that points a tool into the project (`BASH_ENV`, `PERL5OPT`, `DOCKER_CONFIG`, `GIT_CONFIG_GLOBAL` and the like) is left as it is. A file under `~/.claude` that your host settings name as a command (a status line script, a key helper) can be rewritten by the box. Your own Claude Code then runs it. If the folder of `docker` is one Cleat leaves out (you started it in `/usr/local/bin`), Cleat says so on stderr and names the folder instead of offering to install Docker. If you wrote that folder with a tilde, Cleat says that only bash reads a tilde in `PATH` and asks for the folder as a full path. Cleat reads names and numbers by ASCII in every locale: before anything else it sets `LC_COLLATE=C` and moves a `LC_ALL` that names a locale into `LANG` and the other categories, so its host tools and your host hooks start with that collation while a box still gets the locale variables you named for it.
+Cleat also leaves the project's folders out of its own `PATH` and the loader's lists when it starts. What that covers and what stays yours is under [Host environment](#host-environment).
 
 **The fallback is socat. It relays.** On a host with no python3 Cleat uses socat, a raw pipe in both directions. There the box's answer goes to your browser as it is, so a box that was taken over could send your browser to a page or a URL of its own choosing during a sign-in. The whole request of your browser goes into the box too, with the cookies your browser holds for `localhost`. That is kept on purpose. Cleat is a development tool first, not a maximal sandbox. A working sign-in on a bare host matters more here. Install python3 to close it. A python3 that is found and does not start, such as the stub of a Mac without the Command Line Tools, counts as none: Cleat tries socat. So does a python3 that is reachable only through the project, such as one in an environment inside it or one a version manager serves for a pin that only the project has: the forward then takes socat or cannot start. With neither tool nothing binds and the browser is not opened. When the session ends Cleat says it could not start its sign-in forward. Finish the sign-in by pasting the code Claude Code shows.
 
 **Cleat checks the origin first.** A box that can aim your host browser anywhere is a box that can aim it at your own logged-in accounts, so the URL is opened only when its origin is on a list Cleat ships. Every login Cleat knows about is on that list by default and there is nothing to configure. A login at any other origin is refused and printed in full for you to open by hand when the session, `cleat shell` or `cleat login` ends, with the one command that allows it next time. By default a device-flow page or a plain link is never auto-opened, whatever its origin. You click the link the tool prints, so it is never reported as refused:
 
 ```bash
-cleat browser origins                  # what your sandbox is allowed to open
+cleat browser origins                  # what a box is allowed to open
 cleat browser allow auth.example.com   # add one, for every box
 ```
 
@@ -1479,7 +1504,7 @@ ln -sf "$(pwd)/bin/cleat" ~/.local/bin/cleat
 
 ### Container naming
 
-Each container is named `cleat-<dirname>-<hash>` where the hash is derived from the full absolute path of the project directory. This means two projects with the same directory name (e.g. `~/code/client-a/api` and `~/code/client-b/api`) get separate containers automatically. The container name is printed before every session so you always know which sandbox you're in.
+Each container is named `cleat-<dirname>-<hash>` where the hash is derived from the full absolute path of the project directory. This means two projects with the same directory name (e.g. `~/code/client-a/api` and `~/code/client-b/api`) get separate containers automatically. The container name is printed before every session so you always know which box you're in.
 
 ### Rebuilding after Claude Code updates
 

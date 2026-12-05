@@ -164,8 +164,8 @@ asks within the deadline fails the step with those words. This is what keeps the
 passes on a fifth of one core.
 
 bash leaves line mode a moment before its read begins. A trapped INT in that moment is only noted and the read waits
-for the next key, on bash 3.2 and bash 5 alike. A blind driver (macOS) sent its Ctrl-C the instant the terminal left
-line mode: `session-ctrl-c` stood for twenty seconds on a macOS runner in CI run 12. So a key that raises a signal
+for the next key, on bash 3.2 and bash 5 alike. A blind driver (macOS) sent its Ctrl-C as soon as it saw the terminal out of
+line mode, which can be that moment: `session-ctrl-c` stood for twenty seconds on a macOS runner in CI run 12. So a key that raises a signal
 (Ctrl-C, Ctrl-\, Ctrl-Z) also waits until the program has asked for a tenth of a second with nothing written,
 with `/proc` to ask or without.
 

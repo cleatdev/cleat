@@ -940,9 +940,10 @@ class Session:
         noted (bash 3.2 runs such a trap at once only from inside the read,
         bash 5 looks for it just before the read and not again). The read
         then waits for the next key and the screen stands as if Ctrl-C had
-        never come. A blind driver sent its Ctrl-C the instant the terminal
-        left line mode, which is that very moment: a macOS runner of CI
-        stood that way for twenty seconds. Where /proc tells, a program that
+        never come. A blind driver sent its Ctrl-C as soon as it saw the
+        terminal out of line mode (it looks every few milliseconds), which
+        can be that very moment: a macOS runner of CI stood that way for
+        twenty seconds. Where /proc tells, a program that
         sleeps is in its read nearly always, but a program that sleeps in
         that moment for another reason is not. So the hold is the same for
         both. A person presses Ctrl-C long after the read began, which is

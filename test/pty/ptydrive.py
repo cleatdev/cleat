@@ -91,6 +91,10 @@ WHEN A KEY IS SENT
   There the driver waits. Where /proc tells (Linux) the program must
   also be asleep, which is what blocked in a read looks like. A program that
   never asks within the deadline fails the step with those words.
+  bash leaves line mode a moment before its read begins and a Ctrl-C in that
+  moment waits for the next key too. Nothing outside the program shows that
+  moment, so a key that raises a signal (Ctrl-C, Ctrl-\, Ctrl-Z) also waits
+  until the program has asked a tenth of a second with nothing written.
   Every terminal echoes before the program in it has started. Nothing tells
   a driver on macOS (or one run with PTYDRIVE_BLIND=1) that the program is
   still busy. On Linux a program that waits for a child reads as asleep. So
@@ -567,6 +571,11 @@ QUIET_BLIND = 0.1   # asks: the same where nothing shows it (macOS)
 # without a word still gets its key long before the walk would give up.
 FIRST_WORD = 5.0
 ESC_GIVE_UP = 3.0   # an ESC that draws nothing is taken as read after this
+# A key the terminal turns into a signal (Ctrl-C, Ctrl-\, Ctrl-Z) waits until
+# the program has asked for this long with nothing written (see
+# _hold_signal_key). The moment it guards is a few microseconds long.
+SIGNAL_KEYS = b"\x03\x1c\x1a"
+SIGNAL_QUIET = 0.1
 # PTYDRIVE_BLIND=1 makes the driver as blind as it is on a Mac: /proc is never
 # asked, so nothing tells whether the program runs or sleeps. For the tests
 # that hold on Linux what a walk does on a host with no /proc.
@@ -922,6 +931,39 @@ class Session:
                 elif now - still_since >= quiet:
                     return
 
+    def _hold_signal_key(self):
+        """Hold a key that raises a signal until the program has asked, with
+        nothing written, for SIGNAL_QUIET seconds.
+
+        bash changes the terminal's modes as its read begins and only then
+        reaches the read itself. A trapped INT that lands in between is only
+        noted (bash 3.2 runs such a trap at once only from inside the read,
+        bash 5 looks for it just before the read and not again). The read
+        then waits for the next key and the screen stands as if Ctrl-C had
+        never come. A blind driver sent its Ctrl-C the instant the terminal
+        left line mode, which is that very moment: a macOS runner of CI
+        stood that way for twenty seconds. Where /proc tells, a program that
+        sleeps is in its read nearly always, but a program that sleeps in
+        that moment for another reason is not. So the hold is the same for
+        both. A person presses Ctrl-C long after the read began, which is
+        what this walk stands for."""
+        end = time.monotonic() + self.deadline
+        still_since = None
+        while self.rc is None:
+            if self.pump(0.005):
+                still_since = None
+            elif self.emu.idle() and self._asking():
+                now = time.monotonic()
+                if still_since is None:
+                    still_since = now
+                elif now - still_since >= SIGNAL_QUIET:
+                    return
+            else:
+                still_since = None
+            if time.monotonic() >= end:
+                raise WalkError("the program did not ask in quiet for %g seconds within %g seconds, so a key that raises a signal was not sent"
+                                % (SIGNAL_QUIET, self.deadline))
+
     def _write(self, data, at_once=False):
         if self.master is None:
             raise WalkError("a key was sent after the terminal was hung up")
@@ -934,6 +976,8 @@ class Session:
             # last bytes of a frame are the ones that put its cursor back.
             while self.pump(0):
                 pass
+            if any(b in SIGNAL_KEYS for b in data):
+                self._hold_signal_key()
         if self.rc is not None:
             self.drain()
             raise WalkError("the program had ended with status %s before a key was sent" % self.rc)

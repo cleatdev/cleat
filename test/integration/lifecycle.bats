@@ -169,11 +169,20 @@ EOF
   cname="$(int_cname)"
 
   # The entrypoint adds coder to the socket's owning group at container start so
-  # coder can reach the mounted /var/run/docker.sock. Against a freshly started
-  # real container the daemon side can take a moment to become reachable, so poll
-  # a few seconds before asserting: a single 0ms probe raced container startup
-  # and flaked in CI. This still fails hard (with diagnostics) if coder genuinely
-  # cannot connect; it only tolerates the sub-second startup settle.
+  # coder can reach the mounted /var/run/docker.sock. It does so last, after
+  # chown -R ~/.local, which copies the whole Claude Code binary (about 400 MB)
+  # into a fresh box's writable layer and syncs it. A non-interactive run does
+  # not heal the group from the host, so until the entrypoint ends nothing has
+  # added it. On a slow runner disk that took longer than the five seconds this
+  # test used to poll, and CI run 12 failed with coder outside the group. Wait
+  # until the entrypoint has handed over to su (the child of the init), bounded
+  # at two minutes, then probe. This still fails hard (with diagnostics) if
+  # coder cannot connect once the entrypoint is done.
+  local ep="" i
+  for i in $(seq 1 240); do
+    ep="$(docker exec "$cname" sh -c 'for c in $(cat /proc/1/task/1/children 2>/dev/null); do tr "\0" " " < "/proc/$c/cmdline"; echo; done' 2>/dev/null)" || ep=""
+    case "$ep" in *entrypoint.sh*) sleep 0.5 ;; *) break ;; esac
+  done
   local ok=""
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker exec "$cname" runuser -u coder -- docker version >/dev/null 2>&1; then ok=1; break; fi
@@ -187,6 +196,7 @@ EOF
     else
       echo "DIAG host-sock:  $(stat -f '%g %Su:%Sg %Lp' /var/run/docker.sock 2>&1)"
     fi
+    echo "DIAG entrypoint: ${ep:-none}"
     echo "DIAG in-sock:    $(docker exec "$cname" stat -c '%g %U:%G %a' /var/run/docker.sock 2>&1)"
     echo "DIAG coder-id:   $(docker exec "$cname" id coder 2>&1)"
     echo "DIAG runuser-id: $(docker exec "$cname" runuser -u coder -- id 2>&1)"

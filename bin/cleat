@@ -23537,6 +23537,12 @@ _maybe_run_setup() {
 
   _wait_for_coder_remap "$cname"
   _SETUP_ATTEMPTED="${_SETUP_ATTEMPTED}|$cname|"
+  # The payload runs as coder, so under the docker cap it needs the socket's
+  # group like a session does. The entrypoint adds coder to it only after its
+  # ownership fixups, and on a fresh box chown -R ~/.local copies the whole
+  # Claude Code binary into the writable layer first. On a slow disk that took
+  # longer than a payload waits, and its docker commands were refused.
+  _ensure_docker_access "$cname"
 
   local caps_file count
   caps_file="$(_project_caps_file "$project")"

@@ -93,7 +93,7 @@ WHEN A KEY IS SENT
   never asks within the deadline fails the step with those words.
   bash leaves line mode a moment before its read begins and a Ctrl-C in that
   moment waits for the next key too. Nothing outside the program shows that
-  moment, so a key that raises a signal (Ctrl-C, Ctrl-\, Ctrl-Z) also waits
+  moment, so a key that raises a signal (Ctrl-C, Ctrl-Z, Ctrl-backslash) also waits
   until the program has asked a tenth of a second with nothing written.
   Every terminal echoes before the program in it has started. Nothing tells
   a driver on macOS (or one run with PTYDRIVE_BLIND=1) that the program is

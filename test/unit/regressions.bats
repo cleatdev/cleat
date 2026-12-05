@@ -17758,3 +17758,26 @@ _m3_blob() {
   run test "$heal" -lt "$payload"
   assert_success
 }
+
+# The Python helpers of the tests run under whatever python3 a runner has, from
+# 3.9 up. Python 3.12 and later print a SyntaxWarning for a backslash that
+# begins no escape. A docstring of the pty driver that named Ctrl-backslash
+# with a bare backslash put that warning into the output of every walk, where
+# 31 tests of this file compare whole lines. Python 3.11 says nothing, so the
+# box and the bottles passed and every leg of CI failed. So every helper must
+# compile with warnings raised as errors, which the older versions do too.
+# Proven by hand: with the bare backslash back in ptydrive.py this test fails
+# under Python 3.11 with `invalid escape sequence`.
+@test "regression v1.6.0: a Python helper of the tests printed a SyntaxWarning into every walk under Python 3.12 and later" {
+  local f n=0
+  for f in "$PROJECT_ROOT"/test/pty/*.py "$PROJECT_ROOT"/test/e2e/lib/*.py "$PROJECT_ROOT"/test/gateway/*.py "$PROJECT_ROOT"/docker/gateway/*.py; do
+    [ -f "$f" ] || continue
+    n=$((n + 1))
+    run python3 -W error -c 'import sys
+with open(sys.argv[1], encoding="utf-8") as h:
+    compile(h.read(), sys.argv[1], "exec")' "$f"
+    assert_success
+  done
+  run test "$n" -ge 10
+  assert_success
+}

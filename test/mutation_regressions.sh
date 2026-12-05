@@ -28921,6 +28921,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cpa_w2_caged_boxes_host_form" "the boxes a policy or its removal names print a workspace under host_mnt" "$CLI" "$REGRESSIONS"
 
+# v1.6.0: a [setup] payload under the docker cap ran before the entrypoint gave
+# coder the socket's group, which a fresh box reaches only after copying the
+# Claude Code binary up. Reverting the fix drops the heal before the payload.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_run_setup()/,/^}$/{
+  /^  _ensure_docker_access "[$]cname"$/d
+}
+SED
+try "v1.6.0_setup_docker_sock_heal" "a setup payload under the docker cap ran before coder had the socket" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

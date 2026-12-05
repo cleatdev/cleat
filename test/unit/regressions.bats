@@ -17723,3 +17723,38 @@ _m3_blob() {
   run _egress_caged_boxes
   assert_output "cleat-b-22222222 strict /work/b"
 }
+
+@test "regression v1.6.0: a setup payload under the docker cap ran before coder had the socket's group" {
+  # The entrypoint adds coder to the socket's group only after chown -R
+  # ~/.local, which copies the 400 MB Claude Code binary into a fresh box's
+  # writable layer first. On a slow disk that outlasted the steps before the
+  # payload, so a docker command in [setup] was refused. Measured in a bottle
+  # with the box writes held to 60 MB/s: five payloads of five were refused
+  # before the heal and five of five reached the daemon after it. The payload
+  # exec now follows the root heal every session runs.
+  mkdir -p "$TEST_TEMP/project"
+  local cn
+  cn="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cn"
+  ACTIVE_CAPS=(docker)
+  _wait_for_coder_remap() { true; }
+  _egress_require() { return 0; }
+  _SETUP_DECLARED=1; _SETUP_TRUSTED=1
+  _build_setup_payload() { printf 'docker pull busybox\n'; }
+  _setup_payload_hash() { printf 'h1'; }
+  _trust_lookup_setup() { printf 'h1'; }
+  run _maybe_run_setup "$cn" "$TEST_TEMP/project" main 1
+  assert_success
+  local heal payload
+  # The heal is one exec of a script over several lines: its usermod line.
+  heal="$(grep -n 'usermod -aG "[$]owner" coder' "$DOCKER_CALLS")" || heal=""
+  heal="${heal%%:*}"
+  payload="$(grep -n "^docker exec .* $cn runuser -u coder -- bash -e " "$DOCKER_CALLS")" || payload=""
+  payload="${payload%%:*}"
+  run test -n "$heal"
+  assert_success
+  run test -n "$payload"
+  assert_success
+  run test "$heal" -lt "$payload"
+  assert_success
+}

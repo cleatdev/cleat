@@ -1799,6 +1799,56 @@ print(keys[-1] - keys[0])' "$PTY_TAPE"
   fi
 }
 
+@test "egress pty: a Ctrl-C waits until the program has asked a tenth of a second, so it never lands between the change of the terminal's modes and the read" {
+  # bash takes the terminal out of line mode as its read begins and reaches
+  # the read itself a moment later. A trapped INT in that moment is only
+  # noted and the read waits for the next key, so the screen stands as if
+  # Ctrl-C had never come. A blind driver sent its Ctrl-C the instant the
+  # terminal left line mode: the walk session-ctrl-c of a macOS runner stood
+  # that way for twenty seconds. The program here is that read in small,
+  # with the moment made 30 milliseconds long: an INT before its read is
+  # noted and waits for a key, one inside its read ends it with 130. A
+  # sleep in that moment reads as asleep to /proc, so the walk holds with
+  # /proc to ask as well. What bounds this test: the driver holds for 100
+  # milliseconds, the moment is 30.
+  PTY_CLI=bash
+  cat > "$TEST_TEMP/read_gap.py" << 'PY'
+import os, signal, sys, termios, time
+fd = 0
+old = termios.tcgetattr(fd)
+st = {"in_read": False, "noted": False}
+def on_int(sig, frame):
+    if st["in_read"]:
+        raise SystemExit(130)
+    st["noted"] = True
+signal.signal(signal.SIGINT, on_int)
+os.write(1, b"ready> ")
+new = termios.tcgetattr(fd)
+new[3] &= ~(termios.ICANON | termios.ECHO)
+new[6][termios.VMIN] = 1
+new[6][termios.VTIME] = 0
+termios.tcsetattr(fd, termios.TCSADRAIN, new)
+time.sleep(0.03)
+st["in_read"] = True
+try:
+    k = os.read(fd, 1)
+finally:
+    termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    os.write(1, b"\r\n")
+sys.exit(130 if st["noted"] else 0)
+PY
+  export PTYDRIVE_BLIND=1
+  PTYDRIVE_DEADLINE=3 run pty_walk 10x40 -c 'exec python3 "$0"' "$TEST_TEMP/read_gap.py" -- "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  unset PTYDRIVE_BLIND
+  PTYDRIVE_DEADLINE=3 run pty_walk 10x40 -c 'exec python3 "$0"' "$TEST_TEMP/read_gap.py" -- "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+}
+
 @test "egress pty: the rules refuse the alternate screen, a cursor address and a whole-screen erase in every walk and let only a small program of the instrument off" {
   PTY_CLI=bash
   # Each small program breaks the rule screen and no other.

@@ -817,7 +817,10 @@ inventory_check() {
         '> '*)
           if [ "$kind" = images ]; then
             case "$name" in
-              "$E2E_CAND_TAG"|"$REL_IMAGE"|"${GWIMG%%@*}:"*) say "  kept for the next run: image $name" ;;
+              # The last name is the image of the version under test. Once
+              # that version is released the yes of O05 pulls it, so it is a
+              # product of the run and saves the next one the pull.
+              "$E2E_CAND_TAG"|"$REL_IMAGE"|"${GWIMG%%@*}:"*|"ghcr.io/cleatdev/cleat:v$CLI_VERSION") say "  kept for the next run: image $name" ;;
               *) INV_BAD=$((INV_BAD + 1)); say "  LEFT BEHIND by this run: image $name" ;;
             esac
           else

@@ -74,6 +74,51 @@ ci_refusal() {
   refute_output --partial ".cleat-e2e-owned"
 }
 
+# The inventory of the teardown, held against lists a test writes: the
+# function is taken out of the script and run with no engine. Prints what it
+# said and how many objects it counted as left behind.
+owned_inventory() {                      # <logs dir>
+  bash -c '
+    say() { printf "%s\n" "$*"; }
+    LOGS="$1"
+    E2E_CAND_TAG="cleat-e2e-owned:candidate"
+    REL_IMAGE="ghcr.io/cleatdev/cleat:v9.8.6"
+    GWIMG="ghcr.io/cleatdev/cleat-gateway@sha256:0123"
+    CLI_VERSION="9.8.7"
+    eval "$(sed -n "/^INV_BAD=0\$/,/^}\$/p" "$2")"
+    inventory_check
+    printf "left behind: %s\n" "$INV_BAD"
+  ' _ "$1" "$PROJECT_ROOT/test/e2e/egress-owned.sh"
+}
+
+@test "owned cases: the image the refresh pulls for the version under test is kept for the next run and any other new image is left behind" {
+  # From the day v1.6.0 was tagged its image was on the registry. The yes of
+  # O05 pulled it and the inventory called it left behind, so a run with 18
+  # cases of 18 ok ended FAIL on the runner of CI.
+  local inv="$TEST_TEMP/inv" k
+  mkdir -p "$inv"
+  for k in containers volumes networks images; do
+    : > "$inv/inv.$k.before"
+    : > "$inv/inv.$k.after"
+  done
+  printf '%s\n' "cleat:latest" > "$inv/inv.images.before"
+  printf '%s\n' "cleat-e2e-owned:candidate" "cleat:latest" "ghcr.io/cleatdev/cleat-gateway:v1" \
+    "ghcr.io/cleatdev/cleat:v9.8.6" "ghcr.io/cleatdev/cleat:v9.8.7" > "$inv/inv.images.after"
+  run owned_inventory "$inv"
+  assert_success
+  assert_line "  kept for the next run: image ghcr.io/cleatdev/cleat:v9.8.7"
+  assert_line "  kept for the next run: image ghcr.io/cleatdev/cleat:v9.8.6"
+  assert_line "left behind: 0"
+  # Another version of the same image is nothing this run should have made.
+  printf '%s\n' "cleat:latest" "ghcr.io/cleatdev/cleat:v9.8.7" "ghcr.io/cleatdev/cleat:v9.8.8" > "$inv/inv.images.after"
+  printf '%s\n' "cleat-e2e-stray" > "$inv/inv.containers.after"
+  run owned_inventory "$inv"
+  assert_success
+  assert_line "  LEFT BEHIND by this run: image ghcr.io/cleatdev/cleat:v9.8.8"
+  assert_line "  LEFT BEHIND by this run: containers cleat-e2e-stray"
+  assert_line "left behind: 2"
+}
+
 @test "owned cases: the bite script and the CI legs script list what they hold and ask docker nothing" {
   run "$PROJECT_ROOT/test/e2e/prove-owned-bites.sh" --list
   assert_success

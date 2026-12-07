@@ -1805,45 +1805,56 @@ print(keys[-1] - keys[0])' "$PTY_TAPE"
   # noted and the read waits for the next key, so the screen stands as if
   # Ctrl-C had never come. A blind driver sent its Ctrl-C the instant the
   # terminal left line mode: the walk session-ctrl-c of a macOS runner stood
-  # that way for twenty seconds. The program here is that read in small,
-  # with the moment made 30 milliseconds long: an INT before its read is
-  # noted and waits for a key, one inside its read ends it with 130. A
-  # sleep in that moment reads as asleep to /proc, so the walk holds with
-  # /proc to ask as well. What bounds this test: the driver holds for 100
-  # milliseconds, the moment is 30.
+  # that way for twenty seconds. So the driver holds such a key until the
+  # program has asked for a tenth of a second.
+  #
+  # The program here measures that hold. It notes the time, leaves line mode,
+  # writes its word and reads. The walk waits for the word, so the driver
+  # first sees the program ask after the noted time and its hold ends a tenth
+  # of a second later at the earliest, on the same clock. A Ctrl-C that comes
+  # sooner ends the program with 3, one that comes after the hold with 130.
+  # Nothing here is a race: a machine that stands still makes the time
+  # longer, never shorter.
+  #
+  # The first form of this test was one. Its program slept 30 milliseconds
+  # between the change of modes and the read and a Ctrl-C in that moment made
+  # it wait for a key for good. The driver's 100 milliseconds left 70 to
+  # spare. On the day of v1.6.0 a macOS runner stood still for longer and the
+  # walk read "the program was still running 3 seconds on".
   PTY_CLI=bash
-  cat > "$TEST_TEMP/read_gap.py" << 'PY'
+  cat > "$TEST_TEMP/read_hold.py" << 'PY'
 import os, signal, sys, termios, time
 fd = 0
 old = termios.tcgetattr(fd)
-st = {"in_read": False, "noted": False}
+st = {"t0": None}
 def on_int(sig, frame):
-    if st["in_read"]:
-        raise SystemExit(130)
-    st["noted"] = True
+    if st["t0"] is None:
+        raise SystemExit(5)
+    raise SystemExit(130 if time.monotonic() - st["t0"] >= 0.09 else 3)
 signal.signal(signal.SIGINT, on_int)
-os.write(1, b"ready> ")
 new = termios.tcgetattr(fd)
 new[3] &= ~(termios.ICANON | termios.ECHO)
 new[6][termios.VMIN] = 1
 new[6][termios.VTIME] = 0
-termios.tcsetattr(fd, termios.TCSADRAIN, new)
-time.sleep(0.03)
-st["in_read"] = True
+st["t0"] = time.monotonic()
 try:
-    k = os.read(fd, 1)
+    termios.tcsetattr(fd, termios.TCSADRAIN, new)
+    os.write(1, b"ready> ")
+    os.read(fd, 1)
 finally:
     termios.tcsetattr(fd, termios.TCSADRAIN, old)
     os.write(1, b"\r\n")
-sys.exit(130 if st["noted"] else 0)
+sys.exit(4)
 PY
   export PTYDRIVE_BLIND=1
-  PTYDRIVE_DEADLINE=3 run pty_walk 10x40 -c 'exec python3 "$0"' "$TEST_TEMP/read_gap.py" -- "key:<CTRL-C>" exit
+  run pty_walk 10x40 -c 'exec python3 "$0"' "$TEST_TEMP/read_hold.py" -- "wait:ready" "key:<CTRL-C>" exit
   assert_success
   run pty_verdict
   assert_output "exit 130, terminal sane"
+  # With /proc to ask the hold is the same: a program that sleeps is in its
+  # read nearly always, never beyond doubt.
   unset PTYDRIVE_BLIND
-  PTYDRIVE_DEADLINE=3 run pty_walk 10x40 -c 'exec python3 "$0"' "$TEST_TEMP/read_gap.py" -- "key:<CTRL-C>" exit
+  run pty_walk 10x40 -c 'exec python3 "$0"' "$TEST_TEMP/read_hold.py" -- "wait:ready" "key:<CTRL-C>" exit
   assert_success
   run pty_verdict
   assert_output "exit 130, terminal sane"

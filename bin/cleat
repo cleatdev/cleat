@@ -17512,8 +17512,9 @@ _egress_status_no_editor() {             # <cname>
 
 # Off a terminal a block of many lines is taken whole and written at once.
 # Written line by line into the user's pipe, a reader that left early (head)
-# failed the next write: bash 3.2 said "write error: Broken pipe" and bash 5
-# died of the signal. The function runs in a command substitution with the
+# failed the next write: cleat died of SIGPIPE, or said "write error: Broken
+# pipe" where SIGPIPE was ignored when it started (bash 3.2 and bash 5 alike,
+# measured on Linux). The function runs in a command substitution with the
 # errexit of its caller, set there outside any list that would mute it. A
 # trap keeps its status and every byte, the blank line at the end too, which
 # a substitution would drop. The write runs in a subshell whose stderr goes

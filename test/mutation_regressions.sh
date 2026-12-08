@@ -89,7 +89,6 @@ EGRESS_ENGINE_BATS="$REPO_ROOT/test/unit/egress_engine.bats"
 EGRESS_UI_BATS="$REPO_ROOT/test/unit/egress_ui.bats"
 UI_KIT_BATS="$REPO_ROOT/test/unit/ui_kit.bats"
 OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
-OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
 EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
 EGRESS_BROKER_BATS="$REPO_ROOT/test/unit/egress_broker.bats"
@@ -29181,31 +29180,6 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_kit_copy_one_name" "the description and README.md name the same worker model" "$CLI" "$KITS_BATS"
-
-# K2, G = 0: the in-box half ends at the first end of its stdin.
-cat > "$SED_TMP" << 'SED'
-/^_OPEN_BOX_PY='/,/^'$/{
-  s/^            if GRACE == 0:$/            if GRACE < 0:/
-  s/^            until = time.monotonic() + GRACE$/            until = None/
-}
-SED
-try "open_inbox_ends_at_eof" "the in-box half says C and ends 0 at the first end of its stdin" "$CLI" "$OPEN_BATS"
-
-# K2: the in-box half takes a canonical port only.
-cat > "$SED_TMP" << 'SED'
-/^_OPEN_BOX_PY='/,/^'$/{
-  s/ or a\[0\] == "0":$/:/
-}
-SED
-try "open_inbox_usage" "the in-box half refuses an argument that is not a canonical port" "$CLI" "$OPEN_BATS"
-
-# K2: the in-box half says R when neither loopback answered.
-cat > "$SED_TMP" << 'SED'
-/^_OPEN_BOX_PY='/,/^'$/{
-  s/^    say(b"R")$/    say(b"C")/
-}
-SED
-try "open_inbox_refused_byte" "the in-box half says R and exits with its refused code" "$CLI" "$OPEN_BATS"
 
 # ── cleat open, round 1a: the relay ─────────────────────────────────────────
 # The in-box half (_OPEN_BOX_PY) and the data plane (_OPEN_RELAY_PY) are

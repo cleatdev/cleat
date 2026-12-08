@@ -17770,7 +17770,7 @@ _m3_blob() {
 # under Python 3.11 with `invalid escape sequence`.
 @test "regression v1.6.0: a Python helper of the tests printed a SyntaxWarning into every walk under Python 3.12 and later" {
   local f n=0
-  for f in "$PROJECT_ROOT"/test/pty/*.py "$PROJECT_ROOT"/test/e2e/lib/*.py "$PROJECT_ROOT"/test/gateway/*.py "$PROJECT_ROOT"/docker/gateway/*.py; do
+  for f in "$PROJECT_ROOT"/test/pty/*.py "$PROJECT_ROOT"/test/e2e/lib/*.py "$PROJECT_ROOT"/test/gateway/*.py "$PROJECT_ROOT"/docker/gateway/*.py "$PROJECT_ROOT"/test/fixtures/*.py; do
     [ -f "$f" ] || continue
     n=$((n + 1))
     run python3 -W error -c 'import sys

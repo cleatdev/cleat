@@ -11390,6 +11390,130 @@ PYEOF
   return "$_ACP_NO_BACKEND_RC"
 }
 
+# ── cleat open: the relay ────────────────────────────────────────────────────
+# `cleat open <port>` puts a port of a box on this machine's loopback. Two
+# programs carry the bytes: the data plane on the host (_OPEN_RELAY_PY) and
+# the in-box half (_OPEN_BOX_PY) that the data plane starts once per accepted
+# connection with `docker exec -i`. Nothing here is a verb yet: the command,
+# its supervisor and its state come in a later round and only call what is
+# below. The rulings are A1-17 to A1-29 of the design and K1, K2, K5, K7(b),
+# K8 and K14 of the lead (concept/30 once promoted).
+#
+# The exit codes of the in-box half (K2). The data plane only needs to know
+# that a code is not 0. Tests read these to hold the program to them.
+_OPEN_BOX_RC_OK=0
+_OPEN_BOX_RC_USAGE=64
+_OPEN_BOX_RC_REFUSED=75
+
+# The in-box half (A1-24 without its first clause, K1, K2). It runs in the box
+# as `/usr/bin/python3 -I -S -c "$_OPEN_BOX_PY" <box port>` under one
+# `docker exec -i -u coder <container id>` per connection.
+# - Its one argument is the box port in canonical decimal, 1 to 65535.
+#   Anything else exits _OPEN_BOX_RC_USAGE with no byte written anywhere.
+# - It connects to 127.0.0.1 and then to ::1 of that port BEFORE it reads one
+#   byte of stdin, so a refusal on one loopback never eats the request (R-4).
+# - Then it writes one byte to stderr: C when it connected, R when neither
+#   loopback answered. After R it exits _OPEN_BOX_RC_REFUSED with no byte on
+#   stdout. The host reads the byte and the code only to reset its client.
+# - Then raw bytes both ways, at most 64 KiB read at a time. It ends 0 when the
+#   server ends or at the first end of its stdin. GRACE is the time it would
+#   read on after that end. It is 0, so it ends at once (G = 0 of K2).
+# Python 3.9 and later, standard library only, no single quote inside.
+_OPEN_BOX_PY='import os, select, socket, sys, time
+EXIT_OK = 0
+EXIT_USAGE = 64
+EXIT_REFUSED = 75
+GRACE = 0
+CHUNK = 65536
+def port_of(argv):
+    if len(argv) != 2:
+        return 0
+    a = argv[1]
+    if len(a) < 1 or len(a) > 5 or a[0] == "0":
+        return 0
+    for ch in a:
+        if ch not in "0123456789":
+            return 0
+    n = int(a)
+    if n > 65535:
+        return 0
+    return n
+def say(b):
+    try:
+        os.write(2, b)
+    except OSError:
+        pass
+port = port_of(sys.argv)
+if port == 0:
+    os._exit(EXIT_USAGE)
+srv = None
+for fam, addr in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+    try:
+        c = socket.socket(fam, socket.SOCK_STREAM)
+    except OSError:
+        continue
+    c.settimeout(5)
+    try:
+        c.connect((addr, port))
+    except OSError:
+        c.close()
+        continue
+    srv = c
+    break
+if srv is None:
+    say(b"R")
+    os._exit(EXIT_REFUSED)
+say(b"C")
+srv.settimeout(None)
+try:
+    srv.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+except OSError:
+    pass
+sf = srv.fileno()
+watch = [0, sf]
+until = None
+while True:
+    wait = None
+    if until is not None:
+        wait = until - time.monotonic()
+        if wait <= 0:
+            os._exit(EXIT_OK)
+    r = select.select(watch, [], [], wait)[0]
+    if 0 in r:
+        try:
+            d = os.read(0, CHUNK)
+        except OSError:
+            d = b""
+        if not d:
+            if GRACE == 0:
+                os._exit(EXIT_OK)
+            try:
+                srv.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            watch = [sf]
+            until = time.monotonic() + GRACE
+        else:
+            try:
+                srv.sendall(d)
+            except OSError:
+                os._exit(EXIT_OK)
+    if sf in r:
+        try:
+            d = srv.recv(CHUNK)
+        except OSError:
+            d = b""
+        if not d:
+            os._exit(EXIT_OK)
+        v = memoryview(d)
+        while v:
+            try:
+                n = os.write(1, v)
+            except OSError:
+                os._exit(EXIT_OK)
+            v = v[n:]
+'
+
 # Atomically claim the URL pending in the bridge file. Prints the URL and returns
 # 0 if THIS caller won the claim; returns 1 if there was nothing to claim. The
 # rename is atomic, so when several watchers race on the same bridge file (e.g.

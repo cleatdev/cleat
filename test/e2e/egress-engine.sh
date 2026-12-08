@@ -204,6 +204,10 @@ selected() {                             # <id>
 command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 command -v python3 >/dev/null 2>&1 || die "python3 is not on PATH"
 [ -n "$REAL_HOME" ] || die "HOME is not set"
+# The driver talks to the engine's own tools as the user, under the user's own
+# home and PATH. The cases run under the sandbox's HOME and under a PATH that
+# begins with stand-ins for open and osascript. A driver would inherit both.
+export CLEAT_E2E_USER_HOME="$REAL_HOME" CLEAT_E2E_USER_PATH="$PATH"
 
 ROOT="${CLEAT_E2E_ENGINE_ROOT:-$REAL_HOME/.cleat-e2e-engine}"
 case "$ROOT" in /*) ;; *) die "CLEAT_E2E_ENGINE_ROOT must be an absolute path: $ROOT" ;; esac
@@ -303,7 +307,7 @@ harness() {                              # <egress-real.sh args...>
 # counts as Claude Code by the same rule claude_count reads docker top with.
 box_signal_claude() {                    # <TERM|KILL>
   docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
-    a="$(tr "\0" "\n" < "$d/cmdline" 2>/dev/null | head -n 1)"
+    a="$(tr "\0" "\n" 2>/dev/null < "$d/cmdline" | head -n 1)"
     case "$a" in claude|*/claude) kill -'"$1"' "${d#/proc/}" 2>/dev/null ;; esac
   done; exit 0' >/dev/null 2>&1
 }
@@ -332,7 +336,7 @@ teardown() {
   [ "$TORN_DOWN" = 1 ] && return 0
   TORN_DOWN=1
   session_kill
-  rm -rf "$ROOT/shim"
+  rm -rf "$ROOT/shim" "$ROOT/open-docker"
   # After a start that failed the driver is not asked a second time: its
   # words are printed and the run ends on them.
   if [ "$ENGINE_LOST" = 0 ]; then engine_is_up || "$DRIVER" start >/dev/null 2>&1; fi
@@ -534,6 +538,22 @@ session_wait_end() {                     # <secs>
   done
   return 1
 }
+# What of docker and of the engine's own programs runs on this host, into the
+# case log: what a session that will not end is waiting on.
+host_procs() {                           # <label>
+  { printf -- '--- %s: the processes of docker and Docker Desktop on this host\n' "$1"
+    # shellcheck disable=SC2009
+    ps -axo pid=,ppid=,stat=,etime=,command= 2>/dev/null | grep -i -e docker -e virtualization -e cleat | grep -v -e 'grep -i' | cut -c1-220
+  } >> "$CASE_LOG"
+}
+# True when the driver says so in a line of its describe.
+driver_says() {                          # <pattern of grep>
+  local d
+  d="$("$DRIVER" describe 2>/dev/null)"
+  grep -q "$1" <<EOF
+$d
+EOF
+}
 # What the terminal showed, colour stripped, into OUT and the case log.
 session_text() {                         # <label>
   OUT="$(strip_ansi < "$S_RAW" 2>/dev/null | grep -v '^[[:space:]]*$')"
@@ -560,7 +580,7 @@ want_clean_end() {                       # <label>
 # requests a third party is sent and write into this case's log.
 probe_stop() {
   docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
-    if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[e]gress-probe.log"; then kill -KILL "${d#/proc/}" 2>/dev/null; fi
+    if tr "\0" " " 2>/dev/null < "$d/cmdline" | grep -q "[e]gress-probe.log"; then kill -KILL "${d#/proc/}" 2>/dev/null; fi
   done; exit 0' >/dev/null 2>&1
 }
 probe_start() {
@@ -739,6 +759,7 @@ c_G01() {
   PHASE=down-clean
   if ! session_wait_end 60; then
     session_text "a minute after the quit"
+    host_procs "a minute after the quit"
     fail "the session did not end by itself within a minute of the quit"
     session_kill
     return 0
@@ -809,13 +830,18 @@ c_G03() {
 
 # Step 3.1d and item 6 "the resume", with a deny saved while Docker was down.
 c_G04() {
-  local gs cs code
+  local gs cs code kept=""
   to_down_clean || { fail "the engine could not be stopped"; return 0; }
   xcl egress deny example.com
   want_has "Docker did not answer, so no running box was given the change" "the deny saved while down does not say so"
   eng start || { fail "the driver could not start the engine"; return 0; }
   BACK_AT="$(engine_now)"
   PHASE=unknown
+  # The two shapes of G03. An engine whose quit ends its machine before its
+  # containers starts the gateway again alone, before any resume. That one
+  # the resume has to keep, as G07 asks after a crash.
+  readings "after the reopen, before the resume"
+  [ "$R_GW" = running ] && kept="$(started_at "$GW")"
   if ! session_open t1 resume; then
     session_text "the resume that did not open"
     fail "cleat resume opened no session in the box"
@@ -829,9 +855,14 @@ c_G04() {
   want_not "Egress refused" "the resume says Egress refused"
   gs="$(started_at "$GW")"; cs="$(started_at "$CN")"
   printf -- '--- order: reopen %s, gateway started %s, box started %s\n' "$BACK_AT" "$gs" "$cs" >> "$CASE_LOG"
-  OUT="reopen $BACK_AT, gateway $gs, box $cs"
+  OUT="reopen $BACK_AT, gateway $gs (before the resume: ${kept:-not running}), box $cs"
   if [ -z "$gs" ] || [ "$gs" \> "$cs" ]; then fail "the gateway did not start before the box"; fi
-  [ ! "$gs" \< "$BACK_AT" ] || fail "the resume did not start the gateway again after the reopen"
+  if [ -n "$kept" ]; then
+    [ "$gs" = "$kept" ] || fail "the resume replaced the gateway the daemon had started again"
+    remark "the daemon started the gateway again alone and the resume kept it"
+  else
+    [ ! "$gs" \< "$BACK_AT" ] || fail "the resume did not start the gateway again after the reopen"
+  fi
   x "gw-admin path_ok" docker exec "$GW" /usr/local/bin/gw-admin path_ok
   want_has "true" "path_ok is not true after the resume"
   code="$(box_code example.com)"
@@ -848,12 +879,39 @@ c_G04() {
 
 # Step 3.1e. Whether cleat can start the engine itself is the driver's to say.
 c_G05() {
+  local pass="$ROOT/open-docker" lpath="$PATH"
   to_down_clean || { fail "the engine could not be stopped"; return 0; }
   S_RAW="$LOGS/$CASE_ID.t1.raw"
   rm -f "$S_RAW" "$S_RAW.status"
-  ( cd "$PROJ" && unset CLEAT_NO_AUTOSTART && exec python3 "$PTYHOLD" --out "$S_RAW" --max 240 -- "$CLEAT_COPY" resume ) >/dev/null 2>&1 &
+  if driver_says '^autostart: *yes'; then
+    # The PATH of the cases begins with an open that does nothing and ends
+    # with 1, so that no case opens a browser. Under it cleat said "Could not
+    # launch Docker Desktop" on the first run that got this far. The one call
+    # cleat makes to start the engine goes to the user's own open. Any other
+    # is refused as before.
+    # An application takes the environment of whoever opens it. Opened under
+    # the HOME of the cases, Docker Desktop came up as a new install of its
+    # own with no box and no image in it, cleat went on to pull one and the
+    # user's engine never came back. On a person's Mac cleat runs under the
+    # person's home, so the call goes out under the user's own here too.
+    rm -rf "$pass"
+    mkdir -p "$pass" || { fail "cannot create $pass"; return 0; }
+    cat > "$pass/open" <<'SH'
+#!/bin/sh
+[ "$*" = "-g -a Docker" ] || exit 1
+[ -n "${CLEAT_E2E_USER_HOME:-}" ] || exit 1
+HOME="$CLEAT_E2E_USER_HOME"
+PATH="$CLEAT_E2E_USER_PATH"
+export HOME PATH
+unset TMPDIR XDG_CONFIG_HOME
+exec open "$@"
+SH
+    chmod 0755 "$pass/open"
+    lpath="$pass:$PATH"
+  fi
+  ( cd "$PROJ" && unset CLEAT_NO_AUTOSTART && PATH="$lpath" exec python3 "$PTYHOLD" --out "$S_RAW" --max 240 -- "$CLEAT_COPY" resume ) >/dev/null 2>&1 &
   SESSION_PID=$!
-  if "$DRIVER" describe 2>/dev/null | grep -q '^autostart: *yes'; then
+  if driver_says '^autostart: *yes'; then
     # An engine cleat can start: it says so, waits and opens the session.
     local i=0
     while [ "$i" -lt 200 ] && ! session_ended && ! { engine_is_up && [ "$(claude_count)" -gt 0 ]; }; do sleep 1; i=$((i + 1)); done
@@ -862,9 +920,13 @@ c_G05() {
     want_has "Docker ready" "cleat does not say Docker is ready"
     want_not "Shim not listening" "the autostarted resume says Shim not listening"
     want_not "Egress refused" "the autostarted resume says Egress refused"
-    engine_is_up || fail "the engine is still down after cleat said it would start it"
+    if ! engine_is_up; then
+      host_procs "after cleat said it would start Docker"
+      fail "the engine is still down after cleat said it would start it"
+    fi
     PHASE=unknown
     session_kill
+    rm -rf "$pass"
   else
     # An engine that is root's to start: cleat names the command and stops.
     session_wait_end 60 || { session_text "a minute in"; fail "cleat resume with Docker down did not end within a minute"; session_kill; return 0; }
@@ -901,7 +963,16 @@ c_G06() {
       printf -- '--- a minute after the machine died: the processes of docker and Docker Desktop on this host\n'
       ps -axo pid=,ppid=,stat=,etime=,command= 2>/dev/null | grep -i -e docker -e virtualization -e cleat | grep -v -e 'grep -i' | cut -c1-220
     } >> "$CASE_LOG"
-    fail "the session did not end by itself within a minute of the machine dying"
+    # Docker Desktop stays up when its machine dies, behind an error dialog
+    # of its own, and holds the session's connection. On a real Mac the
+    # session stayed open until Docker Desktop was quit (the sitting of
+    # 2026-12-01). Its driver says so. An engine that goes away whole ends
+    # the session and a driver of such an engine says nothing of the kind.
+    if driver_says '^crash leaves a session: *open'; then
+      remark "the session stayed open after the machine died, as this driver says its engine leaves it"
+    else
+      fail "the session did not end by itself within a minute of the machine dying"
+    fi
     session_kill
   fi
   eng start || { fail "the driver could not start the engine"; return 0; }
@@ -1241,7 +1312,7 @@ c_G11() {
 # machine was.
 box_beats_signal() {                     # <STOP|CONT>
   docker exec -u 0 "$CN" sh -c 'for d in /proc/[0-9]*; do
-    if tr "\0" " " < "$d/cmdline" 2>/dev/null | grep -q "[c]leat-egress-shim --beats "; then kill -'"$1"' "${d#/proc/}" 2>/dev/null; fi
+    if tr "\0" " " 2>/dev/null < "$d/cmdline" | grep -q "[c]leat-egress-shim --beats "; then kill -'"$1"' "${d#/proc/}" 2>/dev/null; fi
   done; exit 0' >/dev/null 2>&1
 }
 gw_shim_age() { docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | sed -n 's/^ok last_shim_seen //p' | tr -d '\r'; }

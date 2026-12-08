@@ -31,7 +31,14 @@
 #           it on a hosted runner with no window clicked. When it is refused,
 #           or the engine still answers a minute later, the verb falls back
 #           to `docker desktop stop` and says so. Whether that command does
-#           to running containers what Quit does is not known either
+#           to running containers what Quit does is not known either.
+#           SEEN on the hosted runner (2026-12-08): the event is taken, the
+#           VM goes and the engine stops answering, but programs of the
+#           application run on for minutes. A session of cleat stayed open
+#           through that and a start found an application that still ran. A
+#           quit is over when nothing of the application runs, so the verb
+#           waits for that too and falls back the same way when it does not
+#           come. Its last line names what still runs after both
 #   crash   SIGKILL to the process that holds the VM. GUESSED: its name. The
 #           verb looks for com.docker.virtualization (the Apple
 #           Virtualization framework), com.docker.krun (Docker VMM),
@@ -82,6 +89,7 @@ ANSWER_BOUND="${CLEAT_E2E_DESKTOP_ANSWER:-20}"   # one docker info
 QUIT_WAIT="${CLEAT_E2E_DESKTOP_QUIT_WAIT:-60}"   # the quit event to take hold
 STOP_WAIT="${CLEAT_E2E_DESKTOP_STOP_WAIT:-180}"  # docker desktop stop
 DOWN_WAIT="${CLEAT_E2E_DESKTOP_DOWN_WAIT:-30}"   # the engine gone after it
+GONE_WAIT="${CLEAT_E2E_DESKTOP_GONE_WAIT:-30}"   # the application gone after the quit event
 CRASH_WAIT="${CLEAT_E2E_DESKTOP_CRASH_WAIT:-30}" # the engine to stop answering
 HEAL_WAIT="${CLEAT_E2E_DESKTOP_HEAL_WAIT:-45}"   # the engine back by itself
 START_WAIT="${CLEAT_E2E_DESKTOP_START_WAIT:-300}" # a start or a restart
@@ -97,14 +105,34 @@ esac
 if [ "$verb" = describe ]; then
   cat <<'EOF'
 driver: Docker Desktop on macOS. UNVERIFIED: written on Linux and never run on a Mac when it was committed.
-stop:   the quit Apple event to com.docker.docker, as Quit in the menu sends it. docker desktop stop when the event is refused or changes nothing in a minute.
+stop:   the quit Apple event to com.docker.docker, as Quit in the menu sends it. docker desktop stop when the event is refused, changes nothing in a minute or leaves the application running.
 crash:  SIGKILL to the process that holds the VM, found by its name among the programs inside Docker.app only. Docker Desktop itself stays up.
+crash leaves a session: open. Docker Desktop itself stays up behind its own error dialog and holds the connection of a session, as it did on a real Mac.
 freeze: not modelled. The verb fails. A lid sleep stays a step for a person.
 autostart: yes
 not shown by stop: a quit that a person cancels in a dialog. Nor whether docker desktop stop treats running containers as the menu does.
 not shown by crash: a Mac that loses power. The host stays up, so Docker Desktop may start the VM again by itself or show a dialog.
 EOF
   exit 0
+fi
+
+# The harness runs its cases under a HOME and a PATH of its own. The docker
+# CLI finds its desktop command through $HOME/.docker/cli-plugins. The PATH
+# of the cases begins with stand-ins for open and osascript that do nothing
+# and end with 1, so that the cleat under test opens no browser. So every
+# command here runs under the user's own home and the user's own PATH, which
+# the harness names in CLEAT_E2E_USER_HOME and CLEAT_E2E_USER_PATH. Under
+# those of the cases every stop and every restart of the first runs on a
+# runner read "docker: unknown command: docker desktop", the quit event and
+# the open ended with 1 and no word, and no case ever saw the engine go away
+# and come back.
+if [ -n "${CLEAT_E2E_USER_HOME:-}" ] && [ -d "$CLEAT_E2E_USER_HOME" ]; then
+  HOME="$CLEAT_E2E_USER_HOME"
+  export HOME
+fi
+if [ -n "${CLEAT_E2E_USER_PATH:-}" ]; then
+  PATH="$CLEAT_E2E_USER_PATH"
+  export PATH
 fi
 
 [ -f "$MARK" ] || die "refused: $MARK is missing, so this Docker Desktop is not one a test owns. This driver quits it and kills its VM, which ends every container on the Mac"
@@ -239,6 +267,14 @@ vm_pids() {
 }
 # True when anything of the application runs, the VM or not.
 app_running() { pgrep -f 'Docker\.app/Contents/MacOS/' >/dev/null 2>&1; }
+wait_app_gone() {                        # <secs>: 0 once nothing of the application runs
+  local end=$((SECONDS + $1))
+  while app_running; do
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 1
+  done
+  return 0
+}
 # What runs of Docker Desktop, for a message. Never fails.
 desktop_procs() {
   local out
@@ -271,6 +307,8 @@ case "$verb" in
       why="osascript ended with $rc"
     elif ! wait_down "$QUIT_WAIT"; then
       why="the engine still answered $QUIT_WAIT s after the quit Apple event"
+    elif ! wait_app_gone "$GONE_WAIT"; then
+      why="the application still ran $GONE_WAIT s after the quit Apple event"
     fi
     if [ -n "$why" ]; then
       how="docker desktop stop ($why)"
@@ -279,6 +317,7 @@ case "$verb" in
     fi
     left="$(vm_pids)"
     echo "stopped: by $how. Processes that hold a VM afterwards: ${left:-none}"
+    if app_running; then echo "still running of Docker Desktop afterwards: $(desktop_procs)"; fi
     ;;
 
   crash)

@@ -3096,6 +3096,12 @@ case "$1" in
     cat "$STUB/containers.list" 2>/dev/null
     exit 0 ;;
   desktop)
+    # The real CLI finds this command under $HOME/.docker/cli-plugins. A test
+    # that names the one home that has it gets the words of any other home.
+    if [ -f "$STUB/desktop.home" ] && [ "$HOME" != "$(cat "$STUB/desktop.home")" ]; then
+      printf "docker: unknown command: docker desktop\n\nRun 'docker --help' for more information\n" >&2
+      exit 1
+    fi
     printf 'docker %s\n' "$*" >> "$CALLS"
     case "$2" in
       stop)
@@ -3114,6 +3120,8 @@ SH
 printf 'osascript %s\n' "$*" >> "$CALLS"
 [ -f "$STUB/osascript.refused" ] && { echo "execution error: Not authorized to send Apple events" >&2; exit 1; }
 [ -f "$STUB/osascript.ignored" ] && exit 0
+# The quit the hosted runner showed: the machine goes, the application stays.
+[ -f "$STUB/osascript.leaves-app" ] && { vm-end; exit 0; }
 vm-end
 rm -f "$STUB/app.running"
 SH
@@ -3163,7 +3171,7 @@ SH
 # as the engine changes are long, so a starved runner does not fail them.
 driver() {
   run env PATH="$DBIN:$PATH" CLEAT_E2E_DESKTOP_ANSWER=2 CLEAT_E2E_DESKTOP_QUIT_WAIT=2 CLEAT_E2E_DESKTOP_STOP_WAIT=5 \
-    CLEAT_E2E_DESKTOP_DOWN_WAIT=2 CLEAT_E2E_DESKTOP_CRASH_WAIT=20 CLEAT_E2E_DESKTOP_HEAL_WAIT="${HEAL:-2}" \
+    CLEAT_E2E_DESKTOP_DOWN_WAIT=2 CLEAT_E2E_DESKTOP_GONE_WAIT=2 CLEAT_E2E_DESKTOP_CRASH_WAIT=20 CLEAT_E2E_DESKTOP_HEAL_WAIT="${HEAL:-2}" \
     CLEAT_E2E_DESKTOP_START_WAIT=5 bash "$DRIVER" "$@"
 }
 
@@ -3235,6 +3243,88 @@ driver() {
   driver stop
   assert_failure 2
   assert_output --partial "the engine still answers after the quit Apple event and after docker desktop stop"
+}
+
+@test "desktop driver: its commands run under the home the harness names, where the docker CLI finds its desktop command" {
+  # The cases of the harness run under a HOME of their own. Under it every
+  # stop and every restart on the hosted macOS runner read "unknown command:
+  # docker desktop", so G01 to G06 failed before any of them saw the engine
+  # go away.
+  driver_setup
+  mkdir -p "$TEST_TEMP/own-home"
+  echo "$TEST_TEMP/own-home" > "$STUB/desktop.home"
+  : > "$STUB/osascript.refused"
+  driver stop
+  assert_failure 2
+  assert_line "    | docker: unknown command: docker desktop"
+  CLEAT_E2E_USER_HOME="$TEST_TEMP/own-home" driver stop
+  assert_success
+  assert_output --partial "stopped: by docker desktop stop (osascript ended with 1)"
+  run cat "$CALLS"
+  assert_line "docker desktop stop"
+  # A home that is no directory is not taken: the driver keeps the one it has.
+  PATH="$DBIN:$PATH" vm-start
+  echo "$HOME" > "$STUB/desktop.home"
+  CLEAT_E2E_USER_HOME="$TEST_TEMP/no-such-home" driver stop
+  assert_success
+  assert_output --partial "stopped: by docker desktop stop (osascript ended with 1)"
+}
+
+@test "desktop driver: its commands run under the PATH the harness names, past the stand-ins for open and osascript the cases run under" {
+  # The PATH of a case begins with an open and an osascript that do nothing
+  # and end with 1. The driver took those: on the hosted macOS runner its
+  # quit event and its open ended with 1 and no word, so G03 could not bring
+  # the engine back and five cases after it never ran.
+  local quiet="$TEST_TEMP/quiet-bin" t
+  driver_setup
+  mkdir -p "$quiet"
+  for t in open osascript; do
+    printf '#!/bin/sh\nexit 1\n' > "$quiet/$t"
+    chmod +x "$quiet/$t"
+  done
+  # Under the PATH of a case the quit event says nothing and the verb falls
+  # back. The start cannot open the application at all.
+  DBIN="$quiet:$DBIN" driver stop
+  assert_success
+  assert_line "    | (nothing)"
+  assert_output --partial "stopped: by docker desktop stop (osascript ended with 1)"
+  DBIN="$quiet:$DBIN" driver start
+  assert_failure 2
+  assert_output --partial "open could not start com.docker.docker"
+  # Under the PATH the harness names both reach the tools of the user.
+  CLEAT_E2E_USER_PATH="$DBIN:$PATH" DBIN="$quiet:$DBIN" driver start
+  assert_success
+  assert_output --partial "started: by open on the application"
+  CLEAT_E2E_USER_PATH="$DBIN:$PATH" DBIN="$quiet:$DBIN" driver stop
+  assert_success
+  assert_output --partial "stopped: by the quit Apple event"
+}
+
+@test "desktop driver: a quit event that leaves the application running falls back to docker desktop stop and names what still runs" {
+  # On the hosted macOS runner the quit event was taken, the machine went and
+  # programs of the application ran on for minutes. A session of cleat stayed
+  # open through that (G01) and the next start found an application that ran.
+  driver_setup
+  : > "$STUB/osascript.leaves-app"
+  driver stop
+  assert_success
+  assert_line "stopped: by docker desktop stop (the application still ran 2 s after the quit Apple event). Processes that hold a VM afterwards: none"
+  refute_output --partial "still running of Docker Desktop afterwards"
+  run cat "$CALLS"
+  assert_line "docker desktop stop"
+  # A stop that does not end the application either: the engine is down, so
+  # the verb ends well and its last line names what still runs.
+  PATH="$DBIN:$PATH" vm-start
+  : > "$STUB/app.running"
+  : > "$STUB/desktop-stop.fails"
+  driver stop
+  assert_success
+  run last_line
+  assert_output --partial "still running of Docker Desktop afterwards: 4242 /Applications/Docker.app/Contents/MacOS/com.docker.backend"
+  # What a case reads of this driver before it judges a session that stays
+  # open after the machine died.
+  driver describe
+  assert_line --partial "crash leaves a session: open."
 }
 
 @test "desktop driver: crash kills the process that holds the VM and leaves the application running" {
@@ -3512,6 +3602,55 @@ SH
   # ask again.
   run grep -c '^driver start$' "$CALLS"
   assert_output "1"
+}
+
+@test "engine cases: a case reads what the driver says of its engine as a line of its describe" {
+  local f="$TEST_TEMP/says.bash"
+  sed -n '/^driver_says() {/,/^}$/p' "$PROJECT_ROOT/test/e2e/egress-engine.sh" > "$f"
+  printf '#!/bin/sh\necho "driver: a stand-in"\necho "autostart: yes"\necho "a note: crash leaves a session: open"\n' > "$TEST_TEMP/says-driver"
+  chmod +x "$TEST_TEMP/says-driver"
+  run bash -c '. "$1"; DRIVER="$2"; driver_says "^autostart: *yes"' _ "$f" "$TEST_TEMP/says-driver"
+  assert_success
+  # The words alone are not the line: G06 lets a session stay open only for a
+  # driver whose line begins with them.
+  run bash -c '. "$1"; DRIVER="$2"; driver_says "^crash leaves a session: *open"' _ "$f" "$TEST_TEMP/says-driver"
+  assert_failure
+  printf 'echo "crash leaves a session: open. More words."\n' >> "$TEST_TEMP/says-driver"
+  run bash -c '. "$1"; DRIVER="$2"; driver_says "^crash leaves a session: *open"' _ "$f" "$TEST_TEMP/says-driver"
+  assert_success
+}
+
+@test "engine cases: the open G05 gives cleat passes the one call that starts Docker Desktop to the user's open and refuses every other" {
+  # The PATH of the cases begins with an open that does nothing, so that no
+  # case opens a browser. Under it cleat could not start the engine itself.
+  local o="$TEST_TEMP/pass-open" u="$TEST_TEMP/user-bin"
+  mkdir -p "$u"
+  awk '/pass\/open" <<.SH.$/ { p = 1; next } p && /^SH$/ { exit } p' "$PROJECT_ROOT/test/e2e/egress-engine.sh" > "$o"
+  chmod +x "$o"
+  printf '#!/bin/sh\necho "open $* HOME=$HOME TMPDIR=${TMPDIR-unset} XDG=${XDG_CONFIG_HOME-unset}" >> "$OPENED"\n' > "$u/open"
+  chmod +x "$u/open"
+  export OPENED="$TEST_TEMP/opened"
+  : > "$OPENED"
+  # An application takes the environment of whoever opens it. Under the home
+  # of a case Docker Desktop came up as a new install of its own, so the call
+  # goes out under the user's home and without the sandbox's two other names.
+  run env HOME="$TEST_TEMP/case-home" TMPDIR="$TEST_TEMP/case-tmp" XDG_CONFIG_HOME="$TEST_TEMP/case-home/.config" \
+    CLEAT_E2E_USER_HOME="$TEST_TEMP/user-home" CLEAT_E2E_USER_PATH="$u:$PATH" "$o" -g -a Docker
+  assert_success
+  run cat "$OPENED"
+  assert_output "open -g -a Docker HOME=$TEST_TEMP/user-home TMPDIR=unset XDG=unset"
+  : > "$OPENED"
+  run env CLEAT_E2E_USER_HOME="$TEST_TEMP/user-home" CLEAT_E2E_USER_PATH="$u:$PATH" "$o" https://example.com/
+  assert_failure 1
+  run env CLEAT_E2E_USER_HOME="$TEST_TEMP/user-home" CLEAT_E2E_USER_PATH="$u:$PATH" "$o" -a Safari
+  assert_failure 1
+  run env CLEAT_E2E_USER_HOME="$TEST_TEMP/user-home" CLEAT_E2E_USER_PATH="$u:$PATH" "$o" -g -a Docker https://example.com/
+  assert_failure 1
+  # With no home named it opens nothing, sooner than under the home of a case.
+  run env -u CLEAT_E2E_USER_HOME CLEAT_E2E_USER_PATH="$u:$PATH" "$o" -g -a Docker
+  assert_failure 1
+  run cat "$OPENED"
+  assert_output ""
 }
 
 @test "engine cases: the setup seeds one conversation where cleat resume looks and in the shape its picker takes" {

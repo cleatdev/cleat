@@ -17853,3 +17853,27 @@ with open(sys.argv[1], encoding="utf-8") as h:
   run _plain "$output"
   assert_output --partial $'Enforcement lands in a later release.\n\n  Not covered by egress policy'
 }
+
+# With proxy.sock handed to another owner the relay goes silent and status
+# named one fix, cleat egress restart --shim. That command refuses in this
+# state and names cleat egress restart, which heals it: two tries. The row
+# names both now, the second for when the first refuses. Status runs no new
+# docker call for it.
+@test "regression vNEXT: egress status named a fix that refuses on a socket the box cannot open" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")" "$TEST_TEMP/project"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cd "$TEST_TEMP/project"
+  CN="$(container_name_for "$TEST_TEMP/project" main)"
+  egress_box_names
+  use_gw_admin_stub
+  F_SELFTEST="" caged_box
+  container_exists() { return 0; }
+  is_running() { return 0; }
+  mock_gw_admin last_shim_seen "ok last_shim_seen 95"
+  run cmd_egress status
+  run _plain "$output"
+  assert_output --partial $'    Fix:  cleat egress restart --shim\n          cleat egress restart          if that one refuses\n'
+}

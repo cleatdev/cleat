@@ -18103,7 +18103,9 @@ _egress_status_gateway_row() {           # <cname> <gateway> <state>
 # The relay row of status. A heartbeat comes from inside the box, so the row
 # is health only and says so in both shapes. A late heartbeat names no cause:
 # a dead relay and a socket that no longer admits the box's uid look the same
-# from here. restart --shim runs the gate first, which tells them apart.
+# from here. restart --shim runs the gate first, which tells them apart: on a
+# socket the box cannot open it refuses and names cleat egress restart, which
+# heals it. So the row names both, the second for when the first refuses.
 _egress_status_shim_row() {              # <gateway>
   local seen
   if _egress_shim_alive "$1"; then
@@ -18121,6 +18123,7 @@ _egress_status_shim_row() {              # <gateway>
   echo -e "    If requests fail, they fail before they reach policy."
   echo -e "    Not a policy denial."
   echo -e "    ${DIM}Fix:${RESET}  ${BOLD}cleat egress restart --shim${RESET}"
+  echo -e "          ${BOLD}cleat egress restart${RESET}          ${DIM}if that one refuses${RESET}"
 }
 
 # What no egress policy covers, on every status screen.

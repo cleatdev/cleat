@@ -1633,6 +1633,23 @@ old_image_box() {
   assert_output --partial "cleat egress restart --shim"
 }
 
+@test "egress status: a silent relay names restart --shim and under it restart for when that one refuses" {
+  caged_box
+  mock_gw_admin last_shim_seen "ok last_shim_seen 300"
+  : > "$DOCKER_CALLS"
+  run _egress_status_shim_row "$GW"
+  local esc
+  esc="$(printf '\033')"
+  # The command bold, the words after it dim, at the column of the fix above.
+  assert_line "          ${esc}[1mcleat egress restart${esc}[0m          ${esc}[2mif that one refuses${esc}[0m"
+  run _plain "$output"
+  assert_line --index 4 "    Fix:  cleat egress restart --shim"
+  assert_line --index 5 "          cleat egress restart          if that one refuses"
+  # The line costs no docker call of its own: the row asks the gateway once.
+  run grep -c . "$DOCKER_CALLS"
+  assert_output "1"
+}
+
 @test "egress status: the shim row never claims proof" {
   caged_box
   local a

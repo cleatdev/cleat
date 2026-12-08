@@ -29023,6 +29023,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_not_enforced_blank" "with enforcement off the amber line of status had no blank line under it" "$CLI" "$REGRESSIONS"
 
+# vNEXT: egress status named one fix for a silent relay, which refuses on a
+# socket the box cannot open. Deleting the second line names one again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_status_shim_row()/,/^}$/{
+  /if that one refuses/d
+}
+SED
+try "vnext_egress_shim_row_second_fix" "egress status named a fix that refuses on a socket the box cannot open" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

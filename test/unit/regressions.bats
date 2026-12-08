@@ -18357,3 +18357,152 @@ _wd_safe_env_probe() {
   assert_output "tools"
 }
 
+# The real hook bridge started from / (where cleat stands), for workspace $1,
+# with one spooled event whose cwd is $2. The user's hook writes the folder
+# it runs in with builtins alone. Waits, bounded, for that write.
+_wd_hook_run() {
+  local ws="$1" cwd="$2" spool="$TEST_TEMP/events.jsonl" bpid i
+  mkdir -p "$HOME/.claude"
+  printf '{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"printf \\"%%s\\\\n\\" \\"$PWD\\" > %s/hook_pwd"}]}]}}\n' \
+    "$TEST_TEMP" > "$HOME/.claude/settings.json"
+  _HOOK_HOST_SETTINGS="$HOME/.claude/settings.json"
+  : > "$spool"
+  ( cd / && _hook_bridge_watcher "$spool" "$ws" "box-a" ) > /dev/null 2>&1 &
+  bpid=$!
+  sleep 0.7
+  printf '{"hook_event_name":"PostToolUse","transcript_path":"/t","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"x","content":"x"}}\n' "$cwd" >> "$spool"
+  for i in $(seq 1 20); do
+    [ -s "$TEST_TEMP/hook_pwd" ] && break
+    sleep 0.5
+  done
+  kill "$bpid" 2> /dev/null || true
+  wait "$bpid" 2> /dev/null || true
+}
+
+@test "regression vNEXT: the hook child ran cleat's own tools in the hook's directory" {
+  command -v jq > /dev/null 2>&1 || skip "the bridge needs jq on the host"
+  local ws="$TEST_TEMP/project"
+  mkdir -p "$ws/sub"
+  standin_setup $_WD_TOOLS
+  standin_plant "$ws"
+  PATH="$STANDIN_BIN:$PATH" _wd_hook_run "$ws" /workspace/sub
+  [ -s "$TEST_TEMP/hook_pwd" ] || { echo "the hook never ran"; cat "$STANDIN_LOG"; return 1; }
+  # The user's own command still runs in the event's directory.
+  run cat "$TEST_TEMP/hook_pwd"
+  assert_output "$(cd -P "$ws/sub" && pwd -P)"
+  # Nothing cleat started for it stood there: not the lookup, not the bound,
+  # not the bash that runs the command.
+  run standin_none_in "$ws"
+  assert_success
+  run grep -E '^jq	' "$STANDIN_LOG"
+  assert_success
+  run grep -E '^bash	' "$STANDIN_LOG"
+  assert_success
+}
+
+@test "regression vNEXT: the bound of a hook started in the hook's directory on a host with no timeout" {
+  command -v jq > /dev/null 2>&1 || skip "the bridge needs jq on the host"
+  command -v perl > /dev/null 2>&1 || skip "this host has no perl to bound a hook with"
+  local ws="$TEST_TEMP/project" farm
+  mkdir -p "$ws/sub"
+  standin_setup perl bash jq
+  standin_plant "$ws"
+  farm="$(standin_farm timeout gtimeout)"
+  PATH="$STANDIN_BIN:$farm" _wd_hook_run "$ws" /workspace/sub
+  [ -s "$TEST_TEMP/hook_pwd" ] || { echo "the hook never ran"; cat "$STANDIN_LOG"; return 1; }
+  run cat "$TEST_TEMP/hook_pwd"
+  assert_output "$(cd -P "$ws/sub" && pwd -P)"
+  run grep -E '^perl	/$' "$STANDIN_LOG"
+  assert_success
+  run standin_none_in "$ws"
+  assert_success
+}
+
+@test "regression vNEXT: the read of the project settings started its tools in the project's .claude" {
+  command -v perl > /dev/null 2>&1 || skip "this host has no perl to bound a read with"
+  _wd_project
+  mkdir -p "$TEST_TEMP/project/.claude"
+  printf '{"wdProbe":"from-the-project"}\n' > "$TEST_TEMP/project/.claude/settings.json"
+  # Every tool of the read but ls, which stands in .claude on purpose to
+  # compare its inode. With no timeout and no gtimeout the bound is perl.
+  standin_setup docker jq perl bash head awk cat mkdir rm mv
+  standin_plant "$TEST_TEMP/project"
+  standin_plant "$TEST_TEMP/project/.claude"
+  STANDIN_PATH="$(standin_farm timeout gtimeout)"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 30 run
+  run standin_none_in "$TEST_TEMP/project"
+  assert_success
+  run grep -E '^perl	/$' "$STANDIN_LOG"
+  assert_success
+  # The read still took the file.
+  run grep -rl 'from-the-project' "$HOME/.config/cleat/run"
+  assert_success
+}
+
+@test "regression vNEXT: a session leaned on the helpers of a session from before the update" {
+  local cn=test-gen rd spid
+  rd="$CLEAT_RUN_DIR/$cn"
+  mkdir -p "$rd/clipwatch" "$rd/hookbridge"
+  # A live process away from bats' descriptor, so a failure never waits on it.
+  sleep 30 3>&- &
+  spid=$!
+  # A session of an older cleat: its marker carries no generation.
+  printf 'kind=claude exec=\n' > "$rd/.attached.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  _host_clip_cmd() { echo ""; }
+  _host_open_cmd() { echo ""; }
+  run exec_claude "$cn" --dangerously-skip-permissions
+  assert_output --partial "A session of this box from before the update still runs: end it."
+  # One of this cleat's generation is no older session.
+  printf 'kind=claude exec=\ngen=%s\n' "$_HELPER_GEN" > "$rd/.attached.$spid"
+  run exec_claude "$cn" --dangerously-skip-permissions
+  refute_output --partial "from before the update"
+  # An older clipboard watcher or hook bridge counts the same. A dead one
+  # does not.
+  rm -f "$rd/.attached.$spid"
+  : > "$rd/clipwatch/.watcher.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  rm -f "$rd/clipwatch/.watcher.$spid"
+  : > "$rd/hookbridge/.bridge.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  kill "$spid" 2> /dev/null || true
+  wait "$spid" 2> /dev/null || true
+  run _older_session_helpers_live "$cn"
+  assert_failure
+}
+
+@test "regression vNEXT: a session's markers carried no generation of its helpers" {
+  command -v jq > /dev/null 2>&1 || skip "the bridge needs jq on the host"
+  local cn=test-genw rd
+  rd="$CLEAT_RUN_DIR/$cn"
+  _host_clip_cmd() { echo "true"; }
+  _host_open_cmd() { echo ""; }
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  _clipboard_watcher() { :; }
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  _HOOK_HOST_SETTINGS="$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  # Each helper's start reads the markers as they stand at that moment.
+  _clipimg_remove_shim() {
+    cat "$rd/clipwatch/.watcher.$$" > "$TEST_TEMP/seen-watch" 2>&1
+    cat "$rd/.attached.$$" > "$TEST_TEMP/seen-attached" 2>&1
+  }
+  _hook_bridge_watcher() { cat "$rd/hookbridge/.bridge.$$" > "$TEST_TEMP/seen-bridge" 2>&1; }
+  run exec_claude "$cn" --dangerously-skip-permissions
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$TEST_TEMP/seen-bridge" ] && break
+    sleep 0.2
+  done
+  run cat "$TEST_TEMP/seen-watch"
+  assert_output "gen=$_HELPER_GEN"
+  run cat "$TEST_TEMP/seen-attached"
+  assert_line "gen=$_HELPER_GEN"
+  run cat "$TEST_TEMP/seen-bridge"
+  assert_output "gen=$_HELPER_GEN"
+}
+

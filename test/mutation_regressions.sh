@@ -29325,6 +29325,70 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_left_out_join" "a relative PATH entry was looked up in the folder cleat stands in" "$CLI" "$REGRESSIONS"
 
+cat > "$SED_TMP" << 'SED'
+/^_execute_host_hook_bg()/,/^}$/{
+  s|^    if ! (_hook_enter_run_dir "\$run_dir" "\$ws"); then$|    if ! _hook_enter_run_dir "$run_dir" "$ws"; then|
+}
+SED
+try "wd_hook_lookup_outside" "the hook child ran cleat's own tools in the hook's directory" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_execute_host_hooks()/,/^}$/{
+  s|(cd / && exec \${_BOUNDED_ARGV|(cd "$_HOOK_RUN_DIR" \&\& exec ${_BOUNDED_ARGV|
+}
+SED
+try "wd_hook_bound_from_root" "the bound of a hook started in the hook's directory" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_runner_src()/,/^}$/{
+  s|'if ! _hook_enter_run_dir "\$1" "\$2"; then exit 0; fi'|':'|
+}
+SED
+try "wd_hook_enters_dir" "the hook child ran cleat's own tools in the hook's directory" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_project_settings_snapshot()/,/^}$/{
+  /^cd \/ || exit 1$/d
+}
+SED
+try "wd_snapshot_head_from_root" "the read of the project settings started its tools" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_project_settings_snapshot()/,/^}$/{
+  s@^    cd / || exit 1$@    cd -P "$ws/.claude" || exit 1@
+}
+SED
+try "wd_snapshot_bound_from_root" "the read of the project settings started its tools" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_marker_gen()/,/^}$/{
+  s|^  printf '%s' "\$((10#\$_g))"$|  printf '%s' 99|
+}
+SED
+try "wd_helper_gen_reader" "a session leaned on the helpers of a session from before the update" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s|^  if _older_session_helpers_live "\$cname"; then$|  if false; then|
+}
+SED
+try "wd_helper_gen_line" "a session leaned on the helpers of a session from before the update" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+s|printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$_ec_watch/\.watcher\.\$\$"|: > "$_ec_watch/.watcher.$$"|
+SED
+try "wd_helper_gen_watcher_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+s|printf 'kind=claude exec=%s\\ngen=%s\\n' "\$_ec_id" "\$_HELPER_GEN"|printf 'kind=claude exec=%s\\n' "$_ec_id"|
+SED
+try "wd_helper_gen_attached_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+s|printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$CLEAT_RUN_DIR/\${cname}/hookbridge/\.bridge\.\$\$"|: > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$"|
+SED
+try "wd_helper_gen_bridge_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
+
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -10241,6 +10241,48 @@ _clip_watch_dir() {
   printf '%s/clipwatch' "$(dirname "${1:?}")"
 }
 
+# The generation of the helpers a session leaves running: the clipboard and
+# image watchers, the browser watcher and the hook bridge. It moves when
+# what they do changes for the user's safety. Each session writes gen=<n> into
+# the markers that name it (.attached.<pid>, clipwatch/.watcher.<pid>,
+# hookbridge/.bridge.<pid>). 1: the helpers and every tool they start stand
+# in / and no longer in the project.
+_HELPER_GEN=1
+
+# _marker_gen FILE: the generation a marker carries in its first two lines,
+# 0 when it carries none (a cleat before generations) or is no regular file.
+_marker_gen() {
+  local _l _n=0 _g=0
+  [[ -f "$1" && ! -L "$1" ]] || { printf '0'; return 0; }
+  while [[ $_n -lt 2 ]] && IFS= read -r _l; do
+    _n=$((_n + 1))
+    case "$_l" in
+      gen=*)
+        _l="${_l#gen=}"
+        case "$_l" in '' | *[!0-9]*) ;; *) _g="${_l:0:6}" ;; esac
+        ;;
+    esac
+  done < "$1" 2>/dev/null
+  printf '%s' "$((10#$_g))"
+}
+
+# _older_session_helpers_live CNAME: true when a live session or helper of
+# this box, other than this process, carries an older generation than this
+# cleat's. Such helpers cannot be ended from here (a marker names the session,
+# not the helper) and a second hook bridge would run every hook twice, so the
+# caller says so and the user ends that session.
+_older_session_helpers_live() {
+  local _rd="$CLEAT_RUN_DIR/$1" _m _pid
+  for _m in "$_rd"/.attached.* "$_rd"/clipwatch/.watcher.* "$_rd"/hookbridge/.bridge.*; do
+    [[ -e "$_m" ]] || continue
+    _pid="${_m##*.}"
+    case "$_pid" in '' | *[!0-9]*) continue ;; esac
+    [[ "$_pid" != "$$" ]] || continue
+    kill -0 "$_pid" 2>/dev/null || continue
+    if [[ "$(_marker_gen "$_m")" -lt "$_HELPER_GEN" ]]; then return 0; fi
+  done
+  return 1
+}
 
 # Remove .watcher.<pid> markers whose process is gone. Each marker is stamped
 # with the HOST pid of a clipboard watcher, so `kill -0` is the liveness test,
@@ -11623,7 +11665,7 @@ _read_bounded() {
 _read_unlinked_bounded() {
   local f="$1" max="$2"
   [[ -f "$f" && ! -L "$f" ]] || return 0
-  _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path)"'
+  _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path _inode_of)"'
 exec 8<"$1" || exit 1
 _fd_holds_path 8 "$1" || exit 1
 exec head -c "$2" <&8' cleat-read "$f" "$max" 2>/dev/null || true
@@ -22805,13 +22847,21 @@ _execute_host_hook_bg() {
   # tracked PID is the subshell and the actual `timeout`/`bash -c` is a
   # grandchild, so _hook_bridge_cleanup signalled a shell that was already
   # waiting and left the real hook process running after the session ended.
+  #
+  # The child never stands in that directory itself. It checks it in a
+  # subshell of builtins and does the whole lookup (jq, grep) where the
+  # bridge stands, in /. Each hook starts from / as the bound and a bash that
+  # enters the directory by itself (_execute_host_hooks). Only what the
+  # user's own hook command starts runs in the directory.
   set -m 2>/dev/null || true
   (
-    if ! _hook_enter_run_dir "$run_dir" "$ws"; then
+    if ! (_hook_enter_run_dir "$run_dir" "$ws"); then
       printf 'cleat: hook not run, its directory could not be entered inside the workspace: %s\n' \
         "$(_sanitize_repo_str "${run_dir:0:200}")" >&2
       exit 0
     fi
+    _HOOK_RUN_DIR="$run_dir"
+    _HOOK_RUN_WS="$ws"
     _execute_host_hooks "$event_json" "${settings_files[@]+"${settings_files[@]}"}"
   ) &
   _HOOK_BRIDGE_CHILDREN+=("$!")
@@ -23511,6 +23561,24 @@ _hook_run_log() {
   return 0
 }
 
+# The directory a hook runs in and its workspace, set by the child of
+# _execute_host_hook_bg. Empty when _execute_host_hooks is called on its own,
+# which then runs each hook where its caller stands.
+_HOOK_RUN_DIR=""
+_HOOK_RUN_WS=""
+# The program of the bash a hook runs in: the two checks of the directory, by
+# their own text, then the user's command by eval. $1 is the directory, $2
+# the workspace, $3 the command.
+_hook_runner_src() {
+  declare -f _hook_phys_inside _hook_enter_run_dir
+  printf '%s\n' 'if ! _hook_enter_run_dir "$1" "$2"; then exit 0; fi' \
+    '__cleat_hook_cmd=$3' \
+    'set --' \
+    'unset -f _hook_phys_inside _hook_enter_run_dir' \
+    'eval "unset __cleat_hook_cmd' \
+    '$__cleat_hook_cmd"'
+}
+
 _execute_host_hooks() {
   local event_json="$1"
   shift
@@ -23592,7 +23660,18 @@ _execute_host_hooks() {
         # timeout(1) and used to run every hook unbounded.
         local _hto
         _hto="$(_hook_timeout_for "$event_name")"
-        echo "$event_json" | _run_bounded "$_hto" bash -c "$cmd" >/dev/null 2>&1 || true
+        if [[ -n "$_HOOK_RUN_DIR" ]]; then
+          # From /: the bound and the bash start there. The bash enters the
+          # hook's directory, checks it again with the same builtins and runs
+          # the command by eval, with no arguments and no helper of cleat
+          # left. The event stays on its stdin.
+          _bounded_argv "$_hto"
+          echo "$event_json" | (cd / && exec ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} \
+            bash -c "$(_hook_runner_src)" bash "$_HOOK_RUN_DIR" "$_HOOK_RUN_WS" "$cmd") \
+            >/dev/null 2>&1 || true
+        else
+          echo "$event_json" | _run_bounded "$_hto" bash -c "$cmd" >/dev/null 2>&1 || true
+        fi
       done < <(echo "$entry" | jq -c '.hooks // [] | .[] | select(.type == "command")' 2>/dev/null)
     done <<< "$hook_entries"
   done
@@ -24378,7 +24457,7 @@ exec_claude() {
   if _is_interactive && _exec_claude_argv_relaunchable "$@"; then
     _ec_id="$(_exec_claude_new_exec_id)"
   fi
-  printf 'kind=claude exec=%s\n' "$_ec_id" > "$_ec_marker" 2>/dev/null || true
+  printf 'kind=claude exec=%s\ngen=%s\n' "$_ec_id" "$_HELPER_GEN" > "$_ec_marker" 2>/dev/null || true
 
   # The teardown is best-effort. It runs at the final exit and from the
   # EXIT/INT/TERM/HUP trap. `|| true` suspends errexit for the whole body, so no
@@ -24508,7 +24587,7 @@ exec_claude() {
     local _ec_watch
     _ec_watch="$(_clip_watch_dir "$_CLIP_DIR")"
     mkdir -p "$_ec_watch" 2>/dev/null || true
-    ( set -C; umask 077; : > "$_ec_watch/.watcher.$$" ) 2>/dev/null || true
+    ( set -C; umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$_ec_watch/.watcher.$$" ) 2>/dev/null || true
     # Redirect the watcher's own stdout+stderr to a per-box log, NOT the
     # terminal. Under heavy multi-agent load the host can hit its process cap,
     # and a backgrounded watcher that inherits the interactive terminal's fd 2
@@ -24562,6 +24641,12 @@ exec_claude() {
   # _ec_pre_notice: did anything print between the caller's blank line and the
   # launch? See the reclaim invariant below.
   local _ec_pre_notice=0
+  # A session of this box from an older cleat keeps its own helpers, which
+  # can still answer this session's clipboard, browser and hook requests.
+  if _older_session_helpers_live "$cname"; then
+    warn "A session of this box from before the update still runs: end it."
+    _ec_pre_notice=1
+  fi
   local hooks_file="$CLEAT_RUN_DIR/${cname}/hooks/events.jsonl"
   # _has_host_hooks parses settings with jq, so on a host without jq it cannot
   # answer and returns "no hooks". That is indistinguishable from a real "no
@@ -24622,7 +24707,7 @@ exec_claude() {
       # every session believe a bridge was running: no bridge started and the
       # spool cap's session-entry pass stood down for the life of the box.
       mkdir -p "$CLEAT_RUN_DIR/${cname}/hookbridge" 2>/dev/null || true
-      ( umask 077; : > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$" ) 2>/dev/null || true
+      ( umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$" ) 2>/dev/null || true
       _HOOK_BRIDGE_MARK="$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$"
       _hook_bridge_watcher "$hooks_file" "$_hb_ws" "$cname" >>"$_watcher_log" 2>&1 &
       _HOOK_BRIDGE_PID=$!
@@ -27341,27 +27426,40 @@ _PROJECT_SETTINGS_MAX_BYTES=1048576
 # any file the user can read into an overlay mounted into the box. No cap was
 # needed: a cloned repo that ships the link is enough.
 #
-# So .claude is pinned first. Its inode is read without following a link, then
-# the subshell changes into it and compares that with the directory it landed
+# So .claude is pinned first. Its inode is read without following a link, from
+# /. Then one child under the time bound, started from / like the bound
+# itself, changes into .claude and compares that with the directory it landed
 # in. A link has an inode of its own, so a link there, or one swapped in between
 # the two steps, fails the compare. From then on the file is named relative to
-# the pinned directory, where a later swap of .claude reaches nothing. The file
-# goes through _read_unlinked_bounded: one open, the descriptor proven to be the
-# regular file at that name, and a FIFO swapped in after the -f test bounded in
-# time. A file swapped during that read reads as empty, never as another file.
+# the pinned directory, where a later swap of .claude reaches nothing. One
+# open, the descriptor proven to be the regular file at that name, then the
+# child goes back to / and head reads the descriptor from there. Only builtins
+# and ls stand in .claude. A FIFO swapped in after the -f test costs at most
+# the bound. A file swapped during that read reads as empty, never as another
+# file.
 #
-# The redirect to DST is made before the subshell changes directory, so a
+# The redirect to DST is made before the child changes directory, so a
 # relative run dir can never land the snapshot inside the pinned .claude.
 _project_settings_snapshot() {
   local ws="$1" base="$2" dst="$3" _rc=0
   rm -f "$dst" 2>/dev/null || true
-  ( _d="$(ls -di "$ws/.claude" 2>/dev/null | awk '{print $1}')"
-    CDPATH='' cd -P "$ws/.claude" >/dev/null 2>&1 || exit 1
-    _c="$(ls -di . 2>/dev/null | awk '{print $1}')"
+  ( _d="$(_inode_of "$ws/.claude")"
     case "$_d" in ''|*[!0-9]*) exit 1 ;; esac
-    [[ "$_c" == "$_d" ]] || exit 1
-    [[ -f "./$base" && ! -L "./$base" ]] || exit 1
-    _read_unlinked_bounded "./$base" "$(( _PROJECT_SETTINGS_MAX_BYTES + 1 ))"
+    _bounded_argv "$_BOX_FILE_READ_SECS"
+    cd / || exit 1
+    _r=0
+    ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} bash -c "$(declare -f _fd_holds_path _inode_of)"'
+CDPATH="" cd -P "$1" || exit 3
+[[ "$(_inode_of .)" == "$2" ]] || exit 3
+[[ -f "./$3" && ! -L "./$3" ]] || exit 3
+exec 8<"./$3" || exit 1
+_fd_holds_path 8 "./$3" || exit 1
+cd / || exit 1
+exec head -c "$4" <&8' cleat-read "$ws/.claude" "$_d" "$base" "$(( _PROJECT_SETTINGS_MAX_BYTES + 1 ))" || _r=$?
+    # Refused before the read: no such file here. A read that failed or ran
+    # out of time reads as empty, as it always did.
+    [[ $_r -ne 3 ]] || exit 1
+    exit 0
   ) 2>/dev/null >"$dst" || _rc=$?
   # Not `if ! ( ... ) >"$dst"`: when that redirect fails, bash skips the `!`
   # and the refusal branch with it.
@@ -27946,9 +28044,12 @@ cmd_shell() {
   # a claude the user starts in this shell keeps whatever login the shell opened
   # with. The filename still carries the pid, so _box_has_attached_session and the
   # idle sweep read it exactly as before (they never read the content).
-  printf 'kind=shell\n' > "$_attach_marker" 2>/dev/null || true
+  printf 'kind=shell\ngen=%s\n' "$_HELPER_GEN" > "$_attach_marker" 2>/dev/null || true
   # shellcheck disable=SC2064
   trap "rm -f '$_attach_marker' 2>/dev/null || true" EXIT INT TERM HUP
+  if _older_session_helpers_live "$cname"; then
+    warn "A session of this box from before the update still runs: end it."
+  fi
 
   # Wait for a switch of this box to finish before the shell reads the pin, the
   # same gate every attach takes. A refusal removes the marker, tears the browser
@@ -32577,12 +32678,26 @@ _account_copy_whole_0600() {
 # the listing. With -L the listing then named the link's target, the very file
 # the descriptor had opened through it, so the check passed. The -L test stays
 # as the cheap first refusal.
+# _inode_of [-L] PATH: the inode number ls -di (ls -Ldi with -L) prints for
+# PATH, cut out by expansion so no other program runs where the caller
+# stands. BSD ls may pad the number with blanks.
+_inode_of() {
+  local _o
+  if [[ "$1" == -L ]]; then
+    _o="$(ls -Ldi "$2" 2>/dev/null)" || _o=""
+  else
+    _o="$(ls -di "$1" 2>/dev/null)" || _o=""
+  fi
+  _o="${_o#"${_o%%[![:space:]]*}"}"
+  printf '%s' "${_o%%[[:space:]]*}"
+}
+
 _fd_holds_path() {
   local fd="$1" path="$2" a b
   [[ ! -L "$path" ]] || return 1
   [[ -f "/dev/fd/$fd" ]] || return 1
-  a="$(ls -di "$path" 2>/dev/null | awk '{print $1}')"
-  b="$(ls -Ldi "/dev/fd/$fd" 2>/dev/null | awk '{print $1}')"
+  a="$(_inode_of "$path")"
+  b="$(_inode_of -L "/dev/fd/$fd")"
   case "$a" in ''|*[!0-9]*) return 1 ;; esac
   [[ "$a" == "$b" ]]
 }
@@ -32617,7 +32732,7 @@ _account_snapshot_cred() {
   # confirms the descriptor, so a link swapped in and back is refused. $tmp is
   # already 0600 from mktemp, which truncating it here does not change, so the
   # old subshell's umask 077 was redundant and is gone.
-  if ! _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path)"'
+  if ! _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path _inode_of)"'
 exec 8<"$1" || exit 1
 _fd_holds_path 8 "$1" || exit 1
 exec head -c "$2" <&8' cleat-snap "$src" "$(( _ACCOUNT_CRED_MAX_BYTES + 1 ))" > "$tmp" 2>/dev/null; then

@@ -89,6 +89,7 @@ EGRESS_ENGINE_BATS="$REPO_ROOT/test/unit/egress_engine.bats"
 EGRESS_UI_BATS="$REPO_ROOT/test/unit/egress_ui.bats"
 UI_KIT_BATS="$REPO_ROOT/test/unit/ui_kit.bats"
 OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
+OPEN_PTY_BATS="$REPO_ROOT/test/unit/open_pty.bats"
 EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
 EGRESS_BROKER_BATS="$REPO_ROOT/test/unit/egress_broker.bats"
@@ -29699,6 +29700,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_close_by_flag" "close ends a forward with Docker down and calls no docker" "$CLI" "$OPEN_BATS"
+
+# L-3, D1: in a real terminal, the end of the last cleat shell ends the
+# forward beside it.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! _box_has_attached_session "[$]cname" > \/dev\/null 2>&1; then reason=session-ended; break; fi$/d
+}
+SED
+try "open_pty_session_end" "the last session of the box ends and within 3 s" "$CLI" "$OPEN_PTY_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

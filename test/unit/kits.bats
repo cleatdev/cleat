@@ -1893,6 +1893,24 @@ _kit_widest_wide() {
   assert_line "    $(printf 'b%.0s' $(seq 1 22)) cc"
 }
 
+@test "kit: the description and README.md name the same worker model" {
+  # The kits float on Claude Code's sonnet alias, the copy names the model it
+  # resolves to. A sweep of that name must reach every place at once.
+  local d r n=0 m
+  d="$(_kit_description plan-big-execute-small)"
+  m="$(printf '%s' "$d" | grep -oE 'Sonnet [0-9][0-9.]* by default' || true)"
+  run printf '%s' "$m"
+  assert_output "Sonnet 5.5 by default"
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    n=$((n + 1))
+    run printf '%s' "$r"
+    assert_output "$m"
+  done <<< "$(tr '\n' ' ' < "$PROJECT_ROOT/README.md" | tr -s ' ' | grep -oE 'Sonnet [0-9][0-9.]* by default' || true)"
+  run test "$n" -ge 2
+  assert_success
+}
+
 @test "kit screen: every kit description fits the pane whole at 80 columns" {
   local k
   for k in "${KNOWN_KITS[@]}"; do

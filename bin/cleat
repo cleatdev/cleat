@@ -5634,7 +5634,7 @@ _kit_known() {
 # Effective model for a kit agent role. Users can pin or swap the models kits
 # use via a [kits] section in the GLOBAL config (trusted, user-authored):
 #   [kits]
-#   worker_model = claude-sonnet-5
+#   worker_model = claude-sonnet-5-5
 #   scout_model  = haiku
 # Read at every overlay generation, so a change lands next session with no
 # recreate. Global-only by design: the value is written into agent YAML
@@ -5856,7 +5856,7 @@ _egress_fragment_refresh() {             # <cname>
 _kit_description() {
   case "$1" in
     plan-big-execute-small)
-      echo "Run your session on Fable 5.2: it plans and reviews while worker and scout subagents (Sonnet 5 by default) execute and explore, each in its own context window so the main session stays lean. Flagship judgment on the plan and every review, the mechanical bulk billed at the worker model's rate, so heavy work burns your rate limit far slower. Adapted from Anthropic's coordinator-pattern cookbook."
+      echo "Run your session on Fable 5.2: it plans and reviews while worker and scout subagents (Sonnet 5.5 by default) execute and explore, each in its own context window so the main session stays lean. Flagship judgment on the plan and every review, the mechanical bulk billed at the worker model's rate, so heavy work burns your rate limit far slower. Adapted from Anthropic's coordinator-pattern cookbook."
       ;;
   esac
 }
@@ -40091,7 +40091,7 @@ _KIT_VALW=0                              # the widest stop of both rings
 # The stops a role's model goes round, into _KIT_WRING and _KIT_WI for the
 # worker and _KIT_SRING and _KIT_SI for the scout: the ring and the stop the
 # role is on. The stops are _KIT_MODEL_CHOICES. A model pinned by hand in the
-# config that is none of them (claude-sonnet-5) is one stop more, after the
+# config that is none of them (claude-sonnet-5-5) is one stop more, after the
 # last, so it stays within reach once the value was turned away from it.
 _kit_ring() {                            # <worker|scout> <current>
   local ring=("${_KIT_MODEL_CHOICES[@]}") i=0 at=-1

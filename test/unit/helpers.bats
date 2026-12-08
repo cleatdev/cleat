@@ -69,6 +69,20 @@ teardown() { _common_teardown; }
   assert_output --partial "not running"
 }
 
+@test "require_running: no hint is wider than 78 columns with a box name of 31 characters" {
+  local esc box="b123456789012345678901234567890"
+  esc="$(printf '\033')"
+  _BOX="$box"
+  run require_running "test-container" login
+  assert_failure
+  run bash -c 'printf "%s\n" "$1" | sed "s/$2\[[0-9;]*m//g" | tail -n 2 | awk "length(\$0) > 78"' _ "$output" "$esc"
+  assert_output ""
+  run require_running "test-container"
+  assert_output --partial "Start it with: cleat start $box"
+  run bash -c 'printf "%s\n" "$1" | sed "s/$2\[[0-9;]*m//g" | tail -n 1 | awk "length(\$0) > 78"' _ "$output" "$esc"
+  assert_output ""
+}
+
 @test "require_running succeeds when container is running" {
   mock_docker_ps "test-container"
   run require_running "test-container"

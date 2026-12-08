@@ -3129,11 +3129,20 @@ _warn_image_emulated() {
   warn "Local image is ${BOLD}$(_image_arch "$IMAGE_NAME")${RESET} but Docker runs ${BOLD}$(_daemon_arch)${RESET}. Emulated boxes are slow and crash-prone; fetching a native image"
 }
 
-require_running() {
-  local cname="$1"
+# The hint names the box when it is not the default one, so the command
+# starts the box the verb was for (_BOX, set by the box parser). cleat start
+# opens Claude Code, so for a login the hint says to sign in from there.
+require_running() {                      # <cname> [verb]
+  local cname="$1" verb="${2:-}" start="cleat start"
   if ! is_running "$cname"; then
     error "Container ${BOLD}${cname}${RESET} is not running."
-    echo -e "    ${DIM}Start it with: cleat start${RESET}"
+    if [[ -n "${_BOX:-}" && "$_BOX" != main ]]; then start="cleat start $_BOX"; fi
+    if [[ "$verb" == login ]]; then
+      echo -e "    ${DIM}Start it:  ${start}${RESET}"
+      echo -e "    ${DIM}Then sign in from inside the session with /login${RESET}"
+    else
+      echo -e "    ${DIM}Start it with: ${start}${RESET}"
+    fi
     exit 1
   fi
 }
@@ -27824,7 +27833,7 @@ cmd_login() {
   cname="$(container_name_for "$project" "$box")"
   _fork_preflight "$cname"
 
-  require_running "$cname"
+  require_running "$cname" login
   # See cmd_shell: resolve_caps moves above the remap wait so the egress gate
   # can read the resolved caps before the verb's first docker exec.
   resolve_caps "$project"

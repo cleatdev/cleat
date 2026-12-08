@@ -17950,3 +17950,17 @@ with open(sys.argv[1], encoding="utf-8") as h:
   refute_output --partial "BREW_APPLY"
   refute_output --partial "Cleat update available"
 }
+
+# cleat login on a stopped box said "Start it with: cleat start", without the
+# box. That start opens Claude Code not signed in, so the user left it again
+# before the sign-in. The hint now names the box and, for a login, says to
+# sign in from inside the session with /login.
+@test "regression vNEXT: cleat login on a stopped box sent the user to a start of another box with no word of the sign-in" {
+  mkdir -p "$TEST_TEMP/project"
+  _BOX=work
+  run cmd_login "$TEST_TEMP/project"
+  assert_failure
+  run _plain "$output"
+  assert_output --partial "Start it:  cleat start work
+    Then sign in from inside the session with /login"
+}

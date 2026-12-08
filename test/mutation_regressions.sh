@@ -29094,6 +29094,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_brew_failed_upgrade_keg_only" "a failed apply of a git install keeps its one line and records nothing" "$CLI" "$UPDATE_BATS"
 
+# vNEXT: cleat login on a stopped box named a start of the default box and no
+# word of the sign-in. Dropping the box from the hint, or the login branch,
+# puts either back.
+cat > "$SED_TMP" << 'SED'
+/^require_running()/,/^}$/{
+  s/start="cleat start [$]_BOX"; fi$/start="cleat start"; fi/
+}
+SED
+try "vnext_require_running_names_box" "cleat login on a stopped box sent the user to a start of another box" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^require_running()/,/^}$/{
+  s/^    if \[\[ "[$]verb" == login \]\]; then$/    if false; then/
+}
+SED
+try "vnext_require_running_login_hint" "cleat login on a stopped box sent the user to a start of another box" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

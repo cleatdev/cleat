@@ -11,6 +11,8 @@ setup() {
   _resolve_config_drift() { true; }
 }
 teardown() { _common_teardown; }
+# Output with its colour codes removed.
+_plain_dc() { printf '%s' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }
 
 # ── build / rebuild ─────────────────────────────────────────────────────────
 
@@ -821,6 +823,38 @@ EOF
   run cmd_login "$TEST_TEMP/project"
   assert_failure
   assert_output --partial "not running"
+}
+
+@test "login: a stopped box says to start it and sign in from inside the session" {
+  mkdir -p "$TEST_TEMP/project"
+  _BOX=main
+  run cmd_login "$TEST_TEMP/project"
+  assert_failure
+  run _plain_dc "$output"
+  assert_line "    Start it:  cleat start"
+  assert_line "    Then sign in from inside the session with /login"
+  refute_output --partial "Start it with"
+  # A named box: the start command names it.
+  _BOX=work
+  run cmd_login "$TEST_TEMP/project"
+  assert_failure
+  run _plain_dc "$output"
+  assert_line "    Start it:  cleat start work"
+  assert_line "    Then sign in from inside the session with /login"
+}
+
+@test "shell: a stopped named box names that box in the start hint" {
+  mkdir -p "$TEST_TEMP/project"
+  _BOX=work
+  run cmd_shell "$TEST_TEMP/project"
+  assert_failure
+  run _plain_dc "$output"
+  assert_line "    Start it with: cleat start work"
+  refute_output --partial "/login"
+  _BOX=main
+  run cmd_shell "$TEST_TEMP/project"
+  run _plain_dc "$output"
+  assert_line "    Start it with: cleat start"
 }
 
 @test "login: execs claude as coder with full PATH" {

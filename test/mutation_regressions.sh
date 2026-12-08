@@ -18056,7 +18056,7 @@ try "vnext_egress_save_leaves_first" "a save closes the region first" "$CLI" "$E
 # With nothing to save the region closes under its frame before the note.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  /^        if _egress_save_nothing; then$/{n;d;}
+  /^            continue$/{n;n;/^          _ui_close keep$/d;}
 }
 SED
 try "vnext_egress_none_leaves" "a save closes the region first" "$CLI" "$EGRESS_UI_BATS"

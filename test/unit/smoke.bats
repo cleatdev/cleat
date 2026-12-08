@@ -4157,3 +4157,60 @@ _dk_run() {                              # <PATH> <args...>
   run grep -c '^docker ps' "$DOCKER_CALLS"
   assert_success
 }
+
+# ── cleat open ──────────────────────────────────────────────────────────────
+# The verb under strict mode. A box that does not exist is an inspect the
+# stub answers with an error while docker info answers (fixture mode).
+
+@test "smoke: cleat open with no port says it takes one and calls no docker" {
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open
+  assert_failure
+  assert_output "  ✖ cleat open takes a port in the box, such as cleat open 3000."
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "smoke: cleat open 3000 with no box running names the command that starts one" {
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open 3000
+  assert_failure
+  assert_output "  ✖ No box is running for this project. Start one with: cleat"
+}
+
+@test "smoke: cleat open --box x 3000 with no such box names the command that creates it" {
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open --box x 3000
+  assert_failure
+  assert_line --index 0 '  ✖ Box "x" does not exist here.'
+  assert_line --index 1 "    Create it with: cleat start x"
+}
+
+@test "smoke: cleat open of a link says what it takes and calls no docker" {
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open https://x
+  assert_failure
+  assert_line --index 0 "  ✖ cleat open takes a port in the box, such as cleat open 3000."
+  assert_line --index 1 "    Links from the box reach your browser through the browser bridge."
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "smoke: cleat open --help prints the grammar and names egress open mode apart" {
+  cd "$TEST_TEMP"
+  run cleat_bin_timeout 30 open --help
+  assert_success
+  assert_output --partial "cleat open --close"
+  assert_output --partial "Not egress open mode: that is cleat egress open."
+}
+
+@test "smoke: cleat open --close 3000 with Docker down needs no docker" {
+  cd "$TEST_TEMP"
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --close 3000
+  assert_success
+  assert_output '  ▸ No forward of port 3000 is open for box "main".'
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}

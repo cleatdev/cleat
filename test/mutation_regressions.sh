@@ -29473,6 +29473,233 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_mac_python_stub_identity" "_open_host_python knows the stub python3 of a Mac by what it is" "$CLI" "$OPEN_BATS"
 
+# ── cleat open, round 1b: the verb and the lifetime ─────────────────────────
+# cmd_open runs sourced in open.bats against the docker stub and open_exec.
+# The supervisor it starts is the real bin/cleat (the mutated one here) run
+# with its hidden verb.
+
+# C-3: a bare number is a port, never a box.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open()/,/^}$/{
+  s/^        spec="[$]a" ;;$/        if [ "$box_set" = 0 ]; then box="$a"; box_set=1; else spec="$a"; fi ;;/
+}
+SED
+try "open_bare_number_is_port" "a bare number is a port and a box comes only with --box" "$CLI" "$OPEN_BATS"
+
+# C-6: a port with a leading zero is refused.
+cat > "$SED_TMP" << 'SED'
+/^_open_port_ok()/,/^}$/{
+  s/^  case "[$]1" in '' | \*\[!0123456789\]\* | 0\*) return 1 ;; esac$/  case "$1" in '' | *[!0123456789]*) return 1 ;; esac/
+}
+SED
+try "open_port_leading_zero" "every refused form says its one line and calls no docker" "$CLI" "$OPEN_BATS"
+
+# C-7: a link gets a line of its own.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open()/,/^}$/{
+  s/^    \*:\/\/\*)$/    *:\/\/never*)/
+}
+SED
+try "open_refuses_url" "every refused form says its one line and calls no docker" "$CLI" "$OPEN_BATS"
+
+# 4.1.6: one port per command.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open()/,/^}$/{
+  s/^        \[ -z "[$]spec" \] || _open_refuse "cleat open takes one port. Run it once for each port."$/        :/
+}
+SED
+try "open_one_port" "every refused form says its one line and calls no docker" "$CLI" "$OPEN_BATS"
+
+# P-2, P-3: the URL names the port the data plane bound.
+cat > "$SED_TMP" << 'SED'
+/^_open_show()/,/^}$/{
+  s/^  url="http:\/\/localhost:[$]hp"$/  url="http:\/\/localhost:$bport"/
+}
+SED
+try "open_url_names_bound_port" "the lines of a new forward, at a terminal and off one" "$CLI" "$OPEN_BATS"
+
+# F-1: the state of a forward is host-only.
+cat > "$SED_TMP" << 'SED'
+/^_open_target()/,/^}$/{
+  s/^  _OPEN_FW="[$]_OPEN_RUN\/forwards"$/  _OPEN_FW="$_OPEN_RUN\/clip"/
+}
+SED
+try "open_state_host_only" "a forward writes nothing under a directory mounted into the box" "$CLI" "$OPEN_BATS"
+
+# A1-32, K5: the loop closes the lifeline before it waits for the data plane.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^  exec > \/dev\/null$/  :/
+}
+SED
+try "open_lifeline_closed_first" "the tick ends a forward on its stop flag" "$CLI" "$OPEN_BATS"
+
+# A1-34: the tick reads its stop flag.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^      if \[ -f "[$]b.stop" \]; then$/      if false; then/
+}
+SED
+try "open_tick_stop_flag" "the tick ends a forward on its stop flag" "$CLI" "$OPEN_BATS"
+
+# A1-34: the tick ends a forward whose state is gone.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if \[ "[$]seen" != "[$]nonce" \]; then reason=state-gone; break; fi$/d
+}
+SED
+try "open_tick_state_gone" "the tick ends a forward whose state is gone" "$CLI" "$OPEN_BATS"
+
+# A1-34: the tick ends a forward whose data plane is gone.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! kill -0 "[$]rpid" 2>\/dev\/null; then reason=relay-died; break; fi$/d
+}
+SED
+try "open_tick_relay_gone" "the tick ends a forward whose data plane was killed" "$CLI" "$OPEN_BATS"
+
+# A1-34, L-3: the tick ends a forward with the last session of its box.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! _box_has_attached_session "[$]cname" > \/dev\/null 2>&1; then reason=session-ended; break; fi$/d
+}
+SED
+try "open_tick_session" "the tick ends a forward when the last session of its box ends" "$CLI" "$OPEN_BATS"
+
+# K4: the tick watches its supervisor.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^      if ! kill -0 [$][$] 2>\/dev\/null; then reason=supervisor-gone; break; fi$/d
+}
+SED
+try "open_tick_supervisor_gone" "a kill -9 of the supervisor ends the forward within a tick" "$CLI" "$OPEN_BATS"
+
+# A1-35, L-8: another start time of the box ends the forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_backstop()/,/^}$/{
+  s/^      if \[ "[$]out" != "true|[$]2" \]; then printf 'box-stopped'; fi$/      if [ "${out%%|*}" != "true" ]; then printf 'box-stopped'; fi/
+}
+SED
+try "open_backstop_started_at" "the backstop reads a stopped box, another start" "$CLI" "$OPEN_BATS"
+
+# K9: a bound that fired ends nothing.
+cat > "$SED_TMP" << 'SED'
+/^_open_backstop()/,/^}$/{
+  s/^    124 | 142) return 0 ;;$/    124 | 142) printf 'box-stopped'; return 0 ;;/
+}
+SED
+try "open_backstop_bound_no_end" "the backstop reads a stopped box, another start" "$CLI" "$OPEN_BATS"
+
+# A1-35: Docker that answers nothing is an engine gone.
+cat > "$SED_TMP" << 'SED'
+/^_open_backstop()/,/^}$/{
+  s/^    \*) printf 'engine-gone' ;;$/    *) printf 'box-removed' ;;/
+}
+SED
+try "open_backstop_engine_gone" "the backstop reads a stopped box, another start" "$CLI" "$OPEN_BATS"
+
+# L-6: a live forward is reused.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^      live | unknown)$/      live_never)/
+}
+SED
+try "open_reuse_live_forward" "a second open of a live forward reuses it" "$CLI" "$OPEN_BATS"
+
+# A1-39, C-2: an explicit other host port against a live forward is refused.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^        if \[ -n "[$]hport" \] && \[ "[$]hport" != "[$]hp" \]; then$/        if false; then/
+}
+SED
+try "open_explicit_against_live" "a second open of a live forward reuses it" "$CLI" "$OPEN_BATS"
+
+# D5: never a browser off a terminal.
+cat > "$SED_TMP" << 'SED'
+s/^_open_at_terminal() { \[\[ -t 0 \]\] && \[\[ -t 1 \]\]; }$/_open_at_terminal() { true; }/
+SED
+try "open_no_browser_off_tty" "the browser opens at a terminal without being waited for" "$CLI" "$OPEN_BATS"
+
+# K6: the opener is never waited for.
+cat > "$SED_TMP" << 'SED'
+/^_open_browser()/,/^}$/{
+  s/^  ( "[$]opener" "[$]1" < \/dev\/null > \/dev\/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )$/  "$opener" "$1" < \/dev\/null > \/dev\/null 2>\&1 3>\&- 4>\&- 5>\&- 6>\&- 7>\&- 8>\&- 9>\&-/
+}
+SED
+try "open_opener_detached" "the browser opens at a terminal without being waited for" "$CLI" "$OPEN_BATS"
+
+# D2, K18: the caged line.
+cat > "$SED_TMP" << 'SED'
+/^_open_show()/,/^}$/{
+  s/^    _open_say warn_sandbox .*$/    :/
+}
+SED
+try "open_caged_line" "a caged box gets the amber line on every forward" "$CLI" "$OPEN_BATS"
+
+# K10: the ready timeout stops the supervisor before the lock goes.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^    printf 'timeout\\n' > "[$]_OPEN_WAIT_FLAG" 2>\/dev\/null || true$/    :/
+}
+SED
+try "open_ready_timeout_stops" "a forward that does not come up in time is told to stop" "$CLI" "$OPEN_BATS"
+
+# Ctrl-C while the command waits stops the supervisor.
+cat > "$SED_TMP" << 'SED'
+/^_open_interrupted()/,/^}$/{
+  s/^  if \[ -n "[$]_OPEN_WAIT_FLAG" \]; then printf 'interrupted\\n' > "[$]_OPEN_WAIT_FLAG" 2>\/dev\/null || true; fi$/  :/
+}
+SED
+try "open_interrupt_stops" "Ctrl-C while the command waits tells the supervisor to stop" "$CLI" "$OPEN_BATS"
+
+# K7 a: at most 8 live forwards on this machine.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  if \[ "[$]_OPEN_LIVE_N" -ge "[$]_OPEN_MAX_FORWARDS" \]; then$/  if [ "$_OPEN_LIVE_N" -gt 99 ]; then/
+}
+SED
+try "open_max_forwards" "a ninth live forward on this machine is refused" "$CLI" "$OPEN_BATS"
+
+# K3: the open-time exec proves the box's python3.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  if ! _open_probe "[$]_OPEN_I_ID" "[$]_OPEN_FW\/.probe.[$][$]"; then$/  if false; then/
+}
+SED
+try "open_probe_box_python" "a box without a usable /usr/bin/python3 is refused" "$CLI" "$OPEN_BATS"
+
+# K11: old files of a nonce no state names are removed.
+cat > "$SED_TMP" << 'SED'
+/^_open_sweep_stale()/,/^}$/{
+  s/then rm -f "[$]f" 2>\/dev\/null || true; fi$/then :; fi/
+}
+SED
+try "open_sweep_stale_files" "a reader that holds the lock removes old files of a nonce" "$CLI" "$OPEN_BATS"
+
+# A1-38, L-3: a pid that runs another program is a dead forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_fwd_state()/,/^}$/{
+  s/^    \*) _OPEN_F_STATE=dead ;;$/    *) _OPEN_F_STATE=live ;;/
+}
+SED
+try "open_state_dead_by_argv" "the state reader tells live, dead, a reused pid" "$CLI" "$OPEN_BATS"
+
+# A1-22, H-4: one lock per box, so two opens make one forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  _open_lock "[$]_OPEN_FW" || _open_refuse /  true || _open_refuse /
+}
+SED
+try "open_lock_one_forward" "two opens of one box port at once make one forward" "$CLI" "$OPEN_BATS"
+
+# A1-40: --close ends a forward by its stop flag.
+cat > "$SED_TMP" << 'SED'
+/^_open_close()/,/^}$/{
+  s/^      printf 'closed\\n' > "[$]_OPEN_FW\/[$]nonce.stop" 2>\/dev\/null || true$/      :/
+}
+SED
+try "open_close_by_flag" "close ends a forward with Docker down and calls no docker" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

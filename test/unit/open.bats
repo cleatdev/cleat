@@ -48,7 +48,8 @@ setup() {
 }
 
 teardown() {
-  local f pid args
+  local f pid args bad=0
+  _open_end_forwards || bad=1
   for f in "$KILLS" "$TEST_TEMP"/pids/*.*; do
     [ -e "$f" ] || continue
     if [ "$f" = "$KILLS" ]; then
@@ -61,6 +62,52 @@ teardown() {
     done
   done
   _common_teardown
+  [ "$bad" = 0 ]
+}
+
+# True while <pid> runs a supervisor or a data plane of cleat open.
+_open_ours_alive() {
+  local args st
+  kill -0 "$1" 2>/dev/null || return 1
+  st="$(ps -o stat= -p "$1" 2>/dev/null || true)"
+  case "$st" in Z*) return 1 ;; esac
+  args="$(ps -ww -o args= -p "$1" 2>/dev/null || true)"
+  case "$args" in *" __open-relay "* | *" --id "*) return 0 ;; esac
+  return 1
+}
+
+# Every forward a test opened is closed here by its stop flag. Every
+# supervisor and data plane it started must then end by itself within 15 s:
+# the kill grace of a data plane and its slack. The pids are the ones the
+# supervisors wrote into their logs. One left behind is killed by its pid
+# and fails the test.
+_open_end_forwards() {
+  local run="$HOME/.config/cleat/run" f n pids pid i=0 left
+  [ -d "$run" ] || return 0
+  for f in "$run"/*/forwards/*.fwd; do
+    [ -f "$f" ] || continue
+    n="$(sed -n 's/^nonce=//p' "$f")"
+    [ -z "$n" ] || printf 'closed\n' > "${f%/*}/$n.stop"
+  done
+  pids="$(cat "$run"/*/logs/open.log 2>/dev/null \
+    | sed -n -e 's/.* start pid=\([0123456789]*\).*/\1/p' -e 's/.* relay_pid=\([0123456789]*\).*/\1/p')"
+  [ -n "$pids" ] || return 0
+  while [ "$i" -lt 150 ]; do
+    left=0
+    for pid in $pids; do
+      if _open_ours_alive "$pid"; then left=1; fi
+    done
+    [ "$left" = 1 ] || return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  for pid in $pids; do
+    if _open_ours_alive "$pid"; then
+      echo "a process of cleat open outlived the test: $pid" >&2
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+  done
+  return 1
 }
 
 # KILL one pid this test started, if it still runs the program it was. The
@@ -72,7 +119,7 @@ _open_kill_ours() {
   kill -0 "$pid" 2>/dev/null || return 0
   args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
   case "$args" in
-    *open_srv.py* | *open_exec* | *open_cli.py* | *"-I -S -c"* | sleep* | *timeout* | *perl* | "relay --id "*)
+    *open_srv.py* | *open_exec* | *open_cli.py* | *"-I -S -c"* | sleep* | *timeout* | *perl* | "relay --id "* | *" __open-relay "*)
       kill -9 "$pid" 2>/dev/null || true
       ;;
   esac
@@ -896,5 +943,752 @@ _open_mac_farm() {
   assert_success
   assert_output "$TEST_TEMP/farm/python3"
   run test -e "$TEST_TEMP/stub.ran"
+  assert_failure
+}
+
+# ── the verb (round 1b) ──────────────────────────────────────────────────────
+#
+# cmd_open runs sourced here, with the docker stub, the open_exec stand-in and
+# a session that is the marker the tree writes (.attached.<pid>, the shape the
+# idle sweep's tests make) held by a sleep of the test. The supervisor it
+# starts is the real bin/cleat run again with its hidden verb (_OPEN_SELF),
+# so it carries no function of the test. Every forward is closed and checked
+# in teardown (_open_end_forwards).
+
+OPEN_T0="2026-12-08T10:00:00.123456789Z"
+OPEN_BACKSTOP_FMT='{{.State.Running}}|{{.State.StartedAt}}'
+
+# A running box with a session: project dir, inspect answers, the marker.
+# $1 the box (main), $2 caged or empty. Sets OPEN_PROJ, OPEN_CN, OPEN_RUN,
+# OPEN_SESS (the pid that holds the session).
+_open_box() {
+  local box="${1:-main}"
+  use_docker_stub
+  OPEN_PROJ="$TEST_TEMP/proj"
+  mkdir -p "$OPEN_PROJ"
+  cd "$OPEN_PROJ"
+  OPEN_CN="$(container_name_for "$(resolve_project "")" "$box")"
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "true|$OPEN_CID|$OPEN_T0|${2:-}"
+  mock_docker_inspect_field "$OPEN_CID" "$OPEN_BACKSTOP_FMT" "true|$OPEN_T0"
+  OPEN_RUN="$CLEAT_RUN_DIR/$OPEN_CN"
+  mkdir -p "$OPEN_RUN"
+  ( exec sleep 300 ) 3>&- > /dev/null 2>&1 &
+  OPEN_SESS=$!
+  echo "$OPEN_SESS" >> "$KILLS"
+  : > "$OPEN_RUN/.attached.$OPEN_SESS"
+  _OPEN_SELF="$CLI"
+}
+
+# A box port with a server on it (open_srv.py on 127.0.0.1) into OPEN_BP.
+_open_box_port() {
+  OPEN_BP="$(_open_free 3)"
+  _open_srv 127.0.0.1 "$OPEN_BP"
+  export OPEN_EXEC_PORT="$OPEN_BP"
+}
+
+# The host port of the live forward of box port $1 into OPEN_HP, from its
+# state file. Fails when there is none.
+_open_fwd_port() {
+  local f="$OPEN_RUN/forwards/$1.fwd"
+  [ -f "$f" ] || return 1
+  OPEN_HP="$(sed -n 's/^host_port=//p' "$f")"
+  OPEN_SUP="$(sed -n 's/^pid=//p' "$f")"
+  OPEN_RPID="$(sed -n 's/^relay_pid=//p' "$f")"
+  [ -n "$OPEN_HP" ]
+}
+
+_open_no_state() { [ ! -e "$OPEN_RUN/forwards/$1.fwd" ]; }
+
+# The forward of box port $1 has ended: no state, its supervisor and data
+# plane gone, its host port refused.
+_open_ended() {
+  _open_no_state "$1" || return 1
+  _open_dead_or_zombie "$OPEN_SUP" || return 1
+  _open_dead_or_zombie "$OPEN_RPID" || return 1
+  _open_refused 127.0.0.1
+}
+
+# The one refused line of cleat open for the arguments after it, with no
+# docker call.
+_open_refused_as() {
+  local want="$1"
+  shift
+  : > "$DOCKER_CALLS"
+  run cmd_open "$@"
+  assert_equal "$status" 1
+  assert_line --index 0 "  ✖ $want"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "open: every refused form says its one line and calls no docker (A1-5, C-7, C-11, 4.1.2, 4.1.6)" {
+  use_docker_stub
+  _open_refused_as "cleat open takes a port in the box, such as cleat open 3000."
+  _open_refused_as "cleat open takes a port in the box, such as cleat open 3000." https://x
+  run cmd_open https://x
+  assert_line --index 1 "    Links from the box reach your browser through the browser bridge."
+  _open_refused_as "cleat open takes a port. For a box: cleat open --box dev 3000" dev
+  _open_refused_as "Not a port: 03000. Use 1 to 65535 in digits, such as 3000." 03000
+  _open_refused_as "Not a port: +80. Use 1 to 65535 in digits, such as 3000." +80
+  _open_refused_as "Not a port: 3e3. Use 1 to 65535 in digits, such as 3000." 3e3
+  _open_refused_as "Not a port: 0x50. Use 1 to 65535 in digits, such as 3000." 0x50
+  _open_refused_as "Not a port: 3000/tcp. Use 1 to 65535 in digits, such as 3000." 3000/tcp
+  _open_refused_as "Not a port: 0. Use 1 to 65535 in digits, such as 3000." 0
+  _open_refused_as "Not a port: 65536. Use 1 to 65535 in digits, such as 3000." 65536
+  _open_refused_as "Not a port: 3000 . Use 1 to 65535 in digits, such as 3000." "3000 "
+  _open_refused_as "Not a port: 1234567890123456. Use 1 to 65535 in digits, such as 3000." 12345678901234567890
+  _open_refused_as "cleat open binds loopback only. Give a port, or hostport:port." 127.0.0.1:80:80
+  _open_refused_as "cleat open binds loopback only. Give a port, or hostport:port." localhost:3000
+  _open_refused_as "cleat open binds loopback only. Give a port, or hostport:port." :3000
+  _open_refused_as "Not a port: 8080:0. Use 1 to 65535 in digits, such as 3000." 8080:0
+  _open_refused_as "Host port 80 is below 1024. Pick one from 1024 up, such as 8080:80." 80:80
+  _open_refused_as "cleat open takes one port. Run it once for each port." 3000 4000
+  _open_refused_as "Unknown option for cleat open: --list" --list 3000
+  _open_refused_as "Unknown option for cleat open: --all" --close --all
+  _open_refused_as "--box takes one box name, such as --box dev." --box
+  _open_refused_as "--box takes one box name, such as --box dev." --box a --box b 3000
+  _open_refused_as "--box takes one box name, such as --box dev." --box= 3000
+  _open_refused_as "Invalid box name: Dev. Names use a-z, 0-9, - and _." --box Dev 3000
+  _open_refused_as "--close takes a port in the box, such as --close 3000." --close
+  _open_refused_as "--close takes a port in the box, such as --close 3000." --close 8080:3000
+  _open_refused_as "--close takes a port in the box, such as --close 3000." --close --close 3000
+  _CLI_CAPS=(ssh)
+  _open_refused_as "Session flags such as --cap and --fork have no meaning for cleat open." 3000
+  _CLI_CAPS=()
+  _FORK_REQUESTED=true
+  _open_refused_as "Session flags such as --cap and --fork have no meaning for cleat open." 3000
+}
+
+@test "open: a bare number is a port and a box comes only with --box, which takes a numeric name (C-3)" {
+  _open_box
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  run cmd_open --box 3000 4000
+  assert_failure
+  assert_line --index 0 '  ✖ Box "3000" does not exist here.'
+  run cmd_open --box=3000 4000
+  assert_line --index 0 '  ✖ Box "3000" does not exist here.'
+  run cmd_open 4000 --box dev
+  assert_line --index 0 '  ✖ Box "dev" does not exist here.'
+  run cmd_open 3000
+  assert_line --index 0 "  ✖ No box is running for this project. Start one with: cleat"
+  run grep -c "inspect.*$(container_name_for "$OPEN_PROJ" 3000)\$" "$DOCKER_CALLS"
+  assert_output "2"
+}
+
+@test "open: the port grammar holds under a natural-language locale (C-6)" {
+  local loc
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "this host has no natural-language UTF-8 locale"
+  use_docker_stub
+  LC_ALL="$loc"
+  export LC_ALL
+  run _open_port_ok "3000" 1
+  assert_success
+  run _open_port_ok "³000" 1
+  assert_failure
+  run _open_port_ok "٣٠٠٠" 1
+  assert_failure
+  run _open_port_ok "３０００" 1
+  assert_failure
+  run _open_port_ok "0080" 1
+  assert_failure
+  run _open_port_ok "1023" 1024
+  assert_failure
+  _open_refused_as "Not a port: ³000. Use 1 to 65535 in digits, such as 3000." ³000
+}
+
+@test "open: Docker out of reach, not installed, down, slow or giving an unreadable answer each says so (C-8)" {
+  _open_box
+  _CLEAT_DOCKER_LOST="/somewhere"
+  run cmd_open 3000
+  assert_failure
+  assert_output "  ✖ cleat open needs Docker, which cleat cannot reach. See above."
+  _CLEAT_DOCKER_LOST=""
+  _docker_cli_present() { return 1; }
+  run cmd_open 3000
+  assert_line --index 0 "  ✖ Docker isn't installed."
+  assert_line --index 1 --partial "    Install it with: "
+  unset -f _docker_cli_present
+  source_cli
+  _open_box
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  _autostart_pick() { echo engine-linux; }
+  _autostart_hint() { echo "sudo systemctl start docker"; }
+  DOCKER_EXIT_CODE=1 run cmd_open 3000
+  assert_line --index 0 "  ✖ Docker isn't running."
+  assert_line --index 1 "    Start it with: sudo systemctl start docker"
+  _autostart_pick() { echo wsl-none; }
+  _autostart_hint() { echo "start Docker Desktop on Windows"; }
+  DOCKER_EXIT_CODE=1 run cmd_open 3000
+  assert_line --index 1 "    start Docker Desktop on Windows"
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "true|$OPEN_CID|$OPEN_T0|"
+  _OPEN_DOCKER_SECS=1
+  DOCKER_STUB_DELAY=3 run cmd_open 3000
+  assert_output "  ✖ Docker did not answer in 1 seconds. Try again once it does."
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "true|$OPEN_CID|$OPEN_T0|caged|x"
+  run cmd_open 3000
+  assert_output "  ✖ Docker gave an answer cleat open cannot read. Try again."
+}
+
+@test "open: a stopped box and a box with no session each name the command that fixes it with nothing started (C-8, L-2)" {
+  _open_box
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "false|$OPEN_CID|$OPEN_T0|"
+  run cmd_open 3000
+  assert_failure
+  assert_output '  ✖ Box "main" is stopped. Start a session with: cleat'
+  _open_box dev
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "false|$OPEN_CID|$OPEN_T0|"
+  run cmd_open --box dev 3000
+  assert_line --index 0 '  ✖ Box "dev" is stopped.'
+  assert_line --index 1 "    Start a session with: cleat start dev"
+  _open_box
+  rm -f "$OPEN_RUN"/.attached.*
+  run cmd_open 3000
+  assert_line --index 0 '  ✖ No session runs in box "main". A forward lives only while one does.'
+  assert_line --index 1 "    Start one in another terminal: cleat resume, or cleat shell"
+  _open_box dev
+  rm -f "$OPEN_RUN"/.attached.*
+  run cmd_open --box dev 3000
+  assert_line --index 1 "    Start one in another terminal: cleat resume dev, or cleat shell dev"
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+  run ls "$OPEN_RUN"
+  assert_output ""
+}
+
+@test "open: a forward comes up off a terminal as plain lines with the URL alone on one and carries bytes (P-4, A1-11, K23)" {
+  local hp
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  hp="$OPEN_HP"
+  # The box's own server holds the box port on this machine, so the forward
+  # took the next one.
+  run test "$hp" = $((OPEN_BP + 1))
+  assert_success
+  run cmd_open --no-browser "$OPEN_BP"
+  run grep -c $'\033' <<< "$output"
+  assert_output "0"
+  run grep -c '^http://' <<< "$(cmd_open --no-browser "$OPEN_BP")"
+  assert_output "1"
+  run _open_echo_is "through-the-forward"
+  assert_success
+  run _cli echo ::1 "$hp" six
+  assert_output "six"
+}
+
+@test "open: the lines of a new forward, at a terminal and off one, by their bytes (A1-9, P-1, P-2, H-2)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  assert_line --index 0 "  ! Port $OPEN_BP is taken on this machine. Using $OPEN_HP."
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+  assert_line --index 2 "    Forwards port $OPEN_BP of box \"main\"."
+  assert_line --index 3 "    It closes when the last session in the box ends."
+  assert_line --index 4 "    End it sooner: cleat open --close $OPEN_BP"
+  run test "${#lines[@]}" -eq 5
+  assert_success
+  # At a terminal: the same words with the mark of success on the URL.
+  _is_tty() { return 0; }
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  assert_line --index 0 --partial "Port $OPEN_BP of box \"main\" is already forwarded."
+  assert_line --index 1 --partial "✔ http://localhost:$OPEN_HP → port $OPEN_BP in box \"main\""
+  refute_output --partial "127.0.0.1"
+}
+
+@test "open: a box port under 1024 takes a host port from 8080 and says so (C-6, A1-21)" {
+  _open_box
+  export OPEN_EXEC_PORT=80
+  run cmd_open --no-browser 80
+  assert_success
+  _open_fwd_port 80
+  assert_line --index 0 "  ▸ Port 80 is below 1024 on this machine. Using $OPEN_HP."
+  run test "$OPEN_HP" -ge 8080
+  assert_success
+}
+
+@test "open: an explicit host port that is taken is refused, never remapped (C-2, H-2)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP:$OPEN_BP"
+  assert_failure
+  assert_output "  ✖ Port $OPEN_BP is taken on this machine. Pick another, or leave it out."
+  run _open_no_state "$OPEN_BP"
+  assert_success
+}
+
+@test "open: a caged box gets the amber line on every forward and its egress port is refused (D2, K18, A1-14)" {
+  _open_box main caged
+  _open_box_port
+  : > "$DOCKER_CALLS"
+  run cmd_open 3128
+  assert_failure
+  assert_output "  ✖ Port 3128 belongs to Cleat in this caged box: the egress relay."
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  assert_line --index 1 '  ! Box "main" is caged. Its page runs in your browser, outside the cage.'
+  _is_tty() { return 0; }
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_line --index 1 "  $(echo -e "$AMBER")! Box \"main\" is caged. Its page runs in your browser, outside the cage.$(echo -e "$RESET")"
+}
+
+@test "open: the browser opens at a terminal without being waited for, never off one and never with --no-browser (D5, K6, I-3)" {
+  local opener="$TEST_TEMP/opener"
+  _open_box
+  _open_box_port
+  printf '#!/bin/sh\necho "$$" > "%s/opener.pid"\nprintf "%%s\\n" "$*" > "%s/opener.args"\nexec sleep 30\n' \
+    "$TEST_TEMP" "$TEST_TEMP" > "$opener"
+  chmod +x "$opener"
+  _host_open_cmd() { echo "$TEST_TEMP/opener"; }
+  run cmd_open "$OPEN_BP"
+  assert_success
+  run test -e "$TEST_TEMP/opener.args"
+  assert_failure
+  run cmd_open --no-browser "$OPEN_BP"
+  _open_at_terminal() { return 0; }
+  run cmd_open --no-browser "$OPEN_BP"
+  run test -e "$TEST_TEMP/opener.args"
+  assert_failure
+  run cmd_open "$OPEN_BP"
+  assert_success
+  assert_line --partial "    Opened in your browser."
+  run _open_poll 5 test -s "$TEST_TEMP/opener.pid"
+  assert_success
+  echo "$(cat "$TEST_TEMP/opener.pid")" >> "$KILLS"
+  _open_fwd_port "$OPEN_BP"
+  run cat "$TEST_TEMP/opener.args"
+  assert_output "http://localhost:$OPEN_HP"
+  # The command came back while the opener still runs.
+  run kill -0 "$(cat "$TEST_TEMP/opener.pid")"
+  assert_success
+  _host_open_cmd() { echo ""; }
+  run cmd_open "$OPEN_BP"
+  assert_line --partial "    Open the link above in your browser."
+}
+
+@test "open: a second open of a live forward reuses it and an explicit other host port is refused (L-6, A1-39)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  assert_line --index 0 "  ▸ Port $OPEN_BP of box \"main\" is already forwarded."
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+  run grep -c " start pid=" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run cmd_open --no-browser "$OPEN_HP:$OPEN_BP"
+  assert_success
+  run cmd_open --no-browser "$((OPEN_HP + 1)):$OPEN_BP"
+  assert_failure
+  assert_line --index 0 "  ✖ Port $OPEN_BP of box \"main\" is forwarded at http://localhost:$OPEN_HP already."
+  assert_line --index 1 "    End it first: cleat open --close $OPEN_BP"
+}
+
+@test "open: two opens of one box port at once make one forward and print the same URL (H-4, A1-22)" {
+  _open_box
+  _open_box_port
+  ( cmd_open --no-browser "$OPEN_BP" > "$TEST_TEMP/one.out" 2>&1 ) &
+  local one=$!
+  ( cmd_open --no-browser "$OPEN_BP" > "$TEST_TEMP/two.out" 2>&1 ) &
+  local two=$!
+  local rc1=0 rc2=0
+  wait "$one" || rc1=$?
+  wait "$two" || rc2=$?
+  assert_equal "$rc1" 0
+  assert_equal "$rc2" 0
+  _open_fwd_port "$OPEN_BP"
+  run grep -h '^http://' "$TEST_TEMP/one.out" "$TEST_TEMP/two.out"
+  assert_line --index 0 "http://localhost:$OPEN_HP"
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+  run grep -c " start pid=" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+}
+
+# A fake live forward of box <box> port <port>: a state file whose
+# supervisor pid is a process whose argv carries __open-relay and the nonce.
+_open_fake_fwd() {                       # <cname> <box port> <nonce>
+  local d="$CLEAT_RUN_DIR/$1/forwards" pid
+  mkdir -p "$d"
+  ( exec -a "bash cleat __open-relay $3 x" sleep 300 ) 3>&- > /dev/null 2>&1 &
+  pid=$!
+  echo "$pid" >> "$KILLS"
+  printf 'v=1\nnonce=%s\npid=%s\nrelay=python3\nrelay_pid=%s\nbox=main\nbox_port=%s\nhost_port=%s\nfamilies=4,6\ncontainer=%s\nstarted=%s\nopened=1\n' \
+    "$3" "$pid" "$pid" "$2" "$2" "$OPEN_CID" "$OPEN_T0" > "$d/$2.fwd"
+  local i=0
+  while [ "$i" -lt 50 ]; do
+    _open_argv_of "$pid"
+    case "$_OPEN_ARGV" in *" __open-relay $3 "*) return 0 ;; esac
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+@test "open: a ninth live forward on this machine is refused with one line that names how to close one (K7 a, K20)" {
+  local i
+  _open_box
+  for i in 1 2 3 4 5 6 7 8; do
+    _open_fake_fwd "cleat-other$i-0000000$i" $((5000 + i)) "$(printf '%032x' $((900 + i)))"
+  done
+  run cmd_open --no-browser 3000
+  assert_failure
+  assert_line --index 0 "  ✖ 8 forwards are open on this machine, the most cleat allows."
+  assert_line --index 1 "    Close one in its project with: cleat open --close <port>"
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "open: a box without a usable /usr/bin/python3 is refused before anything starts (K3)" {
+  _open_box
+  export OPEN_EXEC_NOPY=1
+  run cmd_open --no-browser 3000
+  assert_failure
+  assert_line --index 0 '  ✖ Box "main" has no usable /usr/bin/python3.'
+  assert_line --index 1 "    cleat open needs it in the box."
+  run _open_count probe
+  assert_output "1"
+  run test -e "$OPEN_RUN/logs/open.log"
+  assert_failure
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: no usable python3 on this machine gives the lines of K19 (R-9)" {
+  _open_box
+  _open_host_python() { return 1; }
+  _is_macos() { return 1; }
+  run cmd_open 3000
+  assert_failure
+  assert_output "  ✖ cleat open needs python3 on this machine."
+  _is_macos() { return 0; }
+  run cmd_open 3000
+  assert_line --index 0 "  ✖ cleat open needs python3 on this machine."
+  assert_line --index 1 "    Install Apple's Command Line Tools:  xcode-select --install"
+}
+
+@test "open: the state reader tells live, dead, a reused pid, an unreadable argv, a link and a bad shape apart (A1-37, A1-38)" {
+  local d n f
+  _open_box
+  n="$(printf '%032x' 501)"
+  _open_fake_fwd "$OPEN_CN" 4001 "$n"
+  f="$OPEN_RUN/forwards/4001.fwd"
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" live
+  assert_equal "$_OPEN_F_HOST" 4001
+  # The pid runs, its argv cannot be read.
+  _open_argv_of() { _OPEN_ARGV=""; }
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" unknown
+  unset -f _open_argv_of
+  source_cli
+  # The pid runs another program: reused.
+  sed -i.bak "s/^nonce=.*/nonce=$(printf '%032x' 502)/" "$f"
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" dead
+  # The pid is gone.
+  sed -i.bak "s/^nonce=.*/nonce=$n/; s/^pid=.*/pid=99999999/" "$f"
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" dead
+  # Values of the wrong shape.
+  for bad in "s/^host_port=.*/host_port=80/" "s/^nonce=.*/nonce=xyz/" "s/^container=.*/container=abc/" \
+    "s/^v=1/v=2/" "s/^families=.*/families=6/" "/^box=/d" "s/^started=.*/started=a b/"; do
+    sed "$bad" "$f.bak" > "$f"
+    _open_fwd_state "$f"
+    assert_equal "$_OPEN_F_STATE" bad
+  done
+  # A link is never followed.
+  cp "$f.bak" "$TEST_TEMP/real.fwd"
+  rm -f "$f"
+  ln -s "$TEST_TEMP/real.fwd" "$f"
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" bad
+}
+
+@test "open: a reader that holds the lock removes old files of a nonce no state names and only those (K11)" {
+  local d old young named
+  _open_box
+  d="$OPEN_RUN/forwards"
+  mkdir -p "$d"
+  old="$(printf '%032x' 601)"
+  young="$(printf '%032x' 602)"
+  named="$(printf '%032x' 603)"
+  _open_fake_fwd "$OPEN_CN" 4002 "$named"
+  : > "$d/$old.bound"
+  : > "$d/$old.ready"
+  : > "$d/$young.bound"
+  : > "$d/$named.bound"
+  touch -t 202001010000 "$d/$old.bound" "$d/$old.ready" "$d/$named.bound"
+  _open_sweep_stale "$d"
+  run test -e "$d/$old.bound"
+  assert_failure
+  run test -e "$d/$old.ready"
+  assert_failure
+  run test -e "$d/$young.bound"
+  assert_success
+  run test -e "$d/$named.bound"
+  assert_success
+}
+
+@test "open: --close ends a forward with Docker down and calls no docker (A1-40, L-3)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  : > "$DOCKER_CALLS"
+  DOCKER_EXIT_CODE=1 run cmd_open --close "$OPEN_BP"
+  assert_success
+  assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  run _open_poll 3 _open_ended "$OPEN_BP"
+  assert_success
+  # Ended by its stop flag, not by the KILL at the close bound.
+  run grep -c "end closed" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+  run cmd_open --close "$OPEN_BP"
+  assert_success
+  assert_output "  ▸ No forward of port $OPEN_BP is open for box \"main\"."
+}
+
+@test "open: the tick ends a forward on its stop flag (A1-34)" {
+  local n
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  n="$(sed -n 's/^nonce=//p' "$OPEN_RUN/forwards/$OPEN_BP.fwd")"
+  printf 'closed\n' > "$OPEN_RUN/forwards/$n.stop"
+  run _open_poll 4 _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end closed" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+}
+
+@test "open: the tick ends a forward whose state is gone and writes nothing more (A1-34)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  rm -f "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  run _open_poll 4 _open_ended "$OPEN_BP"
+  assert_success
+  # The supervisor's lines begin [open <time>, the data plane's [open-relay.
+  run grep -c '^\[open [0123456789].* end ' "$OPEN_RUN/logs/open.log"
+  assert_output "0"
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: the tick ends a forward whose data plane was killed (A1-34)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  kill -9 "$OPEN_RPID"
+  run _open_poll 4 _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end relay-died" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+}
+
+@test "open: the tick ends a forward when the last session of its box ends (A1-34, L-3)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  kill -9 "$OPEN_SESS"
+  run _open_poll 4 _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end session-ended" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+}
+
+@test "open: a kill -9 of the supervisor ends the forward within a tick (K4)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  kill -9 "$OPEN_SUP"
+  run _open_poll 4 _open_dead_or_zombie "$OPEN_RPID"
+  assert_success
+  run _open_refused 127.0.0.1
+  assert_success
+  # The state of a supervisor killed so stays for the next reader, which
+  # reads it as dead (A1-38).
+  _open_fwd_state "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_equal "$_OPEN_F_STATE" dead
+  rm -f "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+}
+
+@test "open: the backstop reads a stopped box, another start, a removed box and a gone engine while a fired bound ends nothing (A1-35, K9)" {
+  use_docker_stub
+  mock_docker_inspect_field "$OPEN_CID" "$OPEN_BACKSTOP_FMT" "true|$OPEN_T0"
+  run _open_backstop "$OPEN_CID" "$OPEN_T0"
+  assert_output ""
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  mock_docker_inspect_field "$OPEN_CID" "$OPEN_BACKSTOP_FMT" "false|$OPEN_T0"
+  run _open_backstop "$OPEN_CID" "$OPEN_T0"
+  assert_output "box-stopped"
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  mock_docker_inspect_field "$OPEN_CID" "$OPEN_BACKSTOP_FMT" "true|2026-12-08T11:00:00Z"
+  run _open_backstop "$OPEN_CID" "$OPEN_T0"
+  assert_output "box-stopped"
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  run _open_backstop "$OPEN_CID" "$OPEN_T0"
+  assert_output "box-removed"
+  DOCKER_EXIT_CODE=1 run _open_backstop "$OPEN_CID" "$OPEN_T0"
+  assert_output "engine-gone"
+  _OPEN_INSPECT_SECS=1
+  DOCKER_STUB_DELAY=3 run _open_backstop "$OPEN_CID" "$OPEN_T0"
+  assert_output ""
+}
+
+_open_inspects_at_least() { [ "$(grep -c "inspect.*$OPEN_CID" "$DOCKER_CALLS")" -ge "$1" ]; }
+
+@test "open: the backstop ends a forward whose box stopped and costs one inspect per 5 s and no exec while idle (L-4, Q-3)" {
+  _open_box
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  : > "$DOCKER_CALLS"
+  run _open_poll 12 _open_inspects_at_least 2
+  assert_success
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+  run grep -c "docker inspect" "$DOCKER_CALLS"
+  assert_output "2"
+  rm -rf "$DOCKER_MOCK_DIR/inspect/$OPEN_CID" "$DOCKER_MOCK_DIR/inspect/.seq"
+  mock_docker_inspect_field "$OPEN_CID" "$OPEN_BACKSTOP_FMT" "false|$OPEN_T0"
+  run _open_poll 8 _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end box-stopped" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+}
+
+@test "open: a forward writes nothing under a directory mounted into the box and no byte of its traffic (F-1, F-2)" {
+  local marker="cookie-$RANDOM-$RANDOM" f
+  _open_box
+  _open_box_port
+  mkdir -p "$OPEN_RUN/auth" "$OPEN_RUN/clip" "$OPEN_RUN/home" "$OPEN_RUN/hooks" "$OPEN_RUN/kit" "$OPEN_RUN/settings"
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  run _open_echo_is "$marker"
+  assert_success
+  run cmd_open --close "$OPEN_BP"
+  assert_success
+  run find "$OPEN_RUN/auth" "$OPEN_RUN/clip" "$OPEN_RUN/home" "$OPEN_RUN/hooks" "$OPEN_RUN/kit" "$OPEN_RUN/settings" -mindepth 1
+  assert_output ""
+  run grep -rl "$marker" "$OPEN_RUN"
+  assert_output ""
+  run find "$OPEN_RUN" -mindepth 1 -maxdepth 1
+  assert_line "$OPEN_RUN/forwards"
+  assert_line "$OPEN_RUN/logs"
+}
+
+@test "open: cleat open 3000 works end to end in the real binary, the body fetched through the forward" {
+  local hp
+  _open_box
+  _open_box_port
+  run env PATH="$MOCK_BIN:$PATH" "$CLI" open --no-browser "$OPEN_BP"
+  assert_success
+  assert_line --index 1 "http://localhost:$((OPEN_BP + 1))"
+  _open_fwd_port "$OPEN_BP"
+  run _open_echo_is "real-binary"
+  assert_success
+  run env PATH="$MOCK_BIN:$PATH" "$CLI" open --close "$OPEN_BP"
+  assert_success
+  run _open_poll 3 _open_ended "$OPEN_BP"
+  assert_success
+}
+
+# A supervisor that never answers: it writes its pid and sleeps.
+_open_mute_supervisor() {
+  printf '#!/bin/sh\necho "$$" > "%s/mute.pid"\nexec sleep 300\n' "$TEST_TEMP" > "$TEST_TEMP/mute"
+  chmod +x "$TEST_TEMP/mute"
+  _OPEN_SELF="$TEST_TEMP/mute"
+}
+
+_open_one_stop_is() {
+  local f n=0 w=""
+  for f in "$OPEN_RUN"/forwards/*.stop; do
+    [ -f "$f" ] || continue
+    n=$((n + 1))
+    IFS= read -r w < "$f"
+  done
+  [ "$n" = 1 ] && [ "$w" = "$1" ]
+}
+
+@test "open: a forward that does not come up in time is told to stop before the lock goes (K10)" {
+  _open_box
+  _open_box_port
+  _open_mute_supervisor
+  _OPEN_READY_SECS=1
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_failure
+  assert_line --index 0 "  ✖ The forward did not come up in 1 seconds."
+  assert_line --index 1 "    Its log: $OPEN_RUN/logs/open.log"
+  run _open_poll 5 test -s "$TEST_TEMP/mute.pid"
+  assert_success
+  echo "$(cat "$TEST_TEMP/mute.pid")" >> "$KILLS"
+  run _open_one_stop_is timeout
+  assert_success
+  run test -e "$OPEN_RUN/forwards/.lock"
+  assert_failure
+}
+
+@test "open: Ctrl-C while the command waits tells the supervisor to stop and lets the lock go (A1-22)" {
+  local drv rc=0
+  _open_box
+  _open_box_port
+  _open_mute_supervisor
+  sed 's/^set -euo pipefail$//' "$CLI" > "$TEST_TEMP/cli.sh"
+  {
+    printf 'source "%s/cli.sh"\n' "$TEST_TEMP"
+    printf '_OPEN_SELF="%s"\n' "$_OPEN_SELF"
+    printf 'cd "%s"\n' "$OPEN_PROJ"
+    printf 'cmd_open --no-browser "$1"\n'
+  } > "$TEST_TEMP/drive.sh"
+  # A job of a shell without job control starts with SIGINT ignored. A
+  # shell cannot trap what it was started ignoring. The driver gets it back.
+  python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$TEST_TEMP/drive.sh" "$OPEN_BP" \
+    > "$TEST_TEMP/drive.out" 2>&1 3>&- &
+  drv=$!
+  echo "$drv" >> "$KILLS"
+  run _open_poll 10 test -s "$TEST_TEMP/mute.pid"
+  assert_success
+  echo "$(cat "$TEST_TEMP/mute.pid")" >> "$KILLS"
+  run test -d "$OPEN_RUN/forwards/.lock"
+  assert_success
+  kill -INT "$drv"
+  wait "$drv" || rc=$?
+  assert_equal "$rc" 1
+  run _open_one_stop_is interrupted
+  assert_success
+  run test -e "$OPEN_RUN/forwards/.lock"
   assert_failure
 }

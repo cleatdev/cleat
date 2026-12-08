@@ -12,6 +12,12 @@
 # the half never read are lost, as with the engine. The half writes straight
 # to this process's stdout and stderr.
 #
+# It also takes the open-time exec of cleat open (K3), which has no -i:
+#   exec -u coder <OPEN_EXEC_ID> /usr/bin/python3 -I -S -c <program> ok
+# It runs that program under this python with the one argument ok and exits
+# with its status, writing probe.<pid>. With OPEN_EXEC_NOPY=1 every exec
+# answers as a box with no /usr/bin/python3 does: a line on stderr, exit 127.
+#
 # OPEN_EXEC_PIDS names a directory. Each run writes exec.<pid> there for
 # itself and half.<pid> for the half, so a test counts what is left by pid,
 # never by a pattern over the process table. A refused argv also writes
@@ -75,6 +81,19 @@ def main():
     want = ["exec", "-i", "-u", "coder", os.environ.get("OPEN_EXEC_ID", "x"),
             "/usr/bin/python3", "-I", "-S", "-c",
             os.environ.get("OPEN_EXEC_PROG", "x"), os.environ.get("OPEN_EXEC_PORT", "x")]
+    probe = ["exec", "-u", "coder", os.environ.get("OPEN_EXEC_ID", "x"),
+             "/usr/bin/python3", "-I", "-S", "-c"]
+    args = sys.argv[1:]
+    if len(args) == 10 and args[:8] == probe and args[9] == "ok":
+        mark("probe.%d" % me)
+        if os.environ.get("OPEN_EXEC_NOPY", "") == "1":
+            sys.stderr.write("exec: /usr/bin/python3: no such file or directory\n")
+            os._exit(127)
+        rc = subprocess.call([sys.executable, "-I", "-S", "-c", args[8], "ok"], close_fds=True)
+        os._exit(rc if rc >= 0 else 128 - rc)
+    if os.environ.get("OPEN_EXEC_NOPY", "") == "1" and args == want:
+        drain()
+        os._exit(127)
     if sys.argv[1:] != want:
         mark("refused.%d" % me)
         drain()

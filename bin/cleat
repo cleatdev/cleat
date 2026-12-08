@@ -772,7 +772,10 @@ _EGRESS_SHIM_STALE=90             # 8.6, three missed 30 second heartbeats
 # and corepack ask a resolver the box does not have. It is its own variable
 # because exec_claude's heap flag owns NODE_OPTIONS. All of these ride each
 # exec. None is in the box's create line, so adding one recreates no box.
-_EGRESS_PROXY_URL="http://127.0.0.1:3128"
+# The port of the shim in a caged box. cleat open refuses it there, since it
+# is Cleat's own and not the user's (A1-14, O-3).
+_EGRESS_SHIM_PORT=3128
+_EGRESS_PROXY_URL="http://127.0.0.1:$_EGRESS_SHIM_PORT"
 _EGRESS_NO_PROXY="localhost,127.0.0.1,::1"
 _EGRESS_PROXY_ENV=(-e "HTTPS_PROXY=$_EGRESS_PROXY_URL" -e "https_proxy=$_EGRESS_PROXY_URL"
   -e "http_proxy=$_EGRESS_PROXY_URL" -e "NO_PROXY=$_EGRESS_NO_PROXY" -e "no_proxy=$_EGRESS_NO_PROXY"
@@ -812,10 +815,10 @@ CLEAT_GLOBAL_ENV="$CLEAT_CONFIG_DIR/env"
 # bind-mount sources out from under it and force a recreate (which would discard
 # the container's writable layer, e.g. an ad-hoc `az` install).
 #   $CLEAT_RUN_DIR/<cname>/{auth,clip,home,hooks,kit,settings}   mount sources
-#   $CLEAT_RUN_DIR/<cname>/{bridge,clipclaim,clipimg-stage,clipwatch,hookbridge,hookclaim,logs}   host-only
+#   $CLEAT_RUN_DIR/<cname>/{bridge,clipclaim,clipimg-stage,clipwatch,forwards,hookbridge,hookclaim,logs}   host-only
 # The host-only siblings hold what the box must not reach (claims, rate ledgers,
-# staged images, liveness markers, the browser bridge's log, the watcher log),
-# so none of them may ever be mounted. Which mounts are read-only is decided in
+# staged images, liveness markers, the browser bridge's log, the watcher log,
+# the state of the forwards of cleat open), so none of them may ever be mounted. Which mounts are read-only is decided in
 # cmd_run's mount_args, not here.
 CLEAT_RUN_DIR="$CLEAT_CONFIG_DIR/run"
 CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
@@ -12368,6 +12371,991 @@ _open_relay_argv() {
 _open_relay_run() {
   _open_relay_argv "$@"
   ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec "${_OPEN_RELAY_ARGV[@]}" )
+}
+
+# ── cleat open: the verb and the lifetime ───────────────────────────────────
+# `cleat open <port>` sets a forward up and returns the prompt (A1-1 to
+# A1-16, L-1). It checks the box and its session, starts a supervisor and
+# waits until the supervisor says the forward is up, then prints the URL and
+# opens the browser at a terminal. The forward lives while a session runs in
+# the box (D1). The rulings are A1-1 to A1-16, A1-22, A1-30 to A1-40, A1-45
+# and A1-48 of the design as the lead's K1, K3, K4, K5, K6, K7(a), K9 to K11,
+# K15, K18, K19 and K23 changed them.
+#
+# The processes of one forward:
+# - the supervisor: this CLI run again by its physical path with the hidden
+#   verb __open-relay, from /, stdin /dev/null, output to the box's
+#   logs/open.log. The forward's id (the nonce) is its first argument, which
+#   is how a reader tells it from another process with the same pid.
+# - the control loop: the left side of `_open_control_loop | data plane` in
+#   the supervisor. Its stdout is the lifeline. It never writes to it and
+#   ends the forward by ending: the data plane reads the end of its stdin.
+# - the data plane: _OPEN_RELAY_PY, the right side, as _open_relay_run.
+#
+# The files, all in $CLEAT_RUN_DIR/<cname>/forwards/ (host-only, never
+# mounted, F-1), each written by a temp name and a rename:
+# - <box port>.fwd, the state: one key=value a line, keys v nonce pid relay
+#   relay_pid box box_port host_port families container started opened.
+#   Written by the loop once the port is bound and the session checked again.
+# - <nonce>.bound and <nonce>.end, the data plane's (see _OPEN_RELAY_PY).
+# - <nonce>.ready, the loop's answer to the command: `ok <port> <families>`
+#   or `fail <words>`. The command removes it once read.
+# - <nonce>.stop, a closer's flag: one word, the reason.
+# - .lock/, the lock of the box's forwards (A1-22).
+#
+# The bounds and intervals (A1-48). None is a config key (F-3).
+# - _OPEN_DOCKER_SECS: the one inspect of the command (A1-7).
+# - _OPEN_PROBE_SECS: the open-time exec that proves the box's python3 (K3).
+# - _OPEN_INSPECT_SECS and _OPEN_INSPECT_EVERY_SECS: the loop's backstop, a
+#   bounded inspect every so often (A1-35, K9). The tick itself is 1 s.
+# - _OPEN_CLOCK_JUMP_SECS: a clock that moved more than this across one tick
+#   (a host that slept) runs the backstop at once.
+# - _OPEN_READY_SECS: how long the command waits for the forward (K10).
+# - _OPEN_CLOSE_SECS: how long a closer waits before its KILL (A1-40).
+# - _OPEN_MAX_FORWARDS: live forwards on this machine, all boxes (K7 a).
+# - _OPEN_LOCK_WAIT_SECS and _OPEN_LOCK_STALE_SECS: the lock of a box.
+# - _OPEN_STALE_FILE_SECS: a file named by a nonce that no state names is
+#   removed once it is this old (K11).
+_OPEN_DOCKER_SECS=10
+_OPEN_PROBE_SECS=5
+_OPEN_INSPECT_SECS=5
+_OPEN_INSPECT_EVERY_SECS=5
+_OPEN_CLOCK_JUMP_SECS=10
+_OPEN_READY_SECS=15
+_OPEN_CLOSE_SECS=8
+_OPEN_MAX_FORWARDS=8
+_OPEN_LOCK_WAIT_SECS=10
+_OPEN_LOCK_STALE_SECS=60
+_OPEN_STALE_FILE_SECS=60
+
+# The physical path of this CLI, for the supervisor. Empty means it is found
+# from BASH_SOURCE. A test that sources a copy points it at the real file.
+_OPEN_SELF=""
+
+# The open-time exec runs this in the box with the box's own python3 (K3). It
+# answers ok to the one argument ok and nothing else. Round 3 widens it.
+_OPEN_PROBE_PY='import sys
+if sys.argv[1:] != ["ok"]:
+    sys.exit(64)
+sys.stdout.write("ok\n")'
+
+# Running, id, start time and the cage of a box, in one inspect (A1-7).
+_OPEN_INSPECT_FMT='{{.State.Running}}|{{.Id}}|{{.State.StartedAt}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}caged{{end}}{{end}}'
+
+# True when <text> is <length> characters of lower case hex.
+_open_hex() {                            # <text> <length>
+  [ "${#1}" -eq "$2" ] || return 1
+  case "$1" in *[!0123456789abcdef]*) return 1 ;; esac
+  return 0
+}
+
+# True when <text> is a port in canonical decimal from <lowest> to 65535:
+# digits only, no sign, no leading zero, no space (C-6, A1-4). The digits are
+# spelled out, so no locale's collation reaches the pattern.
+_open_port_ok() {                        # <text> <lowest>
+  case "$1" in '' | *[!0123456789]* | 0*) return 1 ;; esac
+  [ "${#1}" -le 5 ] || return 1
+  [ "$1" -ge "$2" ] && [ "$1" -le 65535 ]
+}
+
+# True when <text> is a process id: digits, no leading zero, at most ten.
+_open_pid_ok() {
+  case "$1" in '' | *[!0123456789]* | 0*) return 1 ;; esac
+  [ "${#1}" -le 10 ]
+}
+
+# Epoch seconds into _OPEN_NOW, 0 when unreadable. bash 5 has a builtin for
+# it, which spares the loop a fork a second. bash 3.2 forks date.
+_open_now() {
+  if [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && [ -n "${EPOCHSECONDS:-}" ]; then
+    _OPEN_NOW="$EPOCHSECONDS"
+  else
+    _OPEN_NOW="$(date +%s 2>/dev/null)" || _OPEN_NOW=0
+  fi
+  case "$_OPEN_NOW" in '' | *[!0123456789]*) _OPEN_NOW=0 ;; esac
+  return 0
+}
+
+# What <command> prints, as a person reads it: folded to the window at a
+# terminal (A1-16), without colour codes off one (P-4, A1-11).
+_open_say() {                            # <command> [<argument>...]
+  local t
+  t="$("$@")"
+  if _is_tty; then _ui_refold "$t"; else _ui_plain "$t"; fi
+  printf '%s\n' "$_UI_T"
+}
+
+# A dim line under a mark, at the column of the mark's text.
+_open_dim() { echo -e "    ${DIM}$1${RESET}"; }
+
+# Refuse: one line, a dim line under it when given, the lock let go, exit 1
+# (A1-6).
+_open_refuse() {                         # <line> [<dim line>]
+  _open_unlock
+  _open_say error "$1"
+  if [ -n "${2:-}" ]; then _open_say _open_dim "$2"; fi
+  exit 1
+}
+
+# An argument a person typed, cut to 16 characters and made safe to print.
+_open_echo_arg() {
+  _sanitize_repo_str "${1:0:16}"
+}
+
+# The help of the verb (A1-15, C-9, C-11).
+_open_help() {
+  echo -e "  ${BOLD}cleat open${RESET}: reach a server in the box from your browser"
+  echo ""
+  echo -e "  ${BOLD}USAGE${RESET}"
+  echo -e "    cleat open ${DIM}<port>${RESET}                Forward a port of the box to this machine"
+  echo -e "    cleat open ${DIM}<hostport>:<port>${RESET}     Choose the port on this machine"
+  echo -e "    cleat open --box ${DIM}<name> <port>${RESET}   A named box ${DIM}(a bare number is a port)${RESET}"
+  echo -e "    cleat open --no-browser ${DIM}<port>${RESET}   Print the link, open no browser"
+  echo -e "    cleat open --close ${DIM}<port>${RESET}        End the forward of a port of the box"
+  echo ""
+  echo -e "    ${DIM}It answers on localhost of this machine only and lasts while a session${RESET}"
+  echo -e "    ${DIM}runs in the box. Not egress open mode: that is cleat egress open.${RESET}"
+}
+
+# The project, the container and the directories of <box>.
+_open_target() {                         # <box>
+  _OPEN_PROJECT="$(resolve_project "")"
+  _OPEN_CNAME="$(container_name_for "$_OPEN_PROJECT" "$1")"
+  _OPEN_RUN="$CLEAT_RUN_DIR/$_OPEN_CNAME"
+  _OPEN_FW="$_OPEN_RUN/forwards"
+  _OPEN_LOG="$_OPEN_RUN/logs/open.log"
+}
+
+# `cleat open` with its own grammar (A1-2): a bare number is always a port,
+# a box only ever comes with --box (C-3). No docker call runs before the
+# arguments are accepted (A1-5).
+cmd_open() {
+  local a spec="" box="main" box_set=0 no_browser=0 close=0 port="" hostport=""
+  if [ -n "${_CLI_CAPS[*]:-}" ] || [ -n "${_CLI_ENVS[*]:-}" ] || [ -n "${_CLI_ENV_FILES[*]:-}" ] \
+    || [ "${_CLI_DESC_SET:-0}" = 1 ] || [ "${_CLI_TRUST_PROJECT:-0}" = 1 ] \
+    || [ "${_CLI_TRUST_SETUP:-0}" = 1 ] || [ "${_FORK_REQUESTED:-false}" = true ]; then
+    _open_refuse "Session flags such as --cap and --fork have no meaning for cleat open."
+  fi
+  while [ $# -gt 0 ]; do
+    a="$1"
+    shift
+    case "$a" in
+      --help | -h) _open_help; exit 0 ;;
+      --no-browser) no_browser=1 ;;
+      --close)
+        [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
+        close=1 ;;
+      --box)
+        if [ "$box_set" = 1 ] || [ $# -eq 0 ] || [ -z "$1" ]; then
+          _open_refuse "--box takes one box name, such as --box dev."
+        fi
+        box="$1"
+        box_set=1
+        shift ;;
+      --box=*)
+        if [ "$box_set" = 1 ] || [ -z "${a#--box=}" ]; then
+          _open_refuse "--box takes one box name, such as --box dev."
+        fi
+        box="${a#--box=}"
+        box_set=1 ;;
+      -*) _open_refuse "Unknown option for cleat open: $(_open_echo_arg "$a")" ;;
+      *)
+        [ -z "$spec" ] || _open_refuse "cleat open takes one port. Run it once for each port."
+        spec="$a" ;;
+    esac
+  done
+  if [ "$box_set" = 1 ] && ! _validate_box_name "$box"; then
+    _open_refuse "Invalid box name: $(_open_echo_arg "$box"). Names use a-z, 0-9, - and _."
+  fi
+  if [ -z "$spec" ]; then
+    [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
+    _open_refuse "cleat open takes a port in the box, such as cleat open 3000."
+  fi
+  case "$spec" in
+    *://*)
+      _open_refuse "cleat open takes a port in the box, such as cleat open 3000." \
+        "Links from the box reach your browser through the browser bridge." ;;
+  esac
+  port="$spec"
+  case "$spec" in
+    *:*)
+      [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
+      hostport="${spec%%:*}"
+      port="${spec#*:}"
+      case "$port" in
+        *:*) _open_refuse "cleat open binds loopback only. Give a port, or hostport:port." ;;
+      esac
+      case "$hostport" in
+        '' | *[!0123456789]*) _open_refuse "cleat open binds loopback only. Give a port, or hostport:port." ;;
+      esac
+      if ! _open_port_ok "$port" 1 || ! _open_port_ok "$hostport" 1; then
+        _open_refuse "Not a port: $(_open_echo_arg "$spec"). Use 1 to 65535 in digits, such as 3000."
+      fi
+      _open_port_ok "$hostport" 1024 \
+        || _open_refuse "Host port $hostport is below 1024. Pick one from 1024 up, such as 8080:$port."
+      ;;
+    *)
+      if ! _open_port_ok "$port" 1; then
+        case "$spec" in
+          [abcdefghijklmnopqrstuvwxyz]*)
+            if _validate_box_name "$spec"; then
+              _open_refuse "cleat open takes a port. For a box: cleat open --box $spec 3000"
+            fi ;;
+        esac
+        _open_refuse "Not a port: $(_open_echo_arg "$spec"). Use 1 to 65535 in digits, such as 3000."
+      fi
+      ;;
+  esac
+  if [ "$close" = 1 ]; then
+    _open_close "$box" "$port"
+  else
+    _open_forward "$box" "$port" "$hostport" "$no_browser"
+  fi
+  exit 0
+}
+
+# ` --box <name>` for a box that is not the default, for the commands a line
+# names.
+_open_box_flag() {
+  if [ "$1" = main ]; then printf ''; else printf -- '--box %s ' "$1"; fi
+}
+
+# The lock of a box's forwards (A1-22): a directory made by mkdir, an owner
+# record `pid <pid> at <epoch>`, stale when that pid is gone or the record is
+# older than _OPEN_LOCK_STALE_SECS. Held from the look for a live forward
+# until the ready file is read, so two opens of one box create one forward
+# (H-4, L-6). It waits _OPEN_LOCK_WAIT_SECS at most. Across boxes the bind of
+# the kernel is the only arbiter (H-3).
+_OPEN_LOCK_HELD=""
+_OPEN_LOCK_OWNER=""
+_open_lock() {                           # <forwards dir>
+  local lock="$1/.lock" owner n=0 max aside captured unmade=0
+  max=$((_OPEN_LOCK_WAIT_SECS * 10))
+  while :; do
+    if _lock_path_planted "$lock"; then return 1; fi
+    if mkdir "$lock" 2>/dev/null; then
+      _open_now
+      _OPEN_LOCK_OWNER="pid $$ at $_OPEN_NOW"
+      printf '%s\n' "$_OPEN_LOCK_OWNER" > "$lock/owner" 2>/dev/null || true
+      _OPEN_LOCK_HELD="$lock"
+      return 0
+    fi
+    if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then
+      # Nothing there: the directory cannot take a lock at all, unless a
+      # release landed between the mkdir and the look. One retry.
+      [ "$unmade" = 0 ] || return 1
+      unmade=1
+      continue
+    fi
+    unmade=0
+    owner=""
+    IFS= read -r owner < "$lock/owner" 2>/dev/null || true
+    if [ -d "$lock" ] && [ ! -L "$lock" ] && _open_lock_stale "$lock" "$owner"; then
+      aside="$lock.stale.$$"
+      rm -rf "$aside" 2>/dev/null || true
+      if mv "$lock" "$aside" 2>/dev/null; then
+        captured=""
+        IFS= read -r captured < "$aside/owner" 2>/dev/null || true
+        if [ "$captured" = "$owner" ]; then
+          rm -rf "$aside" 2>/dev/null || true
+          continue
+        fi
+        if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then
+          mv "$aside" "$lock" 2>/dev/null || true
+        fi
+        rm -rf "$aside" 2>/dev/null || true
+      fi
+    fi
+    [ "$n" -lt "$max" ] || return 1
+    n=$((n + 1))
+    sleep 0.1
+  done
+}
+
+# Is the lock with this owner record abandoned? Anything uncertain is no.
+_open_lock_stale() {                     # <lock> <owner record>
+  local o_pid o_at m
+  _open_now
+  [ "$_OPEN_NOW" != 0 ] || return 1
+  case "$2" in
+    "pid "*" at "*)
+      o_pid="${2#pid }"
+      o_pid="${o_pid%% *}"
+      o_at="${2##* }"
+      case "$o_pid$o_at" in '' | *[!0123456789]*) return 1 ;; esac
+      [ $((_OPEN_NOW - o_at)) -ge 0 ] || return 1
+      [ $((_OPEN_NOW - o_at)) -le "$_OPEN_LOCK_STALE_SECS" ] || return 0
+      _open_pid_gone "$o_pid"
+      return $? ;;
+  esac
+  # A lock with no record yet is a winner a moment from writing it, unless
+  # it stays that way.
+  m="$(_path_mtime "$1")"
+  [ "$m" != 0 ] || return 1
+  [ $((_OPEN_NOW - m)) -gt 10 ]
+}
+
+# Let go of the lock, only if it is still ours.
+_open_unlock() {
+  local owner=""
+  [ -n "$_OPEN_LOCK_HELD" ] || return 0
+  if [ -d "$_OPEN_LOCK_HELD" ] && [ ! -L "$_OPEN_LOCK_HELD" ]; then
+    IFS= read -r owner < "$_OPEN_LOCK_HELD/owner" 2>/dev/null || true
+    if [ "$owner" = "$_OPEN_LOCK_OWNER" ]; then rm -rf "$_OPEN_LOCK_HELD" 2>/dev/null || true; fi
+  fi
+  _OPEN_LOCK_HELD=""
+  return 0
+}
+
+# Read the state file <file> into _OPEN_F_* and judge it into _OPEN_F_STATE
+# (A1-37, A1-38):
+# - bad: a link, not a regular file or a value of the wrong shape
+# - dead: its supervisor is gone (kill -0 and ps -p both fail) or that pid now
+#   runs a program whose argv does not carry the forward's nonce
+# - live: the pid runs the supervisor of this nonce
+# - unknown: the pid runs but its argv cannot be read. Never acted on.
+# A box cannot write here, but the reader is written as if it could
+# (concept/41 rule 6): read once, bounded, never through a link.
+_open_fwd_state() {                      # <file>
+  local f="$1" t line k v
+  _OPEN_F_STATE=bad
+  _OPEN_F_V="" _OPEN_F_NONCE="" _OPEN_F_PID="" _OPEN_F_RELAY="" _OPEN_F_RPID=""
+  _OPEN_F_BOX="" _OPEN_F_BPORT="" _OPEN_F_HOST="" _OPEN_F_FAM="" _OPEN_F_CID=""
+  _OPEN_F_STARTED="" _OPEN_F_OPENED=""
+  if [ -L "$f" ] || [ ! -f "$f" ]; then return 0; fi
+  t="$(_read_unlinked_bounded "$f" 2048)"
+  while IFS= read -r line; do
+    k="${line%%=*}"
+    v="${line#*=}"
+    case "$k" in
+      v) _OPEN_F_V="$v" ;;
+      nonce) _OPEN_F_NONCE="$v" ;;
+      pid) _OPEN_F_PID="$v" ;;
+      relay) _OPEN_F_RELAY="$v" ;;
+      relay_pid) _OPEN_F_RPID="$v" ;;
+      box) _OPEN_F_BOX="$v" ;;
+      box_port) _OPEN_F_BPORT="$v" ;;
+      host_port) _OPEN_F_HOST="$v" ;;
+      families) _OPEN_F_FAM="$v" ;;
+      container) _OPEN_F_CID="$v" ;;
+      started) _OPEN_F_STARTED="$v" ;;
+      opened) _OPEN_F_OPENED="$v" ;;
+    esac
+  done <<< "$t"
+  [ "$_OPEN_F_V" = 1 ] || return 0
+  _open_hex "$_OPEN_F_NONCE" 32 || return 0
+  _open_pid_ok "$_OPEN_F_PID" || return 0
+  [ "$_OPEN_F_RELAY" = python3 ] || return 0
+  _open_pid_ok "$_OPEN_F_RPID" || return 0
+  _validate_box_name "$_OPEN_F_BOX" || return 0
+  _open_port_ok "$_OPEN_F_BPORT" 1 || return 0
+  _open_port_ok "$_OPEN_F_HOST" 1024 || return 0
+  case "$_OPEN_F_FAM" in 4,6 | 4) ;; *) return 0 ;; esac
+  _open_hex "$_OPEN_F_CID" 64 || return 0
+  case "$_OPEN_F_STARTED" in '' | *[!0123456789TZ:.+-]*) return 0 ;; esac
+  [ "${#_OPEN_F_STARTED}" -le 64 ] || return 0
+  case "$_OPEN_F_OPENED" in '' | *[!0123456789]*) return 0 ;; esac
+  if _open_pid_gone "$_OPEN_F_PID"; then
+    _OPEN_F_STATE=dead
+    return 0
+  fi
+  _open_argv_of "$_OPEN_F_PID"
+  if [ -z "$_OPEN_ARGV" ]; then
+    _OPEN_F_STATE=unknown
+    return 0
+  fi
+  case "$_OPEN_ARGV" in
+    *" __open-relay $_OPEN_F_NONCE "*) _OPEN_F_STATE=live ;;
+    *) _OPEN_F_STATE=dead ;;
+  esac
+  return 0
+}
+
+# Remove what a forward that is no more left in <dir>: its state file when
+# it still names <nonce> and every file named by the nonce. The data plane
+# is sent KILL first when its pid still runs it.
+_open_discard() {                        # <dir> <state file> <nonce> <relay pid>
+  local f
+  if [ -n "$4" ] && [ -n "$3" ]; then _open_kill_if_ours "$4" "--id $3 "; fi
+  rm -f "$2" 2>/dev/null || true
+  if [ -n "$3" ]; then
+    for f in "$1/$3".*; do
+      if [ -e "$f" ] || [ -L "$f" ]; then rm -f "$f" 2>/dev/null || true; fi
+    done
+  fi
+  return 0
+}
+
+# K11: files named by a nonce that no state names, older than
+# _OPEN_STALE_FILE_SECS, are removed. A forward killed before it wrote its
+# state (a reboot, kill -9 of the whole tree) leaves such files. Nothing
+# else ever reads them. Only a caller that holds the lock of <dir> runs it.
+_open_sweep_stale() {                    # <forwards dir>
+  local d="$1" f n named="" m k v
+  for f in "$d"/*.fwd; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n=""
+    while IFS='=' read -r k v; do
+      if [ "$k" = nonce ]; then n="$v"; fi
+    done < "$f" 2>/dev/null || true
+    named="$named $n "
+  done
+  _open_now
+  for f in "$d"/*; do
+    n="${f##*/}"
+    n="${n%%.*}"
+    _open_hex "$n" 32 || continue
+    case "$named" in *" $n "*) continue ;; esac
+    m="$(_path_mtime "$f")"
+    [ "$m" != 0 ] || continue
+    if [ $((_OPEN_NOW - m)) -gt "$_OPEN_STALE_FILE_SECS" ]; then rm -f "$f" 2>/dev/null || true; fi
+  done
+  return 0
+}
+
+# How many forwards on this machine read live or unknown, over every box,
+# into _OPEN_LIVE_N (K7 a). It reads, it removes nothing: the other boxes'
+# locks are not held here.
+_open_count_live() {
+  local f
+  _OPEN_LIVE_N=0
+  for f in "$CLEAT_RUN_DIR"/*/forwards/*.fwd; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    _open_fwd_state "$f"
+    case "$_OPEN_F_STATE" in live | unknown) _OPEN_LIVE_N=$((_OPEN_LIVE_N + 1)) ;; esac
+  done
+  return 0
+}
+
+# Parse the inspect of A1-7 into _OPEN_I_RUNNING, _OPEN_I_ID, _OPEN_I_STARTED
+# and _OPEN_I_CAGED. Anything not of its exact shape is refused (rc 1).
+_open_parse_inspect() {                  # <answer>
+  local t="$1"
+  case "$t" in *$'\n'* | *'|'*'|'*'|'*'|'*) return 1 ;; *'|'*'|'*'|'*) ;; *) return 1 ;; esac
+  _OPEN_I_RUNNING="${t%%|*}"
+  t="${t#*|}"
+  _OPEN_I_ID="${t%%|*}"
+  t="${t#*|}"
+  _OPEN_I_STARTED="${t%%|*}"
+  _OPEN_I_CAGED="${t#*|}"
+  case "$_OPEN_I_RUNNING" in true | false) ;; *) return 1 ;; esac
+  _open_hex "$_OPEN_I_ID" 64 || return 1
+  case "$_OPEN_I_STARTED" in '' | *[!0123456789TZ:.+-]*) return 1 ;; esac
+  [ "${#_OPEN_I_STARTED}" -le 64 ] || return 1
+  case "$_OPEN_I_CAGED" in '' | caged) ;; *) return 1 ;; esac
+  return 0
+}
+
+# The inspect of the box failed: Docker down, Docker slow or no such box
+# (C-8, A1-8). Says which and exits 1.
+_open_no_box() {                         # <box>
+  local rc=0 k h
+  _run_bounded "$_OPEN_INSPECT_SECS" docker info > /dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0)
+      if [ "$1" = main ]; then
+        _open_refuse "No box is running for this project. Start one with: cleat"
+      fi
+      _open_refuse "Box \"$1\" does not exist here." "Create it with: cleat start $1" ;;
+    124 | 142)
+      _open_refuse "Docker did not answer in $_OPEN_DOCKER_SECS seconds. Try again once it does." ;;
+  esac
+  k="$(_autostart_pick)"
+  h="$(_autostart_hint "$k")"
+  if _autostart_hint_is_command "$k"; then
+    _open_refuse "Docker isn't running." "Start it with: $h"
+  fi
+  _open_refuse "Docker isn't running." "$h"
+}
+
+# The open-time exec (K3): the box's own /usr/bin/python3 runs a program that
+# answers ok. Only that answer with a status of 0 passes. What the box writes
+# is cut to 64 bytes by an external reader and compared, never printed.
+_open_probe() {                          # <container id> <scratch file>
+  local out="" rc=""
+  out="$(_open_probe_run "$1" "$2" | head -c 64)" || true
+  IFS= read -r rc < "$2" 2>/dev/null || true
+  rm -f "$2" 2>/dev/null || true
+  [ "$rc" = 0 ] && [ "$out" = ok ]
+}
+
+_open_probe_run() {                      # <container id> <scratch file>
+  local rc=0
+  _run_bounded "$_OPEN_PROBE_SECS" docker exec -u coder "$1" /usr/bin/python3 -I -S -c "$_OPEN_PROBE_PY" ok 2>/dev/null || rc=$?
+  printf '%s\n' "$rc" > "$2"
+}
+
+# The physical path of this CLI (A1-31).
+_open_self() {
+  local s
+  if [ -n "$_OPEN_SELF" ]; then
+    printf '%s' "$_OPEN_SELF"
+    return 0
+  fi
+  s="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null)" || s=""
+  case "$s" in /*) ;; *) s="$SCRIPT_DIR/${BASH_SOURCE[0]##*/}" ;; esac
+  printf '%s' "$s"
+}
+
+# True when a person sits at this command: the browser opens only then (D5,
+# A1-12). A function, so a test can say yes without a terminal.
+_open_at_terminal() { [[ -t 0 ]] && [[ -t 1 ]]; }
+
+# Open <url> in the browser with the opener the browser bridge uses (I-3),
+# started apart from this command and never waited for (K6). rc 1 when this
+# machine has no opener.
+_open_browser() {                        # <url>
+  local opener
+  opener="$(_host_open_cmd)"
+  [ -n "$opener" ] || return 1
+  ( "$opener" "$1" < /dev/null > /dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&- & )
+  return 0
+}
+
+# Start the supervisor of a forward, apart from this command: from / (K15),
+# stdin /dev/null, its output appended to the box's log, no descriptor of
+# this command but those three. With no DOCKER_HOST it gets the context in
+# use now, so a later `docker context use` cannot move it (A1-30).
+_open_spawn() {                          # <self> <log> <context> <supervisor arguments>...
+  local self="$1" log="$2" ctx="$3"
+  shift 3
+  (
+    cd / || exit 1
+    if [ -n "$ctx" ]; then export DOCKER_CONTEXT="$ctx"; fi
+    exec "$BASH" "$self" __open-relay "$@" 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
+  ) < /dev/null >> "$log" 2>&1 &
+  return 0
+}
+
+# Ctrl-C, a hangup or TERM while the command waits for the forward: the
+# supervisor is told to stop and the lock is let go.
+_OPEN_WAIT_FLAG=""
+_open_interrupted() {
+  if [ -n "$_OPEN_WAIT_FLAG" ]; then printf 'interrupted\n' > "$_OPEN_WAIT_FLAG" 2>/dev/null || true; fi
+  _open_unlock
+  exit 1
+}
+
+# `cleat open [<host port>:]<box port>`: everything after the arguments.
+_open_forward() {                        # <box> <box port> <host port or empty> <no browser 0|1>
+  local box="$1" bport="$2" hport="$3" nob="$4" out="" rc=0 py dk self nonce first last line
+  local f n max hp fam w1 w2 w3 ctx=""
+  _open_target "$box"
+  if [ -n "${_CLEAT_DOCKER_LOST:-}" ]; then
+    _open_refuse "cleat open needs Docker, which cleat cannot reach. See above."
+  fi
+  _docker_cli_present || _open_refuse "Docker isn't installed." "Install it with: $(_docker_install_hint)"
+  out="$(_run_bounded "$_OPEN_DOCKER_SECS" docker inspect --format "$_OPEN_INSPECT_FMT" "$_OPEN_CNAME" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0) ;;
+    124 | 142) _open_refuse "Docker did not answer in $_OPEN_DOCKER_SECS seconds. Try again once it does." ;;
+    *) _open_no_box "$box" ;;
+  esac
+  _open_parse_inspect "$out" || _open_refuse "Docker gave an answer cleat open cannot read. Try again."
+  if [ "$_OPEN_I_RUNNING" != true ]; then
+    if [ "$box" = main ]; then
+      _open_refuse "Box \"main\" is stopped. Start a session with: cleat"
+    fi
+    _open_refuse "Box \"$box\" is stopped." "Start a session with: cleat start $box"
+  fi
+  if ! _box_has_attached_session "$_OPEN_CNAME"; then
+    if [ "$box" = main ]; then
+      _open_refuse "No session runs in box \"main\". A forward lives only while one does." \
+        "Start one in another terminal: cleat resume, or cleat shell"
+    fi
+    _open_refuse "No session runs in box \"$box\". A forward lives only while one does." \
+      "Start one in another terminal: cleat resume $box, or cleat shell $box"
+  fi
+  if [ "$bport" = "$_EGRESS_SHIM_PORT" ] && [ "$_OPEN_I_CAGED" = caged ]; then
+    _open_refuse "Port $_EGRESS_SHIM_PORT belongs to Cleat in this caged box: the egress relay."
+  fi
+  if ! py="$(_open_host_python)"; then
+    if _is_macos; then
+      _open_refuse "cleat open needs python3 on this machine." \
+        "Install Apple's Command Line Tools:  xcode-select --install"
+    fi
+    _open_refuse "cleat open needs python3 on this machine."
+  fi
+  dk="$(type -P docker 2>/dev/null)" || dk=""
+  case "$dk" in /*) ;; *) _open_refuse "Docker isn't installed." "Install it with: $(_docker_install_hint)" ;; esac
+  self="$(_open_self)"
+  [ -f "$self" ] || _open_refuse "cleat open cannot find its own program to run the forward."
+  if ! ( umask 077 && mkdir -p "$_OPEN_FW" "$_OPEN_RUN/logs" ) 2>/dev/null \
+    || [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || [ -L "$_OPEN_RUN/logs" ]; then
+    _open_refuse "cleat open cannot keep its state for box \"$box\" on this machine."
+  fi
+  _cap_watcher_log "$_OPEN_LOG" "$_OPEN_RUN/logs" > /dev/null
+  _open_lock "$_OPEN_FW" || _open_refuse "Another cleat open of box \"$box\" is running. Try again in a moment."
+  _open_sweep_stale "$_OPEN_FW"
+  f="$_OPEN_FW/$bport.fwd"
+  if [ -e "$f" ] || [ -L "$f" ]; then
+    _open_fwd_state "$f"
+    case "$_OPEN_F_STATE" in
+      live | unknown)
+        hp="$_OPEN_F_HOST"
+        if [ -n "$hport" ] && [ "$hport" != "$hp" ]; then
+          _open_refuse "Port $bport of box \"$box\" is forwarded at http://localhost:$hp already." \
+            "End it first: cleat open $(_open_box_flag "$box")--close $bport"
+        fi
+        _open_unlock
+        _open_show "$box" "$bport" "$hp" "" "$_OPEN_I_CAGED" "$nob" reused
+        return 0 ;;
+      dead) _open_discard "$_OPEN_FW" "$f" "$_OPEN_F_NONCE" "$_OPEN_F_RPID" ;;
+      *) rm -f "$f" 2>/dev/null || true ;;
+    esac
+  fi
+  _open_count_live
+  if [ "$_OPEN_LIVE_N" -ge "$_OPEN_MAX_FORWARDS" ]; then
+    _open_refuse "$_OPEN_MAX_FORWARDS forwards are open on this machine, the most cleat allows." \
+      "Close one in its project with: cleat open --close <port>"
+  fi
+  if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$"; then
+    _open_refuse "Box \"$box\" has no usable /usr/bin/python3." "cleat open needs it in the box."
+  fi
+  nonce="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')" || nonce=""
+  _open_hex "$nonce" 32 || _open_refuse "cleat open could not make an id for the forward."
+  read -r first last <<< "$(_open_candidates "$bport" "$hport")"
+  if [ -z "${DOCKER_HOST:-}" ]; then ctx="$(_docker_context_name)"; fi
+  _OPEN_WAIT_FLAG="$_OPEN_FW/$nonce.stop"
+  trap '_open_interrupted' INT TERM HUP
+  _open_spawn "$self" "$_OPEN_LOG" "$ctx" "$nonce" "$_OPEN_CNAME" "$box" "$bport" "$first" "$last" \
+    "$_OPEN_I_ID" "$_OPEN_I_STARTED" "$py" "$dk" "$_OPEN_FW"
+  n=0
+  max=$((_OPEN_READY_SECS * 10))
+  line=""
+  while [ "$n" -lt "$max" ]; do
+    if [ -f "$_OPEN_FW/$nonce.ready" ]; then
+      IFS= read -r line < "$_OPEN_FW/$nonce.ready" 2>/dev/null || line=""
+      [ -z "$line" ] || break
+    fi
+    sleep 0.1
+    n=$((n + 1))
+  done
+  if [ -z "$line" ]; then
+    # K10: the stop flag goes down before the lock is let go, so a
+    # supervisor that comes up late ends instead of serving a forward the
+    # user was told did not start.
+    printf 'timeout\n' > "$_OPEN_WAIT_FLAG" 2>/dev/null || true
+    trap - INT TERM HUP
+    _open_refuse "The forward did not come up in $_OPEN_READY_SECS seconds." "Its log: $_OPEN_LOG"
+  fi
+  trap - INT TERM HUP
+  _OPEN_WAIT_FLAG=""
+  rm -f "$_OPEN_FW/$nonce.ready" 2>/dev/null || true
+  w1="" w2="" w3=""
+  read -r w1 w2 w3 _ <<< "$line"
+  case "$w1" in
+    ok)
+      hp="$w2"
+      fam="$w3"
+      if ! _open_port_ok "$hp" 1024; then
+        _open_refuse "The forward did not come up." "Its log: $_OPEN_LOG"
+      fi
+      _open_unlock
+      _open_show "$box" "$bport" "$hp" "$hport" "$_OPEN_I_CAGED" "$nob" new
+      return 0 ;;
+  esac
+  case "$w2" in
+    busy) _open_refuse "Port $first is taken on this machine. Pick another, or leave it out." ;;
+    nofree)
+      _open_refuse "No free port from $first to $last on this machine." \
+        "Name one yourself: cleat open $(_open_box_flag "$box")<hostport>:$bport" ;;
+    bindfail)
+      case "$w3" in
+        '' | *[!ABCDEFGHIJKLMNOPQRSTUVWXYZ]*) w3="" ;;
+      esac
+      _open_refuse "No port from $first to $last could be bound${w3:+ ($w3)}." ;;
+    session)
+      _open_refuse "No session runs in box \"$box\". A forward lives only while one does." ;;
+  esac
+  _open_refuse "The forward did not come up." "Its log: $_OPEN_LOG"
+}
+
+# The lines of a forward that is up (A1-9, A1-11, A1-13, K18, K23): the
+# remap or low-port line, the caged line, the URL, the browser, the lifetime
+# and how to end it sooner. The URL is built here from the bound port, an
+# integer the data plane reported, never from a byte of the box (P-3). One
+# URL on every host: http://localhost:<port> (K23). Off a terminal it
+# stands alone on a line of its own and no other line begins with http://.
+_open_show() {                           # <box> <box port> <host port> <host port asked> <caged> <no browser> <new|reused>
+  local box="$1" bport="$2" hp="$3" asked="$4" caged="$5" nob="$6" how="$7" url t
+  url="http://localhost:$hp"
+  if [ "$how" = reused ]; then
+    _open_say info "Port $bport of box \"$box\" is already forwarded."
+  elif [ -z "$asked" ] && [ "$bport" -lt 1024 ]; then
+    _open_say info "Port $bport is below 1024 on this machine. Using $hp."
+  elif [ -z "$asked" ] && [ "$hp" != "$bport" ]; then
+    _open_say warn "Port $bport is taken on this machine. Using $hp."
+  fi
+  if [ "$caged" = caged ]; then
+    _open_say warn_sandbox "Box \"$box\" is caged. Its page runs in your browser, outside the cage."
+  fi
+  if _is_tty; then
+    t="$(success "$url → port $bport in box \"$box\"")"
+    _ui_refold "$t"
+    if [ "$_UI_T" = "$t" ]; then
+      success "$(_hyperlink "$url") → port $bport in box \"$box\""
+    else
+      printf '%s\n' "$_UI_T"
+    fi
+  else
+    printf '%s\n' "$url"
+    _open_say _open_dim "Forwards port $bport of box \"$box\"."
+  fi
+  if [ "$nob" = 0 ] && _open_at_terminal; then
+    if _open_browser "$url"; then
+      _open_say _open_dim "Opened in your browser."
+    else
+      _open_say _open_dim "Open the link above in your browser."
+    fi
+  fi
+  _open_say _open_dim "It closes when the last session in the box ends."
+  _open_say _open_dim "End it sooner: cleat open $(_open_box_flag "$box")--close $bport"
+  return 0
+}
+
+# `cleat open --close <port>` (A1-40, L-3): host state only, so it works with
+# Docker down. The supervisor is told by its stop flag, then given
+# _OPEN_CLOSE_SECS to end. Past that each recorded pid that still carries
+# the nonce is sent KILL and the state goes. Nothing waits on a process.
+_open_close() {                          # <box> <box port>
+  local box="$1" bport="$2" f n max hp nonce pid rpid
+  _open_target "$box"
+  f="$_OPEN_FW/$bport.fwd"
+  if [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || { [ ! -e "$f" ] && [ ! -L "$f" ]; }; then
+    _open_say info "No forward of port $bport is open for box \"$box\"."
+    return 0
+  fi
+  _open_lock "$_OPEN_FW" || _open_refuse "Another cleat open of box \"$box\" is running. Try again in a moment."
+  _open_sweep_stale "$_OPEN_FW"
+  _open_fwd_state "$f"
+  nonce="$_OPEN_F_NONCE"
+  pid="$_OPEN_F_PID"
+  rpid="$_OPEN_F_RPID"
+  hp="$_OPEN_F_HOST"
+  case "$_OPEN_F_STATE" in
+    live | unknown)
+      printf 'closed\n' > "$_OPEN_FW/$nonce.stop" 2>/dev/null || true
+      n=0
+      max=$((_OPEN_CLOSE_SECS * 10))
+      while [ "$n" -lt "$max" ]; do
+        _open_fwd_state "$f"
+        [ "$_OPEN_F_NONCE" = "$nonce" ] || break
+        sleep 0.1
+        n=$((n + 1))
+      done
+      if [ "$n" -ge "$max" ]; then
+        _open_kill_if_ours "$pid" " __open-relay $nonce "
+      fi
+      _open_fwd_state "$f"
+      if [ "$_OPEN_F_NONCE" = "$nonce" ]; then
+        _open_discard "$_OPEN_FW" "$f" "$nonce" "$rpid"
+      else
+        _open_discard "$_OPEN_FW" "" "$nonce" "$rpid"
+      fi
+      _open_unlock
+      _open_say success "Closed http://localhost:$hp → port $bport of box \"$box\"."
+      return 0 ;;
+    dead) _open_discard "$_OPEN_FW" "$f" "$nonce" "$rpid" ;;
+    *) rm -f "$f" 2>/dev/null || true ;;
+  esac
+  _open_unlock
+  _open_say info "No forward of port $bport is open for box \"$box\"."
+  return 0
+}
+
+# ── the supervisor (A1-31) ──
+# `cleat __open-relay <nonce> <cname> <box> <box port> <first> <last>
+# <container id> <started> <python> <docker> <forwards dir>`, dispatched as
+# the first statement of main and absent from every help. It runs the
+# pipeline whose left side watches and whose right side carries the bytes,
+# then removes what the forward left, then exits. HUP and INT are ignored, so
+# the terminal that typed `cleat open` can close.
+_open_supervisor() {
+  local nonce="${1:-}" cname="${2:-}" box="${3:-}" bport="${4:-}" first="${5:-}" last="${6:-}"
+  local cid="${7:-}" started="${8:-}" py="${9:-}" dk="${10:-}" dir="${11:-}" log
+  set +e
+  trap '' HUP INT
+  umask 077
+  cd / || exit 1
+  _open_hex "$nonce" 32 || exit 1
+  _open_hex "$cid" 64 || exit 1
+  _validate_box_name "$box" || exit 1
+  _open_port_ok "$bport" 1 || exit 1
+  _open_port_ok "$first" 1024 || exit 1
+  _open_port_ok "$last" 1024 || exit 1
+  case "$started" in '' | *[!0123456789TZ:.+-]*) exit 1 ;; esac
+  case "$cname" in '' | */* | .*) exit 1 ;; esac
+  case "$py$dk$dir" in *$'\n'*) exit 1 ;; esac
+  case "$dir" in /*) ;; *) exit 1 ;; esac
+  [ "$dir" = "$CLEAT_RUN_DIR/$cname/forwards" ] || exit 1
+  [ -d "$dir" ] && [ ! -L "$dir" ] || exit 1
+  log="$CLEAT_RUN_DIR/$cname/logs/open.log"
+  _open_log "$nonce" "start pid=$$ box_port=$bport"
+  _open_control_loop "$nonce" "$cname" "$box" "$bport" "$cid" "$started" "$dir" \
+    | _open_relay_run "$py" "$nonce" "$dir" "$bport" "$first" "$last" "$dk" "$cid" "$log"
+  _open_supervisor_end "$nonce" "$bport" "$dir"
+  exit 0
+}
+
+# One line of the supervisor's log on its stderr, which is the box's
+# logs/open.log: fixed words and integers only (F-2).
+_open_log() {                            # <nonce> <words>
+  printf '[open %s %s] %s\n' "$(date +%H:%M:%S 2>/dev/null)" "${1:0:8}" "$2" >&2
+}
+
+# After the pipeline: the state when it still names this forward and every
+# file of the nonce but its ready file, which the command reads and removes.
+# Nothing is made: a run dir wiped under the forward stays wiped.
+_open_supervisor_end() {                 # <nonce> <box port> <dir>
+  local f="$3/$2.fwd" n="" k v
+  if [ -f "$f" ] && [ ! -L "$f" ]; then
+    while IFS='=' read -r k v; do
+      if [ "$k" = nonce ]; then n="$v"; fi
+    done < "$f" 2>/dev/null || true
+    if [ "$n" = "$1" ]; then rm -f "$f" 2>/dev/null || true; fi
+  fi
+  rm -f "$3/$1.bound" "$3/$1.end" "$3/$1.stop" "$3/$1.bound.tmp" "$3/$1.end.tmp" \
+    "$3/$1.fwd.tmp" "$3/$1.ready.tmp" 2>/dev/null || true
+  return 0
+}
+
+# A file of the loop by a temp name and a rename. mv's output goes nowhere,
+# so no child of the loop holds the lifeline (A1-33).
+_open_put() {                            # <file> <text>
+  printf '%s\n' "$2" > "$1.tmp" 2>/dev/null || return 1
+  mv -f "$1.tmp" "$1" > /dev/null 2>&1
+}
+
+# The backstop of the loop (A1-35, K9): one bounded inspect of the box by its
+# id. Prints the reason to end, or nothing: box-stopped when it is not
+# running or runs since another time, box-removed when Docker answers but
+# knows no such box, engine-gone when Docker answers nothing. A bound that
+# fired ends nothing: a frozen engine or a sleeping VM is not a stopped box.
+_open_backstop() {                       # <container id> <started>
+  local out="" rc=0
+  out="$(_run_bounded "$_OPEN_INSPECT_SECS" docker inspect --format '{{.State.Running}}|{{.State.StartedAt}}' "$1" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0)
+      if [ "$out" != "true|$2" ]; then printf 'box-stopped'; fi
+      return 0 ;;
+    124 | 142) return 0 ;;
+  esac
+  rc=0
+  _run_bounded "$_OPEN_INSPECT_SECS" docker info > /dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) printf 'box-removed' ;;
+    124 | 142) ;;
+    *) printf 'engine-gone' ;;
+  esac
+  return 0
+}
+
+# The control loop (A1-32 to A1-35, K4, K5, K9). Its stdout is the lifeline:
+# it never writes there and every command it runs writes elsewhere. First it
+# waits for the data plane to bind, checks its stop flag and the session
+# again, writes the state and answers the command. Then each second it ends
+# the forward on the first of: its stop flag, its state gone or another
+# forward's (then it writes nothing at all), the data plane gone, no session
+# in the box, the supervisor gone. Every _OPEN_INSPECT_EVERY_SECS and at
+# once after the clock jumped, it asks the backstop. To end, it closes the
+# lifeline and gives the data plane the kill grace plus its slack before a
+# KILL (_open_reap_relay).
+_open_control_loop() {                   # <nonce> <cname> <box> <box port> <container id> <started> <dir>
+  local nonce="$1" cname="$2" box="$3" bport="$4" cid="$5" started="$6" dir="$7"
+  local b="$7/$1" f="$7/$4.fwd" line="" w1="" w2="" w3="" w4="" rpid="" hp="" fam=""
+  local reason="" n=0 max k v seen last next word=""
+  set +e
+  max=$(( (_OPEN_READY_SECS + 5) * 10 ))
+  while :; do
+    if [ -f "$b.stop" ]; then reason=stopped; break; fi
+    if ! kill -0 $$ 2>/dev/null; then reason=supervisor-gone; break; fi
+    if [ -f "$b.bound" ]; then
+      IFS= read -r line < "$b.bound" 2>/dev/null
+      [ -z "$line" ] || break
+    fi
+    if [ -f "$b.end" ]; then reason=relay-ended; break; fi
+    if [ "$n" -ge "$max" ]; then reason=no-bind; break; fi
+    sleep 0.1 > /dev/null 2>&1
+    n=$((n + 1))
+  done
+  if [ -z "$reason" ]; then
+    read -r w1 w2 w3 w4 <<< "$line"
+    case "$w1" in
+      bound)
+        if _open_port_ok "$w2" 1024 && _open_pid_ok "$w4"; then
+          hp="$w2"
+          fam="$w3"
+          rpid="$w4"
+        else
+          reason=bad-bound
+        fi ;;
+      busy | nofree | bindfail)
+        _open_put "$b.ready" "fail $line"
+        reason="$w1" ;;
+      *) reason=bad-bound ;;
+    esac
+  fi
+  case "$fam" in 4,6 | 4) ;; *) [ -n "$reason" ] || reason=bad-bound ;; esac
+  if [ -z "$reason" ] && [ -f "$b.stop" ]; then reason=stopped; fi
+  if [ -z "$reason" ] && ! _box_has_attached_session "$cname" > /dev/null 2>&1; then
+    _open_put "$b.ready" "fail session"
+    reason=session-ended
+  fi
+  if [ -z "$reason" ]; then
+    _open_now
+    if printf 'v=1\nnonce=%s\npid=%s\nrelay=python3\nrelay_pid=%s\nbox=%s\nbox_port=%s\nhost_port=%s\nfamilies=%s\ncontainer=%s\nstarted=%s\nopened=%s\n' \
+        "$nonce" "$$" "$rpid" "$box" "$bport" "$hp" "$fam" "$cid" "$started" "$_OPEN_NOW" > "$b.fwd.tmp" 2>/dev/null \
+      && mv -f "$b.fwd.tmp" "$f" > /dev/null 2>&1; then
+      _open_put "$b.ready" "ok $hp $fam"
+      _open_log "$nonce" "up host_port=$hp box_port=$bport families=$fam relay_pid=$rpid"
+    else
+      _open_put "$b.ready" "fail state"
+      reason=no-state
+    fi
+  elif [ "$reason" != busy ] && [ "$reason" != nofree ] && [ "$reason" != bindfail ] \
+    && [ "$reason" != session-ended ] && [ "$reason" != stopped ]; then
+    _open_put "$b.ready" "fail $reason"
+  fi
+  if [ -z "$reason" ]; then
+    _open_now
+    last="$_OPEN_NOW"
+    next=$((last + _OPEN_INSPECT_EVERY_SECS))
+    while :; do
+      sleep 1 > /dev/null 2>&1
+      if [ -f "$b.stop" ]; then
+        word=""
+        IFS= read -r word < "$b.stop" 2>/dev/null
+        case "$word" in '' | *[!abcdefghijklmnopqrstuvwxyz-]*) word=stopped ;; esac
+        reason="$word"
+        break
+      fi
+      seen=""
+      if [ -f "$f" ] && [ ! -L "$f" ]; then
+        while IFS='=' read -r k v; do
+          if [ "$k" = nonce ]; then seen="$v"; fi
+        done < "$f" 2>/dev/null
+      fi
+      if [ "$seen" != "$nonce" ]; then reason=state-gone; break; fi
+      if ! kill -0 "$rpid" 2>/dev/null; then reason=relay-died; break; fi
+      if ! _box_has_attached_session "$cname" > /dev/null 2>&1; then reason=session-ended; break; fi
+      if ! kill -0 $$ 2>/dev/null; then reason=supervisor-gone; break; fi
+      _open_now
+      if [ "$_OPEN_NOW" -ge "$next" ] || [ "$_OPEN_NOW" -lt "$last" ] \
+        || [ $((_OPEN_NOW - last)) -gt "$_OPEN_CLOCK_JUMP_SECS" ]; then
+        reason="$(_open_backstop "$cid" "$started")"
+        [ -z "$reason" ] || break
+        next=$((_OPEN_NOW + _OPEN_INSPECT_EVERY_SECS))
+      fi
+      last="$_OPEN_NOW"
+    done
+  fi
+  # A state gone or another forward's means the run dir was wiped or the
+  # forward closed by another hand: nothing more is written.
+  if [ "$reason" != state-gone ]; then _open_log "$nonce" "end $reason"; fi
+  exec > /dev/null
+  if [ -n "$rpid" ]; then _open_reap_relay "$rpid" "$nonce"; fi
+  return 0
 }
 
 # Atomically claim the URL pending in the bridge file. Prints the URL and returns
@@ -41754,6 +42742,7 @@ cmd_help() {
   echo -e "    ${GREEN}shell${RESET}   ${DIM}[box]${RESET}      Open bash in the container"
   echo -e "    ${GREEN}login${RESET}   ${DIM}[box]${RESET}      Authenticate with Anthropic team account"
   echo -e "    ${GREEN}logs${RESET}    ${DIM}[box]${RESET}      Tail container logs"
+  echo -e "    ${GREEN}open${RESET}    ${DIM}<port>${RESET}     Reach a server in the box from your browser"
   echo ""
   echo -e "  ${BOLD}INFO${RESET}"
   echo -e "    ${GREEN}status${RESET}             Show this project's boxes, auth & caps"
@@ -41790,6 +42779,7 @@ cmd_help() {
   echo -e "    ${DIM}cleat status${RESET}                              ${DIM}# list this project's boxes${RESET}"
   echo -e "    ${DIM}cleat --cap ssh --env GH_TOKEN start${RESET}      ${DIM}# one-off session${RESET}"
   echo -e "    ${DIM}cleat egress${RESET}                              ${DIM}# choose the hosts a box may reach${RESET}"
+  echo -e "    ${DIM}cleat open 5173${RESET}                           ${DIM}# see the app the box serves${RESET}"
   echo ""
 }
 
@@ -41886,6 +42876,14 @@ parse_global_flags() {
 
 # ── Main ────────────────────────────────────────────────────────────────────
 main() {
+  # The supervisor of a forward of cleat open: the CLI run again with this
+  # hidden verb (A1-31). It ends by exit inside, so nothing below runs for it.
+  if [ "${1:-}" = __open-relay ]; then
+    shift
+    _open_supervisor "$@"
+    exit 0
+  fi
+
   # Capture the original argv verbatim BEFORE flag parsing consumes it, so the
   # CLI self-update preflight can re-exec the new version with the same command.
   _CLEAT_ORIG_ARGV=("$@")
@@ -41988,6 +42986,7 @@ main() {
     login)     _set_box "$@"; cmd_login ;;
     claude)    _set_box "$@"; cmd_claude ;;
     logs)      _set_box "$@"; cmd_logs ;;
+    open)      cmd_open "$@" ;;
     ps)        cmd_ps "$@" ;;
     storage)   cmd_storage "$@" ;;
     session|sessions|ses) cmd_sessions "$@" ;;

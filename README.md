@@ -70,7 +70,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 | Permission prompts | Auto mode asks again after 3 blocks in a row | Off. One check we know of stays: it asks before an `rm` it judges dangerous ([`unsafe-rm`](#available-capabilities) answers most shapes of it) |
 | Toolchains and system packages Claude installs | Land on your host | Land in the box. `cleat rm` throws them away |
 | Your project | Read-write | Read-write, the same folder. `node_modules` and `.venv` stay in it |
-| A dev server Claude starts | Answers at `localhost` | Not at `localhost` on your machine. Cleat publishes no port ([Host connectivity](#host-connectivity)) |
+| A dev server Claude starts | Answers at `localhost` | Answers at `localhost` once you run `cleat open <port>`. A box publishes no ports ([cleat open](#see-the-app-cleat-open)) |
 | Your Claude login | On your machine | In the box too. Claude Code needs it |
 | `~/.ssh`, `~/.aws`, other projects | Auto mode asks before the first read | Not mounted. Add host access one capability at a time |
 | The network | Open | Open by default. [Egress control](#egress-pick-the-hosts-a-box-may-reach) can narrow it |
@@ -84,6 +84,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 - **Account switching**: `cleat account` keeps two or more Claude logins under names. Hit a usage limit and move a box to another login you signed in to before. No browser.
 - **Kits**: add one with `cleat kit` and the session plans while `worker` and `scout` subagents do the bulk on Sonnet 5.5 by default.
 - **Screenshots in, text out**: ctrl+v pastes an image from your host clipboard into Claude Code in the box. `pbcopy`, `xclip` and `xsel` in the box copy to your host clipboard.
+- **See the app**: `cleat open 3000` puts a dev server of the box at `localhost` on your machine and opens your browser. It answers on this machine only and lasts while a session runs in the box.
 - **Session management**: `cleat session` lists a box's conversations with their real sizes and deletes the one you pick. It stays restorable for 30 days.
 - **Your host's services**: MCP servers and endpoints on your host answer at `host.docker.internal`, with no capability.
 
@@ -530,6 +531,33 @@ Only a real session id is ever touched. That directory also holds this project's
 
 Listing works with Docker down, which is usually when you want it.
 
+### See the app: `cleat open`
+
+Claude starts a dev server in the box. On your machine, in the same project:
+
+```bash
+cleat open 5173
+```
+
+```
+  ✔ http://localhost:5173 → port 5173 in box "main"
+    Opened in your browser.
+    It closes when the last session in the box ends.
+    End it sooner: cleat open --close 5173
+```
+
+- The forward answers at `http://localhost:<port>` on this machine only. Cleat binds 127.0.0.1 and ::1 and nothing else. It answers on `127.0.0.1` too, but only `localhost` is supported: Next.js drops its reload socket on the other.
+- A port taken on your machine moves up and the line says so: `Port 3000 is taken on this machine. Using 3001.` `cleat open 8080:3000` picks the port on your machine and refuses one that is taken. A box port under 1024 gets one from 8080 up.
+- `--box <name>` names a box. A bare number is always a port. `--no-browser` prints the link and opens nothing. Off a terminal no browser opens and the URL stands alone on a line of its own, for a script.
+- It needs a running box with a session in it (`cleat`, `cleat resume` or `cleat shell` in another terminal). The forward lives while one runs. It ends with the last one, on `cleat open --close <port>` or when the box stops. `cleat open` never starts or changes a box.
+- Bounds: 32 open connections per forward and 8 forwards on this machine. Past 32 a new connection is reset at once. Past 8 `cleat open` refuses and names `--close`.
+- It needs `python3` on your machine and `/usr/bin/python3` in the box, which the image has. On a Mac without Apple's Command Line Tools it says so and names `xcode-select --install`.
+- Exit status 0 when the forward is up or an open one was reused, 1 for everything else.
+
+What it opens. A forwarded port is as exposed as the same dev server run on your machine at `127.0.0.1`: other programs and other users of this machine can connect, nothing on the network can. The page belongs to the box and runs in your browser with your browser's network. For a box under an egress policy that is a way out of the cage. `cleat open` says so in amber every time. Browsers keep cookies by host, not by port: a page on `localhost:3000` gets the cookies of every other app you use on `localhost` and its script can read those not marked HttpOnly. The limits of the browser bridge do not apply to a page you opened.
+
+`cleat open` is not egress open mode, which is `cleat egress open`.
+
 ### Egress: pick the hosts a box may reach
 
 Off by default. A box reaches any host on any port, the same as every box on your machine today. When the work is sensitive, you can turn a box into a caged box: it keeps no network of its own and a small gateway in front of it proxies only the hosts you allow, on port 443 and nothing else. One policy covers every box. Until you turn it on, nothing about your boxes changes.
@@ -715,6 +743,7 @@ In the global scope the editor's last row, **Also write these to this project's 
 | `cleat shell [box]` | Open bash inside the container |
 | `cleat login [box]` | Sign in to Anthropic by running `claude auth login`. A pinned box saves the login to its account |
 | `cleat logs [box]` | Tail container logs |
+| `cleat open <port>` | Forward a port of the box to `localhost` on your machine and open your browser. Also `<hostport>:<port>`, `--box <name>`, `--no-browser` and `--close <port>`. See [cleat open](#see-the-app-cleat-open) |
 
 #### Accounts
 | Command | Description |
@@ -1345,7 +1374,7 @@ For a login worth shipping, Cleat prints the exact origin when it refuses one, s
 
 Containers can reach services on the host via `host.docker.internal`. No capability needed. User-defined hooks, MCP servers and HTTP endpoints on the host work out of the box. The one exception is a box under an [egress policy](#egress-pick-the-hosts-a-box-may-reach): it has no network of its own, so `host.docker.internal` is not reachable from it.
 
-Cleat passes no `-p`, so a dev server Claude starts inside a box does not answer at `localhost` on your machine. Test it from inside the box: `cleat shell`, then `curl localhost:3000`.
+A box publishes no ports: Cleat passes no `-p`. A dev server Claude starts in a box answers at `localhost` on your machine only when you ask, with [`cleat open <port>`](#see-the-app-cleat-open). It forwards that one port on 127.0.0.1 and ::1 of your machine and nothing wider. From inside the box it answers as always: `cleat shell`, then `curl localhost:3000`.
 
 ```bash
 # In .cleat.env (with env capability enabled)

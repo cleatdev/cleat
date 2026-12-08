@@ -17980,6 +17980,68 @@ with open(sys.argv[1], encoding="utf-8") as h:
   refute_output --partial "never asked for"
 }
 
+# Claude Code 2.1.339 leaves the alternate screen itself and prints three
+# dim lines under cleat's launch summary: a blank, "Resume this session
+# with:" and its own resume command. cleat's terminal reset then leaves the
+# alternate screen once more. A terminal that restores the cursor on that
+# even on the main screen, as xterm does, puts it back above the hint. The
+# reclaim wrote "Session ended" there, the hint stood under it and the
+# amber line of the egress report overwrote the command, the end of the id
+# sticking out behind it. The fixture is the end of a recorded session
+# (test/fixtures/claude_exit_tail.txt). The reclaim now erases to the end
+# of the screen.
+_exit_rows_between() {                   # <screen>: rows between Session ended and the amber line
+  awk '{ n = substr($0, 1, index($0, "|") - 1) + 0; t[n] = substr($0, index($0, "|") + 1) }
+    /Session ended/ { s = n } /destination was denied/ { a = n }
+    END { for (r = s + 1; r < a; r++) if (t[r] != "") print r "|" t[r] }' <<< "$1"
+}
+_exit_rows_above() {                     # <screen> <row>: the rows above <row>
+  awk -v n="$2" 'substr($0, 1, index($0, "|") - 1) + 0 < n' <<< "$1"
+}
+@test "regression vNEXT: Claude Code's resume hint stood between cleat's session-end lines" {
+  source_cli
+  local d="$TEST_TEMP/exit" pre rec before se
+  mkdir -p "$d"
+  # The end of a launch summary and the blank row under it, then Claude
+  # Code on the alternate screen.
+  printf '  ✔ Claude launched\r\n\r\n  Container:  cleat-p-12345678\r\n  Project:    /tmp/p → /workspace\r\n\r\n' > "$d/summary.raw"
+  printf '\033[?1049h\033[2J\033[Ha conversation\r\n' > "$d/session.raw"
+  # The reclaim this branch writes, taken from the real exec_claude.
+  _is_tty() { return 0; }
+  pre="$(success X)"
+  pre="${pre%%X*}"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  rec="${output%%Session ended*}"
+  rec=$'\033[A'"${rec##*$'\033[A'}"
+  printf '%s' "${rec%"$pre"}" > "$d/reclaim"
+  run python3 "$PROJECT_ROOT/test/pty/exitreplay.py" 40 120 "$d/summary.raw"
+  assert_success
+  before="$output"
+  # As recorded: the hint stands between Session ended and the amber line.
+  run python3 "$PROJECT_ROOT/test/pty/exitreplay.py" 40 120 "$d/summary.raw" "$d/session.raw" "$PROJECT_ROOT/test/fixtures/claude_exit_tail.raw"
+  assert_success
+  run _exit_rows_between "$output"
+  assert_output --partial "|Resume this session with:"
+  # With the reclaim of this branch nothing of it is left there.
+  run python3 "$PROJECT_ROOT/test/pty/exitreplay.py" 40 120 --reclaim "$d/reclaim" "$d/summary.raw" "$d/session.raw" "$PROJECT_ROOT/test/fixtures/claude_exit_tail.raw"
+  assert_success
+  local after="$output"
+  run _exit_rows_between "$after"
+  assert_output ""
+  run grep -c "Resume this session\|--resume\|2b3c4d" <<< "$after"
+  assert_output "0"
+  run grep -E '^[0-9]+\|  ! 1 destination was denied by egress policy this session$' <<< "$after"
+  assert_success
+  # Every row above Session ended is what it was before the session.
+  se="$(grep 'Session ended' <<< "$after")"
+  se="${se%%|*}"
+  run test "$se" -gt 1
+  assert_success
+  run _exit_rows_above "$after" "$se"
+  assert_output "$(_exit_rows_above "$before" "$se")"
+}
+
 # Homebrew 7.0.19 refused `brew upgrade cleatdev/tap/cleat` on a Mac for an
 # untrusted tap. cleat said "Update failed" and recorded nothing. Enter
 # means yes, so the same upgrade was offered and failed at every start. The

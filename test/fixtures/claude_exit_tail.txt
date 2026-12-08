@@ -1,0 +1,11 @@
+claude_exit_tail.raw holds the last 968 bytes of a real caged session in a
+window of 40 rows and 120 columns, recorded byte for byte on 2026-12-08.
+Claude Code 2.1.339 wrote the first part: it leaves the alternate screen
+(ESC[?1049l), resets its modes and prints its resume hint, three dim lines.
+cleat wrote the rest: its terminal reset, the reclaim (ESC[A ESC[2K CR LF
+ESC[2K, the pty made the LF a CR LF), "Session ended" and the egress report.
+The cleat of that session printed the report before the three lines on an
+unlisted host were added. The conversation id in the hint was replaced by a
+made-up one of the same length. Nothing else was changed.
+The regression test of the session-end lines in regressions.bats replays it
+through test/pty/exitreplay.py.

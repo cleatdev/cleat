@@ -24701,10 +24701,11 @@ exec_claude() {
   case "$_ec_note" in
     "")
       if [[ $rc -eq 0 ]]; then
-        # Reclaim claude's leftover trailing line (cursor up, erase it), drop
-        # back down, then clear the line success writes on. TTY-gated so no
-        # escapes reach a pipe.
-        _is_tty && printf '\033[A\033[2K\r\n\033[2K'
+        # Claude Code 2.1.339 leaves the alternate screen, then prints a blank,
+        # "Resume this session with:" and its command. Erase the row above,
+        # then from the cursor to the end of the screen, so none of its lines
+        # stands between cleat's. TTY-gated so no escapes reach a pipe.
+        _is_tty && printf '\033[A\033[2K\r\n\033[2K\033[J'
         success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
       elif [[ $rc -ne 130 ]]; then
         warn "Claude exited with code $rc"

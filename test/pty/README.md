@@ -36,6 +36,7 @@ leaves to a person is said at the end, under What these tests cannot see.
 | `golden.sh` | `check`, `update`, `review`, `gallery` |
 | `golden/` | The golden frames, `glyphs.list`, `keys.list` and `gallery.html`. Written by `golden.sh update`, never by hand |
 | `keysweep.py` | Presses every key byte once, each right after a resize and its signal. Counts the ones a key reader took for Enter and the ones it read at another size than the window had. For the bash 3.2 trap bug told in its header |
+| `exitreplay.py` | Replays the end of a session on the emulator of `ptydrive.py`, with what Claude Code writes when it ends and a terminal that restores the cursor on `CSI ? 1049 l` on the main screen, as xterm does. For the regression test of the session-end lines and its fixture `test/fixtures/claude_exit_tail.raw` |
 | `pyte_compare.py` | Optional. Checks the emulator against pyte on recorded walks. Never run by the suite |
 
 ## Run one walk by hand

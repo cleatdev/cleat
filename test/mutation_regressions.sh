@@ -2311,11 +2311,29 @@ try "vnext_ready_main_callsite" "session-launching commands announce docker read
 # v0.16.x: the clean-session-end reclaim sequence must clear the line success()
 # writes on (a trailing \033[2K), so stale bytes a heavily-used terminal left on
 # that row can't survive past "cleat resume". Drop the trailing clear: the
-# "clears the success line" regression test loses the second \033[2K.
+# "clears the success line" regression test loses the second \033[2K. The
+# erase to the end of the screen after it stays.
 cat > "$SED_TMP" << 'SED'
-s|\\r\\n\\033\[2K'|\\r\\n'|
+s|\\r\\n\\033\[2K\\033\[J'|\\r\\n\\033[J'|
 SED
 try "bugfix_session_end_line_clear" "clears the success line so stale terminal bytes" "$CLI" "$REGRESSIONS"
+
+# vNEXT: Claude Code's resume hint stood between cleat's session-end lines.
+# Taking the erase to the end of the screen out of the reclaim brings the
+# hint back between Session ended and the egress report.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s|^\( *_is_tty \&\& printf '\\033\[A\\033\[2K\\r\\n\\033\[2K\)\\033\[J'$|\1'|
+}
+SED
+try "vnext_session_end_erase_below" "resume hint stood between" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s|^\( *_is_tty \&\& printf '\\033\[A\\033\[2K\\r\\n\\033\[2K\)\\033\[J'$|\1'|
+}
+SED
+try "vnext_session_end_erase_below_bytes" "on a terminal the clean end erases to the end of the screen" "$CLI" "$EXEC_CLAUDE_BATS"
 
 # v0.16.4: the config fingerprint must read CONFIGURED memory, never the
 # VM-derived default. Revert to resolve_box_memory: the unconfigured box's hash

@@ -8007,3 +8007,72 @@ SH
   assert_equal "$status" 0
   refute_output --partial "Illegal byte"
 }
+
+# ── cleat egress off a terminal: one write ───────────────────────────────────
+
+@test "egress print whole: --list into head exits 0 with nothing on stderr" {
+  # No docker call stands between the lines of the list, so it is long: head
+  # has left long before the last host is written.
+  local i
+  { printf '[egress]\nmode = strict\n'
+    for i in $(seq 1 150); do printf 'allow = h%s.example.com\n' "$i"; done
+  } > "$TEST_TEMP/xdg-config"
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  mv "$TEST_TEMP/xdg-config" "$TEST_TEMP/xdg/cleat/config"
+  run egress_real_into_head egress --list
+  assert_success
+  run cat "$TEST_TEMP/pipe.err"
+  assert_output ""
+  run cat "$TEST_TEMP/pipe.out"
+  assert_output ""
+  run wc -l < "$TEST_TEMP/pipe.out"
+  assert_output --regexp '^ *1$'
+  PIPE_IGNORED=1 run egress_real_into_head egress --list
+  assert_success
+  run cat "$TEST_TEMP/pipe.err"
+  assert_output ""
+}
+
+@test "egress print whole: status, --list and the bare verb print the same bytes through a pipe as into a file" {
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  printf '[egress]\nmode = strict\npack = github\n' > "$TEST_TEMP/xdg/cleat/config"
+  local form
+  for form in "egress status" "egress --list" "egress"; do
+    # shellcheck disable=SC2086
+    run egress_real_file_and_pipe $form
+    assert_success
+    run cmp "$TEST_TEMP/whole.file" "$TEST_TEMP/whole.pipe"
+    assert_success
+    run test -s "$TEST_TEMP/whole.file"
+    assert_success
+  done
+  # The bare verb off a terminal ends with the line that says why.
+  run tail -n 1 "$TEST_TEMP/whole.pipe"
+  assert_output --partial "The egress editor needs a terminal"
+}
+
+@test "egress print whole: off a terminal every byte and the status of the function are kept" {
+  _pw_lines() { printf 'one\n\ntwo\n\n\n'; return 3; }
+  _pw_lines > "$TEST_TEMP/direct" || true
+  run _egress_print_whole _pw_lines
+  assert_equal "$status" 3
+  _egress_print_whole _pw_lines > "$TEST_TEMP/whole" || true
+  run cmp "$TEST_TEMP/direct" "$TEST_TEMP/whole"
+  assert_success
+}
+
+@test "egress print whole: the status render and the list are the same bytes whole as line by line" {
+  printf '[egress]\nmode = strict\npack = github\nallow = extra.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  local cn
+  cn="$(_egress_target_cname main)"
+  _egress_status_render "$cn" > "$TEST_TEMP/direct" 2>/dev/null || true
+  _egress_print_whole _egress_status_render "$cn" > "$TEST_TEMP/whole" 2>/dev/null || true
+  run cmp "$TEST_TEMP/direct" "$TEST_TEMP/whole"
+  assert_success
+  _egress_cmd_list "" > "$TEST_TEMP/direct" 2>/dev/null || true
+  _egress_print_whole _egress_cmd_list "" > "$TEST_TEMP/whole" 2>/dev/null || true
+  run cmp "$TEST_TEMP/direct" "$TEST_TEMP/whole"
+  assert_success
+  run tail -c 2 "$TEST_TEMP/whole"
+  assert_output ""
+}

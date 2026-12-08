@@ -17432,10 +17432,10 @@ cmd_egress() {
     _egress_cmd_inherit "$box" "$assume_yes"
     return $?
   fi
-  if [[ "$want_list" -eq 1 ]]; then _egress_cmd_list "$box"; return $?; fi
+  if [[ "$want_list" -eq 1 ]]; then _egress_print_whole _egress_cmd_list "$box"; return $?; fi
   if [[ "$sub" == status ]]; then
     _set_box "${box:-main}"
-    _egress_status_render "$(_egress_target_cname "$_BOX")"
+    _egress_print_whole _egress_status_render "$(_egress_target_cname "$_BOX")"
     return $?
   fi
   case "$sub" in
@@ -17447,11 +17447,44 @@ cmd_egress() {
   # The editor needs a terminal. On a pipe it prints status and writes nothing.
   if [[ ! -t 0 || ! -t 1 ]]; then
     _set_box "${box:-main}"
-    _egress_status_render "$(_egress_target_cname "$_BOX")"
-    echo -e "  ${DIM}The egress editor needs a terminal, so this printed status. Use ${BOLD}cleat egress allow${RESET}${DIM} on a pipe.${RESET}"
+    _egress_print_whole _egress_status_no_editor "$(_egress_target_cname "$_BOX")"
     return 0
   fi
   _egress_editor "$box"
+}
+
+# What cleat egress prints where the editor cannot open: status and a line
+# that says why.
+_egress_status_no_editor() {             # <cname>
+  _egress_status_render "$1"
+  echo -e "  ${DIM}The egress editor needs a terminal, so this printed status. Use ${BOLD}cleat egress allow${RESET}${DIM} on a pipe.${RESET}"
+  return 0
+}
+
+# Off a terminal a block of many lines is taken whole and written at once.
+# Written line by line into the user's pipe, a reader that left early (head)
+# failed the next write: bash 3.2 said "write error: Broken pipe" and bash 5
+# died of the signal. The function runs in a command substitution with the
+# errexit of its caller, set there outside any list that would mute it. A
+# trap keeps its status and every byte, the blank line at the end too, which
+# a substitution would drop. The write runs in a subshell whose stderr goes
+# nowhere, so a reader that left ends that subshell alone and the status
+# stays the function's. On a terminal the lines go out as they are made.
+_egress_print_whole() {                  # <function> [args...]
+  if [ -t 1 ]; then
+    "$@"
+    return $?
+  fi
+  local _pw_out _pw_rc _pw_e=""
+  case "$-" in *e*) _pw_e=1 ;; esac
+  set +e
+  _pw_out="$(trap 'printf "\n%s" "$?"' EXIT; if [ -n "$_pw_e" ]; then set -e; fi; "$@")"
+  if [ -n "$_pw_e" ]; then set -e; fi
+  _pw_rc="${_pw_out##*$'\n'}"
+  _pw_out="${_pw_out%$'\n'*}"
+  case "$_pw_rc" in '' | *[!0-9]*) _pw_rc=1 ;; esac
+  ( printf '%s' "$_pw_out" ) 2>/dev/null || true
+  return "$_pw_rc"
 }
 
 # The rows of one policy file: the four keys as they stand, for the editors.

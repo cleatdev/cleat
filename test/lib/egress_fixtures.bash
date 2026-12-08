@@ -164,3 +164,36 @@ count_calls() { LC_ALL=C grep -cF -- "$1" "$DOCKER_CALLS" || true; }
 
 # Output with its colour codes removed, for assertions on the words.
 _plain() { printf '%s' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }
+
+# The real binary into a pipe under pipefail: `cleat <args> | head -n 1`, run
+# from the working directory under an isolated HOME and XDG_CONFIG_HOME (its
+# config is $TEST_TEMP/xdg/cleat/config). head's line lands in
+# $TEST_TEMP/pipe.out and cleat's stderr in $TEST_TEMP/pipe.err. The status is
+# the pipeline's. Every docker call answers 0.2 seconds late, so head has left
+# before cleat writes again. With PIPE_IGNORED=1 cleat starts with SIGPIPE
+# ignored, as a parent can hand it over: a failed write then says "write
+# error: Broken pipe" under bash 3.2 and bash 5 alike, where with the default
+# both die of the signal.
+egress_real_into_head() {
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  env PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$TEST_TEMP/xdg" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
+    DOCKER_STUB_DELAY=0.2 PIPE_OUT="$TEST_TEMP/pipe.out" PIPE_ERR="$TEST_TEMP/pipe.err" \
+    PIPE_IGNORED="${PIPE_IGNORED:-}" \
+    bash -c 'set -o pipefail
+if [ "$PIPE_IGNORED" = 1 ]; then trap "" PIPE; fi
+"$@" 2>"$PIPE_ERR" </dev/null | head -n 1 >"$PIPE_OUT"' _ "$CLI" "$@"
+}
+
+# The whole output of the real binary twice, once into a file and once through
+# a pipe into cat, as $TEST_TEMP/whole.file and $TEST_TEMP/whole.pipe. Same
+# environment as egress_real_into_head, docker without the delay.
+egress_real_file_and_pipe() {
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  env PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$TEST_TEMP/xdg" \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
+    W_FILE="$TEST_TEMP/whole.file" W_PIPE="$TEST_TEMP/whole.pipe" \
+    bash -c 'set -o pipefail
+"$@" </dev/null >"$W_FILE" 2>/dev/null || exit 1
+"$@" </dev/null 2>/dev/null | cat >"$W_PIPE"' _ "$CLI" "$@"
+}

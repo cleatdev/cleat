@@ -28978,6 +28978,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_docker_cli_hints_off" "hint garbled the line after cleat login" "$CLI" "$REGRESSIONS"
 
+# vNEXT: cleat egress status into a reader that leaves early (head) wrote
+# "write error: Broken pipe" or died of the signal. The helper that takes the
+# block whole prints straight through instead.
+cat > "$SED_TMP" << 'SED'
+/^_egress_print_whole()/,/^}$/{
+  s/^  if \[ -t 1 \]; then$/  if true; then/
+}
+SED
+try "vnext_egress_status_print_whole" "cleat egress status into a reader that leaves early wrote a broken pipe line" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

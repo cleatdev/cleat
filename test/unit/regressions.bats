@@ -17804,3 +17804,24 @@ with open(sys.argv[1], encoding="utf-8") as h:
   run grep -vc $'^false\t' "$DOCKER_STUB_HINTS_LOG"
   assert_output "0"
 }
+
+# `cleat egress status | head` printed "write error: Broken pipe" under bash
+# 3.2, the shell of a Mac. The status block was some forty writes. head left
+# after its line and the next write failed: bash 3.2 said so into the user's
+# terminal and bash 5 died of the signal (status 141 under pipefail). Off a
+# terminal the block is now taken whole and written at once.
+@test "regression vNEXT: cleat egress status into a reader that leaves early wrote a broken pipe line" {
+  mkdir -p "$TEST_TEMP/xdg/cleat"
+  printf '[egress]\nmode = strict\npack = github\n' > "$TEST_TEMP/xdg/cleat/config"
+  run egress_real_into_head egress status
+  assert_success
+  run cat "$TEST_TEMP/pipe.err"
+  assert_output ""
+  run wc -l < "$TEST_TEMP/pipe.out"
+  assert_output --regexp '^ *1$'
+  # The same with SIGPIPE ignored on entry, where the write error is said.
+  PIPE_IGNORED=1 run egress_real_into_head egress status
+  assert_success
+  run cat "$TEST_TEMP/pipe.err"
+  assert_output ""
+}

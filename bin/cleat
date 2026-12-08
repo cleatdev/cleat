@@ -3197,7 +3197,8 @@ resolve_project() {
     project="$(_cleat_abs_path "$project")"
   fi
   if [[ -z "$project" ]]; then
-    error "cleat cannot tell which folder it was started in. Run it again from the project folder." >&2
+    error "cleat cannot tell which folder it was started in." >&2
+    echo -e "    ${DIM}Run it again from the project folder.${RESET}" >&2
     return 1
   fi
   if [[ -d "$project" ]]; then
@@ -41164,7 +41165,8 @@ parse_global_flags() {
         local _ef
         _ef="$(_cleat_abs_path "$2")"
         if [[ -z "$_ef" ]]; then
-          error "cleat cannot tell which folder it was started in. Give --env-file an absolute path."
+          error "cleat cannot tell which folder it was started in."
+          echo -e "    ${DIM}Give --env-file an absolute path.${RESET}"
           exit 1
         fi
         _CLI_ENV_FILES+=("$_ef")

@@ -4163,7 +4163,7 @@ _dk_run() {                              # <PATH> <args...>
 # so no host tool it starts reads files the box wrote there. Every verb runs
 # here as the real binary from the project with a stand-in tool that records
 # where it was started (standin_* in setup.bash) under the name of every tool
-# a verb may start, and a file in the project that a stand-in started there
+# a verb may start. A file in the project is what a stand-in started there
 # would read. Each verb also shows it still acts on this project: its box's
 # name is in the docker calls or in what it printed, or the project's path is.
 

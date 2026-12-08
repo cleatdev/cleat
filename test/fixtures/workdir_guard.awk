@@ -38,9 +38,9 @@ function flag(what) {
   printf "%s:%d: %s: %s\n", FILENAME, FNR, what, trim($0)
 }
 
-# The command words of a line: the first word of each part between ; && ||
-# | ( $( then do else { and !, past assignments and the keywords if, while,
-# until, elif and time.
+# The command words of a line: the first word of each part of a list, a
+# pipeline, a group, a subshell or a command substitution, past assignments
+# and the keywords if, while, until, elif and time.
 function words(line,    n, i, j, part, w, k, out) {
   gsub(/\$\(\([^)]*\)\)/, "%", line)
   gsub(/\$\{[^}]*\}/, "%", line)

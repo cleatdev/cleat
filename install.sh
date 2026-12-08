@@ -31,7 +31,7 @@ done
 # The installer can be run in any folder, a project a box writes among them.
 # A host tool that reads files of its working directory would read that
 # folder's files. So the installer finds its own folder first, by builtins
-# alone, and then stands in / for everything it starts.
+# alone. Then it stands in / for everything it starts.
 SCRIPT_DIR=""
 if $LOCAL_MODE; then
   _src="${BASH_SOURCE[0]}"

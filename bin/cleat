@@ -25186,7 +25186,10 @@ _maybe_report_egress_denials() {         # <cname> <mark_gen> <mark_off>
   done <<EOF
 $_EGRESS_REPORT_TOOL_HOSTS
 EOF
-  sum="$(printf '%s\n' "$rows" | LC_ALL=C awk -v max="$_EGRESS_REPORT_MAX" -v tools="$tools" '
+  # The hosts under "and N more" come out as rows Q, at most 200 of them:
+  # each costs a lookup in bash below and a box can have the gateway deny
+  # thousands (4 seconds for 11,000 under bash 3.2). The counts stay exact.
+  sum="$(printf '%s\n' "$rows" | LC_ALL=C awk -v max="$_EGRESS_REPORT_MAX" -v qmax=200 -v tools="$tools" '
     BEGIN { n = split(tools, L, " "); for (i = 1; i <= n; i++) tool[L[i]] = 1 }
     {
       c = substr($2, 6); h = substr($5, 6); tr = substr($7, 7)
@@ -25197,7 +25200,7 @@ EOF
       } else if (c == "policy" && tr == "0" && (h in tool)) {
         if (!(h in seen)) { seen[h] = 1; tn++; print "T", h }
       } else if (c == "policy") {
-        if (!(h in seen)) { seen[h] = 1; pn++; print (pn <= max ? "P" : "Q"), h, tr }
+        if (!(h in seen)) { seen[h] = 1; pn++; if (pn <= max + qmax) print (pn <= max ? "P" : "Q"), h, tr }
       } else if (c == "port") {
         on++
       }

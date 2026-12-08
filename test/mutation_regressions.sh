@@ -29243,6 +29243,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_enter_after_search_ui" "enter after a search with nothing to save keeps the editor" "$CLI" "$EGRESS_UI_BATS"
 
+# vNEXT: the session-end report looked up every host under "and N more" in
+# bash. A box can have thousands denied. The bound taken out fails the test
+# that counts the lookups.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s/if (pn <= max + qmax) print/if (1) print/
+}
+SED
+try "vnext_egress_report_hidden_bound" "looked at for the lines on an unlisted host up to a bound" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -7962,6 +7962,42 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   refute_output --partial "cleat egress allow"
 }
 
+@test "egress report: the hosts under and N more are looked at for the lines on an unlisted host up to a bound" {
+  # A box can have the gateway deny thousands of distinct hosts. Each one
+  # past the shown rows cost a lookup in bash (4 seconds for 11,000 under
+  # bash 3.2), so at most 200 of them are looked at. The counts stay exact.
+  # Every host has a pack but one, and every lookup is counted.
+  local rows="" i
+  _egress_host_pack() {
+    echo x >> "$TEST_TEMP/lookups"
+    if [ "$1" = "$UNLISTED" ]; then return 0; fi
+    printf 'npm'
+  }
+  i=1
+  while [ "$i" -le 300 ]; do rows="$rows$(deny_row 1 policy "h$i.example")"; i=$((i + 1)); done
+  # The unlisted host is the 250th: beyond the bound, so the three lines on
+  # an unlisted host are not printed. That is the price of the bound.
+  UNLISTED=h250.example
+  : > "$TEST_TEMP/lookups"
+  report_box "$rows"
+  _maybe_report_egress_denials "$CN" 1 0 > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "! 300 destinations were denied by egress policy this session"
+  assert_output --partial "      and 297 more"
+  refute_output --partial "cleat egress allow <host>"
+  # Three for the shown rows, 200 for the hosts under and N more.
+  run wc -l < "$TEST_TEMP/lookups"
+  assert_output --regexp '^ *203$'
+  # The 150th is inside the bound: the lines are there.
+  UNLISTED=h150.example
+  : > "$TEST_TEMP/lookups"
+  _maybe_report_egress_denials "$CN" 1 0 > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  run wc -l < "$TEST_TEMP/lookups"
+  assert_output --regexp '^ *150$'
+}
+
 @test "egress report: a host the policy denies by name is never told it was not asked for" {
   # The policy of the session, resolved after the box is set up: the report
   # reads what the launch resolved.

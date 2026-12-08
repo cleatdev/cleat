@@ -13193,9 +13193,20 @@ _open_supervisor() {
   log="$CLEAT_RUN_DIR/$cname/logs/open.log"
   _open_log "$nonce" "start pid=$$ box_port=$bport"
   _open_control_loop "$nonce" "$cname" "$box" "$bport" "$cid" "$started" "$dir" \
-    | _open_relay_run "$py" "$nonce" "$dir" "$bport" "$first" "$last" "$dk" "$cid" "$log"
+    | _open_relay_exec "$py" "$nonce" "$dir" "$bport" "$first" "$last" "$dk" "$cid" "$log"
   _open_supervisor_end "$nonce" "$bport" "$dir"
   exit 0
+}
+
+# _open_relay_run for the right side of the supervisor's pipeline, which is a
+# subshell already: it becomes the data plane itself rather than wait for a
+# subshell of its own that does, so a forward holds one bash fewer. Never
+# called outside a subshell, since it changes directory and execs.
+_open_relay_exec() {
+  _open_relay_argv "$@"
+  cd / || exit 70
+  unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__
+  exec "${_OPEN_RELAY_ARGV[@]}"
 }
 
 # One line of the supervisor's log on its stderr, which is the box's

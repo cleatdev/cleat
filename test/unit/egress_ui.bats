@@ -8341,11 +8341,15 @@ _eg_words() { _plain "$1" | tr -s ' \n' '  '; }
     run _plain "$out"
     assert_output --partial "! A caged box will not start on this engine:"
   done
-  # The VM engine's head takes two rows: the first opens the amber, the
-  # second closes it.
+  # The VM engine's words are the longest. Its head takes two rows: the
+  # first opens the amber, the second closes it.
+  _egress_engine_kind() { printf vm-backend; }
+  _EGE_FILE=""
+  _EGE_ENGINE=""
+  out="$(_egress_picker_text "" 2>&1 <<< $'q')"
   run grep -n "A caged box will not start" <<< "$out"
   assert_output --regexp ":  ${esc}\[38;5;214m! A caged box"
   run _plain "$out"
-  assert_line "  ! A caged box will not start on this engine: an engine cleat could not"
-  assert_line "    identify"
+  assert_line "  ! A caged box will not start on this engine: a Docker engine inside a VM"
+  assert_line "    (Colima, Lima, OrbStack, Rancher Desktop)"
 }

@@ -2202,10 +2202,10 @@ open_box() {
 # Two caged boxes in other projects, as the global confirmation lists them.
 two_caged() {
   open_box
-  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}'
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
   mock_docker_ps_filter "$(printf 'cleat-a-11111111\ncleat-b-22222222')" "name=^cleat-" "label=sh.cleat.egress-hash"
-  mock_docker_inspect_field cleat-a-11111111 "$fmt" "|/work/a"
-  mock_docker_inspect_field cleat-b-22222222 "$fmt" "|/work/b"
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "|/work/a|$CLEAT_RUN_DIR/cleat-a-11111111/home\n"
+  mock_docker_inspect_field cleat-b-22222222 "$fmt" "|/work/b|$CLEAT_RUN_DIR/cleat-b-22222222/home\n"
 }
 
 @test "egress off: the global confirmation lists every box still under a policy and names the refusal" {

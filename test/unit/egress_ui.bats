@@ -7417,13 +7417,13 @@ plain() { run _plain "$output"; }
   _egress_editor_engine() { _EGE_ENGINE=desktop-macos; }
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf 'cleat-a-11111111\ncleat-b-22222222\ncleat-c-33333333\ncleat-gw-0123456789ab\n' > "$DOCKER_MOCK_DIR/ps_a_output"
-  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}'
-  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat|$CLEAT_RUN_DIR/cleat-a-11111111/home\n"
   # A named box's row names that box, whatever box this verb is for.
-  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|api|cleat"
+  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|api|cleat|$CLEAT_RUN_DIR/cleat-b-22222222/home\n"
   # A box already caged, and a gateway, are not in the list.
-  mock_docker_inspect_field cleat-c-33333333 "$fmt" "|HASH|/work/c|main|cleat"
-  mock_docker_inspect_field cleat-gw-0123456789ab "$fmt" "ROLE=gateway||||ghcr.io/cleatdev/cleat-gw@sha256:1111"
+  mock_docker_inspect_field cleat-c-33333333 "$fmt" "|HASH|/work/c|main|cleat|$CLEAT_RUN_DIR/cleat-c-33333333/home\n"
+  mock_docker_inspect_field cleat-gw-0123456789ab "$fmt" "ROLE=gateway||||ghcr.io/cleatdev/cleat-gw@sha256:1111|$CLEAT_RUN_DIR/cleat-gw-0123456789ab/home\n"
   _egress_editor_load ""
   run _egress_save_screen 1
   run _plain "$output"
@@ -7442,10 +7442,10 @@ plain() { run _plain "$output"; }
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
   printf 'cleat-a-11111111\ncleat-b-22222222\ncleat-c-33333333\n' > "$DOCKER_MOCK_DIR/ps_a_output"
-  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}'
-  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat"
-  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|main|cleat"
-  mock_docker_inspect_field cleat-c-33333333 "$fmt" "||/work/c|main|cleat"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat|$CLEAT_RUN_DIR/cleat-a-11111111/home\n"
+  mock_docker_inspect_field cleat-b-22222222 "$fmt" "||/work/b|main|cleat|$CLEAT_RUN_DIR/cleat-b-22222222/home\n"
+  mock_docker_inspect_field cleat-c-33333333 "$fmt" "||/work/c|main|cleat|$CLEAT_RUN_DIR/cleat-c-33333333/home\n"
   # Two of the three still run: the policy reaches neither until it stops.
   # A running box that is not in the list is not counted.
   printf 'cleat-a-11111111\ncleat-b-22222222\ncleat-z-99999999\n' > "$DOCKER_MOCK_DIR/ps_output"
@@ -7480,6 +7480,43 @@ plain() { run _plain "$output"; }
   refute_output --partial "running"
   refute_output --partial "keeps its full network"
   refute_output --partial "not caged"
+}
+
+@test "egress save: the boxes another config directory made are neither named nor printed" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'cleat-a-11111111\ncleat-o-22222222\ncleat-h-33333333\ncleat-m-44444444\n' > "$DOCKER_MOCK_DIR/ps_a_output"
+  : > "$DOCKER_MOCK_DIR/ps_output"
+  local fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  local other="$TEST_TEMP/other-xdg/cleat/run"
+  mock_docker_inspect_field cleat-a-11111111 "$fmt" "||/work/a|main|cleat|$CLEAT_RUN_DIR/cleat-a-11111111/home\n$CLEAT_RUN_DIR/cleat-a-11111111/auth\n"
+  # Made under another XDG_CONFIG_HOME: its run directory is that config's.
+  mock_docker_inspect_field cleat-o-22222222 "$fmt" "||/work/private-o|main|cleat|$other/cleat-o-22222222/home\n$other/cleat-o-22222222/auth\n"
+  # Docker Desktop reports every source under /host_mnt, or some of them.
+  mock_docker_inspect_field cleat-h-33333333 "$fmt" "||/host_mnt/work/h|main|cleat|/host_mnt$CLEAT_RUN_DIR/cleat-h-33333333/home\n/host_mnt$CLEAT_RUN_DIR/cleat-h-33333333/auth\n"
+  mock_docker_inspect_field cleat-m-44444444 "$fmt" "||/work/m|main|cleat|$HOME/.gitconfig\n/host_mnt$CLEAT_RUN_DIR/cleat-m-44444444/home\n"
+  run _egress_refusing_boxes_note
+  run _plain "$output"
+  assert_output --partial "3 boxes were created without egress control. Each refuses to start"
+  assert_output --partial "cleat-a-11111111   cleat rm && cleat   /work/a"
+  assert_output --partial "cleat-h-33333333   cleat rm && cleat   /work/h"
+  assert_output --partial "cleat-m-44444444   cleat rm && cleat   /work/m"
+  refute_output --partial "cleat-o-22222222"
+  refute_output --partial "private-o"
+  # The same rule for the boxes made under a policy that egress off lists. A
+  # run directory whose name only begins like the box's is not its own.
+  fmt='{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}'
+  mock_docker_ps_filter "$(printf 'cleat-b-55555555\ncleat-p-66666666\ncleat-q-77777777\ncleat-x-88888888')" "name=^cleat-" "label=sh.cleat.egress-hash"
+  mock_docker_inspect_field cleat-b-55555555 "$fmt" "|/work/b|/host_mnt$CLEAT_RUN_DIR/cleat-b-55555555/home\n"
+  mock_docker_inspect_field cleat-p-66666666 "$fmt" "|/work/private-p|$other/cleat-p-66666666/home\n"
+  mock_docker_inspect_field cleat-q-77777777 "$fmt" "|/work/q|$CLEAT_RUN_DIR/cleat-q-77777777-old/home\n"
+  mock_docker_inspect_field cleat-x-88888888 "$fmt" "|/work/x|/etc/hosts\n$CLEAT_RUN_DIR/cleat-x-88888888/auth\n"
+  run _egress_caged_boxes
+  assert_output "cleat-b-55555555 strict /work/b
+cleat-x-88888888 strict /work/x"
 }
 
 @test "egress save: a box save to a running box made without egress control says it keeps its network" {

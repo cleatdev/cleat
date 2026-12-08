@@ -16433,6 +16433,22 @@ EOF
   return 0
 }
 
+# A box this config made: one of its bind sources lies under this config's run
+# directory for it, $CLEAT_RUN_DIR/<name>/. A box another config directory
+# made (another XDG_CONFIG_HOME) is not governed by this policy, so the notes
+# that scan the engine leave it out and never print its project. <sources>
+# holds one source a line as docker inspect reports it. Each goes through
+# _bind_source_host_form first: Docker Desktop reports some under /host_mnt.
+_egress_box_of_this_config() {           # <name> <sources>
+  local _s
+  while IFS= read -r _s; do
+    [ -n "$_s" ] || continue
+    _bind_source_host_form "$_s"
+    case "$_BIND_SRC_HOST" in "$CLEAT_RUN_DIR/$1/"*) return 0 ;; esac
+  done <<< "$2"
+  return 1
+}
+
 # Once a machine-wide policy is live, every box made without egress control
 # refuses to start until it is recreated. Named now, at the write, rather
 # than one at a time at each launch. Each with where its project is, since
@@ -16440,7 +16456,7 @@ EOF
 # network it was created with until it stops, so its row says running and
 # the note says what that means.
 _egress_refusing_boxes_note() {
-  local kind n meta role lbl src bx img rows="" count=0 running=0 up mark nl=$'\n'
+  local kind n meta role lbl src srcs bx img rows="" count=0 running=0 up mark nl=$'\n'
   [ "$_EGRESS_ENFORCING" = 1 ] || return 0
   _daemon_up || return 0
   kind="$(_egress_engine_kind)"
@@ -16451,9 +16467,12 @@ _egress_refusing_boxes_note() {
   while IFS= read -r n; do
     [ -n "$n" ] || continue
     meta="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format \
-      '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}' "$n" 2>/dev/null)" || continue
+      '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
     role="${meta%%|*}"; meta="${meta#*|}"
     lbl="${meta%%|*}"; meta="${meta#*|}"
+    srcs="${meta##*|}"; meta="${meta%|*}"
+    # A box another config directory made is not governed by this policy.
+    _egress_box_of_this_config "$n" "$srcs" || continue
     # A box is created from the cleat image. Anything else named cleat-* (a
     # preview server, a user's own container) is not a box and refuses nothing.
     img="${meta##*|}"; meta="${meta%|*}"
@@ -16826,12 +16845,15 @@ _egress_write_box_mode() {               # <cname> <mode> [<packs> <denies> <all
 # The boxes made under a policy, less any whose own file sets a mode, with
 # where each project is. One line each: <cname> <mode> <workspace>.
 _egress_caged_boxes() {
-  local n meta role src
+  local n meta role src srcs
   while IFS= read -r n; do
     [ -n "$n" ] || continue
     meta="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format \
-      '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
-    role="${meta%%|*}"; src="${meta#*|}"
+      '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
+    role="${meta%%|*}"; meta="${meta#*|}"
+    srcs="${meta##*|}"; src="${meta%|*}"
+    # A box another config directory made is not governed by this policy.
+    _egress_box_of_this_config "$n" "$srcs" || continue
     _bind_source_host_form "$src"; src="$_BIND_SRC_HOST"
     case "$role" in ROLE=|ROLE=box|"") ;; *) continue ;; esac
     if [ -e "$_EGRESS_BOXES_DIR/$n" ]; then

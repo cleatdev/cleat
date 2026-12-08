@@ -29032,6 +29032,31 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_shim_row_second_fix" "egress status named a fix that refuses on a socket the box cannot open" "$CLI" "$REGRESSIONS"
 
+# vNEXT: the refusing boxes note and the list egress off shows named boxes
+# another config directory made, with their project paths. Taking the new
+# condition out of either names them again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_refusing_boxes_note()/,/^}$/{
+  /^    _egress_box_of_this_config "[$]n" "[$]srcs" || continue$/d
+}
+SED
+try "vnext_egress_refusing_note_this_config" "the refusing boxes note listed boxes of another config and printed their paths" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_caged_boxes()/,/^}$/{
+  /^    _egress_box_of_this_config "[$]n" "[$]srcs" || continue$/d
+}
+SED
+try "vnext_egress_caged_boxes_this_config" "the refusing boxes note listed boxes of another config and printed their paths" "$CLI" "$REGRESSIONS"
+
+# The run directory of a box is compared in the host form of each source.
+cat > "$SED_TMP" << 'SED'
+/^_egress_box_of_this_config()/,/^}$/{
+  s/^    _bind_source_host_form "[$]_s"$/    _BIND_SRC_HOST="$_s"/
+}
+SED
+try "vnext_egress_this_config_host_form" "the boxes another config directory made are neither named nor printed" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

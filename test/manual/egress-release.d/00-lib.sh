@@ -4645,9 +4645,11 @@ _daemon_up || exit 0
 _egress_engine_validated "$(_egress_engine_kind)" || exit 0
 docker ps -a --filter "name=^cleat-" --format '{{.Names}}' 2>/dev/null | while IFS= read -r n; do
   [ -n "$n" ] || continue
-  meta="$(docker inspect --format '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}' "$n" 2>/dev/null)" || continue
+  meta="$(docker inspect --format '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}HASH{{end}}{{end}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.Config.Image}}|{{range .Mounts}}{{if ne .Destination "/workspace"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$n" 2>/dev/null)" || continue
   role="${meta%%|*}"; meta="${meta#*|}"
   lbl="${meta%%|*}"; meta="${meta#*|}"
+  srcs="${meta##*|}"; meta="${meta%|*}"
+  _egress_box_of_this_config "$n" "$srcs" || continue
   img="${meta##*|}"
   case "$img" in "$IMAGE_NAME"|"$IMAGE_NAME":*|"$REGISTRY_BASE"|"$REGISTRY_BASE":*|"$REGISTRY_BASE"@*) ;; *) continue ;; esac
   case "$role" in ROLE=|ROLE=box|"") ;; *) continue ;; esac

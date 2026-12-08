@@ -14458,11 +14458,14 @@ _full_screen_lines() {                   # <file>...
   run pty_frame at-54
   assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
   # One column fewer, with rows to spare: the frame is erased and the typed
-  # form goes on under the blank line.
+  # form goes on under the blank line, after the line that says why (since
+  # 2026-12-08), folded to the window.
   run pty_walk 24x80 -- frame resize:24x53 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
   assert_success
   run pty_frame typed
-  assert_line --index 0 "  Cleat trust (projects whose .cleat you approved)"
+  assert_line --index 0 "  ▸ The window is too small to draw this screen. Its"
+  assert_line --index 1 "    plain form follows."
+  assert_line --index 2 "  Cleat trust (projects whose .cleat you approved)"
   assert_line "  A number ticks or unticks a row."
   refute_output --partial "↑/↓ move"
   refute_output --partial "On save:"

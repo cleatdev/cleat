@@ -72,7 +72,7 @@ _open_kill_ours() {
   kill -0 "$pid" 2>/dev/null || return 0
   args="$(ps -o args= -p "$pid" 2>/dev/null || true)"
   case "$args" in
-    *open_srv.py* | *open_exec* | *open_cli.py* | *"-I -S -c"* | sleep* | *timeout* | *perl*)
+    *open_srv.py* | *open_exec* | *open_cli.py* | *"-I -S -c"* | sleep* | *timeout* | *perl* | "relay --id "*)
       kill -9 "$pid" 2>/dev/null || true
       ;;
   esac
@@ -95,6 +95,15 @@ _open_poll() {
 }
 
 _open_gone() { ! kill -0 "$1" 2>/dev/null; }
+
+# Gone, or a zombie nobody reaped yet: a process that no longer runs.
+_open_dead_or_zombie() {
+  local st
+  kill -0 "$1" 2>/dev/null || return 0
+  st="$(ps -o stat= -p "$1" 2>/dev/null || true)"
+  case "$st" in Z*) return 0 ;; esac
+  return 1
+}
 
 # True when nothing answers on the host port of the last relay at $1.
 _open_refused() { [ "$(python3 "$FX/open_cli.py" state "$1" "$OPEN_HP")" = refused ]; }
@@ -613,6 +622,52 @@ compile(src, "prog", "exec")' <<< "$src"
   run python3 -W error "$FX/open_bufcheck.py" "$TEST_TEMP" <<< "$_OPEN_RELAY_PY"
   assert_success
   assert_output "up 65536 down 65536"
+}
+
+# A stand-in for a data plane: a process whose argv carries --id <nonce>,
+# in its pid once it runs as that (the fork before the exec shows the argv
+# of the test). Sets FAKE.
+_open_fake_relay() {
+  local i=0
+  ( exec -a "relay --id $1 x" sleep 300 ) 3>&- &
+  FAKE=$!
+  echo "$FAKE" >> "$KILLS"
+  while [ "$i" -lt 50 ]; do
+    _open_argv_of "$FAKE"
+    case "$_OPEN_ARGV" in "relay --id $1 "*) return 0 ;; esac
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+@test "open: the end of a forward gives its data plane the kill grace plus the slack before a KILL (K5, B2 d)" {
+  local nonce start took
+  nonce="$(printf '%032x' 77)"
+  _OPEN_KILL_GRACE_SECS=1
+  _open_fake_relay "$nonce"
+  start=$SECONDS
+  run _open_reap_relay "$FAKE" "$nonce"
+  assert_success
+  took=$((SECONDS - start))
+  # The grace of 1 s and the slack of 3 s, read in whole seconds.
+  run test "$took" -ge 3
+  assert_success
+  # Gone, or a zombie its parent, this test, has not reaped yet.
+  run _open_poll 2 _open_dead_or_zombie "$FAKE"
+  assert_success
+}
+
+@test "open: the end of a forward never kills a pid that no longer runs its data plane (L-3)" {
+  local nonce
+  nonce="$(printf '%032x' 78)"
+  _OPEN_KILL_GRACE_SECS=1
+  _OPEN_KILL_SLACK_SECS=0
+  _open_fake_relay "$(printf '%032x' 79)"
+  run _open_reap_relay "$FAKE" "$nonce"
+  assert_success
+  run _open_dead_or_zombie "$FAKE"
+  assert_failure
 }
 
 # ── hygiene ──────────────────────────────────────────────────────────────────

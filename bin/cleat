@@ -11419,6 +11419,17 @@ _OPEN_KILL_GRACE_SECS=5
 _OPEN_PORT_RANGE=100
 _OPEN_LOW_PORT_BASE=8080
 
+# How a forward's end is timed (B2 d of round 1b, K5). At the end of its
+# lifeline the data plane closes the stdin of every exec, kills a docker
+# client still running after the kill grace and is gone at the latest
+# _OPEN_END_SLACK_SECS after that (END_SLACK of the program, the same
+# number). The control loop that ended the lifeline gives it the kill grace
+# plus _OPEN_KILL_SLACK_SECS before it sends KILL, so its KILL never lands
+# on a data plane that is still ending its docker clients by itself. A KILL
+# then would leave a client that ignores the end of its stdin behind.
+_OPEN_END_SLACK_SECS=1
+_OPEN_KILL_SLACK_SECS=3
+
 # The exit codes of the in-box half (K2). The data plane only needs to know
 # that a code is not 0. Tests read these to hold the program to them.
 _OPEN_BOX_RC_OK=0
@@ -11599,6 +11610,7 @@ LOG_EVERY = 60
 LOG_MAX = 1048576
 NOFILE = 1024
 ACCEPT_TURN = 64
+END_SLACK = 1
 NO_V6 = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 NO_V6_PROBE = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT, errno.ENETUNREACH, errno.EHOSTUNREACH)
 READ = selectors.EVENT_READ
@@ -12119,7 +12131,7 @@ def begin_end():
     if ENDING:
         return
     ENDING = True
-    END_BY = time.monotonic() + GRACE + 1
+    END_BY = time.monotonic() + GRACE + END_SLACK
     setreg(0, 0, None)
     for s in LISTENERS:
         setreg(s.fileno(), 0, s)
@@ -12280,6 +12292,60 @@ _open_host_python() {
     [ -x "$d/usr/bin/python3" ] || return 1
   fi
   printf '%s\n' "$p"
+}
+
+# The argv of process <pid> as one line, its words joined by spaces, into
+# _OPEN_ARGV. Empty when it cannot be read. /proc/<pid>/cmdline where it
+# exists (read by a builtin, no fork), else ps -ww, which BSD and procps both
+# take and which never cuts the line to the width of a terminal. The caller
+# looks for a word in it with case, never through a pipe (K15).
+_open_argv_of() {
+  local a
+  _OPEN_ARGV=""
+  if [ -r "/proc/$1/cmdline" ]; then
+    while IFS= read -r -d '' a; do
+      _OPEN_ARGV+="$a "
+    done < "/proc/$1/cmdline" 2>/dev/null || true
+    [ -n "$_OPEN_ARGV" ] && return 0
+  fi
+  _OPEN_ARGV="$(ps -ww -o args= -p "$1" 2>/dev/null)" || _OPEN_ARGV=""
+  return 0
+}
+
+# True when process <pid> is gone. kill -0 also fails for a live process of
+# another user (EPERM), so ps has the last word, as _account_lock_is_stale
+# reads it.
+_open_pid_gone() {
+  case "$1" in '' | *[!0123456789]*) return 0 ;; esac
+  kill -0 "$1" 2>/dev/null && return 1
+  ps -p "$1" > /dev/null 2>&1 && return 1
+  return 0
+}
+
+# Send KILL to <pid> when its argv still carries <word>, the nonce of a
+# forward in the form its process shows it. A pid of the forward that was
+# reused by another program is left alone (L-3).
+_open_kill_if_ours() {                   # <pid> <word>
+  _open_pid_gone "$1" && return 0
+  _open_argv_of "$1"
+  case "$_OPEN_ARGV" in
+    *"$2"*) kill -9 "$1" 2>/dev/null || true ;;
+  esac
+  return 0
+}
+
+# Wait for the data plane <pid> of the forward <nonce> to end by itself after
+# its lifeline ended, at most the kill grace plus _OPEN_KILL_SLACK_SECS, then
+# KILL it if it still runs as that data plane (K5). Never a wait on a child:
+# the data plane is a sibling in the supervisor's pipeline.
+_open_reap_relay() {                     # <pid> <nonce>
+  local n=0 max=$(( (_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS) * 10 ))
+  while [ "$n" -lt "$max" ]; do
+    _open_pid_gone "$1" && return 0
+    sleep 0.1 > /dev/null 2>&1 || true
+    n=$((n + 1))
+  done
+  _open_kill_if_ours "$1" "--id $2 "
 }
 
 # Fill _OPEN_RELAY_ARGV with the argv of the data plane: the python, its flags,

@@ -29409,6 +29409,21 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_lifeline_closes_every_exec" "the end of the lifeline closes the stdin of every exec" "$CLI" "$OPEN_BATS"
 
+# K5, B2 d of round 1b: the KILL of a data plane waits the kill grace plus
+# the slack, past the data plane's own end.
+cat > "$SED_TMP" << 'SED'
+s/^_OPEN_KILL_SLACK_SECS=3$/_OPEN_KILL_SLACK_SECS=0/
+SED
+try "open_kill_slack" "gives its data plane the kill grace plus the slack" "$CLI" "$OPEN_BATS"
+
+# L-3: a reused pid is never killed.
+cat > "$SED_TMP" << 'SED'
+/^_open_kill_if_ours()/,/^}$/{
+  s/^    \*"[$]2"\*) kill -9/    *) kill -9/
+}
+SED
+try "open_kill_only_ours" "never kills a pid that no longer runs its data plane" "$CLI" "$OPEN_BATS"
+
 # A1-28: the relay keeps no descriptor it inherited.
 cat > "$SED_TMP" << 'SED'
 /^_OPEN_RELAY_PY='/,/^'$/{

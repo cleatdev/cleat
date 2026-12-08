@@ -19,7 +19,9 @@ CLIEOF
   # The scan for other installs reads the two Homebrew prefixes whatever PATH
   # says. A keg of the developer's own there (/opt/homebrew/bin on a Mac with
   # Apple Silicon) refused every install of these tests. The copy scans PATH,
-  # /usr/local/bin and the test's own ~/.local/bin.
+  # /usr/local/bin and the test's own ~/.local/bin. That mends a keg that is
+  # not on PATH only. A cleat on a PATH directory other than /usr/local/bin,
+  # a keg on PATH among them, still fails twelve tests of this file.
   sed -i.bak -e '/^\/opt\/homebrew\/bin$/d' -e '/^\/home\/linuxbrew\/\.linuxbrew\/bin$/d' "$FAKE_REPO/install.sh" && rm -f "$FAKE_REPO/install.sh.bak"
 
   # Override BIN_DIR to a writable temp location (avoid needing sudo)

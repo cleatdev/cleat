@@ -18357,6 +18357,25 @@ _wd_safe_env_probe() {
   assert_output "tools"
 }
 
+# A HOME that is not absolute is no home a tilde could stand for. The binary
+# now refuses such a HOME at its first line, so the check is held here, on
+# the function: a folder of that relative name in the folder cleat was typed
+# in holds a docker, and no tilde entry is read as it.
+@test "regression vNEXT: a tilde PATH entry was read as a HOME that is not absolute" {
+  mkdir -p "$TEST_TEMP/project/relhome/dkt"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/relhome/dkt/docker"
+  chmod +x "$TEST_TEMP/project/relhome/dkt/docker"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _CLEAT_FIRST_PATH="~/dkt:/nonexistent-dk"
+  _wd_tilde_probe() { PATH="$1"; HOME=relhome; _docker_left_out; }
+  cd /
+  run _wd_tilde_probe "$(standin_farm docker)"
+  assert_failure
+  assert_output ""
+}
+
 # The real hook bridge started from / (where cleat stands), for workspace $1,
 # with one spooled event whose cwd is $2. The user's hook writes the folder
 # it runs in with builtins alone. Waits, bounded, for that write.

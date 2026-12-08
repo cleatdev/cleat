@@ -2664,6 +2664,83 @@ allow = extra.example.com"
   done
 }
 
+@test "egress picker: enter after a search with nothing to save keeps the editor and says how a row is ticked, in the flat list and the grouped one" {
+  # Enter in the field shows the matches. A second Enter, meant to pick
+  # one, is the save key of the list: with nothing to save it closed the
+  # editor (the Mac sitting of 2026-12-08). With a search standing it now
+  # keeps the frame and says so on the status line for one frame.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  # A policy on disk that the editor loads as it is: nothing to save.
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  local how
+  for how in flat grouped; do
+    _rows_of 40
+    if [ "$how" = flat ]; then
+      _keys DOWN SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+    else
+      _keys DOWN DOWN DOWN ENTER UP SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "git"
+    fi
+    # The frame stood: every key was read and q closed the editor.
+    run cat "$TEST_TEMP/kp"
+    assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+    run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+    assert_output 1
+    run _plain "$(cat "$TEST_TEMP/out")"
+    refute_output --partial "  ▸ Nothing to save."
+    assert_output --partial "  ▸ Cancelled."
+    # The line stood for the frame after the Enter alone: the next frame
+    # carries the On save line again.
+    run awk '/Nothing to save yet/ { s = NR } /On save:/ { o = NR } END { print (o > s) }' "$TEST_TEMP/out"
+    assert_output 1
+    # Nothing was written.
+    run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search with something to save brings the review, with no search the screen closes as before" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  _rows_of 40
+  # A match ticked: Enter brings the review as it always did. A no keeps it.
+  _keys DOWN SPACE SPACE ENTER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< $'git\nn'
+  run grep -c "Nothing to save yet" "$TEST_TEMP/out"
+  assert_output 0
+  run grep -c "Save? \[Y/n\]" "$TEST_TEMP/out"
+  assert_output 1
+  run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+  assert_success
+  # In the grouped list Esc clears the search, then Enter with nothing to
+  # save closes the editor with the line it always printed.
+  _keys DOWN DOWN DOWN ENTER UP SPACE ESC ENTER
+  _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "git"
+  run grep -c "Nothing to save yet" "$TEST_TEMP/out"
+  assert_output 0
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  run cat "$TEST_TEMP/kp"
+  assert_output 8
+  # The hosts of a pack opened from the matches are not the list: Enter
+  # there with nothing to save closes the editor as before.
+  _keys DOWN SPACE RIGHT ENTER
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  refute_output --partial "Nothing to save yet"
+  assert_output --partial "Hosts (space toggles)"
+  # No search at all: the same.
+  _keys ENTER
+  _egress_picker_tui "" > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  refute_output --partial "Nothing to save yet"
+}
+
 @test "egress picker: a resize is measured at the next key, with no signal to say so" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30

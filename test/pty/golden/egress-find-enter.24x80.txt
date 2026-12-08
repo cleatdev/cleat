@@ -1,0 +1,217 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    egress-find-enter
+about    A strict policy on disk and a search in its list: the matches, then Enter with nothing to save, which keeps the editor and says how a row is ticked on the status line for one frame, then the next key.
+command  cleat egress
+window   24x80 (rows x columns)
+setup    every box: mode = strict, pack = github, pack = npm, allow = docs.rs
+steps    frame press:<RIGHT> press:<UP> key:<SPACE> at:Find a service > key:git at:Find a service > git key:<ENTER> frame snap:matches press:<ENTER> snap:nothing-yet press:<DOWN> snap:next-key key:q exit
+ended    exit 0, terminal sane
+
+=== matches: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services matching "git" (space toggles)                              4 of 26
+  9|    [/] Find a service           git
+ 10|  ▸ [✔] github            git, gh and tarballs
+ 11|    [·] github-objects    LFS and release downloads     ! anyone can upload
+ 12|    [·] github-raw        raw files from any repo       ! anyone can upload
+ 13|    [·] gitlab            git and the GitLab API
+ 14|  Hosts (space toggles)
+ 15|    [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|    github.com, api.github.com, codeload.github.com and uploads.github.com
+ 19|    Reaches this service and nothing else.
+ 20|    A token in the box can still push your code out.
+ 21|
+ 22|
+ 23|  On save: 11 hosts allowed
+ 24|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-78 dim: Services matching "git" (space toggles)                              4 of 26
+  9 34-36 dim: git
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: ✔
+ 10 9-14 bold: github
+ 11 6-6 dim: ·
+ 11 27-51 dim: LFS and release downloads
+ 11 57-75 fg=214: ! anyone can upload
+ 12 6-6 dim: ·
+ 12 27-49 dim: raw files from any repo
+ 12 57-75 fg=214: ! anyone can upload
+ 13 6-6 dim: ·
+ 13 27-48 dim: git and the GitLab API
+ 14 3-23 dim: Hosts (space toggles)
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 18 5-74 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
+ 19 5-42 dim: Reaches this service and nothing else.
+ 20 5-52 dim: A token in the box can still push your code out.
+ 23 3-10 dim: On save:
+ 24 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
+
+=== nothing-yet: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services matching "git" (space toggles)                              4 of 26
+  9|    [/] Find a service           git
+ 10|  ▸ [✔] github            git, gh and tarballs
+ 11|    [·] github-objects    LFS and release downloads     ! anyone can upload
+ 12|    [·] github-raw        raw files from any repo       ! anyone can upload
+ 13|    [·] gitlab            git and the GitLab API
+ 14|  Hosts (space toggles)
+ 15|    [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|    github.com, api.github.com, codeload.github.com and uploads.github.com
+ 19|    Reaches this service and nothing else.
+ 20|    A token in the box can still push your code out.
+ 21|
+ 22|
+ 23|  Nothing to save yet. Space ticks a row.
+ 24|  ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-78 dim: Services matching "git" (space toggles)                              4 of 26
+  9 34-36 dim: git
+ 10 3-3 fg=cyan: ▸
+ 10 6-6 fg=green: ✔
+ 10 9-14 bold: github
+ 11 6-6 dim: ·
+ 11 27-51 dim: LFS and release downloads
+ 11 57-75 fg=214: ! anyone can upload
+ 12 6-6 dim: ·
+ 12 27-49 dim: raw files from any repo
+ 12 57-75 fg=214: ! anyone can upload
+ 13 6-6 dim: ·
+ 13 27-48 dim: git and the GitLab API
+ 14 3-23 dim: Hosts (space toggles)
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 18 5-74 dim: github.com, api.github.com, codeload.github.com and uploads.github.com
+ 19 5-42 dim: Reaches this service and nothing else.
+ 20 5-52 dim: A token in the box can still push your code out.
+ 23 3-41 dim: Nothing to save yet. Space ticks a row.
+ 24 3-60 dim: ↑/↓ move  space toggle  → open  ⏎ save  esc back  q cancel
+
+=== next-key: main screen, cursor hidden
+  1|
+  2|  Cleat egress (what every box may reach)
+  3|  Claude Code's own 5 hosts are always allowed.
+  4|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  5|
+  6|    Mode    strict     (only the hosts ticked below)
+  7|
+  8|  Services matching "git" (space toggles)                              4 of 26
+  9|    [/] Find a service           git
+ 10|    [✔] github            git, gh and tarballs
+ 11|  ▸ [·] github-objects    LFS and release downloads     ! anyone can upload
+ 12|    [·] github-raw        raw files from any repo       ! anyone can upload
+ 13|    [·] gitlab            git and the GitLab API
+ 14|  Hosts (space toggles)
+ 15|    [✔] docs.rs                                         ! not checked
+ 16|    [+] Add a host
+ 17|
+ 18|    No host is on until you pick one: right arrow.
+ 19|    ! Anyone can upload here. Data can leave through it.
+ 20|    Cleat never ticks this from files in a project.
+ 21|
+ 22|
+ 23|  On save: 11 hosts allowed
+ 24|  ↑/↓ move  → open  ⏎ save  esc back  q cancel
+--- colour
+  2 3-14 bold: Cleat egress
+  2 16-41 dim: (what every box may reach)
+  3 3-47 dim: Claude Code's own 5 hosts are always allowed.
+  4 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  6 24-52 dim: (only the hosts ticked below)
+  8 3-78 dim: Services matching "git" (space toggles)                              4 of 26
+  9 34-36 dim: git
+ 10 6-6 fg=green: ✔
+ 10 27-46 dim: git, gh and tarballs
+ 11 3-3 fg=cyan: ▸
+ 11 6-6 dim: ·
+ 11 9-22 bold: github-objects
+ 11 57-75 fg=214: ! anyone can upload
+ 12 6-6 dim: ·
+ 12 27-49 dim: raw files from any repo
+ 12 57-75 fg=214: ! anyone can upload
+ 13 6-6 dim: ·
+ 13 27-48 dim: git and the GitLab API
+ 14 3-23 dim: Hosts (space toggles)
+ 15 6-6 fg=green: ✔
+ 15 57-69 fg=214: ! not checked
+ 18 5-50 dim: No host is on until you pick one: right arrow.
+ 19 5-56 fg=214: ! Anyone can upload here. Data can leave through it.
+ 20 5-51 dim: Cleat never ticks this from files in a project.
+ 23 3-10 dim: On save:
+ 24 3-46 dim: ↑/↓ move  → open  ⏎ save  esc back  q cancel
+
+=== end: main screen, cursor at row 24 col 1
+  1|  ! A caged box will not start on this engine: an engine cleat could not iden…
+  2|
+  3|    Mode    strict     (only the hosts ticked below)
+  4|
+  5|  Services matching "git" (space toggles)                              4 of 26
+  6|    [/] Find a service           git
+  7|    [✔] github            git, gh and tarballs
+  8|  ▸ [·] github-objects    LFS and release downloads     ! anyone can upload
+  9|    [·] github-raw        raw files from any repo       ! anyone can upload
+ 10|    [·] gitlab            git and the GitLab API
+ 11|  Hosts (space toggles)
+ 12|    [✔] docs.rs                                         ! not checked
+ 13|    [+] Add a host
+ 14|
+ 15|    No host is on until you pick one: right arrow.
+ 16|    ! Anyone can upload here. Data can leave through it.
+ 17|    Cleat never ticks this from files in a project.
+ 18|
+ 19|
+ 20|  On save: 11 hosts allowed
+ 21|  ↑/↓ move  → open  ⏎ save  esc back  q cancel
+ 22|
+ 23|  ▸ Cancelled.
+--- colour
+  1 3-78 fg=214: ! A caged box will not start on this engine: an engine cleat could not iden…
+  3 24-52 dim: (only the hosts ticked below)
+  5 3-78 dim: Services matching "git" (space toggles)                              4 of 26
+  6 34-36 dim: git
+  7 6-6 fg=green: ✔
+  7 27-46 dim: git, gh and tarballs
+  8 3-3 fg=cyan: ▸
+  8 6-6 dim: ·
+  8 9-22 bold: github-objects
+  8 57-75 fg=214: ! anyone can upload
+  9 6-6 dim: ·
+  9 27-49 dim: raw files from any repo
+  9 57-75 fg=214: ! anyone can upload
+ 10 6-6 dim: ·
+ 10 27-48 dim: git and the GitLab API
+ 11 3-23 dim: Hosts (space toggles)
+ 12 6-6 fg=green: ✔
+ 12 57-69 fg=214: ! not checked
+ 15 5-50 dim: No host is on until you pick one: right arrow.
+ 16 5-56 fg=214: ! Anyone can upload here. Data can leave through it.
+ 17 5-51 dim: Cleat never ticks this from files in a project.
+ 20 3-10 dim: On save:
+ 21 3-46 dim: ↑/↓ move  → open  ⏎ save  esc back  q cancel
+ 23 3-3 fg=blue: ▸

@@ -18120,3 +18120,23 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 11111111  a title that is far wider than the narrow window$'
 }
+
+# In cleat egress Enter in the field Find shows the matches and Enter in the
+# list is the save key. A second Enter, meant to pick a match, said Nothing
+# to save. and closed the editor (the Mac sitting of 2026-12-08). With a
+# search standing and nothing to save the editor stays open now.
+@test "regression vNEXT: enter after a search closed the egress editor with nothing to save" {
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  # A project with no git remote, so the editor ticks nothing for it.
+  mkdir -p "$TEST_TEMP/plain-project"
+  cd "$TEST_TEMP/plain-project"
+  _term_rows() { echo 40; }; _term_cols() { echo 110; }
+  ui_keys DOWN SPACE ENTER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+  run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c "Nothing to save\.$" "$TEST_TEMP/out"
+  assert_output 0
+  run grep -c "Cancelled\." "$TEST_TEMP/out"
+  assert_output 1
+}

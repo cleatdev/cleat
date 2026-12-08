@@ -52,7 +52,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -97,6 +97,17 @@ scene_egress_find() {
   SCENE_STEPS=(frame "press:<DOWN><DOWN><DOWN><ENTER><UP>" snap:find-row "key:<SPACE>" "at:Find a service >"
     snap:prompt "key:git" "at:Find a service > git" snap:typed "key:<ENTER>" frame snap:matches
     "press:<SPACE>" snap:match-ticked key:q exit)
+}
+
+scene_egress_find_enter() {
+  SCENE_SCREEN=egress
+  SCENE_ABOUT="A strict policy on disk and a search in its list: the matches, then Enter with nothing to save, which keeps the editor and says how a row is ticked on the status line for one frame, then the next key."
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(egress)
+  SCENE_GLOBAL=("mode = strict" "pack = github" "pack = npm" "allow = docs.rs")
+  SCENE_STEPS=(frame "press:<RIGHT>" "press:<UP>" "key:<SPACE>" "at:Find a service >" "key:git"
+    "at:Find a service > git" "key:<ENTER>" frame snap:matches "press:<ENTER>" snap:nothing-yet
+    "press:<DOWN>" snap:next-key key:q exit)
 }
 
 scene_egress_add() {

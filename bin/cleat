@@ -21297,6 +21297,15 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
         # Decided while the frame still stands: with nothing to save it
         # stays, as it does after a cancel.
         if _egress_save_nothing; then
+          # With a search standing in the list the Enter was most likely
+          # meant to pick a match: Enter in the field shows the matches and
+          # the list takes Enter as the save key. So the editor stays open
+          # and the status line says how a row is ticked, for one frame.
+          if [ "$_EG_SCREEN" = list ] && [ -n "$_EGE_FILTER" ]; then
+            _EGS_OUT=""
+            _EGE_MSG="Nothing to save yet. Space ticks a row."
+            continue
+          fi
           _ui_close keep
           info "Nothing to save."
           return 0

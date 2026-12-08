@@ -29227,6 +29227,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_plain_rows_cut_account" "on a terminal the rows of the plain list are cut to the window" "$CLI" "$ACCOUNTS_BATS"
 
+# vNEXT: Enter after a search closed the egress editor with nothing to save.
+# The arm that keeps it open taken out fails the tests that hold it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s/^          if \[ "[$]_EG_SCREEN" = list \] && \[ -n "[$]_EGE_FILTER" \]; then$/          if false; then/
+}
+SED
+try "vnext_egress_enter_after_search_regr" "enter after a search closed the egress editor with nothing to save" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s/^          if \[ "[$]_EG_SCREEN" = list \] && \[ -n "[$]_EGE_FILTER" \]; then$/          if false; then/
+}
+SED
+try "vnext_egress_enter_after_search_ui" "enter after a search with nothing to save keeps the editor" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

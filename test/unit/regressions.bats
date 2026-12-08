@@ -17929,6 +17929,57 @@ with open(sys.argv[1], encoding="utf-8") as h:
     Claude Code calls each at every start."
 }
 
+# The lines on an unlisted host read only the three hosts the block shows. A
+# host no pack carries hidden under "and N more" printed none of them.
+@test "regression vNEXT: the lines on an unlisted host missed one hidden under and N more" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")" "$TEST_TEMP/project"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cd "$TEST_TEMP/project"
+  CN="$(container_name_for "$TEST_TEMP/project" main)"
+  egress_box_names
+  use_gw_admin_stub
+  caged_box
+  mkdir -p "$DOCKER_MOCK_DIR/cp/$GW"
+  local h r=""
+  for h in registry.npmjs.org registry.yarnpkg.com api.github.com mcp.example.dev; do
+    r+="2026-12-03T09:00:01Z code=policy sub=- origin=box host=$h port=443 trunc=0"$'\n'
+  done
+  printf '%s' "$r" > "$DOCKER_MOCK_DIR/cp/$GW/denials.log"
+  mock_gw_admin log-state "ok log-state 1 0"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+}
+
+# In mode open with deny = tracker.example.dev a session that met that host
+# ended with "A host you never asked for can be an MCP server" and offered to
+# allow the host the user had denied by name.
+@test "regression vNEXT: the lines on an unlisted host named a host the policy denies by name" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")" "$TEST_TEMP/project"
+  printf '[egress]\nmode = open\ndeny = tracker.example.dev\n' > "$CLEAT_GLOBAL_CONFIG"
+  cd "$TEST_TEMP/project"
+  CN="$(container_name_for "$TEST_TEMP/project" main)"
+  egress_box_names
+  use_gw_admin_stub
+  caged_box
+  _egress_resolve "$CN"
+  mkdir -p "$DOCKER_MOCK_DIR/cp/$GW"
+  printf '2026-12-03T09:00:01Z code=policy sub=- origin=box host=tracker.example.dev port=443 trunc=0\n' > "$DOCKER_MOCK_DIR/cp/$GW/denials.log"
+  mock_gw_admin log-state "ok log-state 1 0"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 1 destination was denied by egress policy this session"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "never asked for"
+}
+
 # Homebrew 7.0.19 refused `brew upgrade cleatdev/tap/cleat` on a Mac for an
 # untrusted tap. cleat said "Update failed" and recorded nothing. Enter
 # means yes, so the same upgrade was offered and failed at every start. The

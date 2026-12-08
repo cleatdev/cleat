@@ -7796,6 +7796,64 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   refute_output --partial "MCP server"
 }
 
+@test "egress report: the lines on an unlisted host count a host hidden under and N more" {
+  # Three hosts with a pack fill the rows. The one no pack carries is fourth.
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)$(deny_row 4 policy mcp.example.dev)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  refute_output --partial "mcp.example.dev"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  assert_output --partial "A host you never asked for can be an MCP server of your Claude config."
+  # A hidden host whose name was cut has no pack either.
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)"'2026-09-28T14:31:09Z code=policy sub=- origin=box host=cut.example port=443 trunc=1\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  # Four hosts with a pack, one of them hidden: no lines.
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)$(deny_row 4 policy github.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  refute_output --partial "cleat egress allow"
+}
+
+@test "egress report: a host the policy denies by name is never told it was not asked for" {
+  # The policy of the session, resolved after the box is set up: the report
+  # reads what the launch resolved.
+  _deny_report() {                       # <rows> <global policy> [box policy]
+    report_box "$1"
+    printf '%b' "$2" > "$CLEAT_GLOBAL_CONFIG"
+    rm -f "$_EGRESS_BOXES_DIR/$CN"
+    if [ -n "${3:-}" ]; then mkdir -p "$_EGRESS_BOXES_DIR"; printf '%b' "$3" > "$_EGRESS_BOXES_DIR/$CN"; fi
+    _egress_resolve "$CN"
+  }
+  _deny_report "$(deny_row 1 policy tracker.example.dev)" '[egress]\nmode = open\ndeny = tracker.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --regexp "tracker\.example\.dev +no pack      unaudited"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "MCP server"
+  # Hidden under and N more, the same.
+  _deny_report "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)$(deny_row 3 policy api.github.com)$(deny_row 4 policy tracker.example.dev)" '[egress]\nmode = open\ndeny = tracker.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      and 1 more"
+  refute_output --partial "cleat egress allow"
+  # A box's own file denies by name too.
+  _deny_report "$(deny_row 1 policy box.example.dev)" '[egress]\nmode = open\n' '[egress]\ndeny = box.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "box.example.dev"
+  refute_output --partial "cleat egress allow"
+  # Beside a host nobody named, the lines stand.
+  _deny_report "$(deny_row 1 policy box.example.dev)$(deny_row 2 policy mcp.example.dev)" '[egress]\nmode = open\n' '[egress]\ndeny = box.example.dev\n'
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+}
+
 @test "egress report: port refusals are counted on their own line" {
   report_box "$(deny_row 1 port a.example - 80)$(deny_row 2 port b.example - 22)"
   run _maybe_report_egress_denials "$CN" 1 0

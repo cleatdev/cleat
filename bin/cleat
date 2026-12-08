@@ -13202,6 +13202,7 @@ EOF
 #   _EG_PACKS  the packs that contributed, core included, sorted and unique
 #   _EG_WHY    absent (no section anywhere), header (a bare [egress]),
 #              global, perbox or session: which statement set the mode
+# and _EG_DENIED, the names the two files deny, one per line.
 # In order: the core pack, the global pack and allow lines, the global deny,
 # the per-box pack and allow lines, the per-box deny, then the session marker,
 # which moves no host and only turns a resolved strict into open. The core
@@ -13209,6 +13210,7 @@ EOF
 # section denies and the per-box file allows ends allowed: both are host-side
 # and the per-box file exists to widen one box. Refusals print and exit 1.
 # Called at statement position.
+_EG_DENIED=""
 _egress_resolve() {                      # <cname>
   local _cname="$1" _perbox _r_hosts="" _r_deny="" _r_packs="" _g_mode _entries
   local _core _r_allow="" _r_packhosts=""
@@ -13223,6 +13225,7 @@ _egress_resolve() {                      # <cname>
   fi
   _egress_warn_unknown_keys "$CLEAT_GLOBAL_CONFIG"
   _egress_take_file "$CLEAT_GLOBAL_CONFIG" global
+  _EG_DENIED="$_r_deny"
   _r_hosts="$(_egress_subtract "$_r_hosts" "$_r_deny")"
   _r_hosts="${_r_hosts:+$_r_hosts$'\n'}"
   _r_allow="$(_egress_subtract "$_r_allow" "$_r_deny")"
@@ -13249,6 +13252,7 @@ _egress_resolve() {                      # <cname>
     _egress_read_file "$_perbox" egress
     _egress_warn_unknown_keys "$_perbox"
     _egress_take_file "$_perbox" perbox
+    _EG_DENIED+="$_r_deny"
     _r_hosts="$(_egress_subtract "$_r_hosts" "$_r_deny")"
     _r_allow="$(_egress_subtract "$_r_allow" "$_r_deny")"
     _r_packhosts="$(_egress_subtract "$_r_packhosts" "$_r_deny")"
@@ -25105,7 +25109,7 @@ _maybe_report_egress_relay() {           # <cname>
 _maybe_report_egress_denials() {         # <cname> <mark_gen> <mark_off>
   local cname="$1" mark_gen="$2" mark_off="$3" gw copy off rows sum k a b
   local sec_n=0 sec_sni=1 pol_n=0 port_n=0 tool_n=0 srows="" prows="" trows="" pairs="" h t p w line shown
-  local tools="" l nopack=0
+  local tools="" l nopack=0 qrows=""
   gw="$(_egress_gateway_name "$cname")"
   copy="$CLEAT_RUN_DIR/$cname/egress/denials.log"
   # A dead relay first: it is why every request of the session failed.
@@ -25135,7 +25139,7 @@ EOF
       } else if (c == "policy" && tr == "0" && (h in tool)) {
         if (!(h in seen)) { seen[h] = 1; tn++; print "T", h }
       } else if (c == "policy") {
-        if (!(h in seen)) { seen[h] = 1; pn++; if (pn <= max) print "P", h, tr }
+        if (!(h in seen)) { seen[h] = 1; pn++; print (pn <= max ? "P" : "Q"), h, tr }
       } else if (c == "port") {
         on++
       }
@@ -25145,6 +25149,7 @@ EOF
     case "$k" in
       S) srows+="$a $b"$'\n' ;;
       P) prows+="$a $b"$'\n' ;;
+      Q) qrows+="$a $b"$'\n' ;;
       T) trows+="$a"$'\n' ;;
       SN) sec_n="$a"; sec_sni="$b" ;;
       PN) pol_n="$a" ;;
@@ -25192,10 +25197,19 @@ EOF
       else
         p="$(_egress_host_pack "$h")"
         pairs+="${p:-~$h}"$'\t'"$h"$'\n'
-        [ -n "$p" ] || nopack=1
+        if [ -z "$p" ] && ! _egress_in_list "$h" "$_EG_DENIED"; then nopack=1; fi
       fi
     done <<EOF
 $prows
+EOF
+    # The hosts under "and N more" count for the lines on an unlisted host too.
+    # A host the policy denies by name was asked for: it never counts.
+    while IFS=' ' read -r h t; do
+      if [ "$nopack" = 1 ] || [ -z "$h" ]; then break; fi
+      if [ "$t" = 1 ]; then nopack=1; continue; fi
+      if [ -z "$(_egress_host_pack "$h")" ] && ! _egress_in_list "$h" "$_EG_DENIED"; then nopack=1; fi
+    done <<EOF
+$qrows
 EOF
     while IFS=$'\t' read -r p line; do
       [ -n "$p" ] || continue

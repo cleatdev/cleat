@@ -29077,6 +29077,40 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_report_unlisted_only" "the lines on an unlisted host stay away when every denied host" "$CLI" "$EGRESS_UI_BATS"
 
+# vNEXT: the lines on an unlisted host read only the shown hosts. Printing
+# no row for a host under "and N more" brings that back.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s/print (pn <= max ? "P" : "Q"), h, tr/if (pn <= max) print "P", h, tr/
+}
+SED
+try "vnext_egress_report_unlisted_hidden" "the lines on an unlisted host missed one hidden under and N more" "$CLI" "$REGRESSIONS"
+
+# vNEXT: a host the policy denies by name was called one nobody asked for.
+# Dropping the test of the deny list from the report brings that back.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s/ && ! _egress_in_list "[$]h" "[$]_EG_DENIED"; then nopack=1; fi$/; then nopack=1; fi/
+}
+SED
+try "vnext_egress_report_unlisted_denied" "the lines on an unlisted host named a host the policy denies by name" "$CLI" "$REGRESSIONS"
+
+# The resolver keeps the global deny list for the report.
+cat > "$SED_TMP" << 'SED'
+/^_egress_resolve()/,/^}$/{
+  s/^  _EG_DENIED="[$]_r_deny"$/  _EG_DENIED=""/
+}
+SED
+try "vnext_egress_report_denied_global" "the lines on an unlisted host named a host the policy denies by name" "$CLI" "$REGRESSIONS"
+
+# And the deny list of a box's own file.
+cat > "$SED_TMP" << 'SED'
+/^_egress_resolve()/,/^}$/{
+  /^    _EG_DENIED+="[$]_r_deny"$/d
+}
+SED
+try "vnext_egress_report_denied_perbox" "a host the policy denies by name is never told it was not asked for" "$CLI" "$EGRESS_UI_BATS"
+
 # vNEXT: a brew upgrade Homebrew refused came back at every start. Without the
 # record the next start offers it again. With the keg condition widened to
 # every install, a failed git apply prints Homebrew's lines and records too.

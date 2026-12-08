@@ -3910,6 +3910,45 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cm4_engine_seeds_conversation" "engine cases: the setup seeds one conversation" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
 
+# The hosted macOS runner, 2026-12-08. The Docker Desktop driver inherited the
+# HOME and the PATH of the cases: the docker CLI had no desktop command and
+# open and osascript were stand-ins that do nothing. A quit left programs of
+# the application running. Each mend of the driver taken out alone.
+cat > "$SED_TMP" << 'SED'
+s/^  HOME="\$CLEAT_E2E_USER_HOME"$/  :/
+SED
+try "ci15_driver_user_home" "desktop driver: its commands run under the home the harness names" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  PATH="\$CLEAT_E2E_USER_PATH"$/  :/
+SED
+try "ci15_driver_user_path" "desktop driver: its commands run under the PATH the harness names" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^    elif ! wait_app_gone "\$GONE_WAIT"; then$/    elif false; then/
+SED
+try "ci15_driver_waits_app_gone" "desktop driver: a quit event that leaves the application running" "$DESKTOP_DRIVER" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+# What the engine cases ask of a driver and give cleat. The open of G05 lets
+# every call through, so a case could open a browser. A line of the describe
+# is matched anywhere, so a note that quotes the words reads as the line.
+cat > "$SED_TMP" << 'SED'
+s/^\[ "\$\*" = "-g -a Docker" \] || exit 1$/:/
+SED
+try "ci15_engine_open_one_call" "engine cases: the open G05 gives cleat passes the one call" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+cat > "$SED_TMP" << 'SED'
+s/^  grep -q "\$1" <<EOF$/  grep -q "${1#^}" <<EOF/
+SED
+try "ci15_engine_says_a_line" "engine cases: a case reads what the driver says of its engine" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_check.bats"
+
+# E84 timed its hold from the start of the program that fills the box. On a
+# slow engine the filling took most of it.
+cat > "$SED_TMP" << 'SED'
+s/^            end = time\.time() + hold$/            end = t0 + hold/
+SED
+try "ci15_exhauster_hold_from_refusal" "harness: the exhauster of E84 holds for its seconds from the first refused fork" "$EGRESS_REAL" "$REPO_ROOT/test/unit/e2e_check.bats"
+
 # v1.5.2 BINFMT: under Rosetta or qemu-user a process can read [interpreter,
 # binary, original argv...] in /proc/<pid>/cmdline. Measured on an amd64 box
 # under Docker Desktop's Rosetta, where the final scan missed a Claude started in

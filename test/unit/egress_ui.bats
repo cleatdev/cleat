@@ -7966,7 +7966,7 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   # A box can have the gateway deny thousands of distinct hosts. Each one
   # past the shown rows cost a lookup in bash (4 seconds for 11,000 under
   # bash 3.2), so at most 200 of them are looked at. The counts stay exact.
-  # Every host has a pack but one, and every lookup is counted.
+  # Every host has a pack but one. Every lookup is counted.
   local rows="" i
   _egress_host_pack() {
     echo x >> "$TEST_TEMP/lookups"

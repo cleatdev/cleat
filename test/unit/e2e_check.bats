@@ -3052,7 +3052,8 @@ SH
 }
 
 # ── engine-desktop-mac: the driver that takes Docker Desktop away ────────────
-# The driver was written on Linux and never run on a Mac. These tests prove
+# The driver was written on Linux and has run on the hosted macOS runner of
+# CI only, never on a person's Mac. These tests prove
 # what it does with the answers it expects. They do not prove a Mac gives
 # those answers: the header of the driver says which are guesses.
 #
@@ -3190,7 +3191,7 @@ driver() {
   driver describe
   assert_success
   assert_line "autostart: yes"
-  assert_line --partial "UNVERIFIED"
+  assert_line --partial "never on a person's Mac"
   : > "$TEST_TEMP/owned-engine-mark"
   echo Linux > "$STUB/uname"
   driver stop

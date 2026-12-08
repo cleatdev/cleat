@@ -22,13 +22,15 @@
 # and its gateway there. An engine that holds no container needs no names.
 # So the file alone arms nothing while somebody's container is on the Mac.
 #
-# UNVERIFIED: NEVER RUN ON macOS. It was written on Linux. Its logic is tested
-# there against stand-ins (test/unit/e2e_check.bats), which proves what it
-# does with the answers it expects and not that a Mac gives those answers.
-# What each verb rests on:
+# RUN ON THE HOSTED macOS RUNNER OF CI ONLY, never on a person's Mac. It was
+# written on Linux. Its logic is tested there against stand-ins
+# (test/unit/e2e_check.bats), which proves what it does with the answers it
+# expects and not that a Mac gives those answers. What a Mac answers was
+# first seen on that runner on 2026-12-08 (macOS 15 on Intel, Docker Desktop
+# 4.96.3). SEEN below is what it showed. What each verb rests on:
 #   stop    The quit Apple event to the application com.docker.docker, which
-#           is what Quit in the menu sends. GUESSED: that osascript may send
-#           it on a hosted runner with no window clicked. When it is refused,
+#           is what Quit in the menu sends. SEEN: osascript sends it on a
+#           hosted runner with no window clicked. When it is refused,
 #           or the engine still answers a minute later, the verb falls back
 #           to `docker desktop stop` and says so. Whether that command does
 #           to running containers what Quit does is not known either.
@@ -39,26 +41,27 @@
 #           quit is over when nothing of the application runs, so the verb
 #           waits for that too and falls back the same way when it does not
 #           come. Its last line names what still runs after both
-#   crash   SIGKILL to the process that holds the VM. GUESSED: its name. The
+#   crash   SIGKILL to the process that holds the VM. SEEN: on the runner
+#           it is com.docker.virtualization. The other names are guesses. The
 #           verb looks for com.docker.virtualization (the Apple
 #           Virtualization framework), com.docker.krun (Docker VMM),
 #           com.docker.hyperkit and qemu-system. Only a process whose
 #           program sits inside Docker.app counts. Another tool's virtual
 #           machine carries the same names (Colima, Lima and UTM all run a
-#           qemu-system) and is nobody's to kill here. GUESSED too: that ps
+#           qemu-system) and is nobody's to kill here. SEEN too: ps
 #           prints the whole path of a program in its comm column on macOS
-#           and that Docker Desktop's VM program sits under
+#           and Docker Desktop's VM program sits under
 #           Docker.app/Contents. When the verb finds none it prints what
-#           runs of Docker Desktop and fails, so the first run on a Mac
-#           names the right one and nothing is killed on a wrong guess.
-#           Docker Desktop itself stays up. It may show a dialog or start
-#           the VM again by itself: the verb fails when the engine still
-#           answers afterwards and says so
+#           runs of Docker Desktop and fails, so nothing is killed on a
+#           wrong guess. Docker Desktop itself stays up. SEEN: it shows an
+#           error dialog of its own, holds the connection of a session that
+#           was open and does not start the VM again within 45 seconds. The
+#           verb fails when the engine still answers afterwards and says so
 #   start   When the application runs and the engine does not answer, the
 #           verb first waits to see whether Docker Desktop brings the engine
 #           back by itself, then asks for `docker desktop restart`. When the
-#           application does not run it is opened. GUESSED: that a killed VM
-#           leaves no dialog that holds any of that back
+#           application does not run it is opened. SEEN: the dialog of a
+#           killed VM holds neither back
 #   freeze  NOT MODELLED. The verb fails. A stopped VM process is not a Mac
 #           asleep and a hosted runner has no lid. That step stays manual
 # Every verb prints which of its ways it took, so the log of the first run
@@ -104,7 +107,7 @@ esac
 
 if [ "$verb" = describe ]; then
   cat <<'EOF'
-driver: Docker Desktop on macOS. UNVERIFIED: written on Linux and never run on a Mac when it was committed.
+driver: Docker Desktop on macOS. Run on the hosted macOS runner of CI only, never on a person's Mac.
 stop:   the quit Apple event to com.docker.docker, as Quit in the menu sends it. docker desktop stop when the event is refused, changes nothing in a minute or leaves the application running.
 crash:  SIGKILL to the process that holds the VM, found by its name among the programs inside Docker.app only. Docker Desktop itself stays up.
 crash leaves a session: open. Docker Desktop itself stays up behind its own error dialog and holds the connection of a session, as it did on a real Mac.

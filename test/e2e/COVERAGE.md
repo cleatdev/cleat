@@ -15,8 +15,9 @@ of the short list was retired. Brought up to the runs of CI and of a Mac on 2026
 unit suite in a Cleat box and in Linux containers, the real-engine cases against a Linux engine
 in a bottle in round two), in CI and on a Mac. CI has run the two advisory e2e jobs in every CI
 run of the release branch from the second on: the case scripts on a Linux runner and the harness on a
-macOS Intel runner with Docker Desktop, where E84 and the lifecycle cases G01 to G06 fail for
-reasons of the runner. On a Mac with Docker Desktop on 2026-12-01 the quick check passed with
+macOS Intel runner with Docker Desktop, where E84 and the lifecycle cases G01 to G06 failed
+until 2026-12-08 for faults of the test tree that only that runner showed. On a Mac with Docker
+Desktop on 2026-12-01 the quick check passed with
 every layer it runs and the 80 cases read 76 ok, 0 failed and the 4 known gaps E35, E47, E48
 and E80. A sign-in went through the cage, real sessions ran in it and the Docker VM was killed
 under an open session. On 2026-12-03 the same 80 cases gave the same verdict on a later commit
@@ -89,10 +90,11 @@ Six things keep these numbers honest:
 - The CI workflow holds two jobs for this work, `e2e-egress-macos` and `e2e-egress-linux`, with
   steps for the harness, the engine cases, the owned cases, the Claude cases and the sign-in
   cases. Both jobs are advisory and both have run in every CI run of the release branch from
-  the second on. The Linux job has been green from the fourth run on. The macOS job is red for reasons
-  of the runner: E84 fails in its own setup and G01 to G06 fail because the Docker Desktop
-  driver cannot drive the engine on a VM inside a VM. In the sixth run the harness read 76 ok of
-  80 on that runner, with E84 the one failure.
+  the second on. The Linux job has been green from the fourth run on. The macOS job was red until
+  2026-12-08 for faults of the test tree that only that runner showed: E84 failed in its own
+  setup and G01 to G06 ran a Docker Desktop driver that had inherited the HOME and the PATH of
+  the cases. In the sixth run the harness read 76 ok of 80 on that runner, with E84 the one
+  failure. On 2026-12-08 both were mended and E84 and the eight lifecycle cases passed there.
 - Five of the Claude cases (C20 to C24) wait on a real Anthropic API key. They have never run
   and no row counts them as proof.
 - The unit suite, 75 of the harness's 80 cases and `prove-bites.sh` were run by bash 3.2.57 with
@@ -302,7 +304,7 @@ The verdicts:
 | 3.1-down | While Docker is down cleat says so and never says refused (extra) | `egress_ui.bats` "egress status: status exits 0 on a refused engine, with the gateway down and with Docker down", `egress_ui.bats` "egress log: a down daemon is a daemon error, and a missing gateway says so". On a Linux engine in a bottle, by hand: G02, the engine really down, eleven commands | automated |
 | 3.1c | After the reopen every state is named before any cleat command | Residue 6. The states themselves: E62 (both stopped), E79 (orphaned). On a Linux engine in a bottle, by hand: G03 (both stopped after a quit) and G06 (the gateway back alone after the machine died: orphaned on every read while its health goes from starting to healthy, never healthy while the box is down). Which of the two shapes a Docker Desktop quit leaves is not known from this | a person |
 | 3.1d | The resume brings the gateway up first with no advisory | Residue 6. The logic: E62, E79. On a Linux engine in a bottle, by hand: G04 (after a quit: `Session resumed`, the `Egress:` row, the gateway first, no advisory, a deny saved while Docker was down in force) and G07 (the same beside the gateway the daemon started again). `reply with just ok` is in neither | a person |
-| 3.1e | A second quit, cleat starts Docker Desktop itself | Residue 6, once is enough. G05 proves the other half only, in a bottle, by hand: an engine that is not cleat's to start gets the command that starts it. The branch for an engine cleat can start has never run | a person |
+| 3.1e | A second quit, cleat starts Docker Desktop itself | Residue 6, once is enough. G05 proves the other half in a bottle, by hand: an engine that is not cleat's to start gets the command that starts it. The branch for an engine cleat can start runs on the hosted macOS runner of CI since 2026-12-08: cleat says it starts Docker Desktop, says `Docker ready` and resumes. On a person's Mac it is still a step by hand | a person |
 | 3.2 | The VM killed under a running box (extra, destructive) | Docker Desktop's VM by hand once, on a Mac on 2026-12-01 (see What is still open). On a Linux engine in a bottle, by hand: G06 and G07 kill the daemon, every shim and every container process, empty what a reboot empties, then read status and resume. That stands in for a VM that dies. The nearest on a developer's daemon: E80 kills the gateway alone from the engine's side. Left off the short list | open |
 | 3.3a | Before the sleep | Residue 7 | a person |
 | 3.3b | After an hour of sleep requests work and the relay listens | Residue 7, cut to a few minutes. On a Linux engine in a bottle, by hand: G08 halts every process of the engine for two minutes as a stand-in for a sleep, then reads status from a beat that came after the halt, the open session and a request a second. A halt is not a sleep: the clocks run on, open connections stay answered and no network goes away. The full hour: see What is still open | a person |
@@ -810,8 +812,12 @@ is thrown away: `egress-engine.sh` with the driver `lib/engine-desktop-mac.sh`. 
 killed. The session did not end within a minute of that kill either. Why is not known: the driver
 threw away what its commands said. It now prints each command with its status and words, G06
 keeps the terminal and the docker processes a minute after the kill and the step prints both.
-The step has run in each CI run since and G01 to G06 still fail there: the driver cannot drive
-Docker Desktop on a VM inside a VM. By hand on a Mac the VM was killed under an open session on
+The step ran red in each CI run until 2026-12-08. What the driver printed named the cause on
+that day: it had inherited the HOME and the PATH of the cases, under which the docker CLI has
+no `desktop` command and `open` and `osascript` are stand-ins that do nothing. Since then G01
+to G07 and G10 pass on that runner. The session that stays open after the kill is what a Mac
+showed too, so G06 takes it from the line of the driver's describe that says so. By hand on a
+Mac the VM was killed under an open session on
 2026-12-01 (row 3.2 of What is still open) and a clean quit and reopen was step 14 of
 `docs/egress-validation.md` on 2026-12-03. Never create `/etc/cleat-e2e-owned-engine` on your
 Mac.

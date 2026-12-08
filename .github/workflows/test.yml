@@ -901,8 +901,10 @@ jobs:
   #
   # BOTH ARE ADVISORY. They were written on 2026-11-10 and have run since the
   # branch was first pushed. A red job here does not fail the workflow, so read
-  # the job itself. On the hosted macOS runner the case E84 and the Docker
-  # Desktop lifecycle cases G01 to G06 have failed for reasons of the runner.
+  # the job itself. Until 2026-12-08 the case E84 and the Docker Desktop
+  # lifecycle cases G01 to G06 failed on the hosted macOS runner, each for a
+  # fault of the test tree that only this runner showed. They passed there
+  # on that day (test/e2e/README.md, "CI").
   # Promote the macOS leg to blocking once it has been green for a few weeks.
   #
   # Read again on 2026-11-11 against colima-macos and integration-rootless,
@@ -1105,15 +1107,20 @@ jobs:
       # takes the engine away. The sleep cases (G08, G09) are left out: the
       # driver models no sleep and a hosted runner has no lid.
       #
-      # BUILT BLIND AND NEVER RUN. The driver was written on Linux. Three
-      # things in it are guesses, named in its header. One: osascript may
-      # send the quit event here with no window clicked. Two: what the
-      # process that holds the VM is called. Three: a killed VM leaves no
-      # dialog that holds a restart back. The step before the cases prints
-      # the process list while the engine is up. Every verb of the driver
-      # prints which of its ways it took. So the first run settles each
-      # guess whatever its colour. Read a red here as a finding about the
-      # driver first and about cleat second.
+      # FIRST RUN TO THE END ON 2026-12-08. The driver was written on Linux
+      # on three guesses, named in its header. What this runner showed. One:
+      # osascript sends the quit event with no window clicked, but programs
+      # of the application run on, so the driver follows it with docker
+      # desktop stop. Two: the process that holds the VM is
+      # com.docker.virtualization. Three: a killed VM leaves Docker Desktop
+      # up behind an error dialog of its own, the engine does not come back
+      # alone and docker desktop restart brings it back. Until that day no
+      # case got that far: the driver inherited the HOME and the PATH of the
+      # cases, under which the docker CLI has no desktop command and open
+      # and osascript are stand-ins that do nothing. The step before the
+      # cases prints the process list while the engine is up. Every verb of
+      # the driver prints which of its ways it took. Read a red here as a
+      # finding about the driver first and about cleat second.
       #
       # They come last: nothing after them needs the engine.
       - name: Mark the runner's Docker Desktop as one the tests own

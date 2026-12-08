@@ -19,7 +19,8 @@ the eight things a person still does.
 every case script passed once or twice on the merged tree on the Linux engine of a bottle,
 started by hand. CI has run the two advisory jobs of this directory in every CI run of the
 release branch from the second on: the case scripts on a Linux runner and the harness on a macOS Intel
-runner with Docker Desktop (see CI). The macOS job is red there for reasons of the runner. On a
+runner with Docker Desktop (see CI). The macOS job was red there until 2026-12-08, for faults of
+the test tree that only that runner showed. On a
 Mac with Docker Desktop, on 2026-12-01: the quick check passed with every layer it runs, the 80
 cases read 76 ok, 0 failed and the 4 known gaps E35, E47, E48 and E80, a sign-in went through
 the cage, real sessions ran in it and the Docker VM was killed under an open session. On
@@ -728,10 +729,15 @@ minutes.
 - **G01 to G05, a quit.** The session ends by itself with an exit line and no `Out of memory`.
   While Docker is down every cleat command says so and none says refused. After the reopen
   status says `Gateway stopped` and names its fix. The resume brings the gateway up first with
-  no relay alarm and a deny saved while Docker was down is in force. A launch while Docker is
-  down, on an engine that is not cleat's to start, names the command that starts it.
+  no relay alarm and a deny saved while Docker was down is in force. An engine whose quit ends
+  its machine before its containers leaves another shape: the daemon starts the gateway again
+  alone. G03 names it and G04 then asks that the resume keeps that gateway. A launch while
+  Docker is down, on an engine that is not cleat's to start, names the command that starts it.
+  On an engine that is (Docker Desktop) cleat says it starts it, says `Docker ready` and resumes.
 - **G06 and G07, the machine dies.** The daemon, every shim and every container process are
-  killed and what a reboot empties is emptied. Status says `Gateway orphaned` on every read,
+  killed and what a reboot empties is emptied. The session ends by itself, except on an engine
+  whose driver says a crash leaves a session open: Docker Desktop stays up behind an error
+  dialog of its own and holds the connection. Status says `Gateway orphaned` on every read,
   never healthy. The resume keeps the gateway the daemon started again.
 - **G08 and G09, a halt in place of a sleep.** Every process of the engine is halted for two
   minutes (G08) and three times for 25 seconds with a quit and a reopen after them (G09). A
@@ -745,10 +751,12 @@ minutes.
 How the engine is taken away is a driver's business: a program that takes the verbs `state`,
 `stop`, `crash`, `start`, `freeze <secs>` and `describe`. The default is `lib/engine-bottle.sh`,
 for the Linux engine of a bottle. `lib/engine-desktop-mac.sh` is a second one for Docker
-Desktop on a throwaway macOS runner. It was written on Linux and its header names what in it is
-a guess. On the macOS runner of CI it has never stopped and started the engine: G01 to G06
-have failed there in every run read so far, because the driver cannot drive Docker Desktop on a
-VM inside a VM. It prints every command it runs for stop, crash and start (osascript, `docker
+Desktop on a throwaway macOS runner. It was written on Linux and its header names what in it
+was a guess and what the hosted macOS runner of CI then showed. It has run there only, never on
+a person's Mac. Until 2026-12-08 it never stopped or started the engine there: it inherited the
+HOME and the PATH of the cases, under which the docker CLI has no `desktop` command and `open`
+and `osascript` are stand-ins that do nothing. Since that day G01 to G07 and G10 pass there.
+It prints every command it runs for stop, crash and start (osascript, `docker
 desktop stop`, `docker desktop restart`, `open`, the kill) with its status and the first twenty
 lines it said. A failed verb names them in its last line. When the driver
 cannot start the engine the script stops there: the cases left are marked as not run, the
@@ -1008,11 +1016,13 @@ run in every CI run of the release branch from the second on.
   reads as `desktop-macos`, then runs the harness with nothing patched, `prove-bites.sh`,
   `host-facts.sh` and the integration file's allowing branch. Its last step writes the
   owned-engine file on that throwaway runner and runs G01 to G07 and G10 of `egress-engine.sh`
-  with the Docker Desktop driver. The job is red there for reasons of the runner: E84 fails in
-  its own setup ("a fork still worked, so the hold proves nothing") and G01 to G06 fail because
-  the driver cannot drive the engine on a VM inside a VM. In the sixth run the harness read 76
-  ok of 80 there, with E84 the one failure and 3 known gaps. E84 passed on the Docker Desktop of
-  a Mac and on Linux.
+  with the Docker Desktop driver. Until 2026-12-08 the job was red there for faults of the test
+  tree that only this runner showed. E84 failed in its own setup ("a fork still worked, so the
+  hold proves nothing"): it timed its hold from the start of the program that fills the box,
+  which takes half a minute on that engine. G01 to G06 ran a driver that had inherited the HOME
+  and the PATH of the cases. In the sixth run the harness read 76 ok of 80 there, with E84 the
+  one failure and 3 known gaps. On that day both were mended and E84 and the eight lifecycle
+  cases passed on the runner. E84 had passed on the Docker Desktop of a Mac and on Linux before.
 - `e2e-egress-linux` runs the harness and `prove-bites.sh` on the Linux runner's own daemon
   with `--assume-validated`. Then it writes the owned-engine file and runs the owned, Claude
   and sign-in cases through `check.sh --full --native`, three layers of the quick check in a

@@ -12267,12 +12267,14 @@ _open_candidates() {
 # a Mac the stub python3 is refused unless `xcode-select -p` names a directory
 # that holds an executable usr/bin/python3. Running the stub raises the dialog
 # that installs the Command Line Tools, which cleat never raises by surprise.
-# Nothing is run but xcode-select. It runs only on a Mac.
+# Nothing is run but xcode-select. It runs only on a Mac. The stub is known by
+# what it is, not by how its path is spelled: a PATH entry /usr/./bin, a link
+# elsewhere to it or /USR/BIN on a case-insensitive disk all name that file.
 _open_host_python() {
   local p d
   p="$(command -v python3 2>/dev/null)" || return 1
   case "$p" in /*) ;; *) return 1 ;; esac
-  if [ "$p" = "$_OPEN_MAC_STUB_PYTHON" ] && _is_macos; then
+  if [ "$p" -ef "$_OPEN_MAC_STUB_PYTHON" ] && _is_macos; then
     d="$(xcode-select -p 2>/dev/null)" || return 1
     case "$d" in /*) ;; *) return 1 ;; esac
     [ -x "$d/usr/bin/python3" ] || return 1

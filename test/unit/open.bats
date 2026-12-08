@@ -768,6 +768,26 @@ _open_mac_farm() {
   assert_failure
 }
 
+@test "open: _open_host_python knows the stub python3 of a Mac by what it is, not by its spelling (A1-17, R-9)" {
+  _open_mac_farm Darwin
+  printf '#!/bin/sh\nexit 2\n' > "$TEST_TEMP/farm/xcode-select"
+  chmod +x "$TEST_TEMP/farm/xcode-select"
+  # The same directory spelled another way.
+  PATH="$TEST_TEMP/farm/.:/usr/bin:/bin"
+  run _open_host_python
+  assert_failure
+  assert_output ""
+  # A link in another directory to the stub.
+  mkdir -p "$TEST_TEMP/elsewhere"
+  ln -s "$TEST_TEMP/farm/python3" "$TEST_TEMP/elsewhere/python3"
+  PATH="$TEST_TEMP/elsewhere:$TEST_TEMP/farm:/usr/bin:/bin"
+  run _open_host_python
+  assert_failure
+  assert_output ""
+  run test -e "$TEST_TEMP/stub.ran"
+  assert_failure
+}
+
 @test "open: _open_host_python takes the python3 of a Mac with the Command Line Tools and of any other host" {
   _open_mac_farm Darwin
   mkdir -p "$TEST_TEMP/dev/usr/bin"

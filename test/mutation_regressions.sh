@@ -29420,10 +29420,18 @@ try "open_candidates_range" "_open_candidates gives the range of A1-21" "$CLI" "
 # hold a real one, so cleat never raises their install dialog.
 cat > "$SED_TMP" << 'SED'
 /^_open_host_python()/,/^}$/{
-  s/^  if \[ "[$]p" = "[$]_OPEN_MAC_STUB_PYTHON" \] && _is_macos; then$/  if false; then/
+  s/^  if \[ "[$]p" -ef "[$]_OPEN_MAC_STUB_PYTHON" \] && _is_macos; then$/  if false; then/
 }
 SED
 try "open_mac_python_stub" "_open_host_python never runs the stub python3 of a Mac without the Command Line Tools" "$CLI" "$OPEN_BATS"
+
+# B2 a of round 1b: the stub is known by identity, not by the text of its path.
+cat > "$SED_TMP" << 'SED'
+/^_open_host_python()/,/^}$/{
+  s/^  if \[ "[$]p" -ef "[$]_OPEN_MAC_STUB_PYTHON" \] && _is_macos; then$/  if [ "$p" = "$_OPEN_MAC_STUB_PYTHON" ] \&\& _is_macos; then/
+}
+SED
+try "open_mac_python_stub_identity" "_open_host_python knows the stub python3 of a Mac by what it is" "$CLI" "$OPEN_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

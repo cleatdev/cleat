@@ -29389,10 +29389,46 @@ s|printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$CLEAT_RUN_DIR/\${cname}/hookbridge/\.b
 SED
 try "wd_helper_gen_bridge_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
+# The source guard of the working folder, on a planted cd and a planted read.
+cat > "$SED_TMP" << 'SED'
+/^cmd_logs()/,/^}$/{
+  s|^  box="\${_BOX:-main}"$|  box="${_BOX:-main}"; cd "$project"|
+}
+SED
+try "wd_guard_planted_cd" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_logs()/,/^}$/{
+  s|^  project="\$(resolve_project "\${1:-}")"$|  project="$(resolve_project "${1:-$PWD}")"|
+}
+SED
+try "wd_guard_planted_read" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
 cat > "$SED_TMP" << 'SED'
 /^cd \/$/d
 SED
 try "wd_installer_cd_root" "no tool it starts stands in the folder it was run in" "$INSTALLER" "$INSTALLER_BATS"
+
+# The smoke loop over every verb: the move taken back, one site taken back,
+# and a deleted folder that loses its kept value.
+cat > "$SED_TMP" << 'SED'
+/^  cd \/$/d
+SED
+try "wd_smoke_loop_move" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_sessions()/,/^}$/{
+  s|^  project="\$(resolve_project)"$|  project="$(resolve_project /)"|
+}
+SED
+try "wd_smoke_loop_session_site" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_from()/,/^}$/{
+  s|^  if \[\[ "\$1" == /\* \]\]; then$|  if [[ "$1" == /* \&\& -d "$1" ]]; then|
+}
+SED
+try "wd_smoke_gone_folder" "from a folder that is gone stop still finds its box and run refuses" "$CLI" "$SMOKE_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

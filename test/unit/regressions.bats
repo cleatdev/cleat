@@ -18506,3 +18506,17 @@ _wd_hook_run() {
   assert_output "gen=$_HELPER_GEN"
 }
 
+@test "regression vNEXT: no cd and no read of the working folder outside the shapes that keep cleat in /" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/workdir_guard.awk" root="$BATS_TEST_DIRNAME/../.."
+  run awk -f "$awkf" "$root/bin/cleat" "$root/install.sh"
+  assert_success
+  assert_output ""
+  # The guard sees what it is for: a cd into the project, a read of the
+  # folder, a git -C of the project and a tool run after an allowed cd.
+  printf 'f() {\n  cd "$project"\n}\ng() {\n  local x="$PWD"\n}\nh() {\n  git -C "$project" status\n}\n_hook_enter_run_dir() {\n  cd -P -- "$dir" || return 1\n  jq . x\n}\n' > "$TEST_TEMP/plant"
+  run awk -f "$awkf" "$TEST_TEMP/plant"
+  assert_line --partial "plant:2: a cd"
+  assert_line --partial "plant:5: a read of the working folder"
+  assert_line --partial "plant:8: a -C that names"
+  assert_line --partial "plant:12: the word jq runs in a folder _hook_enter_run_dir entered"
+}

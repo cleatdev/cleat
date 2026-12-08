@@ -750,3 +750,39 @@ _open_mac_farm() {
   OSTYPE=other
   _OPEN_MAC_STUB_PYTHON="$farm/python3"
 }
+
+@test "open: _open_host_python never runs the stub python3 of a Mac without the Command Line Tools (A1-17, R-9)" {
+  _open_mac_farm Darwin
+  printf '#!/bin/sh\nexit 2\n' > "$TEST_TEMP/farm/xcode-select"
+  chmod +x "$TEST_TEMP/farm/xcode-select"
+  run _open_host_python
+  assert_failure
+  assert_output ""
+  # A developer directory without a python3 in it is no better.
+  mkdir -p "$TEST_TEMP/dev/usr/bin"
+  printf '#!/bin/sh\necho %s\n' "$TEST_TEMP/dev" > "$TEST_TEMP/farm/xcode-select"
+  run _open_host_python
+  assert_failure
+  assert_output ""
+  run test -e "$TEST_TEMP/stub.ran"
+  assert_failure
+}
+
+@test "open: _open_host_python takes the python3 of a Mac with the Command Line Tools and of any other host" {
+  _open_mac_farm Darwin
+  mkdir -p "$TEST_TEMP/dev/usr/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/dev/usr/bin/python3"
+  chmod +x "$TEST_TEMP/dev/usr/bin/python3"
+  printf '#!/bin/sh\necho %s\n' "$TEST_TEMP/dev" > "$TEST_TEMP/farm/xcode-select"
+  chmod +x "$TEST_TEMP/farm/xcode-select"
+  run _open_host_python
+  assert_success
+  assert_output "$TEST_TEMP/farm/python3"
+  _open_mac_farm Linux
+  rm -f "$TEST_TEMP/farm/xcode-select"
+  run _open_host_python
+  assert_success
+  assert_output "$TEST_TEMP/farm/python3"
+  run test -e "$TEST_TEMP/stub.ran"
+  assert_failure
+}

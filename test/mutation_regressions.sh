@@ -29416,6 +29416,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_candidates_range" "_open_candidates gives the range of A1-21" "$CLI" "$OPEN_BATS"
 
+# A1-17, R-9: on a Mac the stub python3 runs only when the Command Line Tools
+# hold a real one, so cleat never raises their install dialog.
+cat > "$SED_TMP" << 'SED'
+/^_open_host_python()/,/^}$/{
+  s/^  if \[ "[$]p" = "[$]_OPEN_MAC_STUB_PYTHON" \] && _is_macos; then$/  if false; then/
+}
+SED
+try "open_mac_python_stub" "_open_host_python never runs the stub python3 of a Mac without the Command Line Tools" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

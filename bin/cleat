@@ -11425,6 +11425,12 @@ _OPEN_BOX_RC_OK=0
 _OPEN_BOX_RC_USAGE=64
 _OPEN_BOX_RC_REFUSED=75
 
+# The python3 that a Mac ships before the Command Line Tools are installed is
+# a stub at this path. Running it raises the install dialog, so it is run only
+# when xcode-select names a developer directory that holds a real python3
+# (A1-17, R-9). A test points this at a stand-in.
+_OPEN_MAC_STUB_PYTHON="/usr/bin/python3"
+
 # The in-box half (A1-24 without its first clause, K1, K2). It runs in the box
 # as `/usr/bin/python3 -I -S -c "$_OPEN_BOX_PY" <box port>` under one
 # `docker exec -i -u coder <container id>` per connection.
@@ -12253,6 +12259,25 @@ _open_candidates() {
   last=$((first + _OPEN_PORT_RANGE - 1))
   [ "$last" -le 65535 ] || last=65535
   printf '%s %s\n' "$first" "$last"
+}
+
+# Print the absolute path of a usable host python3, or fail with nothing
+# printed (A1-17, R-9). It takes what `command -v python3` names under the PATH
+# cleat rebuilt at start (_cleat_safe_path). Only an absolute path will do. On
+# a Mac the stub python3 is refused unless `xcode-select -p` names a directory
+# that holds an executable usr/bin/python3. Running the stub raises the dialog
+# that installs the Command Line Tools, which cleat never raises by surprise.
+# Nothing is run but xcode-select. It runs only on a Mac.
+_open_host_python() {
+  local p d
+  p="$(command -v python3 2>/dev/null)" || return 1
+  case "$p" in /*) ;; *) return 1 ;; esac
+  if [ "$p" = "$_OPEN_MAC_STUB_PYTHON" ] && _is_macos; then
+    d="$(xcode-select -p 2>/dev/null)" || return 1
+    case "$d" in /*) ;; *) return 1 ;; esac
+    [ -x "$d/usr/bin/python3" ] || return 1
+  fi
+  printf '%s\n' "$p"
 }
 
 # Fill _OPEN_RELAY_ARGV with the argv of the data plane: the python, its flags,

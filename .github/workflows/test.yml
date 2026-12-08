@@ -953,12 +953,17 @@ jobs:
   e2e-egress-macos:
     name: egress e2e (macos intel, Docker Desktop, the validated engine)
     runs-on: macos-15-intel
-    # The sum of the step limits below is 301 minutes. The harness step was
+    # The step limits below sum to 406 minutes, more than a hosted job may run
+    # (360), so the job's own limit is what bounds a run. The harness step was
     # 60 minutes and the first run on this runner (46370929034) got through
     # 63 cases in them: a case takes five to ten times as long as on Linux
     # (E04 70 s, E62 184 s, the setup 119 s), so E67 and every case after it
-    # never ran. That step has 150 now and the job cap rises to fit the sum.
-    timeout-minutes: 310
+    # never ran. The runners also differ by a factor of two among themselves:
+    # on 2026-12-08 one took 67 minutes for the harness and 10 for the bites,
+    # the next 117 and more than the 15 the bites step then had, which was
+    # the one red step of a run whose every case passed. Each limit below is
+    # about one and a half times the slowest run seen.
+    timeout-minutes: 350
     needs: test-linux
     # On a push and a pull request, on a dispatch unless egress_macos is false.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.egress_macos }}
@@ -1030,7 +1035,7 @@ jobs:
         # ~/.cleat-e2e, under /Users, which Docker Desktop shares by default.
         # 60 minutes ran 63 cases on the first run, see the job's cap. When
         # the limit cuts the step, the step after it prints the log.
-        timeout-minutes: 150
+        timeout-minutes: 180
         run: |
           rc=0; /bin/bash ./test/e2e/egress-real.sh > "$RUNNER_TEMP/e2e.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/e2e.log"; : > "$RUNNER_TEMP/e2e.printed"; exit "$rc"
@@ -1044,7 +1049,7 @@ jobs:
             echo "=== ${f%.fail}.log"; tail -n 120 "${f%.fail}.log" || true
           done
       - name: Prove the harness bites (six broken copies of the CLI)
-        timeout-minutes: 15
+        timeout-minutes: 40
         run: |
           rc=0; /bin/bash ./test/e2e/prove-bites.sh > "$RUNNER_TEMP/bites.log" 2>&1 < /dev/null || rc=$?
           cat "$RUNNER_TEMP/bites.log"; exit "$rc"
@@ -1088,7 +1093,7 @@ jobs:
         # Desktop's context, so the socket is named outright. It runs whether
         # or not the harness above passed: the two are separate evidence.
         if: success() || failure()
-        timeout-minutes: 30
+        timeout-minutes: 50
         env:
           CLEAT_INT_EXPECT_ENGINE: desktop-macos
         run: |
@@ -1137,7 +1142,7 @@ jobs:
           /bin/bash ./test/e2e/lib/engine-desktop-mac.sh state
       - name: Docker Desktop quit, reopened and its VM killed under a caged session (egress-engine.sh)
         if: success() || failure()
-        timeout-minutes: 60
+        timeout-minutes: 90
         run: |
           [ -f test/e2e/egress-engine.sh ] || { echo "::error::test/e2e/egress-engine.sh is not in this tree, so this step proved nothing"; exit 1; }
           rc=0

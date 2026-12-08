@@ -2189,7 +2189,7 @@ EOF
     _is_tty() { return 0; }
     is_running() { return 1; }
     export DOCKER_CALLS="'"$DOCKER_CALLS"'" PATH="'"$MOCK_BIN"':$PATH"
-    echo "y" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "y"
   '
   assert_success
   # Bug present → output contains the 7-char literal sequence.
@@ -2649,7 +2649,7 @@ ${overlay_dir}/project-settings.local.json"
     _container_config_hash() { echo "0123456789abcdef"; }   # bare legacy hash, no v2: prefix
     compute_config_fingerprint() { echo "anything-different"; }
     _is_tty() { return 0; }
-    echo "y" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "y"
   '
   assert_success
   refute_output --partial "Config changed"

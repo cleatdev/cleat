@@ -1303,7 +1303,7 @@ EOF
     compute_config_fingerprint() { echo "new"; }
     _is_tty() { return 0; }
     _term_size() { printf "24 80"; }
-    echo "n" | _resolve_config_drift "cleat-foo-12345678" ""
+    _resolve_config_drift "cleat-foo-12345678" "" <<< "n"
   '
   assert_success
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
@@ -1336,7 +1336,7 @@ EOF
     _container_config_hash() { echo "v2:old"; }
     compute_config_fingerprint() { echo "new"; }
     _is_tty() { return 0; }
-    echo "n" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "n"
   '
   assert_output --partial "resource limits"
   refute_output --partial "caps or env keys"
@@ -1351,7 +1351,7 @@ EOF
     _is_tty() { return 0; }
     is_running() { return 1; }
     export DOCKER_CALLS="'"$DOCKER_CALLS"'" PATH="'"$MOCK_BIN"':$PATH"
-    echo "y" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "y"
   '
   assert_success
   assert_output --partial "Removed"
@@ -1368,7 +1368,7 @@ EOF
     _is_tty() { return 0; }
     is_running() { return 1; }
     export DOCKER_CALLS="'"$DOCKER_CALLS"'" PATH="'"$MOCK_BIN"':$PATH"
-    echo "n" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "n"
   '
   assert_success
   assert_output --partial "Skipped"
@@ -1387,7 +1387,7 @@ EOF
     _container_config_hash() { echo "deadbeef0badf00d"; }
     compute_config_fingerprint() { echo "totally-different"; }
     _is_tty() { return 0; }
-    echo "y" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "y"
   '
   assert_success
   refute_output --partial "Config changed"
@@ -1402,7 +1402,7 @@ EOF
     _container_config_hash() { echo "v99:whatever"; }
     compute_config_fingerprint() { echo "abc123"; }
     _is_tty() { return 0; }
-    echo "y" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "y"
   '
   assert_success
   refute_output --partial "Config changed"
@@ -1415,7 +1415,7 @@ EOF
     _container_config_hash() { echo ""; }
     compute_config_fingerprint() { echo "abc123"; }
     _is_tty() { return 0; }
-    echo "y" | _resolve_config_drift "cleat-foo" ""
+    _resolve_config_drift "cleat-foo" "" <<< "y"
   '
   assert_success
   refute_output --partial "Config changed"

@@ -29057,6 +29057,26 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_this_config_host_form" "the boxes another config directory made are neither named nor printed" "$CLI" "$EGRESS_UI_BATS"
 
+# vNEXT: an unlisted host denied at every session end said nothing of where it
+# comes from. Deleting the three lines says nothing again. Turning their
+# condition so they always print names an MCP server under a block whose
+# every host has a pack.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  /lets one of them through/d
+  /can be an MCP server of your Claude config/d
+  /Claude Code calls each at every start/d
+}
+SED
+try "vnext_egress_report_unlisted_source" "an unlisted host denied at every session end said nothing of where it comes from" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_denials()/,/^}$/{
+  s/^    if \[ "[$]nopack" = 1 \]; then$/    if true; then/
+}
+SED
+try "vnext_egress_report_unlisted_only" "the lines on an unlisted host stay away when every denied host" "$CLI" "$EGRESS_UI_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

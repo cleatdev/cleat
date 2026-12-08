@@ -701,8 +701,9 @@ session_judge() {                        # <hosts the policy holds>
 # such line), the hosts its rows name (R_HOSTS) and how many more it says it
 # left out (R_MORE). The block of the calls the tools in the box make by
 # themselves: the number of its headline (T_COUNT, empty with none) and the
-# hosts of its rows (T_HOSTS). Each block ends at the next one or at the line
-# that names cleat egress log.
+# hosts of its rows (T_HOSTS). Each block ends at the next one, at the line
+# that names cleat egress log or at the one that names cleat egress allow
+# <host> (with the two lines under it, where a host no pack carries was denied).
 R_COUNT="" R_HOSTS="" R_MORE=0 R_LOGGED="" T_COUNT="" T_HOSTS=""
 report_read() {
   local parsed
@@ -715,6 +716,7 @@ report_read() {
       for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { t = $i; break }
       blk = "t"; next
     }
+    /cleat egress allow <host>/ { blk = ""; next }
     blk == "" { next }
     /cleat egress log/ { blk = ""; next }
     NF == 0 { next }

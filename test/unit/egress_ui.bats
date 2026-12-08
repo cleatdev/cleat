@@ -7725,7 +7725,10 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   # The refused host is never in the policy list and never beside allow.
   run bash -c 'printf "%s\n" "$1" | sed -n "/destination/,\$p"' _ "$(_plain "$output")"
   refute_output --partial "raw.pastebin.example"
+  # The block of the refusals offers no allow. The policy block below names
+  # cleat egress allow <host> for the host no pack carries, never this one.
   run _maybe_report_egress_denials "$CN" 1 0
+  run bash -c 'printf "%s\n" "$1" | sed -n "1,/destination/p"' _ "$(_plain "$output")"
   refute_output --partial "allow"
   # Anything but sni is the gateway's own checks.
   report_box "$(deny_row 1 address internal.example)$(deny_row 2 sni a.example sni-mismatch)"
@@ -7733,6 +7736,64 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   run _plain "$output"
   assert_output --partial "✖ 2 connections were refused by the gateway's own checks, not your policy"
   refute_output --partial "destination"
+}
+
+@test "egress report: a denied host no pack carries is told where it may come from and how to allow it" {
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy mcp.example.dev)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  assert_success
+  run _plain "$output"
+  # The amber block keeps every line it had, the three lines come under the
+  # line that names the log, after a blank line.
+  assert_output --partial "! 2 destinations were denied by egress policy this session
+      registry.npmjs.org                           pack npm   contained
+      mcp.example.dev                              no pack      unaudited
+
+    cleat egress log     every denial with timestamps
+
+    cleat egress allow <host>   lets one of them through
+    A host you never asked for can be an MCP server of your Claude config.
+    Claude Code calls each at every start."
+  run awk 'length($0) > 78' <<< "$(_plain "$output")"
+  assert_output ""
+  # Bold command, dim words.
+  local esc
+  esc="$(printf '\033')"
+  run _maybe_report_egress_denials "$CN" 1 0
+  assert_line "    ${esc}[1mcleat egress allow <host>${esc}[0m   ${esc}[2mlets one of them through${esc}[0m"
+  assert_line "    ${esc}[2mA host you never asked for can be an MCP server of your Claude config.${esc}[0m"
+  assert_line "    ${esc}[2mClaude Code calls each at every start.${esc}[0m"
+  # With a host of the tools denied too, the log line is the tools' block's
+  # to name: the three lines stand under the rows, after a blank line.
+  report_box "$(deny_row 1 policy mcp.example.dev)$(deny_row 2 policy downloads.claude.ai)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "      mcp.example.dev                              no pack      unaudited
+
+    cleat egress allow <host>   lets one of them through"
+  assert_output --partial "Claude Code calls each at every start.
+
+  ▸ 1 destination the tools in the box call by themselves was denied"
+}
+
+@test "egress report: the lines on an unlisted host stay away when every denied host has a pack or only the tools were denied" {
+  report_box "$(deny_row 1 policy registry.npmjs.org)$(deny_row 2 policy registry.yarnpkg.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 2 destinations were denied by egress policy this session"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "MCP server"
+  report_box "$(deny_row 1 policy downloads.claude.ai)$(deny_row 2 policy cafe.github.com)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "destinations the tools in the box call by themselves were denied"
+  refute_output --partial "cleat egress allow"
+  refute_output --partial "MCP server"
+  # Refusals on a port name no host.
+  report_box "$(deny_row 1 port a.example - 80)"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  refute_output --partial "MCP server"
 }
 
 @test "egress report: port refusals are counted on their own line" {

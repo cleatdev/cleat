@@ -25094,7 +25094,7 @@ _maybe_report_egress_relay() {           # <cname>
 _maybe_report_egress_denials() {         # <cname> <mark_gen> <mark_off>
   local cname="$1" mark_gen="$2" mark_off="$3" gw copy off rows sum k a b
   local sec_n=0 sec_sni=1 pol_n=0 port_n=0 tool_n=0 srows="" prows="" trows="" pairs="" h t p w line shown
-  local tools="" l
+  local tools="" l nopack=0
   gw="$(_egress_gateway_name "$cname")"
   copy="$CLEAT_RUN_DIR/$cname/egress/denials.log"
   # A dead relay first: it is why every request of the session failed.
@@ -25177,9 +25177,11 @@ EOF
       h="$(_sanitize_repo_str "$h")"
       if [ "$t" = 1 ]; then
         pairs+="~$h"$'\t'"$h (truncated)"$'\n'
+        nopack=1
       else
         p="$(_egress_host_pack "$h")"
         pairs+="${p:-~$h}"$'\t'"$h"$'\n'
+        [ -n "$p" ] || nopack=1
       fi
     done <<EOF
 $prows
@@ -25203,6 +25205,15 @@ EOF
     if [ "$tool_n" -eq 0 ]; then
       echo ""
       echo -e "    ${BOLD}cleat egress log${RESET}     ${DIM}every denial with timestamps${RESET}"
+    fi
+    # A host no pack carries is often one nobody typed: the box copies the
+    # host's Claude config, whose MCP servers Claude Code calls at every
+    # start. Said only where such a host was denied, with the way to allow it.
+    if [ "$nopack" = 1 ]; then
+      echo ""
+      echo -e "    ${BOLD}cleat egress allow <host>${RESET}   ${DIM}lets one of them through${RESET}"
+      echo -e "    ${DIM}A host you never asked for can be an MCP server of your Claude config.${RESET}"
+      echo -e "    ${DIM}Claude Code calls each at every start.${RESET}"
     fi
   fi
   # The calls the tools in the box make by themselves. Not a warning: expected

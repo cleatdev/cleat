@@ -17901,3 +17901,30 @@ with open(sys.argv[1], encoding="utf-8") as h:
   run _egress_caged_boxes
   assert_output ""
 }
+
+# In two sittings a caged session read "1 destination was denied by egress
+# policy this session" at every end. The host was one an MCP server of the
+# host's own Claude config calls at every start, which the box copies. The
+# block named no source and no way to allow it. Where a host no pack carries
+# is denied, three lines under the block now say both.
+@test "regression vNEXT: an unlisted host denied at every session end said nothing of where it comes from" {
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  _egress_engine_kind() { printf desktop-macos; }
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")" "$TEST_TEMP/project"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cd "$TEST_TEMP/project"
+  CN="$(container_name_for "$TEST_TEMP/project" main)"
+  egress_box_names
+  use_gw_admin_stub
+  caged_box
+  mkdir -p "$DOCKER_MOCK_DIR/cp/$GW"
+  printf '2026-12-03T09:00:01Z code=policy sub=- origin=box host=mcp.example.dev port=443 trunc=0\n' > "$DOCKER_MOCK_DIR/cp/$GW/denials.log"
+  mock_gw_admin log-state "ok log-state 1 0"
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_output --partial "! 1 destination was denied by egress policy this session"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through
+    A host you never asked for can be an MCP server of your Claude config.
+    Claude Code calls each at every start."
+}

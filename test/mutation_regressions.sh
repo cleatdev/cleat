@@ -10440,8 +10440,8 @@ try "vnext_hook_response_filepath_outside_drops" "every translated path field dr
 # Without it the hook starts wherever cleat was launched, and a relative path
 # judged inside /workspace/sub opens through a link the box planted at the root.
 cat > "$SED_TMP" << 'SED'
-/^_execute_host_hook_bg()/,/^}$/{
-  s@^    if ! _hook_enter_run_dir "[$]run_dir" "[$]ws"; then$@    if false; then@
+/^_hook_runner_src()/,/^}$/{
+  s@'if ! _hook_enter_run_dir "[$]1" "[$]2"; then exit 0; fi'@':'@
 }
 SED
 try "vnext_hook_run_from_cwd" "a relative hook path is opened from the directory it was judged in" "$CLI" "$REGRESSIONS"
@@ -10586,7 +10586,8 @@ try "vnext_bounded_socat_site" "the socat wait stays bounded on a host with no t
 
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s@^        echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@        echo "$event_json" | bash -c "$cmd"@
+  s@^          echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@          echo "$event_json" | bash -c "$cmd"@
+  s@(cd / && exec [$]{_BOUNDED_ARGV[^ ]* \\$@(cd / \&\& exec \\@
 }
 SED
 try "vnext_bounded_hook_site" "the per-event bound holds on a host with no timeout" "$CLI" "$HOOKS_BATS"
@@ -10595,7 +10596,8 @@ try "vnext_bounded_hook_site" "the per-event bound holds on a host with no timeo
 # arm: the hook back to bare holds it past its bound on any host.
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s@^        echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@        echo "$event_json" | bash -c "$cmd"@
+  s@^          echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@          echo "$event_json" | bash -c "$cmd"@
+  s@(cd / && exec [$]{_BOUNDED_ARGV[^ ]* \\$@(cd / \&\& exec \\@
 }
 SED
 try "vnext_bounded_hook_default_arm" "hook bridge wraps execution in a timeout" "$CLI" "$REGRESSIONS"
@@ -10604,7 +10606,8 @@ try "vnext_bounded_hook_default_arm" "hook bridge wraps execution in a timeout" 
 # else. The hook must still run, bare, with nothing to bound it.
 cat > "$SED_TMP" << 'SED'
 /^_execute_host_hooks()/,/^}$/{
-  s@^        echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@        command -v timeout >/dev/null 2>\&1 \&\& echo "$event_json" | timeout "$_hto" bash -c "$cmd"@
+  s@^          echo "[$]event_json" | _run_bounded "[$]_hto" bash -c "[$]cmd"@          command -v timeout >/dev/null 2>\&1 \&\& echo "$event_json" | timeout "$_hto" bash -c "$cmd"@
+  s@^          _bounded_argv "[$]_hto"$@          _BOUNDED_ARGV=(); command -v timeout >/dev/null 2>\&1 \&\& _BOUNDED_ARGV=(timeout "$_hto")@
 }
 SED
 try "vnext_bounded_hook_runs_unbounded" "hook bridge has fallback when timeout command missing" "$CLI" "$REGRESSIONS"
@@ -12040,7 +12043,7 @@ try "v150_snapshot_inode_not_ef" "a snapshot is taken where -ef and the inode di
 
 cat > "$SED_TMP" << 'SED'
 /^_fd_holds_path()/,/^}$/{
-  s@ls -Ldi "/dev/fd/[$]fd"@ls -di "/dev/fd/$fd"@
+  s@_inode_of -L "/dev/fd/[$]fd"@_inode_of "/dev/fd/$fd"@
 }
 SED
 try "v150_snapshot_fd_deref" "a snapshot still refuses a descriptor on another file"
@@ -12052,7 +12055,7 @@ try "v150_snapshot_fd_deref" "a snapshot still refuses a descriptor on another f
 cat > "$SED_TMP" << 'SED'
 /^_fd_holds_path()/,/^}$/{
   s@^  \[\[ ! -L "[$]path" \]\] || return 1$@  :@
-  s@ls -di "[$]path"@ls -Ldi "$path"@
+  s@a="[$](_inode_of "[$]path")"@a="$(_inode_of -L "$path")"@
 }
 SED
 try "v150_snapshot_symlink_path" "a snapshot refuses a symlinked path and a missing one"
@@ -12429,7 +12432,7 @@ try "v154_hook_marker_read_host_only" "a bridge marker the box planted in its ho
 # at the name: a dangling link creates a host file, a FIFO hangs the start.
 cat > "$SED_TMP" << 'SED'
 /^exec_claude()/,/^}$/{
-  s@^      ( umask 077; : > "[$]CLEAT_RUN_DIR/[$]{cname}/hookbridge/[.]bridge[.][$][$]" ) 2>/dev/null || true$@      ( umask 077; : > "${hooks_file%/*}/.bridge.$$" ) 2>/dev/null || true@
+  s@^      ( umask 077; printf 'gen=%s\\n' "[$]_HELPER_GEN" > "[$]CLEAT_RUN_DIR/[$]{cname}/hookbridge/[.]bridge[.][$][$]" ) 2>/dev/null || true$@      ( umask 077; : > "${hooks_file%/*}/.bridge.$$" ) 2>/dev/null || true@
 }
 SED
 try "v154_hook_marker_write_host_only" "the bridge marker was written through a link the box planted in its hooks mount"
@@ -12961,7 +12964,7 @@ try "v154_env_read_checked_fd" "a project env file swapped for a link before its
 # The descriptor check lists the path through the link again.
 cat > "$SED_TMP" << 'SED'
 /^_fd_holds_path()/,/^}$/{
-  s@ls -di "[$]path"@ls -Ldi "$path"@
+  s@a="[$](_inode_of "[$]path")"@a="$(_inode_of -L "$path")"@
 }
 SED
 try "v154_fd_check_lstat" "the descriptor check lists the path without following it"
@@ -13218,7 +13221,7 @@ try "v154_settings_link_create_jqless" "jq-less host never copies a linked proje
 # the subshell landed in is gone, so a linked .claude is read through.
 cat > "$SED_TMP" << 'SED'
 /^_project_settings_snapshot()/,/^}$/{
-  s@^    \[\[ "[$]_c" == "[$]_d" \]\] || exit 1$@    :@
+  s@^\[\[ "[$](_inode_of [.])" == "[$]2" \]\] || exit 3$@:@
 }
 SED
 try "v154_settings_dir_pin" "directory is never read for project settings"
@@ -13227,16 +13230,19 @@ try "v154_settings_dir_pin" "directory is never read for project settings"
 # compare passes.
 cat > "$SED_TMP" << 'SED'
 /^_project_settings_snapshot()/,/^}$/{
-  s@ls -di "[$]ws/.claude"@ls -Ldi "$ws/.claude"@
+  s@_d="[$](_inode_of "[$]ws/.claude")"@_d="$(_inode_of -L "$ws/.claude")"@
 }
 SED
 try "v154_settings_dir_lstat" "directory is never read for project settings"
 
 # The file is read by a plain bounded read, which follows a link swapped in
-# after the checks.
+# after the checks. Since the read moved into a child started from /, the
+# test's swap lands before that child's check of a link, so both the check of
+# a link and the proof of the descriptor go.
 cat > "$SED_TMP" << 'SED'
 /^_project_settings_snapshot()/,/^}$/{
-  s@_read_unlinked_bounded "[.]/[$]base"@_read_bounded "./$base"@
+  s@^_fd_holds_path 8 "[.]/[$]3" || exit 1$@:@
+  s@^\[\[ -f "[.]/[$]3" && ! -L "[.]/[$]3" \]\] || exit 3$@[[ -f "./$3" ]] || exit 3@
 }
 SED
 try "v154_settings_swap_open" "project settings file swapped for a link before its open"
@@ -13269,7 +13275,7 @@ try "v154_settings_size_cap" "over 1 MB is not copied" "$CLI" "$HOOKS_BATS"
 # No regular-file check before the read.
 cat > "$SED_TMP" << 'SED'
 /^_project_settings_snapshot()/,/^}$/{
-  s@^    \[\[ -f "[.]/[$]base" && ! -L "[.]/[$]base" \]\] || exit 1$@    :@
+  s@^\[\[ -f "[.]/[$]3" && ! -L "[.]/[$]3" \]\] || exit 3$@:@
 }
 SED
 try "v154_settings_precheck_fifo" "FIFO at a project settings path" "$CLI" "$HOOKS_BATS"
@@ -13494,7 +13500,7 @@ try "v154_login_watcher_log_host_only" "cleat login never appends watcher output
 # the box planted at that name. Put the in-mount touch back.
 cat > "$SED_TMP" << 'SED'
 /^exec_claude()/,/^}$/{
-  s@^    ( set -C; umask 077; : > "[$]_ec_watch/\.watcher\.[$][$]" ) 2>/dev/null || true$@    touch "$_CLIP_DIR/.watcher.$$"@
+  s@^    ( set -C; umask 077; printf 'gen=%s\\n' "[$]_HELPER_GEN" > "[$]_ec_watch/\.watcher\.[$][$]" ) 2>/dev/null || true$@    touch "$_CLIP_DIR/.watcher.$$"@
 }
 SED
 try "v154_watcher_marker_host_only" "watcher marker name is never followed"

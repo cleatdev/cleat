@@ -29436,6 +29436,47 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_guard_planted_exec_fd" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
 
+# Each helper a session leaves running started behind a cd into the project.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    _clipboard_watcher "\$_CLIP_DIR"@    cd "$(_cleat_caller_dir)" \&\& _clipboard_watcher "$_CLIP_DIR"@
+}
+SED
+try "wd_helper_clip_watcher_in_project" "the helpers a session leaves running started in the project folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^        _clipimg_watcher "\$_CLIP_DIR"@        cd "$(_cleat_caller_dir)" \&\& _clipimg_watcher "$_CLIP_DIR"@
+}
+SED
+try "wd_helper_image_watcher_in_project" "the helpers a session leaves running started in the project folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    _browser_watcher "\$_CLIP_DIR"@    cd "$(_cleat_caller_dir)" \&\& _browser_watcher "$_CLIP_DIR"@
+}
+SED
+try "wd_helper_browser_watcher_in_project" "the helpers a session leaves running started in the project folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^      _hook_bridge_watcher "\$hooks_file"@      cd "$(_cleat_caller_dir)" \&\& _hook_bridge_watcher "$hooks_file"@
+}
+SED
+try "wd_helper_hook_bridge_in_project" "the helpers a session leaves running started in the project folder" "$CLI" "$REGRESSIONS"
+
+# The browser watcher of cleat shell and of cleat login started behind a cd
+# into the project. The smoke loop runs both verbs as the real binary.
+cat > "$SED_TMP" << 'SED'
+s@^    _browser_watcher "\$_shell_clip_dir"@    cd "$(_cleat_caller_dir)" \&\& _browser_watcher "$_shell_clip_dir"@
+SED
+try "wd_helper_shell_browser_in_project" "no verb starts a tool in the project folder" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^    _browser_watcher "\$_login_clip_dir"@    cd "$(_cleat_caller_dir)" \&\& _browser_watcher "$_login_clip_dir"@
+SED
+try "wd_helper_login_browser_in_project" "no verb starts a tool in the project folder" "$CLI" "$SMOKE_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^cd \/$/d
 SED

@@ -18560,3 +18560,65 @@ PLANT
   refute_output --partial "plant:22:"
   assert_equal "${#lines[@]}" 7
 }
+
+# The four helpers a session leaves running (the clipboard, image and browser
+# watchers and the hook bridge) stand where cleat stands, in /. So does every
+# tool each starts. Each helper is replaced by a recorder of the folder
+# it runs in, which also starts a stand-in tool that records where it was
+# started. exec_claude is held at its next step until the four records exist.
+@test "regression vNEXT: the helpers a session leaves running started in the project folder" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/jsonbin" "$HOME/.claude"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/jsonbin/jq"
+  chmod +x "$TEST_TEMP/jsonbin/jq"
+  PATH="$TEST_TEMP/jsonbin:$PATH"
+  standin_setup date
+  standin_plant "$TEST_TEMP/project"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _host_clip_cmd() { echo "true"; }
+  _host_open_cmd() { echo "true"; }
+  _clipimg_drop_shim() { return 0; }
+  _has_host_hooks() { return 0; }
+  _hook_project_files_with_hooks() { :; }
+  _wd_helper_rec() {
+    "$STANDIN_BIN/date" > /dev/null 2>&1
+    printf '%s\n' "$(pwd -P)" > "$TEST_TEMP/helper-$1.part"
+    mv "$TEST_TEMP/helper-$1.part" "$TEST_TEMP/helper-$1"
+  }
+  _clipboard_watcher() { _wd_helper_rec clip; }
+  _clipimg_watcher() { _wd_helper_rec image; }
+  _browser_watcher() { _wd_helper_rec browser; }
+  _hook_bridge_watcher() { _wd_helper_rec hooks; }
+  _wd_helpers_seen() {
+    local n
+    for n in clip image browser hooks; do
+      test -f "$TEST_TEMP/helper-$n" || return 1
+    done
+  }
+  _wait_for_coder_remap() {
+    local i=0
+    while [ "$i" -lt 100 ]; do
+      _wd_helpers_seen && return 0
+      sleep 0.1
+      i=$((i + 1))
+    done
+  }
+  cd /
+  run exec_claude "test-wd-helpers" --dangerously-skip-permissions
+  run cat "$TEST_TEMP/helper-clip"
+  assert_output "/"
+  run cat "$TEST_TEMP/helper-image"
+  assert_output "/"
+  run cat "$TEST_TEMP/helper-browser"
+  assert_output "/"
+  run cat "$TEST_TEMP/helper-hooks"
+  assert_output "/"
+  run standin_none_in "$TEST_TEMP/project"
+  assert_success
+  run grep -c date "$STANDIN_LOG"
+  assert_output "4"
+}

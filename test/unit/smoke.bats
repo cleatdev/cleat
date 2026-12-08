@@ -4189,6 +4189,49 @@ _smoke_wd_setup() {
   standin_plant "$TEST_TEMP/project"
   STANDIN_PATH="$TEST_TEMP/fakes:$PATH"
   SMOKE_WD_CNAME="$cname"
+  # The clipboard and browser watchers start only where a tool of their kind
+  # is found: one of each that does nothing, on every runner, behind a
+  # stand-in. One host hook and the hooks cap, so the hook bridge starts too.
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/fakes/xclip"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/fakes/xdg-open"
+  chmod +x "$TEST_TEMP/fakes/xclip" "$TEST_TEMP/fakes/xdg-open"
+  ln -sf "$TEST_DIR/fixtures/standin_tool" "$STANDIN_BIN/xclip"
+  ln -sf "$TEST_DIR/fixtures/standin_tool" "$STANDIN_BIN/xdg-open"
+  printf '[caps]\ngit\nhooks\n\n[setup]\ntrue\n' > "$TEST_TEMP/project/.cleat"
+  mkdir -p "$HOME/.claude"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  # The docker of a session waits, bounded, until the helpers have started
+  # tools: three more starts of sleep after it began, their poll loops. A
+  # helper that stood in the project has by then logged a start there. It
+  # records where it was started like the stand-in it replaces and runs
+  # only tools named by absolute paths, so it logs no start of its own.
+  local _grep _sleep
+  _grep="$(command -v grep)"
+  _sleep="$(command -v sleep)"
+  rm -f "$STANDIN_BIN/docker"
+  cat > "$STANDIN_BIN/docker" << EOF
+#!/bin/sh
+here=\$(pwd -P 2>/dev/null) || here="?"
+printf 'docker\t%s\n' "\$here" >> "\$STANDIN_LOG"
+case " \$* " in
+  *" exec -it "*)
+    n0=\$("$_grep" -c '^sleep	' "\$STANDIN_LOG")
+    i=0
+    while :; do
+      n=\$("$_grep" -c '^sleep	' "\$STANDIN_LOG")
+      [ "\$n" -ge \$((n0 + 3)) ] && break
+      i=\$((i + 1))
+      if [ "\$i" -ge 150 ]; then
+        printf '%s\n' "\$*" >> "$TEST_TEMP/helpers-not-seen"
+        break
+      fi
+      "$_sleep" 0.1
+    done
+    ;;
+esac
+exec "$MOCK_BIN/docker" "\$@"
+EOF
+  chmod +x "$STANDIN_BIN/docker"
 }
 
 # _smoke_wd_verb NAMES ARGS...: runs one verb from the project. NAMES is 1
@@ -4213,6 +4256,10 @@ _smoke_wd_verb() {
   fi
   if [ ! -s "$STANDIN_LOG" ]; then
     echo "cleat $*: no stand-in started, so the check proves nothing"
+    return 1
+  fi
+  if [ -e "$TEST_TEMP/helpers-not-seen" ]; then
+    echo "cleat $*: the helpers of its session started no tool"
     return 1
   fi
   if [ "${names#\~}" != "$names" ] && [[ "$out" != *"${names#\~}"* ]]; then

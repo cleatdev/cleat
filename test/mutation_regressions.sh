@@ -29014,6 +29014,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_refold_say_hang" "no line of either refusal is wider than 78 columns" "$CLI" "$EGRESS_ENGINE_BATS"
 
+# vNEXT: with enforcement off the amber line of status had no blank line
+# under it. Deleting the blank line the function prints puts it back.
+cat > "$SED_TMP" << 'SED'
+/^_egress_not_enforced_lines()/,/^}$/{
+  /^    echo ""$/d
+}
+SED
+try "vnext_egress_not_enforced_blank" "with enforcement off the amber line of status had no blank line under it" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

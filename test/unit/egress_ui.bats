@@ -5988,6 +5988,22 @@ mode = strict"
   assert_output --partial "pypi.org (shared)"
 }
 
+@test "egress status and list: with enforcement off the amber sentence has a blank line under it" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _EGRESS_ENFORCING=0
+  printf '[egress]\nmode = strict\npack = pypi\n' > "$CLEAT_GLOBAL_CONFIG"
+  local out
+  # The x keeps the blank lines at the end, which a command substitution drops.
+  out="$(cmd_egress status 2>&1; printf x)"
+  run _plain "$out"
+  assert_output --partial $'Policy saved. Enforcement lands in a later release.\n\n'
+  refute_output --partial $'\n\n\n'
+  out="$(cmd_egress --list 2>&1; printf x)"
+  run _plain "$out"
+  assert_output --partial $'Policy saved. Enforcement lands in a later release.\n\nx'
+  refute_output --partial $'\n\n\n'
+}
+
 @test "egress list: a box's list says which file set the mode" {
   mkdir -p "$CLEAT_CONFIG_DIR/egress-boxes"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"

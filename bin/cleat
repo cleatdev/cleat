@@ -15583,11 +15583,13 @@ EOF
 # EGRESS-SPEC.md 6.2. fix and tighten stay reserved barewords that say they
 # land in a later release. Every other verb is dispatched below.
 
-# The sentence a saved policy prints while enforcement is off. Enforcement
-# ships on (_EGRESS_ENFORCING=1), so a release prints nothing here.
+# The sentence a saved policy prints while enforcement is off, with its own
+# blank line under it. Enforcement ships on (_EGRESS_ENFORCING=1), so a
+# release prints nothing here, not even the blank line.
 _egress_not_enforced_lines() {
   if [ "$_EGRESS_ENFORCING" != 1 ]; then
     echo -e "  ${AMBER}Policy saved. Enforcement lands in a later release.${RESET}"
+    echo ""
   fi
 }
 

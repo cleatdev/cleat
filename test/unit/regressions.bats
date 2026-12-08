@@ -17840,3 +17840,16 @@ with open(sys.argv[1], encoding="utf-8") as h:
   assert_line "             Desktop)"
   refute_line --partial "Rancher Desktop)"
 }
+
+# Since the line on the core pack went (2026-12-02), the amber sentence a
+# saved policy prints while enforcement is off had no blank line under it:
+# status put it right above the heading of what no policy covers and --list
+# ended on it. The function prints its own blank line when it prints at all.
+@test "regression vNEXT: with enforcement off the amber line of status had no blank line under it" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _EGRESS_ENFORCING=0
+  printf '[egress]\nmode = strict\npack = pypi\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_egress status
+  run _plain "$output"
+  assert_output --partial $'Enforcement lands in a later release.\n\n  Not covered by egress policy'
+}

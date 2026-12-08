@@ -29410,6 +29410,32 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_guard_planted_read" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
 
+# A tool run between the cd and the pwd of a substitution the guard lets
+# through.
+cat > "$SED_TMP" << 'SED'
+/^cmd_logs()/,/^}$/{
+  s|^  box="\${_BOX:-main}"$|  box="${_BOX:-main}"; x="$(cd "$project" \&\& ls > /dev/null \&\& pwd)"|
+}
+SED
+try "wd_guard_planted_cd_pwd_tool" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
+# A cd that follows a backquote.
+cat > "$SED_TMP" << 'SED'
+/^cmd_logs()/,/^}$/{
+  s|^  box="\${_BOX:-main}"$|  box="${_BOX:-main}"; x=`cd "$project"; pwd`|
+}
+SED
+try "wd_guard_planted_backquote" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
+# An exec that starts a program after the cd of the settings read, where
+# only a descriptor may be opened.
+cat > "$SED_TMP" << 'SED'
+/^_project_settings_snapshot()/,/^}$/{
+  s@^exec 8<"\./\$3" || exit 1$@exec 8<"./$3" || exit 1; exec cat "./$3"@
+}
+SED
+try "wd_guard_planted_exec_fd" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
 cat > "$SED_TMP" << 'SED'
 /^cd \/$/d
 SED

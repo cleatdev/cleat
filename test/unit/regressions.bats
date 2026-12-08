@@ -18533,9 +18533,30 @@ _wd_hook_run() {
   # The guard sees what it is for: a cd into the project, a read of the
   # folder, a git -C of the project and a tool run after an allowed cd.
   printf 'f() {\n  cd "$project"\n}\ng() {\n  local x="$PWD"\n}\nh() {\n  git -C "$project" status\n}\n_hook_enter_run_dir() {\n  cd -P -- "$dir" || return 1\n  jq . x\n}\n' > "$TEST_TEMP/plant"
+  # A tool between the cd and the pwd of a substitution, a cd after a
+  # backquote and an exec after the cd of the settings read that starts a
+  # program where only a descriptor may be opened.
+  cat >> "$TEST_TEMP/plant" << 'PLANT'
+k() {
+  x="$(cd "$project" && ls > /dev/null && pwd)"
+}
+m() {
+  x=`cd "$project"; pwd`
+}
+_project_settings_snapshot() {
+  CDPATH="" cd -P "$1" || exit 3
+  exec 8<"./$3" || exit 1
+  exec jq . settings.json
+}
+PLANT
   run awk -f "$awkf" "$TEST_TEMP/plant"
   assert_line --partial "plant:2: a cd"
   assert_line --partial "plant:5: a read of the working folder"
   assert_line --partial "plant:8: a -C that names"
   assert_line --partial "plant:12: the word jq runs in a folder _hook_enter_run_dir entered"
+  assert_line --partial "plant:15: a cd"
+  assert_line --partial "plant:18: a cd"
+  assert_line --partial "plant:23: the word exec runs in a folder _project_settings_snapshot entered"
+  refute_output --partial "plant:22:"
+  assert_equal "${#lines[@]}" 7
 }

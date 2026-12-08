@@ -3604,6 +3604,90 @@ SH
   assert_output "1"
 }
 
+# The two programs E84 runs in the box, taken out of the harness and run here
+# with a fork that is refused after three children. Nothing here fills a pid
+# limit of this machine.
+hold_programs() {
+  eval "$(sed -n "/^EXHAUST_PY='/,/^    pass'\$/p; /^TRAFFIC_PY='/,/^    time.sleep(1)'\$/p" "$PROJECT_ROOT/test/e2e/egress-real.sh")"
+  # The fork of the test: three real children a second apart, then a refusal every time, or
+  # (never-full) a child that is none and no refusal at all.
+  FAKE_FORK='import os, sys, time
+_real = os.fork
+_n = [0]
+def _fork():
+    _n[0] += 1
+    if os.environ.get("NEVER_FULL"):
+        time.sleep(0.02)
+        return 99999999
+    if _n[0] > 3:
+        raise OSError(11, "Resource temporarily unavailable")
+    # The filling takes its time, as on a slow engine: a second a child.
+    time.sleep(1)
+    return _real()
+os.fork = _fork
+'
+}
+
+@test "harness: the exhauster of E84 holds for its seconds from the first refused fork, marks the box while it is full and ends its children" {
+  # Its hold was counted from its start. On the hosted macOS runner the
+  # filling took thirty-five of sixty seconds and the relay's shell had too
+  # little of the hold left to give up on a fork.
+  local mark="$TEST_TEMP/hold-mark" t0 t1 kids
+  hold_programs
+  python3 -c "$FAKE_FORK$EXHAUST_PY" 3 60 "$mark" > /dev/null 2>&1 &
+  local pid=$!
+  # The mark comes with the first refusal.
+  t0=""
+  for _ in $(seq 1 100); do [ -e "$mark" ] && { t0=$SECONDS; break; }; sleep 0.1; done
+  assert [ -n "$t0" ]
+  # Its three children, each a sleep that outlasts the hold and the filling.
+  kids="$(pgrep -P "$pid" | tr '\n' ' ')"
+  run bash -c 'set -- $1; echo $#' _ "$kids"
+  assert_output "3"
+  run bash -c 'ps -o args= -p "${1%% *}"' _ "$kids"
+  assert_output "sleep 93"
+  wait "$pid"
+  t1=$SECONDS
+  # Three seconds of hold from the first refusal, not from the start.
+  assert [ $((t1 - t0)) -ge 2 ]
+  assert [ $((t1 - t0)) -le 30 ]
+  run test -e "$mark"
+  assert_failure
+  # Its children are gone with it.
+  local k
+  for k in $kids; do
+    run kill -0 "$k"
+    assert_failure
+  done
+}
+
+@test "harness: the exhauster of E84 leaves within its bound when the box never fills, with no mark" {
+  local mark="$TEST_TEMP/hold-mark" t0=$SECONDS
+  hold_programs
+  NEVER_FULL=1 run python3 -c "$FAKE_FORK$EXHAUST_PY" 60 2 "$mark"
+  assert_success
+  assert [ $((SECONDS - t0)) -le 30 ]
+  run test -e "$mark"
+  assert_failure
+}
+
+@test "harness: the traffic of E84 ends once the box has been full and is full no longer" {
+  local mark="$TEST_TEMP/hold-mark" t0=$SECONDS
+  hold_programs
+  ( sleep 2; : > "$mark"; sleep 2; rm -f "$mark" ) &
+  run python3 -c "$TRAFFIC_PY" 120 "$mark"
+  assert_success
+  # It ran through the time before the box was full and through the hold.
+  assert [ $((SECONDS - t0)) -ge 3 ]
+  assert [ $((SECONDS - t0)) -le 60 ]
+  wait
+  # With no mark ever it runs its seconds out.
+  t0=$SECONDS
+  run python3 -c "$TRAFFIC_PY" 3 "$mark"
+  assert_success
+  assert [ $((SECONDS - t0)) -ge 2 ]
+}
+
 @test "engine cases: a case reads what the driver says of its engine as a line of its describe" {
   local f="$TEST_TEMP/says.bash"
   sed -n '/^driver_says() {/,/^}$/p' "$PROJECT_ROOT/test/e2e/egress-engine.sh" > "$f"

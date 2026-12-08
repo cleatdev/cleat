@@ -2863,8 +2863,12 @@ c_E77() {
 }
 
 # The relay's processes as the box lists them: "<pid> <command line>".
+# A process that ends between the listing of /proc and the read of its
+# command line is nothing to report: the error of that read goes nowhere, so
+# 2>/dev/null stands before the read. After it the shell said "No such file
+# or directory" into the list and E84 took the first word of that for a pid.
 relay_ps() {
-  xr 'for p in /proc/[0-9]*; do n=${p#/proc/}; c=$(tr "\0" " " < "$p/cmdline" 2>/dev/null); case "$c" in "bash /usr/local/bin/cleat-egress-shim"*) echo "$n $c";; esac; done; true'
+  xr 'for p in /proc/[0-9]*; do n=${p#/proc/}; c=$(tr "\0" " " 2>/dev/null < "$p/cmdline"); case "$c" in "bash /usr/local/bin/cleat-egress-shim"*) echo "$n $c";; esac; done; true'
 }
 # Seconds from the box's start to its relay's, out of "relay <stamp>, box <stamp>".
 relay_lag() {
@@ -3142,19 +3146,60 @@ c_E83() {
 # pids free and nobody has to run restart --shim. The exhauster and the
 # traffic run as the box user, inside the box's own pid limit, and end by
 # themselves.
-EXHAUST_PY='import os, sys, time
-end = time.time() + float(sys.argv[1])
-while time.time() < end:
+# How long the exhauster may take to fill the box, in seconds. Two on Linux.
+# On the hosted macOS runner it took thirty-five of the sixty the hold then
+# lasted from its START, which left the relay's shell too little time to give
+# up on a fork: bash tries a fork again for half a minute before it says
+# "fork: Resource temporarily unavailable". So the hold is counted from the
+# first fork that is refused and the filling has a bound of its own.
+HOLD_FILL_MAX=120
+# A file in the box that is there for as long as the box is full. The traffic
+# ends when it goes.
+HOLD_MARK=/tmp/cleat-e2e-pid-hold
+EXHAUST_PY='import os, signal, sys, time
+hold = float(sys.argv[1])
+fill = float(sys.argv[2])
+mark = sys.argv[3]
+kids = []
+t0 = time.time()
+end = None
+while True:
+    now = time.time()
+    if end is None and now - t0 > fill:
+        break
+    if end is not None and now >= end:
+        break
     try:
         pid = os.fork()
     except OSError:
+        if end is None:
+            end = time.time() + hold
+            try:
+                open(mark, "w").close()
+            except OSError:
+                pass
         time.sleep(0.05)
         continue
     if pid == 0:
         try:
-            os.execv("/bin/sleep", ["sleep", str(int(end - time.time()) + 5)])
+            os.execv("/bin/sleep", ["sleep", str(int(hold + fill) + 30)])
         finally:
-            os._exit(0)'
+            os._exit(0)
+    kids.append(pid)
+for pid in kids:
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+for pid in kids:
+    try:
+        os.waitpid(pid, 0)
+    except OSError:
+        pass
+try:
+    os.remove(mark)
+except OSError:
+    pass'
 FORK_PY='import os
 try:
     pid = os.fork()
@@ -3165,9 +3210,17 @@ else:
         os._exit(0)
     os.waitpid(pid, 0)
     print("fork=worked")'
-TRAFFIC_PY='import socket, sys, time
+# One connection a second into the relay until the box has been full and is
+# full no longer, or for <secs> at the longest.
+TRAFFIC_PY='import os, socket, sys, time
 end = time.time() + float(sys.argv[1])
+mark = sys.argv[2]
+seen = False
 while time.time() < end:
+    if os.path.exists(mark):
+        seen = True
+    elif seen:
+        break
     try:
         socket.create_connection(("127.0.0.1", 3128), timeout=2).close()
     except Exception:
@@ -3181,25 +3234,40 @@ relay_sup() { printf '%s\n' "$OUT" | awk '$4 != "--beats" && $4 != "--beat" && N
 relay_beats() { printf '%s\n' "$OUT" | awk '$4 == "--beats" { if (p == "" || $1 + 0 < p + 0) { p = $1; r = $5 } } END { if (p != "") print p, r }'; }
 relay_beats_n() { printf '%s\n' "$OUT" | grep -c -- ' --beats '; }
 relay_log_count() { docker exec "$CN" grep -c -- "$1" /tmp/cleat-egress-shim.log 2>/dev/null || true; }
-# Holds the box out of pids for <secs>, proves the hold took, waits it out and
-# then waits for the first heartbeat the gateway hears afterwards.
+# Holds the box out of pids for <secs> from the moment it is full, proves the
+# hold took, waits it out and then waits for the first heartbeat the gateway
+# hears afterwards.
 pid_hold() {                             # <secs> <label>
-  local secs="$1" t0=$SECONDS n=0 age=""
-  x "start the exhauster for ${secs}s ($2)" docker exec -d -u coder "$CN" python3 -c "$EXHAUST_PY" "$secs"
+  local secs="$1" t0=$SECONDS held="" n=0 age=""
+  x "start the exhauster: the box full for ${secs}s ($2)" docker exec -d -u coder "$CN" python3 -c "$EXHAUST_PY" "$secs" "$HOLD_FILL_MAX" "$HOLD_MARK"
   want_rc 0 "the exhauster did not start"
-  sleep 10
-  # docker exec itself still gets in: the limit stops a fork, not a process
-  # that is moved into the box. So the question is asked from inside.
-  x "a fork inside the box during the hold" docker exec "$CN" python3 -c "$FORK_PY"
-  want_has "fork=refused" "the exhauster did not hold the box: a fork still worked, so the hold proves nothing"
-  while [ $((SECONDS - t0)) -lt $((secs + 8)) ]; do sleep 2; done
+  # Is the box full? Asked from inside, every three seconds until it is. A
+  # fork that is refused says so. So does an engine that cannot start the
+  # question in the box at all ("OCI runtime exec failed"): a process that is
+  # moved into a box needs a pid of the box's limit too, and on Docker
+  # Desktop that was the answer of a full box more often than a refused fork.
+  # The first form of this asked once, ten seconds in, and took that second
+  # answer for a hold that had not taken.
+  while [ $((SECONDS - t0)) -lt "$HOLD_FILL_MAX" ]; do
+    sleep 3
+    x "a fork inside the box during the hold" docker exec "$CN" python3 -c "$FORK_PY"
+    if has "fork=refused" || has "OCI runtime exec failed"; then held=$SECONDS; break; fi
+  done
+  if [ -z "$held" ]; then
+    fail "the exhauster did not hold the box: a fork still worked, so the hold proves nothing"
+    held=$((SECONDS - secs))
+  else
+    # For whoever reads a failure: the processes the engine counts in the box.
+    x "the box's processes as the engine counts them, of a limit of $(docker inspect -f '{{.HostConfig.PidsLimit}}' "$CN" 2>/dev/null)" docker stats --no-stream --format '{{.PIDs}}' "$CN"
+  fi
+  while [ $((SECONDS - held)) -lt $((secs + 8)) ]; do sleep 2; done
   while [ "$n" -lt 40 ]; do
     age="$(docker exec "$GW" /usr/local/bin/gw-admin last_shim_seen 2>/dev/null | awk '{ print $3 }')"
     case "$age" in 0|1|2|3|4|5) break ;; esac
     sleep 2
     n=$((n + 1))
   done
-  HOLD_HEARD="$age after $((SECONDS - t0 - secs - 5))s"
+  HOLD_HEARD="$age after $((SECONDS - held - secs - 5))s"
   case "$age" in 0|1|2|3|4|5) return 0 ;; esac
   return 1
 }
@@ -3243,7 +3311,7 @@ c_E84() {
   sup0="$(relay_sup)"; relay0="$(relay_last_pid)"
   again0="$(relay_log_count 'supervisor started again in place')"
   ends0="$(relay_log_count ' relay exited rc=')"
-  x "start one connection a second into the relay" docker exec -d -u coder "$CN" python3 -c "$TRAFFIC_PY" 50
+  x "start one connection a second into the relay" docker exec -d -u coder "$CN" python3 -c "$TRAFFIC_PY" "$((45 + HOLD_FILL_MAX + 30))" "$HOLD_MARK"
   if pid_hold 45 "with traffic"; then
     OUT="first heartbeat $HOLD_HEARD past the hold"
   else

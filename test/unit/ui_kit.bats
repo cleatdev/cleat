@@ -528,9 +528,12 @@ _run_of() {                              # <n> <character>
 }
 
 @test "screen kit: a row of a plain list may take the window less one where a terminal told its size and is whole elsewhere" {
-  # The real size readers, from the file: this file's setup pins the window.
-  eval "$(sed -n '/^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  # The real size readers and the real check of a terminal, from the file:
+  # this file's setup pins the window and says yes for the terminal.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p; /^_term_cols() {$/,/^}$/p; /^_term_rows() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
   _is_tty() { return 0; }
+  TERM=xterm-256color
   _term_size() { printf '24 30'; }
   _ui_room
   assert_equal "$_UI_T" 29
@@ -541,9 +544,17 @@ _run_of() {                              # <n> <character>
   _term_size() { :; }
   _ui_room
   assert_equal "$_UI_T" 0
-  # Off a terminal: whole.
-  _is_tty() { return 1; }
+  # A terminal that takes no escape sequence: whole.
   _term_size() { printf '24 30'; }
+  TERM=dumb
+  _ui_room
+  assert_equal "$_UI_T" 0
+  TERM=""
+  _ui_room
+  assert_equal "$_UI_T" 0
+  TERM=xterm-256color
+  # Off a terminal: whole.
+  _is_interactive() { return 1; }
   _ui_room
   assert_equal "$_UI_T" 0
 }

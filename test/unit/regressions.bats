@@ -18113,12 +18113,12 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
 # row is cut to the window now. A pipe gets it whole, as before.
 @test "regression vNEXT: the rows of the plain list of cleat session wrapped in a window too narrow for the screen" {
   printf '1\t1\t%s\t%s\n' "11111111-1111-2222-3333-444444444444" "a title that is far wider than the narrow window" > "$TEST_TEMP/rows"
-  _is_tty() { return 0; }
+  _ui_terminal() { return 0; }
   _term_size() { printf '24 30'; }
   run _sessions_picker_text "$TEST_TEMP/rows" 1 ""
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 1*…$'
-  _is_tty() { return 1; }
+  _ui_terminal() { return 1; }
   run _sessions_picker_text "$TEST_TEMP/rows" 1 ""
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
   assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 11111111  a title that is far wider than the narrow window$'

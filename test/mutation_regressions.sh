@@ -29227,6 +29227,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_plain_rows_cut_account" "on a terminal the rows of the plain list are cut to the window" "$CLI" "$ACCOUNTS_BATS"
 
+# vNEXT: the rows of the plain lists were cut on a dumb terminal and with
+# TERM empty, where the plain form must stay as it was. The room asked only
+# whether stdout is a terminal that told its size.
+cat > "$SED_TMP" << 'SED'
+/^_ui_room()/,/^}$/{
+  s/^  _ui_terminal || return 0$/  _is_tty || return 0/
+}
+SED
+try "vnext_plain_rows_dumb_session" "on a terminal the rows of the plain list are cut to the window" "$CLI" "$SESSIONS_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_room()/,/^}$/{
+  s/^  _ui_terminal || return 0$/  _is_tty || return 0/
+}
+SED
+try "vnext_plain_rows_dumb_account" "on a terminal the rows of the plain list are cut to the window" "$CLI" "$ACCOUNTS_BATS"
+
 # vNEXT: Enter after a search closed the egress editor with nothing to save.
 # The arm that keeps it open taken out fails the tests that hold it.
 cat > "$SED_TMP" << 'SED'

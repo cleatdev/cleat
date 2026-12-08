@@ -1736,14 +1736,14 @@ _ui_too_small() {
 }
 
 # The columns a row of a plain list may take, into _UI_T: the window's less
-# one where stdout is a terminal that told its size, so a row cut to it
-# (_ui_cut) wraps nowhere in a narrow window. 0 on a pipe, in a file and on a
-# terminal that told no size, where a row is printed whole: a script reads
-# its words.
+# one where a person sits at a terminal that takes escape sequences and told
+# its size (_ui_terminal), so a row cut to it (_ui_cut) wraps nowhere in a
+# narrow window. 0 on a pipe, in a file, on a dumb terminal or one with no
+# TERM and on one that told no size, where a row is printed whole as it
+# always was: a script reads its words.
 _ui_room() {
   _UI_T=0
-  _is_tty || return 0
-  _term_measured || return 0
+  _ui_terminal || return 0
   _ui_measure
   _UI_T=$(( _UI_COLS - 1 ))
   return 0

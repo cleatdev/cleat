@@ -2632,6 +2632,9 @@ Use"
 @test "account: where the terminal is why no list is drawn nothing is said and the plain list is the same bytes" {
   _mk_account one
   _acct_window 9 43
+  # The plain form as a script gets it: setup says yes for the terminal,
+  # where the rows would be cut to the window.
+  _ui_terminal() { return 1; }
   _accounts_picker_text main "$CN" > "$TEST_TEMP/plain.out"
   local why
   for why in pipe dumb unsized; do
@@ -2653,15 +2656,39 @@ Use"
   _account_meta_set lab-a plan "Max"
   _box_account_write "$CN" lab-a
   local plain=$'s/\033\\[[0-9;]*m//g'
+  # The real check of a terminal, from the file: setup says yes for it.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
+  _term_size() { printf '24 30'; }
+  TERM=xterm-256color
   # Off a terminal: whole, as before.
   _is_tty() { return 1; }
-  run _accounts_picker_text main "$CN"
-  run sed "$plain" <<< "$output"
+  _is_interactive() { return 1; }
+  _accounts_picker_text main "$CN" > "$TEST_TEMP/whole.out"
+  run sed "$plain" "$TEST_TEMP/whole.out"
   assert_line "   • lab-a         ok         a-login-name-that-goes-on-for-a-long-while@example.com"
   assert_line "      what every box uses until you pin it to a named account"
+  # A terminal that told its size but takes no escape sequence (TERM dumb
+  # or empty) gets the rows in the same bytes as off one: no row is cut.
+  # The rows of the accounts only, from the title to the blank under them:
+  # the lines below are folded on any terminal that told its size, as they
+  # were before the rows were cut.
+  local rows_of='/Claude accounts/ { f = 1; next } f && /^$/ { n++ } f && n == 1 && !/^$/'
+  awk "$rows_of" "$TEST_TEMP/whole.out" > "$TEST_TEMP/whole.rows"
+  run wc -l < "$TEST_TEMP/whole.rows"
+  assert_output --regexp '^ *6$'
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  local term
+  for term in dumb ""; do
+    TERM="$term"
+    _accounts_picker_text main "$CN" > "$TEST_TEMP/dumb.out"
+    awk "$rows_of" "$TEST_TEMP/dumb.out" > "$TEST_TEMP/dumb.rows"
+    run cmp "$TEST_TEMP/whole.rows" "$TEST_TEMP/dumb.rows"
+    assert_success
+  done
+  TERM=xterm-256color
   # On a terminal that told its size: the rows of each account, three
   # lines each, end before the last column by the columns the kit budgets.
-  _is_tty() { return 0; }
   local cols
   for cols in 60 43 30 20; do
     _term_size() { printf '24 %s' "$cols"; }
@@ -2680,6 +2707,7 @@ Use"
   # A list whose rows fit is the same bytes on a terminal as off one.
   _term_size() { printf '24 200'; }
   _accounts_picker_text main "$CN" > "$TEST_TEMP/on.out"
+  _is_interactive() { return 1; }
   _is_tty() { return 1; }
   _accounts_picker_text main "$CN" > "$TEST_TEMP/off.out"
   run cmp "$TEST_TEMP/on.out" "$TEST_TEMP/off.out"

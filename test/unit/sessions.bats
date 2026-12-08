@@ -1543,6 +1543,9 @@ Rename"
 @test "sessions: where the terminal is why no list is drawn nothing is said and the plain list is the same bytes" {
   _mk_rows 3
   _term_rows() { echo 8; }; _term_cols() { echo 39; }
+  # The plain form as a script gets it: setup says yes for the terminal,
+  # where the rows would be cut to the window.
+  _ui_terminal() { return 1; }
   _sessions_picker_plain "$SDIR" "$TEST_TEMP/proj" "main" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/plain.out"
   local why
   for why in pipe dumb unsized; do
@@ -1563,15 +1566,35 @@ Rename"
   # A title of wide characters and one of ASCII, each longer than a window.
   printf '1\t1\t%s\t%s\n2\t1\t%s\t%s\n' "$U1" "漢字のタイトルはとても長いのでこの窓には収まりません" "$U2" "an ascii title that is much longer than the window it is printed in" > "$TEST_TEMP/rows"
   local plain=$'s/\033\\[[0-9;]*m//g'
+  # The real check of a terminal, from the file: setup says yes for it.
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
+  _term_size() { printf '24 30'; }
+  TERM=xterm-256color
   # Off a terminal: whole, the bytes of the row as before.
   _is_tty() { return 1; }
-  run _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR"
-  run sed "$plain" <<< "$output"
+  _is_interactive() { return 1; }
+  _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR" > "$TEST_TEMP/whole.out"
+  run sed "$plain" "$TEST_TEMP/whole.out"
   assert_output --partial "  an ascii title that is much longer than the window it is printed in"
   assert_output --partial "漢字のタイトルはとても長いのでこの窓には収まりません"
+  # A terminal that told its size but takes no escape sequence (TERM dumb
+  # or empty) gets the rows in the same bytes as off one: no row is cut.
+  # The two rows only: the line under them is folded on any terminal that
+  # told its size, as it was before the rows were cut.
+  head -n 2 "$TEST_TEMP/whole.out" > "$TEST_TEMP/whole.rows"
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+  local term
+  for term in dumb ""; do
+    TERM="$term"
+    _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR" > "$TEST_TEMP/dumb.out"
+    head -n 2 "$TEST_TEMP/dumb.out" > "$TEST_TEMP/dumb.rows"
+    run cmp "$TEST_TEMP/whole.rows" "$TEST_TEMP/dumb.rows"
+    assert_success
+  done
+  TERM=xterm-256color
   # On a terminal that told its size: each row ends before the last column,
   # by the columns the kit budgets, cut with … and never through a character.
-  _is_tty() { return 0; }
   local cols
   for cols in 60 39 30 20; do
     _term_size() { printf '24 %s' "$cols"; }
@@ -1593,6 +1616,7 @@ Rename"
   printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
   _term_size() { printf '24 80'; }
   _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR" > "$TEST_TEMP/on.out"
+  _is_interactive() { return 1; }
   _is_tty() { return 1; }
   _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR" > "$TEST_TEMP/off.out"
   run cmp "$TEST_TEMP/on.out" "$TEST_TEMP/off.out"

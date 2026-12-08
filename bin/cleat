@@ -11514,6 +11514,893 @@ while True:
             v = v[n:]
 '
 
+# ── cleat open: the relay ────────────────────────────────────────────────────
+# `cleat open <port>` puts a port of a box on this machine's loopback. Two
+# programs carry the bytes: the data plane on the host (_OPEN_RELAY_PY) and
+# the in-box half (_OPEN_BOX_PY) that the data plane starts once per accepted
+# connection with `docker exec -i`. Nothing here is a verb yet: the command,
+# its supervisor and its state come in a later round and only call what is
+# below. The rulings are A1-17 to A1-29 of the design and K1, K2, K5, K7(b),
+# K8 and K14 of the lead (concept/30 once promoted).
+#
+# The bounds. Each is passed to the data plane as an argument, so a test can
+# set it small. None is a config key (F-3).
+# - _OPEN_MAX_CONNS: open connections per forward, over both listeners (A1-26).
+#   Past it a new connection is accepted and reset at once.
+# - _OPEN_BUCKET_BURST and _OPEN_BUCKET_RATE: a token bucket on new execs
+#   (K7(b)). It starts full and gains _OPEN_BUCKET_RATE tokens a second up to
+#   _OPEN_BUCKET_BURST. A connection that finds no token is reset at accept.
+# - _OPEN_KILL_GRACE_SECS: how long a docker client may run on after its stdin
+#   was closed before the data plane kills it (A1-27). The only timer.
+# - _OPEN_PORT_RANGE: how many host ports are tried from the first (A1-21).
+# - _OPEN_LOW_PORT_BASE: the first host port tried for a box port under 1024.
+# The data plane holds at most 64 KiB per direction of a connection. That is a
+# constant of the program itself (BUF), not an argument.
+_OPEN_MAX_CONNS=32
+_OPEN_BUCKET_BURST=512
+_OPEN_BUCKET_RATE=64
+_OPEN_KILL_GRACE_SECS=5
+_OPEN_PORT_RANGE=100
+_OPEN_LOW_PORT_BASE=8080
+
+# The exit codes of the in-box half (K2). The data plane only needs to know
+# that a code is not 0. Tests read these to hold the program to them.
+_OPEN_BOX_RC_OK=0
+_OPEN_BOX_RC_USAGE=64
+_OPEN_BOX_RC_REFUSED=75
+
+# The in-box half (A1-24 without its first clause, K1, K2). It runs in the box
+# as `/usr/bin/python3 -I -S -c "$_OPEN_BOX_PY" <box port>` under one
+# `docker exec -i -u coder <container id>` per connection.
+# - Its one argument is the box port in canonical decimal, 1 to 65535.
+#   Anything else exits _OPEN_BOX_RC_USAGE with no byte written anywhere.
+# - It connects to 127.0.0.1 and then to ::1 of that port BEFORE it reads one
+#   byte of stdin, so a refusal on one loopback never eats the request (R-4).
+# - Then it writes one byte to stderr: C when it connected, R when neither
+#   loopback answered. After R it exits _OPEN_BOX_RC_REFUSED with no byte on
+#   stdout. The host reads the byte and the code only to reset its client.
+# - Then raw bytes both ways, at most 64 KiB read at a time. It ends 0 when the
+#   server ends or at the first end of its stdin. GRACE is the time it would
+#   read on after that end. It is 0, so it ends at once (G = 0 of K2).
+# Python 3.9 and later, standard library only, no single quote inside.
+_OPEN_BOX_PY='import os, select, socket, sys, time
+EXIT_OK = 0
+EXIT_USAGE = 64
+EXIT_REFUSED = 75
+GRACE = 0
+CHUNK = 65536
+def port_of(argv):
+    if len(argv) != 2:
+        return 0
+    a = argv[1]
+    if len(a) < 1 or len(a) > 5 or a[0] == "0":
+        return 0
+    for ch in a:
+        if ch not in "0123456789":
+            return 0
+    n = int(a)
+    if n > 65535:
+        return 0
+    return n
+def say(b):
+    try:
+        os.write(2, b)
+    except OSError:
+        pass
+port = port_of(sys.argv)
+if port == 0:
+    os._exit(EXIT_USAGE)
+srv = None
+for fam, addr in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+    try:
+        c = socket.socket(fam, socket.SOCK_STREAM)
+    except OSError:
+        continue
+    c.settimeout(5)
+    try:
+        c.connect((addr, port))
+    except OSError:
+        c.close()
+        continue
+    srv = c
+    break
+if srv is None:
+    say(b"R")
+    os._exit(EXIT_REFUSED)
+say(b"C")
+srv.settimeout(None)
+try:
+    srv.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+except OSError:
+    pass
+sf = srv.fileno()
+watch = [0, sf]
+until = None
+while True:
+    wait = None
+    if until is not None:
+        wait = until - time.monotonic()
+        if wait <= 0:
+            os._exit(EXIT_OK)
+    r = select.select(watch, [], [], wait)[0]
+    if 0 in r:
+        try:
+            d = os.read(0, CHUNK)
+        except OSError:
+            d = b""
+        if not d:
+            if GRACE == 0:
+                os._exit(EXIT_OK)
+            try:
+                srv.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            watch = [sf]
+            until = time.monotonic() + GRACE
+        else:
+            try:
+                srv.sendall(d)
+            except OSError:
+                os._exit(EXIT_OK)
+    if sf in r:
+        try:
+            d = srv.recv(CHUNK)
+        except OSError:
+            d = b""
+        if not d:
+            os._exit(EXIT_OK)
+        v = memoryview(d)
+        while v:
+            try:
+                n = os.write(1, v)
+            except OSError:
+                os._exit(EXIT_OK)
+            v = v[n:]
+'
+
+# The data plane (A1-18 to A1-21, A1-25 first sentence, A1-26 to A1-29, K2,
+# K5, K7(b), K8, K14). One thread, one selectors loop. It is started by
+# _open_relay_run, which runs it as `python3 -I -S -c` from / with the
+# variables python reads in spite of -I unset, as _auth_callback_proxy does.
+#
+# Its arguments, in this order, each checked against its exact shape before
+# anything is bound:
+#    1 --id
+#    2 the id: 32 lower case hex digits, the nonce of the forward
+#    3 the directory of its files: absolute, an existing directory
+#    4 the box port: canonical decimal, 1 to 65535
+#    5 the first candidate host port: canonical decimal, 1024 to 65535
+#    6 the last candidate host port: the same shape, at least the first and at
+#      most 99 above it. Equal to the first for an explicit host port
+#    7 the docker client: an absolute path of an executable file
+#    8 the container id: 64 lower case hex digits
+#    9 the cap of open connections: 1 to 256
+#   10 the burst of the token bucket: 1 to 100000
+#   11 the tokens the bucket gains a second: 1 to 100000
+#   12 the kill grace in seconds: 1 to 3600
+#   13 the log: an absolute path
+#   14 the in-box program (_OPEN_BOX_PY), not empty
+# A wrong shape exits 64 with nothing bound. When the id and the directory
+# were right it also writes <id>.end with the word usage.
+#
+# What it writes in its directory, each by a temp name and a rename:
+#   <id>.bound  one line, once, after the port step:
+#               `bound <port> <families> <pid>` (families is 4,6 or 4)
+#               `busy <port>`             an explicit host port is held
+#               `nofree <first> <last>`   every candidate is held
+#               `bindfail <errno word>`   no candidate could be taken for a
+#                                         reason other than being held
+#   <id>.end    one line, its last act: one reason word, usage, busy, nofree,
+#               bindfail, lifeline (its stdin ended) or error.
+# Its exit status: 0 after lifeline, 10 busy, 11 nofree, 12 bindfail, 64 usage
+# and 70 error. Its stdin is the lifeline: at its end the data plane closes
+# both listeners at once, closes the stdin of every exec, kills any docker
+# client still running a kill grace later and exits.
+#
+# The log holds fixed words and integers only: a start line, a line of
+# counters (accepted, refused_cap, refused_bucket, reset, killed) at most once
+# a minute while they change, the counters again at the end and an end line.
+# It stops writing once it has written 1 MiB. Never a byte of traffic, of the
+# box or of its stderr (F-2).
+_OPEN_RELAY_PY='import errno, os, selectors, signal, socket, struct, subprocess, sys, time
+RC_END = 0
+RC_BUSY = 10
+RC_NOFREE = 11
+RC_BINDFAIL = 12
+RC_USAGE = 64
+RC_ERROR = 70
+BUF = 65536
+CHUNK = 16384
+BACKLOG = 64
+PROBE_SECS = 1.0
+LOG_EVERY = 60
+LOG_MAX = 1048576
+NOFILE = 1024
+ACCEPT_TURN = 64
+NO_V6 = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
+NO_V6_PROBE = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT, errno.ENETUNREACH, errno.EHOSTUNREACH)
+READ = selectors.EVENT_READ
+WRITE = selectors.EVENT_WRITE
+
+os.closerange(3, 1024)
+try:
+    import resource
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    want = NOFILE if hard == resource.RLIM_INFINITY else min(hard, NOFILE)
+    if soft != resource.RLIM_INFINITY and soft < want:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+except (ImportError, OSError, ValueError):
+    pass
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+
+def num(a, lo, hi):
+    if len(a) < 1 or len(a) > 6 or a[0] == "0":
+        return -1
+    for ch in a:
+        if ch not in "0123456789":
+            return -1
+    n = int(a)
+    if n < lo or n > hi:
+        return -1
+    return n
+
+def hexid(a, n):
+    if len(a) != n:
+        return False
+    for ch in a:
+        if ch not in "0123456789abcdef":
+            return False
+    return True
+
+def path_ok(a):
+    return a.startswith("/") and "\n" not in a and len(a) < 4096
+
+ARGV = sys.argv[1:]
+NONCE = ARGV[1] if len(ARGV) > 1 and ARGV[0] == "--id" and hexid(ARGV[1], 32) else ""
+DIR = ARGV[2] if NONCE and len(ARGV) > 2 and path_ok(ARGV[2]) and os.path.isdir(ARGV[2]) else ""
+
+def put(name, line):
+    final = os.path.join(DIR, NONCE + "." + name)
+    tmp = final + ".tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        try:
+            os.write(fd, (line + "\n").encode("ascii"))
+        finally:
+            os.close(fd)
+        os.rename(tmp, final)
+    except OSError:
+        pass
+
+def usage():
+    if NONCE and DIR:
+        put("end", "usage")
+    os._exit(RC_USAGE)
+
+if len(ARGV) != 14 or not NONCE or not DIR:
+    usage()
+BOX_PORT = num(ARGV[3], 1, 65535)
+FIRST = num(ARGV[4], 1024, 65535)
+LAST = num(ARGV[5], 1024, 65535)
+DOCKER = ARGV[6]
+CID = ARGV[7]
+CAP = num(ARGV[8], 1, 256)
+BURST = num(ARGV[9], 1, 100000)
+RATE = num(ARGV[10], 1, 100000)
+GRACE = num(ARGV[11], 1, 3600)
+LOG = ARGV[12]
+BOX_PROG = ARGV[13]
+if BOX_PORT < 0 or FIRST < 0 or LAST < FIRST or LAST - FIRST > 99:
+    usage()
+if not path_ok(DOCKER) or not os.path.isfile(DOCKER) or not os.access(DOCKER, os.X_OK):
+    usage()
+if not hexid(CID, 64) or CAP < 0 or BURST < 0 or RATE < 0 or GRACE < 0:
+    usage()
+if not path_ok(LOG) or not BOX_PROG:
+    usage()
+EXEC_ARGV = [DOCKER, "exec", "-i", "-u", "coder", CID, "/usr/bin/python3", "-I", "-S", "-c", BOX_PROG, str(BOX_PORT)]
+
+LOGFD = -1
+LOGGED = 0
+try:
+    LOGFD = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+except OSError:
+    LOGFD = -1
+
+def log(words):
+    global LOGGED
+    if LOGFD < 0:
+        return
+    line = ("[open-relay " + time.strftime("%H:%M:%S") + " " + NONCE[:8] + "] " + words + "\n").encode("ascii", "replace")
+    if LOGGED + len(line) > LOG_MAX:
+        return
+    try:
+        os.write(LOGFD, line)
+        LOGGED += len(line)
+    except OSError:
+        pass
+
+def word(e):
+    return errno.errorcode.get(e, "EUNKNOWN")
+
+def probe(fam, addr, port):
+    try:
+        s = socket.socket(fam, socket.SOCK_STREAM)
+    except OSError as e:
+        if fam == socket.AF_INET6 and e.errno in NO_V6_PROBE:
+            return 0
+        return e.errno or errno.EIO
+    s.settimeout(PROBE_SECS)
+    try:
+        s.connect((addr, port))
+    except socket.timeout:
+        s.close()
+        return errno.EADDRINUSE
+    except OSError as e:
+        s.close()
+        if e.errno == errno.ECONNREFUSED:
+            return 0
+        if fam == socket.AF_INET6 and e.errno in NO_V6_PROBE:
+            return 0
+        return e.errno or errno.EIO
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    except OSError:
+        pass
+    s.close()
+    return errno.EADDRINUSE
+
+def take(port):
+    s4 = None
+    s6 = None
+    try:
+        s4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s4.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s4.bind(("127.0.0.1", port))
+        s4.listen(BACKLOG)
+        try:
+            s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        except OSError as e:
+            if e.errno in NO_V6:
+                return s4, None
+            raise
+        s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        s6.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s6.bind(("::1", port))
+        except OSError as e:
+            if e.errno in NO_V6:
+                s6.close()
+                return s4, None
+            raise
+        s6.listen(BACKLOG)
+        return s4, s6
+    except OSError:
+        if s4 is not None:
+            s4.close()
+        if s6 is not None:
+            s6.close()
+        raise
+
+def search():
+    other = 0
+    for port in range(FIRST, LAST + 1):
+        held = probe(socket.AF_INET, "127.0.0.1", port)
+        if held == 0:
+            held = probe(socket.AF_INET6, "::1", port)
+        if held != 0:
+            if held != errno.EADDRINUSE:
+                other = held
+            continue
+        try:
+            s4, s6 = take(port)
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                other = e.errno or errno.EIO
+            continue
+        return port, s4, s6, other
+    return 0, None, None, other
+
+def rst(c):
+    try:
+        c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    except OSError:
+        pass
+    try:
+        c.close()
+    except OSError:
+        pass
+
+STATS = {"accepted": 0, "refused_cap": 0, "refused_bucket": 0, "reset": 0, "killed": 0}
+
+def counts():
+    return " ".join(k + "=" + str(STATS[k]) for k in ("accepted", "refused_cap", "refused_bucket", "reset", "killed"))
+
+class Conn(object):
+    def __init__(self, c, p):
+        self.c = c
+        self.p = p
+        self.cfd = c.fileno()
+        self.ifd = p.stdin.fileno()
+        self.ofd = p.stdout.fileno()
+        self.efd = p.stderr.fileno()
+        c.setblocking(False)
+        os.set_blocking(self.ifd, False)
+        os.set_blocking(self.ofd, False)
+        os.set_blocking(self.efd, False)
+        self.up = bytearray()
+        self.down = bytearray()
+        self.c_eof = False
+        self.c_dead = False
+        self.c_shut = False
+        self.i_open = True
+        self.o_open = True
+        self.e_open = True
+        self.got_out = False
+        self.first_err = b""
+        self.rc = None
+        self.closed_at = None
+        self.rc_at = None
+        self.killed = False
+        self.reg = {}
+
+SEL = selectors.DefaultSelector()
+CONNS = []
+ENDING = False
+END_BY = None
+
+def setreg(fd, ev, data):
+    cur = SEL_REG.get(fd)
+    if ev == 0:
+        if cur is not None:
+            SEL.unregister(fd)
+            del SEL_REG[fd]
+        return
+    if cur is None:
+        SEL.register(fd, ev, data)
+    elif cur != ev:
+        SEL.modify(fd, ev, data)
+    SEL_REG[fd] = ev
+
+SEL_REG = {}
+
+def sync(k):
+    if k.c is not None:
+        ev = 0
+        if not k.c_eof and not k.c_dead and k.i_open and len(k.up) < BUF:
+            ev |= READ
+        if k.down and not k.c_dead:
+            ev |= WRITE
+        setreg(k.cfd, ev, k)
+    if k.i_open:
+        setreg(k.ifd, WRITE if k.up else 0, k)
+    if k.o_open:
+        setreg(k.ofd, READ if len(k.down) < BUF else 0, k)
+    if k.e_open:
+        setreg(k.efd, READ, k)
+
+def close_in(k):
+    if k.i_open:
+        setreg(k.ifd, 0, k)
+        k.i_open = False
+        k.up = bytearray()
+        try:
+            k.p.stdin.close()
+        except OSError:
+            pass
+        k.closed_at = time.monotonic()
+
+def close_out(k):
+    if k.o_open:
+        setreg(k.ofd, 0, k)
+        k.o_open = False
+        try:
+            k.p.stdout.close()
+        except OSError:
+            pass
+
+def close_err(k):
+    if k.e_open:
+        setreg(k.efd, 0, k)
+        k.e_open = False
+        try:
+            k.p.stderr.close()
+        except OSError:
+            pass
+
+def client_gone(k):
+    k.c_dead = True
+    k.down = bytearray()
+    close_in(k)
+    close_out(k)
+
+def shut_client(k):
+    if not k.c_shut and not k.c_dead:
+        k.c_shut = True
+        try:
+            k.c.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+def on_client(k, ev):
+    if ev & READ and not k.c_dead:
+        try:
+            d = k.c.recv(CHUNK)
+        except (BlockingIOError, InterruptedError):
+            d = None
+        except OSError:
+            client_gone(k)
+            return
+        if d is not None:
+            if d:
+                k.up += d
+            else:
+                k.c_eof = True
+                if not k.up:
+                    close_in(k)
+    if ev & WRITE and k.down and not k.c_dead:
+        try:
+            n = k.c.send(k.down)
+        except (BlockingIOError, InterruptedError):
+            n = 0
+        except OSError:
+            client_gone(k)
+            return
+        del k.down[:n]
+        if not k.down and not k.o_open:
+            shut_client(k)
+
+def on_in(k):
+    try:
+        n = os.write(k.ifd, k.up)
+    except (BlockingIOError, InterruptedError):
+        return
+    except OSError:
+        close_in(k)
+        return
+    del k.up[:n]
+    if not k.up and k.c_eof:
+        close_in(k)
+
+def on_out(k):
+    try:
+        d = os.read(k.ofd, CHUNK)
+    except (BlockingIOError, InterruptedError):
+        return
+    except OSError:
+        d = b""
+    if d:
+        k.got_out = True
+        if not k.c_dead:
+            k.down += d
+    else:
+        close_out(k)
+        # With no byte sent the end may yet be a reset (A1-25), which a FIN
+        # sent first would hide from the client.
+        if not k.down and k.got_out:
+            shut_client(k)
+
+def on_err(k):
+    try:
+        d = os.read(k.efd, 4096)
+    except (BlockingIOError, InterruptedError):
+        return
+    except OSError:
+        d = b""
+    if d:
+        if not k.first_err:
+            k.first_err = d[:1]
+    else:
+        close_err(k)
+
+def finish(k):
+    if k.c is not None:
+        setreg(k.cfd, 0, k)
+    close_in(k)
+    close_out(k)
+    close_err(k)
+    if k.c is not None:
+        if (k.rc != 0 and not k.got_out) or k.first_err == b"R":
+            STATS["reset"] += 1
+            rst(k.c)
+        else:
+            shut_client(k)
+            try:
+                for i in range(64):
+                    if not k.c.recv(CHUNK):
+                        break
+            except OSError:
+                pass
+            try:
+                k.c.close()
+            except OSError:
+                pass
+        k.c = None
+    CONNS.remove(k)
+    resume()
+
+def done(k):
+    if k.rc is None:
+        return False
+    if k.killed:
+        return True
+    if k.o_open:
+        return False
+    return not k.down or k.c_dead
+
+def tick(now):
+    for k in list(CONNS):
+        if k.rc is None:
+            k.rc = k.p.poll()
+            if k.rc is not None:
+                k.rc_at = now
+        if k.rc is None and k.closed_at is not None and now - k.closed_at >= GRACE:
+            k.killed = True
+            STATS["killed"] += 1
+            try:
+                k.p.kill()
+            except OSError:
+                pass
+            k.rc = k.p.wait()
+            k.rc_at = now
+        if k.rc is not None and k.o_open and now - k.rc_at >= GRACE:
+            close_out(k)
+        if done(k):
+            finish(k)
+        else:
+            sync(k)
+
+def next_wake(now):
+    t = None
+    for k in CONNS:
+        if k.rc is None and k.closed_at is not None:
+            w = k.closed_at + GRACE - now
+        elif k.rc is not None and k.o_open:
+            w = k.rc_at + GRACE - now
+        else:
+            continue
+        if t is None or w < t:
+            t = w
+    if ENDING:
+        w = END_BY - now
+        if t is None or w < t:
+            t = w
+    if DIRTY[0]:
+        w = LAST_LOG[0] + LOG_EVERY - now
+        if t is None or w < t:
+            t = w
+    if t is not None and t < 0.01:
+        t = 0.01
+    return t
+
+LISTENERS = []
+PAUSED = [False]
+TOKENS = [0.0, 0.0]
+DIRTY = [False]
+LAST_LOG = [0.0]
+
+def pause():
+    if not PAUSED[0]:
+        PAUSED[0] = True
+        for s in LISTENERS:
+            setreg(s.fileno(), 0, s)
+
+def resume():
+    if PAUSED[0] and not ENDING:
+        PAUSED[0] = False
+        for s in LISTENERS:
+            setreg(s.fileno(), READ, s)
+
+def spawn():
+    return subprocess.Popen(EXEC_ARGV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0, close_fds=True, cwd="/")
+
+def on_listener(s, now):
+    for i in range(ACCEPT_TURN):
+        try:
+            c = s.accept()[0]
+        except (BlockingIOError, InterruptedError):
+            return
+        except OSError as e:
+            if e.errno in (errno.EMFILE, errno.ENFILE, errno.ENOBUFS, errno.ENOMEM):
+                pause()
+            return
+        DIRTY[0] = True
+        if len(CONNS) >= CAP:
+            STATS["refused_cap"] += 1
+            rst(c)
+            continue
+        TOKENS[0] = min(float(BURST), TOKENS[0] + (now - TOKENS[1]) * RATE)
+        TOKENS[1] = now
+        if TOKENS[0] < 1:
+            STATS["refused_bucket"] += 1
+            rst(c)
+            continue
+        TOKENS[0] -= 1
+        try:
+            c.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+        try:
+            p = spawn()
+        except OSError:
+            STATS["reset"] += 1
+            rst(c)
+            continue
+        STATS["accepted"] += 1
+        k = Conn(c, p)
+        CONNS.append(k)
+        sync(k)
+
+def begin_end():
+    global ENDING, END_BY
+    if ENDING:
+        return
+    ENDING = True
+    END_BY = time.monotonic() + GRACE + 1
+    setreg(0, 0, None)
+    for s in LISTENERS:
+        setreg(s.fileno(), 0, s)
+        s.close()
+    del LISTENERS[:]
+    for k in CONNS:
+        close_in(k)
+        sync(k)
+
+def leave(word_, rc):
+    for k in list(CONNS):
+        if k.rc is None:
+            STATS["killed"] += 1
+            try:
+                k.p.kill()
+            except OSError:
+                pass
+            try:
+                k.rc = k.p.wait()
+            except OSError:
+                pass
+        k.killed = True
+        finish(k)
+    log("counts " + counts())
+    log("end " + word_)
+    put("end", word_)
+    os._exit(rc)
+
+def main():
+    port, s4, s6, other = search()
+    if port == 0:
+        if other != 0:
+            put("bound", "bindfail " + word(other))
+            log("end bindfail")
+            put("end", "bindfail")
+            os._exit(RC_BINDFAIL)
+        if FIRST == LAST:
+            put("bound", "busy " + str(FIRST))
+            log("end busy")
+            put("end", "busy")
+            os._exit(RC_BUSY)
+        put("bound", "nofree " + str(FIRST) + " " + str(LAST))
+        log("end nofree")
+        put("end", "nofree")
+        os._exit(RC_NOFREE)
+    fams = "4,6" if s6 is not None else "4"
+    LISTENERS.append(s4)
+    if s6 is not None:
+        LISTENERS.append(s6)
+    for s in LISTENERS:
+        s.setblocking(False)
+        setreg(s.fileno(), READ, s)
+    rfd, wfd = os.pipe()
+    os.set_blocking(rfd, False)
+    os.set_blocking(wfd, False)
+    signal.signal(signal.SIGCHLD, lambda n, f: None)
+    signal.set_wakeup_fd(wfd, warn_on_full_buffer=False)
+    setreg(rfd, READ, "chld")
+    setreg(0, READ, None)
+    TOKENS[0] = float(BURST)
+    TOKENS[1] = time.monotonic()
+    LAST_LOG[0] = time.monotonic()
+    log("start box_port=" + str(BOX_PORT) + " host_port=" + str(port) + " families=" + fams + " cap=" + str(CAP))
+    put("bound", "bound " + str(port) + " " + fams + " " + str(os.getpid()))
+    while True:
+        now = time.monotonic()
+        if ENDING and (not CONNS or now >= END_BY):
+            leave("lifeline", RC_END)
+        events = SEL.select(next_wake(now))
+        now = time.monotonic()
+        for key, ev in events:
+            d = key.data
+            if d is None:
+                try:
+                    b = os.read(0, 4096)
+                except (BlockingIOError, InterruptedError):
+                    continue
+                except OSError:
+                    b = b""
+                if not b:
+                    begin_end()
+            elif d == "chld":
+                try:
+                    while os.read(rfd, 512):
+                        pass
+                except OSError:
+                    pass
+            elif isinstance(d, Conn):
+                if d not in CONNS:
+                    continue
+                if d.c is not None and key.fd == d.cfd:
+                    on_client(d, ev)
+                elif d.i_open and key.fd == d.ifd:
+                    on_in(d)
+                elif d.o_open and key.fd == d.ofd:
+                    on_out(d)
+                elif d.e_open and key.fd == d.efd:
+                    on_err(d)
+                if d in CONNS:
+                    sync(d)
+            elif not ENDING:
+                on_listener(d, now)
+        tick(now)
+        if DIRTY[0] and now - LAST_LOG[0] >= LOG_EVERY:
+            DIRTY[0] = False
+            LAST_LOG[0] = now
+            log("counts " + counts())
+
+try:
+    main()
+except BaseException as e:
+    try:
+        log("end error " + type(e).__name__)
+        put("end", "error")
+    finally:
+        for k in CONNS:
+            try:
+                k.p.kill()
+            except OSError:
+                pass
+        os._exit(RC_ERROR)
+'
+
+# Print the first and the last candidate host port for a box port, as two
+# integers (A1-21). With an explicit host port that port is the only one. A box
+# port under 1024 starts at _OPEN_LOW_PORT_BASE, any other at itself. The range
+# is _OPEN_PORT_RANGE long and stops at 65535. Both ports must already be
+# canonical: this only does the sums.
+_open_candidates() {
+  local box_port="$1" host_port="${2:-}" first last
+  if [ -n "$host_port" ]; then
+    printf '%s %s\n' "$host_port" "$host_port"
+    return 0
+  fi
+  first="$box_port"
+  [ "$first" -ge 1024 ] || first="$_OPEN_LOW_PORT_BASE"
+  last=$((first + _OPEN_PORT_RANGE - 1))
+  [ "$last" -le 65535 ] || last=65535
+  printf '%s %s\n' "$first" "$last"
+}
+
+# Fill _OPEN_RELAY_ARGV with the argv of the data plane: the python, its flags,
+# the program and the fourteen arguments described above _OPEN_RELAY_PY. The
+# bounds come from the constants. Arguments: python, id, directory, box port,
+# first host port, last host port, docker client, container id, log.
+_open_relay_argv() {
+  _OPEN_RELAY_ARGV=("$1" -I -S -c "$_OPEN_RELAY_PY" --id "$2" "$3" "$4" "$5" "$6" "$7" "$8"
+    "$_OPEN_MAX_CONNS" "$_OPEN_BUCKET_BURST" "$_OPEN_BUCKET_RATE" "$_OPEN_KILL_GRACE_SECS"
+    "$9" "$_OPEN_BOX_PY")
+}
+
+# Start the data plane in the foreground with the caller's stdin as its
+# lifeline. It takes the arguments of _open_relay_argv and returns the data
+# plane's exit status. Like the python forward of _auth_callback_proxy it runs
+# from / with PYTHONEXECUTABLE and __PYVENV_LAUNCHER__ unset (python reads both
+# in spite of -I), in a subshell of its own, so the caller's directory and
+# environment stay as they were. The caller sends its stdout and stderr where
+# it wants them. Nothing the data plane prints is meant for a user.
+_open_relay_run() {
+  _open_relay_argv "$@"
+  ( cd / && unset PYTHONEXECUTABLE __PYVENV_LAUNCHER__ && exec "${_OPEN_RELAY_ARGV[@]}" )
+}
+
 # Atomically claim the URL pending in the bridge file. Prints the URL and returns
 # 0 if THIS caller won the claim; returns 1 if there was nothing to claim. The
 # rename is atomic, so when several watchers race on the same bridge file (e.g.

@@ -402,9 +402,11 @@ case "$1" in
     # its exit code. This lets a test drive exec_claude's relaunch loop and the
     # login exec end to end without a real daemon. Absent, `docker exec` stays a
     # no-op that exits 0 (the historic behaviour), so nothing else changes.
+    # The script replaces the stub, so the pid the caller holds is the
+    # script's own and a kill of it reaches the script, as with the real
+    # client (the relay of cleat open kills its docker client by pid).
     if [[ -n "${DOCKER_STUB_EXEC_SCRIPT:-}" ]]; then
-      "$DOCKER_STUB_EXEC_SCRIPT" "$@"
-      exit $?
+      exec "$DOCKER_STUB_EXEC_SCRIPT" "$@"
     fi
     ;;
   run)

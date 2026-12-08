@@ -1,0 +1,100 @@
+# The stand-in for one `docker exec` of the relay of cleat open, run by
+# test/fixtures/open_exec through the exec arm of the docker stub
+# (DOCKER_STUB_EXEC_SCRIPT). Its argv starts at the word exec.
+#
+# It refuses every argv but the one the data plane must send (A1-23):
+#   exec -i -u coder <OPEN_EXEC_ID> /usr/bin/python3 -I -S -c <OPEN_EXEC_PROG> <OPEN_EXEC_PORT>
+# A refused argv drains stdin first (until its end or one second without a
+# byte, as the real client consumes stdin) and exits 125 with nothing on
+# stdout. For the right argv it runs the REAL in-box half (OPEN_EXEC_PROG)
+# under this python and pumps its own stdin into the half from the moment it
+# starts. When the half ends it exits with the half's status at once, so bytes
+# the half never read are lost, as with the engine. The half writes straight
+# to this process's stdout and stderr.
+#
+# OPEN_EXEC_PIDS names a directory. Each run writes exec.<pid> there for
+# itself and half.<pid> for the half, so a test counts what is left by pid,
+# never by a pattern over the process table. A refused argv also writes
+# refused.<pid>.
+#
+# OPEN_EXEC_MODE=noread-first: the first run (the one that makes the
+# directory first.d under OPEN_EXEC_PIDS) never reads its stdin, writes
+# nothing and sleeps until it is killed: a box whose half stops reading.
+import os
+import select
+import subprocess
+import sys
+import threading
+import time
+
+
+def mark(name):
+    d = os.environ.get("OPEN_EXEC_PIDS", "")
+    if d:
+        with open(os.path.join(d, name), "w") as f:
+            f.write("")
+
+
+def drain():
+    while True:
+        r = select.select([0], [], [], 1.0)[0]
+        if not r:
+            return
+        try:
+            if not os.read(0, 65536):
+                return
+        except OSError:
+            return
+
+
+def pump(child):
+    try:
+        while True:
+            d = os.read(0, 65536)
+            if not d:
+                break
+            v = memoryview(d)
+            while v:
+                n = os.write(child.stdin.fileno(), v)
+                v = v[n:]
+    except (OSError, ValueError):
+        pass
+    try:
+        child.stdin.close()
+    except (OSError, ValueError):
+        pass
+
+
+def main():
+    me = os.getpid()
+    mark("exec.%d" % me)
+    want = ["exec", "-i", "-u", "coder", os.environ.get("OPEN_EXEC_ID", "x"),
+            "/usr/bin/python3", "-I", "-S", "-c",
+            os.environ.get("OPEN_EXEC_PROG", "x"), os.environ.get("OPEN_EXEC_PORT", "x")]
+    if sys.argv[1:] != want:
+        mark("refused.%d" % me)
+        drain()
+        os._exit(125)
+    if os.environ.get("OPEN_EXEC_MODE", "") == "noread-first":
+        d = os.environ.get("OPEN_EXEC_PIDS", "")
+        first = False
+        if d:
+            try:
+                os.mkdir(os.path.join(d, "first.d"))
+                first = True
+            except OSError:
+                first = False
+        if first:
+            while True:
+                time.sleep(3600)
+    child = subprocess.Popen([sys.executable, "-I", "-S", "-c", want[9], want[10]],
+                             stdin=subprocess.PIPE, bufsize=0, close_fds=True)
+    mark("half.%d" % child.pid)
+    t = threading.Thread(target=pump, args=(child,))
+    t.daemon = True
+    t.start()
+    rc = child.wait()
+    os._exit(rc if rc >= 0 else 128 - rc)
+
+
+main()

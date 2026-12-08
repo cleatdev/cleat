@@ -89,6 +89,7 @@ EGRESS_ENGINE_BATS="$REPO_ROOT/test/unit/egress_engine.bats"
 EGRESS_UI_BATS="$REPO_ROOT/test/unit/egress_ui.bats"
 UI_KIT_BATS="$REPO_ROOT/test/unit/ui_kit.bats"
 OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
+OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
 EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
 EGRESS_BROKER_BATS="$REPO_ROOT/test/unit/egress_broker.bats"
@@ -29205,6 +29206,241 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_inbox_refused_byte" "the in-box half says R and exits with its refused code" "$CLI" "$OPEN_BATS"
+
+# ── cleat open, round 1a: the relay ─────────────────────────────────────────
+# The in-box half (_OPEN_BOX_PY) and the data plane (_OPEN_RELAY_PY) are
+# python held in bash constants, so each entry anchors on a line of the one
+# program it breaks. Their tests run the programs for real on the loopback
+# against test/fixtures/open_exec (A1-17 to A1-29, K1, K2, K5, K7 b, K8, K14).
+
+# R-4: the in-box half connects before it reads one byte of its stdin.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^srv = None$/srv = os.read(0, 1) and None/
+}
+SED
+try "open_inbox_connect_before_read" "an 8 KiB POST in one write reaches a server on 127.0.0.1 only whole" "$CLI" "$OPEN_BATS"
+
+# R-4: the in-box half tries ::1 when 127.0.0.1 refuses.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/, (socket.AF_INET6, "::1")//
+}
+SED
+try "open_inbox_tries_v6" "an 8 KiB POST in one write reaches a server on ::1 only whole" "$CLI" "$OPEN_BATS"
+
+# K2, G = 0: the in-box half ends at the first end of its stdin.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^            if GRACE == 0:$/            if GRACE < 0:/
+  s/^            until = time.monotonic() + GRACE$/            until = None/
+}
+SED
+try "open_inbox_ends_at_eof" "the in-box half says C and ends 0 at the first end of its stdin" "$CLI" "$OPEN_BATS"
+
+# K2: the in-box half takes a canonical port only.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/ or a\[0\] == "0":$/:/
+}
+SED
+try "open_inbox_usage" "the in-box half refuses an argument that is not a canonical port" "$CLI" "$OPEN_BATS"
+
+# K2: the in-box half says R when neither loopback answered.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^    say(b"R")$/    say(b"C")/
+}
+SED
+try "open_inbox_refused_byte" "the in-box half says R and exits with its refused code" "$CLI" "$OPEN_BATS"
+
+# 4.1.2, A1-20: the relay binds 127.0.0.1, never a wildcard.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/s4.bind(("127.0.0.1", port))/s4.bind(("0.0.0.0", port))/
+}
+SED
+try "open_bind_v4_loopback" "the relay listens on 127.0.0.1 and ::1 of one port and nothing else" "$CLI" "$OPEN_BATS"
+
+# 4.1.2, A1-20: the relay binds ::1, never a wildcard.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/s6.bind(("::1", port))/s6.bind(("::", port))/
+}
+SED
+try "open_bind_v6_loopback" "the relay listens on 127.0.0.1 and ::1 of one port and nothing else" "$CLI" "$OPEN_BATS"
+
+# R-2: the relay serves more than one connection.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if len(CONNS) >= CAP:$/        if STATS["accepted"] >= 1 or len(CONNS) >= CAP:/
+}
+SED
+try "open_relay_multi_conn" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# A1-23: exactly one exec per connection.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^            p = spawn()$/            p = spawn() if spawn() else None/
+}
+SED
+try "open_one_exec_per_conn" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# A1-23, L-8: the exec names the container by its id.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/"-u", "coder", CID,/"-u", "coder", "cleat-box",/
+}
+SED
+try "open_exec_by_id" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# R-10: the exec runs as coder, never as root.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/"exec", "-i", "-u", "coder", CID,/"exec", "-i", CID,/
+}
+SED
+try "open_exec_as_coder" "a second and a tenth connection and six at once each get their own body" "$CLI" "$OPEN_BATS"
+
+# R-3, A1-27: no timer ends a connection that sits idle.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        self.closed_at = None$/        self.closed_at = time.monotonic()/
+}
+SED
+try "open_no_idle_timeout" "a connection held idle past every timer still carries bytes" "$CLI" "$OPEN_BATS"
+
+# R-6, A1-26: the cap of open connections.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if len(CONNS) >= CAP:$/        if False:/
+}
+SED
+try "open_cap_enforced" "past the cap a connection is reset at once and a freed slot serves again" "$CLI" "$OPEN_BATS"
+
+# K7 b: the token bucket on new execs.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if TOKENS\[0\] < 1:$/        if False:/
+}
+SED
+try "open_bucket_enforced" "past the token bucket a connection is reset at accept and served again" "$CLI" "$OPEN_BATS"
+
+# A1-27: a docker client that runs on after its stdin closed is killed.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/now - k.closed_at >= GRACE:$/now - k.closed_at >= GRACE * 1000:/
+}
+SED
+try "open_kill_grace" "a docker client that runs on after its stdin closed is killed after the kill grace" "$CLI" "$OPEN_BATS"
+
+# A1-28: every ended child is reaped within a turn of the loop.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^            k.rc = k.p.poll()$/            k.rc = None/
+}
+SED
+try "open_reap_each_turn" "200 connections leave no stand-in and no in-box half behind" "$CLI" "$OPEN_BATS"
+
+# H-1, A1-20: a port held on ::1 is busy, only a ::1 that cannot exist is not.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /s6.bind(("::1", port))/,/return s4, None/s/if e.errno in NO_V6:/if True:/
+}
+SED
+try "open_port_busy_v6" "a port held on ::1 only is passed over, by a listener and by a bare bind" "$CLI" "$OPEN_BATS"
+
+# H-2, C-2: an explicit host port that is held is an error, never a remap.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if FIRST == LAST:$/        if False:/
+}
+SED
+try "open_explicit_busy_is_error" "an explicit host port that is held answers busy and binds nothing" "$CLI" "$OPEN_BATS"
+
+# F-2: no byte of traffic in the log.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^                k.up += d$/                k.up += d if log(str(d)) is None else d/
+}
+SED
+try "open_log_no_bytes" "no byte of traffic reaches a file the relay wrote" "$CLI" "$OPEN_BATS"
+
+# K1, F1 of the hostile read: a connection the box refused resets that
+# connection and nothing more.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def finish(k):$/,/^def done(k):$/s/STATS\["reset"\] += 1/begin_end()/
+}
+SED
+try "open_refused_keeps_forward" "a box port nothing listens on resets the client fast and the same relay serves" "$CLI" "$OPEN_BATS"
+
+# R-5, A1-25: no FIN goes to the client before the exit code says whether
+# the end is a reset. Found while the round was built: the client read an
+# end of file where the reset was meant.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if not k.down and k.got_out:$/        if not k.down:/
+}
+SED
+try "open_reset_before_fin" "a box port nothing listens on resets the client fast and the same relay serves" "$CLI" "$OPEN_BATS"
+
+# K5: every pipe of an exec is non-blocking, so a box that stops reading
+# stalls its own connection only.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /os.set_blocking(self.ifd, False)/d
+}
+SED
+try "open_writes_nonblocking" "an in-box half that stops reading stalls only its own connection" "$CLI" "$OPEN_BATS"
+
+# A1-19: the end of the lifeline ends the relay.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def main():$/,/^try:$/s/^                    begin_end()$/                    pass/
+}
+SED
+try "open_lifeline_ends_relay" "the end of the lifeline ends an idle relay" "$CLI" "$OPEN_BATS"
+
+# A1-19: at the end of the lifeline both listeners close at once.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def begin_end():$/,/^def leave/s/^        s.close()$/        pass/
+}
+SED
+try "open_lifeline_closes_listeners" "an in-box half that stops reading stalls only its own connection" "$CLI" "$OPEN_BATS"
+
+# A1-28: the relay keeps no descriptor it inherited.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^os.closerange(3, 1024)$/pass/
+}
+SED
+try "open_fd_hygiene" "the relay does not keep a descriptor it inherited" "$CLI" "$OPEN_BATS"
+
+# A1-18: a port of the relay with a leading zero is refused before a bind.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^    if len(a) < 1 or len(a) > 6 or a\[0\] == "0":$/    if len(a) < 1 or len(a) > 6:/
+}
+SED
+try "open_relay_args_canonical" "each malformed argument of the relay is refused before anything is bound" "$CLI" "$OPEN_BATS"
+
+# A1-18: the docker client of the relay is an absolute path of an executable.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^if not path_ok(DOCKER) or not os.path.isfile(DOCKER) or not os.access(DOCKER, os.X_OK):$/if False:/
+}
+SED
+try "open_relay_docker_absolute" "each malformed argument of the relay is refused before anything is bound" "$CLI" "$OPEN_BATS"
+
+# A1-21: a box port under 1024 gets host ports from 8080.
+cat > "$SED_TMP" << 'SED'
+/^_open_candidates()/,/^}$/{
+  /-ge 1024 \] || first=/d
+}
+SED
+try "open_candidates_range" "_open_candidates gives the range of A1-21" "$CLI" "$OPEN_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

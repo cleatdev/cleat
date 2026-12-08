@@ -1029,7 +1029,11 @@ run in every CI run of the release branch from the second on.
   bottle (lint, real, facts) and the engine cases in that bottle. It installs socat before the
   sign-in step. It has been green from the fourth run on. The Claude step should stay advisory
   for as long as the image does not pin Claude Code: a new Claude Code can turn it red or blind
-  with no change in the repository.
+  with no change in the repository. Its last step prints the case log of every failed case of
+  the engine, owned, Claude and sign-in layers whole, each line cut at 260 columns, found by its
+  `.fail` file: the engine's in `engine-evidence/` that `check.sh` copies out of the bottle, the
+  others under the runner's home. It prints "no failed case left a log" when there is none and
+  never fails the job (added 2026-12-08, after G09 failed once with its evidence in the bottle).
 
 The suite legs install tmux, which the screen tests need. The maintainer ruled on 2026-11-29
 that this project may run Docker Desktop in CI under its free terms.

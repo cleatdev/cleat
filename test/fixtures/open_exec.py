@@ -17,6 +17,9 @@
 # never by a pattern over the process table. A refused argv also writes
 # refused.<pid>.
 #
+# When its stdin ends it writes eof.<pid> of its own pid there, so a test
+# sees which stand-ins were told the connection is over.
+#
 # OPEN_EXEC_MODE=noread-first: the first run (the one that makes the
 # directory first.d under OPEN_EXEC_PIDS) never reads its stdin, writes
 # nothing and sleeps until it is killed: a box whose half stops reading.
@@ -52,6 +55,7 @@ def pump(child):
         while True:
             d = os.read(0, 65536)
             if not d:
+                mark("eof.%d" % os.getpid())
                 break
             v = memoryview(d)
             while v:

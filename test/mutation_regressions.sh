@@ -29400,6 +29400,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_buffer_bound_down" "the data plane holds at most 64 KiB per direction" "$CLI" "$OPEN_BATS"
 
+# A1-19, B2 b of round 1b: the end of the lifeline closes the stdin of every
+# exec, so no docker client waits for the kill grace.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  /^def begin_end():$/,/^def leave/s/^        close_in(k)$/        pass/
+}
+SED
+try "open_lifeline_closes_every_exec" "the end of the lifeline closes the stdin of every exec" "$CLI" "$OPEN_BATS"
+
 # A1-28: the relay keeps no descriptor it inherited.
 cat > "$SED_TMP" << 'SED'
 /^_OPEN_RELAY_PY='/,/^'$/{

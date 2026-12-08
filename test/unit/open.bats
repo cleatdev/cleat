@@ -541,6 +541,37 @@ compile(src, "prog", "exec")' <<< "$src"
   assert_success
 }
 
+@test "open: the end of the lifeline closes the stdin of every exec, so each in-box half ends by itself (A1-19)" {
+  local p b i cli
+  b="$(_open_free 1)"
+  _open_srv 127.0.0.1 "$b"
+  p="$(_open_free 3)"
+  # A grace far longer than the wait below: a relay that only kills its
+  # docker clients at the end of the grace fails here.
+  _OPEN_KILL_GRACE_SECS=30
+  _open_relay "$p" $((p + 2)) "$b"
+  for i in 1 2 3; do
+    python3 "$FX/open_cli.py" hold 127.0.0.1 "$OPEN_HP" "$TEST_TEMP/up.$i" > /dev/null 2>&1 &
+    cli=$!
+    echo "$cli" >> "$KILLS"
+  done
+  for i in 1 2 3; do
+    run _open_poll 10 test -f "$TEST_TEMP/up.$i"
+    assert_success
+  done
+  run _open_count exec
+  assert_output "3"
+  _open_cut
+  run _open_poll 3 _open_gone "$OPEN_RPID"
+  assert_success
+  run _open_count eof
+  assert_output "3"
+  run _open_end_is lifeline
+  assert_success
+  run grep "counts" "$TEST_TEMP/fw/open.log"
+  assert_output --partial "killed=0"
+}
+
 @test "open: an in-box half that stops reading stalls only its own connection and the lifeline still ends the relay (K5)" {
   _need_v6
   local p b

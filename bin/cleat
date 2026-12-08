@@ -17512,14 +17512,15 @@ _egress_status_no_editor() {             # <cname>
 
 # Off a terminal a block of many lines is taken whole and written at once.
 # Written line by line into the user's pipe, a reader that left early (head)
-# failed the next write: cleat died of SIGPIPE, or said "write error: Broken
-# pipe" where SIGPIPE was ignored when it started (bash 3.2 and bash 5 alike,
-# measured on Linux). The function runs in a command substitution with the
-# errexit of its caller, set there outside any list that would mute it. A
-# trap keeps its status and every byte, the blank line at the end too, which
-# a substitution would drop. The write runs in a subshell whose stderr goes
-# nowhere, so a reader that left ends that subshell alone and the status
-# stays the function's. On a terminal the lines go out as they are made.
+# failed the next write and cleat died of SIGPIPE. bash 3.2 said "write error:
+# Broken pipe" first, since main sets a trap on EXIT (bash 5 says nothing).
+# Where SIGPIPE was ignored on entry both shells say it. The function runs
+# in a command substitution with the errexit of its caller, set there outside
+# any list that would mute it. A trap keeps its status and every byte, the
+# blank line at the end too, which a substitution would drop. The write runs
+# in a subshell whose stderr goes nowhere, so a reader that left ends that
+# subshell alone and the status stays the function's. On a terminal the lines
+# go out as they are made.
 _egress_print_whole() {                  # <function> [args...]
   if [ -t 1 ]; then
     "$@"

@@ -170,10 +170,11 @@ _plain() { printf '%s' "$1" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g'; }
 # config is $TEST_TEMP/xdg/cleat/config). head's line lands in
 # $TEST_TEMP/pipe.out and cleat's stderr in $TEST_TEMP/pipe.err. The status is
 # the pipeline's. Every docker call answers 0.2 seconds late, so head has left
-# before cleat writes again. With PIPE_IGNORED=1 cleat starts with SIGPIPE
-# ignored, as a parent can hand it over: a failed write then says "write
-# error: Broken pipe" under bash 3.2 and bash 5 alike, where with the default
-# both die of the signal.
+# before cleat writes again. With SIGPIPE at its default a failed write kills
+# cleat. bash 3.2 says "write error: Broken pipe" before it dies because cleat
+# sets a trap on EXIT (bash 5 dies without a word). With PIPE_IGNORED=1
+# cleat starts with SIGPIPE ignored, as a parent can hand it over: both shells
+# then say the words.
 egress_real_into_head() {
   mkdir -p "$TEST_TEMP/xdg/cleat"
   env PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME="$TEST_TEMP/xdg" \

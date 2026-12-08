@@ -166,7 +166,9 @@ def cap(addr, port, n):
     print("held " + str(n))
     # The relay accepts the one past the cap and resets it at once. The
     # reset can land inside connect() itself, which then raises
-    # ECONNRESET: that is the same reset, read at 0 ms.
+    # ECONNRESET: that is the same reset, read at 0 ms. It can also land
+    # after connect() and before the send, which then raises ECONNRESET or
+    # EPIPE and clears the error, so a recv() after it would read an EOF.
     try:
         c = conn(addr, port)
     except OSError as e:
@@ -176,9 +178,12 @@ def cap(addr, port, n):
     else:
         try:
             c.sendall(b"STREAM\n")
-        except OSError:
-            pass
-        how, ms = outcome(c)
+        except OSError as e:
+            if e.errno not in (errno.ECONNRESET, errno.EPIPE):
+                raise
+            how, ms = "reset", 0
+        else:
+            how, ms = outcome(c)
         c.close()
     print("over " + how + (" fast" if ms < 2000 else " slow"))
     held.pop().close()

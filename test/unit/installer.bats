@@ -16,6 +16,11 @@ CLIEOF
 
   # Copy installer into fake repo (it uses BASH_SOURCE to find bin/cleat)
   cp "$PROJECT_ROOT/install.sh" "$FAKE_REPO/install.sh"
+  # The scan for other installs reads the two Homebrew prefixes whatever PATH
+  # says. A keg of the developer's own there (/opt/homebrew/bin on a Mac with
+  # Apple Silicon) refused every install of these tests. The copy scans PATH,
+  # /usr/local/bin and the test's own ~/.local/bin.
+  sed -i.bak -e '/^\/opt\/homebrew\/bin$/d' -e '/^\/home\/linuxbrew\/\.linuxbrew\/bin$/d' "$FAKE_REPO/install.sh" && rm -f "$FAKE_REPO/install.sh.bak"
 
   # Override BIN_DIR to a writable temp location (avoid needing sudo)
   FAKE_BIN="$TEST_TEMP/bin"
@@ -325,7 +330,8 @@ _plant_git_install() {
 # suggests python3 where it is missing. A note, never an error.
 
 # A PATH that holds every program of this one but python3, or with a stand-in
-# python3 when $2 is given.
+# python3 when $2 is given. Never cleat: an installed one would be a second
+# install to the installer under test, which then stops before its end.
 _nopy_path() {                           # <dir> [with-python3]
   local farm="$1" d f IFS=:
   mkdir -p "$farm"
@@ -333,6 +339,7 @@ _nopy_path() {                           # <dir> [with-python3]
     [ -d "$d" ] || continue
     for f in "$d"/*; do
       [ -x "$f" ] || continue
+      [ "${f##*/}" != cleat ] || continue
       [ -e "$farm/${f##*/}" ] || ln -s "$f" "$farm/${f##*/}"
     done
   done

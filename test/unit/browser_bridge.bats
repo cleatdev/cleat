@@ -1490,6 +1490,9 @@ EOF
   local dir="$TEST_TEMP/clip"; mkdir -p "$dir"
   _extract_callback_port() { echo "5555"; return 0; }
   _auth_callback_proxy() { touch "$TEST_TEMP/proxy_started"; }
+  # The port is the fixture's, never the host's: a process of Docker Desktop
+  # listens on 5555 of a Mac's loopback, where the real check says taken.
+  _port_in_use() { return 1; }
   _browser_watcher "$dir" "true" "mybox" "auto" "1" >/dev/null 2>&1 &
   local wpid=$!
   sleep 0.7

@@ -2598,6 +2598,72 @@ allow = extra.example.com"
   assert_output --regexp "\[✔\] github"
 }
 
+@test "egress picker: a window too small says so once before the typed picker, at open and when it becomes too small while the editor stands" {
+  # Until 2026-12 the typed picker came with no word and read as a crash.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  local size
+  # At open: rows too few, then columns too few.
+  for size in "10 110" "40 59"; do
+    _rows_of $size
+    _keys QUIT
+    _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, then the typed
+    # picker's own blank line and its title.
+    run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' "$TEST_TEMP/out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 "  Cleat egress (what every box may reach)"
+  done
+  # While the list stands: once, after the frame was erased.
+  _rows_of 30
+  _keys DOWN OTHER DOWN
+  _ui_key() {
+    _UI_KEY="$(ui_keys_next)"
+    if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; fi
+  }
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/out"
+  assert_output 1
+  run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Cleat egress/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/out"
+  assert_output 1
+  # While a typed field stands: the field ends, then the editor finds no
+  # room, erases its frame and says so once.
+  _rows_of 30
+  _keys DOWN SPACE
+  eval "$(declare -f _ui_field_echo | sed '1s/_ui_field_echo/_eg_echo_real/')"
+  _ui_field_echo() { _rows_of 15; _eg_echo_real; }
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< $'g\nq'
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c 'Find a pack >' "$TEST_TEMP/out"
+  assert_output 1
+  # A screen that closes for another reason says nothing.
+  _rows_of 30
+  _keys QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 0
+}
+
+@test "egress picker: where the terminal is why no editor is drawn nothing is said and the typed picker is the same bytes" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _rows_of 10 59
+  _egress_picker_text "" > "$TEST_TEMP/plain.out" <<< "q"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    _keys QUIT
+    _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/out"
+    assert_success
+  done
+}
+
 @test "egress picker: a resize is measured at the next key, with no signal to say so" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30

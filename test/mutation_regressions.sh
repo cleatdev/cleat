@@ -29180,6 +29180,53 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_kit_copy_one_name" "the description and README.md name the same worker model" "$CLI" "$KITS_BATS"
 
+# vNEXT: a screen whose window got too small handed over to its plain form
+# without a word. The line taken out, or said where the terminal is the
+# reason, fails the tests that hold it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_too_small()/,/^}$/{
+  /_ui_say info "The window is too small to draw this screen/d
+}
+SED
+try "vnext_small_line_regr" "a screen whose window got too small handed over to its plain form without a word" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_too_small()/,/^}$/{
+  /_ui_say info "The window is too small to draw this screen/d
+}
+SED
+try "vnext_small_line_kit" "a window too small is said once and only where the size is why" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  s/^  _UI_SAY_SMALL=0$/  _UI_SAY_SMALL=1/
+}
+SED
+try "vnext_small_reason_regr" "a screen whose window got too small handed over to its plain form without a word" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_can_draw()/,/^}$/{
+  s/^  _UI_SAY_SMALL=0$/  _UI_SAY_SMALL=1/
+}
+SED
+try "vnext_small_reason_session" "where the terminal is why no list is drawn nothing is said" "$CLI" "$SESSIONS_BATS"
+
+# vNEXT: the rows of the plain lists wrapped in a window too narrow for the
+# screen. The cut taken out fails the tests that hold it.
+cat > "$SED_TMP" << 'SED'
+/^_ui_room()/,/^}$/{
+  s/^  _UI_T=[$](( _UI_COLS - 1 ))$/  _UI_T=0/
+}
+SED
+try "vnext_plain_rows_cut_regr" "the rows of the plain list of cleat session wrapped in a window too narrow" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_room()/,/^}$/{
+  s/^  _UI_T=[$](( _UI_COLS - 1 ))$/  _UI_T=0/
+}
+SED
+try "vnext_plain_rows_cut_account" "on a terminal the rows of the plain list are cut to the window" "$CLI" "$ACCOUNTS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

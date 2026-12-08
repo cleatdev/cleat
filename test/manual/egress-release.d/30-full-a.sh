@@ -1496,6 +1496,7 @@ st_2_13a() {
   sp=$(xquiet rz); bytes="${sp%% *}"
   expect_eq "nothing redraws on the resize itself (bytes in the second after it)" "$bytes" "0"
   expect_contains "the next key drops to the typed form" "A host name adds it."   # bin/cleat:17545
+  expect_contains "a line says why before the typed form" "The window is too small to draw this screen. Its plain form follows."
   expect_contains "q in the typed form: Cancelled" "▸ Cancelled."                     # bin/cleat:17593
   check_note "the redraw waits for a key after a resize"
   p30_item_end 9
@@ -1633,7 +1634,7 @@ Never save in this pass: never Enter on the list." "The cursor stops when you le
   while :; do
     t_run t1 eg-smoke "cleat egress"
     ask editor-resize T1 "Click T1 (the editor is open at 24 rows) and drag the window shorter than 22 rows. Nothing redraws yet: a resize only sets a flag. Press the down arrow (never q, Esc, Enter or space here). The typed form appears. Type q and press Enter." \
-      "The typed list, which ends with: done saves. q leaves. Then after q: ▸ Cancelled." "Did it drop to the typed form and leave with Cancelled?"
+      "The line: ▸ The window is too small to draw this screen. Its plain form follows. Under it the typed list, which ends with: done saves. q leaves. Then after q: ▸ Cancelled." "Did it drop to the typed form and leave with Cancelled?"
     r=$?
     p30_t1_size 24 80 || say_do T1 "Drag T1 back to 24 rows (stty size prints 24 80)."
     [ "$r" = 5 ] || break

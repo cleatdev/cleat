@@ -118,6 +118,17 @@ _widest_budget() {   # $1 = a file of frame lines
     | awk '{ n = length($0); if (n > m) m = n } END { print m + 0 }'
 }
 
+# Widest line of a file by the kit's own budget of columns (_ui_width): two
+# for a character a terminal may draw wide, a title's CJK among them.
+_rows_widest() {   # $1 = a file of plain lines
+  local l m=0
+  while IFS= read -r l; do
+    _ui_width "$l"
+    if [ "$_UI_T" -gt "$m" ]; then m="$_UI_T"; fi
+  done < "$1"
+  echo "$m"
+}
+
 # ── the UUID allowlist ─────────────────────────────────────────────────────
 
 @test "sessions: accepts a real session uuid" {
@@ -1492,6 +1503,102 @@ Rename"
   assert_output 0
 }
 
+@test "sessions: a window too small says so once before the plain list, at open and when it becomes too small while the list stands" {
+  # Until 2026-12 the plain list came with no word and read as a crash.
+  _mk_rows 3
+  local size
+  # At open: too few rows, then too few columns.
+  for size in "8 100" "24 39"; do
+    eval "_term_rows() { echo ${size% *}; }; _term_cols() { echo ${size#* }; }"
+    _tui_keys QUIT
+    _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+    run ui_small_count "$TEST_TEMP/tui.out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, before the head.
+    run _shown "$TEST_TEMP/tui.out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 "  Claude sessions (proj)"
+  done
+  # While the list stands and while the menu stands: once, after the frame
+  # was erased and before the head of the plain list.
+  for size in "DOWN RESIZE:24x30" "ENTER RESIZE:8x100"; do
+    _term_rows() { echo 24; }; _term_cols() { echo 100; }
+    _tui_keys_resizing $size DOWN QUIT
+    _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+    run ui_small_count "$TEST_TEMP/tui.out"
+    assert_output 1
+    run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/tui.out"
+    assert_output 1
+    run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Claude sessions/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/tui.out"
+    assert_output 1
+  done
+  # A screen that closes for another reason says nothing.
+  _term_rows() { echo 24; }; _term_cols() { echo 100; }
+  _tui_keys QUIT
+  _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+  run ui_small_count "$TEST_TEMP/tui.out"
+  assert_output 0
+}
+
+@test "sessions: where the terminal is why no list is drawn nothing is said and the plain list is the same bytes" {
+  _mk_rows 3
+  _term_rows() { echo 8; }; _term_cols() { echo 39; }
+  _sessions_picker_plain "$SDIR" "$TEST_TEMP/proj" "main" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/plain.out"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    _tui_keys QUIT
+    _sessions_picker_tui "$SDIR" "$TEST_TEMP/proj" "main" "cleat-x" "$TEST_TEMP/rows" 3 > "$TEST_TEMP/tui.out"
+    run ui_small_count "$TEST_TEMP/tui.out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/tui.out"
+    assert_success
+  done
+}
+
+@test "sessions: on a terminal the rows of the plain list are cut to the window by columns, off one they are whole" {
+  ui_utf8
+  _mk_session "$U1"
+  _mk_session "$U2"
+  # A title of wide characters and one of ASCII, each longer than a window.
+  printf '1\t1\t%s\t%s\n2\t1\t%s\t%s\n' "$U1" "漢字のタイトルはとても長いのでこの窓には収まりません" "$U2" "an ascii title that is much longer than the window it is printed in" > "$TEST_TEMP/rows"
+  local plain=$'s/\033\\[[0-9;]*m//g'
+  # Off a terminal: whole, the bytes of the row as before.
+  _is_tty() { return 1; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR"
+  run sed "$plain" <<< "$output"
+  assert_output --partial "  an ascii title that is much longer than the window it is printed in"
+  assert_output --partial "漢字のタイトルはとても長いのでこの窓には収まりません"
+  # On a terminal that told its size: each row ends before the last column,
+  # by the columns the kit budgets, cut with … and never through a character.
+  _is_tty() { return 0; }
+  local cols
+  for cols in 60 39 30 20; do
+    _term_size() { printf '24 %s' "$cols"; }
+    _sessions_picker_text "$TEST_TEMP/rows" 2 "$SDIR" > "$TEST_TEMP/plain.out"
+    sed "$plain" "$TEST_TEMP/plain.out" | grep -E '^    [0-9]' > "$TEST_TEMP/rows.out" || true
+    run wc -l < "$TEST_TEMP/rows.out"
+    assert_output --regexp '^ *2$'
+    run _rows_widest "$TEST_TEMP/rows.out"
+    assert [ "$output" -le $(( cols - 1 )) ]
+    run grep -c '…$' "$TEST_TEMP/rows.out"
+    assert_output 2
+    # The id stays dim where the row still holds it.
+    if [ "$cols" -ge 40 ]; then
+      run grep -c $'\033\[2m'"${U1:0:8}"$'\033\[0m' "$TEST_TEMP/plain.out"
+      assert_output 1
+    fi
+  done
+  # A row that fits is the same bytes on a terminal as off one.
+  printf '1\t1\t%s\tone\n' "$U1" > "$TEST_TEMP/rows"
+  _term_size() { printf '24 80'; }
+  _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR" > "$TEST_TEMP/on.out"
+  _is_tty() { return 1; }
+  _sessions_picker_text "$TEST_TEMP/rows" 1 "$SDIR" > "$TEST_TEMP/off.out"
+  run cmp "$TEST_TEMP/on.out" "$TEST_TEMP/off.out"
+  assert_success
+}
+
 @test "sessions: a window of 40 columns and 9 rows gets the drawn list, one row or one column less the plain one" {
   # The two boundaries of the drawn screen, each from both sides.
   _mk_session "$U1"
@@ -1529,8 +1636,11 @@ Rename"
   assert_success
   refute_output --partial "$(printf '\033')[J"
   assert_output --partial "Act on it with"
-  # No line of the head is wider than the window it was printed in.
-  printf '%s\n' "$output" | sed -n '1,4p' > "$TEST_TEMP/head.out"
+  # No line of the head is wider than the window it was printed in. The head
+  # is the title and the path under it, below the line that says why.
+  awk '/Claude sessions/ { f = 2 } f && f--' <<< "$output" > "$TEST_TEMP/head.out"
+  run wc -l < "$TEST_TEMP/head.out"
+  assert_output --regexp '^ *2$'
   [ "$(_widest_budget "$TEST_TEMP/head.out")" -le 19 ]
 }
 

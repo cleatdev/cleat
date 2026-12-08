@@ -1457,6 +1457,13 @@ _UI_COLS=80
 # screen said: a region that closes takes its number with it and so does
 # the next question, whatever its answer.
 _UI_MIN_COLS=0
+# 1 when a plain form that follows would follow for the window's size and
+# that has not been said yet: the last _ui_can_draw found a terminal a screen
+# can be drawn on. Its no was then the size and a yes opens a region whose
+# only way to its plain form is a window made too small. _ui_too_small says
+# it once and clears it. 0 on a pipe, on a terminal that takes no escape
+# sequence and on one that told no size, where nothing is said.
+_UI_SAY_SMALL=0
 # The key _ui_key read: UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC OTHER.
 _UI_KEY=""
 # The caller's EXIT trap while a region is open and whether it was chained.
@@ -1693,13 +1700,52 @@ _ui_terminal() {
 # been that narrow from the start. A no keeps nothing, whatever an earlier
 # yes kept: the number is this answer's or nobody's. The rows are the frame
 # function's to hold: only it knows how tall each of its views is.
+#
+# It is also the one place that knows why a screen is not drawn. Where the
+# terminal is the reason it leaves _UI_SAY_SMALL at 0 and the plain form
+# comes with no word. Where the terminal holds a screen it sets it to 1: a
+# no is then the window's size and a yes opens a region that falls to its
+# plain form only for a window made too small (_ui_too_small).
 _ui_can_draw() {                         # <min columns> <min rows>
   _UI_MIN_COLS=0
+  _UI_SAY_SMALL=0
   _ui_terminal || return 1
+  _UI_SAY_SMALL=1
   _ui_measure
   [ "$_UI_COLS" -ge "${1:-1}" ] || return 1
   [ "$_UI_ROWS" -ge "${2:-1}" ] || return 1
   _UI_MIN_COLS="${1:-1}"
+  return 0
+}
+
+# The one line a screen says before its typed form or its plain list when the
+# window is too small to draw it: at open where _ui_can_draw said no for the
+# size. After the frame was erased too, where the window became too small
+# while the screen stood. Until 2026-12 nothing was said and the plain form
+# read as a crash. Said once and only where the size is the reason (the flag
+# _ui_can_draw leaves). A pipe, a terminal that takes no escape sequence and
+# one that told no size get the plain form as they always did. Under one
+# blank line, folded to the window at its spaces and never cut. The plain
+# form brings its own blank line under it.
+_ui_too_small() {
+  [ "$_UI_SAY_SMALL" = 1 ] || return 0
+  _UI_SAY_SMALL=0
+  echo ""
+  _ui_say info "The window is too small to draw this screen. Its plain form follows."
+  return 0
+}
+
+# The columns a row of a plain list may take, into _UI_T: the window's less
+# one where stdout is a terminal that told its size, so a row cut to it
+# (_ui_cut) wraps nowhere in a narrow window. 0 on a pipe, in a file and on a
+# terminal that told no size, where a row is printed whole: a script reads
+# its words.
+_ui_room() {
+  _UI_T=0
+  _is_tty || return 0
+  _term_measured || return 0
+  _ui_measure
+  _UI_T=$(( _UI_COLS - 1 ))
   return 0
 }
 
@@ -21211,6 +21257,7 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
   # A terminal that takes no escape sequence or told no size gets the typed
   # picker, as a window too small for the editor does.
   if ! _ui_can_draw "$_EGRESS_MIN_COLS" $(( _EGRESS_CHROME_LINES + _EGRESS_PANE_LINES + _EGRESS_MIN_PAGE + 1 )) || ! _egress_measure; then
+    _ui_too_small
     _egress_picker_text "$box"
     return $?
   fi
@@ -21224,6 +21271,7 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
     # goes on under the blank line the editor opened with.
     if ! _egress_measure || ! _egress_draw "$_EG_CUR"; then
       _ui_close erase
+      _ui_too_small
       _egress_picker_text "$box"
       return $?
     fi
@@ -31391,6 +31439,7 @@ _sessions_picker_tui() {
   local live_cursor=0 live_offset=0 trash_cursor=0 trash_offset=0
 
   if ! _ui_can_draw "$_SESSIONS_MIN_COLS" "$_SESSIONS_MIN_ROWS"; then
+    _ui_too_small
     _sessions_picker_plain "$sdir" "$project" "$box" "$rowfile" "$total"
     return 0
   fi
@@ -31497,6 +31546,7 @@ _sessions_picker_tui() {
         if ! _sessions_is_uuid "$uuid"; then continue; fi ;;
       small)
         _ui_close erase
+        _ui_too_small
         _sessions_picker_plain "$sdir" "$project" "$box" "$rowfile" "$total"
         return 0 ;;
       *)
@@ -31547,6 +31597,7 @@ _sessions_picker_tui() {
       back) : ;;
       small)
         _ui_close erase
+        _ui_too_small
         _sessions_picker_plain "$sdir" "$project" "$box" "$rowfile" "$total"
         return 0 ;;
       *)
@@ -31560,7 +31611,25 @@ _sessions_picker_tui() {
 # it is. Never through echo -e, which would read a backslash in a title as
 # the start of an escape. The age and the size are cleat's own words in
 # ASCII, each held to nine columns.
-_sessions_plain_row() {                  # <row>
+#
+# Given a room above 0 (_ui_room, a terminal that told its size) the row is
+# cut to it by the kit's count of columns, so no row wraps in a window too
+# narrow for the screen. A row that fits is the same bytes either way. Where
+# the cut reaches the id, what is left of it stays dim.
+_sessions_plain_row() {                  # <row> [<room>]
+  local pre id t
+  if [ "${2:-0}" -gt 0 ]; then
+    printf -v pre '    %-9.9s %9.9s ' "${_SESS_AGE[$1]}" "${_SESS_SIZE[$1]}"
+    id="${_SESS_ID[$1]}"
+    _ui_cut "$pre$id  ${_SESS_TITLE[$1]}" "$2"
+    t="$_UI_T"
+    case "$t" in
+      "$pre$id"*) printf '%s%b%s%b%s\n' "$pre" "$DIM" "$id" "$RESET" "${t#"$pre$id"}" ;;
+      "$pre"?*) printf '%s%b%s%b\n' "$pre" "$DIM" "${t#"$pre"}" "$RESET" ;;
+      *) printf '%s\n' "$t" ;;
+    esac
+    return 0
+  fi
   printf '    %-9.9s %9.9s %b%s%b  %s\n' "${_SESS_AGE[$1]}" "${_SESS_SIZE[$1]}" "$DIM" "${_SESS_ID[$1]}" "$RESET" "${_SESS_TITLE[$1]}"
 }
 
@@ -31574,11 +31643,14 @@ _sessions_plain_row() {                  # <row>
 # row makes the block walk down the screen one line per keypress.
 _sessions_picker_text() {
   local rowfile="$1" total="${2:-0}" sdir="${3:-}"
-  local i=0 tn=0
+  local i=0 tn=0 room
   _sessions_load_rows "$rowfile"
   total="$_SESS_N"
+  # The window as it is where a person reads the rows, 0 for a script.
+  _ui_room
+  room="$_UI_T"
   while [[ $i -lt $_SESS_N ]]; do
-    _sessions_plain_row "$i"
+    _sessions_plain_row "$i" "$room"
     i=$(( i + 1 ))
   done
   if [[ "$total" -gt 0 ]]; then echo ""; fi
@@ -37024,6 +37096,7 @@ _accounts_picker_tui() {
   local live_cursor=0 trash_cursor=0
 
   if ! _ui_can_draw "$_ACCOUNTS_MIN_COLS" "$_ACCOUNTS_MIN_ROWS"; then
+    _ui_too_small
     _accounts_picker_text "$box" "$cname"
     return 0
   fi
@@ -37119,6 +37192,7 @@ _accounts_picker_tui() {
         fi ;;
       small)
         _ui_close erase
+        _ui_too_small
         _accounts_picker_text "$box" "$cname"
         return 0 ;;
       *)
@@ -37168,6 +37242,7 @@ _accounts_picker_tui() {
       back) : ;;
       small)
         _ui_close erase
+        _ui_too_small
         _accounts_picker_text "$box" "$cname"
         return 0 ;;
       *)
@@ -37191,9 +37266,35 @@ _accounts_empty_note() {
   return 0
 }
 
+# One account of the plain list cut to <room> columns, its three lines as
+# _accounts_picker_text prints them on a pipe, cut by the kit's count of
+# columns (_ui_cut). A line that fits is the same bytes as there. What is
+# left of the mark and of the dim part after a cut keeps its colour.
+_accounts_plain_row() {                  # <row> <room>
+  local m=" " mk=" " pre t d
+  if [[ "${_ACCT_MARK[$1]}" == "1" ]]; then m="•"; mk="${GREEN}•${RESET}"; fi
+  printf -v pre ' %-13s %-10.10s ' "${_ACCT_NAME[$1]}" "${_ACCT_AUTH[$1]}"
+  _ui_cut "   $m$pre${_ACCT_WHO[$1]}" "$2"
+  t="$_UI_T"
+  case "$t" in
+    "   $m$pre"*) printf '   %b%s%b%s%b\n' "$mk" "$pre" "$DIM" "${t#"   $m$pre"}" "$RESET" ;;
+    "   $m"*) printf '   %b%s\n' "$mk" "${t#"   $m"}" ;;
+    *) printf '%s\n' "$t" ;;
+  esac
+  for d in "${_ACCT_D1[$1]}" "${_ACCT_D2[$1]}"; do
+    _ui_cut "      $d" "$2"
+    t="$_UI_T"
+    case "$t" in
+      "      "*) printf '      %b%s%b\n' "$DIM" "${t#"      "}" "$RESET" ;;
+      *) printf '%s\n' "$t" ;;
+    esac
+  done
+  return 0
+}
+
 _accounts_picker_text() {
   local box="$1" cname="$2"
-  local active i=0 tn=0
+  local active i=0 tn=0 room
   active="$(_box_account_read "$cname")"
   _accounts_load_rows "$active"
   tn="$(_account_trash_count)"
@@ -37213,8 +37314,17 @@ _accounts_picker_text() {
   echo ""
   # A loaded text is written as it is, never through echo -e, which would
   # read a backslash in a login or an organisation as the start of an escape.
+  # Where a person reads them each row is cut to the window (_ui_room), so
+  # none wraps in a window too narrow for the screen.
+  _ui_room
+  room="$_UI_T"
   while [[ $i -lt $_ACCT_N ]]; do
     local mark=" "
+    if [ "$room" -gt 0 ]; then
+      _accounts_plain_row "$i" "$room"
+      i=$(( i + 1 ))
+      continue
+    fi
     [[ "${_ACCT_MARK[$i]}" == "1" ]] && mark="${GREEN}•${RESET}"
     printf '   %b %-13s %-10.10s %b%s%b\n' "$mark" "${_ACCT_NAME[$i]}" "${_ACCT_AUTH[$i]}" "$DIM" "${_ACCT_WHO[$i]}" "$RESET"
     printf '      %b%s%b\n' "$DIM" "${_ACCT_D1[$i]}" "$RESET"
@@ -38562,17 +38672,20 @@ _config_picker_tui() {
   # The fewest rows any scope is drawn in: project scope with three
   # capability rows. _config_measure then holds the scope that was loaded.
   if ! _ui_can_draw "$_CONFIG_MIN_COLS" $(( _CONFIG_CHROME_LINES + 1 + _CONFIG_MIN_CAPS + 1 )); then
+    _ui_too_small
     _config_picker_text "$config_file" "$scope" "$project"
     return
   fi
   _config_load "$config_file" "$scope" "$project"
   if ! _config_measure; then
+    _ui_too_small
     _config_picker_text "$config_file" "$scope" "$project"
     return
   fi
   _ui_open config || return 1
   if ! _ui_loop _config_frame _config_key; then
     _ui_close erase
+    _ui_too_small
     _config_picker_text "$config_file" "$scope" "$project" editor
     return
   fi
@@ -40304,6 +40417,7 @@ _kit_picker_tui() {
   # The fewest rows: the list with the row of none and one line of its pane,
   # under one row of what was above.
   if ! _ui_can_draw "$_KIT_MIN_COLS" $(( _KIT_CHROME_LINES + ${#KNOWN_KITS[@]} + 1 + 1 + 1 )); then
+    _ui_too_small
     _kit_picker_text
     return 0
   fi
@@ -40333,6 +40447,7 @@ _kit_picker_tui() {
   case "$_UI_ACT" in
     small)
       _ui_close erase
+      _ui_too_small
       _kit_picker_text screen ;;
     none)
       _ui_close keep

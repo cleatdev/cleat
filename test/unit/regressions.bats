@@ -13668,7 +13668,7 @@ EOS
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_say _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_room _ui_row _ui_rows_of _ui_say _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_too_small _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
@@ -18086,4 +18086,37 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
   run _kit_description plan-big-execute-small
   assert_output --partial "(Sonnet 5.5 by default)"
   assert_output --partial "Run your session on Fable 5.2:"
+}
+
+# A screen whose window was too small, as it opened or while it stood,
+# handed over to its typed form or its plain list without a word, which read
+# as a crash (the Mac sitting of 2026-12-08). One line of the kit says so
+# now, before the plain form, where the size is the reason and nowhere else.
+@test "regression vNEXT: a screen whose window got too small handed over to its plain form without a word" {
+  _box_scope=""
+  _term_rows() { echo 10; }; _term_cols() { echo 80; }
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" <<< "q"
+  assert_output --partial "The window is too small to draw this screen. Its plain form follows."
+  assert_output --partial "Cleat config"
+  # A terminal that cannot be drawn on gets the typed form with no word.
+  _ui_terminal() { return 1; }
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" <<< "q"
+  refute_output --partial "The window is too small"
+  assert_output --partial "Cleat config"
+}
+
+# The plain list of cleat session is what a window too narrow for the screen
+# gets. Its rows wrapped there. On a terminal that told its size each
+# row is cut to the window now. A pipe gets it whole, as before.
+@test "regression vNEXT: the rows of the plain list of cleat session wrapped in a window too narrow for the screen" {
+  printf '1\t1\t%s\t%s\n' "11111111-1111-2222-3333-444444444444" "a title that is far wider than the narrow window" > "$TEST_TEMP/rows"
+  _is_tty() { return 0; }
+  _term_size() { printf '24 30'; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 1 ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 1*…$'
+  _is_tty() { return 1; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 1 ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 11111111  a title that is far wider than the narrow window$'
 }

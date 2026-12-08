@@ -2185,6 +2185,69 @@ _cfg_fork_walk() {                       # <rows> <columns>
   refute_output --partial $'\033[?25l'
 }
 
+@test "config editor: a window too small says so once before the typed form, at open and when it becomes too small while the editor stands" {
+  # Until 2026-12 the typed form came with no word and read as a crash.
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/sm-proj"
+  local size
+  # At open: rows too few for any scope, rows too few for the global scope
+  # inside a project (its own measure), then columns too few.
+  for size in "10 80" "18 80" "24 39"; do
+    _cfg_window $size
+    ui_keys QUIT
+    _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/sm-proj" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, then the typed form's
+    # own blank line and its title.
+    run _cfg_plain < "$TEST_TEMP/out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 "  Cleat config (capabilities + resources + egress)"
+  done
+  # While it stands: once, after the frame was erased.
+  _cfg_window 24 80
+  K=(DOWN SHRINK DOWN)
+  KI=0
+  _ui_key() {
+    _UI_KEY="${K[$KI]:-QUIT}"
+    KI=$((KI + 1))
+    if [ "$_UI_KEY" = SHRINK ]; then
+      _term_rows() { echo 10; }
+      _UI_KEY=OTHER
+    fi
+  }
+  _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/out"
+  assert_output 1
+  run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Scope: global/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/out"
+  assert_output 1
+  # A screen that closes for another reason says nothing.
+  _cfg_window 24 80
+  ui_keys QUIT
+  _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 0
+}
+
+@test "config editor: where the terminal is why no editor is drawn nothing is said and the typed form is the same bytes" {
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/sm-proj"
+  _cfg_window 10 39
+  _config_picker_text "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/sm-proj" > "$TEST_TEMP/plain.out" <<< "q"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    ui_keys QUIT
+    _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP/sm-proj" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/out"
+    assert_success
+  done
+}
+
 @test "config editor: a window made too small while it stands hands what was ticked and turned to the typed form" {
   _box_scope=""
   mkdir -p "$CLEAT_CONFIG_DIR"

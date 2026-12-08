@@ -518,7 +518,7 @@ An action keeps you in the list. Rename one and it redraws with the new name on 
 
 The trash is the second view of the same list. `right` opens it and `left` comes back. It shows what you deleted, how long ago and how much it holds. `enter` puts one back. Delete the last conversation in a project and Cleat shows you the trash rather than dropping you at a prompt. `cleat session trash` prints the same list without a terminal.
 
-The list fills the window, showing as many conversations as the terminal has room for or as many as you have, whichever is fewer. Resize the window and press any key and it reflows. On a pane too narrow to lay a row out, Cleat prints the plain list instead of a picker whose rows would wrap.
+The list fills the window, showing as many conversations as the terminal has room for or as many as you have, whichever is fewer. Resize the window and press any key and it reflows. On a pane too narrow to lay a row out, Cleat says so in one line and prints the plain list instead of a picker whose rows would wrap, each row cut to the window. A window made that small while the list stands does the same.
 
 The size column is why the list is useful. A conversation is a transcript **plus** a sibling directory of subagent transcripts and tool results. That sidecar is usually several times bigger, so the sizes shown add both and a delete always takes both. They are apparent sizes, the same caveat `cleat fork` carries.
 

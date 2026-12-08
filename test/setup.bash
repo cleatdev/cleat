@@ -445,6 +445,33 @@ STUB
   if [ -n "$1" ]; then printf '%s\n' "$1" > "$TEST_TEMP/tty-size"; else : > "$TEST_TEMP/tty-size"; fi
 }
 
+# The line a screen says before its plain form when the window is too small
+# to draw it (_ui_too_small), as a terminal shows it after the mark.
+UI_SMALL_LINE="The window is too small to draw this screen. Its plain form follows."
+
+# How many times a walk's output holds that line whole: ui_small_count <file>.
+ui_small_count() {                       # <file>
+  grep -c -F "$UI_SMALL_LINE" "$1" || true
+}
+
+# A terminal where the terminal itself is why no screen is drawn, for a test
+# that holds the line of a window too small away from it: ui_not_drawn_for
+# pipe (stdin or stdout no terminal), dumb (TERM=dumb) or unsized (no size
+# told). setup says yes for every sourced test (_ui_terminal), so the real
+# check is taken from the file first. The other two are said to hold.
+ui_not_drawn_for() {                     # <pipe|dumb|unsized>
+  eval "$(sed -n '/^_ui_terminal() {$/,/^}$/p' "$CLI")"
+  _is_interactive() { return 0; }
+  _term_measured() { return 0; }
+  TERM=xterm-256color
+  case "$1" in
+    pipe) _is_interactive() { return 1; } ;;
+    dumb) TERM=dumb ;;
+    unsized) _term_measured() { return 1; } ;;
+    *) echo "ui_not_drawn_for: no such reason: $1" >&2; return 1 ;;
+  esac
+}
+
 # For a test whose DEBUG trap records every fork a key costs. The kit reads
 # the window before every frame and after every key of a typed field, by one
 # command substitution that runs stty by exec (_term_size once, called by

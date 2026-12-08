@@ -193,7 +193,7 @@ scene_egress_ctrl_c() {
 scene_typed_choices() {
   SCENE_SCREEN=egress
   SCENE_FORM=typed
-  SCENE_ABOUT="A window too small for the drawn editor: the typed choices, the review of one, a no and q."
+  SCENE_ABOUT="A window too small for the drawn editor: the line that says so, the typed choices, the review of one, a no and q."
   SCENE_SIZES="20x70 12x50"
   SCENE_CMD=(egress)
   SCENE_LINE_WRAPS=1
@@ -285,7 +285,7 @@ scene_demo_field() {
 }
 
 scene_demo_resize() {
-  SCENE_ABOUT="The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased and the typed form goes on under the blank line."
+  SCENE_ABOUT="The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased, a line says so and the typed form goes on under it."
   SCENE_SCREEN=trust
   SCENE_CLI=demo
   SCENE_SIZES="24x80"
@@ -294,7 +294,7 @@ scene_demo_resize() {
 }
 
 scene_demo_narrow() {
-  SCENE_ABOUT="The demo in a window made too narrow for it with rows to spare: 24x80 made 24x53, one column under the 54 its key hints need. The next key draws no frame there: the frame is erased and the typed form goes on under the blank line."
+  SCENE_ABOUT="The demo in a window made too narrow for it with rows to spare: 24x80 made 24x53, one column under the 54 its key hints need. The next key draws no frame there: the frame is erased, a line says so and the typed form goes on under it."
   SCENE_SCREEN=trust
   SCENE_CLI=demo
   SCENE_SIZES="24x80"
@@ -310,7 +310,7 @@ scene_demo_ctrl_c() {
 }
 
 scene_demo_small() {
-  SCENE_ABOUT="The demo in a window too small for it: its typed form under the same title, a number that takes a tick off, then done. Then the same in a window of 30 columns, narrower than any screen of cleat asks for, where the typed form cuts and folds its lines and wraps none."
+  SCENE_ABOUT="The demo in a window too small for it: the line that says so, then its typed form under the same title, a number that takes a tick off, then done. Then the same in a window of 30 columns, narrower than any screen of cleat asks for, where the typed form cuts and folds its lines and wraps none."
   SCENE_SCREEN=trust
   SCENE_FORM=typed
   SCENE_CLI=demo
@@ -386,7 +386,7 @@ scene_config_ctrl_c() {
 }
 
 scene_config_small() {
-  SCENE_ABOUT="cleat config in a window of 18 rows, one too few for the drawn editor: its typed form under the same title, a capability ticked by its name, then q."
+  SCENE_ABOUT="cleat config in a window of 18 rows, one too few for the drawn editor: the line that says so, which the typed form pushes out of the window, then the typed form under the same title, a capability ticked by its name, then q."
   SCENE_SCREEN=config
   SCENE_FORM=typed
   SCENE_CONFIG=home
@@ -463,7 +463,7 @@ scene_kit_ctrl_c() {
 }
 
 scene_kit_small() {
-  SCENE_ABOUT="cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, which holds from 28 columns, a kit named, then q."
+  SCENE_ABOUT="cleat kit in a window of 39 columns, one too few for the drawn screen: the line that says so, then its typed form under the same head, every line cut or folded to the window, which holds from 28 columns, a kit named, then q."
   SCENE_SCREEN=kit
   SCENE_FORM=typed
   SCENE_SIZES="32x39"
@@ -586,10 +586,9 @@ scene_session_emptied() {
 }
 
 scene_session_small() {
-  SCENE_ABOUT="cleat session in a window of 39 columns, one too few for the drawn screen: the plain list under the same head, which names the verbs to use and reads no key."
+  SCENE_ABOUT="cleat session in a window of 39 columns, one too few for the drawn screen: the line that says so, then the plain list under the same head with every row cut to the window, which names the verbs to use and reads no key."
   SCENE_SCREEN=session
   SCENE_FORM=typed
-  SCENE_LINE_WRAPS=1
   SCENE_SIZES="24x39"
   SCENE_CMD=(session)
   SCENE_SEED=sessions
@@ -741,10 +740,9 @@ scene_account_ctrl_c() {
 }
 
 scene_account_small() {
-  SCENE_ABOUT="cleat account in a window of 43 columns, one too few for the drawn screen: the plain list under the same title, which names the verbs to use and reads no key."
+  SCENE_ABOUT="cleat account in a window of 43 columns, one too few for the drawn screen: the line that says so, then the plain list under the same title with every row cut to the window, which names the verbs to use and reads no key."
   SCENE_SCREEN=account
   SCENE_FORM=typed
-  SCENE_LINE_WRAPS=1
   SCENE_SIZES="24x43"
   SCENE_CMD=(account)
   SCENE_SEED=accounts

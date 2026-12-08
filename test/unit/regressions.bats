@@ -17825,3 +17825,18 @@ with open(sys.argv[1], encoding="utf-8") as h:
   run cat "$TEST_TEMP/pipe.err"
   assert_output ""
 }
+
+# On Colima, Lima, OrbStack or Rancher Desktop the refusal of a box with a
+# policy printed `    Engine:  a Docker engine inside a VM (Colima, Lima,
+# OrbStack, Rancher Desktop)`, 82 columns, which a window of 80 broke in the
+# middle of a word. The line is folded to the window at the column of its
+# value, with no word changed.
+@test "regression vNEXT: the Engine line of the egress refusal was 82 columns for a VM engine" {
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run _egress_engine_refusal vm-backend
+  run _plain "$output"
+  assert_line "    Engine:  a Docker engine inside a VM (Colima, Lima, OrbStack, Rancher"
+  assert_line "             Desktop)"
+  refute_line --partial "Rancher Desktop)"
+}

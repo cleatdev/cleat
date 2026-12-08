@@ -2094,6 +2094,11 @@ _ui_rows_of() {                          # <line>
 # Where nobody sits at a window that told its size (a pipe, a file, a test)
 # the text stays as it is: a script reads lines and a guess of 80 columns
 # would fold them for nobody.
+#
+# A caller of _ui_say may set two locals for its line: _UI_SAY_HANG, the
+# column its added rows stand at (the column of a value after its label),
+# and _UI_SAY_EDGE, the columns kept free at the right (1 when unset). An
+# edge of 2 keeps every row inside 78 columns in a window of 80.
 _ui_refold() {                           # <text> [<room>]
   local sz w rest line plain t ind pad row rl word wp out="" keep=0 last
   _UI_T="$1"
@@ -2101,7 +2106,7 @@ _ui_refold() {                           # <text> [<room>]
   sz="$(_term_size measured)"
   [ -n "$sz" ] || return 0
   if [ "${#_UI_ONE}" != 1 ] && _ui_locale; then local LC_ALL="$_UI_LOCALE"; fi
-  w=$(( ${sz#* } - 1 ))
+  w=$(( ${sz#* } - ${_UI_SAY_EDGE:-1} ))
   [ "$w" -lt 20 ] && w=20
   rest="$1"$'\n'
   while [ -n "$rest" ]; do
@@ -2114,6 +2119,7 @@ _ui_refold() {                           # <text> [<room>]
     t="${plain%%[! ]*}"
     ind="${#t}"
     case "${plain:ind:2}" in "▸ "|"! "|"✔ "|"✖ ") ind=$(( ind + 2 )) ;; esac
+    if [ -n "${_UI_SAY_HANG:-}" ]; then ind="$_UI_SAY_HANG"; fi
     printf -v pad '%*s' "$ind" ""
     row=""
     rl=-1
@@ -13912,6 +13918,16 @@ _egress_engine_words() {                 # <kind>
   esac
 }
 
+# A line that holds the words of an engine, folded to the window by _ui_say.
+# Those words run to 71 columns, so such a line can pass 80. Its added rows
+# stand at <indent>, the column of its value. None passes 78 columns in a
+# window of 80. Off a terminal the line prints whole.
+_egress_say_engine() {                   # <indent> <command> [<argument>...]
+  local _UI_SAY_HANG="$1" _UI_SAY_EDGE=2
+  shift
+  _ui_say "$@"
+}
+
 # The two refusals of 10.6. Both name a command that resolves them, and the
 # Needed: line follows _EGRESS_VALIDATED_ENGINES, so a narrower set never
 # prints an engine it refuses. Both name the record of the validation by its
@@ -13926,10 +13942,10 @@ _egress_engine_refusal() {               # <kind>
   if [ "$_k" = desktop-windows ] || [ "$_k" = desktop-macos ] || [ "$_k" = engine-linux ]; then
     error "Egress control is not validated on this Docker engine yet"
     echo ""
-    echo -e "    Engine:  $(_egress_engine_words "$_k")"
+    _egress_say_engine 13 echo -e "    Engine:  $(_egress_engine_words "$_k")"
     echo -e "    Status:  supported design, not yet validated on this platform"
     echo ""
-    echo -e "    Egress control is validated on ${_need}."
+    _egress_say_engine 4 echo -e "    Egress control is validated on ${_need}."
     echo -e "    Until the validation checklist passes here, cleat refuses rather than"
     echo -e "    claiming a cage it has not tested."
     echo ""
@@ -13940,7 +13956,7 @@ _egress_engine_refusal() {               # <kind>
   fi
   error "Egress control is not available on this Docker engine"
   echo ""
-  echo -e "    Engine:  $(_egress_engine_words "$_k")"
+  _egress_say_engine 13 echo -e "    Engine:  $(_egress_engine_words "$_k")"
   echo -e "    Needed:  ${_need}"
   if ! _egress_engine_validated desktop-windows; then
     echo -e "             ${DIM}Windows through WSL2 is not validated yet${RESET}"
@@ -17832,7 +17848,7 @@ _egress_status_render() {                # <cname>
         if _daemon_up; then
           kind="$(_egress_engine_kind)"
           if ! _egress_engine_validated "$kind"; then
-            echo -e "    ${DIM}This engine is not validated, so a policy box would refuse to start here: $(_egress_engine_words "$kind")${RESET}"
+            _egress_say_engine 4 echo -e "    ${DIM}This engine is not validated, so a policy box would refuse to start here: $(_egress_engine_words "$kind")${RESET}"
           fi
         fi
         echo ""
@@ -17866,8 +17882,9 @@ _egress_status_render() {                # <cname>
     else
       kind="$(_egress_engine_kind)"
       if ! _egress_engine_validated "$kind"; then
-        echo -e "  ${RED}✖${RESET} Egress control is not available on $(_egress_engine_words "$kind")"
-        echo -e "    Boxes with a policy refuse to start here.  Run without it:  ${BOLD}cleat egress off${RESET}"
+        _egress_say_engine 4 echo -e "  ${RED}✖${RESET} Egress control is not available on $(_egress_engine_words "$kind")"
+        echo -e "    Boxes with a policy refuse to start here."
+        echo -e "    Run without it:  ${BOLD}cleat egress off${RESET}"
       elif ! container_exists "$cname"; then
         echo -e "  ${DIM}○${RESET} No box yet. Its gateway is created with it on the next launch."
       elif [ "$lbl" != 1 ]; then
@@ -21885,7 +21902,7 @@ _egress_picker_text() {                  # <box or empty>
     echo -e "  ${BOLD}Cleat egress${RESET} ${DIM}(what every box may reach)${RESET}"
   fi
   echo -e "  ${DIM}Claude Code's own ${_EGE_NCORE} hosts are always allowed.${RESET}"
-  if [ -n "$_EGE_WARN" ]; then echo -e "  ${AMBER}${_EGE_WARN}${RESET}"; fi
+  if [ -n "$_EGE_WARN" ]; then _egress_say_engine 4 echo -e "  ${AMBER}${_EGE_WARN}${RESET}"; fi
   while :; do
     echo ""
     _egress_mode_meaning "$_EGE_MODE"

@@ -8076,3 +8076,104 @@ SH
   run tail -c 2 "$TEST_TEMP/whole"
   assert_output ""
 }
+
+# ── The words of an engine, folded at a window of 80 ─────────────────────────
+
+_EG_KINDS="desktop-macos desktop-windows engine-linux desktop-linux rootless vm-backend wsl-in-distro npipe-endpoint remote-endpoint windows-containers api-too-old unknown"
+# Lines of <text> from the first that holds <from> to the first after it that
+# holds <to>, both kept, wider than 78 columns. A glyph is one column: awk
+# counts bytes under C, so the continuation bytes of UTF-8 are taken off.
+_eg_wide() {                             # <text> <from> <to>
+  _plain "$1" | LC_ALL=C awk -v f="$2" -v t="$3" '
+    index($0, f) { on = 1 }
+    on { s = $0; c = gsub(/[\200-\277]/, "", s); if (length($0) - c > 78) print "too wide: " $0 }
+    on && index($0, t) { on = 0 }'
+}
+_eg_words() { _plain "$1" | tr -s ' \n' '  '; }
+
+@test "egress status: the lines that name a refused engine fold inside 78 columns with every word kept" {
+  local k out whole
+  status_caged
+  for k in $_EG_KINDS; do
+    _egress_engine_validated "$k" && continue
+    eval "_egress_engine_kind() { printf '%s' '$k'; }"
+    _is_tty() { return 1; }
+    whole="$(_egress_status_render "$CN" 2>&1)"
+    _is_tty() { return 0; }
+    _term_size() { printf '24 80'; }
+    out="$(_egress_status_render "$CN" 2>&1)"
+    run _eg_wide "$out" "Egress control is not available" "Run without it"
+    assert_output ""
+    run _eg_words "$out"
+    assert_output "$(_eg_words "$whole")"
+    # The remedy stands on a line of its own under the head.
+    run _plain "$out"
+    assert_line "    Boxes with a policy refuse to start here."
+    assert_line "    Run without it:  cleat egress off"
+  done
+  # A VM engine: the head goes on at the column of its text.
+  _egress_engine_kind() { printf vm-backend; }
+  run _egress_status_render "$CN"
+  run _plain "$output"
+  assert_line "  ✖ Egress control is not available on a Docker engine inside a VM (Colima,"
+  assert_line "    Lima, OrbStack, Rancher Desktop)"
+}
+
+@test "egress status: the dim line of a box whose own file turned it off folds and stays dim on every row" {
+  local k out whole esc
+  esc="$(printf '\033')"
+  status_caged
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  printf '[egress]\nmode = off\n' > "$_EGRESS_BOXES_DIR/$CN"
+  rm -rf "$DOCKER_MOCK_DIR/inspect"
+  F_HASH="" caged_box
+  for k in $_EG_KINDS; do
+    _egress_engine_validated "$k" && continue
+    eval "_egress_engine_kind() { printf '%s' '$k'; }"
+    _is_tty() { return 1; }
+    whole="$(_egress_status_render "$CN" 2>&1)"
+    _is_tty() { return 0; }
+    _term_size() { printf '24 80'; }
+    out="$(_egress_status_render "$CN" 2>&1)"
+    run _eg_wide "$out" "This engine is not validated" "Full network egress"
+    assert_output ""
+    run _eg_words "$out"
+    assert_output "$(_eg_words "$whole")"
+  done
+  # Its rows: the first opens the dim, the last closes it, none between.
+  run grep -c "This engine is not validated" <<< "$out"
+  assert_output "1"
+  run awk -v e="$esc" 'index($0, "This engine is not validated") { on = 1 }
+    on { n++; if (index($0, e "[0m")) { print n; exit } }' <<< "$out"
+  assert_output "2"
+  run grep -c "^    ${esc}\[2mThis engine is not validated" <<< "$out"
+  assert_output "1"
+}
+
+@test "egress editor: the typed head of a refused engine folds inside 78 columns and stays amber" {
+  local k out esc
+  esc="$(printf '\033')"
+  _EGRESS_ENFORCING=1
+  _daemon_up() { return 0; }
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  for k in $_EG_KINDS; do
+    _egress_engine_validated "$k" && continue
+    eval "_egress_engine_kind() { printf '%s' '$k'; }"
+    _EGE_FILE=""
+    _EGE_ENGINE=""
+    _is_tty() { return 0; }
+    _term_size() { printf '24 80'; }
+    out="$(_egress_picker_text "" 2>&1 <<< $'q')"
+    run _eg_wide "$out" "A caged box will not start" "Mode "
+    assert_output ""
+    run _plain "$out"
+    assert_output --partial "! A caged box will not start on this engine:"
+  done
+  # The VM engine's head takes two rows: the first opens the amber, the
+  # second closes it.
+  run grep -n "A caged box will not start" <<< "$out"
+  assert_output --regexp ":  ${esc}\[38;5;214m! A caged box"
+  run _plain "$out"
+  assert_line "  ! A caged box will not start on this engine: an engine cleat could not"
+  assert_line "    identify"
+}

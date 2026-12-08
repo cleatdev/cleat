@@ -18,8 +18,8 @@ ended    exit 0, terminal sane
   8|
   9|  Cleat egress (what every box may reach)
  10|  Claude Code's own 5 hosts are always allowed.
- 11|  ! A caged box will not start on this engine: an engine cleat could n
- 12|ot identify
+ 11|  ! A caged box will not start on this engine: an engine cleat could
+ 12|    not identify
  13|
  14|  Mode strict (only the hosts ticked below)
  15|  A service name ticks it. A host name adds it.
@@ -32,8 +32,8 @@ ended    exit 0, terminal sane
   9 3-14 bold: Cleat egress
   9 16-41 dim: (what every box may reach)
  10 3-47 dim: Claude Code's own 5 hosts are always allowed.
- 11 3-70 fg=214: ! A caged box will not start on this engine: an engine cleat could n
- 12 1-11 fg=214: ot identify
+ 11 3-68 fg=214: ! A caged box will not start on this engine: an engine cleat could
+ 12 5-16 fg=214: not identify
  14 15-43 dim: (only the hosts ticked below)
  15 3-47 dim: A service name ticks it. A host name adds it.
  16 3-60 dim: -name drops either. mode strict or mode off sets the mode.
@@ -45,8 +45,8 @@ ended    exit 0, terminal sane
   3|
   4|  Cleat egress (what every box may reach)
   5|  Claude Code's own 5 hosts are always allowed.
-  6|  ! A caged box will not start on this engine: an engine cleat could n
-  7|ot identify
+  6|  ! A caged box will not start on this engine: an engine cleat could
+  7|    not identify
   8|
   9|  Mode strict (only the hosts ticked below)
  10|  A service name ticks it. A host name adds it.
@@ -64,8 +64,8 @@ ended    exit 0, terminal sane
   4 3-14 bold: Cleat egress
   4 16-41 dim: (what every box may reach)
   5 3-47 dim: Claude Code's own 5 hosts are always allowed.
-  6 3-70 fg=214: ! A caged box will not start on this engine: an engine cleat could n
-  7 1-11 fg=214: ot identify
+  6 3-68 fg=214: ! A caged box will not start on this engine: an engine cleat could
+  7 5-16 fg=214: not identify
   9 15-43 dim: (only the hosts ticked below)
  10 3-47 dim: A service name ticks it. A host name adds it.
  11 3-60 dim: -name drops either. mode strict or mode off sets the mode.

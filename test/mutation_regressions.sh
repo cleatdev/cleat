@@ -26391,7 +26391,7 @@ try "vnext_refold_size_untold_question" "a question wider than the window is fol
 # The last column is never written.
 cat > "$SED_TMP" << 'SED'
 /^_ui_refold()/,/^}$/{
-  s@^  w=[$](( [$]{sz#\* } - 1 ))$@  w=$(( ${sz#* } ))@
+  s@^  w=[$](( [$]{sz#\* } - [$]{_UI_SAY_EDGE:-1} ))$@  w=$(( ${sz#* } ))@
 }
 SED
 try "vnext_refold_last_column" "a printed line is folded at its spaces for a person at a window" "$CLI" "$UI_KIT_BATS"
@@ -28987,6 +28987,32 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_egress_status_print_whole" "cleat egress status into a reader that leaves early wrote a broken pipe line" "$CLI" "$REGRESSIONS"
+
+# vNEXT: the Engine line of the egress refusal was 82 columns for a VM engine.
+# Taking the fold out of both Engine lines prints it whole again.
+cat > "$SED_TMP" << 'SED'
+/^_egress_engine_refusal()/,/^}$/{
+  s/^\( *\)_egress_say_engine 13 echo -e "    Engine:/\1echo -e "    Engine:/
+}
+SED
+try "vnext_egress_engine_line_folded" "the Engine line of the egress refusal was 82 columns for a VM engine" "$CLI" "$REGRESSIONS"
+
+# The line of an engine's words keeps two columns free and hangs its added
+# rows at the column of its value. Without either, a refusal or the status
+# head passes 78 columns in a window of 80.
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  s@^  w=[$](( [$]{sz#\* } - [$]{_UI_SAY_EDGE:-1} ))$@  w=$(( ${sz#* } - 1 ))@
+}
+SED
+try "vnext_refold_say_edge" "the lines that name a refused engine fold inside 78 columns" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_refold()/,/^}$/{
+  /^    if \[ -n "[$]{_UI_SAY_HANG:-}" \]; then ind="[$]_UI_SAY_HANG"; fi$/d
+}
+SED
+try "vnext_refold_say_hang" "no line of either refusal is wider than 78 columns" "$CLI" "$EGRESS_ENGINE_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

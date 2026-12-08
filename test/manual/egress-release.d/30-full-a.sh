@@ -412,7 +412,8 @@ st_2_1() {
   cl --as cleatu -- egress status
   first_lines 3
   expect_contains "status: not available on this engine" "✖ Egress control is not available on $ENGINE_WORDS"   # bin/cleat:14475
-  expect_contains "status: boxes with a policy refuse, cleat egress off named" "Boxes with a policy refuse to start here.  Run without it:  cleat egress off"   # bin/cleat:14476
+  expect_contains "status: boxes with a policy refuse" "Boxes with a policy refuse to start here."   # bin/cleat:14476
+  expect_contains "status: cleat egress off named on a line of its own" "    Run without it:  cleat egress off"   # bin/cleat:14477
   clt --as cleatu -T 300 -- run
   expect_rc "cleatu run exits 1" 1
   expect_contains "the refusal headline" "✖ Egress control is not validated on this Docker engine yet"   # bin/cleat:10973

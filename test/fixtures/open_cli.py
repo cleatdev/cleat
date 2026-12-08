@@ -164,13 +164,22 @@ def cap(addr, port, n):
             print("held " + str(i))
             return 1
     print("held " + str(n))
-    c = conn(addr, port)
+    # The relay accepts the one past the cap and resets it at once. The
+    # reset can land inside connect() itself, which then raises
+    # ECONNRESET: that is the same reset, read at 0 ms.
     try:
-        c.sendall(b"STREAM\n")
-    except OSError:
-        pass
-    how, ms = outcome(c)
-    c.close()
+        c = conn(addr, port)
+    except OSError as e:
+        if e.errno != errno.ECONNRESET:
+            raise
+        how, ms = "reset", 0
+    else:
+        try:
+            c.sendall(b"STREAM\n")
+        except OSError:
+            pass
+        how, ms = outcome(c)
+        c.close()
     print("over " + how + (" fast" if ms < 2000 else " slow"))
     held.pop().close()
     end = time.monotonic() + 10
@@ -189,9 +198,16 @@ def cap(addr, port, n):
 def bucket(addr, port, burst):
     cs = []
     for i in range(burst + 1):
-        cs.append(conn(addr, port))
+        # A reset at accept can land inside connect() itself.
+        try:
+            cs.append(conn(addr, port))
+        except OSError as e:
+            cs.append(e)
     got = []
     for i, c in enumerate(cs):
+        if isinstance(c, OSError):
+            got.append("ERR " + errno.errorcode.get(c.errno or 0, "x"))
+            continue
         try:
             c.sendall(b"ECHO w" + str(i).encode() + b"\n")
             got.append(read_all(c).decode().strip() or "eof")

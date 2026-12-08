@@ -91,6 +91,10 @@ _cleat_user_value() {
 }
 _cleat_locale_pin
 
+# Docker Desktop prints a hint of its own ("What's next") after a command on
+# a terminal. Every docker call of cleat and of its watchers goes without it.
+export DOCKER_CLI_HINTS=false
+
 # ── PATH ────────────────────────────────────────────────────────────────────
 # A box writes its project and every other host path cleat mounts read-write
 # into it. A PATH entry at or under such a path (an activated .venv of the

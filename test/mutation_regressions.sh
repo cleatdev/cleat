@@ -28970,6 +28970,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v1.6.0_setup_docker_sock_heal" "a setup payload under the docker cap ran before coder had the socket" "$CLI" "$REGRESSIONS"
 
+# vNEXT: Docker Desktop's own hint after a docker command on a terminal stood
+# where cleat wrote the line after cleat login. Deleting the export brings the
+# hint back for every docker call.
+cat > "$SED_TMP" << 'SED'
+/^export DOCKER_CLI_HINTS=false$/d
+SED
+try "vnext_docker_cli_hints_off" "hint garbled the line after cleat login" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

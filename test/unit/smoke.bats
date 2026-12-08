@@ -3211,6 +3211,35 @@ WRAP
   refute_output --partial "syntax error"
 }
 
+@test "smoke: every docker call of a session verb and of cleat login goes without Docker Desktop's hint" {
+  # The user's own shell asks for the hint. cleat turns it off for itself.
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(_compute_cname "$TEST_TEMP/project")"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  export DOCKER_CLI_HINTS=true
+  export DOCKER_STUB_HINTS_LOG="$TEST_TEMP/hints.log"
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 start
+  refute_output --partial "unbound variable"
+  run grep -c $'^false\trun$' "$DOCKER_STUB_HINTS_LOG"
+  assert_success
+  run grep -vc $'^false\t' "$DOCKER_STUB_HINTS_LOG"
+  assert_output "0"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  : > "$DOCKER_STUB_HINTS_LOG"
+  run cleat_bin_timeout 10 login
+  refute_output --partial "unbound variable"
+  run grep -c $'^false\texec$' "$DOCKER_STUB_HINTS_LOG"
+  assert_success
+  run grep -vc $'^false\t' "$DOCKER_STUB_HINTS_LOG"
+  assert_output "0"
+}
+
 @test "smoke: cleat login on a pinned box harvests the new login under strict mode" {
   # The pin read, the store override, the staging, the exec and the harvest all
   # run under set -euo pipefail here. Store and staged share a refreshToken (the

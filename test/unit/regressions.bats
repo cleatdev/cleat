@@ -17781,3 +17781,26 @@ with open(sys.argv[1], encoding="utf-8") as h:
   run test "$n" -ge 10
   assert_success
 }
+
+# Docker Desktop prints a hint of its own ("What's next") to docker's stderr
+# after a command on a terminal. After `cleat login` it stood on the terminal
+# right where cleat wrote `Auth saved to account ...`, so the two read as one
+# broken line, and a session that ended with an error printed it under an
+# empty mark. cleat now exports DOCKER_CLI_HINTS=false for every docker call
+# it makes, whatever the user's shell holds.
+@test "regression vNEXT: Docker Desktop's hint garbled the line after cleat login" {
+  export DOCKER_CLI_HINTS=true
+  source_cli
+  _resolve_config_drift() { true; }
+  mkdir -p "$TEST_TEMP/project"
+  local cname
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  export DOCKER_STUB_HINTS_LOG="$TEST_TEMP/hints.log"
+  run cmd_login "$TEST_TEMP/project"
+  assert_success
+  run grep -c $'^false\texec$' "$DOCKER_STUB_HINTS_LOG"
+  assert_success
+  run grep -vc $'^false\t' "$DOCKER_STUB_HINTS_LOG"
+  assert_output "0"
+}

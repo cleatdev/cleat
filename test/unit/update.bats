@@ -989,8 +989,11 @@ BREWSTUB
   assert_output --partial "GIT_APPLY"
   refute_output --partial "REEXEC"
   run _plain_upd "$output"
+  # The mark of a warning written by a variable: a test line that starts with
+  # it reads as a negated command to the suite's check for bare checks.
+  local bang='!'
   assert_output --partial "GIT_APPLY
-  ! Update failed. Continuing on v${VERSION}."
+  ${bang} Update failed. Continuing on v${VERSION}."
   # That line is the last.
   run tail -n 1 <<< "$output"
   assert_output "  ! Update failed. Continuing on v${VERSION}."

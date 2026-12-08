@@ -1300,6 +1300,10 @@ jobs:
         # A failed case writes a .fail file beside its case log. The engine
         # cases run in the bottle. check.sh copies the logs of a failed run
         # out of it into engine-evidence/ under its --logs directory. The
+        # directory a run named on its "logs:" line lands as
+        # engine-evidence/engine-<run>/<id>.fail. A run cut short before that
+        # line is copied from the harness's logs/ directory, one level deeper:
+        # engine-evidence/logs/<run>/<id>.fail. The
         # owned, claude and login cases run on this runner and keep their logs
         # under its home: ~/.cleat-e2e-owned/logs/<run>,
         # ~/.cleat-e2e-claude/logs/claude-<run> and
@@ -1313,6 +1317,7 @@ jobs:
         run: |
           n=0
           for f in "$RUNNER_TEMP"/check-engine/engine-evidence/*/*.fail \
+                   "$RUNNER_TEMP"/check-engine/engine-evidence/*/*/*.fail \
                    "$HOME"/.cleat-e2e-owned/logs/*/*.fail \
                    "$HOME"/.cleat-e2e-claude/logs/*/*.fail \
                    "$HOME"/.cleat-e2e-login/logs/*/*.fail; do

@@ -5315,7 +5315,7 @@ try "nuke_stdin_fallback" "closed stdin aborts instead of dying" "$CLI" "$NUKE_B
 # STATUS BOX POSITIONAL: forwarded into cmd_status's PROJECT slot, so
 # `cleat status feat-a` reported a phantom project.
 cat > "$SED_TMP" << 'SED'
-s@  if \[\[ -n "$_arg" && ! -d "$_arg" \]\]; then@  if false; then@
+s@  if \[\[ -n "$_arg" && ! -d "$(_cleat_abs_path "$_arg")" \]\]; then@  if false; then@
 SED
 try "status_box_positional" "box positional is a BOX, not a phantom project" "$CLI" "$DOCKER_COMMANDS_BATS"
 
@@ -5558,7 +5558,7 @@ try "vnext_brew_guard_cellar_pattern" "detects a keg through the bin symlink" "$
 # the on-start offer stops recognising a keg and falls through to the .git
 # branch, which on the pre-12.3 leg is Homebrew's own repository.
 cat > "$SED_TMP" << 'SED'
-s@if _is_brew_managed "\${BASH_SOURCE\[0\]}"; then@if false; then@
+s@if _is_brew_managed "\${_CLEAT_SELF:-\${BASH_SOURCE\[0\]}}"; then@if false; then@
 SED
 try "vnext_brew_prompt_gate" "routed to brew, never to git" "$CLI" "$UPDATE_BATS"
 
@@ -5576,7 +5576,7 @@ try "vnext_brew_bin_target_guard" "refuses to remove a Homebrew symlink from the
 # track. Narrower than vnext_brew_guard_wired: this neuters only the
 # BASH_SOURCE self-checks, not the target checks.
 cat > "$SED_TMP" << 'SED'
-s@if _is_brew_managed "\${BASH_SOURCE\[0\]}"; then@if false; then@
+s@if _is_brew_managed "\${_CLEAT_SELF:-\${BASH_SOURCE\[0\]}}"; then@if false; then@
 SED
 try "vnext_brew_install_self_guard" "install: refuses when the running cleat is a Homebrew keg" "$CLI" "$UPDATE_BATS"
 
@@ -28383,7 +28383,7 @@ try "ru_tmpdir_as_written_binary" "tmpdir: the real binary hands a child no TMPD
 # ── A bare name in DYLD_INSERT_LIBRARIES goes ──
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  s@^      DYLD_INSERT_LIBRARIES) _m=insert ;;$@      DYLD_INSERT_LIBRARIES) _m=files ;;@
+  s@^      DYLD_INSERT_LIBRARIES | BASH_ENV | ENV) _m=insert ;;$@      DYLD_INSERT_LIBRARIES | BASH_ENV | ENV) _m=files ;;@
 }
 SED
 try "ru_insert_bare_name" "loader files: a bare name goes from DYLD_INSERT_LIBRARIES" "$CLI" "$EDGE_CASES_BATS"
@@ -28426,7 +28426,7 @@ try "rs_path_gate_fork_copy" "inside a fork copy at a moved fork root ran on the
 # The project the verb resolved not taken for the workspace.
 cat > "$SED_TMP" << 'SED'
 /^_egress_require()/,/^}$/{
-  s@^    _pw="[$]{_RESOLVED_PROJECT:-[$]PWD}"$@    _pw="$PWD"@
+  s@^    _pw="[$]{_RESOLVED_PROJECT:-[$](_cleat_caller_dir)}"$@    _pw="$(_cleat_caller_dir)"@
 }
 SED
 try "rs_path_gate_resolved" "inside a project given as the argument of a session verb ran"
@@ -29179,6 +29179,152 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_kit_copy_one_name" "the description and README.md name the same worker model" "$CLI" "$KITS_BATS"
+
+# vNEXT: cleat stood in the folder the command was typed in while it started
+# host tools. A host tool that reads files of its working directory read the
+# box's files there. Each entry takes back one part of the move.
+cat > "$SED_TMP" << 'SED'
+/^  cd \/$/d
+SED
+try "wd_move_cd_root" "a launch started its host tools in the project folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_from()/,/^}$/{
+  s|^  if \[\[ "\$1" == /\* \]\]; then$|  if [[ -n "$1" ]]; then|
+}
+SED
+try "wd_caller_from_relative" "a relative working folder was kept as the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_dir()/,/^}$/{
+  s|^    printf '%s' "\$_CLEAT_CALLER_DIR"$|    printf '%s' "${PWD-}"|
+}
+SED
+try "wd_caller_dir_reader" "a verb took its project from the folder cleat stands in" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^resolve_project()/,/^}$/{
+  s|^    project="\$(_cleat_caller_dir)"$|    project="$(_cleat_caller_dir)"; project="${project:-$PWD}"|
+}
+SED
+try "wd_no_caller_refused" "a verb with no kept folder resolved its project as the root" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_refuse_root_workspace()/,/^}$/{
+  s|^  if \[\[ -n "\$1" && "\$1" -ef / \]\]; then$|  if false; then|
+}
+SED
+try "wd_root_workspace" "cleat made a box of the root folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^parse_global_flags()/,/^}$/{
+  s|^        _ef="\$(_cleat_abs_path "\$2")"$|        _ef="$2"|
+}
+SED
+try "wd_env_file_join" "a relative env file or status path read the folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s|! -d "\$(_cleat_abs_path "\$_arg")"|! -d "$_arg"|
+}
+SED
+try "wd_status_join" "a relative env file or status path read the folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s|^  _status_cname="\$(container_name_for "\$project" "\$_BOX")"$|  _status_cname="$(container_name_for "$(resolve_project)" "$_BOX")"|
+}
+SED
+try "wd_status_account" "cleat status of another folder showed the account of this one" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^resolve_project()/,/^}$/{
+  s|^    project="\$(_cleat_abs_path "\$project")"$|    :|
+}
+SED
+try "wd_resolve_join" "a relative path given to trust followed CDPATH" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+s|^  if \[\[ -n "\${HOME-}" && "\$HOME" != /\* \]\]; then$|  if false; then|
+SED
+try "wd_relative_home" "a relative HOME or XDG_CONFIG_HOME put" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^  if \[\[ -n "\${XDG_CONFIG_HOME-}" && "\$XDG_CONFIG_HOME" != \/\* \]\]; then unset XDG_CONFIG_HOME; fi$/d
+s|^if \[\[ "\${XDG_CONFIG_HOME-}" == /\* \]\]; then$|if [[ -n "${XDG_CONFIG_HOME-}" ]]; then|
+SED
+try "wd_relative_xdg" "a relative HOME or XDG_CONFIG_HOME put" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_run()/,/^}$/{
+  s|^  if cap_is_active ssh && \[\[ -n "\${SSH_AUTH_SOCK:-}" && "\$SSH_AUTH_SOCK" != /\* \]\]; then$|  if false; then|
+}
+SED
+try "wd_ssh_relative" "a relative SSH_AUTH_SOCK named a socket in the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s| PERL5LIB BASH_ENV ENV PERL5OPT; do$| PERL5LIB PERL5OPT; do|
+}
+SED
+try "wd_safe_env_bash_env" "a file a bash cleat starts reads first could lie in the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s| PERL5LIB BASH_ENV ENV PERL5OPT; do$| BASH_ENV ENV PERL5OPT; do|
+}
+SED
+try "wd_safe_env_perl5lib" "a file a bash cleat starts reads first could lie in the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s|^        if \[\[ "\$_w" != /\* |        if false \&\& [[ "$_w" != /* |
+}
+SED
+try "wd_safe_env_perl5opt" "a file a bash cleat starts reads first could lie in the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s| PERL5LIB BASH_ENV ENV PERL5OPT; do$| PERL5LIB PERL5OPT; do|
+}
+SED
+try "wd_safe_env_bash_env_binary" "a bash cleat started sourced a BASH_ENV of the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_reexec_cli()/,/^}$/{
+  s|^    exec "\$BASH" "\$_rx_self" |    exec "$0" |
+}
+SED
+try "wd_reexec_by_bash" "the restart after an update ran the new cleat from the folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_reexec_cli()/,/^}$/{
+  s|^    && cd -- "\$_rx_dir" 2>/dev/null; then$|    ; then|
+}
+SED
+try "wd_reexec_cd_back" "the restart after an update ran the new cleat from the folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_reexec_cli()/,/^}$/{
+  s|^    && cd -- "\$_rx_dir" 2>/dev/null; then$|    \&\& { cd -- "$_rx_dir" 2>/dev/null \|\| true; }; then|
+}
+SED
+try "wd_reexec_gone_folder" "the restart after an update into a folder that is gone" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ensure_daemon()/,/^}$/{
+  s|"\$_CLEAT_FIRST_PATH" "\$(_cleat_caller_dir)"|"$_CLEAT_FIRST_PATH" "${PWD-}"|
+}
+SED
+try "wd_ensure_daemon_root" "the PATH rebuilt after a Docker install kept a folder of the project" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_docker_left_out()/,/^}$/{
+  /_t="\$(_cleat_abs_path "\$_t")"/d
+}
+SED
+try "wd_left_out_join" "a relative PATH entry was looked up in the folder cleat stands in" "$CLI" "$REGRESSIONS"
+
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

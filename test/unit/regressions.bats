@@ -18087,3 +18087,273 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
   assert_output --partial "(Sonnet 5.5 by default)"
   assert_output --partial "Run your session on Fable 5.2:"
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# vNEXT: cleat and every tool it started stood in the folder the command was
+# typed in, the project. The box writes every file of its project. A host
+# tool that reads files of its working directory read the box's files there.
+# cleat now keeps that folder as a value and stands in / before it starts any
+# program. The tests use a stand-in tool that records where it was started
+# (test/fixtures/standin_tool, standin_* in setup.bash).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# The names a stand-in takes in these tests: tools a launch starts.
+_WD_TOOLS="docker jq perl timeout gtimeout git bash python3 date sleep mkdir rm cat awk sed grep ls stat id readlink dirname basename uname head tail tr cksum md5sum md5 mv cp chmod touch wc cut sort mktemp ps env"
+
+_wd_project() {
+  mkdir -p "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+}
+
+@test "regression vNEXT: a launch started its host tools in the project folder" {
+  _wd_project
+  standin_setup $_WD_TOOLS
+  standin_plant "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 30 run
+  run standin_none_in "$TEST_TEMP/project"
+  assert_success
+  # The launch did start tools, docker among them, so the log is no empty
+  # pass. And the box still mounts this project.
+  run grep -c . "$STANDIN_LOG"
+  refute_output "0"
+  run grep -E '^docker	' "$STANDIN_LOG"
+  assert_success
+  run grep -F -- "-v $TEST_TEMP/project:/workspace" "$DOCKER_CALLS"
+  assert_success
+}
+
+@test "regression vNEXT: a relative working folder was kept as the project" {
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  local phys
+  phys="$(pwd -P)"
+  run _cleat_caller_from .
+  assert_success
+  assert_output "$phys"
+  run _cleat_caller_from ""
+  assert_output "$phys"
+  run _cleat_caller_from "$TEST_TEMP/project"
+  assert_output "$TEST_TEMP/project"
+}
+
+@test "regression vNEXT: a verb took its project from the folder cleat stands in" {
+  mkdir -p "$TEST_TEMP/project"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  cd /
+  run resolve_project
+  assert_success
+  assert_output "$TEST_TEMP/project"
+  run _egress_target_cname main
+  assert_output "$(container_name_for "$TEST_TEMP/project" main)"
+  # A relative path is read against the kept folder, never against /.
+  mkdir -p "$TEST_TEMP/project/sub"
+  run resolve_project sub
+  assert_output "$TEST_TEMP/project/sub"
+}
+
+@test "regression vNEXT: a verb with no kept folder resolved its project as the root" {
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR=""
+  _CLEAT_SELF="$CLI"
+  cd /
+  run resolve_project
+  assert_failure
+  assert_output --partial "cleat cannot tell which folder it was started in"
+  refute_line "/"
+}
+
+@test "regression vNEXT: cleat made a box of the root folder" {
+  _wd_project
+  ln -s / "$TEST_TEMP/to-root"
+  cd "$TEST_TEMP/to-root"
+  run standin_cleat 30 run
+  assert_failure
+  assert_output --partial "Not making a box of the root folder /"
+  run grep -c '^docker run ' "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a relative env file or status path read the folder cleat stands in" {
+  _wd_project
+  printf 'WD_PROBE=from-the-env-file\n' > "$TEST_TEMP/project/probe.env"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 30 --env-file probe.env run
+  run grep -F 'WD_PROBE=from-the-env-file' "$DOCKER_CALLS"
+  assert_success
+  cd "$TEST_TEMP"
+  run standin_cleat 30 status project
+  assert_success
+  assert_output --partial "   $TEST_TEMP/project"
+  assert_output --partial "$(container_name_for "$TEST_TEMP/project" main)"
+}
+
+@test "regression vNEXT: cleat status of another folder showed the account of this one" {
+  mkdir -p "$TEST_TEMP/here" "$TEST_TEMP/there"
+  local cn
+  cn="$(container_name_for "$TEST_TEMP/there" main)"
+  mkdir -p "$HOME/.config/cleat/box-accounts"
+  printf 'work\n' > "$HOME/.config/cleat/box-accounts/$cn"
+  cd "$TEST_TEMP/here"
+  run standin_cleat 30 status "$TEST_TEMP/there"
+  assert_success
+  assert_output --regexp "(pinned to|account) work"
+}
+
+@test "regression vNEXT: a relative path given to trust followed CDPATH" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/elsewhere/project"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/elsewhere/project/.cleat"
+  cd "$TEST_TEMP"
+  CDPATH="$TEST_TEMP/elsewhere" run standin_cleat 30 trust project/
+  assert_success
+  run standin_cleat 30 trust --list
+  assert_output --partial "$TEST_TEMP/project"
+  refute_output --partial "elsewhere"
+}
+
+@test "regression vNEXT: a relative HOME or XDG_CONFIG_HOME put cleat's config in the project" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  cd "$TEST_TEMP/project"
+  HOME=rel-home run standin_cleat 30 --version
+  assert_failure
+  assert_output --partial "HOME is not an absolute path"
+  run _portable_timeout 30 env PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME=rel-cfg \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" trust
+  assert_success
+  run ls -A "$TEST_TEMP/project"
+  assert_output ".cleat"
+  run cat "$HOME/.config/cleat/trust"
+  assert_output --partial "$TEST_TEMP/project"
+}
+
+@test "regression vNEXT: a relative SSH_AUTH_SOCK named a socket in the project" {
+  _wd_project
+  cd "$TEST_TEMP/project"
+  python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind("agent.sock")'
+  SSH_AUTH_SOCK=agent.sock run standin_cleat 30 --cap ssh run
+  assert_output --partial "SSH_AUTH_SOCK is not an absolute path: the SSH agent is not forwarded."
+  run grep -F 'ssh-agent.sock' "$DOCKER_CALLS"
+  assert_failure
+}
+
+_wd_safe_env_probe() {
+  _cleat_safe_env "$1" "$HOME" "$HOME/.config/cleat"
+  printf '%s|%s|%s|%s\n' "${BASH_ENV-unset}" "${ENV-unset}" "${PERL5LIB-unset}" "${PERL5OPT-unset}"
+}
+
+@test "regression vNEXT: a file a bash cleat starts reads first could lie in the project" {
+  mkdir -p "$TEST_TEMP/project/lib" "$TEST_TEMP/outside"
+  : > "$TEST_TEMP/project/env.sh"
+  : > "$TEST_TEMP/outside/env.sh"
+  BASH_ENV="$TEST_TEMP/project/env.sh"
+  ENV="$TEST_TEMP/outside/env.sh"
+  PERL5LIB="$TEST_TEMP/project/lib:$TEST_TEMP/outside"
+  PERL5OPT="-I$TEST_TEMP/project/lib -Mstrict"
+  export BASH_ENV ENV PERL5LIB PERL5OPT
+  run _wd_safe_env_probe "$TEST_TEMP/project"
+  assert_output "unset|$TEST_TEMP/outside/env.sh|$TEST_TEMP/outside|unset"
+  # A relative BASH_ENV goes. A PERL5OPT whose folders lie outside stays.
+  BASH_ENV=env.sh
+  PERL5OPT="-I$TEST_TEMP/outside -Mstrict -w"
+  run _wd_safe_env_probe "$TEST_TEMP/project"
+  assert_output "unset|$TEST_TEMP/outside/env.sh|$TEST_TEMP/outside|-I$TEST_TEMP/outside -Mstrict -w"
+  unset BASH_ENV ENV PERL5LIB PERL5OPT
+}
+
+@test "regression vNEXT: a bash cleat started sourced a BASH_ENV of the project" {
+  _wd_project
+  mkdir -p "$TEST_TEMP/project/.claude"
+  printf '{}\n' > "$TEST_TEMP/project/.claude/settings.json"
+  printf '[ -n "${BASH_EXECUTION_STRING-}" ] && : > "%s/sourced"\n' "$TEST_TEMP" > "$TEST_TEMP/project/env.sh"
+  cd "$TEST_TEMP/project"
+  BASH_ENV="$TEST_TEMP/project/env.sh" run standin_cleat 30 run
+  run grep -F -- "-v $TEST_TEMP/project:/workspace" "$DOCKER_CALLS"
+  assert_success
+  assert [ ! -e "$TEST_TEMP/sourced" ]
+}
+
+@test "regression vNEXT: the restart after an update ran the new cleat from the folder cleat stands in" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/new"
+  # The new cleat stands in for itself: it says where it started and what it
+  # was given.
+  printf 'printf "started-in=%%s\\n" "$(pwd -P)"\nprintf "args=%%s\\n" "$*"\n' > "$TEST_TEMP/new/cleat"
+  chmod +x "$TEST_TEMP/new/cleat"
+  standin_setup bash env
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$TEST_TEMP/new/cleat"
+  _CLEAT_ORIG_ARGV=(start web)
+  _wd_reexec_probe() { PATH="$STANDIN_BIN:$PATH"; _reexec_cli; }
+  cd /
+  run _wd_reexec_probe
+  assert_line "started-in=$(cd -P "$TEST_TEMP/project" && pwd -P)"
+  assert_line "args=start web"
+  # bash was started by its absolute path, never looked up through PATH.
+  run cat "$STANDIN_LOG"
+  assert_output ""
+}
+
+@test "regression vNEXT: the restart after an update into a folder that is gone went on from the root" {
+  mkdir -p "$TEST_TEMP/new"
+  printf 'printf "started-in=%%s\\n" "$(pwd -P)"\n' > "$TEST_TEMP/new/cleat"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/gone"
+  _CLEAT_SELF="$TEST_TEMP/new/cleat"
+  _CLEAT_ORIG_ARGV=(version)
+  main() { printf 'in-process from %s\n' "$PWD"; }
+  cd /
+  run _reexec_cli
+  refute_output --partial "started-in="
+  assert_output --partial "Could not restart automatically"
+  assert_output --partial "in-process from /"
+}
+
+@test "regression vNEXT: the PATH rebuilt after a Docker install kept a folder of the project" {
+  mkdir -p "$TEST_TEMP/project/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/bin/docker"
+  chmod +x "$TEST_TEMP/project/bin/docker"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _CLEAT_PATH_REBUILT=1
+  _CLEAT_DOCKER_LOST=""
+  _CLEAT_FIRST_PATH="$TEST_TEMP/project/bin:/usr/bin:/bin"
+  _is_tty() { return 0; }
+  _offer_docker_install() { :; }
+  _daemon_up() { return 0; }
+  success() { :; }
+  error() { :; }
+  _docker_cli_present() {
+    if [[ -e "$TEST_TEMP/asked" ]]; then return 0; fi
+    : > "$TEST_TEMP/asked"
+    return 1
+  }
+  _wd_ensure_then_path() { _ensure_daemon; printf 'PATH=%s\n' "$PATH"; }
+  cd /
+  run _wd_ensure_then_path
+  assert_success
+  assert_output --partial "PATH="
+  refute_output --partial "$TEST_TEMP/project/bin"
+}
+
+@test "regression vNEXT: a relative PATH entry was looked up in the folder cleat stands in" {
+  mkdir -p "$TEST_TEMP/project/tools"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/tools/docker"
+  chmod +x "$TEST_TEMP/project/tools/docker"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _CLEAT_FIRST_PATH="tools:/usr/bin"
+  _wd_left_out_probe() { PATH="$1"; _docker_left_out; }
+  cd /
+  run _wd_left_out_probe "$(standin_farm docker)"
+  assert_success
+  assert_output "tools"
+}
+

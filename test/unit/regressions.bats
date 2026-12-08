@@ -17785,7 +17785,7 @@ with open(sys.argv[1], encoding="utf-8") as h:
 # Docker Desktop prints a hint of its own ("What's next") to docker's stderr
 # after a command on a terminal. After `cleat login` it stood on the terminal
 # right where cleat wrote `Auth saved to account ...`, so the two read as one
-# broken line, and a session that ended with an error printed it under an
+# broken line. A session that ended with an error printed it under an
 # empty mark. cleat now exports DOCKER_CLI_HINTS=false for every docker call
 # it makes, whatever the user's shell holds.
 @test "regression vNEXT: Docker Desktop's hint garbled the line after cleat login" {

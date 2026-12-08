@@ -29077,6 +29077,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_report_unlisted_only" "the lines on an unlisted host stay away when every denied host" "$CLI" "$EGRESS_UI_BATS"
 
+# vNEXT: a brew upgrade Homebrew refused came back at every start. Without the
+# record the next start offers it again. With the keg condition widened to
+# every install, a failed git apply prints Homebrew's lines and records too.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_cli_update()/,/^}$/{
+  /^        echo "[$]now [$]cached_version [$]cached_version" > "[$]UPDATE_CHECK_FILE" 2>\/dev\/null || true$/d
+}
+SED
+try "vnext_brew_failed_upgrade_recorded" "a brew upgrade Homebrew refused came back at every start" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_cli_update()/,/^}$/{
+  /^      warn "Update failed/,/^      fi$/s/^      if \[\[ "[$]_channel" == "brew" \]\]; then$/      if true; then/
+}
+SED
+try "vnext_brew_failed_upgrade_keg_only" "a failed apply of a git install keeps its one line and records nothing" "$CLI" "$UPDATE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

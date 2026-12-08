@@ -25696,6 +25696,16 @@ _maybe_prompt_cli_update() {
       _reexec_cli
     else
       warn "Update failed. Continuing on v${VERSION}."
+      # Homebrew prints its own reason (an untrusted tap, no network, a broken
+      # formula). cleat names no cause and parses nothing of it. Enter means
+      # yes, so without a record the same upgrade failed at every start: the
+      # failure is recorded the way a decline is, quiet until a newer version.
+      if [[ "$_channel" == "brew" ]]; then
+        echo -e "    ${DIM}Homebrew said why in its own lines above.${RESET}"
+        echo -e "    ${DIM}To upgrade by hand:  ${BOLD}brew upgrade cleatdev/tap/cleat${RESET}"
+        echo -e "    ${DIM}Cleat will not offer v${cached_version} again when it starts.${RESET}"
+        echo "$now $cached_version $cached_version" > "$UPDATE_CHECK_FILE" 2>/dev/null || true
+      fi
     fi
   else
     # Record the decline so we don't re-prompt for this version every launch.

@@ -1378,6 +1378,7 @@ Cleat checks for new release tags at most once every 10 minutes via `git ls-remo
 ```
 
 - Yes updates and re-runs your command on the new version. A Homebrew install runs `brew upgrade` instead. No keeps the version you have. Cleat does not ask again for that release.
+- When Homebrew refuses the upgrade, Cleat points at what brew printed above it, names `brew upgrade cleatdev/tap/cleat` to run by hand and does not offer that release again, as after a no.
 - Scripts and pipes are never asked. Neither is a git checkout with local changes: run `cleat update` there.
 - Turn the check off with `CLEAT_NO_UPDATE_CHECK=1`.
 - The result is cached in `update_check` under `~/.config/cleat/state/` (older installs are migrated automatically from `~/.cleat/.update_check`).
@@ -1540,7 +1541,7 @@ nothing is run and the command to run is printed instead. Same for
 its throttle and its memory of a version you declined are identical on both
 install methods. Accepting it runs `brew upgrade` on a Homebrew install and
 moves the checkout on a script install, then continues your session on the new
-version.
+version. A Homebrew upgrade that fails is remembered as a declined version is.
 
 **Switching install method loses nothing.** Config, trust, boxes, fork
 workspaces and Claude history live outside the install (`~/.config/cleat`,

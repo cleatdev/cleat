@@ -17928,3 +17928,25 @@ with open(sys.argv[1], encoding="utf-8") as h:
     A host you never asked for can be an MCP server of your Claude config.
     Claude Code calls each at every start."
 }
+
+# Homebrew 7.0.19 refused `brew upgrade cleatdev/tap/cleat` on a Mac for an
+# untrusted tap. cleat said "Update failed" and recorded nothing. Enter
+# means yes, so the same upgrade was offered and failed at every start. The
+# failure of a keg's upgrade is now recorded as a decline is.
+@test "regression vNEXT: a brew upgrade Homebrew refused came back at every start" {
+  REPO_DIR="$TEST_TEMP"
+  UPDATE_CHECK_FILE="$TEST_TEMP/update_check"
+  # A lookup a moment ago found v99.0.0, so this start asks no network.
+  echo "$(date +%s) 99.0.0" > "$UPDATE_CHECK_FILE"
+  _is_tty() { return 0; }
+  _is_brew_managed() { [[ "$1" != "$REPO_DIR" ]]; }
+  _brew_present() { return 0; }
+  _apply_brew_update() { echo "BREW_APPLY"; return 1; }
+  _reexec_cli() { echo "REEXEC"; }
+  run _maybe_prompt_cli_update <<< ""
+  assert_output --partial "BREW_APPLY"
+  assert_output --partial "Cleat will not offer v99.0.0 again when it starts."
+  run _maybe_prompt_cli_update <<< ""
+  refute_output --partial "BREW_APPLY"
+  refute_output --partial "Cleat update available"
+}

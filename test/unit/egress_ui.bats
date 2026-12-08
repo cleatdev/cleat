@@ -4636,12 +4636,14 @@ c|Files|Files of anyone|pypi aws maven"
   run _plain "$output"
   assert_line "    2  Development tools"
   refute_output --partial "the usual registries"
-  # Not asked for the choices, the typed picker starts as it always did.
+  # Not asked for the choices, the typed picker starts as it always did,
+  # under the line that says the window is too small (since 2026-12-08).
   run _egress_picker_tui "" <<< "q"
   assert_success
   refute_output --partial "Choose 1"
   run _plain "$output"
-  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+  assert_line --index 1 "  Cleat egress (what every box may reach)"
 }
 
 @test "egress typed choices: a typed number saves the same bytes as the same row of the drawn editor" {
@@ -5405,7 +5407,10 @@ objects.githubusercontent.com"
       esac
       assert_success
       assert_output --partial "Save what"
-      all+="$output"$'\n'
+      # The line of a window too small before the typed choices is no line
+      # of the review. Off a terminal, as here, it is printed whole. A
+      # terminal that told its size gets it folded (ui_kit.bats holds that).
+      all+="$(grep -vF "$UI_SMALL_LINE" <<< "$output")"$'\n'
     done
     # A question's row also holds what is printed after the answer, which a
     # terminal puts on the next row once enter is pressed. The question

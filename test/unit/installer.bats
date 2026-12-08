@@ -417,3 +417,39 @@ _nopy_path() {                           # <dir> [with-python3]
   cd "$TEST_TEMP"
   assert_output "0.5.0"
 }
+
+# ── The installer stands in / for everything it starts ──────────────────────
+# Run in a project a box writes, the installer started git and every other
+# tool there, so a host tool that reads files of its working directory read
+# the box's files. It finds its own folder first and then changes to /.
+@test "installer: no tool it starts stands in the folder it was run in" {
+  _create_fake_install "$TEST_TEMP/real-remote" v0.5.0
+  _patch_installer "$TEST_TEMP/dot-cleat"
+  sed -i.bak "s|^REPO=.*|REPO=\"$TEST_TEMP/real-remote\"|" "$FAKE_REPO/install.sh" && rm -f "$FAKE_REPO/install.sh.bak"
+  local proj="$TEST_TEMP/box-project"
+  mkdir -p "$proj"
+  standin_setup git sed grep cut ln mkdir rm chmod readlink dirname uname id head tr sort ls cat
+  standin_plant "$proj"
+  cd "$proj"
+  run env PATH="$STANDIN_BIN:$PATH" bash "$FAKE_REPO/install.sh"
+  cd "$TEST_TEMP"
+  assert_success
+  run test -x "$TEST_TEMP/dot-cleat/bin/cleat"
+  assert_success
+  run grep -E '^git	' "$STANDIN_LOG"
+  assert_success
+  run standin_none_in "$proj"
+  assert_success
+}
+
+@test "installer --local: a relative name still finds its own folder" {
+  local patched="$TEST_TEMP/install_patched.sh"
+  sed 's|BIN_DIR="/usr/local/bin"|BIN_DIR="'"$FAKE_BIN"'"|' "$FAKE_REPO/install.sh" > "$patched"
+  cp "$patched" "$FAKE_REPO/install.sh"
+  cd "$FAKE_REPO"
+  run bash install.sh --local
+  cd "$TEST_TEMP"
+  assert_success
+  run readlink "$FAKE_BIN/cleat"
+  assert_output "$FAKE_REPO/bin/cleat"
+}

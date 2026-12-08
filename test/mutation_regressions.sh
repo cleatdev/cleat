@@ -29389,6 +29389,10 @@ s|printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$CLEAT_RUN_DIR/\${cname}/hookbridge/\.b
 SED
 try "wd_helper_gen_bridge_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
+cat > "$SED_TMP" << 'SED'
+/^cd \/$/d
+SED
+try "wd_installer_cd_root" "no tool it starts stands in the folder it was run in" "$INSTALLER" "$INSTALLER_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

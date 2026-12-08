@@ -28,6 +28,21 @@ for arg in "$@"; do
   esac
 done
 
+# The installer can be run in any folder, a project a box writes among them.
+# A host tool that reads files of its working directory would read that
+# folder's files. So the installer finds its own folder first, by builtins
+# alone, and then stands in / for everything it starts.
+SCRIPT_DIR=""
+if $LOCAL_MODE; then
+  _src="${BASH_SOURCE[0]}"
+  case "$_src" in
+    */*) _src_dir="${_src%/*}" ;;
+    *) _src_dir=. ;;
+  esac
+  SCRIPT_DIR="$(CDPATH='' cd "${_src_dir:-/}" && pwd)"
+fi
+cd /
+
 # Colors
 BOLD='\033[1m'
 DIM='\033[2m'
@@ -285,8 +300,6 @@ refuse_other_installs "$(pick_bin_dir)/cleat"
 
 # ── Local mode: install from current directory ─────────────────────────────
 if $LOCAL_MODE; then
-  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
   if [[ ! -f "$SCRIPT_DIR/bin/cleat" ]]; then
     error "bin/cleat not found in ${BOLD}${SCRIPT_DIR}${RESET}"
     echo -e "    ${DIM}Run this from the cleat repo root directory.${RESET}"

@@ -29384,6 +29384,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_lifeline_closes_listeners" "an in-box half that stops reading stalls only its own connection" "$CLI" "$OPEN_BATS"
 
+# A1-19, B2 c of round 1b: a read takes no more than the room left of the
+# 64 KiB of its direction.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^            d = k.c.recv(min(CHUNK, BUF - len(k.up)))$/            d = k.c.recv(CHUNK)/
+}
+SED
+try "open_buffer_bound_up" "the data plane holds at most 64 KiB per direction" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        d = os.read(k.ofd, min(CHUNK, BUF - len(k.down)))$/        d = os.read(k.ofd, CHUNK)/
+}
+SED
+try "open_buffer_bound_down" "the data plane holds at most 64 KiB per direction" "$CLI" "$OPEN_BATS"
+
 # A1-28: the relay keeps no descriptor it inherited.
 cat > "$SED_TMP" << 'SED'
 /^_OPEN_RELAY_PY='/,/^'$/{

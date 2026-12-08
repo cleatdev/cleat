@@ -11908,7 +11908,7 @@ def shut_client(k):
 def on_client(k, ev):
     if ev & READ and not k.c_dead:
         try:
-            d = k.c.recv(CHUNK)
+            d = k.c.recv(min(CHUNK, BUF - len(k.up)))
         except (BlockingIOError, InterruptedError):
             d = None
         except OSError:
@@ -11947,7 +11947,7 @@ def on_in(k):
 
 def on_out(k):
     try:
-        d = os.read(k.ofd, CHUNK)
+        d = os.read(k.ofd, min(CHUNK, BUF - len(k.down)))
     except (BlockingIOError, InterruptedError):
         return
     except OSError:

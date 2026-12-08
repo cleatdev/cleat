@@ -578,6 +578,12 @@ compile(src, "prog", "exec")' <<< "$src"
   assert_success
 }
 
+@test "open: the data plane holds at most 64 KiB per direction, whatever size its reads come in (A1-19)" {
+  run python3 -W error "$FX/open_bufcheck.py" "$TEST_TEMP" <<< "$_OPEN_RELAY_PY"
+  assert_success
+  assert_output "up 65536 down 65536"
+}
+
 # ── hygiene ──────────────────────────────────────────────────────────────────
 
 @test "open: the relay does not keep a descriptor it inherited (A1-28)" {

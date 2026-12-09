@@ -2677,10 +2677,11 @@ _open_conn_execs() { [ $(($(_open_count exec) - $(_open_count probe))) -ge "$1" 
   # its docker client. The bounds are the product's own.
   export OPEN_EXEC_MODE=hostile
   _open_up
+  # Each client is a pid of its own under -I -S -c, so the teardown ends it.
   for i in 1 2 3; do
-    python3 -c 'import socket, sys, time
+    ( exec python3 -I -S -c 'import socket, sys, time
 c = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
-time.sleep(120)' "$OPEN_HP" > /dev/null 2>&1 < /dev/null 3>&- &
+time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
     echo "$!" >> "$KILLS"
   done
   run _open_poll 10 _open_conn_execs 3

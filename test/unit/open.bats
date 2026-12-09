@@ -2664,6 +2664,38 @@ _open_is_loop() {
   assert_output ""
 }
 
+# True when $1 connections reached their docker client: the execs recorded
+# that are no open-time probe.
+_open_conn_execs() { [ $(($(_open_count exec) - $(_open_count probe))) -ge "$1" ]; }
+
+@test "open: a closer that keeps the box running leaves no docker client of an in-box half that ignores the end of its stdin (R-7, M1 of check s4a)" {
+  local i t0
+  _open_box
+  _open_box_port
+  # The box's python3 writes its C, reads its stdin to the end and then
+  # never ends. Only the kill of the data plane after its kill grace ends
+  # its docker client. The bounds are the product's own.
+  export OPEN_EXEC_MODE=hostile
+  _open_up
+  for i in 1 2 3; do
+    python3 -c 'import socket, sys, time
+c = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+time.sleep(120)' "$OPEN_HP" > /dev/null 2>&1 < /dev/null 3>&- &
+    echo "$!" >> "$KILLS"
+  done
+  run _open_poll 10 _open_conn_execs 3
+  assert_success
+  t0=$SECONDS
+  run cmd_open --close --all
+  t0=$((SECONDS - t0))
+  assert_success
+  assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run test "$t0" -le $((_OPEN_CLOSE_SECS + 1))
+  assert_success
+  run _open_poll 3 _open_none_left
+  assert_success
+}
+
 @test "open: cleat stop beside an open in flight waits for the lock of the box and closes and names the forward it made (F8 of the check of round 2)" {
   local one rc=0
   _open_box

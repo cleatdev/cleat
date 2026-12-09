@@ -52,6 +52,11 @@
 # OPEN_EXEC_MODE=noread-first: the first run (the one that makes the
 # directory first.d under OPEN_EXEC_PIDS) never reads its stdin, writes
 # nothing and sleeps until it is killed: a box whose half stops reading.
+#
+# OPEN_EXEC_MODE=hostile: the right argv runs no half. It writes C to its
+# stderr, reads its stdin to the end and then sleeps until it is killed: a
+# box whose /usr/bin/python3 ignores the end of its stdin, so only the kill
+# of the data plane ends its docker client (M1 of check s4a).
 import os
 import select
 import subprocess
@@ -197,6 +202,16 @@ def main():
         if first:
             while True:
                 time.sleep(3600)
+    if os.environ.get("OPEN_EXEC_MODE", "") == "hostile":
+        os.write(2, b"C")
+        try:
+            while os.read(0, 65536):
+                pass
+        except OSError:
+            pass
+        mark("eof.%d" % me)
+        while True:
+            time.sleep(3600)
     delay = os.environ.get("OPEN_EXEC_DELAY", "")
     if delay:
         time.sleep(float(delay))

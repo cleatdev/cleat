@@ -29868,6 +29868,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_close_ends_loop" "a closer ends the control loop of a forward" "$CLI" "$OPEN_BATS"
 
+# M1 of check s4a: the close bound stands above the kill grace of the data
+# plane. The break puts it back below, where a closer KILLs the data plane
+# before it killed the docker client of a half that ignores its end of stdin.
+cat > "$SED_TMP" << 'SED'
+s/^_OPEN_CLOSE_SECS=[$]((_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS + 1))$/_OPEN_CLOSE_SECS=8/
+SED
+try "open_close_above_kill_grace" "a closer that keeps the box running leaves no docker client" "$CLI" "$OPEN_BATS"
+
 # U2 e of round 4 (F7 of the check of round 2): with Docker down the
 # forwards of a named box show in cleat status.
 cat > "$SED_TMP" << 'SED'

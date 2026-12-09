@@ -12729,7 +12729,11 @@ _open_relay_run() {
 # - _OPEN_CLOCK_JUMP_SECS: a clock that moved more than this across one tick
 #   (a host that slept) runs the backstop at once.
 # - _OPEN_READY_SECS: how long the command waits for the forward (K10).
-# - _OPEN_CLOSE_SECS: how long a closer waits before its KILL (A1-40).
+# - _OPEN_CLOSE_SECS: how long a closer waits before its KILL (A1-40). It is
+#   the kill grace and the KILL slack and one second more, so a closer never
+#   KILLs a data plane that is still ending its docker clients by itself. A
+#   KILL then would leave the client of an in-box half that ignores the end
+#   of its stdin running for as long as the box runs (M1 of check s4a).
 # - _OPEN_MAX_FORWARDS: live forwards on this machine, all boxes (K7 a).
 # - _OPEN_LOCK_WAIT_SECS and _OPEN_LOCK_STALE_SECS: the lock of a box.
 # - _OPEN_STALE_FILE_SECS: a file named by a nonce that no state names is
@@ -12740,7 +12744,7 @@ _OPEN_INSPECT_SECS=5
 _OPEN_INSPECT_EVERY_SECS=5
 _OPEN_CLOCK_JUMP_SECS=10
 _OPEN_READY_SECS=15
-_OPEN_CLOSE_SECS=8
+_OPEN_CLOSE_SECS=$((_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS + 1))
 _OPEN_MAX_FORWARDS=8
 _OPEN_LOCK_WAIT_SECS=10
 _OPEN_LOCK_STALE_SECS=60

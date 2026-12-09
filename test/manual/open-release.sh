@@ -198,7 +198,7 @@ a third terminal of the project: cleat stop. Then start a session again, cleat o
 and cleat rm. Then the same two with Docker quit from its menu after cleat open.
 Expected: each prints Closed http://localhost:<port> → port 8000 of box \"main\". as
 its first line, before anything about the box. The port refuses at once after it. No
-stop is refused or waits more than 8 s. With Docker quit the forward still ends.
+stop is refused or waits more than 14 s. With Docker quit the forward still ends.
 Note: how long each took."
 
 or_step M21 "macOS: each engine" \

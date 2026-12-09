@@ -425,10 +425,18 @@ srv_in_box() {                           # <cname> <port>
 
 # The marker of a live process of this script: a session as the forward and
 # the next command read it.
-STANDIN=""
+STANDIN="" STANDIN_BOX=""
+# The stand-in session of a case ends with the case, its marker with it.
+standin_end() {
+  [ -n "$STANDIN" ] || return 0
+  kill "$STANDIN" 2>/dev/null
+  rm -f "$RUN_DIR/$STANDIN_BOX/.attached.$STANDIN"
+  STANDIN=""
+}
 standin_session() {                      # <cname>
   ( exec sleep 1800 ) >/dev/null 2>&1 &
   STANDIN=$!
+  STANDIN_BOX="$1"
   BG_PIDS="$BG_PIDS $STANDIN"
   mkdir -p "$RUN_DIR/$1"
   : > "$RUN_DIR/$1/.attached.$STANDIN"
@@ -436,7 +444,16 @@ standin_session() {                      # <cname>
 
 # cleat shell held open in a pseudo-terminal. <name> keeps its output in
 # $LOGS/<name>.raw, its status in .raw.status and its keys in <name>.keys.
-markers() { ls "$RUN_DIR/$1"/.attached.* 2>/dev/null | grep -c . || true; }
+# The markers of sessions that run: a marker of a gone process is left on
+# disk until a reader of the box cleans it, so it is not counted.
+markers() {
+  local m n=0
+  for m in "$RUN_DIR/$1"/.attached.*; do
+    [ -e "$m" ] || continue
+    kill -0 "${m##*.attached.}" 2>/dev/null && n=$((n + 1))
+  done
+  printf '%s' "$n"
+}
 shell_open() {                           # <name> <project dir> <cname>
   local before
   before="$(markers "$3")"
@@ -656,7 +673,7 @@ c_OP02() {
   want_has "Forward http://localhost:$hp of box \"main\" ended: the box stopped." "the next command did not say the forward ended with the box"
   xcl "$P_PLAIN" status
   want_not "ended: the box stopped." "the end of the forward was told twice"
-  kill "$STANDIN" 2>/dev/null
+  standin_end
 }
 
 # ── Case: the engine stops under a live forward (L-4) ────────────────────────
@@ -680,7 +697,7 @@ c_OP03() {
   xcl "$P_PLAIN" status
   want_has "Forward http://localhost:$hp of box \"main\" ended: Docker went away." "the next command did not say the forward ended with the engine"
   engine_up || { fail "the engine did not start again"; return 0; }
-  kill "$STANDIN" 2>/dev/null
+  standin_end
 }
 
 # ── Case: the engine frozen under a new connection (A1-52) ───────────────────
@@ -716,7 +733,9 @@ c_OP04() {
   wait_for 30 engine_answers || fail "the engine did not answer after the freeze"
   want_eq "$(state_nonce "$C_PLAIN" 3030)" "$nonce" "the state of the forward after the engine went on"
   wait_for 15 echo_after "$hp" || fail "the forward did not serve again after the engine went on"
-  kill "$STANDIN" 2>/dev/null
+  xcl "$P_PLAIN" open --close 3030
+  wait_for 10 forward_ended "$C_PLAIN" 3030 "$hp" || fail "the forward did not end on --close"
+  standin_end
 }
 # Frozen: the engine takes a question and gives no answer for two seconds.
 frozen() {
@@ -737,7 +756,7 @@ echo_after() { [ "$(python3 "$FX/open_cli.py" echo 127.0.0.1 "$1" after)" = afte
 
 # ── Case: no process left behind (R-7, A1-53) ────────────────────────────────
 c_OP05() {
-  local hp cid t0 mix h b
+  local hp cid t0 mix h b nonce
   engine_up || { fail "the engine is not up"; return 0; }
   box_up "$P_PLAIN" "$C_PLAIN" || { fail "the box did not come up"; return 0; }
   standin_session "$C_PLAIN"
@@ -761,10 +780,11 @@ c_OP05() {
   want_eq "$b" 0 "in-box halves left in the box"
   sleep $((KILL_SECS - HALF_SECS))
   remark "left at +$((KILL_SECS + 2)) s: $(host_clients "$cid") docker clients, $(box_halves "$C_PLAIN") in-box halves"
-  grep 'counts ' "$RUN_DIR/$C_PLAIN/logs/open.log" 2>/dev/null | tail -n 1 >> "$CASE_LOG"
+  nonce="$(state_nonce "$C_PLAIN" 3040)"
   xcl "$P_PLAIN" open --close 3040
   wait_for 10 forward_ended "$C_PLAIN" 3040 "$hp" || fail "the forward did not end on --close"
-  kill "$STANDIN" 2>/dev/null
+  grep " ${nonce:0:8}\] counts " "$RUN_DIR/$C_PLAIN/logs/open.log" 2>/dev/null | tail -n 1 >> "$CASE_LOG"
+  standin_end
 }
 
 # ── Case: two sessions, the last one closes (L-3, L-9) ───────────────────────

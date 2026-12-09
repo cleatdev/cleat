@@ -21,7 +21,7 @@ if cut < 0:
 scratch = sys.argv[1]
 nonce = "0" * 31 + "1"
 sys.argv = ["relay", "--id", nonce, scratch, "1", "2000", "2000", sys.executable,
-            "0" * 64, "32", "512", "64", "5", "1", os.path.join(scratch, "buf.log"), "x"]
+            "0" * 64, "32", "512", "64", "5", "1", os.path.join(scratch, "buf.log"), "x", "10"]
 g = {"__name__": "relay"}
 exec(compile(src[:cut], "relay", "exec"), g)
 

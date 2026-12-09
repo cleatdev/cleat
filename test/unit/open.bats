@@ -431,7 +431,9 @@ compile(src, "prog", "exec")' <<< "$src"
   run _open_count exec
   assert_output "3"
   _open_cut
-  run _open_poll 3 _open_gone "$OPEN_RPID"
+  # Each half reads on for the half-close grace after the end of its stdin
+  # (A1-53), then ends by itself, long before the kill grace.
+  run _open_poll $((_OPEN_HALF_CLOSE_SECS + 3)) _open_gone "$OPEN_RPID"
   assert_success
   run _open_count eof
   assert_output "3"
@@ -615,8 +617,13 @@ sleep 2
   run _cli refuse 127.0.0.1 "$OPEN_HP" 300
   assert_output "refused 300"
   kill -9 "$cli"
-  # The slot frees once the held stream's docker client is reaped.
-  run _open_poll 10 _open_echo_is "$marker"
+  # The slot frees once the held stream's docker client is reaped. Its half
+  # may read on for a moment after the end of its stdin (A1-53), so the
+  # stand-ins are waited for first: a connection made sooner is refused and
+  # counted.
+  run _open_poll 10 _open_none_left
+  assert_success
+  run _open_echo_is "$marker"
   assert_success
   _open_cut
   run _open_poll 10 _open_gone "$OPEN_RPID"

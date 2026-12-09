@@ -29923,12 +29923,11 @@ try "wd_smoke_gone_folder" "from a folder that is gone stop still finds its box 
 
 # Every sandbox of the engine cases counts the release news of the CLI under
 # test as seen, so no launch at a terminal stands at the hold of its first
-# showing. Take the count out of the sandbox egress-real.sh makes and of the
-# one egress-engine.sh enters: a launch there would wait for a key.
+# showing. Take the count out of the sandbox egress-real.sh makes again at its
+# top level and of the one egress-engine.sh enters: a launch there would wait
+# for a key.
 cat > "$SED_TMP" << 'SED'
-/^enter_sandbox()/,/^}$/{
-  /^  seed_news_seen "/d
-}
+/^seed_news_seen "/d
 SED
 try "f1_e2e_real_news_seen" "engine cases: every sandbox counts the release news of the CLI under test as seen" "$EGRESS_REAL" "$REPO_ROOT/test/unit/e2e_bottle.bats"
 

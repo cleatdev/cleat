@@ -617,6 +617,9 @@ FAKE
 # terminal there would be the first showing of the release news, which holds
 # for a key that no case types. Each sandbox, entered the way its script
 # enters it, counts the news of the CLI under test as seen three times.
+# egress-real.sh and egress-owned.sh make their sandbox again at the top level
+# after they enter it: the lines that wipe it, make it and count the news run
+# in the order the script has them, so the state is the one the cases meet.
 @test "engine cases: every sandbox counts the release news of the CLI under test as seen" {
   local s root
   source_cli
@@ -627,14 +630,21 @@ FAKE
     run env -i PATH="$PATH" HOME="$TEST_TEMP/home" bash -c '
       f="$1"; SBX="$2"; ROOT="$2"; SBX_HOME="$2/home"; SBX_TMP="$2/tmp"; SBX_BIN="$2/bin"
       CLEAT_SRC="$3"; CLEAT_COPY="$3"
+      PROJ="$2/p"; PROJ_PLAIN="$2/p"; PROJ_SETUP="$2/p"; PROJ_REF="$2/p"
+      P_OLD="$2/p"; P_SWA="$2/p"; P_SWB="$2/p"; P_SWC="$2/p"; P_HOOK="$2/p"
       die() { echo "die: $*" >&2; exit 2; }
+      rm() { case "$2" in "$ROOT"|"$ROOT"/*) command rm "$@" ;; *) exit 4 ;; esac; }
       mkdir -p "$SBX_HOME" || exit 3
       code="$(sed -n "/^seed_news_seen() {/,/^}/p" "$f")"
       if [ -n "$(sed -n "/^enter_sandbox() {/p" "$f")" ]; then
         body="$(sed -n "/^enter_sandbox() {/,/^}/p" "$f")"
+        top="$(sed -n "/^enter_sandbox\$/,\$p" "$f" \
+          | grep -E "^(  )?rm -rf \"\\\$SBX\"\$|^mkdir -p \"\\\$SBX_HOME\"|^seed_news_seen ")"
+        [ -n "$top" ] || exit 5
         code="$code
 $body
-enter_sandbox"
+enter_sandbox
+$top"
       else
         body="$(sed -n "/# The sandbox the neighbour made, entered the way it enters it\./,/^  export PATH=/p" "$f")"
         code="$code
@@ -652,4 +662,33 @@ entry"
     assert_success
     assert_output ""
   done
+}
+
+# egress-owned.sh launches the released CLI on a terminal. That CLI counts its
+# own news in the same state file ("1.5.4 1"), which the CLI under test reads as
+# other news and would show again with its hold. After each such launch the
+# news of the CLI under test is counted as seen again.
+@test "engine cases: a launch of the released CLI on a terminal leaves the news of the CLI under test seen" {
+  local root="$TEST_TEMP/sbx-rel"
+  source_cli
+  RELEASE_HIGHLIGHT_VERSION="$VERSION"
+  _is_tty() { return 0; }
+  mkdir -p "$root/home/.config/cleat/state"
+  run env -i PATH="$PATH" HOME="$TEST_TEMP/home" bash -c '
+    f="$1"; XDG_CONFIG_HOME="$2/home/.config"; CLEAT_SRC="$3"; REL_COPY="$2/rel"
+    die() { echo "die: $*" >&2; exit 2; }
+    guard() { :; }
+    x() { shift; "$@"; }
+    pty_any() { printf "1.5.4 1\n" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"; }
+    code="$(sed -n "/^seed_news_seen() {/,/^}/p" "$f")
+$(sed -n "/^xptyrel() {/,/^}/p" "$f")"
+    eval "$code"
+    xptyrel "$2/p" --answer "[Y/n] =y" -- start' _ "$PROJECT_ROOT/test/e2e/egress-owned.sh" "$root" "$PROJECT_ROOT/bin/cleat"
+  assert_success
+  run cat "$root/home/.config/cleat/state/last_seen_version"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
+  LAST_SEEN_VERSION_FILE="$root/home/.config/cleat/state/last_seen_version"
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output ""
 }

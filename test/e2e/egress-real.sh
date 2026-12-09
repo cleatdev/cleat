@@ -434,7 +434,6 @@ enter_sandbox() {
   export PATH="$SBX_BIN:$PATH"
   CFG_DIR="$XDG_CONFIG_HOME/cleat"
   CFG="$CFG_DIR/config"
-  seed_news_seen "$CLEAT_SRC" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
 }
 
 # Stand-ins for the host tools a launch could use to reach the real user: the
@@ -986,6 +985,9 @@ mkdir -p "$SBX_HOME" "$SBX_TMP" "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF" 
 for _d in "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF"; do
   [ -f "$_d/README.md" ] || printf '# cleat e2e scratch project\n' > "$_d/README.md"
 done
+# The sandbox was made again above: the news of the CLI under test is counted
+# as seen in it before any case runs.
+seed_news_seen "$CLEAT_SRC" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
 
 say "cleat egress, real engine"
 say "  cli under test   $CLEAT_SRC ($CLI_VERSION, image spec $CLI_SPEC, enforcing=$ENFORCING)"

@@ -2378,6 +2378,10 @@ _ui_page() {                             # <text>
 # an answer, the width of yes. Until 2026-11 it counted the question alone.
 # A question that ended in the last column but one was left whole, the
 # space took the last column and the answer began on the next row.
+#
+# At the end of input _UI_ASK_EOF is 1, else 0: no newline followed the
+# question then, so a caller that prints more puts it on a row of its own.
+_UI_ASK_EOF=0
 _ui_ask() {                              # <y|n> <question>
   local d="[y/N]" a="" q
   if [ "${1:-n}" = y ]; then d="[Y/n]"; fi
@@ -2385,7 +2389,9 @@ _ui_ask() {                              # <y|n> <question>
   q="$(echo -en "    ${2:-} ${d}"; printf .)"
   _ui_refold "${q%.}" 4
   printf '%s ' "$_UI_T"
+  _UI_ASK_EOF=1
   read -r a || return 1
+  _UI_ASK_EOF=0
   case "$a" in
     [yY]|[yY][eE][sS]) return 0 ;;
     "") if [ "${1:-n}" = y ]; then return 0; fi ;;
@@ -12587,11 +12593,19 @@ _open_kill_if_ours() {                   # <pid> <word>
 # Wait for the data plane <pid> of the forward <nonce> to end by itself after
 # its lifeline ended, at most the kill grace plus _OPEN_KILL_SLACK_SECS, then
 # KILL it if it still runs as that data plane (K5). Never a wait on a child:
-# the data plane is a sibling in the supervisor's pipeline.
+# the data plane is a sibling in the supervisor's pipeline. A pid whose argv
+# is seen not to carry the nonce is no data plane of this forward (a pid
+# reused after a reboot or a kill -9): nothing is waited for then (F5 of the
+# check of round 3).
 _open_reap_relay() {                     # <pid> <nonce>
   local n=0 max=$(( (_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS) * 10 ))
   while [ "$n" -lt "$max" ]; do
     _open_pid_gone "$1" && return 0
+    _open_argv_of "$1"
+    case "$_OPEN_ARGV" in
+      '' | *"--id $2 "*) ;;
+      *) return 0 ;;
+    esac
     sleep 0.1 > /dev/null 2>&1 || true
     n=$((n + 1))
   done
@@ -12721,8 +12735,9 @@ out.append("end")
 sys.stdout.write("\n".join(out) + "\n")'
 
 # The answer of the open-time exec: at most _OPEN_PROBE_MAX bytes and
-# _OPEN_PROBE_ROWS rows (the 4096 of the program above), a listener counted on these addresses only (D-14), the ports of the
-# listing shown at most _OPEN_LIST_MAX at a time. The addresses are the
+# _OPEN_PROBE_ROWS rows (the 4096 of the program above), a listener counted
+# on these addresses only (D-14), the ports of the listing shown at most
+# _OPEN_LIST_MAX at a time. The addresses are the
 # words of /proc/net/tcp and tcp6, little-endian, true on amd64 and arm64,
 # the two arches the image ships: 127.0.0.1, 0.0.0.0, ::1, :: and
 # ::ffff:127.0.0.1, the five a forward reaches. Docker's DNS on 127.0.0.11
@@ -12791,16 +12806,15 @@ _open_refuse() {                         # <line> [<dim line>]
 }
 
 # An argument a person typed, cut to 16 characters and made safe to print
-# on one line: every byte that is not a printable character of the locale
-# shows as ? (L4 of round 3). A control byte (a newline, a tab, an escape)
-# becomes ? here, then _sessions_safe_str, the helper for a value shown on
-# one row, turns a C1 control spelled in UTF-8 into ? and doubles each
-# backslash for echo -e. Outside a UTF-8 locale a byte above 127 is no
-# character either.
+# on one line (L4 of round 3, F2 of its check): a control byte (a newline, a
+# tab, an escape) and every byte above 127 show as ?, in every locale. A
+# port, an option and a box name are ASCII by rule, so nothing valid is
+# lost. A lone byte such as the 8-bit CSI never reaches the terminal.
+# Then _sessions_safe_str, the helper for a value shown on one row, doubles
+# each backslash for echo -e.
 _open_echo_arg() {
   local v
-  v="$(printf '%s' "${1:0:16}" | LC_ALL=C tr '\000-\037\177' '?')"
-  if ! _has_unicode; then v="$(printf '%s' "$v" | LC_ALL=C tr '\200-\377' '?')"; fi
+  v="$(printf '%s' "${1:0:16}" | LC_ALL=C tr '\000-\037\177-\377' '?')"
   _sessions_safe_str "$v"
 }
 
@@ -13171,9 +13185,14 @@ _open_sweep_stale() {                    # <forwards dir>
   for f in "$d"/*.fwd; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     n=""
-    while IFS='=' read -r k v; do
-      if [ "$k" = nonce ]; then n="$v"; fi
-    done < "$f" 2>/dev/null || true
+    # In braces: a state removed between the test and the read must not
+    # put a word on the terminal. bash opens the file before it applies a
+    # 2> written after it (found in round 3).
+    {
+      while IFS='=' read -r k v; do
+        if [ "$k" = nonce ]; then n="$v"; fi
+      done < "$f"
+    } 2>/dev/null || true
     named="$named $n "
   done
   _open_now
@@ -13258,6 +13277,7 @@ _open_no_box() {                         # <box>
 # box port of a forward, or empty for the listing.
 _open_probe() {                          # <container id> <scratch file> <port>
   local rc="" ok=1
+  _OPEN_PROBE_FILE="$2"
   _open_probe_run "$1" "$2" | head -c "$((_OPEN_PROBE_MAX + 1))" > "$2.out" 2>/dev/null || true
   IFS= read -r rc < "$2" 2>/dev/null || true
   if [ "$rc" = 0 ] && [ "$(_path_size "$2.out")" -le "$_OPEN_PROBE_MAX" ] \
@@ -13265,6 +13285,7 @@ _open_probe() {                          # <container id> <scratch file> <port>
     if _open_listen_parse "$2.out" "${3:-}"; then ok=0; fi
   fi
   rm -f "$2" "$2.out" "$2.out.left" 2>/dev/null || true
+  _OPEN_PROBE_FILE=""
   return "$ok"
 }
 
@@ -13383,8 +13404,12 @@ _open_spawn() {                          # <self> <log> <context> <supervisor ar
 # supervisor is told to stop first, then the locks are let go. Ctrl-C exits
 # 130, as everywhere else in cleat (L13 of round 3). A hangup or TERM exits 1.
 _OPEN_WAIT_FLAG=""
+_OPEN_PROBE_FILE=""
 _open_interrupted() {                    # <exit status>
   if [ -n "$_OPEN_WAIT_FLAG" ]; then printf 'interrupted\n' > "$_OPEN_WAIT_FLAG" 2>/dev/null || true; fi
+  if [ -n "$_OPEN_PROBE_FILE" ]; then
+    rm -f "$_OPEN_PROBE_FILE" "$_OPEN_PROBE_FILE.out" "$_OPEN_PROBE_FILE.out.left" 2>/dev/null || true
+  fi
   _open_unlock
   exit "$1"
 }
@@ -13486,6 +13511,11 @@ _open_forward() {                        # <box> <box port> <host port or empty>
     _open_refuse "$_OPEN_MAX_FORWARDS forwards are open on this machine, the most cleat allows." \
       "Close one in its project with: cleat open --close <port>"
   fi
+  # Ctrl-C from here on exits 130 with the locks let go, also while the box
+  # is asked: a cut answer is no word about the box (F4 of the check of
+  # round 3).
+  trap '_open_interrupted 130' INT
+  trap '_open_interrupted 1' TERM HUP
   if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$" "$bport"; then
     _open_refuse "Box \"$box\" has no usable /usr/bin/python3." "cleat open needs it in the box."
   fi
@@ -13494,8 +13524,6 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   read -r first last <<< "$(_open_candidates "$bport" "$hport")"
   if [ -z "${DOCKER_HOST:-}" ]; then ctx="$(_docker_context_name)"; fi
   _OPEN_WAIT_FLAG="$_OPEN_FW/$nonce.stop"
-  trap '_open_interrupted 130' INT
-  trap '_open_interrupted 1' TERM HUP
   _open_spawn "$self" "$_OPEN_LOG" "$ctx" "$nonce" "$_OPEN_CNAME" "$box" "$bport" "$first" "$last" \
     "$_OPEN_I_ID" "$_OPEN_I_STARTED" "$py" "$dk" "$_OPEN_FW"
   n=0
@@ -13568,9 +13596,12 @@ _open_list() {                           # <box> <no browser 0|1>
   _open_box_up "$box"
   _open_dirs "$box"
   _box_has_attached_session "$_OPEN_CNAME" || sess=0
+  trap '_open_interrupted 130' INT
+  trap '_open_interrupted 1' TERM HUP
   if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$" ""; then
     _open_refuse "Box \"$box\" has no usable /usr/bin/python3." "cleat open needs it in the box."
   fi
+  trap - INT TERM HUP
   for f in "$_OPEN_FW"/*.fwd; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     _open_fwd_state "$f"
@@ -13605,6 +13636,9 @@ _open_list() {                           # <box> <no browser 0|1>
       _open_forward "$box" "$p" "" "$nob"
       return 0
     fi
+    # The end of input wrote no newline after the question: the list then
+    # begins on a row of its own (F3 of the check of round 3).
+    if [ "$_UI_ASK_EOF" = 1 ]; then echo ""; fi
   fi
   if [ "$nl" = 0 ]; then
     if [ -z "$fwd" ]; then _open_say info "Nothing listens in box \"$box\" yet."; fi

@@ -1130,6 +1130,13 @@ _open_refused_as() {
   _open_refused_as "Invalid box name: a?b. Names use a-z, 0-9, - and _." --box $'a\rb' 3000
   run grep -c $'\033' <<< "$(cmd_open $'1\033[2J2' 2>&1)"
   assert_output "0"
+  # In a UTF-8 locale a byte over 127 is ? as well: a lone 8-bit CSI, a
+  # byte that is no character and a letter with an accent (F2 of the check
+  # of round 3).
+  ui_utf8
+  _open_refused_as "Not a port: 1?2J. Use 1 to 65535 in digits, such as 3000." $'1\x9b2J'
+  _open_refused_as "Not a port: 1?2. Use 1 to 65535 in digits, such as 3000." $'1\xff2'
+  _open_refused_as "Invalid box name: ??. Names use a-z, 0-9, - and _." --box $'\xc3\xa9' 3000
 }
 
 @test "open: a bare number is a port and a box comes only with --box, which takes a numeric name (C-3)" {
@@ -1167,7 +1174,9 @@ _open_refused_as() {
   assert_failure
   run _open_port_ok "1023" 1024
   assert_failure
-  _open_refused_as "Not a port: ³000. Use 1 to 65535 in digits, such as 3000." ³000
+  # A refusal shows each byte over 127 as ?, so the two of ³ are two (T1 a
+  # of round 2).
+  _open_refused_as "Not a port: ??000. Use 1 to 65535 in digits, such as 3000." ³000
 }
 
 @test "open: Docker out of reach, not installed, down, slow or giving an unreadable answer each says so (C-8)" {
@@ -1513,7 +1522,7 @@ _open_proc_one() {
 @test "open: the listing prints only the integers it parsed from each hostile fixture, never a byte of it (N1, N2, O-2, D-14)" {
   local fx
   _open_box
-  for fx in nonhex control port0 portffff fivehex addrlen notlisten dns11 mapped wildcard cage3128 none; do
+  for fx in nonhex control port0 portffff fivehex addrlen notlisten dns11 mapped wildcard twofam cage3128 none; do
     export OPEN_EXEC_PROC="$FX/open_proc/$fx"
     : > "$DOCKER_CALLS"
     run cmd_open
@@ -1707,6 +1716,18 @@ open(sys.argv[1], "w").write("\n".join(rows) + "\n")' "$TEST_TEMP/rows.raw" "$1"
   assert_success
 }
 
+@test "open: two listeners at a terminal with a session are listed and nothing is asked (O-6, F6 of the check of round 3)" {
+  _open_box
+  _open_at_terminal() { return 0; }
+  _host_open_cmd() { echo ""; }
+  export OPEN_EXEC_PROC="$FX/open_proc/mapped"
+  run cmd_open <<< "y"
+  assert_success
+  assert_output "$(_open_listing_of "5173 9229")"
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
 @test "open: no, the end of input or no terminal at the question each list the one listener and forward nothing (O-6, N1 d)" {
   _open_box
   _open_box_port
@@ -1722,9 +1743,13 @@ open(sys.argv[1], "w").write("\n".join(rows) + "\n")' "$TEST_TEMP/rows.raw" "$1"
   assert_line --index 0 --partial "    Open port $OPEN_BP of box \"main\" in your browser? [Y/n] "
   assert_line --index 0 --partial '  ▸ Listening in box "main":'
   assert_line --index 1 "      cleat open $OPEN_BP"
+  # The end of input: the question, then the list on a row of its own (F3
+  # of the check of round 3).
   run cmd_open < /dev/null
   assert_success
-  assert_line --index 1 "      cleat open $OPEN_BP"
+  assert_line --index 0 "    Open port $OPEN_BP of box \"main\" in your browser? [Y/n] "
+  assert_line --index 1 '  ▸ Listening in box "main":'
+  assert_line --index 2 "      cleat open $OPEN_BP"
   run _open_no_state "$OPEN_BP"
   assert_success
   # With --no-browser the question asks to forward. A y forwards.
@@ -2386,4 +2411,85 @@ os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$TEST_TEMP/drive.sh" "$OPEN_BP" \
   assert_success
   run test -e "$OPEN_RUN/forwards/.lock"
   assert_failure
+}
+
+# ── round 2: the leftovers of the check of round 3 ──────────────────────────
+
+@test "open: Ctrl-C while the box is asked exits 130 with the locks let go and no word about python3 (F4 of the check of round 3)" {
+  local drv rc=0 f
+  _open_box
+  _open_box_port
+  # The open-time exec answers after 3 s, so the command is in it.
+  export OPEN_EXEC_PROBE_DELAY=3
+  sed 's/^set -euo pipefail$//' "$CLI" > "$TEST_TEMP/cli.sh"
+  {
+    printf 'source "%s/cli.sh"\n' "$TEST_TEMP"
+    printf '_OPEN_SELF="%s"\n' "$CLI"
+    printf 'cd "%s"\n' "$OPEN_PROJ"
+    printf 'cmd_open --no-browser "$1"\n'
+  } > "$TEST_TEMP/drive.sh"
+  # A group of its own with SIGINT at its default: Ctrl-C reaches every
+  # process of the terminal's group, the command and its pipeline.
+  python3 -c 'import os, signal, sys
+os.setsid()
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$TEST_TEMP/drive.sh" "$OPEN_BP" \
+    > "$TEST_TEMP/drive.out" 2>&1 3>&- &
+  drv=$!
+  echo "$drv" >> "$KILLS"
+  run _open_poll 10 _open_probe_running
+  assert_success
+  kill -INT -- "-$drv"
+  wait "$drv" || rc=$?
+  assert_equal "$rc" 130
+  run cat "$TEST_TEMP/drive.out"
+  refute_output --partial "python3"
+  run test -e "$OPEN_RUN/forwards/.lock"
+  assert_failure
+  run test -e "$CLEAT_RUN_DIR/.open/.lock"
+  assert_failure
+  for f in "$OPEN_RUN"/forwards/.probe.*; do
+    run test -e "$f"
+    assert_failure
+  done
+  run _open_no_state "$OPEN_BP"
+  assert_success
+}
+
+# True while a scratch file of the open-time exec stands in the forwards dir.
+_open_probe_running() {
+  local f
+  for f in "$OPEN_RUN"/forwards/.probe.*; do
+    [ -e "$f" ] && return 0
+  done
+  return 1
+}
+
+@test "open: a closer does not wait for a relay pid that now runs another program (F5 of the check of round 3)" {
+  local pid d="$TEST_TEMP/fw" n t0
+  n="$(printf '%032x' 77)"
+  ( exec sleep 300 ) 3>&- > /dev/null 2>&1 &
+  pid=$!
+  echo "$pid" >> "$KILLS"
+  : > "$d/$n.end"
+  t0=$SECONDS
+  _open_discard "$d" "" "$n" "$pid"
+  run test $((SECONDS - t0)) -le 2
+  assert_success
+  # Not killed: it is no process of the forward.
+  run kill -0 "$pid"
+  assert_success
+  run test -e "$d/$n.end"
+  assert_failure
+}
+
+@test "open: the sweep of old files says nothing when a state cannot be read (found in round 3)" {
+  [ "$(id -u)" != 0 ] || skip "this test runs as root, who reads a file of any mode"
+  local d="$TEST_TEMP/fw"
+  printf 'v=1\nnonce=%032x\n' 5 > "$d/3000.fwd"
+  chmod 000 "$d/3000.fwd"
+  run _open_sweep_stale "$d"
+  chmod 600 "$d/3000.fwd"
+  assert_success
+  assert_output ""
 }

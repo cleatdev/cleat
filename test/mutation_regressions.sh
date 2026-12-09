@@ -29746,7 +29746,7 @@ try "open_probe_bytes" "the answer of the open-time exec is read with a bound an
 # L4 of round 3: a refused argument shows each control byte as ?.
 cat > "$SED_TMP" << 'SED'
 /^_open_echo_arg()/,/^}$/{
-  s/^  v="[$](printf '%s' "[$]{1:0:16}" | LC_ALL=C tr '\\000-\\037\\177' '?')"$/  _sanitize_repo_str "${1:0:16}"; return 0/
+  s/^  v="[$](printf '%s' "[$]{1:0:16}" | LC_ALL=C tr '\\000-\\037\\177-\\377' '?')"$/  _sanitize_repo_str "${1:0:16}"; return 0/
 }
 SED
 try "open_refusal_control_bytes" "a refusal shows each control byte of the argument" "$CLI" "$OPEN_BATS"
@@ -30325,6 +30325,64 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "wd_smoke_gone_folder" "from a folder that is gone stop still finds its box and run refuses" "$CLI" "$SMOKE_BATS"
+
+# ── cleat open, round 2 ─────────────────────────────────────────────────────
+# T1 (a): a byte over 127 of a refused argument is ? in every locale.
+cat > "$SED_TMP" << 'SED'
+/^_open_echo_arg()/,/^}$/{
+  s/\\177-\\377/\\177/
+}
+SED
+try "open_refusal_high_bytes" "a refusal shows each control byte of the argument" "$CLI" "$OPEN_BATS"
+
+# T1 (b): the end of input at the question puts the list on a row of its own.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  /_UI_ASK_EOF/d
+}
+SED
+try "open_ask_eof_newline" "no, the end of input or no terminal at the question each list" "$CLI" "$OPEN_BATS"
+
+# T1 (c): Ctrl-C while the box is asked exits 130 with the locks let go.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  /^  trap '_open_interrupted 130' INT$/d
+  /^  trap '_open_interrupted 1' TERM HUP$/d
+}
+SED
+try "open_probe_interrupt_130" "Ctrl-C while the box is asked exits 130" "$CLI" "$OPEN_BATS"
+
+# T1 (d): a relay pid that no longer carries the nonce is not waited for.
+cat > "$SED_TMP" << 'SED'
+/^_open_reap_relay()/,/^}$/{
+  s/^      \*) return 0 ;;$/      *) ;;/
+}
+SED
+try "open_reap_not_ours_fast" "a closer does not wait for a relay pid that now runs another program" "$CLI" "$OPEN_BATS"
+
+# T1 (e): one port on two addresses is listed once.
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  s/sort -n -u/sort -n/
+}
+SED
+try "open_listing_one_port_once" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# T1 (e): the question is asked for exactly one listener.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  s/if \[ "[$]nl" = 1 \] && /if [ "$nl" -ge 1 ] \&\& /
+}
+SED
+try "open_ask_only_one" "two listeners at a terminal with a session are listed and nothing is asked" "$CLI" "$OPEN_BATS"
+
+# T1 (f): the sweep of old files reads a state quietly.
+cat > "$SED_TMP" << 'SED'
+/^_open_sweep_stale()/,/^}$/{
+  s/^    } 2>\/dev\/null || true$/    } || true/
+}
+SED
+try "open_sweep_stale_quiet" "the sweep of old files says nothing when a state cannot be read" "$CLI" "$OPEN_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

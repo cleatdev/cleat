@@ -15,6 +15,7 @@ of row next to a plain listener on 127.0.0.1:5173:
   dns11      Docker's DNS on 127.0.0.11 and a listener on 192.168.0.2
   mapped     the v4-mapped loopback ::ffff:127.0.0.1 in tcp6, listed
   wildcard   0.0.0.0, :: and ::1, listed
+  twofam     one port on 127.0.0.1, ::1 and ::, listed once
   cage3128   3128, listed for a box without the cage only
   many       25 listeners: 20 rows and one line of how many more
   none       no listener at all

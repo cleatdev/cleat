@@ -201,6 +201,21 @@ its first line, before anything about the box. The port refuses at once after it
 stop is refused or waits more than 8 s. With Docker quit the forward still ends.
 Note: how long each took."
 
+or_step M21 "macOS: each engine" \
+"cleat stop beside a cleat open still coming up. With a session in the box, run
+cleat open 8000 and, before its URL shows, cleat stop in a third terminal of the project.
+Expected: cleat open prints its URL. cleat stop prints Closed http://localhost:<port> →
+port 8000 of box \"main\". as its first line. No line Forward ... ended: the box stopped.
+shows at the next cleat status."
+
+or_step M22 "macOS: each engine" \
+"The rows of cleat status with Docker out of its reach. With a session in box dev
+(cleat shell dev) and cleat open --box dev 8000 up:
+DOCKER_HOST=unix:///nonexistent.sock cleat status
+(the forward keeps its own engine, so it stays up while this one status sees none).
+Expected: under Boxes a row for dev that says Docker is not running or out of reach,
+with the dim row http://localhost:<port> → port 8000 under it."
+
 or_step W1 "WSL2: Windows 11, NAT mode" \
 "The demo with the browser on Windows: step M2 in a WSL2 distro.
 Expected: the Windows default browser opens http://localhost:5173, or the line Open the

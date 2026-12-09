@@ -2808,6 +2808,123 @@ _open_ended_by_flag() {
   assert_output ""
 }
 
+# The control loop of the live forward of box port $1 into OPEN_LOOP, from
+# the pid it wrote.
+_open_loop_of() {
+  local n
+  n="$(sed -n 's/^nonce=//p' "$OPEN_RUN/forwards/$1.fwd")"
+  _open_poll 5 test -s "$OPEN_RUN/forwards/$n.loop" || true
+  OPEN_LOOP="$(cat "$OPEN_RUN/forwards/$n.loop" 2>/dev/null)"
+  echo "$OPEN_LOOP" >> "$KILLS"
+}
+
+# True when pid $2 runs the loop of the forward of box port $1: the argv of
+# its supervisor under a pid of its own.
+_open_is_loop() {
+  local n
+  n="$(sed -n 's/^nonce=//p' "$OPEN_RUN/forwards/$1.fwd")"
+  _open_pid_ok "$2" || return 1
+  [ "$2" != "$OPEN_SUP" ] || return 1
+  _open_argv_of "$2"
+  case "$_OPEN_ARGV" in *" __open-relay $n "*) return 0 ;; esac
+  return 1
+}
+
+@test "open: a closer ends the control loop of a forward with its supervisor and its data plane (F5 of the check of round 2)" {
+  _open_box
+  _open_box_port
+  _OPEN_CLOSE_SECS=1
+  # --close: a loop a hand stopped is gone when the close returns.
+  _open_up
+  _open_loop_of "$OPEN_BP"
+  run _open_is_loop "$OPEN_BP" "$OPEN_LOOP"
+  assert_success
+  kill -STOP "$OPEN_LOOP"
+  run cmd_open --close "$OPEN_BP"
+  assert_success
+  assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run _open_poll 2 _open_dead_or_zombie "$OPEN_LOOP"
+  assert_success
+  run _open_dead_or_zombie "$OPEN_SUP"
+  assert_success
+  run _open_poll 15 _open_dead_or_zombie "$OPEN_RPID"
+  assert_success
+  # cleat stop: the same.
+  _open_up
+  _open_loop_of "$OPEN_BP"
+  run _open_is_loop "$OPEN_BP" "$OPEN_LOOP"
+  assert_success
+  kill -STOP "$OPEN_LOOP"
+  mock_docker_ps "$OPEN_CN"
+  run cmd_stop
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run _open_poll 2 _open_dead_or_zombie "$OPEN_LOOP"
+  assert_success
+  run _open_dead_or_zombie "$OPEN_SUP"
+  assert_success
+  run _open_poll 15 _open_dead_or_zombie "$OPEN_RPID"
+  assert_success
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: cleat stop beside an open in flight waits for the lock of the box and closes and names the forward it made (F8 of the check of round 2)" {
+  local one rc=0
+  _open_box
+  _open_box_port
+  # The open-time exec answers after 2 s: the open holds the lock meanwhile.
+  # The bound of the stop's wait for the lock is wide, so a loaded machine
+  # cannot make the open outlast it.
+  export OPEN_EXEC_PROBE_DELAY=2
+  _OPEN_CLOSE_SECS=30
+  ( cmd_open --no-browser "$OPEN_BP" > "$TEST_TEMP/one.out" 2>&1 ) &
+  one=$!
+  run _open_poll 10 test -d "$OPEN_RUN/forwards/.lock"
+  assert_success
+  run test -e "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_failure
+  mock_docker_ps "$OPEN_CN"
+  run cmd_stop
+  assert_success
+  wait "$one" || rc=$?
+  assert_equal "$rc" 0
+  OPEN_HP="$(sed -n 's|^http://localhost:||p' "$TEST_TEMP/one.out")"
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  assert_line --index 1 --partial "Session ended. Resume with:"
+  run grep -c "end stop\$" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  # Closed and named by the stop: no state, no tombstone, no lock left.
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: cleat stop and rm with no lock to be had go on as before and wait for it no longer than the close bound (F8 of the check of round 2)" {
+  local t0 t1 owner verb
+  _open_box
+  _open_box_port
+  _OPEN_CLOSE_SECS=2
+  owner="pid $OPEN_SESS at $(date +%s)"
+  for verb in cmd_stop cmd_rm; do
+    _open_up
+    # A lock held by a live pid of this user that never lets go.
+    mkdir "$OPEN_RUN/forwards/.lock"
+    echo "$owner" > "$OPEN_RUN/forwards/.lock/owner"
+    mock_docker_ps "$OPEN_CN"
+    t0="$(date +%s)"
+    run "$verb"
+    t1="$(date +%s)"
+    assert_success
+    assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+    run test $((t1 - t0)) -le 4
+    assert_success
+    # The lock of another is left as it was.
+    run cat "$OPEN_RUN/forwards/.lock/owner"
+    assert_output "$owner"
+    rm -rf "$OPEN_RUN/forwards/.lock"
+  done
+}
+
 @test "open: a command that ends boxes names three forwards and then how many more" {
   local i
   _open_box
@@ -2859,10 +2976,13 @@ _open_this_shell_holds() {
   _open_up
   _open_this_shell_holds
   _open_session_execs
+  # The last of the session's own end lines (F2 of the check of round 2).
+  _maybe_report_host_global_config_appeared() { echo "OWN END LINE"; }
   run exec_claude "$OPEN_CN" --dangerously-skip-permissions
   assert_success
   n=${#lines[@]}
-  assert_line --index $((n - 2)) --partial "Session ended. Resume with:"
+  assert_line --index $((n - 3)) --partial "Session ended. Resume with:"
+  assert_line --index $((n - 2)) "OWN END LINE"
   assert_line --index $((n - 1)) "  ▸ Closed http://localhost:$OPEN_HP → port $OPEN_BP with the session."
   # The command returned after the end: nothing of the forward is left.
   run _open_ended "$OPEN_BP"
@@ -2990,7 +3110,7 @@ _open_has_tomb() { [ -f "$OPEN_RUN/forwards/$OPEN_BP.ended" ]; }
   assert_line --index 1 '  ! Forward http://localhost:4001 of box "main" ended: Docker went away.'
   # Hostile shapes: an escape, an unknown reason, a low or a long port, a
   # box of another shape, two lines, a NUL, more than 256 bytes, a link, a
-  # directory.
+  # directory, a key named twice.
   printf 'reason=box-stopped host_port=3001 box_port=3000 box=main at=1 \033]0;x\007\n' > "$d/1.ended"
   printf 'reason=evil host_port=3001 box_port=3000 box=main at=1\n' > "$d/2.ended"
   printf 'reason=box-stopped host_port=80 box_port=3000 box=main at=1\n' > "$d/3.ended"
@@ -3002,12 +3122,72 @@ _open_has_tomb() { [ -f "$OPEN_RUN/forwards/$OPEN_BP.ended" ]; }
   printf 'reason=box-stopped host_port=3001 box_port=3000 box=main at=1\n' > "$TEST_TEMP/elsewhere"
   ln -s "$TEST_TEMP/elsewhere" "$d/9.ended"
   mkdir "$d/10.ended"
+  # A key named twice (F4 of the check of round 2): the box, the reason.
+  printf 'reason=box-stopped host_port=4003 box_port=3003 box=main at=1 box=evil\n' > "$d/11.ended"
+  printf 'reason=box-stopped host_port=4004 box_port=3004 box=main at=1 reason=engine-gone\n' > "$d/12.ended"
   run cmd_open --close 9
   assert_output '  ▸ No forward of port 9 is open for box "main".'
   run ls -A "$d"
   assert_output "10.ended"
   run test -f "$TEST_TEMP/elsewhere"
   assert_success
+}
+
+# The control loop of a forward run by itself in this test's shell, its
+# data plane stood in for by a sleep (F3 of the check of round 2). The
+# session check is _box_has_attached_session, which each test writes. Sets
+# OPEN_LD (the forwards dir) and OPEN_LN (the nonce).
+_open_loop_alone() {
+  local cn="cleat-loop-0123abcd" rp
+  OPEN_LD="$CLEAT_RUN_DIR/$cn/forwards"
+  OPEN_LN="$(printf '%032x' 977)"
+  mkdir -p "$OPEN_LD"
+  ( exec sleep 300 ) 3>&- > /dev/null 2>&1 &
+  rp=$!
+  echo "$rp" >> "$KILLS"
+  printf 'bound 40000 4,6 %s\n' "$rp" > "$OPEN_LD/$OPEN_LN.bound"
+  ( _open_control_loop "$OPEN_LN" "$cn" main 3000 "$OPEN_CID" "$OPEN_T0" "$OPEN_LD" ) \
+    > /dev/null 2> "$TEST_TEMP/loop.log"
+}
+
+# The count of the session checks of the loop, in a file: the loop is a
+# subshell.
+_open_loop_checks() {
+  local n=0
+  n="$(cat "$TEST_TEMP/sess.n" 2>/dev/null || echo 0)"
+  n=$((n + 1))
+  echo "$n" > "$TEST_TEMP/sess.n"
+  return "$n"
+}
+
+@test "open: no tombstone where the last session's stop flag came after the loop found no session (F3 of the check of round 2)" {
+  # The first check is the one before the forward is up, the second the
+  # tick's. At the second the session is gone and its own end writes the
+  # stop flag at that moment, after the loop looked for it.
+  _box_has_attached_session() {
+    _open_loop_checks
+    if [ "$?" -lt 2 ]; then return 0; fi
+    printf 'session-closed\n' > "$OPEN_LD/$OPEN_LN.stop"
+    return 1
+  }
+  _open_loop_alone
+  run grep -c "end session-ended" "$TEST_TEMP/loop.log"
+  assert_output "1"
+  run test -f "$OPEN_LD/3000.fwd"
+  assert_success
+  run test -e "$OPEN_LD/3000.ended"
+  assert_failure
+}
+
+@test "open: no tombstone for a forward whose session went before it was up (F3 of the check of round 2)" {
+  _box_has_attached_session() { return 1; }
+  _open_loop_alone
+  run cat "$OPEN_LD/$OPEN_LN.ready"
+  assert_output "fail session"
+  run test -e "$OPEN_LD/3000.fwd"
+  assert_failure
+  run test -e "$OPEN_LD/3000.ended"
+  assert_failure
 }
 
 @test "open: a reader that finds a state dead cleans it and leaves the tombstone of a relay that died (A1-43, A1-38)" {
@@ -3124,6 +3304,34 @@ _open_has_tomb() { [ -f "$OPEN_RUN/forwards/$OPEN_BP.ended" ]; }
   assert_output ""
   run cmd_ps
   refute_output --partial "localhost:$OPEN_HP"
+}
+
+@test "open: with Docker down cleat status shows the forwards of a named box under a row of its own (F7 of the check of round 2)" {
+  local dev d r
+  _open_box
+  d="$(printf '%b' "$DIM")"
+  r="$(printf '%b' "$RESET")"
+  dev="$(container_name_for "$(resolve_project "")" dev)"
+  _open_fake_fwd "$dev" 8000 "$(printf '%032x' 811)"
+  sed -i.bak 's/^box=main$/box=dev/' "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd"
+  rm -f "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd.bak"
+  # A named box with no live forward gets no row.
+  mkdir -p "$CLEAT_RUN_DIR/$(container_name_for "$(resolve_project "")" idle)/forwards"
+  DOCKER_EXIT_CODE=1 run cmd_status
+  assert_success
+  for i in "${!lines[@]}"; do
+    case "${lines[$i]}" in *"○ dev"*) break ;; esac
+  done
+  assert_line --index "$i" "    ${d}○ dev${r} ${d}unknown (Docker isn't running)${r}"
+  assert_line --index $((i + 1)) "        ${d}http://localhost:8000 → port 8000${r}"
+  refute_output --partial "○ idle"
+  # With Docker up and the box listed, its row is the one Docker gave.
+  mock_docker_ps "$dev"
+  mock_docker_inspect_field "$dev" '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.role"}}ROLE={{$v}}{{end}}{{end}}|{{index .Config.Labels "sh.cleat.box"}}|{{.State.Running}}|{{range .Mounts}}{{if eq .Destination "/workspace"}}{{.Source}}{{end}}{{end}}' "|dev|true|$(resolve_project "")"
+  run cmd_status
+  assert_success
+  run grep -c "dev" <<< "$output"
+  assert_output "1"
 }
 
 # ── round 2: the words (T7) ─────────────────────────────────────────────────

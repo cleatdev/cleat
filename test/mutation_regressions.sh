@@ -29822,6 +29822,73 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_lock_release_not_foreign" "a lock let go while it is looked at is never taken" "$CLI" "$OPEN_BATS"
 
+# U2 a of round 4 (F2 of the check of round 2): the lines of the forwards
+# that closed with the last session come after the session's own end lines.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  /^  _open_session_end_finish$/d
+  s/^  # The egress report first among the session-end reports (9.5): a denied$/  _open_session_end_finish/
+}
+SED
+try "open_session_end_after_own_lines" "the last session that ends closes the forwards after its own end lines" "$CLI" "$OPEN_BATS"
+
+# U2 b of round 4 (F3 of the check of round 2): no tombstone where a stop
+# flag stands, none for a forward that was never up.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^      if \[ "[$]up" = 1 \] && \[ ! -f "[$]b.stop" \] && /      if [ "$up" = 1 ] \&\& /
+}
+SED
+try "open_tomb_not_after_stop_flag" "no tombstone where the last session's stop flag came after" "$CLI" "$OPEN_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^      if \[ "[$]up" = 1 \] && \[ ! -f "[$]b.stop" \] && /      if [ ! -f "$b.stop" ] \&\& /
+}
+SED
+try "open_tomb_only_when_up" "no tombstone for a forward whose session went before it was up" "$CLI" "$OPEN_BATS"
+
+# U2 c of round 4 (F4 of the check of round 2): a tombstone that names a key
+# twice prints nothing.
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^    \[ "[$]twice" = 0 \] || continue$/d
+}
+SED
+try "open_tomb_key_twice" "each reason of a tombstone has its line and a tombstone of any other shape" "$CLI" "$OPEN_BATS"
+
+# U2 d of round 4 (F5 of the check of round 2): a closer ends the control
+# loop too.
+cat > "$SED_TMP" << 'SED'
+/^_open_discard()/,/^}$/{
+  /^  if \[ -n "[$]3" \]; then _open_kill_loop "[$]1" "[$]3"; fi$/d
+}
+SED
+try "open_close_ends_loop" "a closer ends the control loop of a forward" "$CLI" "$OPEN_BATS"
+
+# U2 e of round 4 (F7 of the check of round 2): with Docker down the
+# forwards of a named box show in cleat status.
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  /^    _status_box_row "[$]_b" "[$]_n"$/d
+}
+SED
+try "open_status_named_box_rows" "with Docker down cleat status shows the forwards of a named box" "$CLI" "$OPEN_BATS"
+
+# U2 f of round 4 (F8 of the check of round 2): cleat stop and rm take the
+# lock of the box while they close its forwards, never past the close bound.
+cat > "$SED_TMP" << 'SED'
+/^_open_close_boxes()/,/^}$/{
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& false; then/
+}
+SED
+try "open_stop_takes_box_lock" "cleat stop beside an open in flight waits for the lock of the box" "$CLI" "$OPEN_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_open_close_boxes()/,/^}$/{
+  s/ && _open_lock_take "[$]d\/.lock" "[$]_OPEN_CLOSE_SECS"; then$/ \&\& _open_lock_take "$d\/.lock" 6; then/
+}
+SED
+try "open_stop_lock_bounded" "cleat stop and rm with no lock to be had go on as before" "$CLI" "$OPEN_BATS"
+
 # L11 of round 3: an idle forward asks the backstop once each interval.
 cat > "$SED_TMP" << 'SED'
 /^_open_control_loop()/,/^}$/{
@@ -29831,13 +29898,13 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_idle_inspect_cadence" "over 12 s an idle forward costs one inspect each interval" "$CLI" "$OPEN_BATS"
 
-# L12 of round 3: the supervisor runs from / (K15).
+# L12 of round 3: the supervisor runs from / (K15). The spawn's move only:
+# the binary stands in / by itself since the working-directory round, so the
+# cd / of _open_supervisor is kept with a comment and no test can see it go
+# (U2 g of round 4).
 cat > "$SED_TMP" << 'SED'
 /^_open_spawn()/,/^}$/{
   /^    cd \/ || exit 1$/d
-}
-/^_open_supervisor()/,/^}$/{
-  /^  cd \/ || exit 1$/d
 }
 SED
 try "open_supervisor_from_root" "the supervisor runs from / and holds no descriptor 3 to 9" "$CLI" "$OPEN_BATS"

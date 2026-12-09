@@ -30543,6 +30543,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_status_rows" "cleat status shows one dim row a live forward under its box" "$CLI" "$OPEN_BATS"
 
+# T7: a line that names a box is folded to the window at a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_open_tomb_line()/,/^}$/{
+  s/^    relay-died) _open_say warn /    relay-died) warn /
+}
+SED
+try "open_words_fold" "every new line of round 2 fits 78 columns" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

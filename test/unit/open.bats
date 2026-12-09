@@ -3024,3 +3024,51 @@ _open_has_tomb() { [ -f "$OPEN_RUN/forwards/$OPEN_BP.ended" ]; }
   run cmd_ps
   refute_output --partial "localhost:$OPEN_HP"
 }
+
+# ── round 2: the words (T7) ─────────────────────────────────────────────────
+
+# The widest row of the file <file>, in characters, escapes left out.
+_open_widest() {                         # <file>
+  local l w=0
+  while IFS= read -r l; do
+    l="$(printf '%s' "$l" | sed "s/$(printf '\033')\[[0123456789;]*m//g")"
+    [ "${#l}" -le "$w" ] || w="${#l}"
+  done < "$1"
+  printf '%s' "$w"
+}
+
+@test "open: every new line of round 2 fits 78 columns with box main and five-digit ports and folds to a window of 40 at a terminal (T7)" {
+  local r w
+  ui_utf8
+  _open_box
+  # Off a terminal: whole, at most 78.
+  _OPEN_CL='12345678901234567890123456789012 1 2 65535 65535 main live /x'$'\n'
+  run _open_close_lines box
+  assert_output '  ✔ Closed http://localhost:65535 → port 65535 of box "main".'
+  run _open_close_lines session
+  assert_output '  ▸ Closed http://localhost:65535 → port 65535 with the session.'
+  for r in session-ended box-stopped box-removed engine-gone relay-died; do
+    _open_tomb_line "$r" 65535 main > "$TEST_TEMP/line"
+    w="$(_open_widest "$TEST_TEMP/line")"
+    run test "$w" -le 78
+    assert_success
+  done
+  # At a terminal of 40 columns every row of a line that names a box fits.
+  _is_tty() { return 0; }
+  ui_window "24 40"
+  for r in session-ended box-stopped box-removed engine-gone relay-died; do
+    _open_tomb_line "$r" 65535 main > "$TEST_TEMP/line"
+    w="$(_open_widest "$TEST_TEMP/line")"
+    run test "$w" -le 40
+    assert_success
+  done
+  # It was folded, not cut.
+  run test "$(grep -c . "$TEST_TEMP/line")" -ge 2
+  assert_success
+  run grep -c "relay" "$TEST_TEMP/line"
+  assert_output "1"
+  _open_close_lines box > "$TEST_TEMP/line"
+  w="$(_open_widest "$TEST_TEMP/line")"
+  run test "$w" -le 40
+  assert_success
+}

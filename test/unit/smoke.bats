@@ -4360,6 +4360,29 @@ _smoke_wd_verb() {
   assert_success
 }
 
+@test "smoke: from the home folder cleat and cleat shell refuse and cleat stop stops its box" {
+  local cname
+  cname="$(_compute_cname "$HOME")"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$HOME"
+  run cleat_bin_timeout 20
+  assert_failure 1
+  assert_output --partial "Not starting a box of your home folder: it would write every file in it."
+  assert_output --partial "Remove the box that is there with:"
+  run cleat_bin_timeout 20 shell
+  assert_failure 1
+  assert_output --partial "Not starting a box of your home folder: it would write every file in it."
+  run grep -E '^docker (run|create|start|exec) ' "$DOCKER_CALLS"
+  assert_failure
+  run cleat_bin_timeout 20 stop
+  cd "$TEST_TEMP"
+  assert_success
+  run grep -E "^docker stop .*$cname" "$DOCKER_CALLS"
+  assert_success
+}
+
 @test "smoke: from a folder that is gone stop still finds its box and run refuses" {
   local cname
   mkdir -p "$TEST_TEMP/gone"

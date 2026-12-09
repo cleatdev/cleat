@@ -29306,11 +29306,70 @@ SED
 try "wd_no_caller_refused" "a verb with no kept folder resolved its project as the root" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
-/^_refuse_root_workspace()/,/^}$/{
-  s|^  if \[\[ -n "\$1" && "\$1" -ef / \]\]; then$|  if false; then|
+/^_refuse_project_folder()/,/^}$/{
+  s|^  if \[\[ "\$dir" -ef / \]\]; then$|  if false; then|
 }
 SED
 try "wd_root_workspace" "cleat made a box of the root folder" "$CLI" "$REGRESSIONS"
+
+# The home folder: the refusal before the preflight taken out of main. A
+# shell, a login or a session then enters the box of the home folder.
+cat > "$SED_TMP" << 'SED'
+/^main()/,/^}$/{
+  /^  _refuse_launch_folder "\$cmd" "\$@"$/d
+}
+SED
+try "hf_launch_gate" "every verb that makes a box or starts a session in one ran in the home folder" "$CLI" "$REGRESSIONS"
+try "hf_launch_gate_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
+
+# The home folder asked by its path alone: a link to it is let through.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s|^  elif \[\[ -n "\${HOME-}" && "\$dir" -ef "\$HOME" \]\]; then$|  elif [[ -n "${HOME-}" \&\& "$dir" == "$HOME" ]]; then|
+}
+SED
+try "hf_home_identity" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A folder that holds the home folder asked by a plain prefix: a sibling
+# whose name begins with the home folder's name is refused.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s|^      "\$dp"/\*) ;;$|      "$dp"*) ;;|
+}
+SED
+try "hf_holds_prefix" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# The line that names the box to remove taken out.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  /Remove the box that is there with/d
+}
+SED
+try "hf_rm_line" "every verb that makes a box or starts a session in one ran in the home folder" "$CLI" "$REGRESSIONS"
+
+# The create and the recreate of cleat egress off each ask on their own.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run()/,/^}$/{
+  /^  _refuse_project_folder "\$project" "\$box" || exit 1$/d
+}
+SED
+try "hf_cmd_run" "a create reached by another verb made a box of the home folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_off()/,/^}$/{
+  /^  _refuse_project_folder "\$project" "\${_BOX:-main}" || return 1$/d
+}
+SED
+try "hf_egress_off" "a create reached by another verb made a box of the home folder" "$CLI" "$REGRESSIONS"
+
+# A verb of the cleanup made to refuse: cleat stop from the home folder.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_launch_folder()/,/^}$/{
+  s/^    start|resume|r|run|claude|shell|sh|login) ;;$/    start|resume|r|run|claude|shell|sh|login|stop) ;;/
+}
+SED
+try "hf_cleanup_verb" "the verbs that stop, list or remove a box of the home folder kept working" "$CLI" "$REGRESSIONS"
+try "hf_cleanup_verb_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^parse_global_flags()/,/^}$/{

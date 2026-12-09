@@ -3222,14 +3222,64 @@ _set_box() {
   _BOX="$box"
 }
 
-# _refuse_root_workspace DIR: false with one line when DIR is / by identity.
-_refuse_root_workspace() {
-  if [[ -n "$1" && "$1" -ef / ]]; then
+# _refuse_project_folder DIR [BOX]: false with its lines when a box of DIR
+# would write more than a project: DIR is the root folder, the home folder or
+# a folder that holds the home folder. There the box writes every dotfile,
+# the files a host tool reads for every folder and cleat's own install, and
+# no change of folder helps. The root and the home folder are asked by
+# identity, so a link to either counts. A folder that holds the home folder
+# is asked by the physical paths of both: the folder with a slash added is
+# a prefix of the home folder's. An unset or empty HOME refuses only the
+# root. With BOX, a box of DIR that is there already is named with the verb
+# that removes it. Nothing turns this off.
+_refuse_project_folder() {
+  local dir="${1-}" box="${2-}" hp dp cname
+  [[ -n "$dir" ]] || return 0
+  if [[ "$dir" -ef / ]]; then
     error "Not making a box of the root folder /: it would write every file here."
-    echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
-    return 1
+  elif [[ -n "${HOME-}" && "$dir" -ef "$HOME" ]]; then
+    error "Not starting a box of your home folder: it would write every file in it."
+  else
+    [[ -n "${HOME-}" ]] || return 0
+    hp="$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" || return 0
+    dp="$(CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P)" || return 0
+    case "$hp" in
+      "$dp"/*) ;;
+      *) return 0 ;;
+    esac
+    error "Not starting a box of a folder that holds your home folder."
   fi
-  return 0
+  echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
+  if [[ -n "$box" ]]; then
+    cname="$(container_name_for "$dir" "$box")"
+    if container_exists "$cname"; then
+      if [[ "$box" == main ]]; then box=""; else box=" $box"; fi
+      echo -e "    ${DIM}Remove the box that is there with: ${BOLD}cleat rm${box}${RESET}"
+    fi
+  fi
+  return 1
+}
+
+# The verbs that make a box or start a session, a shell or a login in one
+# refuse a project folder that is the root or the home folder, or holds it,
+# before any preflight: no update offer, no start of Docker, no sweep. A
+# verb that reaches a box another way (cleat egress off) asks in its own
+# place. cmd_run asks again for every create.
+_refuse_launch_folder() {                # <verb> [args]
+  local verb="${1-}" project
+  shift 2>/dev/null || true
+  case "$verb" in
+    start|resume|r|run|claude|shell|sh|login) ;;
+    fork)
+      case "${1-}" in
+        start|run) shift ;;
+        *) return 0 ;;
+      esac ;;
+    *) return 0 ;;
+  esac
+  project="$(resolve_project)" || exit 1
+  _set_box "$@"
+  _refuse_project_folder "$project" "$_BOX" || exit 1
 }
 
 # resolve_project [PATH]: the project, PATH or else the folder the user typed
@@ -17208,6 +17258,9 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
     _egress_off_box_ask "$cname" || return 0
   fi
   project="$(resolve_project)"
+  # The recreate below would make a box of the folder again. A folder that
+  # no box may be made of is refused before the box is removed.
+  _refuse_project_folder "$project" "${_BOX:-main}" || return 1
   _egress_write_box_mode "$cname" "$wmode" "${@:3:4}" || return 1
   _egress_teardown "$cname" keep force || { error "Could not remove box ${BOLD}${sb}${RESET}."; return 1; }
   _account_wipe_run_dir "$cname"
@@ -26782,6 +26835,10 @@ cmd_run() {
   _RESOLVED_PROJECT="$project"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A box of /, of the home folder or of a folder that holds it would write
+  # far more than a project. Before anything else, so a box of such a folder
+  # that is there already is neither removed nor made again here.
+  _refuse_project_folder "$project" "$box" || exit 1
 
   # Before anything can remove a container. cmd_start and cmd_resume preflight
   # ahead of calling here, but `cleat run <box> --fork` reaches this directly,
@@ -26796,10 +26853,6 @@ cmd_run() {
     warn "Container ${BOLD}${cname}${RESET} already running for this project."
     return
   fi
-
-  # A box of / would write every file of the host. Asked by identity, so a
-  # link to / is refused too. Before the removal below, which it spares.
-  _refuse_root_workspace "$project" || exit 1
 
   if container_exists "$cname"; then
     # The create below refuses what a live policy forbids, but only after this
@@ -26945,7 +26998,7 @@ cmd_run() {
     fi
     _workspace="$_fork_path"
   fi
-  _refuse_root_workspace "$_workspace" || exit 1
+  _refuse_project_folder "$_workspace" || exit 1
 
   spin "Starting container..."
 
@@ -41386,6 +41439,7 @@ main() {
         start|run) _do_preflight=1; _preflight_args=("${@:2}") ;;
       esac ;;
   esac
+  _refuse_launch_folder "$cmd" "$@"
   if [[ "$_do_preflight" -eq 1 ]]; then
     _maybe_prompt_cli_update
     # Surface a split-brain install (e.g. a brew keg next to a curl install)

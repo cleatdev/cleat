@@ -18234,6 +18234,219 @@ _wd_project() {
   assert_output "0"
 }
 
+# A box of the home folder, or of a folder that holds it, writes every dotfile,
+# the files a host tool reads for every folder and cleat's own install. cleat
+# refuses to make one or to start a session, a shell or a login in one. The
+# verbs that stop, list or remove a box keep working there.
+_HF_HOME="  ✖ Not starting a box of your home folder: it would write every file in it."
+_HF_HOLDS="  ✖ Not starting a box of a folder that holds your home folder."
+_HF_RUN="    Run cleat from a project folder."
+_HF_RM="    Remove the box that is there with: cleat rm"
+
+# The output of the last run without its colours.
+_hf_plain() {
+  printf '%s\n' "$output" | sed "s/$(printf '\033')\[[0-9;]*m//g"
+}
+
+# No docker call that makes, starts or enters a box.
+_hf_no_launch_call() {
+  if grep -E '^docker (run|create|start|exec|container (run|create|start)) ' "$DOCKER_CALLS"; then
+    return 1
+  fi
+  return 0
+}
+
+@test "regression vNEXT: a box was made of the home folder or of a folder that holds it" {
+  local home="$HOME"
+  mkdir -p "$home/proj" "$TEST_TEMP/c1/c2/c3/home" "$TEST_TEMP/ab" "$TEST_TEMP/a"
+  ln -s "$home" "$TEST_TEMP/to-home"
+  # The home folder, by its path, by a link, with a trailing slash and with a
+  # dot segment, as the folder and as HOME.
+  run _refuse_project_folder "$home"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOME" "$_HF_RUN")"
+  run _refuse_project_folder "$TEST_TEMP/to-home"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOME" "$_HF_RUN")"
+  run _refuse_project_folder "$home/"
+  assert_failure
+  run _refuse_project_folder "$TEST_TEMP/./home"
+  assert_failure
+  HOME="$home/" run _refuse_project_folder "$home"
+  assert_failure
+  HOME="$TEST_TEMP/./home/" run _refuse_project_folder "$TEST_TEMP/to-home"
+  assert_failure
+  # Its parent and the root of a chain three folders above it.
+  run _refuse_project_folder "$TEST_TEMP"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOLDS" "$_HF_RUN")"
+  HOME="$TEST_TEMP/c1/c2/c3/home" run _refuse_project_folder "$TEST_TEMP/c1"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOLDS" "$_HF_RUN")"
+  HOME="$TEST_TEMP/c1/c2/c3/home" run _refuse_project_folder "$TEST_TEMP/c1/c2/c3/./"
+  assert_failure
+  # A project inside the home folder is where projects live.
+  run _refuse_project_folder "$home/proj"
+  assert_success
+  assert_output ""
+  # A sibling whose name begins with the home folder's name holds nothing.
+  HOME="$TEST_TEMP/ab" run _refuse_project_folder "$TEST_TEMP/a"
+  assert_success
+  assert_output ""
+  # With HOME unset or empty only the root is refused.
+  local saved="$HOME"
+  unset HOME
+  run _refuse_project_folder "$TEST_TEMP"
+  assert_success
+  assert_output ""
+  run _refuse_project_folder /
+  assert_failure
+  HOME="$saved"
+  HOME="" run _refuse_project_folder "$TEST_TEMP"
+  assert_success
+}
+
+@test "regression vNEXT: every verb that makes a box or starts a session in one ran in the home folder" {
+  _wd_project
+  local cname
+  cname="$(container_name_for "$HOME" main)"
+  # The box of the home folder is there and runs: a shell, a login or a
+  # session would enter it.
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cd "$HOME"
+  local v
+  for v in "" start resume r run claude shell sh login "fork start" "fork run"; do
+    : > "$DOCKER_CALLS"
+    # shellcheck disable=SC2086
+    run standin_cleat 30 $v
+    assert_failure 1
+    run _hf_plain
+    assert_output "$(printf '%s\n%s\n%s' "$_HF_HOME" "$_HF_RUN" "$_HF_RM")"
+    run _hf_no_launch_call
+    assert_success
+  done
+  # A named box is named in the line that removes it.
+  printf '%s\n' "$(container_name_for "$HOME" dev)" > "$DOCKER_MOCK_DIR/ps_a_output"
+  run standin_cleat 30 shell dev
+  assert_failure 1
+  run _hf_plain
+  assert_line --index 2 "$_HF_RM dev"
+  # With no box there, no line about one.
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  : > "$DOCKER_CALLS"
+  run standin_cleat 30 run
+  assert_failure 1
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOME" "$_HF_RUN")"
+  run _hf_no_launch_call
+  assert_success
+  # A folder that holds the home folder, by a link to it.
+  ln -s "$TEST_TEMP" "$TEST_TEMP/to-temp"
+  cd "$TEST_TEMP/to-temp"
+  run standin_cleat 30 start
+  assert_failure 1
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOLDS" "$_HF_RUN")"
+  cd "$TEST_TEMP"
+}
+
+@test "regression vNEXT: a create reached by another verb made a box of the home folder" {
+  local cname
+  cname="$(container_name_for "$HOME" main)"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$HOME"
+  cd /
+  run cmd_run
+  assert_failure 1
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOME" "$_HF_RUN")"
+  run _hf_no_launch_call
+  assert_success
+  # cleat egress off recreates the box: refused before the box is removed.
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  _egress_resolve() { _EG_MODE=strict; }
+  _egress_label_read() { return 1; }
+  _daemon_up() { return 0; }
+  _egress_teardown() { echo "teardown $1" >> "$TEST_TEMP/teardown"; }
+  _egress_write_box_mode() { echo "write $1" >> "$TEST_TEMP/teardown"; }
+  run cmd_egress_off "$cname" 1
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s\n%s' "$_HF_HOME" "$_HF_RUN" "$_HF_RM")"
+  run test -e "$TEST_TEMP/teardown"
+  assert_failure
+}
+
+@test "regression vNEXT: the verbs that stop, list or remove a box of the home folder kept working" {
+  _wd_project
+  local cname
+  cname="$(container_name_for "$HOME" main)"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  cd "$HOME"
+  : > "$DOCKER_CALLS"
+  run standin_cleat 30 stop
+  assert_success
+  run grep -E "^docker stop .*$cname" "$DOCKER_CALLS"
+  assert_success
+  run standin_cleat 30 logs
+  assert_success
+  run grep -E "^docker logs .*$cname" "$DOCKER_CALLS"
+  assert_success
+  run standin_cleat 30 status
+  assert_success
+  assert_output --partial "$cname"
+  run standin_cleat 30 describe main home-probe
+  assert_success
+  run standin_cleat 30 ps
+  assert_success
+  run standin_cleat 30 storage
+  assert_success
+  run standin_cleat 30 config --project --list
+  assert_success
+  run standin_cleat 30 egress status
+  assert_success
+  run standin_cleat 30 kit list
+  assert_success
+  run standin_cleat 30 help
+  assert_success
+  run standin_cleat 30 version
+  assert_success
+  run standin_cleat 30 stop-all
+  assert_success
+  run standin_cleat 30 clean
+  assert_success
+  run standin_cleat 30 prune
+  assert_success
+  : > "$DOCKER_CALLS"
+  run standin_cleat 30 rm
+  assert_success
+  run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
+  assert_success
+  # No verb here reaches the network: git and curl answer nothing.
+  mkdir -p "$TEST_TEMP/fakes"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP/fakes/git"
+  printf '#!/bin/sh\nexit 1\n' > "$TEST_TEMP/fakes/curl"
+  chmod +x "$TEST_TEMP/fakes/git" "$TEST_TEMP/fakes/curl"
+  STANDIN_PATH="$TEST_TEMP/fakes:$PATH" run standin_cleat 30 update
+  assert_output --partial "Checking for updates"
+  refute_output --partial "Not starting a box"
+  : > "$DOCKER_CALLS"
+  run standin_cleat 30 nuke <<< nuke
+  assert_success
+  run grep -E "^docker rm .*$cname" "$DOCKER_CALLS"
+  assert_success
+  cd "$TEST_TEMP"
+}
+
 @test "regression vNEXT: a relative env file or status path read the folder cleat stands in" {
   _wd_project
   printf 'WD_PROBE=from-the-env-file\n' > "$TEST_TEMP/project/probe.env"

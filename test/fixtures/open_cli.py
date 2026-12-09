@@ -321,6 +321,20 @@ def hold(addr, port, path):
         return "ended reset"
 
 
+def stall(addr, port, path):
+    # A browser that asks for an endless stream and never reads a byte of
+    # it, so the relay keeps bytes it cannot hand over.
+    c = conn(addr, port)
+    c.sendall(b"FLOOD\n")
+    if not c.recv(1):
+        return "no flood"
+    with open(path, "w") as f:
+        f.write("up\n")
+    time.sleep(30)
+    c.close()
+    return "slept"
+
+
 def bigpost(addr, port, path):
     c = conn(addr, port, 60)
     with open(path, "w") as f:
@@ -438,6 +452,8 @@ def main():
         print(ws(addr, port))
     elif cmd == "hold":
         print(hold(addr, port, a[3]))
+    elif cmd == "stall":
+        print(stall(addr, port, a[3]))
     elif cmd == "bigpost":
         print(bigpost(addr, port, a[3]))
     elif cmd == "state":

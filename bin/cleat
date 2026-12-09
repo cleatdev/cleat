@@ -11422,16 +11422,20 @@ _OPEN_KILL_GRACE_SECS=5
 _OPEN_PORT_RANGE=100
 _OPEN_LOW_PORT_BASE=8080
 
-# How a forward's end is timed (B2 d of round 1b, K5). At the end of its
-# lifeline the data plane closes the stdin of every exec, kills a docker
-# client still running after the kill grace and is gone at the latest
-# _OPEN_END_SLACK_SECS after that (END_SLACK of the program, the same
-# number). The control loop that ended the lifeline gives it the kill grace
-# plus _OPEN_KILL_SLACK_SECS before it sends KILL, so its KILL never lands
-# on a data plane that is still ending its docker clients by itself. A KILL
-# then would leave a client that ignores the end of its stdin behind.
+# How a forward's end is timed (B2 d of round 1b, K5, L8 of round 3). At the
+# end of its lifeline the data plane closes the stdin of every exec, kills a
+# docker client still running after the kill grace and is gone at the latest
+# _OPEN_END_SLACK_SECS after that. The program takes that number as an
+# argument, so it has no slack of its own. Whoever ends a forward (the
+# control loop, --close, a reader that finds a forward dead) gives the data
+# plane the kill grace plus _OPEN_KILL_SLACK_SECS before it sends KILL
+# (_open_reap_relay), so a KILL never lands on a data plane that is still
+# ending its docker clients by itself. A KILL then would leave a client that
+# ignores the end of its stdin behind. The KILL slack is the end slack and
+# two seconds more (a tick of the loop and one to spare), worked out here
+# from the end slack so that the two cannot drift apart.
 _OPEN_END_SLACK_SECS=1
-_OPEN_KILL_SLACK_SECS=3
+_OPEN_KILL_SLACK_SECS=$((_OPEN_END_SLACK_SECS + 2))
 
 # The exit codes of the in-box half (K2). The data plane only needs to know
 # that a code is not 0. Tests read these to hold the program to them.
@@ -11574,8 +11578,10 @@ while True:
 #   10 the burst of the token bucket: 1 to 100000
 #   11 the tokens the bucket gains a second: 1 to 100000
 #   12 the kill grace in seconds: 1 to 3600
-#   13 the log: an absolute path
-#   14 the in-box program (_OPEN_BOX_PY), not empty
+#   13 the end slack in seconds, 1 to 60: how long after the kill grace it
+#      may take to be gone (_OPEN_END_SLACK_SECS)
+#   14 the log: an absolute path
+#   15 the in-box program (_OPEN_BOX_PY), not empty
 # A wrong shape exits 64 with nothing bound. When the id and the directory
 # were right it also writes <id>.end with the word usage.
 #
@@ -11613,7 +11619,6 @@ LOG_EVERY = 60
 LOG_MAX = 1048576
 NOFILE = 1024
 ACCEPT_TURN = 64
-END_SLACK = 1
 NO_V6 = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT)
 NO_V6_PROBE = (errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT, errno.ENETUNREACH, errno.EHOSTUNREACH)
 READ = selectors.EVENT_READ
@@ -11675,7 +11680,7 @@ def usage():
         put("end", "usage")
     os._exit(RC_USAGE)
 
-if len(ARGV) != 14 or not NONCE or not DIR:
+if len(ARGV) != 15 or not NONCE or not DIR:
     usage()
 BOX_PORT = num(ARGV[3], 1, 65535)
 FIRST = num(ARGV[4], 1024, 65535)
@@ -11686,13 +11691,14 @@ CAP = num(ARGV[8], 1, 256)
 BURST = num(ARGV[9], 1, 100000)
 RATE = num(ARGV[10], 1, 100000)
 GRACE = num(ARGV[11], 1, 3600)
-LOG = ARGV[12]
-BOX_PROG = ARGV[13]
+END_SLACK = num(ARGV[12], 1, 60)
+LOG = ARGV[13]
+BOX_PROG = ARGV[14]
 if BOX_PORT < 0 or FIRST < 0 or LAST < FIRST or LAST - FIRST > 99:
     usage()
 if not path_ok(DOCKER) or not os.path.isfile(DOCKER) or not os.access(DOCKER, os.X_OK):
     usage()
-if not hexid(CID, 64) or CAP < 0 or BURST < 0 or RATE < 0 or GRACE < 0:
+if not hexid(CID, 64) or CAP < 0 or BURST < 0 or RATE < 0 or GRACE < 0 or END_SLACK < 0:
     usage()
 if not path_ok(LOG) or not BOX_PROG:
     usage()
@@ -12352,13 +12358,13 @@ _open_reap_relay() {                     # <pid> <nonce>
 }
 
 # Fill _OPEN_RELAY_ARGV with the argv of the data plane: the python, its flags,
-# the program and the fourteen arguments described above _OPEN_RELAY_PY. The
+# the program and the fifteen arguments described above _OPEN_RELAY_PY. The
 # bounds come from the constants. Arguments: python, id, directory, box port,
 # first host port, last host port, docker client, container id, log.
 _open_relay_argv() {
   _OPEN_RELAY_ARGV=("$1" -I -S -c "$_OPEN_RELAY_PY" --id "$2" "$3" "$4" "$5" "$6" "$7" "$8"
     "$_OPEN_MAX_CONNS" "$_OPEN_BUCKET_BURST" "$_OPEN_BUCKET_RATE" "$_OPEN_KILL_GRACE_SECS"
-    "$9" "$_OPEN_BOX_PY")
+    "$_OPEN_END_SLACK_SECS" "$9" "$_OPEN_BOX_PY")
 }
 
 # Start the data plane in the foreground with the caller's stdin as its
@@ -12843,11 +12849,13 @@ _open_fwd_state() {                      # <file>
 }
 
 # Remove what a forward that is no more left in <dir>: its state file when
-# it still names <nonce> and every file named by the nonce. The data plane
-# is sent KILL first when its pid still runs it.
+# it still names <nonce> and every file named by the nonce. First the data
+# plane, when its pid still runs it, is given the time to end by itself that
+# the control loop gives it (_open_reap_relay) and only then sent KILL: a
+# forward found dead may have a data plane still ending its docker clients.
 _open_discard() {                        # <dir> <state file> <nonce> <relay pid>
   local f
-  if [ -n "$4" ] && [ -n "$3" ]; then _open_kill_if_ours "$4" "--id $3 "; fi
+  if [ -n "$4" ] && [ -n "$3" ]; then _open_reap_relay "$4" "$3"; fi
   rm -f "$2" 2>/dev/null || true
   if [ -n "$3" ]; then
     for f in "$1/$3".*; do

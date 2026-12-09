@@ -597,6 +597,34 @@ compile(src, "prog", "exec")' <<< "$src"
   assert_success
 }
 
+@test "open: the data plane ends by the end slack it is given, past a browser that reads nothing (L8)" {
+  local p b cli
+  b="$(_open_free 1)"
+  _open_srv 127.0.0.1 "$b"
+  p="$(_open_free 3)"
+  _OPEN_KILL_GRACE_SECS=1
+  _OPEN_END_SLACK_SECS=4
+  export OPEN_EXEC_MODE=flood
+  _open_relay "$p" $((p + 2)) "$b"
+  python3 "$FX/open_cli.py" stall 127.0.0.1 "$OPEN_HP" "$TEST_TEMP/up" > /dev/null 2>&1 &
+  cli=$!
+  echo "$cli" >> "$KILLS"
+  run _open_poll 10 test -f "$TEST_TEMP/up"
+  assert_success
+  # The box ended by itself at the end of its stdin and the browser reads
+  # nothing, so the data plane holds bytes it cannot hand over. It ends
+  # only at the kill grace plus the end slack: 5 s after the cut.
+  sleep 1
+  _open_cut
+  sleep 3
+  run kill -0 "$OPEN_RPID"
+  assert_success
+  run _open_poll 4 _open_gone "$OPEN_RPID"
+  assert_success
+  run _open_end_is lifeline
+  assert_success
+}
+
 @test "open: the end of the lifeline closes the stdin of every exec, so each in-box half ends by itself (A1-19)" {
   local p b i cli
   b="$(_open_free 1)"
@@ -702,6 +730,34 @@ _open_fake_relay() {
   assert_success
   # Gone, or a zombie its parent, this test, has not reaped yet.
   run _open_poll 2 _open_dead_or_zombie "$FAKE"
+  assert_success
+}
+
+@test "open: a closer gives a data plane that ends by itself its time before any KILL (L8)" {
+  local nonce d="$TEST_TEMP/fw"
+  nonce="$(printf '%032x' 80)"
+  _OPEN_KILL_GRACE_SECS=1
+  : > "$d/$nonce.bound"
+  # A data plane that ends by itself 2 s from now and leaves a mark then.
+  # It is no child of the test, so nothing but its own end or a KILL ends it.
+  ( ( exec -a "relay --id $nonce x" bash -c 'echo "$$" > "$0.pid"
+sleep 2
+: > "$0"' "$TEST_TEMP/ended.mark" ) 3>&- > /dev/null 2>&1 & )
+  run _open_poll 5 test -s "$TEST_TEMP/ended.mark.pid"
+  assert_success
+  FAKE="$(cat "$TEST_TEMP/ended.mark.pid")"
+  echo "$FAKE" >> "$KILLS"
+  run _open_discard "$d" "" "$nonce" "$FAKE"
+  assert_success
+  run test -e "$TEST_TEMP/ended.mark"
+  assert_success
+  run test -e "$d/$nonce.bound"
+  assert_failure
+  # The data plane takes the end slack by argument from the same constant
+  # the KILL slack is worked out from.
+  _open_relay_argv "$OPEN_PYTHON" "$nonce" "$d" 1 2000 2000 "$MOCK_BIN/docker" "$OPEN_CID" "$d/open.log"
+  assert_equal "${_OPEN_RELAY_ARGV[17]}" "$_OPEN_END_SLACK_SECS"
+  run test "$_OPEN_KILL_SLACK_SECS" -gt $((_OPEN_END_SLACK_SECS + 1))
   assert_success
 }
 
@@ -828,8 +884,10 @@ _open_bad_arg() {
 9|0
 10|0
 11|0
-12|open.log
-13|
+12|0
+12|61
+13|open.log
+14|
 ROWS
 }
 

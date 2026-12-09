@@ -29413,7 +29413,7 @@ try "open_lifeline_closes_every_exec" "the end of the lifeline closes the stdin 
 # K5, B2 d of round 1b: the KILL of a data plane waits the kill grace plus
 # the slack, past the data plane's own end.
 cat > "$SED_TMP" << 'SED'
-s/^_OPEN_KILL_SLACK_SECS=3$/_OPEN_KILL_SLACK_SECS=0/
+s/^_OPEN_KILL_SLACK_SECS=[$]((_OPEN_END_SLACK_SECS + 2))$/_OPEN_KILL_SLACK_SECS=0/
 SED
 try "open_kill_slack" "gives its data plane the kill grace plus the slack" "$CLI" "$OPEN_BATS"
 
@@ -29753,6 +29753,31 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_lock_not_a_lock" "a lock path that is a file or a link says the state cannot be kept" "$CLI" "$OPEN_BATS"
+
+# L8 of round 3: the data plane takes its end slack by argument, so it has
+# no slack of its own that could drift from the one the closers wait.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^END_SLACK = num(ARGV\[12\], 1, 60)$/END_SLACK = 1/
+}
+SED
+try "open_end_slack_by_argument" "the data plane ends by the end slack it is given" "$CLI" "$OPEN_BATS"
+
+# L8 of round 3: a closer gives the data plane of a forward found dead its
+# time to end by itself before any KILL.
+cat > "$SED_TMP" << 'SED'
+/^_open_discard()/,/^}$/{
+  s/^  if \[ -n "[$]4" \] && \[ -n "[$]3" \]; then _open_reap_relay "[$]4" "[$]3"; fi$/  if [ -n "$4" ] \&\& [ -n "$3" ]; then _open_kill_if_ours "$4" "--id $3 "; fi/
+}
+SED
+try "open_discard_waits_relay" "a closer gives a data plane that ends by itself its time" "$CLI" "$OPEN_BATS"
+
+# L8 of round 3: the KILL slack is worked out from the end slack in code.
+cat > "$SED_TMP" << 'SED'
+s/^_OPEN_END_SLACK_SECS=1$/_OPEN_END_SLACK_SECS=5/
+s/^_OPEN_KILL_SLACK_SECS=[$]((_OPEN_END_SLACK_SECS + 2))$/_OPEN_KILL_SLACK_SECS=3/
+SED
+try "open_derived_kill_slack" "a closer gives a data plane that ends by itself its time" "$CLI" "$OPEN_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

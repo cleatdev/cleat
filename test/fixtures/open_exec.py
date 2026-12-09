@@ -30,6 +30,10 @@
 # When its stdin ends it writes eof.<pid> of its own pid there, so a test
 # sees which stand-ins were told the connection is over.
 #
+# OPEN_EXEC_MODE=flood: the right argv runs no half. It writes bytes to its
+# stdout without end and exits 0 at the end of its stdin, whatever it was
+# writing then: a box that ended by itself with bytes the relay still holds.
+#
 # OPEN_EXEC_MODE=noread-first: the first run (the one that makes the
 # directory first.d under OPEN_EXEC_PIDS) never reads its stdin, writes
 # nothing and sleeps until it is killed: a box whose half stops reading.
@@ -117,6 +121,24 @@ def main():
         mark("refused.%d" % me)
         drain()
         os._exit(125)
+    if os.environ.get("OPEN_EXEC_MODE", "") == "flood":
+        def flood():
+            chunk = b"f" * 65536
+            try:
+                while True:
+                    os.write(1, chunk)
+            except OSError:
+                pass
+        t = threading.Thread(target=flood)
+        t.daemon = True
+        t.start()
+        try:
+            while os.read(0, 65536):
+                pass
+        except OSError:
+            pass
+        mark("eof.%d" % me)
+        os._exit(0)
     if os.environ.get("OPEN_EXEC_MODE", "") == "noread-first":
         d = os.environ.get("OPEN_EXEC_PIDS", "")
         first = False

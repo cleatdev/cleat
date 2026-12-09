@@ -13,6 +13,7 @@
 #   ECHO <word>   the word and a newline come back, then the end
 #   POST <n>      n bytes follow, the hex sha256 of them comes back, then the end
 #   STREAM        an endless stream of 1 KiB chunks
+#   FLOOD         an endless stream of 64 KiB chunks, as fast as it goes
 #   LINES         `ready`, then every line sent is sent back, until the end
 #   GET ... with `Upgrade: websocket`: a websocket that echoes every frame
 import base64
@@ -107,6 +108,10 @@ def serve(c):
             while True:
                 c.sendall(chunk)
                 time.sleep(0.02)
+        elif first == b"FLOOD":
+            chunk = b"f" * 65536
+            while True:
+                c.sendall(chunk)
         elif first == b"LINES":
             c.sendall(b"ready\n")
             while True:

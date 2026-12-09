@@ -12624,26 +12624,66 @@ _open_box_flag() {
 # record `pid <pid> at <epoch>`, stale when that pid is gone or the record is
 # older than _OPEN_LOCK_STALE_SECS. Held from the look for a live forward
 # until the ready file is read, so two opens of one box create one forward
-# (H-4, L-6). It waits _OPEN_LOCK_WAIT_SECS at most. Across boxes the bind of
-# the kernel is the only arbiter (H-3).
+# (H-4, L-6). It waits _OPEN_LOCK_WAIT_SECS at most. rc 1 when another
+# command holds it that long, rc 2 when the lock cannot be kept at all: its
+# path is a file, a link or a directory of another user, or no directory can
+# be made there (L5 of round 3). Nothing at that path is removed then.
+#
+# The lock of the host (K7 a, K20): the same kind of lock in
+# $CLEAT_RUN_DIR/.open, a directory no box mounts (a box mounts parts of its
+# own $CLEAT_RUN_DIR/<cname> only). It is held from the count of live
+# forwards until the forward's state exists or the open failed, so two opens
+# of two boxes at once cannot both count seven and make nine.
+#
+# The order of the two is fixed: the lock of the box first, then the lock of
+# the host, and the host's goes first when both are let go
+# (_open_unlock). No command takes the host's and then waits for a box's.
 _OPEN_LOCK_HELD=""
 _OPEN_LOCK_OWNER=""
+_OPEN_HLOCK_HELD=""
+_OPEN_HLOCK_OWNER=""
 _open_lock() {                           # <forwards dir>
-  local lock="$1/.lock" owner n=0 max aside captured unmade=0
-  max=$((_OPEN_LOCK_WAIT_SECS * 10))
+  local rc=0
+  _open_lock_take "$1/.lock" "$_OPEN_LOCK_WAIT_SECS" || rc=$?
+  [ "$rc" = 0 ] || return "$rc"
+  _OPEN_LOCK_HELD="$1/.lock"
+  _OPEN_LOCK_OWNER="$_OPEN_TAKEN_OWNER"
+  return 0
+}
+
+# The lock of the host, with the lock of a box already held. It waits as
+# long as an open of another box may hold it: its open-time exec and its
+# wait for the forward. rc as _open_lock.
+_open_lock_host() {
+  local d="$CLEAT_RUN_DIR/.open" rc=0
+  if ! ( umask 077 && mkdir -p "$d" ) 2>/dev/null || [ -L "$d" ] || [ ! -d "$d" ]; then
+    return 2
+  fi
+  _open_lock_take "$d/.lock" "$((_OPEN_PROBE_SECS + _OPEN_READY_SECS + 5))" || rc=$?
+  [ "$rc" = 0 ] || return "$rc"
+  _OPEN_HLOCK_HELD="$d/.lock"
+  _OPEN_HLOCK_OWNER="$_OPEN_TAKEN_OWNER"
+  return 0
+}
+
+# Take the lock at <path>, waiting <seconds> at most. Sets
+# _OPEN_TAKEN_OWNER to the record it wrote. rc 0, 1 or 2 as _open_lock.
+_open_lock_take() {                      # <path> <seconds>
+  local lock="$1" owner n=0 max aside captured unmade=0
+  max=$(($2 * 10))
   while :; do
-    if _lock_path_planted "$lock"; then return 1; fi
+    if _lock_path_planted "$lock"; then return 2; fi
+    if [ -d "$lock" ] && [ ! -O "$lock" ]; then return 2; fi
     if mkdir "$lock" 2>/dev/null; then
       _open_now
-      _OPEN_LOCK_OWNER="pid $$ at $_OPEN_NOW"
-      printf '%s\n' "$_OPEN_LOCK_OWNER" > "$lock/owner" 2>/dev/null || true
-      _OPEN_LOCK_HELD="$lock"
+      _OPEN_TAKEN_OWNER="pid $$ at $_OPEN_NOW"
+      printf '%s\n' "$_OPEN_TAKEN_OWNER" > "$lock/owner" 2>/dev/null || true
       return 0
     fi
     if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then
       # Nothing there: the directory cannot take a lock at all, unless a
       # release landed between the mkdir and the look. One retry.
-      [ "$unmade" = 0 ] || return 1
+      [ "$unmade" = 0 ] || return 2
       unmade=1
       continue
     fi
@@ -12695,15 +12735,23 @@ _open_lock_stale() {                     # <lock> <owner record>
   [ $((_OPEN_NOW - m)) -gt 10 ]
 }
 
-# Let go of the lock, only if it is still ours.
+# Let go of the locks this command holds, the host's first, each only if it
+# is still ours.
 _open_unlock() {
-  local owner=""
-  [ -n "$_OPEN_LOCK_HELD" ] || return 0
-  if [ -d "$_OPEN_LOCK_HELD" ] && [ ! -L "$_OPEN_LOCK_HELD" ]; then
-    IFS= read -r owner < "$_OPEN_LOCK_HELD/owner" 2>/dev/null || true
-    if [ "$owner" = "$_OPEN_LOCK_OWNER" ]; then rm -rf "$_OPEN_LOCK_HELD" 2>/dev/null || true; fi
-  fi
+  _open_unlock_one "$_OPEN_HLOCK_HELD" "$_OPEN_HLOCK_OWNER"
+  _OPEN_HLOCK_HELD=""
+  _open_unlock_one "$_OPEN_LOCK_HELD" "$_OPEN_LOCK_OWNER"
   _OPEN_LOCK_HELD=""
+  return 0
+}
+
+_open_unlock_one() {                     # <lock> <owner record>
+  local owner=""
+  [ -n "$1" ] || return 0
+  if [ -d "$1" ] && [ ! -L "$1" ]; then
+    IFS= read -r owner < "$1/owner" 2>/dev/null || true
+    if [ "$owner" = "$2" ]; then rm -rf "$1" 2>/dev/null || true; fi
+  fi
   return 0
 }
 
@@ -13004,6 +13052,13 @@ _open_forward() {                        # <box> <box port> <host port or empty>
       *) rm -f "$f" 2>/dev/null || true ;;
     esac
   fi
+  rc=0
+  _open_lock_host || rc=$?
+  case "$rc" in
+    0) ;;
+    1) _open_refuse "Another cleat open on this machine is running. Try again in a moment." ;;
+    *) _open_refuse "cleat open cannot keep its state on this machine." ;;
+  esac
   _open_count_live
   if [ "$_OPEN_LIVE_N" -ge "$_OPEN_MAX_FORWARDS" ]; then
     _open_refuse "$_OPEN_MAX_FORWARDS forwards are open on this machine, the most cleat allows." \

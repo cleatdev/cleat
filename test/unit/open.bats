@@ -1350,6 +1350,51 @@ _open_fake_fwd() {                       # <cname> <box port> <nonce>
   assert_output "0"
 }
 
+# Another running box <box> of the project of _open_box, with a session.
+_open_more_box() {                       # <box>
+  local cn
+  cn="$(container_name_for "$(resolve_project "")" "$1")"
+  mock_docker_inspect_field "$cn" "$_OPEN_INSPECT_FMT" "true|$OPEN_CID|$OPEN_T0|"
+  mkdir -p "$CLEAT_RUN_DIR/$cn"
+  : > "$CLEAT_RUN_DIR/$cn/.attached.$OPEN_SESS"
+}
+
+@test "open: eight opens of eight boxes at once against a cap of 3 make three forwards and refuse five (L2, K7 a, K20)" {
+  local i pids="" pid rc ok=0 capped=0 n
+  _open_box
+  OPEN_BP="$(_open_free 12)"
+  _open_srv 127.0.0.1 "$OPEN_BP"
+  export OPEN_EXEC_PORT="$OPEN_BP"
+  _OPEN_MAX_FORWARDS=3
+  for i in 1 2 3 4 5 6 7 8; do _open_more_box "b$i"; done
+  for i in 1 2 3 4 5 6 7 8; do
+    ( cmd_open --box "b$i" --no-browser "$OPEN_BP" ) > "$TEST_TEMP/o.$i" 2>&1 &
+    pids="$pids $!"
+  done
+  # None hangs: every open has ended within 60 s.
+  n=0
+  for pid in $pids; do
+    while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 600 ]; do
+      sleep 0.1
+      n=$((n + 1))
+    done
+    run kill -0 "$pid"
+    assert_failure
+    rc=0
+    wait "$pid" || rc=$?
+    case "$rc" in 0) ok=$((ok + 1)) ;; esac
+  done
+  assert_equal "$ok" 3
+  run grep -l "^http://localhost:" "$TEST_TEMP"/o.*
+  assert_equal "${#lines[@]}" 3
+  run grep -lx "  ✖ 3 forwards are open on this machine, the most cleat allows." "$TEST_TEMP"/o.*
+  assert_equal "${#lines[@]}" 5
+  _open_count_live
+  assert_equal "$_OPEN_LIVE_N" 3
+  run test -e "$CLEAT_RUN_DIR/.open/.lock"
+  assert_failure
+}
+
 @test "open: a box without a usable /usr/bin/python3 is refused before anything starts (K3)" {
   _open_box
   export OPEN_EXEC_NOPY=1

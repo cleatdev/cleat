@@ -29719,6 +29719,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_close_waits_lock" "a close beside an open in flight waits for its lock" "$CLI" "$OPEN_BATS"
 
+# L2 of round 3: the cap of 8 is the host's. The lock of the host is held
+# from the count until the forward's state exists.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  _open_lock_host || rc=[$]?$/  : || rc=$?/
+}
+SED
+try "open_host_lock_cap" "eight opens of eight boxes at once against a cap of 3" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

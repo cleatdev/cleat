@@ -784,12 +784,22 @@ _cleat_abs_path() {
 # ── Config ──────────────────────────────────────────────────────────────────
 VERSION="1.6.0"
 # Gates the on-start release highlight (_maybe_show_release_highlight): must
-# equal VERSION to fire. Bump it to the new VERSION at each tag so the
-# maintainer-curated highlight re-surfaces for that release; a mismatch shows
-# nothing (fail-safe). The highlight COPY and its version label are editorial,
-# set by hand below, not derived from VERSION (a big feature stays highlighted
-# across several releases, labelled with the version it shipped in).
+# equal VERSION to fire. Moved to the new VERSION at each tag. A mismatch shows
+# nothing (fail-safe), so a release step that was forgotten shows no stale
+# news. It brings no news back by itself: the showings are counted per piece of
+# news (RELEASE_HIGHLIGHT_NEWS_ID below). The highlight COPY and its version
+# label are editorial, set by hand below, not derived from VERSION (a big
+# feature stays highlighted across several releases, labelled with the version
+# it shipped in).
 RELEASE_HIGHLIGHT_VERSION="1.6.0"
+# The piece of news the highlight tells, named by the version that introduced
+# it: the number its first line says after "New in v". The showings are
+# counted per piece of news, never per version of the CLI. A release with no
+# new news keeps this id, so a user who saw it three times sees nothing again
+# and one who saw it fewer times goes on from there. New news is new copy and
+# a new id, both the maintainer's. The gate above no longer brings any news
+# back by itself.
+RELEASE_HIGHLIGHT_NEWS_ID="1.6.0"
 # How many launches after an upgrade the highlight is shown before going quiet.
 # Bounded repetition aids feature discovery (people miss it the first time)
 # without training the eye to skip the startup block, where drift/update/security
@@ -26133,22 +26143,28 @@ _maybe_prompt_cli_update() {
   fi
 }
 
-# Non-blocking release highlight. On the first RELEASE_HIGHLIGHT_MAX_SHOWS
-# interactive, session-launching runs after VERSION changes, print a short note
-# about the release's flagship feature, then go quiet for that version. Bounded
+# The release highlight. On the first RELEASE_HIGHLIGHT_MAX_SHOWS interactive,
+# session-launching runs that see a piece of news (RELEASE_HIGHLIGHT_NEWS_ID),
+# print a short note about the release's flagship feature, then go quiet for
+# that news. A new version of the CLI with the same news shows nothing. Bounded
 # repetition (not once, not forever): people miss a one-time note, and a
 # forever-repeating one trains the eye to skip the startup block where the
 # actionable drift/update/security notices live. Purely local (no network →
 # CI/offline-safe) and NEVER prompts: the update check is the only thing allowed
-# to ask at startup. State is "<version> <shown_count>" in $LAST_SEEN_VERSION_FILE.
+# to ask at startup. State is "<news id> <shown_count>" in $LAST_SEEN_VERSION_FILE.
+# A state v1.6.0 wrote ("1.6.0 3") named its version, which is the id of its
+# news, so it reads as it stands.
 # The copy below is the maintainer's editorial "what's new" news: written by
 # hand, NOT auto-generated, and its version label is the feature's introduction
 # version (a big feature may stay highlighted across several releases). Leave it
-# as-is unless you have new news to announce; bump RELEASE_HIGHLIGHT_VERSION at
-# tag time to re-surface it. A version mismatch shows nothing: fail-safe.
+# as it is unless the maintainer has new news. New news is new copy and a new
+# RELEASE_HIGHLIGHT_NEWS_ID together. RELEASE_HIGHLIGHT_VERSION moves to VERSION
+# at every tag and that alone shows nothing again. A version mismatch shows
+# nothing: fail-safe.
 _maybe_show_release_highlight() {
   _is_tty || return 0
-  # Only fire for the exact version this copy was written for.
+  # The guard against a release step that was forgotten: nothing shows unless
+  # the gate equals VERSION. It brings no news back by itself.
   [[ "$RELEASE_HIGHLIGHT_VERSION" == "$VERSION" ]] || return 0
 
   local last_seen="" shown=0
@@ -26156,12 +26172,12 @@ _maybe_show_release_highlight() {
     last_seen=$(awk 'NR==1 {print $1}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo "")
     shown=$(awk 'NR==1 {print $2+0}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo 0)
   fi
-  # Already shown the cap for this version → stay quiet.
-  [[ "$last_seen" == "$VERSION" && "$shown" -ge "$RELEASE_HIGHLIGHT_MAX_SHOWS" ]] && return 0
+  # This news was shown its number of times already: stay quiet.
+  [[ "$last_seen" == "$RELEASE_HIGHLIGHT_NEWS_ID" && "$shown" -ge "$RELEASE_HIGHLIGHT_MAX_SHOWS" ]] && return 0
 
-  # A fresh version resets the counter; the same version increments it.
+  # Other news or none starts the count again. The same news goes on with it.
   local next=1
-  [[ "$last_seen" == "$VERSION" ]] && next=$(( shown + 1 ))
+  [[ "$last_seen" == "$RELEASE_HIGHLIGHT_NEWS_ID" ]] && next=$(( shown + 1 ))
 
   # Record the bumped count BEFORE printing so a Ctrl-C or write race can never
   # under-count (which would over-show). Brace-wrap so a redirect-open failure's
@@ -26169,10 +26185,10 @@ _maybe_show_release_highlight() {
   # shell's "Permission denied"). If the bump can't be persisted (read-only
   # install dir, unwritable stale file), the read-back fails and we stay SILENT
   # rather than show forever: "fail to silence, never to a permanent nag."
-  { echo "$VERSION $next" > "$LAST_SEEN_VERSION_FILE"; } 2>/dev/null || true
+  { echo "$RELEASE_HIGHLIGHT_NEWS_ID $next" > "$LAST_SEEN_VERSION_FILE"; } 2>/dev/null || true
   local confirm=""
   [[ -f "$LAST_SEEN_VERSION_FILE" ]] && confirm=$(awk 'NR==1 {print $1" "($2+0)}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo "")
-  [[ "$confirm" == "$VERSION $next" ]] || return 0
+  [[ "$confirm" == "$RELEASE_HIGHLIGHT_NEWS_ID $next" ]] || return 0
 
   # Exactly one blank line above the news, no matter what preceded it. An
   # on-start notice (the Docker pressure block) sets _ONSTART_GAP_OPEN once it

@@ -1314,6 +1314,29 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v1.6.0_highlight_egress_dim_line" "fresh install" "$CLI" "$WHATS_NEW_BATS"
 
+# The release news is counted per piece of news (2026-12-09). Key the count by
+# the version of the CLI again: a version bump with the same news then shows it
+# to a user who saw it three times and the tests of a bump fail.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ s/\$RELEASE_HIGHLIGHT_NEWS_ID/$VERSION/g
+SED
+try "vnext_news_count_keyed_by_version" "a version bump with the same news" "$CLI" "$WHATS_NEW_BATS"
+
+# The gate stays: nothing is shown unless RELEASE_HIGHLIGHT_VERSION equals
+# VERSION. Take it out: a user with showings left then sees the news under a
+# gate that was not moved.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ { /"\$RELEASE_HIGHLIGHT_VERSION" == "\$VERSION"/d; }
+SED
+try "vnext_news_gate_taken_out" "the gate not equal to VERSION shows nothing" "$CLI" "$WHATS_NEW_BATS"
+
+# The id of the news is the number the copy's first line says. Move the id
+# alone: the test that reads both fails.
+cat > "$SED_TMP" << 'SED'
+s/^RELEASE_HIGHLIGHT_NEWS_ID="[^"]*"/RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"/
+SED
+try "vnext_news_id_is_the_copy_number" "the id of the news is the number its first line says" "$CLI" "$WHATS_NEW_BATS"
+
 # v1.4.1: the on-start second-install notice. All three seds are range-scoped to
 # the function body so they cannot touch the byte-identical status Install block
 # (a different function) or any other function's identical guard line.

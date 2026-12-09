@@ -12321,6 +12321,27 @@ _open_argv_of() {
   return 0
 }
 
+# The effective uid of process <pid> into _OPEN_UID, empty when it cannot be
+# read. The Uid: line of /proc/<pid>/status where it exists (read by a
+# builtin, no fork, its second number), else ps -o uid=, which BSD and procps
+# both take and both answer with the effective uid. _OPEN_PROC is a seam of
+# the tests, which point it at nothing to walk the ps path on Linux.
+_OPEN_PROC=/proc
+_open_pid_uid() {                        # <pid>
+  local k r e _x
+  _OPEN_UID=""
+  if [ -r "$_OPEN_PROC/$1/status" ]; then
+    while read -r k r e _x; do
+      if [ "$k" = "Uid:" ]; then _OPEN_UID="$e"; break; fi
+    done < "$_OPEN_PROC/$1/status" 2>/dev/null || true
+  else
+    _OPEN_UID="$(ps -o uid= -p "$1" 2>/dev/null)" || _OPEN_UID=""
+    _OPEN_UID="${_OPEN_UID// /}"
+  fi
+  case "$_OPEN_UID" in *[!0123456789]*) _OPEN_UID="" ;; esac
+  return 0
+}
+
 # True when process <pid> is gone. kill -0 also fails for a live process of
 # another user (EPERM), so ps has the last word, as _account_lock_is_stale
 # reads it.
@@ -12787,10 +12808,12 @@ _open_unlock_one() {                     # <lock> <owner record>
 # Read the state file <file> into _OPEN_F_* and judge it into _OPEN_F_STATE
 # (A1-37, A1-38):
 # - bad: a link, not a regular file or a value of the wrong shape
-# - dead: its supervisor is gone (kill -0 and ps -p both fail) or that pid now
-#   runs a program whose argv does not carry the forward's nonce
-# - live: the pid runs the supervisor of this nonce
-# - unknown: the pid runs but its argv cannot be read. Never acted on.
+# - dead: its supervisor is gone (kill -0 and ps -p both fail), that pid now
+#   belongs to another user or runs a program whose argv does not carry the
+#   forward's nonce
+# - live: the pid of this user runs the supervisor of this nonce
+# - unknown: the pid runs but its owner or its argv cannot be read. Never
+#   acted on.
 # A box cannot write here, but the reader is written as if it could
 # (concept/41 rule 6): read once, bounded, never through a link.
 _open_fwd_state() {                      # <file>
@@ -12836,6 +12859,14 @@ _open_fwd_state() {                      # <file>
     _OPEN_F_STATE=dead
     return 0
   fi
+  # A pid of another user is never this user's forward, whatever its argv
+  # says (L10 of round 3). An owner that cannot be read is not known.
+  _open_pid_uid "$_OPEN_F_PID"
+  case "$_OPEN_UID" in
+    '') _OPEN_F_STATE=unknown; return 0 ;;
+    "$EUID") ;;
+    *) _OPEN_F_STATE=dead; return 0 ;;
+  esac
   _open_argv_of "$_OPEN_F_PID"
   if [ -z "$_OPEN_ARGV" ]; then
     _OPEN_F_STATE=unknown

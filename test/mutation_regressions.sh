@@ -29779,6 +29779,22 @@ s/^_OPEN_KILL_SLACK_SECS=[$]((_OPEN_END_SLACK_SECS + 2))$/_OPEN_KILL_SLACK_SECS=
 SED
 try "open_derived_kill_slack" "a closer gives a data plane that ends by itself its time" "$CLI" "$OPEN_BATS"
 
+# L10 of round 3: a pid of another user is never a live forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_fwd_state()/,/^}$/{
+  /^    \*) _OPEN_F_STATE=dead; return 0 ;;$/d
+}
+SED
+try "open_state_other_user" "a state whose pid belongs to another user reads dead" "$CLI" "$OPEN_BATS"
+
+# L10 of round 3: where /proc is missing the owner comes from ps -o uid.
+cat > "$SED_TMP" << 'SED'
+/^_open_pid_uid()/,/^}$/{
+  s/ps -o uid= -p/ps -o pid= -p/
+}
+SED
+try "open_pid_owner_by_ps" "the owner of a pid is read from /proc and from ps alike" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

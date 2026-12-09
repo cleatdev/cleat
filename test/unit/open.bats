@@ -1663,6 +1663,41 @@ _open_more_box() {                       # <box>
   assert_equal "$_OPEN_F_STATE" bad
 }
 
+@test "open: a state whose pid belongs to another user reads dead and one whose owner cannot be read reads unknown (L10)" {
+  local n f
+  _open_box
+  n="$(printf '%032x' 511)"
+  _open_fake_fwd "$OPEN_CN" 4011 "$n"
+  f="$OPEN_RUN/forwards/4011.fwd"
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" live
+  _open_pid_uid() { _OPEN_UID=$((EUID + 1)); }
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" dead
+  _open_pid_uid() { _OPEN_UID=""; }
+  _open_fwd_state "$f"
+  assert_equal "$_OPEN_F_STATE" unknown
+}
+
+@test "open: the owner of a pid is read from /proc and from ps alike (L10)" {
+  _open_pid_uid "$$"
+  assert_equal "$_OPEN_UID" "$EUID"
+  _OPEN_PROC="$TEST_TEMP/no-proc"
+  _open_pid_uid "$$"
+  assert_equal "$_OPEN_UID" "$EUID"
+  _open_pid_uid 99999999
+  assert_equal "$_OPEN_UID" ""
+  _OPEN_PROC=/proc
+  _open_pid_uid 99999999
+  assert_equal "$_OPEN_UID" ""
+  # pid 1 belongs to root on every host this runs on. Run as root, it is
+  # this user's and says nothing.
+  if [ "$EUID" != 0 ]; then
+    _open_pid_uid 1
+    assert_equal "$_OPEN_UID" 0
+  fi
+}
+
 @test "open: a reader that holds the lock removes old files of a nonce no state names and only those (K11)" {
   local d old young named
   _open_box

@@ -29795,6 +29795,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_pid_owner_by_ps" "the owner of a pid is read from /proc and from ps alike" "$CLI" "$OPEN_BATS"
 
+# L11 of round 3: an idle forward asks the backstop once each interval.
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  s/^    next=[$]((last + _OPEN_INSPECT_EVERY_SECS))$/    next=$((last + 1))/
+  s/^        next=[$]((_OPEN_NOW + _OPEN_INSPECT_EVERY_SECS))$/        next=$((_OPEN_NOW + 1))/
+}
+SED
+try "open_idle_inspect_cadence" "over 12 s an idle forward costs one inspect each interval" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

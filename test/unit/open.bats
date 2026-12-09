@@ -1896,6 +1896,32 @@ _open_inspects_at_least() { [ "$(grep -c "inspect.*$OPEN_CID" "$DOCKER_CALLS")" 
   assert_output "1"
 }
 
+@test "open: over 12 s an idle forward costs one inspect each interval and no exec (L11, Q-3)" {
+  local n
+  _open_box
+  _open_box_port
+  # The seam: the supervisor is a copy of the CLI whose interval of the
+  # backstop is 2 s. Every other line is the CLI's own.
+  sed 's/^_OPEN_INSPECT_EVERY_SECS=5$/_OPEN_INSPECT_EVERY_SECS=2/' "$CLI" > "$TEST_TEMP/cleat-every2"
+  run grep -c '^_OPEN_INSPECT_EVERY_SECS=2$' "$TEST_TEMP/cleat-every2"
+  assert_output "1"
+  _OPEN_SELF="$TEST_TEMP/cleat-every2"
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  : > "$DOCKER_CALLS"
+  # The window is the measure: twelve seconds of a forward nobody uses.
+  sleep 12
+  n="$(grep -c "inspect.*$OPEN_CID" "$DOCKER_CALLS")"
+  run test "$n" -ge 4
+  assert_success
+  run test "$n" -le 7
+  assert_success
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+  run grep -vc "inspect.*$OPEN_CID" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
 @test "open: a forward writes nothing under a directory mounted into the box and no byte of its traffic (F-1, F-2)" {
   local marker="cookie-$RANDOM-$RANDOM" f
   _open_box

@@ -29896,6 +29896,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_nothing_listens_line" "a forward of a port nothing listens on yet comes up and says so" "$CLI" "$OPEN_BATS"
 
+# F1, concept/41 rule 6: an answer of more rows than the program sends is
+# refused as it is read.
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  /^    if \[ "[$]n" -gt [$]((_OPEN_PROBE_ROWS + 2)) \]; then return 1; fi$/d
+}
+SED
+try "open_listing_row_bound" "an answer of more rows than the program sends is refused at once" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

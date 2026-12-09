@@ -1551,6 +1551,43 @@ _open_proc_one() {
   assert_output "$(_open_listing_of "5173 8000 65535")"
 }
 
+# A raw answer in $TEST_TEMP/rows.raw: ok, <n> rows of 127.0.0.1 with the
+# ports 1 to <n>, end.
+_open_rows_raw() {                       # <n>
+  python3 -c 'import sys
+rows = ["ok"] + ["0100007F %04X" % p for p in range(1, int(sys.argv[2]) + 1)] + ["end"]
+open(sys.argv[1], "w").write("\n".join(rows) + "\n")' "$TEST_TEMP/rows.raw" "$1"
+}
+
+@test "open: an answer of more rows than the program sends is refused at once and 4096 rows are listed (F1, concept/41 rule 6)" {
+  local t0
+  _open_box
+  # 18000 distinct well-formed rows stay under the bound of bytes. bash
+  # 3.2 took over five minutes on them before the bound of rows.
+  _open_rows_raw 18000
+  run test "$(wc -c < "$TEST_TEMP/rows.raw")" -le "$_OPEN_PROBE_MAX"
+  assert_success
+  export OPEN_EXEC_PROBE_RAW="$TEST_TEMP/rows.raw"
+  t0=$SECONDS
+  run cmd_open
+  assert_failure
+  assert_output '  ✖ Box "main" has no usable /usr/bin/python3.
+    cleat open needs it in the box.'
+  run test $((SECONDS - t0)) -le 30
+  assert_success
+  # One row more than the program sends is refused too.
+  _open_rows_raw 4097
+  run cmd_open
+  assert_failure
+  # The most the program sends is listed.
+  _open_rows_raw 4096
+  run cmd_open
+  assert_success
+  assert_line --index 1 "      cleat open 1"
+  assert_line --index 20 "      cleat open 20"
+  assert_line --index 21 "      and 4076 more."
+}
+
 @test "open: 3128 is never listed for a caged box and is listed for a box without the cage (O-3, N1 c)" {
   _open_box main caged
   export OPEN_EXEC_PROC="$FX/open_proc/cage3128"

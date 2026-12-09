@@ -12500,8 +12500,8 @@ for path, width in ((A[1], 8), (A[2], 32)):
 out.append("end")
 sys.stdout.write("\n".join(out) + "\n")'
 
-# The answer of the open-time exec: at most _OPEN_PROBE_MAX bytes, a
-# listener counted on these addresses only (D-14), the ports of the
+# The answer of the open-time exec: at most _OPEN_PROBE_MAX bytes and
+# _OPEN_PROBE_ROWS rows (the 4096 of the program above), a listener counted on these addresses only (D-14), the ports of the
 # listing shown at most _OPEN_LIST_MAX at a time. The addresses are the
 # words of /proc/net/tcp and tcp6, little-endian, true on amd64 and arm64,
 # the two arches the image ships: 127.0.0.1, 0.0.0.0, ::1, :: and
@@ -12509,6 +12509,7 @@ sys.stdout.write("\n".join(out) + "\n")'
 # and a server on the box's network address alone are left out, since a
 # forward cannot reach them either.
 _OPEN_PROBE_MAX=262144
+_OPEN_PROBE_ROWS=4096
 _OPEN_LIST_MAX=20
 
 # Running, id, start time and the cage of a box, in one inspect (A1-7).
@@ -13058,15 +13059,21 @@ _open_bytes_only() {                     # <file> <set>
 # and nothing after it, else rc 1. Between them a row counts only as
 # <address> <port>: the address one of the five named above _OPEN_PROBE_MAX,
 # spelled out whole, the port four hex digits that make 1 to 65535.
-# Every other row is dropped. Sets _OPEN_L_PORTS to the distinct ports in
+# Every other row is dropped. An answer of more lines than the program
+# sends (_OPEN_PROBE_ROWS rows, ok and end) is refused (rc 1) as it is
+# read, so what the box writes bounds the work of this host, not only its
+# bytes (concept/41 rule 6). Sets _OPEN_L_PORTS to the distinct ports in
 # ascending order, one integer each, separated by spaces. _OPEN_L_WANT is
 # set to 1 when <port> is among them. Only these integers ever leave here.
+# The list is joined by tr, never by a pattern substitution: bash 3.2 takes
+# minutes for one over thousands of ports.
 _open_listen_parse() {                   # <answer file> <port or empty>
   local line a p n=0 ended=0 ports=""
   _OPEN_L_PORTS=""
   _OPEN_L_WANT=0
   while IFS= read -r line; do
     n=$((n + 1))
+    if [ "$n" -gt $((_OPEN_PROBE_ROWS + 2)) ]; then return 1; fi
     if [ "$ended" = 1 ]; then return 1; fi
     if [ "$n" = 1 ]; then
       [ "$line" = ok ] || return 1
@@ -13089,8 +13096,8 @@ _open_listen_parse() {                   # <answer file> <port or empty>
   done < "$1"
   [ "$ended" = 1 ] || return 1
   if [ -n "$ports" ]; then
-    ports="$(sort -n -u <<< "$ports")"
-    _OPEN_L_PORTS=" ${ports//$'\n'/ } "
+    ports="$(sort -n -u <<< "${ports%$'\n'}" | tr '\n' ' ')"
+    _OPEN_L_PORTS=" $ports"
   fi
   case "$_OPEN_L_PORTS" in *" ${2:-x} "*) _OPEN_L_WANT=1 ;; esac
   _OPEN_L_PORTS="${_OPEN_L_PORTS# }"

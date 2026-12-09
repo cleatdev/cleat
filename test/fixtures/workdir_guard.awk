@@ -26,7 +26,8 @@
 #      is handed one).
 #
 # A cd that follows a backquote is a cd like any other. In a function EXECFD
-# names an exec after the cd may only open a descriptor (exec 8<file).
+# names an exec after the cd may only open a descriptor (exec 8<file) as a
+# whole command: exec 8<file followed by a word starts that word.
 #
 # What it does not see: a cd inside the text eval runs (eval "cd X" then a
 # tool), a cd inside a quoted text that another shell runs
@@ -66,9 +67,21 @@ function words(line,    n, i, j, part, w, k, out) {
 
 # An exec that only opens a descriptor, in a function EXECFD names, is read
 # as the builtin : so that any other exec there is still a word to judge.
-function fdopen(line) {
-  if (fn in EXECFD) gsub(/(^|[^A-Za-z0-9_-])exec [0-9]+</, " : <", line)
-  return line
+# Only a whole command: exec N<file with nothing after the file but blanks
+# and the end of the line, ||, && or ;. A word after the file is a program
+# that exec starts (exec 8<file jq), so that exec stays a word to judge.
+function fdopen(line,    out, rest, m, t) {
+  if (!(fn in EXECFD)) return line
+  out = ""
+  rest = line
+  while (match(rest, /(^|[^A-Za-z0-9_-])exec [0-9]+<[^ \t;&|<>]+/)) {
+    m = substr(rest, RSTART, RLENGTH)
+    t = substr(rest, RSTART + RLENGTH)
+    if (t ~ /^[ \t]*($|\|\||&&|;)/) sub(/exec [0-9]+</, ": <", m)
+    out = out substr(rest, 1, RSTART - 1) m
+    rest = t
+  }
+  return out rest
 }
 
 BEGIN {

@@ -29594,6 +29594,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_guard_planted_exec_fd" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
 
+# An exec that opens the descriptor and starts a program on the same line,
+# after the cd of the settings read.
+cat > "$SED_TMP" << 'SED'
+/^_project_settings_snapshot()/,/^}$/{
+  s@^exec 8<"\./\$3" || exit 1$@exec 8<"./$3" cat "./$3" || exit 1@
+}
+SED
+try "wd_guard_planted_exec_fd_word" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
 # Each helper a session leaves running started behind a cd into the project.
 cat > "$SED_TMP" << 'SED'
 /^exec_claude()/,/^}$/{

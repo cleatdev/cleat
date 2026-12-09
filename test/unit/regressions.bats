@@ -18816,6 +18816,8 @@ _project_settings_snapshot() {
   CDPATH="" cd -P "$1" || exit 3
   exec 8<"./$3" || exit 1
   exec jq . settings.json
+  exec 8<"./$3" jq . "./$3" || exit 1
+  exec 8<"./$3"
 }
 PLANT
   run awk -f "$awkf" "$TEST_TEMP/plant"
@@ -18826,8 +18828,11 @@ PLANT
   assert_line --partial "plant:15: a cd"
   assert_line --partial "plant:18: a cd"
   assert_line --partial "plant:23: the word exec runs in a folder _project_settings_snapshot entered"
+  # An exec that opens a descriptor and starts a program after it.
+  assert_line --partial "plant:24: the word exec runs in a folder _project_settings_snapshot entered"
   refute_output --partial "plant:22:"
-  assert_equal "${#lines[@]}" 7
+  refute_output --partial "plant:25:"
+  assert_equal "${#lines[@]}" 8
 }
 
 # The four helpers a session leaves running (the clipboard, image and browser

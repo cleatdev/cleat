@@ -771,6 +771,12 @@ sleep 2
   assert_success
   run _open_dead_or_zombie "$FAKE"
   assert_failure
+  # The closers call the kill directly past their bound: it too spares a
+  # pid whose argv does not carry the nonce.
+  run _open_kill_if_ours "$FAKE" "--id $nonce "
+  assert_success
+  run _open_dead_or_zombie "$FAKE"
+  assert_failure
 }
 
 # ── hygiene ──────────────────────────────────────────────────────────────────

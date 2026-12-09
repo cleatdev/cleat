@@ -612,3 +612,44 @@ FAKE
   run cat "$BOTTLE_CALLS"
   assert_output ""
 }
+
+# Every sandbox of the engine cases starts with a fresh HOME. A launch at a
+# terminal there would be the first showing of the release news, which holds
+# for a key that no case types. Each sandbox, entered the way its script
+# enters it, counts the news of the CLI under test as seen three times.
+@test "engine cases: every sandbox counts the release news of the CLI under test as seen" {
+  local s root
+  source_cli
+  RELEASE_HIGHLIGHT_VERSION="$VERSION"
+  _is_tty() { return 0; }
+  for s in egress-real egress-owned egress-engine egress-login egress-claude; do
+    root="$TEST_TEMP/sbx-$s"
+    run env -i PATH="$PATH" HOME="$TEST_TEMP/home" bash -c '
+      f="$1"; SBX="$2"; ROOT="$2"; SBX_HOME="$2/home"; SBX_TMP="$2/tmp"; SBX_BIN="$2/bin"
+      CLEAT_SRC="$3"; CLEAT_COPY="$3"
+      die() { echo "die: $*" >&2; exit 2; }
+      mkdir -p "$SBX_HOME" || exit 3
+      code="$(sed -n "/^seed_news_seen() {/,/^}/p" "$f")"
+      if [ -n "$(sed -n "/^enter_sandbox() {/p" "$f")" ]; then
+        body="$(sed -n "/^enter_sandbox() {/,/^}/p" "$f")"
+        code="$code
+$body
+enter_sandbox"
+      else
+        body="$(sed -n "/# The sandbox the neighbour made, entered the way it enters it\./,/^  export PATH=/p" "$f")"
+        code="$code
+entry() {
+$body
+}
+entry"
+      fi
+      eval "$code"' _ "$PROJECT_ROOT/test/e2e/$s.sh" "$root" "$PROJECT_ROOT/bin/cleat"
+    assert_success
+    run cat "$root/home/.config/cleat/state/last_seen_version"
+    assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
+    LAST_SEEN_VERSION_FILE="$root/home/.config/cleat/state/last_seen_version"
+    run _maybe_show_release_highlight
+    assert_success
+    assert_output ""
+  done
+}

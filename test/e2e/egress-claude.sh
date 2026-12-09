@@ -856,6 +856,16 @@ policy_box() {                           # <main|two> <core|asked>
 }
 
 # ── Setup ────────────────────────────────────────────────────────────────────
+# The release news of the CLI under test, counted as seen three times. Its
+# first showing at a terminal holds the launch for a key and no case types one.
+seed_news_seen() {                       # <the cleat whose news is counted>
+  local id
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$1")"
+  [ -n "$id" ] || return 0
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state" \
+    && printf '%s 3\n' "$id" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
+}
+
 setup() {
   local t0=$SECONDS line v
   say "cleat egress, the real Claude Code with nobody signed in"
@@ -889,6 +899,7 @@ setup() {
   export CLEAT_NO_CLIPBOARD_IMAGE=1
   export TERM=xterm-256color
   unset COLORTERM XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  seed_news_seen "$CLEAT_COPY" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
   export PATH="$SBX/bin:$PATH"
   # The second box and its gateway, named by the CLI under test, as the
   # neighbour names them.

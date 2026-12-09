@@ -29627,6 +29627,29 @@ s|printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$CLEAT_RUN_DIR/\${cname}/hookbridge/\.b
 SED
 try "wd_helper_gen_bridge_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
+# The marker of the browser watcher of cleat login: written with the
+# generation, read by a later session and removed at the end of the login.
+cat > "$SED_TMP" << 'SED'
+/^cmd_login()/,/^}$/{
+  /^    ( umask 077; printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$_login_marker" ) 2>\/dev\/null || true$/d
+}
+SED
+try "wd_helper_gen_login_marker" "the browser watcher of cleat login carried no generation" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_older_session_helpers_live()/,/^}$/{
+  s| "\$_rd"/\.login\.\* | |
+}
+SED
+try "wd_helper_gen_login_reader" "a session leaned on the helpers of a session from before the update" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_login()/,/^}$/{
+  /^  if \[ -n "\$_login_marker" \]; then rm -f "\$_login_marker" 2>\/dev\/null || true; fi$/d
+}
+SED
+try "wd_helper_gen_login_removed" "the browser watcher of cleat login carried no generation" "$CLI" "$REGRESSIONS"
+
 # The source guard of the working folder, on a planted cd and a planted read.
 cat > "$SED_TMP" << 'SED'
 /^cmd_logs()/,/^}$/{

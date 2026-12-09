@@ -10364,8 +10364,9 @@ _clip_watch_dir() {
 # image watchers, the browser watcher and the hook bridge. It moves when
 # what they do changes for the user's safety. Each session writes gen=<n> into
 # the markers that name it (.attached.<pid>, clipwatch/.watcher.<pid>,
-# hookbridge/.bridge.<pid>). 1: the helpers and every tool they start stand
-# in / and no longer in the project.
+# hookbridge/.bridge.<pid>). cleat login writes .login.<pid> for the browser
+# watcher it starts. 1: the helpers and every tool they start stand in / and
+# no longer in the project.
 _HELPER_GEN=1
 
 # _marker_gen FILE: the generation a marker carries in its first two lines,
@@ -10392,7 +10393,7 @@ _marker_gen() {
 # caller says so and the user ends that session.
 _older_session_helpers_live() {
   local _rd="$CLEAT_RUN_DIR/$1" _m _pid
-  for _m in "$_rd"/.attached.* "$_rd"/clipwatch/.watcher.* "$_rd"/hookbridge/.bridge.*; do
+  for _m in "$_rd"/.attached.* "$_rd"/.login.* "$_rd"/clipwatch/.watcher.* "$_rd"/hookbridge/.bridge.*; do
     [[ -e "$_m" ]] || continue
     _pid="${_m##*.}"
     case "$_pid" in '' | *[!0-9]*) continue ;; esac
@@ -28281,7 +28282,7 @@ cmd_login() {
   # Start browser bridge so auth URL opens automatically and callback works
   local _login_clip_dir="$CLEAT_RUN_DIR/${cname}/clip" _login_watcher_log
   _login_watcher_log="$(_watcher_log_path "$cname")"
-  local _login_browser_pid=""
+  local _login_browser_pid="" _login_marker=""
   local _login_open_cmd
   _login_open_cmd="$(_host_open_cmd)"
   # This login's byte window of the bridge log (see cmd_shell). A missing log
@@ -28314,6 +28315,10 @@ cmd_login() {
     # Terminal-safety redirect (see exec_claude): keep a fork-starved watcher's
     # stderr out of the login TUI, in the host-only per-box log instead.
     _cap_watcher_log "$_login_watcher_log" "${_login_watcher_log%/*}" >/dev/null
+    # The generation of the watcher, in the box's run folder the box cannot
+    # write, so a session of a later cleat can name a login still open.
+    _login_marker="$CLEAT_RUN_DIR/${cname}/.login.$$"
+    ( umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$_login_marker" ) 2>/dev/null || true
     _browser_watcher "$_login_clip_dir" "$_login_open_cmd" "$cname" "$_login_bridge_mode" "0" >>"$_login_watcher_log" 2>&1 &
     _login_browser_pid=$!
     disown "$_login_browser_pid" 2>/dev/null || true
@@ -28352,6 +28357,7 @@ cmd_login() {
     kill "$_login_browser_pid" 2>/dev/null || true
     wait "$_login_browser_pid" 2>/dev/null || true
   fi
+  if [ -n "$_login_marker" ]; then rm -f "$_login_marker" 2>/dev/null || true; fi
   _browser_teardown_bridge "$_login_clip_dir"
   # A login whose origin the gate refused must say so here. `cleat login`
   # promised the browser would open, and without this line nothing explains

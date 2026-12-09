@@ -18873,10 +18873,57 @@ _wd_hook_run() {
   : > "$rd/hookbridge/.bridge.$spid"
   run _older_session_helpers_live "$cn"
   assert_success
+  # So does the browser watcher of an older cleat login still open.
+  rm -f "$rd/hookbridge/.bridge.$spid"
+  : > "$rd/.login.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  printf 'gen=%s\n' "$_HELPER_GEN" > "$rd/.login.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_failure
+  : > "$rd/.login.$spid"
   kill "$spid" 2> /dev/null || true
   wait "$spid" 2> /dev/null || true
   run _older_session_helpers_live "$cn"
   assert_failure
+}
+
+# cleat login starts a browser watcher of its own for the sign-in. Its
+# marker carries the generation while it runs and is gone after.
+@test "regression vNEXT: the browser watcher of cleat login carried no generation" {
+  mkdir -p "$TEST_TEMP/project"
+  local cn
+  cn="$(container_name_for "$TEST_TEMP/project" main)"
+  printf '%s\n' "$cn" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cn" > "$DOCKER_MOCK_DIR/ps_a_output"
+  _host_open_cmd() { echo "true"; }
+  _wait_for_coder_remap() { :; }
+  _egress_require() { return 0; }
+  _maybe_run_setup() { return 0; }
+  _ensure_docker_access() { :; }
+  _account_sync_out() { return 0; }
+  _browser_watcher() {
+    cat "$CLEAT_RUN_DIR/$cn/.login.$$" > "$TEST_TEMP/seen-login.part" 2>&1
+    mv "$TEST_TEMP/seen-login.part" "$TEST_TEMP/seen-login"
+  }
+  # The sign-in waits until the watcher has looked.
+  docker() {
+    if [ "${1:-}" = exec ]; then
+      local i=0
+      while [ ! -e "$TEST_TEMP/seen-login" ] && [ "$i" -lt 100 ]; do
+        sleep 0.1
+        i=$((i + 1))
+      done
+    fi
+    command docker "$@"
+  }
+  run cmd_login "$TEST_TEMP/project"
+  assert_success
+  run cat "$TEST_TEMP/seen-login"
+  assert_output "gen=$_HELPER_GEN"
+  run test -e "$CLEAT_RUN_DIR/$cn/.login.$$"
+  assert_failure
+  unset -f docker
 }
 
 @test "regression vNEXT: a session's markers carried no generation of its helpers" {

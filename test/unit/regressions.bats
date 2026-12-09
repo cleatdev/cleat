@@ -18369,6 +18369,30 @@ _hf_no_launch_call() {
   assert_success
 }
 
+@test "regression vNEXT: a box was made of the folder that holds a link named in HOME" {
+  # HOME names the home folder through a link: $T/logical/me is a link to
+  # $T/data/me. The folders above the physical path ($T/data, $T) were
+  # asked and $T/logical, which holds the link, was not. A box of it could
+  # put a folder of its own in the place of the link.
+  source_cli
+  local t="$TEST_TEMP/hl"
+  mkdir -p "$t/data/me" "$t/logical" "$t/data/proj"
+  ln -s "$t/data/me" "$t/logical/me"
+  HOME="$t/logical/me" run _refuse_project_folder "$t/logical"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOLDS" "$_HF_RUN")"
+  # The same HOME with a trailing slash.
+  HOME="$t/logical/me/" run _refuse_project_folder "$t/logical"
+  assert_failure
+  # The physical side still counts. A sibling of the link does not.
+  HOME="$t/logical/me" run _refuse_project_folder "$t/data"
+  assert_failure
+  HOME="$t/logical/me" run _refuse_project_folder "$t/data/proj"
+  assert_success
+  assert_output ""
+}
+
 @test "regression vNEXT: every verb that makes a box or starts a session in one ran in the home folder" {
   _wd_project
   local cname

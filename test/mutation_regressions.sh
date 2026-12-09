@@ -29433,7 +29433,7 @@ try "hf_home_identity" "a box was made of the home folder or of a folder that ho
 # whose name begins with the home folder's name is refused.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^      if \[\[ "\$dir" -ef "\$hp" \]\]; then break; fi$|      if [[ "$HOME" == "$dir"* ]]; then break; fi|
+  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$HOME" == "$dir"* ]]; then held=1; break 2; fi|
 }
 SED
 try "hf_holds_prefix" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
@@ -29442,11 +29442,21 @@ try "hf_holds_prefix" "a box was made of the home folder or of a folder that hol
 # path: a holder written with a doubled leading slash is let through.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^      if \[\[ "\$dir" -ef "\$hp" \]\]; then break; fi$|      if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then break; fi|
+  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then held=1; break 2; fi|
 }
 SED
 try "hf_holds_text" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
 try "hf_holds_text_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
+
+# HOME named through a link: the folders above HOME as it is written are
+# walked too. Walk the physical path alone: the folder that holds the link
+# gets its box.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s| "\${HOME%/}"; do$|; do|
+}
+SED
+try "hf_holds_written_home" "a box was made of the folder that holds a link named in HOME" "$CLI" "$REGRESSIONS"
 
 # The line that names the box to remove taken out.
 cat > "$SED_TMP" << 'SED'

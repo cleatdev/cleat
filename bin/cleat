@@ -3259,12 +3259,13 @@ _set_box() {
 # a folder that holds the home folder. There the box writes every dotfile,
 # the files a host tool reads for every folder and cleat's own install, and
 # no change of folder helps. The root, the home folder and each folder
-# above the physical path of the home folder are asked by identity, so a
-# link, a doubled slash or another spelling of either counts. An unset or
+# above the physical path of the home folder and above HOME as it is written
+# are asked by identity, so a link, a doubled slash or another spelling of
+# either counts. An unset or
 # empty HOME refuses only the root. With BOX, a box of DIR that is there
 # already is named with the verb that removes it. Nothing turns this off.
 _refuse_project_folder() {
-  local dir="${1-}" box="${2-}" hp cname
+  local dir="${1-}" box="${2-}" hp cname start held=0
   [[ -n "$dir" ]] || return 0
   if [[ "$dir" -ef / ]]; then
     error "Not making a box of the root folder /: it would write every file here."
@@ -3272,15 +3273,21 @@ _refuse_project_folder() {
     error "Not starting a box of your home folder: it would write every file in it."
   else
     [[ -n "${HOME-}" ]] || return 0
-    hp="$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" || return 0
-    while :; do
-      case "$hp" in
-        */*) hp="${hp%/*}" ;;
-        *) return 0 ;;
-      esac
-      [[ -n "$hp" ]] || return 0
-      if [[ "$dir" -ef "$hp" ]]; then break; fi
+    # The folders above the physical path of the home folder, then those
+    # above HOME as it is written: the folder that holds a link named in
+    # HOME holds the home folder too.
+    for start in "$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" "${HOME%/}"; do
+      hp="$start"
+      while :; do
+        case "$hp" in
+          */*) hp="${hp%/*}" ;;
+          *) break ;;
+        esac
+        [[ -n "$hp" ]] || break
+        if [[ "$dir" -ef "$hp" ]]; then held=1; break 2; fi
+      done
     done
+    [[ "$held" == 1 ]] || return 0
     error "Not starting a box of a folder that holds your home folder."
   fi
   echo -e "    ${DIM}Run cleat from a project folder.${RESET}"

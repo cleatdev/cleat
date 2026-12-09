@@ -15,6 +15,9 @@
 #   STREAM        an endless stream of 1 KiB chunks
 #   FLOOD         an endless stream of 64 KiB chunks, as fast as it goes
 #   LINES         `ready`, then every line sent is sent back, until the end
+#   SUM           every byte up to the end of what the client sends is counted,
+#                 then `sum <n>` comes back, then the end: a client that
+#                 half-closes and reads the answer (U4 of round 4)
 #   GET ... with `Upgrade: websocket`: a websocket that echoes every frame
 import base64
 import hashlib
@@ -119,6 +122,15 @@ def serve(c):
                 if line is None:
                     return
                 c.sendall(line + b"\n")
+        elif first == b"SUM":
+            n = len(buf)
+            while True:
+                d = c.recv(65536)
+                if not d:
+                    break
+                n += len(d)
+            time.sleep(0.2)
+            c.sendall(b"sum " + str(n).encode() + b"\n")
         elif first.startswith(b"GET "):
             websocket(c, first, buf)
     except OSError:

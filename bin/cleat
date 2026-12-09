@@ -11636,7 +11636,14 @@ PYEOF
 #   (K7(b)). It starts full and gains _OPEN_BUCKET_RATE tokens a second up to
 #   _OPEN_BUCKET_BURST. A connection that finds no token is reset at accept.
 # - _OPEN_KILL_GRACE_SECS: how long a docker client may run on after its stdin
-#   was closed before the data plane kills it (A1-27). The only timer.
+#   was closed before the data plane kills it (A1-27).
+# - _OPEN_HANDSHAKE_SECS: how long a new connection may wait for the first
+#   sign of its exec: the byte the in-box half writes to its stderr once it
+#   connected (C or R), a byte on its stdout or the end of the exec. With none
+#   of them by then the engine is taken as frozen under it: the client is
+#   reset and its docker client killed (A1-52, L-4). The one timer of a
+#   connection that never answered. A connection that got its first sign is
+#   never ended by a timer, however long it sits idle or streams (R-3).
 # - _OPEN_PORT_RANGE: how many host ports are tried from the first (A1-21).
 # - _OPEN_LOW_PORT_BASE: the first host port tried for a box port under 1024.
 # The data plane holds at most 64 KiB per direction of a connection. That is a
@@ -11645,6 +11652,7 @@ _OPEN_MAX_CONNS=32
 _OPEN_BUCKET_BURST=512
 _OPEN_BUCKET_RATE=64
 _OPEN_KILL_GRACE_SECS=5
+_OPEN_HANDSHAKE_SECS=10
 _OPEN_PORT_RANGE=100
 _OPEN_LOW_PORT_BASE=8080
 
@@ -11808,6 +11816,7 @@ while True:
 #      may take to be gone (_OPEN_END_SLACK_SECS)
 #   14 the log: an absolute path
 #   15 the in-box program (_OPEN_BOX_PY), not empty
+#   16 the handshake bound in seconds, 1 to 3600 (_OPEN_HANDSHAKE_SECS)
 # A wrong shape exits 64 with nothing bound. When the id and the directory
 # were right it also writes <id>.end with the word usage.
 #
@@ -11826,8 +11835,9 @@ while True:
 # client still running a kill grace later and exits.
 #
 # The log holds fixed words and integers only: a start line, a line of
-# counters (accepted, refused_cap, refused_bucket, reset, killed) at most once
-# a minute while they change, the counters again at the end and an end line.
+# counters (accepted, refused_cap, refused_bucket, reset, killed, stalled) at
+# most once a minute while they change, the counters again at the end and an
+# end line. stalled counts the connections reset by the handshake bound.
 # It stops writing once it has written 1 MiB. Never a byte of traffic, of the
 # box or of its stderr (F-2).
 _OPEN_RELAY_PY='import errno, os, selectors, signal, socket, struct, subprocess, sys, time
@@ -11906,7 +11916,7 @@ def usage():
         put("end", "usage")
     os._exit(RC_USAGE)
 
-if len(ARGV) != 15 or not NONCE or not DIR:
+if len(ARGV) != 16 or not NONCE or not DIR:
     usage()
 BOX_PORT = num(ARGV[3], 1, 65535)
 FIRST = num(ARGV[4], 1024, 65535)
@@ -11920,11 +11930,12 @@ GRACE = num(ARGV[11], 1, 3600)
 END_SLACK = num(ARGV[12], 1, 60)
 LOG = ARGV[13]
 BOX_PROG = ARGV[14]
+HANDSHAKE = num(ARGV[15], 1, 3600)
 if BOX_PORT < 0 or FIRST < 0 or LAST < FIRST or LAST - FIRST > 99:
     usage()
 if not path_ok(DOCKER) or not os.path.isfile(DOCKER) or not os.access(DOCKER, os.X_OK):
     usage()
-if not hexid(CID, 64) or CAP < 0 or BURST < 0 or RATE < 0 or GRACE < 0 or END_SLACK < 0:
+if not hexid(CID, 64) or CAP < 0 or BURST < 0 or RATE < 0 or GRACE < 0 or END_SLACK < 0 or HANDSHAKE < 0:
     usage()
 if not path_ok(LOG) or not BOX_PROG:
     usage()
@@ -12041,10 +12052,10 @@ def rst(c):
     except OSError:
         pass
 
-STATS = {"accepted": 0, "refused_cap": 0, "refused_bucket": 0, "reset": 0, "killed": 0}
+STATS = {"accepted": 0, "refused_cap": 0, "refused_bucket": 0, "reset": 0, "killed": 0, "stalled": 0}
 
 def counts():
-    return " ".join(k + "=" + str(STATS[k]) for k in ("accepted", "refused_cap", "refused_bucket", "reset", "killed"))
+    return " ".join(k + "=" + str(STATS[k]) for k in ("accepted", "refused_cap", "refused_bucket", "reset", "killed", "stalled"))
 
 class Conn(object):
     def __init__(self, c, p):
@@ -12072,6 +12083,8 @@ class Conn(object):
         self.closed_at = None
         self.rc_at = None
         self.killed = False
+        self.born = time.monotonic()
+        self.answered = False
         self.reg = {}
 
 SEL = selectors.DefaultSelector()
@@ -12201,6 +12214,7 @@ def on_out(k):
         d = b""
     if d:
         k.got_out = True
+        k.answered = True
         if not k.c_dead:
             k.down += d
     else:
@@ -12218,6 +12232,7 @@ def on_err(k):
     except OSError:
         d = b""
     if d:
+        k.answered = True
         if not k.first_err:
             k.first_err = d[:1]
     else:
@@ -12264,6 +12279,20 @@ def tick(now):
             k.rc = k.p.poll()
             if k.rc is not None:
                 k.rc_at = now
+                k.answered = True
+        # No sign of the exec within the handshake bound: the engine froze
+        # under the connection (A1-52). The client is reset by finish, since
+        # nothing reached it.
+        if k.rc is None and not k.answered and now - k.born >= HANDSHAKE:
+            k.answered = True
+            k.killed = True
+            STATS["stalled"] += 1
+            try:
+                k.p.kill()
+            except OSError:
+                pass
+            k.rc = k.p.wait()
+            k.rc_at = now
         if k.rc is None and k.closed_at is not None and now - k.closed_at >= GRACE:
             k.killed = True
             STATS["killed"] += 1
@@ -12283,6 +12312,10 @@ def tick(now):
 def next_wake(now):
     t = None
     for k in CONNS:
+        if k.rc is None and not k.answered:
+            w = k.born + HANDSHAKE - now
+            if t is None or w < t:
+                t = w
         if k.rc is None and k.closed_at is not None:
             w = k.closed_at + GRACE - now
         elif k.rc is not None and k.o_open:
@@ -12625,13 +12658,13 @@ _open_reap_relay() {                     # <pid> <nonce>
 }
 
 # Fill _OPEN_RELAY_ARGV with the argv of the data plane: the python, its flags,
-# the program and the fifteen arguments described above _OPEN_RELAY_PY. The
+# the program and the sixteen arguments described above _OPEN_RELAY_PY. The
 # bounds come from the constants. Arguments: python, id, directory, box port,
 # first host port, last host port, docker client, container id, log.
 _open_relay_argv() {
   _OPEN_RELAY_ARGV=("$1" -I -S -c "$_OPEN_RELAY_PY" --id "$2" "$3" "$4" "$5" "$6" "$7" "$8"
     "$_OPEN_MAX_CONNS" "$_OPEN_BUCKET_BURST" "$_OPEN_BUCKET_RATE" "$_OPEN_KILL_GRACE_SECS"
-    "$_OPEN_END_SLACK_SECS" "$9" "$_OPEN_BOX_PY")
+    "$_OPEN_END_SLACK_SECS" "$9" "$_OPEN_BOX_PY" "$_OPEN_HANDSHAKE_SECS")
 }
 
 # Start the data plane in the foreground with the caller's stdin as its

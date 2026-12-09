@@ -89,6 +89,7 @@ EGRESS_ENGINE_BATS="$REPO_ROOT/test/unit/egress_engine.bats"
 EGRESS_UI_BATS="$REPO_ROOT/test/unit/egress_ui.bats"
 UI_KIT_BATS="$REPO_ROOT/test/unit/ui_kit.bats"
 OPEN_BATS="$REPO_ROOT/test/unit/open.bats"
+OPEN_RELAY_BATS="$REPO_ROOT/test/unit/open_relay.bats"
 OPEN_PTY_BATS="$REPO_ROOT/test/unit/open_pty.bats"
 EGRESS_CATALOGUE_BATS="$REPO_ROOT/test/unit/egress_catalogue.bats"
 EGRESS_FRAGMENT_BATS="$REPO_ROOT/test/unit/egress_fragment.bats"
@@ -29888,6 +29889,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_stop_lock_bounded" "cleat stop and rm with no lock to be had go on as before" "$CLI" "$OPEN_BATS"
+
+# U3 of round 4 (A1-52): the handshake bound resets a connection whose exec
+# gave no sign. It is the only timer of such a connection and never ends one
+# that answered.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if k.rc is None and not k.answered and now - k.born >= HANDSHAKE:$/        if False:/
+}
+SED
+try "open_handshake_timer_out" "a connection whose exec never answers is reset within the handshake bound" "$CLI" "$OPEN_RELAY_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_RELAY_PY='/,/^'$/{
+  s/^        if k.rc is None and not k.answered and now - k.born >= HANDSHAKE:$/        if k.rc is None and now - k.born >= HANDSHAKE:/
+}
+SED
+try "open_handshake_after_answer" "past the handshake bound" "$CLI" "$OPEN_RELAY_BATS"
 
 # L11 of round 3: an idle forward asks the backstop once each interval.
 cat > "$SED_TMP" << 'SED'

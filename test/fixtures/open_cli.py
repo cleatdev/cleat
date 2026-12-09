@@ -19,6 +19,18 @@
 #                                  how the stream ended
 #   bigpost <addr> <port> <file>   a 1 MiB POST that may never be read
 #   state <addr> <port>            open or refused
+#   streamfor <addr> <port> <secs> a stream read for that long: streamed when
+#                                  bytes came through to the end of it
+#   halfclose <addr> <port> <n>    n clients that send, half-close and then
+#                                  read the answer: how many got it whole
+#   mix <addr> <port> <n> <streams> <halves> <par>
+#                                  n connections in all, par at a time: that
+#                                  many streams let go in the middle with
+#                                  bytes unread, that many half-closing
+#                                  clients and ECHO for the rest
+#   firstbyte <addr> <port> [secs] ECHO, then how the first answer came and
+#                                  after how many ms, waiting secs at most
+#                                  (default 30)
 #   listening <pid>                the listening TCP sockets of a process
 import base64
 import errno
@@ -262,6 +274,111 @@ def churn(addr, port, n, par):
     return ok[0]
 
 
+def streamfor(addr, port, secs):
+    try:
+        c = stream(addr, port)
+    except OSError:
+        return "no stream"
+    end = time.monotonic() + secs
+    last = time.monotonic()
+    c.settimeout(5)
+    try:
+        while time.monotonic() < end:
+            d = c.recv(65536)
+            if not d:
+                return "cut eof"
+            last = time.monotonic()
+    except socket.timeout:
+        return "cut timeout"
+    except OSError:
+        return "cut reset"
+    finally:
+        c.close()
+    if time.monotonic() - last > 1:
+        return "cut quiet"
+    return "streamed"
+
+
+def halfclose_one(addr, port, body):
+    try:
+        c = conn(addr, port, 15)
+    except OSError:
+        return False
+    try:
+        c.sendall(b"SUM\n" + body)
+        c.shutdown(socket.SHUT_WR)
+        return read_all(c) == b"sum " + str(len(body)).encode() + b"\n"
+    except OSError:
+        return False
+    finally:
+        c.close()
+
+
+def halfclose(addr, port, n):
+    body = b"h" * 1000
+    return sum(1 for i in range(n) if halfclose_one(addr, port, body))
+
+
+def letgo(addr, port):
+    # A browser tab closed under a stream: the socket goes with bytes unread.
+    try:
+        c = stream(addr, port)
+        c.recv(1024)
+        c.close()
+        return True
+    except OSError:
+        return False
+
+
+def mix(addr, port, n, streams, halves, par):
+    kinds = ["s"] * streams + ["h"] * halves + ["e"] * (n - streams - halves)
+    # Spread the streams and the half-closes over the run.
+    kinds = [kinds[(i * 7919) % n] for i in range(n)] if n % 7919 else kinds
+    got = {"s": [0], "h": [0], "e": [0]}
+    lock = threading.Lock()
+    body = b"h" * 1000
+    def work(k):
+        for i in range(k, n, par):
+            kind = kinds[i]
+            if kind == "s":
+                ok = letgo(addr, port)
+            elif kind == "h":
+                ok = halfclose_one(addr, port, body)
+            else:
+                ok = try_echo(addr, port, "m" + str(i)) == "m" + str(i)
+            if ok:
+                with lock:
+                    got[kind][0] += 1
+    ts = [threading.Thread(target=work, args=(k,)) for k in range(par)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    return "echo %d streams %d halfclose %d" % (got["e"][0], got["s"][0], got["h"][0])
+
+
+def firstbyte(addr, port, secs):
+    try:
+        c = conn(addr, port, secs)
+    except OSError:
+        return "refused 0"
+    t0 = time.monotonic()
+    try:
+        c.sendall(b"ECHO x\n")
+        d = c.recv(65536)
+    except socket.timeout:
+        return "timeout " + str(int((time.monotonic() - t0) * 1000))
+    except OSError as e:
+        how = "reset" if e.errno == errno.ECONNRESET else "error"
+        return how + " " + str(int((time.monotonic() - t0) * 1000))
+    finally:
+        c.close()
+    ms = int((time.monotonic() - t0) * 1000)
+    if not d:
+        return "eof " + str(ms)
+    return "data " + str(ms)
+
+
 def ws(addr, port):
     c = conn(addr, port)
     key = base64.b64encode(os.urandom(16))
@@ -456,6 +573,15 @@ def main():
         print(stall(addr, port, a[3]))
     elif cmd == "bigpost":
         print(bigpost(addr, port, a[3]))
+    elif cmd == "streamfor":
+        print(streamfor(addr, port, float(a[3])))
+    elif cmd == "halfclose":
+        n = int(a[3])
+        print("whole " + str(halfclose(addr, port, n)) + " of " + str(n))
+    elif cmd == "mix":
+        print(mix(addr, port, int(a[3]), int(a[4]), int(a[5]), int(a[6])))
+    elif cmd == "firstbyte":
+        print(firstbyte(addr, port, float(a[3]) if len(a) > 3 else 30.0))
     elif cmd == "state":
         try:
             c = conn(addr, port, 2)

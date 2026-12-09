@@ -39,6 +39,10 @@
 # stdout without end and exits 0 at the end of its stdin, whatever it was
 # writing then: a box that ended by itself with bytes the relay still holds.
 #
+# OPEN_EXEC_DELAY=<seconds>: the right argv waits that long before it starts
+# the half, so the half's first byte comes that late: an engine slow to start
+# an exec (U3 of round 4).
+#
 # OPEN_EXEC_MODE=noread-first: the first run (the one that makes the
 # directory first.d under OPEN_EXEC_PIDS) never reads its stdin, writes
 # nothing and sleeps until it is killed: a box whose half stops reading.
@@ -167,6 +171,9 @@ def main():
         if first:
             while True:
                 time.sleep(3600)
+    delay = os.environ.get("OPEN_EXEC_DELAY", "")
+    if delay:
+        time.sleep(float(delay))
     child = subprocess.Popen([sys.executable, "-I", "-S", "-c", want[9], want[10]],
                              stdin=subprocess.PIPE, bufsize=0, close_fds=True)
     mark("half.%d" % child.pid)

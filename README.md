@@ -558,6 +558,7 @@ cleat open 5173
 - A box with a live forward is never stopped as idle at the start of another session. The check reads this machine's own state and asks Docker nothing.
 - `cleat stop` and `cleat rm` end the forwards of their box before they touch Docker. A `cleat open` of that box still coming up is waited for (at most 8 seconds), so its forward is closed and named too. `cleat stop-all`, `cleat clean` and `cleat nuke` end every forward on this machine. Each says what it closed, one line a forward. None waits more than 8 seconds for the forwards to end. They need no Docker for it.
 - Bounds: 32 open connections per forward and 8 forwards on this machine, over every box and project. Past 32 a new connection is reset at once. Past 8 `cleat open` refuses and names `--close`.
+- A new connection that Docker does not answer within 10 seconds (an engine that froze) is reset, so the browser does not hang on it. The forward stays and serves again once Docker does. No timer ends a connection that has been answered, however long it is idle or streams.
 - It needs `python3` on your machine and `/usr/bin/python3` in the box, which the image has. On a Mac without Apple's Command Line Tools it says so and names `xcode-select --install`.
 - Exit status 0 when the forward is up, an open one was reused or the list was printed. 130 on Ctrl-C while it asks the box or waits for the forward. 1 for everything else.
 

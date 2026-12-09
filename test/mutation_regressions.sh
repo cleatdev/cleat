@@ -29817,10 +29817,13 @@ SED
 try "open_owner_read_whole" "the owner of a pid that ends while it is read leaves nothing" "$CLI" "$OPEN_BATS"
 
 # U1 of round 4: a lock let go between the look for the directory and the
-# look for its owner is not a lock of another user.
+# look for its owner is not a lock of another user. The break is the check
+# of round 2: two tests and a refusal at the first look. The block of the
+# second look (M2 of check s4a) stays and is never entered.
 cat > "$SED_TMP" << 'SED'
 /^_open_lock_take()/,/^}$/{
-  s/^    if \[ -d "[$]lock" \] && \[ ! -O "[$]lock" \] && \[ -e "[$]lock" \] && \[ ! -O "[$]lock" \]; then return 2; fi$/    if [ -d "$lock" ] \&\& [ ! -O "$lock" ]; then return 2; fi/
+  s/^    if \[ -d "[$]lock" \] && \[ ! -O "[$]lock" \] && \[ -e "[$]lock" \] && \[ ! -O "[$]lock" \]; then$/    if [ -d "$lock" ] \&\& [ ! -O "$lock" ]; then return 2; fi\
+    if false; then/
 }
 SED
 try "open_lock_release_not_foreign" "a lock let go while it is looked at is never taken" "$CLI" "$OPEN_BATS"

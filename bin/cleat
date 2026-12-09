@@ -13126,15 +13126,23 @@ _open_lock_host() {
 # Take the lock at <path>, waiting <seconds> at most. Sets
 # _OPEN_TAKEN_OWNER to the record it wrote. rc 0, 1 or 2 as _open_lock.
 _open_lock_take() {                      # <path> <seconds>
-  local lock="$1" owner n=0 max aside captured
+  local lock="$1" owner n=0 max aside captured foreign=0
   max=$(($2 * 10))
   while :; do
     if _lock_path_planted "$lock"; then return 2; fi
     # A lock of another user, which is no lock of cleat. -O is false for a
     # path that is gone too. A lock let go between the two tests read as one
     # of another user (U1 of round 4): the path must still be there and
-    # still not be this user's.
-    if [ -d "$lock" ] && [ ! -O "$lock" ] && [ -e "$lock" ] && [ ! -O "$lock" ]; then return 2; fi
+    # still not be this user's. A lock let go, taken and let go again while
+    # the four tests ran reads so as well on a loaded host (M2 of check
+    # s4a), so it is refused only when it still reads so at the next poll.
+    if [ -d "$lock" ] && [ ! -O "$lock" ] && [ -e "$lock" ] && [ ! -O "$lock" ]; then
+      foreign=$((foreign + 1))
+      [ "$foreign" -lt 2 ] || return 2
+      sleep 0.1
+      continue
+    fi
+    foreign=0
     if mkdir "$lock" 2>/dev/null; then
       _open_now
       _OPEN_TAKEN_OWNER="pid $$ at $_OPEN_NOW"

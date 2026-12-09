@@ -1291,6 +1291,51 @@ _open_refused_as() {
   refute_output --partial "127.0.0.1"
 }
 
+@test "open: the block of a new forward at a terminal, by its bytes, in a window of 80 and folded in one of 40 (L9, A1-9, A1-16, K18)" {
+  local e=$'\033' url c80 c40 bp hp
+  ui_utf8
+  _open_box main caged
+  _open_box_port
+  bp="$OPEN_BP"
+  hp=$((bp + 1))
+  url="http://localhost:$hp"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/opener"
+  chmod +x "$TEST_TEMP/opener"
+  _host_open_cmd() { echo "$TEST_TEMP/opener"; }
+  _is_tty() { return 0; }
+  _open_at_terminal() { return 0; }
+  export TERM_PROGRAM=iTerm.app
+  ui_window "24 80"
+  c80="  ${e}[38;5;214m!${e}[0m Port $bp is taken on this machine. Using $hp.
+  ${e}[38;5;214m! Box \"main\" is caged. Its page runs in your browser, outside the cage.${e}[0m
+  ${e}[0;32m✔ ${e}]8;;$url${e}\\$url${e}]8;;${e}\\ → port $bp in box \"main\"${e}[0m
+    ${e}[2mOpened in your browser.${e}[0m
+    ${e}[2mIt closes when the last session in the box ends.${e}[0m
+    ${e}[2mEnd it sooner: cleat open --close $bp${e}[0m"
+  run cmd_open "$bp"
+  assert_success
+  assert_output "$c80"
+  run cmd_open --close "$bp"
+  assert_success
+  # Folded to a window of 40: each line under its own words, the colour of
+  # a line still on in its rows, the URL plain where its line folds.
+  ui_window "24 40"
+  c40="  ${e}[38;5;214m!${e}[0m Port $bp is taken on this
+    machine. Using $hp.
+  ${e}[38;5;214m! Box \"main\" is caged. Its page runs
+    in your browser, outside the cage.${e}[0m
+  ${e}[0;32m✔ $url → port $bp
+    in box \"main\"${e}[0m
+    ${e}[2mOpened in your browser.${e}[0m
+    ${e}[2mIt closes when the last session in
+    the box ends.${e}[0m
+    ${e}[2mEnd it sooner: cleat open --close
+    $bp${e}[0m"
+  run cmd_open "$bp"
+  assert_success
+  assert_output "$c40"
+}
+
 @test "open: a box port under 1024 takes a host port from the low base and says so (C-6, A1-21, K14)" {
   _open_box
   # The first host port of the low range is the test's, from the kernel

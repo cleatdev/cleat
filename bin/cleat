@@ -13118,15 +13118,23 @@ _open_show() {                           # <box> <box port> <host port> <host po
 # Docker down. The supervisor is told by its stop flag, then given
 # _OPEN_CLOSE_SECS to end. Past that each recorded pid that still carries
 # the nonce is sent KILL and the state goes. Nothing waits on a process.
+# It takes the lock of the box before it looks for the state, waiting for it
+# as an open does: an open in flight holds it until its forward is up, so the
+# close then finds that forward and ends it rather than say none is open.
 _open_close() {                          # <box> <box port>
   local box="$1" bport="$2" f n max hp nonce pid rpid
   _open_target "$box"
   f="$_OPEN_FW/$bport.fwd"
-  if [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || { [ ! -e "$f" ] && [ ! -L "$f" ]; }; then
+  if [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ]; then
     _open_say info "No forward of port $bport is open for box \"$box\"."
     return 0
   fi
   _open_lock "$_OPEN_FW" || _open_refuse "Another cleat open of box \"$box\" is running. Try again in a moment."
+  if [ ! -e "$f" ] && [ ! -L "$f" ]; then
+    _open_unlock
+    _open_say info "No forward of port $bport is open for box \"$box\"."
+    return 0
+  fi
   _open_sweep_stale "$_OPEN_FW"
   _open_fwd_state "$f"
   nonce="$_OPEN_F_NONCE"

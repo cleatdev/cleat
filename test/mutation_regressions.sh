@@ -29710,6 +29710,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_pty_session_end" "the last session of the box ends and within 3 s" "$CLI" "$OPEN_PTY_BATS"
 
+# L1 of round 3: a close takes the lock of the box before it looks, so it
+# never says no forward is open while an open is in flight.
+cat > "$SED_TMP" << 'SED'
+/^_open_close()/,/^}$/{
+  s/^  if \[ -L "[$]_OPEN_FW" \] || \[ ! -d "[$]_OPEN_FW" \]; then$/  if [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || { [ ! -e "$f" ] \&\& [ ! -L "$f" ]; }; then/
+}
+SED
+try "open_close_waits_lock" "a close beside an open in flight waits for its lock" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

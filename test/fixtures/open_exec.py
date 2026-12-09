@@ -17,6 +17,8 @@
 # It runs that program under this python with the one argument ok and exits
 # with its status, writing probe.<pid>. With OPEN_EXEC_NOPY=1 every exec
 # answers as a box with no /usr/bin/python3 does: a line on stderr, exit 127.
+# OPEN_EXEC_PROBE_DELAY=<seconds> holds the open-time exec that long before
+# it answers: an open held in flight.
 #
 # OPEN_EXEC_PIDS names a directory. Each run writes exec.<pid> there for
 # itself and half.<pid> for the half, so a test counts what is left by pid,
@@ -86,6 +88,9 @@ def main():
     args = sys.argv[1:]
     if len(args) == 10 and args[:8] == probe and args[9] == "ok":
         mark("probe.%d" % me)
+        delay = os.environ.get("OPEN_EXEC_PROBE_DELAY", "")
+        if delay:
+            time.sleep(float(delay))
         if os.environ.get("OPEN_EXEC_NOPY", "") == "1":
             sys.stderr.write("exec: /usr/bin/python3: no such file or directory\n")
             os._exit(127)

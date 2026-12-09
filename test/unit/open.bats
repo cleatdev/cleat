@@ -1465,6 +1465,33 @@ _open_fake_fwd() {                       # <cname> <box port> <nonce>
   assert_output "  ▸ No forward of port $OPEN_BP is open for box \"main\"."
 }
 
+@test "open: a close beside an open in flight waits for its lock and ends the forward it made (L1)" {
+  local one rc=0
+  _open_box
+  _open_box_port
+  # The open-time exec answers after 2 s: the open holds the lock meanwhile.
+  export OPEN_EXEC_PROBE_DELAY=2
+  ( cmd_open --no-browser "$OPEN_BP" > "$TEST_TEMP/one.out" 2>&1 ) &
+  one=$!
+  run _open_poll 10 test -d "$OPEN_RUN/forwards/.lock"
+  assert_success
+  run test -e "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_failure
+  ( cmd_open --close "$OPEN_BP" ) > "$TEST_TEMP/close.out" 2>&1 || rc=$?
+  assert_equal "$rc" 0
+  wait "$one" || rc=$?
+  assert_equal "$rc" 0
+  OPEN_HP="$(sed -n 's|^http://localhost:||p' "$TEST_TEMP/one.out")"
+  run cat "$TEST_TEMP/close.out"
+  assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run cmd_open --close "$OPEN_BP"
+  assert_output "  ▸ No forward of port $OPEN_BP is open for box \"main\"."
+  run _open_poll 3 _open_refused 127.0.0.1
+  assert_success
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
 @test "open: the tick ends a forward on its stop flag (A1-34)" {
   local n
   _open_box

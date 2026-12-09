@@ -4460,6 +4460,14 @@ VERBS
   assert_success
   run grep -E "^docker stop .*$cname" "$DOCKER_CALLS"
   assert_success
+  # The folder that holds it, written with a doubled leading slash.
+  cd "/$TEST_TEMP"
+  run cleat_bin_timeout 20 run
+  cd "$TEST_TEMP"
+  assert_failure 1
+  assert_output --partial "Not starting a box of a folder that holds your home folder."
+  run grep -E '^docker (run|create|start|exec) ' "$DOCKER_CALLS"
+  assert_failure
 }
 
 @test "smoke: from a folder that is gone stop still finds its box and run refuses" {

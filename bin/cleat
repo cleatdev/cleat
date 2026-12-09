@@ -3248,14 +3248,13 @@ _set_box() {
 # would write more than a project: DIR is the root folder, the home folder or
 # a folder that holds the home folder. There the box writes every dotfile,
 # the files a host tool reads for every folder and cleat's own install, and
-# no change of folder helps. The root and the home folder are asked by
-# identity, so a link to either counts. A folder that holds the home folder
-# is asked by the physical paths of both: the folder with a slash added is
-# a prefix of the home folder's. An unset or empty HOME refuses only the
-# root. With BOX, a box of DIR that is there already is named with the verb
-# that removes it. Nothing turns this off.
+# no change of folder helps. The root, the home folder and each folder
+# above the physical path of the home folder are asked by identity, so a
+# link, a doubled slash or another spelling of either counts. An unset or
+# empty HOME refuses only the root. With BOX, a box of DIR that is there
+# already is named with the verb that removes it. Nothing turns this off.
 _refuse_project_folder() {
-  local dir="${1-}" box="${2-}" hp dp cname
+  local dir="${1-}" box="${2-}" hp cname
   [[ -n "$dir" ]] || return 0
   if [[ "$dir" -ef / ]]; then
     error "Not making a box of the root folder /: it would write every file here."
@@ -3264,11 +3263,14 @@ _refuse_project_folder() {
   else
     [[ -n "${HOME-}" ]] || return 0
     hp="$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" || return 0
-    dp="$(CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P)" || return 0
-    case "$hp" in
-      "$dp"/*) ;;
-      *) return 0 ;;
-    esac
+    while :; do
+      case "$hp" in
+        */*) hp="${hp%/*}" ;;
+        *) return 0 ;;
+      esac
+      [[ -n "$hp" ]] || return 0
+      if [[ "$dir" -ef "$hp" ]]; then break; fi
+    done
     error "Not starting a box of a folder that holds your home folder."
   fi
   echo -e "    ${DIM}Run cleat from a project folder.${RESET}"

@@ -29360,10 +29360,20 @@ try "hf_home_identity" "a box was made of the home folder or of a folder that ho
 # whose name begins with the home folder's name is refused.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_project_folder()/,/^}$/{
-  s|^      "\$dp"/\*) ;;$|      "$dp"*) ;;|
+  s|^      if \[\[ "\$dir" -ef "\$hp" \]\]; then break; fi$|      if [[ "$HOME" == "$dir"* ]]; then break; fi|
 }
 SED
 try "hf_holds_prefix" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A folder that holds the home folder asked by the text of its physical
+# path: a holder written with a doubled leading slash is let through.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s|^      if \[\[ "\$dir" -ef "\$hp" \]\]; then break; fi$|      if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then break; fi|
+}
+SED
+try "hf_holds_text" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+try "hf_holds_text_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
 
 # The line that names the box to remove taken out.
 cat > "$SED_TMP" << 'SED'

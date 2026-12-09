@@ -18340,6 +18340,14 @@ _hf_no_launch_call() {
   assert_output "$(printf '%s\n%s' "$_HF_HOLDS" "$_HF_RUN")"
   HOME="$TEST_TEMP/c1/c2/c3/home" run _refuse_project_folder "$TEST_TEMP/c1/c2/c3/./"
   assert_failure
+  # A doubled leading slash: bash keeps it in pwd -P, so only the identity
+  # of each folder above the home folder sees the holder.
+  run _refuse_project_folder "/$TEST_TEMP"
+  assert_failure
+  run _hf_plain
+  assert_output "$(printf '%s\n%s' "$_HF_HOLDS" "$_HF_RUN")"
+  HOME="$TEST_TEMP/c1/c2/c3/home" run _refuse_project_folder "/$TEST_TEMP/c1"
+  assert_failure
   # A project inside the home folder is where projects live.
   run _refuse_project_folder "$home/proj"
   assert_success

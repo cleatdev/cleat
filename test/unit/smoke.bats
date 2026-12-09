@@ -3326,6 +3326,10 @@ _smoke_resolve() {
 
   local rundir="$XDG_CONFIG_HOME/cleat/run/$cname"
   mkdir -p "$rundir"
+  # The release news was seen three times: its first showing would wait for
+  # a key on this pty, which nobody types here.
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state"
+  printf '%s 3\n' "$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$CLI")" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
   cat > "$TEST_TEMP/exec.sh" <<SH
 #!/usr/bin/env bash
 flat="\$(printf '%s ' "\$@" | tr '\n' ' ')"

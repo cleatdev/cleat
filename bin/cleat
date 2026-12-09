@@ -12497,9 +12497,18 @@ _open_refuse() {                         # <line> [<dim line>]
   exit 1
 }
 
-# An argument a person typed, cut to 16 characters and made safe to print.
+# An argument a person typed, cut to 16 characters and made safe to print
+# on one line: every byte that is not a printable character of the locale
+# shows as ? (L4 of round 3). A control byte (a newline, a tab, an escape)
+# becomes ? here, then _sessions_safe_str, the helper for a value shown on
+# one row, turns a C1 control spelled in UTF-8 into ? and doubles each
+# backslash for echo -e. Outside a UTF-8 locale a byte above 127 is no
+# character either.
 _open_echo_arg() {
-  _sanitize_repo_str "${1:0:16}"
+  local v
+  v="$(printf '%s' "${1:0:16}" | LC_ALL=C tr '\000-\037\177' '?')"
+  if ! _has_unicode; then v="$(printf '%s' "$v" | LC_ALL=C tr '\200-\377' '?')"; fi
+  _sessions_safe_str "$v"
 }
 
 # The help of the verb (A1-15, C-9, C-11).

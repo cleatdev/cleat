@@ -1059,6 +1059,22 @@ _open_refused_as() {
   _open_refused_as "Session flags such as --cap and --fork have no meaning for cleat open." 3000
 }
 
+@test "open: a refusal shows each control byte of the argument as ? on its one line (L4)" {
+  use_docker_stub
+  _open_refused_as "Not a port: 12?  ! x. Use 1 to 65535 in digits, such as 3000." $'12\n  ! x'
+  run cmd_open $'12\n  ! x'
+  assert_equal "${#lines[@]}" 1
+  _open_refused_as "Not a port: 1?2. Use 1 to 65535 in digits, such as 3000." $'1\t2'
+  _open_refused_as "Not a port: 1?[2J2. Use 1 to 65535 in digits, such as 3000." $'1\033[2J2'
+  _open_refused_as "Not a port: 1?2. Use 1 to 65535 in digits, such as 3000." $'1\0012'
+  _open_refused_as "Unknown option for cleat open: --?X?Y" $'--\tX\nY'
+  run cmd_open $'--\tX\nY'
+  assert_equal "${#lines[@]}" 1
+  _open_refused_as "Invalid box name: a?b. Names use a-z, 0-9, - and _." --box $'a\rb' 3000
+  run grep -c $'\033' <<< "$(cmd_open $'1\033[2J2' 2>&1)"
+  assert_output "0"
+}
+
 @test "open: a bare number is a port and a box comes only with --box, which takes a numeric name (C-3)" {
   _open_box
   rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"

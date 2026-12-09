@@ -29737,6 +29737,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_probe_bytes" "the answer of the open-time exec is read with a bound and as bytes" "$CLI" "$OPEN_BATS"
 
+# L4 of round 3: a refused argument shows each control byte as ?.
+cat > "$SED_TMP" << 'SED'
+/^_open_echo_arg()/,/^}$/{
+  s/^  v="[$](printf '%s' "[$]{1:0:16}" | LC_ALL=C tr '\\000-\\037\\177' '?')"$/  _sanitize_repo_str "${1:0:16}"; return 0/
+}
+SED
+try "open_refusal_control_bytes" "a refusal shows each control byte of the argument" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

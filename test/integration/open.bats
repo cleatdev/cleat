@@ -43,7 +43,8 @@ setup() {
   run "$CLI" run
   assert_success
   INT_CN="$(int_cname)"
-  INT_RUN="$CLEAT_RUN_DIR/$INT_CN"
+  # The CLI is not sourced here: its run dir under the HOME of the test.
+  INT_RUN="$HOME/.config/cleat/run/$INT_CN"
 }
 
 teardown() {

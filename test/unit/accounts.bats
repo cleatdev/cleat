@@ -2264,6 +2264,7 @@ Use"
   refute_output --partial $'\033[31m'
   run _acct_menu_text 1 0
   assert_line --index 1 '  a\101b\\c[31m@example.com'
+  _ui_terminal() { return 1; }
   run _accounts_picker_text main "$CN"
   assert_output --partial 'a\101b\\c[31m@example.com'
   assert_output --partial 'Org\n\x41'
@@ -3756,6 +3757,8 @@ _acct_plain() { sed $'s/\033\\[[0-9;]*m//g' "$1"; }
   # the mark of the account the box uses, a name longer than its column
   # still followed by its state and a state of two words. Until 2026-11-20
   # no test read more of a row than the name and the login.
+  # What a script gets: no terminal, so no row is cut.
+  _ui_terminal() { return 1; }
   _mk_three_accounts
   _box_account_write "$CN" lab-a
   local want jq_line=""

@@ -31922,6 +31922,20 @@ _box_has_live_agent() {
   return 1
 }
 
+# True when the box <cname> has a forward of cleat open that reads live or
+# unknown (A1-44, L-7). It reads this host's state files only, makes no
+# docker call and removes nothing: the sweep must never race a forward that
+# is coming up. A state that reads dead does not count.
+_box_has_live_forward() {
+  local f
+  for f in "$CLEAT_RUN_DIR/$1"/forwards/*.fwd; do
+    [ -e "$f" ] || continue
+    _open_fwd_state "$f"
+    case "$_OPEN_F_STATE" in live | unknown) return 0 ;; esac
+  done
+  return 1
+}
+
 # Stop cleat boxes that are PROVABLY safe to stop: detached (no live agent) AND
 # idle past the grace window. Never stops $1 (the box being launched now) or any
 # box with a live agent. A stopped box is preserved on disk; running `cleat` in
@@ -31951,6 +31965,9 @@ _sweep_idle_boxes() {
     # a shell runs bash and a DETACHED box runs bash too, so the process list
     # cannot tell them apart. Host-side, so it costs nothing.
     _box_has_attached_session "$name" && continue
+    # A live forward of cleat open is somebody using the box (A1-44, L-7,
+    # concept/30). This host's state only, no docker call.
+    _box_has_live_forward "$name" && continue
     # Liveness gate: a claude process means the box is attached or working
     # unattended → never touch it. Fail-safe (an unreadable `docker top` = live).
     _box_has_live_agent "$name" && continue

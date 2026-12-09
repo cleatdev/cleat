@@ -27,7 +27,11 @@ setup() {
   CLEAT_RUN_DIR="$TEST_TEMP/run"
   mkdir -p "$CLEAT_RUN_DIR"
 }
-teardown() { _common_teardown; }
+teardown() {
+  # The stand-in supervisor of a forward a test planted, ended by its pid.
+  if [ -n "${SWEEP_FWD_PID:-}" ]; then kill -9 "$SWEEP_FWD_PID" 2>/dev/null || true; fi
+  _common_teardown
+}
 
 # ── _box_has_live_agent ──────────────────────────────────────────────────────
 
@@ -373,4 +377,70 @@ teardown() { _common_teardown; }
   _sweep_idle_boxes "" 1
   run grep -c "^docker stop .*cleat-idle-11112222-main" "$DOCKER_CALLS"
   refute_output "0"
+}
+
+# ── a live forward of cleat open (A1-44, L-7, concept/30) ──────────────────
+
+# A state of a forward of cleat open for box <cname>, port 3000, whose
+# supervisor is <pid>.
+_sweep_fwd_state() {                     # <cname> <pid>
+  mkdir -p "$CLEAT_RUN_DIR/$1/forwards"
+  printf 'v=1\nnonce=%s\npid=%s\nrelay=python3\nrelay_pid=%s\nbox=main\nbox_port=3000\nhost_port=3000\nfamilies=4,6\ncontainer=%s\nstarted=2026-12-08T10:00:00Z\nopened=1\n' \
+    "$(printf '%032x' 41)" "$2" "$2" "$(printf '%064x' 42)" > "$CLEAT_RUN_DIR/$1/forwards/3000.fwd"
+}
+
+# A process whose argv carries the nonce of _sweep_fwd_state, as a
+# supervisor's does, in SWEEP_FWD_PID once its argv reads so.
+_sweep_fwd_supervisor() {
+  local i=0
+  ( exec -a "bash cleat __open-relay $(printf '%032x' 41) x" sleep 300 ) 3>&- > /dev/null 2>&1 &
+  SWEEP_FWD_PID=$!
+  while [ "$i" -lt 50 ]; do
+    _open_argv_of "$SWEEP_FWD_PID"
+    case "$_OPEN_ARGV" in *" __open-relay "*) return 0 ;; esac
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+@test "sweep: a box with a live forward of cleat open is never stopped and the check makes no docker call (A1-44, L-7)" {
+  local b="cleat-fwd-11112222-main"
+  mkdir -p "$CLEAT_RUN_DIR/$b"
+  _sweep_fwd_supervisor
+  _sweep_fwd_state "$b" "$SWEEP_FWD_PID"
+  # Idle past the grace: the run dir is stamped old after its forwards dir.
+  touch -t 200001010000 "$CLEAT_RUN_DIR/$b"
+  _running_cleat_boxes() { echo "$b"; }
+  _box_has_live_agent() { return 1; }
+  _sweep_idle_boxes "" 1
+  run grep -c "^docker stop .*$b" "$DOCKER_CALLS"
+  assert_output "0"
+  # The check alone: no docker call, nothing removed.
+  : > "$DOCKER_CALLS"
+  run _box_has_live_forward "$b"
+  assert_success
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  run test -f "$CLEAT_RUN_DIR/$b/forwards/3000.fwd"
+  assert_success
+  # A supervisor whose argv cannot be read is not known to be gone: it
+  # counts as live.
+  _open_argv_of() { _OPEN_ARGV=""; }
+  run _box_has_live_forward "$b"
+  assert_success
+}
+
+@test "sweep: a box whose forward reads dead is stopped and its state is left to cleat open (A1-44)" {
+  local b="cleat-dead-11112222-main"
+  mkdir -p "$CLEAT_RUN_DIR/$b"
+  _sweep_fwd_state "$b" 999999
+  touch -t 200001010000 "$CLEAT_RUN_DIR/$b"
+  _running_cleat_boxes() { echo "$b"; }
+  _box_has_live_agent() { return 1; }
+  _sweep_idle_boxes "" 1
+  run grep -c "^docker stop .*$b" "$DOCKER_CALLS"
+  refute_output "0"
+  run test -f "$CLEAT_RUN_DIR/$b/forwards/3000.fwd"
+  assert_success
 }

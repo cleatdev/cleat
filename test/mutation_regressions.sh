@@ -5267,13 +5267,13 @@ try "config_write_atomic" "replaced by rename, never truncated in place" "$CLI" 
 cat > "$SED_TMP" << 'SED'
 s@    _box_has_attached_session "$name" && continue@    :@
 SED
-try "sweep_respects_attached_shell" "attached box survives a real sweep pass" "$CLI" "$REPO_ROOT/test/unit/idle_sweep.bats"
+try "sweep_respects_attached_shell" "attached box survives a real sweep pass" "$CLI" "$IDLE_SWEEP_BATS"
 
 # STALE ATTACH MARKER: a marker from a killed session must not pin the box.
 cat > "$SED_TMP" << 'SED'
 s@      rm -f "$m" 2>/dev/null || true@      :@
 SED
-try "sweep_stale_marker_cleaned" "marker from a dead session does not pin" "$CLI" "$REPO_ROOT/test/unit/idle_sweep.bats"
+try "sweep_stale_marker_cleaned" "marker from a dead session does not pin" "$CLI" "$IDLE_SWEEP_BATS"
 
 # PERSISTED CLAUDE.JSON HEAL: the host file had a corruption guard, the project
 # copy had none, so a truncated one broke the box on every later start. Since
@@ -30504,6 +30504,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_reader_dead_tombstone" "a reader that finds a state dead cleans it and leaves the tombstone" "$CLI" "$OPEN_BATS"
+
+# T5 (A1-44, L-7): the idle sweep spares a box with a live forward.
+cat > "$SED_TMP" << 'SED'
+/^_sweep_idle_boxes()/,/^}$/{
+  /^    _box_has_live_forward "[$]name" && continue$/d
+}
+SED
+try "open_forward_exempts_sweep" "a box with a live forward of cleat open is never stopped" "$CLI" "$IDLE_SWEEP_BATS"
+
+# T5: a state that reads dead does not spare the box.
+cat > "$SED_TMP" << 'SED'
+/^_box_has_live_forward()/,/^}$/{
+  s/^    case "[$]_OPEN_F_STATE" in live | unknown) return 0 ;; esac$/    case "$_OPEN_F_STATE" in live | unknown | dead) return 0 ;; esac/
+}
+SED
+try "open_dead_forward_sweepable" "a box whose forward reads dead is stopped" "$CLI" "$IDLE_SWEEP_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

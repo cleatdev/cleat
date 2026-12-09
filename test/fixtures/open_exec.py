@@ -18,7 +18,9 @@
 # with its status, writing probe.<pid>. With OPEN_EXEC_NOPY=1 every exec
 # answers as a box with no /usr/bin/python3 does: a line on stderr, exit 127.
 # OPEN_EXEC_PROBE_DELAY=<seconds> holds the open-time exec that long before
-# it answers: an open held in flight.
+# it answers: an open held in flight. OPEN_EXEC_PROBE_RAW=<file> makes it
+# answer the bytes of that file and exit 0 without running the program: a
+# box whose /usr/bin/python3 was replaced.
 #
 # OPEN_EXEC_PIDS names a directory. Each run writes exec.<pid> there for
 # itself and half.<pid> for the half, so a test counts what is left by pid,
@@ -91,6 +93,18 @@ def main():
         delay = os.environ.get("OPEN_EXEC_PROBE_DELAY", "")
         if delay:
             time.sleep(float(delay))
+        raw = os.environ.get("OPEN_EXEC_PROBE_RAW", "")
+        if raw:
+            with open(raw, "rb") as f:
+                data = f.read()
+            try:
+                v = memoryview(data)
+                while v:
+                    n = os.write(1, v[:65536])
+                    v = v[n:]
+            except OSError:
+                os._exit(141)
+            os._exit(0)
         if os.environ.get("OPEN_EXEC_NOPY", "") == "1":
             sys.stderr.write("exec: /usr/bin/python3: no such file or directory\n")
             os._exit(127)

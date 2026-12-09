@@ -1410,6 +1410,35 @@ _open_more_box() {                       # <box>
   assert_output ""
 }
 
+@test "open: the answer of the open-time exec is read with a bound and as bytes, never echoed (L3, concept/41 rules 3 and 6)" {
+  local raw
+  _open_box
+  # A NUL inside the answer: bash would drop it from a capture and warn.
+  printf 'o\000k\n' > "$TEST_TEMP/nul.raw"
+  # Megabytes with no newline.
+  python3 -c 'import sys; sys.stdout.write("ok" * (3 * 1024 * 1024))' > "$TEST_TEMP/big.raw"
+  # An escape sequence. Then the answer with an escape after it.
+  printf '\033]0;owned\007\033[2Jok\n' > "$TEST_TEMP/esc.raw"
+  printf 'ok\033[31m\n' > "$TEST_TEMP/esc2.raw"
+  # The answer and a line more.
+  printf 'ok\nok\n' > "$TEST_TEMP/two.raw"
+  for raw in nul big esc esc2 two; do
+    export OPEN_EXEC_PROBE_RAW="$TEST_TEMP/$raw.raw"
+    run cmd_open --no-browser 3000
+    assert_failure
+    assert_output "  ✖ Box \"main\" has no usable /usr/bin/python3.
+    cleat open needs it in the box."
+    run ls -A "$OPEN_RUN/forwards"
+    assert_output ""
+  done
+  # The exact answer passes: the stand-in answers ok and the forward starts.
+  printf 'ok\n' > "$TEST_TEMP/ok.raw"
+  export OPEN_EXEC_PROBE_RAW="$TEST_TEMP/ok.raw"
+  _open_box_port
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+}
+
 @test "open: no usable python3 on this machine gives the lines of K19 (R-9)" {
   _open_box
   _open_host_python() { return 1; }

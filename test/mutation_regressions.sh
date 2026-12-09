@@ -29728,6 +29728,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_host_lock_cap" "eight opens of eight boxes at once against a cap of 3" "$CLI" "$OPEN_BATS"
 
+# L3 of round 3: the answer of the open-time exec is judged as bytes with a
+# bound before any of it is read into the shell.
+cat > "$SED_TMP" << 'SED'
+/^_open_probe()/,/^}$/{
+  s/^  if \[ "[$]rc" = 0 \] && \[ "[$](_path_size "[$]2\.out")" = 3 \] && _open_bytes_only "[$]2\.out" 'ok\\n'; then$/  if [ "$rc" = 0 ]; then/
+}
+SED
+try "open_probe_bytes" "the answer of the open-time exec is read with a bound and as bytes" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -12636,7 +12636,7 @@ _open_box_flag() {
 # of two boxes at once cannot both count seven and make nine.
 #
 # The order of the two is fixed: the lock of the box first, then the lock of
-# the host, and the host's goes first when both are let go
+# the host. The host's goes first when both are let go
 # (_open_unlock). No command takes the host's and then waits for a box's.
 _OPEN_LOCK_HELD=""
 _OPEN_LOCK_OWNER=""
@@ -12918,13 +12918,30 @@ _open_no_box() {                         # <box>
 
 # The open-time exec (K3): the box's own /usr/bin/python3 runs a program that
 # answers ok. Only that answer with a status of 0 passes. What the box writes
-# is cut to 64 bytes by an external reader and compared, never printed.
+# is read by an external reader into a file of this host, at most
+# _OPEN_PROBE_MAX + 1 bytes. It is judged as bytes before any of it is read
+# into the shell: an answer over the bound, a byte outside the answer's own
+# set (a NUL, an escape) or anything but the exact answer reads as no usable
+# python3. None of it is ever printed and no warning of bash can name it (a
+# NUL is never read into a variable).
+_OPEN_PROBE_MAX=64
 _open_probe() {                          # <container id> <scratch file>
-  local out="" rc=""
-  out="$(_open_probe_run "$1" "$2" | head -c 64)" || true
+  local out="" rc="" ok=1
+  _open_probe_run "$1" "$2" | head -c "$((_OPEN_PROBE_MAX + 1))" > "$2.out" 2>/dev/null || true
   IFS= read -r rc < "$2" 2>/dev/null || true
-  rm -f "$2" 2>/dev/null || true
-  [ "$rc" = 0 ] && [ "$out" = ok ]
+  if [ "$rc" = 0 ] && [ "$(_path_size "$2.out")" = 3 ] && _open_bytes_only "$2.out" 'ok\n'; then
+    out="$(cat "$2.out" 2>/dev/null)" || out=""
+    [ "$out" != ok ] || ok=0
+  fi
+  rm -f "$2" "$2.out" "$2.out.left" 2>/dev/null || true
+  return "$ok"
+}
+
+# True when every byte of <file> is one of <set>, a set of tr in the C locale.
+# The bytes left over go to <file>.left, which the caller removes.
+_open_bytes_only() {                     # <file> <set>
+  LC_ALL=C tr -d "$2" < "$1" > "$1.left" 2>/dev/null || return 1
+  [ ! -s "$1.left" ]
 }
 
 _open_probe_run() {                      # <container id> <scratch file>

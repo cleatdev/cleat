@@ -621,22 +621,54 @@ _cleat_safe_path() {
 # by the rule of PATH and unsets each one with nothing left. TMPDIR, when
 # set, is one directory by the same rule: kept exactly as written when it
 # passes, unset when it does not, so cleat's scratch files go to /tmp.
+# PERL5LIB is a directory list like the loader's. BASH_ENV and ENV name a
+# file a bash cleat starts reads first: each is kept exactly as written when
+# it is absolute and its folder passes the rule, else unset. PERL5OPT can
+# name a folder of modules (-I): it is unset unless every such folder is
+# absolute and passes the rule. The bash that runs cleat read BASH_ENV
+# before the first line, which nothing here reaches.
 _cleat_safe_env() {
-  local _v _m _val
+  local _v _m _val _w _o=()
   for _v in LD_LIBRARY_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH \
     DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH \
     DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH \
-    LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES TMPDIR; do
+    LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES TMPDIR PERL5LIB BASH_ENV ENV PERL5OPT; do
     [[ -n "${!_v+x}" ]] || continue
     case "$_v" in
       LD_LIBRARY_PATH) _m=ldlib ;;
       LD_PRELOAD) _m=preload ;;
       LD_AUDIT) _m=files ;;
-      DYLD_INSERT_LIBRARIES) _m=insert ;;
+      DYLD_INSERT_LIBRARIES | BASH_ENV | ENV) _m=insert ;;
       TMPDIR) _m=one ;;
+      PERL5OPT) _m=perlopt ;;
       *) _m=dirs ;;
     esac
-    _val="$(_cleat_safe_path "${!_v}" "${1-}" "${2-}" "${3-}" "$_m")"
+    if [[ "$_m" == perlopt ]]; then
+      # Each word, a leading dash taken off. -M and -m name a module, which
+      # perl looks up in the folders judged here and in PERL5LIB. In any
+      # other word an I takes the rest of the word as a folder.
+      _val="${!_v}"
+      # Split by read, so no word is taken as a pattern of file names.
+      IFS=$' \t\n' read -r -a _o <<< "$_val" || true
+      for _w in ${_o[@]+"${_o[@]}"}; do
+        _w="${_w#-}"
+        case "$_w" in
+          M* | m*) continue ;;
+          *I*) ;;
+          *) continue ;;
+        esac
+        _w="${_w#*I}"
+        if [[ "$_w" != /* || -z "$(_cleat_safe_path "$_w" "${1-}" "${2-}" "${3-}" one)" ]]; then
+          _val=""
+          break
+        fi
+      done
+    else
+      _val="$(_cleat_safe_path "${!_v}" "${1-}" "${2-}" "${3-}" "$_m")"
+      case "$_v" in
+        BASH_ENV | ENV) [[ "$_val" == "${!_v}" ]] || _val="" ;;
+      esac
+    fi
     if [[ -n "$_val" ]]; then
       export "$_v=$_val"
     else
@@ -648,15 +680,84 @@ _CLEAT_PATH_REBUILT=0
 # The PATH cleat was started with, kept unexported: main says when docker is
 # found only through it and _ensure_daemon rebuilds from it after an install.
 _CLEAT_FIRST_PATH=""
+# The folder the user typed the command in, the running file by an absolute
+# path and the mark that cleat left that folder (see the block below). Set
+# by the executed binary only. A sourced CLI keeps its caller's directory and
+# _cleat_caller_dir reads PWD there.
+_CLEAT_CALLER_DIR=""
+_CLEAT_SELF=""
+_CLEAT_LEFT=0
+# _cleat_caller_from PWDVALUE: the folder to keep as the one the command was
+# typed in. PWDVALUE when it is absolute. Else the physical working folder
+# (bash 3.2 keeps an inherited relative PWD such as a dot). Else nothing.
+# Never a relative value: after the move it would name a folder under /.
+_cleat_caller_from() {
+  local _d
+  if [[ "$1" == /* ]]; then
+    printf '%s' "$1"
+    return 0
+  fi
+  _d="$(CDPATH='' cd -P . 2>/dev/null && pwd -P)" || _d=""
+  [[ "$_d" == /* ]] || _d=""
+  printf '%s' "$_d"
+}
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   # No cd of this file runs a function named cd that the environment brought.
   unset -f cd
+  # A relative HOME would put cleat's config folder, the trust store with it,
+  # under whatever folder cleat stands in. A relative XDG_CONFIG_HOME is
+  # ignored, as the XDG rule says.
+  if [[ -n "${HOME-}" && "$HOME" != /* ]]; then
+    printf '  cleat: HOME is not an absolute path. Set it to your home folder.\n' >&2
+    exit 1
+  fi
+  if [[ -n "${XDG_CONFIG_HOME-}" && "$XDG_CONFIG_HOME" != /* ]]; then unset XDG_CONFIG_HOME; fi
   _CLEAT_FIRST_PATH="${PATH-}"
   PATH="$(_cleat_safe_path "${PATH-}" "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat")"
   export PATH
   _cleat_safe_env "${PWD-}" "${HOME-}" "${XDG_CONFIG_HOME:-${HOME-}/.config}/cleat"
   _CLEAT_PATH_REBUILT=1
+  # cleat leaves the folder it was started in before it starts any program.
+  # The box writes every file of its project. A host tool that reads files
+  # of its working directory would read the box's files there. So the
+  # folder is kept as a value and cleat, every tool it starts and every
+  # helper a session leaves running stand in / (root's on Linux and WSL2,
+  # the sealed system volume on a Mac). Kept: PWD when it is absolute, so
+  # names and hashes stay as they were. Else the physical folder (bash 3.2
+  # keeps an inherited relative PWD). Else nothing: a verb that needs a
+  # project refuses. A deleted folder keeps its stale PWD as before.
+  _CLEAT_CALLER_DIR="$(_cleat_caller_from "${PWD-}")"
+  if [[ "${BASH_SOURCE[0]}" == /* ]]; then
+    _CLEAT_SELF="${BASH_SOURCE[0]}"
+  elif [[ -n "$_CLEAT_CALLER_DIR" ]]; then
+    _CLEAT_SELF="$_CLEAT_CALLER_DIR/${BASH_SOURCE[0]}"
+  fi
+  cd /
+  _CLEAT_LEFT=1
 fi
+# The folder the user typed the command in: the value kept above in the
+# executed binary, PWD in a sourced CLI. Empty when the binary could not
+# tell. Never PWD once cleat has left, which is / by then.
+_cleat_caller_dir() {
+  if [[ "$_CLEAT_LEFT" == 1 ]]; then
+    printf '%s' "$_CLEAT_CALLER_DIR"
+  else
+    printf '%s' "${PWD-}"
+  fi
+}
+# _cleat_abs_path P: P as an absolute path, a relative one joined to the
+# folder the user typed the command in. Empty when that folder is unknown.
+_cleat_abs_path() {
+  local _c
+  case "$1" in
+    /*) printf '%s' "$1" ;;
+    *)
+      _c="$(_cleat_caller_dir)"
+      [[ -n "$_c" ]] || return 0
+      printf '%s/%s' "${_c%/}" "$1"
+      ;;
+  esac
+}
 
 # ── Config ──────────────────────────────────────────────────────────────────
 VERSION="1.6.0"
@@ -799,11 +900,15 @@ _EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"
 # explicit label, so the inference path only ever sees genuinely pre-stamping
 # images.
 _IMAGE_SPEC_INTRO_VERSION="0.16.3"
-SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${_CLEAT_SELF:-${BASH_SOURCE[0]}}" 2>/dev/null || echo "${_CLEAT_SELF:-${BASH_SOURCE[0]}}")")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# XDG-compliant config directory
-CLEAT_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cleat"
+# XDG-compliant config directory. A relative XDG_CONFIG_HOME is ignored.
+if [[ "${XDG_CONFIG_HOME-}" == /* ]]; then
+  CLEAT_CONFIG_DIR="$XDG_CONFIG_HOME/cleat"
+else
+  CLEAT_CONFIG_DIR="$HOME/.config/cleat"
+fi
 CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
 CLEAT_GLOBAL_ENV="$CLEAT_CONFIG_DIR/env"
 
@@ -3117,10 +3222,33 @@ _set_box() {
   _BOX="$box"
 }
 
+# _refuse_root_workspace DIR: false with one line when DIR is / by identity.
+_refuse_root_workspace() {
+  if [[ -n "$1" && "$1" -ef / ]]; then
+    error "Not making a box of the root folder /: it would write every file here."
+    echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
+    return 1
+  fi
+  return 0
+}
+
+# resolve_project [PATH]: the project, PATH or else the folder the user typed
+# the command in. A relative PATH is joined to that folder. When the binary
+# cannot tell that folder it refuses with one line and never names /.
 resolve_project() {
-  local project="${1:-$PWD}"
+  local project="${1:-}"
+  if [[ -z "$project" ]]; then
+    project="$(_cleat_caller_dir)"
+  else
+    project="$(_cleat_abs_path "$project")"
+  fi
+  if [[ -z "$project" ]]; then
+    error "cleat cannot tell which folder it was started in." >&2
+    echo -e "    ${DIM}Run it again from the project folder.${RESET}" >&2
+    return 1
+  fi
   if [[ -d "$project" ]]; then
-    (cd "$project" && pwd)
+    (CDPATH='' cd "$project" && pwd)
   else
     echo "$project"
   fi
@@ -3326,7 +3454,7 @@ _maybe_warn_multiple_installs() {
   _installs="$(_find_cleat_installs)"
   _count="$(printf '%s\n' "$_installs" | grep -c . || true)"
   [[ "$_count" =~ ^[0-9]+$ ]] && (( _count > 1 )) || return 0
-  _self_phys="$(_resolve_physical_path "${BASH_SOURCE[0]:-$0}")"
+  _self_phys="$(_resolve_physical_path "${_CLEAT_SELF:-${BASH_SOURCE[0]:-$0}}")"
   # One guarded blank above. Do NOT touch _ONSTART_GAP_OPEN: _ensure_daemon and
   # _maybe_sweep_idle_boxes run between this notice and the pressure/highlight
   # cluster and ignore the flag, so a trailing-blank handoff would mis-space.
@@ -3712,6 +3840,9 @@ _docker_left_out() {
         "~/"*) _t="$HOME/${_d#"~/"}" ;;
       esac
     fi
+    # A relative entry is read against the folder the command was typed in,
+    # as the user's shell read it.
+    if [[ -n "$_t" && "$_t" != /* ]]; then _t="$(_cleat_abs_path "$_t")"; fi
     # Never a test of a name under /dev/fd/: bash 3.2 ends with a bus error
     # on a long one (see _judge).
     case "$_t" in /dev/fd/*) _t="" ;; esac
@@ -4290,7 +4421,7 @@ _ensure_daemon() {
     # The install may have made the folder of docker (/usr/local/bin on a new
     # Mac), which the rebuild at the start dropped for not being there yet.
     if [ "$_CLEAT_PATH_REBUILT" = 1 ]; then
-      PATH="$(_cleat_safe_path "$_CLEAT_FIRST_PATH" "${PWD-}" "${HOME-}" "$CLEAT_CONFIG_DIR")"
+      PATH="$(_cleat_safe_path "$_CLEAT_FIRST_PATH" "$(_cleat_caller_dir)" "${HOME-}" "$CLEAT_CONFIG_DIR")"
       export PATH
     fi
     if ! _docker_cli_present; then
@@ -5154,11 +5285,11 @@ _build_setup_payload() {
         fi
 
         local project_root parent_dir
-        project_root="$(cd "$project" 2>/dev/null && pwd -P)" || {
+        project_root="$(CDPATH='' cd "$project" 2>/dev/null && pwd -P)" || {
           warn "Project [setup] script path could not be resolved: ${BOLD}${path_disp}${RESET}" >&2
           return 1
         }
-        parent_dir="$(cd "$(dirname "$full")" 2>/dev/null && pwd -P)" || {
+        parent_dir="$(CDPATH='' cd "$(dirname "$full")" 2>/dev/null && pwd -P)" || {
           warn "Project [setup] script path could not be resolved: ${BOLD}${path_disp}${RESET}" >&2
           return 1
         }
@@ -10157,6 +10288,49 @@ _clip_watch_dir() {
   printf '%s/clipwatch' "$(dirname "${1:?}")"
 }
 
+# The generation of the helpers a session leaves running: the clipboard and
+# image watchers, the browser watcher and the hook bridge. It moves when
+# what they do changes for the user's safety. Each session writes gen=<n> into
+# the markers that name it (.attached.<pid>, clipwatch/.watcher.<pid>,
+# hookbridge/.bridge.<pid>). 1: the helpers and every tool they start stand
+# in / and no longer in the project.
+_HELPER_GEN=1
+
+# _marker_gen FILE: the generation a marker carries in its first two lines,
+# 0 when it carries none (a cleat before generations) or is no regular file.
+_marker_gen() {
+  local _l _n=0 _g=0
+  [[ -f "$1" && ! -L "$1" ]] || { printf '0'; return 0; }
+  while [[ $_n -lt 2 ]] && IFS= read -r _l; do
+    _n=$((_n + 1))
+    case "$_l" in
+      gen=*)
+        _l="${_l#gen=}"
+        case "$_l" in '' | *[!0-9]*) ;; *) _g="${_l:0:6}" ;; esac
+        ;;
+    esac
+  done < "$1" 2>/dev/null
+  printf '%s' "$((10#$_g))"
+}
+
+# _older_session_helpers_live CNAME: true when a live session or helper of
+# this box, other than this process, carries an older generation than this
+# cleat's. Such helpers cannot be ended from here (a marker names the session,
+# not the helper) and a second hook bridge would run every hook twice, so the
+# caller says so and the user ends that session.
+_older_session_helpers_live() {
+  local _rd="$CLEAT_RUN_DIR/$1" _m _pid
+  for _m in "$_rd"/.attached.* "$_rd"/clipwatch/.watcher.* "$_rd"/hookbridge/.bridge.*; do
+    [[ -e "$_m" ]] || continue
+    _pid="${_m##*.}"
+    case "$_pid" in '' | *[!0-9]*) continue ;; esac
+    [[ "$_pid" != "$$" ]] || continue
+    kill -0 "$_pid" 2>/dev/null || continue
+    if [[ "$(_marker_gen "$_m")" -lt "$_HELPER_GEN" ]]; then return 0; fi
+  done
+  return 1
+}
+
 # Remove .watcher.<pid> markers whose process is gone. Each marker is stamped
 # with the HOST pid of a clipboard watcher, so `kill -0` is the liveness test,
 # the same shape _box_has_attached_session uses for .attached.<pid>. $1 is the
@@ -11072,8 +11246,8 @@ _auth_callback_proxy() {
   #   -I (the third attack), by the unset in the subshell. Each names the path
   #   python takes itself to be started as. A pyvenv.cfg beside a path in the
   #   project would move its whole standard library there.
-  # - a version manager shim that stands for python3 and picks the
-  #   interpreter from files of the working directory, by the cd to /.
+  # - a host tool that reads files of its working directory, by the cd
+  #   to /.
   # Only the backend's own subshell moves and unsets, then execs, so the
   # caller stays as it was and $! is still the backend the TERM trap kills.
   # Every path handed in is absolute: the log and the ready file are made from
@@ -11538,7 +11712,7 @@ _read_bounded() {
 _read_unlinked_bounded() {
   local f="$1" max="$2"
   [[ -f "$f" && ! -L "$f" ]] || return 0
-  _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path)"'
+  _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path _inode_of)"'
 exec 8<"$1" || exit 1
 _fd_holds_path 8 "$1" || exit 1
 exec head -c "$2" <&8' cleat-read "$f" "$max" 2>/dev/null || true
@@ -15270,7 +15444,7 @@ _egress_require() {                      # <cname> <verb> [started]
   # of a fork box wherever [fork] dir puts it. The rebuild at the start of the
   # binary knew only the working directory. Only where that rebuild ran.
   if [ "$_CLEAT_PATH_REBUILT" = 1 ]; then
-    _pw="${_RESOLVED_PROJECT:-$PWD}"
+    _pw="${_RESOLVED_PROJECT:-$(_cleat_caller_dir)}"
     if _box_is_fork "$_c" 2>/dev/null; then _pw="$(_fork_dir "$_c")"; fi
     PATH="$(_cleat_safe_path "${PATH-}" "$_pw" "${HOME-}" "$CLEAT_CONFIG_DIR")"
     export PATH
@@ -15693,7 +15867,7 @@ _egress_log_is_security_code() {
 # empty for the global scope (no box named).
 _egress_target_cname() {                 # <box or empty>
   [ -n "$1" ] || return 0
-  container_name_for "$(resolve_project "$PWD")" "$1"
+  container_name_for "$(resolve_project)" "$1"
 }
 
 # ── cleat egress audit (7.1, 4.4a) ──
@@ -16044,7 +16218,7 @@ _egress_verb() {                         # <verb> <box> <arg> <yes> <refused> <s
   _set_box "${2:-main}"
   cname="$(_egress_target_cname "$_BOX")"
   # The workspace the gate's containment check reads.
-  _RESOLVED_PROJECT="${_RESOLVED_PROJECT:-$(resolve_project "$PWD")}"
+  _RESOLVED_PROJECT="${_RESOLVED_PROJECT:-$(resolve_project)}"
   case "$verb" in
     why) _egress_cmd_why "$3" "$cname"; return $? ;;
     test) _egress_cmd_test "$3" "$cname"; return $? ;;
@@ -16349,7 +16523,7 @@ _egress_cmd_reload() {                   # <cname>
     return 0
   fi
   # A policy inside the cage is never pushed (5.2).
-  ws="${_RESOLVED_PROJECT:-$(resolve_project "$PWD")}"
+  ws="${_RESOLVED_PROJECT:-$(resolve_project)}"
   if _box_is_fork "$cname" 2>/dev/null; then ws="$(_fork_dir "$cname")"; fi
   _egress_policy_containable "$cname" "$ws" || return 1
   if _egress_apply_mode "$cname" "$_EG_MODE"; then
@@ -17033,7 +17207,7 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
   if [ "$yes" != 1 ]; then
     _egress_off_box_ask "$cname" || return 0
   fi
-  project="$(resolve_project "$PWD")"
+  project="$(resolve_project)"
   _egress_write_box_mode "$cname" "$wmode" "${@:3:4}" || return 1
   _egress_teardown "$cname" keep force || { error "Could not remove box ${BOLD}${sb}${RESET}."; return 1; }
   _account_wipe_run_dir "$cname"
@@ -18760,7 +18934,7 @@ _egress_editor_load() {                  # <box or empty>
   # row turns the feature on by writing mode alone, and the editor it hands
   # to must still arrive with the evidence ticked.
   if [ -z "$box" ] && [ -z "$_EGE_PACKS$_EGE_HOSTS" ]; then
-    project="$(resolve_project "$PWD")"
+    project="$(resolve_project)"
     while read -r p _det; do
       [ -n "$p" ] || continue
       _egress_ix_of "$p" || continue
@@ -22110,7 +22284,7 @@ _egress_writer_interlock() {             # <effective mode>
   local project caps=""
   [ "$_EGRESS_ENFORCING" = 1 ] || return 0
   case "$1" in strict|open) ;; *) return 0 ;; esac
-  project="$(resolve_project "$PWD" 2>/dev/null)" || return 0
+  project="$(resolve_project 2>/dev/null)" || return 0
   resolve_caps "$project" readonly >/dev/null 2>&1 || return 0
   if _egress_docker_conflict "$1"; then caps+="docker "; fi
   if _egress_ssh_conflict "$1"; then caps+="ssh "; fi
@@ -22396,7 +22570,9 @@ _HOOK_HOST_SETTINGS="${HOME}/.claude/settings.json"
 # Printed once at session start so the change is visible rather than silent.
 _hook_project_files_with_hooks() {
   local f
-  for f in "${_RESOLVED_PROJECT:-.}/.claude/settings.json" "${_RESOLVED_PROJECT:-.}/.claude/settings.local.json"; do
+  local _hp="${_RESOLVED_PROJECT:-$(_cleat_caller_dir)}"
+  [[ -n "$_hp" ]] || return 0
+  for f in "$_hp/.claude/settings.json" "$_hp/.claude/settings.local.json"; do
     [[ -s "$f" ]] || continue
     jq -e '.hooks // empty | length > 0' "$f" >/dev/null 2>&1 || continue
     printf '%s\n' "$f"
@@ -22729,13 +22905,21 @@ _execute_host_hook_bg() {
   # tracked PID is the subshell and the actual `timeout`/`bash -c` is a
   # grandchild, so _hook_bridge_cleanup signalled a shell that was already
   # waiting and left the real hook process running after the session ended.
+  #
+  # The child never stands in that directory itself. It checks it in a
+  # subshell of builtins and does the whole lookup (jq, grep) where the
+  # bridge stands, in /. Each hook starts from / as the bound and a bash that
+  # enters the directory by itself (_execute_host_hooks). Only what the
+  # user's own hook command starts runs in the directory.
   set -m 2>/dev/null || true
   (
-    if ! _hook_enter_run_dir "$run_dir" "$ws"; then
+    if ! (_hook_enter_run_dir "$run_dir" "$ws"); then
       printf 'cleat: hook not run, its directory could not be entered inside the workspace: %s\n' \
         "$(_sanitize_repo_str "${run_dir:0:200}")" >&2
       exit 0
     fi
+    _HOOK_RUN_DIR="$run_dir"
+    _HOOK_RUN_WS="$ws"
     _execute_host_hooks "$event_json" "${settings_files[@]+"${settings_files[@]}"}"
   ) &
   _HOOK_BRIDGE_CHILDREN+=("$!")
@@ -23435,6 +23619,24 @@ _hook_run_log() {
   return 0
 }
 
+# The directory a hook runs in and its workspace, set by the child of
+# _execute_host_hook_bg. Empty when _execute_host_hooks is called on its own,
+# which then runs each hook where its caller stands.
+_HOOK_RUN_DIR=""
+_HOOK_RUN_WS=""
+# The program of the bash a hook runs in: the two checks of the directory, by
+# their own text, then the user's command by eval. $1 is the directory, $2
+# the workspace, $3 the command.
+_hook_runner_src() {
+  declare -f _hook_phys_inside _hook_enter_run_dir
+  printf '%s\n' 'if ! _hook_enter_run_dir "$1" "$2"; then exit 0; fi' \
+    '__cleat_hook_cmd=$3' \
+    'set --' \
+    'unset -f _hook_phys_inside _hook_enter_run_dir' \
+    'eval "unset __cleat_hook_cmd' \
+    '$__cleat_hook_cmd"'
+}
+
 _execute_host_hooks() {
   local event_json="$1"
   shift
@@ -23516,7 +23718,18 @@ _execute_host_hooks() {
         # timeout(1) and used to run every hook unbounded.
         local _hto
         _hto="$(_hook_timeout_for "$event_name")"
-        echo "$event_json" | _run_bounded "$_hto" bash -c "$cmd" >/dev/null 2>&1 || true
+        if [[ -n "$_HOOK_RUN_DIR" ]]; then
+          # From /: the bound and the bash start there. The bash enters the
+          # hook's directory, checks it again with the same builtins and runs
+          # the command by eval, with no arguments and no helper of cleat
+          # left. The event stays on its stdin.
+          _bounded_argv "$_hto"
+          echo "$event_json" | (cd / && exec ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} \
+            bash -c "$(_hook_runner_src)" bash "$_HOOK_RUN_DIR" "$_HOOK_RUN_WS" "$cmd") \
+            >/dev/null 2>&1 || true
+        else
+          echo "$event_json" | _run_bounded "$_hto" bash -c "$cmd" >/dev/null 2>&1 || true
+        fi
       done < <(echo "$entry" | jq -c '.hooks // [] | .[] | select(.type == "command")' 2>/dev/null)
     done <<< "$hook_entries"
   done
@@ -24302,7 +24515,7 @@ exec_claude() {
   if _is_interactive && _exec_claude_argv_relaunchable "$@"; then
     _ec_id="$(_exec_claude_new_exec_id)"
   fi
-  printf 'kind=claude exec=%s\n' "$_ec_id" > "$_ec_marker" 2>/dev/null || true
+  printf 'kind=claude exec=%s\ngen=%s\n' "$_ec_id" "$_HELPER_GEN" > "$_ec_marker" 2>/dev/null || true
 
   # The teardown is best-effort. It runs at the final exit and from the
   # EXIT/INT/TERM/HUP trap. `|| true` suspends errexit for the whole body, so no
@@ -24432,7 +24645,7 @@ exec_claude() {
     local _ec_watch
     _ec_watch="$(_clip_watch_dir "$_CLIP_DIR")"
     mkdir -p "$_ec_watch" 2>/dev/null || true
-    ( set -C; umask 077; : > "$_ec_watch/.watcher.$$" ) 2>/dev/null || true
+    ( set -C; umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$_ec_watch/.watcher.$$" ) 2>/dev/null || true
     # Redirect the watcher's own stdout+stderr to a per-box log, NOT the
     # terminal. Under heavy multi-agent load the host can hit its process cap,
     # and a backgrounded watcher that inherits the interactive terminal's fd 2
@@ -24486,6 +24699,12 @@ exec_claude() {
   # _ec_pre_notice: did anything print between the caller's blank line and the
   # launch? See the reclaim invariant below.
   local _ec_pre_notice=0
+  # A session of this box from an older cleat keeps its own helpers, which
+  # can still answer this session's clipboard, browser and hook requests.
+  if _older_session_helpers_live "$cname"; then
+    warn "A session of this box from before the update still runs: end it."
+    _ec_pre_notice=1
+  fi
   local hooks_file="$CLEAT_RUN_DIR/${cname}/hooks/events.jsonl"
   # _has_host_hooks parses settings with jq, so on a host without jq it cannot
   # answer and returns "no hooks". That is indistinguishable from a real "no
@@ -24546,7 +24765,7 @@ exec_claude() {
       # every session believe a bridge was running: no bridge started and the
       # spool cap's session-entry pass stood down for the life of the box.
       mkdir -p "$CLEAT_RUN_DIR/${cname}/hookbridge" 2>/dev/null || true
-      ( umask 077; : > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$" ) 2>/dev/null || true
+      ( umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$" ) 2>/dev/null || true
       _HOOK_BRIDGE_MARK="$CLEAT_RUN_DIR/${cname}/hookbridge/.bridge.$$"
       _hook_bridge_watcher "$hooks_file" "$_hb_ws" "$cname" >>"$_watcher_log" 2>&1 &
       _HOOK_BRIDGE_PID=$!
@@ -25692,10 +25911,26 @@ _reexec_cli() {
   # with no session. The fallback re-enters main in-process (old in-memory code,
   # but a working session); CLEAT_SKIP_CLI_UPDATE prevents a re-prompt loop.
   shopt -s execfail 2>/dev/null || true
-  # The new process pins the collation itself from the locale the user had.
-  _cleat_locale_user
-  exec "$0" "${_CLEAT_ORIG_ARGV[@]+"${_CLEAT_ORIG_ARGV[@]}"}" || true
-  _cleat_locale_pin
+  # The new process reads its project from the folder it starts in, so it
+  # starts in the folder the user typed the command in. It is started by the
+  # bash that runs this one by its absolute path, with the file by its
+  # absolute path: nothing is looked up through PATH from that folder (the
+  # shebang would look up bash there). It leaves the folder again in its own
+  # first lines. When either path is not absolute or the folder is gone the
+  # run goes on in this process.
+  local _rx_self="${_CLEAT_SELF:-${BASH_SOURCE[0]}}" _rx_dir
+  _rx_dir="$(_cleat_caller_dir)"
+  if [[ "${BASH-}" == /* && -x "${BASH-}" && "$_rx_self" == /* && "$_rx_dir" == /* ]] \
+    && cd -- "$_rx_dir" 2>/dev/null; then
+    # PWD goes along as a shell hands it on: bash takes it only when it names
+    # the folder it starts in. The spelling the user had keeps the names.
+    export PWD
+    # The new process pins the collation itself from the locale the user had.
+    _cleat_locale_user
+    exec "$BASH" "$_rx_self" "${_CLEAT_ORIG_ARGV[@]+"${_CLEAT_ORIG_ARGV[@]}"}" || true
+    _cleat_locale_pin
+    if [[ "$_CLEAT_LEFT" == 1 ]]; then cd /; fi
+  fi
   warn "Could not restart automatically. Continuing in this session."
   main "${_CLEAT_ORIG_ARGV[@]+"${_CLEAT_ORIG_ARGV[@]}"}"
   exit $?
@@ -25716,7 +25951,7 @@ _maybe_prompt_cli_update() {
   # PREFIX, and on Apple Silicon /opt/homebrew IS Homebrew's own git repo. The
   # .git test would pass there and the offer would fire inside brew's checkout.
   local _channel=""
-  if _is_brew_managed "${BASH_SOURCE[0]}"; then
+  if _is_brew_managed "${_CLEAT_SELF:-${BASH_SOURCE[0]}}"; then
     # No brew on PATH means the offer could not be acted on, so there is
     # nothing worth interrupting a launch for. Silence is the honest answer.
     _brew_present || return 0
@@ -26129,7 +26364,7 @@ _do_build() {
     error "No local build context: ${BOLD}${REPO_DIR}/docker${RESET} is missing."
     echo -e "    ${DIM}This install can only use the prebuilt image, so the pull is what has to work.${RESET}"
     echo -e "    ${DIM}Retry when the registry is reachable: ${BOLD}cleat build${RESET}"
-    if _is_brew_managed "${BASH_SOURCE[0]}"; then
+    if _is_brew_managed "${_CLEAT_SELF:-${BASH_SOURCE[0]}}"; then
       echo -e "    ${DIM}Still failing? Reinstall the keg: ${BOLD}brew reinstall cleatdev/tap/cleat${RESET}"
     fi
     # exit, not return: every caller is `_do_pull || _do_build`, so returning
@@ -26562,6 +26797,10 @@ cmd_run() {
     return
   fi
 
+  # A box of / would write every file of the host. Asked by identity, so a
+  # link to / is refused too. Before the removal below, which it spares.
+  _refuse_root_workspace "$project" || exit 1
+
   if container_exists "$cname"; then
     # The create below refuses what a live policy forbids, but only after this
     # removal. A refusal destroys nothing, so it comes first. This path has not
@@ -26706,7 +26945,7 @@ cmd_run() {
     fi
     _workspace="$_fork_path"
   fi
-
+  _refuse_root_workspace "$_workspace" || exit 1
 
   spin "Starting container..."
 
@@ -26989,7 +27228,11 @@ cmd_run() {
   fi
 
   local ssh_args=()
-  if cap_is_active ssh && [[ -S "${SSH_AUTH_SOCK:-}" ]]; then
+  # A relative SSH_AUTH_SOCK named a socket in whatever folder cleat stood
+  # in, which a box could make. It is not forwarded.
+  if cap_is_active ssh && [[ -n "${SSH_AUTH_SOCK:-}" && "$SSH_AUTH_SOCK" != /* ]]; then
+    warn "SSH_AUTH_SOCK is not an absolute path: the SSH agent is not forwarded."
+  elif cap_is_active ssh && [[ -S "${SSH_AUTH_SOCK:-}" ]]; then
     ssh_args+=(-v "${SSH_AUTH_SOCK}:/tmp/ssh-agent.sock" -e "SSH_AUTH_SOCK=/tmp/ssh-agent.sock")
   fi
 
@@ -27244,27 +27487,40 @@ _PROJECT_SETTINGS_MAX_BYTES=1048576
 # any file the user can read into an overlay mounted into the box. No cap was
 # needed: a cloned repo that ships the link is enough.
 #
-# So .claude is pinned first. Its inode is read without following a link, then
-# the subshell changes into it and compares that with the directory it landed
+# So .claude is pinned first. Its inode is read without following a link, from
+# /. Then one child under the time bound, started from / like the bound
+# itself, changes into .claude and compares that with the directory it landed
 # in. A link has an inode of its own, so a link there, or one swapped in between
 # the two steps, fails the compare. From then on the file is named relative to
-# the pinned directory, where a later swap of .claude reaches nothing. The file
-# goes through _read_unlinked_bounded: one open, the descriptor proven to be the
-# regular file at that name, and a FIFO swapped in after the -f test bounded in
-# time. A file swapped during that read reads as empty, never as another file.
+# the pinned directory, where a later swap of .claude reaches nothing. One
+# open, the descriptor proven to be the regular file at that name, then the
+# child goes back to / and head reads the descriptor from there. Only builtins
+# and ls stand in .claude. A FIFO swapped in after the -f test costs at most
+# the bound. A file swapped during that read reads as empty, never as another
+# file.
 #
-# The redirect to DST is made before the subshell changes directory, so a
+# The redirect to DST is made before the child changes directory, so a
 # relative run dir can never land the snapshot inside the pinned .claude.
 _project_settings_snapshot() {
   local ws="$1" base="$2" dst="$3" _rc=0
   rm -f "$dst" 2>/dev/null || true
-  ( _d="$(ls -di "$ws/.claude" 2>/dev/null | awk '{print $1}')"
-    CDPATH='' cd -P "$ws/.claude" >/dev/null 2>&1 || exit 1
-    _c="$(ls -di . 2>/dev/null | awk '{print $1}')"
+  ( _d="$(_inode_of "$ws/.claude")"
     case "$_d" in ''|*[!0-9]*) exit 1 ;; esac
-    [[ "$_c" == "$_d" ]] || exit 1
-    [[ -f "./$base" && ! -L "./$base" ]] || exit 1
-    _read_unlinked_bounded "./$base" "$(( _PROJECT_SETTINGS_MAX_BYTES + 1 ))"
+    _bounded_argv "$_BOX_FILE_READ_SECS"
+    cd / || exit 1
+    _r=0
+    ${_BOUNDED_ARGV[@]+"${_BOUNDED_ARGV[@]}"} bash -c "$(declare -f _fd_holds_path _inode_of)"'
+CDPATH="" cd -P "$1" || exit 3
+[[ "$(_inode_of .)" == "$2" ]] || exit 3
+[[ -f "./$3" && ! -L "./$3" ]] || exit 3
+exec 8<"./$3" || exit 1
+_fd_holds_path 8 "./$3" || exit 1
+cd / || exit 1
+exec head -c "$4" <&8' cleat-read "$ws/.claude" "$_d" "$base" "$(( _PROJECT_SETTINGS_MAX_BYTES + 1 ))" || _r=$?
+    # Refused before the read: no such file here. A read that failed or ran
+    # out of time reads as empty, as it always did.
+    [[ $_r -ne 3 ]] || exit 1
+    exit 0
   ) 2>/dev/null >"$dst" || _rc=$?
   # Not `if ! ( ... ) >"$dst"`: when that redirect fails, bash skips the `!`
   # and the refusal branch with it.
@@ -27849,9 +28105,12 @@ cmd_shell() {
   # a claude the user starts in this shell keeps whatever login the shell opened
   # with. The filename still carries the pid, so _box_has_attached_session and the
   # idle sweep read it exactly as before (they never read the content).
-  printf 'kind=shell\n' > "$_attach_marker" 2>/dev/null || true
+  printf 'kind=shell\ngen=%s\n' "$_HELPER_GEN" > "$_attach_marker" 2>/dev/null || true
   # shellcheck disable=SC2064
   trap "rm -f '$_attach_marker' 2>/dev/null || true" EXIT INT TERM HUP
+  if _older_session_helpers_live "$cname"; then
+    warn "A session of this box from before the update still runs: end it."
+  fi
 
   # Wait for a switch of this box to finish before the shell reads the pin, the
   # same gate every attach takes. A refusal removes the marker, tears the browser
@@ -28217,7 +28476,8 @@ cmd_status() {
   # returns a non-directory unchanged, so without this split `cleat status
   # feat-a` printed a confident, entirely phantom project literally called
   # "feat-a": right-looking output about something that does not exist.
-  if [[ -n "$_arg" && ! -d "$_arg" ]]; then
+  # A relative path is read against the folder the command was typed in.
+  if [[ -n "$_arg" && ! -d "$(_cleat_abs_path "$_arg")" ]]; then
     if ! _validate_box_name "$_arg"; then
       error "Invalid box name: ${BOLD}${_arg}${RESET}"
       echo -e "    ${DIM}Box names: lowercase letters, digits, '-' or '_'; max 31 chars. Pass a directory to inspect another project.${RESET}"
@@ -28227,6 +28487,7 @@ cmd_status() {
     _arg=""
   fi
   project="$(resolve_project "$_arg")"
+  [[ -n "$project" ]] || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -28300,7 +28561,7 @@ cmd_status() {
   # reported "logged in" from it. What counts is the store this box actually
   # reads, and whether the thing in it still has a refresh token.
   local _status_acct _status_state _status_cname
-  _status_cname="$(container_name_for "$(resolve_project "$PWD")" "$_BOX")"
+  _status_cname="$(container_name_for "$project" "$_BOX")"
   _status_acct="$(_box_account_read "$_status_cname")"
   if [[ "$_status_acct" == "$_ACCOUNT_DEFAULT" ]]; then
     # Non-empty is not the same as usable. On invalid_grant the client writes
@@ -28454,7 +28715,7 @@ cmd_status() {
   _installs="$(_find_cleat_installs)"
   _count="$(printf '%s\n' "$_installs" | grep -c . || true)"
   if [[ "$_count" =~ ^[0-9]+$ ]] && (( _count > 1 )); then
-    _self_phys="$(_resolve_physical_path "${BASH_SOURCE[0]:-$0}")"
+    _self_phys="$(_resolve_physical_path "${_CLEAT_SELF:-${BASH_SOURCE[0]:-$0}}")"
     echo ""
     echo -e "  ${BOLD}Install:${RESET}   ${AMBER}● ${_count} installs found${RESET}${DIM}, PATH order decides which one runs${RESET}"
     _render_install_shadow_list "$_installs" "$_self_phys"
@@ -29011,7 +29272,7 @@ _maybe_sweep_idle_boxes() {
   local grace_secs="$_IDLE_SWEEP_GRACE_SECS"
   [[ "${CLEAT_IDLE_GRACE_MINS:-}" =~ ^[0-9]+$ ]] && grace_secs=$(( CLEAT_IDLE_GRACE_MINS * 60 ))
   local self_project self_box="main" self_cname=""
-  self_project="$(resolve_project 2>/dev/null || printf '%s' "$PWD")"
+  self_project="$(resolve_project 2>/dev/null || _cleat_caller_dir)"
   [[ -n "${1:-}" ]] && self_box="$1"   # already validated above
   self_cname="$(container_name_for "$self_project" "$self_box" 2>/dev/null || true)"
   _sweep_idle_boxes "$self_cname" "$grace_secs"
@@ -32502,12 +32763,26 @@ _account_copy_whole_0600() {
 # the listing. With -L the listing then named the link's target, the very file
 # the descriptor had opened through it, so the check passed. The -L test stays
 # as the cheap first refusal.
+# _inode_of [-L] PATH: the inode number ls -di (ls -Ldi with -L) prints for
+# PATH, cut out by expansion so no other program runs where the caller
+# stands. BSD ls may pad the number with blanks.
+_inode_of() {
+  local _o
+  if [[ "$1" == -L ]]; then
+    _o="$(ls -Ldi "$2" 2>/dev/null)" || _o=""
+  else
+    _o="$(ls -di "$1" 2>/dev/null)" || _o=""
+  fi
+  _o="${_o#"${_o%%[![:space:]]*}"}"
+  printf '%s' "${_o%%[[:space:]]*}"
+}
+
 _fd_holds_path() {
   local fd="$1" path="$2" a b
   [[ ! -L "$path" ]] || return 1
   [[ -f "/dev/fd/$fd" ]] || return 1
-  a="$(ls -di "$path" 2>/dev/null | awk '{print $1}')"
-  b="$(ls -Ldi "/dev/fd/$fd" 2>/dev/null | awk '{print $1}')"
+  a="$(_inode_of "$path")"
+  b="$(_inode_of -L "/dev/fd/$fd")"
   case "$a" in ''|*[!0-9]*) return 1 ;; esac
   [[ "$a" == "$b" ]]
 }
@@ -32542,7 +32817,7 @@ _account_snapshot_cred() {
   # confirms the descriptor, so a link swapped in and back is refused. $tmp is
   # already 0600 from mktemp, which truncating it here does not change, so the
   # old subshell's umask 077 was redundant and is gone.
-  if ! _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path)"'
+  if ! _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path _inode_of)"'
 exec 8<"$1" || exit 1
 _fd_holds_path 8 "$1" || exit 1
 exec head -c "$2" <&8' cleat-snap "$src" "$(( _ACCOUNT_CRED_MAX_BYTES + 1 ))" > "$tmp" 2>/dev/null; then
@@ -37552,7 +37827,7 @@ cmd_account() {
   _set_box "${rest[@]+"${rest[@]}"}"
 
   local project cname
-  project="$(resolve_project "$PWD")"
+  project="$(resolve_project)"
   cname="$(container_name_for "$project" "$_BOX")"
 
   # Housekeeping on every run, so the trash cannot grow without bound.
@@ -37658,7 +37933,7 @@ cmd_sessions() {
   fi
 
   local project sdir cname
-  project="$(resolve_project "$PWD")"
+  project="$(resolve_project)"
   sdir="$(_sessions_key_dir "$project" "$_BOX")" || { error "Could not derive this project's session directory."; return 1; }
   cname="$(container_name_for "$project" "$_BOX")"
 
@@ -37825,10 +38100,10 @@ cmd_install() {
   local target="/usr/local/bin" force=""
   [[ "${1:-}" == "--force" ]] && force=1
   local script_path
-  script_path="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+  script_path="$(cd "$(dirname "${_CLEAT_SELF:-${BASH_SOURCE[0]}}")" && pwd)/$(basename "${_CLEAT_SELF:-${BASH_SOURCE[0]}}")"
 
   # Homebrew already linked a keg into the prefix, so there is nothing to add.
-  if _is_brew_managed "${BASH_SOURCE[0]}"; then
+  if _is_brew_managed "${_CLEAT_SELF:-${BASH_SOURCE[0]}}"; then
     error "Installed via Homebrew: brew already links cleat into your PATH."
     echo -e "    ${DIM}Nothing to install. Update with: brew upgrade cleatdev/tap/cleat${RESET}"
     echo -e "    ${DIM}To switch to the script install: ${BOLD}brew uninstall cleatdev/tap/cleat${RESET}${DIM}, then run the installer.${RESET}"
@@ -37875,7 +38150,7 @@ cmd_uninstall() {
   # `brew uninstall` deletes the whole keg. That is more than the verb promises,
   # so it is consent-first and terminal-only. A decline, a redirected stdin, a
   # non-TTY or a brew that is off PATH all fall through to printing the command.
-  if _is_brew_managed "${BASH_SOURCE[0]}"; then
+  if _is_brew_managed "${_CLEAT_SELF:-${BASH_SOURCE[0]}}"; then
     # _is_interactive, NOT _is_tty: the answer is read from stdin, so stdout
     # being a terminal proves nothing. With `[[ -t 1 ]]` alone, `yes | cleat
     # uninstall` opens the gate and the pipe answers the prompt, deleting a keg
@@ -37932,7 +38207,8 @@ _cap_description() {
 }
 
 _scaffold_cleat_env() {
-  local project="${1:-$PWD}"
+  local project="${1:-$(_cleat_caller_dir)}"
+  [[ -n "$project" ]] || return 0
   local env_file="$project/.cleat.env"
   # Never through a link: the workspace is the box's, and `cat >` created the
   # host file a dangling link there named.
@@ -39041,7 +39317,7 @@ cmd_config() {
 
   # pwd resolved ONCE so the scope label, the config target, and any generated
   # ./.cleat all agree (matches the historical `$(pwd)/.cleat` behavior).
-  local project; project="$(pwd)"
+  local project; project="$(_cleat_caller_dir)"
   local config_file
   if [[ -n "$box" && "$box" != "main" ]]; then
     # One file per project. A named box edits its own SECTIONS inside .cleat
@@ -40784,7 +41060,7 @@ cmd_update() {
   # a forked copy and a stale, formula-orphaned keg. Refuse instead, and hand
   # the update back to brew. The image side needs nothing here: the next
   # session start re-checks it against the new version.
-  if _is_brew_managed "${BASH_SOURCE[0]}"; then
+  if _is_brew_managed "${_CLEAT_SELF:-${BASH_SOURCE[0]}}"; then
     # Run the upgrade rather than describe it: `cleat update` on a git install
     # updates without asking, so a keg gets the same treatment through brew.
     # The image side still needs nothing here.
@@ -41011,7 +41287,16 @@ parse_global_flags() {
           error "Missing path after --env-file"
           exit 1
         fi
-        _CLI_ENV_FILES+=("$2")
+        # A relative path is read against the folder the command was typed
+        # in, now and when cmd_run opens it later.
+        local _ef
+        _ef="$(_cleat_abs_path "$2")"
+        if [[ -z "$_ef" ]]; then
+          error "cleat cannot tell which folder it was started in."
+          echo -e "    ${DIM}Give --env-file an absolute path.${RESET}"
+          exit 1
+        fi
+        _CLI_ENV_FILES+=("$_ef")
         shift 2
         ;;
       --desc)

@@ -2210,7 +2210,7 @@ PY
 # socket.py the box wrote there ran on the host. -I takes the directory off the
 # path. -S keeps python from importing site, so no .pth file of the site
 # directory of that python3 can put the project back on the path. The cd to /
-# keeps a version manager shim from reading files there.
+# keeps a host tool that reads files of its working directory out of there.
 
 # A stand-in for $1 (python3 or socat) that keeps its arguments and its
 # working directory and reads its stdin to the end.

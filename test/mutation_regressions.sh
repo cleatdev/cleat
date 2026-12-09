@@ -30384,6 +30384,51 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_sweep_stale_quiet" "the sweep of old files says nothing when a state cannot be read" "$CLI" "$OPEN_BATS"
 
+# T2 (A1-41, L-5): every command that ends a box ends its forwards first.
+cat > "$SED_TMP" << 'SED'
+/^cmd_stop()/,/^}$/{
+  /^  _open_close_boxes stop "[$]cname"$/d
+}
+SED
+try "open_stop_ends_forward" "cleat stop ends the forwards of its box" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_rm()/,/^}$/{
+  /^  _open_close_boxes rm "[$]cname"$/d
+}
+SED
+try "open_rm_ends_forward" "cleat rm ends the forwards of its box" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_stop_all()/,/^}$/{
+  /^  _open_close_boxes stop-all --every$/d
+}
+SED
+try "open_stop_all_ends_forward" "cleat stop-all ends every forward of this machine" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_clean()/,/^}$/{
+  /^    _open_close_boxes stop-all --every$/d
+}
+SED
+try "open_clean_ends_forward" "cleat clean ends every forward" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_nuke()/,/^}$/{
+  /^  _open_close_boxes nuke --every$/d
+}
+SED
+try "open_nuke_ends_forward" "cleat nuke ends every forward" "$CLI" "$OPEN_BATS"
+
+# T2 (K13): a closer waits for all its forwards together, once: the break
+# is the wait of two forwards one after the other.
+cat > "$SED_TMP" << 'SED'
+/^_open_close_finish()/,/^}$/{
+  s/^  max=[$]((_OPEN_CLOSE_SECS \* 10))$/  max=$((_OPEN_CLOSE_SECS * 20))/
+}
+SED
+try "open_close_together" "a stop with forwards that never answer their flags waits the close bound once" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

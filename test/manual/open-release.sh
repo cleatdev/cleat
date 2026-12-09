@@ -178,6 +178,15 @@ one server on 5173 in it: cleat open alone.
 Expected: cleat open 5173 is listed and 3128 never is, though the egress relay listens
 on it in the box. In a box without the cage a server on 3128 is listed."
 
+or_step M20 "macOS: each engine, then with Docker quit" \
+"cleat stop and cleat rm under a live forward. With a session and cleat open 8000 up, in
+a third terminal of the project: cleat stop. Then start a session again, cleat open 8000
+and cleat rm. Then the same two with Docker quit from its menu after cleat open.
+Expected: each prints Closed http://localhost:<port> → port 8000 of box \"main\". as
+its first line, before anything about the box. The port refuses at once after it. No
+stop is refused or waits more than 8 s. With Docker quit the forward still ends.
+Note: how long each took."
+
 or_step W1 "WSL2: Windows 11, NAT mode" \
 "The demo with the browser on Windows: step M2 in a WSL2 distro.
 Expected: the Windows default browser opens http://localhost:5173, or the line Open the

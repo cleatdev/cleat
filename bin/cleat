@@ -13765,6 +13765,140 @@ _open_close() {                          # <box> <box port>
   return 0
 }
 
+# ── ending the forwards of a box (round 2: A1-40, A1-41, K13, L-5) ──
+# Every command that ends a box ends its forwards first: cleat stop and rm
+# their box's, cleat stop-all (and clean through it) and nuke every forward
+# of this machine. A closer writes the stop flag of every live forward
+# first, then waits for all of them together, at most _OPEN_CLOSE_SECS
+# (K13). It never waits on a process and needs no daemon. Past the bound
+# each recorded pid that still carries the nonce is sent KILL and what the
+# forward left is removed, so no stop is refused or held longer because a
+# forward is live. A state found dead is cleaned in the same wait.
+#
+# _OPEN_CL holds what the closer found, one forward a line: <nonce>
+# <supervisor pid> <data plane pid> <host port> <box port> <box> <live|dead>
+# <state file>, the path last since it may hold a space.
+_OPEN_CL=""
+
+# The nonce the state <file> names into _OPEN_SN, by builtins, quietly. The
+# file is this host's and written by the supervisor, so a poll can read it
+# ten times a second without a fork.
+_open_state_nonce() {                    # <file>
+  local k v
+  _OPEN_SN=""
+  [ -f "$1" ] && [ ! -L "$1" ] || return 0
+  {
+    while IFS='=' read -r k v; do
+      if [ "$k" = nonce ]; then _OPEN_SN="$v"; fi
+    done < "$1"
+  } 2>/dev/null || true
+  return 0
+}
+
+# Write the stop flag <reason> of every live forward in each forwards dir
+# given and add each forward to _OPEN_CL. No lock, no docker call, no wait.
+_open_close_begin() {                    # <reason> <forwards dir>...
+  local reason="$1" d f kind
+  shift
+  for d in "$@"; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    for f in "$d"/*.fwd; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      _open_fwd_state "$f"
+      case "$_OPEN_F_STATE" in
+        live | unknown)
+          kind=live
+          printf '%s\n' "$reason" > "$d/$_OPEN_F_NONCE.stop" 2>/dev/null || true ;;
+        dead) kind=dead ;;
+        *) continue ;;
+      esac
+      _OPEN_CL="$_OPEN_CL$_OPEN_F_NONCE $_OPEN_F_PID $_OPEN_F_RPID $_OPEN_F_HOST $_OPEN_F_BPORT $_OPEN_F_BOX $kind $f"$'\n'
+    done
+  done
+  return 0
+}
+
+# Wait for every forward of _OPEN_CL together: a live one until its state no
+# longer names its nonce, a dead one until its data plane is gone. At most
+# _OPEN_CLOSE_SECS. Then each pid that still carries the nonce gets KILL and
+# the state and every file of the nonce go.
+_open_close_finish() {
+  local n=0 max left f nonce pid rpid hp bp box kind
+  [ -n "$_OPEN_CL" ] || return 0
+  max=$((_OPEN_CLOSE_SECS * 10))
+  while [ "$n" -lt "$max" ]; do
+    left=0
+    while read -r nonce pid rpid hp bp box kind f; do
+      [ -n "$f" ] || continue
+      if [ "$kind" = live ]; then
+        _open_state_nonce "$f"
+        if [ "$_OPEN_SN" = "$nonce" ]; then left=1; break; fi
+      elif ! _open_pid_gone "$rpid"; then
+        _open_argv_of "$rpid"
+        case "$_OPEN_ARGV" in '' | *"--id $nonce "*) left=1; break ;; esac
+      fi
+    done <<< "$_OPEN_CL"
+    [ "$left" = 1 ] || break
+    sleep 0.1
+    n=$((n + 1))
+  done
+  while read -r nonce pid rpid hp bp box kind f; do
+    [ -n "$f" ] || continue
+    _open_kill_if_ours "$pid" " __open-relay $nonce "
+    _open_kill_if_ours "$rpid" "--id $nonce "
+    _open_state_nonce "$f"
+    if [ "$_OPEN_SN" = "$nonce" ]; then rm -f "$f" 2>/dev/null || true; fi
+    _open_discard "${f%/*}" "" "$nonce" ""
+  done <<< "$_OPEN_CL"
+  return 0
+}
+
+# One line for each live forward of _OPEN_CL, at most three, then how many
+# more. <how> is box for a command that ended boxes, session for the end of
+# the last session of a box.
+_open_close_lines() {                    # <box|session>
+  local f nonce pid rpid hp bp box kind shown=0 more=0
+  while read -r nonce pid rpid hp bp box kind f; do
+    [ "$kind" = live ] || continue
+    if [ "$shown" -ge 3 ]; then
+      more=$((more + 1))
+      continue
+    fi
+    if [ "$1" = session ]; then
+      _open_say info "Closed http://localhost:$hp → port $bp with the session."
+    else
+      _open_say success "Closed http://localhost:$hp → port $bp of box \"$box\"."
+    fi
+    shown=$((shown + 1))
+  done <<< "$_OPEN_CL"
+  if [ "$more" -gt 0 ]; then _open_say _open_dim "and $more more."; fi
+  return 0
+}
+
+# End every forward of the boxes named by their container names, or of
+# every box on this machine with --every, then say what was closed. Called
+# by the commands that end boxes before their first docker call.
+_open_close_boxes() {                    # <reason> --every | <cname>...
+  local reason="$1" c d
+  shift
+  _OPEN_CL=""
+  if [ "${1:-}" = --every ]; then
+    for d in "$CLEAT_RUN_DIR"/*/forwards; do
+      _open_close_begin "$reason" "$d"
+    done
+  else
+    for c in "$@"; do
+      [ -n "$c" ] || continue
+      _open_close_begin "$reason" "$CLEAT_RUN_DIR/$c/forwards"
+    done
+  fi
+  [ -n "$_OPEN_CL" ] || return 0
+  _open_close_finish
+  _open_close_lines box
+  _OPEN_CL=""
+  return 0
+}
+
 # ── the supervisor (A1-31) ──
 # `cleat __open-relay <nonce> <cname> <box> <box port> <first> <last>
 # <container id> <started> <python> <docker> <forwards dir>`, dispatched as
@@ -30323,6 +30457,8 @@ cmd_stop() {
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # The forwards of cleat open end before any docker call (A1-41, L-5).
+  _open_close_boxes stop "$cname"
 
   if is_running "$cname"; then
     docker stop "$cname" > /dev/null 2>&1
@@ -30341,6 +30477,8 @@ cmd_rm() {
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # The forwards of cleat open end before any docker call (A1-41, L-5).
+  _open_close_boxes rm "$cname"
 
   if is_running "$cname"; then
     docker stop "$cname" > /dev/null
@@ -30789,6 +30927,9 @@ cmd_ps() {
 
 cmd_stop_all() {
   info "Stopping all Cleat containers..."
+  # Every forward of cleat open on this machine ends first, whatever Docker
+  # says (A1-41, L-5): a forward of a box Docker no longer lists ends too.
+  _open_close_boxes stop-all --every
   local containers
   containers=$(docker ps -a --filter "name=^cleat-" --format '{{.Names}}' 2>/dev/null)
   # Boxes only. A gateway goes inside its box's teardown, after the box stops,
@@ -32202,6 +32343,9 @@ cmd_clean() {
   # overlays, the conversations' file history and a staged login) was removed
   # for boxes that still exist.
   if ! _daemon_up; then
+    # Ending the forwards of cleat open needs no daemon. cmd_stop_all does
+    # not run here (A1-41, L-5).
+    _open_close_boxes stop-all --every
     error "Docker is not running, so cleat cannot tell which boxes still exist."
     echo -e "    ${DIM}Start it, then run ${BOLD}cleat clean${RESET}${DIM} again. Nothing was removed.${RESET}"
     return 1
@@ -32271,6 +32415,8 @@ cmd_nuke() {
     return
   fi
   echo ""
+  # Every forward of cleat open ends before anything is removed (A1-41).
+  _open_close_boxes nuke --every
 
   local containers
   containers=$(docker ps -a --filter "name=^cleat-" --format '{{.Names}}' 2>/dev/null)

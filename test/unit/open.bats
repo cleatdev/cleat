@@ -2493,3 +2493,235 @@ _open_probe_running() {
   assert_success
   assert_output ""
 }
+
+# ── round 2: every command that ends a box ends its forwards (T2) ───────────
+#
+# A1-40, A1-41, K13, L-5. A docker on PATH before the stub notes each call
+# made while a state of a forward still stood, so a test can hold that the
+# forwards ended before the command's first docker call. It goes on PATH
+# only once the forward is up, so the supervisor never runs it.
+
+_open_watch_docker() {
+  mkdir -p "$TEST_TEMP/watch"
+  cat > "$TEST_TEMP/watch/docker" <<WATCH
+#!/bin/sh
+for f in "$CLEAT_RUN_DIR"/*/forwards/*.fwd; do
+  if [ -e "\$f" ]; then echo "\$*" >> "$TEST_TEMP/docker-with-state"; fi
+  break
+done
+exec "$MOCK_BIN/docker" "\$@"
+WATCH
+  chmod +x "$TEST_TEMP/watch/docker"
+  rm -f "$TEST_TEMP/docker-with-state"
+  PATH="$TEST_TEMP/watch:$PATH"
+}
+
+# A forward of box main up for the box port of _open_box_port, its pids and
+# host port in OPEN_SUP, OPEN_RPID and OPEN_HP.
+_open_up() {
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+}
+
+# The forward of _open_up ended by the stop flag <word>, before any docker
+# call. The command printed its line.
+_open_closed_by() {                      # <word>
+  run _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end $1\$" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run test -e "$TEST_TEMP/docker-with-state"
+  assert_failure
+}
+
+@test "open: cleat stop ends the forwards of its box before its first docker call, with Docker up and down (A1-41, L-5)" {
+  _open_box
+  _open_box_port
+  _open_up
+  _open_watch_docker
+  mock_docker_ps "$OPEN_CN"
+  run cmd_stop
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  assert_line --index 1 --partial "Session ended. Resume with:"
+  _open_closed_by stop
+  : > "$OPEN_RUN/logs/open.log"
+  _open_up
+  rm -f "$TEST_TEMP/docker-with-state"
+  DOCKER_EXIT_CODE=1 run cmd_stop
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  _open_closed_by stop
+}
+
+@test "open: cleat rm ends the forwards of its box before its first docker call, with Docker up and down (A1-41, L-5)" {
+  _open_box
+  _open_box_port
+  _open_up
+  _open_watch_docker
+  DOCKER_EXIT_CODE=1 run cmd_rm
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  assert_line --index 1 --partial "No container to remove."
+  _open_closed_by rm
+  : > "$OPEN_RUN/logs/open.log"
+  _open_up
+  rm -f "$TEST_TEMP/docker-with-state"
+  mock_docker_ps "$OPEN_CN"
+  mock_docker_ps_a "$OPEN_CN"
+  run cmd_rm
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run _open_dead_or_zombie "$OPEN_SUP"
+  assert_success
+  run _open_refused 127.0.0.1
+  assert_success
+  run test -e "$TEST_TEMP/docker-with-state"
+  assert_failure
+}
+
+@test "open: cleat stop-all ends every forward of this machine before its first docker call, with Docker up and down (A1-41, L-5)" {
+  local sup2 rpid2 hp2 f2
+  _open_box
+  _open_box_port
+  _open_up
+  # A forward of a second box, of a project Docker no longer lists.
+  _open_more_box dev
+  run cmd_open --box dev --no-browser "$OPEN_BP"
+  assert_success
+  f2="$CLEAT_RUN_DIR/$(container_name_for "$(resolve_project "")" dev)/forwards/$OPEN_BP.fwd"
+  sup2="$(sed -n 's/^pid=//p' "$f2")"
+  rpid2="$(sed -n 's/^relay_pid=//p' "$f2")"
+  hp2="$(sed -n 's/^host_port=//p' "$f2")"
+  _open_watch_docker
+  printf '%s\n' "$OPEN_CN" > "$DOCKER_MOCK_DIR/ps_a_output"
+  run cmd_stop_all
+  assert_success
+  assert_line --index 0 --partial "Stopping all Cleat containers..."
+  assert_output --partial "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  assert_output --partial "  ✔ Closed http://localhost:$hp2 → port $OPEN_BP of box \"dev\"."
+  _open_closed_by stop-all
+  run _open_dead_or_zombie "$sup2"
+  assert_success
+  run _open_dead_or_zombie "$rpid2"
+  assert_success
+  run test -e "$f2"
+  assert_failure
+  : > "$OPEN_RUN/logs/open.log"
+  _open_up
+  rm -f "$TEST_TEMP/docker-with-state"
+  DOCKER_EXIT_CODE=1 run cmd_stop_all
+  assert_success
+  assert_line --index 1 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  _open_closed_by stop-all
+}
+
+@test "open: cleat clean ends every forward with Docker up and with Docker down, where it removes nothing (A1-41, L-5)" {
+  _open_box
+  _open_box_port
+  _open_up
+  _open_watch_docker
+  # With Docker up clean reaches the forwards through cmd_stop_all, after
+  # it asked Docker whether it runs.
+  run cmd_clean
+  assert_output --partial "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  rm -f "$TEST_TEMP/docker-with-state"
+  _open_ended_by_flag
+  _open_rebox
+  _open_up
+  rm -f "$TEST_TEMP/docker-with-state"
+  DOCKER_EXIT_CODE=1 run cmd_clean
+  assert_failure
+  assert_line --index 0 "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  assert_line --index 1 --partial "Docker is not running, so cleat cannot tell which boxes still exist."
+  # Its one docker call before the forwards ended asked whether Docker runs.
+  run grep -c . "$TEST_TEMP/docker-with-state"
+  assert_output "1"
+  run grep -c '^info' "$TEST_TEMP/docker-with-state"
+  assert_output "1"
+  rm -f "$TEST_TEMP/docker-with-state"
+  _open_closed_by stop-all
+}
+
+@test "open: cleat nuke ends every forward after its question and before it removes anything, with Docker up and down (A1-41, L-5)" {
+  _open_box
+  _open_box_port
+  _open_up
+  _open_watch_docker
+  run cmd_nuke <<< "no"
+  assert_output --partial "Aborted."
+  run test -f "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_success
+  rm -f "$TEST_TEMP/docker-with-state"
+  DOCKER_EXIT_CODE=1 run cmd_nuke <<< "nuke"
+  assert_output --partial "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  _open_ended_by_flag
+  _open_rebox
+  _open_up
+  rm -f "$TEST_TEMP/docker-with-state"
+  run cmd_nuke <<< "nuke"
+  assert_output --partial "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  _open_ended_by_flag
+}
+
+# As _open_closed_by for a command that wipes the run dir, the log with it:
+# the processes of the forward are gone and its port refuses.
+_open_ended_by_flag() {
+  run _open_dead_or_zombie "$OPEN_SUP"
+  assert_success
+  run _open_dead_or_zombie "$OPEN_RPID"
+  assert_success
+  run _open_refused 127.0.0.1
+  assert_success
+  run test -e "$TEST_TEMP/docker-with-state"
+  assert_failure
+}
+
+@test "open: a stop with forwards that never answer their flags waits the close bound once for all, then kills them (K13, A1-40)" {
+  local t0 a b
+  _open_box
+  _OPEN_CLOSE_SECS=2
+  _open_fake_fwd "$OPEN_CN" 5001 "$(printf '%032x' 601)"
+  a="$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5001.fwd")"
+  _open_fake_fwd "$OPEN_CN" 5002 "$(printf '%032x' 602)"
+  b="$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5002.fwd")"
+  mock_docker_ps "$OPEN_CN"
+  t0=$SECONDS
+  run cmd_stop
+  t0=$((SECONDS - t0))
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:5001 → port 5001 of box \"main\"."
+  assert_line --index 1 "  ✔ Closed http://localhost:5002 → port 5002 of box \"main\"."
+  # One wait of 2 s for both, not one each.
+  run test "$t0" -le 3
+  assert_success
+  run _open_poll 2 _open_dead_or_zombie "$a"
+  assert_success
+  run _open_poll 2 _open_dead_or_zombie "$b"
+  assert_success
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: a command that ends boxes names three forwards and then how many more" {
+  local i
+  _open_box
+  _OPEN_CLOSE_SECS=1
+  for i in 1 2 3 4 5; do
+    _open_fake_fwd "$OPEN_CN" "500$i" "$(printf '%032x' $((610 + i)))"
+  done
+  DOCKER_EXIT_CODE=1 run cmd_stop
+  assert_success
+  assert_line --index 0 "  ✔ Closed http://localhost:5001 → port 5001 of box \"main\"."
+  assert_line --index 2 "  ✔ Closed http://localhost:5003 → port 5003 of box \"main\"."
+  assert_line --index 3 "    and 2 more."
+  assert_line --index 4 --partial "Container not running."
+}
+
+# The run dir of the box of _open_box again, with its session, after a
+# command wiped it.
+_open_rebox() {
+  mkdir -p "$OPEN_RUN"
+  : > "$OPEN_RUN/.attached.$OPEN_SESS"
+}

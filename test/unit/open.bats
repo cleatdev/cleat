@@ -1411,6 +1411,44 @@ _open_more_box() {                       # <box>
   assert_failure
 }
 
+@test "open: a lock path that is a file or a link says the state cannot be kept and is left as it is (L5)" {
+  local lock
+  _open_box
+  mkdir -p "$OPEN_RUN/forwards" "$TEST_TEMP/elsewhere"
+  lock="$OPEN_RUN/forwards/.lock"
+  printf 'planted\n' > "$lock"
+  run cmd_open --no-browser 3000
+  assert_failure
+  assert_output "  ✖ cleat open cannot keep its state for box \"main\" on this machine."
+  printf 'x\n' > "$OPEN_RUN/forwards/3000.fwd"
+  run cmd_open --close 3000
+  assert_failure
+  assert_output "  ✖ cleat open cannot keep its state for box \"main\" on this machine."
+  run cat "$lock"
+  assert_output "planted"
+  rm -f "$lock"
+  ln -s "$TEST_TEMP/elsewhere" "$lock"
+  run cmd_open --no-browser 3000
+  assert_failure
+  assert_output "  ✖ cleat open cannot keep its state for box \"main\" on this machine."
+  run test -L "$lock"
+  assert_success
+  run ls -A "$TEST_TEMP/elsewhere"
+  assert_output ""
+  rm -f "$lock"
+  # The lock of the host the same way.
+  mkdir -p "$CLEAT_RUN_DIR/.open"
+  printf 'planted\n' > "$CLEAT_RUN_DIR/.open/.lock"
+  rm -f "$OPEN_RUN/forwards/3000.fwd"
+  run cmd_open --no-browser 3000
+  assert_failure
+  assert_output "  ✖ cleat open cannot keep its state on this machine."
+  run cat "$CLEAT_RUN_DIR/.open/.lock"
+  assert_output "planted"
+  run test -e "$lock"
+  assert_failure
+}
+
 @test "open: a box without a usable /usr/bin/python3 is refused before anything starts (K3)" {
   _open_box
   export OPEN_EXEC_NOPY=1

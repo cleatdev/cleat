@@ -29688,7 +29688,7 @@ try "open_state_dead_by_argv" "the state reader tells live, dead, a reused pid" 
 # A1-22, H-4: one lock per box, so two opens make one forward.
 cat > "$SED_TMP" << 'SED'
 /^_open_forward()/,/^}$/{
-  s/^  _open_lock "[$]_OPEN_FW" || _open_refuse /  true || _open_refuse /
+  s/^  _open_lock_box "[$]box"$/  true/
 }
 SED
 try "open_lock_one_forward" "two opens of one box port at once make one forward" "$CLI" "$OPEN_BATS"
@@ -29744,6 +29744,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_refusal_control_bytes" "a refusal shows each control byte of the argument" "$CLI" "$OPEN_BATS"
+
+# L5 of round 3: a lock path that is not a lock of cleat says the state
+# cannot be kept, never "Try again in a moment".
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_box()/,/^}$/{
+  s/^    \*) _open_refuse "cleat open cannot keep its state for box \\"[$]1\\" on this machine\." ;;$/    *) _open_refuse "Another cleat open of box \\"$1\\" is running. Try again in a moment." ;;/
+}
+SED
+try "open_lock_not_a_lock" "a lock path that is a file or a link says the state cannot be kept" "$CLI" "$OPEN_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

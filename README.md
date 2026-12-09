@@ -546,15 +546,17 @@ cleat open 5173
     End it sooner: cleat open --close 5173
 ```
 
+- `cleat open` with no port lists what listens in the box: the forwards it has open first, then `cleat open <port>` for each port a server listens on, at most 20 and then how many more. With exactly one such port, a session in the box and you at the terminal, it asks whether to open it. Enter says yes. What it prints are numbers it read, never text from the box.
+- A forward of a port nothing listens on yet still comes up and says so on one line. It connects once the server starts.
 - The forward answers at `http://localhost:<port>` on this machine only. Cleat binds 127.0.0.1 and ::1 and nothing else. It answers on `127.0.0.1` too, but only `localhost` is supported: Next.js drops its reload socket on the other.
 - A port taken on your machine moves up and the line says so: `Port 3000 is taken on this machine. Using 3001.` `cleat open 8080:3000` picks the port on your machine and refuses one that is taken. A box port under 1024 gets one from 8080 up.
 - `--box <name>` names a box. A bare number is always a port. `--no-browser` prints the link and opens nothing. Off a terminal no browser opens and the URL stands alone on a line of its own, for a script.
 - It needs a running box with a session in it (`cleat`, `cleat resume` or `cleat shell` in another terminal). The forward lives while one runs. It ends with the last one, on `cleat open --close <port>` or when the box stops. `cleat open` never starts or changes a box.
-- Bounds: 32 open connections per forward and 8 forwards on this machine. Past 32 a new connection is reset at once. Past 8 `cleat open` refuses and names `--close`.
+- Bounds: 32 open connections per forward and 8 forwards on this machine, over every box and project. Past 32 a new connection is reset at once. Past 8 `cleat open` refuses and names `--close`.
 - It needs `python3` on your machine and `/usr/bin/python3` in the box, which the image has. On a Mac without Apple's Command Line Tools it says so and names `xcode-select --install`.
-- Exit status 0 when the forward is up or an open one was reused, 1 for everything else.
+- Exit status 0 when the forward is up, an open one was reused or the list was printed. 130 on Ctrl-C while it waits for the forward. 1 for everything else.
 
-What it opens. A forwarded port is as exposed as the same dev server run on your machine at `127.0.0.1`: other programs and other users of this machine can connect, nothing on the network can. The page belongs to the box and runs in your browser with your browser's network. For a box under an egress policy that is a way out of the cage. `cleat open` says so in amber every time. Browsers keep cookies by host, not by port: a page on `localhost:3000` gets the cookies of every other app you use on `localhost` and its script can read those not marked HttpOnly. The limits of the browser bridge do not apply to a page you opened.
+What it opens. A forwarded port is as exposed as the same dev server run on your machine at `127.0.0.1`: other programs and other users of this machine can connect, nothing on the network can. The page belongs to the box and runs in your browser with your browser's network. For a box under an egress policy that is a way out of the cage. `cleat open` says so in amber every time. Browsers keep cookies by host, not by port: a page on `localhost:3000` gets the cookies of every other app you use on `localhost` and its script can read those not marked HttpOnly. A program on this machine that later listens on the same port with a wildcard address can lose its `localhost` clients to the box. The limits of the browser bridge do not apply to a page you opened.
 
 `cleat open` is not egress open mode, which is `cleat egress open`.
 
@@ -743,7 +745,7 @@ In the global scope the editor's last row, **Also write these to this project's 
 | `cleat shell [box]` | Open bash inside the container |
 | `cleat login [box]` | Sign in to Anthropic by running `claude auth login`. A pinned box saves the login to its account |
 | `cleat logs [box]` | Tail container logs |
-| `cleat open <port>` | Forward a port of the box to `localhost` on your machine and open your browser. Also `<hostport>:<port>`, `--box <name>`, `--no-browser` and `--close <port>`. See [cleat open](#see-the-app-cleat-open) |
+| `cleat open <port>` | Forward a port of the box to `localhost` on your machine and open your browser. Also `<hostport>:<port>`, `--box <name>`, `--no-browser` and `--close <port>`. With no port it lists what listens in the box. See [cleat open](#see-the-app-cleat-open) |
 
 #### Accounts
 | Command | Description |

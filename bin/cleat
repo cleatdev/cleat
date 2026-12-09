@@ -12459,12 +12459,57 @@ _OPEN_STALE_FILE_SECS=60
 # from BASH_SOURCE. A test that sources a copy points it at the real file.
 _OPEN_SELF=""
 
-# The open-time exec runs this in the box with the box's own python3 (K3). It
-# answers ok to the one argument ok and nothing else. Round 3 widens it.
+# The open-time exec runs this in the box with the box's own python3 (K3,
+# A1-49): `listen /proc/net/tcp /proc/net/tcp6`, the two files of the box's
+# TCP sockets. It prints `ok`, then one line for each distinct LISTEN row
+# whose local address is whole hex, `<address> <port>` (8 or 32 hex digits
+# of the address as the kernel writes them, a space, 4 hex digits of the
+# port, upper case), at most 4096 of them, then `end`. A file
+# it cannot read adds nothing (a box with no IPv6 has no tcp6). Any other
+# argument exits 64 with nothing printed. The host holds what comes back to
+# its exact shape again: the box can replace this program (O-2).
 _OPEN_PROBE_PY='import sys
-if sys.argv[1:] != ["ok"]:
+HEX = b"0123456789ABCDEF"
+A = sys.argv[1:]
+if len(A) != 3 or A[0] != "listen":
     sys.exit(64)
-sys.stdout.write("ok\n")'
+out = ["ok"]
+seen = set()
+for path, width in ((A[1], 8), (A[2], 32)):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(8388608)
+    except OSError:
+        continue
+    for line in data.split(b"\n"):
+        w = line.split()
+        if len(w) < 4 or w[3] != b"0A":
+            continue
+        la = w[1]
+        if len(la) != width + 5 or la[width:width + 1] != b":":
+            continue
+        addr = la[:width]
+        port = la[width + 1:]
+        if addr.translate(None, HEX) or port.translate(None, HEX):
+            continue
+        row = addr.decode("ascii") + " " + port.decode("ascii")
+        if row in seen or len(seen) >= 4096:
+            continue
+        seen.add(row)
+        out.append(row)
+out.append("end")
+sys.stdout.write("\n".join(out) + "\n")'
+
+# The answer of the open-time exec: at most _OPEN_PROBE_MAX bytes, a
+# listener counted on these addresses only (D-14), the ports of the
+# listing shown at most _OPEN_LIST_MAX at a time. The addresses are the
+# words of /proc/net/tcp and tcp6, little-endian, true on amd64 and arm64,
+# the two arches the image ships: 127.0.0.1, 0.0.0.0, ::1, :: and
+# ::ffff:127.0.0.1, the five a forward reaches. Docker's DNS on 127.0.0.11
+# and a server on the box's network address alone are left out, since a
+# forward cannot reach them either.
+_OPEN_PROBE_MAX=262144
+_OPEN_LIST_MAX=20
 
 # Running, id, start time and the cage of a box, in one inspect (A1-7).
 _OPEN_INSPECT_FMT='{{.State.Running}}|{{.Id}}|{{.State.StartedAt}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}caged{{end}}{{end}}'
@@ -12543,6 +12588,7 @@ _open_help() {
   echo -e "  ${BOLD}cleat open${RESET}: reach a server in the box from your browser"
   echo ""
   echo -e "  ${BOLD}USAGE${RESET}"
+  echo -e "    cleat open                       List what listens in the box"
   echo -e "    cleat open ${DIM}<port>${RESET}                Forward a port of the box to this machine"
   echo -e "    cleat open ${DIM}<hostport>:<port>${RESET}     Choose the port on this machine"
   echo -e "    cleat open --box ${DIM}<name> <port>${RESET}   A named box ${DIM}(a bare number is a port)${RESET}"
@@ -12605,7 +12651,8 @@ cmd_open() {
   fi
   if [ -z "$spec" ]; then
     [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
-    _open_refuse "cleat open takes a port in the box, such as cleat open 3000."
+    _open_list "$box" "$no_browser"
+    exit 0
   fi
   case "$spec" in
     *://*)
@@ -12979,22 +13026,24 @@ _open_no_box() {                         # <box>
   _open_refuse "Docker isn't running." "$h"
 }
 
-# The open-time exec (K3): the box's own /usr/bin/python3 runs a program that
-# answers ok. Only that answer with a status of 0 passes. What the box writes
-# is read by an external reader into a file of this host, at most
-# _OPEN_PROBE_MAX + 1 bytes. It is judged as bytes before any of it is read
-# into the shell: an answer over the bound, a byte outside the answer's own
-# set (a NUL, an escape) or anything but the exact answer reads as no usable
-# python3. None of it is ever printed and no warning of bash can name it (a
-# NUL is never read into a variable).
-_OPEN_PROBE_MAX=64
-_open_probe() {                          # <container id> <scratch file>
-  local out="" rc="" ok=1
+# The open-time exec (K3, A1-49 to A1-51): the box's own /usr/bin/python3 runs
+# _OPEN_PROBE_PY. What the box writes is read by an external reader into a
+# file of this host, at most _OPEN_PROBE_MAX + 1 bytes. It is judged as bytes
+# before any of it is read into the shell: a status that is not 0, an answer
+# over the bound, a byte outside the answer's own set (a NUL, an escape, a
+# lower case letter) or an answer that does not begin with the line ok and
+# end with the line end reads as no usable python3 (rc 1). None of it is
+# ever printed and no warning of bash can name it (a NUL is never read into
+# a variable). Between those two lines every row is held to its exact shape
+# and the rest is dropped without a word (_open_listen_parse). <port> is the
+# box port of a forward, or empty for the listing.
+_open_probe() {                          # <container id> <scratch file> <port>
+  local rc="" ok=1
   _open_probe_run "$1" "$2" | head -c "$((_OPEN_PROBE_MAX + 1))" > "$2.out" 2>/dev/null || true
   IFS= read -r rc < "$2" 2>/dev/null || true
-  if [ "$rc" = 0 ] && [ "$(_path_size "$2.out")" = 3 ] && _open_bytes_only "$2.out" 'ok\n'; then
-    out="$(cat "$2.out" 2>/dev/null)" || out=""
-    [ "$out" != ok ] || ok=0
+  if [ "$rc" = 0 ] && [ "$(_path_size "$2.out")" -le "$_OPEN_PROBE_MAX" ] \
+    && _open_bytes_only "$2.out" 'okend0123456789ABCDEF \n'; then
+    if _open_listen_parse "$2.out" "${3:-}"; then ok=0; fi
   fi
   rm -f "$2" "$2.out" "$2.out.left" 2>/dev/null || true
   return "$ok"
@@ -13007,9 +13056,54 @@ _open_bytes_only() {                     # <file> <set>
   [ ! -s "$1.left" ]
 }
 
+# The parse of the answer (D-14, O-2): the line ok first, the line end last
+# and nothing after it, else rc 1. Between them a row counts only as
+# <address> <port>: the address one of the five named above _OPEN_PROBE_MAX,
+# spelled out whole, the port four hex digits that make 1 to 65535.
+# Every other row is dropped. Sets _OPEN_L_PORTS to the distinct ports in
+# ascending order, one integer each, separated by spaces. _OPEN_L_WANT is
+# set to 1 when <port> is among them. Only these integers ever leave here.
+_open_listen_parse() {                   # <answer file> <port or empty>
+  local line a p n=0 ended=0 ports=""
+  _OPEN_L_PORTS=""
+  _OPEN_L_WANT=0
+  while IFS= read -r line; do
+    n=$((n + 1))
+    if [ "$ended" = 1 ]; then return 1; fi
+    if [ "$n" = 1 ]; then
+      [ "$line" = ok ] || return 1
+      continue
+    fi
+    if [ "$line" = end ]; then ended=1; continue; fi
+    a="${line%% *}"
+    p="${line#* }"
+    [ "$a $p" = "$line" ] || continue
+    case "$a$p" in '' | *[!0123456789ABCDEF]*) continue ;; esac
+    [ "${#p}" = 4 ] || continue
+    case "$a" in
+      0100007F | 00000000 | 00000000000000000000000001000000) ;;
+      00000000000000000000000000000000 | 0000000000000000FFFF00000100007F) ;;
+      *) continue ;;
+    esac
+    p=$((16#$p))
+    [ "$p" -ge 1 ] && [ "$p" -le 65535 ] || continue
+    ports="$ports$p"$'\n'
+  done < "$1"
+  [ "$ended" = 1 ] || return 1
+  if [ -n "$ports" ]; then
+    ports="$(sort -n -u <<< "$ports")"
+    _OPEN_L_PORTS=" ${ports//$'\n'/ } "
+  fi
+  case "$_OPEN_L_PORTS" in *" ${2:-x} "*) _OPEN_L_WANT=1 ;; esac
+  _OPEN_L_PORTS="${_OPEN_L_PORTS# }"
+  _OPEN_L_PORTS="${_OPEN_L_PORTS% }"
+  return 0
+}
+
 _open_probe_run() {                      # <container id> <scratch file>
   local rc=0
-  _run_bounded "$_OPEN_PROBE_SECS" docker exec -u coder "$1" /usr/bin/python3 -I -S -c "$_OPEN_PROBE_PY" ok 2>/dev/null || rc=$?
+  _run_bounded "$_OPEN_PROBE_SECS" docker exec -u coder "$1" /usr/bin/python3 -I -S -c "$_OPEN_PROBE_PY" \
+    listen /proc/net/tcp /proc/net/tcp6 2>/dev/null || rc=$?
   printf '%s\n' "$rc" > "$2"
 }
 
@@ -13070,10 +13164,12 @@ _open_interrupted() {                    # <exit status>
   exit "$1"
 }
 
-# `cleat open [<host port>:]<box port>`: everything after the arguments.
-_open_forward() {                        # <box> <box port> <host port or empty> <no browser 0|1>
-  local box="$1" bport="$2" hport="$3" nob="$4" out="" rc=0 py dk self nonce first last line
-  local f n max hp fam w1 w2 w3 ctx=""
+# The box of a forward or a listing is there and running (C-8, A1-7, A1-8,
+# N1 f of round 3): Docker reachable, one inspect, the box running. Sets
+# what _open_target and _open_parse_inspect set, or refuses with the line
+# that names what to do.
+_open_box_up() {                         # <box>
+  local box="$1" out="" rc=0
   _open_target "$box"
   if [ -n "${_CLEAT_DOCKER_LOST:-}" ]; then
     _open_refuse "cleat open needs Docker, which cleat cannot reach. See above."
@@ -13092,6 +13188,24 @@ _open_forward() {                        # <box> <box port> <host port or empty>
     fi
     _open_refuse "Box \"$box\" is stopped." "Start a session with: cleat start $box"
   fi
+  return 0
+}
+
+# The forwards dir of the box and its logs, made for this user alone, or the
+# refusal of a state that cannot be kept.
+_open_dirs() {                           # <box>
+  if ! ( umask 077 && mkdir -p "$_OPEN_FW" "$_OPEN_RUN/logs" ) 2>/dev/null \
+    || [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || [ -L "$_OPEN_RUN/logs" ]; then
+    _open_refuse "cleat open cannot keep its state for box \"$1\" on this machine."
+  fi
+  return 0
+}
+
+# `cleat open [<host port>:]<box port>`: everything after the arguments.
+_open_forward() {                        # <box> <box port> <host port or empty> <no browser 0|1>
+  local box="$1" bport="$2" hport="$3" nob="$4" rc=0 py dk self nonce first last line
+  local f n max hp fam w1 w2 w3 ctx=""
+  _open_box_up "$box"
   if ! _box_has_attached_session "$_OPEN_CNAME"; then
     if [ "$box" = main ]; then
       _open_refuse "No session runs in box \"main\". A forward lives only while one does." \
@@ -13114,10 +13228,7 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   case "$dk" in /*) ;; *) _open_refuse "Docker isn't installed." "Install it with: $(_docker_install_hint)" ;; esac
   self="$(_open_self)"
   [ -f "$self" ] || _open_refuse "cleat open cannot find its own program to run the forward."
-  if ! ( umask 077 && mkdir -p "$_OPEN_FW" "$_OPEN_RUN/logs" ) 2>/dev/null \
-    || [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ] || [ -L "$_OPEN_RUN/logs" ]; then
-    _open_refuse "cleat open cannot keep its state for box \"$box\" on this machine."
-  fi
+  _open_dirs "$box"
   _cap_watcher_log "$_OPEN_LOG" "$_OPEN_RUN/logs" > /dev/null
   _open_lock_box "$box"
   _open_sweep_stale "$_OPEN_FW"
@@ -13150,7 +13261,7 @@ _open_forward() {                        # <box> <box port> <host port or empty>
     _open_refuse "$_OPEN_MAX_FORWARDS forwards are open on this machine, the most cleat allows." \
       "Close one in its project with: cleat open --close <port>"
   fi
-  if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$"; then
+  if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$" "$bport"; then
     _open_refuse "Box \"$box\" has no usable /usr/bin/python3." "cleat open needs it in the box."
   fi
   nonce="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')" || nonce=""
@@ -13195,6 +13306,10 @@ _open_forward() {                        # <box> <box port> <host port or empty>
       fi
       _open_unlock
       _open_show "$box" "$bport" "$hp" "$hport" "$_OPEN_I_CAGED" "$nob" new
+      # The open-time exec saw nothing listen on the port (A1-51, N1 e).
+      if [ "$_OPEN_L_WANT" = 0 ]; then
+        _open_say warn "Nothing listens on port $bport in box \"$box\" yet. It connects once it does."
+      fi
       return 0 ;;
   esac
   case "$w2" in
@@ -13212,6 +13327,80 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   esac
   _open_refuse "The forward did not come up." "Its log: $_OPEN_LOG"
 }
+
+# `cleat open` with no port (A1-49 to A1-51, O-1 to O-7, K3, K16, N1 of
+# round 3): the live forwards of the box, read from this host's own state,
+# then what listens in the box and is not forwarded yet, each as the command
+# that opens it, at most _OPEN_LIST_MAX and then how many more. The ports
+# come from the open-time exec, parsed to integers. 3128 is never listed
+# for a caged box: it is the egress relay's (O-3). Exactly one listener not
+# forwarded, a person at a terminal and a session in the box: it asks
+# whether to open it, default yes. A yes goes on as cleat open <port>.
+# With no session it still lists and names how to start one. It needs a
+# running box, as a forward does. Exit 0 in every case it lists.
+_open_list() {                           # <box> <no browser 0|1>
+  local box="$1" nob="$2" f p fwd="" fports=" " left="" nl=0 shown=0 sess=1 q
+  _open_box_up "$box"
+  _open_dirs "$box"
+  _box_has_attached_session "$_OPEN_CNAME" || sess=0
+  if ! _open_probe "$_OPEN_I_ID" "$_OPEN_FW/.probe.$$" ""; then
+    _open_refuse "Box \"$box\" has no usable /usr/bin/python3." "cleat open needs it in the box."
+  fi
+  for f in "$_OPEN_FW"/*.fwd; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    _open_fwd_state "$f"
+    case "$_OPEN_F_STATE" in
+      live | unknown)
+        fwd="$fwd$_OPEN_F_BPORT $_OPEN_F_HOST"$'\n'
+        fports="$fports$_OPEN_F_BPORT " ;;
+    esac
+  done
+  for p in $_OPEN_L_PORTS; do
+    case "$fports" in *" $p "*) continue ;; esac
+    if [ "$p" = "$_EGRESS_SHIM_PORT" ] && [ "$_OPEN_I_CAGED" = caged ]; then continue; fi
+    left="$left $p"
+    nl=$((nl + 1))
+  done
+  if [ -n "$fwd" ]; then
+    _open_say info "Forwarded from box \"$box\":"
+    fwd="$(sort -n <<< "$fwd")"
+    while read -r p f; do
+      [ -n "$f" ] || continue
+      _open_say _open_row "http://localhost:$f → port $p"
+    done <<< "$fwd"
+  fi
+  if [ "$nl" = 1 ] && [ "$sess" = 1 ] && _open_at_terminal; then
+    p="${left# }"
+    q="Open port $p of box \"$box\" in your browser?"
+    if [ "$nob" = 1 ]; then q="Forward port $p of box \"$box\" to this machine?"; fi
+    if _ui_ask y "$q"; then
+      _open_forward "$box" "$p" "" "$nob"
+      return 0
+    fi
+  fi
+  if [ "$nl" = 0 ]; then
+    if [ -z "$fwd" ]; then _open_say info "Nothing listens in box \"$box\" yet."; fi
+  else
+    _open_say info "Listening in box \"$box\":"
+    for p in $left; do
+      [ "$shown" -lt "$_OPEN_LIST_MAX" ] || break
+      _open_say _open_row "cleat open $(_open_box_flag "$box")$p"
+      shown=$((shown + 1))
+    done
+    if [ "$nl" -gt "$shown" ]; then _open_say _open_row "and $((nl - shown)) more."; fi
+  fi
+  if [ "$sess" = 0 ]; then
+    if [ "$box" = main ]; then
+      _open_say _open_dim "A forward needs a session in the box: cleat resume, or cleat shell"
+    else
+      _open_say _open_dim "A forward needs a session in the box: cleat resume $box, or cleat shell $box"
+    fi
+  fi
+  return 0
+}
+
+# A row of the listing, under the line that names what it lists.
+_open_row() { printf '      %s\n' "$1"; }
 
 # The lines of a forward that is up (A1-9, A1-11, A1-13, K18, K23): the
 # remap or low-port line, the caged line, the URL, the browser, the lifetime
@@ -42903,7 +43092,7 @@ cmd_help() {
   echo -e "    ${GREEN}shell${RESET}   ${DIM}[box]${RESET}      Open bash in the container"
   echo -e "    ${GREEN}login${RESET}   ${DIM}[box]${RESET}      Authenticate with Anthropic team account"
   echo -e "    ${GREEN}logs${RESET}    ${DIM}[box]${RESET}      Tail container logs"
-  echo -e "    ${GREEN}open${RESET}    ${DIM}<port>${RESET}     Reach a server in the box from your browser"
+  echo -e "    ${GREEN}open${RESET}    ${DIM}[port]${RESET}     Reach a server in the box from your browser"
   echo ""
   echo -e "  ${BOLD}INFO${RESET}"
   echo -e "    ${GREEN}status${RESET}             Show this project's boxes, auth & caps"

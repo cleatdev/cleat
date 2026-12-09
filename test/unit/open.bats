@@ -1081,7 +1081,6 @@ _open_refused_as() {
 
 @test "open: every refused form says its one line and calls no docker (A1-5, C-7, C-11, 4.1.2, 4.1.6)" {
   use_docker_stub
-  _open_refused_as "cleat open takes a port in the box, such as cleat open 3000."
   _open_refused_as "cleat open takes a port in the box, such as cleat open 3000." https://x
   run cmd_open https://x
   assert_line --index 1 "    Links from the box reach your browser through the browser bridge."
@@ -1485,6 +1484,224 @@ _open_fake_fwd() {                       # <cname> <box port> <nonce>
   assert_output "0"
 }
 
+# ── the listing (round 3) ───────────────────────────────────────────────────
+#
+# cmd_open with no port runs the real in-box program of the open-time exec
+# over a fixture of test/fixtures/open_proc (OPEN_EXEC_PROC). What it prints
+# must be exactly the listing of the ports of the fixture's expect file.
+
+# The lines of a listing of box main that shows the ports $1 (none: the
+# line that nothing listens).
+_open_listing_of() {                     # <ports>
+  local p
+  if [ -z "$1" ]; then
+    printf '  ▸ Nothing listens in box "main" yet.'
+    return 0
+  fi
+  printf '  ▸ Listening in box "main":'
+  for p in $1; do printf '\n      cleat open %s' "$p"; done
+}
+
+# A fixture of one listener on 127.0.0.1 of port $1, in $TEST_TEMP/one.
+_open_proc_one() {
+  mkdir -p "$TEST_TEMP/one"
+  printf '  sl  local_address rem_address   st\n   0: 0100007F:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000 0 1\n' "$1" \
+    > "$TEST_TEMP/one/tcp"
+  export OPEN_EXEC_PROC="$TEST_TEMP/one"
+}
+
+@test "open: the listing prints only the integers it parsed from each hostile fixture, never a byte of it (N1, N2, O-2, D-14)" {
+  local fx
+  _open_box
+  for fx in nonhex control port0 portffff fivehex addrlen notlisten dns11 mapped wildcard cage3128 none; do
+    export OPEN_EXEC_PROC="$FX/open_proc/$fx"
+    : > "$DOCKER_CALLS"
+    run cmd_open
+    assert_success
+    assert_output "$(_open_listing_of "$(cat "$FX/open_proc/$fx/expect")")"
+    # One inspect and one exec, nothing started.
+    run grep -c "docker exec" "$DOCKER_CALLS"
+    assert_output "1"
+  done
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+  run test -e "$OPEN_RUN/logs/open.log"
+  assert_failure
+}
+
+@test "open: the host holds each row of the answer to its exact shape when the box replaced the program (N1 b, O-2)" {
+  _open_box
+  printf '%s\n' ok "0100007F 0BB8" "0100007F 00BB8" "0100007F  0BB9" "0100007F 0BBD 0BBE" \
+    "0100007FF 0BBC" "0B00007F 0BBB" "0100007F 0000" "0100007F" " 0BBF" ok "0000000000000000FFFF00000100007F FFFF" \
+    "000000000000000000000000000000000 0BC0" end > "$TEST_TEMP/rows.raw"
+  export OPEN_EXEC_PROBE_RAW="$TEST_TEMP/rows.raw"
+  run cmd_open
+  assert_success
+  assert_output "$(_open_listing_of "3000 65535")"
+}
+
+@test "open: the listing reads 2 MiB of rows and shows the three that listen where a forward reaches (N2, O-1)" {
+  _open_box
+  python3 "$FX/open_proc/make_big.py" "$TEST_TEMP/big"
+  run test "$(wc -c < "$TEST_TEMP/big/tcp")" -ge 2097152
+  assert_success
+  export OPEN_EXEC_PROC="$TEST_TEMP/big"
+  run cmd_open
+  assert_success
+  assert_output "$(_open_listing_of "5173 8000 65535")"
+}
+
+@test "open: 3128 is never listed for a caged box and is listed for a box without the cage (O-3, N1 c)" {
+  _open_box main caged
+  export OPEN_EXEC_PROC="$FX/open_proc/cage3128"
+  run cmd_open
+  assert_success
+  assert_output "$(_open_listing_of "5173")"
+}
+
+@test "open: the listing shows 20 commands and then how many more (N1 c, O-4)" {
+  local p
+  _open_box
+  export OPEN_EXEC_PROC="$FX/open_proc/many"
+  run cmd_open
+  assert_success
+  assert_line --index 0 '  ▸ Listening in box "main":'
+  for p in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
+    assert_line --index $((p + 1)) "      cleat open $((6000 + p))"
+  done
+  assert_line --index 21 "      and 5 more."
+  assert_equal "${#lines[@]}" 22
+}
+
+@test "open: the listing puts the live forwards of the box first and leaves their ports out below (O-7, N1 c)" {
+  _open_box
+  _open_fake_fwd "$OPEN_CN" 5173 "$(printf '%032x' 521)"
+  # A forward of another box is not this box's.
+  _open_fake_fwd "cleat-other-00000001" 8000 "$(printf '%032x' 522)"
+  export OPEN_EXEC_PROC="$FX/open_proc/wildcard"
+  run cmd_open
+  assert_success
+  assert_output '  ▸ Forwarded from box "main":
+      http://localhost:5173 → port 5173
+  ▸ Listening in box "main":
+      cleat open 4000
+      cleat open 8000
+      cleat open 8001'
+}
+
+@test "open: the listing of a named box and of a box with no session names how to start one and asks nothing (N1 f, D-12)" {
+  _open_box
+  _open_more_box dev
+  rm -f "$CLEAT_RUN_DIR/$(container_name_for "$(resolve_project "")" dev)/.attached.$OPEN_SESS"
+  _open_at_terminal() { return 0; }
+  export OPEN_EXEC_PROC="$FX/open_proc/nonhex"
+  run cmd_open --box dev < /dev/null
+  assert_success
+  assert_output '  ▸ Listening in box "dev":
+      cleat open --box dev 5173
+    A forward needs a session in the box: cleat resume dev, or cleat shell dev'
+  rm -f "$OPEN_RUN/.attached.$OPEN_SESS"
+  run cmd_open < /dev/null
+  assert_success
+  assert_output '  ▸ Listening in box "main":
+      cleat open 5173
+    A forward needs a session in the box: cleat resume, or cleat shell'
+}
+
+@test "open: the listing of a missing box, a stopped box and Docker down says what cleat open <port> says (N1 f, C-8)" {
+  _open_box
+  run cmd_open
+  assert_success
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  run cmd_open
+  assert_failure
+  assert_output "  ✖ No box is running for this project. Start one with: cleat"
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "false|$OPEN_CID|$OPEN_T0|"
+  run cmd_open
+  assert_failure
+  assert_output '  ✖ Box "main" is stopped. Start a session with: cleat'
+  _autostart_pick() { echo engine-linux; }
+  _autostart_hint() { echo "sudo systemctl start docker"; }
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  DOCKER_EXIT_CODE=1 run cmd_open
+  assert_failure
+  assert_line --index 0 "  ✖ Docker isn't running."
+  assert_line --index 1 "    Start it with: sudo systemctl start docker"
+  export OPEN_EXEC_NOPY=1
+  mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "true|$OPEN_CID|$OPEN_T0|"
+  run cmd_open
+  assert_failure
+  assert_output '  ✖ Box "main" has no usable /usr/bin/python3.
+    cleat open needs it in the box.'
+}
+
+@test "open: one listener at a terminal is asked about with default yes: Enter alone forwards it (O-6, N1 d, concept/48)" {
+  _open_box
+  _open_box_port
+  _open_proc_one "$OPEN_BP"
+  _open_at_terminal() { return 0; }
+  _host_open_cmd() { echo ""; }
+  run cmd_open <<< ""
+  assert_success
+  run test -e "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_success
+  run cmd_open --close "$OPEN_BP"
+  assert_success
+  run cmd_open <<< ""
+  assert_success
+  assert_output --partial "    Open port $OPEN_BP of box \"main\" in your browser? [Y/n] "
+  _open_fwd_port "$OPEN_BP"
+  assert_output --partial "http://localhost:$OPEN_HP"
+  assert_output --partial "    Open the link above in your browser."
+  refute_output --partial "Listening in box"
+}
+
+@test "open: no, the end of input or no terminal at the question each list the one listener and forward nothing (O-6, N1 d)" {
+  _open_box
+  _open_box_port
+  _open_proc_one "$OPEN_BP"
+  _host_open_cmd() { echo ""; }
+  # Off a terminal nothing is asked.
+  run cmd_open < /dev/null
+  assert_success
+  assert_output "$(_open_listing_of "$OPEN_BP")"
+  _open_at_terminal() { return 0; }
+  run cmd_open <<< "n"
+  assert_success
+  assert_line --index 0 --partial "    Open port $OPEN_BP of box \"main\" in your browser? [Y/n] "
+  assert_line --index 0 --partial '  ▸ Listening in box "main":'
+  assert_line --index 1 "      cleat open $OPEN_BP"
+  run cmd_open < /dev/null
+  assert_success
+  assert_line --index 1 "      cleat open $OPEN_BP"
+  run _open_no_state "$OPEN_BP"
+  assert_success
+  # With --no-browser the question asks to forward. A y forwards.
+  run cmd_open --no-browser <<< "y"
+  assert_success
+  assert_output --partial "    Forward port $OPEN_BP of box \"main\" to this machine? [Y/n] "
+  _open_fwd_port "$OPEN_BP"
+  # Its port forwarded, the box has no listener left to ask about.
+  run cmd_open <<< ""
+  assert_success
+  assert_output "  ▸ Forwarded from box \"main\":
+      http://localhost:$OPEN_HP → port $OPEN_BP"
+}
+
+@test "open: a forward of a port nothing listens on yet comes up and says so on one line (A1-51, N1 e)" {
+  _open_box
+  _open_box_port
+  export OPEN_EXEC_PROC="$FX/open_proc/none"
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  assert_line --index 1 "http://localhost:$OPEN_HP"
+  assert_line --index 5 "  ! Nothing listens on port $OPEN_BP in box \"main\" yet. It connects once it does."
+  assert_equal "${#lines[@]}" 6
+  run _open_echo_is "it-connects-once-it-does"
+  assert_success
+}
+
 # Another running box <box> of the project of _open_box, with a session.
 _open_more_box() {                       # <box>
   local cn
@@ -1587,15 +1804,17 @@ _open_more_box() {                       # <box>
   local raw
   _open_box
   # A NUL inside the answer: bash would drop it from a capture and warn.
-  printf 'o\000k\n' > "$TEST_TEMP/nul.raw"
+  printf 'o\000k\nend\n' > "$TEST_TEMP/nul.raw"
   # Megabytes with no newline.
   python3 -c 'import sys; sys.stdout.write("ok" * (3 * 1024 * 1024))' > "$TEST_TEMP/big.raw"
   # An escape sequence. Then the answer with an escape after it.
   printf '\033]0;owned\007\033[2Jok\n' > "$TEST_TEMP/esc.raw"
   printf 'ok\033[31m\n' > "$TEST_TEMP/esc2.raw"
-  # The answer and a line more.
+  # No end, a line after the end, a row with an escape inside the frame.
   printf 'ok\nok\n' > "$TEST_TEMP/two.raw"
-  for raw in nul big esc esc2 two; do
+  printf 'ok\nend\n0100007F 0BB8\n' > "$TEST_TEMP/after.raw"
+  printf 'ok\n0100007F 0BB8\033[2J\nend\n' > "$TEST_TEMP/rowesc.raw"
+  for raw in nul big esc esc2 two after rowesc; do
     export OPEN_EXEC_PROBE_RAW="$TEST_TEMP/$raw.raw"
     run cmd_open --no-browser 3000
     assert_failure
@@ -1604,8 +1823,9 @@ _open_more_box() {                       # <box>
     run ls -A "$OPEN_RUN/forwards"
     assert_output ""
   done
-  # The exact answer passes: the stand-in answers ok and the forward starts.
-  printf 'ok\n' > "$TEST_TEMP/ok.raw"
+  # The exact answer passes: the stand-in answers ok and end and the
+  # forward starts.
+  printf 'ok\nend\n' > "$TEST_TEMP/ok.raw"
   export OPEN_EXEC_PROBE_RAW="$TEST_TEMP/ok.raw"
   _open_box_port
   run cmd_open --no-browser "$OPEN_BP"

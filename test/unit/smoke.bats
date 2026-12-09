@@ -4162,13 +4162,35 @@ _dk_run() {                              # <PATH> <args...>
 # The verb under strict mode. A box that does not exist is an inspect the
 # stub answers with an error while docker info answers (fixture mode).
 
-@test "smoke: cleat open with no port says it takes one and calls no docker" {
+@test "smoke: cleat open with no port and no box running names the command that starts one" {
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
   cd "$TEST_TEMP"
   run cleat_bin_timeout 30 open
   assert_failure
-  assert_output "  ✖ cleat open takes a port in the box, such as cleat open 3000."
-  run cat "$DOCKER_CALLS"
-  assert_output ""
+  assert_output "  ✖ No box is running for this project. Start one with: cleat"
+  run grep -c "docker exec" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "smoke: cleat open with no port lists what listens in a running box" {
+  local proj="$TEST_TEMP/proj" cname fmt cid
+  cid="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  mkdir -p "$proj" "$TEST_TEMP/pids"
+  cname="$(_smoke_resolve "$proj")"
+  cname="${cname%%$'\t'*}"
+  fmt='{{.State.Running}}|{{.Id}}|{{.State.StartedAt}}|{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}caged{{end}}{{end}}'
+  mock_docker_inspect_field "$cname" "$fmt" "true|$cid|2026-12-08T10:00:00Z|"
+  export DOCKER_STUB_EXEC_SCRIPT="$PROJECT_ROOT/test/fixtures/open_exec" OPEN_EXEC_ID="$cid"
+  export OPEN_EXEC_PIDS="$TEST_TEMP/pids" OPEN_EXEC_PROC="$PROJECT_ROOT/test/fixtures/open_proc/wildcard"
+  cd "$proj"
+  run cleat_bin_timeout 30 open < /dev/null
+  assert_success
+  assert_output '  ▸ Listening in box "main":
+      cleat open 4000
+      cleat open 5173
+      cleat open 8000
+      cleat open 8001
+    A forward needs a session in the box: cleat resume, or cleat shell'
 }
 
 @test "smoke: cleat open 3000 with no box running names the command that starts one" {

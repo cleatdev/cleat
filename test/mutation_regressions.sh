@@ -29664,7 +29664,7 @@ try "open_max_forwards" "a ninth live forward on this machine is refused" "$CLI"
 # K3: the open-time exec proves the box's python3.
 cat > "$SED_TMP" << 'SED'
 /^_open_forward()/,/^}$/{
-  s/^  if ! _open_probe "[$]_OPEN_I_ID" "[$]_OPEN_FW\/.probe.[$][$]"; then$/  if false; then/
+  s/^  if ! _open_probe "[$]_OPEN_I_ID" "[$]_OPEN_FW\/.probe.[$][$]" "[$]bport"; then$/  if false; then/
 }
 SED
 try "open_probe_box_python" "a box without a usable /usr/bin/python3 is refused" "$CLI" "$OPEN_BATS"
@@ -29732,7 +29732,7 @@ try "open_host_lock_cap" "eight opens of eight boxes at once against a cap of 3"
 # bound before any of it is read into the shell.
 cat > "$SED_TMP" << 'SED'
 /^_open_probe()/,/^}$/{
-  s/^  if \[ "[$]rc" = 0 \] && \[ "[$](_path_size "[$]2\.out")" = 3 \] && _open_bytes_only "[$]2\.out" 'ok\\n'; then$/  if [ "$rc" = 0 ]; then/
+  s/^    && _open_bytes_only "[$]2\.out" 'okend0123456789ABCDEF \\n'; then$/    ; then/
 }
 SED
 try "open_probe_bytes" "the answer of the open-time exec is read with a bound and as bytes" "$CLI" "$OPEN_BATS"
@@ -29838,6 +29838,63 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_interrupt_exit_130" "Ctrl-C while the command waits tells the supervisor to stop" "$CLI" "$OPEN_BATS"
+
+# N2 of round 3, the listing. A row of another state than LISTEN is no
+# listener (D-14).
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_PROBE_PY='/,/^sys\.stdout\.write/{
+  s/^        if len(w) < 4 or w\[3\] != b"0A":$/        if len(w) < 4:/
+}
+SED
+try "open_listing_state_listen" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# N2: 3128 is the egress relay of a caged box and never listed for it (O-3).
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  /^    if \[ "[$]p" = "[$]_EGRESS_SHIM_PORT" \] && \[ "[$]_OPEN_I_CAGED" = caged \]; then continue; fi$/d
+}
+SED
+try "open_listing_hides_cleat_port" "3128 is never listed for a caged box" "$CLI" "$OPEN_BATS"
+
+# N2: a port is 1 to 65535.
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  s/^    \[ "[$]p" -ge 1 \] && \[ "[$]p" -le 65535 \] || continue$/    [ "$p" -le 65535 ] || continue/
+}
+SED
+try "open_listing_port_range" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# N2: only the five addresses a forward reaches count (D-14).
+cat > "$SED_TMP" << 'SED'
+/^_open_listen_parse()/,/^}$/{
+  s/^      \*) continue ;;$/      *) ;;/
+}
+SED
+try "open_listing_loopback_only" "the listing prints only the integers it parsed from each hostile fixture" "$CLI" "$OPEN_BATS"
+
+# N2: at most 20 commands, then how many more.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  s/^      \[ "[$]shown" -lt "[$]_OPEN_LIST_MAX" \] || break$/      :/
+}
+SED
+try "open_listing_cap" "the listing shows 20 commands and then how many more" "$CLI" "$OPEN_BATS"
+
+# N2, O-6, concept/48: the question of the one listener defaults to yes.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  s/^    if _ui_ask y "[$]q"; then$/    if _ui_ask n "$q"; then/
+}
+SED
+try "open_ask_default_yes" "one listener at a terminal is asked about with default yes" "$CLI" "$OPEN_BATS"
+
+# N1 e, A1-51: a forward of a port nothing listens on says so.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^        _open_say warn "Nothing listens on port .*$/        :/
+}
+SED
+try "open_nothing_listens_line" "a forward of a port nothing listens on yet comes up and says so" "$CLI" "$OPEN_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

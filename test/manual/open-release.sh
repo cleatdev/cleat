@@ -112,12 +112,16 @@ the relay passes 3000 over, which a bind alone would not on a Mac. Then the same
 socket.socket(socket.AF_INET6) bound to (\"::\", 3000). Expected the same."
 
 or_step M11 "macOS: each engine" \
-"K16: a program that comes later. cleat open 3000 first (a box that serves 3000), then on
-the Mac: python3 -m http.server 3000 --bind 0.0.0.0.
-Note: whether the second program starts at all and which one curl http://localhost:3000
-reaches. The docs say a program that later listens on the same port with a wildcard
-address can lose its localhost clients to the box.
-Expected: recorded. A result other than the docs say goes to the lead."
+"K16: a program that comes later. cleat open 3000 first (a box that serves 3000, so the
+URL line reads http://localhost:3000), then on the Mac in another terminal:
+python3 -m http.server 3000 --bind 0.0.0.0
+Then curl -s http://localhost:3000/ | head -3 and the same at the Mac's own network
+address (ipconfig getifaddr en0) and port 3000.
+Expected: the second program starts without an error (a BSD stack lets a wildcard bind
+sit beside the forward's 127.0.0.1 and ::1). curl at localhost gets the box's page, the
+forward wins. curl at the network address gets the Mac's directory listing. That is what
+the docs say: a program that later listens on the same port with a wildcard address can
+lose its localhost clients to the box. Anything else goes to the lead with what curl got."
 
 or_step M12 "macOS: a user or a VM with no Command Line Tools and no Homebrew" \
 "R-9. First run xcode-select -p. Expected: it prints an error and raises no dialog.
@@ -149,6 +153,31 @@ or_step M16 "macOS: Colima" \
 "Colima: step M2.
 Expected: as M2."
 
+or_step M17 "macOS: each engine" \
+"The listing. In a box: python3 -m http.server 8000 --bind 127.0.0.1 & and npm run dev
+(Vite on 5173). In another terminal of the project, with a session in the box:
+cleat open 5173, then cleat open alone. Then echo \$?.
+Expected: two blocks, Forwarded from box \"main\": with
+http://localhost:5173 → port 5173, then Listening in box \"main\": with cleat open 8000.
+Status 0. Then stop the session (exit the cleat shell) and cleat open again: the list,
+then the dim line A forward needs a session in the box: cleat resume, or cleat shell.
+Note: the time of cleat open alone (time cleat open), one inspect and one exec."
+
+or_step M18 "macOS: Terminal.app and iTerm2, /bin/bash 3.2" \
+"The question. In a box only one server: python3 -m http.server 8000 --bind 0.0.0.0.
+With a session in the box: cleat open alone.
+Expected: Open port 8000 of box \"main\" in your browser? [Y/n]. Enter alone opens
+http://localhost:8000 in the browser as cleat open 8000 does. Then cleat open --close 8000,
+cleat open again and n: the list with cleat open 8000, nothing opened. Then cleat open
+again and Ctrl-C at the question: the prompt comes back at once, typed keys echo, no
+forward is up (cleat open lists it again)."
+
+or_step M19 "macOS: each engine" \
+"The listing of a caged box. A box under an egress policy (cleat egress, any host) with
+one server on 5173 in it: cleat open alone.
+Expected: cleat open 5173 is listed and 3128 never is, though the egress relay listens
+on it in the box. In a box without the cage a server on 3128 is listed."
+
 or_step W1 "WSL2: Windows 11, NAT mode" \
 "The demo with the browser on Windows: step M2 in a WSL2 distro.
 Expected: the Windows default browser opens http://localhost:5173, or the line Open the
@@ -179,6 +208,10 @@ or_step W6 "WSL2: Windows 11, mirrored mode, where the machine has it" \
 "Mirrored mode (networkingMode=mirrored in .wslconfig, then wsl --shutdown): W1 to W5
 again, one note for each.
 Expected: as each of them."
+
+or_step W7 "WSL2: Windows 11, NAT mode" \
+"The listing in a WSL2 distro: step M17.
+Expected: as M17."
 
 or_step L1 "Linux desktop, rootless Docker" \
 "Steps M2 and M6 on a Linux desktop with rootless Docker.

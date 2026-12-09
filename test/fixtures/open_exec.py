@@ -12,11 +12,16 @@
 # the half never read are lost, as with the engine. The half writes straight
 # to this process's stdout and stderr.
 #
-# It also takes the open-time exec of cleat open (K3), which has no -i:
-#   exec -u coder <OPEN_EXEC_ID> /usr/bin/python3 -I -S -c <program> ok
-# It runs that program under this python with the one argument ok and exits
-# with its status, writing probe.<pid>. With OPEN_EXEC_NOPY=1 every exec
-# answers as a box with no /usr/bin/python3 does: a line on stderr, exit 127.
+# It also takes the open-time exec of cleat open (K3, A1-49), which has no -i:
+#   exec -u coder <OPEN_EXEC_ID> /usr/bin/python3 -I -S -c <program> listen /proc/net/tcp /proc/net/tcp6
+# It runs that program under this python and exits with its status, writing
+# probe.<pid>. The two files the program reads are this test's, never the
+# /proc of this machine: OPEN_EXEC_PROC=<dir> names a directory that holds
+# tcp and tcp6 (a fixture of test/fixtures/open_proc, one of them may be
+# missing). Without it the box has one listener, on 127.0.0.1 of
+# OPEN_EXEC_PORT when that is set. Nothing listens when it is not. With
+# OPEN_EXEC_NOPY=1 every exec answers as a box with no /usr/bin/python3 does:
+# a line on stderr, exit 127.
 # OPEN_EXEC_PROBE_DELAY=<seconds> holds the open-time exec that long before
 # it answers: an open held in flight. OPEN_EXEC_PROBE_RAW=<file> makes it
 # answer the bytes of that file and exit 0 without running the program: a
@@ -92,7 +97,7 @@ def main():
     probe = ["exec", "-u", "coder", os.environ.get("OPEN_EXEC_ID", "x"),
              "/usr/bin/python3", "-I", "-S", "-c"]
     args = sys.argv[1:]
-    if len(args) == 10 and args[:8] == probe and args[9] == "ok":
+    if len(args) == 12 and args[:8] == probe and args[9:] == ["listen", "/proc/net/tcp", "/proc/net/tcp6"]:
         mark("probe.%d" % me)
         delay = os.environ.get("OPEN_EXEC_PROBE_DELAY", "")
         if delay:
@@ -112,7 +117,18 @@ def main():
         if os.environ.get("OPEN_EXEC_NOPY", "") == "1":
             sys.stderr.write("exec: /usr/bin/python3: no such file or directory\n")
             os._exit(127)
-        rc = subprocess.call([sys.executable, "-I", "-S", "-c", args[8], "ok"], close_fds=True)
+        d = os.environ.get("OPEN_EXEC_PROC", "")
+        if not d:
+            d = os.path.join(os.environ.get("OPEN_EXEC_PIDS", "/nonexistent"), "proc.%d" % me)
+            os.mkdir(d)
+            rows = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+            port = os.environ.get("OPEN_EXEC_PORT", "")
+            if port:
+                rows += "   0: 0100007F:%04X 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1 1 0000000000000000 100 0 0 10 0\n" % int(port)
+            with open(os.path.join(d, "tcp"), "w") as f:
+                f.write(rows)
+        rc = subprocess.call([sys.executable, "-I", "-S", "-c", args[8], "listen",
+                              os.path.join(d, "tcp"), os.path.join(d, "tcp6")], close_fds=True)
         os._exit(rc if rc >= 0 else 128 - rc)
     if os.environ.get("OPEN_EXEC_NOPY", "") == "1" and args == want:
         drain()

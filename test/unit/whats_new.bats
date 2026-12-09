@@ -410,3 +410,155 @@ teardown() { _common_teardown; }
   assert_success
   assert_output ""
 }
+
+# ── The first showing holds for one key (2026-12-09) ─────────────────────────
+# Claude Code draws on the alternate screen from its first moment, so a note
+# that never waited was covered at once. The first showing of a piece of news
+# now waits for one key through the kit's pause. The second and the third pass.
+# One hold a launch: where the Docker gate holds the same launch its hold
+# serves both. The keys come through the seam of the kit's tests (ui_keys),
+# which counts every key read in $TEST_TEMP/kp.
+
+# The on-start steps of main from the news to the gate, in main's order.
+_news_launch() {
+  _maybe_show_release_highlight
+  _maybe_announce_docker_ready
+  _maybe_hold_release_news
+  _maybe_gate_on_docker_config
+}
+
+# A person at a terminal. What the pause drops first is noted, not read.
+_news_at_terminal() {
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _ui_drain() { _UI_DRAIN=0; echo drained >> "$TEST_TEMP/drains"; }
+  _docker_vm_memory() { echo ""; }
+}
+
+@test "whats-new hold: the first showing waits for one key, the second and the third do not" {
+  _news_at_terminal
+  ui_keys SPACE SPACE SPACE
+  _news_launch > "$TEST_TEMP/one.txt" <<< ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  run grep -c "Press any key to go on." "$TEST_TEMP/one.txt"
+  assert_output "1"
+  _news_launch > "$TEST_TEMP/two.txt" <<< ""
+  run grep -c "New in v" "$TEST_TEMP/two.txt"
+  assert_output "1"
+  run grep -c "Press any key" "$TEST_TEMP/two.txt"
+  assert_output "0"
+  _news_launch > "$TEST_TEMP/three.txt" <<< ""
+  run grep -c "New in v" "$TEST_TEMP/three.txt"
+  assert_output "1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  _news_launch > "$TEST_TEMP/four.txt" <<< ""
+  run cat "$TEST_TEMP/four.txt"
+  assert_output ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+}
+
+@test "whats-new hold: the hold stands under the news and drops what was typed before it" {
+  _news_at_terminal
+  ui_keys SPACE
+  _news_launch > "$TEST_TEMP/out.txt" <<< ""
+  run awk '/Changelog:/ { c = NR } /Press any key to go on\./ { p = NR } END { print (c && p > c) ? "UNDER" : "NOT UNDER" }' "$TEST_TEMP/out.txt"
+  assert_output "UNDER"
+  run cat "$TEST_TEMP/drains"
+  assert_output "drained"
+}
+
+@test "whats-new hold: no hold where the Docker gate holds an undersized VM and the launch takes one key" {
+  _news_at_terminal
+  _cleat_prunable_stats() { printf '0\t0'; }
+  _docker_vm_memory() { echo "8589934592"; }      # 8 GiB VM (undersized)
+  _host_total_memory() { echo "34359738368"; }    # 32 GiB host
+  _running_memory_limits_sum() { echo "0"; }
+  _is_docker_desktop() { return 0; }
+  _is_wsl() { return 1; }
+  ui_keys SPACE
+  local rest=""
+  { _maybe_check_docker_pressure; _news_launch; rest="$(cat)"; } > "$TEST_TEMP/out.txt" <<< $'\nLEFT'
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  assert_equal "$rest" "LEFT"
+  run grep -c "Docker is not tuned for Cleat" "$TEST_TEMP/out.txt"
+  assert_output "1"
+  run grep -c "New in v" "$TEST_TEMP/out.txt"
+  assert_output "1"
+  run grep -c "Press any key to go on." "$TEST_TEMP/out.txt"
+  assert_output "0"
+}
+
+@test "whats-new hold: no hold where the Docker gate holds a low swap armed after the news" {
+  _news_at_terminal
+  _cleat_prunable_stats() { printf '0\t0'; }
+  _docker_vm_memory() { echo "17179869184"; }     # 16 GiB VM (memory fine)
+  _host_total_memory() { echo "34359738368"; }
+  _running_memory_limits_sum() { echo "0"; }
+  _docker_vm_swap_bytes() { echo "1073741824"; }  # 1 GiB swap (low)
+  _docker_pool_is_vm() { return 0; }
+  _is_docker_desktop() { return 0; }
+  _is_wsl() { return 1; }
+  ui_keys SPACE
+  local rest=""
+  { _maybe_check_docker_pressure; _news_launch; rest="$(cat)"; } > "$TEST_TEMP/out.txt" <<< $'\nLEFT'
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  assert_equal "$rest" "LEFT"
+  run grep -c "Docker is not tuned for Cleat" "$TEST_TEMP/out.txt"
+  assert_output "1"
+  run grep -c "Press any key to go on." "$TEST_TEMP/out.txt"
+  assert_output "0"
+}
+
+@test "whats-new hold: the news holds by itself where the Docker gate is turned off or stands aside" {
+  _news_at_terminal
+  _cleat_prunable_stats() { printf '0\t0'; }
+  _docker_vm_memory() { echo "8589934592"; }
+  _host_total_memory() { echo "34359738368"; }
+  _running_memory_limits_sum() { echo "0"; }
+  _is_docker_desktop() { return 0; }
+  _is_wsl() { return 1; }
+  ui_keys SPACE SPACE
+  local rest=""
+  CLEAT_NO_DOCKER_GATE=1
+  { _maybe_check_docker_pressure; _news_launch; rest="$(cat)"; } > "$TEST_TEMP/out.txt" <<< "LEFT"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  assert_equal "$rest" "LEFT"
+  run grep -c "Docker is not tuned for Cleat" "$TEST_TEMP/out.txt"
+  assert_output "0"
+  # WSL2: the gate stands aside on an elastic VM, so the news holds.
+  unset CLEAT_NO_DOCKER_GATE
+  _is_wsl() { return 0; }
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  _DOCKER_GATE_PENDING=0
+  { _maybe_check_docker_pressure; _news_launch; } > "$TEST_TEMP/out2.txt" <<< ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "2"
+}
+
+@test "whats-new hold: off a terminal nothing is printed and nothing waits" {
+  _ui_drain() { _UI_DRAIN=0; }
+  _docker_vm_memory() { echo ""; }
+  ui_keys SPACE
+  # Neither stdin nor stdout a terminal (bats captures both).
+  _news_launch > "$TEST_TEMP/out.txt" <<< "LEFT"
+  run cat "$TEST_TEMP/out.txt"
+  assert_output ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  # stdout a terminal, stdin not one (cleat start </dev/null): the news is
+  # printed and counted, nothing waits.
+  _is_tty() { return 0; }
+  _news_launch > "$TEST_TEMP/out2.txt" <<< "LEFT"
+  run grep -c "New in v" "$TEST_TEMP/out2.txt"
+  assert_output "1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
+}

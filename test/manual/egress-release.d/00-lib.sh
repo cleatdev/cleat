@@ -1699,6 +1699,7 @@ reaper	Recreate it now\?	n<enter>		7001
 start-fresh	Remove container and start fresh\? \[Y/n\]	n<enter>		22816
 prune	Prune them now\?	n<enter>		24379
 docker-gate	to launch anyway	<enter>	note	24676
+news-hold	Press any key to go on\.	<space>	note	26268
 trust-caps	Trust this project('s \.cleat)?\?	n<enter>		5281 5306
 trust-setup	Run this project's setup commands\?	n<enter>		5376
 env-scaffold	Create \.cleat\.env in 	n<enter>		33745
@@ -1934,12 +1935,14 @@ mt__xrun_finish() {
       fi ;;
   esac
   [ "$jto" = 1 ] && [ -n "$end" ] && mt__check_add TIMEOUT "command timed out after $total s: $(head -1 "$base.cmd")" "" "" "$CMDREF"
-  # Every docker gate held and every unnamed offer answered n is a NOTE with its line.
+  # Every docker gate held, every hold of the release news and every unnamed offer answered n
+  # is a NOTE with its line.
   if [ -f "$base.status" ]; then
     while IFS= read -r line; do
       k="${line%%=*}"; v="${line#*=}"
       case "$k" in
         firedline.docker-gate.*) check_note "Docker config gate held the launch (Enter sent): $v" ;;
+        firedline.news-hold.*) check_note "the first showing of the release news held the launch (Space sent): $v" ;;
         firedline.unnamed-Yn.*|firedline.unnamed-yN.*) check_note "an offer no step names was answered n: $v" ;;
       esac
     done < "$base.status"

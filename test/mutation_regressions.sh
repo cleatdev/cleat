@@ -1337,6 +1337,34 @@ s/^RELEASE_HIGHLIGHT_NEWS_ID="[^"]*"/RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"/
 SED
 try "vnext_news_id_is_the_copy_number" "the id of the news is the number its first line says" "$CLI" "$WHATS_NEW_BATS"
 
+# The first showing of a piece of news holds the launch for one key. Take the
+# hold out: the first showing reads no key and the test of the three showings
+# fails.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ { /_RELEASE_NEWS_HOLD=1/d; }
+SED
+try "vnext_news_hold_taken_out" "the first showing waits for one key" "$CLI" "$WHATS_NEW_BATS"
+
+# Give the hold to the second showing: the first reads no key.
+cat > "$SED_TMP" << 'SED'
+s/if \[\[ "\$next" == "1" \]\]; then _RELEASE_NEWS_HOLD=1/if [[ "$next" == "2" ]]; then _RELEASE_NEWS_HOLD=1/
+SED
+try "vnext_news_hold_second_showing" "the first showing waits for one key" "$CLI" "$WHATS_NEW_BATS"
+
+# One hold a launch. Let the news hold where the Docker gate holds too: the
+# launch reads a key for the news and a line for the gate.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/ { /_docker_gate_holds && return 0/d; }
+SED
+try "vnext_news_hold_two_holds" "no hold where the Docker gate holds" "$CLI" "$WHATS_NEW_BATS"
+
+# Off a terminal nothing waits. Take the check of stdin out: a launch with
+# stdin redirected reads a key.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/ { /_is_interactive || return 0/d; }
+SED
+try "vnext_news_hold_off_terminal" "off a terminal nothing is printed and nothing waits" "$CLI" "$WHATS_NEW_BATS"
+
 # v1.4.1: the on-start second-install notice. All three seds are range-scoped to
 # the function body so they cannot touch the byte-identical status Install block
 # (a different function) or any other function's identical guard line.
@@ -4512,7 +4540,7 @@ try "vnext_untrust_box_scope" "removes only that box" "$CLI" "$PROVISION_BATS"
 #    non-interactive run would reach the read/banner: the "never blocks off a
 #    terminal" test must then fail (the banner leaks into piped output).
 cat > "$SED_TMP" << 'SED'
-s@  _is_interactive || return 0@  :@
+/^_docker_gate_holds()/,/^}$/ s@  _is_interactive || return 1@  :@
 SED
 try "vnext_docker_gate_interactive_only" "NON-interactive never blocks" "$CLI" "$DOCKER_GATE_BATS"
 
@@ -4520,7 +4548,7 @@ try "vnext_docker_gate_interactive_only" "NON-interactive never blocks" "$CLI" "
 #    advisory armed the gate) would still print the banner: the silent-when-unarmed
 #    test must fail.
 cat > "$SED_TMP" << 'SED'
-s@\[\[ "\${_DOCKER_GATE_PENDING:-0}" == "1" \]\] || return 0@:@
+s@\[\[ "\${_DOCKER_GATE_PENDING:-0}" == "1" \]\] || return 1@:@
 SED
 try "vnext_docker_gate_pending_guard" "silent when nothing armed" "$CLI" "$DOCKER_GATE_BATS"
 
@@ -4985,7 +5013,7 @@ try "vnext_disk_kind_wsl_order" "WSL wins even under Docker Desktop" "$CLI" "$DI
 # hold there. Delete the downgrade and the WSL launch holds: the "WSL2 downgrades
 # the hold" test fails.
 cat > "$SED_TMP" << 'SED'
-/_is_wsl && return 0/d
+/^_docker_gate_holds()/,/^}$/ { /_is_wsl && return 1/d; }
 SED
 try "vnext_wsl_gate_downgrade" "WSL2 downgrades the hold" "$CLI" "$DOCKER_GATE_BATS"
 

@@ -25928,6 +25928,11 @@ _VM_ADVISORY_SHOWN=0
 _DOCKER_GATE_PENDING=0
 _DOCKER_GATE_SUMMARY=""
 
+# Set to 1 by the release highlight at the first showing of a piece of news
+# (its count went from none to one). _maybe_hold_release_news then holds the
+# launch for one key, unless the Docker gate holds it. See there.
+_RELEASE_NEWS_HOLD=0
+
 CLAUDE_CHECK_FILE="$CLEAT_STATE_DIR/claude_update_check"
 CLAUDE_CHECK_INTERVAL=600   # 10 minutes; the lookup is a tiny GET; the only
                             # real per-check cost is one throwaway container to
@@ -26150,8 +26155,9 @@ _maybe_prompt_cli_update() {
 # repetition (not once, not forever): people miss a one-time note, and a
 # forever-repeating one trains the eye to skip the startup block where the
 # actionable drift/update/security notices live. Purely local (no network →
-# CI/offline-safe) and NEVER prompts: the update check is the only thing allowed
-# to ask at startup. State is "<news id> <shown_count>" in $LAST_SEEN_VERSION_FILE.
+# CI/offline-safe). It asks nothing and reads no key itself. The first showing
+# of a piece of news is held for one key after the on-start lines by
+# _maybe_hold_release_news (2026-12-09). State is "<news id> <shown_count>" in $LAST_SEEN_VERSION_FILE.
 # A state v1.6.0 wrote ("1.6.0 3") named its version, which is the id of its
 # news, so it reads as it stands.
 # The copy below is the maintainer's editorial "what's new" news: written by
@@ -26189,6 +26195,9 @@ _maybe_show_release_highlight() {
   local confirm=""
   [[ -f "$LAST_SEEN_VERSION_FILE" ]] && confirm=$(awk 'NR==1 {print $1" "($2+0)}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo "")
   [[ "$confirm" == "$RELEASE_HIGHLIGHT_NEWS_ID $next" ]] || return 0
+  # The first showing of this news waits for a key after the on-start lines
+  # (_maybe_hold_release_news). The second and the third pass.
+  if [[ "$next" == "1" ]]; then _RELEASE_NEWS_HOLD=1; fi
 
   # Exactly one blank line above the news, no matter what preceded it. An
   # on-start notice (the Docker pressure block) sets _ONSTART_GAP_OPEN once it
@@ -26223,6 +26232,44 @@ _maybe_show_release_highlight() {
   # pressure block follows.
   echo ""
   _ONSTART_GAP_OPEN=1
+}
+
+# The first showing of a piece of news holds the launch for one key, so the
+# news is read before Claude Code takes the screen. It was covered at once by
+# the alternate screen Claude Code draws on, so nobody read it (the
+# maintainer, 2026-12-09). The second and the third showing pass as before.
+# Called in main after the tuned or swap line and before the Docker gate: the
+# swap advisory arms the gate after the news is printed, so only there is it
+# known whether the gate holds this launch. When it does, its hold serves both
+# and this one stands aside: one hold a launch.
+#
+# Off a terminal (stdin or stdout not one) nothing waits. The key is read by
+# the kit's pause, which takes its line away again and puts the cursor back,
+# so the screen after the key is the screen with no hold. Keys typed before
+# the hold are dropped first. Ctrl-C ends cleat with 130: the traps set here
+# do what a region of the kit does (the signal only exits, the EXIT trap gives
+# the terminal back, ends the line of the hold and runs the EXIT trap of main
+# after it). The showing was counted before it was printed, so it counts as
+# shown.
+_maybe_hold_release_news() {
+  [[ "${_RELEASE_NEWS_HOLD:-0}" == "1" ]] || return 0
+  _RELEASE_NEWS_HOLD=0
+  _is_interactive || return 0
+  _docker_gate_holds && return 0
+  local _t="" _old=""
+  _t="$(trap -p EXIT)"
+  _UI_OLD_EXIT=""
+  if [ -n "$_t" ]; then eval "_ui_trap_arg ${_t#trap }"; fi
+  _old="$_UI_OLD_EXIT"
+  trap "_ui_echo_restore; printf '\\n'; ${_old:-:}" EXIT
+  trap 'exit 130' INT TERM HUP
+  _ui_echo_off
+  _UI_DRAIN=1
+  _ui_pause "    Press any key to go on."
+  _ui_echo_restore
+  trap - INT TERM HUP
+  if [ -n "$_old" ]; then trap -- "$_old" EXIT; else trap - EXIT; fi
+  return 0
 }
 
 # Fetch the newest released Claude Code version for a channel from the public
@@ -29703,14 +29750,22 @@ _maybe_announce_docker_ready() {
 # memory in _maybe_check_docker_pressure, or low/disabled swap in
 # _maybe_announce_docker_ready). A well-tuned Docker never arms it, so this stays
 # silent on every healthy start.
-_maybe_gate_on_docker_config() {
-  [[ "${_DOCKER_GATE_PENDING:-0}" == "1" ]] || return 0
+#
+# Whether it holds is _docker_gate_holds, which the hold of the release news
+# asks too, so the two never both hold one launch.
+_docker_gate_holds() {
+  [[ "${_DOCKER_GATE_PENDING:-0}" == "1" ]] || return 1
   # WSL2 memory is elastic (the VM reclaims RAM back to Windows), so a hard hold
   # on an "undersized" WSL VM is more likely a false alarm than a real block. The
-  # advisory above already printed (now .wslconfig-correct); skip only the hold.
-  _is_wsl && return 0
-  _is_interactive || return 0
-  [[ "${CLEAT_NO_DOCKER_GATE:-}" == "1" ]] && return 0
+  # advisory above already printed (now .wslconfig-correct): skip only the hold.
+  _is_wsl && return 1
+  _is_interactive || return 1
+  [[ "${CLEAT_NO_DOCKER_GATE:-}" == "1" ]] && return 1
+  return 0
+}
+
+_maybe_gate_on_docker_config() {
+  _docker_gate_holds || return 0
 
   # A prominent, full-width amber banner: the whole point is that this cannot be
   # mistaken for a passing line or scroll by unnoticed. ASCII rule off a UTF-8
@@ -41527,6 +41582,9 @@ main() {
     _maybe_check_docker_pressure
     _maybe_show_release_highlight
     _maybe_announce_docker_ready
+    # The first showing of the news waits for a key, unless the gate below
+    # holds this launch: one hold a launch (concept/21).
+    _maybe_hold_release_news
     # Last: if any advisory above flagged a genuine Docker CONFIG error, hold the
     # interactive launch on a keypress so it can't scroll by unread (concept/21).
     _maybe_gate_on_docker_config

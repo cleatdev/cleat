@@ -26006,10 +26006,17 @@ _reexec_cli() {
   # absolute path: nothing is looked up through PATH from that folder (the
   # shebang would look up bash there). It leaves the folder again in its own
   # first lines. When either path is not absolute or the folder is gone the
-  # run goes on in this process.
-  local _rx_self="${_CLEAT_SELF:-${BASH_SOURCE[0]}}" _rx_dir
+  # run goes on in this process. bash names itself by a search of PATH when
+  # it was started by a bare name, so its folder must pass the rule of a PATH
+  # entry (not under the project, not under a root a box writes), as every
+  # other tool cleat starts, or the run goes on in this process too.
+  local _rx_self="${_CLEAT_SELF:-${BASH_SOURCE[0]}}" _rx_dir _rx_bdir
   _rx_dir="$(_cleat_caller_dir)"
+  _rx_bdir="${BASH-}"
+  _rx_bdir="${_rx_bdir%/*}"
+  if [[ -z "$_rx_bdir" ]]; then _rx_bdir=/; fi
   if [[ "${BASH-}" == /* && -x "${BASH-}" && "$_rx_self" == /* && "$_rx_dir" == /* ]] \
+    && [[ -n "$(_cleat_safe_path "$_rx_bdir" "$_rx_dir" "${HOME-}" "$CLEAT_CONFIG_DIR" one)" ]] \
     && cd -- "$_rx_dir" 2>/dev/null; then
     # PWD goes along as a shell hands it on: bash takes it only when it names
     # the folder it starts in. The spelling the user had keeps the names.

@@ -29534,6 +29534,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_reexec_cd_back" "the restart after an update ran the new cleat from the folder" "$CLI" "$REGRESSIONS"
 
+# The folder of $BASH not judged: a bash the box wrote ran at the restart.
+cat > "$SED_TMP" << 'SED'
+/^_reexec_cli()/,/^}$/{
+  s|^    && \[\[ -n "\$(_cleat_safe_path "\$_rx_bdir" |    \&\& [[ -n "x$(_cleat_safe_path "$_rx_bdir" |
+}
+SED
+try "wd_reexec_bash_folder" "the restart after an update ran a bash from a folder the box writes" "$CLI" "$REGRESSIONS"
+
 cat > "$SED_TMP" << 'SED'
 /^_reexec_cli()/,/^}$/{
   s|^    && cd -- "\$_rx_dir" 2>/dev/null; then$|    \&\& { cd -- "$_rx_dir" 2>/dev/null \|\| true; }; then|

@@ -18653,6 +18653,37 @@ _wd_perl_probe() {
   assert_output ""
 }
 
+# bash names itself by a search of PATH when it was started by a bare name,
+# so $BASH can be a bash the box wrote. The restart runs it only when its
+# folder passes the rule of a PATH entry.
+@test "regression vNEXT: the restart after an update ran a bash from a folder the box writes" {
+  mkdir -p "$TEST_TEMP/project/bin" "$TEST_TEMP/new" "$TEST_TEMP/outside"
+  printf 'printf "started-in=%%s\\n" "$(pwd -P)"\n' > "$TEST_TEMP/new/cleat"
+  local real_bash="$BASH" b
+  for b in "$TEST_TEMP/project/bin/bash" "$TEST_TEMP/outside/bash"; do
+    printf '#!/bin/sh\n: > "%s.ran"\nexec "%s" "$@"\n' "$b" "$real_bash" > "$b"
+    chmod +x "$b"
+  done
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$TEST_TEMP/new/cleat"
+  _CLEAT_ORIG_ARGV=(version)
+  main() { printf 'in-process from %s\n' "$PWD"; }
+  _wd_bash_probe() { BASH="$1"; _reexec_cli; }
+  cd /
+  run _wd_bash_probe "$TEST_TEMP/project/bin/bash"
+  refute_output --partial "started-in="
+  assert_output --partial "Could not restart automatically"
+  assert_output --partial "in-process from /"
+  run test -e "$TEST_TEMP/project/bin/bash.ran"
+  assert_failure
+  # A bash in a folder outside the project is run, from the project.
+  run _wd_bash_probe "$TEST_TEMP/outside/bash"
+  assert_output --partial "started-in=$(cd -P "$TEST_TEMP/project" && pwd -P)"
+  run test -e "$TEST_TEMP/outside/bash.ran"
+  assert_success
+}
+
 @test "regression vNEXT: the restart after an update into a folder that is gone went on from the root" {
   mkdir -p "$TEST_TEMP/new"
   printf 'printf "started-in=%%s\\n" "$(pwd -P)"\n' > "$TEST_TEMP/new/cleat"

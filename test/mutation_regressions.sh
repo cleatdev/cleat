@@ -1337,6 +1337,13 @@ s/^RELEASE_HIGHLIGHT_NEWS_ID="[^"]*"/RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"/
 SED
 try "vnext_news_id_is_the_copy_number" "the id of the news is the number its first line says" "$CLI" "$WHATS_NEW_BATS"
 
+# The words of the news are the maintainer's, byte for byte as v1.6.0 printed
+# them. Add one space to the dim line: the test that holds the bytes fails.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ s/Off until you turn it on: /Off until you turn it on:  /
+SED
+try "vnext_news_words_byte_for_byte" "the words of the news are byte for byte" "$CLI" "$WHATS_NEW_BATS"
+
 # The first showing of a piece of news holds the launch for one key. Take the
 # hold out: the first showing reads no key and the test of the three showings
 # fails.
@@ -20811,6 +20818,21 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_screens_egress_colour_only" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The hold of the release news is a step of main. Take the step out: the walk
+# of a first launch waits for the hold that never comes.
+cat > "$SED_TMP" << 'SED'
+/^    _maybe_hold_release_news$/d
+SED
+try "vnext_news_hold_step_in_main" "screens: the first showing of the release news holds a launch" "$CLI" "$PTY_SCREENS_BATS"
+
+# Ctrl-C at the hold gives the terminal back through the EXIT trap the hold
+# sets. Take the restore out of it: the walk that ends in Ctrl-C leaves the
+# terminal as the key read left it.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/ s/_ui_echo_restore; printf/printf/
+SED
+try "vnext_news_hold_ctrl_c_restore" "screens: Ctrl-C at the hold of the release news" "$CLI" "$PTY_SCREENS_BATS"
 
 # The title of every frame moved one column to the left. The kit's title
 # builder draws it.

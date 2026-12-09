@@ -562,3 +562,32 @@ _news_at_terminal() {
   run cat "$LAST_SEEN_VERSION_FILE"
   assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
 }
+
+# The words of the news are the maintainer's. The release that counts the
+# news per piece of news and holds its first showing keeps them byte for byte
+# as v1.6.0 printed them: the headline, the dim line, the changelog line, in
+# that order, with the blank above and below. Both forms of the link.
+@test "whats-new: the words of the news are byte for byte those v1.6.0 printed" {
+  _is_tty() { return 0; }
+  _ONSTART_GAP_OPEN=0
+  _supports_osc8() { return 1; }
+  local out
+  out="$(_maybe_show_release_highlight; printf .)"
+  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.6.0\E[0m. \E[0;36mEgress control\E[0m.\n    \E[2mChoose the hosts a box may reach. Off until you turn it on: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4mhttps://cleat.sh/changelog#v1.6.0\E[0m\n\n'
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  _ONSTART_GAP_OPEN=0
+  _supports_osc8() { return 0; }
+  out="$(_maybe_show_release_highlight; printf .)"
+  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.6.0\E[0m. \E[0;36mEgress control\E[0m.\n    \E[2mChoose the hosts a box may reach. Off until you turn it on: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4m\E]8;;https://cleat.sh/changelog#v1.6.0\E\\cleat.sh/changelog#v1.6.0\E]8;;\E\\\E[0m\n\n'
+}
+
+@test "whats-new: no state file is a fresh count of three with the hold at the first" {
+  _news_at_terminal
+  ui_keys SPACE
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  _news_launch > "$TEST_TEMP/out.txt" <<< ""
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+}

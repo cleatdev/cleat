@@ -1100,8 +1100,11 @@ _open_refused_as() {
   _open_refused_as "Not a port: 8080:0. Use 1 to 65535 in digits, such as 3000." 8080:0
   _open_refused_as "Host port 80 is below 1024. Pick one from 1024 up, such as 8080:80." 80:80
   _open_refused_as "cleat open takes one port. Run it once for each port." 3000 4000
-  _open_refused_as "Unknown option for cleat open: --list" --list 3000
-  _open_refused_as "Unknown option for cleat open: --all" --close --all
+  _open_refused_as "cleat open --list takes nothing more." --list 3000
+  _open_refused_as "cleat open --list takes nothing more." --list --close
+  _open_refused_as "cleat open --list takes nothing more." --box dev --list
+  _open_refused_as "--all goes with --close: cleat open --close --all" --all
+  _open_refused_as "--close takes a port or --all, not both." --close --all 3000
   _open_refused_as "--box takes one box name, such as --box dev." --box
   _open_refused_as "--box takes one box name, such as --box dev." --box a --box b 3000
   _open_refused_as "--box takes one box name, such as --box dev." --box= 3000
@@ -2932,4 +2935,92 @@ _open_has_tomb() { [ -f "$OPEN_RUN/forwards/$OPEN_BP.ended" ]; }
   assert_success
   run test -e "$OPEN_RUN/forwards"
   assert_failure
+}
+
+# ── round 2: --list, --close --all and the rows of cleat status (T6) ───────
+#
+# A1-47, L-10, I-4, O-7. Host state only, so each works with Docker down and
+# makes no docker call.
+
+@test "open: --list shows the live forwards of every box of the project with Docker down and calls no docker (A1-47, L-10)" {
+  local dev
+  _open_box
+  run cmd_open --list
+  assert_success
+  assert_output "  ▸ No forward is open for this project."
+  dev="$(container_name_for "$(resolve_project "")" dev)"
+  _open_fake_fwd "$OPEN_CN" 5173 "$(printf '%032x' 801)"
+  _open_fake_fwd "$OPEN_CN" 3000 "$(printf '%032x' 802)"
+  _open_fake_fwd "$dev" 8000 "$(printf '%032x' 803)"
+  sed -i.bak 's/^box=main$/box=dev/' "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd"
+  rm -f "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd.bak"
+  # A forward of another project and a dead one are not listed.
+  _open_fake_fwd "cleat-other-00000001" 4000 "$(printf '%032x' 804)"
+  printf 'v=1\nnonce=%032x\npid=999999\nrelay=python3\nrelay_pid=999999\nbox=main\nbox_port=6000\nhost_port=6000\nfamilies=4,6\ncontainer=%s\nstarted=%s\nopened=1\n' \
+    805 "$OPEN_CID" "$OPEN_T0" > "$OPEN_RUN/forwards/6000.fwd"
+  : > "$DOCKER_CALLS"
+  DOCKER_EXIT_CODE=1 run cmd_open --list
+  assert_success
+  assert_output '  ! Forward http://localhost:6000 of box "main" ended: its relay stopped.
+  ▸ Forwarded from this project:
+      http://localhost:8000 → port 8000 in box "dev"
+      http://localhost:3000 → port 3000 in box "main"
+      http://localhost:5173 → port 5173 in box "main"'
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "open: --close --all ends every forward of the box named and no other, with Docker down and no docker call (A1-47, L-3)" {
+  local dev
+  _open_box
+  _open_box_port
+  _open_up
+  _open_fake_fwd "$OPEN_CN" 5173 "$(printf '%032x' 811)"
+  dev="$(container_name_for "$(resolve_project "")" dev)"
+  _open_fake_fwd "$dev" 8000 "$(printf '%032x' 812)"
+  sed -i.bak 's/^box=main$/box=dev/' "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd"
+  rm -f "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd.bak"
+  _OPEN_CLOSE_SECS=2
+  : > "$DOCKER_CALLS"
+  DOCKER_EXIT_CODE=1 run cmd_open --close --all
+  assert_success
+  assert_output --partial "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  assert_output --partial '  ✔ Closed http://localhost:5173 → port 5173 of box "main".'
+  assert_equal "${#lines[@]}" 2
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  run _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end closed\$" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run test -f "$CLEAT_RUN_DIR/$dev/forwards/8000.fwd"
+  assert_success
+  run cmd_open --close --all
+  assert_output '  ▸ No forward is open for box "main".'
+  run cmd_open --box dev --close --all
+  assert_output '  ✔ Closed http://localhost:8000 → port 8000 of box "dev".'
+}
+
+@test "open: cleat status shows one dim row a live forward under its box and cleat ps shows nothing of it (A1-47, I-4)" {
+  local i d r
+  _open_box
+  _open_box_port
+  _open_up
+  d="$(printf '%b' "$DIM")"
+  r="$(printf '%b' "$RESET")"
+  mock_docker_ps "$OPEN_CN"
+  run cmd_status
+  assert_success
+  for i in "${!lines[@]}"; do
+    case "${lines[$i]}" in *"main"*running*) break ;; esac
+  done
+  assert_line --index $((i + 1)) "        ${d}http://localhost:$OPEN_HP → port $OPEN_BP${r}"
+  # The rows alone call no docker.
+  : > "$DOCKER_CALLS"
+  run _open_status_rows "$OPEN_CN"
+  assert_output "        ${d}http://localhost:$OPEN_HP → port $OPEN_BP${r}"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+  run cmd_ps
+  refute_output --partial "localhost:$OPEN_HP"
 }

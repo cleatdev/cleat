@@ -30521,6 +30521,28 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_dead_forward_sweepable" "a box whose forward reads dead is stopped" "$CLI" "$IDLE_SWEEP_BATS"
 
+# T6 (A1-47, L-10, I-4, O-7): --list, --close --all and the rows of status.
+cat > "$SED_TMP" << 'SED'
+/^_open_list_project()/,/^}$/{
+  /^      rows="[$]rows[$]b [$]bp [$]hp"/d
+}
+SED
+try "open_list_shows_forwards" "list shows the live forwards of every box of the project" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_close_all()/,/^}$/{
+  /^  _open_close_begin closed "[$]_OPEN_FW"$/d
+}
+SED
+try "open_close_all_ends" "close --all ends every forward of the box named" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  /^    _open_status_rows "[$]_cn"$/d
+}
+SED
+try "open_status_rows" "cleat status shows one dim row a live forward under its box" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

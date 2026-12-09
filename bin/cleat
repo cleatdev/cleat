@@ -12829,6 +12829,8 @@ _open_help() {
   echo -e "    cleat open --box ${DIM}<name> <port>${RESET}   A named box ${DIM}(a bare number is a port)${RESET}"
   echo -e "    cleat open --no-browser ${DIM}<port>${RESET}   Print the link, open no browser"
   echo -e "    cleat open --close ${DIM}<port>${RESET}        End the forward of a port of the box"
+  echo -e "    cleat open --close --all         End every forward of the box"
+  echo -e "    cleat open --list                The forwards of every box of this project"
   echo ""
   echo -e "    ${DIM}It answers on localhost of this machine only and lasts while a session${RESET}"
   echo -e "    ${DIM}runs in the box. Not egress open mode: that is cleat egress open.${RESET}"
@@ -12847,7 +12849,7 @@ _open_target() {                         # <box>
 # a box only ever comes with --box (C-3). No docker call runs before the
 # arguments are accepted (A1-5).
 cmd_open() {
-  local a spec="" box="main" box_set=0 no_browser=0 close=0 port="" hostport=""
+  local a spec="" box="main" box_set=0 no_browser=0 close=0 port="" hostport="" list=0 all=0
   if [ -n "${_CLI_CAPS[*]:-}" ] || [ -n "${_CLI_ENVS[*]:-}" ] || [ -n "${_CLI_ENV_FILES[*]:-}" ] \
     || [ "${_CLI_DESC_SET:-0}" = 1 ] || [ "${_CLI_TRUST_PROJECT:-0}" = 1 ] \
     || [ "${_CLI_TRUST_SETUP:-0}" = 1 ] || [ "${_FORK_REQUESTED:-false}" = true ]; then
@@ -12859,6 +12861,8 @@ cmd_open() {
     case "$a" in
       --help | -h) _open_help; exit 0 ;;
       --no-browser) no_browser=1 ;;
+      --list) list=1 ;;
+      --all) all=1 ;;
       --close)
         [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
         close=1 ;;
@@ -12883,6 +12887,21 @@ cmd_open() {
   done
   if [ "$box_set" = 1 ] && ! _validate_box_name "$box"; then
     _open_refuse "Invalid box name: $(_open_echo_arg "$box"). Names use a-z, 0-9, - and _."
+  fi
+  # --list and --close --all (A1-47, L-3, L-10): this host's state only.
+  if [ "$list" = 1 ]; then
+    if [ -n "$spec" ] || [ "$close" = 1 ] || [ "$all" = 1 ] || [ "$box_set" = 1 ] || [ "$no_browser" = 1 ]; then
+      _open_refuse "cleat open --list takes nothing more."
+    fi
+    _open_list_project
+    exit 0
+  fi
+  if [ "$all" = 1 ]; then
+    [ "$close" = 1 ] || _open_refuse "--all goes with --close: cleat open --close --all"
+    [ -z "$spec" ] || _open_refuse "--close takes a port or --all, not both."
+    _open_tell_box "$box"
+    _open_close_all "$box"
+    exit 0
   fi
   if [ -z "$spec" ]; then
     [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
@@ -14060,6 +14079,85 @@ _open_session_end_finish() {
   _open_close_lines session
   _open_close_finish
   _OPEN_CL=""
+  return 0
+}
+
+# `cleat open --close --all` (A1-40, A1-47, L-3): every forward of the box,
+# under its lock as --close takes it, with the lines of a command that ends
+# boxes. Host state only, so it works with Docker down.
+_open_close_all() {                      # <box>
+  local box="$1"
+  _open_target "$box"
+  if [ -L "$_OPEN_FW" ] || [ ! -d "$_OPEN_FW" ]; then
+    _open_say info "No forward is open for box \"$box\"."
+    return 0
+  fi
+  _open_lock_box "$box"
+  _OPEN_CL=""
+  _open_close_begin closed "$_OPEN_FW"
+  _open_close_finish
+  _open_unlock
+  case "$_OPEN_CL" in
+    *" live "*) _open_close_lines box ;;
+    *) _open_say info "No forward is open for box \"$box\"." ;;
+  esac
+  _OPEN_CL=""
+  return 0
+}
+
+# The live forwards of the box <cname>, one "<box port> <host port>" a line
+# in ascending order of the box port, into _OPEN_LF. Host state only.
+_open_live_of() {                        # <cname>
+  local f
+  _OPEN_LF=""
+  for f in "$CLEAT_RUN_DIR/$1"/forwards/*.fwd; do
+    [ -e "$f" ] || continue
+    _open_fwd_state "$f"
+    case "$_OPEN_F_STATE" in
+      live | unknown) _OPEN_LF="$_OPEN_LF$_OPEN_F_BPORT $_OPEN_F_HOST"$'\n' ;;
+    esac
+  done
+  if [ -n "$_OPEN_LF" ]; then _OPEN_LF="$(sort -n <<< "${_OPEN_LF%$'\n'}")"; fi
+  return 0
+}
+
+# `cleat open --list` (A1-47, L-10, O-7): the live forwards of every box of
+# this project, each with its URL, its box port and its box, from this
+# host's state alone and with no docker call.
+_open_list_project() {
+  local project b c bp hp rows=""
+  project="$(resolve_project "")"
+  _open_tell_project "$project"
+  _open_project_boxes "$project"
+  while read -r b c; do
+    [ -n "$c" ] || continue
+    _open_live_of "$c"
+    while read -r bp hp; do
+      [ -n "$hp" ] || continue
+      rows="$rows$b $bp $hp"$'\n'
+    done <<< "$_OPEN_LF"
+  done <<< "$_OPEN_PB"
+  if [ -z "$rows" ]; then
+    _open_say info "No forward is open for this project."
+    return 0
+  fi
+  _open_say info "Forwarded from this project:"
+  rows="$(sort -k1,1 -k2,2n <<< "${rows%$'\n'}")"
+  while read -r b bp hp; do
+    _open_say _open_row "http://localhost:$hp → port $bp in box \"$b\""
+  done <<< "$rows"
+  return 0
+}
+
+# The rows of cmd_status under the row of a box (A1-47, I-4): one dim row a
+# live forward, host state only.
+_open_status_rows() {                    # <cname>
+  local bp hp
+  _open_live_of "$1"
+  while read -r bp hp; do
+    [ -n "$hp" ] || continue
+    printf '        %b%s%b\n' "$DIM" "http://localhost:$hp → port $bp" "$RESET"
+  done <<< "$_OPEN_LF"
   return 0
 }
 
@@ -31346,6 +31444,8 @@ cmd_status() {
     local _desc
     _desc="$(_box_desc_read "$_cn" | head -n 1)"
     if [[ -n "$_desc" ]]; then printf '        %b%s%b\n' "$DIM" "$_desc" "$RESET"; fi
+    # The live forwards of cleat open of the box, read from this host.
+    _open_status_rows "$_cn"
   }
   _status_box_row "main" "$_main_cname"
   local _role="" _fmt_role=""

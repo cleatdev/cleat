@@ -4231,6 +4231,21 @@ _dk_run() {                              # <PATH> <args...>
   assert_output --partial "Not egress open mode: that is cleat egress open."
 }
 
+@test "smoke: cleat open --list and --close --all with Docker down need no docker" {
+  cd "$TEST_TEMP"
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --list
+  assert_success
+  assert_output '  ▸ No forward is open for this project.'
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --close --all
+  assert_success
+  assert_output '  ▸ No forward is open for box "main".'
+  DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --list 3000
+  assert_failure
+  assert_output '  ✖ cleat open --list takes nothing more.'
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
 @test "smoke: cleat open --close 3000 with Docker down needs no docker" {
   cd "$TEST_TEMP"
   DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --close 3000
@@ -4420,6 +4435,18 @@ _smoke_wd_verb() {
   run _smoke_wd_verb 0 ps
   assert_success
   run _smoke_wd_verb 0 storage
+  assert_success
+  # cleat open in each of its forms: the forward, the listing, the list of
+  # forwards and the two closes.
+  run _smoke_wd_verb 1 open 3000
+  assert_success
+  run _smoke_wd_verb 1 open
+  assert_success
+  run _smoke_wd_verb "~No forward is open for this project." open --list
+  assert_success
+  run _smoke_wd_verb "~No forward of port 3000 is open" open --close 3000
+  assert_success
+  run _smoke_wd_verb "~No forward is open for box" open --close --all
   assert_success
   run _smoke_wd_verb 0 browser origins
   assert_success

@@ -554,6 +554,7 @@ cleat open 5173
 - It needs a running box with a session in it (`cleat`, `cleat resume` or `cleat shell` in another terminal). The forward lives while one runs. It ends with the last one, on `cleat open --close <port>` or when the box stops. `cleat open` never starts or changes a box.
 - When the last session of the box ends, its terminal says so after its own lines, one line a forward: `Closed http://localhost:5173 → port 5173 with the session.` A session that ends while another runs in the box leaves every forward up and says nothing.
 - A forward that ends where no command could say so (the box stopped from outside, Docker went away, the last session was killed, its relay died) is told once by the next `cleat open`, `cleat status` or session of that box, before anything else: `Forward http://localhost:5173 of box "main" ended: the box stopped.`
+- `cleat open --list` shows the live forwards of every box of the project, each with its URL, its box port and its box. `cleat open --close --all` ends every forward of the box (`--box <name>` for another). `cleat status` shows each live forward as a dim row under its box. All three read this machine's own state, so they work with Docker down.
 - A box with a live forward is never stopped as idle at the start of another session. The check reads this machine's own state and asks Docker nothing.
 - `cleat stop` and `cleat rm` end the forwards of their box before they touch Docker. `cleat stop-all`, `cleat clean` and `cleat nuke` end every forward on this machine. Each says what it closed, one line a forward. None waits more than 8 seconds for one. They need no Docker for it.
 - Bounds: 32 open connections per forward and 8 forwards on this machine, over every box and project. Past 32 a new connection is reset at once. Past 8 `cleat open` refuses and names `--close`.
@@ -749,7 +750,7 @@ In the global scope the editor's last row, **Also write these to this project's 
 | `cleat shell [box]` | Open bash inside the container |
 | `cleat login [box]` | Sign in to Anthropic by running `claude auth login`. A pinned box saves the login to its account |
 | `cleat logs [box]` | Tail container logs |
-| `cleat open <port>` | Forward a port of the box to `localhost` on your machine and open your browser. Also `<hostport>:<port>`, `--box <name>`, `--no-browser` and `--close <port>`. With no port it lists what listens in the box. See [cleat open](#see-the-app-cleat-open) |
+| `cleat open <port>` | Forward a port of the box to `localhost` on your machine and open your browser. Also `<hostport>:<port>`, `--box <name>`, `--no-browser`, `--close <port>`, `--close --all` and `--list`. With no port it lists what listens in the box. See [cleat open](#see-the-app-cleat-open) |
 
 #### Accounts
 | Command | Description |

@@ -2725,3 +2725,93 @@ _open_rebox() {
   mkdir -p "$OPEN_RUN"
   : > "$OPEN_RUN/.attached.$OPEN_SESS"
 }
+
+# ── round 2: the last session closes the forwards (T3) ──────────────────────
+#
+# A1-42 as K13 changed it, L-3, L-9, P-5. The session is exec_claude or
+# cmd_shell of this test's shell. Its docker exec -it answers at once with
+# status 0. The forward's own execs went to open_exec when it came up.
+
+# Every docker exec of a session after the forward is up: the session's
+# exec -it ends 0, the rest answer nothing, as the stub does by default.
+_open_session_execs() {
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/session-execs"
+  chmod +x "$TEST_TEMP/session-execs"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/session-execs"
+}
+
+# The forward of _open_up with this test's shell as the one session of the
+# box: its marker stands before the marker of the stand-in session goes, so
+# the forward never sees the box without a session.
+_open_this_shell_holds() {
+  : > "$OPEN_RUN/.attached.$$"
+  rm -f "$OPEN_RUN/.attached.$OPEN_SESS"
+}
+
+@test "open: the last session that ends closes the forwards after its own end lines and they are gone at once (A1-42, K13, L-3, P-5)" {
+  local n
+  _open_box
+  _open_box_port
+  _open_up
+  _open_this_shell_holds
+  _open_session_execs
+  run exec_claude "$OPEN_CN" --dangerously-skip-permissions
+  assert_success
+  n=${#lines[@]}
+  assert_line --index $((n - 2)) --partial "Session ended. Resume with:"
+  assert_line --index $((n - 1)) "  ▸ Closed http://localhost:$OPEN_HP → port $OPEN_BP with the session."
+  # The command returned after the end: nothing of the forward is left.
+  run _open_ended "$OPEN_BP"
+  assert_success
+  run grep -c "end session-closed\$" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run test -e "$OPEN_RUN/.attached.$$"
+  assert_failure
+}
+
+@test "open: a session that ends while another runs in the box leaves the forward up and says nothing (L-9)" {
+  _open_box
+  _open_box_port
+  _open_up
+  : > "$OPEN_RUN/.attached.$$"
+  _open_session_execs
+  run exec_claude "$OPEN_CN" --dangerously-skip-permissions
+  assert_success
+  refute_output --partial "Closed"
+  run _open_echo_is "still-up"
+  assert_success
+  mock_docker_ps "$OPEN_CN"
+  run cmd_shell
+  assert_success
+  refute_output --partial "Closed"
+  run test -f "$OPEN_RUN/forwards/$OPEN_BP.fwd"
+  assert_success
+  run ls "$OPEN_RUN"/forwards/*.stop
+  assert_failure
+  run _open_echo_is "still-up-after-the-shell"
+  assert_success
+}
+
+@test "open: the end of a cleat shell writes the stop flags before its account harvest and its line after its own end lines (A1-42)" {
+  local n
+  _open_box
+  _open_box_port
+  _open_up
+  mock_docker_ps "$OPEN_CN"
+  _open_this_shell_holds
+  _open_session_execs
+  _account_sync_out() {
+    ls "$OPEN_RUN"/forwards/*.stop > "$TEST_TEMP/at-harvest" 2>/dev/null || true
+    return 0
+  }
+  _maybe_report_hook_drops() { echo "OWN END LINE"; }
+  run cmd_shell
+  assert_success
+  n=${#lines[@]}
+  assert_line --index $((n - 2)) "OWN END LINE"
+  assert_line --index $((n - 1)) "  ▸ Closed http://localhost:$OPEN_HP → port $OPEN_BP with the session."
+  run grep -c '\.stop$' "$TEST_TEMP/at-harvest"
+  assert_output "1"
+  run _open_ended "$OPEN_BP"
+  assert_success
+}

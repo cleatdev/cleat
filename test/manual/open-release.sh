@@ -81,9 +81,13 @@ Expected: the same, the forward lives."
 
 or_step M6 "macOS: each engine" \
 "The last session ends. With a forward up, quit the only session of the box (exit
-Claude Code, or exit the cleat shell).
-Expected: within 3 s the port refuses (curl http://localhost:<port> fails at once)
-and cleat open --close <port> says no forward of that port is open."
+Claude Code, or exit the cleat shell). Then again with two sessions of the box open:
+quit one of them first.
+Expected: the terminal of the last session shows, after its own end lines,
+Closed http://localhost:<port> → port <port> with the session. Within 3 s the port
+refuses (curl http://localhost:<port> fails at once) and cleat open --close <port> says
+no forward of that port is open. With two sessions the first to quit says nothing and
+the forward still serves until the second quits."
 
 or_step M7 "macOS: a laptop" \
 "Sleep. With a session and a forward up, close the lid for five minutes, then open it.

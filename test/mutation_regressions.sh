@@ -29707,14 +29707,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_close_by_flag" "close ends a forward with Docker down and calls no docker" "$CLI" "$OPEN_BATS"
 
-# L-3, D1: in a real terminal, the end of the last cleat shell ends the
-# forward beside it.
+# L-3, D1, A1-42: in a real terminal, the end of the last cleat shell ends
+# the forward beside it and says so. Since round 2 the shell closes it
+# itself, so the break takes that close out (the tick would end it too,
+# without the line).
 cat > "$SED_TMP" << 'SED'
-/^_open_control_loop()/,/^}$/{
-  /^      if ! _box_has_attached_session "[$]cname" > \/dev\/null 2>&1; then reason=session-ended; break; fi$/d
+/^cmd_shell()/,/^}$/{
+  /^  _open_session_end_begin "[$]cname" "[$][$]"$/d
 }
 SED
-try "open_pty_session_end" "the last session of the box ends and within 3 s" "$CLI" "$OPEN_PTY_BATS"
+try "open_pty_session_end" "the last session of the box ends, its terminal says the forward closed" "$CLI" "$OPEN_PTY_BATS"
 
 # L1 of round 3: a close takes the lock of the box before it looks, so it
 # never says no forward is open while an open is in flight.
@@ -30428,6 +30430,44 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_close_together" "a stop with forwards that never answer their flags waits the close bound once" "$CLI" "$OPEN_BATS"
+
+# T3 (A1-42, K13, L-3, L-9): the last session closes the forwards.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  /^  _open_session_end_begin "[$]cname" "[$][$]"$/d
+}
+SED
+try "open_session_end_closes" "the last session that ends closes the forwards after its own end lines" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell()/,/^}$/{
+  /^  _open_session_end_begin "[$]cname" "[$][$]"$/d
+}
+SED
+try "open_shell_end_closes" "the end of a cleat shell writes the stop flags before its account harvest" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_session_end_begin()/,/^}$/{
+  /^  _box_has_attached_session "[$]1" "[$]2" && return 0$/d
+}
+SED
+try "open_session_end_spares_other" "a session that ends while another runs in the box leaves the forward up" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_has_attached_session()/,/^}$/{
+  /^    if \[ "[$]pid" = "[$]{2:-}" \]; then continue; fi$/d
+}
+SED
+try "open_session_end_own_marker" "the last session that ends closes the forwards after its own end lines" "$CLI" "$OPEN_BATS"
+
+# T8, K17: the hangup of the terminal that typed cleat open does not reach
+# the forward.
+cat > "$SED_TMP" << 'SED'
+/^_open_supervisor()/,/^}$/{
+  s/^  trap '' HUP INT$/  trap '' INT/
+}
+SED
+try "open_pty_hangup_lives" "the terminal that typed cleat open hangs up, the forward lives on" "$CLI" "$OPEN_PTY_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

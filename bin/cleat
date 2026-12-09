@@ -13899,6 +13899,35 @@ _open_close_boxes() {                    # <reason> --every | <cname>...
   return 0
 }
 
+# The end of a session (A1-42, K13, L-3, L-9, P-5). Where its marker goes,
+# while the marker still stands: when no other session runs in the box
+# (<pid> is the caller's own marker), the stop flag of every forward of the
+# box is written at once and the forwards are kept in _OPEN_SE_CL. A session
+# that ends while another runs leaves every forward up and says nothing.
+_OPEN_SE_CL=""
+_open_session_end_begin() {              # <cname> <pid of the caller's marker>
+  _OPEN_SE_CL=""
+  [ -d "$CLEAT_RUN_DIR/$1/forwards" ] || return 0
+  _box_has_attached_session "$1" "$2" && return 0
+  _OPEN_CL=""
+  _open_close_begin session-closed "$CLEAT_RUN_DIR/$1/forwards"
+  _OPEN_SE_CL="$_OPEN_CL"
+  _OPEN_CL=""
+  return 0
+}
+
+# After the session's own end lines: one line for each forward that closed
+# with it, then the wait for their end.
+_open_session_end_finish() {
+  [ -n "$_OPEN_SE_CL" ] || return 0
+  _OPEN_CL="$_OPEN_SE_CL"
+  _OPEN_SE_CL=""
+  _open_close_lines session
+  _open_close_finish
+  _OPEN_CL=""
+  return 0
+}
+
 # ── the supervisor (A1-31) ──
 # `cleat __open-relay <nonce> <cname> <box> <box port> <first> <last>
 # <container id> <started> <python> <docker> <forwards dir>`, dispatched as
@@ -27439,6 +27468,10 @@ exec_claude() {
   # its message, then the busy and held notices (their last line sat above the
   # cursor the reclaim erased, so they stay after it).
   _cleanup_session
+  # The last session of the box closes its forwards of cleat open: their
+  # stop flags now, while this session's marker still stands, the lines and
+  # the wait after the session's own end lines below (A1-42, K13).
+  _open_session_end_begin "$cname" "$$"
   rm -f "$_ec_marker" 2>/dev/null || true
   [[ -n "$_ec_id" ]] && rm -f "$_ec_ticket" 2>/dev/null || true
   trap - EXIT INT TERM HUP
@@ -27531,6 +27564,8 @@ exec_claude() {
   _maybe_report_hook_drops "$_hook_drop_log_path" "$_hook_drop_off" "$cname" "$_hook_drop_ino"
   # And a host global config file that was not there when the session began.
   _maybe_report_host_global_config_appeared "$_cfgjson_before"
+  # Last: the forwards of cleat open that closed with this session.
+  _open_session_end_finish
   rm -f "$_exec_err"
   # The attach gate refused (a switch of this box holds the lock, R-switching
   # already printed): fail like the pre-loop gate did, so the caller stops. Any
@@ -30630,6 +30665,10 @@ cmd_shell() {
   docker exec -it "${CLAUDE_ENV[@]}" \
     "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}" "$cname" \
     runuser -u coder -- bash || shell_rc=$?
+  # The last session of the box closes its forwards of cleat open: their
+  # stop flags now, before the harvest, while this shell's marker still
+  # stands. The lines and the wait come after its own end lines (A1-42).
+  _open_session_end_begin "$cname" "$$"
 
   # A shell is a place people run `claude`, so it is also a place people run
   # `/login` or `claude auth login`. Only a harvest carries that login to the
@@ -30654,6 +30693,7 @@ cmd_shell() {
   # in the box's log is the silent failure the report exists to end.
   _maybe_report_blocked_opens "$_shell_proxy_log" "$_shell_proxy_off"
   _maybe_report_hook_drops "$_shell_drop_log" "$_shell_drop_off" "$cname" "$_shell_drop_ino"
+  _open_session_end_finish
   return "$shell_rc"
 }
 
@@ -31609,12 +31649,20 @@ _box_hook_bridge_live() {
   return $found
 }
 
+# True when a session runs in the box <cname>: a live pid of an .attached
+# marker. <pid>, when given, is the caller's own marker, which is not
+# counted (the end of a session asks whether another one runs). This is the
+# one place that asks whether a session runs in a box: cleat open, its
+# control loop, the end of a session and the idle sweep all call it. It
+# reads this host only and makes no docker call, since a forward asks it
+# every second. Detach widens it, here and nowhere else (concept/30).
 _box_has_attached_session() {
   local m pid found=1
   for m in "$CLEAT_RUN_DIR/$1"/.attached.*; do
     [[ -f "$m" ]] || continue
     pid="${m##*/.attached.}"
     case "$pid" in ''|*[!0-9]*) continue ;; esac
+    if [ "$pid" = "${2:-}" ]; then continue; fi
     if kill -0 "$pid" 2>/dev/null; then
       found=0
     else

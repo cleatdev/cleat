@@ -624,7 +624,7 @@ _cleat_safe_path() {
 # PERL5LIB and PERLLIB are directory lists like the loader's. BASH_ENV and
 # ENV name a file a bash cleat starts reads first: each is kept exactly as
 # written when it is absolute and its folder passes the rule, else unset. PERL5OPT can
-# name a folder of modules (-I, -Mlib=): it is unset unless every such folder
+# name a folder of modules (-I, -Mlib=, -Mblib=): it is unset unless every such folder
 # is absolute and passes the rule. The bash that runs cleat read BASH_ENV
 # before the first line, which nothing here reaches.
 _cleat_safe_env() {
@@ -645,7 +645,8 @@ _cleat_safe_env() {
     esac
     if [[ "$_m" == perlopt ]]; then
       # Each word, a leading dash taken off. -Mlib= and -mlib= name folders
-      # of modules like -I does, split at commas. Any other -M and -m name a
+      # of modules like -I does, split at commas. -Mblib= and -mblib= name
+      # one folder whose blib folders are put first. Any other -M and -m name a
       # module, which perl looks up in the folders judged here and in
       # PERL5LIB and PERLLIB. In any other word an I takes the rest of the
       # word as a folder.
@@ -657,6 +658,7 @@ _cleat_safe_env() {
         _l=()
         case "$_w" in
           [Mm]lib=*) IFS=, read -r -a _l <<< "${_w#?lib=}" || true ;;
+          [Mm]blib=*) _l=("${_w#?blib=}") ;;
           M* | m*) continue ;;
           *I*) _l=("${_w#*I}") ;;
           *) continue ;;

@@ -18680,6 +18680,26 @@ _wd_perl_probe() {
   unset PERLLIB
 }
 
+@test "regression vNEXT: a folder of perl modules named by -Mblib= was not judged like one named by -Mlib=" {
+  mkdir -p "$TEST_TEMP/project/lib" "$TEST_TEMP/outside"
+  unset PERL5LIB PERL5OPT PERLLIB
+  PERL5OPT="-Mblib=$TEST_TEMP/project"
+  export PERL5OPT
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  PERL5OPT="-w -mblib=$TEST_TEMP/project/lib"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  PERL5OPT="-Mblib=lib"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  # A folder outside the project is kept with the words around it.
+  PERL5OPT="-Mblib=$TEST_TEMP/outside -w"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "-Mblib=$TEST_TEMP/outside -w|unset"
+  unset PERL5OPT
+}
+
 @test "regression vNEXT: a bash cleat started sourced a BASH_ENV of the project" {
   _wd_project
   mkdir -p "$TEST_TEMP/project/.claude"

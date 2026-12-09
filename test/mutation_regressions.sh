@@ -29608,6 +29608,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_safe_env_mlib_commas" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
 
+# -Mblib= read as a module like any other -M: its folder is not judged.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  /^          \[Mm\]blib=\*) _l=("\${_w#?blib=}") ;;$/d
+}
+SED
+try "wd_safe_env_mblib" "a folder of perl modules named by -Mblib= was not judged" "$CLI" "$REGRESSIONS"
+
 # PERLLIB left as it came.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{

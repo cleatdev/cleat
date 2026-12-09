@@ -29831,6 +29831,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_supervisor_context_pinned" "with no DOCKER_HOST the supervisor keeps the docker context" "$CLI" "$OPEN_BATS"
 
+# L13 of round 3: Ctrl-C while cleat open waits exits 130.
+cat > "$SED_TMP" << 'SED'
+/^_open_forward()/,/^}$/{
+  s/^  trap '_open_interrupted 130' INT$/  trap '_open_interrupted 1' INT/
+}
+SED
+try "open_interrupt_exit_130" "Ctrl-C while the command waits tells the supervisor to stop" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

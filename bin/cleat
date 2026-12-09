@@ -13061,12 +13061,13 @@ _open_spawn() {                          # <self> <log> <context> <supervisor ar
 }
 
 # Ctrl-C, a hangup or TERM while the command waits for the forward: the
-# supervisor is told to stop and the lock is let go.
+# supervisor is told to stop first, then the locks are let go. Ctrl-C exits
+# 130, as everywhere else in cleat (L13 of round 3). A hangup or TERM exits 1.
 _OPEN_WAIT_FLAG=""
-_open_interrupted() {
+_open_interrupted() {                    # <exit status>
   if [ -n "$_OPEN_WAIT_FLAG" ]; then printf 'interrupted\n' > "$_OPEN_WAIT_FLAG" 2>/dev/null || true; fi
   _open_unlock
-  exit 1
+  exit "$1"
 }
 
 # `cleat open [<host port>:]<box port>`: everything after the arguments.
@@ -13157,7 +13158,8 @@ _open_forward() {                        # <box> <box port> <host port or empty>
   read -r first last <<< "$(_open_candidates "$bport" "$hport")"
   if [ -z "${DOCKER_HOST:-}" ]; then ctx="$(_docker_context_name)"; fi
   _OPEN_WAIT_FLAG="$_OPEN_FW/$nonce.stop"
-  trap '_open_interrupted' INT TERM HUP
+  trap '_open_interrupted 130' INT
+  trap '_open_interrupted 1' TERM HUP
   _open_spawn "$self" "$_OPEN_LOG" "$ctx" "$nonce" "$_OPEN_CNAME" "$box" "$bport" "$first" "$last" \
     "$_OPEN_I_ID" "$_OPEN_I_STARTED" "$py" "$dk" "$_OPEN_FW"
   n=0

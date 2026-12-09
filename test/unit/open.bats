@@ -2054,8 +2054,28 @@ _open_one_stop_is() {
   assert_failure
 }
 
-@test "open: Ctrl-C while the command waits tells the supervisor to stop and lets the lock go (A1-22)" {
+# Start the command in a driver that has SIGINT at its default, wait for
+# the lock and the mute supervisor, then send <signal> and read the status.
+# A job of a shell without job control starts with SIGINT ignored. A
+# shell cannot trap what it was started ignoring. The driver gets it back.
+_open_signal_wait() {                    # <signal>
   local drv rc=0
+  rm -f "$TEST_TEMP/mute.pid"
+  python3 -c 'import os, signal, sys
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$TEST_TEMP/drive.sh" "$OPEN_BP" \
+    > "$TEST_TEMP/drive.out" 2>&1 3>&- &
+  drv=$!
+  echo "$drv" >> "$KILLS"
+  _open_poll 10 test -s "$TEST_TEMP/mute.pid" || return 90
+  echo "$(cat "$TEST_TEMP/mute.pid")" >> "$KILLS"
+  test -d "$OPEN_RUN/forwards/.lock" || return 91
+  kill "-$1" "$drv"
+  wait "$drv" || rc=$?
+  return "$rc"
+}
+
+@test "open: Ctrl-C while the command waits tells the supervisor to stop, lets the lock go and exits 130 (A1-22, L13)" {
   _open_box
   _open_box_port
   _open_mute_supervisor
@@ -2066,22 +2086,18 @@ _open_one_stop_is() {
     printf 'cd "%s"\n' "$OPEN_PROJ"
     printf 'cmd_open --no-browser "$1"\n'
   } > "$TEST_TEMP/drive.sh"
-  # A job of a shell without job control starts with SIGINT ignored. A
-  # shell cannot trap what it was started ignoring. The driver gets it back.
-  python3 -c 'import os, signal, sys
-signal.signal(signal.SIGINT, signal.SIG_DFL)
-os.execvp(sys.argv[1], sys.argv[1:])' "$BASH" "$TEST_TEMP/drive.sh" "$OPEN_BP" \
-    > "$TEST_TEMP/drive.out" 2>&1 3>&- &
-  drv=$!
-  echo "$drv" >> "$KILLS"
-  run _open_poll 10 test -s "$TEST_TEMP/mute.pid"
+  run _open_signal_wait INT
+  assert_equal "$status" 130
+  run _open_one_stop_is interrupted
   assert_success
-  echo "$(cat "$TEST_TEMP/mute.pid")" >> "$KILLS"
-  run test -d "$OPEN_RUN/forwards/.lock"
-  assert_success
-  kill -INT "$drv"
-  wait "$drv" || rc=$?
-  assert_equal "$rc" 1
+  run test -e "$OPEN_RUN/forwards/.lock"
+  assert_failure
+  run test -e "$CLEAT_RUN_DIR/.open/.lock"
+  assert_failure
+  # TERM keeps the status of every other failure: 1.
+  rm -f "$OPEN_RUN"/forwards/*.stop
+  run _open_signal_wait TERM
+  assert_equal "$status" 1
   run _open_one_stop_is interrupted
   assert_success
   run test -e "$OPEN_RUN/forwards/.lock"

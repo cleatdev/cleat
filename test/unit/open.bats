@@ -2016,6 +2016,85 @@ _open_more_box() {                       # <box>
   fi
 }
 
+# U1 of round 4: the cause of the flaky close beside an open in flight. A
+# line read of /proc/<pid>/status that stops at Uid: left the rest of bash's
+# buffer behind when the process ended under it. The next line read of the
+# shell returned it: the owner of the lock read as Gid: and the lock stayed.
+# Each process here ends while its owner is read again and again. A line
+# read of another file follows every read. About one process in two hit it
+# before the mend, on bash 5 and on bash 3.2.
+@test "open: the owner of a pid that ends while it is read leaves nothing for the next read of the shell (U1)" {
+  local i=0 p n=0 bad=0 o k
+  printf 'pid 1 at 2\n' > "$TEST_TEMP/owner"
+  while [ "$i" -lt 40 ]; do
+    i=$((i + 1))
+    sleep 0.02 &
+    p=$!
+    k=0
+    # Until it is gone, or a zombie nobody reaps yet, at most 3000 reads.
+    while [ "$k" -lt 3000 ] && kill -0 "$p" 2>/dev/null; do
+      _open_pid_uid "$p"
+      o=""
+      { IFS= read -r o < "$TEST_TEMP/owner"; } 2>/dev/null || true
+      if [ "$o" != "pid 1 at 2" ]; then bad=$((bad + 1)); fi
+      n=$((n + 1))
+      k=$((k + 1))
+      if [ $((k % 100)) = 0 ] && _open_dead_or_zombie "$p"; then break; fi
+    done
+    kill -9 "$p" 2>/dev/null || true
+    wait "$p" 2>/dev/null || true
+  done
+  assert_equal "$bad" 0
+  # The owner was read while each process ran.
+  run test "$n" -ge 40
+  assert_success
+}
+
+# U1 of round 4, the second cause: a lock let go between the look for a
+# directory and the look for its owner read as a lock of another user. The
+# close then said its state could not be kept. Here another process makes and
+# removes the lock, holding it and leaving it free for a fraction of a
+# millisecond each, while it is taken 3000 times.
+@test "open: a lock let go while it is looked at is never taken for one of another user (U1)" {
+  local d="$TEST_TEMP/lk" i=0 rc got=0 held=0 refused=0 ch
+  mkdir -p "$d"
+  python3 -I -S -c 'import os, sys, time
+p = sys.argv[1]
+open(sys.argv[2], "w").close()
+end = time.monotonic() + float(sys.argv[3])
+while time.monotonic() < end:
+    try:
+        os.mkdir(p)
+    except OSError:
+        time.sleep(0.0003)
+        continue
+    time.sleep(0.0003)
+    try:
+        os.rmdir(p)
+    except OSError:
+        pass
+    time.sleep(0.0003)' "$d/.lock" "$d/churn.up" 60 &
+  ch=$!
+  echo "$ch" >> "$KILLS"
+  run _open_poll 10 test -f "$d/churn.up"
+  assert_success
+  while [ "$i" -lt 3000 ]; do
+    i=$((i + 1))
+    rc=0
+    _open_lock_take "$d/.lock" 0 || rc=$?
+    case "$rc" in
+      0) got=$((got + 1)); rm -rf "$d/.lock" ;;
+      1) held=$((held + 1)) ;;
+      *) refused=$((refused + 1)) ;;
+    esac
+  done
+  kill "$ch" 2>/dev/null || true
+  assert_equal "$refused" 0
+  # The other process held the lock while it was looked at.
+  run test "$held" -gt 0
+  assert_success
+}
+
 @test "open: a reader that holds the lock removes old files of a nonce no state names and only those (K11)" {
   local d old young named
   _open_box

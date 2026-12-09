@@ -12552,14 +12552,26 @@ _open_argv_of() {
 # builtin, no fork, its second number), else ps -o uid=, which BSD and procps
 # both take and both answer with the effective uid. _OPEN_PROC is a seam of
 # the tests, which point it at nothing to walk the ps path on Linux.
+#
+# The file is read whole by `read -d ''`, which takes a byte at a time. It
+# is never read line by line (U1 of round 4). A line read of a file that can
+# seek fills a buffer of bash and seeks back over what it did not use. The
+# status of a process that ends at that moment can no longer seek, so the
+# rest of the buffer stays and the next line read of the same shell returns
+# it, from whatever file that read names. It was the owner of a lock read as
+# `Gid:` and the lock then left in place.
 _OPEN_PROC=/proc
 _open_pid_uid() {                        # <pid>
-  local k r e _x
+  local t="" line r e _x
   _OPEN_UID=""
   if [ -r "$_OPEN_PROC/$1/status" ]; then
-    while read -r k r e _x; do
-      if [ "$k" = "Uid:" ]; then _OPEN_UID="$e"; break; fi
-    done < "$_OPEN_PROC/$1/status" 2>/dev/null || true
+    { IFS= read -r -d '' t < "$_OPEN_PROC/$1/status"; } 2>/dev/null || true
+    case "$t" in
+      *$'\n'Uid:*)
+        line="${t#*$'\n'Uid:}"
+        read -r r e _x <<< "${line%%$'\n'*}"
+        _OPEN_UID="$e" ;;
+    esac
   else
     _OPEN_UID="$(ps -o uid= -p "$1" 2>/dev/null)" || _OPEN_UID=""
     _OPEN_UID="${_OPEN_UID// /}"
@@ -13069,7 +13081,11 @@ _open_lock_take() {                      # <path> <seconds>
   max=$(($2 * 10))
   while :; do
     if _lock_path_planted "$lock"; then return 2; fi
-    if [ -d "$lock" ] && [ ! -O "$lock" ]; then return 2; fi
+    # A lock of another user, which is no lock of cleat. -O is false for a
+    # path that is gone too. A lock let go between the two tests read as one
+    # of another user (U1 of round 4): the path must still be there and
+    # still not be this user's.
+    if [ -d "$lock" ] && [ ! -O "$lock" ] && [ -e "$lock" ] && [ ! -O "$lock" ]; then return 2; fi
     if mkdir "$lock" 2>/dev/null; then
       _open_now
       _OPEN_TAKEN_OWNER="pid $$ at $_OPEN_NOW"

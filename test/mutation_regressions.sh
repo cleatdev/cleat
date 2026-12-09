@@ -29803,6 +29803,25 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_pid_owner_by_ps" "the owner of a pid is read from /proc and from ps alike" "$CLI" "$OPEN_BATS"
 
+# U1 of round 4: the owner of a pid is read whole, never line by line. A
+# line read that stops at Uid: leaves the rest of its buffer to the next
+# read of the shell when the process ends under it.
+cat > "$SED_TMP" << 'SED'
+/^_open_pid_uid()/,/^}$/{
+  s#^    { IFS= read -r -d '' t < "[$]_OPEN_PROC/[$]1/status"; } 2>/dev/null || true$#    while IFS= read -r line; do case "$line" in Uid:*) t="$IFS$line"; break ;; esac; done < "$_OPEN_PROC/$1/status" 2>/dev/null || true#
+}
+SED
+try "open_owner_read_whole" "the owner of a pid that ends while it is read leaves nothing" "$CLI" "$OPEN_BATS"
+
+# U1 of round 4: a lock let go between the look for the directory and the
+# look for its owner is not a lock of another user.
+cat > "$SED_TMP" << 'SED'
+/^_open_lock_take()/,/^}$/{
+  s/^    if \[ -d "[$]lock" \] && \[ ! -O "[$]lock" \] && \[ -e "[$]lock" \] && \[ ! -O "[$]lock" \]; then return 2; fi$/    if [ -d "$lock" ] \&\& [ ! -O "$lock" ]; then return 2; fi/
+}
+SED
+try "open_lock_release_not_foreign" "a lock let go while it is looked at is never taken" "$CLI" "$OPEN_BATS"
+
 # L11 of round 3: an idle forward asks the backstop once each interval.
 cat > "$SED_TMP" << 'SED'
 /^_open_control_loop()/,/^}$/{

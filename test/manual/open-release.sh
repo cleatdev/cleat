@@ -87,7 +87,9 @@ Expected: the terminal of the last session shows, after its own end lines,
 Closed http://localhost:<port> → port <port> with the session. Within 3 s the port
 refuses (curl http://localhost:<port> fails at once) and cleat open --close <port> says
 no forward of that port is open. With two sessions the first to quit says nothing and
-the forward still serves until the second quits."
+the forward still serves until the second quits.
+Note: whether the dev server still runs in the box after the last session quit (I-7:
+on a Linux engine one started with & in a cleat shell did, after exit and after a hangup)."
 
 or_step M7 "macOS: a laptop" \
 "Sleep. With a session and a forward up, close the lid for five minutes, then open it.

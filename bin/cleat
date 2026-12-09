@@ -21528,9 +21528,14 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
           # meant to pick a match: Enter in the field shows the matches and
           # the list takes Enter as the save key. So the editor stays open
           # and the status line says how a row is ticked, for one frame.
+          # Where the search matches no row there is none to tick.
           if [ "$_EG_SCREEN" = list ] && [ -n "$_EGE_FILTER" ]; then
             _EGS_OUT=""
-            _EGE_MSG="Nothing to save yet. Space ticks a row."
+            if [ "$_EGE_NPACK" -gt 0 ]; then
+              _EGE_MSG="Nothing to save yet. Space ticks a row."
+            else
+              _EGE_MSG="Nothing to save yet."
+            fi
             continue
           fi
           _ui_close keep
@@ -31938,10 +31943,11 @@ _sessions_picker_tui() {
 # the start of an escape. The age and the size are cleat's own words in
 # ASCII, each held to nine columns.
 #
-# Given a room above 0 (_ui_room, a terminal that told its size) the row is
-# cut to it by the kit's count of columns, so no row wraps in a window too
-# narrow for the screen. A row that fits is the same bytes either way. Where
-# the cut reaches the id, what is left of it stays dim.
+# Given a room above 0 (_ui_room, where a screen could be drawn: stdin and
+# stdout terminals, TERM set and not dumb, a size told, as _ui_terminal asks)
+# the row is cut to it by the kit's count of columns, so no row wraps in a
+# window too narrow for the screen. A row that fits is the same bytes either
+# way. Where the cut reaches the id, what is left of it stays dim.
 _sessions_plain_row() {                  # <row> [<room>]
   local pre id t
   if [ "${2:-0}" -gt 0 ]; then

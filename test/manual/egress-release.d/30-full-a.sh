@@ -1633,7 +1633,7 @@ Never save in this pass: never Enter on the list." "The cursor stops when you le
     "Does the containers pane read clearly?"
   while :; do
     t_run t1 eg-smoke "cleat egress"
-    ask editor-resize T1 "Click T1 (the editor is open at 24 rows) and drag the window shorter than 22 rows. Nothing redraws yet: a resize only sets a flag. Press the down arrow (never q, Esc, Enter or space here). The typed form appears. Type q and press Enter." \
+    ask editor-resize T1 "Click T1 (the editor is open at 24 rows) and drag the window shorter than 22 rows. Nothing redraws yet: the editor measures the window at the next key. Press the down arrow (never q, Esc, Enter or space here). The typed form appears. Type q and press Enter." \
       "The line: ▸ The window is too small to draw this screen. Its plain form follows. Under it the typed list, which ends with: done saves. q leaves. Then after q: ▸ Cancelled." "Did it drop to the typed form and leave with Cancelled?"
     r=$?
     p30_t1_size 24 80 || say_do T1 "Drag T1 back to 24 rows (stty size prints 24 80)."

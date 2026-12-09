@@ -1,6 +1,6 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    demo-resize
-about    The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased and the typed form goes on under the blank line.
+about    The demo under a resize: the list in a window of 24 rows, the window made 18x60 and the next key draws the frame at that size with a window on its rows, then made 12x40, which is too small: the frame is erased, a line says so and the typed form goes on under it.
 command  test/pty/demo-screen.bash
 window   24x80 (rows x columns)
 setup    made-up projects, no file read
@@ -91,22 +91,24 @@ ended    exit 0, terminal sane
  17 3-10 dim: On save:
  18 3-50 dim: ↑/↓ move  space toggle  → open  ⏎ save  q cancel
 
-=== typed-form: main screen, cursor at row 10 col 5
-  1|
-  2|  Cleat trust (projects whose .cleat y…
-  3|   1 [✔] api-server  ~/work/api-server
-  4|   2 [✔] web         ~/work/web
-  5|   3 [✔] docs        ~/work/docs
-  6|   4 [✖] old-site    ~/work/old-site
-  7|   5 [✔] infra       ~/work/infra
-  8|  A number ticks or unticks a row.
-  9|  done saves. q leaves.
- 10|  >
+=== typed-form: main screen, cursor at row 12 col 5
+  1|    this screen. Its plain form
+  2|    follows.
+  3|
+  4|  Cleat trust (projects whose .cleat y…
+  5|   1 [✔] api-server  ~/work/api-server
+  6|   2 [✔] web         ~/work/web
+  7|   3 [✔] docs        ~/work/docs
+  8|   4 [✖] old-site    ~/work/old-site
+  9|   5 [✔] infra       ~/work/infra
+ 10|  A number ticks or unticks a row.
+ 11|  done saves. q leaves.
+ 12|  >
 --- colour
-  2 3-13 bold: Cleat trust
-  2 15-39 dim: (projects whose .cleat y…
-  8 3-34 dim: A number ticks or unticks a row.
-  9 3-23 dim: done saves. q leaves.
+  4 3-13 bold: Cleat trust
+  4 15-39 dim: (projects whose .cleat y…
+ 10 3-34 dim: A number ticks or unticks a row.
+ 11 3-23 dim: done saves. q leaves.
 
 === end: main screen, cursor at row 12 col 1
   1|

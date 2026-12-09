@@ -1,132 +1,137 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    kit-small
-about    cleat kit in a window of 39 columns, one too few for the drawn screen: its typed form under the same head, every line cut or folded to the window, which holds from 28 columns, a kit named, then q.
+about    cleat kit in a window of 39 columns, one too few for the drawn screen: the line that says so, then its typed form under the same head, every line cut or folded to the window, which holds from 28 columns, a kit named, then q.
 command  cleat kit
 window   32x39 (rows x columns)
 setup    no policy on disk
 steps    at:> snap:typed-form key:plan-big-execute-small<ENTER> wait:selection: plan-big-execute-small at:> snap:kit-named key:q<ENTER> exit
 ended    exit 0, terminal sane
 
-=== typed-form: main screen, cursor at row 29 col 5
-  1|
-  2|  Cleat kits (curated Claude pre-con…
-  3|  Box: main · other boxes: cleat ki…
+=== typed-form: main screen, cursor at row 32 col 5
+  1|  ▸ The window is too small to draw
+  2|    this screen. Its plain form
+  3|    follows.
   4|
-  5|    ○ plan-big-execute-small
-  6|      Run your session on Fable 5.2:
-  7|      it plans and reviews while
-  8|      worker and scout subagents
-  9|      (Sonnet 5.5 by default) execute
- 10|      and explore, each in its own
- 11|      context window so the main
- 12|      session stays lean. Flagship
- 13|      judgment on the plan and every
- 14|      review, the mechanical bulk
- 15|      billed at the worker model's
- 16|      rate, so heavy work burns your
- 17|      rate limit far slower. Adapted
- 18|      from Anthropic's
- 19|      coordinator-pattern cookbook.
- 20|    ● none (your own config, no kit)
- 21|
- 22|  models: worker=sonnet scout=sonnet
- 23|  (global, all kitted boxes; planner =
- 24|  your session's model)
- 25|
- 26|  Select: a kit name or "none";
- 27|  worker=<model> / scout=<model>;
- 28|  "done" to save, "q" to cancel
- 29|  >
+  5|  Cleat kits (curated Claude pre-con…
+  6|  Box: main · other boxes: cleat ki…
+  7|
+  8|    ○ plan-big-execute-small
+  9|      Run your session on Fable 5.2:
+ 10|      it plans and reviews while
+ 11|      worker and scout subagents
+ 12|      (Sonnet 5.5 by default) execute
+ 13|      and explore, each in its own
+ 14|      context window so the main
+ 15|      session stays lean. Flagship
+ 16|      judgment on the plan and every
+ 17|      review, the mechanical bulk
+ 18|      billed at the worker model's
+ 19|      rate, so heavy work burns your
+ 20|      rate limit far slower. Adapted
+ 21|      from Anthropic's
+ 22|      coordinator-pattern cookbook.
+ 23|    ● none (your own config, no kit)
+ 24|
+ 25|  models: worker=sonnet scout=sonnet
+ 26|  (global, all kitted boxes; planner =
+ 27|  your session's model)
+ 28|
+ 29|  Select: a kit name or "none";
+ 30|  worker=<model> / scout=<model>;
+ 31|  "done" to save, "q" to cancel
+ 32|  >
 --- colour
-  2 3-12 bold: Cleat kits
-  2 14-37 dim: (curated Claude pre-con…
-  3 3-36 dim: Box: main · other boxes: cleat ki…
-  5 5-5 dim: ○
-  5 7-28 bold: plan-big-execute-small
-  6 7-36 dim: Run your session on Fable 5.2:
-  7 7-32 dim: it plans and reviews while
-  8 7-32 dim: worker and scout subagents
-  9 7-37 dim: (Sonnet 5.5 by default) execute
- 10 7-34 dim: and explore, each in its own
- 11 7-32 dim: context window so the main
- 12 7-34 dim: session stays lean. Flagship
- 13 7-36 dim: judgment on the plan and every
- 14 7-33 dim: review, the mechanical bulk
- 15 7-34 dim: billed at the worker model's
- 16 7-36 dim: rate, so heavy work burns your
- 17 7-36 dim: rate limit far slower. Adapted
- 18 7-22 dim: from Anthropic's
- 19 7-35 dim: coordinator-pattern cookbook.
- 20 5-5 fg=green: ●
- 20 12-36 dim: (your own config, no kit)
- 22 3-36 dim: models: worker=sonnet scout=sonnet
- 23 3-38 dim: (global, all kitted boxes; planner =
- 24 3-23 dim: your session's model)
- 26 3-31 dim: Select: a kit name or "none";
- 27 3-33 dim: worker=<model> / scout=<model>;
- 28 3-31 dim: "done" to save, "q" to cancel
+  1 3-3 fg=blue: ▸
+  5 3-12 bold: Cleat kits
+  5 14-37 dim: (curated Claude pre-con…
+  6 3-36 dim: Box: main · other boxes: cleat ki…
+  8 5-5 dim: ○
+  8 7-28 bold: plan-big-execute-small
+  9 7-36 dim: Run your session on Fable 5.2:
+ 10 7-32 dim: it plans and reviews while
+ 11 7-32 dim: worker and scout subagents
+ 12 7-37 dim: (Sonnet 5.5 by default) execute
+ 13 7-34 dim: and explore, each in its own
+ 14 7-32 dim: context window so the main
+ 15 7-34 dim: session stays lean. Flagship
+ 16 7-36 dim: judgment on the plan and every
+ 17 7-33 dim: review, the mechanical bulk
+ 18 7-34 dim: billed at the worker model's
+ 19 7-36 dim: rate, so heavy work burns your
+ 20 7-36 dim: rate limit far slower. Adapted
+ 21 7-22 dim: from Anthropic's
+ 22 7-35 dim: coordinator-pattern cookbook.
+ 23 5-5 fg=green: ●
+ 23 12-36 dim: (your own config, no kit)
+ 25 3-36 dim: models: worker=sonnet scout=sonnet
+ 26 3-38 dim: (global, all kitted boxes; planner =
+ 27 3-23 dim: your session's model)
+ 29 3-31 dim: Select: a kit name or "none";
+ 30 3-33 dim: worker=<model> / scout=<model>;
+ 31 3-31 dim: "done" to save, "q" to cancel
 
-=== kit-named: main screen, cursor at row 31 col 5
-  1|
-  2|  Cleat kits (curated Claude pre-con…
-  3|  Box: main · other boxes: cleat ki…
-  4|
-  5|    ○ plan-big-execute-small
-  6|      Run your session on Fable 5.2:
-  7|      it plans and reviews while
-  8|      worker and scout subagents
-  9|      (Sonnet 5.5 by default) execute
- 10|      and explore, each in its own
- 11|      context window so the main
- 12|      session stays lean. Flagship
- 13|      judgment on the plan and every
- 14|      review, the mechanical bulk
- 15|      billed at the worker model's
- 16|      rate, so heavy work burns your
- 17|      rate limit far slower. Adapted
- 18|      from Anthropic's
- 19|      coordinator-pattern cookbook.
- 20|    ● none (your own config, no kit)
- 21|
- 22|  models: worker=sonnet scout=sonnet
- 23|  (global, all kitted boxes; planner =
- 24|  your session's model)
- 25|
- 26|  Select: a kit name or "none";
- 27|  worker=<model> / scout=<model>;
- 28|  "done" to save, "q" to cancel
- 29|  > plan-big-execute-small
- 30|    selection: plan-big-execute-small
- 31|  >
+=== kit-named: main screen, cursor at row 32 col 5
+  1|    follows.
+  2|
+  3|  Cleat kits (curated Claude pre-con…
+  4|  Box: main · other boxes: cleat ki…
+  5|
+  6|    ○ plan-big-execute-small
+  7|      Run your session on Fable 5.2:
+  8|      it plans and reviews while
+  9|      worker and scout subagents
+ 10|      (Sonnet 5.5 by default) execute
+ 11|      and explore, each in its own
+ 12|      context window so the main
+ 13|      session stays lean. Flagship
+ 14|      judgment on the plan and every
+ 15|      review, the mechanical bulk
+ 16|      billed at the worker model's
+ 17|      rate, so heavy work burns your
+ 18|      rate limit far slower. Adapted
+ 19|      from Anthropic's
+ 20|      coordinator-pattern cookbook.
+ 21|    ● none (your own config, no kit)
+ 22|
+ 23|  models: worker=sonnet scout=sonnet
+ 24|  (global, all kitted boxes; planner =
+ 25|  your session's model)
+ 26|
+ 27|  Select: a kit name or "none";
+ 28|  worker=<model> / scout=<model>;
+ 29|  "done" to save, "q" to cancel
+ 30|  > plan-big-execute-small
+ 31|    selection: plan-big-execute-small
+ 32|  >
 --- colour
-  2 3-12 bold: Cleat kits
-  2 14-37 dim: (curated Claude pre-con…
-  3 3-36 dim: Box: main · other boxes: cleat ki…
-  5 5-5 dim: ○
-  5 7-28 bold: plan-big-execute-small
-  6 7-36 dim: Run your session on Fable 5.2:
-  7 7-32 dim: it plans and reviews while
-  8 7-32 dim: worker and scout subagents
-  9 7-37 dim: (Sonnet 5.5 by default) execute
- 10 7-34 dim: and explore, each in its own
- 11 7-32 dim: context window so the main
- 12 7-34 dim: session stays lean. Flagship
- 13 7-36 dim: judgment on the plan and every
- 14 7-33 dim: review, the mechanical bulk
- 15 7-34 dim: billed at the worker model's
- 16 7-36 dim: rate, so heavy work burns your
- 17 7-36 dim: rate limit far slower. Adapted
- 18 7-22 dim: from Anthropic's
- 19 7-35 dim: coordinator-pattern cookbook.
- 20 5-5 fg=green: ●
- 20 12-36 dim: (your own config, no kit)
- 22 3-36 dim: models: worker=sonnet scout=sonnet
- 23 3-38 dim: (global, all kitted boxes; planner =
- 24 3-23 dim: your session's model)
- 26 3-31 dim: Select: a kit name or "none";
- 27 3-33 dim: worker=<model> / scout=<model>;
- 28 3-31 dim: "done" to save, "q" to cancel
- 30 5-37 dim: selection: plan-big-execute-small
+  3 3-12 bold: Cleat kits
+  3 14-37 dim: (curated Claude pre-con…
+  4 3-36 dim: Box: main · other boxes: cleat ki…
+  6 5-5 dim: ○
+  6 7-28 bold: plan-big-execute-small
+  7 7-36 dim: Run your session on Fable 5.2:
+  8 7-32 dim: it plans and reviews while
+  9 7-32 dim: worker and scout subagents
+ 10 7-37 dim: (Sonnet 5.5 by default) execute
+ 11 7-34 dim: and explore, each in its own
+ 12 7-32 dim: context window so the main
+ 13 7-34 dim: session stays lean. Flagship
+ 14 7-36 dim: judgment on the plan and every
+ 15 7-33 dim: review, the mechanical bulk
+ 16 7-34 dim: billed at the worker model's
+ 17 7-36 dim: rate, so heavy work burns your
+ 18 7-36 dim: rate limit far slower. Adapted
+ 19 7-22 dim: from Anthropic's
+ 20 7-35 dim: coordinator-pattern cookbook.
+ 21 5-5 fg=green: ●
+ 21 12-36 dim: (your own config, no kit)
+ 23 3-36 dim: models: worker=sonnet scout=sonnet
+ 24 3-38 dim: (global, all kitted boxes; planner =
+ 25 3-23 dim: your session's model)
+ 27 3-31 dim: Select: a kit name or "none";
+ 28 3-33 dim: worker=<model> / scout=<model>;
+ 29 3-31 dim: "done" to save, "q" to cancel
+ 31 5-37 dim: selection: plan-big-execute-small
 
 === end: main screen, cursor at row 32 col 1
   1|  Cleat kits (curated Claude pre-con…

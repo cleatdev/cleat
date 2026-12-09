@@ -897,8 +897,8 @@ leaves it. Where the python3 of the host has its venv module the forward runs th
 venv outside the project whose site directory holds the `.pth` line an editable install writes,
 which names the project (the case says which legs it ran). No such file may appear on the host
 and the sign-in must end as L02 does. Its two bite rows take `-I` and `-S` out of the python
-forward and must each end FAIL. What the case cannot show is a version manager shim that stands for
-python3, which is why the forward also runs from `/`: the unit tests hold that.
+forward and must each end FAIL. What the case cannot show is a host tool that reads files of its working
+directory, which is why the forward also runs from `/`: the unit tests hold that.
 
 What a run leaves under the home directory: `~/.cleat-e2e-login` (the logs of every run and
 the copy of the CLI) and, after the bite script, `~/.cleat-e2e-login-bites`. No teardown

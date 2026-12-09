@@ -2454,6 +2454,72 @@ _kit_widest_wide() {
   assert_failure
 }
 
+@test "kit: TUI a window too small says so once before the typed form, at open and when it becomes too small while the screen stands" {
+  # Until 2026-12 the typed form came with no word and read as a crash.
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  local size
+  # At open: rows too few, then columns too few.
+  for size in "9 80" "24 39"; do
+    _kit_window $size
+    ui_keys QUIT
+    _kit_picker_tui > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, then the typed form's
+    # own blank line and its title.
+    run _kit_plain < "$TEST_TEMP/out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 --partial "  Cleat kits"
+  done
+  # While the list stands and while the models stand: once, after the
+  # frame was erased.
+  local first
+  for first in OTHER ENTER; do
+    _kit_window 24 80
+    K=("$first" SHRINK DOWN)
+    KI=0
+    _ui_key() {
+      _UI_KEY="${K[$KI]:-QUIT}"
+      KI=$((KI + 1))
+      if [ "$_UI_KEY" = SHRINK ]; then
+        _term_rows() { echo 9; }
+        _UI_KEY=OTHER
+      fi
+    }
+    _kit_picker_tui > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/out"
+    assert_output 1
+    run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Cleat kits/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/out"
+    assert_output 1
+  done
+  # A screen that closes for another reason says nothing.
+  _kit_window 24 80
+  ui_keys QUIT
+  _kit_picker_tui > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 0
+}
+
+@test "kit: TUI where the terminal is why no screen is drawn nothing is said and the typed form is the same bytes" {
+  mock_docker_ps ""
+  mock_docker_ps_a ""
+  _kit_window 9 39
+  _kit_picker_text > "$TEST_TEMP/plain.out" <<< "q"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    ui_keys QUIT
+    _kit_picker_tui > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/out"
+    assert_success
+  done
+}
+
 @test "kit: TUI a window made too small while the models stand hands the kit that was chosen and the models as turned to the typed form" {
   mock_docker_ps ""
   mock_docker_ps_a ""

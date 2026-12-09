@@ -1,58 +1,58 @@
 # Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
 scene    account-small
-about    cleat account in a window of 43 columns, one too few for the drawn screen: the plain list under the same title, which names the verbs to use and reads no key.
+about    cleat account in a window of 43 columns, one too few for the drawn screen: the line that says so, then the plain list under the same title with every row cut to the window, which names the verbs to use and reads no key.
 command  cleat account
 window   24x43 (rows x columns)
 setup    two accounts, lab-a and work, both signed out
 steps    exit
 ended    exit 0, terminal sane
 
-=== end: main screen, cursor at row 21 col 1
+=== end: main screen, cursor at row 22 col 1
   1|
-  2|  Claude accounts (box main)
-  3|
-  4|   • default       shared     your own ~/.c
-  5|laude login
-  6|      what every box uses until you pin it
-  7|to a named account
-  8|      cannot be renamed or removed
-  9|     lab-a         signed out a@example.com
- 10|      no usage recorded for this account
- 11|      never used in a box
- 12|     work          signed out b@example.com
- 13|      no usage recorded for this account
- 14|      never used in a box
- 15|
- 16|  Switch with cleat account <name> [box].
- 17|  Back to your shared login with cleat
- 18|  account default.
- 19|  Rename or remove with cleat account
- 20|  rename and cleat account rm.
+  2|  ▸ The window is too small to draw this
+  3|    screen. Its plain form follows.
+  4|
+  5|  Claude accounts (box main)
+  6|
+  7|   • default       shared     your own …
+  8|      what every box uses until you pin …
+  9|      cannot be renamed or removed
+ 10|     lab-a         signed out a@example.…
+ 11|      no usage recorded for this account
+ 12|      never used in a box
+ 13|     work          signed out b@example.…
+ 14|      no usage recorded for this account
+ 15|      never used in a box
+ 16|
+ 17|  Switch with cleat account <name> [box].
+ 18|  Back to your shared login with cleat
+ 19|  account default.
+ 20|  Rename or remove with cleat account
+ 21|  rename and cleat account rm.
 --- colour
-  2 3-17 bold: Claude accounts
-  2 19-28 dim: (box main)
-  4 4-4 fg=green: •
-  4 31-43 dim: your own ~/.c
-  5 1-11 dim: laude login
-  6 7-42 dim: what every box uses until you pin it
-  7 1-18 dim: to a named account
-  8 7-34 dim: cannot be renamed or removed
-  9 31-43 dim: a@example.com
- 10 7-40 dim: no usage recorded for this account
- 11 7-25 dim: never used in a box
- 12 31-43 dim: b@example.com
- 13 7-40 dim: no usage recorded for this account
- 14 7-25 dim: never used in a box
- 16 3-13 dim: Switch with
- 16 15-40 bold dim: cleat account <name> [box]
- 16 41-41 dim: .
- 17 3-32 dim: Back to your shared login with
- 17 34-38 bold dim: cleat
- 18 3-17 bold dim: account default
- 18 18-18 dim: .
- 19 3-23 dim: Rename or remove with
- 19 25-37 bold dim: cleat account
- 20 3-8 bold dim: rename
- 20 10-12 dim: and
- 20 14-29 bold dim: cleat account rm
- 20 30-30 dim: .
+  2 3-3 fg=blue: ▸
+  5 3-17 bold: Claude accounts
+  5 19-28 dim: (box main)
+  7 4-4 fg=green: •
+  7 31-40 dim: your own …
+  8 7-41 dim: what every box uses until you pin …
+  9 7-34 dim: cannot be renamed or removed
+ 10 31-41 dim: a@example.…
+ 11 7-40 dim: no usage recorded for this account
+ 12 7-25 dim: never used in a box
+ 13 31-41 dim: b@example.…
+ 14 7-40 dim: no usage recorded for this account
+ 15 7-25 dim: never used in a box
+ 17 3-13 dim: Switch with
+ 17 15-40 bold dim: cleat account <name> [box]
+ 17 41-41 dim: .
+ 18 3-32 dim: Back to your shared login with
+ 18 34-38 bold dim: cleat
+ 19 3-17 bold dim: account default
+ 19 18-18 dim: .
+ 20 3-23 dim: Rename or remove with
+ 20 25-37 bold dim: cleat account
+ 21 3-8 bold dim: rename
+ 21 10-12 dim: and
+ 21 14-29 bold dim: cleat account rm
+ 21 30-30 dim: .

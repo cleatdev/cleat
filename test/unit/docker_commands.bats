@@ -1086,8 +1086,10 @@ EOF
   # string silently never matches and the test cannot fail.
   local line
   line="$(printf '%s\n' "$output" | sed 's/\x1b\[[0-9;]*m//g' | grep 'Project:' | head -1)"
-  [[ "$line" == *"$here"* ]] \
-    || { echo "status reported a phantom project: $line"; return 1; }
+  # The whole value: a phantom project is now joined to this folder, so a
+  # check that the folder appears in the line would pass on it.
+  run printf '%s' "${line##* }"
+  assert_output "$here"
 }
 
 @test "status: an invalid box positional is refused, not treated as a path" {

@@ -2598,6 +2598,149 @@ allow = extra.example.com"
   assert_output --regexp "\[✔\] github"
 }
 
+@test "egress picker: a window too small says so once before the typed picker, at open and when it becomes too small while the editor stands" {
+  # Until 2026-12 the typed picker came with no word and read as a crash.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  local size
+  # At open: rows too few, then columns too few.
+  for size in "10 110" "40 59"; do
+    _rows_of $size
+    _keys QUIT
+    _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 1
+    # Under one blank line, with the mark of a note, then the typed
+    # picker's own blank line and its title.
+    run sed $'s/\033\\[[0-9;?]*[A-Za-z]//g' "$TEST_TEMP/out"
+    assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+    assert_line --index 1 "  Cleat egress (what every box may reach)"
+  done
+  # While the list stands: once, after the frame was erased.
+  _rows_of 30
+  _keys DOWN OTHER DOWN
+  _ui_key() {
+    _UI_KEY="$(ui_keys_next)"
+    if [ "$_UI_KEY" = OTHER ]; then _rows_of 15; fi
+  }
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c $'\r\033\[1A\033\[J\033\[?25h$' "$TEST_TEMP/out"
+  assert_output 1
+  run awk '/\033\[1A\033\[J/ { e = NR } /The window is too small/ { s = NR } /Cleat egress/ { h = NR } END { print (e < s && s < h) }' "$TEST_TEMP/out"
+  assert_output 1
+  # While a typed field stands: the field ends, then the editor finds no
+  # room, erases its frame and says so once.
+  _rows_of 30
+  _keys DOWN SPACE
+  eval "$(declare -f _ui_field_echo | sed '1s/_ui_field_echo/_eg_echo_real/')"
+  _ui_field_echo() { _rows_of 15; _eg_echo_real; }
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< $'g\nq'
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c 'Find a pack >' "$TEST_TEMP/out"
+  assert_output 1
+  # A screen that closes for another reason says nothing.
+  _rows_of 30
+  _keys QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+  run ui_small_count "$TEST_TEMP/out"
+  assert_output 0
+}
+
+@test "egress picker: where the terminal is why no editor is drawn nothing is said and the typed picker is the same bytes" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  _rows_of 10 59
+  _egress_picker_text "" > "$TEST_TEMP/plain.out" <<< "q"
+  local why
+  for why in pipe dumb unsized; do
+    ui_not_drawn_for "$why"
+    _keys QUIT
+    _egress_picker_tui "" > "$TEST_TEMP/out" <<< "q"
+    run ui_small_count "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/plain.out" "$TEST_TEMP/out"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search with nothing to save keeps the editor and says how a row is ticked, in the flat list and the grouped one" {
+  # Enter in the field shows the matches. A second Enter, meant to pick
+  # one, is the save key of the list: with nothing to save it closed the
+  # editor (the Mac sitting of 2026-12-08). With a search standing it now
+  # keeps the frame and says so on the status line for one frame.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  # A policy on disk that the editor loads as it is: nothing to save.
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  local how
+  for how in flat grouped; do
+    _rows_of 40
+    if [ "$how" = flat ]; then
+      _keys DOWN SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+    else
+      _keys DOWN DOWN DOWN ENTER UP SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "git"
+    fi
+    # The frame stood: every key was read and q closed the editor.
+    run cat "$TEST_TEMP/kp"
+    assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+    run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+    assert_output 1
+    run _plain "$(cat "$TEST_TEMP/out")"
+    refute_output --partial "  ▸ Nothing to save."
+    assert_output --partial "  ▸ Cancelled."
+    # The line stood for the frame after the Enter alone: the next frame
+    # carries the On save line again.
+    run awk '/Nothing to save yet/ { s = NR } /On save:/ { o = NR } END { print (o > s) }' "$TEST_TEMP/out"
+    assert_output 1
+    # Nothing was written.
+    run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search with something to save brings the review, with no search the screen closes as before" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  _rows_of 40
+  # A match ticked: Enter brings the review as it always did. A no keeps it.
+  _keys DOWN SPACE SPACE ENTER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< $'git\nn'
+  run grep -c "Nothing to save yet" "$TEST_TEMP/out"
+  assert_output 0
+  run grep -c "Save? \[Y/n\]" "$TEST_TEMP/out"
+  assert_output 1
+  run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+  assert_success
+  # In the grouped list Esc clears the search, then Enter with nothing to
+  # save closes the editor with the line it always printed.
+  _keys DOWN DOWN DOWN ENTER UP SPACE ESC ENTER
+  _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "git"
+  run grep -c "Nothing to save yet" "$TEST_TEMP/out"
+  assert_output 0
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  run cat "$TEST_TEMP/kp"
+  assert_output 8
+  # The hosts of a pack opened from the matches are not the list: Enter
+  # there with nothing to save closes the editor as before.
+  _keys DOWN SPACE RIGHT ENTER
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  refute_output --partial "Nothing to save yet"
+  assert_output --partial "Hosts (space toggles)"
+  # No search at all: the same.
+  _keys ENTER
+  _egress_picker_tui "" > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "  ▸ Nothing to save."
+  refute_output --partial "Nothing to save yet"
+}
+
 @test "egress picker: a resize is measured at the next key, with no signal to say so" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   _rows_of 30
@@ -4493,12 +4636,14 @@ c|Files|Files of anyone|pypi aws maven"
   run _plain "$output"
   assert_line "    2  Development tools"
   refute_output --partial "the usual registries"
-  # Not asked for the choices, the typed picker starts as it always did.
+  # Not asked for the choices, the typed picker starts as it always did,
+  # under the line that says the window is too small (since 2026-12-08).
   run _egress_picker_tui "" <<< "q"
   assert_success
   refute_output --partial "Choose 1"
   run _plain "$output"
-  assert_line --index 0 "  Cleat egress (what every box may reach)"
+  assert_line --index 0 "  ▸ $UI_SMALL_LINE"
+  assert_line --index 1 "  Cleat egress (what every box may reach)"
 }
 
 @test "egress typed choices: a typed number saves the same bytes as the same row of the drawn editor" {
@@ -5262,7 +5407,10 @@ objects.githubusercontent.com"
       esac
       assert_success
       assert_output --partial "Save what"
-      all+="$output"$'\n'
+      # The line of a window too small before the typed choices is no line
+      # of the review. Off a terminal, as here, it is printed whole. A
+      # terminal that told its size gets it folded (ui_kit.bats holds that).
+      all+="$(grep -vF "$UI_SMALL_LINE" <<< "$output")"$'\n'
     done
     # A question's row also holds what is printed after the answer, which a
     # terminal puts on the next row once enter is pressed. The question
@@ -7817,6 +7965,42 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   run _plain "$output"
   assert_output --partial "      and 1 more"
   refute_output --partial "cleat egress allow"
+}
+
+@test "egress report: the hosts under and N more are looked at for the lines on an unlisted host up to a bound" {
+  # A box can have the gateway deny thousands of distinct hosts. Each one
+  # past the shown rows cost a lookup in bash (4 seconds for 11,000 under
+  # bash 3.2), so at most 200 of them are looked at. The counts stay exact.
+  # Every host has a pack but one. Every lookup is counted.
+  local rows="" i
+  _egress_host_pack() {
+    echo x >> "$TEST_TEMP/lookups"
+    if [ "$1" = "$UNLISTED" ]; then return 0; fi
+    printf 'npm'
+  }
+  i=1
+  while [ "$i" -le 300 ]; do rows="$rows$(deny_row 1 policy "h$i.example")"; i=$((i + 1)); done
+  # The unlisted host is the 250th: beyond the bound, so the three lines on
+  # an unlisted host are not printed. That is the price of the bound.
+  UNLISTED=h250.example
+  : > "$TEST_TEMP/lookups"
+  report_box "$rows"
+  _maybe_report_egress_denials "$CN" 1 0 > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "! 300 destinations were denied by egress policy this session"
+  assert_output --partial "      and 297 more"
+  refute_output --partial "cleat egress allow <host>"
+  # Three for the shown rows, 200 for the hosts under and N more.
+  run wc -l < "$TEST_TEMP/lookups"
+  assert_output --regexp '^ *203$'
+  # The 150th is inside the bound: the lines are there.
+  UNLISTED=h150.example
+  : > "$TEST_TEMP/lookups"
+  _maybe_report_egress_denials "$CN" 1 0 > "$TEST_TEMP/out"
+  run _plain "$(cat "$TEST_TEMP/out")"
+  assert_output --partial "    cleat egress allow <host>   lets one of them through"
+  run wc -l < "$TEST_TEMP/lookups"
+  assert_output --regexp '^ *150$'
 }
 
 @test "egress report: a host the policy denies by name is never told it was not asked for" {

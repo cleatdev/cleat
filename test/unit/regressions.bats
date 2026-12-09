@@ -13668,7 +13668,7 @@ EOS
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_row _ui_rows_of _ui_say _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_room _ui_row _ui_rows_of _ui_say _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_too_small _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
@@ -14458,11 +14458,14 @@ _full_screen_lines() {                   # <file>...
   run pty_frame at-54
   assert_line "  ↑/↓ move  space toggle  → open  ⏎ save  q cancel"
   # One column fewer, with rows to spare: the frame is erased and the typed
-  # form goes on under the blank line.
+  # form goes on under the blank line, after the line that says why (since
+  # 2026-12-08), folded to the window.
   run pty_walk 24x80 -- frame resize:24x53 "key:<DOWN>" "at:>" snap:typed "key:q<ENTER>" exit
   assert_success
   run pty_frame typed
-  assert_line --index 0 "  Cleat trust (projects whose .cleat you approved)"
+  assert_line --index 0 "  ▸ The window is too small to draw this screen. Its"
+  assert_line --index 1 "    plain form follows."
+  assert_line --index 2 "  Cleat trust (projects whose .cleat you approved)"
   assert_line "  A number ticks or unticks a row."
   refute_output --partial "↑/↓ move"
   refute_output --partial "On save:"
@@ -18086,4 +18089,592 @@ _exit_rows_above() {                     # <screen> <row>: the rows above <row>
   run _kit_description plan-big-execute-small
   assert_output --partial "(Sonnet 5.5 by default)"
   assert_output --partial "Run your session on Fable 5.2:"
+}
+
+# A screen whose window was too small, as it opened or while it stood,
+# handed over to its typed form or its plain list without a word, which read
+# as a crash (the Mac sitting of 2026-12-08). One line of the kit says so
+# now, before the plain form, where the size is the reason and nowhere else.
+@test "regression vNEXT: a screen whose window got too small handed over to its plain form without a word" {
+  _box_scope=""
+  _term_rows() { echo 10; }; _term_cols() { echo 80; }
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" <<< "q"
+  assert_output --partial "The window is too small to draw this screen. Its plain form follows."
+  assert_output --partial "Cleat config"
+  # A terminal that cannot be drawn on gets the typed form with no word.
+  _ui_terminal() { return 1; }
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "" <<< "q"
+  refute_output --partial "The window is too small"
+  assert_output --partial "Cleat config"
+}
+
+# The plain list of cleat session is what a window too narrow for the screen
+# gets. Its rows wrapped there. On a terminal that told its size each
+# row is cut to the window now. A pipe gets it whole, as before.
+@test "regression vNEXT: the rows of the plain list of cleat session wrapped in a window too narrow for the screen" {
+  printf '1\t1\t%s\t%s\n' "11111111-1111-2222-3333-444444444444" "a title that is far wider than the narrow window" > "$TEST_TEMP/rows"
+  _ui_terminal() { return 0; }
+  _term_size() { printf '24 30'; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 1 ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 1*…$'
+  _ui_terminal() { return 1; }
+  run _sessions_picker_text "$TEST_TEMP/rows" 1 ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 --regexp '^    [0-9]+d ag +1 KB 11111111  a title that is far wider than the narrow window$'
+}
+
+# In cleat egress Enter in the field Find shows the matches and Enter in the
+# list is the save key. A second Enter, meant to pick a match, said Nothing
+# to save. and closed the editor (the Mac sitting of 2026-12-08). With a
+# search standing and nothing to save the editor stays open now.
+@test "regression vNEXT: enter after a search closed the egress editor with nothing to save" {
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  # A project with no git remote, so the editor ticks nothing for it.
+  mkdir -p "$TEST_TEMP/plain-project"
+  cd "$TEST_TEMP/plain-project"
+  _term_rows() { echo 40; }; _term_cols() { echo 110; }
+  ui_keys DOWN SPACE ENTER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "git"
+  run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+  assert_output 1
+  run grep -c "Nothing to save\.$" "$TEST_TEMP/out"
+  assert_output 0
+  run grep -c "Cancelled\." "$TEST_TEMP/out"
+  assert_output 1
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# vNEXT: cleat and every tool it started stood in the folder the command was
+# typed in, the project. The box writes every file of its project. A host
+# tool that reads files of its working directory read the box's files there.
+# cleat now keeps that folder as a value and stands in / before it starts any
+# program. The tests use a stand-in tool that records where it was started
+# (test/fixtures/standin_tool, standin_* in setup.bash).
+# ─────────────────────────────────────────────────────────────────────────────
+
+# The names a stand-in takes in these tests: tools a launch starts.
+_WD_TOOLS="docker jq perl timeout gtimeout git bash python3 date sleep mkdir rm cat awk sed grep ls stat id readlink dirname basename uname head tail tr cksum md5sum md5 mv cp chmod touch wc cut sort mktemp ps env"
+
+_wd_project() {
+  mkdir -p "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+}
+
+@test "regression vNEXT: a launch started its host tools in the project folder" {
+  _wd_project
+  standin_setup $_WD_TOOLS
+  standin_plant "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 30 run
+  run standin_none_in "$TEST_TEMP/project"
+  assert_success
+  # The launch did start tools, docker among them, so the log is no empty
+  # pass. And the box still mounts this project.
+  run grep -c . "$STANDIN_LOG"
+  refute_output "0"
+  run grep -E '^docker	' "$STANDIN_LOG"
+  assert_success
+  run grep -F -- "-v $TEST_TEMP/project:/workspace" "$DOCKER_CALLS"
+  assert_success
+}
+
+@test "regression vNEXT: a relative working folder was kept as the project" {
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  local phys
+  phys="$(pwd -P)"
+  run _cleat_caller_from .
+  assert_success
+  assert_output "$phys"
+  run _cleat_caller_from ""
+  assert_output "$phys"
+  run _cleat_caller_from "$TEST_TEMP/project"
+  assert_output "$TEST_TEMP/project"
+}
+
+@test "regression vNEXT: a verb took its project from the folder cleat stands in" {
+  mkdir -p "$TEST_TEMP/project"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  cd /
+  run resolve_project
+  assert_success
+  assert_output "$TEST_TEMP/project"
+  run _egress_target_cname main
+  assert_output "$(container_name_for "$TEST_TEMP/project" main)"
+  # A relative path is read against the kept folder, never against /.
+  mkdir -p "$TEST_TEMP/project/sub"
+  run resolve_project sub
+  assert_output "$TEST_TEMP/project/sub"
+}
+
+@test "regression vNEXT: a verb with no kept folder resolved its project as the root" {
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR=""
+  _CLEAT_SELF="$CLI"
+  cd /
+  run resolve_project
+  assert_failure
+  assert_output --partial "cleat cannot tell which folder it was started in"
+  refute_line "/"
+}
+
+@test "regression vNEXT: cleat made a box of the root folder" {
+  _wd_project
+  ln -s / "$TEST_TEMP/to-root"
+  cd "$TEST_TEMP/to-root"
+  run standin_cleat 30 run
+  assert_failure
+  assert_output --partial "Not making a box of the root folder /"
+  run grep -c '^docker run ' "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "regression vNEXT: a relative env file or status path read the folder cleat stands in" {
+  _wd_project
+  printf 'WD_PROBE=from-the-env-file\n' > "$TEST_TEMP/project/probe.env"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 30 --env-file probe.env run
+  run grep -F 'WD_PROBE=from-the-env-file' "$DOCKER_CALLS"
+  assert_success
+  cd "$TEST_TEMP"
+  run standin_cleat 30 status project
+  assert_success
+  assert_output --partial "   $TEST_TEMP/project"
+  assert_output --partial "$(container_name_for "$TEST_TEMP/project" main)"
+}
+
+@test "regression vNEXT: cleat status of another folder showed the account of this one" {
+  mkdir -p "$TEST_TEMP/here" "$TEST_TEMP/there"
+  local cn
+  cn="$(container_name_for "$TEST_TEMP/there" main)"
+  mkdir -p "$HOME/.config/cleat/box-accounts"
+  printf 'work\n' > "$HOME/.config/cleat/box-accounts/$cn"
+  cd "$TEST_TEMP/here"
+  run standin_cleat 30 status "$TEST_TEMP/there"
+  assert_success
+  assert_output --regexp "(pinned to|account) work"
+}
+
+@test "regression vNEXT: a relative path given to trust followed CDPATH" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/elsewhere/project"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/elsewhere/project/.cleat"
+  cd "$TEST_TEMP"
+  CDPATH="$TEST_TEMP/elsewhere" run standin_cleat 30 trust project/
+  assert_success
+  run standin_cleat 30 trust --list
+  assert_output --partial "$TEST_TEMP/project"
+  refute_output --partial "elsewhere"
+}
+
+@test "regression vNEXT: a relative HOME or XDG_CONFIG_HOME put cleat's config in the project" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  cd "$TEST_TEMP/project"
+  HOME=rel-home run standin_cleat 30 --version
+  assert_failure
+  assert_output --partial "HOME is not an absolute path"
+  run _portable_timeout 30 env PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME=rel-cfg \
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" trust
+  assert_success
+  run ls -A "$TEST_TEMP/project"
+  assert_output ".cleat"
+  run cat "$HOME/.config/cleat/trust"
+  assert_output --partial "$TEST_TEMP/project"
+}
+
+@test "regression vNEXT: a relative SSH_AUTH_SOCK named a socket in the project" {
+  _wd_project
+  cd "$TEST_TEMP/project"
+  python3 -c 'import socket; socket.socket(socket.AF_UNIX).bind("agent.sock")'
+  SSH_AUTH_SOCK=agent.sock run standin_cleat 30 --cap ssh run
+  assert_output --partial "SSH_AUTH_SOCK is not an absolute path: the SSH agent is not forwarded."
+  run grep -F 'ssh-agent.sock' "$DOCKER_CALLS"
+  assert_failure
+}
+
+_wd_safe_env_probe() {
+  _cleat_safe_env "$1" "$HOME" "$HOME/.config/cleat"
+  printf '%s|%s|%s|%s\n' "${BASH_ENV-unset}" "${ENV-unset}" "${PERL5LIB-unset}" "${PERL5OPT-unset}"
+}
+
+@test "regression vNEXT: a file a bash cleat starts reads first could lie in the project" {
+  mkdir -p "$TEST_TEMP/project/lib" "$TEST_TEMP/outside"
+  : > "$TEST_TEMP/project/env.sh"
+  : > "$TEST_TEMP/outside/env.sh"
+  BASH_ENV="$TEST_TEMP/project/env.sh"
+  ENV="$TEST_TEMP/outside/env.sh"
+  PERL5LIB="$TEST_TEMP/project/lib:$TEST_TEMP/outside"
+  PERL5OPT="-I$TEST_TEMP/project/lib -Mstrict"
+  export BASH_ENV ENV PERL5LIB PERL5OPT
+  run _wd_safe_env_probe "$TEST_TEMP/project"
+  assert_output "unset|$TEST_TEMP/outside/env.sh|$TEST_TEMP/outside|unset"
+  # A relative BASH_ENV goes. A PERL5OPT whose folders lie outside stays.
+  BASH_ENV=env.sh
+  PERL5OPT="-I$TEST_TEMP/outside -Mstrict -w"
+  run _wd_safe_env_probe "$TEST_TEMP/project"
+  assert_output "unset|$TEST_TEMP/outside/env.sh|$TEST_TEMP/outside|-I$TEST_TEMP/outside -Mstrict -w"
+  unset BASH_ENV ENV PERL5LIB PERL5OPT
+}
+
+@test "regression vNEXT: a bash cleat started sourced a BASH_ENV of the project" {
+  _wd_project
+  mkdir -p "$TEST_TEMP/project/.claude"
+  printf '{}\n' > "$TEST_TEMP/project/.claude/settings.json"
+  printf '[ -n "${BASH_EXECUTION_STRING-}" ] && : > "%s/sourced"\n' "$TEST_TEMP" > "$TEST_TEMP/project/env.sh"
+  cd "$TEST_TEMP/project"
+  BASH_ENV="$TEST_TEMP/project/env.sh" run standin_cleat 30 run
+  run grep -F -- "-v $TEST_TEMP/project:/workspace" "$DOCKER_CALLS"
+  assert_success
+  assert [ ! -e "$TEST_TEMP/sourced" ]
+}
+
+@test "regression vNEXT: the restart after an update ran the new cleat from the folder cleat stands in" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/new"
+  # The new cleat stands in for itself: it says where it started and what it
+  # was given.
+  printf 'printf "started-in=%%s\\n" "$(pwd -P)"\nprintf "args=%%s\\n" "$*"\n' > "$TEST_TEMP/new/cleat"
+  chmod +x "$TEST_TEMP/new/cleat"
+  standin_setup bash env
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$TEST_TEMP/new/cleat"
+  _CLEAT_ORIG_ARGV=(start web)
+  _wd_reexec_probe() { PATH="$STANDIN_BIN:$PATH"; _reexec_cli; }
+  cd /
+  run _wd_reexec_probe
+  assert_line "started-in=$(cd -P "$TEST_TEMP/project" && pwd -P)"
+  assert_line "args=start web"
+  # bash was started by its absolute path, never looked up through PATH.
+  run cat "$STANDIN_LOG"
+  assert_output ""
+}
+
+@test "regression vNEXT: the restart after an update into a folder that is gone went on from the root" {
+  mkdir -p "$TEST_TEMP/new"
+  printf 'printf "started-in=%%s\\n" "$(pwd -P)"\n' > "$TEST_TEMP/new/cleat"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/gone"
+  _CLEAT_SELF="$TEST_TEMP/new/cleat"
+  _CLEAT_ORIG_ARGV=(version)
+  main() { printf 'in-process from %s\n' "$PWD"; }
+  cd /
+  run _reexec_cli
+  refute_output --partial "started-in="
+  assert_output --partial "Could not restart automatically"
+  assert_output --partial "in-process from /"
+}
+
+@test "regression vNEXT: the PATH rebuilt after a Docker install kept a folder of the project" {
+  mkdir -p "$TEST_TEMP/project/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/bin/docker"
+  chmod +x "$TEST_TEMP/project/bin/docker"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _CLEAT_PATH_REBUILT=1
+  _CLEAT_DOCKER_LOST=""
+  _CLEAT_FIRST_PATH="$TEST_TEMP/project/bin:/usr/bin:/bin"
+  _is_tty() { return 0; }
+  _offer_docker_install() { :; }
+  _daemon_up() { return 0; }
+  success() { :; }
+  error() { :; }
+  _docker_cli_present() {
+    if [[ -e "$TEST_TEMP/asked" ]]; then return 0; fi
+    : > "$TEST_TEMP/asked"
+    return 1
+  }
+  _wd_ensure_then_path() { _ensure_daemon; printf 'PATH=%s\n' "$PATH"; }
+  cd /
+  run _wd_ensure_then_path
+  assert_success
+  assert_output --partial "PATH="
+  refute_output --partial "$TEST_TEMP/project/bin"
+}
+
+@test "regression vNEXT: a relative PATH entry was looked up in the folder cleat stands in" {
+  mkdir -p "$TEST_TEMP/project/tools"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/tools/docker"
+  chmod +x "$TEST_TEMP/project/tools/docker"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _CLEAT_FIRST_PATH="tools:/usr/bin"
+  _wd_left_out_probe() { PATH="$1"; _docker_left_out; }
+  cd /
+  run _wd_left_out_probe "$(standin_farm docker)"
+  assert_success
+  assert_output "tools"
+}
+
+# A HOME that is not absolute is no home a tilde could stand for. The binary
+# now refuses such a HOME at its first line, so the check is held here, on
+# the function: a folder of that relative name in the folder cleat was typed
+# in holds a docker, and no tilde entry is read as it.
+@test "regression vNEXT: a tilde PATH entry was read as a HOME that is not absolute" {
+  mkdir -p "$TEST_TEMP/project/relhome/dkt"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/relhome/dkt/docker"
+  chmod +x "$TEST_TEMP/project/relhome/dkt/docker"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _CLEAT_FIRST_PATH="~/dkt:/nonexistent-dk"
+  _wd_tilde_probe() { PATH="$1"; HOME=relhome; _docker_left_out; }
+  cd /
+  run _wd_tilde_probe "$(standin_farm docker)"
+  assert_failure
+  assert_output ""
+}
+
+# The real hook bridge started from / (where cleat stands), for workspace $1,
+# with one spooled event whose cwd is $2. The user's hook writes the folder
+# it runs in with builtins alone. Waits, bounded, for that write.
+_wd_hook_run() {
+  local ws="$1" cwd="$2" spool="$TEST_TEMP/events.jsonl" bpid i
+  mkdir -p "$HOME/.claude"
+  printf '{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"printf \\"%%s\\\\n\\" \\"$PWD\\" > %s/hook_pwd"}]}]}}\n' \
+    "$TEST_TEMP" > "$HOME/.claude/settings.json"
+  _HOOK_HOST_SETTINGS="$HOME/.claude/settings.json"
+  : > "$spool"
+  ( cd / && _hook_bridge_watcher "$spool" "$ws" "box-a" ) > /dev/null 2>&1 &
+  bpid=$!
+  sleep 0.7
+  printf '{"hook_event_name":"PostToolUse","transcript_path":"/t","cwd":"%s","tool_name":"Write","tool_input":{"file_path":"x","content":"x"}}\n' "$cwd" >> "$spool"
+  for i in $(seq 1 20); do
+    [ -s "$TEST_TEMP/hook_pwd" ] && break
+    sleep 0.5
+  done
+  kill "$bpid" 2> /dev/null || true
+  wait "$bpid" 2> /dev/null || true
+}
+
+@test "regression vNEXT: the hook child ran cleat's own tools in the hook's directory" {
+  command -v jq > /dev/null 2>&1 || skip "the bridge needs jq on the host"
+  local ws="$TEST_TEMP/project"
+  mkdir -p "$ws/sub"
+  standin_setup $_WD_TOOLS
+  standin_plant "$ws"
+  PATH="$STANDIN_BIN:$PATH" _wd_hook_run "$ws" /workspace/sub
+  [ -s "$TEST_TEMP/hook_pwd" ] || { echo "the hook never ran"; cat "$STANDIN_LOG"; return 1; }
+  # The user's own command still runs in the event's directory.
+  run cat "$TEST_TEMP/hook_pwd"
+  assert_output "$(cd -P "$ws/sub" && pwd -P)"
+  # Nothing cleat started for it stood there: not the lookup, not the bound,
+  # not the bash that runs the command.
+  run standin_none_in "$ws"
+  assert_success
+  run grep -E '^jq	' "$STANDIN_LOG"
+  assert_success
+  run grep -E '^bash	' "$STANDIN_LOG"
+  assert_success
+}
+
+@test "regression vNEXT: the bound of a hook started in the hook's directory on a host with no timeout" {
+  command -v jq > /dev/null 2>&1 || skip "the bridge needs jq on the host"
+  command -v perl > /dev/null 2>&1 || skip "this host has no perl to bound a hook with"
+  local ws="$TEST_TEMP/project" farm
+  mkdir -p "$ws/sub"
+  standin_setup perl bash jq
+  standin_plant "$ws"
+  farm="$(standin_farm timeout gtimeout)"
+  PATH="$STANDIN_BIN:$farm" _wd_hook_run "$ws" /workspace/sub
+  [ -s "$TEST_TEMP/hook_pwd" ] || { echo "the hook never ran"; cat "$STANDIN_LOG"; return 1; }
+  run cat "$TEST_TEMP/hook_pwd"
+  assert_output "$(cd -P "$ws/sub" && pwd -P)"
+  run grep -E '^perl	/$' "$STANDIN_LOG"
+  assert_success
+  run standin_none_in "$ws"
+  assert_success
+}
+
+@test "regression vNEXT: the read of the project settings started its tools in the project's .claude" {
+  command -v perl > /dev/null 2>&1 || skip "this host has no perl to bound a read with"
+  _wd_project
+  mkdir -p "$TEST_TEMP/project/.claude"
+  printf '{"wdProbe":"from-the-project"}\n' > "$TEST_TEMP/project/.claude/settings.json"
+  # Every tool of the read but ls, which stands in .claude on purpose to
+  # compare its inode. With no timeout and no gtimeout the bound is perl.
+  standin_setup docker jq perl bash head awk cat mkdir rm mv
+  standin_plant "$TEST_TEMP/project"
+  standin_plant "$TEST_TEMP/project/.claude"
+  STANDIN_PATH="$(standin_farm timeout gtimeout)"
+  cd "$TEST_TEMP/project"
+  run standin_cleat 30 run
+  run standin_none_in "$TEST_TEMP/project"
+  assert_success
+  run grep -E '^perl	/$' "$STANDIN_LOG"
+  assert_success
+  # The read still took the file.
+  run grep -rl 'from-the-project' "$HOME/.config/cleat/run"
+  assert_success
+}
+
+@test "regression vNEXT: a session leaned on the helpers of a session from before the update" {
+  local cn=test-gen rd spid
+  rd="$CLEAT_RUN_DIR/$cn"
+  mkdir -p "$rd/clipwatch" "$rd/hookbridge"
+  # A live process away from bats' descriptor, so a failure never waits on it.
+  sleep 30 3>&- &
+  spid=$!
+  # A session of an older cleat: its marker carries no generation.
+  printf 'kind=claude exec=\n' > "$rd/.attached.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  _host_clip_cmd() { echo ""; }
+  _host_open_cmd() { echo ""; }
+  run exec_claude "$cn" --dangerously-skip-permissions
+  assert_output --partial "A session of this box from before the update still runs: end it."
+  # One of this cleat's generation is no older session.
+  printf 'kind=claude exec=\ngen=%s\n' "$_HELPER_GEN" > "$rd/.attached.$spid"
+  run exec_claude "$cn" --dangerously-skip-permissions
+  refute_output --partial "from before the update"
+  # An older clipboard watcher or hook bridge counts the same. A dead one
+  # does not.
+  rm -f "$rd/.attached.$spid"
+  : > "$rd/clipwatch/.watcher.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  rm -f "$rd/clipwatch/.watcher.$spid"
+  : > "$rd/hookbridge/.bridge.$spid"
+  run _older_session_helpers_live "$cn"
+  assert_success
+  kill "$spid" 2> /dev/null || true
+  wait "$spid" 2> /dev/null || true
+  run _older_session_helpers_live "$cn"
+  assert_failure
+}
+
+@test "regression vNEXT: a session's markers carried no generation of its helpers" {
+  command -v jq > /dev/null 2>&1 || skip "the bridge needs jq on the host"
+  local cn=test-genw rd
+  rd="$CLEAT_RUN_DIR/$cn"
+  _host_clip_cmd() { echo "true"; }
+  _host_open_cmd() { echo ""; }
+  export CLEAT_NO_CLIPBOARD_IMAGE=1
+  _clipboard_watcher() { :; }
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  _HOOK_HOST_SETTINGS="$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  # Each helper's start reads the markers as they stand at that moment.
+  _clipimg_remove_shim() {
+    cat "$rd/clipwatch/.watcher.$$" > "$TEST_TEMP/seen-watch" 2>&1
+    cat "$rd/.attached.$$" > "$TEST_TEMP/seen-attached" 2>&1
+  }
+  _hook_bridge_watcher() { cat "$rd/hookbridge/.bridge.$$" > "$TEST_TEMP/seen-bridge" 2>&1; }
+  run exec_claude "$cn" --dangerously-skip-permissions
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$TEST_TEMP/seen-bridge" ] && break
+    sleep 0.2
+  done
+  run cat "$TEST_TEMP/seen-watch"
+  assert_output "gen=$_HELPER_GEN"
+  run cat "$TEST_TEMP/seen-attached"
+  assert_line "gen=$_HELPER_GEN"
+  run cat "$TEST_TEMP/seen-bridge"
+  assert_output "gen=$_HELPER_GEN"
+}
+
+@test "regression vNEXT: no cd and no read of the working folder outside the shapes that keep cleat in /" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/workdir_guard.awk" root="$BATS_TEST_DIRNAME/../.."
+  run awk -f "$awkf" "$root/bin/cleat" "$root/install.sh"
+  assert_success
+  assert_output ""
+  # The guard sees what it is for: a cd into the project, a read of the
+  # folder, a git -C of the project and a tool run after an allowed cd.
+  printf 'f() {\n  cd "$project"\n}\ng() {\n  local x="$PWD"\n}\nh() {\n  git -C "$project" status\n}\n_hook_enter_run_dir() {\n  cd -P -- "$dir" || return 1\n  jq . x\n}\n' > "$TEST_TEMP/plant"
+  # A tool between the cd and the pwd of a substitution, a cd after a
+  # backquote and an exec after the cd of the settings read that starts a
+  # program where only a descriptor may be opened.
+  cat >> "$TEST_TEMP/plant" << 'PLANT'
+k() {
+  x="$(cd "$project" && ls > /dev/null && pwd)"
+}
+m() {
+  x=`cd "$project"; pwd`
+}
+_project_settings_snapshot() {
+  CDPATH="" cd -P "$1" || exit 3
+  exec 8<"./$3" || exit 1
+  exec jq . settings.json
+}
+PLANT
+  run awk -f "$awkf" "$TEST_TEMP/plant"
+  assert_line --partial "plant:2: a cd"
+  assert_line --partial "plant:5: a read of the working folder"
+  assert_line --partial "plant:8: a -C that names"
+  assert_line --partial "plant:12: the word jq runs in a folder _hook_enter_run_dir entered"
+  assert_line --partial "plant:15: a cd"
+  assert_line --partial "plant:18: a cd"
+  assert_line --partial "plant:23: the word exec runs in a folder _project_settings_snapshot entered"
+  refute_output --partial "plant:22:"
+  assert_equal "${#lines[@]}" 7
+}
+
+# The four helpers a session leaves running (the clipboard, image and browser
+# watchers and the hook bridge) stand where cleat stands, in /. So does every
+# tool each starts. Each helper is replaced by a recorder of the folder
+# it runs in, which also starts a stand-in tool that records where it was
+# started. exec_claude is held at its next step until the four records exist.
+@test "regression vNEXT: the helpers a session leaves running started in the project folder" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/jsonbin" "$HOME/.claude"
+  printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/jsonbin/jq"
+  chmod +x "$TEST_TEMP/jsonbin/jq"
+  PATH="$TEST_TEMP/jsonbin:$PATH"
+  standin_setup date
+  standin_plant "$TEST_TEMP/project"
+  printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  ACTIVE_CAPS=(hooks)
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$TEST_TEMP/project"
+  _CLEAT_SELF="$CLI"
+  _host_clip_cmd() { echo "true"; }
+  _host_open_cmd() { echo "true"; }
+  _clipimg_drop_shim() { return 0; }
+  _has_host_hooks() { return 0; }
+  _hook_project_files_with_hooks() { :; }
+  _wd_helper_rec() {
+    "$STANDIN_BIN/date" > /dev/null 2>&1
+    printf '%s\n' "$(pwd -P)" > "$TEST_TEMP/helper-$1.part"
+    mv "$TEST_TEMP/helper-$1.part" "$TEST_TEMP/helper-$1"
+  }
+  _clipboard_watcher() { _wd_helper_rec clip; }
+  _clipimg_watcher() { _wd_helper_rec image; }
+  _browser_watcher() { _wd_helper_rec browser; }
+  _hook_bridge_watcher() { _wd_helper_rec hooks; }
+  _wd_helpers_seen() {
+    local n
+    for n in clip image browser hooks; do
+      test -f "$TEST_TEMP/helper-$n" || return 1
+    done
+  }
+  _wait_for_coder_remap() {
+    local i=0
+    while [ "$i" -lt 100 ]; do
+      _wd_helpers_seen && return 0
+      sleep 0.1
+      i=$((i + 1))
+    done
+  }
+  cd /
+  run exec_claude "test-wd-helpers" --dangerously-skip-permissions
+  run cat "$TEST_TEMP/helper-clip"
+  assert_output "/"
+  run cat "$TEST_TEMP/helper-image"
+  assert_output "/"
+  run cat "$TEST_TEMP/helper-browser"
+  assert_output "/"
+  run cat "$TEST_TEMP/helper-hooks"
+  assert_output "/"
+  run standin_none_in "$TEST_TEMP/project"
+  assert_success
+  run grep -c date "$STANDIN_LOG"
+  assert_output "4"
 }

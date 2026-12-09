@@ -87,7 +87,7 @@ screens_walked() {
 # The scenes of the egress editor in two groups. Those walked by keys alone,
 # where every redraw is one frame. Then those that open a prompt or a review.
 EGRESS_KEY_SCENES="egress-front egress-custom egress-long egress-ctrl-c"
-EGRESS_ASK_SCENES="egress-find egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac egress-typed-host egress-hosts-cut"
+EGRESS_ASK_SCENES="egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-box egress-validated egress-mac egress-typed-host egress-hosts-cut"
 EGRESS_SCENES="$EGRESS_KEY_SCENES $EGRESS_ASK_SCENES"
 TYPED_SCENES="typed-choices typed-list"
 # The screen kit's demo screen, test/pty/demo-screen.bash. Those walked by

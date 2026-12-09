@@ -2259,11 +2259,20 @@ _open_env_of() {
   if [ -r "/proc/$1/environ" ]; then tr '\000' '\n' < "/proc/$1/environ"; return 0; fi
   ps eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n'
 }
+_open_pwd_of_env() {
+  local env
+  env="$(_open_env_of "$1")"
+  sed -n '/^PWD=/p' <<< "$env"
+}
 
 @test "open: the supervisor runs from / and holds no descriptor 3 to 9 of the command (L12, K15, A1-31)" {
   local pid
   _open_box
   _open_box_port
+  # PWD in the environment, as a login shell has it, so a child sees it.
+  export PWD
+  run pwd -P
+  assert_output "$(cd "$OPEN_PROJ" && pwd -P)"
   exec 4> "$TEST_TEMP/fdmark.4" 5> "$TEST_TEMP/fdmark.5" 6> "$TEST_TEMP/fdmark.6" \
     7> "$TEST_TEMP/fdmark.7" 8> "$TEST_TEMP/fdmark.8" 9> "$TEST_TEMP/fdmark.9"
   run cmd_open --no-browser "$OPEN_BP"
@@ -2278,6 +2287,13 @@ _open_env_of() {
     refute_output --partial "fdmark"
     refute_output --partial "$OPEN_PROJ"
   done
+  # The command stands in the project folder here. The executed binary goes
+  # to / at its start whatever folder it got, so only the environment shows
+  # the spawn's own move: the supervisor was started with PWD=/ and no PWD
+  # that names the project.
+  # Only the PWD lines, so a failure prints nothing else of the environment.
+  run _open_pwd_of_env "$OPEN_SUP"
+  assert_output "PWD=/"
 }
 
 @test "open: with no DOCKER_HOST the supervisor keeps the docker context in use when it started (L12, A1-30)" {

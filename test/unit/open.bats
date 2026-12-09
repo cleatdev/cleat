@@ -1922,6 +1922,66 @@ _open_inspects_at_least() { [ "$(grep -c "inspect.*$OPEN_CID" "$DOCKER_CALLS")" 
   assert_output "0"
 }
 
+# What a process of the test holds, read from /proc where it exists and
+# from lsof and ps elsewhere (a Mac): its working directory, the targets of
+# its descriptors, one a line. Then its environment, one variable a line.
+_open_cwd_of() {
+  if [ -d "/proc/$1" ]; then readlink "/proc/$1/cwd"; return 0; fi
+  lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'
+}
+_open_fds_of() {
+  local f
+  if [ -d "/proc/$1/fd" ]; then
+    for f in /proc/"$1"/fd/*; do readlink "$f" 2>/dev/null || true; done
+    return 0
+  fi
+  lsof -p "$1" -Fn 2>/dev/null | sed -n 's/^n//p'
+}
+_open_env_of() {
+  if [ -r "/proc/$1/environ" ]; then tr '\000' '\n' < "/proc/$1/environ"; return 0; fi
+  ps eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n'
+}
+
+@test "open: the supervisor runs from / and holds no descriptor 3 to 9 of the command (L12, K15, A1-31)" {
+  local pid
+  _open_box
+  _open_box_port
+  exec 4> "$TEST_TEMP/fdmark.4" 5> "$TEST_TEMP/fdmark.5" 6> "$TEST_TEMP/fdmark.6" \
+    7> "$TEST_TEMP/fdmark.7" 8> "$TEST_TEMP/fdmark.8" 9> "$TEST_TEMP/fdmark.9"
+  run cmd_open --no-browser "$OPEN_BP"
+  exec 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  for pid in "$OPEN_SUP" "$OPEN_RPID"; do
+    run _open_cwd_of "$pid"
+    assert_output "/"
+    run _open_fds_of "$pid"
+    assert_success
+    refute_output --partial "fdmark"
+    refute_output --partial "$OPEN_PROJ"
+  done
+}
+
+@test "open: with no DOCKER_HOST the supervisor keeps the docker context in use when it started (L12, A1-30)" {
+  _open_box
+  _open_box_port
+  _docker_context_name() { echo "ctx-of-the-test"; }
+  unset DOCKER_CONTEXT
+  DOCKER_HOST="" run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  run _open_env_of "$OPEN_SUP"
+  assert_line "DOCKER_CONTEXT=ctx-of-the-test"
+  run cmd_open --close "$OPEN_BP"
+  assert_success
+  # With DOCKER_HOST set the context is not touched: DOCKER_HOST wins.
+  run cmd_open --no-browser "$OPEN_BP"
+  assert_success
+  _open_fwd_port "$OPEN_BP"
+  run _open_env_of "$OPEN_SUP"
+  refute_line --partial "DOCKER_CONTEXT="
+}
+
 @test "open: a forward writes nothing under a directory mounted into the box and no byte of its traffic (F-1, F-2)" {
   local marker="cookie-$RANDOM-$RANDOM" f
   _open_box

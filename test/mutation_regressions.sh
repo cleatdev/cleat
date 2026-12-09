@@ -29804,6 +29804,33 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_idle_inspect_cadence" "over 12 s an idle forward costs one inspect each interval" "$CLI" "$OPEN_BATS"
 
+# L12 of round 3: the supervisor runs from / (K15).
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    cd \/ || exit 1$/d
+}
+/^_open_supervisor()/,/^}$/{
+  /^  cd \/ || exit 1$/d
+}
+SED
+try "open_supervisor_from_root" "the supervisor runs from / and holds no descriptor 3 to 9" "$CLI" "$OPEN_BATS"
+
+# L12 of round 3: the supervisor holds no descriptor 3 to 9 of the command.
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    exec 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-$/d
+}
+SED
+try "open_supervisor_fds_closed" "the supervisor runs from / and holds no descriptor 3 to 9" "$CLI" "$OPEN_BATS"
+
+# L12 of round 3, A1-30: with no DOCKER_HOST the context is pinned.
+cat > "$SED_TMP" << 'SED'
+/^_open_spawn()/,/^}$/{
+  /^    if \[ -n "[$]ctx" \]; then export DOCKER_CONTEXT="[$]ctx"; fi$/d
+}
+SED
+try "open_supervisor_context_pinned" "with no DOCKER_HOST the supervisor keeps the docker context" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

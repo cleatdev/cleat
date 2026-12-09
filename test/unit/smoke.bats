@@ -4243,7 +4243,7 @@ _smoke_wd_verb() {
   : > "$DOCKER_CALLS"
   : > "$STANDIN_LOG"
   cd "$TEST_TEMP/project"
-  run standin_cleat 20 "$@" < /dev/null
+  run standin_cleat 20 "$@" < "${SMOKE_WD_IN:-/dev/null}"
   local out="$output" st="$status"
   cd "$TEST_TEMP"
   if [ "$st" -eq 124 ] || [ "$st" -eq 142 ]; then
@@ -4328,6 +4328,32 @@ _smoke_wd_verb() {
   printf 'plan-big-execute-small\n' > "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
   run _smoke_wd_verb "~main:" kit list
   assert_success
+  # A kit turned on and off for this project's box, made later: its
+  # selection file is the box's, written and then removed.
+  rm -f "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'y\n' > "$TEST_TEMP/yes"
+  SMOKE_WD_IN="$TEST_TEMP/yes" run _smoke_wd_verb 0 kit plan-big-execute-small
+  assert_success
+  run cat "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  assert_output --partial "plan-big-execute-small"
+  SMOKE_WD_IN="$TEST_TEMP/yes" run _smoke_wd_verb 0 kit off
+  assert_success
+  run test -e "$CLEAT_CONFIG_DIR/kits/$SMOKE_WD_CNAME"
+  assert_failure
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_a_output"
+  # Egress turned off for this project's caged box, which is stopped: the
+  # box is made again for this project.
+  mkdir -p "$CLEAT_CONFIG_DIR/egress-boxes"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_CONFIG_DIR/egress-boxes/$SMOKE_WD_CNAME"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  run _smoke_wd_verb 1 egress off --yes
+  assert_success
+  run grep -E "^docker run .*--name $SMOKE_WD_CNAME .*-v $TEST_TEMP/project:/workspace" "$DOCKER_CALLS"
+  assert_success
+  printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
   run _smoke_wd_verb 0 fork
   assert_success
   run _smoke_wd_verb 1 setup

@@ -29729,6 +29729,30 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_smoke_loop_session_site" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
 
+# The loop runs cleat kit <name>: a site that reads / for its project fails it.
+cat > "$SED_TMP" << 'SED'
+/^_kit_enable()/,/^}$/{
+  s|^  project="\$(resolve_project)" \|\| return 1$|  project="$(resolve_project /)" \|\| return 1|
+}
+SED
+try "wd_smoke_loop_kit_enable" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+# The loop runs cleat kit off: a site that reads / for its project fails it.
+cat > "$SED_TMP" << 'SED'
+/^_kit_disable()/,/^}$/{
+  s|^  project="\$(resolve_project)" \|\| return 1$|  project="$(resolve_project /)" \|\| return 1|
+}
+SED
+try "wd_smoke_loop_kit_off" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+# The loop runs cleat egress off: a site that reads / for its project fails it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_off()/,/^}$/{
+  s|^  project="\$(resolve_project)" \|\| return 1$|  project="$(resolve_project /)" \|\| return 1|
+}
+SED
+try "wd_smoke_loop_egress_off" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^_cleat_caller_from()/,/^}$/{
   s|^  if \[\[ "\$1" == /\* \]\]; then$|  if [[ "$1" == /* \&\& -d "$1" ]]; then|

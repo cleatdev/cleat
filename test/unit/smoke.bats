@@ -4071,9 +4071,11 @@ _dk_run() {                              # <PATH> <args...>
 # cleat names the folder as written with the line of its own.
 @test "smoke: docker behind a PATH entry written with a tilde is named as written, never called not installed" {
   _dk_setup
-  mkdir -p "$HOME/dkt"
+  mkdir -p "$HOME/dkt" "$HOME/proj"
   cp "$DK/bin/docker" "$HOME/dkt/docker"
-  cd "$TEST_TEMP"
+  # A project folder under HOME: TEST_TEMP holds HOME. cleat refuses to
+  # start a box of a folder that holds the home folder.
+  cd "$HOME/proj"
   run _dk_run "~/dkt:$DK_FARM" ps
   assert_line --index 0 --partial "cleat cannot reach Docker: its folder is left out of cleat's PATH."
   assert_line --index 1 --partial "    "$'\e'"[2m~/dkt"$'\e'

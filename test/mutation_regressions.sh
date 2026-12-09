@@ -28361,7 +28361,7 @@ try "ru_cd_builtin_binary" "safe path: the real binary started with an exported 
 # The versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH left alone.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  s@^    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH \\$@    \\@
+  s@^    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH PERLLIB \\$@    PERLLIB \\@
 }
 SED
 try "ru_loader_more_lists" "loader lists: the versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH" "$CLI" "$EDGE_CASES_BATS"
@@ -29442,10 +29442,34 @@ try "wd_safe_env_perl5lib" "a file a bash cleat starts reads first could lie in 
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  s|^        if \[\[ "\$_w" != /\* |        if false \&\& [[ "$_w" != /* |
+  s|^          if \[\[ "\$_w" != /\* |          if false \&\& [[ "$_w" != /* |
 }
 SED
 try "wd_safe_env_perl5opt" "a file a bash cleat starts reads first could lie in the project" "$CLI" "$REGRESSIONS"
+
+# -Mlib= read as a module like any other -M: its folders are not judged.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  /^          \[Mm\]lib=\*) IFS=, read -r -a _l <<< "\${_w#?lib=}" || true ;;$/d
+}
+SED
+try "wd_safe_env_mlib" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
+
+# The folders of -Mlib= taken whole, not split at commas.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s|^          \[Mm\]lib=\*) IFS=, read |          [Mm]lib=*) IFS= read |
+}
+SED
+try "wd_safe_env_mlib_commas" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
+
+# PERLLIB left as it came.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s| DYLD_ROOT_PATH GCONV_PATH PERLLIB \\$| DYLD_ROOT_PATH GCONV_PATH \\|
+}
+SED
+try "wd_safe_env_perllib" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{

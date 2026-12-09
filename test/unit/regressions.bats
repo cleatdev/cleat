@@ -18535,6 +18535,40 @@ _wd_safe_env_probe() {
   unset BASH_ENV ENV PERL5LIB PERL5OPT
 }
 
+_wd_perl_probe() {
+  _cleat_safe_env "$1" "$HOME" "$HOME/.config/cleat"
+  printf '%s|%s\n' "${PERL5OPT-unset}" "${PERLLIB-unset}"
+}
+
+@test "regression vNEXT: a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" {
+  mkdir -p "$TEST_TEMP/project/lib" "$TEST_TEMP/outside" "$TEST_TEMP/outside2"
+  unset PERL5LIB PERL5OPT PERLLIB
+  # -Mlib= and -mlib= name folders like -I, split at commas.
+  PERL5OPT="-Mlib=$TEST_TEMP/project/lib -MEvil"
+  export PERL5OPT
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  PERL5OPT="-mlib=$TEST_TEMP/outside,$TEST_TEMP/project/lib"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  PERL5OPT="-Mlib=lib -w"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  PERL5OPT="-Mlib=$TEST_TEMP/outside,$TEST_TEMP/outside2 -MEvil -w"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "-Mlib=$TEST_TEMP/outside,$TEST_TEMP/outside2 -MEvil -w|unset"
+  unset PERL5OPT
+  # PERLLIB, which perl reads where PERL5LIB is not set, is judged like it.
+  PERLLIB="$TEST_TEMP/project/lib:$TEST_TEMP/outside"
+  export PERLLIB
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|$TEST_TEMP/outside"
+  PERLLIB="$TEST_TEMP/project/lib"
+  run _wd_perl_probe "$TEST_TEMP/project"
+  assert_output "unset|unset"
+  unset PERLLIB
+}
+
 @test "regression vNEXT: a bash cleat started sourced a BASH_ENV of the project" {
   _wd_project
   mkdir -p "$TEST_TEMP/project/.claude"

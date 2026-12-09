@@ -68,8 +68,9 @@ function words(line,    n, i, j, part, w, k, out) {
 # An exec that only opens a descriptor, in a function EXECFD names, is read
 # as the builtin : so that any other exec there is still a word to judge.
 # Only a whole command: exec N<file with nothing after the file but blanks
-# and the end of the line, ||, && or ;. A word after the file is a program
-# that exec starts (exec 8<file jq), so that exec stays a word to judge.
+# and the end of the line, ||, && or a semicolon. A word after the file is a
+# program that exec starts (exec 8<file jq), so that exec stays a word to
+# judge.
 function fdopen(line,    out, rest, m, t) {
   if (!(fn in EXECFD)) return line
   out = ""

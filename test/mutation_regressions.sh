@@ -29307,6 +29307,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_caller_dir_reader" "a verb took its project from the folder cleat stands in" "$CLI" "$REGRESSIONS"
 
+# The physical folder of an inherited PWD of a dot not looked for among the
+# entries of its parent: bash 3.2 then refused every verb.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_from()/,/^}$/{
+  s|^  if \[\[ "\$_d" != /\* \]\]; then$|  if false; then|
+}
+SED
+try "wd_pwd_dot_walk" "an inherited PWD of a dot was refused under bash 3.2 instead of resolved" "$CLI" "$REGRESSIONS"
+
+# The entries of the parent whose name begins with a dot left out.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_from()/,/^}$/{
+  s|^      for _c in \.\./\* \.\./\.\[!\.\]\* \.\./\.\.?\*; do$|      for _c in ../*; do|
+}
+SED
+try "wd_pwd_dot_hidden" "an inherited PWD of a dot was refused under bash 3.2 instead of resolved" "$CLI" "$REGRESSIONS"
+
 cat > "$SED_TMP" << 'SED'
 /^resolve_project()/,/^}$/{
   s|^    project="\$(_cleat_caller_dir)"$|    project="$(_cleat_caller_dir)"; project="${project:-$PWD}"|

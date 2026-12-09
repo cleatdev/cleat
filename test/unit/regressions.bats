@@ -18195,6 +18195,57 @@ _wd_project() {
   assert_output "$TEST_TEMP/project"
 }
 
+# bash 3.2 keeps an inherited PWD of a dot as its own idea of the folder:
+# pwd -P prints the dot again. A pwd that answers the dot once stands for
+# that bash here, so the walk that finds the folder by its parent runs on
+# every bash.
+@test "regression vNEXT: an inherited PWD of a dot was refused under bash 3.2 instead of resolved" {
+  mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/.dot folder" "$TEST_TEMP/other"
+  local phys
+  cd "$TEST_TEMP/project"
+  phys="$(pwd -P)"
+  pwd() {
+    if [ ! -e "$TEST_TEMP/pwd-once" ]; then
+      : > "$TEST_TEMP/pwd-once"
+      printf '.\n'
+      return 0
+    fi
+    builtin pwd "$@"
+  }
+  run _cleat_caller_from .
+  assert_success
+  assert_output "$phys"
+  run test -e "$TEST_TEMP/pwd-once"
+  assert_success
+  # A folder whose name begins with a dot and holds a space.
+  rm -f "$TEST_TEMP/pwd-once"
+  cd "$TEST_TEMP/.dot folder"
+  run _cleat_caller_from .
+  assert_output "$(builtin pwd -P)"
+  # The root folder is its own parent.
+  rm -f "$TEST_TEMP/pwd-once"
+  cd /
+  run _cleat_caller_from .
+  assert_output "/"
+  unset -f pwd
+  cd "$TEST_TEMP"
+}
+
+# The real binary with PWD=. exported, under the bash that runs the suite:
+# bash 3.2 on the macOS leg and in the run of the suite under bash 3.2.
+@test "regression vNEXT: the binary under an inherited PWD of a dot keeps the physical folder" {
+  _wd_project
+  cd "$TEST_TEMP/project"
+  local phys
+  phys="$(pwd -P)"
+  run env PWD=. PATH="$MOCK_BIN:$PATH" HOME="$HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+    DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" status
+  cd "$TEST_TEMP"
+  assert_success
+  refute_output --partial "cannot tell which folder"
+  assert_output --partial "   $phys"
+}
+
 @test "regression vNEXT: a verb took its project from the folder cleat stands in" {
   mkdir -p "$TEST_TEMP/project"
   _CLEAT_LEFT=1

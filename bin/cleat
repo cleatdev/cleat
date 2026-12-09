@@ -693,16 +693,33 @@ _CLEAT_CALLER_DIR=""
 _CLEAT_SELF=""
 _CLEAT_LEFT=0
 # _cleat_caller_from PWDVALUE: the folder to keep as the one the command was
-# typed in. PWDVALUE when it is absolute. Else the physical working folder
-# (bash 3.2 keeps an inherited relative PWD such as a dot). Else nothing.
-# Never a relative value: after the move it would name a folder under /.
+# typed in. PWDVALUE when it is absolute. Else the physical working folder.
+# Else nothing. Never a relative value: after the move it would name a
+# folder under /.
+# bash 3.2 keeps an inherited PWD of a dot as its own idea of the folder, so
+# pwd -P prints the dot again. There the folder is found among the entries
+# of its parent by identity, with builtins alone: a cd into that entry gives
+# bash an absolute path again. A parent that cannot be listed finds nothing.
 _cleat_caller_from() {
-  local _d
+  local _d _c
   if [[ "$1" == /* ]]; then
     printf '%s' "$1"
     return 0
   fi
   _d="$(CDPATH='' cd -P . 2>/dev/null && pwd -P)" || _d=""
+  if [[ "$_d" != /* ]]; then
+    _d=""
+    if [[ . -ef / ]]; then
+      _d=/
+    else
+      for _c in ../* ../.[!.]* ../..?*; do
+        if [[ -d "$_c" && "$_c" -ef . ]]; then
+          _d="$(CDPATH='' cd -P "$_c" 2>/dev/null && pwd -P)" || _d=""
+          break
+        fi
+      done
+    fi
+  fi
   [[ "$_d" == /* ]] || _d=""
   printf '%s' "$_d"
 }

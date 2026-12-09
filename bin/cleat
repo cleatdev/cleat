@@ -12766,7 +12766,7 @@ _open_lock_host() {
 # Take the lock at <path>, waiting <seconds> at most. Sets
 # _OPEN_TAKEN_OWNER to the record it wrote. rc 0, 1 or 2 as _open_lock.
 _open_lock_take() {                      # <path> <seconds>
-  local lock="$1" owner n=0 max aside captured unmade=0
+  local lock="$1" owner n=0 max aside captured
   max=$(($2 * 10))
   while :; do
     if _lock_path_planted "$lock"; then return 2; fi
@@ -12778,21 +12778,19 @@ _open_lock_take() {                      # <path> <seconds>
       return 0
     fi
     if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then
-      # Nothing there: the directory cannot take a lock at all, unless a
-      # release landed between the mkdir and the look. One retry.
-      [ "$unmade" = 0 ] || return 2
-      unmade=1
-      continue
+      # Nothing there and the mkdir failed: the directory cannot take a lock
+      # at all, or a release landed between the mkdir and the look, which
+      # many opens at once make likely. Only the first is no lock.
+      if [ ! -d "${lock%/*}" ] || [ ! -w "${lock%/*}" ]; then return 2; fi
     fi
-    unmade=0
     owner=""
-    IFS= read -r owner < "$lock/owner" 2>/dev/null || true
+    { IFS= read -r owner < "$lock/owner"; } 2>/dev/null || true
     if [ -d "$lock" ] && [ ! -L "$lock" ] && _open_lock_stale "$lock" "$owner"; then
       aside="$lock.stale.$$"
       rm -rf "$aside" 2>/dev/null || true
       if mv "$lock" "$aside" 2>/dev/null; then
         captured=""
-        IFS= read -r captured < "$aside/owner" 2>/dev/null || true
+        { IFS= read -r captured < "$aside/owner"; } 2>/dev/null || true
         if [ "$captured" = "$owner" ]; then
           rm -rf "$aside" 2>/dev/null || true
           continue
@@ -12846,7 +12844,7 @@ _open_unlock_one() {                     # <lock> <owner record>
   local owner=""
   [ -n "$1" ] || return 0
   if [ -d "$1" ] && [ ! -L "$1" ]; then
-    IFS= read -r owner < "$1/owner" 2>/dev/null || true
+    { IFS= read -r owner < "$1/owner"; } 2>/dev/null || true
     if [ "$owner" = "$2" ]; then rm -rf "$1" 2>/dev/null || true; fi
   fi
   return 0

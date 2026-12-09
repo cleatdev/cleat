@@ -1717,10 +1717,19 @@ _open_more_box() {                       # <box>
   OPEN_BP="$(_open_free 12)"
   _open_srv 127.0.0.1 "$OPEN_BP"
   export OPEN_EXEC_PORT="$OPEN_BP"
-  _OPEN_MAX_FORWARDS=3
   for i in 1 2 3 4 5 6 7 8; do _open_more_box "b$i"; done
+  # Eight commands, each a process of its own as eight terminals are, each
+  # with the cap set to 3 (the seam: the count runs in the command).
+  sed 's/^set -euo pipefail$//' "$CLI" > "$TEST_TEMP/cli.sh"
+  {
+    printf 'source "%s/cli.sh"\n' "$TEST_TEMP"
+    printf '_OPEN_SELF="%s"\n' "$CLI"
+    printf '_OPEN_MAX_FORWARDS=3\n'
+    printf 'cd "%s"\n' "$OPEN_PROJ"
+    printf 'cmd_open --box "$1" --no-browser "$2"\n'
+  } > "$TEST_TEMP/drive8.sh"
   for i in 1 2 3 4 5 6 7 8; do
-    ( cmd_open --box "b$i" --no-browser "$OPEN_BP" ) > "$TEST_TEMP/o.$i" 2>&1 &
+    "$BASH" "$TEST_TEMP/drive8.sh" "b$i" "$OPEN_BP" > "$TEST_TEMP/o.$i" 2>&1 3>&- &
     pids="$pids $!"
   done
   # None hangs: every open has ended within 60 s.
@@ -1741,6 +1750,10 @@ _open_more_box() {                       # <box>
   assert_equal "${#lines[@]}" 3
   run grep -lx "  ✖ 3 forwards are open on this machine, the most cleat allows." "$TEST_TEMP"/o.*
   assert_equal "${#lines[@]}" 5
+  # Nothing else was printed: no line of a lock and no word of the shell.
+  run cat "$TEST_TEMP"/o.*
+  refute_output --partial "No such file"
+  refute_output --partial "Another cleat open"
   _open_count_live
   assert_equal "$_OPEN_LIVE_N" 3
   run test -e "$CLEAT_RUN_DIR/.open/.lock"

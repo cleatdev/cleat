@@ -21579,10 +21579,11 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
           # meant to pick a match: Enter in the field shows the matches and
           # the list takes Enter as the save key. So the editor stays open
           # and the status line says how a row is ticked, for one frame.
-          # Where the search matches no row there is none to tick.
+          # Where no row Space acts on is shown there is none to tick. A
+          # host row (the file's hosts, the blocks) stands under any search.
           if [ "$_EG_SCREEN" = list ] && [ -n "$_EGE_FILTER" ]; then
             _EGS_OUT=""
-            if [ "$_EGE_NPACK" -gt 0 ]; then
+            if [ $((_EGE_NPACK + _EGE_NHOST)) -gt 0 ]; then
               _EGE_MSG="Nothing to save yet. Space ticks a row."
             else
               _EGE_MSG="Nothing to save yet."

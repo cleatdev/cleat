@@ -29343,10 +29343,19 @@ try "vnext_egress_enter_after_search_ui" "enter after a search with nothing to s
 # The count of matched rows taken out of it says Space ticks a row there too.
 cat > "$SED_TMP" << 'SED'
 /^_egress_picker_tui()/,/^}$/{
-  s/^            if \[ "[$]_EGE_NPACK" -gt 0 \]; then$/            if :; then/
+  s/^            if \[ [$]((_EGE_NPACK + _EGE_NHOST)) -gt 0 \]; then$/            if :; then/
 }
 SED
 try "vnext_egress_enter_nomatch_ui" "enter after a search that matches no row says only that nothing is to save" "$CLI" "$EGRESS_UI_BATS"
+
+# A host row of the file stands under a search that matches no pack, and
+# Space acts on it. Count the pack rows alone again: the line drops Space.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s/^            if \[ [$]((_EGE_NPACK + _EGE_NHOST)) -gt 0 \]; then$/            if [ "$_EGE_NPACK" -gt 0 ]; then/
+}
+SED
+try "vnext_egress_enter_nomatch_host_ui" "enter after a search that matches no pack says Space ticks a row" "$CLI" "$EGRESS_UI_BATS"
 
 # vNEXT: the session-end report looked up every host under "and N more" in
 # bash. A box can have thousands denied. The bound taken out fails the test

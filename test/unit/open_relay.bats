@@ -88,3 +88,47 @@ load "open_common"
   run _cli idle 127.0.0.1 "$OPEN_HP" 3
   assert_output "before after"
 }
+
+# ── the half-close (U4 of round 4) ──────────────────────────────────────────
+
+@test "open: the in-box half gives the answer to a client that half-closed: SUM, then the end of its stdin (A1-53, R-1)" {
+  local p
+  p="$(_open_free 1)"
+  _open_srv 127.0.0.1 "$p"
+  { printf 'SUM\n'; printf '%01000d' 0; } > "$TEST_TEMP/in"
+  run _open_half "$p" < "$TEST_TEMP/in"
+  assert_equal "$status" "$_OPEN_BOX_RC_OK"
+  run cat "$TEST_TEMP/out"
+  assert_output "sum 1000"
+}
+
+@test "open: through the relay a client that half-closes and then reads gets the whole answer, 10 of 10 (A1-53, R-1)" {
+  local p b
+  b="$(_open_free 1)"
+  _open_srv 127.0.0.1 "$b"
+  p="$(_open_free 5)"
+  _open_relay "$p" $((p + 4)) "$b"
+  run _cli halfclose 127.0.0.1 "$OPEN_HP" 10
+  assert_output "whole 10 of 10"
+}
+
+# What is left of the stand-ins and the halves, counted once.
+_open_left_now() { _open_left; }
+
+@test "open: 200 connections with 20 streams let go under an engine that swallows output and 20 half-closing clients leave nothing two seconds after the grace (A1-53, R-7)" {
+  local p b mix
+  b="$(_open_free 1)"
+  _open_srv 127.0.0.1 "$b"
+  p="$(_open_free 5)"
+  export OPEN_EXEC_MODE=swallow
+  _open_relay "$p" $((p + 4)) "$b"
+  mix="$(_portable_timeout 240 python3 "$FX/open_cli.py" mix 127.0.0.1 "$OPEN_HP" 200 20 20 8)"
+  assert_equal "$mix" "echo 160 streams 20 halfclose 20"
+  run _open_count half
+  assert_output "200"
+  # Every half under a stream that was let go reads on for the grace, then
+  # ends: none is left two seconds after it ran out.
+  sleep $((_OPEN_HALF_CLOSE_SECS + 2))
+  run _open_left_now
+  assert_output "0"
+}

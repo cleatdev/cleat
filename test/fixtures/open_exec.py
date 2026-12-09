@@ -43,6 +43,12 @@
 # the half, so the half's first byte comes that late: an engine slow to start
 # an exec (U3 of round 4).
 #
+# OPEN_EXEC_MODE=swallow: the half writes to a pipe of this stand-in, which
+# copies it to its own stdout and, once that is refused (the relay let the
+# connection go), reads on and drops every byte, as an engine does with the
+# stdout of a box process whose docker client is gone (S1 of the spikes). So
+# the half learns that its client went only from the end of its stdin.
+#
 # OPEN_EXEC_MODE=noread-first: the first run (the one that makes the
 # directory first.d under OPEN_EXEC_PIDS) never reads its stdin, writes
 # nothing and sleeps until it is killed: a box whose half stops reading.
@@ -90,6 +96,26 @@ def pump(child):
         child.stdin.close()
     except (OSError, ValueError):
         pass
+
+
+def swallow_out(child):
+    out = True
+    fd = child.stdout.fileno()
+    while True:
+        try:
+            d = os.read(fd, 65536)
+        except OSError:
+            return
+        if not d:
+            return
+        if out:
+            try:
+                v = memoryview(d)
+                while v:
+                    n = os.write(1, v)
+                    v = v[n:]
+            except OSError:
+                out = False
 
 
 def main():
@@ -174,13 +200,21 @@ def main():
     delay = os.environ.get("OPEN_EXEC_DELAY", "")
     if delay:
         time.sleep(float(delay))
+    swallow = os.environ.get("OPEN_EXEC_MODE", "") == "swallow"
     child = subprocess.Popen([sys.executable, "-I", "-S", "-c", want[9], want[10]],
-                             stdin=subprocess.PIPE, bufsize=0, close_fds=True)
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE if swallow else None,
+                             bufsize=0, close_fds=True)
     mark("half.%d" % child.pid)
     t = threading.Thread(target=pump, args=(child,))
     t.daemon = True
     t.start()
+    if swallow:
+        s = threading.Thread(target=swallow_out, args=(child,))
+        s.daemon = True
+        s.start()
     rc = child.wait()
+    if swallow:
+        s.join(5)
     os._exit(rc if rc >= 0 else 128 - rc)
 
 

@@ -29211,14 +29211,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_inbox_tries_v6" "an 8 KiB POST in one write reaches a server on ::1 only whole" "$CLI" "$OPEN_BATS"
 
-# K2, G = 0: the in-box half ends at the first end of its stdin.
+# K2, A1-53 (round 4): the in-box half ends at the end of its stdin, after
+# the half-close grace. With the deadline gone only its alarm ends it, with a
+# status that is not 0.
 cat > "$SED_TMP" << 'SED'
 /^_OPEN_BOX_PY='/,/^'$/{
   s/^            if GRACE == 0:$/            if GRACE < 0:/
   s/^            until = time.monotonic() + GRACE$/            until = None/
 }
 SED
-try "open_inbox_ends_at_eof" "the in-box half says C and ends 0 at the first end of its stdin" "$CLI" "$OPEN_BATS"
+try "open_inbox_ends_at_eof" "the in-box half says C, reads on for the half-close grace" "$CLI" "$OPEN_BATS"
 
 # K2: the in-box half takes a canonical port only.
 cat > "$SED_TMP" << 'SED'
@@ -29905,6 +29907,23 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_handshake_after_answer" "past the handshake bound" "$CLI" "$OPEN_RELAY_BATS"
+
+# U4 of round 4 (A1-53): the in-box half reads on after the end of its
+# stdin, for the half-close grace and no longer, under an engine that
+# swallows its output.
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^            if GRACE == 0:$/            if GRACE >= 0:/
+}
+SED
+try "open_halfclose_reads_on" "a client that half-closes and then reads gets the whole answer" "$CLI" "$OPEN_RELAY_BATS"
+cat > "$SED_TMP" << 'SED'
+/^_OPEN_BOX_PY='/,/^'$/{
+  s/^            until = time.monotonic() + GRACE$/            until = None/
+  /^            signal.alarm(GRACE + 1)$/d
+}
+SED
+try "open_halfclose_bounded" "under an engine that swallows output and 20 half-closing clients leave nothing" "$CLI" "$OPEN_RELAY_BATS"
 
 # L11 of round 3: an idle forward asks the backstop once each interval.
 cat > "$SED_TMP" << 'SED'

@@ -216,6 +216,20 @@ DOCKER_HOST=unix:///nonexistent.sock cleat status
 Expected: under Boxes a row for dev that says Docker is not running or out of reach,
 with the dim row http://localhost:<port> → port 8000 under it."
 
+or_step M23 "macOS: each engine" \
+"A client that half-closes. With a session in the box, a server in it that answers once
+its client closed its sending side, cleat open 9000 and in a terminal of the Mac:
+python3 -c 'import socket, sys; c = socket.create_connection((\"localhost\", int(sys.argv[1]))); c.sendall(b\"hello\"); c.shutdown(socket.SHUT_WR); print(c.recv(65536))' <port>
+(in the box: python3 -c 'import socket; s = socket.socket(); s.bind((\"127.0.0.1\", 9000)); s.listen(); c = s.accept()[0]; d = b\"\"
+while True:
+    b = c.recv(65536)
+    if not b: break
+    d += b
+c.sendall(b\"got \" + str(len(d)).encode())')
+Expected: b'got 5' on the Mac. Then a page that streams (an endless SSE or a video) closed in
+the browser: within 7 s no python3 of cleat open is left in the box
+(cleat shell, then ps -ewwo args | grep -c 'EXIT_REF[U]SED' says 0)."
+
 or_step W1 "WSL2: Windows 11, NAT mode" \
 "The demo with the browser on Windows: step M2 in a WSL2 distro.
 Expected: the Windows default browser opens http://localhost:5173, or the line Open the

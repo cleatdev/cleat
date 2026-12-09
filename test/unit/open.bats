@@ -78,15 +78,25 @@ compile(src, "prog", "exec")' <<< "$src"
   assert_output "R"
 }
 
-@test "open: the in-box half says C and ends 0 at the first end of its stdin while the server still streams (K2, G = 0)" {
-  local p
+@test "open: the in-box half says C, reads on for the half-close grace after the end of its stdin while the server streams and ends 0 (K2, A1-53)" {
+  local p t0 t1
   p="$(_open_free 1)"
   _open_srv 127.0.0.1 "$p"
   printf 'STREAM\n' > "$TEST_TEMP/in"
+  t0="$(date +%s)"
   run _open_half "$p" < "$TEST_TEMP/in"
+  t1="$(date +%s)"
   assert_equal "$status" "$_OPEN_BOX_RC_OK"
   run cat "$TEST_TEMP/err"
   assert_output "C"
+  # Its stdout never refuses a byte here, as an engine swallows them: only
+  # the grace ends it.
+  run test $((t1 - t0)) -ge $((_OPEN_HALF_CLOSE_SECS - 1))
+  assert_success
+  run test $((t1 - t0)) -le $((_OPEN_HALF_CLOSE_SECS + 2))
+  assert_success
+  run test -s "$TEST_TEMP/out"
+  assert_success
 }
 
 # ── the bind ─────────────────────────────────────────────────────────────────

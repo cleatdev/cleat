@@ -11651,7 +11651,12 @@ PYEOF
 _OPEN_MAX_CONNS=32
 _OPEN_BUCKET_BURST=512
 _OPEN_BUCKET_RATE=64
-_OPEN_KILL_GRACE_SECS=5
+# The half-close grace G of the in-box half (A1-53): how long it reads on
+# after the end of its stdin. It is written into the in-box program below.
+# The kill grace of the data plane is five seconds and G more, so a half
+# that reads on is never killed before its grace ran out.
+_OPEN_HALF_CLOSE_SECS=5
+_OPEN_KILL_GRACE_SECS=$((5 + _OPEN_HALF_CLOSE_SECS))
 _OPEN_HANDSHAKE_SECS=10
 _OPEN_PORT_RANGE=100
 _OPEN_LOW_PORT_BASE=8080
@@ -11694,14 +11699,20 @@ _OPEN_MAC_STUB_PYTHON="/usr/bin/python3"
 #   loopback answered. After R it exits _OPEN_BOX_RC_REFUSED with no byte on
 #   stdout. The host reads the byte and the code only to reset its client.
 # - Then raw bytes both ways, at most 64 KiB read at a time. It ends 0 when the
-#   server ends or at the first end of its stdin. GRACE is the time it would
-#   read on after that end. It is 0, so it ends at once (G = 0 of K2).
+#   server ends. At the end of its stdin it shuts its sending side toward the
+#   server and reads on for at most GRACE seconds (_OPEN_HALF_CLOSE_SECS,
+#   A1-53), so a client that half-closes and then reads still gets the answer
+#   (R-1). An alarm one second after the grace ends it even where a write of
+#   its stdout blocks. An engine swallows that stdout once its docker client
+#   is gone, so without the bound a half under a stream whose client went
+#   would read on for as long as the box runs (R-7, S1 of the spikes). With
+#   GRACE 0 it ends at the end of its stdin.
 # Python 3.9 and later, standard library only, no single quote inside.
-_OPEN_BOX_PY='import os, select, socket, sys, time
+_OPEN_BOX_PY='import os, select, signal, socket, sys, time
 EXIT_OK = 0
 EXIT_USAGE = 64
 EXIT_REFUSED = 75
-GRACE = 0
+GRACE = '"$_OPEN_HALF_CLOSE_SECS"'
 CHUNK = 65536
 def port_of(argv):
     if len(argv) != 2:
@@ -11765,6 +11776,7 @@ while True:
         if not d:
             if GRACE == 0:
                 os._exit(EXIT_OK)
+            signal.alarm(GRACE + 1)
             try:
                 srv.shutdown(socket.SHUT_WR)
             except OSError:

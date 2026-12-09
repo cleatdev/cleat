@@ -26627,6 +26627,9 @@ cmd_upgrade_claude() {
   # effect immediately (sessions live on the host and are preserved).
   local project cname
   project="$(resolve_project)" || exit 1
+  # A box of the home folder, of a folder that holds it or of / is never
+  # made again here, so it is not removed first either.
+  _refuse_project_folder "$project" main || exit 1
   cname="$(container_name_for "$project")"
   if container_exists "$cname"; then
     if _is_tty; then

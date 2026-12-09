@@ -18468,6 +18468,34 @@ _hf_no_launch_call() {
   assert_failure
 }
 
+@test "regression vNEXT: cleat upgrade-claude removed the box of the home folder before its create refused" {
+  # On a yes to Recreate it stopped and tore down the box, said Removed, then
+  # cmd_run refused the create. It now refuses right after the project is
+  # resolved, before the question and before anything is removed.
+  local cname
+  cname="$(container_name_for "$HOME" main)"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  _upgrade_claude_image() { return 0; }
+  _is_tty() { return 0; }
+  _ui_ask() { echo "asked" >> "$TEST_TEMP/asked"; return 0; }
+  _egress_teardown() { echo "teardown $1" >> "$TEST_TEMP/teardown"; }
+  _CLEAT_LEFT=1
+  _CLEAT_CALLER_DIR="$HOME"
+  cd /
+  : > "$DOCKER_CALLS"
+  run cmd_upgrade_claude
+  assert_failure 1
+  run _hf_plain
+  assert_output "$(printf '%s\n%s\n%s' "$_HF_HOME" "$_HF_RUN" "$_HF_RM")"
+  run grep -E '^docker (stop|rm|kill|container (stop|rm)) ' "$DOCKER_CALLS"
+  assert_failure
+  run test -e "$TEST_TEMP/teardown"
+  assert_failure
+  run test -e "$TEST_TEMP/asked"
+  assert_failure
+}
+
 @test "regression vNEXT: the verbs that stop, list or remove a box of the home folder kept working" {
   _wd_project
   local cname

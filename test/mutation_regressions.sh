@@ -29481,6 +29481,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "hf_egress_off" "a create reached by another verb made a box of the home folder" "$CLI" "$REGRESSIONS"
 
+# cleat upgrade-claude refuses right after the project is resolved, before
+# the question and before the box is removed. Take that out: it removes the
+# box of the home folder and then the create refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  /^  _refuse_project_folder "\$project" main || exit 1$/d
+}
+SED
+try "hf_upgrade_claude" "cleat upgrade-claude removed the box of the home folder" "$CLI" "$REGRESSIONS"
+
 # A verb of the cleanup made to refuse: cleat stop from the home folder.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_launch_folder()/,/^}$/{

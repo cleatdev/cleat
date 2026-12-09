@@ -64,7 +64,7 @@ CLI="$REPO/bin/cleat"
 #   a variable handed to the case script, named in the old-line field.
 breaks() {
   cat <<'BREAKS_END'
-relay-address-wrong~C01,C04,C06,C11~FAIL~(top)~_EGRESS_PROXY_URL="http://127.0.0.1:3128"~_EGRESS_PROXY_URL="http://127.0.0.1:3129"
+relay-address-wrong~C01,C04,C06,C11~FAIL~(top)~_EGRESS_SHIM_PORT=3128~_EGRESS_SHIM_PORT=3129
 telemetry-setting-dropped~C02,C07,C08~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_ERROR_REPORTING=1"
 error-reporting-setting-dropped~C08~FAIL~(top)~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1" -e "DISABLE_ERROR_REPORTING=1"~_EGRESS_PAIRED_ENV=(-e "DISABLE_TELEMETRY=1"
 connectors-setting-dropped~C08~FAIL~(top)~  -e "ENABLE_CLAUDEAI_MCP_SERVERS=false" -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")~  -e "CLAUDE_CODE_DISABLE_ARTIFACT=1")

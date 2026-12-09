@@ -17538,7 +17538,7 @@ try "vnext_egress_fork_heal_refuses_first" "the fork heal removed the box before
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_prekit_offer()/,/^}$/{
-  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$](resolve_project)" || exit 1$/d
+  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$]_kp" || exit 1$/d
 }
 SED
 try "vnext_egress_kit_rebuild_refuses_first" "the kit rebuild removed a box the next launch refused to create"
@@ -17904,7 +17904,7 @@ try "vnext_egress_review_own_screen" "the review takes the frame's place as prin
 # The editor never opens when a save would be refused.
 cat > "$SED_TMP" << 'SED'
 /^_egress_editor()/,/^}$/{
-  /^  _egress_writer_interlock "\$(_egress_entry_mode "\$box")" || return 1$/d
+  /^  _egress_writer_interlock "\$em" || return 1$/d
 }
 SED
 try "vnext_egress_editor_refuses_first" "the editor never opens when a save would be refused" "$CLI" "$EGRESS_UI_BATS"
@@ -29380,6 +29380,31 @@ SED
 try "hf_cleanup_verb" "the verbs that stop, list or remove a box of the home folder kept working" "$CLI" "$REGRESSIONS"
 try "hf_cleanup_verb_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
 
+# With no folder cleat can tell, a verb of a project stops. The box of an
+# egress verb named by an empty project when the refusal does not stop it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_target_cname()/,/^}$/{
+  s/^  _p="\$(resolve_project)" || return 1$/  _p="$(resolve_project)"/
+}
+SED
+try "nk_egress_target" "with no folder it can tell no verb of a project goes on" "$CLI" "$SMOKE_BATS"
+
+# The folder of trust and untrust read as empty and the verb went on.
+cat > "$SED_TMP" << 'SED'
+/^_trust_target()/,/^}$/{
+  s/^\( *proj="\$(resolve_project "[^"]*")"\) || return 1$/\1/
+}
+SED
+try "nk_trust_target" "with no folder it can tell no verb of a project goes on" "$CLI" "$SMOKE_BATS"
+
+# cleat config read the project file under / with no folder.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s/^  local project; project="\$(resolve_project)" || exit 1$/  local project; project="$(_cleat_caller_dir)"/
+}
+SED
+try "nk_config_project" "with no folder it can tell no verb of a project goes on" "$CLI" "$SMOKE_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^parse_global_flags()/,/^}$/{
   s|^        _ef="\$(_cleat_abs_path "\$2")"$|        _ef="$2"|
@@ -29587,7 +29612,7 @@ try "wd_guard_planted_cd" "no cd and no read of the working folder outside the s
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_logs()/,/^}$/{
-  s|^  project="\$(resolve_project "\${1:-}")"$|  project="$(resolve_project "${1:-$PWD}")"|
+  s|^  project="\$(resolve_project "\${1:-}")" \|\| exit 1$|  project="$(resolve_project "${1:-$PWD}")" \|\| exit 1|
 }
 SED
 try "wd_guard_planted_read" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
@@ -29682,7 +29707,7 @@ try "wd_smoke_loop_move" "no verb starts a tool in the project folder and each s
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_sessions()/,/^}$/{
-  s|^  project="\$(resolve_project)"$|  project="$(resolve_project /)"|
+  s|^  project="\$(resolve_project)" \|\| exit 1$|  project="$(resolve_project /)" \|\| exit 1|
 }
 SED
 try "wd_smoke_loop_session_site" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"

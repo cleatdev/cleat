@@ -4360,6 +4360,57 @@ _smoke_wd_verb() {
   assert_success
 }
 
+# A folder cleat cannot tell: PWD unset and the folder gone. Every verb of a
+# project says so and stops. None goes on to name the box of an empty
+# project, cleat--d41d8cd9 (the hash of nothing), or to write a file of it.
+@test "smoke: with no folder it can tell no verb of a project goes on with an empty project" {
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mkdir -p "$TEST_TEMP/gone"
+  cd "$TEST_TEMP/gone"
+  rmdir "$TEST_TEMP/gone"
+  local v
+  while IFS= read -r v; do
+    : > "$DOCKER_CALLS"
+    echo "cleat $v"
+    # shellcheck disable=SC2086
+    run _portable_timeout 20 env -u PWD PATH="$MOCK_BIN:$PATH" HOME="$HOME" \
+      XDG_CONFIG_HOME="$XDG_CONFIG_HOME" DOCKER_CALLS="$DOCKER_CALLS" \
+      DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" $v < /dev/null
+    assert_failure 1
+    assert_output --partial "cleat cannot tell which folder it was started in."
+    run grep -F 'cleat--d41d8cd9' "$DOCKER_CALLS"
+    assert_failure
+  done << 'VERBS'
+start
+run
+shell
+login
+logs
+status
+describe main x
+session
+account
+egress
+egress status
+egress why example.com
+egress off --yes
+config
+config --project --list
+kit list
+kit off
+fork path
+setup
+trust
+untrust
+upgrade-claude
+stop
+rm
+VERBS
+  run find "$XDG_CONFIG_HOME" -name '*d41d8cd9*'
+  assert_output ""
+  cd "$TEST_TEMP"
+}
+
 @test "smoke: from the home folder cleat and cleat shell refuse and cleat stop stops its box" {
   local cname
   cname="$(_compute_cname "$HOME")"

@@ -15921,8 +15921,11 @@ _egress_log_is_security_code() {
 # The box a verb targets: the container name for this project and _BOX, or
 # empty for the global scope (no box named).
 _egress_target_cname() {                 # <box or empty>
+  local _p
   [ -n "$1" ] || return 0
-  container_name_for "$(resolve_project)" "$1"
+  # No folder to name the box by: the refusal is said and the verb stops.
+  _p="$(resolve_project)" || return 1
+  container_name_for "$_p" "$1"
 }
 
 # ── cleat egress audit (7.1, 4.4a) ──
@@ -16271,9 +16274,9 @@ _egress_verb() {                         # <verb> <box> <arg> <yes> <refused> <s
     return $?
   fi
   _set_box "${2:-main}"
-  cname="$(_egress_target_cname "$_BOX")"
+  cname="$(_egress_target_cname "$_BOX")" || return 1
   # The workspace the gate's containment check reads.
-  _RESOLVED_PROJECT="${_RESOLVED_PROJECT:-$(resolve_project)}"
+  _RESOLVED_PROJECT="${_RESOLVED_PROJECT:-$(resolve_project)}" || return 1
   case "$verb" in
     why) _egress_cmd_why "$3" "$cname"; return $? ;;
     test) _egress_cmd_test "$3" "$cname"; return $? ;;
@@ -16578,7 +16581,7 @@ _egress_cmd_reload() {                   # <cname>
     return 0
   fi
   # A policy inside the cage is never pushed (5.2).
-  ws="${_RESOLVED_PROJECT:-$(resolve_project)}"
+  ws="${_RESOLVED_PROJECT:-$(resolve_project)}" || return 1
   if _box_is_fork "$cname" 2>/dev/null; then ws="$(_fork_dir "$cname")"; fi
   _egress_policy_containable "$cname" "$ws" || return 1
   if _egress_apply_mode "$cname" "$_EG_MODE"; then
@@ -17262,7 +17265,7 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
   if [ "$yes" != 1 ]; then
     _egress_off_box_ask "$cname" || return 0
   fi
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   # The recreate below would make a box of the folder again. A folder that
   # no box may be made of is refused before the box is removed.
   _refuse_project_folder "$project" "${_BOX:-main}" || return 1
@@ -17766,7 +17769,9 @@ cmd_egress() {
   if [[ "$want_list" -eq 1 ]]; then _egress_print_whole _egress_cmd_list "$box"; return $?; fi
   if [[ "$sub" == status ]]; then
     _set_box "${box:-main}"
-    _egress_print_whole _egress_status_render "$(_egress_target_cname "$_BOX")"
+    local _tc
+    _tc="$(_egress_target_cname "$_BOX")" || return 1
+    _egress_print_whole _egress_status_render "$_tc"
     return $?
   fi
   case "$sub" in
@@ -17778,7 +17783,9 @@ cmd_egress() {
   # The editor needs a terminal. On a pipe it prints status and writes nothing.
   if [[ ! -t 0 || ! -t 1 ]]; then
     _set_box "${box:-main}"
-    _egress_print_whole _egress_status_no_editor "$(_egress_target_cname "$_BOX")"
+    local _tn
+    _tn="$(_egress_target_cname "$_BOX")" || return 1
+    _egress_print_whole _egress_status_no_editor "$_tn"
     return 0
   fi
   _egress_editor "$box"
@@ -17892,7 +17899,7 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
   shift 2
   if [[ -n "$box" ]]; then
     _set_box "$box"
-    cname="$(_egress_target_cname "$_BOX")"
+    cname="$(_egress_target_cname "$_BOX")" || return 1
     file="$_EGRESS_BOXES_DIR/$cname"
   else
     cname=""
@@ -18005,7 +18012,7 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
 # --list: the effective policy, and which file said what.
 _egress_cmd_list() {                     # <box or empty>
   local box="$1" cname h word
-  cname="$(_egress_target_cname "$box")"
+  cname="$(_egress_target_cname "$box")" || return 1
   _egress_resolve "$cname"
   echo ""
   if [[ -n "$box" ]]; then
@@ -18496,7 +18503,7 @@ _egress_origin_count() {
 # widening, which a pipe may not make without --yes and a terminal confirms.
 _egress_cmd_inherit() {                  # <box> <assume_yes>
   local box="$1" yes="$2" cname file pin m1 h1 m2 h2 gained="" widens=0 h
-  cname="$(_egress_target_cname "$box")"
+  cname="$(_egress_target_cname "$box")" || return 1
   file="$_EGRESS_BOXES_DIR/$cname"
   pin="$_EGRESS_PINS_DIR/$cname"
   if [[ ! -e "$file" && ! -L "$file" ]]; then
@@ -18917,7 +18924,7 @@ _egress_editor_load() {                  # <box or empty>
   _EGE_BOXS=""
   if [ -n "$box" ]; then
     _EGE_BOXS="$(_sessions_safe_str "$box")"
-    _EGE_CNAME="$(_egress_target_cname "$box")"
+    _EGE_CNAME="$(_egress_target_cname "$box")" || return 1
     _EGE_FILE="$_EGRESS_BOXES_DIR/$_EGE_CNAME"
   else
     _EGE_CNAME=""
@@ -18992,7 +18999,7 @@ _egress_editor_load() {                  # <box or empty>
   # row turns the feature on by writing mode alone, and the editor it hands
   # to must still arrive with the evidence ticked.
   if [ -z "$box" ] && [ -z "$_EGE_PACKS$_EGE_HOSTS" ]; then
-    project="$(resolve_project)"
+    project="$(resolve_project)" || return 1
     while read -r p _det; do
       [ -n "$p" ] || continue
       _egress_ix_of "$p" || continue
@@ -21446,7 +21453,7 @@ _egress_tui_review() {
 _egress_editor_packs_known() {           # <box or empty> [<command to run again>]
   local f p files
   files="$CLEAT_GLOBAL_CONFIG"
-  if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")"; fi
+  if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")" || return 1; fi
   while IFS= read -r f; do
     [ -e "$f" ] || continue
     _egress_file_state "$f"
@@ -22102,7 +22109,7 @@ _egress_save_consequence() {             # <saved mode>
     return 0
   fi
   if [ -n "$_EGE_BOX" ]; then
-    cname="$(_egress_target_cname "$_EGE_BOX")"
+    cname="$(_egress_target_cname "$_EGE_BOX")" || return 1
     if _egress_label_read "$cname" sh.cleat.egress-hash && [ "$_EG_LABEL_SET" = 1 ]; then lbl=1; fi
   fi
   if [ "$_EGE_MODE" = open ] && [ -n "$cname" ]; then
@@ -22402,9 +22409,10 @@ _egress_cap_refusal() {                  # <project> <cap>...
 # or the one it inherits, reads as off. In subshells: a file that does not
 # parse exits.
 _egress_entry_mode() {                   # <box or empty>
-  local m="" g
+  local m="" g tc
   if [ -n "$1" ]; then
-    m="$( ( _egress_read_file "$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")" egress >/dev/null 2>&1 && printf '%s' "$_m_mode" ) || true )"
+    tc="$(_egress_target_cname "$1")" || return 1
+    m="$( ( _egress_read_file "$_EGRESS_BOXES_DIR/$tc" egress >/dev/null 2>&1 && printf '%s' "$_m_mode" ) || true )"
   fi
   case "${m:-absent}" in
     absent|inherit)
@@ -22420,9 +22428,10 @@ _egress_entry_mode() {                   # <box or empty>
 # refused at the review. Then the drawn editor when the window can hold it,
 # the typed picker otherwise.
 _egress_editor() {                       # <box or empty>
-  local box="$1" rc=0
+  local box="$1" rc=0 em
   _EGE_FILE=""
-  _egress_writer_interlock "$(_egress_entry_mode "$box")" || return 1
+  em="$(_egress_entry_mode "$box")" || return 1
+  _egress_writer_interlock "$em" || return 1
   # Both open on the front screen: four choices for every box. For one box
   # they are Same as every box and Custom.
   _egress_picker_tui "$box" "" front || rc=$?
@@ -26520,7 +26529,7 @@ cmd_upgrade_claude() {
   # Claude Code. Recreate the current project's container so the upgrade takes
   # effect immediately (sessions live on the host and are preserved).
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   cname="$(container_name_for "$project")"
   if container_exists "$cname"; then
     if _is_tty; then
@@ -26840,7 +26849,7 @@ _project_history_store() {
 
 cmd_run() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -27717,7 +27726,7 @@ _refresh_settings_overlays() {
 
 cmd_start() {
   local project box _eg_started=0
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -27870,7 +27879,7 @@ cmd_start() {
 
 cmd_resume() {
   local project box _eg_started=0
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -28022,7 +28031,7 @@ ${_reopening}"
 
 cmd_stop() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -28040,7 +28049,7 @@ cmd_stop() {
 
 cmd_rm() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -28089,7 +28098,7 @@ cmd_rm() {
 
 cmd_shell() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   # Both verbs stage the pinned account into the box, so both can change which
   # login it holds. The flag that tells the next launch to drop Claude's cached
@@ -28224,7 +28233,7 @@ cmd_shell() {
 
 cmd_login() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   # See cmd_shell: the identity flag is written from the resolved project.
   _RESOLVED_PROJECT="$project"
@@ -28363,7 +28372,7 @@ cmd_login() {
 
 cmd_claude() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -28411,7 +28420,7 @@ cmd_claude() {
 
 cmd_logs() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -28549,7 +28558,7 @@ cmd_status() {
     _BOX="$_arg"
     _arg=""
   fi
-  project="$(resolve_project "$_arg")"
+  project="$(resolve_project "$_arg")" || exit 1
   [[ -n "$project" ]] || exit 1
   box="${_BOX:-main}"
   local cname
@@ -29335,7 +29344,8 @@ _maybe_sweep_idle_boxes() {
   local grace_secs="$_IDLE_SWEEP_GRACE_SECS"
   [[ "${CLEAT_IDLE_GRACE_MINS:-}" =~ ^[0-9]+$ ]] && grace_secs=$(( CLEAT_IDLE_GRACE_MINS * 60 ))
   local self_project self_box="main" self_cname=""
-  self_project="$(resolve_project 2>/dev/null || _cleat_caller_dir)"
+  # No folder to tell this box by: no sweep this time.
+  self_project="$(resolve_project 2>/dev/null)" || return 0
   [[ -n "${1:-}" ]] && self_box="$1"   # already validated above
   self_cname="$(container_name_for "$self_project" "$self_box" 2>/dev/null || true)"
   _sweep_idle_boxes "$self_cname" "$grace_secs"
@@ -37891,7 +37901,7 @@ cmd_account() {
   _set_box "${rest[@]+"${rest[@]}"}"
 
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   cname="$(container_name_for "$project" "$_BOX")"
 
   # Housekeeping on every run, so the trash cannot grow without bound.
@@ -37997,7 +38007,7 @@ cmd_sessions() {
   fi
 
   local project sdir cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   sdir="$(_sessions_key_dir "$project" "$_BOX")" || { error "Could not derive this project's session directory."; return 1; }
   cname="$(container_name_for "$project" "$_BOX")"
 
@@ -39381,7 +39391,8 @@ cmd_config() {
 
   # pwd resolved ONCE so the scope label, the config target, and any generated
   # ./.cleat all agree (matches the historical `$(pwd)/.cleat` behavior).
-  local project; project="$(_cleat_caller_dir)"
+  # With no folder to read the project file under, the verb stops.
+  local project; project="$(resolve_project)" || exit 1
   local config_file
   if [[ -n "$box" && "$box" != "main" ]]; then
     # One file per project. A named box edits its own SECTIONS inside .cleat
@@ -39620,21 +39631,21 @@ _trust_target() {
     return 1
   fi
   if [[ $n -eq 2 ]]; then
-    proj="$(resolve_project "$a1")"
+    proj="$(resolve_project "$a1")" || return 1
     box="$2"
   elif [[ $n -eq 1 ]]; then
     if [[ "$a1" == */* ]]; then
-      proj="$(resolve_project "$a1")"
+      proj="$(resolve_project "$a1")" || return 1
     elif _validate_box_name "$a1"; then
-      proj="$(resolve_project "")"
+      proj="$(resolve_project "")" || return 1
       box="$a1"
     else
       # Neither a path shape nor a valid box name: treat as a path so the
       # caller's "no .cleat file" error still names what the user typed.
-      proj="$(resolve_project "$a1")"
+      proj="$(resolve_project "$a1")" || return 1
     fi
   else
-    proj="$(resolve_project "")"
+    proj="$(resolve_project "")" || return 1
   fi
   if [[ "$box" != "main" ]] && ! _validate_box_name "$box"; then
     error "Invalid box name: ${BOLD}${box}${RESET}" >&2
@@ -39833,7 +39844,7 @@ cmd_describe() {
   fi
 
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   cname="$(container_name_for "$project" "$box")"
 
   if [[ $# -gt 0 ]]; then
@@ -40025,7 +40036,7 @@ cmd_fork() {
       # destructive verbs were silently swallowing.
       _set_box "$@"
       box="$_BOX"
-      project="$(resolve_project "")"
+      project="$(resolve_project "")" || exit 1
       cname="$(container_name_for "$project" "$box")"
       _fp="$(_fork_dir "$cname")"
 
@@ -40303,7 +40314,9 @@ _kit_prekit_offer() {
   if container_exists "$cname" && ! _container_has_kit_mounts "$cname"; then
     # A yes removes the box and the next cleat creates it again. A refusal
     # that create would meet comes before the question, so the box stays.
-    _BOX="$box" _egress_refuse_before_teardown "$cname" "$(resolve_project)" || exit 1
+    local _kp
+    _kp="$(resolve_project)" || exit 1
+    _BOX="$box" _egress_refuse_before_teardown "$cname" "$_kp" || exit 1
     if [[ "${4:-}" != under ]]; then echo ""; fi
     info "This box was created before kits existed and needs a rebuild to gain"
     echo -e "    the kit mount points. ${DIM}Your project, auth, and sessions are safe;${RESET}"
@@ -40381,7 +40394,7 @@ _kit_enable() {
   local kit="$1" box="$2"
   _kit_require_box "$box"
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   cname="$(container_name_for "$project" "$box")"
 
   _kit_prekit_offer "$kit" "$box" "$cname" || return 0
@@ -40410,7 +40423,7 @@ _kit_disable() {
   local box="$1"
   _kit_require_box "$box"
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   cname="$(container_name_for "$project" "$box")"
 
   local cur
@@ -40430,7 +40443,7 @@ _kit_disable() {
 
 _kit_print_library() {
   local project base
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   base="$(container_name_for "$project" "main")"
 
   echo ""
@@ -40617,7 +40630,7 @@ _kit_turn() {                            # <worker|scout> <next|prev>
 _kit_load() {
   local k i=0 project selected stop
   _KIT_BOX=main
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   _KIT_CNAME="$(container_name_for "$project" "$_KIT_BOX")"
   selected="$(_box_kit_read "$_KIT_CNAME")"
   _KIT_NAME=()
@@ -40861,7 +40874,7 @@ _kit_said() {                            # <text>
 # chosen there and the models as they were turned.
 _kit_picker_text() {
   local box="main" project cname from="${1:-}"
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   cname="$(container_name_for "$project" "$box")"
   local selected worker scout choice
   selected="$(_box_kit_read "$cname")"
@@ -41025,7 +41038,7 @@ cmd_setup() {
   box="$_BOX"
 
   local project cname caps_file
-  project="$(resolve_project "")"
+  project="$(resolve_project "")" || exit 1
   cname="$(container_name_for "$project" "$box")"
   _RESOLVED_PROJECT="$project"
   caps_file="$(_project_caps_file "$project")"

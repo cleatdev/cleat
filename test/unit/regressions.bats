@@ -18745,7 +18745,7 @@ _wd_perl_probe() {
 # A HOME that is not absolute is no home a tilde could stand for. The binary
 # now refuses such a HOME at its first line, so the check is held here, on
 # the function: a folder of that relative name in the folder cleat was typed
-# in holds a docker, and no tilde entry is read as it.
+# in holds a docker. No tilde entry is read as it.
 @test "regression vNEXT: a tilde PATH entry was read as a HOME that is not absolute" {
   mkdir -p "$TEST_TEMP/project/relhome/dkt"
   printf '#!/bin/sh\nexit 0\n' > "$TEST_TEMP/project/relhome/dkt/docker"

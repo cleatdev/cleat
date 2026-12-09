@@ -12929,7 +12929,8 @@ _open_no_box() {                         # <box>
       fi
       _open_refuse "Box \"$1\" does not exist here." "Create it with: cleat start $1" ;;
     124 | 142)
-      _open_refuse "Docker did not answer in $_OPEN_DOCKER_SECS seconds. Try again once it does." ;;
+      # The bound that fired is this call's (L6 of round 3).
+      _open_refuse "Docker did not answer in $_OPEN_INSPECT_SECS seconds. Try again once it does." ;;
   esac
   k="$(_autostart_pick)"
   h="$(_autostart_hint "$k")"

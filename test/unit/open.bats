@@ -1141,6 +1141,19 @@ _open_refused_as() {
   _OPEN_DOCKER_SECS=1
   DOCKER_STUB_DELAY=3 run cmd_open 3000
   assert_output "  ✖ Docker did not answer in 1 seconds. Try again once it does."
+  # The inspect fails at once and docker info then runs into its own bound:
+  # the line names the seconds of that bound (L6).
+  _OPEN_DOCKER_SECS=7
+  _OPEN_INSPECT_SECS=1
+  rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
+  printf '#!/bin/sh\n[ "$1" = info ] && exec sleep 3\nexec "%s" "$@"\n' "$MOCK_BIN/docker" > "$TEST_TEMP/slowinfo"
+  mkdir -p "$TEST_TEMP/slowbin"
+  mv "$TEST_TEMP/slowinfo" "$TEST_TEMP/slowbin/docker"
+  chmod +x "$TEST_TEMP/slowbin/docker"
+  PATH="$TEST_TEMP/slowbin:$PATH" run cmd_open 3000
+  assert_output "  ✖ Docker did not answer in 1 seconds. Try again once it does."
+  _OPEN_DOCKER_SECS=10
+  _OPEN_INSPECT_SECS=5
   rm -f "$DOCKER_MOCK_DIR/inspect/$OPEN_CN"
   mock_docker_inspect_field "$OPEN_CN" "$_OPEN_INSPECT_FMT" "true|$OPEN_CID|$OPEN_T0|caged|x"
   run cmd_open 3000

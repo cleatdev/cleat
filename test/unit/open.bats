@@ -1233,15 +1233,18 @@ _open_refused_as() {
   refute_output --partial "127.0.0.1"
 }
 
-@test "open: a box port under 1024 takes a host port from 8080 and says so (C-6, A1-21)" {
+@test "open: a box port under 1024 takes a host port from the low base and says so (C-6, A1-21, K14)" {
   _open_box
+  # The first host port of the low range is the test's, from the kernel
+  # (K14): the candidates are worked out in the command, which runs here.
+  # That the product's base is 8080 is held by the test of _open_candidates.
+  _OPEN_LOW_PORT_BASE="$(_open_free 4)"
   export OPEN_EXEC_PORT=80
   run cmd_open --no-browser 80
   assert_success
   _open_fwd_port 80
+  assert_equal "$OPEN_HP" "$_OPEN_LOW_PORT_BASE"
   assert_line --index 0 "  ▸ Port 80 is below 1024 on this machine. Using $OPEN_HP."
-  run test "$OPEN_HP" -ge 8080
-  assert_success
 }
 
 @test "open: an explicit host port that is taken is refused, never remapped (C-2, H-2)" {

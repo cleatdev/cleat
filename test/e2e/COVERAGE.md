@@ -1012,3 +1012,19 @@ drop the mark.
   cases Anthropic's own). The first run of the owned cases on a new engine also takes the release's
   tag archive from github.com and two images from ghcr.io. A case that needs a host that does
   not answer fails. It never reads ok.
+
+## cleat open: the cases on a real engine
+
+`test/manual/open-release.sh` holds the steps of `cleat open` that only a Mac or WSL2 shows.
+`open-owned.sh` runs six cases of it on a Linux engine of its own, in a bottle. Its engine-free
+parts are in `test/unit/e2e_open.bats` and `prove-open-bites.sh` has one break or two for each
+case. What the cases prove on Linux, and which manual step still shows the same on a Mac:
+
+| Case | What it proves on a real engine | The manual step for a Mac |
+|---|---|---|
+| OP01 | A caged box (`--network none`) serves a page through `cleat open`, the body is right and the amber line is printed (I-1) | none: a Mac adds nothing the cage changes |
+| OP02 | `docker stop` of the box from outside ends the forward within its bound, `docker start` brings none back and the next `cleat status` tells it once (L-4, L-8) | M8 |
+| OP03 | The engine stops under a live forward: the forward ends and the next command says `Docker went away` (L-4) | M20 with Docker quit, and M7 for a sleep |
+| OP04 | The engine frozen under a new connection: the client is reset within the handshake bound and the forward serves again once the engine goes on (A1-52) | none: a frozen engine has no step a person can take on purpose |
+| OP05 | 1000 connections with 50 streams let go in the middle and 50 half-closing clients leave no docker client on the host and no in-box half in the box (R-7, A1-53) | M23 |
+| OP06 | A session that ends while another runs leaves the forward up. The last one closes it and its terminal says so (L-3, L-9) | M6 |

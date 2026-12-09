@@ -39,6 +39,7 @@ never measured.
 | `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 20 breaks |
 | `egress-login.sh` | L | 12 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 25 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
+| `open-owned.sh` | OP | 6 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions | `prove-open-bites.sh`, 7 breaks |
 
 Every case script answers `--list` (the ids and what each proves), `--only <ids>` and `--help`.
 Each prints one line per case, a line `  logs: <dir>` and a last line that starts `PASS:` or
@@ -68,6 +69,7 @@ reads it.
 | `egress-engine.sh`, `prove-engine-bites.sh` | It stops and kills the Docker daemon, which ends every container on it | `refused: /etc/cleat-e2e-owned-engine is missing`, exit 2, with the bottle command to use. With the file in place it still stops before each engine event when the engine holds a container that is not the box or the gateway this run made. It names the container and touches nothing of it |
 | `egress-owned.sh`, `prove-owned-bites.sh` | It turns the idle sweep on, which stops boxes and gateways across the daemon. It takes the image name `cleat` itself, because the released CLI knows no other. It creates a box with the hooks capability, which runs host commands | The same refusal, exit 2. With the file in place it stops before it creates anything on a daemon that holds one container it did not make |
 | `bsd-leg.sh` | It pulls an image under a real name (`chimeralinux/chimera`) and its last two cases start cages | The same refusal, exit 2 |
+| `open-owned.sh`, `prove-open-bites.sh` | It stops a box from outside cleat, stops the engine and freezes it, which ends or halts every container of the daemon | The same refusal, exit 2. With the file in place it stops before it creates anything on a daemon that holds one container it did not make |
 
 `ci-legs.sh` asks for the file in its integration, engine and owned legs. `lib/engine-bottle.sh`
 and `lib/engine-desktop-mac.sh`, the two drivers that take an engine away, refuse without it
@@ -95,6 +97,7 @@ daemon you already have. Everything a test does to Docker then happens inside it
 ./test/e2e/bottle.sh run e2e test/e2e/egress-claude.sh --assume-validated
 ./test/e2e/bottle.sh run e2e test/e2e/egress-login.sh --assume-validated --need-socat
 ./test/e2e/bottle.sh run e2e test/e2e/bsd-leg.sh
+./test/e2e/bottle.sh run e2e test/e2e/open-owned.sh --assume-validated
 ```
 
 `run <name> <script> [args]` makes the bottle, copies this tree in, runs a script of the tree
@@ -908,6 +911,36 @@ removes them. In a bottle they go with the bottle.
 CLI. Two put the relay of the box's answer back into the python forward (whole or for a
 redirect alone), one puts socat first again, one starts python3 without `-I` and one without
 `-S`: each must end FAIL. About twelve minutes. `--check` needs no engine.
+
+## open-owned.sh, cleat open on a daemon of its own (OP)
+
+Six cases of `cleat open` on a real engine. A session of a box is `cleat shell` held open in a
+pseudo-terminal of the script (`lib/ptyhold.py`): Claude Code has no login in a bottle. Where a
+case is about what the next command says of a forward that ended unseen, the session is the marker
+of a live process of the script, as `test/integration/open.bats` does. The box image is
+`cleat-mtval`, the harness's name, built from this tree's `docker/` unless one with this tree's
+labels is there (`bottle.sh seed` copies one in). The copy of the CLI is pointed at it, so cleat
+never pulls or builds an image. OP01 is a caged box, so it wants `--assume-validated` in a bottle
+and fetches the gateway image from ghcr.io the first time. OP03 and OP04 take the engine away with
+`lib/engine-bottle.sh`, so they run in a bottle only.
+
+- **OP01** a caged box serves a page through `cleat open`: the body is the one written in the box
+  and the amber line says the page runs outside the cage (I-1).
+- **OP02** `docker stop` of the box from outside: the forward ends within its bound, `docker start`
+  brings none back, the next `cleat status` says `ended: the box stopped.` once (L-4, L-8).
+- **OP03** the engine stops under a live forward: the forward ends and the next command says
+  `ended: Docker went away.` (L-4).
+- **OP04** the engine frozen (`engine-bottle.sh freeze`) under a new connection: the client is
+  reset within the handshake bound, the forward is still there when the engine goes on and serves
+  again (A1-52).
+- **OP05** 1000 connections with 50 streams let go in the middle and 50 half-closing clients: no
+  docker client of the forward on the host and no in-box half in the box, counted two seconds after
+  the half-close grace ran out (R-7, A1-53). The counts at the end of the kill grace are printed too.
+- **OP06** a session ends while another runs: the forward stays. The last one ends: it closes and
+  its terminal says `Closed ... with the session.` (L-3, L-9).
+
+`prove-open-bites.sh` makes 7 breaks, one or two for each case. `--check` says whether every break
+still applies and needs no engine.
 
 ## bsd-leg.sh, bash 3.2 and BSD tools without a Mac (B)
 

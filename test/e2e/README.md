@@ -942,6 +942,14 @@ and fetches the gateway image from ghcr.io the first time. OP03 and OP04 take th
 `prove-open-bites.sh` makes 7 breaks, one or two for each case. `--check` says whether every break
 still applies and needs no engine.
 
+Where it has run: in one bottle on Linux arm64 (Docker 29.10.0), on 2026-12-09, through
+`bottle.sh run` after `bottle.sh seed` of `cleat-mtval`. Six of six ok in 107 s on the second
+run (the first failed OP06 for a fault of the script, mended since). The bite script caught all 7
+breaks. Two of its numbers say why the bounds are there. With the handshake bound taken out the
+client of a frozen engine waited 25.8 s and got its answer only after the thaw. With the
+half-close grace at an hour 50 in-box halves were left in the box after 50 streams were let go.
+It has not run on a Mac or in CI.
+
 ## bsd-leg.sh, bash 3.2 and BSD tools without a Mac (B)
 
 It answers one question before anything is pushed: is there a GNU-only form in what a Mac will

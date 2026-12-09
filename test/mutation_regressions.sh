@@ -29905,6 +29905,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_listing_row_bound" "an answer of more rows than the program sends is refused at once" "$CLI" "$OPEN_BATS"
 
+# F10, concept/48: what was typed while the box was asked is no answer.
+cat > "$SED_TMP" << 'SED'
+/^_open_list()/,/^}$/{
+  /^    _UI_DRAIN=1$/d
+}
+SED
+try "open_ask_drains_first" "what was typed while the box was asked is dropped before the question" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

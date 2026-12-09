@@ -13378,6 +13378,9 @@ _open_list() {                           # <box> <no browser 0|1>
     p="${left# }"
     q="Open port $p of box \"$box\" in your browser?"
     if [ "$nob" = 1 ]; then q="Forward port $p of box \"$box\" to this machine?"; fi
+    # What was typed while the box was asked is no answer: the box chose
+    # the port and could hold the exec for seconds (concept/48).
+    _UI_DRAIN=1
     if _ui_ask y "$q"; then
       _open_forward "$box" "$p" "" "$nob"
       return 0

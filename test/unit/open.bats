@@ -1693,6 +1693,20 @@ open(sys.argv[1], "w").write("\n".join(rows) + "\n")' "$TEST_TEMP/rows.raw" "$1"
   refute_output --partial "Listening in box"
 }
 
+@test "open: what was typed while the box was asked is dropped before the question (F10, concept/48)" {
+  _open_box
+  _open_box_port
+  _open_proc_one "$OPEN_BP"
+  _open_at_terminal() { return 0; }
+  _host_open_cmd() { echo ""; }
+  _ui_drain() { _UI_DRAIN=0; printf 'DRAINED'; }
+  run cmd_open <<< "n"
+  assert_success
+  assert_line --index 0 --partial "DRAINED    Open port $OPEN_BP of box \"main\" in your browser? [Y/n] "
+  run _open_no_state "$OPEN_BP"
+  assert_success
+}
+
 @test "open: no, the end of input or no terminal at the question each list the one listener and forward nothing (O-6, N1 d)" {
   _open_box
   _open_box_port

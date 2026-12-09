@@ -28167,8 +28167,18 @@ cmd_rm() {
     # survive cleat rm.
     _account_wipe_run_dir "${cname}"
     success "Removed ${BOLD}${cname}${RESET}."
-    echo -e "    ${DIM}Sessions preserved. Run ${BOLD}cleat resume${RESET}${DIM} to pick up where you left off.${RESET}"
+    # A box of a folder no box may be made of (the home folder, a folder
+    # that holds it, /) cannot be resumed there: the last line says where
+    # cleat runs instead of naming cleat resume.
+    local refused=0
+    _refuse_project_folder "$project" >/dev/null 2>&1 || refused=1
+    if [[ "$refused" == 0 ]]; then
+      echo -e "    ${DIM}Sessions preserved. Run ${BOLD}cleat resume${RESET}${DIM} to pick up where you left off.${RESET}"
+    fi
     echo -e "    ${DIM}The box's disk layer is freed. Its image and build cache stay in the shared Docker disk: ${RESET}${BOLD}cleat storage${RESET}${DIM} shows what is left.${RESET}"
+    if [[ "$refused" == 1 ]]; then
+      echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
+    fi
   else
     info "No container to remove."
     # A box given only a per-box egress policy, or whose container went some

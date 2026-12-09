@@ -29491,6 +29491,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "hf_upgrade_claude" "cleat upgrade-claude removed the box of the home folder" "$CLI" "$REGRESSIONS"
 
+# cleat rm of a box of the home folder ends by saying to run cleat from a
+# project folder. Never take the project folder for refused: it names cleat
+# resume again.
+cat > "$SED_TMP" << 'SED'
+/^cmd_rm()/,/^}$/{
+  s/^    _refuse_project_folder "\$project" >\/dev\/null 2>&1 || refused=1$/    _refuse_project_folder "$project" >\/dev\/null 2>\&1 || true/
+}
+SED
+try "hf_rm_last_line" "cleat rm of the box of the home folder ended by naming cleat resume" "$CLI" "$REGRESSIONS"
+
 # A verb of the cleanup made to refuse: cleat stop from the home folder.
 cat > "$SED_TMP" << 'SED'
 /^_refuse_launch_folder()/,/^}$/{

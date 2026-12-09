@@ -18496,6 +18496,30 @@ _hf_no_launch_call() {
   assert_failure
 }
 
+@test "regression vNEXT: cleat rm of the box of the home folder ended by naming cleat resume, which is refused there" {
+  local cname
+  cname="$(container_name_for "$HOME" main)"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  _egress_teardown() { return 0; }
+  run cmd_rm "$HOME"
+  assert_success
+  run _hf_plain
+  assert_line --index 0 "  ✔ Removed $cname."
+  refute_output --partial "cleat resume"
+  assert_line --index 2 "$_HF_RUN"
+  assert_equal "${#lines[@]}" 3
+  # A box of a project keeps its line about cleat resume.
+  mkdir -p "$HOME/proj"
+  cname="$(container_name_for "$HOME/proj" main)"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  run cmd_rm "$HOME/proj"
+  assert_success
+  run _hf_plain
+  assert_line --index 1 "    Sessions preserved. Run cleat resume to pick up where you left off."
+  refute_output --partial "$_HF_RUN"
+}
+
 @test "regression vNEXT: the verbs that stop, list or remove a box of the home folder kept working" {
   _wd_project
   local cname

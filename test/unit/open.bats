@@ -2815,3 +2815,121 @@ _open_this_shell_holds() {
   run _open_ended "$OPEN_BP"
   assert_success
 }
+
+# ── round 2: an end nobody printed is told once (T4) ────────────────────────
+#
+# A1-43, P-5, L-4. The supervisor leaves <box port>.ended. The next cleat
+# open, cleat status or session verb of the box prints one line from fixed
+# words and removes it.
+
+_open_has_tomb() { [ -f "$OPEN_RUN/forwards/$OPEN_BP.ended" ]; }
+
+@test "open: the last session killed leaves a tombstone that the next command tells once in fixed words (A1-43, P-5)" {
+  _open_box
+  _open_box_port
+  _open_up
+  kill -9 "$OPEN_SESS"
+  run _open_poll 5 _open_has_tomb
+  assert_success
+  run _open_poll 5 _open_ended "$OPEN_BP"
+  assert_success
+  run cmd_open --close "$OPEN_BP"
+  assert_success
+  assert_line --index 0 "  ! Forward http://localhost:$OPEN_HP of box \"main\" ended with its last session."
+  assert_line --index 1 "  ▸ No forward of port $OPEN_BP is open for box \"main\"."
+  # Once.
+  run cmd_open --close "$OPEN_BP"
+  assert_output "  ▸ No forward of port $OPEN_BP is open for box \"main\"."
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: a relay that died and a box that stopped each leave their tombstone, told by cleat status and by a session verb (A1-43, L-4)" {
+  _open_box
+  _open_box_port
+  _open_up
+  kill -9 "$OPEN_RPID"
+  run _open_poll 5 _open_has_tomb
+  assert_success
+  run _open_poll 5 _open_ended "$OPEN_BP"
+  assert_success
+  mock_docker_ps "$OPEN_CN"
+  run cmd_status
+  assert_line --index 0 "  ! Forward http://localhost:$OPEN_HP of box \"main\" ended: its relay stopped."
+  run _open_has_tomb
+  assert_failure
+  # The box stops by another hand: the backstop sees it.
+  _open_up
+  _OPEN_INSPECT_EVERY_SECS=1
+  mock_docker_inspect_field "$OPEN_CID" "$OPEN_BACKSTOP_FMT" "false|$OPEN_T0"
+  run _open_poll 10 _open_has_tomb
+  assert_success
+  run _open_poll 5 _open_ended "$OPEN_BP"
+  assert_success
+  : > "$OPEN_RUN/.attached.$$"
+  _open_session_execs
+  run cmd_shell
+  assert_line --index 0 "  ! Forward http://localhost:$OPEN_HP of box \"main\" ended: the box stopped."
+  run _open_has_tomb
+  assert_failure
+}
+
+@test "open: each reason of a tombstone has its line and a tombstone of any other shape prints nothing of it (A1-43)" {
+  local d r
+  _open_box
+  d="$OPEN_RUN/forwards"
+  mkdir -p "$d"
+  printf 'reason=box-removed host_port=3001 box_port=3000 box=main at=1\n' > "$d/3000.ended"
+  printf 'reason=engine-gone host_port=4001 box_port=4000 box=main at=1\n' > "$d/4000.ended"
+  run cmd_open --close 9
+  assert_line --index 0 '  ! Forward http://localhost:3001 of box "main" ended: the box was removed.'
+  assert_line --index 1 '  ! Forward http://localhost:4001 of box "main" ended: Docker went away.'
+  # Hostile shapes: an escape, an unknown reason, a low or a long port, a
+  # box of another shape, two lines, a NUL, more than 256 bytes, a link, a
+  # directory.
+  printf 'reason=box-stopped host_port=3001 box_port=3000 box=main at=1 \033]0;x\007\n' > "$d/1.ended"
+  printf 'reason=evil host_port=3001 box_port=3000 box=main at=1\n' > "$d/2.ended"
+  printf 'reason=box-stopped host_port=80 box_port=3000 box=main at=1\n' > "$d/3.ended"
+  printf 'reason=box-stopped host_port=123456 box_port=3000 box=main at=1\n' > "$d/4.ended"
+  printf 'reason=box-stopped host_port=3001 box_port=3000 box=Main at=1\n' > "$d/5.ended"
+  printf 'reason=box-stopped host_port=3001 box_port=3000 box=main at=1\nreason=box-stopped\n' > "$d/6.ended"
+  printf 'reason=box-stopped host_port=3001 box_port=3000 box=main\000 at=1\n' > "$d/7.ended"
+  { printf 'reason=box-stopped host_port=3001 box_port=3000 box=main at=1'; printf ' %0300d' 0; printf '\n'; } > "$d/8.ended"
+  printf 'reason=box-stopped host_port=3001 box_port=3000 box=main at=1\n' > "$TEST_TEMP/elsewhere"
+  ln -s "$TEST_TEMP/elsewhere" "$d/9.ended"
+  mkdir "$d/10.ended"
+  run cmd_open --close 9
+  assert_output '  ▸ No forward of port 9 is open for box "main".'
+  run ls -A "$d"
+  assert_output "10.ended"
+  run test -f "$TEST_TEMP/elsewhere"
+  assert_success
+}
+
+@test "open: a reader that finds a state dead cleans it and leaves the tombstone of a relay that died (A1-43, A1-38)" {
+  local n
+  _open_box
+  n="$(printf '%032x' 701)"
+  _open_fake_fwd "$OPEN_CN" 5173 "$n"
+  kill -9 "$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5173.fwd")"
+  _open_poll 5 _open_gone "$(sed -n 's/^pid=//p' "$OPEN_RUN/forwards/5173.fwd")"
+  : > "$OPEN_RUN/forwards/$n.stop"
+  run cmd_status
+  assert_line --index 0 '  ! Forward http://localhost:5173 of box "main" ended: its relay stopped.'
+  run ls -A "$OPEN_RUN/forwards"
+  assert_output ""
+}
+
+@test "open: a supervisor whose forwards dir was wiped never makes it again (A1-43)" {
+  _open_box
+  _open_box_port
+  _open_up
+  rm -rf "$OPEN_RUN/forwards"
+  kill -9 "$OPEN_SESS"
+  run _open_poll 5 _open_dead_or_zombie "$OPEN_SUP"
+  assert_success
+  run _open_poll 10 _open_dead_or_zombie "$OPEN_RPID"
+  assert_success
+  run test -e "$OPEN_RUN/forwards"
+  assert_failure
+}

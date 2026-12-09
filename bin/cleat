@@ -12886,6 +12886,7 @@ cmd_open() {
   fi
   if [ -z "$spec" ]; then
     [ "$close" = 0 ] || _open_refuse "--close takes a port in the box, such as --close 3000."
+    _open_tell_box "$box"
     _open_list "$box" "$no_browser"
     exit 0
   fi
@@ -12924,12 +12925,56 @@ cmd_open() {
       fi
       ;;
   esac
+  _open_tell_box "$box"
   if [ "$close" = 1 ]; then
     _open_close "$box" "$port"
   else
     _open_forward "$box" "$port" "$hostport" "$no_browser"
   fi
   exit 0
+}
+
+# The boxes of <project> that have a forwards dir on this machine, one
+# "<box> <cname>" a line into _OPEN_PB. Read from the names alone, with no
+# docker call: the container name of a box is a pure function of the
+# project and the box, so a name that gives itself back is the project's.
+_open_project_boxes() {                  # <project>
+  local main hash d c b
+  _OPEN_PB=""
+  main="$(container_name_for "$1" main)"
+  hash="${main##*-}"
+  for d in "$CLEAT_RUN_DIR"/*/forwards; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    c="${d%/forwards}"
+    c="${c##*/}"
+    if [ "$c" = "$main" ]; then
+      b=main
+    else
+      case "$c" in *"-$hash-"*) b="${c##*-"$hash"-}" ;; *) continue ;; esac
+      _validate_box_name "$b" || continue
+      [ "$(container_name_for "$1" "$b")" = "$c" ] || continue
+    fi
+    _OPEN_PB="$_OPEN_PB$b $c"$'\n'
+  done
+  return 0
+}
+
+# The ends nobody printed of the forwards of every box of <project>.
+_open_tell_project() {                   # <project>
+  local b c
+  _open_project_boxes "$1"
+  while read -r b c; do
+    [ -n "$c" ] || continue
+    _open_tell_ended "$c"
+  done <<< "$_OPEN_PB"
+  return 0
+}
+
+# The ends nobody printed of the forwards of <box> of this project, before
+# the verb's own output (A1-43).
+_open_tell_box() {                       # <box>
+  _open_target "$1"
+  _open_tell_ended "$_OPEN_CNAME"
 }
 
 # ` --box <name>` for a box that is not the default, for the commands a line
@@ -13916,6 +13961,96 @@ _open_session_end_begin() {              # <cname> <pid of the caller's marker>
   return 0
 }
 
+# ── the end nobody printed (round 2: A1-43, P-5, L-4) ──
+# A forward that ended by a way no command printed (the box stopped from
+# outside, the engine went away, the last session was killed, its relay
+# died) leaves <box port>.ended in its forwards dir: one line,
+# reason=<word> host_port=<n> box_port=<n> box=<name> at=<epoch>. The reason
+# is one of _OPEN_TOMB_REASONS. The next cleat open (any form), cleat status
+# or session verb of the box prints one line for each from the fixed words
+# of _open_tomb_line, before its own output, then removes it. Only the
+# checked fields of the file reach the line: the integers and the box name.
+# One tombstone per box port, so a box that stopped ten times says it once.
+_OPEN_TOMB_REASONS="session-ended relay-died box-stopped box-removed engine-gone"
+
+# Write the tombstone. The directory is never made: a run dir that was
+# wiped stays wiped.
+_open_tombstone() {                      # <forwards dir> <box port> <host port> <box> <reason>
+  [ -d "$1" ] && [ ! -L "$1" ] || return 0
+  _open_now
+  _open_put "$1/$2.ended" "reason=$5 host_port=$3 box_port=$2 box=$4 at=$_OPEN_NOW" || true
+  return 0
+}
+
+# The one line of a tombstone, from a fixed table of words.
+_open_tomb_line() {                      # <reason> <host port> <box>
+  local u="Forward http://localhost:$2 of box \"$3\" ended"
+  case "$1" in
+    session-ended) _open_say warn "$u with its last session." ;;
+    box-stopped) _open_say warn "$u: the box stopped." ;;
+    box-removed) _open_say warn "$u: the box was removed." ;;
+    engine-gone) _open_say warn "$u: Docker went away." ;;
+    relay-died) _open_say warn "$u: its relay stopped." ;;
+  esac
+  return 0
+}
+
+# Tell the ends nobody printed in the forwards of the box <cname>. First a
+# state found dead is cleaned under the lock of the box, when the lock can
+# be had at once. It leaves the tombstone of a relay that died. Then each
+# tombstone is taken by a rename (so two commands at once print it once),
+# read with a bound, held to its shape and printed, or dropped without a
+# word when it has any other shape: a byte outside its set, more than one
+# line, a reason not in the table or a field not of its exact shape.
+_open_tell_ended() {                     # <cname>
+  local d="$CLEAT_RUN_DIR/$1/forwards" f t c line k v r hp bp bx w
+  [ -d "$d" ] && [ ! -L "$d" ] || return 0
+  for f in "$d"/*.fwd; do
+    [ -e "$f" ] || continue
+    _open_fwd_state "$f"
+    [ "$_OPEN_F_STATE" = dead ] || continue
+    _open_lock_take "$d/.lock" 1 || continue
+    _OPEN_LOCK_HELD="$d/.lock"
+    _OPEN_LOCK_OWNER="$_OPEN_TAKEN_OWNER"
+    _open_fwd_state "$f"
+    if [ "$_OPEN_F_STATE" = dead ]; then
+      _open_tombstone "$d" "$_OPEN_F_BPORT" "$_OPEN_F_HOST" "$_OPEN_F_BOX" relay-died
+      _open_discard "$d" "$f" "$_OPEN_F_NONCE" "$_OPEN_F_RPID"
+    fi
+    _open_unlock
+  done
+  for t in "$d"/*.ended; do
+    if [ -L "$t" ]; then rm -f "$t" 2>/dev/null || true; continue; fi
+    [ -f "$t" ] || continue
+    c="$t.$$.told"
+    mv -f "$t" "$c" 2>/dev/null || continue
+    line=""
+    if [ -f "$c" ] && [ ! -L "$c" ] && [ "$(_path_size "$c")" -le 256 ] \
+      && _open_bytes_only "$c" 'abcdefghijklmnopqrstuvwxyz0123456789=_ \n-'; then
+      line="$(_read_unlinked_bounded "$c" 256)"
+    fi
+    rm -f "$c" "$c.left" 2>/dev/null || true
+    r="" hp="" bp="" bx=""
+    case "$line" in *$'\n'*) continue ;; esac
+    for w in $line; do
+      k="${w%%=*}"
+      v="${w#*=}"
+      case "$k" in
+        reason) r="$v" ;;
+        host_port) hp="$v" ;;
+        box_port) bp="$v" ;;
+        box) bx="$v" ;;
+      esac
+    done
+    case " $_OPEN_TOMB_REASONS " in *" $r "*) ;; *) continue ;; esac
+    _open_port_ok "$hp" 1024 || continue
+    _open_port_ok "$bp" 1 || continue
+    _validate_box_name "$bx" || continue
+    _open_tomb_line "$r" "$hp" "$bx"
+  done
+  return 0
+}
+
 # After the session's own end lines: one line for each forward that closed
 # with it, then the wait for their end.
 _open_session_end_finish() {
@@ -14039,7 +14174,7 @@ _open_backstop() {                       # <container id> <started>
 _open_control_loop() {                   # <nonce> <cname> <box> <box port> <container id> <started> <dir>
   local nonce="$1" cname="$2" box="$3" bport="$4" cid="$5" started="$6" dir="$7"
   local b="$7/$1" f="$7/$4.fwd" line="" w1="" w2="" w3="" w4="" rpid="" hp="" fam=""
-  local reason="" n=0 max k v seen last next word=""
+  local reason="" n=0 max k v seen last next word="" up=0
   set +e
   max=$(( (_OPEN_READY_SECS + 5) * 10 ))
   while :; do
@@ -14083,6 +14218,7 @@ _open_control_loop() {                   # <nonce> <cname> <box> <box port> <con
         "$nonce" "$$" "$rpid" "$box" "$bport" "$hp" "$fam" "$cid" "$started" "$_OPEN_NOW" > "$b.fwd.tmp" 2>/dev/null \
       && mv -f "$b.fwd.tmp" "$f" > /dev/null 2>&1; then
       _open_put "$b.ready" "ok $hp $fam"
+      up=1
       _open_log "$nonce" "up host_port=$hp box_port=$bport families=$fam relay_pid=$rpid"
     else
       _open_put "$b.ready" "fail state"
@@ -14128,6 +14264,17 @@ _open_control_loop() {                   # <nonce> <cname> <box> <box port> <con
   # A state gone or another forward's means the run dir was wiped or the
   # forward closed by another hand: nothing more is written.
   if [ "$reason" != state-gone ]; then _open_log "$nonce" "end $reason"; fi
+  # An end of a forward that was up and that no command printed leaves its
+  # tombstone for the next command of the box (A1-43, T4 of round 2). A stop
+  # flag means a command ended it and says so. Never in a directory that is
+  # gone: nothing is made again there.
+  case "$reason" in
+    session-ended | relay-died | supervisor-gone | box-stopped | box-removed | engine-gone)
+      if [ "$up" = 1 ] && [ ! -f "$b.stop" ] && [ -d "$dir" ] && [ ! -L "$dir" ]; then
+        if [ "$reason" = supervisor-gone ]; then reason=relay-died; fi
+        _open_tombstone "$dir" "$bport" "$hp" "$box" "$reason"
+      fi ;;
+  esac
   exec > /dev/null
   if [ -n "$rpid" ]; then _open_reap_relay "$rpid" "$nonce"; fi
   return 0
@@ -29311,6 +29458,9 @@ cmd_run() {
   _RESOLVED_PROJECT="$project"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A forward of cleat open that ended unseen is told before anything else
+  # of the session (A1-43).
+  _open_tell_ended "$cname"
 
   # Before anything can remove a container. cmd_start and cmd_resume preflight
   # ahead of calling here, but `cleat run <box> --fork` reaches this directly,
@@ -30188,6 +30338,9 @@ cmd_start() {
   _RESOLVED_PROJECT="$project"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A forward of cleat open that ended unseen is told before anything else
+  # of the session (A1-43).
+  _open_tell_ended "$cname"
   _fork_preflight "$cname" recreate
 
   # Resolve caps early for startup output and drift detection
@@ -30341,6 +30494,9 @@ cmd_resume() {
   _RESOLVED_PROJECT="$project"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A forward of cleat open that ended unseen is told before anything else
+  # of the session (A1-43).
+  _open_tell_ended "$cname"
   _fork_preflight "$cname" recreate
 
   # Resolve caps for startup output and drift detection
@@ -30568,6 +30724,9 @@ cmd_shell() {
   _RESOLVED_PROJECT="$project"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A forward of cleat open that ended unseen is told before anything else
+  # of the session (A1-43).
+  _open_tell_ended "$cname"
   _fork_preflight "$cname"
 
   require_running "$cname"
@@ -30842,6 +31001,9 @@ cmd_claude() {
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A forward of cleat open that ended unseen is told before anything else
+  # of the session (A1-43).
+  _open_tell_ended "$cname"
 
   _fork_preflight "$cname"
   require_running "$cname"
@@ -31037,6 +31199,9 @@ cmd_status() {
   # a read-only status call.
   resolve_caps "$project" readonly
 
+  # A forward of cleat open of this project that ended unseen is told
+  # first (A1-43, I-4).
+  _open_tell_project "$project"
   echo ""
   echo -e "  ${BOLD}Project:${RESET}   ${project}"
   echo -e "  ${BOLD}Container:${RESET} ${cname}"

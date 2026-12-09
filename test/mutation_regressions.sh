@@ -30469,6 +30469,42 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "open_pty_hangup_lives" "the terminal that typed cleat open hangs up, the forward lives on" "$CLI" "$OPEN_PTY_BATS"
 
+# T4 (A1-43, P-5, L-4): an end nobody printed is told once.
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^    _open_tomb_line "[$]r" "[$]hp" "[$]bx"$/d
+}
+SED
+try "open_tombstone_printed" "the last session killed leaves a tombstone that the next command tells once" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_control_loop()/,/^}$/{
+  /^        _open_tombstone "[$]dir" "[$]bport" "[$]hp" "[$]box" "[$]reason"$/d
+}
+SED
+try "open_tombstone_written" "the last session killed leaves a tombstone that the next command tells once" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^    _open_port_ok "[$]hp" 1024 || continue$/d
+}
+SED
+try "open_tombstone_fields" "each reason of a tombstone has its line and a tombstone of any other shape" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  s/^      && _open_bytes_only "[$]c" .*; then$/      ; then/
+}
+SED
+try "open_tombstone_bytes" "each reason of a tombstone has its line and a tombstone of any other shape" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_open_tell_ended()/,/^}$/{
+  /^      _open_tombstone "[$]d" "[$]_OPEN_F_BPORT" "[$]_OPEN_F_HOST" "[$]_OPEN_F_BOX" relay-died$/d
+}
+SED
+try "open_reader_dead_tombstone" "a reader that finds a state dead cleans it and leaves the tombstone" "$CLI" "$OPEN_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

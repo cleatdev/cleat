@@ -92,12 +92,20 @@ the forward still serves until the second quits."
 or_step M7 "macOS: a laptop" \
 "Sleep. With a session and a forward up, close the lid for five minutes, then open it.
 Expected: if the box survived, the forward still serves. If Docker restarted the box,
-the forward has ended (the port refuses)."
+the forward has ended (the port refuses) and the next cleat status of the project says
+once: Forward http://localhost:<port> of box \"main\" ended: the box stopped. (or:
+Docker went away., or: with its last session.)
+Note: which of the two it was and the line, if any."
 
 or_step M8 "macOS: each engine" \
-"docker stop of the box under a live forward, then docker start of it.
+"docker stop of the box under a live forward, then docker start of it. Then the
+tombstone: with a forward up, kill -9 the pid= of the session's cleat (ps, the cleat
+shell or claude of the box), then cleat status twice.
 Expected: the forward ended within 5 s (the port refuses) and it does not come back
-after the start."
+after the start. The terminal of the session shows Closed ... with the session. or the
+next cleat status, cleat open or session of the box shows one line Forward
+http://localhost:<port> of box \"main\" ended: ... The second cleat status shows none.
+After the kill -9: the first cleat status says ended with its last session., once."
 
 or_step M9 "macOS: each engine" \
 "The cost of an idle forward. With a forward up and no browser connected:

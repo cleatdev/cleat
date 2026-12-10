@@ -1,25 +1,21 @@
 #!/usr/bin/env bats
 # ─────────────────────────────────────────────────────────────────────────────
-# Workspace trust: unit tests
+# Workspace trust: the approved copy of a project config (concept/16)
 #
 # Coverage:
-#   1. Canonicalization (_canonical_caps): sort, dedupe, whitespace tolerance
-#   2. Hash (_hash_cleat_caps): hash is over canonical caps, not raw file
-#      (comment changes in .cleat must not change the hash)
-#   3. Trust file I/O: record, lookup, remove, list, atomic write
-#   4. _is_project_trusted: hash-match predicate
-#   5. _resolve_project_trust:
-#        - trusted → apply
-#        - untrusted + CLEAT_TRUST_PROJECT=1 → auto-approve + record
-#        - untrusted + _CLI_TRUST_PROJECT=1 → auto-approve + record
-#        - untrusted + non-TTY + no opt-in → deny (warn)
-#        - readonly mode never prompts
-#   6. resolve_caps (end-to-end): project caps gated by trust
-#   7. Edge cases: paths with tabs/newlines, corrupt trust file, missing
-#      .cleat, empty .cleat (no caps), hash changes re-require approval
+#   1. Canonicalization (_canonical_caps) and the hashes the upgrade compares
+#   2. The store: approve, replace, remove, refused paths
+#   3. resolve_caps reads the approved copy: the switches by class, off a
+#      terminal, a pipe of yes, readonly, --cap
+#   4. cleat trust and cleat untrust
+#   5. The question of class P: its rows (J7), fold, J3, the drain (J5)
+#   6. One snapshot: what is approved is what was shown, the no remembered
+#   7. Host variables of the env file
+#   8. The canonical form, the containment of the store, the snapshot
 # ─────────────────────────────────────────────────────────────────────────────
 
 load "../setup"
+load "../pty/pty"
 
 setup() {
   _common_setup
@@ -37,12 +33,6 @@ setup() {
 }
 
 teardown() { _common_teardown; }
-
-_source_cli_silent() {
-  # Convenience: source_cli may set _TRUST_SESSION_* etc. Reset between tests.
-  _TRUST_SESSION_DECISION=""
-  _TRUST_SESSION_PROJECT=""
-}
 
 # ── _canonical_caps ─────────────────────────────────────────────────────────
 
@@ -154,262 +144,249 @@ _source_cli_silent() {
   assert_output ""
 }
 
-# ── _trust_record / _trust_lookup / _trust_remove ───────────────────────────
+# ── The store: approve, replace, remove ─────────────────────────────────────
 
-@test "trust record: writes an entry and makes it readable" {
-  _trust_record "/fake/proj" "abc123"
-  run _trust_lookup "/fake/proj"
+# The canonical copy of <project> as the store holds it.
+_copy_of() {
+  local c
+  c="$(_project_caps_file "$1")"
+  [[ -f "$c" ]] || return 1
+  cat "$c"
+}
+
+# A person at a terminal, for the resolver: stdin and stdout both.
+_person() {
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
+}
+
+@test "store: an approval writes the canonical copy a reader reads" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '# mine\n[caps]\nssh\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  run _copy_of "$p"
   assert_success
-  assert_output "abc123"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+  run _read_caps_from_file "$(_project_caps_file "$p")"
+  assert_output "$(printf 'git\nssh')"
 }
 
-@test "trust record: is idempotent: recording again replaces the hash" {
-  _trust_record "/fake/proj" "first"
-  _trust_record "/fake/proj" "second"
-  run _trust_lookup "/fake/proj"
-  assert_output "second"
-  # And the file still contains exactly one entry for the project.
-  local n
-  n="$(awk -F'\t' '$1 == "/fake/proj"' "$CLEAT_TRUST_FILE" | wc -l | tr -d ' ')"
-  [[ "$n" == "1" ]] || {
-    echo "expected 1 entry, got $n"
-    cat "$CLEAT_TRUST_FILE"
-    return 1
-  }
+@test "store: approving again replaces the copy, projects stay apart" {
+  local a="$TEST_TEMP/one" b="$TEST_TEMP/two"
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\nssh\n' > "$b/.cleat"
+  approve_cleat "$a"
+  approve_cleat "$b"
+  printf '[caps]\nenv\n' > "$a/.cleat"
+  approve_cleat "$a"
+  run _copy_of "$a"
+  assert_output "$(printf '[caps]\nenv')"
+  run _copy_of "$b"
+  assert_output "$(printf '[caps]\nssh')"
 }
 
-@test "trust record: multiple projects coexist" {
-  _trust_record "/p/one" "h1"
-  _trust_record "/p/two" "h2"
-  _trust_record "/p/three" "h3"
-  run _trust_lookup "/p/one";   assert_output "h1"
-  run _trust_lookup "/p/two";   assert_output "h2"
-  run _trust_lookup "/p/three"; assert_output "h3"
-}
-
-@test "trust record: refuses paths with embedded tab" {
-  run _trust_record "$(printf '/foo\tbar')" "h"
-  assert_failure
-  [[ ! -s "$CLEAT_TRUST_FILE" ]] || {
-    # Even if the file exists from comments, it should have no entry
-    ! grep -q "h$" "$CLEAT_TRUST_FILE"
-  }
-}
-
-@test "trust record: refuses paths with newline" {
-  run _trust_record "$(printf '/foo\nbar')" "h"
-  assert_failure
-}
-
-@test "trust record: refuses paths with carriage return" {
-  run _trust_record "$(printf '/foo\rbar')" "h"
-  assert_failure
-}
-
-@test "trust record: refuses empty hash" {
-  run _trust_record "/fake/proj" ""
-  assert_failure
-}
-
-@test "trust record: file is 0600" {
-  _trust_record "/fake/proj" "h"
-  assert [ -f "$CLEAT_TRUST_FILE" ]
-  local perms
-  perms="$(stat -c '%a' "$CLEAT_TRUST_FILE" 2>/dev/null || stat -f '%Lp' "$CLEAT_TRUST_FILE" 2>/dev/null)"
-  [[ "$perms" == "600" ]] || {
-    echo "expected 600, got $perms"
-    return 1
-  }
-}
-
-@test "trust remove: deletes an entry" {
-  _trust_record "/p/a" "h1"
-  _trust_record "/p/b" "h2"
-  _trust_remove "/p/a"
-  run _trust_lookup "/p/a"; assert_output ""
-  run _trust_lookup "/p/b"; assert_output "h2"
-}
-
-@test "trust remove: is a no-op for unknown project" {
-  _trust_remove "/not/there"
-  [[ ! -f "$CLEAT_TRUST_FILE" ]] || {
-    # file may get created with header only, that's fine
-    :
-  }
-}
-
-@test "trust list: returns stored project paths" {
-  _trust_record "/p/a" "h1"
-  _trust_record "/p/b" "h2"
-  run _trust_list
-  assert_success
-  assert_output --partial "/p/a"
-  assert_output --partial "/p/b"
-}
-
-@test "trust list: empty when no trust file" {
-  run _trust_list
-  assert_success
+@test "store: a project path with a tab, a newline or a carriage return is refused" {
+  local bad st
+  for bad in "$(printf '/foo\tbar')" "$(printf '/foo\nbar')" "$(printf '/foo\rbar')"; do
+    st="$(_cfg_stage "$bad")"
+    run _cfg_commit "$bad" "$st"
+    assert_failure
+  done
+  run bash -c 'ls -A "$1" | grep -v "^\." || true' _ "$CLEAT_CONFIG_DIR/approved"
   assert_output ""
 }
 
-@test "trust file: corrupt lines are ignored on lookup" {
-  cat > "$CLEAT_TRUST_FILE" << 'EOF'
-this is garbage without a tab
-/valid/proj	validhash
-another broken line
-# comment
-EOF
-  run _trust_lookup "/valid/proj"
-  assert_output "validhash"
-  run _trust_lookup "this is garbage without a tab"
-  # Should not find the garbage line (NF < 2 filter)
-  assert_output ""
+@test "store: a project path with a backslash keeps its approval" {
+  local p="$TEST_TEMP/we\\tird"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
 }
 
-# ── _is_project_trusted ─────────────────────────────────────────────────────
-
-@test "is_trusted: true when stored hash matches current caps" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '[caps]\ngit\nssh\n' > "$TEST_TEMP/proj/.cleat"
-  local h
-  h="$(_hash_cleat_caps "$TEST_TEMP/proj/.cleat" "")"
-  _trust_record "$TEST_TEMP/proj" "$h"
-  run _is_project_trusted "$TEST_TEMP/proj"
-  assert_success
-}
-
-@test "is_trusted: false when caps changed after approval" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
-  local h
-  h="$(_hash_cleat_caps "$TEST_TEMP/proj/.cleat" "")"
-  _trust_record "$TEST_TEMP/proj" "$h"
-  # Now add a cap the user hasn't approved.
-  printf '[caps]\ngit\ndocker\n' > "$TEST_TEMP/proj/.cleat"
-  run _is_project_trusted "$TEST_TEMP/proj"
-  assert_failure
-}
-
-@test "is_trusted: false when no entry exists" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
-  run _is_project_trusted "$TEST_TEMP/proj"
-  assert_failure
-}
-
-# ── _resolve_project_trust & resolve_caps integration ───────────────────────
+# ── resolve_caps reads the approved copy ────────────────────────────────────
 
 @test "resolve_caps: missing .cleat does not prompt or deny" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
   touch "$HOME/.gitconfig"
-  # Call directly (not via `run`) so ACTIVE_CAPS is visible in this shell.
   resolve_caps "$TEST_TEMP/proj"
-  cap_is_active git || { echo "git not active; ACTIVE_CAPS=${ACTIVE_CAPS[*]+${ACTIVE_CAPS[*]}}"; return 1; }
-}
-
-@test "resolve_caps: trusted project applies .cleat caps silently" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
-  local h
-  h="$(_hash_cleat_caps "$TEST_TEMP/proj/.cleat" "")"
-  _trust_record "$TEST_TEMP/proj" "$h"
-  resolve_caps "$TEST_TEMP/proj"
-  cap_is_active docker
-}
-
-@test "resolve_caps: CLEAT_TRUST_PROJECT=1 bypasses prompt and auto-records" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
-  export CLEAT_TRUST_PROJECT=1
-  resolve_caps "$TEST_TEMP/proj"
-  cap_is_active docker
-  # And the approval was persisted.
-  run _is_project_trusted "$TEST_TEMP/proj"
+  run cap_is_active git
   assert_success
+}
+
+@test "resolve_caps: an approved project applies its copy silently" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  approve_cleat "$p"
+  run resolve_caps "$p"
+  assert_output ""
+  resolve_caps "$p"
+  run cap_is_active docker
+  assert_success
+}
+
+@test "resolve_caps: the copy wins over a file changed since, off a terminal" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  _is_interactive() { return 1; }
+  resolve_caps "$p" > "$TEST_TEMP/out" 2>&1
+  run cap_is_active git
+  assert_success
+  run cap_is_active docker
+  assert_failure
+  run cat "$TEST_TEMP/out"
+  assert_output --partial "Not applied from .cleat, nobody is here to approve it: host access"
+  assert_output --partial "Review it at a terminal: cleat trust"
+}
+
+@test "resolve_caps: CLEAT_TRUST_PROJECT=1 approves class P and writes the copy" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n[resources]\nmemory = 4g\n[setup]\nmake\n' > "$p/.cleat"
+  export CLEAT_TRUST_PROJECT=1
+  _is_interactive() { return 1; }
+  resolve_caps "$p" > "$TEST_TEMP/out" 2>&1
+  run cap_is_active docker
+  assert_success
+  run _copy_of "$p"
+  assert_output --partial "memory = 4g"
+  refute_output --partial "make"
+  run cat "$TEST_TEMP/out"
+  assert_output --partial "nobody is here to approve it: setup"
   unset CLEAT_TRUST_PROJECT
 }
 
-@test "resolve_caps: --trust-project flag bypasses prompt and auto-records" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
+@test "resolve_caps: --trust-project approves class P, --trust-setup class S, each alone" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n[setup]\nmake\n' > "$p/.cleat"
+  _is_interactive() { return 1; }
+  _CLI_TRUST_SETUP=1
+  resolve_caps "$p" > /dev/null 2>&1
+  run _copy_of "$p"
+  assert_output --partial "make"
+  refute_output --partial "docker"
+  _CLI_TRUST_SETUP=0
   _CLI_TRUST_PROJECT=1
-  resolve_caps "$TEST_TEMP/proj"
-  cap_is_active docker
-  run _is_project_trusted "$TEST_TEMP/proj"
-  assert_success
+  _CFG_DONE=""
+  resolve_caps "$p" > /dev/null 2>&1
+  run _copy_of "$p"
+  assert_output --partial "make"
+  assert_output --partial "docker"
   _CLI_TRUST_PROJECT=0
 }
 
-@test "resolve_caps: non-TTY + no opt-in skips project caps (default-deny)" {
+@test "resolve_caps: off a terminal with no switch nothing of the file applies" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ndocker\nssh\n' > "$TEST_TEMP/proj/.cleat"
-  # Global config still applies: user's own file is trusted.
   printf '[caps]\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
   touch "$HOME/.gitconfig"
-  # Force non-TTY by overriding _is_tty; also no opt-in env var.
-  _is_tty() { return 1; }
-  # First run: capture output to verify the warning is printed.
+  _is_interactive() { return 1; }
   run resolve_caps "$TEST_TEMP/proj"
   assert_success
-  assert_output --partial "Project .cleat skipped"
-  # Second run: direct call so ACTIVE_CAPS is populated in this shell.
+  assert_output --partial "Not applied from .cleat"
+  _CFG_DONE=""
   resolve_caps "$TEST_TEMP/proj" >/dev/null 2>&1
-  ! cap_is_active docker || { echo "docker leaked"; return 1; }
-  ! cap_is_active ssh || { echo "ssh leaked"; return 1; }
-  cap_is_active git || { echo "git from global missing"; return 1; }
+  run cap_is_active docker
+  assert_failure
+  run cap_is_active ssh
+  assert_failure
+  run cap_is_active git
+  assert_success
+  run _project_caps_file "$TEST_TEMP/proj"
+  assert_output "/dev/null/cleat-no-approval"
 }
 
-@test "resolve_caps: readonly mode never prompts or denies visibly" {
-  # readonly trust_mode is for cleat status: it should silently skip
-  # untrusted project caps without warn output.
+@test "resolve_caps: a pipe of yes approves nothing" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  unset CLEAT_TRUST_PROJECT
+  # stdout a terminal, stdin the pipe the test gives: the real test of stdin.
+  _is_tty() { return 0; }
+  _is_interactive() { [[ -t 0 ]]; }
+  run resolve_caps "$p" <<< "$(printf 'y\ny\ny\n')"
+  refute_output --partial "Trust this project"
+  assert_output --partial "Not applied from .cleat, nobody is here to approve it: host access"
+  resolve_caps "$p" <<< "$(printf 'y\ny\ny\n')" > /dev/null 2>&1
+  run cap_is_active docker
+  assert_failure
+  run _project_caps_file "$p"
+  assert_output "/dev/null/cleat-no-approval"
+}
+
+@test "resolve_caps: readonly mode never asks or says anything" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
-  _is_tty() { return 0; }  # even if TTY, readonly must not prompt
+  _person
   run resolve_caps "$TEST_TEMP/proj" readonly
   assert_success
-  # No prompt happened and no warning output.
-  refute_output --partial "Trust this project"
-  # docker cap was not applied.
+  assert_output ""
   resolve_caps "$TEST_TEMP/proj" readonly
-  ! cap_is_active docker
+  run cap_is_active docker
+  assert_failure
 }
 
-@test "resolve_caps: --cap CLI flag still works even when .cleat is untrusted" {
-  mkdir -p "$TEST_TEMP/proj"
+@test "resolve_caps: --cap still works while .cleat waits for approval" {
+  mkdir -p "$TEST_TEMP/proj" "$HOME/.ssh"
   printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
-  mkdir -p "$HOME/.ssh"
   touch "$HOME/.ssh/config"
-  _is_tty() { return 1; }  # non-TTY, no opt-in → .cleat skipped
-  _CLI_CAPS=(ssh)          # but explicit --cap still applies
-  resolve_caps "$TEST_TEMP/proj"
-  cap_is_active ssh || { echo "ssh missing; caps=${ACTIVE_CAPS[*]+${ACTIVE_CAPS[*]}}"; return 1; }
-  ! cap_is_active docker
+  _is_interactive() { return 1; }
+  _CLI_CAPS=(ssh)
+  resolve_caps "$TEST_TEMP/proj" >/dev/null 2>&1
+  run cap_is_active ssh
+  assert_success
+  run cap_is_active docker
+  assert_failure
 }
 
-@test "resolve_caps: empty .cleat file doesn't trigger trust flow" {
+@test "resolve_caps: a .cleat that means nothing asks nothing" {
   mkdir -p "$TEST_TEMP/proj"
-  # [caps] section header but no caps listed.
   printf '[caps]\n# no caps here\n' > "$TEST_TEMP/proj/.cleat"
-  _is_tty() { return 1; }
-  # No warning since there's nothing to approve.
+  _person
   run resolve_caps "$TEST_TEMP/proj"
   assert_success
-  refute_output --partial "Trust this project"
-  refute_output --partial "Project .cleat"
+  assert_output ""
+}
+
+@test "resolve_caps: a comment or a reorder after an approval asks nothing" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ngit\nssh\n[resources]\nmemory = 4g\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '# note\n[resources]\nmemory=4g\n\n[caps]\nssh\ngit\n' > "$p/.cleat"
+  _person
+  run resolve_caps "$p" < /dev/null
+  assert_success
+  assert_output ""
 }
 
 # ── cmd_trust / cmd_untrust ────────────────────────────────────────────────
 
-@test "cmd_trust: records trust for current project non-interactively" {
+@test "cmd_trust: off a terminal it approves only with --yes" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\nenv\ngit\n' > "$TEST_TEMP/proj/.cleat"
+  _is_interactive() { return 1; }
   run cmd_trust "$TEST_TEMP/proj"
+  assert_failure
+  assert_output --partial "Nothing was approved. Run it again with"
+  assert_output --partial "--yes"
+  run _project_caps_file "$TEST_TEMP/proj"
+  assert_output "/dev/null/cleat-no-approval"
+  run cmd_trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Trusted"
-  run _is_project_trusted "$TEST_TEMP/proj"
-  assert_success
+  assert_output --partial "Approved caps: env,git"
+  run _copy_of "$TEST_TEMP/proj"
+  assert_output "$(printf '[caps]\nenv\ngit')"
 }
 
 @test "cmd_trust: fails cleanly when .cleat is missing" {
@@ -419,18 +396,50 @@ EOF
   assert_output --partial "No .cleat file"
 }
 
-@test "cmd_trust: fails when .cleat has no capabilities" {
-  mkdir -p "$TEST_TEMP/proj"
-  printf '# empty\n' > "$TEST_TEMP/proj/.cleat"
-  run cmd_trust "$TEST_TEMP/proj"
-  assert_failure
-  assert_output --partial "no capabilities"
-}
-
-@test "cmd_trust --list: shows trusted projects" {
+@test "cmd_trust: a file as approved has nothing to approve" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
-  cmd_trust "$TEST_TEMP/proj" > /dev/null
+  approve_cleat "$TEST_TEMP/proj"
+  run cmd_trust "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "Nothing to approve. .cleat is as you approved it."
+}
+
+@test "cmd_trust: at a terminal it shows everything, drains, asks and approves on yes" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[resources]\nmemory = 2g\n[setup]\nnpm ci\n' > "$p/.cleat"
+  _person
+  _ui_drain() { echo DRAINED; }
+  run cmd_trust "$p" <<< "y"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "requests host access: git"
+  assert_output --partial "Memory          2g"
+  assert_output --partial "npm ci"
+  assert_output --partial "DRAINED"
+  assert_output --partial "Approve this .cleat?"
+  run _copy_of "$p"
+  assert_output --partial "npm ci"
+  assert_output --partial "memory = 2g"
+}
+
+@test "cmd_trust: at a terminal a no approves nothing" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _person
+  run cmd_trust "$p" <<< ""
+  assert_success
+  assert_output --partial "Nothing was approved."
+  run _project_caps_file "$p"
+  assert_output "/dev/null/cleat-no-approval"
+}
+
+@test "cmd_trust --list: shows approved projects" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
+  approve_cleat "$TEST_TEMP/proj"
   run cmd_trust --list
   assert_success
   assert_output --partial "$TEST_TEMP/proj"
@@ -442,15 +451,36 @@ EOF
   assert_output --partial "No trusted projects"
 }
 
-@test "cmd_untrust: removes an existing trust entry" {
+@test "cmd_trust --list: yellow where the file waits, dim where the folder is another one" {
+  GREEN='<G>'; YELLOW='<Y>'
+  local a="$TEST_TEMP/la" b="$TEST_TEMP/lb"
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\ngit\n' > "$b/.cleat"
+  approve_cleat "$a"
+  approve_cleat "$b"
+  printf '[caps]\ndocker\n' > "$a/.cleat"
+  mv "$b" "$b.old"
+  mkdir -p "$b"
+  cmd_trust --list > "$TEST_TEMP/list.out"
+  run grep -F " $a" "$TEST_TEMP/list.out"
+  assert_output --partial "<Y>"
+  run cat "$TEST_TEMP/list.out"
+  assert_output --partial "$b  (the folder is gone or is another one)"
+}
+
+@test "cmd_untrust: removes the approval and the store of the project" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
-  cmd_trust "$TEST_TEMP/proj" > /dev/null
+  approve_cleat "$TEST_TEMP/proj"
+  _cfg_dir "$TEST_TEMP/proj"
   run cmd_untrust "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Removed trust"
-  run _is_project_trusted "$TEST_TEMP/proj"
+  run test -e "$_CFG_D"
   assert_failure
+  run _project_caps_file "$TEST_TEMP/proj"
+  assert_output "/dev/null/cleat-no-approval"
 }
 
 @test "cmd_untrust: reports 'was not trusted' for unknown project" {
@@ -460,182 +490,221 @@ EOF
   assert_output --partial "was not trusted"
 }
 
+@test "cmd_trust and cmd_untrust: a box argument acts on the project with one dim line" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  run cmd_trust --yes "$p" dev
+  assert_success
+  assert_output --partial "An approval covers the whole project now, every box of it."
+  run cmd_untrust "$p" dev
+  assert_output --partial "An approval covers the whole project now, every box of it."
+  assert_output --partial "Removed trust"
+}
+
 # ── Status subcommand safety ───────────────────────────────────────────────
 
-@test "cmd_status: never prompts for trust even when .cleat is untrusted" {
+@test "cmd_status: never asks even when .cleat waits for approval" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
-  _is_tty() { return 0; }  # simulate TTY
+  _person
   mock_docker_images ""
-  # If this ran interactively it would call _trust_prompt and block.
   run cmd_status "$TEST_TEMP/proj"
   assert_success
   refute_output --partial "Trust this project"
 }
 
-# ── _trust_prompt: aligned startup style + default-deny ────────────────────
+# ── The question of class P ─────────────────────────────────────────────────
 
-@test "trust prompt: approves on an explicit yes" {
-  run _trust_prompt "$TEST_TEMP/proj" env <<< "y"
+# The canonical proposal of <file contents> in a file, for _cfg_ask_p.
+_prop_file() {
+  local p="$TEST_TEMP/askp" f="$TEST_TEMP/askp.canon"
+  mkdir -p "$p"
+  printf "$1" > "$p/.cleat"
+  _cfg_snapshot "$p"
+  _cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL" > "$f"
+  _cfg_snap_drop
+  printf '%s' "$f"
+}
+
+@test "question P: approves on an explicit yes, denies on no, Enter and the end of input" {
+  local f
+  f="$(_prop_file '[caps]\nenv\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "y"
   assert_success
   assert_output --partial "Trust this project's .cleat?"
   assert_output --partial "env"
-}
-
-@test "trust prompt: denies on no" {
-  run _trust_prompt "$TEST_TEMP/proj" env <<< "n"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  assert_failure
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< ""
+  assert_failure
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" < /dev/null
   assert_failure
 }
 
-@test "trust prompt: empty answer defaults to DENY" {
-  # Security: an untrusted project's caps must never auto-apply on a bare Enter.
-  run _trust_prompt "$TEST_TEMP/proj" env <<< ""
-  assert_failure
+@test "question P: one row per kind a yes approves (J7)" {
+  local f
+  f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 8g\ncpus = 2\n[fork]\nexclude = node_modules\nexclude = dist\n[box.dev.caps]\ndocker\n[box.dev.resources]\nmemory = 4g\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 ".cleat.env" "AWS_PROFILE" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git (beyond the sandbox)"
+  assert_line "    Memory          8g"
+  assert_line "    CPUs            2"
+  assert_line "    Fork excludes   dist, node_modules"
+  assert_line "    Box dev"
+  assert_line "    Host access     docker"
+  assert_line "    Memory          4g"
+  assert_line --partial "    Host variables  AWS_PROFILE (from .cleat.env"
 }
 
-@test "trust prompt: EOF or closed stdin defaults to DENY" {
-  run _trust_prompt "$TEST_TEMP/proj" env < /dev/null
-  assert_failure
+@test "question P: a kind the file drops says what replaces it" {
+  local f c="$TEST_TEMP/copy.canon"
+  f="$(_prop_file '[caps]\ngit\n')"
+  printf '[caps]\ngit\n[resources]\nmemory = 8g\n[box.dev.caps]\ndocker\n' > "$c"
+  run _cfg_ask_p "$f" "$c" 1 "" "" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Project .cleat changed since you trusted it: it now grants git on your host"
+  assert_line "    Memory          default"
+  assert_line "    Host access     what the project grants"
 }
 
-@test "trust prompt: uses the aligned info style, not the old notice box" {
-  run _trust_prompt "$TEST_TEMP/proj" env <<< "n"
-  assert_output --partial "requests host access"
-  refute_output --partial "Requested:"
-  refute_output --partial "Project:"
-  refute_output --partial "┌"
-  refute_output --partial "│"
-}
-
-@test "trust prompt: the headlines above the question are folded for a person at a window of 80 columns" {
-  # With several capabilities the headline is wider than 80 columns. Until
-  # 2026-11 the window broke it at its edge, above a question that was
-  # folded at its spaces.
+@test "question P: the rows are folded for a person at a window of 80 columns, never cut" {
+  local f long
+  long="$(printf 'dir%.0s' $(seq 1 13))"
+  f="$(_prop_file "[caps]\ngit\nssh\nenv\ngh\ndocker\n[fork]\nexclude = $long/a\nexclude = $long/b\n")"
   _is_tty() { return 0; }
-  _term_size() { printf '24 80'; }
-  _BOX=main
-  run _trust_prompt "$TEST_TEMP/proj" git ssh env gh docker <<< "n"
-  assert_failure
+  _term_size() { printf '40 80'; }
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git, ssh, env, gh, docker"
+  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: docker, env, gh, git, ssh"
   assert_line --index 1 "    (beyond the sandbox)"
-  # With host variables asked for: the line of the capabilities, then the
-  # line of the variables, each under its own words.
-  _TRUST_PROMPT_VARS=$'R154_TOKEN\nSECOND_NAME_OF_A_VARIABLE\nTHIRD_NAME_OF_A_VARIABLE'
-  run _trust_prompt "$TEST_TEMP/proj" git ssh gh docker <<< "n"
-  assert_failure
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git, ssh, gh, docker (beyond"
-  assert_line --index 1 "    the sandbox)"
-  assert_line --index 2 "  ▸ Project .cleat.env asks for host variables: R154_TOKEN,"
-  assert_line --index 3 "    SECOND_NAME_OF_A_VARIABLE, THIRD_NAME_OF_A_VARIABLE (their values go from"
-  assert_line --index 4 "    your shell into the box)"
-  # A project trusted before whose file changed.
-  _TRUST_PROMPT_VARS=""
-  _trust_record "$TEST_TEMP/proj" "deadbeefdeadbeef" "main"
-  run _trust_prompt "$TEST_TEMP/proj" git ssh env gh docker <<< "n"
-  assert_failure
-  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat changed since you trusted it: it now grants git, ssh, env,"
-  assert_line --index 1 "    gh, docker on your host"
+  assert_output --partial "$long/a,"
+  assert_output --partial "$long/b"
+  # The folded value goes on under itself, at column 20.
+  assert_line --regexp "^                    $long/b$"
+  local line
+  while IFS= read -r line; do
+    [[ ${#line} -le 80 ]] || fail "a row passes 80 columns: $line"
+  done <<< "$output"
 }
 
-@test "trust prompt: re-prompt wording when a trusted .cleat changed" {
-  # A stored record makes _trust_lookup non-empty, so this is the re-prompt path.
-  _trust_record "$TEST_TEMP/proj" "deadbeefdeadbeef" "main"
-  run _trust_prompt "$TEST_TEMP/proj" env <<< "n"
-  assert_output --partial "changed since you trusted it"
+@test "question P: what does not fit the window is not asked, cleat trust is named (J3)" {
+  local f
+  f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 8g\n[box.a.caps]\nssh\n[box.b.caps]\nssh\n[box.c.caps]\nssh\n')"
+  _is_tty() { return 0; }
+  _term_size() { printf '8 80'; }
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "y"
+  assert_equal "$status" 2
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial "Trust this project"
 }
 
-@test "trust prompt: docker is rendered in sandbox-amber, other caps are not" {
-  # docker breaks the sandbox, so it gets the amber color in the requested list
-  # while a plain mount cap (git) does not. Render the real escape from the
-  # sourced AMBER var (same approach as prune.bats), then assert it precedes
-  # docker but not git.
-  # "n" makes the prompt return 1 (deny); we only care about the rendered list,
-  # which `run` captures regardless of status.
-  local amber; amber="$(printf '%b' "$AMBER")"
-  run _trust_prompt "$TEST_TEMP/proj" git docker <<< "n"
+@test "question P: docker is rendered in sandbox-amber, other caps are not" {
+  local amber f
+  amber="$(printf '%b' "$AMBER")"
+  f="$(_prop_file '[caps]\ngit\ndocker\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
   assert_output --partial "${amber}docker"
   refute_output --partial "${amber}git"
 }
 
-@test "trust: the recorded hash is the one the user was shown, not a later rewrite" {
-  # The hash was computed AFTER the y/n came back, so a .cleat rewritten while
-  # the user read the prompt was recorded as approved at its NEW hash. The user
-  # approved one set of capabilities and the store remembered another, with no
-  # re-prompt next run. The writer can be the sandboxed agent itself.
-  local proj="$TEST_TEMP/project"
-  mkdir -p "$proj"
-  printf '[caps]\ngit\n' > "$proj/.cleat"
-  local shown_hash
-  shown_hash="$(_hash_cleat_caps "$proj/.cleat" "")"
+@test "question P: a key typed before it is drained first (J5)" {
+  local f
+  f="$(_prop_file '[caps]\ngit\n')"
+  _ui_drain() { echo DRAINED-BEFORE-ASK; }
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  assert_output --partial "DRAINED-BEFORE-ASK"
+}
 
+# ── One snapshot: what is approved is what was shown ───────────────────────
+
+@test "question: a file swapped between the question and the yes approves what was shown" {
+  local p="$TEST_TEMP/project"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
   unset CLEAT_TRUST_PROJECT
-  _is_tty() { return 0; }
-  # the file is rewritten to ask for far more, DURING the prompt
-  _trust_prompt() { printf '[caps]\ndocker\nssh\nnetwork\n' > "$proj/.cleat"; return 0; }
-
-  run _resolve_project_trust "$proj" ""
-  assert_success
-  run _trust_lookup "$proj" main
-  assert_output "$shown_hash"
+  _person
+  # The stand-in for the question rewrites the file, then answers yes.
+  _cfg_ask_p() { printf '[caps]\ndocker\nssh\n[resources]\nmemory = 8g\n' > "$p/.cleat"; return 0; }
+  resolve_caps "$p" > /dev/null 2>&1
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
+  run cap_is_active docker
+  assert_failure
 }
 
-@test "trust: a genuinely unchanged .cleat still records its own hash" {
-  local proj="$TEST_TEMP/project2"
-  mkdir -p "$proj"
-  printf '[caps]\ngit\n' > "$proj/.cleat"
+@test "question: a setup script swapped between the question and the yes is not approved" {
+  local p="$TEST_TEMP/project2"
+  mkdir -p "$p"
+  printf '[setup]\nscript ./prov.sh\n' > "$p/.cleat"
+  printf 'echo shown\n' > "$p/prov.sh"
   unset CLEAT_TRUST_PROJECT
-  _is_tty() { return 0; }
-  _trust_prompt() { return 0; }
-  run _resolve_project_trust "$proj" ""
+  _person
+  _cfg_ask_s() { printf 'echo swapped\n' > "$p/prov.sh"; return 0; }
+  resolve_caps "$p" > /dev/null 2>&1
+  # The approved hash is the shown payload's, so the swapped script does not
+  # run: its payload has another hash.
+  run _cfg_setup_approved "$p" "$(_setup_payload_hash "$(_build_setup_payload "$p" main)")"
+  assert_failure
+  printf 'echo shown\n' > "$p/prov.sh"
+  run _cfg_setup_approved "$p" "$(_setup_payload_hash "$(_build_setup_payload "$p" main)")"
   assert_success
-  run _trust_lookup "$proj" main
-  assert_output "$(_hash_cleat_caps "$proj/.cleat" "")"
 }
 
-@test "trust: a project path containing a backslash escape still matches its record" {
-  # awk -v processes escape sequences in the VALUE, so a path containing \t or
-  # \n was compared against a mangled string and the record never matched:
-  # the project was re-prompted on every single run, or silently treated as
-  # untrusted in a non-interactive one.
-  local proj="$TEST_TEMP/we\\tird"
-  mkdir -p "$proj"
-  _trust_record "$proj" "deadbeef" main ""
-  run _trust_lookup "$proj" main
+@test "question: after one no at a launch no launch asks again until cleat trust (J f)" {
+  local p="$TEST_TEMP/nag"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  unset CLEAT_TRUST_PROJECT
+  _person
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "Trust this project's .cleat?"
+  printf '[caps]\ndocker\ngit\n' > "$p/.cleat"
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "y"
+  refute_output --partial "Trust this project"
+  assert_output --partial ".cleat has changes you declined. Review them: cleat trust"
+  run _project_caps_file "$p"
+  assert_output "/dev/null/cleat-no-approval"
+  run cmd_trust "$p" <<< "y"
   assert_success
-  assert_output "deadbeef"
+  _CFG_DONE=""
+  resolve_caps "$p" > /dev/null 2>&1
+  run cap_is_active docker
+  assert_success
 }
 
-@test "trust: an ordinary path is unaffected by the ENVIRON change" {
-  local proj="$TEST_TEMP/plain"
-  mkdir -p "$proj"
-  _trust_record "$proj" "cafe1234" main ""
-  run _trust_lookup "$proj" main
-  assert_output "cafe1234"
-  run _trust_list
-  assert_output --partial "$proj"
+@test "question: a no on a changed file keeps the approved copy" {
+  local p="$TEST_TEMP/keep"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  unset CLEAT_TRUST_PROJECT
+  _person
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "changed since you trusted it"
+  assert_output --partial "Kept the .cleat you approved. Its changes wait: cleat trust"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active git
+  assert_success
+  run cap_is_active docker
+  assert_failure
 }
 
-# ── One read, known names only ──────────────────────────────────────────────
-#
-# The caps a project .cleat grants are hashed, shown and applied from a single
-# bounded snapshot, and only names Cleat knows count (see _project_caps_view).
-
-@test "trust: an unknown project cap is warned about and never reaches the prompt" {
+@test "question: an unknown project cap is warned about and never reaches the question" {
   local p="$TEST_TEMP/unk"
   mkdir -p "$p"
   printf '[caps]\ngit\nfoo\n' > "$p/.cleat"
-  _is_tty() { return 0; }
-  _UNK_SHOWN="$TEST_TEMP/unk.shown"
-  _trust_prompt() { shift; printf '%s\n' "$@" > "$_UNK_SHOWN"; return 0; }
-  resolve_caps "$p" > "$TEST_TEMP/unk.out" 2>&1
-  run cat "$_UNK_SHOWN"
-  assert_output "git"
-  run cat "$TEST_TEMP/unk.out"
+  unset CLEAT_TRUST_PROJECT
+  _person
+  resolve_caps "$p" > "$TEST_TEMP/unk.out" 2>&1 <<< "y"
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/unk.out"
   assert_output --partial "Ignoring unknown capability"
   assert_output --partial "foo"
+  assert_output --partial "requests host access: git (beyond"
   run cap_is_active foo
   assert_failure
   run cap_is_active git
@@ -649,7 +718,7 @@ EOF
   a32="$(printf 'a%.0s' $(seq 1 32))"
   a33="${a32}a"
   printf '[caps]\none\n%s\nthree\nfour\nfive\n' "$long" > "$p/.cleat"
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   run resolve_caps "$p"
   assert_success
   assert_output --partial "one, $a32, three"
@@ -662,7 +731,7 @@ EOF
   local p="$TEST_TEMP/unkonce"
   mkdir -p "$p"
   printf '[caps]\nfoo\n' > "$p/.cleat"
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   resolve_caps "$p" > "$TEST_TEMP/uo1" 2>&1
   resolve_caps "$p" > "$TEST_TEMP/uo2" 2>&1
   run grep -c "Ignoring unknown capability" "$TEST_TEMP/uo1" "$TEST_TEMP/uo2"
@@ -671,8 +740,8 @@ EOF
 }
 
 @test "trust: a known-only cap set keeps its v1.5.3 hash" {
-  # Upgrading must not re-prompt anyone whose .cleat lists only real caps: the
-  # hash stays md5 of the comma-joined sorted names, as it always was.
+  # The upgrade compares a row of v1.6 with this hash: it is md5 of the
+  # comma-joined sorted names, as it always was.
   local p="$TEST_TEMP/stable"
   mkdir -p "$p"
   printf '[caps]\nssh\ngit\n' > "$p/.cleat"
@@ -681,8 +750,6 @@ EOF
 }
 
 @test "trust: unsafe-rm does not count toward the caps trust hash" {
-  # It is never applied from a project file, so it is not part of what the
-  # user approves either.
   local p="$TEST_TEMP/urmhash" h
   mkdir -p "$p"
   printf '[caps]\ngit\n' > "$p/.cleat"
@@ -693,8 +760,6 @@ EOF
 }
 
 @test "trust: no known cap name can hold the hash separator" {
-  # The trust hash joins names with commas. That is unambiguous only while no
-  # cap name Cleat knows contains a comma or whitespace.
   local k
   for k in "${KNOWN_CAPS[@]}"; do
     run bash -c '[[ "$1" =~ ^[a-z][a-z0-9-]*$ ]]' _ "$k"
@@ -702,19 +767,40 @@ EOF
   done
 }
 
-@test "trust: the caps snapshot reads at most 256 KiB of .cleat" {
+@test "trust: a .cleat over 256 KiB is refused whole and nothing of it applies" {
   local p="$TEST_TEMP/big"
   mkdir -p "$p"
   { printf '[caps]\ngit\n#'; head -c 262144 /dev/zero | tr '\0' a; printf '\ndocker\n'; } > "$p/.cleat"
   export CLEAT_TRUST_PROJECT=1
   resolve_caps "$p" > "$TEST_TEMP/big.out" 2>&1
   run cap_is_active git
+  assert_failure
+  run cap_is_active docker
+  assert_failure
+  run cat "$TEST_TEMP/big.out"
+  assert_output --partial ".cleat is a link, not a regular file or over 256 KB. Not read."
+  assert_output --partial "Nothing of it applies."
+}
+
+@test "trust: a .cleat swapped for a link keeps the approved copy" {
+  local p="$TEST_TEMP/lnk"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/host.cleat"
+  rm -f "$p/.cleat"
+  ln -s "$TEST_TEMP/host.cleat" "$p/.cleat"
+  export CLEAT_TRUST_PROJECT=1
+  resolve_caps "$p" > "$TEST_TEMP/lnk.out" 2>&1
+  run cap_is_active git
   assert_success
   run cap_is_active docker
   assert_failure
+  run cat "$TEST_TEMP/lnk.out"
+  assert_output --partial "The box keeps the .cleat you approved."
 }
 
-@test "trust: the caps snapshot leaves no temp file behind" {
+@test "trust: the snapshot leaves no file behind, in TMPDIR or the config folder" {
   local p="$TEST_TEMP/snapclean"
   mkdir -p "$p" "$TEST_TEMP/tmp"
   printf '[caps]\ngit\n' > "$p/.cleat"
@@ -724,37 +810,28 @@ EOF
   assert_success
   run ls -A "$TEST_TEMP/tmp"
   assert_output ""
-}
-
-@test "trust: a snapshot that cannot be taken applies no project caps" {
-  local p="$TEST_TEMP/nosnap"
-  mkdir -p "$p"
-  printf '[caps]\ndocker\n' > "$p/.cleat"
-  export CLEAT_TRUST_PROJECT=1
-  TMPDIR="$TEST_TEMP/missing-dir" resolve_caps "$p" > "$TEST_TEMP/nosnap.out" 2>&1
-  run cap_is_active docker
-  assert_failure
-  run cat "$TEST_TEMP/nosnap.out"
-  assert_output --partial "Could not read"
+  run bash -c 'ls -A "$1" | grep -E "^\.(snap|stage|old)" || true' _ "$CLEAT_CONFIG_DIR"
+  assert_output ""
+  run bash -c 'ls -A "$1" | grep -E "^\.(snap|stage|old)" || true' _ "$CLEAT_CONFIG_DIR/approved"
+  assert_output ""
 }
 
 # ── Host variables a project env file asks for ──────────────────────────────
 # A bare KEY in .cleat.env copies a host value into the box, so the set of bare
-# names joins the project trust decision (_trust_decision_hash).
+# names is part of class P. A name resolves by its membership in the names
+# the copy approved for that env file.
 
-@test "trust: env-file host variables change the hash and appear in the prompt" {
+@test "trust: env-file host variables appear in the question of class P" {
   local p="$TEST_TEMP/vars"
   mkdir -p "$p"
   printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
   printf '[caps]\ngit\n' > "$p/.cleat"
   printf 'R154_TOKEN\nPLAIN=1\n' > "$p/.cleat.env"
-  run _project_trust_hash "$p" main
-  refute_output "$(_hash_cleat_caps "$p/.cleat" main)"
-  assert_output "$(_trust_decision_hash git R154_TOKEN)"
-  _is_tty() { return 0; }
+  unset CLEAT_TRUST_PROJECT
+  _person
   _BOX=main
   run resolve_caps "$p" <<< "n"
-  assert_output --partial "asks for host variables"
+  assert_output --partial "Host variables"
   assert_output --partial "R154_TOKEN"
   assert_output --partial "requests host access"
   refute_output --partial "PLAIN"
@@ -766,19 +843,21 @@ EOF
   local a b
   a="$(_trust_decision_hash "git" "$(printf 'B\nA\n')")"
   b="$(_trust_decision_hash "git" "$(printf 'A\nB\nA\n')")"
-  [[ "$a" == "$b" ]] || fail "the names hash depends on order: $a vs $b"
+  run printf '%s' "$a"
+  assert_output "$b"
   run _trust_decision_hash "git" "C"
   refute_output "$a"
 }
 
-@test "trust: declining the prompt skips host variables and keeps KEY=VALUE lines" {
+@test "trust: declining skips host variables and keeps KEY=VALUE lines" {
   local p="$TEST_TEMP/declined"
   mkdir -p "$p"
   printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
   printf 'R154_DECLINED\nLITERAL=kept\n' > "$p/.cleat.env"
   export R154_DECLINED=host-value
-  _is_tty() { return 0; }
-  _trust_prompt() { return 1; }
+  unset CLEAT_TRUST_PROJECT
+  _person
+  _cfg_ask_p() { return 1; }
   _BOX=main
   resolve_caps "$p" > "$TEST_TEMP/declined.out" 2>&1
   resolve_env_args "$p" >> "$TEST_TEMP/declined.out" 2>&1
@@ -789,28 +868,25 @@ EOF
   run cat "$TEST_TEMP/declined.out"
   assert_output --partial "Not passing the host variables"
   assert_output --partial "R154_DECLINED"
-  run _trust_lookup "$p" main
-  assert_output ""
 }
 
-@test "trust: CLEAT_TRUST_PROJECT=1 approves env-file host variables and records them" {
+@test "trust: CLEAT_TRUST_PROJECT=1 approves env-file host variables and keeps them" {
   local p="$TEST_TEMP/optin"
   mkdir -p "$p"
   printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
   printf 'R154_OPTIN\n' > "$p/.cleat.env"
   export R154_OPTIN=optin-value
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   _BOX=main
   export CLEAT_TRUST_PROJECT=1
   resolve_caps "$p" > "$TEST_TEMP/optin.out" 2>&1
   resolve_env_args "$p" >> "$TEST_TEMP/optin.out" 2>&1
   run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
   assert_output --partial "R154_OPTIN=optin-value"
-  run _trust_lookup "$p" main
-  assert_output "$(_trust_decision_hash "" R154_OPTIN)"
-  # The approval persists: a later non-interactive run with no opt-in passes it.
+  run _cfg_env_names "$p" .cleat.env
+  assert_output "R154_OPTIN"
   unset CLEAT_TRUST_PROJECT
-  _TRUST_SESSION_DECISION=""
+  _CFG_DONE=""
   resolve_caps "$p" > "$TEST_TEMP/optin.2" 2>&1
   resolve_env_args "$p" >> "$TEST_TEMP/optin.2" 2>&1
   run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
@@ -818,19 +894,41 @@ EOF
   assert_output --partial "R154_OPTIN=optin-value"
 }
 
-@test "trust: cleat trust approves the host variables an env file asks for" {
+@test "trust: a name added to the env file after the approval does not pass" {
+  local p="$TEST_TEMP/added"
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf 'R154_OLD\n' > "$p/.cleat.env"
+  approve_cleat "$p"
+  printf 'R154_OLD\nR154_NEW\n' > "$p/.cleat.env"
+  export R154_OLD=old-value R154_NEW=new-value
+  unset CLEAT_TRUST_PROJECT
+  _is_interactive() { return 1; }
+  _BOX=main
+  resolve_caps "$p" > "$TEST_TEMP/added.out" 2>&1
+  resolve_env_args "$p" >> "$TEST_TEMP/added.out" 2>&1
+  run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
+  unset R154_OLD R154_NEW
+  assert_output --partial "R154_OLD=old-value"
+  refute_output --partial "new-value"
+  run cat "$TEST_TEMP/added.out"
+  assert_output --partial "host variables"
+}
+
+@test "trust: cleat trust --yes approves the host variables an env file asks for" {
   local p="$TEST_TEMP/cmdtrust"
   mkdir -p "$p"
   printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
   printf '[caps]\ngit\n' > "$p/.cleat"
   printf 'R154_B\nR154_A\n' > "$p/.cleat.env"
-  run cmd_trust "$p"
+  _is_interactive() { return 1; }
+  run cmd_trust --yes "$p"
   assert_success
   assert_output --partial "Approved caps: git"
   assert_output --partial "Approved host variables: R154_A, R154_B"
   export R154_A=a-value
-  _is_tty() { return 1; }
   _BOX=main
+  unset CLEAT_TRUST_PROJECT
   resolve_caps "$p" > "$TEST_TEMP/cmdtrust.out" 2>&1
   resolve_env_args "$p" >> "$TEST_TEMP/cmdtrust.out" 2>&1
   run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
@@ -844,15 +942,17 @@ EOF
   local p="$TEST_TEMP/envonly"
   mkdir -p "$p"
   printf 'R154_ONLY\n' > "$p/.cleat.env"
-  run cmd_trust "$p"
+  _is_interactive() { return 1; }
+  run cmd_trust --yes "$p"
   assert_success
   assert_output --partial "Approved host variables: R154_ONLY"
   refute_output --partial "Approved caps"
-  run _trust_lookup "$p" main
-  assert_output "$(_trust_decision_hash "" R154_ONLY)"
+  run _cfg_env_names "$p" .cleat.env
+  assert_output "R154_ONLY"
   # KEY=VALUE lines alone are nothing to trust.
-  printf 'PLAIN=1\n' > "$p/.cleat.env"
-  run cmd_trust "$p"
+  mkdir -p "$TEST_TEMP/plainonly"
+  printf 'PLAIN=1\n' > "$TEST_TEMP/plainonly/.cleat.env"
+  run cmd_trust --yes "$TEST_TEMP/plainonly"
   assert_failure
   assert_output --partial "Nothing to trust"
 }
@@ -861,12 +961,14 @@ EOF
   local p="$TEST_TEMP/noenvcap"
   mkdir -p "$p"
   printf 'R154_QUIET\n' > "$p/.cleat.env"
-  _is_tty() { return 0; }
-  _trust_prompt() { echo PROMPTED; return 1; }
+  unset CLEAT_TRUST_PROJECT
+  _person
+  _cfg_ask_p() { echo PROMPTED; return 1; }
   _BOX=main
   run resolve_caps "$p"
   refute_output --partial "PROMPTED"
   _CLI_CAPS=(env)
+  _CFG_DONE=""
   run resolve_caps "$p"
   assert_output --partial "PROMPTED"
 }
@@ -876,7 +978,8 @@ EOF
   mkdir -p "$p"
   printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
   printf 'V1\nV2\nV3\nV4\nV5\nV6\nV7\n' > "$p/.cleat.env"
-  _is_tty() { return 1; }
+  unset CLEAT_TRUST_PROJECT
+  _is_interactive() { return 1; }
   _BOX=main
   resolve_caps "$p" > "$TEST_TEMP/many.1" 2>&1
   resolve_env_args "$p" > "$TEST_TEMP/many.2" 2>&1
@@ -908,9 +1011,10 @@ EOF
   printf 'R154_MAIN\n' > "$p/.cleat.env"
   printf 'R154_AZ\n' > "$p/.cleat.az.env"
   export R154_MAIN=main-value R154_AZ=az-value
-  _is_tty() { return 1; }
+  unset CLEAT_TRUST_PROJECT
+  _is_interactive() { return 1; }
   _BOX=main
-  run cmd_trust "$p"
+  run cmd_trust --yes "$p"
   assert_success
   _BOX=az
   resolve_caps "$p" > "$TEST_TEMP/boxenv.out" 2>&1
@@ -922,7 +1026,7 @@ EOF
   assert_output --partial "cleat trust"
   assert_output --partial " az"
   _BOX=main
-  _TRUST_SESSION_DECISION=""
+  _CFG_DONE=""
   resolve_caps "$p" > "$TEST_TEMP/boxenv.2" 2>&1
   resolve_env_args "$p" >> "$TEST_TEMP/boxenv.2" 2>&1
   run printf '%s\n' "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"
@@ -930,12 +1034,12 @@ EOF
   assert_output --partial "R154_MAIN=main-value"
 }
 
-@test "trust --list: a row approved for env-file host variables turns yellow when a name is added" {
+@test "trust --list: a project approved for env-file host variables turns yellow when a name is added" {
   GREEN='<G>'; YELLOW='<Y>'
   local p="$TEST_TEMP/listenv"
   mkdir -p "$p"
   printf 'R154_LISTED\n' > "$p/.cleat.env"
-  cmd_trust "$p" >/dev/null
+  approve_cleat "$p"
   cmd_trust --list > "$TEST_TEMP/list.1"
   run grep -F "$p" "$TEST_TEMP/list.1"
   assert_output --partial "<G>"
@@ -1138,4 +1242,620 @@ _canon_of() {
     run printf '%s' "$mode"
     assert_output "600"
   done
+}
+
+# ── Every reader of the host reads the approved copy (C2 of round C) ───────
+# For each reader: with an approved copy and a different file in the project
+# the copy wins. With no approval nothing of the file is honoured.
+
+@test "reader resolve_box_memory and resolve_box_cpus: the copy wins, no approval honours nothing" {
+  local p="$TEST_TEMP/rres"
+  mkdir -p "$p"
+  _docker_vm_memory() { echo ""; }
+  _daemon_ncpu() { echo 16; }
+  printf '[resources]\nmemory = 4g\ncpus = 2\n' > "$p/.cleat"
+  run resolve_box_memory "$p"
+  assert_output "2g"
+  run resolve_box_cpus "$p"
+  assert_output ""
+  approve_cleat "$p"
+  printf '[resources]\nmemory = 8g\ncpus = 6\n' > "$p/.cleat"
+  run resolve_box_memory "$p"
+  assert_output "4g"
+  run resolve_box_cpus "$p"
+  assert_output "2"
+}
+
+@test "reader the config fingerprint: a box-written [resources] changes nothing until approved" {
+  local p="$TEST_TEMP/rfp" h1 h2
+  mkdir -p "$p"
+  printf '[resources]\nmemory = 2g\ncpus = 1\n' > "$p/.cleat"
+  approve_cleat "$p"
+  ACTIVE_CAPS=()
+  h1="$(compute_config_fingerprint "$p")"
+  printf '[resources]\nmemory = 8g\ncpus = 4\n' > "$p/.cleat"
+  h2="$(compute_config_fingerprint "$p")"
+  run printf '%s' "$h2"
+  assert_output "$h1"
+  run _configured_box_memory "$p" main
+  assert_output "2g"
+  run _configured_box_cpus "$p" main
+  assert_output "1"
+  approve_cleat "$p"
+  run compute_config_fingerprint "$p"
+  refute_output "$h1"
+}
+
+@test "reader _build_setup_payload: the copy's [setup] is built, never the file's" {
+  local p="$TEST_TEMP/rsetup"
+  mkdir -p "$p"
+  printf '[setup]\necho file-only\n' > "$p/.cleat"
+  run _build_setup_payload "$p" main
+  assert_output ""
+  printf '[setup]\necho approved\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[setup]\necho rewritten\n' > "$p/.cleat"
+  run _build_setup_payload "$p" main
+  assert_output "echo approved"
+}
+
+@test "reader _fork_prune_excludes: the copy's excludes are pruned, never the file's" {
+  local p="$TEST_TEMP/rfork" dst="$TEST_TEMP/rfork-copy"
+  mkdir -p "$p/keep" "$p/drop" "$dst/keep" "$dst/drop"
+  printf '[fork]\nexclude = keep\n' > "$p/.cleat"
+  _fork_prune_excludes "$dst" "$p" main
+  run test -d "$dst/keep"
+  assert_success
+  printf '[fork]\nexclude = drop\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[fork]\nexclude = keep\n' > "$p/.cleat"
+  _fork_prune_excludes "$dst" "$p" main
+  run test -d "$dst/keep"
+  assert_success
+  run test -e "$dst/drop"
+  assert_failure
+}
+
+@test "reader cleat setup --show: the copy's payload is shown, never the file's" {
+  local p="$TEST_TEMP/rshow"
+  mkdir -p "$p"
+  printf '[setup]\necho approved-line\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[setup]\necho box-line\n' > "$p/.cleat"
+  resolve_project() { printf '%s\n' "$p"; }
+  run cmd_setup --show
+  assert_success
+  assert_output --partial "echo approved-line"
+  refute_output --partial "box-line"
+  assert_output --partial ".cleat has changes that wait"
+}
+
+@test "reader cleat config --list: what is in force, then one line for what waits" {
+  local p="$TEST_TEMP/rlist"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[resources]\nmemory = 3g\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n[resources]\nmemory = 8g\n' > "$p/.cleat"
+  resolve_project() { printf '%s\n' "$p"; }
+  run cmd_config --project --list
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "[✔] git"
+  assert_output --partial "[·] docker"
+  assert_output --partial "memory  3g"
+  assert_output --partial ".cleat has changes you have not approved. cleat trust shows them."
+}
+
+@test "reader cleat config --list: with no approval nothing of the file shows as in force" {
+  local p="$TEST_TEMP/rlist2"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n[resources]\nmemory = 8g\n' > "$p/.cleat"
+  resolve_project() { printf '%s\n' "$p"; }
+  run cmd_config --project --list
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "[·] docker"
+  refute_output --partial "memory  8g"
+  assert_output --partial ".cleat has changes you have not approved."
+}
+
+@test "reader the egress refusal: names the copy's box section, not the file's" {
+  local p="$TEST_TEMP/rref"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n[box.dev.caps]\ndocker\n' > "$p/.cleat"
+  _BOX=dev
+  _is_interactive() { return 1; }
+  resolve_caps "$p" > /dev/null 2>&1
+  run _egress_cap_refusal "$p" docker
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  refute_output --partial "for box dev"
+  assert_output --partial "It is on in this project's .cleat. Turn it off:  cleat config --project --disable docker"
+}
+
+@test "reader the first-run packs: a setup approved only in the file ticks nothing" {
+  local p="$TEST_TEMP/rpacks"
+  mkdir -p "$p"
+  printf '[setup]\necho hi\n' > "$p/.cleat"
+  _egress_pretick_class_ok() { return 0; }
+  run _egress_detect_packs "$p"
+  refute_output --partial "apt-debian"
+  approve_cleat "$p"
+  run _egress_detect_packs "$p"
+  assert_output --partial "apt-debian ticked"
+}
+
+# ── The upgrade from the trust file of v1.6.0 (B-12) ────────────────────────
+# The trust file and the project files are made by the bin/cleat of the tag
+# v1.6.0 itself, its trust verbs run under the stand-in, then this tip runs.
+
+# The config folder both run in. The released binary sits beside the test.
+_up_setup() {
+  CLEAT_CONFIG_DIR="$TEST_TEMP/xdg/cleat"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
+  mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/v160"
+  git -C "$PROJECT_ROOT" show v1.6.0:bin/cleat > "$TEST_TEMP/v160/cleat" 2>/dev/null \
+    || skip "this clone holds no tag v1.6.0, the released CLI the upgrade starts from"
+  chmod +x "$TEST_TEMP/v160/cleat"
+  unset CLEAT_TRUST_PROJECT
+}
+
+# The released CLI's own verb: trust or untrust, with its arguments.
+_v160() {
+  ( cd / && HOME="$HOME" XDG_CONFIG_HOME="$TEST_TEMP/xdg" PATH="$MOCK_BIN:$PATH" \
+      _portable_timeout 60 "$TEST_TEMP/v160/cleat" "$@" ) > "$TEST_TEMP/v160.out" 2>&1
+}
+
+@test "upgrade: a project of the default box trusted by v1.6.0 carries over with no question" {
+  _up_setup
+  local p="$TEST_TEMP/up1"
+  mkdir -p "$p"
+  printf '# mine\n[caps]\ngit\n[setup]\necho hi\n' > "$p/.cleat"
+  _v160 trust "$p"
+  run grep -c "$p" "$CLEAT_TRUST_FILE"
+  assert_output "1"
+  _person
+  run resolve_caps "$p" < /dev/null
+  assert_success
+  assert_output ""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active git
+  assert_success
+  assert_equal "$_SETUP_TRUSTED" 1
+  run test -e "$CLEAT_TRUST_FILE"
+  assert_failure
+  run test -f "$CLEAT_TRUST_FILE.migrated"
+  assert_success
+}
+
+@test "upgrade: a row whose file changed since asks as a changed file, nothing of it is carried" {
+  _up_setup
+  local p="$TEST_TEMP/up2"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _v160 trust "$p"
+  printf '[caps]\ngit\ndocker\n' > "$p/.cleat"
+  _person
+  run resolve_caps "$p" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "changed since you trusted it: it now grants docker, git"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active git
+  assert_failure
+  run cap_is_active docker
+  assert_failure
+}
+
+@test "upgrade: [setup] approved by v1.6.0 carries, one never approved does not" {
+  _up_setup
+  local a="$TEST_TEMP/up3a" b="$TEST_TEMP/up3b"
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n[setup]\necho a\n' > "$a/.cleat"
+  _v160 trust "$a"
+  printf '[caps]\ngit\n' > "$b/.cleat"
+  _v160 trust "$b"
+  printf '[caps]\ngit\n[setup]\necho b\n' > "$b/.cleat"
+  _cfg_migrate
+  run _cfg_store_setup "$a"
+  assert_output "$(_setup_payload_hash "echo a")"
+  run _read_setup_from_file "$(_project_caps_file "$b")"
+  assert_output ""
+  run _read_caps_from_file "$(_project_caps_file "$b")"
+  assert_output "git"
+}
+
+@test "upgrade: a named box's row carries its own section, never the bare one" {
+  _up_setup
+  local p="$TEST_TEMP/up4"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n[box.dev.caps]\ngit\n' > "$p/.cleat"
+  _v160 trust "$p" dev
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/up4b.cleat"
+  mkdir -p "$TEST_TEMP/up4b"
+  cp "$TEST_TEMP/up4b.cleat" "$TEST_TEMP/up4b/.cleat"
+  _v160 trust "$TEST_TEMP/up4b" dev
+  _cfg_migrate
+  run _copy_of "$p"
+  assert_output "$(printf '[box.dev.caps]\ngit')"
+  # A box that read the bare section under v1.6.0 carries nothing of it.
+  run _copy_of "$TEST_TEMP/up4b"
+  assert_output ""
+}
+
+@test "upgrade: a box section and the default box trusted by v1.6.0 both carry" {
+  _up_setup
+  local p="$TEST_TEMP/up5"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[box.dev.caps]\ndocker\n[box.dev.setup]\nmake\n' > "$p/.cleat"
+  _v160 trust "$p"
+  _v160 trust "$p" dev
+  _cfg_migrate
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit\n[box.dev.caps]\ndocker\n[box.dev.setup]\nmake')"
+  run _cfg_store_setup "$p"
+  assert_output "$(_setup_payload_hash "make")"
+}
+
+@test "upgrade: [resources] and fork excludes carry as they stood, said once" {
+  _up_setup
+  local p="$TEST_TEMP/up6"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[resources]\nmemory = 6g\n[fork]\nexclude = dist\nexclude = out\n' > "$p/.cleat"
+  _v160 trust "$p"
+  _person
+  run resolve_caps "$p" < /dev/null
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "  ▸ Carried over: memory 6g, 2 fork excludes. A change of them now asks first."
+  _CFG_DONE=""
+  run resolve_caps "$p" < /dev/null
+  assert_output ""
+  run resolve_box_memory "$p"
+  assert_output "6g"
+}
+
+@test "upgrade: a project v1.6.0 untrusted carries nothing, a folder that is gone is skipped" {
+  _up_setup
+  local a="$TEST_TEMP/up7a" b="$TEST_TEMP/up7b"
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\ngit\n' > "$b/.cleat"
+  _v160 trust "$a"
+  _v160 untrust "$a"
+  _v160 trust "$b"
+  mv "$b" "$b.gone"
+  _cfg_migrate
+  run _project_caps_file "$a"
+  assert_output "/dev/null/cleat-no-approval"
+  mv "$b.gone" "$b"
+  run _cfg_has_copy "$b"
+  assert_failure
+  run test -f "$CLEAT_TRUST_FILE.migrated"
+  assert_success
+}
+
+@test "upgrade: it runs once, a second run does nothing and cleat untrust holds" {
+  _up_setup
+  local a="$TEST_TEMP/up8a" b="$TEST_TEMP/up8b" before
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\nssh\n' > "$b/.cleat"
+  _v160 trust "$a"
+  _v160 trust "$b"
+  _cfg_migrate
+  before="$(cd "$CLEAT_CONFIG_DIR/approved" && ls -R)"
+  _cfg_migrate
+  run bash -c 'cd "$1" && ls -R' _ "$CLEAT_CONFIG_DIR/approved"
+  assert_output "$before"
+  cmd_untrust "$b" > /dev/null
+  _cfg_migrate
+  run _project_caps_file "$b"
+  assert_output "/dev/null/cleat-no-approval"
+  run _copy_of "$a"
+  assert_output "$(printf '[caps]\ngit')"
+}
+
+@test "upgrade: ended between two projects, the next run finishes and nothing is lost or doubled" {
+  _up_setup
+  local a="$TEST_TEMP/up9a" b="$TEST_TEMP/up9b" c="$TEST_TEMP/up9c"
+  mkdir -p "$a" "$b" "$c"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\nssh\n' > "$b/.cleat"
+  printf '[caps]\nenv\n' > "$c/.cleat"
+  _v160 trust "$a"
+  _v160 trust "$b"
+  _v160 trust "$c"
+  # The stand-in ends the process after the first project: a process of its
+  # own, whose lock is left behind with a pid that is gone.
+  sed 's/^set -euo pipefail$//' "$CLI" > "$TEST_TEMP/cli-src.sh"
+  CLEAT_CONFIG_DIR="$CLEAT_CONFIG_DIR" CLEAT_TRUST_FILE="$CLEAT_TRUST_FILE" \
+    bash -c 'source "$1"; CLEAT_CONFIG_DIR="$2"; CLEAT_TRUST_FILE="$3"; _cfg_migrate_between() { exit 0; }; _cfg_migrate' \
+    x "$TEST_TEMP/cli-src.sh" "$CLEAT_CONFIG_DIR" "$CLEAT_TRUST_FILE" > /dev/null 2>&1 || true
+  run test -f "$CLEAT_TRUST_FILE"
+  assert_success
+  run bash -c 'ls -A "$1" | grep -vc "^\."' _ "$CLEAT_CONFIG_DIR/approved"
+  assert_output "1"
+  _cfg_migrate
+  run bash -c 'ls -A "$1" | grep -vc "^\."' _ "$CLEAT_CONFIG_DIR/approved"
+  assert_output "3"
+  run _copy_of "$a"
+  assert_output "$(printf '[caps]\ngit')"
+  run _copy_of "$b"
+  assert_output "$(printf '[caps]\nssh')"
+  run _copy_of "$c"
+  assert_output "$(printf '[caps]\nenv')"
+  run test -e "$CLEAT_TRUST_FILE"
+  assert_failure
+}
+
+@test "upgrade: host variables v1.6.0 approved carry with their names" {
+  _up_setup
+  local p="$TEST_TEMP/up10"
+  mkdir -p "$p"
+  printf '[caps]\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  printf 'R154_UP\n' > "$p/.cleat.env"
+  _v160 trust "$p"
+  _cfg_migrate
+  run _cfg_env_names "$p" .cleat.env
+  assert_output "R154_UP"
+}
+
+# ── cleat trust --revert and --show ─────────────────────────────────────────
+
+@test "revert: at a terminal it drains, asks default no and keeps the file on Enter" {
+  local p="$TEST_TEMP/rv1"
+  mkdir -p "$p"
+  printf '# my comment\n[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  _person
+  _ui_drain() { echo DRAINED; }
+  run cmd_trust --revert "$p" <<< ""
+  assert_success
+  assert_output --partial "DRAINED"
+  assert_output --partial "Replace .cleat with the version you approved? Later edits are lost. [y/N]"
+  assert_output --partial "Kept .cleat as it is."
+  run cat "$p/.cleat"
+  assert_output "$(printf '[caps]\ndocker')"
+}
+
+@test "revert: a yes writes back the bytes approved, comments and all" {
+  local p="$TEST_TEMP/rv2"
+  mkdir -p "$p"
+  printf '# my comment\n[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  _person
+  run cmd_trust --revert "$p" <<< "y"
+  assert_success
+  assert_output --partial "Wrote the approved version back to .cleat"
+  run cat "$p/.cleat"
+  assert_output "$(printf '# my comment\n[caps]\ngit')"
+}
+
+@test "revert: off a terminal it needs --yes" {
+  local p="$TEST_TEMP/rv3"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  _is_interactive() { return 1; }
+  run cmd_trust --revert "$p"
+  assert_failure
+  assert_output --partial "Kept .cleat as it is. Run it again with"
+  run cat "$p/.cleat"
+  assert_output "$(printf '[caps]\ndocker')"
+  run cmd_trust --revert --yes "$p"
+  assert_success
+  run cat "$p/.cleat"
+  assert_output "$(printf '[caps]\ngit')"
+}
+
+@test "revert: after an edit through cleat config the copy itself is written back" {
+  local p="$TEST_TEMP/rv4"
+  mkdir -p "$p"
+  printf '# old\n[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  cd "$p"
+  cmd_config --project --enable ssh > /dev/null
+  printf '[caps]\ndocker\n' > "$p/.cleat"
+  run cmd_trust --revert --yes "$p"
+  assert_success
+  run cat "$p/.cleat"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+}
+
+@test "revert: no approval, nothing to write back" {
+  local p="$TEST_TEMP/rv5"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  run cmd_trust --revert --yes "$p"
+  assert_failure
+  assert_output --partial "No approved .cleat for this project"
+}
+
+@test "revert: never writes through a link the box planted at .cleat" {
+  local p="$TEST_TEMP/rv6"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  printf 'host secret\n' > "$TEST_TEMP/hostfile"
+  rm -f "$p/.cleat"
+  ln -s "$TEST_TEMP/hostfile" "$p/.cleat"
+  run cmd_trust --revert --yes "$p"
+  assert_success
+  run cat "$TEST_TEMP/hostfile"
+  assert_output "host secret"
+  run test -L "$p/.cleat"
+  assert_failure
+  run cat "$p/.cleat"
+  assert_output "$(printf '[caps]\ngit')"
+}
+
+@test "show: the copy, what waits and the approved setup, box text made safe on a terminal" {
+  local p="$TEST_TEMP/sh1" esc rlo
+  mkdir -p "$p"
+  esc="$(printf '\033')"
+  rlo="$(printf '\342\200\256')"
+  printf '[caps]\ngit\n[setup]\necho ok%s]0;title\a %sevil\n' "$esc" "$rlo" > "$p/.cleat"
+  approve_cleat "$p"
+  printf '[caps]\ngit\ndocker\n[setup]\necho ok%s]0;title\a %sevil\n' "$esc" "$rlo" > "$p/.cleat"
+  _is_tty() { return 0; }
+  run cmd_trust --show "$p"
+  assert_success
+  assert_output --partial "The approved .cleat of"
+  assert_output --partial "Waiting in .cleat, not applied"
+  assert_output --partial "docker"
+  assert_output --partial "Approved setup, as it runs"
+  refute_output --partial "${esc}]0;"
+  refute_output --partial "$rlo"
+  # On a pipe the bytes are printed as they are.
+  _is_tty() { return 1; }
+  run cmd_trust --show "$p"
+  assert_output --partial "$rlo"
+}
+
+@test "upgrade: a project path with a backslash escape still matches its row" {
+  _up_setup
+  local p="$TEST_TEMP/we\\tird"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _v160 trust "$p"
+  _cfg_migrate
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ngit')"
+}
+
+@test "approved copy: box names and values hold under a natural-language locale" {
+  local loc p="$TEST_TEMP/natloc"
+  loc="$(ui_natural_locale)"
+  [ -n "$loc" ] || skip "this host has no natural-language UTF-8 locale"
+  # As the binary runs under it: the locale in LANG and every category but
+  # the collation, which its first lines pin to C.
+  unset LC_ALL
+  LANG="$loc"; LC_CTYPE="$loc"; LC_MESSAGES="$loc"; LC_COLLATE=C
+  export LANG LC_CTYPE LC_MESSAGES LC_COLLATE
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[box.Dev.caps]\ndocker\n[box.dév.caps]\ndocker\n[box.ok.caps]\nssh\n[resources]\nmemory = ٤g\ncpus = ³\n' > "$p/.cleat"
+  run _canon_of "$p"
+  assert_success
+  assert_output "$(printf '[caps]\ngit\n[box.ok.caps]\nssh')"
+}
+
+@test "approved copy: the store inside the workspace honours nothing and says why (W7)" {
+  local ws="$TEST_TEMP/dots"
+  mkdir -p "$ws/.config/cleat"
+  CLEAT_CONFIG_DIR="$ws/.config/cleat"
+  CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
+  printf '[caps]\ndocker\n[resources]\nmemory = 8g\n' > "$ws/.cleat"
+  _CFG_CONT_OF=""
+  export CLEAT_TRUST_PROJECT=1
+  run resolve_caps "$ws"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Cleat's config folder is inside $ws, which this box can write."
+  assert_output --partial "This project's .cleat is not read. Move XDG_CONFIG_HOME out of it."
+  _CFG_DONE=""
+  resolve_caps "$ws" > /dev/null 2>&1
+  run cap_is_active docker
+  assert_failure
+  run test -e "$CLEAT_CONFIG_DIR/approved"
+  assert_failure
+}
+
+@test "approved copy: where the store is contained the readers get a path that cannot exist" {
+  local ws="$TEST_TEMP/dots2" id
+  mkdir -p "$ws/.config/cleat"
+  CLEAT_CONFIG_DIR="$ws/.config/cleat"
+  # The box plants a whole store, the copy included, inside the workspace.
+  id="$(printf '%s' "$ws" | _md5 | awk '{print $1}')"
+  mkdir -p "$CLEAT_CONFIG_DIR/approved/$id"
+  printf '%s\n' "$ws" > "$CLEAT_CONFIG_DIR/approved/$id/path"
+  printf '%s\n' "$(_path_ino "$ws/.")" > "$CLEAT_CONFIG_DIR/approved/$id/ino"
+  printf '[caps]\ndocker\n' > "$CLEAT_CONFIG_DIR/approved/$id/config"
+  _CFG_CONT_OF=""
+  run _project_caps_file "$ws"
+  assert_output "/dev/null/cleat-no-approval"
+}
+
+@test "question S: a key typed before it is drained first (J5)" {
+  _CFG_PL_SEC=(setup)
+  _CFG_PL=("echo hi")
+  _ui_drain() { echo DRAINED-BEFORE-SETUP; }
+  run _cfg_ask_s "$TEST_TEMP/x" 0 1 <<< "n"
+  assert_output --partial "DRAINED-BEFORE-SETUP"
+}
+
+# B1-3: the store is mounted in no box. Every -v source of the recorded
+# docker run, under each capability and in a fork box, resolved physically,
+# is neither the store nor a folder above it.
+_no_source_reaches_store() {
+  local line src a found=0
+  line="$(grep '^docker run ' "$DOCKER_CALLS" | tail -1)"
+  [[ -n "$line" ]] || { echo "no docker run recorded"; return 1; }
+  set -- $line
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == -v ]]; then
+      src="${2%%:*}"
+      found=$((found + 1))
+      a="$CLEAT_CONFIG_DIR/approved"
+      while [[ -n "$a" ]]; do
+        if [[ -e "$src" && -e "$a" && "$a" -ef "$src" ]]; then
+          echo "the source $src is $a, the store or a folder above it"
+          return 1
+        fi
+        a="${a%/*}"
+      done
+      shift
+    fi
+    shift
+  done
+  [[ $found -gt 3 ]] || { echo "only $found sources read"; return 1; }
+}
+
+@test "approved copy: no -v source of a box, under any capability or in a fork, reaches the store" {
+  local p="$TEST_TEMP/vproj" cap
+  mkdir -p "$p" "$HOME/.ssh" "$HOME/.config/gh"
+  touch "$HOME/.gitconfig" "$HOME/.ssh/config"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  approve_cleat "$p"
+  mock_docker_images "cleat"
+  use_docker_stub
+  for cap in "" git ssh env hooks gh docker; do
+    : > "$DOCKER_CALLS"
+    if [[ -n "$cap" ]]; then printf '[caps]\n%s\n' "$cap" > "$CLEAT_GLOBAL_CONFIG"; else rm -f "$CLEAT_GLOBAL_CONFIG"; fi
+    _CFG_DONE=""
+    run cmd_run "$p"
+    run _no_source_reaches_store
+    assert_success
+  done
+  : > "$DOCKER_CALLS"
+  _FORK_REQUESTED=true
+  _CFG_DONE=""
+  run cmd_run "$p"
+  run grep -c -- "-v $CLEAT_FORKS_DIR" "$DOCKER_CALLS"
+  refute_output "0"
+  run _no_source_reaches_store
+  assert_success
+}
+
+# J5 of the lead's rulings, in a real terminal: a y and an Enter typed before
+# the question is drawn are dropped, never taken for its answer.
+@test "question: a y typed ahead in a real terminal is drained, not taken as the answer" {
+  _pty_setup
+  local id
+  printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
+  run pty_walk 24x80 trust -- "key:y<ENTER>" "wait:Approve this .cleat?" asks "key:n<ENTER>" "wait:Nothing was approved." exit
+  assert_success
+  id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
+  run test -e "$HOME/.config/cleat/approved/$id/config"
+  assert_failure
+  # The same walk with no key typed ahead and a yes approves: the test sees
+  # an approval where there is one.
+  run pty_walk 24x80 trust -- "wait:Approve this .cleat?" asks "key:y<ENTER>" "wait:Trusted" exit
+  assert_success
+  run test -e "$HOME/.config/cleat/approved/$id/config"
+  assert_success
 }

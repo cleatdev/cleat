@@ -107,7 +107,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 **Stay safe.** *Give the agent a cage, not your keys.*
 
 - **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `even-more-dangerous`, all off by default. Each names what it opens.
-- **Workspace trust**: a cloned repo's `.cleat` cannot grant itself host access. It waits for your yes.
+- **Workspace trust**: the host reads only the copy of a project's `.cleat` you approved, kept where no box can write. A change of the file waits for your yes.
 - **Contained Claude home**: a box sees only its own project's history. Your CLAUDE.md, agents, commands, skills and plugins are read-only in it.
 - **Bridges with limits**: your own hooks run on the host only with `hooks` on. A URL the box opens reaches your browser only at a listed origin, unless you set `CLEAT_BROWSER_BRIDGE=always`.
 - **Still in reach**: your project with everything in it, a `.env` included. Your Claude login. The open internet and the services on your host at `host.docker.internal`, unless an egress policy is on. A URL the box writes can open in your browser and text it copies lands on your clipboard, each within stated limits.
@@ -671,15 +671,18 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 | `cleat config <box> --enable <cap>` | Per-box config (writes `[box.<box>.caps]` in `.cleat`, replacing the project set for that box) |
 | `cleat config <box> --list` | Per-box view: names the box and marks each value declared or inherited |
 
-In the global scope the editor's last row, **Also write these to this project's .cleat**, writes your current caps and resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections) and does not auto-trust (the file goes through the normal trust prompt on the next run).
+In the global scope the editor's last row, **Also write these to this project's .cleat**, writes your current caps and resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections). What it writes is your edit, so it is approved as written. Anything else in the file stays waiting for your approval.
+
+A change you make through `cleat config` is yours: the same edit goes into `.cleat` and into the approved copy. A line a box wrote in the same section stays waiting.
 
 #### Workspace trust
 | Command | Description |
 |---|---|
-| `cleat trust [path] [box]` | Record approval for a project's (or a box's) `.cleat` capabilities, `[setup]` and env-file host variables |
-| `cleat trust [box]` | Trust a box of the current project (a lone valid box name) |
-| `cleat trust --list` | List trusted projects and boxes (yellow = config changed since approval) |
-| `cleat untrust [path] [box]` | Remove a project's (or a box's) trust entry |
+| `cleat trust [path]` | Show everything the project's `.cleat` asks for, then ask once. Off a terminal it approves only with `--yes` |
+| `cleat trust --show [path]` | Print the approved `.cleat`, what waits in the file and the approved `[setup]` as it runs |
+| `cleat trust --revert [path]` | Write the version you approved back over `.cleat`. Asks first (default no), needs `--yes` off a terminal |
+| `cleat trust --list` | List the projects with an approved `.cleat` (yellow = the file has changes that wait) |
+| `cleat untrust [path]` | Remove the project's approved `.cleat` |
 
 #### Kits
 | Command | Description |
@@ -705,8 +708,8 @@ In the global scope the editor's last row, **Also write these to this project's 
 | `--env KEY=VALUE` | Pass environment variable to container |
 | `--env KEY` | Inherit from host environment |
 | `--env-file PATH` | Load env vars from file |
-| `--trust-project` | Auto-approve the current project's `.cleat` caps and env-file host variables without prompting |
-| `--trust-setup` | Auto-approve the current project's `[setup]` provisioning without prompting |
+| `--trust-project` | Approve the capabilities, resources, fork excludes and env-file host variables of the project's `.cleat` without a question |
+| `--trust-setup` | Approve the project's `[setup]` without a question |
 | `--desc <text>` | Set the box's description at start (host-side, never recreates) |
 | `--fork` | Give the box its own copy of the project instead of the live tree (create time only) |
 
@@ -858,7 +861,7 @@ session of that box says so in one line. End it.
 Containers run with these protections by default:
 
 - `--pids-limit 4096`: a fork bomb stays inside the box
-- A per-box memory ceiling (a quarter of your Docker VM's memory, clamped to 4–8 GB, or 2 GB when Docker does not report its VM size) with swap disabled. A runaway process OOMs inside its own box instead of swap-thrashing every session at once. Set it with `cleat config` (the arrow-key editor has a Resources group) or `cleat config --memory 4g --cpus 2`, or hand-write a `[resources]` section in `~/.config/cleat/config` or `<project>/.cleat` (`[box.<name>.resources]` to change one box). The editor's choices are built from your actual machine. Cpus come from the core count Docker reports. On a VM bigger than 8 GB the memory ring climbs in real stops to the VM's size, so a 24 GB VM can be asked for all 24 GB. Past 8 GB it annotates instead of blocking, with a note that gets blunter as the number climbs and the full reason at the whole-VM value (a box that grows into everything starves the daemon and the VM's own OOM killer starts firing). Repo-supplied values are capped (8g memory, your core count for cpus). CPU is unlimited unless you set it, since an idle core costs nothing. If a session is ever OOM-killed (often a test runner spawning one worker per host core), Cleat says so and how to fix it: raise `memory`, cap workers (`jest --maxWorkers=2`) or set `cpus`
+- A per-box memory ceiling (a quarter of your Docker VM's memory, clamped to 4–8 GB, or 2 GB when Docker does not report its VM size) with swap disabled. A runaway process OOMs inside its own box instead of swap-thrashing every session at once. Set it with `cleat config` (the arrow-key editor has a Resources group) or `cleat config --memory 4g --cpus 2`, or hand-write a `[resources]` section in `~/.config/cleat/config` or `<project>/.cleat` (`[box.<name>.resources]` to change one box). The editor's choices are built from your actual machine. Cpus come from the core count Docker reports. On a VM bigger than 8 GB the memory ring climbs in real stops to the VM's size, so a 24 GB VM can be asked for all 24 GB. Past 8 GB it annotates instead of blocking, with a note that gets blunter as the number climbs and the full reason at the whole-VM value (a box that grows into everything starves the daemon and the VM's own OOM killer starts firing). Repo-supplied values apply once you approve them and are capped (8g memory, your core count for cpus). CPU is unlimited unless you set it, since an idle core costs nothing. If a session is ever OOM-killed (often a test runner spawning one worker per host core), Cleat says so and how to fix it: raise `memory`, cap workers (`jest --maxWorkers=2`) or set `cpus`
 - `--init`: a real PID 1 reaps orphaned processes, so long sessions can't wedge on zombie buildup and `cleat stop` is instant
 - Numeric UID/GID validation in the entrypoint to prevent injection attacks
 - Node.js bookworm-slim base image, pinned by digest, so it changes only in a release
@@ -1007,8 +1010,8 @@ and marks every value declared or inherited, so you can see at a glance which
 project edits will still reach it.
 
 Per-box sections are project-only. The global config ignores them with a warning,
-because a box name belongs to one project. Resources from a project `.cleat` are
-still clamped (8 GB memory, your daemon's core count for cpus). Per-box sections
+because a box name belongs to one project. Resources from a project `.cleat` apply
+once you approve them and are still clamped (8 GB memory, your daemon's core count for cpus). Per-box sections
 are clamped the same way. Environment variables are the one thing that stays in
 sidecar files: `.cleat.<box>.env`, falling back to `.cleat.env`.
 
@@ -1036,67 +1039,64 @@ When only one mount or sandbox category is active the line collapses to a single
 
 ### Workspace trust: project `.cleat` approval
 
-A project's `.cleat` file lives in the repo. Whoever controls the repo controls that file. Cleat won't silently apply a `.cleat`'s capabilities on first run. Instead, on first launch inside a project with a `.cleat`, you'll see:
+A project's `.cleat` lives in the repo. The box can write every file of the project at any moment. So Cleat never reads a value from that file. It reads the **approved copy**: the meaning of the `.cleat` you said yes to, kept in `~/.config/cleat/approved/`, a folder no box mounts. Every reader on the host reads that copy: the start, the recreate question, `cleat setup`, `cleat config`, the memory and CPU of a box, fork excludes and the host variables of the env file. The file in the project is a proposal.
+
+Cleat never applies a change to `.cleat` that you did not approve.
+
+On the first start of a project with a `.cleat` you see what it asks for:
 
 ```
   ▸ Project .cleat [caps] requests host access: docker, env (beyond the sandbox)
-    Trust this project's .cleat? (applies its caps; approve once, undo with cleat untrust) [y/N]
+    Memory          8g
+    Fork excludes   node_modules
+    Trust this project's .cleat? (grants what it asks for above, approve once, undo with cleat untrust) [y/N]
 ```
 
-The prompt names the exact section being approved, so a second box asking for
-something else is never mistaken for the project default:
+There is one row for each kind a yes approves (memory and CPU, fork excludes, host variables, each box's own section), so a yes approves nothing you did not see. Its `[setup]` commands get a question of their own. A yes makes that meaning the approved copy. Next launch, nothing to see.
 
-```
-  ▸ Project .cleat [box.ci.caps] requests host access: gh (beyond the sandbox)
-```
+A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start says so and asks again. Enter keeps the approved copy and the change stays in the file, unapplied. After one no, no start asks again. One dim line says the change waits. `cleat trust` shows it and asks. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
 
-Say yes and the approval is stored at `~/.config/cleat/trust`. Next launch, nothing to see. Cleat silently applies the caps.
+The file is never rewritten to match the copy by itself, since Cleat cannot tell whether the box, your own editor or a teammate's commit changed it. `cleat trust --revert` writes the approved version back when you ask for it.
 
-Approval is keyed on the **canonical list of capabilities** declared in `.cleat`, not the raw file. Comment edits and cap reordering don't invalidate trust. Adding, removing or changing a cap triggers a re-prompt that says `changed since you trusted it`.
+Cleat reads `.cleat` once per launch, through a reader that refuses a link, a FIFO and a file over 256 KB whole. What it shows you is what it records: a file rewritten while you read the question changes nothing. Only capabilities Cleat knows count. `even-more-dangerous` (or its earlier name `unsafe-rm`), `[ports]` and `[browser]` are not read from a project file. An approval belongs to the project folder itself: a new folder at the same path (a fresh clone) is asked about as a project first seen. When Cleat's config folder lies inside a folder a box can write (a dotfiles repo that holds `XDG_CONFIG_HOME`), nothing of the project's `.cleat` is read and one line says why.
 
-Only capabilities Cleat knows count. A name it does not know (a typo, a cap this version lacks or a line like `docker,git`) is ignored with a warning and grants nothing. It never appears in the prompt and never counts toward the approval. The same goes for `even-more-dangerous` (or its earlier name `unsafe-rm`), which a project file can never grant. Cleat reads `.cleat` once per check: the caps it shows you, the caps it records and the caps it applies all come from that one read, so a file rewritten during a launch is checked again.
+A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`) copies a variable from your shell into the box, so its names are part of the same approval. A name passes only when it is one you approved.
 
-The hash is per box, so trust rows are keyed on (project, box). Editing one box's
-section re-prompts for that box only. Every other box keeps its approval.
+What the approval does not cover:
 
-A bare `KEY` line in the project env file (`.cleat.env`, or `.cleat.<box>.env`)
-copies a variable from your shell into the box, so it joins the same approval.
-The prompt lists those names as host variables, never their values:
-
-```
-  ▸ Project .cleat.env asks for host variables: GH_TOKEN (their values go from your shell into the box)
-    Trust this project? (grants what it asks for above, approve once, undo with cleat untrust) [y/N]
-```
-
-A project whose env file names no host variable keeps the approval it had.
-Adding or removing a name asks again. Until approved the names are skipped with
-a warning and the file's `KEY=VALUE` lines still apply. `cleat trust` and
-`CLEAT_TRUST_PROJECT=1` approve them along with the caps.
+- The `docker` capability. It hands the box your Docker engine and so the host, the approved copies included.
+- The other files of a repository that the host runs by other tools: `.git/hooks`, `.envrc`, package scripts. No approval covers those.
 
 #### Scripting & CI
 
-Non-interactive contexts (pipes, CI, `cleat … | tee log`) can't answer a prompt, so they default-deny: project `.cleat` caps are dropped with a one-line warning (`Project .cleat skipped in non-interactive mode`), global config and `--cap` flags still apply. To opt in explicitly:
-
-`CLEAT_TRUST_SETUP=1` (or `--trust-setup`) approves a project's `[setup]` commands only. `CLEAT_TRUST_PROJECT=1` never covers it: caps and setup are separate consent classes.
+Off a terminal nothing is asked: the approved copy runs and one amber line names what was not applied (`Not applied from .cleat, nobody is here to approve it: host access`). A person means stdin and stdout both at a terminal, so `yes | cleat` approves nothing. To approve explicitly:
 
 ```bash
-cleat --trust-project                 # one-off session flag, caps only
+cleat --trust-project                 # capabilities, resources, fork excludes, host variables
 CLEAT_TRUST_PROJECT=1 cleat           # env var (same effect)
-cleat --trust-setup                   # one-off session flag, [setup] commands only
+cleat --trust-setup                   # [setup] commands only
 CLEAT_TRUST_SETUP=1 cleat             # env var (same effect)
-cleat trust                           # persist for this project, once (caps and setup)
+cleat trust --yes                     # all of it, once
 ```
+
+Each switch approves its own class and nothing of the other.
 
 #### Subcommands
 
 ```bash
-cleat trust                  # trust the current dir's .cleat
-cleat trust ~/proj           # trust a specific project
-cleat trust web              # trust the current project's "web" box ([box.web.*])
-cleat trust --list           # show all trusted projects and boxes
-cleat untrust web            # untrust just the "web" box
-cleat untrust ~/proj         # remove a project's trust entry
+cleat trust                  # review the current dir's .cleat and approve it
+cleat trust ~/proj           # the same for a specific project
+cleat trust --show           # the approved .cleat, what waits and the approved setup
+cleat trust --revert         # write the approved version back over .cleat
+cleat trust --list           # show all projects with an approved .cleat
+cleat untrust ~/proj         # remove a project's approval
 ```
+
+An approval covers the whole project with all its box sections. `cleat trust web` and `cleat untrust web` still work and act on the project.
+
+#### Upgrading from v1.6
+
+The first start after the upgrade turns the old trust file into approved copies, once. A project whose approval still matches its `.cleat` carries over with no question. `[resources]` and fork excludes carry as they were, since they applied without a question before. One dim line names them once. A row that does not match today's file asks as a changed file.
 
 #### What trust covers
 
@@ -1104,9 +1104,9 @@ cleat untrust ~/proj         # remove a project's trust entry
 |---|---|
 | `~/.config/cleat/config` (global) | ✔ always: user's own file |
 | `--cap <name>` CLI flag | ✔ always: affirmative typed action |
-| `<project>/.cleat` | requires approval per-project, per-cap-set |
-| bare `KEY` lines in `<project>/.cleat.env` | requires approval, part of the same decision as the caps |
-| `[setup]` in `<project>/.cleat` | requires approval per-project, a separate consent class from caps |
+| `<project>/.cleat` capabilities, resources, fork excludes | only through the approved copy |
+| bare `KEY` lines in `<project>/.cleat.env` | only the names you approved |
+| `[setup]` in `<project>/.cleat` | only through the approved copy, a separate consent class |
 
 `cleat status` never prompts: it's read-only and silently omits untrusted project caps when displaying.
 

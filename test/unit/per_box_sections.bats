@@ -153,12 +153,13 @@ teardown() { _common_teardown; }
   assert_failure
 }
 
-@test "sections: trust for one box does not imply trust for another" {
+@test "sections: one approval covers every box section of the project, each as written" {
   printf '[caps]\ngit\n[box.heavy.caps]\ndocker\n' > "$F"
-  _trust_record "$PROJECT" "$(_hash_cleat_caps "$F" main)" main ""
-  _BOX=heavy
-  run _is_project_trusted "$PROJECT"
-  assert_failure
+  approve_cleat "$PROJECT"
+  run _read_caps_from_file "$(_project_caps_file "$PROJECT")" heavy
+  assert_output "docker"
+  run _read_caps_from_file "$(_project_caps_file "$PROJECT")" main
+  assert_output "git"
 }
 
 # ── the unknown-section warner ──────────────────────────────────────────────
@@ -203,6 +204,7 @@ teardown() { _common_teardown; }
 @test "legacy: a .cleat.<box> file is no longer read" {
   printf '[caps]\ngit\n' > "$F"
   printf '[caps]\ndocker\n' > "$PROJECT/.cleat.old"
+  approve_cleat "$PROJECT"
   run _read_caps_from_file "$(_project_caps_file "$PROJECT")" old
   assert_output "git"
   refute_output --partial "docker"
@@ -233,7 +235,7 @@ teardown() { _common_teardown; }
   # API_TOKEN=. Dropping the per-box file fallback retires that for free.
   printf 'API_TOKEN=secret123\n' > "$PROJECT/.cleat.env"
   printf '[caps]\ngit\n' > "$F"
-  run _project_caps_file "$PROJECT"
+  run _project_proposal_file "$PROJECT"
   assert_output "$F"
   run cat "$PROJECT/.cleat.env"
   assert_output "API_TOKEN=secret123"
@@ -443,25 +445,19 @@ teardown() { _common_teardown; }
 
 # ── the three review leftovers ──────────────────────────────────────────────
 
-@test "trust: the prompt names the box and the section it resolved" {
-  # With per-box config in ONE file the box name is the only thing separating
-  # two different consent decisions, so "Project .cleat" alone is ambiguous.
+@test "trust: the question names each box above the rows of its own section" {
+  # With per-box config in ONE file a yes approves every box's section, so
+  # each is shown under its box's name.
   printf '[caps]\ngit\n[box.ci.caps]\ndocker\n' > "$F"
-  run _trust_subject "$PROJECT" ci caps
-  assert_output "$(printf '.cleat [box.ci.caps]')"
-  run _trust_subject "$PROJECT" other caps
-  assert_output --partial "box other"
-  run _trust_subject "$PROJECT" main caps
-  assert_output ".cleat [caps]"
-}
-
-@test "trust: the caps prompt shows the resolved subject, not a bare .cleat" {
-  printf '[caps]\ngit\n[box.ci.caps]\ndocker\n' > "$F"
-  _BOX=ci
-  _is_tty() { return 0; }
+  _cfg_snapshot "$PROJECT"
+  _cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL" > "$TEST_TEMP/prop"
+  _cfg_snap_drop
   _ui_ask() { return 1; }
-  run _trust_prompt "$PROJECT" docker
-  assert_output --partial "box.ci.caps"
+  run _cfg_ask_p "$TEST_TEMP/prop" /dev/null/x 0 "" ""
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line "    Box ci"
+  assert_line "    Host access     docker"
+  assert_line --index 0 --partial "requests host access: git"
 }
 
 @test "editor: editing the project default warns when main declares its own" {

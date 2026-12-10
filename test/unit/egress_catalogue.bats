@@ -220,10 +220,19 @@ code.claude.com"
 }
 
 @test "egress catalogue: an untrusted setup section only suggests the apt packs" {
-  printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
+  # The approved copy's [setup] whose script changed since: declared, not
+  # trusted. A [setup] only in the file is not read at all.
+  printf '[setup]\nscript ./p.sh\n' > "$PROJECT/.cleat"
+  printf 'echo one\n' > "$PROJECT/p.sh"
+  approve_cleat "$PROJECT"
+  printf 'echo two\n' > "$PROJECT/p.sh"
   run _egress_detect_packs "$PROJECT"
   assert_output "apt-debian suggested
 apt-image-extras suggested"
+  mkdir -p "$TEST_TEMP/other"
+  printf '[setup]\necho hi\n' > "$TEST_TEMP/other/.cleat"
+  run _egress_detect_packs "$TEST_TEMP/other"
+  assert_output ""
 }
 
 @test "egress catalogue: debian-mirror carries the no-security flag" {

@@ -509,6 +509,9 @@ _cfg_load() {                            # <scope> [<caps> [<memory> [<cpus> [<v
     if [ -n "$cpus" ]; then printf 'cpus = %s\n' "$cpus"; fi
     if [ -n "${CFG_MORE:-}" ]; then printf '%s\n' "$CFG_MORE"; fi
   } > "$f"
+  # The file a frame shows is approved as it is: a frame of a file with
+  # changes nobody approved has one more context line.
+  if [ "$f" != "$CLEAT_GLOBAL_CONFIG" ]; then approve_cleat "$project"; fi
   eval "_config_vm_gb() { printf '%s' '${5:-}'; }"
   _config_load "$f" "$scope" "$project"
 }
@@ -3098,4 +3101,91 @@ cpus = 2"
 even-more-dangerous"
   run grep -c "unsafe-rm" "$CLEAT_GLOBAL_CONFIG"
   assert_output "0"
+}
+
+# ── A change made through cleat config is the user's (B-13, round C) ───────
+# The same edit goes into the file and into the approved copy, each on its own
+# content: a line the box wrote in the same section stays pending.
+
+_edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
+
+@test "config edit: --enable git approves git while a box-written docker in the same section stays pending" {
+  local d="$TEST_TEMP/edit1"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  # The box adds docker to the same section.
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  run cmd_config --project --enable git
+  assert_success
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ndocker\ngit')"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+  run _cfg_pending "$d"
+  assert_success
+}
+
+@test "config edit: --disable takes the name out of the copy and the file" {
+  local d="$TEST_TEMP/edit2"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\ngit\n' > .cleat
+  approve_cleat "$d"
+  run cmd_config --project --disable git
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+  run _cfg_pending "$d"
+  assert_failure
+}
+
+@test "config edit: --memory is approved as set, a box-written cpus beside it stays pending" {
+  local d="$TEST_TEMP/edit3"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '[resources]\nmemory = 2g\ncpus = 8\n' > .cleat
+  run cmd_config --project --memory 4g
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[resources]\nmemory = 4g')"
+  run _read_resource_from_file "$d/.cleat" cpus
+  assert_output "8"
+}
+
+@test "config edit: an edit of a box section approves that edit alone, on a project first seen" {
+  local d="$TEST_TEMP/edit4"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\n[setup]\ncurl x | sh\n' > .cleat
+  run cmd_config dev --enable git
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[box.dev.caps]\ngit')"
+  run _read_setup_from_file "$(_project_caps_file "$d")"
+  assert_output ""
+}
+
+@test "config edit: the global row's write is approved as written, a setup in the file stays pending" {
+  local d="$TEST_TEMP/edit5"
+  mkdir -p "$d"
+  printf '[setup]\necho box-wrote-this\n' > "$d/.cleat"
+  run _config_generate_project "$d" 4g "" git <<< "y"
+  assert_success
+  assert_output --partial "Approved as written. It applies from the next start of the project."
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\n[resources]\nmemory = 4g')"
+}
+
+@test "config edit: the global config is never mirrored into a store" {
+  local d="$TEST_TEMP/edit6"
+  mkdir -p "$d"
+  cd "$d"
+  run cmd_config --enable git
+  assert_success
+  run bash -c 'ls -A "$1" 2>/dev/null | grep -v "^\." || true' _ "$CLEAT_CONFIG_DIR/approved"
+  assert_output ""
 }

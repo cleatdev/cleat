@@ -621,17 +621,17 @@ _cleat_safe_path() {
 # by the rule of PATH and unsets each one with nothing left. TMPDIR, when
 # set, is one directory by the same rule: kept exactly as written when it
 # passes, unset when it does not, so cleat's scratch files go to /tmp.
-# PERL5LIB is a directory list like the loader's. BASH_ENV and ENV name a
-# file a bash cleat starts reads first: each is kept exactly as written when
-# it is absolute and its folder passes the rule, else unset. PERL5OPT can
-# name a folder of modules (-I): it is unset unless every such folder is
-# absolute and passes the rule. The bash that runs cleat read BASH_ENV
+# PERL5LIB and PERLLIB are directory lists like the loader's. BASH_ENV and
+# ENV name a file a bash cleat starts reads first: each is kept exactly as
+# written when it is absolute and its folder passes the rule, else unset. PERL5OPT can
+# name a folder of modules (-I, -Mlib=, -Mblib=): it is unset unless every such folder
+# is absolute and passes the rule. The bash that runs cleat read BASH_ENV
 # before the first line, which nothing here reaches.
 _cleat_safe_env() {
-  local _v _m _val _w _o=()
+  local _v _m _val _w _o=() _l=()
   for _v in LD_LIBRARY_PATH DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH \
     DYLD_FRAMEWORK_PATH DYLD_FALLBACK_FRAMEWORK_PATH \
-    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH \
+    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH PERLLIB \
     LD_PRELOAD LD_AUDIT DYLD_INSERT_LIBRARIES TMPDIR PERL5LIB BASH_ENV ENV PERL5OPT; do
     [[ -n "${!_v+x}" ]] || continue
     case "$_v" in
@@ -644,24 +644,31 @@ _cleat_safe_env() {
       *) _m=dirs ;;
     esac
     if [[ "$_m" == perlopt ]]; then
-      # Each word, a leading dash taken off. -M and -m name a module, which
-      # perl looks up in the folders judged here and in PERL5LIB. In any
-      # other word an I takes the rest of the word as a folder.
+      # Each word, a leading dash taken off. -Mlib= and -mlib= name folders
+      # of modules like -I does, split at commas. -Mblib= and -mblib= name
+      # one folder whose blib folders are put first. Any other -M and -m name a
+      # module, which perl looks up in the folders judged here and in
+      # PERL5LIB and PERLLIB. In any other word an I takes the rest of the
+      # word as a folder.
       _val="${!_v}"
       # Split by read, so no word is taken as a pattern of file names.
       IFS=$' \t\n' read -r -a _o <<< "$_val" || true
       for _w in ${_o[@]+"${_o[@]}"}; do
         _w="${_w#-}"
+        _l=()
         case "$_w" in
+          [Mm]lib=*) IFS=, read -r -a _l <<< "${_w#?lib=}" || true ;;
+          [Mm]blib=*) _l=("${_w#?blib=}") ;;
           M* | m*) continue ;;
-          *I*) ;;
+          *I*) _l=("${_w#*I}") ;;
           *) continue ;;
         esac
-        _w="${_w#*I}"
-        if [[ "$_w" != /* || -z "$(_cleat_safe_path "$_w" "${1-}" "${2-}" "${3-}" one)" ]]; then
-          _val=""
-          break
-        fi
+        for _w in ${_l[@]+"${_l[@]}"}; do
+          if [[ "$_w" != /* || -z "$(_cleat_safe_path "$_w" "${1-}" "${2-}" "${3-}" one)" ]]; then
+            _val=""
+            break 2
+          fi
+        done
       done
     else
       _val="$(_cleat_safe_path "${!_v}" "${1-}" "${2-}" "${3-}" "$_m")"
@@ -688,16 +695,33 @@ _CLEAT_CALLER_DIR=""
 _CLEAT_SELF=""
 _CLEAT_LEFT=0
 # _cleat_caller_from PWDVALUE: the folder to keep as the one the command was
-# typed in. PWDVALUE when it is absolute. Else the physical working folder
-# (bash 3.2 keeps an inherited relative PWD such as a dot). Else nothing.
-# Never a relative value: after the move it would name a folder under /.
+# typed in. PWDVALUE when it is absolute. Else the physical working folder.
+# Else nothing. Never a relative value: after the move it would name a
+# folder under /.
+# bash 3.2 keeps an inherited PWD of a dot as its own idea of the folder, so
+# pwd -P prints the dot again. There the folder is found among the entries
+# of its parent by identity, with builtins alone: a cd into that entry gives
+# bash an absolute path again. A parent that cannot be listed finds nothing.
 _cleat_caller_from() {
-  local _d
+  local _d _c
   if [[ "$1" == /* ]]; then
     printf '%s' "$1"
     return 0
   fi
   _d="$(CDPATH='' cd -P . 2>/dev/null && pwd -P)" || _d=""
+  if [[ "$_d" != /* ]]; then
+    _d=""
+    if [[ . -ef / ]]; then
+      _d=/
+    else
+      for _c in ../* ../.[!.]* ../..?*; do
+        if [[ -d "$_c" && "$_c" -ef . ]]; then
+          _d="$(CDPATH='' cd -P "$_c" 2>/dev/null && pwd -P)" || _d=""
+          break
+        fi
+      done
+    fi
+  fi
   [[ "$_d" == /* ]] || _d=""
   printf '%s' "$_d"
 }
@@ -762,12 +786,22 @@ _cleat_abs_path() {
 # ── Config ──────────────────────────────────────────────────────────────────
 VERSION="1.6.0"
 # Gates the on-start release highlight (_maybe_show_release_highlight): must
-# equal VERSION to fire. Bump it to the new VERSION at each tag so the
-# maintainer-curated highlight re-surfaces for that release; a mismatch shows
-# nothing (fail-safe). The highlight COPY and its version label are editorial,
-# set by hand below, not derived from VERSION (a big feature stays highlighted
-# across several releases, labelled with the version it shipped in).
+# equal VERSION to fire. Moved to the new VERSION at each tag. A mismatch shows
+# nothing (fail-safe), so a release step that was forgotten shows no stale
+# news. It brings no news back by itself: the showings are counted per piece of
+# news (RELEASE_HIGHLIGHT_NEWS_ID below). The highlight COPY and its version
+# label are editorial, set by hand below, not derived from VERSION (a big
+# feature stays highlighted across several releases, labelled with the version
+# it shipped in).
 RELEASE_HIGHLIGHT_VERSION="1.6.0"
+# The piece of news the highlight tells, named by the version that introduced
+# it: the number its first line says after "New in v". The showings are
+# counted per piece of news, never per version of the CLI. A release with no
+# new news keeps this id, so a user who saw it three times sees nothing again
+# and one who saw it fewer times goes on from there. New news is new copy and
+# a new id, both the maintainer's. The gate above no longer brings any news
+# back by itself.
+RELEASE_HIGHLIGHT_NEWS_ID="1.6.0"
 # How many launches after an upgrade the highlight is shown before going quiet.
 # Bounded repetition aids feature discovery (people miss it the first time)
 # without training the eye to skip the startup block, where drift/update/security
@@ -3231,14 +3265,73 @@ _set_box() {
   _BOX="$box"
 }
 
-# _refuse_root_workspace DIR: false with one line when DIR is / by identity.
-_refuse_root_workspace() {
-  if [[ -n "$1" && "$1" -ef / ]]; then
+# _refuse_project_folder DIR [BOX]: false with its lines when a box of DIR
+# would write more than a project: DIR is the root folder, the home folder or
+# a folder that holds the home folder. There the box writes every dotfile,
+# the files a host tool reads for every folder and cleat's own install, and
+# no change of folder helps. The root, the home folder and each folder
+# above the physical path of the home folder and above HOME as it is written
+# are asked by identity, so a link, a doubled slash or another spelling of
+# either counts. An unset or
+# empty HOME refuses only the root. With BOX, a box of DIR that is there
+# already is named with the verb that removes it. Nothing turns this off.
+_refuse_project_folder() {
+  local dir="${1-}" box="${2-}" hp cname start held=0
+  [[ -n "$dir" ]] || return 0
+  if [[ "$dir" -ef / ]]; then
     error "Not making a box of the root folder /: it would write every file here."
-    echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
-    return 1
+  elif [[ -n "${HOME-}" && "$dir" -ef "$HOME" ]]; then
+    error "Not starting a box of your home folder: it would write every file in it."
+  else
+    [[ -n "${HOME-}" ]] || return 0
+    # The folders above the physical path of the home folder, then those
+    # above HOME as it is written: the folder that holds a link named in
+    # HOME holds the home folder too.
+    for start in "$(CDPATH='' cd -P -- "$HOME" 2>/dev/null && pwd -P)" "${HOME%/}"; do
+      hp="$start"
+      while :; do
+        case "$hp" in
+          */*) hp="${hp%/*}" ;;
+          *) break ;;
+        esac
+        [[ -n "$hp" ]] || break
+        if [[ "$dir" -ef "$hp" ]]; then held=1; break 2; fi
+      done
+    done
+    [[ "$held" == 1 ]] || return 0
+    error "Not starting a box of a folder that holds your home folder."
   fi
-  return 0
+  echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
+  if [[ -n "$box" ]]; then
+    cname="$(container_name_for "$dir" "$box")"
+    if container_exists "$cname"; then
+      if [[ "$box" == main ]]; then box=""; else box=" $box"; fi
+      echo -e "    ${DIM}Remove the box that is there with: ${BOLD}cleat rm${box}${RESET}"
+    fi
+  fi
+  return 1
+}
+
+# The verbs that make a box or start a session, a shell or a login in one
+# refuse a project folder that is the root or the home folder, or holds it,
+# before any preflight: no update offer, no start of Docker, no sweep. A
+# verb that reaches a box another way (cleat egress off) asks in its own
+# place. cmd_run asks again for every create.
+_refuse_launch_folder() {                # <verb> [args]
+  local verb="${1-}" project
+  shift 2>/dev/null || true
+  case "$verb" in
+    start|resume|r|run|claude|shell|sh|login) ;;
+    fork)
+      case "${1-}" in
+        start|run) shift ;;
+        *) return 0 ;;
+      esac ;;
+    *) return 0 ;;
+  esac
+  project="$(resolve_project)" || exit 1
+  _set_box "$@"
+  _refuse_project_folder "$project" "$_BOX" || exit 1
 }
 
 # resolve_project [PATH]: the project, PATH or else the folder the user typed
@@ -10301,8 +10394,9 @@ _clip_watch_dir() {
 # image watchers, the browser watcher and the hook bridge. It moves when
 # what they do changes for the user's safety. Each session writes gen=<n> into
 # the markers that name it (.attached.<pid>, clipwatch/.watcher.<pid>,
-# hookbridge/.bridge.<pid>). 1: the helpers and every tool they start stand
-# in / and no longer in the project.
+# hookbridge/.bridge.<pid>). cleat login writes .login.<pid> for the browser
+# watcher it starts. 1: the helpers and every tool they start stand in / and
+# no longer in the project.
 _HELPER_GEN=1
 
 # _marker_gen FILE: the generation a marker carries in its first two lines,
@@ -10329,7 +10423,7 @@ _marker_gen() {
 # caller says so and the user ends that session.
 _older_session_helpers_live() {
   local _rd="$CLEAT_RUN_DIR/$1" _m _pid
-  for _m in "$_rd"/.attached.* "$_rd"/clipwatch/.watcher.* "$_rd"/hookbridge/.bridge.*; do
+  for _m in "$_rd"/.attached.* "$_rd"/.login.* "$_rd"/clipwatch/.watcher.* "$_rd"/hookbridge/.bridge.*; do
     [[ -e "$_m" ]] || continue
     _pid="${_m##*.}"
     case "$_pid" in '' | *[!0-9]*) continue ;; esac
@@ -18787,8 +18881,11 @@ _egress_log_is_security_code() {
 # The box a verb targets: the container name for this project and _BOX, or
 # empty for the global scope (no box named).
 _egress_target_cname() {                 # <box or empty>
+  local _p
   [ -n "$1" ] || return 0
-  container_name_for "$(resolve_project)" "$1"
+  # No folder to name the box by: the refusal is said and the verb stops.
+  _p="$(resolve_project)" || return 1
+  container_name_for "$_p" "$1"
 }
 
 # ── cleat egress audit (7.1, 4.4a) ──
@@ -19137,9 +19234,9 @@ _egress_verb() {                         # <verb> <box> <arg> <yes> <refused> <s
     return $?
   fi
   _set_box "${2:-main}"
-  cname="$(_egress_target_cname "$_BOX")"
+  cname="$(_egress_target_cname "$_BOX")" || return 1
   # The workspace the gate's containment check reads.
-  _RESOLVED_PROJECT="${_RESOLVED_PROJECT:-$(resolve_project)}"
+  _RESOLVED_PROJECT="${_RESOLVED_PROJECT:-$(resolve_project)}" || return 1
   case "$verb" in
     why) _egress_cmd_why "$3" "$cname"; return $? ;;
     test) _egress_cmd_test "$3" "$cname"; return $? ;;
@@ -19444,7 +19541,7 @@ _egress_cmd_reload() {                   # <cname>
     return 0
   fi
   # A policy inside the cage is never pushed (5.2).
-  ws="${_RESOLVED_PROJECT:-$(resolve_project)}"
+  ws="${_RESOLVED_PROJECT:-$(resolve_project)}" || return 1
   if _box_is_fork "$cname" 2>/dev/null; then ws="$(_fork_dir "$cname")"; fi
   _egress_policy_containable "$cname" "$ws" || return 1
   if _egress_apply_mode "$cname" "$_EG_MODE"; then
@@ -20128,7 +20225,10 @@ cmd_egress_off() {                       # <cname> <yes> [<packs> <denies> <allo
   if [ "$yes" != 1 ]; then
     _egress_off_box_ask "$cname" || return 0
   fi
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
+  # The recreate below would make a box of the folder again. A folder that
+  # no box may be made of is refused before the box is removed.
+  _refuse_project_folder "$project" "${_BOX:-main}" || return 1
   _egress_write_box_mode "$cname" "$wmode" "${@:3:4}" || return 1
   _egress_teardown "$cname" keep force || { error "Could not remove box ${BOLD}${sb}${RESET}."; return 1; }
   _account_wipe_run_dir "$cname"
@@ -20629,7 +20729,9 @@ cmd_egress() {
   if [[ "$want_list" -eq 1 ]]; then _egress_print_whole _egress_cmd_list "$box"; return $?; fi
   if [[ "$sub" == status ]]; then
     _set_box "${box:-main}"
-    _egress_print_whole _egress_status_render "$(_egress_target_cname "$_BOX")"
+    local _tc
+    _tc="$(_egress_target_cname "$_BOX")" || return 1
+    _egress_print_whole _egress_status_render "$_tc"
     return $?
   fi
   case "$sub" in
@@ -20641,7 +20743,9 @@ cmd_egress() {
   # The editor needs a terminal. On a pipe it prints status and writes nothing.
   if [[ ! -t 0 || ! -t 1 ]]; then
     _set_box "${box:-main}"
-    _egress_print_whole _egress_status_no_editor "$(_egress_target_cname "$_BOX")"
+    local _tn
+    _tn="$(_egress_target_cname "$_BOX")" || return 1
+    _egress_print_whole _egress_status_no_editor "$_tn"
     return 0
   fi
   _egress_editor "$box"
@@ -20755,7 +20859,7 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
   shift 2
   if [[ -n "$box" ]]; then
     _set_box "$box"
-    cname="$(_egress_target_cname "$_BOX")"
+    cname="$(_egress_target_cname "$_BOX")" || return 1
     file="$_EGRESS_BOXES_DIR/$cname"
   else
     cname=""
@@ -20868,7 +20972,7 @@ _egress_cmd_edit() {                     # <allow|deny> <box or empty> <arg>...
 # --list: the effective policy, and which file said what.
 _egress_cmd_list() {                     # <box or empty>
   local box="$1" cname h word
-  cname="$(_egress_target_cname "$box")"
+  cname="$(_egress_target_cname "$box")" || return 1
   _egress_resolve "$cname"
   echo ""
   if [[ -n "$box" ]]; then
@@ -21359,7 +21463,7 @@ _egress_origin_count() {
 # widening, which a pipe may not make without --yes and a terminal confirms.
 _egress_cmd_inherit() {                  # <box> <assume_yes>
   local box="$1" yes="$2" cname file pin m1 h1 m2 h2 gained="" widens=0 h
-  cname="$(_egress_target_cname "$box")"
+  cname="$(_egress_target_cname "$box")" || return 1
   file="$_EGRESS_BOXES_DIR/$cname"
   pin="$_EGRESS_PINS_DIR/$cname"
   if [[ ! -e "$file" && ! -L "$file" ]]; then
@@ -21780,7 +21884,7 @@ _egress_editor_load() {                  # <box or empty>
   _EGE_BOXS=""
   if [ -n "$box" ]; then
     _EGE_BOXS="$(_sessions_safe_str "$box")"
-    _EGE_CNAME="$(_egress_target_cname "$box")"
+    _EGE_CNAME="$(_egress_target_cname "$box")" || return 1
     _EGE_FILE="$_EGRESS_BOXES_DIR/$_EGE_CNAME"
   else
     _EGE_CNAME=""
@@ -21855,7 +21959,7 @@ _egress_editor_load() {                  # <box or empty>
   # row turns the feature on by writing mode alone, and the editor it hands
   # to must still arrive with the evidence ticked.
   if [ -z "$box" ] && [ -z "$_EGE_PACKS$_EGE_HOSTS" ]; then
-    project="$(resolve_project)"
+    project="$(resolve_project)" || return 1
     while read -r p _det; do
       [ -n "$p" ] || continue
       _egress_ix_of "$p" || continue
@@ -24309,7 +24413,7 @@ _egress_tui_review() {
 _egress_editor_packs_known() {           # <box or empty> [<command to run again>]
   local f p files
   files="$CLEAT_GLOBAL_CONFIG"
-  if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")"; fi
+  if [ -n "$1" ]; then files+=$'\n'"$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")" || return 1; fi
   while IFS= read -r f; do
     [ -e "$f" ] || continue
     _egress_file_state "$f"
@@ -24396,9 +24500,15 @@ _egress_picker_tui() {                   # <box or empty> [<starting mode>] [fro
           # meant to pick a match: Enter in the field shows the matches and
           # the list takes Enter as the save key. So the editor stays open
           # and the status line says how a row is ticked, for one frame.
+          # Where no row Space acts on is shown there is none to tick. A
+          # host row (the file's hosts, the blocks) stands under any search.
           if [ "$_EG_SCREEN" = list ] && [ -n "$_EGE_FILTER" ]; then
             _EGS_OUT=""
-            _EGE_MSG="Nothing to save yet. Space ticks a row."
+            if [ $((_EGE_NPACK + _EGE_NHOST)) -gt 0 ]; then
+              _EGE_MSG="Nothing to save yet. Space ticks a row."
+            else
+              _EGE_MSG="Nothing to save yet."
+            fi
             continue
           fi
           _ui_close keep
@@ -24960,7 +25070,7 @@ _egress_save_consequence() {             # <saved mode>
     return 0
   fi
   if [ -n "$_EGE_BOX" ]; then
-    cname="$(_egress_target_cname "$_EGE_BOX")"
+    cname="$(_egress_target_cname "$_EGE_BOX")" || return 1
     if _egress_label_read "$cname" sh.cleat.egress-hash && [ "$_EG_LABEL_SET" = 1 ]; then lbl=1; fi
   fi
   if [ "$_EGE_MODE" = open ] && [ -n "$cname" ]; then
@@ -25260,9 +25370,10 @@ _egress_cap_refusal() {                  # <project> <cap>...
 # or the one it inherits, reads as off. In subshells: a file that does not
 # parse exits.
 _egress_entry_mode() {                   # <box or empty>
-  local m="" g
+  local m="" g tc
   if [ -n "$1" ]; then
-    m="$( ( _egress_read_file "$_EGRESS_BOXES_DIR/$(_egress_target_cname "$1")" egress >/dev/null 2>&1 && printf '%s' "$_m_mode" ) || true )"
+    tc="$(_egress_target_cname "$1")" || return 1
+    m="$( ( _egress_read_file "$_EGRESS_BOXES_DIR/$tc" egress >/dev/null 2>&1 && printf '%s' "$_m_mode" ) || true )"
   fi
   case "${m:-absent}" in
     absent|inherit)
@@ -25278,9 +25389,10 @@ _egress_entry_mode() {                   # <box or empty>
 # refused at the review. Then the drawn editor when the window can hold it,
 # the typed picker otherwise.
 _egress_editor() {                       # <box or empty>
-  local box="$1" rc=0
+  local box="$1" rc=0 em
   _EGE_FILE=""
-  _egress_writer_interlock "$(_egress_entry_mode "$box")" || return 1
+  em="$(_egress_entry_mode "$box")" || return 1
+  _egress_writer_interlock "$em" || return 1
   # Both open on the front screen: four choices for every box. For one box
   # they are Same as every box and Custom.
   _egress_picker_tui "$box" "" front || rc=$?
@@ -28753,6 +28865,11 @@ _VM_ADVISORY_SHOWN=0
 _DOCKER_GATE_PENDING=0
 _DOCKER_GATE_SUMMARY=""
 
+# Set to 1 by the release highlight at the first showing of a piece of news
+# (its count went from none to one). _maybe_hold_release_news then holds the
+# launch for one key, unless the Docker gate holds it. See there.
+_RELEASE_NEWS_HOLD=0
+
 CLAUDE_CHECK_FILE="$CLEAT_STATE_DIR/claude_update_check"
 CLAUDE_CHECK_INTERVAL=600   # 10 minutes; the lookup is a tiny GET; the only
                             # real per-check cost is one throwaway container to
@@ -28844,10 +28961,17 @@ _reexec_cli() {
   # absolute path: nothing is looked up through PATH from that folder (the
   # shebang would look up bash there). It leaves the folder again in its own
   # first lines. When either path is not absolute or the folder is gone the
-  # run goes on in this process.
-  local _rx_self="${_CLEAT_SELF:-${BASH_SOURCE[0]}}" _rx_dir
+  # run goes on in this process. bash names itself by a search of PATH when
+  # it was started by a bare name, so its folder must pass the rule of a PATH
+  # entry (not under the project, not under a root a box writes), as every
+  # other tool cleat starts, or the run goes on in this process too.
+  local _rx_self="${_CLEAT_SELF:-${BASH_SOURCE[0]}}" _rx_dir _rx_bdir
   _rx_dir="$(_cleat_caller_dir)"
+  _rx_bdir="${BASH-}"
+  _rx_bdir="${_rx_bdir%/*}"
+  if [[ -z "$_rx_bdir" ]]; then _rx_bdir=/; fi
   if [[ "${BASH-}" == /* && -x "${BASH-}" && "$_rx_self" == /* && "$_rx_dir" == /* ]] \
+    && [[ -n "$(_cleat_safe_path "$_rx_bdir" "$_rx_dir" "${HOME-}" "$CLEAT_CONFIG_DIR" one)" ]] \
     && cd -- "$_rx_dir" 2>/dev/null; then
     # PWD goes along as a shell hands it on: bash takes it only when it names
     # the folder it starts in. The spelling the user had keeps the names.
@@ -28961,22 +29085,29 @@ _maybe_prompt_cli_update() {
   fi
 }
 
-# Non-blocking release highlight. On the first RELEASE_HIGHLIGHT_MAX_SHOWS
-# interactive, session-launching runs after VERSION changes, print a short note
-# about the release's flagship feature, then go quiet for that version. Bounded
+# The release highlight. On the first RELEASE_HIGHLIGHT_MAX_SHOWS interactive,
+# session-launching runs that see a piece of news (RELEASE_HIGHLIGHT_NEWS_ID),
+# print a short note about the release's flagship feature, then go quiet for
+# that news. A new version of the CLI with the same news shows nothing. Bounded
 # repetition (not once, not forever): people miss a one-time note, and a
 # forever-repeating one trains the eye to skip the startup block where the
 # actionable drift/update/security notices live. Purely local (no network →
-# CI/offline-safe) and NEVER prompts: the update check is the only thing allowed
-# to ask at startup. State is "<version> <shown_count>" in $LAST_SEEN_VERSION_FILE.
+# CI/offline-safe). It asks nothing and reads no key itself. The first showing
+# of a piece of news is held for one key after the on-start lines by
+# _maybe_hold_release_news (2026-12-09). State is "<news id> <shown_count>" in $LAST_SEEN_VERSION_FILE.
+# A state v1.6.0 wrote ("1.6.0 3") named its version, which is the id of its
+# news, so it reads as it stands.
 # The copy below is the maintainer's editorial "what's new" news: written by
 # hand, NOT auto-generated, and its version label is the feature's introduction
 # version (a big feature may stay highlighted across several releases). Leave it
-# as-is unless you have new news to announce; bump RELEASE_HIGHLIGHT_VERSION at
-# tag time to re-surface it. A version mismatch shows nothing: fail-safe.
+# as it is unless the maintainer has new news. New news is new copy and a new
+# RELEASE_HIGHLIGHT_NEWS_ID together. RELEASE_HIGHLIGHT_VERSION moves to VERSION
+# at every tag and that alone shows nothing again. A version mismatch shows
+# nothing: fail-safe.
 _maybe_show_release_highlight() {
   _is_tty || return 0
-  # Only fire for the exact version this copy was written for.
+  # The guard against a release step that was forgotten: nothing shows unless
+  # the gate equals VERSION. It brings no news back by itself.
   [[ "$RELEASE_HIGHLIGHT_VERSION" == "$VERSION" ]] || return 0
 
   local last_seen="" shown=0
@@ -28984,12 +29115,12 @@ _maybe_show_release_highlight() {
     last_seen=$(awk 'NR==1 {print $1}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo "")
     shown=$(awk 'NR==1 {print $2+0}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo 0)
   fi
-  # Already shown the cap for this version → stay quiet.
-  [[ "$last_seen" == "$VERSION" && "$shown" -ge "$RELEASE_HIGHLIGHT_MAX_SHOWS" ]] && return 0
+  # This news was shown its number of times already: stay quiet.
+  [[ "$last_seen" == "$RELEASE_HIGHLIGHT_NEWS_ID" && "$shown" -ge "$RELEASE_HIGHLIGHT_MAX_SHOWS" ]] && return 0
 
-  # A fresh version resets the counter; the same version increments it.
+  # Other news or none starts the count again. The same news goes on with it.
   local next=1
-  [[ "$last_seen" == "$VERSION" ]] && next=$(( shown + 1 ))
+  [[ "$last_seen" == "$RELEASE_HIGHLIGHT_NEWS_ID" ]] && next=$(( shown + 1 ))
 
   # Record the bumped count BEFORE printing so a Ctrl-C or write race can never
   # under-count (which would over-show). Brace-wrap so a redirect-open failure's
@@ -28997,10 +29128,13 @@ _maybe_show_release_highlight() {
   # shell's "Permission denied"). If the bump can't be persisted (read-only
   # install dir, unwritable stale file), the read-back fails and we stay SILENT
   # rather than show forever: "fail to silence, never to a permanent nag."
-  { echo "$VERSION $next" > "$LAST_SEEN_VERSION_FILE"; } 2>/dev/null || true
+  { echo "$RELEASE_HIGHLIGHT_NEWS_ID $next" > "$LAST_SEEN_VERSION_FILE"; } 2>/dev/null || true
   local confirm=""
   [[ -f "$LAST_SEEN_VERSION_FILE" ]] && confirm=$(awk 'NR==1 {print $1" "($2+0)}' "$LAST_SEEN_VERSION_FILE" 2>/dev/null || echo "")
-  [[ "$confirm" == "$VERSION $next" ]] || return 0
+  [[ "$confirm" == "$RELEASE_HIGHLIGHT_NEWS_ID $next" ]] || return 0
+  # The first showing of this news waits for a key after the on-start lines
+  # (_maybe_hold_release_news). The second and the third pass.
+  if [[ "$next" == "1" ]]; then _RELEASE_NEWS_HOLD=1; fi
 
   # Exactly one blank line above the news, no matter what preceded it. An
   # on-start notice (the Docker pressure block) sets _ONSTART_GAP_OPEN once it
@@ -29035,6 +29169,44 @@ _maybe_show_release_highlight() {
   # pressure block follows.
   echo ""
   _ONSTART_GAP_OPEN=1
+}
+
+# The first showing of a piece of news holds the launch for one key, so the
+# news is read before Claude Code takes the screen. It was covered at once by
+# the alternate screen Claude Code draws on, so nobody read it (the
+# maintainer, 2026-12-09). The second and the third showing pass as before.
+# Called in main after the tuned or swap line and before the Docker gate: the
+# swap advisory arms the gate after the news is printed, so only there is it
+# known whether the gate holds this launch. When it does, its hold serves both
+# and this one stands aside: one hold a launch.
+#
+# Off a terminal (stdin or stdout not one) nothing waits. The key is read by
+# the kit's pause, which takes its line away again and puts the cursor back,
+# so the screen after the key is the screen with no hold. Keys typed before
+# the hold are dropped first. Ctrl-C ends cleat with 130: the traps set here
+# do what a region of the kit does (the signal only exits, the EXIT trap gives
+# the terminal back, ends the line of the hold and runs the EXIT trap of main
+# after it). The showing was counted before it was printed, so it counts as
+# shown.
+_maybe_hold_release_news() {
+  [[ "${_RELEASE_NEWS_HOLD:-0}" == "1" ]] || return 0
+  _RELEASE_NEWS_HOLD=0
+  _is_interactive || return 0
+  _docker_gate_holds && return 0
+  local _t="" _old=""
+  _t="$(trap -p EXIT)"
+  _UI_OLD_EXIT=""
+  if [ -n "$_t" ]; then eval "_ui_trap_arg ${_t#trap }"; fi
+  _old="$_UI_OLD_EXIT"
+  trap "_ui_echo_restore; printf '\\n'; ${_old:-:}" EXIT
+  trap 'exit 130' INT TERM HUP
+  _ui_echo_off
+  _UI_DRAIN=1
+  _ui_pause "    Press any key to go on."
+  _ui_echo_restore
+  trap - INT TERM HUP
+  if [ -n "$_old" ]; then trap -- "$_old" EXIT; else trap - EXIT; fi
+  return 0
 }
 
 # Fetch the newest released Claude Code version for a channel from the public
@@ -29384,7 +29556,10 @@ cmd_upgrade_claude() {
   # Claude Code. Recreate the current project's container so the upgrade takes
   # effect immediately (sessions live on the host and are preserved).
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
+  # A box of the home folder, of a folder that holds it or of / is never
+  # made again here, so it is not removed first either.
+  _refuse_project_folder "$project" main || exit 1
   cname="$(container_name_for "$project")"
   if container_exists "$cname"; then
     if _is_tty; then
@@ -29704,11 +29879,15 @@ _project_history_store() {
 
 cmd_run() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
   cname="$(container_name_for "$project" "$box")"
+  # A box of /, of the home folder or of a folder that holds it would write
+  # far more than a project. Before anything else, so a box of such a folder
+  # that is there already is neither removed nor made again here.
+  _refuse_project_folder "$project" "$box" || exit 1
   # A forward of cleat open that ended unseen is told before anything else
   # of the session (A1-43).
   _open_tell_ended "$cname"
@@ -29726,10 +29905,6 @@ cmd_run() {
     warn "Container ${BOLD}${cname}${RESET} already running for this project."
     return
   fi
-
-  # A box of / would write every file of the host. Asked by identity, so a
-  # link to / is refused too. Before the removal below, which it spares.
-  _refuse_root_workspace "$project" || exit 1
 
   if container_exists "$cname"; then
     # The create below refuses what a live policy forbids, but only after this
@@ -29875,7 +30050,7 @@ cmd_run() {
     fi
     _workspace="$_fork_path"
   fi
-  _refuse_root_workspace "$_workspace" || exit 1
+  _refuse_project_folder "$_workspace" || exit 1
 
   spin "Starting container..."
 
@@ -30584,7 +30759,7 @@ _refresh_settings_overlays() {
 
 cmd_start() {
   local project box _eg_started=0
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -30740,7 +30915,7 @@ cmd_start() {
 
 cmd_resume() {
   local project box _eg_started=0
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   _RESOLVED_PROJECT="$project"
   local cname
@@ -30895,7 +31070,7 @@ ${_reopening}"
 
 cmd_stop() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -30915,7 +31090,7 @@ cmd_stop() {
 
 cmd_rm() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -30933,8 +31108,18 @@ cmd_rm() {
     # survive cleat rm.
     _account_wipe_run_dir "${cname}"
     success "Removed ${BOLD}${cname}${RESET}."
-    echo -e "    ${DIM}Sessions preserved. Run ${BOLD}cleat resume${RESET}${DIM} to pick up where you left off.${RESET}"
+    # A box of a folder no box may be made of (the home folder, a folder
+    # that holds it, /) cannot be resumed there: the last line says where
+    # cleat runs instead of naming cleat resume.
+    local refused=0
+    _refuse_project_folder "$project" >/dev/null 2>&1 || refused=1
+    if [[ "$refused" == 0 ]]; then
+      echo -e "    ${DIM}Sessions preserved. Run ${BOLD}cleat resume${RESET}${DIM} to pick up where you left off.${RESET}"
+    fi
     echo -e "    ${DIM}The box's disk layer is freed. Its image and build cache stay in the shared Docker disk: ${RESET}${BOLD}cleat storage${RESET}${DIM} shows what is left.${RESET}"
+    if [[ "$refused" == 1 ]]; then
+      echo -e "    ${DIM}Run cleat from a project folder.${RESET}"
+    fi
   else
     info "No container to remove."
     # A box given only a per-box egress policy, or whose container went some
@@ -30966,7 +31151,7 @@ cmd_rm() {
 
 cmd_shell() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   # Both verbs stage the pinned account into the box, so both can change which
   # login it holds. The flag that tells the next launch to drop Claude's cached
@@ -31109,7 +31294,7 @@ cmd_shell() {
 
 cmd_login() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   # See cmd_shell: the identity flag is written from the resolved project.
   _RESOLVED_PROJECT="$project"
@@ -31133,7 +31318,7 @@ cmd_login() {
   # Start browser bridge so auth URL opens automatically and callback works
   local _login_clip_dir="$CLEAT_RUN_DIR/${cname}/clip" _login_watcher_log
   _login_watcher_log="$(_watcher_log_path "$cname")"
-  local _login_browser_pid=""
+  local _login_browser_pid="" _login_marker=""
   local _login_open_cmd
   _login_open_cmd="$(_host_open_cmd)"
   # This login's byte window of the bridge log (see cmd_shell). A missing log
@@ -31166,6 +31351,10 @@ cmd_login() {
     # Terminal-safety redirect (see exec_claude): keep a fork-starved watcher's
     # stderr out of the login TUI, in the host-only per-box log instead.
     _cap_watcher_log "$_login_watcher_log" "${_login_watcher_log%/*}" >/dev/null
+    # The generation of the watcher, in the box's run folder the box cannot
+    # write, so a session of a later cleat can name a login still open.
+    _login_marker="$CLEAT_RUN_DIR/${cname}/.login.$$"
+    ( umask 077; printf 'gen=%s\n' "$_HELPER_GEN" > "$_login_marker" ) 2>/dev/null || true
     _browser_watcher "$_login_clip_dir" "$_login_open_cmd" "$cname" "$_login_bridge_mode" "0" >>"$_login_watcher_log" 2>&1 &
     _login_browser_pid=$!
     disown "$_login_browser_pid" 2>/dev/null || true
@@ -31204,6 +31393,7 @@ cmd_login() {
     kill "$_login_browser_pid" 2>/dev/null || true
     wait "$_login_browser_pid" 2>/dev/null || true
   fi
+  if [ -n "$_login_marker" ]; then rm -f "$_login_marker" 2>/dev/null || true; fi
   _browser_teardown_bridge "$_login_clip_dir"
   # A login whose origin the gate refused must say so here. `cleat login`
   # promised the browser would open, and without this line nothing explains
@@ -31248,7 +31438,7 @@ cmd_login() {
 
 cmd_claude() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -31299,7 +31489,7 @@ cmd_claude() {
 
 cmd_logs() {
   local project box
-  project="$(resolve_project "${1:-}")"
+  project="$(resolve_project "${1:-}")" || exit 1
   box="${_BOX:-main}"
   local cname
   cname="$(container_name_for "$project" "$box")"
@@ -31440,7 +31630,7 @@ cmd_status() {
     _BOX="$_arg"
     _arg=""
   fi
-  project="$(resolve_project "$_arg")"
+  project="$(resolve_project "$_arg")" || exit 1
   [[ -n "$project" ]] || exit 1
   box="${_BOX:-main}"
   local cname
@@ -32268,7 +32458,8 @@ _maybe_sweep_idle_boxes() {
   local grace_secs="$_IDLE_SWEEP_GRACE_SECS"
   [[ "${CLEAT_IDLE_GRACE_MINS:-}" =~ ^[0-9]+$ ]] && grace_secs=$(( CLEAT_IDLE_GRACE_MINS * 60 ))
   local self_project self_box="main" self_cname=""
-  self_project="$(resolve_project 2>/dev/null || _cleat_caller_dir)"
+  # No folder to tell this box by: no sweep this time.
+  self_project="$(resolve_project 2>/dev/null)" || return 0
   [[ -n "${1:-}" ]] && self_box="$1"   # already validated above
   self_cname="$(container_name_for "$self_project" "$self_box" 2>/dev/null || true)"
   _sweep_idle_boxes "$self_cname" "$grace_secs"
@@ -32578,14 +32769,22 @@ _maybe_announce_docker_ready() {
 # memory in _maybe_check_docker_pressure, or low/disabled swap in
 # _maybe_announce_docker_ready). A well-tuned Docker never arms it, so this stays
 # silent on every healthy start.
-_maybe_gate_on_docker_config() {
-  [[ "${_DOCKER_GATE_PENDING:-0}" == "1" ]] || return 0
+#
+# Whether it holds is _docker_gate_holds, which the hold of the release news
+# asks too, so the two never both hold one launch.
+_docker_gate_holds() {
+  [[ "${_DOCKER_GATE_PENDING:-0}" == "1" ]] || return 1
   # WSL2 memory is elastic (the VM reclaims RAM back to Windows), so a hard hold
   # on an "undersized" WSL VM is more likely a false alarm than a real block. The
-  # advisory above already printed (now .wslconfig-correct); skip only the hold.
-  _is_wsl && return 0
-  _is_interactive || return 0
-  [[ "${CLEAT_NO_DOCKER_GATE:-}" == "1" ]] && return 0
+  # advisory above already printed (now .wslconfig-correct): skip only the hold.
+  _is_wsl && return 1
+  _is_interactive || return 1
+  [[ "${CLEAT_NO_DOCKER_GATE:-}" == "1" ]] && return 1
+  return 0
+}
+
+_maybe_gate_on_docker_config() {
+  _docker_gate_holds || return 0
 
   # A prominent, full-width amber banner: the whole point is that this cannot be
   # mistaken for a passing line or scroll by unnoticed. ASCII rule off a UTF-8
@@ -34886,10 +35085,11 @@ _sessions_picker_tui() {
 # the start of an escape. The age and the size are cleat's own words in
 # ASCII, each held to nine columns.
 #
-# Given a room above 0 (_ui_room, a terminal that told its size) the row is
-# cut to it by the kit's count of columns, so no row wraps in a window too
-# narrow for the screen. A row that fits is the same bytes either way. Where
-# the cut reaches the id, what is left of it stays dim.
+# Given a room above 0 (_ui_room, where a screen could be drawn: stdin and
+# stdout terminals, TERM set and not dumb, a size told, as _ui_terminal asks)
+# the row is cut to it by the kit's count of columns, so no row wraps in a
+# window too narrow for the screen. A row that fits is the same bytes either
+# way. Where the cut reaches the id, what is left of it stays dim.
 _sessions_plain_row() {                  # <row> [<room>]
   local pre id t
   if [ "${2:-0}" -gt 0 ]; then
@@ -40828,7 +41028,7 @@ cmd_account() {
   _set_box "${rest[@]+"${rest[@]}"}"
 
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   cname="$(container_name_for "$project" "$_BOX")"
 
   # Housekeeping on every run, so the trash cannot grow without bound.
@@ -40934,7 +41134,7 @@ cmd_sessions() {
   fi
 
   local project sdir cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   sdir="$(_sessions_key_dir "$project" "$_BOX")" || { error "Could not derive this project's session directory."; return 1; }
   cname="$(container_name_for "$project" "$_BOX")"
 
@@ -42318,7 +42518,8 @@ cmd_config() {
 
   # pwd resolved ONCE so the scope label, the config target, and any generated
   # ./.cleat all agree (matches the historical `$(pwd)/.cleat` behavior).
-  local project; project="$(_cleat_caller_dir)"
+  # With no folder to read the project file under, the verb stops.
+  local project; project="$(resolve_project)" || exit 1
   local config_file
   if [[ -n "$box" && "$box" != "main" ]]; then
     # One file per project. A named box edits its own SECTIONS inside .cleat
@@ -42557,21 +42758,21 @@ _trust_target() {
     return 1
   fi
   if [[ $n -eq 2 ]]; then
-    proj="$(resolve_project "$a1")"
+    proj="$(resolve_project "$a1")" || return 1
     box="$2"
   elif [[ $n -eq 1 ]]; then
     if [[ "$a1" == */* ]]; then
-      proj="$(resolve_project "$a1")"
+      proj="$(resolve_project "$a1")" || return 1
     elif _validate_box_name "$a1"; then
-      proj="$(resolve_project "")"
+      proj="$(resolve_project "")" || return 1
       box="$a1"
     else
       # Neither a path shape nor a valid box name: treat as a path so the
       # caller's "no .cleat file" error still names what the user typed.
-      proj="$(resolve_project "$a1")"
+      proj="$(resolve_project "$a1")" || return 1
     fi
   else
-    proj="$(resolve_project "")"
+    proj="$(resolve_project "")" || return 1
   fi
   if [[ "$box" != "main" ]] && ! _validate_box_name "$box"; then
     error "Invalid box name: ${BOLD}${box}${RESET}" >&2
@@ -42770,7 +42971,7 @@ cmd_describe() {
   fi
 
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || exit 1
   cname="$(container_name_for "$project" "$box")"
 
   if [[ $# -gt 0 ]]; then
@@ -42962,7 +43163,7 @@ cmd_fork() {
       # destructive verbs were silently swallowing.
       _set_box "$@"
       box="$_BOX"
-      project="$(resolve_project "")"
+      project="$(resolve_project "")" || exit 1
       cname="$(container_name_for "$project" "$box")"
       _fp="$(_fork_dir "$cname")"
 
@@ -43240,7 +43441,9 @@ _kit_prekit_offer() {
   if container_exists "$cname" && ! _container_has_kit_mounts "$cname"; then
     # A yes removes the box and the next cleat creates it again. A refusal
     # that create would meet comes before the question, so the box stays.
-    _BOX="$box" _egress_refuse_before_teardown "$cname" "$(resolve_project)" || exit 1
+    local _kp
+    _kp="$(resolve_project)" || exit 1
+    _BOX="$box" _egress_refuse_before_teardown "$cname" "$_kp" || exit 1
     if [[ "${4:-}" != under ]]; then echo ""; fi
     info "This box was created before kits existed and needs a rebuild to gain"
     echo -e "    the kit mount points. ${DIM}Your project, auth, and sessions are safe;${RESET}"
@@ -43318,7 +43521,7 @@ _kit_enable() {
   local kit="$1" box="$2"
   _kit_require_box "$box"
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   cname="$(container_name_for "$project" "$box")"
 
   _kit_prekit_offer "$kit" "$box" "$cname" || return 0
@@ -43347,7 +43550,7 @@ _kit_disable() {
   local box="$1"
   _kit_require_box "$box"
   local project cname
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   cname="$(container_name_for "$project" "$box")"
 
   local cur
@@ -43367,7 +43570,7 @@ _kit_disable() {
 
 _kit_print_library() {
   local project base
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   base="$(container_name_for "$project" "main")"
 
   echo ""
@@ -43554,7 +43757,7 @@ _kit_turn() {                            # <worker|scout> <next|prev>
 _kit_load() {
   local k i=0 project selected stop
   _KIT_BOX=main
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   _KIT_CNAME="$(container_name_for "$project" "$_KIT_BOX")"
   selected="$(_box_kit_read "$_KIT_CNAME")"
   _KIT_NAME=()
@@ -43798,7 +44001,7 @@ _kit_said() {                            # <text>
 # chosen there and the models as they were turned.
 _kit_picker_text() {
   local box="main" project cname from="${1:-}"
-  project="$(resolve_project)"
+  project="$(resolve_project)" || return 1
   cname="$(container_name_for "$project" "$box")"
   local selected worker scout choice
   selected="$(_box_kit_read "$cname")"
@@ -43962,7 +44165,7 @@ cmd_setup() {
   box="$_BOX"
 
   local project cname caps_file
-  project="$(resolve_project "")"
+  project="$(resolve_project "")" || exit 1
   cname="$(container_name_for "$project" "$box")"
   _RESOLVED_PROJECT="$project"
   caps_file="$(_project_caps_file "$project")"
@@ -44397,6 +44600,7 @@ main() {
         start|run) _do_preflight=1; _preflight_args=("${@:2}") ;;
       esac ;;
   esac
+  _refuse_launch_folder "$cmd" "$@"
   if [[ "$_do_preflight" -eq 1 ]]; then
     _maybe_prompt_cli_update
     # Surface a split-brain install (e.g. a brew keg next to a curl install)
@@ -44412,6 +44616,9 @@ main() {
     _maybe_check_docker_pressure
     _maybe_show_release_highlight
     _maybe_announce_docker_ready
+    # The first showing of the news waits for a key, unless the gate below
+    # holds this launch: one hold a launch (concept/21).
+    _maybe_hold_release_news
     # Last: if any advisory above flagged a genuine Docker CONFIG error, hold the
     # interactive launch on a keypress so it can't scroll by unread (concept/21).
     _maybe_gate_on_docker_config

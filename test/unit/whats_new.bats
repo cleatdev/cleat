@@ -1,14 +1,15 @@
 #!/usr/bin/env bats
 # ── _maybe_show_release_highlight (bounded on-start release highlight) ─────────
 #
-# A TTY-only, non-blocking note shown for the first RELEASE_HIGHLIGHT_MAX_SHOWS
-# launches after VERSION changes, then quiet for that version. Bounded
-# repetition, not once and not forever: people miss a one-time note, but a
-# forever-repeating one trains the eye to skip the startup block (where the
-# actionable drift/update/security notices also live). It never prompts and
-# never touches the network. State is "<version> <count>" in
-# $LAST_SEEN_VERSION_FILE; _is_tty is false under bats (output is captured), so
-# tests that exercise the visible path force it true.
+# A TTY-only note shown for the first RELEASE_HIGHLIGHT_MAX_SHOWS launches that
+# see a piece of news (RELEASE_HIGHLIGHT_NEWS_ID), then quiet for that news.
+# Bounded repetition, not once and not forever: people miss a one-time note,
+# but a forever-repeating one trains the eye to skip the startup block (where
+# the actionable drift/update/security notices also live). It never touches
+# the network. State is "<news id> <count>" in $LAST_SEEN_VERSION_FILE. A new
+# version of the CLI with the same news shows nothing to a user who is done.
+# _is_tty is false under bats (output is captured), so tests that exercise the
+# visible path force it true.
 load "../setup"
 setup() {
   _common_setup
@@ -39,7 +40,7 @@ teardown() { _common_teardown; }
   refute_output --partial "Pin a box to a named Claude login"
   refute_output --partial "Out of usage mid-run?"
   run cat "$LAST_SEEN_VERSION_FILE"
-  assert_output "$VERSION 1"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
 }
 
 @test "whats-new: copy carries the version-anchored changelog link" {
@@ -155,7 +156,7 @@ teardown() { _common_teardown; }
   # If the highlight printed nothing (cap reached), it must not claim a gap it
   # never opened, or the next line would skip a leading blank it actually needs.
   _is_tty() { return 0; }
-  echo "$VERSION $RELEASE_HIGHLIGHT_MAX_SHOWS" > "$LAST_SEEN_VERSION_FILE"
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID $RELEASE_HIGHLIGHT_MAX_SHOWS" > "$LAST_SEEN_VERSION_FILE"
   _ONSTART_GAP_OPEN=0
   _maybe_show_release_highlight >/dev/null
   [ "$_ONSTART_GAP_OPEN" = "0" ]
@@ -199,33 +200,33 @@ teardown() { _common_teardown; }
   assert_success
   assert_output ""
   run cat "$LAST_SEEN_VERSION_FILE"
-  assert_output "$VERSION 3"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
 }
 
 @test "whats-new: increments the shown count on each visible launch" {
   _is_tty() { return 0; }
   _maybe_show_release_highlight >/dev/null
-  run cat "$LAST_SEEN_VERSION_FILE"; assert_output "$VERSION 1"
+  run cat "$LAST_SEEN_VERSION_FILE"; assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
   _maybe_show_release_highlight >/dev/null
-  run cat "$LAST_SEEN_VERSION_FILE"; assert_output "$VERSION 2"
+  run cat "$LAST_SEEN_VERSION_FILE"; assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 2"
 }
 
 @test "whats-new: silent once the cap is already recorded" {
   _is_tty() { return 0; }
-  echo "$VERSION $RELEASE_HIGHLIGHT_MAX_SHOWS" > "$LAST_SEEN_VERSION_FILE"
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID $RELEASE_HIGHLIGHT_MAX_SHOWS" > "$LAST_SEEN_VERSION_FILE"
   run _maybe_show_release_highlight
   assert_success
   assert_output ""
 }
 
-@test "whats-new: an upgrade resets the counter (old version past the cap → shows)" {
+@test "whats-new: a state of an older version starts a fresh count for this news" {
   _is_tty() { return 0; }
   echo "0.0.1 9" > "$LAST_SEEN_VERSION_FILE"   # different version, well past the cap
   run _maybe_show_release_highlight
   assert_success
   assert_output --partial "New in v"
   run cat "$LAST_SEEN_VERSION_FILE"
-  assert_output "$VERSION 1"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
 }
 
 @test "whats-new: STALE GUARD, silent when highlight copy is for another version" {
@@ -254,7 +255,7 @@ teardown() { _common_teardown; }
   assert_output --partial "New in v"
   # Rewrites it cleanly as a fresh count.
   run cat "$LAST_SEEN_VERSION_FILE"
-  assert_output "$VERSION 1"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
 }
 
 @test "whats-new: never reads stdin (would block on a real TTY)" {
@@ -272,7 +273,7 @@ teardown() { _common_teardown; }
   # Stub the first visible line to assert the state file ALREADY holds the bumped
   # count when output begins. Moving the write after the print (a plausible
   # refactor) makes this fail, pinning the "record before print" invariant.
-  info() { [[ "$(cat "$LAST_SEEN_VERSION_FILE" 2>/dev/null)" == "$VERSION 1" ]] || echo "ORDER_VIOLATION"; }
+  info() { [[ "$(cat "$LAST_SEEN_VERSION_FILE" 2>/dev/null)" == "$RELEASE_HIGHLIGHT_NEWS_ID 1" ]] || echo "ORDER_VIOLATION"; }
   run _maybe_show_release_highlight
   assert_success
   refute_output --partial "ORDER_VIOLATION"
@@ -295,20 +296,298 @@ teardown() { _common_teardown; }
   _is_tty() { return 0; }
   # A count below the cap with trailing junk must still show and bump correctly.
   # Mutating `print \$2+0` → `print \$0` would mis-read the count and break this.
-  printf '%s 1 extra trailing tokens\n' "$VERSION" > "$LAST_SEEN_VERSION_FILE"
+  printf '%s 1 extra trailing tokens\n' "$RELEASE_HIGHLIGHT_NEWS_ID" > "$LAST_SEEN_VERSION_FILE"
   run _maybe_show_release_highlight
   assert_success
   assert_output --partial "New in v"
   run cat "$LAST_SEEN_VERSION_FILE"
-  assert_output "$VERSION 2"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 2"
 }
 
 @test "whats-new: a non-numeric count is treated as zero (shows, records 1)" {
   _is_tty() { return 0; }
-  printf '%s xyz\n' "$VERSION" > "$LAST_SEEN_VERSION_FILE"
+  printf '%s xyz\n' "$RELEASE_HIGHLIGHT_NEWS_ID" > "$LAST_SEEN_VERSION_FILE"
   run _maybe_show_release_highlight
   assert_success
   assert_output --partial "New in v"
   run cat "$LAST_SEEN_VERSION_FILE"
-  assert_output "$VERSION 1"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
+}
+
+# ── The count per piece of news (2026-12-09) ─────────────────────────────────
+# The state names the news, not the version of the CLI. A release with no new
+# news keeps RELEASE_HIGHLIGHT_NEWS_ID, so its version bump shows nothing to a
+# user who saw the news three times. A state v1.6.0 wrote named its version,
+# which is the id of its news, so it reads as it stands.
+
+@test "whats-new: the id of the news is the number its first line says" {
+  _is_tty() { return 0; }
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output --partial "New in v${RELEASE_HIGHLIGHT_NEWS_ID}$(printf '%b' "${RESET}")."
+}
+
+@test "whats-new: a version bump with the same news shows nothing to a user who saw it three times" {
+  _is_tty() { return 0; }
+  VERSION="9.9.1"
+  RELEASE_HIGHLIGHT_VERSION="9.9.1"
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID 3" > "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output ""
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
+}
+
+@test "whats-new: a version bump with the same news goes on with the count a user had" {
+  _is_tty() { return 0; }
+  VERSION="9.9.1"
+  RELEASE_HIGHLIGHT_VERSION="9.9.1"
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID 1" > "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  assert_output --partial "New in v"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 2"
+  run _maybe_show_release_highlight
+  assert_output --partial "New in v"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
+  run _maybe_show_release_highlight
+  assert_output ""
+}
+
+@test "whats-new: the states v1.6.0 wrote read as they stand" {
+  _is_tty() { return 0; }
+  RELEASE_HIGHLIGHT_NEWS_ID="1.6.0"
+  VERSION="9.9.1"
+  RELEASE_HIGHLIGHT_VERSION="9.9.1"
+  # Seen three times under v1.6.0: nothing after the update.
+  echo "1.6.0 3" > "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  assert_output ""
+  # Seen once under v1.6.0: the second showing now.
+  echo "1.6.0 1" > "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  assert_output --partial "New in v1.6.0"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "1.6.0 2"
+  # A state of an older version: a fresh count of three.
+  echo "1.5.4 3" > "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  assert_output --partial "New in v1.6.0"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "1.6.0 1"
+}
+
+@test "whats-new: new news starts the count again for a user who saw the old news three times" {
+  _is_tty() { return 0; }
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID 3" > "$LAST_SEEN_VERSION_FILE"
+  RELEASE_HIGHLIGHT_NEWS_ID="9.9.0"
+  run _maybe_show_release_highlight
+  assert_output --partial "New in v"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "9.9.0 1"
+}
+
+@test "whats-new: the gate not equal to VERSION shows nothing to a user with showings left" {
+  _is_tty() { return 0; }
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID 1" > "$LAST_SEEN_VERSION_FILE"
+  RELEASE_HIGHLIGHT_VERSION="0.0.0"
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output ""
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
+}
+
+@test "whats-new: a state nobody can read or write stays silent" {
+  if [ "$(id -u)" -eq 0 ]; then skip "root reads and writes a file of mode 000, so the state is no fact of this host"; fi
+  _is_tty() { return 0; }
+  echo "$RELEASE_HIGHLIGHT_NEWS_ID 1" > "$LAST_SEEN_VERSION_FILE"
+  chmod 000 "$LAST_SEEN_VERSION_FILE"
+  run _maybe_show_release_highlight
+  chmod 0644 "$LAST_SEEN_VERSION_FILE"
+  assert_success
+  assert_output ""
+}
+
+# ── The first showing holds for one key (2026-12-09) ─────────────────────────
+# Claude Code draws on the alternate screen from its first moment, so a note
+# that never waited was covered at once. The first showing of a piece of news
+# now waits for one key through the kit's pause. The second and the third pass.
+# One hold a launch: where the Docker gate holds the same launch its hold
+# serves both. The keys come through the seam of the kit's tests (ui_keys),
+# which counts every key read in $TEST_TEMP/kp.
+
+# The on-start steps of main from the news to the gate, in main's order.
+_news_launch() {
+  _maybe_show_release_highlight
+  _maybe_announce_docker_ready
+  _maybe_hold_release_news
+  _maybe_gate_on_docker_config
+}
+
+# A person at a terminal. What the pause drops first is noted, not read.
+_news_at_terminal() {
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _ui_drain() { _UI_DRAIN=0; echo drained >> "$TEST_TEMP/drains"; }
+  _docker_vm_memory() { echo ""; }
+}
+
+@test "whats-new hold: the first showing waits for one key, the second and the third do not" {
+  _news_at_terminal
+  ui_keys SPACE SPACE SPACE
+  _news_launch > "$TEST_TEMP/one.txt" <<< ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  run grep -c "Press any key to go on." "$TEST_TEMP/one.txt"
+  assert_output "1"
+  _news_launch > "$TEST_TEMP/two.txt" <<< ""
+  run grep -c "New in v" "$TEST_TEMP/two.txt"
+  assert_output "1"
+  run grep -c "Press any key" "$TEST_TEMP/two.txt"
+  assert_output "0"
+  _news_launch > "$TEST_TEMP/three.txt" <<< ""
+  run grep -c "New in v" "$TEST_TEMP/three.txt"
+  assert_output "1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  _news_launch > "$TEST_TEMP/four.txt" <<< ""
+  run cat "$TEST_TEMP/four.txt"
+  assert_output ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+}
+
+@test "whats-new hold: the hold stands under the news and drops what was typed before it" {
+  _news_at_terminal
+  ui_keys SPACE
+  _news_launch > "$TEST_TEMP/out.txt" <<< ""
+  run awk '/Changelog:/ { c = NR } /Press any key to go on\./ { p = NR } END { print (c && p > c) ? "UNDER" : "NOT UNDER" }' "$TEST_TEMP/out.txt"
+  assert_output "UNDER"
+  run cat "$TEST_TEMP/drains"
+  assert_output "drained"
+}
+
+@test "whats-new hold: no hold where the Docker gate holds an undersized VM and the launch takes one key" {
+  _news_at_terminal
+  _cleat_prunable_stats() { printf '0\t0'; }
+  _docker_vm_memory() { echo "8589934592"; }      # 8 GiB VM (undersized)
+  _host_total_memory() { echo "34359738368"; }    # 32 GiB host
+  _running_memory_limits_sum() { echo "0"; }
+  _is_docker_desktop() { return 0; }
+  _is_wsl() { return 1; }
+  ui_keys SPACE
+  local rest=""
+  { _maybe_check_docker_pressure; _news_launch; rest="$(cat)"; } > "$TEST_TEMP/out.txt" <<< $'\nLEFT'
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  assert_equal "$rest" "LEFT"
+  run grep -c "Docker is not tuned for Cleat" "$TEST_TEMP/out.txt"
+  assert_output "1"
+  run grep -c "New in v" "$TEST_TEMP/out.txt"
+  assert_output "1"
+  run grep -c "Press any key to go on." "$TEST_TEMP/out.txt"
+  assert_output "0"
+}
+
+@test "whats-new hold: no hold where the Docker gate holds a low swap armed after the news" {
+  _news_at_terminal
+  _cleat_prunable_stats() { printf '0\t0'; }
+  _docker_vm_memory() { echo "17179869184"; }     # 16 GiB VM (memory fine)
+  _host_total_memory() { echo "34359738368"; }
+  _running_memory_limits_sum() { echo "0"; }
+  _docker_vm_swap_bytes() { echo "1073741824"; }  # 1 GiB swap (low)
+  _docker_pool_is_vm() { return 0; }
+  _is_docker_desktop() { return 0; }
+  _is_wsl() { return 1; }
+  ui_keys SPACE
+  local rest=""
+  { _maybe_check_docker_pressure; _news_launch; rest="$(cat)"; } > "$TEST_TEMP/out.txt" <<< $'\nLEFT'
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  assert_equal "$rest" "LEFT"
+  run grep -c "Docker is not tuned for Cleat" "$TEST_TEMP/out.txt"
+  assert_output "1"
+  run grep -c "Press any key to go on." "$TEST_TEMP/out.txt"
+  assert_output "0"
+}
+
+@test "whats-new hold: the news holds by itself where the Docker gate is turned off or stands aside" {
+  _news_at_terminal
+  _cleat_prunable_stats() { printf '0\t0'; }
+  _docker_vm_memory() { echo "8589934592"; }
+  _host_total_memory() { echo "34359738368"; }
+  _running_memory_limits_sum() { echo "0"; }
+  _is_docker_desktop() { return 0; }
+  _is_wsl() { return 1; }
+  ui_keys SPACE SPACE
+  local rest=""
+  CLEAT_NO_DOCKER_GATE=1
+  { _maybe_check_docker_pressure; _news_launch; rest="$(cat)"; } > "$TEST_TEMP/out.txt" <<< "LEFT"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
+  assert_equal "$rest" "LEFT"
+  run grep -c "Docker is not tuned for Cleat" "$TEST_TEMP/out.txt"
+  assert_output "0"
+  # WSL2: the gate stands aside on an elastic VM, so the news holds.
+  unset CLEAT_NO_DOCKER_GATE
+  _is_wsl() { return 0; }
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  _DOCKER_GATE_PENDING=0
+  { _maybe_check_docker_pressure; _news_launch; } > "$TEST_TEMP/out2.txt" <<< ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "2"
+}
+
+@test "whats-new hold: off a terminal nothing is printed and nothing waits" {
+  _ui_drain() { _UI_DRAIN=0; }
+  _docker_vm_memory() { echo ""; }
+  ui_keys SPACE
+  # Neither stdin nor stdout a terminal (bats captures both).
+  _news_launch > "$TEST_TEMP/out.txt" <<< "LEFT"
+  run cat "$TEST_TEMP/out.txt"
+  assert_output ""
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  # stdout a terminal, stdin not one (cleat start </dev/null): the news is
+  # printed and counted, nothing waits.
+  _is_tty() { return 0; }
+  _news_launch > "$TEST_TEMP/out2.txt" <<< "LEFT"
+  run grep -c "New in v" "$TEST_TEMP/out2.txt"
+  assert_output "1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "0"
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
+}
+
+# The words of the news are the maintainer's. The release that counts the
+# news per piece of news and holds its first showing keeps them byte for byte
+# as v1.6.0 printed them: the headline, the dim line, the changelog line, in
+# that order, with the blank above and below. Both forms of the link.
+@test "whats-new: the words of the news are byte for byte those v1.6.0 printed" {
+  _is_tty() { return 0; }
+  _ONSTART_GAP_OPEN=0
+  _supports_osc8() { return 1; }
+  local out
+  out="$(_maybe_show_release_highlight; printf .)"
+  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.6.0\E[0m. \E[0;36mEgress control\E[0m.\n    \E[2mChoose the hosts a box may reach. Off until you turn it on: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4mhttps://cleat.sh/changelog#v1.6.0\E[0m\n\n'
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  _ONSTART_GAP_OPEN=0
+  _supports_osc8() { return 0; }
+  out="$(_maybe_show_release_highlight; printf .)"
+  assert_equal "${out%.}" $'\n  \E[0;34m\342\226\270\E[0m \E[1mNew in v1.6.0\E[0m. \E[0;36mEgress control\E[0m.\n    \E[2mChoose the hosts a box may reach. Off until you turn it on: \E[0m\E[1mcleat egress\E[0m\n    \E[2mChangelog:\E[0m \E[0;34m\E[4m\E]8;;https://cleat.sh/changelog#v1.6.0\E\\cleat.sh/changelog#v1.6.0\E]8;;\E\\\E[0m\n\n'
+}
+
+@test "whats-new: no state file is a fresh count of three with the hold at the first" {
+  _news_at_terminal
+  ui_keys SPACE
+  rm -f "$LAST_SEEN_VERSION_FILE"
+  _news_launch > "$TEST_TEMP/out.txt" <<< ""
+  run cat "$LAST_SEEN_VERSION_FILE"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 1"
+  run cat "$TEST_TEMP/kp"
+  assert_output "1"
 }

@@ -406,6 +406,16 @@ cli_eval() {                             # <code> [args...]
 }
 
 # ── The sandbox environment ──────────────────────────────────────────────────
+# The release news of the CLI under test, counted as seen three times. Its
+# first showing at a terminal holds the launch for a key and no case types one.
+seed_news_seen() {                       # <the cleat whose news is counted>
+  local id
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$1")"
+  [ -n "$id" ] || return 0
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state" \
+    && printf '%s 3\n' "$id" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
+}
+
 enter_sandbox() {
   local v
   mkdir -p "$SBX_HOME" "$SBX_TMP" "$SBX_BIN" || die "cannot create the sandbox under $ROOT"
@@ -975,6 +985,9 @@ mkdir -p "$SBX_HOME" "$SBX_TMP" "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF" 
 for _d in "$PROJ" "$PROJ_PLAIN" "$PROJ_SETUP" "$PROJ_REF"; do
   [ -f "$_d/README.md" ] || printf '# cleat e2e scratch project\n' > "$_d/README.md"
 done
+# The sandbox was made again above: the news of the CLI under test is counted
+# as seen in it before any case runs.
+seed_news_seen "$CLEAT_SRC" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
 
 say "cleat egress, real engine"
 say "  cli under test   $CLEAT_SRC ($CLI_VERSION, image spec $CLI_SPEC, enforcing=$ENFORCING)"

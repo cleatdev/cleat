@@ -507,6 +507,8 @@ They all run before anything is created. Several run again before every cleat co
 - **HOME is the sandbox.** HOME, TMPDIR and `XDG_CONFIG_HOME` must sit under the sandbox root
   when cleat is called. `CLEAT_NO_IDLE_SWEEP=1` must be set too. Without that switch a session
   verb sweeps gateways across the daemon. Your `~/.config/cleat` is never read or written.
+  Every sandbox counts the release news of the CLI under test as seen three times, so no
+  launch at a terminal waits for a key at the first showing of the news.
 - **The sandbox root is the script's own.** It must be new, empty or carry the mark an earlier
   run left, because it is wiped between runs.
 - **Nothing of an earlier run is left.** If it is, the script names it and stops.

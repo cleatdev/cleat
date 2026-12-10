@@ -881,3 +881,55 @@ screens_keys() {
   assert_success
   assert_output "tmux: 0 stops compared in 2 walks, 7 not compared, 0 differences"
 }
+
+# ── The release news at a launch (2026-12-09) ────────────────────────────────
+# Not a screen of the kit's list: printed lines and the kit's one-key pause
+# under them. The first showing of a piece of news holds a launch for one key,
+# so the news is read before Claude Code takes the screen. The second showing
+# passes. The update check is turned off: it would ask the network.
+
+@test "screens: the first showing of the release news holds a launch for one key, then the launch goes on as with no hold" {
+  export CLEAT_NO_UPDATE_CHECK=1
+  run pty_walk 30x80 run -- "at:Press any key to go on." asks snap:hold "key:x" "wait:Container started" snap:after exit
+  assert_success
+  run pty_row hold 2
+  assert_output "  ▸ New in v1.6.0. Egress control."
+  run pty_row hold 4
+  assert_output "    Changelog: https://cleat.sh/changelog#v1.6.0"
+  run pty_row hold 7
+  assert_output "    Press any key to go on."
+  run pty_cursor hold
+  assert_output "7 28 shown"
+  # After the key the line of the hold is gone and the launch prints where it
+  # would with no hold: one blank under the news, then its own lines.
+  run pty_frame after
+  refute_output --partial "Press any key"
+  run pty_row after 5
+  assert_output ""
+  run pty_row after 6
+  assert_output --partial "!"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+  # The second launch shows the news without a hold.
+  run pty_walk 30x80 run -- "wait:New in v1.6.0" "wait:Container started" snap:second exit
+  assert_success
+  run pty_frame second
+  refute_output --partial "Press any key"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+@test "screens: Ctrl-C at the hold of the release news ends cleat with 130 and a sane terminal, the showing counted" {
+  export CLEAT_NO_UPDATE_CHECK=1
+  run pty_walk 30x80 run -- "at:Press any key to go on." asks "key:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run pty_cursor end
+  assert_output "8 1 shown"
+  run grep -c " run -d" "$DOCKER_CALLS"
+  assert_output "0"
+  # Counted before it was printed: the next launch is the second showing.
+  run find "$TEST_TEMP" -name last_seen_version -exec cat {} +
+  assert_output "1.6.0 1"
+}

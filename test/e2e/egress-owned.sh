@@ -451,6 +451,16 @@ make_released() {
 }
 
 # ── The sandbox environment ──────────────────────────────────────────────────
+# The release news of the CLI under test, counted as seen three times. Its
+# first showing at a terminal holds the launch for a key and no case types one.
+seed_news_seen() {                       # <the cleat whose news is counted>
+  local id
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$1")"
+  [ -n "$id" ] || return 0
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state" \
+    && printf '%s 3\n' "$id" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
+}
+
 enter_sandbox() {
   local v
   mkdir -p "$SBX_HOME" "$SBX_TMP" "$SBX_BIN" || die "cannot create the sandbox under $ROOT"
@@ -659,7 +669,15 @@ pty_any() {                              # <cli> <dir> <ptyask options...> -- <c
   return "$rc"
 }
 xpty()    { local d="$1"; shift; guard; x "cleat on a terminal: $* (in ${d##*/})" pty_any "$CLEAT_COPY" "$d" "$@"; }
-xptyrel() { local d="$1"; shift; guard; x "released cleat on a terminal: $* (in ${d##*/})" pty_any "$REL_COPY" "$d" "$@"; }
+# The released CLI counts its own news in the same state file, which the CLI
+# under test reads as other news: it is counted as seen again after each one.
+xptyrel() {
+  local d="$1"
+  shift
+  guard
+  x "released cleat on a terminal: $* (in ${d##*/})" pty_any "$REL_COPY" "$d" "$@"
+  seed_news_seen "$CLEAT_SRC" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
+}
 
 # A launch with the idle sweep ON and a one minute grace, on a terminal whose
 # input is closed: the sweep is terminal-gated on the output side alone, every
@@ -999,6 +1017,9 @@ mkdir -p "$SBX_HOME" "$SBX_TMP" "$P_OLD" "$P_SWA" "$P_SWB" "$P_SWC" "$P_HOOK" ||
 for _d in "$P_OLD" "$P_SWA" "$P_SWB" "$P_SWC" "$P_HOOK"; do
   printf '# cleat e2e scratch project\n' > "$_d/README.md"
 done
+# The sandbox was made again above: the news of the CLI under test is counted
+# as seen in it before any case runs.
+seed_news_seen "$CLEAT_SRC" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
 
 # The Docker host must see the sandbox root under the same path.
 _token="e2e-$RUN_ID"

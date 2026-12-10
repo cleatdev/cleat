@@ -2701,6 +2701,51 @@ allow = extra.example.com"
   done
 }
 
+@test "egress picker: enter after a search that matches no row says only that nothing is to save, in the flat list and the grouped one" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  local how
+  for how in flat grouped; do
+    _rows_of 40
+    if [ "$how" = flat ]; then
+      _keys DOWN SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" > "$TEST_TEMP/out" <<< "zzzz"
+    else
+      _keys DOWN DOWN DOWN ENTER UP SPACE ENTER OTHER QUIT
+      _egress_picker_tui "" "" front > "$TEST_TEMP/out" <<< "zzzz"
+    fi
+    # The frame stood and q closed the editor.
+    run cat "$TEST_TEMP/kp"
+    assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+    run grep -c "Nothing to save yet\." "$TEST_TEMP/out"
+    assert_output 1
+    run grep -c "Space ticks a row" "$TEST_TEMP/out"
+    assert_output 0
+    run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+    assert_success
+  done
+}
+
+@test "egress picker: enter after a search that matches no pack says Space ticks a row where a host row of the file stands" {
+  # A host of the file is a row under any search and Space ticks or unticks
+  # it. The line named Space only where a pack row was shown.
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[egress]\nmode = strict\nallow = a.example.com\n' > "$CLEAT_GLOBAL_CONFIG"
+  cp "$CLEAT_GLOBAL_CONFIG" "$TEST_TEMP/policy.before"
+  _rows_of 40
+  _keys DOWN SPACE ENTER OTHER QUIT
+  _egress_picker_tui "" > "$TEST_TEMP/out" <<< "zzzz"
+  run cat "$TEST_TEMP/kp"
+  assert_output "$(( $(wc -l < "$TEST_TEMP/keys") ))"
+  run grep -c "a.example.com" "$TEST_TEMP/out"
+  refute_output "0"
+  run grep -c "Nothing to save yet. Space ticks a row." "$TEST_TEMP/out"
+  assert_output 1
+  run cmp "$TEST_TEMP/policy.before" "$CLEAT_GLOBAL_CONFIG"
+  assert_success
+}
+
 @test "egress picker: enter after a search with something to save brings the review, with no search the screen closes as before" {
   mkdir -p "$CLEAT_CONFIG_DIR"
   printf '[egress]\nmode = strict\n' > "$CLEAT_GLOBAL_CONFIG"

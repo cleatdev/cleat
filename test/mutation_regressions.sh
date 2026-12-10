@@ -1317,6 +1317,64 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v1.6.0_highlight_egress_dim_line" "fresh install" "$CLI" "$WHATS_NEW_BATS"
 
+# The release news is counted per piece of news (2026-12-09). Key the count by
+# the version of the CLI again: a version bump with the same news then shows it
+# to a user who saw it three times and the tests of a bump fail.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ s/\$RELEASE_HIGHLIGHT_NEWS_ID/$VERSION/g
+SED
+try "vnext_news_count_keyed_by_version" "a version bump with the same news" "$CLI" "$WHATS_NEW_BATS"
+
+# The gate stays: nothing is shown unless RELEASE_HIGHLIGHT_VERSION equals
+# VERSION. Take it out: a user with showings left then sees the news under a
+# gate that was not moved.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ { /"\$RELEASE_HIGHLIGHT_VERSION" == "\$VERSION"/d; }
+SED
+try "vnext_news_gate_taken_out" "the gate not equal to VERSION shows nothing" "$CLI" "$WHATS_NEW_BATS"
+
+# The id of the news is the number the copy's first line says. Move the id
+# alone: the test that reads both fails.
+cat > "$SED_TMP" << 'SED'
+s/^RELEASE_HIGHLIGHT_NEWS_ID="[^"]*"/RELEASE_HIGHLIGHT_NEWS_ID="9.9.9"/
+SED
+try "vnext_news_id_is_the_copy_number" "the id of the news is the number its first line says" "$CLI" "$WHATS_NEW_BATS"
+
+# The words of the news are the maintainer's, byte for byte as v1.6.0 printed
+# them. Add one space to the dim line: the test that holds the bytes fails.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ s/Off until you turn it on: /Off until you turn it on:  /
+SED
+try "vnext_news_words_byte_for_byte" "the words of the news are byte for byte" "$CLI" "$WHATS_NEW_BATS"
+
+# The first showing of a piece of news holds the launch for one key. Take the
+# hold out: the first showing reads no key and the test of the three showings
+# fails.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_show_release_highlight()/,/^}$/ { /_RELEASE_NEWS_HOLD=1/d; }
+SED
+try "vnext_news_hold_taken_out" "the first showing waits for one key" "$CLI" "$WHATS_NEW_BATS"
+
+# Give the hold to the second showing: the first reads no key.
+cat > "$SED_TMP" << 'SED'
+s/if \[\[ "\$next" == "1" \]\]; then _RELEASE_NEWS_HOLD=1/if [[ "$next" == "2" ]]; then _RELEASE_NEWS_HOLD=1/
+SED
+try "vnext_news_hold_second_showing" "the first showing waits for one key" "$CLI" "$WHATS_NEW_BATS"
+
+# One hold a launch. Let the news hold where the Docker gate holds too: the
+# launch reads a key for the news and a line for the gate.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/ { /_docker_gate_holds && return 0/d; }
+SED
+try "vnext_news_hold_two_holds" "no hold where the Docker gate holds" "$CLI" "$WHATS_NEW_BATS"
+
+# Off a terminal nothing waits. Take the check of stdin out: a launch with
+# stdin redirected reads a key.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/ { /_is_interactive || return 0/d; }
+SED
+try "vnext_news_hold_off_terminal" "off a terminal nothing is printed and nothing waits" "$CLI" "$WHATS_NEW_BATS"
+
 # v1.4.1: the on-start second-install notice. All three seds are range-scoped to
 # the function body so they cannot touch the byte-identical status Install block
 # (a different function) or any other function's identical guard line.
@@ -4492,7 +4550,7 @@ try "vnext_untrust_box_scope" "removes only that box" "$CLI" "$PROVISION_BATS"
 #    non-interactive run would reach the read/banner: the "never blocks off a
 #    terminal" test must then fail (the banner leaks into piped output).
 cat > "$SED_TMP" << 'SED'
-s@  _is_interactive || return 0@  :@
+/^_docker_gate_holds()/,/^}$/ s@  _is_interactive || return 1@  :@
 SED
 try "vnext_docker_gate_interactive_only" "NON-interactive never blocks" "$CLI" "$DOCKER_GATE_BATS"
 
@@ -4500,7 +4558,7 @@ try "vnext_docker_gate_interactive_only" "NON-interactive never blocks" "$CLI" "
 #    advisory armed the gate) would still print the banner: the silent-when-unarmed
 #    test must fail.
 cat > "$SED_TMP" << 'SED'
-s@\[\[ "\${_DOCKER_GATE_PENDING:-0}" == "1" \]\] || return 0@:@
+s@\[\[ "\${_DOCKER_GATE_PENDING:-0}" == "1" \]\] || return 1@:@
 SED
 try "vnext_docker_gate_pending_guard" "silent when nothing armed" "$CLI" "$DOCKER_GATE_BATS"
 
@@ -4965,7 +5023,7 @@ try "vnext_disk_kind_wsl_order" "WSL wins even under Docker Desktop" "$CLI" "$DI
 # hold there. Delete the downgrade and the WSL launch holds: the "WSL2 downgrades
 # the hold" test fails.
 cat > "$SED_TMP" << 'SED'
-/_is_wsl && return 0/d
+/^_docker_gate_holds()/,/^}$/ { /_is_wsl && return 1/d; }
 SED
 try "vnext_wsl_gate_downgrade" "WSL2 downgrades the hold" "$CLI" "$DOCKER_GATE_BATS"
 
@@ -17541,7 +17599,7 @@ try "vnext_egress_fork_heal_refuses_first" "the fork heal removed the box before
 
 cat > "$SED_TMP" << 'SED'
 /^_kit_prekit_offer()/,/^}$/{
-  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$](resolve_project)" || exit 1$/d
+  /^    _BOX="[$]box" _egress_refuse_before_teardown "[$]cname" "[$]_kp" || exit 1$/d
 }
 SED
 try "vnext_egress_kit_rebuild_refuses_first" "the kit rebuild removed a box the next launch refused to create"
@@ -17907,7 +17965,7 @@ try "vnext_egress_review_own_screen" "the review takes the frame's place as prin
 # The editor never opens when a save would be refused.
 cat > "$SED_TMP" << 'SED'
 /^_egress_editor()/,/^}$/{
-  /^  _egress_writer_interlock "\$(_egress_entry_mode "\$box")" || return 1$/d
+  /^  _egress_writer_interlock "\$em" || return 1$/d
 }
 SED
 try "vnext_egress_editor_refuses_first" "the editor never opens when a save would be refused" "$CLI" "$EGRESS_UI_BATS"
@@ -20763,6 +20821,21 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "vnext_screens_egress_colour_only" "screens: the egress editor draws its golden frames" "$CLI" "$PTY_SCREENS_BATS"
+
+# The hold of the release news is a step of main. Take the step out: the walk
+# of a first launch waits for the hold that never comes.
+cat > "$SED_TMP" << 'SED'
+/^    _maybe_hold_release_news$/d
+SED
+try "vnext_news_hold_step_in_main" "screens: the first showing of the release news holds a launch" "$CLI" "$PTY_SCREENS_BATS"
+
+# Ctrl-C at the hold gives the terminal back through the EXIT trap the hold
+# sets. Take the restore out of it: the walk that ends in Ctrl-C leaves the
+# terminal as the key read left it.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/ s/_ui_echo_restore; printf/printf/
+SED
+try "vnext_news_hold_ctrl_c_restore" "screens: Ctrl-C at the hold of the release news" "$CLI" "$PTY_SCREENS_BATS"
 
 # The title of every frame moved one column to the left. The kit's title
 # builder draws it.
@@ -28364,7 +28437,7 @@ try "ru_cd_builtin_binary" "safe path: the real binary started with an exported 
 # The versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH left alone.
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  s@^    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH \\$@    \\@
+  s@^    DYLD_VERSIONED_LIBRARY_PATH DYLD_VERSIONED_FRAMEWORK_PATH DYLD_ROOT_PATH GCONV_PATH PERLLIB \\$@    PERLLIB \\@
 }
 SED
 try "ru_loader_more_lists" "loader lists: the versioned lists of dyld, DYLD_ROOT_PATH and GCONV_PATH" "$CLI" "$EDGE_CASES_BATS"
@@ -30150,6 +30223,24 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_enter_after_search_ui" "enter after a search with nothing to save keeps the editor" "$CLI" "$EGRESS_UI_BATS"
 
+# A search that matches no row: the line says only that nothing is to save.
+# The count of matched rows taken out of it says Space ticks a row there too.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s/^            if \[ [$]((_EGE_NPACK + _EGE_NHOST)) -gt 0 \]; then$/            if :; then/
+}
+SED
+try "vnext_egress_enter_nomatch_ui" "enter after a search that matches no row says only that nothing is to save" "$CLI" "$EGRESS_UI_BATS"
+
+# A host row of the file stands under a search that matches no pack, and
+# Space acts on it. Count the pack rows alone again: the line drops Space.
+cat > "$SED_TMP" << 'SED'
+/^_egress_picker_tui()/,/^}$/{
+  s/^            if \[ [$]((_EGE_NPACK + _EGE_NHOST)) -gt 0 \]; then$/            if [ "$_EGE_NPACK" -gt 0 ]; then/
+}
+SED
+try "vnext_egress_enter_nomatch_host_ui" "enter after a search that matches no pack says Space ticks a row" "$CLI" "$EGRESS_UI_BATS"
+
 # vNEXT: the session-end report looked up every host under "and N more" in
 # bash. A box can have thousands denied. The bound taken out fails the test
 # that counts the lookups.
@@ -30182,6 +30273,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "wd_caller_dir_reader" "a verb took its project from the folder cleat stands in" "$CLI" "$REGRESSIONS"
 
+# The physical folder of an inherited PWD of a dot not looked for among the
+# entries of its parent: bash 3.2 then refused every verb.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_from()/,/^}$/{
+  s|^  if \[\[ "\$_d" != /\* \]\]; then$|  if false; then|
+}
+SED
+try "wd_pwd_dot_walk" "an inherited PWD of a dot was refused under bash 3.2 instead of resolved" "$CLI" "$REGRESSIONS"
+
+# The entries of the parent whose name begins with a dot left out.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_caller_from()/,/^}$/{
+  s|^      for _c in \.\./\* \.\./\.\[!\.\]\* \.\./\.\.?\*; do$|      for _c in ../*; do|
+}
+SED
+try "wd_pwd_dot_hidden" "an inherited PWD of a dot was refused under bash 3.2 instead of resolved" "$CLI" "$REGRESSIONS"
+
 cat > "$SED_TMP" << 'SED'
 /^resolve_project()/,/^}$/{
   s|^    project="\$(_cleat_caller_dir)"$|    project="$(_cleat_caller_dir)"; project="${project:-$PWD}"|
@@ -30190,11 +30298,135 @@ SED
 try "wd_no_caller_refused" "a verb with no kept folder resolved its project as the root" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
-/^_refuse_root_workspace()/,/^}$/{
-  s|^  if \[\[ -n "\$1" && "\$1" -ef / \]\]; then$|  if false; then|
+/^_refuse_project_folder()/,/^}$/{
+  s|^  if \[\[ "\$dir" -ef / \]\]; then$|  if false; then|
 }
 SED
 try "wd_root_workspace" "cleat made a box of the root folder" "$CLI" "$REGRESSIONS"
+
+# The home folder: the refusal before the preflight taken out of main. A
+# shell, a login or a session then enters the box of the home folder.
+cat > "$SED_TMP" << 'SED'
+/^main()/,/^}$/{
+  /^  _refuse_launch_folder "\$cmd" "\$@"$/d
+}
+SED
+try "hf_launch_gate" "every verb that makes a box or starts a session in one ran in the home folder" "$CLI" "$REGRESSIONS"
+try "hf_launch_gate_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
+
+# The home folder asked by its path alone: a link to it is let through.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s|^  elif \[\[ -n "\${HOME-}" && "\$dir" -ef "\$HOME" \]\]; then$|  elif [[ -n "${HOME-}" \&\& "$dir" == "$HOME" ]]; then|
+}
+SED
+try "hf_home_identity" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A folder that holds the home folder asked by a plain prefix: a sibling
+# whose name begins with the home folder's name is refused.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$HOME" == "$dir"* ]]; then held=1; break 2; fi|
+}
+SED
+try "hf_holds_prefix" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+
+# A folder that holds the home folder asked by the text of its physical
+# path: a holder written with a doubled leading slash is let through.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s|^        if \[\[ "\$dir" -ef "\$hp" \]\]; then held=1; break 2; fi$|        if [[ "$hp" == "$(CDPATH='' cd -P -- "$dir" 2>/dev/null \&\& pwd -P)" ]]; then held=1; break 2; fi|
+}
+SED
+try "hf_holds_text" "a box was made of the home folder or of a folder that holds it" "$CLI" "$REGRESSIONS"
+try "hf_holds_text_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
+
+# HOME named through a link: the folders above HOME as it is written are
+# walked too. Walk the physical path alone: the folder that holds the link
+# gets its box.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  s| "\${HOME%/}"; do$|; do|
+}
+SED
+try "hf_holds_written_home" "a box was made of the folder that holds a link named in HOME" "$CLI" "$REGRESSIONS"
+
+# The line that names the box to remove taken out.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_project_folder()/,/^}$/{
+  /Remove the box that is there with/d
+}
+SED
+try "hf_rm_line" "every verb that makes a box or starts a session in one ran in the home folder" "$CLI" "$REGRESSIONS"
+
+# The create and the recreate of cleat egress off each ask on their own.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run()/,/^}$/{
+  /^  _refuse_project_folder "\$project" "\$box" || exit 1$/d
+}
+SED
+try "hf_cmd_run" "a create reached by another verb made a box of the home folder" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_off()/,/^}$/{
+  /^  _refuse_project_folder "\$project" "\${_BOX:-main}" || return 1$/d
+}
+SED
+try "hf_egress_off" "a create reached by another verb made a box of the home folder" "$CLI" "$REGRESSIONS"
+
+# cleat upgrade-claude refuses right after the project is resolved, before
+# the question and before the box is removed. Take that out: it removes the
+# box of the home folder and then the create refuses.
+cat > "$SED_TMP" << 'SED'
+/^cmd_upgrade_claude()/,/^}$/{
+  /^  _refuse_project_folder "\$project" main || exit 1$/d
+}
+SED
+try "hf_upgrade_claude" "cleat upgrade-claude removed the box of the home folder" "$CLI" "$REGRESSIONS"
+
+# cleat rm of a box of the home folder ends by saying to run cleat from a
+# project folder. Never take the project folder for refused: it names cleat
+# resume again.
+cat > "$SED_TMP" << 'SED'
+/^cmd_rm()/,/^}$/{
+  s/^    _refuse_project_folder "\$project" >\/dev\/null 2>&1 || refused=1$/    _refuse_project_folder "$project" >\/dev\/null 2>\&1 || true/
+}
+SED
+try "hf_rm_last_line" "cleat rm of the box of the home folder ended by naming cleat resume" "$CLI" "$REGRESSIONS"
+
+# A verb of the cleanup made to refuse: cleat stop from the home folder.
+cat > "$SED_TMP" << 'SED'
+/^_refuse_launch_folder()/,/^}$/{
+  s/^    start|resume|r|run|claude|shell|sh|login) ;;$/    start|resume|r|run|claude|shell|sh|login|stop) ;;/
+}
+SED
+try "hf_cleanup_verb" "the verbs that stop, list or remove a box of the home folder kept working" "$CLI" "$REGRESSIONS"
+try "hf_cleanup_verb_smoke" "from the home folder cleat and cleat shell refuse and cleat stop stops its box" "$CLI" "$SMOKE_BATS"
+
+# With no folder cleat can tell, a verb of a project stops. The box of an
+# egress verb named by an empty project when the refusal does not stop it.
+cat > "$SED_TMP" << 'SED'
+/^_egress_target_cname()/,/^}$/{
+  s/^  _p="\$(resolve_project)" || return 1$/  _p="$(resolve_project)"/
+}
+SED
+try "nk_egress_target" "with no folder it can tell no verb of a project goes on" "$CLI" "$SMOKE_BATS"
+
+# The folder of trust and untrust read as empty and the verb went on.
+cat > "$SED_TMP" << 'SED'
+/^_trust_target()/,/^}$/{
+  s/^\( *proj="\$(resolve_project "[^"]*")"\) || return 1$/\1/
+}
+SED
+try "nk_trust_target" "with no folder it can tell no verb of a project goes on" "$CLI" "$SMOKE_BATS"
+
+# cleat config read the project file under / with no folder.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s/^  local project; project="\$(resolve_project)" || exit 1$/  local project; project="$(_cleat_caller_dir)"/
+}
+SED
+try "nk_config_project" "with no folder it can tell no verb of a project goes on" "$CLI" "$SMOKE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^parse_global_flags()/,/^}$/{
@@ -30258,10 +30490,42 @@ try "wd_safe_env_perl5lib" "a file a bash cleat starts reads first could lie in 
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
-  s|^        if \[\[ "\$_w" != /\* |        if false \&\& [[ "$_w" != /* |
+  s|^          if \[\[ "\$_w" != /\* |          if false \&\& [[ "$_w" != /* |
 }
 SED
 try "wd_safe_env_perl5opt" "a file a bash cleat starts reads first could lie in the project" "$CLI" "$REGRESSIONS"
+
+# -Mlib= read as a module like any other -M: its folders are not judged.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  /^          \[Mm\]lib=\*) IFS=, read -r -a _l <<< "\${_w#?lib=}" || true ;;$/d
+}
+SED
+try "wd_safe_env_mlib" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
+
+# The folders of -Mlib= taken whole, not split at commas.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s|^          \[Mm\]lib=\*) IFS=, read |          [Mm]lib=*) IFS= read |
+}
+SED
+try "wd_safe_env_mlib_commas" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
+
+# -Mblib= read as a module like any other -M: its folder is not judged.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  /^          \[Mm\]blib=\*) _l=("\${_w#?blib=}") ;;$/d
+}
+SED
+try "wd_safe_env_mblib" "a folder of perl modules named by -Mblib= was not judged" "$CLI" "$REGRESSIONS"
+
+# PERLLIB left as it came.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_safe_env()/,/^}$/{
+  s| DYLD_ROOT_PATH GCONV_PATH PERLLIB \\$| DYLD_ROOT_PATH GCONV_PATH \\|
+}
+SED
+try "wd_safe_env_perllib" "a folder of perl modules named by -Mlib= or by PERLLIB could lie in the project" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_safe_env()/,/^}$/{
@@ -30283,6 +30547,14 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "wd_reexec_cd_back" "the restart after an update ran the new cleat from the folder" "$CLI" "$REGRESSIONS"
+
+# The folder of $BASH not judged: a bash the box wrote ran at the restart.
+cat > "$SED_TMP" << 'SED'
+/^_reexec_cli()/,/^}$/{
+  s|^    && \[\[ -n "\$(_cleat_safe_path "\$_rx_bdir" |    \&\& [[ -n "x$(_cleat_safe_path "$_rx_bdir" |
+}
+SED
+try "wd_reexec_bash_folder" "the restart after an update ran a bash from a folder the box writes" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
 /^_reexec_cli()/,/^}$/{
@@ -30369,6 +30641,29 @@ s|printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$CLEAT_RUN_DIR/\${cname}/hookbridge/\.b
 SED
 try "wd_helper_gen_bridge_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
+# The marker of the browser watcher of cleat login: written with the
+# generation, read by a later session and removed at the end of the login.
+cat > "$SED_TMP" << 'SED'
+/^cmd_login()/,/^}$/{
+  /^    ( umask 077; printf 'gen=%s\\n' "\$_HELPER_GEN" > "\$_login_marker" ) 2>\/dev\/null || true$/d
+}
+SED
+try "wd_helper_gen_login_marker" "the browser watcher of cleat login carried no generation" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_older_session_helpers_live()/,/^}$/{
+  s| "\$_rd"/\.login\.\* | |
+}
+SED
+try "wd_helper_gen_login_reader" "a session leaned on the helpers of a session from before the update" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_login()/,/^}$/{
+  /^  if \[ -n "\$_login_marker" \]; then rm -f "\$_login_marker" 2>\/dev\/null || true; fi$/d
+}
+SED
+try "wd_helper_gen_login_removed" "the browser watcher of cleat login carried no generation" "$CLI" "$REGRESSIONS"
+
 # The source guard of the working folder, on a planted cd and a planted read.
 cat > "$SED_TMP" << 'SED'
 /^cmd_logs()/,/^}$/{
@@ -30379,7 +30674,7 @@ try "wd_guard_planted_cd" "no cd and no read of the working folder outside the s
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_logs()/,/^}$/{
-  s|^  project="\$(resolve_project "\${1:-}")"$|  project="$(resolve_project "${1:-$PWD}")"|
+  s|^  project="\$(resolve_project "\${1:-}")" \|\| exit 1$|  project="$(resolve_project "${1:-$PWD}")" \|\| exit 1|
 }
 SED
 try "wd_guard_planted_read" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
@@ -30409,6 +30704,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "wd_guard_planted_exec_fd" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
+
+# An exec that opens the descriptor and starts a program on the same line,
+# after the cd of the settings read.
+cat > "$SED_TMP" << 'SED'
+/^_project_settings_snapshot()/,/^}$/{
+  s@^exec 8<"\./\$3" || exit 1$@exec 8<"./$3" cat "./$3" || exit 1@
+}
+SED
+try "wd_guard_planted_exec_fd_word" "no cd and no read of the working folder outside the shapes" "$CLI" "$REGRESSIONS"
 
 # Each helper a session leaves running started behind a cd into the project.
 cat > "$SED_TMP" << 'SED'
@@ -30465,10 +30769,34 @@ try "wd_smoke_loop_move" "no verb starts a tool in the project folder and each s
 
 cat > "$SED_TMP" << 'SED'
 /^cmd_sessions()/,/^}$/{
-  s|^  project="\$(resolve_project)"$|  project="$(resolve_project /)"|
+  s|^  project="\$(resolve_project)" \|\| exit 1$|  project="$(resolve_project /)" \|\| exit 1|
 }
 SED
 try "wd_smoke_loop_session_site" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+# The loop runs cleat kit <name>: a site that reads / for its project fails it.
+cat > "$SED_TMP" << 'SED'
+/^_kit_enable()/,/^}$/{
+  s|^  project="\$(resolve_project)" \|\| return 1$|  project="$(resolve_project /)" \|\| return 1|
+}
+SED
+try "wd_smoke_loop_kit_enable" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+# The loop runs cleat kit off: a site that reads / for its project fails it.
+cat > "$SED_TMP" << 'SED'
+/^_kit_disable()/,/^}$/{
+  s|^  project="\$(resolve_project)" \|\| return 1$|  project="$(resolve_project /)" \|\| return 1|
+}
+SED
+try "wd_smoke_loop_kit_off" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
+
+# The loop runs cleat egress off: a site that reads / for its project fails it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_egress_off()/,/^}$/{
+  s|^  project="\$(resolve_project)" \|\| return 1$|  project="$(resolve_project /)" \|\| return 1|
+}
+SED
+try "wd_smoke_loop_egress_off" "no verb starts a tool in the project folder and each still acts on it" "$CLI" "$SMOKE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_caller_from()/,/^}$/{
@@ -30699,6 +31027,23 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "open_words_fold" "every new line of round 2 fits 78 columns" "$CLI" "$OPEN_BATS"
+
+# Every sandbox of the engine cases counts the release news of the CLI under
+# test as seen, so no launch at a terminal stands at the hold of its first
+# showing. Take the count out of the sandbox egress-real.sh makes again at its
+# top level and of the one egress-engine.sh enters: a launch there would wait
+# for a key.
+cat > "$SED_TMP" << 'SED'
+/^seed_news_seen "/d
+SED
+try "f1_e2e_real_news_seen" "engine cases: every sandbox counts the release news of the CLI under test as seen" "$EGRESS_REAL" "$REPO_ROOT/test/unit/e2e_bottle.bats"
+
+cat > "$SED_TMP" << 'SED'
+/^setup()/,/^}$/{
+  /^  seed_news_seen "/d
+}
+SED
+try "f1_e2e_engine_news_seen" "engine cases: every sandbox counts the release news of the CLI under test as seen" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_bottle.bats"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

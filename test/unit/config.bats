@@ -3231,3 +3231,71 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   run bash -c 'ls -A "$1" 2>/dev/null | grep -v "^\." || true' _ "$CLEAT_CONFIG_DIR/approved"
   assert_output ""
 }
+
+# N1 and N4 of the check of round C: the copy takes what the user asked for,
+# never a difference of two reads of the file the box writes. The box takes
+# a pending line out between cleat's read of the file and its write.
+@test "config edit: a pending docker the box takes out before the write is not approved by --enable git" {
+  local d="$TEST_TEMP/edit7"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _EDIT_D="$d"
+  eval "_edit_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _edit_real_begin "$@"; printf '[caps]\nssh\n' > "$_EDIT_D/.cleat"; }
+  run cmd_config --project --enable git
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+}
+
+@test "config edit: a pending cpus the box takes out before the write is not approved by --memory" {
+  local d="$TEST_TEMP/edit8"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n[resources]\ncpus = 64\n' > .cleat
+  _EDIT_D="$d"
+  eval "_edit_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _edit_real_begin "$@"; printf '[caps]\nssh\n' > "$_EDIT_D/.cleat"; }
+  run cmd_config --project --memory 4g
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
+# The editor loads its ticks from the file, a pending docker among them. The
+# box takes docker out while the editor is open. The save approves the row
+# the user turned (git) and nothing it only loaded.
+@test "config edit: the editor approves the rows the user turned, not a pending line it loaded" {
+  local d="$TEST_TEMP/edit9"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _box_scope=""
+  _config_load "$d/.cleat" project "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run _config_editor_save "$d/.cleat" project "$d" "docker,git,ssh" default all 0 0 "" "" ""
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+}
+
+@test "config edit: --disable docker takes docker out of the copy when the box already took it out of the file" {
+  local d="$TEST_TEMP/edit10"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run cmd_config --project --disable docker
+  assert_success
+  assert_output --partial "docker disabled"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+}

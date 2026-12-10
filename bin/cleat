@@ -5123,13 +5123,10 @@ _config_put() {
   mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
   if stage="$(mktemp -d "$CLEAT_CONFIG_DIR/.stage.XXXXXX" 2>/dev/null)" \
      && cat > "$stage/${file##*/}" \
-     && _cfg_edit_keep "$file" "$stage/${file##*/}" \
      && mv -f "$stage/${file##*/}" "$(dirname "$file")/" 2>/dev/null; then
-    _cfg_edit_pair "$file" 1
     rm -rf "$stage" 2>/dev/null || true
     return 0
   fi
-  _cfg_edit_pair "$file" 0
   [[ -z "$stage" ]] || rm -rf "$stage" 2>/dev/null || true
   error "Could not write ${file/#${HOME}/~}"
   return 1
@@ -5199,8 +5196,7 @@ _write_caps_to_file() {
       preserved+="$line"$'\n'
     done < "$snap"
   fi
-  # Kept as the read half of an edit of cleat config (B-13), else removed.
-  _cfg_edit_read "$file" "$snap"
+  rm -f "$snap" 2>/dev/null
 
   # Write preserved content + new [caps] section
   {
@@ -5358,8 +5354,7 @@ _write_resources_to_file() {
       preserved+="$line"$'\n'
     done < "$snap"
   fi
-  # Kept as the read half of an edit of cleat config (B-13), else removed.
-  _cfg_edit_read "$file" "$snap"
+  rm -f "$snap" 2>/dev/null
 
   {
     if [[ -n "$preserved" ]]; then
@@ -42658,77 +42653,69 @@ _config_load_resource() {
 #
 # A write of cleat config to a project's .cleat is the user's: the same edit
 # goes into the file and into the approved copy, each on its own content. The
-# edit is what the write changed, section by section and by name: a
-# capability enabled or disabled, a memory or cpus set or cleared, a box
-# section made or dropped. So a line the box wrote in the same section stays
-# in the file and stays pending: the user approved what he turned, not the
-# line beside it. Each write is kept as a pair in a host-only folder: the
-# bytes the writer read (_cfg_edit_read, in place of removing its snapshot)
-# and the bytes it put (_cfg_edit_keep and _cfg_edit_pair, from _config_put).
-# _cfg_edit_end puts the difference of each pair into the copy. The project
-# file is never read again for it: a line the box writes around a write is in
-# both halves of a pair or in neither, so it is never approved. Setup is never
-# edited by cleat config.
+# edit is what the user asked for, kept as notes while the file is written: a
+# capability enabled or disabled (_cfg_edit_note add or del), a whole list
+# written by the generate (put), a memory or cpus set or cleared (res). The
+# editor notes the rows whose tick or value changed between its load and its
+# save. _cfg_edit_end applies the notes to the copy in the order they were
+# made. Neither the project file nor any read of it is the edit: the box can
+# write that file at any moment, so a line it wrote or took out before, during
+# or after the write is never approved and never kept approved. A line the
+# box wrote in the same section stays pending. Setup is never edited by
+# cleat config.
 _CFG_EDIT_ON=0
-_CFG_EDIT_FILE=""
 _CFG_EDIT_DIR=""
 _cfg_edit_begin() {                      # <project> <config file>
   _CFG_EDIT_ON=0
-  _CFG_EDIT_FILE=""
   _CFG_EDIT_DIR=""
   [[ -n "$1" && "$2" == "$(_project_proposal_file "$1")" ]] || return 0
   mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
   _CFG_EDIT_DIR="$(mktemp -d "$CLEAT_CONFIG_DIR/.edit.XXXXXX" 2>/dev/null)" || { _CFG_EDIT_DIR=""; return 0; }
-  _CFG_EDIT_FILE="$2"
   _CFG_EDIT_ON=1
 }
 
-# Whether an edit of <file> is being kept.
-_cfg_edit_of() {                         # <file>
-  [[ "$_CFG_EDIT_ON" == 1 && -n "$_CFG_EDIT_DIR" && "$1" == "$_CFG_EDIT_FILE" && -d "$_CFG_EDIT_DIR" ]]
-}
-
-# A writer is done with its snapshot <snap> of <file>: while an edit of that
-# file is kept, the snapshot becomes the read half of the next pair, else it
-# is removed.
-_cfg_edit_read() {                       # <file> <snap>
-  if _cfg_edit_of "$1" && mv -f "$2" "$_CFG_EDIT_DIR/read" 2>/dev/null; then return 0; fi
-  rm -f "$2" 2>/dev/null || true
+# One change the user made, kept while an edit of a project's .cleat is on:
+# add or del <name> in the capabilities of <section>, put the whole list
+# <names> (comma separated) there, or res <key> <value> in a resources
+# section (an empty value clears the key). Always rc 0.
+_cfg_edit_note() {                       # <op> <section> <name|names|key> [value]
+  [[ "$_CFG_EDIT_ON" == 1 && -n "$_CFG_EDIT_DIR" && -d "$_CFG_EDIT_DIR" ]] || return 0
+  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" >> "$_CFG_EDIT_DIR/notes" 2>/dev/null || true
   return 0
 }
 
-# _config_put has staged the bytes <staged> for <file>: kept as the put half
-# while a read half waits. Always rc 0.
-_cfg_edit_keep() {                       # <file> <staged>
-  if _cfg_edit_of "$1" && [[ -f "$_CFG_EDIT_DIR/read" ]]; then
-    cp "$2" "$_CFG_EDIT_DIR/wrote" 2>/dev/null || rm -f "$_CFG_EDIT_DIR/wrote" 2>/dev/null || true
-  fi
-  return 0
-}
-
-# _config_put has moved the bytes in (<ok> 1) or failed (0): the two halves
-# become pair N, or are dropped. A put with no read half (a header, a note)
-# makes no pair, so it approves nothing.
-_cfg_edit_pair() {                       # <file> <ok>
-  local n=0
-  _cfg_edit_of "$1" || return 0
-  if [[ "$2" == 1 && -f "$_CFG_EDIT_DIR/read" && -f "$_CFG_EDIT_DIR/wrote" ]]; then
-    while [[ -e "$_CFG_EDIT_DIR/$n.r" ]]; do n=$((n + 1)); done
-    mv -f "$_CFG_EDIT_DIR/wrote" "$_CFG_EDIT_DIR/$n.w" 2>/dev/null \
-      && mv -f "$_CFG_EDIT_DIR/read" "$_CFG_EDIT_DIR/$n.r" 2>/dev/null
-  fi
-  rm -f "$_CFG_EDIT_DIR/read" "$_CFG_EDIT_DIR/wrote" 2>/dev/null || true
+# The editor's rows as loaded: what its save compares the rows with, so that
+# only a row the user turned is approved. Set by each load of the editor for
+# <file> and <box>, spent by the save.
+_CFG_BASE_ON=0
+_CFG_BASE_FILE=""
+_CFG_BASE_BOX=""
+_CFG_BASE_CAPS=""
+_CFG_BASE_MEM=""
+_CFG_BASE_CPUS=""
+_config_base_set() {                     # <file> <box> <caps,> <memory> <cpus>
+  _CFG_BASE_ON=1
+  _CFG_BASE_FILE="$1"
+  _CFG_BASE_BOX="$2"
+  _CFG_BASE_CAPS="$3"
+  _CFG_BASE_MEM="$4"
+  _CFG_BASE_CPUS="$5"
+  case "$_CFG_BASE_MEM" in default|all) _CFG_BASE_MEM="" ;; esac
+  case "$_CFG_BASE_CPUS" in default|all) _CFG_BASE_CPUS="" ;; esac
   return 0
 }
 
 _cfg_edit_end() {                        # <project> <config file>
-  local project="$1" file="$2" dir n=0 st bf af copy secs s k b body_b body_a d_b d_a eff_b add rem cur new key vb va
+  local project="$1" dir st copy op s nm v b cur new base
   [[ "$_CFG_EDIT_ON" == 1 ]] || return 0
   _CFG_EDIT_ON=0
   dir="$_CFG_EDIT_DIR"
   _CFG_EDIT_DIR=""
-  _CFG_EDIT_FILE=""
   [[ -n "$dir" && -d "$dir" ]] || return 0
+  if [[ ! -s "$dir/notes" ]]; then
+    rm -rf "$dir" 2>/dev/null || true
+    return 0
+  fi
   _cfg_migrate
   if ! _cfg_containable "$project"; then
     _cfg_say_contained "$project"
@@ -42739,64 +42726,54 @@ _cfg_edit_end() {                        # <project> <config file>
     rm -rf "$dir" 2>/dev/null || true
     return 0
   fi
-  bf="$st/.before"
-  af="$st/.after"
   copy="$st/config"
   [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
-  # Each write in the order it was made: what it read against what it put.
-  while [[ -f "$dir/$n.r" && -f "$dir/$n.w" ]]; do
-  ( umask 077 && _cfg_canon "$dir/$n.r" "$_CFG_NO_APPROVAL" > "$bf" && _cfg_canon "$dir/$n.w" "$_CFG_NO_APPROVAL" > "$af" ) 2>/dev/null || true
-  n=$((n + 1))
-  secs="$( { _cfg_secs "$bf"; _cfg_secs "$af"; } | LC_ALL=C sort -u)"
-  for s in $secs; do
+  # Each change in the order it was made, on the copy alone.
+  while IFS=$'\t' read -r op s nm v; do
     case "$s" in
-      caps|box.*.caps) k=caps ;;
-      resources|box.*.resources) k=resources ;;
-      fork|box.*.fork) k=fork ;;
+      caps|box.*.caps|resources|box.*.resources) ;;
       *) continue ;;
     esac
-    b=""
-    case "$s" in box.*) b="${s#box.}"; b="${b%.*}" ;; esac
-    d_b=1
-    body_b="$(_cfg_sec "$bf" "$s")" || d_b=0
-    d_a=1
-    body_a="$(_cfg_sec "$af" "$s")" || d_a=0
-    [[ "$d_b|$body_b" != "$d_a|$body_a" ]] || continue
-    if [[ "$k" == resources ]]; then
+    if [[ "$op" == res ]]; then
+      case "$s" in *resources) ;; *) continue ;; esac
+      case "$nm" in memory|cpus) ;; *) continue ;; esac
       cur="$(_cfg_sec "$copy" "$s")" || cur=""
-      for key in memory cpus; do
-        vb="$(printf '%s\n' "$body_b" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
-        va="$(printf '%s\n' "$body_a" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
-        [[ "$vb" != "$va" ]] || continue
-        cur="$(printf '%s\n' "$cur" | CLEAT_AWK_K="$key" awk -F' = ' 'NF && $1 != ENVIRON["CLEAT_AWK_K"]')"
-        if [[ -n "$va" ]]; then cur="${cur:+$cur$'\n'}$key = $va"; fi
-      done
+      cur="$(printf '%s\n' "$cur" | CLEAT_AWK_K="$nm" awk -F' = ' 'NF && $1 != ENVIRON["CLEAT_AWK_K"]')"
+      if [[ -n "$v" ]]; then cur="${cur:+$cur$'\n'}$nm = $v"; fi
       if [[ -n "$cur" ]]; then _cfg_sec_put "$copy" "$s" "$cur"; else _cfg_sec_put "$copy" "$s" __drop__; fi
       continue
     fi
-    # A list section a box no longer declares: the box inherits again.
-    if [[ -n "$b" && $d_a -eq 0 ]]; then
-      _cfg_sec_put "$copy" "$s" __drop__
-      continue
-    fi
-    eff_b="$body_b"
-    if [[ $d_b -eq 0 && -n "$b" ]]; then eff_b="$(_cfg_sec "$bf" "$k")" || eff_b=""; fi
-    add="$(_cfg_nl_minus "$body_a" "$eff_b")"
-    rem="$(_cfg_nl_minus "$eff_b" "$body_a")"
+    case "$s" in *caps) ;; *) continue ;; esac
+    b=""
+    case "$s" in box.*) b="${s#box.}"; b="${b%.*}" ;; esac
+    # A box with no section of its own in the copy starts from what it
+    # inherits there.
     if ! cur="$(_cfg_sec "$copy" "$s")"; then
       cur=""
-      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" "$k")" || cur=""; fi
+      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || cur=""; fi
     fi
-    new="$(_cfg_nl_minus "$(printf '%s\n%s\n' "$cur" "$add" | awk 'NF' | LC_ALL=C sort -u)" "$rem")"
-    if [[ -z "$b" && -z "$new" ]]; then
+    case "$op" in
+      add) new="$(printf '%s\n%s\n' "$cur" "$nm" | awk 'NF' | LC_ALL=C sort -u)" ;;
+      del) new="$(_cfg_nl_minus "$cur" "$nm")" ;;
+      put) new="$(printf '%s\n' "${nm//,/$'\n'}" | awk 'NF' | LC_ALL=C sort -u)" ;;
+      *) continue ;;
+    esac
+    if [[ -z "$b" ]]; then
+      if [[ -n "$new" ]]; then _cfg_sec_put "$copy" "$s" "$new"; else _cfg_sec_put "$copy" "$s" __drop__; fi
+      continue
+    fi
+    # A box whose list is what it inherits inherits again, as the writer of
+    # the file has it. An empty list stays: it is a lockdown.
+    base="$(_cfg_sec "$copy" caps)" || base=""
+    base="$(printf '%s\n' "$base" | awk 'NF' | LC_ALL=C sort -u)"
+    new="$(printf '%s\n' "$new" | awk 'NF' | LC_ALL=C sort -u)"
+    if [[ -n "$new" && "$new" == "$base" ]]; then
       _cfg_sec_put "$copy" "$s" __drop__
     else
       _cfg_sec_put "$copy" "$s" "$new"
     fi
-  done
-  done
+  done < "$dir/notes"
   rm -rf "$dir" 2>/dev/null || true
-  rm -f "$bf" "$af" 2>/dev/null || true
   if ! ( umask 077 && _cfg_canon "$copy" "$copy" > "$copy.c" && mv -f "$copy.c" "$copy" ) 2>/dev/null; then
     rm -rf "$st" 2>/dev/null || true
     return 0
@@ -42840,6 +42817,22 @@ _config_editor_save() {
   _cfg_edit_begin "$project" "$config_file"
   _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
   _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w" || return 1
+  # What the copy takes: the rows the user turned since the editor loaded
+  # them. A save with no load of this file and box approves nothing.
+  if [[ "$_CFG_BASE_ON" == 1 && "$_CFG_BASE_FILE" == "$config_file" && "$_CFG_BASE_BOX" == "$_ebox" ]]; then
+    local _efin=",${final_caps[*]+${final_caps[*]}},"
+    _efin="${_efin// /,}"
+    for cap in "${KNOWN_CAPS[@]}"; do
+      case ",${_CFG_BASE_CAPS},|${_efin}" in
+        *,"$cap",*"|"*,"$cap",*) ;;
+        *,"$cap",*"|"*) _cfg_edit_note del "$_esec_caps" "$cap" ;;
+        *"|"*,"$cap",*) _cfg_edit_note add "$_esec_caps" "$cap" ;;
+      esac
+    done
+    if [[ "$mem_w" != "$_CFG_BASE_MEM" ]]; then _cfg_edit_note res "$_esec_res" memory "$mem_w"; fi
+    if [[ "$cpu_w" != "$_CFG_BASE_CPUS" ]]; then _cfg_edit_note res "$_esec_res" cpus "$cpu_w"; fi
+  fi
+  _CFG_BASE_ON=0
   _cfg_edit_end "$project" "$config_file"
   _config_note_sections_version "$config_file"
   # The home directory as ~ through the kit's helper. ${file/#$HOME/~} shows
@@ -42952,6 +42945,8 @@ _config_load() {                         # <config file> <scope> <project>
   _config_ring mem "${pair%%$'\t'*}" "${pair#*$'\t'}" $mem_ring
   pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "$_box_scope")"
   _config_ring cpu "${pair%%$'\t'*}" "${pair#*$'\t'}" $cpu_ring
+  _config_ticked
+  _config_base_set "$config_file" "$_box_scope" "$_CFG_T" "${_CFG_MEM[_CFG_MI]}" "${_CFG_CPU[_CFG_CI]}"
 
   # The Egress row's tick as loaded and as it stands. Nothing is written
   # before enter. Then only the egress flow the save hands off to writes it.
@@ -43165,6 +43160,9 @@ _config_generate_project() {
   if _ui_ask n "Write this .cleat?"; then
     _cfg_edit_begin "$project" "$target"
     _generate_project_cleat "$project" "$memory" "$cpus" "${caps[@]+"${caps[@]}"}" || return 1
+    _cfg_edit_note put caps "$(IFS=,; printf '%s' "${caps[*]+${caps[*]}}")"
+    _cfg_edit_note res resources memory "$memory"
+    _cfg_edit_note res resources cpus "$cpus"
     _cfg_edit_end "$project" "$target"
     success "Wrote ${target}"
     info "Approved as written. It applies from the next start of the project."
@@ -43231,6 +43229,7 @@ _config_picker_text() {
     # at all. It therefore needs the VM size just as much as the TUI does, or a
     # piped `memory 64g` saves a whole-VM ceiling in silence.
     vm_gb="$(_config_vm_gb)"
+    _config_base_set "$config_file" "$_box_scope" "$_active" "$mem" "$cpus"
   fi
 
   if [[ "$scope" == "project" ]]; then
@@ -43509,6 +43508,7 @@ cmd_config() {
     if [[ "$res_key" == "memory" ]]; then cur_mem="$write_val"; else cur_cpus="$write_val"; fi
     _cfg_edit_begin "$project" "$config_file"
     _WRITE_RES_SECTION="$_sec_res" _write_resources_to_file "$config_file" "$cur_mem" "$cur_cpus" || exit 1
+    _cfg_edit_note res "$_sec_res" "$res_key" "$write_val"
     _cfg_edit_end "$project" "$config_file"
     _config_note_sections_version "$config_file"
     if [[ -n "$write_val" ]]; then
@@ -43586,6 +43586,7 @@ cmd_config() {
       fi
       _cfg_edit_begin "$project" "$config_file"
       _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}" || exit 1
+      _cfg_edit_note add "$_sec_caps" "$cap_name"
       _cfg_edit_end "$project" "$config_file"
       success "${cap_name} enabled"
       echo -e "    ${DIM}$(_cap_description "$cap_name")${RESET}"
@@ -43602,6 +43603,7 @@ cmd_config() {
       done
       _cfg_edit_begin "$project" "$config_file"
       _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${new_caps[@]+"${new_caps[@]}"}" || exit 1
+      _cfg_edit_note del "$_sec_caps" "$cap_name"
       _cfg_edit_end "$project" "$config_file"
       success "${cap_name} disabled"
     fi

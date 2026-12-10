@@ -31683,35 +31683,50 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_headline_bare_only_trust" "cmd_trust: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
 
-# The edit of cleat config taken from the copy, not from the file before it:
-# a box-written name in the same section is approved with the user's.
+# The edit of cleat config taken as the whole list cleat read from the file
+# instead of the name the user enabled: a box-written name in the same
+# section is approved with the user's. So is one the box took out of the file
+# after cleat read it (N1 of the check of round C, fix 1).
 cat > "$SED_TMP" << 'SED'
-/^_cfg_edit_end()/,/^}$/{
-  s@^    eff_b="\$body_b"$@    eff_b="$(_cfg_sec "$copy" "$s")"@
-}
+s@^      _cfg_edit_note add "[$]_sec_caps" "[$]cap_name"$@      _cfg_edit_note put "$_sec_caps" "$(IFS=,; printf "%s" "${current_caps[*]}")"@
 SED
 try "c_edit_takes_box_line" "config edit: --enable git approves git while a box-written docker" "$CLI" "$CONFIG_BATS"
+try "c_edit_enable_from_read" "config edit: a pending docker the box takes out before the write" "$CLI" "$CONFIG_BATS"
 
-# F1 of the check of round C: the put half of an edit read from the project
-# file after the write, where the box may have written in between.
+# --memory approves both keys as cleat read them from the file: a cpus the
+# box took out after that read is approved (N1).
+cat > "$SED_TMP" << 'SED'
+s@^    _cfg_edit_note res "[$]_sec_res" "[$]res_key" "[$]write_val"$@    _cfg_edit_note res "$_sec_res" memory "$cur_mem"; _cfg_edit_note res "$_sec_res" cpus "$cur_cpus"@
+SED
+try "c_edit_memory_both_keys" "config edit: a pending cpus the box takes out before the write" "$CLI" "$CONFIG_BATS"
+
+# The editor's save compares its rows with nothing loaded: every ticked row
+# is approved, a pending line it loaded from the file among them (N1).
+cat > "$SED_TMP" << 'SED'
+s@^      case ",[$]{_CFG_BASE_CAPS},|[$]{_efin}" in$@      case ",,|${_efin}" in@
+SED
+try "c_edit_editor_no_base" "config edit: the editor approves the rows the user turned" "$CLI" "$CONFIG_BATS"
+
+# --disable takes the name out of the copy only when the file still held
+# it, the difference of two reads: a box that took docker out of the file
+# keeps it approved (N4).
+cat > "$SED_TMP" << 'SED'
+s@^      _cfg_edit_note del "[$]_sec_caps" "[$]cap_name"$@      case " ${current_caps[*]} " in *" $cap_name "*) _cfg_edit_note del "$_sec_caps" "$cap_name" ;; esac@
+SED
+try "c_edit_disable_by_diff" "config edit: --disable docker takes docker out of the copy when the box" "$CLI" "$CONFIG_BATS"
+
+# The edit read from the project file at its end, where the box may have
+# written after cleat's write or before its read: the file's names are
+# approved (F1 of the check of round C).
 cat > "$SED_TMP" << 'SED'
 /^_cfg_edit_end()/,/^}$/{
-  s@ && _cfg_canon "[$]dir/[$]n.w" "[$]_CFG_NO_APPROVAL" > "[$]af" ) 2>/dev/null || true$@ \&\& _cfg_canon "$file" "$_CFG_NO_APPROVAL" > "$af" ) 2>/dev/null || true@
+  s@^  copy="[$]st/config"$@  copy="$st/config"; _read_caps_from_file "$2" | while IFS= read -r l; do printf "add\\tcaps\\t%s\\t\\n" "$l"; done >> "$dir/notes"@
 }
 SED
-try "c_edit_reread_after_write" "config edit: a line the box writes right after the write of cleat config" "$CLI" "$CONFIG_BATS"
+try "c_edit_reread_after_write" "config edit: a line the box writes" "$CLI" "$CONFIG_BATS"
 
-# The read half taken at the start of the edit instead of from the writer's
-# own read: a line the box writes before the writer reads is approved.
-cat > "$SED_TMP" << 'SED'
-/^_cfg_edit_read()/,/^}$/{
-  s@^  if _cfg_edit_of "[$]1" && mv -f "[$]2" "[$]_CFG_EDIT_DIR/read" 2>/dev/null; then return 0; fi$@  if _cfg_edit_of "$1" \&\& [[ -f "$_CFG_EDIT_DIR/first" ]] \&\& cp "$_CFG_EDIT_DIR/first" "$_CFG_EDIT_DIR/read"; then rm -f "$2"; return 0; fi@
-}
-/^_cfg_edit_begin()/,/^}$/{
-  s@^  _CFG_EDIT_ON=1$@  _CFG_EDIT_ON=1; cp "$2" "$_CFG_EDIT_DIR/first" 2>/dev/null || true@
-}
-SED
-try "c_edit_read_at_begin" "config edit: a line the box writes before the writer reads the file" "$CLI" "$CONFIG_BATS"
+# c_edit_read_at_begin is retired (fix 2 of round C): the read half it moved
+# no longer exists. The edit is the user's notes, never a read of the file.
 
 # cleat trust --show prints the box's bytes raw on a terminal.
 cat > "$SED_TMP" << 'SED'

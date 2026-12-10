@@ -1623,6 +1623,65 @@ EOF
   assert [ "$_UI_T" -le 78 ]
 }
 
+# m8 of the repair: the guard row is red only when the exec of the session
+# carries the value 1, Cleat's or the user's own. A value of the user's other
+# than 1 is kept, so Claude Code still asks: the row says so in amber.
+_emd_guard_row() {                       # <value args...>
+  mkdir -p "$TEST_TEMP/project"
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps "$TEST_TEMP/project"
+  _RESOLVED_ENV_ARGS=("$@")
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+  assert_success
+  EMD_ROW="$(grep 'guard:' <<< "$output")"
+}
+
+@test "even-more-dangerous: the guard row is red only when the exec carries the value 1" {
+  local red amber
+  red="$(echo -e "${RED}${BOLD}even-more-dangerous")"
+  amber="$(echo -e "${AMBER}${BOLD}even-more-dangerous")"
+  # Cleat's own 1 and the user's own 1.
+  _emd_guard_row
+  run printf '%s' "$EMD_ROW"
+  assert_output --partial "$red"
+  assert_output --partial "(risky rm and Chrome actions run unasked)"
+  _emd_guard_row -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+  run printf '%s' "$EMD_ROW"
+  assert_output --partial "$red"
+  assert_output --partial "run unasked"
+  # The user's own other value, from his variables or from the box, the
+  # last one of the exec line winning.
+  local v
+  for v in 0 "" true; do
+    _emd_guard_row -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=$v"
+    run printf '%s' "$EMD_ROW"
+    assert_output --partial "$amber"
+    assert_output --partial "(your own value kept: the prompt stays)"
+    refute_output --partial "unasked"
+  done
+  _emd_guard_row -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" -e "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0"
+  run printf '%s' "$EMD_ROW"
+  assert_output --partial "your own value kept"
+  mock_docker_inspect "PATH=/usr/bin
+CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0"
+  _emd_guard_row
+  run printf '%s' "$EMD_ROW"
+  assert_output --partial "your own value kept"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$EMD_ROW"
+  _ui_width "$output"
+  assert [ "$_UI_T" -le 78 ]
+}
+
+@test "even-more-dangerous: the summary leaves the pair of the exec to exec_claude" {
+  mkdir -p "$TEST_TEMP/project"
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps "$TEST_TEMP/project"
+  _EMD_ENV=()
+  _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project" >/dev/null 2>&1
+  run printf '%s' "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}"
+  assert_output ""
+}
+
 # The default (E4 of its job): off. With no config and no --cap the capability
 # is off, so Claude Code's prompt before a dangerous rm stays.
 @test "even-more-dangerous: off by default, with no config and no --cap" {

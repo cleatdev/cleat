@@ -8535,20 +8535,35 @@ _EMD_VAR="CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 # The -e pair a session's exec carries for the switch, in _EMD_ENV: empty with
 # the capability off. A value the user gave the variable himself is left as he
 # gave it: one from the env file, the project env file, --env-file or --env
-# rides _RESOLVED_ENV_ARGS on the same exec line. One the box was created
-# with is in its frozen Config.Env, which an exec -e would override. Either
-# way nothing is added. The exec line puts this pair before the user's, so the
-# user's would still win if both were there.
+# rides _RESOLVED_ENV_ARGS on the same exec line (the last one wins, as on the
+# exec). One the box was created with is in its frozen Config.Env, which an
+# exec -e would override. Either way nothing is added. _EMD_OWN is 1 when the
+# exec carries a value of the user's other than 1: Claude Code then keeps its
+# prompt, which the launch summary says in amber instead of its red line.
 _EMD_ENV=()
+_EMD_OWN=0
 _emd_exec_env() {                        # <cname>
   _EMD_ENV=()
+  _EMD_OWN=0
   cap_is_active even-more-dangerous || return 0
-  local a told
+  local a told v="" have=0
   for a in "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"; do
-    case "$a" in "$_EMD_VAR"=*) return 0 ;; esac
+    case "$a" in "$_EMD_VAR"=*) v="${a#*=}"; have=1 ;; esac
   done
-  told="$(docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || told=""
-  case $'\n'"$told" in *$'\n'"$_EMD_VAR"=*) return 0 ;; esac
+  if [[ "$have" == 0 ]]; then
+    told="$(docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || told=""
+    told=$'\n'"$told"
+    case "$told" in
+      *$'\n'"$_EMD_VAR"=*)
+        v="${told#*$'\n'"$_EMD_VAR"=}"
+        v="${v%%$'\n'*}"
+        have=1 ;;
+    esac
+  fi
+  if [[ "$have" == 1 ]]; then
+    [[ "$v" == 1 ]] || _EMD_OWN=1
+    return 0
+  fi
   _EMD_ENV=(-e "${_EMD_VAR}=1")
 }
 
@@ -9999,7 +10014,13 @@ _print_caps() {
     # The words say what runs without Claude Code's prompt. The switch of
     # even-more-dangerous reaches past rm, as Claude Code's own two warnings
     # at its start say.
-    echo -e "${indent}  ${DIM}guard:${RESET}    ${RED}${BOLD}${s}${RESET} ${DIM}(risky rm and Chrome actions run unasked)${RESET}"
+    # Red only when the exec carries the value 1, Cleat's or the user's own.
+    # A value of the user's other than 1 is kept, so Claude Code still asks.
+    if [[ "$_EMD_OWN" == 1 ]]; then
+      echo -e "${indent}  ${DIM}guard:${RESET}    ${AMBER}${BOLD}${s}${RESET} ${AMBER}(your own value kept: the prompt stays)${RESET}"
+    else
+      echo -e "${indent}  ${DIM}guard:${RESET}    ${RED}${BOLD}${s}${RESET} ${DIM}(risky rm and Chrome actions run unasked)${RESET}"
+    fi
   fi
 }
 
@@ -10080,6 +10101,11 @@ _print_summary_block() {
       printf '  %bAccount:%b    %b%s%b\n' "$DIM" "$RESET" "$BLUE" "$_summary_acct" "$RESET"
     fi
   fi
+  # What the exec of this session will carry for the rm switch, for the
+  # colour and the words of the guard row. The pair itself stays local here:
+  # exec_claude reads it again for the exec.
+  local _EMD_ENV=()
+  _emd_exec_env "$cname"
   _print_caps "  " "Caps:" "       "
   # Claude Code's switch of the rm prompt does nothing while a hook of the
   # user's for PermissionRequest reaches the box. One line says so.

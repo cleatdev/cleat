@@ -31101,17 +31101,58 @@ try "a2_x1_off_carries_nothing" "even-more-dangerous: with the capability off th
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_exec_env()/,/^}$/{
-  s/^    case "\$a" in "\$_EMD_VAR"=\*) return 0 ;; esac$/    case "$a" in "$_EMD_VAR"=*) : ;; esac/
+  s/^    case "\$a" in "\$_EMD_VAR"=\*) v="\${a#\*=}"; have=1 ;; esac$/    case "$a" in "$_EMD_VAR"=*) : ;; esac/
 }
 SED
 try "a2_x1_user_value_kept" "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" "$CLI" "$EXEC_CLAUDE_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_exec_env()/,/^}$/{
-  /^  case \$'\\n'"\$told" in/d
+  /^        have=1 ;;$/d
 }
 SED
 try "a2_x1_box_value_kept" "even-more-dangerous: a value the box was created with is left as it is" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# m8 of the repair: the guard row of the launch summary is red only when the
+# exec carries the value 1. A value of the user's other than 1 is kept and the
+# row says so in amber. Each break leaves a red row over a kept 0.
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s@^    if \[\[ "[$]_EMD_OWN" == 1 \]\]; then$@    if false; then@
+}
+SED
+try "a2_z4_red_only_on_one" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s@^    \[\[ "[$]v" == 1 \]\] || _EMD_OWN=1$@    :@
+}
+SED
+try "a2_z4_own_value_read" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  /^  _emd_exec_env "[$]cname"$/d
+}
+SED
+try "a2_z4_summary_reads_exec" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
+
+# The summary reads the pair in a local of its own, so a session whose
+# exec_claude did not read it carries nothing (the e2e bite
+# switch-not-on-the-exec drops that read).
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  /^  local _EMD_ENV=()$/d
+}
+SED
+try "a2_z4_summary_pair_local" "even-more-dangerous: the summary leaves the pair of the exec to exec_claude" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s@"[$]_EMD_VAR"=\*) v="[$]{a#\*=}"; have=1 ;;@"$_EMD_VAR"=*) [[ "$have" == 1 ]] || v="${a#*=}"; have=1 ;;@
+}
+SED
+try "a2_z4_last_value_wins" "even-more-dangerous: the guard row is red only when the exec carries the value 1" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
 s/^    --label "sh.cleat.config-hash=\$config_hash"$/    --label "sh.cleat.config-hash=$config_hash" -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1/

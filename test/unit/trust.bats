@@ -1893,6 +1893,64 @@ _v160() {
   assert_failure
 }
 
+# Y8 of the lead's rulings: an upgrade of more than a few projects says one
+# dim line before it starts, on stderr, never into a stdout a script reads.
+@test "upgrade: more than a few projects say one dim line on stderr first, fewer say nothing" {
+  _up_setup
+  local a="$TEST_TEMP/up8a" b="$TEST_TEMP/up8b" c="$TEST_TEMP/up8c"
+  mkdir -p "$a" "$b" "$c"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\nssh\n' > "$b/.cleat"
+  printf '[caps]\nenv\n' > "$c/.cleat"
+  _v160 trust "$a"
+  _v160 trust "$b"
+  _v160 trust "$c"
+  cp "$CLEAT_TRUST_FILE" "$TEST_TEMP/trust.keep"
+  _CFG_MIGRATE_SAY_OVER=2
+  _cfg_migrate > "$TEST_TEMP/m.out" 2> "$TEST_TEMP/m.err"
+  run cat "$TEST_TEMP/m.out"
+  assert_output ""
+  run sed $'s/\033\\[[0-9;]*m//g' "$TEST_TEMP/m.err"
+  assert_output "  ▸ Moving the approvals of 3 projects to the new store, once."
+  # Three projects under a bound of three: nothing is said.
+  rm -rf "$CLEAT_CONFIG_DIR/approved"
+  cp "$TEST_TEMP/trust.keep" "$CLEAT_TRUST_FILE"
+  _CFG_MIGRATE_SAY_OVER=3
+  run _cfg_migrate
+  assert_output ""
+  run _copy_of "$c"
+  assert_output "$(printf '[caps]\nenv')"
+}
+
+# Y8: a cleat whose wait for the lock of a running upgrade ends while the old
+# rows are not all moved asks nothing and writes no approval: a no or an
+# untrust of a project not moved yet would be lost or undone when the
+# upgrade reaches it.
+@test "upgrade: a cleat whose wait for a running upgrade ends asks nothing and writes no approval" {
+  _up_setup
+  local p="$TEST_TEMP/up8w"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _v160 trust "$p"
+  printf '[caps]\ngit\ndocker\n' > "$p/.cleat"
+  eval "_y8_real_take() $(declare -f _open_lock_take | sed 1d)"
+  _open_lock_take() { case "$1" in */.migrate.lock) return 1 ;; esac; _y8_real_take "$@"; }
+  _person
+  run resolve_caps "$p" <<< "y"
+  assert_output --partial "Another cleat is moving approvals to the new store"
+  refute_output --partial "Trust this project"
+  run cmd_untrust "$p"
+  assert_failure
+  assert_output --partial "Try again in a moment"
+  run cmd_trust --yes "$p"
+  assert_failure
+  assert_output --partial "Try again in a moment"
+  run test -e "$CLEAT_CONFIG_DIR/approved/$(printf '%s' "$p" | _md5 | awk '{print $1}')"
+  assert_failure
+  run test -f "$CLEAT_TRUST_FILE"
+  assert_success
+}
+
 @test "upgrade: host variables v1.6.0 approved carry with their names" {
   _up_setup
   local p="$TEST_TEMP/up10"

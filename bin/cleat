@@ -7982,9 +7982,24 @@ _cfg_snapshot() {                        # <project>
 }
 
 _cfg_snap_drop() {
+  if [[ -n "$_CFG_SNAP" && "${_READ_HELD_FILE:-}" == "$_CFG_SNAP" ]]; then
+    _READ_HELD_FILE=""
+    _READ_HELD=""
+  fi
   if [[ -n "$_CFG_SNAP" ]]; then rm -f "$_CFG_SNAP" 2>/dev/null || true; fi
   _CFG_SNAP=""
   _CFG_SNAP_STATE=""
+}
+
+# Every read of the snapshot through _read_bounded gets the bytes read here
+# once, kept with a mark so a last newline is not lost, until _cfg_snap_drop.
+_cfg_hold_snap() {
+  local t rc=0
+  [[ -n "$_CFG_SNAP" && -f "$_CFG_SNAP" ]] || return 0
+  { t="$(cat -- "$_CFG_SNAP" && printf x)" || rc=$?; } 2>/dev/null
+  [[ $rc -eq 0 ]] || return 0
+  _READ_HELD="${t%x}"
+  _READ_HELD_FILE="$_CFG_SNAP"
 }
 
 # W8: a refused snapshot.
@@ -8276,16 +8291,32 @@ _cfg_decline() {                         # <project>
 # left as it is, so a run that was cut off finishes without losing or
 # doubling anything. Every verb that reads or writes the store runs it
 # first.
+# More projects than this to move: one dim line says so before the upgrade
+# starts (Y8 of the lead's rulings). A test sets it.
+_CFG_MIGRATE_SAY_OVER=5
+# 1 when another cleat held the lock of the upgrade for the whole wait while
+# the trust file was still there: its rows are not all moved yet. Then this
+# process asks nothing and writes no approval (_cfg_migrate_busy).
+_CFG_MIGRATE_BUSY=0
 _cfg_migrate() {
-  local root="$CLEAT_CONFIG_DIR/approved" lock owner projects p
+  local root="$CLEAT_CONFIG_DIR/approved" lock owner projects p n rc=0
   [[ -f "$CLEAT_TRUST_FILE" && ! -L "$CLEAT_TRUST_FILE" ]] || return 0
   ( umask 077 && mkdir -p "$root" ) 2>/dev/null || return 0
   [[ -d "$root" && ! -L "$root" ]] || return 0
   lock="$root/.migrate.lock"
-  _open_lock_take "$lock" 30 || return 0
+  _open_lock_take "$lock" 30 || rc=$?
+  if [[ $rc -ne 0 ]]; then
+    if [[ $rc -eq 1 && -f "$CLEAT_TRUST_FILE" ]]; then _CFG_MIGRATE_BUSY=1; fi
+    return 0
+  fi
+  _CFG_MIGRATE_BUSY=0
   owner="$_OPEN_TAKEN_OWNER"
   if [[ -f "$CLEAT_TRUST_FILE" && ! -L "$CLEAT_TRUST_FILE" ]]; then
     projects="$(awk -F'\t' '/^#/ { next } NF >= 2 { print $1 }' "$CLEAT_TRUST_FILE" 2>/dev/null | LC_ALL=C sort -u)"
+    n="$(printf '%s\n' "$projects" | awk 'NF' | awk 'END { print NR }')"
+    if [[ "$n" -gt "$_CFG_MIGRATE_SAY_OVER" ]]; then
+      _ui_say info "${DIM}Moving the approvals of ${n} projects to the new store, once.${RESET}" >&2
+    fi
     while IFS= read -r p; do
       [[ -n "$p" ]] || continue
       _cfg_migrate_one "$p" || true
@@ -8299,6 +8330,21 @@ _cfg_migrate() {
 
 # Between two projects of the upgrade. Nothing: a test ends the process here.
 _cfg_migrate_between() { :; }
+
+# Whether another cleat is still moving the old approvals (_CFG_MIGRATE_BUSY).
+# Each project's store is moved whole, so a reader sees a project moved or not
+# moved yet, never half of one. Until the upgrade ends nothing here asks or
+# writes an approval: a no or an untrust of a project not moved yet would be
+# undone or lost when the upgrade reaches it. With <say>, one line says so
+# (warn at a launch, error for a verb that would write).
+_cfg_migrate_busy() {                    # [warn|error]
+  [[ "$_CFG_MIGRATE_BUSY" == 1 ]] || return 1
+  case "${1:-}" in
+    warn) _ui_say warn "Another cleat is moving approvals to the new store. Nothing new applies to this start." ;;
+    error) _ui_say error "Another cleat is moving approvals to the new store. Try again in a moment." ;;
+  esac
+  return 0
+}
 
 # One project of the upgrade. A row whose hash matches today's file carries
 # what it approved: the caps section and the host variable names, the setup
@@ -8315,6 +8361,11 @@ _cfg_migrate_one() {                     # <project>
   _cfg_dir "$p"
   if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then return 0; fi
   _cfg_snapshot "$p" || return 0
+  # The snapshot is a host-only copy nothing writes and smaller than every
+  # bound its readers take, so each of the many reads of it below gets its
+  # bytes from one read (Y8 of the lead's rulings): the same bytes, no fork
+  # a read. _cfg_snap_drop lets them go.
+  _cfg_hold_snap
   rows="$(CLEAT_AWK_P="$p" awk -F'\t' '
     BEGIN { p = ENVIRON["CLEAT_AWK_P"] }
     /^#/ { next }
@@ -8750,6 +8801,11 @@ _resolve_project_config() {              # <project> <prompt|readonly>
     return 0
   fi
   _cfg_migrate
+  if _cfg_migrate_busy; then
+    [[ "$mode" == readonly ]] || _cfg_migrate_busy warn
+    _cfg_setup_state "$project" "$box"
+    return 0
+  fi
   _cfg_dir "$project"
   if ! _cfg_snapshot "$project"; then
     [[ "$mode" == readonly ]] || _cfg_say_refused "$project"
@@ -42911,8 +42967,8 @@ _cfg_edit_end() {                        # <project> <config file>
     return 0
   fi
   _cfg_migrate
-  if ! _cfg_containable "$project"; then
-    _cfg_say_contained "$project"
+  if _cfg_migrate_busy error || ! _cfg_containable "$project"; then
+    [[ "$_CFG_MIGRATE_BUSY" == 1 ]] || _cfg_say_contained "$project"
     rm -rf "$dir" 2>/dev/null || true
     return 0
   fi
@@ -44002,6 +44058,7 @@ cmd_trust() {
     _trust_print_list
     return 0
   fi
+  if _cfg_migrate_busy error; then exit 1; fi
 
   local _t project box
   _t="$(_trust_target "${pos_args[@]+"${pos_args[@]}"}")" || exit 1
@@ -44282,6 +44339,7 @@ cmd_untrust() {
   fi
   # The old rows go into the store first, then the store goes whole.
   _cfg_migrate
+  if _cfg_migrate_busy error; then exit 1; fi
   _cfg_dir "$project"
   root="$CLEAT_CONFIG_DIR/approved"
   if [[ -d "$_CFG_D" && ! -L "$_CFG_D" ]]; then

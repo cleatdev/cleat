@@ -31897,7 +31897,7 @@ try "c_edit_reread_after_write" "config edit: a line the box writes" "$CLI" "$CO
 # cleat trust --show prints the box's bytes raw on a terminal.
 cat > "$SED_TMP" << 'SED'
 /^_trust_print_lines()/,/^}$/{
-  s@^      echo -e "\$1\$(_sanitize_repo_str "\$line")"$@      printf '%s%s\\n' "$1" "$line"@
+  s@^    echo -e "\$1\$(_sanitize_repo_str "\$line")"$@    printf '%s%s\\n' "$1" "$line"@
 }
 SED
 try "c_show_raw" "show: the copy, what waits and the approved setup, box text made safe" "$CLI" "$TRUST_BATS"
@@ -32050,6 +32050,33 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y7_show_raw_on_pipe" "show: the copy, what waits and the approved setup" "$CLI" "$TRUST_BATS"
+
+# Y8 of the lead's rulings on round C: an upgrade of more than a few projects
+# says one dim line on stderr before it starts.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^      _ui_say info "[$]{DIM}Moving the approvals of [$]{n} projects to the new store, once.[$]{RESET}" >&2$@      :@
+}
+SED
+try "c_y8_say_dropped" "upgrade: more than a few projects say one dim line" "$CLI" "$TRUST_BATS"
+
+# Y8: the line said on stdout, which a script reads.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^      _ui_say info "[$]{DIM}Moving the approvals of [$]{n} projects to the new store, once.[$]{RESET}" >&2$@      _ui_say info "${DIM}Moving the approvals of ${n} projects to the new store, once.${RESET}"@
+}
+SED
+try "c_y8_say_on_stdout" "upgrade: more than a few projects say one dim line" "$CLI" "$TRUST_BATS"
+
+# Y8: a wait for a running upgrade that ends is taken for an upgrade done:
+# the launch asks and an untrust or an approval is written while the old
+# rows are not all moved.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^    if \[\[ [$]rc -eq 1 && -f "[$]CLEAT_TRUST_FILE" \]\]; then _CFG_MIGRATE_BUSY=1; fi$@    :@
+}
+SED
+try "c_y8_busy_ignored" "upgrade: a cleat whose wait for a running upgrade ends" "$CLI" "$TRUST_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

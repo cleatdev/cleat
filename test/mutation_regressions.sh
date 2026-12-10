@@ -726,9 +726,9 @@ try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .clea
 # resume) went with its code. Put a hook back with the capability on, as the
 # old injection did: the test of the overlay fails.
 cat > "$SED_TMP" << 'SED'
-s@^        _stripped="\$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "\${HOME}/.claude/settings.json" 2>/dev/null)" || true$@        _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true; cap_is_active unsafe-rm \&\& _stripped="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_stripped")"@
+s@^        _stripped="\$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "\${HOME}/.claude/settings.json" 2>/dev/null)" || true$@        _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true; cap_is_active even-more-dangerous \&\& _stripped="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_stripped")"@
 SED
-try "a2_x2_no_hook_at_create" "run: --cap unsafe-rm writes no PermissionRequest hook into the box settings overlay" "$CLI" "$CAPABILITIES_BATS"
+try "a2_x2_no_hook_at_create" "run: --cap even-more-dangerous writes no PermissionRequest hook into the box settings overlay" "$CLI" "$CAPABILITIES_BATS"
 
 # The empty/root-HOME guard in _docker_pool_is_vm: without it an empty HOME
 # degenerates the Lima anchor to /.colima/* and reopens the over-match. Remove
@@ -31091,16 +31091,19 @@ try "a2_x1_never_on_docker_run" "even-more-dangerous: the box is created without
 # overlay without it at its next session, with the capability on and with no
 # recreate. Put the hook back on the refresh with the capability on, as the
 # old re-injection did: the resume test and the start regression fail.
+# The mutant asks for the capability by the name the active list holds
+# (even-more-dangerous). Asked by its old name it put nothing back and read
+# MISSED in e1a, since the old name is read as the new one.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active unsafe-rm \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
 }
 SED
 try "a2_x2_old_hook_gone_at_resume" "resume: a box an older Cleat started with the unsafe-rm hook loses it at its next session, the capability on" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active unsafe-rm \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
 }
 SED
 try "a2_x2_old_hook_gone_at_start" "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" "$CLI" "$REGRESSIONS"

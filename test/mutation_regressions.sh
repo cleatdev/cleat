@@ -721,10 +721,10 @@ SED
 try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
 
 # vnext unsafe-rm, since A2: the capability writes no PermissionRequest hook at
-# create (Claude Code's switch rides the exec, and any such hook turns it off).
+# create (Claude Code's switch rides the exec. Any such hook turns it off).
 # The three entries of the old hook (injected, requires a removal, survives a
 # resume) went with its code. Put a hook back with the capability on, as the
-# old injection did, and the test of the overlay fails.
+# old injection did: the test of the overlay fails.
 cat > "$SED_TMP" << 'SED'
 s@^        _stripped="\$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "\${HOME}/.claude/settings.json" 2>/dev/null)" || true$@        _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true; cap_is_active unsafe-rm \&\& _stripped="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_stripped")"@
 SED
@@ -31088,7 +31088,7 @@ SED
 try "a2_x1_never_on_docker_run" "even-more-dangerous: the box is created without the switch in its own environment" "$CLI" "$EXEC_CLAUDE_BATS"
 
 # X2 of A2: a box an older Cleat started with the unsafe-rm hook gets an
-# overlay without it at its next session, with the capability on, and no
+# overlay without it at its next session, with the capability on and with no
 # recreate. Put the hook back on the refresh with the capability on, as the
 # old re-injection did: the resume test and the start regression fail.
 cat > "$SED_TMP" << 'SED'

@@ -8455,7 +8455,7 @@ cap_is_active() {
 
 # Claude Code's own switch for the prompt it keeps before an rm it calls
 # dangerous, even with permissions off (concept/42). The capability sets it in
-# the environment of the exec that starts claude for a session, and nowhere
+# the environment of the exec that starts claude for a session. Nowhere
 # else: a value in the container's own environment could not be taken back by
 # a later exec, so turning the capability off would need a recreate. Claude
 # Code also drops this variable from the env block of a settings file.
@@ -8464,7 +8464,7 @@ _EMD_VAR="CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 # The -e pair a session's exec carries for the switch, in _EMD_ENV: empty with
 # the capability off. A value the user gave the variable himself is left as he
 # gave it: one from the env file, the project env file, --env-file or --env
-# rides _RESOLVED_ENV_ARGS on the same exec line, and one the box was created
+# rides _RESOLVED_ENV_ARGS on the same exec line. One the box was created
 # with is in its frozen Config.Env, which an exec -e would override. Either
 # way nothing is added. The exec line puts this pair before the user's, so the
 # user's would still win if both were there.
@@ -30136,9 +30136,9 @@ cmd_run() {
     printf '%s\n' "$_SETTINGS_OVERLAY_EMPTY" > "$settings_overlay_dir/settings.json"
   fi
 
-  # No hook of Cleat's is added for the capability even-more-dangerous: it sets Claude
-  # Code's own switch on the exec of a session (_emd_exec_env), and any
-  # PermissionRequest hook would turn that switch off (concept/42).
+  # No hook of Cleat's is added for the capability even-more-dangerous. It
+  # sets Claude Code's own switch on the exec of a session (_emd_exec_env).
+  # Any PermissionRequest hook would turn that switch off (concept/42).
 
   # ── Per-project session isolation ──────────────────────────────────────
   # Claude Code stores sessions under ~/.claude/projects/<key>/ where key

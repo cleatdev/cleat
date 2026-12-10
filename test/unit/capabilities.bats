@@ -1925,6 +1925,27 @@ _emd_line() {                            # <where>
   done
 }
 
+@test "even-more-dangerous: with the docker capability a project settings file present at create is named, the box starting in the host path" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  local f
+  for f in settings.json settings.local.json; do
+    rm -rf "$TEST_TEMP/project/.claude"
+    _emd_pr_settings "$TEST_TEMP/project/.claude/$f" command
+    _emd_create even-more-dangerous docker
+    # The overlay over /workspace is stripped, but Claude Code starts in the
+    # workspace at its host path and reads the project's file there.
+    run jq -c '.hooks // "none"' "$CLEAT_RUN_DIR/$EMD_CN/settings/project-$f"
+    assert_output '"none"'
+    run grep -c -e "--workdir $TEST_TEMP/project" "$DOCKER_CALLS"
+    refute_output "0"
+    _emd_summary
+    assert_success
+    assert_line "$(_emd_line ".claude/$f")"
+    run grep -c "PermissionRequest" <<< "$output"
+    assert_output "1"
+  done
+}
+
 @test "even-more-dangerous: a project file that appeared after the create is read as it is though the refresh wrote an overlay of it" {
   command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
   rm -rf "$TEST_TEMP/project/.claude"

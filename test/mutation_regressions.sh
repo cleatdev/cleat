@@ -31263,8 +31263,8 @@ SED
 try "a2_x5_hook_from_host_settings" "even-more-dangerous: a PermissionRequest hook of the host settings is named with the hooks capability" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_emd_hook_reaches_box()/,/^}$/{
-  s@^      _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@      continue@
+/^_emd_project_file_has_hook()/,/^}$/{
+  s@^  _project_settings_snapshot "[$]1" "[$]2" "[$]snap" || return 1$@  return 1@
 }
 SED
 try "a2_x5_hook_from_project_settings" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
@@ -31358,11 +31358,20 @@ try "a2_x5_lines_width" "the two lines of where the switch cannot work fit 78 co
 
 
 cat > "$SED_TMP" << 'SED'
-/^_emd_hook_reaches_box()/,/^}$/{
-  s@^      _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@      cp "$ws/.claude/$f" "$snap" 2>/dev/null || continue@
+/^_emd_project_file_has_hook()/,/^}$/{
+  s@^  _project_settings_snapshot "[$]1" "[$]2" "[$]snap" || return 1$@  cp "$1/.claude/$2" "$snap" 2>/dev/null || return 1@
 }
 SED
 try "a2_x5_hook_project_link" "a project settings file that is a link is not followed for the hook line" "$CLI" "$CAPABILITIES_BATS"
+
+# Fix 1 of the repair: with the docker capability Claude Code starts in the
+# workspace at its host path, where no overlay covers the project settings.
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if \[\[ -n "[$]ws" \]\] && _egress_in_list "[$]ws" "[$]_EMD_DESTS" &&$@    if false \&\& _egress_in_list "$ws" "$_EMD_DESTS" \&\&@
+}
+SED
+try "a2_g1_docker_host_path" "even-more-dangerous: with the docker capability a project settings file present at create is named" "$CLI" "$CAPABILITIES_BATS"
 
 # X6 of A2: the rm capability is out of the config fingerprint, so turning it
 # on or off never asks for a recreate. A box an older Cleat made with it on

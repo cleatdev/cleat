@@ -8587,7 +8587,9 @@ _emd_exec_env() {                        # <cname>
 #     their commands only with it). Where none is mounted (a file that appeared
 #     after the create), Claude Code reads the project's file as it is. It
 #     is read once, bounded, from a snapshot outside the project. A hook of
-#     any type counts there.
+#     any type counts there. With the docker capability Claude Code starts in
+#     the workspace at its host path, where no overlay is mounted: the
+#     project's file is read as it is there too.
 # Whether an overlay is mounted comes from the box's mounts (_emd_box_dests),
 # never from a file of the run dir: the refresh writes those whether or not
 # they are mounted. An entry counts when it holds at least one hook. Without
@@ -8632,10 +8634,21 @@ _emd_json_has_hook() {                   # <json text>
   jq -e '[.hooks.PermissionRequest[]? | select(([.hooks[]?] | length) > 0)] | length > 0' <<< "$1" >/dev/null 2>&1
 }
 
+# True when the project's own settings file $2 under $1/.claude holds such a
+# hook. It is read once, bounded, from a snapshot in the run dir $3.
+_emd_project_file_has_hook() {           # <workspace> <file> <run settings dir>
+  local snap="$3/.emd.$$.$2" rc=1
+  mkdir -p "$3" 2>/dev/null || return 1
+  _project_settings_snapshot "$1" "$2" "$snap" || return 1
+  _emd_json_has_hook "$(_read_unlinked_bounded "$snap" "$_PROJECT_SETTINGS_MAX_BYTES")" && rc=0
+  rm -f "$snap" 2>/dev/null || true
+  return "$rc"
+}
+
 _emd_hook_reaches_box() {                # <cname> <project>
   _EMD_HOOK_AT=""
   command -v jq >/dev/null 2>&1 || return 1
-  local ws="$2" f snap dir
+  local ws="$2" f dir
   dir="$CLEAT_RUN_DIR/$1/settings"
   if _emd_json_has_hook "$(_read_unlinked_bounded "$dir/settings.json" "$_PROJECT_SETTINGS_MAX_BYTES")"; then
     _EMD_HOOK_AT=host
@@ -8644,18 +8657,20 @@ _emd_hook_reaches_box() {                # <cname> <project>
   _emd_box_dests "$1" || return 1
   if _box_is_fork "$1"; then ws="$(_fork_dir "$1")"; fi
   for f in settings.json settings.local.json; do
+    # With the docker capability the box also has the workspace at its host
+    # path and Claude Code starts there. No overlay is mounted over the
+    # settings of that copy, so it reads the project's file as it is.
+    if [[ -n "$ws" ]] && _egress_in_list "$ws" "$_EMD_DESTS" &&
+       ! _egress_in_list "$ws/.claude/$f" "$_EMD_DESTS" &&
+       _emd_project_file_has_hook "$ws" "$f" "$dir"; then
+      _EMD_HOOK_AT="$f"
+      return 0
+    fi
     if _egress_in_list "/workspace/.claude/$f" "$_EMD_DESTS"; then
       _emd_json_has_hook "$(_read_unlinked_bounded "$dir/project-$f" "$_PROJECT_SETTINGS_MAX_BYTES")" || continue
     else
       [[ -n "$ws" ]] || continue
-      mkdir -p "$dir" 2>/dev/null || return 1
-      snap="$dir/.emd.$$.$f"
-      _project_settings_snapshot "$ws" "$f" "$snap" || continue
-      if ! _emd_json_has_hook "$(_read_unlinked_bounded "$snap" "$_PROJECT_SETTINGS_MAX_BYTES")"; then
-        rm -f "$snap" 2>/dev/null || true
-        continue
-      fi
-      rm -f "$snap" 2>/dev/null || true
+      _emd_project_file_has_hook "$ws" "$f" "$dir" || continue
     fi
     _EMD_HOOK_AT="$f"
     return 0

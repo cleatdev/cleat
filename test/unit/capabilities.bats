@@ -1620,6 +1620,24 @@ EOF
   assert_output --partial "disables the delete-safety prompt"
 }
 
+# The default (E4 of its job): off. With no config and no --cap the capability
+# is off, so Claude Code's prompt before a dangerous rm stays.
+@test "even-more-dangerous: off by default, with no config and no --cap" {
+  rm -f "$CLEAT_GLOBAL_CONFIG"
+  _CLI_CAPS=()
+  resolve_caps "$TEST_TEMP/project"
+  run cap_is_active even-more-dangerous
+  assert_failure
+  run _emd_exec_env some-box
+  assert_success
+  run printf '%s' "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}"
+  assert_output ""
+  run cmd_config --list
+  assert_success
+  assert_output --regexp '·[^✔]*even-more-dangerous'
+  refute_output --partial "✔"
+}
+
 # ── resolve_caps: even-more-dangerous source restriction ─────────────────────
 # Its name until A2, unsafe-rm, is read everywhere a capability name is read
 # and means the new capability. A file that names both holds one capability.

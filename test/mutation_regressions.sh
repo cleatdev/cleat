@@ -31147,6 +31147,15 @@ s@^KNOWN_CAPS=(git ssh env hooks gh docker even-more-dangerous)$@KNOWN_CAPS=(git
 SED
 try "a2_x3_known_name" "even-more-dangerous is a known capability and unsafe-rm is not a second one" "$CLI" "$CAPABILITIES_BATS"
 
+# X4 of A2: the default is off. Turn the capability on for every launch with
+# no config and no --cap: the test of the default fails.
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^  ACTIVE_CAPS=()$@  ACTIVE_CAPS=(even-more-dangerous)@
+}
+SED
+try "a2_x4_default_off" "even-more-dangerous: off by default, with no config and no --cap" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

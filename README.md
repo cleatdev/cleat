@@ -1052,7 +1052,7 @@ On the first start of a project with a `.cleat` you see what it asks for:
     Trust this project's .cleat? (grants what it asks for above, approve once, undo with cleat untrust) [y/N]
 ```
 
-There is one row for each kind a yes approves (memory and CPU, fork excludes, host variables, each box's own section), so a yes approves nothing you did not see. Its `[setup]` commands get a question of their own. A yes makes that meaning the approved copy. Next launch, nothing to see.
+There is one row for each kind a yes approves (memory and CPU, fork excludes, host variables, each box's own section), so a yes approves nothing you did not see. When a box section grants a capability the bare `[caps]` does not hold, the first line names it too (`requests host access: env, its boxes also get docker`). Its `[setup]` commands get a question of their own. A yes makes that meaning the approved copy. Next launch, nothing to see.
 
 A change is judged by meaning, not bytes. A comment, blank lines, CRLF or a reorder inside a list asks nothing. A reorder of `[setup]` lines does, because order is what they mean. When the file changed since you approved it, the start says so and asks again. Enter keeps the approved copy and the change stays in the file, unapplied. After one no, no start asks again. One dim line says the change waits. `cleat trust` shows it and asks. When what a yes would approve does not fit the window (more than 15 `[setup]` lines, or a window too small) the start does not ask at all and names `cleat trust`, which shows all of it first.
 
@@ -1086,17 +1086,17 @@ Each switch approves its own class and nothing of the other.
 ```bash
 cleat trust                  # review the current dir's .cleat and approve it
 cleat trust ~/proj           # the same for a specific project
-cleat trust --show           # the approved .cleat, what waits and the approved setup
+cleat trust --show           # the approved .cleat, what waits and the approved setup (box text made safe, piped too)
 cleat trust --revert         # write the approved version back over .cleat
 cleat trust --list           # show all projects with an approved .cleat
-cleat untrust ~/proj         # remove a project's approval
+cleat untrust ~/proj         # remove a project's approval (and its rows in trust.migrated)
 ```
 
 An approval covers the whole project with all its box sections. `cleat trust web` and `cleat untrust web` still work and act on the project.
 
 #### Upgrading from v1.6
 
-The first start after the upgrade turns the old trust file into approved copies, once. A project whose approval still matches its `.cleat` carries over with no question. `[resources]` and fork excludes carry as they were, since they applied without a question before. One dim line names them once. A row that does not match today's file asks as a changed file.
+The first start after the upgrade turns the old trust file into approved copies, once. A project whose approval still matches its `.cleat` carries over with no question. `[resources]` and fork excludes carry as they were, since they applied without a question before. One dim line names them once. A row that does not match today's file asks as a changed file. A box whose own section was never approved for it gets nothing of the project until you are asked, never the default box's capabilities. With more than five projects one dim line says the move first (`Moving the approvals of 24 projects to the new store, once.`). A second `cleat` started while it runs asks nothing and writes no approval until it ends. A trust file that is a link is not moved: its projects are asked about once more.
 
 #### What trust covers
 

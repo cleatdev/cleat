@@ -174,7 +174,7 @@ EOF
   # (about 400 MB) into a fresh box's writable layer and synced it. A
   # non-interactive run does not heal the group from the host, so until then
   # nothing had added it. On a slow runner disk that took longer than the five
-  # seconds this test used to poll, and CI run 12 failed with coder outside the
+  # seconds this test used to poll. CI run 12 failed with coder outside the
   # group. From spec 7 the group comes right after the remap, before every
   # fixup. The group of the socket must be in `id coder` within the bound. The
   # wait for the hand over to su (the child of the init) stays before the

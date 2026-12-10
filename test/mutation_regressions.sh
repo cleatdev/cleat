@@ -718,7 +718,7 @@ cat > "$SED_TMP" << 'SED'
   s@_PCAPS_UNSAFE_RM=1; continue; fi@_PCAPS_UNSAFE_RM=1; fi@
 }
 SED
-try "vnext_unsafe_rm_project_stripped" "unsafe-rm from a project" "$CLI" "$CAPABILITIES_BATS"
+try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
 
 # vnext unsafe-rm, since A2: the capability writes no PermissionRequest hook at
 # create (Claude Code's switch rides the exec, and any such hook turns it off).
@@ -11985,26 +11985,26 @@ try "v150_auth_line_effective_account" "pinned box without the account mount say
 # as enabled for a cap resolve_caps strips.
 cat > "$SED_TMP" << 'SED'
 /^cmd_config()/,/^}$/{
-  s@^    if \[\[ "[$]action" == "enable" && "[$]cap_name" == "unsafe-rm" && "[$]scope" == "project" \]\]; then$@    if false; then@
+  s@^    if \[\[ "[$]action" == "enable" && "[$]cap_name" == "even-more-dangerous" && "[$]scope" == "project" \]\]; then$@    if false; then@
 }
 SED
-try "v150_config_project_unsafe_rm_refused" "unsafe-rm is refused for a project or a box" "$CLI" "$CONFIG_BATS"
+try "v150_config_project_unsafe_rm_refused" "even-more-dangerous is refused for a project or a box" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: generate never stamps unsafe-rm into a project .cleat.
 cat > "$SED_TMP" << 'SED'
 /^_config_generate_project()/,/^}$/{
-  s@case "[$]_gc" in unsafe-rm) ;; [*]) caps+=("[$]_gc") ;; esac@caps+=("$_gc")@
+  s@case "[$]_gc" in even-more-dangerous) ;; [*]) caps+=("[$]_gc") ;; esac@caps+=("$_gc")@
 }
 SED
-try "v150_config_generate_drops_unsafe_rm" "unsafe-rm is never stamped into a project" "$CLI" "$CONFIG_BATS"
+try "v150_config_generate_drops_unsafe_rm" "even-more-dangerous is never stamped into a project" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: a project-scope editor save drops unsafe-rm.
 cat > "$SED_TMP" << 'SED'
 /^_config_editor_save()/,/^}$/{
-  s@^    if \[\[ "[$]cap" == unsafe-rm && "[$]scope" == project \]\]; then$@    if false; then@
+  s@^    if \[\[ "[$]cap" == even-more-dangerous && "[$]scope" == project \]\]; then$@    if false; then@
 }
 SED
-try "v150_config_editor_save_drops_unsafe_rm" "project-scope save drops unsafe-rm" "$CLI" "$CONFIG_BATS"
+try "v150_config_editor_save_drops_unsafe_rm" "project-scope save drops even-more-dangerous" "$CLI" "$CONFIG_BATS"
 
 # v1.5.0: the resume live-session probe is bounded on a host with no timeout(1).
 cat > "$SED_TMP" << 'SED'
@@ -12028,7 +12028,7 @@ cat > "$SED_TMP" << 'SED'
   s@^          [*]"|[$]caps_file|"[*]) ;;$@          *"|$caps_file|NEVER"*) ;;@
 }
 SED
-try "v150_project_unsafe_rm_warn_once" "project unsafe-rm warning prints once per launch" "$CLI" "$CAPABILITIES_BATS"
+try "v150_project_unsafe_rm_warn_once" "project even-more-dangerous warning prints once per launch" "$CLI" "$CAPABILITIES_BATS"
 
 # v1.5.0: the reopen line escapes the stored account name before echo -e.
 cat > "$SED_TMP" << 'SED'
@@ -18631,22 +18631,24 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_draw_cpus_no_fork" "the config editor ran the non-ASCII mapping on every keypress"
 
-# At 80 columns the cut hid the last words of two rows. One says unsafe-rm is
-# global or CLI only. The other names the verb that explains an [egress] section
-# that does not resolve. Each text goes back to its longer copy in turn.
+# At 80 columns the cut hid the last words of two rows. One is the rm
+# capability's (even-more-dangerous since A2, which keeps every word at 80).
+# The other names the verb that explains an [egress] section that does not
+# resolve (whole from 88 columns since the name of A2 widened the name
+# column). Each text goes back to a longer copy in turn.
 cat > "$SED_TMP" << 'SED'
 /^_cap_description()/,/^}$/{
-  s@^    unsafe-rm) echo "Disarm the rm delete-safety prompt (global/CLI only)" ;;$@    unsafe-rm) echo "Run rm without the delete-safety prompt (global/CLI only, disarms a guard)" ;;@
+  s@^    even-more-dangerous) echo "Risky rm and Chrome actions run without a prompt" ;;$@    even-more-dangerous) echo "Risky rm commands and Claude in Chrome actions run without a prompt" ;;@
 }
 SED
-try "vnext_config_row_width_unsafe_rm_copy" "at 80 columns the unsafe-rm row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_unsafe_rm_copy" "the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_config_row_state()/,/^}$/{
   s@^    [*]) printf 'x|invalid  [[]egress[]] does not resolve.  cleat egress status' ;;$@    *) printf 'x|invalid  the [egress] section does not resolve.  cleat egress status' ;;@
 }
 SED
-try "vnext_config_row_width_egress_copy" "at 80 columns the unsafe-rm row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_egress_copy" "the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_key()/,/^}$/{
@@ -31101,6 +31103,49 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "a2_x2_old_hook_gone_at_start" "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" "$CLI" "$REGRESSIONS"
+
+# X3 of A2: the capability is even-more-dangerous. Its old name unsafe-rm is
+# read wherever a capability name is read and means the new one. A config
+# Cleat writes holds the new name only. A section that names both holds one.
+cat > "$SED_TMP" << 'SED'
+/^_cap_canon()/,/^}$/{
+  s@^    unsafe-rm) _CAP_C=even-more-dangerous ;;$@    unsafe-rm) _CAP_C=unsafe-rm ;;@
+}
+SED
+try "a2_x3_old_name_read_as_new" "even-more-dangerous: --enable in a global config of CRLF, a BOM and no trailing newline renames the old name" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_read_caps_from_file()/,/^}$/{
+  s@^        [$]emd_seen && continue$@        :@
+}
+SED
+try "a2_x3_both_names_one_cap" "even-more-dangerous: a file that names both is one capability" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^parse_global_flags()/,/^}$/{
+  s@^        _CLI_CAPS+=("[$]_CAP_C")$@        _CLI_CAPS+=("$2")@
+}
+SED
+try "a2_x3_cap_flag_old_name" "resolve_caps: even-more-dangerous from --cap is active under either name" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /^    cap_name="[$]_CAP_C"$/d
+}
+SED
+try "a2_x3_enable_old_name" "even-more-dangerous: --enable of the old name writes the new name once" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  /^        input="[$]_CAP_C"$/d
+}
+SED
+try "a2_x3_typed_old_name" "even-more-dangerous: the typed form flips the capability by its old name" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^KNOWN_CAPS=(git ssh env hooks gh docker even-more-dangerous)$@KNOWN_CAPS=(git ssh env hooks gh docker unsafe-rm)@
+SED
+try "a2_x3_known_name" "even-more-dangerous is a known capability and unsafe-rm is not a second one" "$CLI" "$CAPABILITIES_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

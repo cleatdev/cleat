@@ -1578,85 +1578,114 @@ EOF
   assert_failure
 }
 
-# ── unsafe-rm capability (guard category) ───────────────────────────────────
-# unsafe-rm sets Claude Code's own switch of its bypass-immune "dangerous rm"
+# ── even-more-dangerous capability (guard category) ─────────────────────────
+# even-more-dangerous (unsafe-rm until A2) sets Claude Code's own switch of its bypass-immune "dangerous rm"
 # prompt on the exec of a session (exec_claude.bats holds the exec line). It
 # writes no PermissionRequest hook: any such hook turns that switch off. It is
 # global/CLI only (never from a project .cleat) and renders in a red "guard"
 # category. See concept/42-unsafe-rm.md.
 
-@test "_cap_category: unsafe-rm is guard" {
-  run _cap_category unsafe-rm
+@test "_cap_category: even-more-dangerous is guard" {
+  run _cap_category even-more-dangerous
   assert_success
   assert_output "guard"
 }
 
-@test "_cap_description: unsafe-rm names the guard it disarms" {
-  run _cap_description unsafe-rm
+@test "_cap_description: even-more-dangerous says what runs without a prompt" {
+  run _cap_description even-more-dangerous
   assert_success
-  assert_output --partial "delete-safety"
+  assert_output "Risky rm and Chrome actions run without a prompt"
 }
 
-@test "unsafe-rm is a known capability" {
-  local found=0 cap
-  for cap in "${KNOWN_CAPS[@]}"; do [[ "$cap" == "unsafe-rm" ]] && found=1; done
-  [[ $found -eq 1 ]] || { echo "unsafe-rm missing from KNOWN_CAPS (${KNOWN_CAPS[*]})"; return 1; }
+@test "even-more-dangerous is a known capability and unsafe-rm is not a second one" {
+  run printf '%s\n' "${KNOWN_CAPS[@]}"
+  assert_line "even-more-dangerous"
+  refute_line "unsafe-rm"
 }
 
-@test "_caps_bucket_active: buckets unsafe-rm into guard" {
-  ACTIVE_CAPS=(git unsafe-rm docker)
+@test "_caps_bucket_active: buckets even-more-dangerous into guard" {
+  ACTIVE_CAPS=(git even-more-dangerous docker)
   _caps_bucket_active
-  [[ "${_CAPS_GUARD[*]}"   == "unsafe-rm" ]] || { echo "guard: ${_CAPS_GUARD[*]}"; return 1; }
-  [[ "${_CAPS_MOUNT[*]}"   == "git" ]]       || { echo "mount: ${_CAPS_MOUNT[*]}"; return 1; }
-  [[ "${_CAPS_SANDBOX[*]}" == "docker" ]]    || { echo "sandbox: ${_CAPS_SANDBOX[*]}"; return 1; }
+  run printf '%s|' "${_CAPS_GUARD[@]}" "${_CAPS_MOUNT[@]}" "${_CAPS_SANDBOX[@]}"
+  assert_output "even-more-dangerous|git|docker|"
 }
 
 @test "_print_caps: guard cap always shows its disable note, even alone" {
   # A guard cap must never fall into the terse single-line path: the note that
   # it disables a safety prompt has to be on screen every launch.
-  ACTIVE_CAPS=(unsafe-rm)
+  ACTIVE_CAPS=(even-more-dangerous)
   run _print_caps
   assert_output --partial "guard:"
-  assert_output --partial "unsafe-rm"
+  assert_output --partial "even-more-dangerous"
   assert_output --partial "disables the delete-safety prompt"
 }
 
-# ── resolve_caps: unsafe-rm source restriction ──────────────────────────────
+# ── resolve_caps: even-more-dangerous source restriction ─────────────────────
+# Its name until A2, unsafe-rm, is read everywhere a capability name is read
+# and means the new capability. A file that names both holds one capability.
 
-@test "resolve_caps: unsafe-rm from global config is active" {
-  printf '[caps]\nunsafe-rm\n' > "$CLEAT_GLOBAL_CONFIG"
-  resolve_caps "$TEST_TEMP/project"
-  run cap_is_active unsafe-rm; assert_success
+@test "resolve_caps: even-more-dangerous from the global config is active under either name" {
+  local name
+  for name in even-more-dangerous unsafe-rm; do
+    printf '[caps]\n%s\n' "$name" > "$CLEAT_GLOBAL_CONFIG"
+    resolve_caps "$TEST_TEMP/project"
+    run printf '%s\n' "${ACTIVE_CAPS[@]}"
+    assert_output "even-more-dangerous"
+  done
 }
 
-@test "resolve_caps: unsafe-rm from --cap is active" {
-  _CLI_CAPS=(unsafe-rm)
+@test "resolve_caps: a global config that names both names holds one capability" {
+  printf '[caps]\r\nunsafe-rm\r\ngit\r\neven-more-dangerous\r\n' > "$CLEAT_GLOBAL_CONFIG"
   resolve_caps "$TEST_TEMP/project"
-  run cap_is_active unsafe-rm; assert_success
+  run printf '%s\n' "${ACTIVE_CAPS[@]}"
+  assert_output "even-more-dangerous
+git"
 }
 
-@test "resolve_caps: unsafe-rm from a project .cleat is IGNORED (guard cannot be self-granted)" {
+@test "resolve_caps: even-more-dangerous from --cap is active under either name" {
+  local name
+  for name in even-more-dangerous unsafe-rm; do
+    _CLI_CAPS=()
+    parse_global_flags --cap "$name" status
+    resolve_caps "$TEST_TEMP/project"
+    run printf '%s\n' "${ACTIVE_CAPS[@]}"
+    assert_output "even-more-dangerous"
+  done
+}
+
+@test "resolve_caps: even-more-dangerous from a project .cleat is IGNORED under either name (guard cannot be self-granted)" {
   # docker in the SAME file DOES apply, proving the drop is specific to the guard
   # cap and not a trust failure. The caged agent can write .cleat, so a project
   # file must never be able to disarm the delete guard.
+  local name
   mkdir -p "$TEST_TEMP/project"
-  printf '[caps]\ndocker\nunsafe-rm\n' > "$TEST_TEMP/project/.cleat"
-  _BOX="main"
-  resolve_caps "$TEST_TEMP/project"
-  run cap_is_active docker;    assert_success
-  run cap_is_active unsafe-rm; assert_failure
+  for name in even-more-dangerous unsafe-rm; do
+    printf '[caps]\ndocker\n%s\n' "$name" > "$TEST_TEMP/project/.cleat"
+    _BOX="main"
+    _WARNED_UNSAFE_RM_FILES=""
+    resolve_caps "$TEST_TEMP/project" auto
+    run cap_is_active docker
+    assert_success
+    run cap_is_active even-more-dangerous
+    assert_failure
+  done
 }
 
-@test "resolve_caps: a project .cleat requesting unsafe-rm warns the user" {
+@test "resolve_caps: a project .cleat requesting even-more-dangerous warns the user, under either name" {
+  local name
   mkdir -p "$TEST_TEMP/project"
-  printf '[caps]\nunsafe-rm\n' > "$TEST_TEMP/project/.cleat"
-  _BOX="main"
-  run resolve_caps "$TEST_TEMP/project"
-  assert_output --partial "Ignoring"
-  assert_output --partial "unsafe-rm"
+  for name in even-more-dangerous unsafe-rm; do
+    printf '[caps]\n%s\n' "$name" > "$TEST_TEMP/project/.cleat"
+    _BOX="main"
+    _WARNED_UNSAFE_RM_FILES=""
+    run resolve_caps "$TEST_TEMP/project"
+    assert_output --partial "Ignoring"
+    assert_output --partial "even-more-dangerous"
+    refute_output --partial "unsafe-rm"
+  done
 }
 
-@test "resolve_caps: the project unsafe-rm warning prints once per launch" {
+@test "resolve_caps: the project even-more-dangerous warning prints once per launch" {
   # A launch resolves caps more than once (cmd_start and the drift check), and
   # the warning printed on each. The strip must still happen every time.
   mkdir -p "$TEST_TEMP/project"
@@ -1667,25 +1696,25 @@ EOF
   run grep -c "Ignoring" "$TEST_TEMP/rc1" "$TEST_TEMP/rc2"
   assert_line "$TEST_TEMP/rc1:1"
   assert_line "$TEST_TEMP/rc2:0"
-  run cap_is_active unsafe-rm; assert_failure
+  run cap_is_active even-more-dangerous; assert_failure
 }
 
-@test "resolve_caps: unsafe-rm is stripped from a PER-BOX project section too" {
+@test "resolve_caps: even-more-dangerous is stripped from a PER-BOX project section too" {
   mkdir -p "$TEST_TEMP/project"
   printf '[caps]\ngit\n[box.dev.caps]\ndocker\nunsafe-rm\n' > "$TEST_TEMP/project/.cleat"
   _BOX="dev"
   resolve_caps "$TEST_TEMP/project"
   run cap_is_active docker;    assert_success
-  run cap_is_active unsafe-rm; assert_failure
+  run cap_is_active even-more-dangerous; assert_failure
 }
 
 # ── cmd_run wiring ──────────────────────────────────────────────────────────
 
-@test "run: --cap unsafe-rm writes no PermissionRequest hook into the box settings overlay" {
+@test "run: --cap even-more-dangerous writes no PermissionRequest hook into the box settings overlay" {
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   mkdir -p "${HOME}/.claude"; echo '{"model":"opus"}' > "${HOME}/.claude/settings.json"
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   local cname; cname="$(container_name_for "$TEST_TEMP/project")"
   run cmd_run "$TEST_TEMP/project"
   assert_success
@@ -1707,7 +1736,7 @@ _urm_old_hook_overlay() {
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   mkdir -p "${HOME}/.claude"; echo '{"model":"opus"}' > "${HOME}/.claude/settings.json"
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   local cname; cname="$(container_name_for "$TEST_TEMP/project")"
   local overlay_dir="$CLEAT_RUN_DIR/${cname}/settings"
   mkdir -p "$overlay_dir"
@@ -1729,7 +1758,7 @@ _urm_old_hook_overlay() {
   rm -rf "$overlay_dir" "$CLEAT_RUN_DIR/${cname}/hooks"
 }
 
-@test "run: without unsafe-rm the box settings overlay has no PermissionRequest hook" {
+@test "run: without even-more-dangerous the box settings overlay has no PermissionRequest hook" {
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
   local cname; cname="$(container_name_for "$TEST_TEMP/project")"

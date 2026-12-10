@@ -1042,8 +1042,8 @@ egress:hooks=0"
   assert_output --partial "the ssh capability"
 }
 
-@test "egress require: gh and unsafe-rm do not interlock" {
-  ACTIVE_CAPS=(gh unsafe-rm git)
+@test "egress require: gh and even-more-dangerous do not interlock" {
+  ACTIVE_CAPS=(gh even-more-dangerous git)
   caged_box
   run _egress_require "$CN" start
   assert_success

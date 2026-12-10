@@ -3433,8 +3433,8 @@ _frames_widest() {
     ui_keys DOWN DOWN DOWN DOWN DOWN DOWN QUIT
     run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
     assert_success
-    assert_output --partial "[egress] does not resolve"
-    assert_output --partial "unsafe-rm"
+    assert_output --partial "invalid  [egress]"
+    assert_output --partial "even-more-dangerous"
     assert_output --partial "Scope: global ("
     assert_output --partial "2-7 of 7"
     run _frames_widest <<< "$output"
@@ -7179,7 +7179,7 @@ _urm_start_fixture() {
 # the hook stayed).
 @test "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" {
   _urm_start_fixture
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   cmd_start "$TEST_TEMP/project" >/dev/null 2>&1
   run jq -r '.hooks.PermissionRequest // "none"' "$OVL/settings.json"
   assert_output "none"

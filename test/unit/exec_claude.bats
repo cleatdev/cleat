@@ -900,23 +900,32 @@ _emd_session_line() {
 }
 
 @test "even-more-dangerous: the session's exec carries the switch when the capability is on in the global config" {
-  printf '[caps]\nunsafe-rm\n' > "$CLEAT_GLOBAL_CONFIG"
-  resolve_caps ""
-  resolve_env_args ""
-  run exec_claude "test-ctr" --dangerously-skip-permissions
-  run _emd_session_line
-  assert_success
-  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+  local name
+  for name in even-more-dangerous unsafe-rm; do
+    : > "$DOCKER_CALLS"
+    printf '[caps]\n%s\n' "$name" > "$CLEAT_GLOBAL_CONFIG"
+    resolve_caps ""
+    resolve_env_args ""
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    run _emd_session_line
+    assert_success
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+  done
 }
 
 @test "even-more-dangerous: the session's exec carries the switch when the capability comes from --cap" {
-  _CLI_CAPS=(unsafe-rm)
-  resolve_caps ""
-  resolve_env_args ""
-  run exec_claude "test-ctr" --dangerously-skip-permissions
-  run _emd_session_line
-  assert_success
-  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+  local name
+  for name in even-more-dangerous unsafe-rm; do
+    : > "$DOCKER_CALLS"
+    _CLI_CAPS=()
+    parse_global_flags --cap "$name" claude
+    resolve_caps ""
+    resolve_env_args ""
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    run _emd_session_line
+    assert_success
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+  done
 }
 
 @test "even-more-dangerous: with the capability off the session's exec carries nothing of the switch" {
@@ -932,7 +941,7 @@ _emd_session_line() {
 @test "even-more-dangerous: the box is created without the switch in its own environment" {
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/project"
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   local cname; cname="$(container_name_for "$TEST_TEMP/project")"
   run cmd_run "$TEST_TEMP/project"
   assert_success
@@ -946,7 +955,7 @@ _emd_session_line() {
   local how
   for how in cli file global project; do
     : > "$DOCKER_CALLS"
-    _CLI_ENVS=() _CLI_ENV_FILES=() _CLI_CAPS=(unsafe-rm)
+    _CLI_ENVS=() _CLI_ENV_FILES=() _CLI_CAPS=(even-more-dangerous)
     rm -f "$CLEAT_GLOBAL_ENV" "$TEST_TEMP/proj/.cleat.env" "$TEST_TEMP/my.env"
     mkdir -p "$TEST_TEMP/proj"
     case "$how" in
@@ -955,11 +964,11 @@ _emd_session_line() {
         printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/my.env"
         _CLI_ENV_FILES=("$TEST_TEMP/my.env") ;;
       global)
-        _CLI_CAPS=(unsafe-rm env)
+        _CLI_CAPS=(even-more-dangerous env)
         mkdir -p "$(dirname "$CLEAT_GLOBAL_ENV")"
         printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$CLEAT_GLOBAL_ENV" ;;
       project)
-        _CLI_CAPS=(unsafe-rm env)
+        _CLI_CAPS=(even-more-dangerous env)
         printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/proj/.cleat.env" ;;
     esac
     resolve_caps "$TEST_TEMP/proj"
@@ -973,7 +982,7 @@ _emd_session_line() {
 }
 
 @test "even-more-dangerous: a value the box was created with is left as it is" {
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   resolve_caps ""
   resolve_env_args ""
   mock_docker_inspect_field test-ctr '{{range .Config.Env}}{{println .}}{{end}}' \

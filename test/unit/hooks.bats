@@ -3237,12 +3237,12 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   assert_output "none true"
 }
 
-@test "bypass acceptance: with unsafe-rm on the acceptance holds and no PermissionRequest hook is written on both paths" {
+@test "bypass acceptance: with even-more-dangerous on the acceptance holds and no PermissionRequest hook is written on both paths" {
   command -v jq >/dev/null 2>&1 || skip "the overlay needs jq on the host"
   mock_docker_images "cleat"
   mkdir -p "$TEST_TEMP/urm"
   printf '{"model":"opus"}\n' > "$HOME/.claude/settings.json"
-  _CLI_CAPS=(unsafe-rm)
+  _CLI_CAPS=(even-more-dangerous)
   local cname overlay
   cname="$(container_name_for "$TEST_TEMP/urm")"
   run cmd_run "$TEST_TEMP/urm"
@@ -3250,7 +3250,7 @@ _inode() { ls -i "$1" | awk '{ print $1 }'; }
   overlay="$CLEAT_RUN_DIR/${cname}/settings/settings.json"
   run jq -r '(.hooks.PermissionRequest // "none") + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"
   assert_output "none true"
-  ACTIVE_CAPS=(unsafe-rm)
+  ACTIVE_CAPS=(even-more-dangerous)
   run _refresh_settings_overlays "$cname" "$TEST_TEMP/urm"
   assert_success
   run jq -r '(.hooks.PermissionRequest // "none") + " " + (.skipDangerousModePermissionPrompt | tostring)' "$overlay"

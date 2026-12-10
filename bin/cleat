@@ -1022,11 +1022,23 @@ CLEAT_HISTORY_DIR="$CLEAT_CONFIG_DIR/history"
 # Three behavioral categories. See _cap_category for the mapping:
 #   mount   git, ssh, env, hooks, gh   auth/identity bind-mounts (no install)
 #   sandbox docker                     mounts host docker socket (breaks isolation)
-#   guard   unsafe-rm                  disables a Claude Code safety prompt in the box
-# unsafe-rm is global/CLI only (never granted from a project .cleat): it disarms
-# the delete-safety prompt for the very agent that could write .cleat. See
-# resolve_caps and concept/42-unsafe-rm.md.
-KNOWN_CAPS=(git ssh env hooks gh docker unsafe-rm)
+#   guard   even-more-dangerous        disables a Claude Code safety prompt in the box
+# even-more-dangerous is global/CLI only (never granted from a project .cleat):
+# it disarms the delete-safety prompt for the very agent that could write
+# .cleat. See resolve_caps and concept/42-unsafe-rm.md.
+KNOWN_CAPS=(git ssh env hooks gh docker even-more-dangerous)
+
+# The name the capability had until A2, unsafe-rm, is still read everywhere a
+# capability name is read (a config file, --cap, --enable, --disable, the
+# typed form of cleat config) and means even-more-dangerous. Nothing warns
+# about it. A config Cleat writes holds the new name only. Sets _CAP_C.
+_CAP_C=""
+_cap_canon() {
+  case "$1" in
+    unsafe-rm) _CAP_C=even-more-dangerous ;;
+    *) _CAP_C="$1" ;;
+  esac
+}
 
 # Session-scoped state (populated by parse_global_flags / cmd_run / cmd_resume)
 _CLI_CAPS=()
@@ -4925,7 +4937,7 @@ _read_caps_from_file() {
   local file="$1" _box="${2:-}"
   [[ -f "$file" && -r "$file" ]] || return 0
   local _want; _want="[$(_scoped_section "$file" "$_box" caps)]"
-  local in_caps=false
+  local in_caps=false emd_seen=false
   # `|| [[ -n "$line" ]]` so a final line with no trailing newline (common in
   # hand-edited .cleat/config files, e.g. `printf '[caps]\nenv'`) is still read;
   # without it `read` returns non-zero at EOF and the last capability is silently
@@ -4945,7 +4957,14 @@ _read_caps_from_file() {
       continue
     fi
     if $in_caps; then
-      echo "$line"
+      # The old name of the rm capability reads as its new one, once: a
+      # section that names both holds one capability.
+      _cap_canon "$line"
+      if [[ "$_CAP_C" == even-more-dangerous ]]; then
+        $emd_seen && continue
+        emd_seen=true
+      fi
+      echo "$_CAP_C"
     fi
   done < <(_read_bounded "$file" "$_BOX_FILE_READ_MAX")
 }
@@ -7599,10 +7618,11 @@ _cap_is_known() {
 # is copied once, bounded, to a private temp file outside every mount and parsed
 # there. Sets:
 #   _PCAPS            caps that can apply, one per line: KNOWN_CAPS names only,
-#                     unsafe-rm removed (concept/42), no repeats
+#                     even-more-dangerous removed (concept/42), no repeats
 #   _PCAPS_HASH       the trust hash of exactly that list, empty when it is empty
 #   _PCAPS_UNKNOWN    names dropped as unknown, one per line, raw
-#   _PCAPS_UNSAFE_RM  1 when the section listed unsafe-rm
+#   _PCAPS_UNSAFE_RM  1 when the section listed even-more-dangerous (under
+#                     either of its names)
 #   _PCAPS_OF         "<file>|<box>", what this view describes
 # The copy goes through _read_bounded, so a FIFO or a device the box swaps in
 # after the -f check costs at most its time bound, and the byte cap keeps a link
@@ -7627,7 +7647,7 @@ _project_caps_view() {
   rm -f "$snap"
   while IFS= read -r c; do
     [[ -n "$c" ]] || continue
-    if [[ "$c" == unsafe-rm ]]; then _PCAPS_UNSAFE_RM=1; continue; fi
+    if [[ "$c" == even-more-dangerous ]]; then _PCAPS_UNSAFE_RM=1; continue; fi
     if _cap_is_known "$c"; then
       case "$seen" in
         *",$c,"*) ;;
@@ -8234,7 +8254,7 @@ _resolve_setup_trust() {
 # at most once per file per process (no assoc arrays, bash 3.2: a
 # pipe-delimited accumulator string).
 _WARNED_SECTIONS_FILES=""
-# Project cap files whose unsafe-rm has already been reported this run (see
+# Project cap files whose even-more-dangerous has already been reported this run (see
 # resolve_caps). Same once-per-file shape as the section warning above.
 _WARNED_UNSAFE_RM_FILES=""
 
@@ -8359,7 +8379,7 @@ resolve_caps() {
     # the same bytes (see _project_caps_view). A missing .cleat is an empty view.
     _project_caps_view "$caps_file" "$box"
     if [[ -f "$caps_file" ]]; then
-      # unsafe-rm disarms the box's delete-safety guard, and the caged agent can
+      # even-more-dangerous disarms the box's delete-safety guard, and the caged agent can
       # write .cleat in its own workspace. A project file must NEVER grant it, not
       # even a trusted one: the view strips it, so the only sources are the user's
       # global config and the --cap flag. Say so, because a silent drop reads as a bug.
@@ -8370,7 +8390,7 @@ resolve_caps() {
           *"|$caps_file|"*) ;;
           *)
             _WARNED_UNSAFE_RM_FILES="${_WARNED_UNSAFE_RM_FILES}|$caps_file|"
-            warn "Ignoring ${BOLD}unsafe-rm${RESET} from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or ${BOLD}--cap${RESET}."
+            warn "Ignoring ${BOLD}even-more-dangerous${RESET} from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or ${BOLD}--cap${RESET}."
             ;;
         esac
       fi
@@ -8451,7 +8471,7 @@ _EMD_VAR="CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 _EMD_ENV=()
 _emd_exec_env() {                        # <cname>
   _EMD_ENV=()
-  cap_is_active unsafe-rm || return 0
+  cap_is_active even-more-dangerous || return 0
   local a told
   for a in "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"; do
     case "$a" in "$_EMD_VAR"=*) return 0 ;; esac
@@ -9726,7 +9746,7 @@ show_first_run_tip() {
 _cap_category() {
   case "$1" in
     docker)    echo "sandbox" ;;
-    unsafe-rm) echo "guard" ;;
+    even-more-dangerous) echo "guard" ;;
     *)         echo "mount" ;;
   esac
 }
@@ -30037,7 +30057,7 @@ cmd_run() {
     printf '%s\n' "$_SETTINGS_OVERLAY_EMPTY" > "$settings_overlay_dir/settings.json"
   fi
 
-  # No hook of Cleat's is added for the capability unsafe-rm: it sets Claude
+  # No hook of Cleat's is added for the capability even-more-dangerous: it sets Claude
   # Code's own switch on the exec of a session (_emd_exec_env), and any
   # PermissionRequest hook would turn that switch off (concept/42).
 
@@ -41328,7 +41348,7 @@ _cap_description() {
     hooks)  echo "Run the hooks in ~/.claude/settings.json on the host" ;;
     gh)     echo "GitHub CLI auth (persists across rm/nuke/rebuild)" ;;
     docker) echo "Host Docker socket (breaks sandbox) to test Docker apps" ;;
-    unsafe-rm) echo "Disarm the rm delete-safety prompt (global/CLI only)" ;;
+    even-more-dangerous) echo "Risky rm and Chrome actions run without a prompt" ;;
     *)      echo "(unknown capability)" ;;
   esac
 }
@@ -41878,11 +41898,12 @@ _config_editor_save() {
 
   local final_caps=() cap
   for cap in "${KNOWN_CAPS[@]}"; do
-    # A project-scope save never writes unsafe-rm, which resolve_caps strips from
-    # a project .cleat. Same rule as `cleat config --project --enable unsafe-rm`.
-    if [[ "$cap" == unsafe-rm && "$scope" == project ]]; then
+    # A project-scope save never writes even-more-dangerous, which resolve_caps
+    # strips from a project .cleat. Same rule as `cleat config --project
+    # --enable even-more-dangerous`.
+    if [[ "$cap" == even-more-dangerous && "$scope" == project ]]; then
       case ",${toggled}," in
-        *,"$cap",*) warn "Not saving ${BOLD}unsafe-rm${RESET} to ${config_file}: it is accepted only from your global config or ${BOLD}--cap${RESET}." ;;
+        *,"$cap",*) warn "Not saving ${BOLD}even-more-dangerous${RESET} to ${config_file}: it is accepted only from your global config or ${BOLD}--cap${RESET}." ;;
       esac
       continue
     fi
@@ -42156,11 +42177,11 @@ _generate_project_cleat() {
 _config_generate_project() {
   local project="$1" memory="$2" cpus="$3"
   shift 3
-  # Never unsafe-rm: resolve_caps strips it from a project .cleat, so stamping it
-  # into the committed file would promise a cap no clone ever gets.
+  # Never even-more-dangerous: resolve_caps strips it from a project .cleat, so
+  # stamping it into the committed file would promise a cap no clone ever gets.
   local caps=() _gc
   for _gc in "$@"; do
-    case "$_gc" in unsafe-rm) ;; *) caps+=("$_gc") ;; esac
+    case "$_gc" in even-more-dangerous) ;; *) caps+=("$_gc") ;; esac
   done
   local target="${project}/.cleat"
 
@@ -42358,6 +42379,9 @@ _config_picker_text() {
         ;;
       *)
         local found=false known
+        # The old name of the rm capability flips its new one.
+        _cap_canon "$input"
+        input="$_CAP_C"
         for known in "${KNOWN_CAPS[@]}"; do
           if [[ "$known" == "$input" ]]; then
             found=true
@@ -42583,7 +42607,10 @@ cmd_config() {
       exit 1
     fi
 
-    # Validate capability name
+    # Validate capability name. The old name of the rm capability is its new
+    # one, so a write holds the new name only.
+    _cap_canon "$cap_name"
+    cap_name="$_CAP_C"
     local valid=false
     for known in "${KNOWN_CAPS[@]}"; do
       [[ "$known" == "$cap_name" ]] && valid=true
@@ -42594,12 +42621,13 @@ cmd_config() {
       exit 1
     fi
 
-    # resolve_caps strips unsafe-rm from every project .cleat (the caged agent can
-    # write that file), so writing it there reported success for a cap that never
-    # applies. Refuse before anything is written. --box also sets scope=project.
-    if [[ "$action" == "enable" && "$cap_name" == "unsafe-rm" && "$scope" == "project" ]]; then
-      error "unsafe-rm is accepted only from your global config or --cap."
-      echo -e "    ${DIM}Enable it globally instead: ${RESET}${BOLD}cleat config --enable unsafe-rm${RESET}"
+    # resolve_caps strips even-more-dangerous from every project .cleat (the
+    # caged agent can write that file), so writing it there reported success
+    # for a cap that never applies. Refuse before anything is written. --box
+    # also sets scope=project.
+    if [[ "$action" == "enable" && "$cap_name" == "even-more-dangerous" && "$scope" == "project" ]]; then
+      error "even-more-dangerous is accepted only from your global config or --cap."
+      echo -e "    ${DIM}Enable it globally instead: ${RESET}${BOLD}cleat config --enable even-more-dangerous${RESET}"
       exit 1
     fi
 
@@ -44380,17 +44408,19 @@ parse_global_flags() {
           error "Missing capability name after --cap"
           exit 1
         fi
-        # Validate against known capabilities
+        # Validate against known capabilities. The old name of the rm
+        # capability is its new one.
+        _cap_canon "$2"
         local _cap_valid=false
         for _known in "${KNOWN_CAPS[@]}"; do
-          [[ "$_known" == "$2" ]] && _cap_valid=true
+          [[ "$_known" == "$_CAP_C" ]] && _cap_valid=true
         done
         if ! $_cap_valid; then
           error "Unknown capability: ${BOLD}$2${RESET}"
           echo -e "    ${DIM}Available: ${KNOWN_CAPS[*]}${RESET}"
           exit 1
         fi
-        _CLI_CAPS+=("$2")
+        _CLI_CAPS+=("$_CAP_C")
         shift 2
         ;;
       --env)

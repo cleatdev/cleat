@@ -304,28 +304,30 @@ EOF
   assert_output "git"
 }
 
-@test "config --enable: unsafe-rm is refused for a project or a box and nothing is written" {
-  # resolve_caps strips unsafe-rm from every project .cleat. The direct mode
-  # printed "unsafe-rm enabled" and wrote [caps] unsafe-rm for a cap the next
-  # launch ignores with a warning.
-  local d="$TEST_TEMP/urm-proj"
+@test "config --enable: even-more-dangerous is refused for a project or a box under either name and nothing is written" {
+  # resolve_caps strips the rm capability from every project .cleat. The direct
+  # mode printed "unsafe-rm enabled" and wrote [caps] unsafe-rm for a cap the
+  # next launch ignores with a warning.
+  local d="$TEST_TEMP/urm-proj" name
   mkdir -p "$d"
   cd "$d"
-  run cmd_config --project --enable unsafe-rm
-  assert_failure
-  assert_output --partial "unsafe-rm is accepted only from your global config or --cap"
-  assert_output --partial "cleat config --enable unsafe-rm"
-  refute_output --partial "unsafe-rm enabled"
-  assert [ ! -e "$d/.cleat" ]
-  run cmd_config az --enable unsafe-rm
-  assert_failure
-  assert [ ! -e "$d/.cleat" ]
+  for name in even-more-dangerous unsafe-rm; do
+    run cmd_config --project --enable "$name"
+    assert_failure
+    assert_output --partial "even-more-dangerous is accepted only from your global config or --cap"
+    assert_output --partial "cleat config --enable even-more-dangerous"
+    refute_output --partial "enabled"
+    assert [ ! -e "$d/.cleat" ]
+    run cmd_config az --enable "$name"
+    assert_failure
+    assert [ ! -e "$d/.cleat" ]
+  done
   # The global config still takes it, and a project can still disable it.
-  run cmd_config --enable unsafe-rm
+  run cmd_config --enable even-more-dangerous
   assert_success
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
-  assert_output "unsafe-rm"
-  run cmd_config --project --disable unsafe-rm
+  assert_output "even-more-dangerous"
+  run cmd_config --project --disable even-more-dangerous
   assert_success
 }
 
@@ -551,19 +553,19 @@ _cfg_lines() {                           # [<row>]
   The last row writes ./.cleat so every clone runs in the same cage.
 
   Capabilities (space toggles host access)
-    [·] git        Mount ~/.gitconfig (read-only) for commit identity
-  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
-    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
-    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
-    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
-    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+    [·] git                  Mount ~/.gitconfig (read-only) for commit ident…
+  ▸ [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
+    [·] env                  Load env vars from ~/.config/cleat/env and .cle…
+    [·] hooks                Run the hooks in ~/.claude/settings.json on the…
+    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
+    [·] docker               Host Docker socket (breaks sandbox) to test Doc…
+    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt
 
   Resources (←/→ changes the value)
     memory    default    (per-box RAM ceiling)
     cpus      all        (core limit; all = no cap)
 
-    [·] Egress     off      new boxes reach your whole network
+    [·] Egress               off      new boxes reach your whole network
 
     [·] Also write these to this project's .cleat
 
@@ -582,13 +584,13 @@ _cfg_lines() {                           # [<row>]
   A project .cleat caps memory at 8 GB. Raise it in the global config.
 
   Capabilities (space toggles host access)
-  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit identity
-    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
-    [✔] env        Load env vars from ~/.config/cleat/env and .cleat.env
-    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
-    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
-    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)
+  ▸ [✔] git                  Mount ~/.gitconfig (read-only) for commit ident…
+    [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
+    [✔] env                  Load env vars from ~/.config/cleat/env and .cle…
+    [·] hooks                Run the hooks in ~/.claude/settings.json on the…
+    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
+    [·] docker               Host Docker socket (breaks sandbox) to test Doc…
+    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt
 
   Resources (←/→ changes the value)
     memory    4g         (per-box RAM ceiling)
@@ -606,7 +608,7 @@ _cfg_lines() {                           # [<row>]
   assert_success
   assert_line --index 1 "  Scope: global (~/.config/cleat/config)"
   assert_line --index 2 "  Capabilities (space toggles host access)"
-  assert_line "    [·] Egress     off      new boxes reach your whole network"
+  assert_line "    [·] Egress               off      new boxes reach your whole network"
   refute_output --partial "this project's .cleat"
   refute_output --partial "The last row writes"
   run _cfg_lines 0
@@ -617,7 +619,7 @@ mode = strict
 pack = npm"
   _cfg_load global
   run _cfg_rows 0
-  assert_line "    [✔] Egress     strict   6 hosts, 2 packs.  cleat egress edits the list"
+  assert_line "    [✔] Egress               strict   6 hosts, 2 packs.  cleat egress edits …"
 }
 
 @test "config load: every capability has its tick or none, the last row's tick is drawn and a second load starts from the files alone" {
@@ -694,7 +696,7 @@ mode = strict"
   assert_line "    memory    4g         (per-box RAM ceiling)"
   assert_line "  ▸ cpus    ‹ 2 ›        (core limit; all = no cap)"
   run _cfg_rows $(( n + 2 ))
-  assert_line "  ▸ [·] Egress     off      new boxes reach your whole network"
+  assert_line "  ▸ [·] Egress               off      new boxes reach your whole network"
   run _cfg_rows $(( n + 3 ))
   assert_line "  ▸ [·] Also write these to this project's .cleat"
 }
@@ -707,17 +709,17 @@ mode = strict"
   assert_line --index 0 "  <b>Cleat config<0> <d>(capabilities + resources + egress)<0>"
   assert_line --index 1 "  <d>Scope: global (~/.config/cleat/config)<0>"
   assert_line "  <d>Capabilities (space toggles host access)<0>"
-  assert_line "  <c>▸<0> [<g>✔<0>] <b>git      <0>  Mount ~/.gitconfig (read-only) for commit identity"
-  assert_line "    [<d>·<0>] ssh      <d>  Mount ~/.ssh (read-only) and forward SSH agent<0>"
+  assert_line "  <c>▸<0> [<g>✔<0>] <b>git                <0>  Mount ~/.gitconfig (read-only) for commit ident…"
+  assert_line "    [<d>·<0>] ssh                <d>  Mount ~/.ssh (read-only) and forward SSH agent<0>"
   assert_line "    memory    default    <d>(per-box RAM ceiling)<0>"
-  assert_line "    [<d>·<0>] Egress   <d>  off      new boxes reach your whole network<0>"
+  assert_line "    [<d>·<0>] Egress             <d>  off      new boxes reach your whole network<0>"
   assert_line "    [<d>·<0>] Also write these to this project's .cleat"
   assert_line "  <d>↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel<0>"
   run _cfg_shown "$n"
-  assert_line "    [<g>✔<0>] git      <d>  Mount ~/.gitconfig (read-only) for commit identity<0>"
+  assert_line "    [<g>✔<0>] git                <d>  Mount ~/.gitconfig (read-only) for commit ident…<0>"
   assert_line "  <c>▸<0> memory  ‹ <b>default<0> ›  <d>(per-box RAM ceiling)<0>"
   run _cfg_shown $(( n + 2 ))
-  assert_line "  <c>▸<0> [<d>·<0>] <b>Egress   <0>  off      new boxes reach your whole network"
+  assert_line "  <c>▸<0> [<d>·<0>] <b>Egress             <0>  off      new boxes reach your whole network"
   run _cfg_shown $(( n + 3 ))
   assert_line "  <c>▸<0> [<d>·<0>] <b>Also write these to this project's .cleat<0>"
 }
@@ -1170,7 +1172,7 @@ SPACE"
   _config_row_kind 5
   assert_equal "$_CFG_KIND" "cap:docker"
   _config_row_kind 6
-  assert_equal "$_CFG_KIND" "cap:unsafe-rm"
+  assert_equal "$_CFG_KIND" "cap:even-more-dangerous"
   _config_row_kind 7
   assert_equal "$_CFG_KIND" "mem"
   _config_row_kind 8
@@ -1462,34 +1464,34 @@ SPACE"
   assert_output "4g"
 }
 
-@test "generate confirm: unsafe-rm is never stamped into a project .cleat" {
+@test "generate confirm: even-more-dangerous is never stamped into a project .cleat" {
   local d="$TEST_TEMP/urm-gen"
   mkdir -p "$d"
-  run _config_generate_project "$d" "" "" git unsafe-rm <<< "y"
+  run _config_generate_project "$d" "" "" git even-more-dangerous <<< "y"
   assert_success
   run _read_caps_from_file "$d/.cleat"
   assert_output "git"
-  # unsafe-rm alone leaves nothing to write.
+  # even-more-dangerous alone leaves nothing to write.
   local e="$TEST_TEMP/urm-gen-only"
   mkdir -p "$e"
-  run _config_generate_project "$e" "" "" unsafe-rm
+  run _config_generate_project "$e" "" "" even-more-dangerous
   assert_output --partial "Nothing to write"
   [[ ! -f "$e/.cleat" ]]
 }
 
-@test "editor save: a project-scope save drops unsafe-rm and says so" {
+@test "editor save: a project-scope save drops even-more-dangerous and says so" {
   local d="$TEST_TEMP/urm-edit"
   mkdir -p "$d"
-  run _config_editor_save "$d/.cleat" project "$d" "git,unsafe-rm" default default 0 0
+  run _config_editor_save "$d/.cleat" project "$d" "git,even-more-dangerous" default default 0 0
   assert_success
   assert_output --partial "it is accepted only from your global config"
   run _read_caps_from_file "$d/.cleat"
   assert_output "git"
   # A global save keeps it.
-  run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "" "git,unsafe-rm" default default 0 0
+  run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "" "git,even-more-dangerous" default default 0 0
   assert_success
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
-  assert_line "unsafe-rm"
+  assert_line "even-more-dangerous"
 }
 
 # ── _config_load_resource (the custom-pin derivation the TUI relies on) ─────
@@ -1676,11 +1678,11 @@ mode = open"
   assert_equal "$_CFG_FIRST" 3
   run _cfg_rows 4
   assert_line "  Capabilities (space toggles host access)                            4-6 of 7"
-  assert_line "  ▸ [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)"
+  assert_line "  ▸ [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)"
   # From the memory row the last capabilities are the ones in view.
   run _cfg_rows 7
   assert_line "  Capabilities (space toggles host access)                            5-7 of 7"
-  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt"
   assert_line "  ▸ memory  ‹ default ›  (per-box RAM ceiling)"
 }
 
@@ -1825,9 +1827,9 @@ pack = npm"
   for cols in 40 58 59 60 80; do
     run _cfg_all_frames "$cols"
     assert_success
-    assert_output --partial "unsafe-rm"
+    assert_output --partial "even-more-dangerous"
     assert_output --partial "! 24 GB is the whole Docker VM."
-    assert_output --partial "invalid  [egress]"
+    assert_output --partial "Egress               invalid"
     run _cfg_widest <<< "$output"
     assert [ "$output" -lt "$cols" ]
   done
@@ -1837,11 +1839,11 @@ pack = npm"
   _cfg_load project
   _cfg_window 24 60
   run _cfg_rows 0
-  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (g…"
+  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions…"
   assert_line "  A project .cleat caps memory at 8 GB. Raise it in the g…"
   _cfg_window 24 200
   run _cfg_rows 0
-  assert_line "    [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
+  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt"
   refute_output --partial "…"
 }
 
@@ -1895,21 +1897,30 @@ pack = npm"
   assert_output ""
 }
 
-# Terminal.app opens at 80 columns. There the two rows whose last words carry
-# the point keep every word. The unsafe-rm row says it is global or CLI only.
-# The row of an [egress] section that does not resolve names the verb that says
-# why.
-@test "config draw: at 80 columns the unsafe-rm row and the invalid egress row keep every word" {
-  _cfg_window 24 80
+# Terminal.app opens at 80 columns. Until A2 the two rows whose last words carry
+# the point kept every word there: the rm capability row and the row of an
+# [egress] section that does not resolve, which names the verb that says why.
+# The name even-more-dangerous widens the name column by ten, so at 80 the
+# invalid egress row is cut (the record of A2 round 1 puts that to the lead).
+# Both keep every word from 88 columns. The rm row keeps every word at 80.
+@test "config draw: the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" {
   CFG_MORE="[egress]
 allow = a.example"
-  _cfg_load global unsafe-rm
   local c
+  _cfg_window 24 80
+  _cfg_load global even-more-dangerous
   for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
     run _cfg_rows "$c"
     assert_success
-    assert_output --partial "unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only)"
-    assert_output --partial "Egress     invalid  [egress] does not resolve.  cleat egress status"
+    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run without a prompt"
+  done
+  _cfg_window 24 88
+  _cfg_load global even-more-dangerous
+  for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
+    run _cfg_rows "$c"
+    assert_success
+    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run without a prompt"
+    assert_output --partial "Egress               invalid  [egress] does not resolve.  cleat egress status"
     refute_output --partial "…"
   done
 }
@@ -1926,7 +1937,7 @@ allow = a.example"
   run grep -c "↑/↓ move  ⏎ save  q cancel" <<< "$(_cfg_plain <<< "$output")"
   assert_output "4"
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global "$TEST_TEMP"
-  assert_output --partial "unsafe-rm"
+  assert_output --partial "even-more-dangerous"
   # A frame ends with a carriage return and no newline, so each is one line
   # of what was written: carriage returns become line ends before the count.
   run _cfg_widest <<< "$(tr '\r' '\n' <<< "$output")"
@@ -1961,7 +1972,7 @@ hooks"
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
   assert_success
   run _cfg_plain <<< "$output"
-  assert_output --partial "  ▸ [✔] Egress     strict   on save, then choose the hosts"
+  assert_output --partial "  ▸ [✔] Egress               strict   on save, then choose the hosts"
   assert_output --partial "Cancelled."
   refute_output --partial "Saved to"
   run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
@@ -2351,8 +2362,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   _cfg_window 24 80
   _config_load "$f" project "$proj"
   run _cfg_rows 0
-  assert_line "  ▸ [·] git        Mount ~/.gitconfig (read-only) for commit identity"
-  assert_line "    [✔] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line "  ▸ [·] git                  Mount ~/.gitconfig (read-only) for commit ident…"
+  assert_line "    [✔] ssh                  Mount ~/.ssh (read-only) and forward SSH agent"
   assert_line "    memory    6g         (per-box RAM ceiling)"
   assert_line "    cpus      4          (core limit; all = no cap)"
   # Through the loop: hooks ticked, memory turned on from 6g to 8g and cpus
@@ -2971,4 +2982,115 @@ _drift_matches_v154() {                  # <cname>
   mock_docker_inspect_field "$cn" "$T_HASH" ""
   run _resolve_config_drift "$cn" "$TEST_TEMP" <<< "n"
   assert_output --partial "Config changed"
+}
+
+# ── even-more-dangerous, the rm capability under its old name (A2) ────────────
+# unsafe-rm, its name until A2, is read wherever a capability name is read and
+# means even-more-dangerous. Every write of a config (--enable, --disable, the
+# drawn editor, its typed form) holds the new name and drops the old one. What
+# else of the file the writer keeps is what it kept before A2: every other
+# section's lines, with the line ends of a CRLF file and a BOM left off, and
+# the section it writes last.
+
+@test "even-more-dangerous: --enable in a global config of CRLF, a BOM and no trailing newline renames the old name and keeps the rest" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '\357\273\277[caps]\r\nunsafe-rm\r\ngit\r\n[resources]\r\nmemory = 4g\r\n# a note of mine\r\n[kits]\r\nkit = plan' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_config --enable env
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[resources]
+memory = 4g
+# a note of mine
+[kits]
+kit = plan
+[caps]
+even-more-dangerous
+git
+env"
+}
+
+@test "even-more-dangerous: a file that names both is one capability, written once and taken out by the old name" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nunsafe-rm\ngit\neven-more-dangerous\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_config --enable ssh
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+even-more-dangerous
+git
+ssh"
+  run cmd_config --disable ssh
+  assert_success
+  run cmd_config --disable unsafe-rm
+  assert_success
+  assert_output --partial "even-more-dangerous disabled"
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+git"
+}
+
+@test "even-more-dangerous: --enable of the old name writes the new name once" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_config --enable unsafe-rm
+  assert_success
+  assert_output --partial "even-more-dangerous enabled"
+  run cmd_config --enable even-more-dangerous
+  assert_success
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+git
+even-more-dangerous"
+}
+
+@test "even-more-dangerous: a write of a box section renames the old name and keeps the other sections" {
+  local d="$TEST_TEMP/urm-box"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\r\ngit\r\n[box.dev.caps]\r\nunsafe-rm\r\ndocker\r\n[setup]\r\napt-get install -y jq' > "$d/.cleat"
+  run cmd_config dev --enable ssh
+  assert_success
+  # The two lines on top are the note of a file's first per-box section,
+  # which the writer added before A2 as well.
+  run cat "$d/.cleat"
+  assert_output "# Per-box config: [box.<name>.<kind>] sections, read by newer Cleat.
+# Older versions ignore them and apply [caps] to every box.
+[caps]
+git
+[setup]
+apt-get install -y jq
+[box.dev.caps]
+even-more-dangerous
+docker
+ssh"
+}
+
+@test "even-more-dangerous: the drawn editor shows the old name ticked as the new one and saves the new name" {
+  _box_scope=""
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\nunsafe-rm\n[resources]\ncpus = 2\n' > "$CLEAT_GLOBAL_CONFIG"
+  _cfg_window 24 80
+  ui_keys ENTER
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
+  assert_success
+  run _cfg_plain <<< "$output"
+  assert_output --partial "[✔] even-more-dangerous"
+  run cat "$CLEAT_GLOBAL_CONFIG"
+  assert_output "[caps]
+even-more-dangerous
+[resources]
+cpus = 2"
+}
+
+@test "even-more-dangerous: the typed form flips the capability by its old name and saves the new name" {
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  printf '[caps]\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" <<< $'unsafe-rm\ndone'
+  assert_success
+  assert_output --partial "even-more-dangerous enabled"
+  run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
+  assert_output "git
+even-more-dangerous"
+  run grep -c "unsafe-rm" "$CLEAT_GLOBAL_CONFIG"
+  assert_output "0"
 }

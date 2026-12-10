@@ -67,7 +67,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 | | Claude Code on your machine | Claude Code in a Cleat box |
 |---|---|---|
-| Permission prompts | Auto mode asks again after 3 blocks in a row | Off. One check we know of stays: it asks before an `rm` it judges dangerous ([`unsafe-rm`](#available-capabilities) answers most shapes of it) |
+| Permission prompts | Auto mode asks again after 3 blocks in a row | Off. One check we know of stays: it asks before an `rm` it judges dangerous ([`even-more-dangerous`](#available-capabilities) turns it off) |
 | Toolchains and system packages Claude installs | Land on your host | Land in the box. `cleat rm` throws them away |
 | Your project | Read-write | Read-write, the same folder. `node_modules` and `.venv` stay in it |
 | A dev server Claude starts | Answers at `localhost` | Answers at `localhost` once you run `cleat open <port>`. A box publishes no ports ([cleat open](#see-the-app-cleat-open)) |
@@ -101,12 +101,12 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 - **Idle sweep**: on the next interactive start Cleat stops the boxes you walked away from. A box with a live session is never touched.
 - **Docker autopilot**: after a reboot Cleat starts Docker Desktop, OrbStack, Colima or rootless Docker and carries on.
 - **A wall for runaways**: every box has a memory ceiling and a process limit. When a box dies of memory Cleat says why and names the fix.
-- **`unsafe-rm`**: an opt-in capability that answers Claude Code's prompt before an `rm` it judges dangerous, though not every shape of one. Global config or `--cap` only.
+- **`even-more-dangerous`**: an opt-in capability that turns on Claude Code's own switch for its prompt before an `rm` it judges dangerous, whatever the shape of the command. The switch also lets Claude in Chrome act without a prompt. Global config or `--cap` only.
 - **Sleep is yours to stop**: Cleat does not keep the machine awake. Keep it awake yourself for a night run.
 
 **Stay safe.** *Give the agent a cage, not your keys.*
 
-- **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `unsafe-rm`, all off by default. Each names what it opens.
+- **Capabilities**: `git`, `ssh`, `env`, `hooks`, `gh`, `docker` and `even-more-dangerous`, all off by default. Each names what it opens.
 - **Workspace trust**: a cloned repo's `.cleat` cannot grant itself host access. It waits for your yes.
 - **Contained Claude home**: a box sees only its own project's history. Your CLAUDE.md, agents, commands, skills and plugins are read-only in it.
 - **Bridges with limits**: your own hooks run on the host only with `hooks` on. A URL the box opens reaches your browser only at a listed origin, unless you set `CLEAT_BROWSER_BRIDGE=always`.
@@ -131,7 +131,7 @@ I leave Claude Code running workflows for hours, often overnight. The campfire v
 - **An [Anthropic](https://www.anthropic.com/) account**: a Pro, Max, Team or Enterprise plan, or an API key
 - **git**: used by the installer
 - **python3**, recommended. Cleat finishes a browser sign-in through it and answers your browser with a page of its own. Without it Cleat falls back to socat, or with neither tool to pasting the code Claude Code shows (see [Browser bridge](#browser-bridge)). The installer suggests it where it is missing. macOS ships it with the Command Line Tools.
-- **jq**, recommended. With it your `~/.claude/settings.json` reaches the box and the `hooks` and `unsafe-rm` capabilities work. Without it the box gets none of your settings and those two capabilities stay off.
+- **jq**, recommended. With it your `~/.claude/settings.json` reaches the box and the `hooks` capability works. Without it the box gets none of your settings and that capability stays off.
 
 ---
 
@@ -961,7 +961,7 @@ cleat --cap ssh start
 | `hooks` | mount | Runs the hooks in `~/.claude/settings.json` on the host, each in the folder of its event as Claude Code does. Cleat's own tools for it start from `/`. Hooks from the project's own `.claude/settings*.json` never run there. |
 | `gh` | mount | Mounts `~/.config/gh` (read-write). `gh auth login` inside container writes tokens to host. |
 | `docker` | sandbox | Mounts the host's Docker socket at `/var/run/docker.sock` (or passes `DOCKER_HOST` for a daemon reached over TCP). `docker`, `docker compose` and anything that talks to the daemon run against your host: sibling containers, zero overhead. **Sandbox-escaping. See security note below.** |
-| `unsafe-rm` | guard | Answers the prompt a night run meets under `--dangerously-skip-permissions`: Claude Code asks before an `rm` it judges dangerous, such as `cd build && rm -rf *`. Left unanswered, current Claude Code refuses that removal after two minutes by default and the run goes on without it. With the capability on, Cleat installs a `PermissionRequest` hook that answers when a top-level part of the command starts with `rm` or `rmdir`, so the cleanup runs. It does not answer a removal behind `bash -c`, `timeout`, `command`, `env` or an `if`. A command that removes nothing is never answered. **This disarms a real guard**: `/workspace` and `~/.claude` are read-write host mounts. The guard is a rail against an accidental `rm`, not a boundary, because it runs inside the box with the agent. Global or `--cap` only, never a project `.cleat`. Default off, red warning every launch. |
+| `even-more-dangerous` | guard | Turns off the prompt a night run meets under `--dangerously-skip-permissions`: Claude Code asks before an `rm` it judges dangerous, such as `cd build && rm -rf *`. Left unanswered, current Claude Code refuses that removal after two minutes by default and the run goes on without it. With the capability on, Cleat starts Claude Code in the box with Claude Code's own switch, `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1`, so such an `rm` runs without a prompt whatever its shape (`bash -c`, `timeout`, `command`, `env` or an `if` included). The switch is wider than `rm`: Claude in Chrome actions in any Chrome connected to your account can run without a prompt too. Claude Code prints both warnings at every start. A value you give that variable yourself is left as you gave it. **This disarms a real guard**: `/workspace` and `~/.claude` are read-write host mounts. Turning the capability on or off never asks to recreate a box. Global or `--cap` only, never a project `.cleat`. Its earlier name, `unsafe-rm`, still works and means this capability. Default off, red warning every launch. |
 
 > Cloud CLI caps (`az`, `aws`, `gcloud`) and the lazy-install framework that backed them shipped in v0.11.0 / v0.12.0 and were removed after v0.12.3. They bloated first-run time without earning their weight. Install the CLI in the box with a `[setup]` section and pass credentials with `--env` or the `env` cap.
 
@@ -1030,7 +1030,7 @@ The post-launch summary and `cleat status` group active caps by behavior:
 
 - **mount** (green): `git`, `ssh`, `env`, `hooks`, `gh`. Bind-mount auth/identity, no install.
 - **sandbox** (amber): `docker`. Mounts the host socket, breaks isolation.
-- **guard** (red): `unsafe-rm`. Disables the box's delete-safety prompt.
+- **guard** (red): `even-more-dangerous`. Disables the box's delete-safety prompt.
 
 When only one mount or sandbox category is active the line collapses to a single coloured row. A guard cap always renders in the labeled block, as do caps that span categories. The landing page mockups use the same UI so the CLI and the marketing copy stay in lockstep.
 
@@ -1054,7 +1054,7 @@ Say yes and the approval is stored at `~/.config/cleat/trust`. Next launch, noth
 
 Approval is keyed on the **canonical list of capabilities** declared in `.cleat`, not the raw file. Comment edits and cap reordering don't invalidate trust. Adding, removing or changing a cap triggers a re-prompt that says `changed since you trusted it`.
 
-Only capabilities Cleat knows count. A name it does not know (a typo, a cap this version lacks or a line like `docker,git`) is ignored with a warning and grants nothing. It never appears in the prompt and never counts toward the approval. The same goes for `unsafe-rm`, which a project file can never grant. Cleat reads `.cleat` once per check: the caps it shows you, the caps it records and the caps it applies all come from that one read, so a file rewritten during a launch is checked again.
+Only capabilities Cleat knows count. A name it does not know (a typo, a cap this version lacks or a line like `docker,git`) is ignored with a warning and grants nothing. It never appears in the prompt and never counts toward the approval. The same goes for `even-more-dangerous` (or its earlier name `unsafe-rm`), which a project file can never grant. Cleat reads `.cleat` once per check: the caps it shows you, the caps it records and the caps it applies all come from that one read, so a file rewritten during a launch is checked again.
 
 The hash is per box, so trust rows are keyed on (project, box). Editing one box's
 section re-prompts for that box only. Every other box keeps its approval.

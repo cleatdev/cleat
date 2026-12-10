@@ -29872,8 +29872,8 @@ SED
 try "open_close_ends_loop" "a closer ends the control loop of a forward" "$CLI" "$OPEN_BATS"
 
 # M1 of check s4a: the close bound stands above the kill grace of the data
-# plane. The break puts it back below, where a closer KILLs the data plane
-# before it killed the docker client of a half that ignores its end of stdin.
+# plane. The break puts it back below, where a closer ends the data plane
+# before it ended by itself after its kill grace (its log then says term).
 cat > "$SED_TMP" << 'SED'
 s/^_OPEN_CLOSE_SECS=[$]((_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS + 1))$/_OPEN_CLOSE_SECS=8/
 SED

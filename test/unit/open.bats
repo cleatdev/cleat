@@ -2693,6 +2693,10 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
   assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
   run test "$t0" -le $((_OPEN_CLOSE_SECS + 1))
   assert_success
+  # The data plane ended by itself after its kill grace, not by the TERM of
+  # a closer that ran out of its bound first.
+  run grep -c "end lifeline\$" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
   run _open_poll 3 _open_none_left
   assert_success
 }

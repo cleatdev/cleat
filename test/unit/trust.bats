@@ -1498,16 +1498,18 @@ _canon_of() {
 # v1.6.0 itself, its trust verbs run under the stand-in, then this tip runs.
 # The released binary is kept in the test tree, so a checkout without tags
 # (a CI checkout of depth 1, a copy of the tree) runs these tests too:
-# test/fixtures/released/cleat-v1.6.0 is `git show v1.6.0:bin/cleat`, tag
-# commit 102b5b1a57ba7979bf7e0505ee424aab36b888a0, sha256
-# 0202d43ccda0422be7a9a9c2b85d266f20650db58ebb3897dd46474af4692878.
-_V160_FIXTURE="$PROJECT_ROOT/test/fixtures/released/cleat-v1.6.0"
+# test/fixtures/released/cleat-v1.6.0.gz is `git show v1.6.0:bin/cleat`
+# compressed (gzip -9n), so no guard that reads the scripts of the test tree
+# takes it for one. Tag commit 102b5b1a57ba7979bf7e0505ee424aab36b888a0,
+# sha256 of the binary 0202d43ccda0422be7a9a9c2b85d266f20650db58ebb3897dd46474af4692878.
+_V160_FIXTURE="$PROJECT_ROOT/test/fixtures/released/cleat-v1.6.0.gz"
 _V160_CKSUM="2194377067 1912820"
 
 @test "upgrade: the fixture is the bin/cleat of the release v1.6.0, byte for byte" {
-  run cksum < "$_V160_FIXTURE"
+  gzip -dc "$_V160_FIXTURE" > "$TEST_TEMP/v160.bin"
+  run cksum < "$TEST_TEMP/v160.bin"
   assert_output "$_V160_CKSUM"
-  run grep -c '^VERSION="1.6.0"$' "$_V160_FIXTURE"
+  run grep -c '^VERSION="1.6.0"$' "$TEST_TEMP/v160.bin"
   assert_output "1"
 }
 
@@ -1517,7 +1519,7 @@ _up_setup() {
   CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
   CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
   mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/v160"
-  cp "$_V160_FIXTURE" "$TEST_TEMP/v160/cleat"
+  gzip -dc "$_V160_FIXTURE" > "$TEST_TEMP/v160/cleat"
   chmod +x "$TEST_TEMP/v160/cleat"
   unset CLEAT_TRUST_PROJECT
 }

@@ -2498,7 +2498,9 @@ _ui_ask_line() {                         # <label>
 #
 # With arm it only decides, with builtins: on a host whose OSTYPE is darwin
 # with that perl executable it drains, on every other host it never starts
-# anything. A drain that fails (a status that is no death by a signal) is
+# anything. bash takes OSTYPE from the environment when it is there, so a
+# caller who exports an OSTYPE of darwin on another host buys one start of
+# perl a key (a drain that returns at once) and nothing worse. A drain that fails (a status that is no death by a signal) is
 # not tried again until the next region opens: a broken perl costs one
 # start, never one a key. A Ctrl-C that kills the child is the Ctrl-C
 # itself and bash runs the trap. Nothing is said about the drain.

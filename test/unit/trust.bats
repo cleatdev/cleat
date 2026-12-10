@@ -1951,6 +1951,27 @@ _v160() {
   assert_success
 }
 
+# Y9 of the lead's rulings: cleat untrust drops the project's rows from the
+# trust file the upgrade kept too. The rows of another project stay.
+@test "upgrade: cleat untrust drops the project's rows from the kept old trust file" {
+  _up_setup
+  local a="$TEST_TEMP/up9a" b="$TEST_TEMP/up9b"
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\nssh\n' > "$b/.cleat"
+  _v160 trust "$a"
+  _v160 trust "$b"
+  _cfg_migrate
+  run grep -c "^$a	" "$CLEAT_TRUST_FILE.migrated"
+  assert_output "1"
+  run cmd_untrust "$a"
+  assert_success
+  run grep -c "^$a	" "$CLEAT_TRUST_FILE.migrated"
+  assert_output "0"
+  run grep -c "^$b	" "$CLEAT_TRUST_FILE.migrated"
+  assert_output "1"
+}
+
 @test "upgrade: host variables v1.6.0 approved carry with their names" {
   _up_setup
   local p="$TEST_TEMP/up10"

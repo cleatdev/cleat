@@ -15,8 +15,8 @@
 # What it does not see: a path joined in pieces (d="$p/"; f="${d}.cleat"),
 # one printed by printf with a format ('%s/.cleat'), one built inside a text
 # that eval or another shell runs, a name read from a file or from the
-# environment, and a reader that is handed a path some allowed function
-# built. A comment line is not read.
+# environment. Nor does it see a reader that is handed a path some allowed
+# function built. A comment line is not read.
 
 BEGIN {
   ALLOWED["_project_proposal_file"] = 1

@@ -32077,6 +32077,15 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y8_busy_ignored" "upgrade: a cleat whose wait for a running upgrade ends" "$CLI" "$TRUST_BATS"
+
+# Y9 of the lead's rulings on round C (m6): cleat untrust leaves the
+# project's rows in the trust file the upgrade kept.
+cat > "$SED_TMP" << 'SED'
+/^cmd_untrust()/,/^}$/{
+  s@^  _cfg_drop_old_rows "[$]project"$@  :@
+}
+SED
+try "c_y9_untrust_old_rows" "upgrade: cleat untrust drops the project's rows" "$CLI" "$TRUST_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

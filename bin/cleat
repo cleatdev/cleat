@@ -44322,6 +44322,23 @@ _trust_print_list() {
   echo -e "  ${DIM}${GREEN}●${DIM} approved as it is   ${YELLOW}●${DIM} .cleat has changes that wait for you${RESET}"
 }
 
+# The rows of <project> taken out of the trust file the upgrade kept
+# (trust.migrated, which nothing reads), so it holds no approval the user
+# removed (Y9 of the lead's rulings). Written beside it in Cleat's config
+# folder and renamed over it. Its other rows and comments stay.
+_cfg_drop_old_rows() {                   # <project>
+  local f="$CLEAT_TRUST_FILE.migrated" t
+  [[ -f "$f" && ! -L "$f" ]] || return 0
+  t="$(mktemp "$CLEAT_CONFIG_DIR/.trust.XXXXXX" 2>/dev/null)" || return 0
+  if CLEAT_AWK_P="$1" awk -F'\t' 'BEGIN { p = ENVIRON["CLEAT_AWK_P"] } /^#/ || $1 != p' "$f" > "$t" 2>/dev/null; then
+    chmod 0600 "$t" 2>/dev/null || true
+    mv -f "$t" "$f" 2>/dev/null || rm -f "$t" 2>/dev/null
+  else
+    rm -f "$t" 2>/dev/null
+  fi
+  return 0
+}
+
 cmd_untrust() {
   case "${1:-}" in
     --help|-h)
@@ -44354,6 +44371,7 @@ cmd_untrust() {
       exit 1
     fi
   fi
+  _cfg_drop_old_rows "$project"
   if [[ $had -eq 1 ]]; then
     success "Removed trust for ${BOLD}$(_sanitize_repo_str "$project")${RESET}"
   else

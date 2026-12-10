@@ -1389,6 +1389,20 @@ _canon_of() {
 # ── The upgrade from the trust file of v1.6.0 (B-12) ────────────────────────
 # The trust file and the project files are made by the bin/cleat of the tag
 # v1.6.0 itself, its trust verbs run under the stand-in, then this tip runs.
+# The released binary is kept in the test tree, so a checkout without tags
+# (a CI checkout of depth 1, a copy of the tree) runs these tests too:
+# test/fixtures/released/cleat-v1.6.0 is `git show v1.6.0:bin/cleat`, tag
+# commit 102b5b1a57ba7979bf7e0505ee424aab36b888a0, sha256
+# 0202d43ccda0422be7a9a9c2b85d266f20650db58ebb3897dd46474af4692878.
+_V160_FIXTURE="$PROJECT_ROOT/test/fixtures/released/cleat-v1.6.0"
+_V160_CKSUM="2194377067 1912820"
+
+@test "upgrade: the fixture is the bin/cleat of the release v1.6.0, byte for byte" {
+  run cksum < "$_V160_FIXTURE"
+  assert_output "$_V160_CKSUM"
+  run grep -c '^VERSION="1.6.0"$' "$_V160_FIXTURE"
+  assert_output "1"
+}
 
 # The config folder both run in. The released binary sits beside the test.
 _up_setup() {
@@ -1396,8 +1410,7 @@ _up_setup() {
   CLEAT_GLOBAL_CONFIG="$CLEAT_CONFIG_DIR/config"
   CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
   mkdir -p "$CLEAT_CONFIG_DIR" "$TEST_TEMP/v160"
-  git -C "$PROJECT_ROOT" show v1.6.0:bin/cleat > "$TEST_TEMP/v160/cleat" 2>/dev/null \
-    || skip "this clone holds no tag v1.6.0, the released CLI the upgrade starts from"
+  cp "$_V160_FIXTURE" "$TEST_TEMP/v160/cleat"
   chmod +x "$TEST_TEMP/v160/cleat"
   unset CLEAT_TRUST_PROJECT
 }

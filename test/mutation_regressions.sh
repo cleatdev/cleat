@@ -712,10 +712,14 @@ try "vnext_docker_cap_loopback_liveness_guard" "with no host socket warns" "$CLI
 # caged agent can write it). Stop stripping it from project caps; the
 # project-ignored test should fail. Retargeted when the strip moved into
 # _project_caps_view: unsafe-rm then falls through to the known-name check and
-# applies.
+# applies. Since round C the copy never holds it either (_cfg_body drops it),
+# so the mutation keeps it in both.
 cat > "$SED_TMP" << 'SED'
 /^_project_caps_view()/,/^}$/{
   s@_PCAPS_UNSAFE_RM=1; continue; fi@_PCAPS_UNSAFE_RM=1; fi@
+}
+/^_cfg_body()/,/^}$/{
+  s@^        \[\[ -n "[$]c" && "[$]c" != even-more-dangerous \]\] || continue$@        [[ -n "$c" ]] || continue@
 }
 SED
 try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
@@ -4446,7 +4450,7 @@ cat > "$SED_TMP" << 'SED'
   s/^  _ui_ask n "Run this project's setup commands? .*$/& || true/
 }
 SED
-try "vnext_setup_prompt_default_deny" "a person's no (or Enter) warns 'not approved'" "$CLI" "$PROVISION_BATS"
+try "vnext_setup_prompt_default_deny" "a person's no .or Enter. warns 'not approved'" "$CLI" "$PROVISION_BATS"
 
 # TRUST ROW SHAPE: a 3-arg _trust_record call (caps-only approval) must keep
 # the legacy 3-column row byte-identical, never growing a 4th column.
@@ -12043,9 +12047,14 @@ SED
 try "v150_browser_allow_persists_env_host" "persists a host that is only in the env var" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # v1.5.0: the project unsafe-rm warning prints once per file per run.
+# Since round C the warning sits under the one snapshot the resolver takes per
+# process and project, so the mutation takes out that once as well.
 cat > "$SED_TMP" << 'SED'
 /^resolve_caps()/,/^}$/{
   s@^          [*]"|[$]caps_file|"[*]) ;;$@          *"|$caps_file|NEVER"*) ;;@
+}
+/^_resolve_project_config()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_DONE" == "[$]project|prompt" || "[$]_CFG_DONE" == "[$]project|[$]mode" \]\]; then$@  if false; then@
 }
 SED
 try "v150_project_unsafe_rm_warn_once" "project even-more-dangerous warning prints once per launch" "$CLI" "$CAPABILITIES_BATS"
@@ -12680,7 +12689,10 @@ cat > "$SED_TMP" << 'SED'
   s@^  { _text="[$](_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")"; } 2>/dev/null$@  _text="$(cat "$file")"@
 }
 SED
-try "v154_boxread_fingerprint_reader" "does not hang the launch fingerprint"
+# Since round C the fingerprint reads the approved copy, which no box writes.
+# The reader itself still reads the file for cleat config --memory and --cpus:
+# its FIFO gate is held by the test of every reader.
+try "v154_boxread_fingerprint_reader" "no .cleat reader opens a FIFO"
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_section_present()/,/^}$/{
@@ -12943,14 +12955,12 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v154_cmd_trust_prints_recorded" "cleat trust prints the caps it records"
 
-# Unknown names are hashed again, so the inert line `docker,git` hashes the
-# same as the two real caps and its approval stands for them.
-cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@if _cap_is_known "[$]c"; then@if true; then@
-}
-SED
-try "v154_caps_unknown_names_dropped" "approved inert cap line cannot later stand"
+# v154_caps_unknown_names_dropped is retired (round C): the inert line
+# `docker,git` stood for the two caps only through the trust hash, which
+# joined names with commas. An approval is now the canonical text of the
+# copy, compared as text, and a line `docker,git` is never the two lines
+# docker and git, whatever the view keeps. Its test in regressions.bats still
+# holds that the inert line approves nothing real.
 
 # The snapshot copy loses its byte cap, so a link to /dev/zero swapped in after
 # the -f check fills the host temp directory.
@@ -12997,7 +13007,9 @@ cat > "$SED_TMP" << 'SED'
   s@printf 'caps:%s\\nenv:%s' "[$]caps" "[$]names"@printf 'caps:%s\\nenv:' "$caps"@
 }
 SED
-try "v154_env_names_in_trust_hash" "a new host variable in the project env file needs fresh approval"
+# Since round C the hash is read by the upgrade alone: a row v1.6.0 wrote over
+# caps and names matches only a hash over both.
+try "v154_env_names_in_trust_hash" "upgrade: host variables v1.6.0 approved carry with their names" "$CLI" "$TRUST_BATS"
 
 # Every project hashes the combined form, names or not, so a v1.5.3 caps-only
 # approval no longer matches and nobody's trust survives the upgrade.
@@ -13040,9 +13052,12 @@ try "v154_fd_check_lstat" "the descriptor check lists the path without following
 
 # The values come from a fresh read at apply time that rides the decision taken
 # on the earlier one.
+# Since round C a host variable passes by its membership in the names
+# approved, which are the names of the read the question showed. Approve the
+# names of a fresh read after the question instead.
 cat > "$SED_TMP" << 'SED'
-/^_project_env_current()/,/^}$/{
-  s@^  \[\[ "[$]_PENV_OF" == "[$]file|[$]box" \]\] || _project_env_view "[$]file" "[$]box"$@  local _a="$_PENV_APPROVED"; _project_env_view "$file" "$box"; _PENV_APPROVED="$_a"@
+/^_resolve_project_config()/,/^}$/{
+  s@^            0) _cfg_approve "[$]project" P "[$]envb" "[$]names" && dp=0 ;;$@            0) _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" P "$envb" "$names" \&\& dp=0 ;;@
 }
 SED
 try "v154_env_apply_same_read" "host variables apply from the same read the trust prompt showed"
@@ -13825,16 +13840,18 @@ SED
 try "v154_render_nobind_sanitized" "a forged callback-port line in the proxy log"
 
 # An invalid [resources] value, project and global, both keys.
+# The project's value is warned about from the snapshot of the proposal
+# (round C): the readers take the approved copy, which holds no invalid value.
 cat > "$SED_TMP" << 'SED'
-/^resolve_box_memory()/,/^}$/{
-  s@'[$](_sanitize_repo_str "[$]v")' in project config@'$v' in project config@
+/^_warn_invalid_project_resources()/,/^}$/{
+  s@warn "Ignoring invalid memory '[$](_sanitize_repo_str "[$]v")' in project config@warn "Ignoring invalid memory '$v' in project config@
 }
 SED
 try "v154_render_resources_memory_project" "an invalid resources value from a project"
 
 cat > "$SED_TMP" << 'SED'
-/^resolve_box_cpus()/,/^}$/{
-  s@'[$](_sanitize_repo_str "[$]v")' in project config@'$v' in project config@
+/^_warn_invalid_project_resources()/,/^}$/{
+  s@warn "Ignoring invalid cpus '[$](_sanitize_repo_str "[$]v")' in project config@warn "Ignoring invalid cpus '$v' in project config@
 }
 SED
 try "v154_render_resources_cpus_project" "an invalid resources value from a project"
@@ -26687,7 +26704,7 @@ cat > "$SED_TMP" << 'SED'
   s@_ui_ask n "Run this project@_ui_ask y "Run this project@
 }
 SED
-try "vnext_ask_default_setup" "a person's no (or Enter) warns 'not approved'" "$CLI" "$PROVISION_BATS"
+try "vnext_ask_default_setup" "a person's no .or Enter. warns 'not approved'" "$CLI" "$PROVISION_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -31468,7 +31485,7 @@ cat > "$SED_TMP" << 'SED'
   s@^  if \[\[ -z "\$caps_file" \]\]; then caps_file="\$(_project_caps_file "\$project")"; fi$@  if [[ -z "$caps_file" ]]; then caps_file="$project/.cleat"; fi@
 }
 SED
-try "c_reader_setup" "reader _build_setup_payload: the copy's [setup] is built" "$CLI" "$TRUST_BATS"
+try "c_reader_setup" "reader _build_setup_payload: the copy's .setup. is built" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^resolve_caps()/,/^}$/{

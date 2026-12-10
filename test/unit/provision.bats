@@ -695,7 +695,8 @@ _s_payload() {
   mock_docker_ps "$CNAME"
   run _maybe_run_setup "$CNAME" "$PROJECT" main
   assert_success
-  assert_output --partial "Setup applied (1 command(s))"
+  assert_output --partial "Setup applied"
+  assert_output --partial "(1 command(s))"
   run assert_docker_exec_has "tee /home/coder/.cleat-setup-applied"
   assert_success
 }

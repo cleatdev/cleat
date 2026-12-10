@@ -1332,16 +1332,23 @@ even-more-dangerous"
   assert_output --partial "Resources"
 }
 
-@test "smoke: cleat config --project --list shows a hostile resources value without its control bytes" {
-  # A project .cleat is repo- or box-written. Its [resources] values are drawn
-  # through echo -e, and the sanitizer's C1 loop runs here under the real
-  # binary's strict mode (bash 3.2 on the macOS legs).
+@test "smoke: cleat config --list shows a hostile resources value without its control bytes" {
+  # A project .cleat is repo- or box-written. Its list shows the approved
+  # copy, which never holds an invalid value, so none of the file's bytes.
+  # The list of a scope shows its file's values through echo -e, and the
+  # sanitizer's C1 loop runs here on the global one under the real binary's
+  # strict mode (bash 3.2 on the macOS legs).
   local esc bel
   esc="$(printf '\033')"; bel="$(printf '\007')"
   mkdir -p "$TEST_TEMP/hostile-project"
   printf '[resources]\nmemory = m%s]0;PWN%s\n' "$esc" "$bel" > "$TEST_TEMP/hostile-project/.cleat"
   cd "$TEST_TEMP/hostile-project"
   run cleat_bin config --project --list
+  assert_success
+  refute_output --partial "unbound variable"
+  refute_output --partial "PWN"
+  printf '[resources]\nmemory = m%s]0;PWN%s\n' "$esc" "$bel" > "$CLEAT_CONFIG_DIR/config"
+  run cleat_bin config --list
   assert_success
   refute_output --partial "unbound variable"
   assert_output --partial "memory  m]0;PWN"
@@ -1398,7 +1405,8 @@ even-more-dangerous"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   run cleat_bin trust "$TEST_TEMP/proj"
   assert_failure
-  assert_output --partial "Nothing was approved. Run it again with --yes to answer yes."
+  assert_output --partial "Nothing was approved. Run it again with"
+  assert_output --partial "to answer yes."
   run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Trusted"
@@ -4492,11 +4500,12 @@ _smoke_wd_verb() {
   printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
   run _smoke_wd_verb 0 fork
   assert_success
-  run _smoke_wd_verb 1 setup
-  assert_success
-  run _smoke_wd_verb "~Run it again with --yes" trust
+  run _smoke_wd_verb "~to answer yes." trust
   assert_success
   run _smoke_wd_verb 1 trust --yes
+  assert_success
+  # After the approval: setup runs only what was approved.
+  run _smoke_wd_verb 1 setup
   assert_success
   run _smoke_wd_verb 1 trust --show
   assert_success

@@ -316,6 +316,8 @@ teardown() { _common_teardown; }
 @test "editor: --list reports the box's effective config, not the project's" {
   cd "$PROJECT"
   printf '[caps]\ngit\n[box.dev.caps]\ndocker\n[box.dev.resources]\nmemory = 8g\n' > "$F"
+  # The list shows what is in force: the approved copy.
+  approve_cleat "$PROJECT"
   run cmd_config dev --list
   assert_success
   assert_output --partial "8g"
@@ -541,6 +543,8 @@ teardown() { _common_teardown; }
   # own, and the difference decides whether a later project edit reaches it.
   cd "$PROJECT"
   printf '[caps]\ngit\n[resources]\nmemory = 2g\ncpus = 2\n[box.heavy.caps]\ndocker\n[box.heavy.resources]\nmemory = 8g\n' > "$F"
+  # The list shows what is in force: the approved copy.
+  approve_cleat "$PROJECT"
   run cmd_config heavy --list
   assert_success
   assert_output --partial "8g"

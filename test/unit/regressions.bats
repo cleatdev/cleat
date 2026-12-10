@@ -2062,12 +2062,15 @@ EOF
   unset CLEAT_TRUST_PROJECT
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
+  # A person at a terminal: stdin and stdout both (round C asks only there).
   _is_tty() { return 0; }
+  _is_interactive() { return 0; }
   mock_docker_images ""
-  run cmd_status "$TEST_TEMP/proj"
+  run cmd_status "$TEST_TEMP/proj" <<< "n"
   assert_success
   refute_output --partial "Trust this project"
   refute_output --partial "Project .cleat"
+  refute_output --partial "Not applied"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -7963,6 +7966,9 @@ EOF
     || fail "_read_setup_from_file opened the FIFO"
   _rd_finishes_within 3 "$p/.cleat" _read_section_all_from_file "$p/.cleat" fork exclude \
     || fail "_read_section_all_from_file opened the FIFO"
+  # cleat config --memory and --cpus read the file's own values through it.
+  _rd_finishes_within 3 "$p/.cleat" _read_section_from_file "$p/.cleat" resources memory \
+    || fail "_read_section_from_file opened the FIFO"
   _rd_finishes_within 3 "$p/.cleat" _warn_unknown_cleat_sections "$p/.cleat" project \
     || fail "_warn_unknown_cleat_sections opened the FIFO"
   _rd_finishes_within 3 "$p/.cleat.env" _parse_env_file "$p/.cleat.env" \
@@ -7991,7 +7997,7 @@ EOF
   printf 'echo provisioned\n' > "$p/provision.sh"
   _BOX_FILE_READ_SECS=1
   _rd_swap_on_open "$p/provision.sh"
-  _rd_finishes_within 8 "$p/provision.sh" _build_setup_payload "$p" main \
+  _rd_finishes_within 8 "$p/provision.sh" _build_setup_payload "$p" main "$p/.cleat" \
     || fail "the setup payload blocked on a script swapped for a FIFO"
   run test -d "$_RD_SWAP_DIR/fired"
   assert_success
@@ -8003,7 +8009,7 @@ EOF
   mkdir -p "$p"
   printf '[setup]\nscript big.sh\n' > "$p/.cleat"
   head -c 1048577 /dev/zero | tr '\0' '#' > "$p/big.sh"
-  run _build_setup_payload "$p" main
+  run _build_setup_payload "$p" main "$p/.cleat"
   assert_failure
   assert_output --partial "larger than 1 MiB"
   refute_output --partial "# cleat setup: begin script"
@@ -8286,15 +8292,17 @@ EOF
 @test "regression v1.5.4: cleat trust prints the caps it records" {
   local p="$TEST_TEMP/trustprint"
   mkdir -p "$p"
-  printf '[caps]\ngit\ndocker\n' > "$p/.cleat"
+  # A [setup] section, so the payload is built after the one read: the
+  # stand-in rewrites the file there, between that read and the print.
+  printf '[caps]\ngit\ndocker\n[setup]\ntrue\n' > "$p/.cleat"
   _TRUSTPRINT_P="$p"
   _build_setup_payload() { printf '[caps]\ngit\n' > "$_TRUSTPRINT_P/.cleat"; }
   _is_interactive() { return 1; }
   run cmd_trust --yes "$p"
   assert_success
   assert_output --partial "Approved caps: docker,git"
-  run cat "$(_project_caps_file "$p")"
-  assert_output "$(printf '[caps]\ndocker\ngit')"
+  run _cfg_sec "$(_project_caps_file "$p")" caps
+  assert_output "$(printf 'docker\ngit')"
 }
 
 # One line `docker,git` is no cap at all, yet it hashed exactly like the two
@@ -9622,17 +9630,24 @@ _c13_mode() {
   run resolve_box_memory "$TEST_TEMP/proj" main
   assert_output --partial "Ignoring invalid memory"
   assert_output --partial "in global config"
-  assert_output --partial '\e]0;PWN\a'
   assert_output --partial "g]0;GLB"
-  refute_output --partial "${esc}]0;PWN"
-  refute_output --partial "${esc}[2J"
   refute_output --partial "${esc}]0;GLB"
   run resolve_box_cpus "$TEST_TEMP/proj" main
   assert_output --partial "Ignoring invalid cpus"
   assert_output --partial "in global config"
   assert_output --partial "c]0;GLB"
-  refute_output --partial "${esc}]0;PWN"
   refute_output --partial "${esc}]0;GLB"
+  # The project's values: the readers take the approved copy, which never
+  # holds an invalid value. The warning about the file itself reads the
+  # snapshot of the proposal, the box's bytes.
+  run _warn_invalid_project_resources "$TEST_TEMP/proj/.cleat" main
+  assert_output --partial "Ignoring invalid memory"
+  assert_output --partial "Ignoring invalid cpus"
+  assert_output --partial "in project config"
+  assert_output --partial '\e]0;PWN\a'
+  assert_output --partial "]0;PWN"
+  refute_output --partial "${esc}]0;PWN"
+  refute_output --partial "${esc}[2J"
 }
 
 # v1.5.4: cleat config --list, the arrow-key editor and the text editor drew a
@@ -9647,11 +9662,20 @@ _c13_mode() {
   printf '[resources]\nmemory = m%s\ncpus = c%s\n' "$hostile" "$hostile" > "$TEST_TEMP/proj/.cleat"
   _config_vm_gb() { echo 8; }
   cd "$TEST_TEMP/proj"
+  # A project's list shows the approved copy, which never holds an invalid
+  # value: nothing of the file's bytes is shown.
   run cmd_config --project --list
+  assert_success
+  refute_output --partial "PWN"
+  # The list of a scope shows its file's values as written: the global one.
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")"
+  printf '[resources]\nmemory = m%s\ncpus = c%s\n' "$hostile" "$hostile" > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_config --list
   assert_success
   assert_output --partial "memory  m]0;PWN"
   assert_output --partial "cpus    c]0;PWN"
   refute_output --partial "$hostile"
+  rm -f "$CLEAT_GLOBAL_CONFIG"
   # The drawn editor, loaded from that file as it loads it.
   _box_scope=""
   _term_rows() { echo 24; }
@@ -9692,6 +9716,8 @@ _c13_mode() {
   mkdir -p "$TEST_TEMP/project" "$TEST_TEMP/elsewhere" "$TEST_TEMP/rmfail"
   ln -s "$TEST_TEMP/elsewhere" "$TEST_TEMP/project/out"
   printf '[fork]\nexclude = /abs%s\nexclude = out/x%s\nexclude = keep%s\n' "$hostile" "$hostile" "$hostile" > "$TEST_TEMP/project/.cleat"
+  # The prune reads the approved copy: the excludes as the user approved them.
+  approve_cleat "$TEST_TEMP/project"
   run _fork_copy_tree "$TEST_TEMP/project" "$CLEAT_FORKS_DIR/testbox"
   assert_success
   # Only the prune of the third exclude fails, so its warning is reached on any
@@ -17470,7 +17496,7 @@ _read_setup_from_file() {
   _v2_filler && echo finished >> "$MARK"
 }
 rc=0
-_build_setup_payload "$T/v2-proj" > /dev/null || rc=$?
+_build_setup_payload "$T/v2-proj" main "$T/v2-proj/.cleat" > /dev/null || rc=$?
 echo "rc=$rc"'
   assert_success
   assert_line "rc=1"
@@ -18675,7 +18701,7 @@ _hf_no_launch_call() {
   printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
   printf '[caps]\ngit\n' > "$TEST_TEMP/elsewhere/project/.cleat"
   cd "$TEST_TEMP"
-  CDPATH="$TEST_TEMP/elsewhere" run standin_cleat 30 trust project/
+  CDPATH="$TEST_TEMP/elsewhere" run standin_cleat 30 trust --yes project/
   assert_success
   run standin_cleat 30 trust --list
   assert_output --partial "$TEST_TEMP/project"
@@ -18690,12 +18716,13 @@ _hf_no_launch_call() {
   assert_failure
   assert_output --partial "HOME is not an absolute path"
   run _portable_timeout 30 env PATH="$MOCK_BIN:$PATH" HOME="$HOME" XDG_CONFIG_HOME=rel-cfg \
-    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" trust
+    DOCKER_CALLS="$DOCKER_CALLS" DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" "$BASH" "$CLI" trust --yes
   assert_success
   run ls -A "$TEST_TEMP/project"
   assert_output ".cleat"
-  run cat "$HOME/.config/cleat/trust"
-  assert_output --partial "$TEST_TEMP/project"
+  # The approval is in the store under HOME's config folder.
+  run grep -rlF "$TEST_TEMP/project" "$HOME/.config/cleat/approved"
+  assert_success
 }
 
 @test "regression vNEXT: a relative SSH_AUTH_SOCK named a socket in the project" {

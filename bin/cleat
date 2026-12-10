@@ -8836,16 +8836,30 @@ _EGRESS_HASH_VERSION=1
 # statement position on every call: this runs inside $(...), where no policy may
 # be resolved. Every other box hashes exactly what it always did, and the format
 # version does not move.
+#
+# even-more-dangerous is left out (A2): nothing at create depends on it, its
+# switch rides the exec of a session. Until A2 it was in, under its old name
+# unsafe-rm, so turning it on offered to recreate every box. A box made then
+# with it on stored a hash that holds unsafe-rm. _FP_OLD_RM_NAME=1, set by
+# _resolve_config_drift at statement position, adds that name back to
+# compute the hash such a box stored. The format version does not move, which
+# would switch drift detection off for every box.
 _EGRESS_FP_CAGED=0
+_FP_OLD_RM_NAME=""
 compute_config_fingerprint() {
   local project="${1:-}"
   local _fp_cname="${2:-}"
   local fingerprint_input=""
+  local _fp_caps=() _fp_c
 
   # Caps (sorted)
+  for _fp_c in "${ACTIVE_CAPS[@]+"${ACTIVE_CAPS[@]}"}"; do
+    [[ "$_fp_c" == even-more-dangerous ]] || _fp_caps+=("$_fp_c")
+  done
+  if [[ -n "$_FP_OLD_RM_NAME" ]]; then _fp_caps+=(unsafe-rm); fi
   fingerprint_input+="caps:"
-  if [[ ${#ACTIVE_CAPS[@]} -gt 0 ]]; then
-    fingerprint_input+="$(_cleat_locale_user; printf '%s\n' "${ACTIVE_CAPS[@]}" | sort | tr '\n' ',')"
+  if [[ ${#_fp_caps[@]} -gt 0 ]]; then
+    fingerprint_input+="$(_cleat_locale_user; printf '%s\n' "${_fp_caps[@]}" | sort | tr '\n' ',')"
   fi
   fingerprint_input+=$'\n'
 
@@ -9582,6 +9596,13 @@ _resolve_config_drift() {
     case "$_EG_MODE" in strict|open) _EGRESS_FP_CAGED=1 ;; esac
   fi
   current_hash="v${_CONFIG_FP_VERSION}:$(compute_config_fingerprint "$project" "$cname")"
+  [[ "$stored_hash" == "$current_hash" ]] && return 0
+  # A box an older Cleat made with the rm capability on stored a hash that
+  # holds its old name. Nothing at create depends on it, whether it is on now
+  # or not (see compute_config_fingerprint).
+  _FP_OLD_RM_NAME=1
+  current_hash="v${_CONFIG_FP_VERSION}:$(compute_config_fingerprint "$project" "$cname")"
+  _FP_OLD_RM_NAME=""
   [[ "$stored_hash" == "$current_hash" ]] && return 0
   # A caged box whose policy no longer resolves drifts too, and the default-yes
   # recreate below would bring it back with a normal network, unasked. Leave it

@@ -19171,3 +19171,66 @@ PLANT
   run grep -c date "$STANDIN_LOG"
   assert_output "4"
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# v1.6.0: the rm capability (unsafe-rm then, even-more-dangerous since A2) was
+# part of a box's config fingerprint, so turning it on offered to recreate
+# every box that existed, though nothing at create depends on it: the switch
+# rides the exec of a session. It is out of the fingerprint now, and a box an
+# older Cleat made with it on is not asked either. Its stored hash held the
+# capability under its old name, so that hash is compared once more with the
+# old name added. The format version of the fingerprint does not move. The
+# hashes below are what v1.6.0 stored, read from its compute_config_fingerprint:
+# v2:ceca9ea908ee6782 for git, v2:3cced9b39e1eb1c0 for git and unsafe-rm,
+# v2:da642321bff905af for unsafe-rm alone.
+# ─────────────────────────────────────────────────────────────────────────────
+_emd_drift() {                           # <stored hash> <caps of the global config, one per line>
+  printf '[caps]\n%s\n' "$2" > "$CLEAT_GLOBAL_CONFIG"
+  run bash -c '
+    stored="$1"
+    source "'"$CLI"'"
+    CLEAT_GLOBAL_CONFIG="$2"
+    container_exists() { return 0; }
+    _container_config_hash() { printf "%s\n" "$stored"; }
+    _egress_label_read() { _EG_LABEL_SET=0; return 0; }
+    _is_tty() { return 0; }
+    resolve_caps ""
+    resolve_env_args ""
+    _resolve_config_drift "cleat-emd-12345678" "" <<< "n"
+  ' _ "$1" "$CLEAT_GLOBAL_CONFIG"
+}
+
+@test "regression v1.6.0: turning the rm capability on for a box that exists offers to recreate it" {
+  local name
+  for name in unsafe-rm even-more-dangerous; do
+    _emd_drift "v2:ceca9ea908ee6782" "git
+$name"
+    assert_success
+    refute_output --partial "Config changed"
+    refute_output --partial "Recreate"
+  done
+}
+
+@test "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" {
+  local caps
+  for caps in "git" "git
+unsafe-rm" "git
+even-more-dangerous" "git
+unsafe-rm
+even-more-dangerous"; do
+    _emd_drift "v2:3cced9b39e1eb1c0" "$caps"
+    assert_success
+    refute_output --partial "Config changed"
+  done
+  _emd_drift "v2:da642321bff905af" ""
+  assert_success
+  refute_output --partial "Config changed"
+  # A real change still asks, with or without the capability.
+  _emd_drift "v2:3cced9b39e1eb1c0" "git
+ssh
+even-more-dangerous"
+  assert_success
+  assert_output --partial "Config changed"
+  _emd_drift "v2:ceca9ea908ee6782" "ssh"
+  assert_output --partial "Config changed"
+}

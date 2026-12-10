@@ -1883,7 +1883,7 @@ _emd_summary() {
     _ui_width "  ! $l"
     assert [ "$_UI_T" -le 78 ]
     run printf '%s' "$l"
-    refute_output --partial "—"
+    refute_output --partial $'\xe2\x80\x94'
     refute_output --partial ";"
   done
   run printf '%s\n' "$_EMD_HOOK_LINE" "$_EMD_OLD_CLAUDE_LINE"

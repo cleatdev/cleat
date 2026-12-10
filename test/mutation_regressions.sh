@@ -31229,6 +31229,36 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "a2_x5_hook_project_link" "a project settings file that is a link is not followed for the hook line" "$CLI" "$CAPABILITIES_BATS"
 
+# X6 of A2: the rm capability is out of the config fingerprint, so turning it
+# on or off never asks for a recreate. A box an older Cleat made with it on
+# stored a hash holding the old name, compared once more with that name
+# added. The format version does not move.
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@^    \[\[ "[$]_fp_c" == even-more-dangerous \]\] || _fp_caps+=("[$]_fp_c")$@    _fp_caps+=("$_fp_c")@
+}
+SED
+try "a2_x6_out_of_fingerprint" "regression v1.6.0: turning the rm capability on for a box that exists offers to recreate it" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^  _FP_OLD_RM_NAME=1$/d
+}
+SED
+try "a2_x6_old_box_not_asked" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+/^compute_config_fingerprint()/,/^}$/{
+  s@_fp_caps+=(unsafe-rm)@_fp_caps+=(even-more-dangerous)@
+}
+SED
+try "a2_x6_old_name_in_old_hash" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_CONFIG_FP_VERSION=2$@_CONFIG_FP_VERSION=3@
+SED
+try "a2_x6_format_not_bumped" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

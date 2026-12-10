@@ -341,7 +341,7 @@ scene_config_global() {
   SCENE_SIZES="24x80 30x100 24x70"
   SCENE_CMD=(config)
   SCENE_STEPS=(frame snap:opens "press:<SPACE>" snap:git-ticked "press:<DOWN>" snap:on-ssh "press:<UP>" snap:back-on-git
-    "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:on-even-more-dangerous "press:<DOWN><RIGHT>" snap:memory-changed
+    "press:<DOWN><DOWN><DOWN><DOWN><DOWN><DOWN>" snap:on-unsafe-rm "press:<DOWN><RIGHT>" snap:memory-changed
     "press:<LEFT><LEFT>" snap:memory-left "press:<DOWN><RIGHT>" snap:cpus-changed "press:<DOWN><SPACE>" snap:egress-ticked
     "press:<DOWN><SPACE>" snap:last-row-ticked "key:<ESC>" exit)
 }

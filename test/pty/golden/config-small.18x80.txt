@@ -18,7 +18,7 @@ ended    exit 0, terminal sane
   8|    [·] hooks     Run the hooks in ~/.claude/settings.json on the host
   9|    [·] gh     GitHub CLI auth (persists across rm/nuke/rebuild)
  10|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
- 11|    [·] even-more-dangerous     Risky rm and Chrome actions run with no prompt
+ 11|    [·] even-more-dangerous     No prompt on risky rm or Chrome actions
  12|
  13|  Resources: memory=default  cpus=all
  14|  Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
@@ -58,7 +58,7 @@ ended    exit 0, terminal sane
   6|    [·] hooks     Run the hooks in ~/.claude/settings.json on the host
   7|    [·] gh     GitHub CLI auth (persists across rm/nuke/rebuild)
   8|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-  9|    [·] even-more-dangerous     Risky rm and Chrome actions run with no prompt
+  9|    [·] even-more-dangerous     No prompt on risky rm or Chrome actions
  10|
  11|  Resources: memory=default  cpus=all
  12|  Egress: off (new boxes reach your whole network).  Turn it on: cleat egress
@@ -97,7 +97,7 @@ ended    exit 0, terminal sane
   4|    [·] hooks     Run the hooks in ~/.claude/settings.json on the host
   5|    [·] gh     GitHub CLI auth (persists across rm/nuke/rebuild)
   6|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
-  7|    [·] even-more-dangerous     Risky rm and Chrome actions run with no prompt
+  7|    [·] even-more-dangerous     No prompt on risky rm or Chrome actions
   8|
   9|  Resources: memory=default  cpus=all
  10|  Egress: off (new boxes reach your whole network).  Turn it on: cleat egress

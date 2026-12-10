@@ -553,19 +553,19 @@ _cfg_lines() {                           # [<row>]
   The last row writes ./.cleat so every clone runs in the same cage.
 
   Capabilities (space toggles host access)
-    [·] git                  Mount ~/.gitconfig (read-only) for commit ident…
-  ▸ [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
-    [·] env                  Load env vars from ~/.config/cleat/env and .cle…
-    [·] hooks                Run the hooks in ~/.claude/settings.json on the…
-    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
-    [·] docker               Host Docker socket (breaks sandbox) to test Doc…
-    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
+    [·] git        Mount ~/.gitconfig (read-only) for commit identity
+  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
+    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
 
   Resources (←/→ changes the value)
     memory    default    (per-box RAM ceiling)
     cpus      all        (core limit; all = no cap)
 
-    [·] Egress               off      new boxes reach your whole network
+    [·] Egress     off      new boxes reach your whole network
 
     [·] Also write these to this project's .cleat
 
@@ -584,13 +584,13 @@ _cfg_lines() {                           # [<row>]
   A project .cleat caps memory at 8 GB. Raise it in the global config.
 
   Capabilities (space toggles host access)
-  ▸ [✔] git                  Mount ~/.gitconfig (read-only) for commit ident…
-    [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
-    [✔] env                  Load env vars from ~/.config/cleat/env and .cle…
-    [·] hooks                Run the hooks in ~/.claude/settings.json on the…
-    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
-    [·] docker               Host Docker socket (breaks sandbox) to test Doc…
-    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
+  ▸ [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+    [✔] env        Load env vars from ~/.config/cleat/env and .cleat.env
+    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
 
   Resources (←/→ changes the value)
     memory    4g         (per-box RAM ceiling)
@@ -608,7 +608,7 @@ _cfg_lines() {                           # [<row>]
   assert_success
   assert_line --index 1 "  Scope: global (~/.config/cleat/config)"
   assert_line --index 2 "  Capabilities (space toggles host access)"
-  assert_line "    [·] Egress               off      new boxes reach your whole network"
+  assert_line "    [·] Egress     off      new boxes reach your whole network"
   refute_output --partial "this project's .cleat"
   refute_output --partial "The last row writes"
   run _cfg_lines 0
@@ -619,7 +619,7 @@ mode = strict
 pack = npm"
   _cfg_load global
   run _cfg_rows 0
-  assert_line "    [✔] Egress               strict   6 hosts, 2 packs.  cleat egress edits …"
+  assert_line "    [✔] Egress     strict   6 hosts, 2 packs.  cleat egress edits the list"
 }
 
 @test "config load: every capability has its tick or none, the last row's tick is drawn and a second load starts from the files alone" {
@@ -696,7 +696,7 @@ mode = strict"
   assert_line "    memory    4g         (per-box RAM ceiling)"
   assert_line "  ▸ cpus    ‹ 2 ›        (core limit; all = no cap)"
   run _cfg_rows $(( n + 2 ))
-  assert_line "  ▸ [·] Egress               off      new boxes reach your whole network"
+  assert_line "  ▸ [·] Egress     off      new boxes reach your whole network"
   run _cfg_rows $(( n + 3 ))
   assert_line "  ▸ [·] Also write these to this project's .cleat"
 }
@@ -709,17 +709,17 @@ mode = strict"
   assert_line --index 0 "  <b>Cleat config<0> <d>(capabilities + resources + egress)<0>"
   assert_line --index 1 "  <d>Scope: global (~/.config/cleat/config)<0>"
   assert_line "  <d>Capabilities (space toggles host access)<0>"
-  assert_line "  <c>▸<0> [<g>✔<0>] <b>git                <0>  Mount ~/.gitconfig (read-only) for commit ident…"
-  assert_line "    [<d>·<0>] ssh                <d>  Mount ~/.ssh (read-only) and forward SSH agent<0>"
+  assert_line "  <c>▸<0> [<g>✔<0>] <b>git      <0>  Mount ~/.gitconfig (read-only) for commit identity"
+  assert_line "    [<d>·<0>] ssh      <d>  Mount ~/.ssh (read-only) and forward SSH agent<0>"
   assert_line "    memory    default    <d>(per-box RAM ceiling)<0>"
-  assert_line "    [<d>·<0>] Egress             <d>  off      new boxes reach your whole network<0>"
+  assert_line "    [<d>·<0>] Egress   <d>  off      new boxes reach your whole network<0>"
   assert_line "    [<d>·<0>] Also write these to this project's .cleat"
   assert_line "  <d>↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel<0>"
   run _cfg_shown "$n"
-  assert_line "    [<g>✔<0>] git                <d>  Mount ~/.gitconfig (read-only) for commit ident…<0>"
+  assert_line "    [<g>✔<0>] git      <d>  Mount ~/.gitconfig (read-only) for commit identity<0>"
   assert_line "  <c>▸<0> memory  ‹ <b>default<0> ›  <d>(per-box RAM ceiling)<0>"
   run _cfg_shown $(( n + 2 ))
-  assert_line "  <c>▸<0> [<d>·<0>] <b>Egress             <0>  off      new boxes reach your whole network"
+  assert_line "  <c>▸<0> [<d>·<0>] <b>Egress   <0>  off      new boxes reach your whole network"
   run _cfg_shown $(( n + 3 ))
   assert_line "  <c>▸<0> [<d>·<0>] <b>Also write these to this project's .cleat<0>"
 }
@@ -1678,11 +1678,11 @@ mode = open"
   assert_equal "$_CFG_FIRST" 3
   run _cfg_rows 4
   assert_line "  Capabilities (space toggles host access)                            4-6 of 7"
-  assert_line "  ▸ [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)"
+  assert_line "  ▸ [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)"
   # From the memory row the last capabilities are the ones in view.
   run _cfg_rows 7
   assert_line "  Capabilities (space toggles host access)                            5-7 of 7"
-  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt"
+  assert_line "    [·] even-more-dangerous  No prompt on risky rm or Chrome actions"
   assert_line "  ▸ memory  ‹ default ›  (per-box RAM ceiling)"
 }
 
@@ -1829,7 +1829,7 @@ pack = npm"
     assert_success
     assert_output --partial "even-more-dangerous"
     assert_output --partial "! 24 GB is the whole Docker VM."
-    assert_output --partial "Egress               invalid"
+    assert_output --partial "invalid  [egress]"
     run _cfg_widest <<< "$output"
     assert [ "$output" -lt "$cols" ]
   done
@@ -1839,11 +1839,11 @@ pack = npm"
   _cfg_load project
   _cfg_window 24 60
   run _cfg_rows 0
-  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions…"
+  assert_line "    [·] even-more-dangerous  No prompt on risky rm or Ch…"
   assert_line "  A project .cleat caps memory at 8 GB. Raise it in the g…"
   _cfg_window 24 200
   run _cfg_rows 0
-  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt"
+  assert_line "    [·] even-more-dangerous  No prompt on risky rm or Chrome actions"
   refute_output --partial "…"
 }
 
@@ -1897,30 +1897,21 @@ pack = npm"
   assert_output ""
 }
 
-# Terminal.app opens at 80 columns. Until A2 the two rows whose last words carry
-# the point kept every word there: the rm capability row and the row of an
-# [egress] section that does not resolve, which names the verb that says why.
-# The name even-more-dangerous widens the name column by ten, so at 80 the
-# invalid egress row is cut (the record of A2 round 1 puts that to the lead).
-# Both keep every word from 88 columns. The rm row keeps every word at 80.
-@test "config draw: the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" {
+# Terminal.app opens at 80 columns. There the two rows whose last words carry
+# the point keep every word. The even-more-dangerous row says what is off.
+# The row of an [egress] section that does not resolve names the verb that says
+# why.
+@test "config draw: at 80 columns the even-more-dangerous row and the invalid egress row keep every word" {
+  _cfg_window 24 80
   CFG_MORE="[egress]
 allow = a.example"
+  _cfg_load global unsafe-rm
   local c
-  _cfg_window 24 80
-  _cfg_load global even-more-dangerous
   for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
     run _cfg_rows "$c"
     assert_success
-    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run with no prompt"
-  done
-  _cfg_window 24 88
-  _cfg_load global even-more-dangerous
-  for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
-    run _cfg_rows "$c"
-    assert_success
-    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run with no prompt"
-    assert_output --partial "Egress               invalid  [egress] does not resolve.  cleat egress status"
+    assert_output --partial "even-more-dangerous  No prompt on risky rm or Chrome actions"
+    assert_output --partial "Egress     invalid  [egress] does not resolve.  cleat egress status"
     refute_output --partial "…"
   done
 }
@@ -1972,7 +1963,7 @@ hooks"
   run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
   assert_success
   run _cfg_plain <<< "$output"
-  assert_output --partial "  ▸ [✔] Egress               strict   on save, then choose the hosts"
+  assert_output --partial "  ▸ [✔] Egress     strict   on save, then choose the hosts"
   assert_output --partial "Cancelled."
   refute_output --partial "Saved to"
   run _egress_section_canon "$CLEAT_GLOBAL_CONFIG"
@@ -2362,8 +2353,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   _cfg_window 24 80
   _config_load "$f" project "$proj"
   run _cfg_rows 0
-  assert_line "  ▸ [·] git                  Mount ~/.gitconfig (read-only) for commit ident…"
-  assert_line "    [✔] ssh                  Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line "  ▸ [·] git        Mount ~/.gitconfig (read-only) for commit identity"
+  assert_line "    [✔] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
   assert_line "    memory    6g         (per-box RAM ceiling)"
   assert_line "    cpus      4          (core limit; all = no cap)"
   # Through the loop: hooks ticked, memory turned on from 6g to 8g and cpus
@@ -3097,7 +3088,7 @@ cpus = 2"
   assert_output --partial "even-more-dangerous enabled"
   # Its row in the typed form, which no window folds, stays inside 78 columns.
   run _cfg_plain <<< "$output"
-  assert_line "    [·] even-more-dangerous     Risky rm and Chrome actions run with no prompt"
+  assert_line "    [·] even-more-dangerous     No prompt on risky rm or Chrome actions"
   run _cfg_widest <<< "$output"
   assert [ "$output" -le 78 ]
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"

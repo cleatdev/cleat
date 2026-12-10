@@ -18632,24 +18632,42 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_config_draw_cpus_no_fork" "the config editor ran the non-ASCII mapping on every keypress"
 
-# At 80 columns the cut hid the last words of two rows. One is the rm
-# capability's (even-more-dangerous since A2, which keeps every word at 80).
-# The other names the verb that explains an [egress] section that does not
-# resolve (whole from 88 columns since the name of A2 widened the name
-# column). Each text goes back to a longer copy in turn.
+# At 80 columns the cut hid the last words of two rows. One says what the rm
+# capability turns off (even-more-dangerous since A2). The other names the verb
+# that explains an [egress] section that does not resolve. Each text goes back
+# to a longer copy in turn.
 cat > "$SED_TMP" << 'SED'
 /^_cap_description()/,/^}$/{
-  s@^    even-more-dangerous) echo "Risky rm and Chrome actions run with no prompt" ;;$@    even-more-dangerous) echo "Risky rm commands and Claude in Chrome actions run without a prompt" ;;@
+  s@^    even-more-dangerous) echo "No prompt on risky rm or Chrome actions" ;;$@    even-more-dangerous) echo "No prompt for risky rm commands or for Claude in Chrome actions" ;;@
 }
 SED
-try "vnext_config_row_width_unsafe_rm_copy" "the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_unsafe_rm_copy" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_config_row_state()/,/^}$/{
   s@^    [*]) printf 'x|invalid  [[]egress[]] does not resolve.  cleat egress status' ;;$@    *) printf 'x|invalid  the [egress] section does not resolve.  cleat egress status' ;;@
 }
 SED
-try "vnext_config_row_width_egress_copy" "the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" "$CLI" "$CONFIG_BATS"
+try "vnext_config_row_width_egress_copy" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+
+# Z3 of the repair: the name column of cleat config keeps the width it had
+# before the rename (the guard counted by its old name), so every row but the
+# guard's is drawn as before. The guard's longer name lays itself out. Count
+# the guard by its own name: every row moves ten columns and the rows cut at
+# 80. Give the guard the column: its name is cut to nine.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  /^    \[\[ "[$]cap" != even-more-dangerous \]\] || _cn=unsafe-rm$/d
+}
+SED
+try "a2_z3_column_by_old_name" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_frame()/,/^}$/{
+  /^    \[ "[$]{#_CFG_CAP\[i\]}" -le "[$]namew" \] || namew=0$/d
+}
+SED
+try "a2_z3_guard_lays_out" "at 80 columns the even-more-dangerous row and the invalid egress row keep every word" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_key()/,/^}$/{
@@ -23080,7 +23098,7 @@ try "vnext_config_frame_egress_row" "global scope outside a project has the Egre
 # before: the columns of ruling R3 turned back.
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@^    _ui_row [$](( i == _CFG_CUR )) "[$]mark" "[$]{_CFG_CAP\[i\]}" "[$]_CFG_NAMEW" @    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" 0 @
+  s@^    _ui_row [$](( i == _CFG_CUR )) "[$]mark" "[$]{_CFG_CAP\[i\]}" "[$]namew" @    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" 0 @
 }
 SED
 try "vnext_config_frame_one_description_column" "project scope is 18 lines with its ticks and values" "$CLI" "$CONFIG_BATS"
@@ -23210,7 +23228,7 @@ try "vnext_config_key_forks" "a key writes one frame and forks nothing" "$CLI" "
 
 cat > "$SED_TMP" << 'SED'
 /^_config_frame()/,/^}$/{
-  s@ "[$]_CFG_NAMEW" "[$]{_CFG_DESC\[i\]}"$@ "$_CFG_NAMEW" "$(_cap_description "${_CFG_CAP[i]}")"@
+  s@ "[$]namew" "[$]{_CFG_DESC\[i\]}"$@ "$namew" "$(_cap_description "${_CFG_CAP[i]}")"@
 }
 SED
 try "vnext_config_frame_forks" "a key writes one frame and forks nothing" "$CLI" "$CONFIG_BATS"
@@ -31334,7 +31352,7 @@ try "a2_x7_summary_words" "_print_caps: guard cap always shows its disable note,
 
 cat > "$SED_TMP" << 'SED'
 /^_cap_description()/,/^}$/{
-  s@"Risky rm and Chrome actions run with no prompt"@"Disarm the rm delete-safety prompt"@
+  s@"No prompt on risky rm or Chrome actions"@"Disarm the rm delete-safety prompt"@
 }
 SED
 try "a2_x7_row_words" "_cap_description: even-more-dangerous says what runs without a prompt" "$CLI" "$CAPABILITIES_BATS"

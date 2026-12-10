@@ -309,7 +309,7 @@ manual_golden_misses() {
   # a snapshot or a file that is not there.
   run manual_golden_rows config-global.24x80 opens
   assert_line "  Cleat config (capabilities + resources + egress)"
-  assert_line "    [·] Egress               off      new boxes reach your whole network"
+  assert_line "    [·] Egress     off      new boxes reach your whole network"
   refute_line --partial "Cancelled."
   run manual_golden_rows config-global.24x80 no-such-snapshot
   assert_output ""

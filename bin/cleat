@@ -41552,7 +41552,7 @@ _cap_description() {
     hooks)  echo "Run the hooks in ~/.claude/settings.json on the host" ;;
     gh)     echo "GitHub CLI auth (persists across rm/nuke/rebuild)" ;;
     docker) echo "Host Docker socket (breaks sandbox) to test Docker apps" ;;
-    even-more-dangerous) echo "Risky rm and Chrome actions run with no prompt" ;;
+    even-more-dangerous) echo "No prompt on risky rm or Chrome actions" ;;
     *)      echo "(unknown capability)" ;;
   esac
 }
@@ -41772,7 +41772,7 @@ _CFG_CTX=()                              # the context lines under the Scope lin
 _CFG_CAP=()                              # the capabilities, in KNOWN_CAPS order
 _CFG_DESC=()                             # what each one does
 _CFG_ON=()                               # 1 where it is ticked
-_CFG_NAMEW=0                             # the name column: the longest name
+_CFG_NAMEW=0                             # the name column: the longest name, the guard's by its old one
 _CFG_MEM=()                              # the memory ring, a custom pin after its last stop
 _CFG_MEM_D=()                            # each stop as it is drawn
 _CFG_MEM_N1=()                           # the note each stop brings, line 1
@@ -41964,7 +41964,7 @@ _config_note_line() {                    # <text>
 # name width of 0, which puts each description two columns after its own
 # name.
 _config_frame() {
-  local n="${#_CFG_CAP[@]}" i head mark counter
+  local n="${#_CFG_CAP[@]}" i head mark counter namew
   _config_measure || return 1
   # The capability rows a short window shows follow the cursor. On a row
   # below them the window shows their end: the kit's window never shows a
@@ -42004,7 +42004,11 @@ _config_frame() {
   i="$_CFG_FIRST"
   while [ "$i" -lt $(( _CFG_FIRST + _UI_PAGE )) ]; do
     if [ "${_CFG_ON[i]}" = 1 ]; then mark=on; else mark=off; fi
-    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" "$_CFG_NAMEW" "${_CFG_DESC[i]}"
+    # A name longer than the column (the guard's) is laid out by itself: a
+    # name width of 0 puts its description two columns after it.
+    namew="$_CFG_NAMEW"
+    [ "${#_CFG_CAP[i]}" -le "$namew" ] || namew=0
+    _ui_row $(( i == _CFG_CUR )) "$mark" "${_CFG_CAP[i]}" "$namew" "${_CFG_DESC[i]}"
     i=$(( i + 1 ))
   done
   _ui_blank
@@ -42163,7 +42167,7 @@ _config_editor_save() {
 # cursor and the key itself: eleven forks.
 _config_load() {                         # <config file> <scope> <project>
   local config_file="$1" scope="$2" project="${3:-}"
-  local cap caps i pair mem_ring cpu_ring eg_state
+  local cap caps i pair mem_ring cpu_ring eg_state _cn
   _CFG_SCOPE="$scope"
   # The home directory as ~ on every bash. The path is the working
   # directory's, which may hold any byte: a control byte in a frame's line
@@ -42200,12 +42204,18 @@ _config_load() {                         # <config file> <scope> <project>
   _CFG_CAP=()
   _CFG_DESC=()
   _CFG_ON=()
+  # The name column is the longest name, the guard's counted by its old name
+  # unsafe-rm, so every other row and the Egress row stand where they stood
+  # before it was renamed. Its own name is longer: its row lays it out by
+  # itself and its description follows two columns after it (_config_frame).
   _CFG_NAMEW=6                           # Egress stands in the name column too
   for cap in "${KNOWN_CAPS[@]}"; do
     _CFG_CAP+=("$cap")
     _CFG_DESC+=("$(_cap_description "$cap")")
     _CFG_ON+=(0)
-    if [[ "${#cap}" -gt "$_CFG_NAMEW" ]]; then _CFG_NAMEW="${#cap}"; fi
+    _cn="$cap"
+    [[ "$cap" != even-more-dangerous ]] || _cn=unsafe-rm
+    if [[ "${#_cn}" -gt "$_CFG_NAMEW" ]]; then _CFG_NAMEW="${#_cn}"; fi
   done
   caps="$(_read_caps_from_file "$config_file" "$_box_scope" || true)"
   while IFS= read -r cap; do

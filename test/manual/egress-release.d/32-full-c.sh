@@ -1794,9 +1794,9 @@ st_2_27c() {
   expect_eq "the Egress row is $want rows down (after the $ncaps capabilities, memory and cpus)" "$k" "$want"
   if ! p32_dry && [ "$k" != "$want" ]; then step_abort "the Egress row was not where the code puts it: nothing was pressed on it"; fi
   xsnap "cfind-$k"
-  expect_match "the Egress row reads off" '\[·\] Egress               off      new boxes reach your whole network$'   # bin/cleat: _egress_config_row_state, _config_frame. golden: config-global.24x80 opens
+  expect_match "the Egress row reads off" '\[·\] Egress     off      new boxes reach your whole network$'   # bin/cleat: _egress_config_row_state, _config_frame. golden: config-global.24x80 opens
   # The second text is the row the check above found: expect_order takes a missing second for in order.
-  expect_order "the Egress row sits under Resources" "Resources (" "] Egress               off"
+  expect_order "the Egress row sits under Resources" "Resources (" "] Egress     off"
   hdr "on again: space and Enter on the Egress row, then q in the editor"
   p32_pk_begin 'Cleat config'
   i=1
@@ -1816,9 +1816,9 @@ st_2_27c() {
   clt --prog -n config-on -T 600 -- config
   tr="$OUT"
   xsnap "cact-$k"
-  expect_match "the cursor is on the Egress row" '▸ \[·\] Egress               off'   # golden: config-egress-off.24x80 egress-row-off
+  expect_match "the cursor is on the Egress row" '▸ \[·\] Egress     off'   # golden: config-egress-off.24x80 egress-row-off
   xsnap cact-space
-  expect_match "space: strict on save, then choose the hosts" '▸ \[✔\] Egress               strict   on save, then choose the hosts$'   # bin/cleat: _egress_config_row_text. golden: config-global.24x80 egress-ticked
+  expect_match "space: strict on save, then choose the hosts" '▸ \[✔\] Egress     strict   on save, then choose the hosts$'   # bin/cleat: _egress_config_row_text. golden: config-global.24x80 egress-ticked
   # shellcheck disable=SC2046
   p32_w12_check "cleat config while acting" $(i=1; while [ "$i" -le "$k" ]; do printf 'cact-%s ' "$i"; i=$((i + 1)); done) cact-space
   OUT="$tr"

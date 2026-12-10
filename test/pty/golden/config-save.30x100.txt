@@ -14,19 +14,19 @@ ended    exit 0, terminal sane
   4|  The last row writes ./.cleat so every clone runs in the same cage.
   5|
   6|  Capabilities (space toggles host access)
-  7|    [✔] git                  Mount ~/.gitconfig (read-only) for commit identity
-  8|    [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
-  9|    [·] env                  Load env vars from ~/.config/cleat/env and .cleat.env
- 10|    [·] hooks                Run the hooks in ~/.claude/settings.json on the host
- 11|    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
- 12|    [·] docker               Host Docker socket (breaks sandbox) to test Docker apps
- 13|    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
+  7|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  8|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+  9|    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
+ 10|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+ 11|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+ 12|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+ 13|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  14|
  15|  Resources (←/→ changes the value)
  16|    memory    4g         (per-box RAM ceiling)
  17|    cpus      all        (core limit; all = no cap)
  18|
- 19|    [·] Egress               off      new boxes reach your whole network
+ 19|    [·] Egress     off      new boxes reach your whole network
  20|
  21|  ▸ [✔] Also write these to this project's .cleat
  22|
@@ -38,24 +38,24 @@ ended    exit 0, terminal sane
   4 3-68 dim: The last row writes ./.cleat so every clone runs in the same cage.
   6 3-42 dim: Capabilities (space toggles host access)
   7 6-6 fg=green: ✔
-  7 30-79 dim: Mount ~/.gitconfig (read-only) for commit identity
+  7 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
   8 6-6 dim: ·
-  8 30-75 dim: Mount ~/.ssh (read-only) and forward SSH agent
+  8 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   9 6-6 dim: ·
-  9 30-82 dim: Load env vars from ~/.config/cleat/env and .cleat.env
+  9 20-72 dim: Load env vars from ~/.config/cleat/env and .cleat.env
  10 6-6 dim: ·
- 10 30-81 dim: Run the hooks in ~/.claude/settings.json on the host
+ 10 20-71 dim: Run the hooks in ~/.claude/settings.json on the host
  11 6-6 dim: ·
- 11 30-78 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+ 11 20-68 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
  12 6-6 dim: ·
- 12 30-84 dim: Host Docker socket (breaks sandbox) to test Docker apps
+ 12 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
  13 6-6 dim: ·
- 13 30-75 dim: Risky rm and Chrome actions run with no prompt
+ 13 30-68 dim: No prompt on risky rm or Chrome actions
  15 3-35 dim: Resources (←/→ changes the value)
  16 26-46 dim: (per-box RAM ceiling)
  17 26-51 dim: (core limit; all = no cap)
  19 6-6 dim: ·
- 19 30-72 dim: off      new boxes reach your whole network
+ 19 20-62 dim: off      new boxes reach your whole network
  21 3-3 fg=cyan: ▸
  21 6-6 fg=green: ✔
  21 9-49 bold: Also write these to this project's .cleat
@@ -64,19 +64,19 @@ ended    exit 0, terminal sane
 === asks-to-write: main screen, cursor at row 30 col 30
   1|
   2|  Capabilities (space toggles host access)
-  3|    [✔] git                  Mount ~/.gitconfig (read-only) for commit identity
-  4|    [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
-  5|    [·] env                  Load env vars from ~/.config/cleat/env and .cleat.env
-  6|    [·] hooks                Run the hooks in ~/.claude/settings.json on the host
-  7|    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
-  8|    [·] docker               Host Docker socket (breaks sandbox) to test Docker apps
-  9|    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
+  3|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  4|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+  5|    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
+  6|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+  7|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+  8|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+  9|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
  10|
  11|  Resources (←/→ changes the value)
  12|    memory    4g         (per-box RAM ceiling)
  13|    cpus      all        (core limit; all = no cap)
  14|
- 15|    [·] Egress               off      new boxes reach your whole network
+ 15|    [·] Egress     off      new boxes reach your whole network
  16|
  17|  ▸ [✔] Also write these to this project's .cleat
  18|
@@ -95,24 +95,24 @@ ended    exit 0, terminal sane
 --- colour
   2 3-42 dim: Capabilities (space toggles host access)
   3 6-6 fg=green: ✔
-  3 30-79 dim: Mount ~/.gitconfig (read-only) for commit identity
+  3 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
   4 6-6 dim: ·
-  4 30-75 dim: Mount ~/.ssh (read-only) and forward SSH agent
+  4 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   5 6-6 dim: ·
-  5 30-82 dim: Load env vars from ~/.config/cleat/env and .cleat.env
+  5 20-72 dim: Load env vars from ~/.config/cleat/env and .cleat.env
   6 6-6 dim: ·
-  6 30-81 dim: Run the hooks in ~/.claude/settings.json on the host
+  6 20-71 dim: Run the hooks in ~/.claude/settings.json on the host
   7 6-6 dim: ·
-  7 30-78 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+  7 20-68 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
   8 6-6 dim: ·
-  8 30-84 dim: Host Docker socket (breaks sandbox) to test Docker apps
+  8 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
   9 6-6 dim: ·
-  9 30-75 dim: Risky rm and Chrome actions run with no prompt
+  9 30-68 dim: No prompt on risky rm or Chrome actions
  11 3-35 dim: Resources (←/→ changes the value)
  12 26-46 dim: (per-box RAM ceiling)
  13 26-51 dim: (core limit; all = no cap)
  15 6-6 dim: ·
- 15 30-72 dim: off      new boxes reach your whole network
+ 15 20-62 dim: off      new boxes reach your whole network
  17 3-3 fg=cyan: ▸
  17 6-6 fg=green: ✔
  17 9-49 bold: Also write these to this project's .cleat
@@ -125,19 +125,19 @@ ended    exit 0, terminal sane
  28 3-24 dim: Resources: memory = 4g
 
 === end: main screen, cursor at row 30 col 1
-  1|    [✔] git                  Mount ~/.gitconfig (read-only) for commit identity
-  2|    [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent
-  3|    [·] env                  Load env vars from ~/.config/cleat/env and .cleat.env
-  4|    [·] hooks                Run the hooks in ~/.claude/settings.json on the host
-  5|    [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
-  6|    [·] docker               Host Docker socket (breaks sandbox) to test Docker apps
-  7|    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
+  1|    [✔] git        Mount ~/.gitconfig (read-only) for commit identity
+  2|    [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent
+  3|    [·] env        Load env vars from ~/.config/cleat/env and .cleat.env
+  4|    [·] hooks      Run the hooks in ~/.claude/settings.json on the host
+  5|    [·] gh         GitHub CLI auth (persists across rm/nuke/rebuild)
+  6|    [·] docker     Host Docker socket (breaks sandbox) to test Docker apps
+  7|    [·] even-more-dangerous  No prompt on risky rm or Chrome actions
   8|
   9|  Resources (←/→ changes the value)
  10|    memory    4g         (per-box RAM ceiling)
  11|    cpus      all        (core limit; all = no cap)
  12|
- 13|    [·] Egress               off      new boxes reach your whole network
+ 13|    [·] Egress     off      new boxes reach your whole network
  14|
  15|  ▸ [✔] Also write these to this project's .cleat
  16|
@@ -156,24 +156,24 @@ ended    exit 0, terminal sane
  29|  ▸ Skipped .cleat
 --- colour
   1 6-6 fg=green: ✔
-  1 30-79 dim: Mount ~/.gitconfig (read-only) for commit identity
+  1 20-69 dim: Mount ~/.gitconfig (read-only) for commit identity
   2 6-6 dim: ·
-  2 30-75 dim: Mount ~/.ssh (read-only) and forward SSH agent
+  2 20-65 dim: Mount ~/.ssh (read-only) and forward SSH agent
   3 6-6 dim: ·
-  3 30-82 dim: Load env vars from ~/.config/cleat/env and .cleat.env
+  3 20-72 dim: Load env vars from ~/.config/cleat/env and .cleat.env
   4 6-6 dim: ·
-  4 30-81 dim: Run the hooks in ~/.claude/settings.json on the host
+  4 20-71 dim: Run the hooks in ~/.claude/settings.json on the host
   5 6-6 dim: ·
-  5 30-78 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
+  5 20-68 dim: GitHub CLI auth (persists across rm/nuke/rebuild)
   6 6-6 dim: ·
-  6 30-84 dim: Host Docker socket (breaks sandbox) to test Docker apps
+  6 20-74 dim: Host Docker socket (breaks sandbox) to test Docker apps
   7 6-6 dim: ·
-  7 30-75 dim: Risky rm and Chrome actions run with no prompt
+  7 30-68 dim: No prompt on risky rm or Chrome actions
   9 3-35 dim: Resources (←/→ changes the value)
  10 26-46 dim: (per-box RAM ceiling)
  11 26-51 dim: (core limit; all = no cap)
  13 6-6 dim: ·
- 13 30-72 dim: off      new boxes reach your whole network
+ 13 20-62 dim: off      new boxes reach your whole network
  15 3-3 fg=cyan: ▸
  15 6-6 fg=green: ✔
  15 9-49 bold: Also write these to this project's .cleat

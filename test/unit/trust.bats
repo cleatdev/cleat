@@ -1411,6 +1411,55 @@ _y3_approve() {                          # <project>
   assert_output ""
 }
 
+# Y5 of the lead's rulings: the staging folders of an edit or an approval
+# that was cut off are swept at the next approval, by their age against a
+# bound far above any real one. A fresh one of a running edit stays. A link
+# planted under the name is not followed.
+@test "approved copy: old staging folders of a cut edit or approval are swept, a fresh one and a link stay" {
+  local p="$TEST_TEMP/sweep" st root="$CLEAT_CONFIG_DIR/approved"
+  mkdir -p "$p" "$root" "$TEST_TEMP/keepme"
+  printf 'x\n' > "$TEST_TEMP/keepme/f"
+  mkdir -p "$CLEAT_CONFIG_DIR/.edit.old111" "$root/.stage.old222" "$root/.old.abc.333" "$root/.stage.fresh4"
+  printf 'n\n' > "$CLEAT_CONFIG_DIR/.edit.old111/notes"
+  ln -s "$TEST_TEMP/keepme" "$root/.stage.link55"
+  touch -t 202001010000 "$CLEAT_CONFIG_DIR/.edit.old111" "$root/.stage.old222" "$root/.old.abc.333"
+  touch -h -t 202001010000 "$root/.stage.link55" 2>/dev/null || true
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  run _cfg_commit "$p" "$st"
+  assert_success
+  run test -e "$CLEAT_CONFIG_DIR/.edit.old111"
+  assert_failure
+  run test -e "$root/.stage.old222"
+  assert_failure
+  run test -e "$root/.old.abc.333"
+  assert_failure
+  run test -d "$root/.stage.fresh4"
+  assert_success
+  run test -L "$root/.stage.link55"
+  assert_success
+  run cat "$TEST_TEMP/keepme/f"
+  assert_output "x"
+}
+
+@test "approved copy: the age bound of the sweep is a constant a test sets" {
+  local p="$TEST_TEMP/sweep2" st root="$CLEAT_CONFIG_DIR/approved"
+  mkdir -p "$p" "$root/.stage.hour01"
+  # Two hours old: under the bound it stays.
+  touch -t "$(date -d '-2 hours' +%Y%m%d%H%M 2>/dev/null || date -v-2H +%Y%m%d%H%M)" "$root/.stage.hour01"
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  run test -d "$root/.stage.hour01"
+  assert_success
+  _CFG_LEFTOVER_AGE_S=60
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  run test -e "$root/.stage.hour01"
+  assert_failure
+}
+
 @test "approved copy: the store's folders are 0700 and its files 0600" {
   local p="$TEST_TEMP/modes" st mode
   mkdir -p "$p"

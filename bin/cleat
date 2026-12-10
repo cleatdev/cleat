@@ -7880,6 +7880,46 @@ _cfg_stage() {                           # <project> [keep declined]
   printf '%s' "$st"
 }
 
+# Leftovers of an edit or an approval that was cut off (Y5 of the lead's
+# rulings): a staging folder of an edit (.edit.* in the config folder) or of
+# an approval (.stage.* and .old.* in approved/) that no live process can own
+# any more, judged by its age against this bound, far above any real edit or
+# approval, so a slow machine never loses one that runs. A test sets it.
+_CFG_LEFTOVER_AGE_S=86400
+
+# Remove those leftovers. Called by _cfg_commit under the store's lock, so at
+# every edit that changes the copy and at every approval. A path is removed
+# only under its fixed prefix in its fixed folder, and only when it is a real
+# folder there: a link planted under the name is left as it is.
+_cfg_sweep() {
+  local cfg="${CLEAT_CONFIG_DIR:-}" root d base rest m
+  [[ -n "$cfg" && "$cfg" != / ]] || return 0
+  root="$cfg/approved"
+  _open_now
+  [[ "$_OPEN_NOW" -gt 0 ]] || return 0
+  for d in "$cfg"/.edit.* "$root"/.stage.* "$root"/.old.*; do
+    [[ -d "$d" && ! -L "$d" ]] || continue
+    base="${d##*/}"
+    m="$(_path_mtime "$d")"
+    [[ "$m" -gt 0 && $(( _OPEN_NOW - m )) -gt "$_CFG_LEFTOVER_AGE_S" ]] || continue
+    case "$base" in
+      .edit.?*)
+        rest="${base#.edit.}"
+        [[ "$d" == "$cfg/.edit.$rest" && "$rest" != */* ]] || continue
+        rm -rf -- "$cfg/.edit.$rest" 2>/dev/null || true ;;
+      .stage.?*)
+        rest="${base#.stage.}"
+        [[ "$d" == "$root/.stage.$rest" && "$rest" != */* ]] || continue
+        rm -rf -- "$root/.stage.$rest" 2>/dev/null || true ;;
+      .old.?*)
+        rest="${base#.old.}"
+        [[ "$d" == "$root/.old.$rest" && "$rest" != */* ]] || continue
+        rm -rf -- "$root/.old.$rest" 2>/dev/null || true ;;
+    esac
+  done
+  return 0
+}
+
 # Put the files staged in <stage> in place of the store of <project>, under
 # its lock. path and ino are written here. The old folder moves aside before
 # the new one moves in: a reader between the two finds no approval, which
@@ -7901,6 +7941,7 @@ _cfg_commit() {                          # <project> <stage>
     return 1
   fi
   owner="$_OPEN_TAKEN_OWNER"
+  _cfg_sweep
   aside="$root/.old.$_CFG_ID.$$"
   if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then mv -f "$_CFG_D" "$aside" 2>/dev/null || rc=1; fi
   if [[ $rc -eq 0 ]]; then mv "$2" "$_CFG_D" 2>/dev/null || rc=1; fi

@@ -31986,6 +31986,32 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y4_headline_extra_trust" "cmd_trust: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
+
+# Y5 of the lead's rulings on round C: the leftovers of a cut edit or
+# approval are swept at the next approval. Not swept, they stay for ever.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_commit()/,/^}$/{
+  s@^  _cfg_sweep$@  :@
+}
+SED
+try "c_y5_sweep_dropped" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
+
+# Y5: a folder swept whatever its age takes the staging folder of a running
+# edit or approval.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^    \[\[ "[$]m" -gt 0 && [$](( _OPEN_NOW - m )) -gt "[$]_CFG_LEFTOVER_AGE_S" \]\] || continue$@    :@
+}
+SED
+try "c_y5_age_ignored" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
+
+# Y5: a link planted under the name of a staging folder is taken for one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^    \[\[ -d "[$]d" && ! -L "[$]d" \]\] || continue$@    [[ -d "$d" ]] || continue@
+}
+SED
+try "c_y5_link_taken" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

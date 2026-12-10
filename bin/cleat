@@ -6403,6 +6403,12 @@ _maybe_note_missing_kit_masks() {
   container_exists "$cname" || return 0
   local dests d
   dests="$(docker inspect "$cname" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null)" || return 0
+  # Kept for the hook line of even-more-dangerous, unless the create of this
+  # launch set them from its own mount list (_emd_box_dests).
+  if [[ "$_BOX_MOUNTS_OF" != "$cname" ]]; then
+    _BOX_MOUNTS_OF="$cname"
+    _BOX_MOUNT_DESTS="$dests"
+  fi
   # The instruction-surface masks join this list rather than bumping
   # _IMAGE_SPEC_VERSION. That constant means image CONTENT, a mount is not image
   # content, and the bump would cost every user the apt-get state inside their
@@ -8537,43 +8543,92 @@ _emd_exec_env() {                        # <cname>
 }
 
 # Any PermissionRequest hook in the box turns Claude Code's switch off, even
-# one that matches nothing (measured on 2026-12-04). Cleat writes none. A hook
-# of the user's still reaches the box two ways. The host settings forward
-# every hook they hold with the hooks capability on. The project's own
-# .claude/settings.json and settings.local.json are read by Claude Code in the
-# box (forwarded with the hooks capability, as they are with it off). Cleat
-# never falls back to a hook of its own. It says so in one line instead. A
-# project file is read once, bounded, from a snapshot outside the project
-# (_project_settings_snapshot). Without jq nothing can be told and nothing is
-# said. True when such a hook reaches the box.
-_EMD_HOOK_LINE="even-more-dangerous does nothing here: a PermissionRequest hook is set."
+# one that matches nothing (measured on 2026-12-04). Cleat writes none. Cleat
+# never falls back to a hook of its own. It says so in one line instead, which
+# names where the hook is. What is read is what the box is given, never the
+# host sources alone:
+#   - the overlay of the global settings, mounted over ~/.claude/settings.json
+#     in every box. It holds the host's hooks with the hooks capability (their
+#     commands only) and none without it. A box whose refresh could not read
+#     the host file keeps the overlay it had, an old hook of Cleat's included.
+#   - per settings file of the project (settings.json, settings.local.json):
+#     where the box has an overlay of Cleat's mounted over it, that overlay is
+#     what Claude Code reads (hooks stripped without the hooks capability,
+#     their commands only with it). Where none is mounted (a file that appeared
+#     after the create), Claude Code reads the project's file as it is. It
+#     is read once, bounded, from a snapshot outside the project. A hook of
+#     any type counts there.
+# Whether an overlay is mounted comes from the box's mounts (_emd_box_dests),
+# never from a file of the run dir: the refresh writes those whether or not
+# they are mounted. An entry counts when it holds at least one hook. Without
+# jq nothing can be told and nothing is said. True when such a hook reaches
+# the box. _EMD_HOOK_AT then names the first source found: host, settings.json
+# or settings.local.json.
+_EMD_HOOK_HEAD="Prompt still on: PermissionRequest hook in"
+_EMD_HOOK_AT=""
 
 # The first Claude Code that knows the switch, from Anthropic's page (not
 # measured: 2.1.332 and 2.1.336 were run). An older one ignores it.
 _EMD_MIN_CLAUDE="2.1.311"
 _EMD_OLD_CLAUDE_LINE="even-more-dangerous needs Claude Code ${_EMD_MIN_CLAUDE}: run cleat upgrade-claude."
-_emd_hook_reaches_box() {                # <cname> <project>
-  command -v jq >/dev/null 2>&1 || return 1
-  local ws="$2" f snap dir prog
-  # A forwarded hook keeps only its commands, so an entry with none of them
-  # reaches the box empty. Claude Code reads a project file as it is.
-  prog='[.hooks.PermissionRequest[]? | select(([.hooks[]? | select($all or .type == "command")] | length) > 0)] | length > 0'
-  if cap_is_active hooks && [[ -s "${HOME}/.claude/settings.json" ]] \
-     && jq -e --argjson all false "$prog" "${HOME}/.claude/settings.json" >/dev/null 2>&1; then
+
+# The one line of a hook that turns the switch off, for _EMD_HOOK_AT.
+_emd_hook_line() {
+  case "$_EMD_HOOK_AT" in
+    host) printf '%s your Claude settings\n' "$_EMD_HOOK_HEAD" ;;
+    *)    printf '%s .claude/%s\n' "$_EMD_HOOK_HEAD" "$_EMD_HOOK_AT" ;;
+  esac
+}
+
+# The destinations of a box's mounts, one per line, for the box
+# _BOX_MOUNTS_OF names. cmd_run sets them from the mount list of the create.
+# A start keeps what _maybe_note_missing_kit_masks read. Otherwise one bounded
+# inspect. False when they cannot be read. Sets _EMD_DESTS.
+_BOX_MOUNTS_OF=""
+_BOX_MOUNT_DESTS=""
+_emd_box_dests() {                       # <cname>
+  if [[ -n "$_BOX_MOUNTS_OF" && "$_BOX_MOUNTS_OF" == "$1" ]]; then
+    _EMD_DESTS="$_BOX_MOUNT_DESTS"
     return 0
   fi
-  if _box_is_fork "$1"; then ws="$(_fork_dir "$1")"; fi
-  [[ -n "$ws" ]] || return 1
+  _EMD_DESTS="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "$1" 2>/dev/null)" || return 1
+  _BOX_MOUNTS_OF="$1"
+  _BOX_MOUNT_DESTS="$_EMD_DESTS"
+}
+
+# True when the JSON of $1 holds a PermissionRequest entry with a hook.
+_emd_json_has_hook() {                   # <json text>
+  [[ -n "$1" ]] || return 1
+  jq -e '[.hooks.PermissionRequest[]? | select(([.hooks[]?] | length) > 0)] | length > 0' <<< "$1" >/dev/null 2>&1
+}
+
+_emd_hook_reaches_box() {                # <cname> <project>
+  _EMD_HOOK_AT=""
+  command -v jq >/dev/null 2>&1 || return 1
+  local ws="$2" f snap dir
   dir="$CLEAT_RUN_DIR/$1/settings"
-  mkdir -p "$dir" 2>/dev/null || return 1
+  if _emd_json_has_hook "$(_read_unlinked_bounded "$dir/settings.json" "$_PROJECT_SETTINGS_MAX_BYTES")"; then
+    _EMD_HOOK_AT=host
+    return 0
+  fi
+  _emd_box_dests "$1" || return 1
+  if _box_is_fork "$1"; then ws="$(_fork_dir "$1")"; fi
   for f in settings.json settings.local.json; do
-    snap="$dir/.emd.$$.$f"
-    _project_settings_snapshot "$ws" "$f" "$snap" || continue
-    if jq -e --argjson all "$(cap_is_active hooks && echo false || echo true)" "$prog" "$snap" >/dev/null 2>&1; then
+    if _egress_in_list "/workspace/.claude/$f" "$_EMD_DESTS"; then
+      _emd_json_has_hook "$(_read_unlinked_bounded "$dir/project-$f" "$_PROJECT_SETTINGS_MAX_BYTES")" || continue
+    else
+      [[ -n "$ws" ]] || continue
+      mkdir -p "$dir" 2>/dev/null || return 1
+      snap="$dir/.emd.$$.$f"
+      _project_settings_snapshot "$ws" "$f" "$snap" || continue
+      if ! _emd_json_has_hook "$(_read_unlinked_bounded "$snap" "$_PROJECT_SETTINGS_MAX_BYTES")"; then
+        rm -f "$snap" 2>/dev/null || true
+        continue
+      fi
       rm -f "$snap" 2>/dev/null || true
-      return 0
     fi
-    rm -f "$snap" 2>/dev/null || true
+    _EMD_HOOK_AT="$f"
+    return 0
   done
   return 1
 }
@@ -10019,7 +10074,7 @@ _print_summary_block() {
   # Claude Code's switch of the rm prompt does nothing while a hook of the
   # user's for PermissionRequest reaches the box. One line says so.
   if cap_is_active even-more-dangerous && _emd_hook_reaches_box "$cname" "$project"; then
-    warn "$_EMD_HOOK_LINE"
+    warn "$(_emd_hook_line)"
   fi
   # Between Caps and Browser, never after Browser: that row is silent in auto,
   # so a later position would move with an environment variable (6.7).
@@ -30626,6 +30681,21 @@ cmd_run() {
     exit 1
   fi
   rm -f "$_docker_err"
+
+  # The destinations this create mounted, for the hook line of
+  # even-more-dangerous (_emd_box_dests): an overlay over a project settings
+  # file is told by its mount, never by its file in the run dir.
+  local _ma _ma_v=0
+  _BOX_MOUNTS_OF="$cname"
+  _BOX_MOUNT_DESTS=""
+  for _ma in "${mount_args[@]}"; do
+    if [[ "$_ma_v" == 1 ]]; then
+      _ma="${_ma#*:}"
+      _BOX_MOUNT_DESTS+="${_ma%:ro}"$'\n'
+    fi
+    _ma_v=0
+    [[ "$_ma" == -v ]] && _ma_v=1
+  done
 
   # The egress gate (EGRESS-SPEC.md 5.7), right after the box exists and
   # before [setup] or anything else execs into it.

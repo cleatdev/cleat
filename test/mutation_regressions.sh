@@ -31166,26 +31166,75 @@ try "a2_x4_default_off" "even-more-dangerous: off by default, with no config and
 # or from the project's own settings files. (b) The image's Claude Code is
 # older than the switch, read where the update offer reads it. Neither line
 # with the capability off. Both fit 78 columns.
+# Z1 of the repair: the line is decided from what the box is given. The host
+# half is read from the overlay of the global settings, a project file from
+# the overlay mounted over it, else from the project's file as it is. Whether
+# an overlay is mounted comes from the box's mounts, never from a file of the
+# run dir. a2_x5_hook_forwarded_commands_only went with the program it broke:
+# what the box is given holds the commands a forward kept, so one program
+# counts a hook of any type everywhere (a2_z1_any_hook_type).
 cat > "$SED_TMP" << 'SED'
 /^_emd_hook_reaches_box()/,/^}$/{
-  s@^     && jq -e --argjson all false "[$]prog" "[$]{HOME}/.claude/settings.json" >/dev/null 2>&1; then$@     \&\& false; then@
+  s@^  if _emd_json_has_hook "[$](_read_unlinked_bounded "[$]dir/settings.json" "[$]_PROJECT_SETTINGS_MAX_BYTES")"; then$@  if false; then@
 }
 SED
-try "a2_x5_hook_from_host_settings" "even-more-dangerous: a PermissionRequest hook of the host settings forwarded by the hooks capability is named in one line" "$CLI" "$CAPABILITIES_BATS"
+try "a2_x5_hook_from_host_settings" "even-more-dangerous: a PermissionRequest hook of the host settings is named with the hooks capability" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_hook_reaches_box()/,/^}$/{
-  s@^    _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@    continue@
+  s@^      _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@      continue@
 }
 SED
-try "a2_x5_hook_from_project_settings" "a PermissionRequest hook in the project's .claude/settings.json or settings.local.json is named" "$CLI" "$CAPABILITIES_BATS"
+try "a2_x5_hook_from_project_settings" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_json_has_hook()/,/^}$/{
+  s@\[[.]hooks\[\][?]\] | length@[.hooks[]? | select(.type == "command")] | length@
+}
+SED
+try "a2_z1_any_hook_type" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_hook_reaches_box()/,/^}$/{
-  s@select([$]all or .type == "command")@select(true)@
+  s@^    if _egress_in_list "/workspace/[.]claude/[$]f" "[$]_EMD_DESTS"; then$@    if false; then@
 }
 SED
-try "a2_x5_hook_forwarded_commands_only" "a PermissionRequest hook in the project's .claude/settings.json or settings.local.json is named" "$CLI" "$CAPABILITIES_BATS"
+try "a2_z1_overlay_when_mounted" "even-more-dangerous: a project settings file whose hooks the create stripped gives no line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if _egress_in_list "/workspace/[.]claude/[$]f" "[$]_EMD_DESTS"; then$@    if [[ -f "$dir/project-$f" ]]; then@
+}
+SED
+try "a2_z1_mount_not_run_dir_file" "even-more-dangerous: a project file that appeared after the create is read as it is though the refresh" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^  if _emd_json_has_hook "[$](_read_unlinked_bounded "[$]dir/settings.json" @  if _emd_json_has_hook "$(_read_unlinked_bounded "${HOME}/.claude/settings.json" @
+}
+SED
+try "a2_z1_host_from_overlay" "even-more-dangerous: a box whose settings still hold the old hook of Cleat is named" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_run()/,/^}$/{
+  /^  _BOX_MOUNTS_OF="[$]cname"$/d
+}
+SED
+try "a2_z1_create_dests" "even-more-dangerous: a project settings file whose hooks the create stripped gives no line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_note_missing_kit_masks()/,/^}$/{
+  s@^  if \[\[ "[$]_BOX_MOUNTS_OF" != "[$]cname" \]\]; then$@  if false; then@
+}
+SED
+try "a2_z1_start_dests_kept" "even-more-dangerous: for a box that exists the mounts are those the start read" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_line()/,/^}$/{
+  s@ [.]claude/%s@ %s@
+}
+SED
+try "a2_z1_line_where" "even-more-dangerous: a project settings file that appeared after the create is named in the line" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_print_summary_block()/,/^}$/{
@@ -31221,14 +31270,14 @@ SED
 try "a2_x5_old_claude_version" "startup check: even-more-dangerous on and a Claude Code older than its switch says so in one line" "$CLI" "$CLAUDE_BATS"
 
 cat > "$SED_TMP" << 'SED'
-s@^_EMD_HOOK_LINE="even-more-dangerous does nothing here: a PermissionRequest hook is set."$@_EMD_HOOK_LINE="even-more-dangerous does nothing in this box: a PermissionRequest hook is set in your settings."@
+s@^_EMD_HOOK_HEAD="Prompt still on: PermissionRequest hook in"$@_EMD_HOOK_HEAD="Prompt still on in this box: a PermissionRequest hook in"@
 SED
 try "a2_x5_lines_width" "the two lines of where the switch cannot work fit 78 columns as printed" "$CLI" "$CAPABILITIES_BATS"
 
 
 cat > "$SED_TMP" << 'SED'
 /^_emd_hook_reaches_box()/,/^}$/{
-  s@^    _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@    cp "$ws/.claude/$f" "$snap" 2>/dev/null || continue@
+  s@^      _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@      cp "$ws/.claude/$f" "$snap" 2>/dev/null || continue@
 }
 SED
 try "a2_x5_hook_project_link" "a project settings file that is a link is not followed for the hook line" "$CLI" "$CAPABILITIES_BATS"

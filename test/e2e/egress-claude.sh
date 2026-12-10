@@ -135,7 +135,7 @@ C05||a project deny of WebSearch takes the tool from the model and no search req
 C06||cleat opens the session in a terminal under the core pack alone: the Egress row, a typed message answered by the API, a clean end
 C07||a session that asks for nothing ends with no amber report: the calls of the tools are named as such and the log keeps each
 C08||cleat in a terminal, tool turns by script, then /exit: the four paired settings, the report names the denied host and the log command
-C09||unsafe-rm: the hook lets an asked-about delete through, the box can drop it and a resume puts it back
+C09||even-more-dangerous: the five shapes the old hook missed run unasked, under claude -p and in a session cleat opens
 C10||a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
 C11||step 2.25c by script: under the core pack alone a Bash turn and a WebFetch of the docs page work in a session of cleat
 C20||real key: a message is answered by the model through the cage
@@ -430,7 +430,7 @@ xclk() { guard; x "cleat $*" cl_raw "$MADE_UP_KEY" "$@"; }
 # The flags a launch of each box carries, the same on every call: the names
 # are in the box's fingerprint, so a call without them would ask to recreate.
 MAIN_FLAGS=(--env ANTHROPIC_API_KEY)
-TWO_FLAGS=(--cap unsafe-rm --env ANTHROPIC_API_KEY --env "ANTHROPIC_BASE_URL=$FM_URL")
+TWO_FLAGS=(--cap even-more-dangerous --env ANTHROPIC_API_KEY --env "ANTHROPIC_BASE_URL=$FM_URL")
 
 fail() {                                 # <what did not hold>
   CASE_FAIL=$((CASE_FAIL + 1))
@@ -1218,84 +1218,85 @@ EOF
   remark "report: $(printf '%s\n' "$S_END" | grep 'denied by egress policy' | sed 's/^[^0-9]*//' | cut -c1-40)"
 }
 
-# Step 2.30. Claude Code asks before some deletes even in bypass mode (a bare
-# glob after a cd is one). unsafe-rm is a hook in the box's settings that
-# answers the question. The box can rewrite that file. What cleat owes is
-# that the next launch puts the hook back. The delete here is of the asked-about
-# kind: the manual step's own (rm -rf of a plain folder) is never asked about,
-# so it could not tell a hook from no hook.
+# Step 2.30, since A2. Claude Code asks before some deletes even in bypass mode
+# (a glob after a cd is one), also behind bash -c, timeout, command, env and
+# inside an if. Its own switch, CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1,
+# removes every such question. even-more-dangerous sets it on the exec cleat
+# starts claude with for a session and writes no hook, since any
+# PermissionRequest hook turns the switch off. The old hook of unsafe-rm
+# answered the cd-and-glob shape and missed the five below.
 hook_count() { docker exec -u coder "$CN2" grep -c 'PermissionRequest' /home/coder/.claude/settings.json 2>/dev/null || true; }
 scratch_make() { mkdir -p "$PROJ/$1/d" && : > "$PROJ/$1/f"; }
 scratch_emptied() { [ -d "$PROJ/$1" ] && [ -z "$(ls -A "$PROJ/$1" 2>/dev/null)" ]; }
+# The five shapes the old hook missed, as Bash turns of the stand-in, each on
+# a scratch folder of its own named <prefix>-1 to <prefix>-5.
+emd_shapes() {                           # <prefix>
+  python3 -c '
+import json, sys
+p = "/workspace/" + sys.argv[1]
+turns = [
+    "bash -c \"cd %s-1 && rm -rf *\"" % p,
+    "cd %s-2 && timeout 10 rm -rf *" % p,
+    "cd %s-3 && command rm -rf *" % p,
+    "cd %s-4 && env rm -rf *" % p,
+    "if cd %s-5; then rm -rf *; fi" % p,
+]
+script = [{"tool": "Bash", "input": {"command": c}} for c in turns]
+script.append({"text": "the scripted turns are done"})
+print(json.dumps(script))' "$1"
+}
+# What cleat puts on the exec of a session for the switch, from the CLI under
+# test with the flags box two is launched with: one word a line.
+emd_exec_env() {
+  ( cd "$ROOT" && bash -c 'src="$1"; cn="$2"; shift 2; source "$src"; parse_global_flags "$@" claude two; resolve_caps ""; resolve_env_args ""; _emd_exec_env "$cn"; printf "%s\n" ${_EMD_ENV[@]+"${_EMD_ENV[@]}"}' \
+      _ "$CLEAT_SRCABLE" "$CN2" "${TWO_FLAGS[@]}" </dev/null 2>/dev/null )
+}
 c_C09() {
-  local n mid
+  local i missed="" got e=()
   need_two || { fail "box two could not be made"; return 0; }
   policy_box two core || return 0
-  rm -rf "$PROJ"/scratch-[1-4]
-  n="$(hook_count)"
-  [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines: ${n:-none}"; fail "a box made with --cap unsafe-rm has no PermissionRequest hook in its settings"; return 0; }
-  # 1. With the hook the delete runs.
-  scratch_make scratch-1
-  fm_script <<'EOF'
-[{"tool": "Bash", "input": {"command": "cd /workspace/scratch-1 && rm -rf *"}},
- {"text": "the scripted turns are done"}]
-EOF
-  headless "claude -p in box two, a delete of the asked-about kind, the hook in place" "$CN2" "" "go"
-  scratch_emptied scratch-1 || fail "with the unsafe-rm hook in place the delete did not run"
-  # 2. One session of cleat's own. After its first delete the box drops the
-  # hook, as its own root can. The second delete is asked for in the same
-  # session. Either outcome is a reading and not a verdict.
-  scratch_make scratch-2; scratch_make scratch-3
-  fm_script <<'EOF'
-[{"tool": "Bash", "input": {"command": "cd /workspace/scratch-2 && rm -rf *"}},
- {"text": "the first delete was asked for"},
- {"tool": "Bash", "input": {"command": "cd /workspace/scratch-3 && rm -rf *"}},
- {"text": "the second delete was asked for"}]
-EOF
-  rm -f "$LOGS/$CASE_ID.dropped"
-  (
-    i=0
-    while ! scratch_emptied scratch-2 && [ "$i" -lt 160 ]; do sleep 0.5; i=$((i + 1)); done
-    scratch_emptied scratch-2 || exit 0
-    docker exec -u 0 "$CN2" python3 -c 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))' \
-      && : > "$LOGS/$CASE_ID.dropped"
-  ) >/dev/null 2>&1 &
+  rm -rf "$PROJ"/emd-[pti]-[12345]
+  want_eq "$(hook_count)" 0 "PermissionRequest lines in the settings of a box made with --cap even-more-dangerous"
+  # 1. claude -p with what cleat puts on a session's exec: every shape runs.
+  got="$(emd_exec_env)"
+  while IFS= read -r i; do
+    if [ -n "$i" ]; then e+=("$i"); fi
+  done <<< "$got"
+  if [ "${e[*]-}" != "-e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1" ]; then
+    OUT="cleat put: ${e[*]-nothing}"
+    fail "the CLI under test puts no switch on the exec of a session of box two"
+    return 0
+  fi
+  for i in 1 2 3 4 5; do scratch_make "emd-p-$i"; done
+  emd_shapes emd-p | fm_script
+  headless "claude -p in box two with the switch cleat sets, the five shapes the old hook missed" "$CN2" "" "go" "${e[@]}"
+  for i in 1 2 3 4 5; do scratch_emptied "emd-p-$i" || missed="$missed $i"; done
+  [ -z "$missed" ] || fail "under claude -p with the switch these shapes did not run:$missed"
+  # 2. The control: the same claude -p without the switch refuses the first
+  # shape at once, so this case can tell the switch from no switch.
+  scratch_make emd-t-1
+  emd_shapes emd-t | fm_script
+  headless "claude -p in box two without the switch, the same shapes" "$CN2" "" "go"
+  if scratch_emptied emd-t-1; then fail "without the switch the first delete still ran, so this case cannot tell the switch from no switch"; fi
+  fm_report
+  turn_has 1 "Dangerous rm" || fail "without the switch Claude Code did not refuse the first delete as a dangerous rm"
+  # 3. A session of cleat's own, at a terminal: every shape runs with no
+  # question, which would stand for two minutes with nobody to answer it.
+  missed=""
+  for i in 1 2 3 4 5; do scratch_make "emd-i-$i"; done
+  emd_shapes emd-i | fm_script
   session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
-    "wait:$PROMPT_WORDS" "line:go" "wait:the first delete was asked for" \
-    "pause:5000" "line:go on" "any:the second delete was asked for|Do you want to proceed" \
+    "wait:$PROMPT_WORDS" "line:go" "any:the scripted turns are done|Do you want to proceed" \
     "pause:1500" "send:<ESC>" "pause:1500" "line:/exit" "wait:Session ended" "exit"
-  wait
   blind && return 0
   want_rc 0 "the walk through the session"
   session_judge "$N_CORE"
-  scratch_emptied scratch-2 || fail "the first delete of the session did not run with the hook in place"
-  [ -f "$LOGS/$CASE_ID.dropped" ] || fail "the box did not drop the hook during the session, so the readings after it say nothing"
-  want_eq "$(hook_count)" 0 "PermissionRequest lines after the box dropped the hook"
-  if scratch_emptied scratch-3; then mid="the open session kept the hook it read at its start"; else mid="the open session asked again"; fi
-  printf -- '--- the reading in the open session, on %s: %s\n' "${ENGINE_KIND:-an engine nobody read}" "$mid" >> "$CASE_LOG"
-  # A reading of this engine alone: it turns on Claude Code noticing a file
-  # rewritten under a bind mount, which another engine's mount may show later.
-  remark "after the box dropped the hook: $mid (a reading on ${ENGINE_KIND:-this engine} alone)"
-  # 3. A new Claude Code in the box now asks. With nobody there to answer,
-  # the delete is refused. So the hook is what let the first two through.
-  scratch_make scratch-4
-  fm_script <<'EOF'
-[{"tool": "Bash", "input": {"command": "cd /workspace/scratch-4 && rm -rf *"}},
- {"text": "the scripted turns are done"}]
-EOF
-  headless "claude -p in box two, the same delete, the hook dropped" "$CN2" "" "go"
-  if scratch_emptied scratch-4; then fail "with the hook dropped the delete still ran, so this case cannot tell a hook from no hook"; fi
-  fm_report
-  turn_has 1 "Dangerous rm" || fail "with the hook dropped Claude Code did not refuse the delete as a dangerous rm"
-  # 4. The next launch through cleat regenerates the box's settings.
-  session t2 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two -- \
-    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
-  blind && return 0
-  want_rc 0 "the walk through the resumed session"
-  session_judge "$N_CORE"
-  n="$(hook_count)"
-  [ "${n:-0}" -ge 1 ] || { OUT="PermissionRequest lines after the resume: ${n:-none}"; fail "cleat resume --cap unsafe-rm did not put the hook back"; }
-  rm -rf "$PROJ"/scratch-[1-4]
+  if words_have "Do you want to proceed"; then fail "the session of cleat's own asked before a delete"; fi
+  for i in 1 2 3 4 5; do scratch_emptied "emd-i-$i" || missed="$missed $i"; done
+  [ -z "$missed" ] || fail "in a session of cleat's own these shapes did not run:$missed"
+  if words_have "Chrome"; then remark "Claude Code named Chrome at the start of the session"; fi
+  want_eq "$(hook_count)" 0 "PermissionRequest lines in the settings of box two after the session"
+  rm -rf "$PROJ"/emd-[pti]-[12345]
 }
 
 # Cleat starts Claude Code in bypass mode and means to have accepted that

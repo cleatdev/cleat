@@ -173,7 +173,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks gateway-never-rereads-the-policy "
   assert_output --partial "breaks acceptance-not-put-back            one line of _refresh_settings_overlays, for C10"
   assert_output --partial "breaks tools-list-emptied                 one line of (top), for C07"
-  assert_line --index 19 "PASS: 19 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks switch-set-to-zero                 one line of _emd_exec_env, for C09"
+  assert_line --index 20 "PASS: 20 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and

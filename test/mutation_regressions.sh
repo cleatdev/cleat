@@ -958,11 +958,12 @@ try "upgrade_claude_commit_cmd_restore" "commits the result back over the workin
 
 # ── Claude auto-update permission fix (entrypoint.sh) ────────────────────────
 
-# The entrypoint must chown ~/.local after the UID remap, or the runtime user
-# can't write the Claude Code binary store and `claude update` fails with
-# EACCES. Delete the chown line; the entrypoint regression test must then fail.
+# The entrypoint must hand ~/.local to the host uid after the UID remap, or
+# the runtime user can't write the Claude Code binary store and `claude
+# update` fails with EACCES. Delete the walk of ~/.local (a find over four
+# lines since image spec 7): the entrypoint test must then fail.
 cat > "$SED_TMP" << 'SED'
-/chown -R "\$HOST_UID:\$HOST_GID" \/home\/coder\/\.local/d
+/^find \/home\/coder\/\.local -xdev/,/-execdir chown/d
 SED
 try "claude_update_local_chown" "chowns ~/.local" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
@@ -1517,7 +1518,7 @@ try "v0.15.1_bind_sources_vanished_recreates" "rotated SSH-agent socket after re
 # installer can mkdir its staging dir. Drop the chown: the "chowns ~/.cache"
 # entrypoint test then no longer sees it logged and fails.
 cat > "$SED_TMP" << 'SED'
-/chown -R "\$HOST_UID:\$HOST_GID" \/home\/coder\/.cache/d
+/^find \/home\/coder\/\.cache -xdev/,/-execdir chown/d
 SED
 try "v0.15.1_entrypoint_cache_chown" "chowns ~/.cache" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
@@ -18848,9 +18849,9 @@ SED
 try "vnext_egress_note_boxes_only_regr" "the refusing boxes note listed a container that is not a box"
 
 # The entrypoint hands ~/.npm to the host uid, or npm's cache is EACCES on
-# every host whose uid is not 1000. Drop the chown: the npm test must fail.
+# every host whose uid is not 1000. Drop its walk: the npm test must fail.
 cat > "$SED_TMP" << 'SED'
-/chown -R "\$HOST_UID:\$HOST_GID" \/home\/coder\/.npm/d
+/^find \/home\/coder\/\.npm -xdev/,/-execdir chown/d
 SED
 try "vnext_entrypoint_npm_chown" "so npm can write its cache" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
@@ -29127,6 +29128,62 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "v1.6.0_setup_docker_sock_heal" "a setup payload under the docker cap ran before coder had the socket" "$CLI" "$REGRESSIONS"
+
+# v1.6.0: the entrypoint gave coder the Docker socket's group last, after its
+# chown -R of ~/.local had copied the whole Claude Code binary into the box's
+# layer. Move the call back below the fixups: the regression test must fail.
+cat > "$SED_TMP" << 'SED'
+/^_ep_sock_group$/d
+/^if \[ \$# -eq 0 \]; then$/i\
+_ep_sock_group
+SED
+try "v1.6.0_ep_sock_group_after_fixups" "the entrypoint gave coder the socket's group after copying" "$ENTRYPOINT" "$REGRESSIONS"
+
+# The group needs the remap written first: the block compares the socket's
+# group with coder's primary group. Call it above the remap.
+cat > "$SED_TMP" << 'SED'
+/^_ep_sock_group$/d
+/^CURRENT_UID=\$(id -u coder)$/i\
+_ep_sock_group
+SED
+try "v1.6.0_ep_sock_group_before_remap" "the socket's group comes right after the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The walk of ~/.local never touches a file under share/claude/versions: a
+# chown copies the whole binary into the box's layer. Drop that clause.
+cat > "$SED_TMP" << 'SED'
+/-type f -path '\/home\/coder\/\.local\/share\/claude\/versions/d
+SED
+try "v1.6.0_ep_versions_untouched" "the binary never" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The walk of ~/.local skips what the box user already owns, so a box of the
+# image's own uid copies nothing up. Drop its owner clause.
+cat > "$SED_TMP" << 'SED'
+/^  \\( ! -uid/d
+SED
+try "v1.6.0_ep_owner_skip_local" "own ids nothing under" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The same owner skip for ~/.cache and ~/.npm.
+cat > "$SED_TMP" << 'SED'
+s@^\(find /home/coder/\.cache -xdev\) .*$@\1 \\@
+s@^\(find /home/coder/\.npm -xdev\) .*$@\1 \\@
+SED
+try "v1.6.0_ep_owner_skip_cache_npm" "own ids nothing under" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# A link is chowned itself, never what it names: -h on every walk.
+cat > "$SED_TMP" << 'SED'
+s@-execdir chown -h @-execdir chown @
+SED
+try "v1.6.0_ep_chown_h" "the binary never" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# The stale clipboard files go before the remap, or a cleanup after it races
+# the clip-daemon a session starts once the remap is visible. Move it back
+# to the end.
+cat > "$SED_TMP" << 'SED'
+/^rm -rf \/tmp\/cleat-run-/d
+/^if \[ \$# -eq 0 \]; then$/i\
+rm -rf /tmp/cleat-run-* /tmp/clip.sock /tmp/clip-daemon.pid /tmp/clip-handler 2>/dev/null || true
+SED
+try "v1.6.0_ep_clip_cleanup_first" "clipboard files are cleared before the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
 # vNEXT: Docker Desktop's own hint after a docker command on a terminal stood
 # where cleat wrote the line after cleat login. Deleting the export brings the

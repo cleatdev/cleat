@@ -69,8 +69,20 @@ ENV HOME=/home/coder
 # also sets this on `docker exec`, but baking it covers manual exec too. Manual
 # `claude update` still works. docs.claude.com/en/setup#disable-auto-updates
 ENV DISABLE_AUTOUPDATER=1
+# The entrypoint never changes the owner of the binaries under
+# ~/.local/share/claude/versions (a change of owner copies a whole binary into
+# every box's own layer), so a box user of another uid runs a file it does not
+# own. The build fails when that folder holds no file or when a file in it is
+# not readable and executable by every user. The installer's download cache
+# goes: a box never sees it under the bind mount of ~/.claude.
 RUN curl -fsSL https://claude.ai/install.sh | bash && \
-    echo 'export PATH="$HOME/.local/bin:$PATH"' >> /home/coder/.bashrc
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> /home/coder/.bashrc && \
+    v=/home/coder/.local/share/claude/versions && \
+    if [ -z "$(find "$v" -type f 2>/dev/null)" ] || [ -n "$(find "$v" -type f ! -perm -o+rx)" ]; then \
+      echo "the Claude Code binary is missing or is not readable and executable by every user" >&2; \
+      exit 1; \
+    fi && \
+    rm -rf /home/coder/.claude/downloads
 USER root
 
 # Clipboard: shims for standard commands (file bridge primary, OSC 52 fallback)

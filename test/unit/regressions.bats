@@ -19,6 +19,7 @@ load "../setup"
 load "../lib/handoff_helpers"
 load "../lib/egress_fixtures"
 load "../lib/egress_shim"
+load "../lib/entrypoint"
 load "../pty/pty"
 
 setup() {
@@ -48,6 +49,7 @@ teardown() {
   hb_teardown_pids 2>/dev/null || true
   # A relay test that failed before its own stop leaves no relay running.
   if [ -n "${SHIM_DIR:-}" ]; then _shim_stop || true; fi
+  _ep_teardown
   # A race test that failed says what its racing command printed and how far the
   # handshake got. One of these failed once on a CI runner and passed in 300
   # local runs, and its log held only the assertion, so the next one has to
@@ -17855,6 +17857,23 @@ _m3_blob() {
   assert_success
   run test "$heal" -lt "$payload"
   assert_success
+}
+
+# At every start the entrypoint changed the owner of all of ~/.local before it
+# gave coder the Docker socket's group. A change of owner copies a file of the
+# image into the box's own layer, even to the owner it already has, so every
+# fresh box copied the whole Claude Code binary first and the group came
+# seconds later on a slow disk (CI run 12 of 2026-12-04). From image spec 7 the
+# group comes right after the remap and the binary is never chowned.
+@test "regression v1.6.0: the entrypoint gave coder the socket's group after copying the Claude Code binary" {
+  _ep_copy
+  _ep_socket
+  STAT_GID=999 GETENT_LINE="docker-host:x:999:" _run_entrypoint
+  assert_success
+  run awk '/^usermod -aG docker-host coder$/ && !u { u = NR } /^(chown|find) / && !c { c = NR } END { print (u > 0 && c > u) ? "group first" : "u=" u " c=" c }' "$ORDER_LOG"
+  assert_output "group first"
+  run grep -c 'share/claude/versions/9[.]9[.]9' "$CHOWN_LOG"
+  assert_output "0"
 }
 
 # The Python helpers of the tests run under whatever python3 a runner has, from

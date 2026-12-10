@@ -580,7 +580,7 @@ try "v0.9.2_cli_spin_stop_line_clear" "bin/cleat spin_stop clears line before wr
 
 # v0.10.0: docker must be in KNOWN_CAPS. Remove it, guard test should fail.
 cat > "$SED_TMP" << 'SED'
-s|^KNOWN_CAPS=(git ssh env hooks gh docker unsafe-rm)$|KNOWN_CAPS=(git ssh env hooks gh unsafe-rm)|
+s|^KNOWN_CAPS=(git ssh env hooks gh docker even-more-dangerous)$|KNOWN_CAPS=(git ssh env hooks gh even-more-dangerous)|
 SED
 try "v0.10.0_docker_in_known_caps" "docker listed in KNOWN_CAPS"
 
@@ -1423,9 +1423,10 @@ try "v0.15.0_fingerprint_excludes_version" "version bump alone does not trigger 
 
 # v0.15.0: caps are sorted before hashing so cap order can't drift the print.
 # Drop the cap `| sort`: (git ssh) and (ssh git) then hash differently and the
-# "stable regardless of cap order" test fails.
+# "stable regardless of cap order" test fails. Re-anchored in A2: the caps it
+# sorts are _fp_caps, the active caps less even-more-dangerous.
 cat > "$SED_TMP" << 'SED'
-s#ACTIVE_CAPS\[@\]}" | sort#ACTIVE_CAPS[@]}"#
+s#_fp_caps\[@\]}" | sort#_fp_caps[@]}"#
 SED
 try "v0.15.0_fingerprint_cap_sort" "stable regardless of cap order" "$CLI" "$CAPABILITIES_BATS"
 

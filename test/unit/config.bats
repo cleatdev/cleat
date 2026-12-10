@@ -3127,6 +3127,48 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   assert_success
 }
 
+# F1 of the check of round C: the edit is taken from what cleat read and put,
+# never from a read of the file after its write. The box writes docker into
+# the same section in the window right after cleat's write.
+@test "config edit: a line the box writes right after the write of cleat config is not approved" {
+  local d="$TEST_TEMP/edit1b"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  _EDIT_D="$d"
+  eval "_edit_real_end() $(declare -f _cfg_edit_end | sed 1d)"
+  _cfg_edit_end() { printf 'docker\n' >> "$_EDIT_D/.cleat"; _edit_real_end "$@"; }
+  run cmd_config --project --enable git
+  assert_success
+  run _read_caps_from_file "$d/.cleat"
+  assert_output --partial "docker"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ngit\nssh')"
+  run _cfg_pending "$d"
+  assert_success
+}
+
+# The same in the window between the start of the edit and the writer's read:
+# the writer of --memory reads docker in [caps] and puts it back unchanged,
+# and it stays pending.
+@test "config edit: a line the box writes before the writer reads the file is not approved" {
+  local d="$TEST_TEMP/edit1c"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  _EDIT_D="$d"
+  eval "_edit_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _edit_real_begin "$@"; printf 'docker\n' >> "$_EDIT_D/.cleat"; }
+  run cmd_config --project --memory 4g
+  assert_success
+  run _read_caps_from_file "$d/.cleat"
+  assert_output --partial "docker"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
 @test "config edit: --disable takes the name out of the copy and the file" {
   local d="$TEST_TEMP/edit2"
   mkdir -p "$d"

@@ -5123,10 +5123,13 @@ _config_put() {
   mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
   if stage="$(mktemp -d "$CLEAT_CONFIG_DIR/.stage.XXXXXX" 2>/dev/null)" \
      && cat > "$stage/${file##*/}" \
+     && _cfg_edit_keep "$file" "$stage/${file##*/}" \
      && mv -f "$stage/${file##*/}" "$(dirname "$file")/" 2>/dev/null; then
+    _cfg_edit_pair "$file" 1
     rm -rf "$stage" 2>/dev/null || true
     return 0
   fi
+  _cfg_edit_pair "$file" 0
   [[ -z "$stage" ]] || rm -rf "$stage" 2>/dev/null || true
   error "Could not write ${file/#${HOME}/~}"
   return 1
@@ -5196,7 +5199,8 @@ _write_caps_to_file() {
       preserved+="$line"$'\n'
     done < "$snap"
   fi
-  rm -f "$snap" 2>/dev/null
+  # Kept as the read half of an edit of cleat config (B-13), else removed.
+  _cfg_edit_read "$file" "$snap"
 
   # Write preserved content + new [caps] section
   {
@@ -5354,7 +5358,8 @@ _write_resources_to_file() {
       preserved+="$line"$'\n'
     done < "$snap"
   fi
-  rm -f "$snap" 2>/dev/null
+  # Kept as the read half of an edit of cleat config (B-13), else removed.
+  _cfg_edit_read "$file" "$snap"
 
   {
     if [[ -n "$preserved" ]]; then
@@ -42598,42 +42603,91 @@ _config_load_resource() {
 # capability enabled or disabled, a memory or cpus set or cleared, a box
 # section made or dropped. So a line the box wrote in the same section stays
 # in the file and stays pending: the user approved what he turned, not the
-# line beside it. _cfg_edit_begin takes the canonical form of the file before
-# the write, _cfg_edit_end the one after and puts the difference into the
-# copy. Setup is never edited by cleat config.
+# line beside it. Each write is kept as a pair in a host-only folder: the
+# bytes the writer read (_cfg_edit_read, in place of removing its snapshot)
+# and the bytes it put (_cfg_edit_keep and _cfg_edit_pair, from _config_put).
+# _cfg_edit_end puts the difference of each pair into the copy. The project
+# file is never read again for it: a line the box writes around a write is in
+# both halves of a pair or in neither, so it is never approved. Setup is never
+# edited by cleat config.
 _CFG_EDIT_ON=0
-_CFG_EDIT_BEFORE=""
+_CFG_EDIT_FILE=""
+_CFG_EDIT_DIR=""
 _cfg_edit_begin() {                      # <project> <config file>
-  local snap
   _CFG_EDIT_ON=0
-  _CFG_EDIT_BEFORE=""
+  _CFG_EDIT_FILE=""
+  _CFG_EDIT_DIR=""
   [[ -n "$1" && "$2" == "$(_project_proposal_file "$1")" ]] || return 0
-  snap="$(_config_snapshot "$2")" || return 0
-  _CFG_EDIT_BEFORE="$(_cfg_canon "$snap" "$_CFG_NO_APPROVAL")"
-  rm -f "$snap" 2>/dev/null || true
+  mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
+  _CFG_EDIT_DIR="$(mktemp -d "$CLEAT_CONFIG_DIR/.edit.XXXXXX" 2>/dev/null)" || { _CFG_EDIT_DIR=""; return 0; }
+  _CFG_EDIT_FILE="$2"
   _CFG_EDIT_ON=1
 }
 
+# Whether an edit of <file> is being kept.
+_cfg_edit_of() {                         # <file>
+  [[ "$_CFG_EDIT_ON" == 1 && -n "$_CFG_EDIT_DIR" && "$1" == "$_CFG_EDIT_FILE" && -d "$_CFG_EDIT_DIR" ]]
+}
+
+# A writer is done with its snapshot <snap> of <file>: while an edit of that
+# file is kept, the snapshot becomes the read half of the next pair, else it
+# is removed.
+_cfg_edit_read() {                       # <file> <snap>
+  if _cfg_edit_of "$1" && mv -f "$2" "$_CFG_EDIT_DIR/read" 2>/dev/null; then return 0; fi
+  rm -f "$2" 2>/dev/null || true
+  return 0
+}
+
+# _config_put has staged the bytes <staged> for <file>: kept as the put half
+# while a read half waits. Always rc 0.
+_cfg_edit_keep() {                       # <file> <staged>
+  if _cfg_edit_of "$1" && [[ -f "$_CFG_EDIT_DIR/read" ]]; then
+    cp "$2" "$_CFG_EDIT_DIR/wrote" 2>/dev/null || rm -f "$_CFG_EDIT_DIR/wrote" 2>/dev/null || true
+  fi
+  return 0
+}
+
+# _config_put has moved the bytes in (<ok> 1) or failed (0): the two halves
+# become pair N, or are dropped. A put with no read half (a header, a note)
+# makes no pair, so it approves nothing.
+_cfg_edit_pair() {                       # <file> <ok>
+  local n=0
+  _cfg_edit_of "$1" || return 0
+  if [[ "$2" == 1 && -f "$_CFG_EDIT_DIR/read" && -f "$_CFG_EDIT_DIR/wrote" ]]; then
+    while [[ -e "$_CFG_EDIT_DIR/$n.r" ]]; do n=$((n + 1)); done
+    mv -f "$_CFG_EDIT_DIR/wrote" "$_CFG_EDIT_DIR/$n.w" 2>/dev/null \
+      && mv -f "$_CFG_EDIT_DIR/read" "$_CFG_EDIT_DIR/$n.r" 2>/dev/null
+  fi
+  rm -f "$_CFG_EDIT_DIR/read" "$_CFG_EDIT_DIR/wrote" 2>/dev/null || true
+  return 0
+}
+
 _cfg_edit_end() {                        # <project> <config file>
-  local project="$1" file="$2" snap st bf af copy secs s k b body_b body_a d_b d_a eff_b add rem cur new key vb va
+  local project="$1" file="$2" dir n=0 st bf af copy secs s k b body_b body_a d_b d_a eff_b add rem cur new key vb va
   [[ "$_CFG_EDIT_ON" == 1 ]] || return 0
   _CFG_EDIT_ON=0
+  dir="$_CFG_EDIT_DIR"
+  _CFG_EDIT_DIR=""
+  _CFG_EDIT_FILE=""
+  [[ -n "$dir" && -d "$dir" ]] || return 0
   _cfg_migrate
   if ! _cfg_containable "$project"; then
     _cfg_say_contained "$project"
+    rm -rf "$dir" 2>/dev/null || true
     return 0
   fi
-  snap="$(_config_snapshot "$file")" || return 0
   if ! st="$(_cfg_stage "$project" 1)"; then
-    rm -f "$snap" 2>/dev/null || true
+    rm -rf "$dir" 2>/dev/null || true
     return 0
   fi
   bf="$st/.before"
   af="$st/.after"
   copy="$st/config"
-  ( umask 077 && printf '%s\n' "$_CFG_EDIT_BEFORE" > "$bf" && _cfg_canon "$snap" "$_CFG_NO_APPROVAL" > "$af" ) 2>/dev/null || true
-  rm -f "$snap" 2>/dev/null || true
   [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
+  # Each write in the order it was made: what it read against what it put.
+  while [[ -f "$dir/$n.r" && -f "$dir/$n.w" ]]; do
+  ( umask 077 && _cfg_canon "$dir/$n.r" "$_CFG_NO_APPROVAL" > "$bf" && _cfg_canon "$dir/$n.w" "$_CFG_NO_APPROVAL" > "$af" ) 2>/dev/null || true
+  n=$((n + 1))
   secs="$( { _cfg_secs "$bf"; _cfg_secs "$af"; } | LC_ALL=C sort -u)"
   for s in $secs; do
     case "$s" in
@@ -42681,6 +42735,8 @@ _cfg_edit_end() {                        # <project> <config file>
       _cfg_sec_put "$copy" "$s" "$new"
     fi
   done
+  done
+  rm -rf "$dir" 2>/dev/null || true
   rm -f "$bf" "$af" 2>/dev/null || true
   if ! ( umask 077 && _cfg_canon "$copy" "$copy" > "$copy.c" && mv -f "$copy.c" "$copy" ) 2>/dev/null; then
     rm -rf "$st" 2>/dev/null || true

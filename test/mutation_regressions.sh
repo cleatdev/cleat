@@ -31067,6 +31067,41 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "a2_m0_open_owned_news_seen" "open cases: the sandbox counts the release news of the CLI under test as seen" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
 
+# X1 of A2: with the capability on, the exec that starts claude for a session
+# carries Claude Code's switch of the rm prompt. Off, nothing of it. A value
+# the user gave the variable (an env file, --env, the box's own environment)
+# is left as he gave it. The box is never created with it.
+cat > "$SED_TMP" << 'SED'
+/^  _emd_exec_env "\$cname"$/d
+SED
+try "a2_x1_exec_carries_switch" "even-more-dangerous: the session's exec carries the switch when the capability is on in the global config" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s/ || return 0$/ || true/
+}
+SED
+try "a2_x1_off_carries_nothing" "even-more-dangerous: with the capability off the session's exec carries nothing of the switch" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  s/^    case "\$a" in "\$_EMD_VAR"=\*) return 0 ;; esac$/    case "$a" in "$_EMD_VAR"=*) : ;; esac/
+}
+SED
+try "a2_x1_user_value_kept" "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_exec_env()/,/^}$/{
+  /^  case \$'\\n'"\$told" in/d
+}
+SED
+try "a2_x1_box_value_kept" "even-more-dangerous: a value the box was created with is left as it is" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^    --label "sh.cleat.config-hash=\$config_hash"$/    --label "sh.cleat.config-hash=$config_hash" -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1/
+SED
+try "a2_x1_never_on_docker_run" "even-more-dangerous: the box is created without the switch in its own environment" "$CLI" "$EXEC_CLAUDE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

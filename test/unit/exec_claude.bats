@@ -880,3 +880,106 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
     *) printf 'no blank line before the session output\n' >&2; return 1 ;;
   esac
 }
+
+# ── The switch of the rm prompt (concept/42, A2) ─────────────────────────────
+# With the capability on, the exec that starts claude for a session carries
+# Claude Code's own switch, CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1.
+# Never docker run and never a settings file. A value the user gave the
+# variable himself is left exactly as he gave it.
+
+# The first line of the docker exec that started claude: the one whose
+# command is runuser ... bash -c with the clip daemon in it.
+_emd_session_line() {
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      "docker exec -it "*"runuser -u coder -- bash -c"*) printf '%s\n' "$line"; return 0 ;;
+    esac
+  done < "$DOCKER_CALLS"
+  return 1
+}
+
+@test "even-more-dangerous: the session's exec carries the switch when the capability is on in the global config" {
+  printf '[caps]\nunsafe-rm\n' > "$CLEAT_GLOBAL_CONFIG"
+  resolve_caps ""
+  resolve_env_args ""
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+}
+
+@test "even-more-dangerous: the session's exec carries the switch when the capability comes from --cap" {
+  _CLI_CAPS=(unsafe-rm)
+  resolve_caps ""
+  resolve_env_args ""
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+}
+
+@test "even-more-dangerous: with the capability off the session's exec carries nothing of the switch" {
+  printf '[caps]\ngit\ndocker\n' > "$CLEAT_GLOBAL_CONFIG"
+  resolve_caps ""
+  resolve_env_args ""
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+}
+
+@test "even-more-dangerous: the box is created without the switch in its own environment" {
+  mock_docker_images "cleat"
+  mkdir -p "$TEST_TEMP/project"
+  _CLI_CAPS=(unsafe-rm)
+  local cname; cname="$(container_name_for "$TEST_TEMP/project")"
+  run cmd_run "$TEST_TEMP/project"
+  assert_success
+  run assert_docker_run_has "$cname" "--name $cname"
+  assert_success
+  run assert_docker_run_lacks "$cname" "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+  assert_success
+}
+
+@test "even-more-dangerous: a value of the user's from --env, --env-file or the env files is left as he set it" {
+  local how
+  for how in cli file global project; do
+    : > "$DOCKER_CALLS"
+    _CLI_ENVS=() _CLI_ENV_FILES=() _CLI_CAPS=(unsafe-rm)
+    rm -f "$CLEAT_GLOBAL_ENV" "$TEST_TEMP/proj/.cleat.env" "$TEST_TEMP/my.env"
+    mkdir -p "$TEST_TEMP/proj"
+    case "$how" in
+      cli) _CLI_ENVS=(CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0) ;;
+      file)
+        printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/my.env"
+        _CLI_ENV_FILES=("$TEST_TEMP/my.env") ;;
+      global)
+        _CLI_CAPS=(unsafe-rm env)
+        mkdir -p "$(dirname "$CLEAT_GLOBAL_ENV")"
+        printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$CLEAT_GLOBAL_ENV" ;;
+      project)
+        _CLI_CAPS=(unsafe-rm env)
+        printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$TEST_TEMP/proj/.cleat.env" ;;
+    esac
+    resolve_caps "$TEST_TEMP/proj"
+    resolve_env_args "$TEST_TEMP/proj"
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    run _emd_session_line
+    assert_success
+    assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0 "
+    refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"
+  done
+}
+
+@test "even-more-dangerous: a value the box was created with is left as it is" {
+  _CLI_CAPS=(unsafe-rm)
+  resolve_caps ""
+  resolve_env_args ""
+  mock_docker_inspect_field test-ctr '{{range .Config.Env}}{{println .}}{{end}}' \
+    'PATH=/usr/bin\nCLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0'
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _emd_session_line
+  assert_success
+  refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+}

@@ -8433,6 +8433,34 @@ cap_is_active() {
   return 1
 }
 
+# Claude Code's own switch for the prompt it keeps before an rm it calls
+# dangerous, even with permissions off (concept/42). The capability sets it in
+# the environment of the exec that starts claude for a session, and nowhere
+# else: a value in the container's own environment could not be taken back by
+# a later exec, so turning the capability off would need a recreate. Claude
+# Code also drops this variable from the env block of a settings file.
+_EMD_VAR="CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
+
+# The -e pair a session's exec carries for the switch, in _EMD_ENV: empty with
+# the capability off. A value the user gave the variable himself is left as he
+# gave it: one from the env file, the project env file, --env-file or --env
+# rides _RESOLVED_ENV_ARGS on the same exec line, and one the box was created
+# with is in its frozen Config.Env, which an exec -e would override. Either
+# way nothing is added. The exec line puts this pair before the user's, so the
+# user's would still win if both were there.
+_EMD_ENV=()
+_emd_exec_env() {                        # <cname>
+  _EMD_ENV=()
+  cap_is_active unsafe-rm || return 0
+  local a told
+  for a in "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}"; do
+    case "$a" in "$_EMD_VAR"=*) return 0 ;; esac
+  done
+  told="$(docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || told=""
+  case $'\n'"$told" in *$'\n'"$_EMD_VAR"=*) return 0 ;; esac
+  _EMD_ENV=(-e "${_EMD_VAR}=1")
+}
+
 # ── Capabilities: env file parsing ─────────────────────────────────────────
 # Parse an env file and output KEY=VALUE lines (resolved).
 # Bare KEY entries are resolved from the host environment. With $2 = entries a
@@ -27876,6 +27904,9 @@ exec_claude() {
   local _ec_relaunch=0 _ec_sid _ec_sdir _ec_model _ec_flags="" _EC_PINNED="" _HANDOFF_T1_STATE=""
   local _EC_INT=0 _ec_extra
   local _EC_ARGS=("$@")
+  # Claude Code's switch of the rm prompt, with the capability on. One read
+  # for the session: the caps and the user's variables do not change in it.
+  _emd_exec_env "$cname"
   while :; do
     rc=0
     trap '_EC_INT=1' INT TERM HUP
@@ -27919,6 +27950,7 @@ exec_claude() {
     [[ ${_EC_SAID:-0} -eq 0 ]] || { echo ""; _EC_SAID=0; }
     docker exec -it "${CLAUDE_ENV[@]}" \
       "${_heap_env[@]+"${_heap_env[@]}"}" \
+      "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}" \
       "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}" \
       "${_ec_extra[@]+"${_ec_extra[@]}"}" "$cname" \
       runuser -u coder -- bash -c '

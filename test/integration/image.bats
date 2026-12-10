@@ -91,9 +91,9 @@ _overlay_driver_or_skip() {
 }
 
 # _fresh_box NAME UID:GID: a box of the built image the way cleat makes one
-# (docker-init, the host ids passed in), its command a long sleep.
+# (docker-init, the host ids passed in), its command a long sleep. The test
+# adds NAME to IMAGE_TEST_BOXES first: under run this is a subshell.
 _fresh_box() {
-  IMAGE_TEST_BOXES="$IMAGE_TEST_BOXES $1"
   docker run -d --init --name "$1" -e HOST_UID="${2%%:*}" -e HOST_GID="${2#*:}" \
     "$IMAGE_TEST_TAG" sleep 300 >/dev/null
 }
@@ -134,6 +134,7 @@ _small_layer() {
   for ids in 501:20 1000:1000 "$(id -u):$(id -g)"; do
     n=$((n + 1))
     c="cleat-imagetest-box-$$-$n"
+    IMAGE_TEST_BOXES="$IMAGE_TEST_BOXES $c"
     run _fresh_box "$c" "$ids"
     assert_success
     run _await_handover "$c"

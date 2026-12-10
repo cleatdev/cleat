@@ -23494,21 +23494,21 @@ try "vnext_config_handover_keeps_last_row" "a window made too small hands the cp
 # project's sections, which grants it to every box.
 cat > "$SED_TMP" << 'SED'
 /^_config_load()/,/^}$/{
-  s@^  caps="[$](_read_caps_from_file "[$]config_file" "[$]_box_scope" || true)"$@  caps="$(_read_caps_from_file "$config_file" "" || true)"@
+  s@^  caps="[$](_read_caps_from_file "[$]view" "[$]_box_scope" || true)"$@  caps="$(_read_caps_from_file "$view" "" || true)"@
 }
 SED
 try "vnext_config_box_load_caps" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_load()/,/^}$/{
-  s@^  pair="[$](_config_load_resource "[$]config_file" memory default "[$]mem_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$config_file" memory default "$mem_ring" "")"@
+  s@^  pair="[$](_config_load_resource "[$]view" memory default "[$]mem_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$view" memory default "$mem_ring" "")"@
 }
 SED
 try "vnext_config_box_load_memory" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_load()/,/^}$/{
-  s@^  pair="[$](_config_load_resource "[$]config_file" cpus all "[$]cpu_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "")"@
+  s@^  pair="[$](_config_load_resource "[$]view" cpus all "[$]cpu_ring" "[$]_box_scope")"$@  pair="$(_config_load_resource "$view" cpus all "$cpu_ring" "")"@
 }
 SED
 try "vnext_config_box_load_cpus" "for a box the drawn editor shows" "$CLI" "$CONFIG_BATS"
@@ -26310,21 +26310,21 @@ try "vnext_config_short_keys_fork" "a key forks nothing where the window cuts th
 # edit into the project's sections, which grants it to every box.
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_text()/,/^}$/{
-  s@^    _caps="[$](_read_caps_from_file "[$]config_file" "[$]_box_scope" || true)"$@    _caps="$(_read_caps_from_file "$config_file" "" || true)"@
+  s@^    _caps="[$](_read_caps_from_file "[$]_view" "[$]_box_scope" || true)"$@    _caps="$(_read_caps_from_file "$_view" "" || true)"@
 }
 SED
 try "vnext_config_box_text_caps" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_text()/,/^}$/{
-  s@^    _pair="[$](_config_load_resource "[$]config_file" memory default "" "[$]_box_scope")"; mem=@    _pair="$(_config_load_resource "$config_file" memory default "" "")"; mem=@
+  s@^    _pair="[$](_config_load_resource "[$]_view" memory default "" "[$]_box_scope")"; mem=@    _pair="$(_config_load_resource "$_view" memory default "" "")"; mem=@
 }
 SED
 try "vnext_config_box_text_memory" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_config_picker_text()/,/^}$/{
-  s@^    _pair="[$](_config_load_resource "[$]config_file" cpus all "" "[$]_box_scope")"; cpus=@    _pair="$(_config_load_resource "$config_file" cpus all "" "")"; cpus=@
+  s@^    _pair="[$](_config_load_resource "[$]_view" cpus all "" "[$]_box_scope")"; cpus=@    _pair="$(_config_load_resource "$_view" cpus all "" "")"; cpus=@
 }
 SED
 try "vnext_config_box_text_cpus" "for a box the typed form shows the box's own ticks and values" "$CLI" "$CONFIG_BATS"
@@ -31869,9 +31869,9 @@ try "c_edit_memory_both_keys" "config edit: a pending cpus the box takes out bef
 # The editor's save compares its rows with nothing loaded: every ticked row
 # is approved, a pending line it loaded from the file among them (N1).
 cat > "$SED_TMP" << 'SED'
-s@^      case ",[$]{_CFG_BASE_CAPS},|[$]{_efin}" in$@      case ",,|${_efin}" in@
+s@^      case ",[$]{_bcaps},|[$]{_efin}" in$@      case ",,|${_efin}" in@
 SED
-try "c_edit_editor_no_base" "config edit: the editor approves the rows the user turned" "$CLI" "$CONFIG_BATS"
+try "c_edit_editor_no_base" "config edit: a save of the editor with nothing turned" "$CLI" "$CONFIG_BATS"
 
 # --disable takes the name out of the copy only when the file still held
 # it, the difference of two reads: a box that took docker out of the file
@@ -32012,6 +32012,34 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y5_link_taken" "approved copy: old staging folders of a cut edit" "$CLI" "$TRUST_BATS"
+
+# Y6 of the lead's rulings on round C: cleat config of a project shows what
+# is in force. The drawn editor loading the file shows a line the box wrote
+# as ticked.
+cat > "$SED_TMP" << 'SED'
+/^_config_load()/,/^}$/{
+  s@^  view="[$](_config_view_file "[$]config_file" "[$]project")"$@  view="$config_file"@
+}
+SED
+try "c_y6_editor_loads_file" "config edit: a box-written docker waiting in the file is drawn unticked" "$CLI" "$CONFIG_BATS"
+
+# Y6: the typed form loading the file.
+cat > "$SED_TMP" << 'SED'
+/^_config_picker_text()/,/^}$/{
+  s@^    _view="[$](_config_view_file "[$]config_file" "[$]project")"$@    _view="$config_file"@
+}
+SED
+try "c_y6_typed_loads_file" "config edit: a box-written docker waiting in the file is drawn unticked" "$CLI" "$CONFIG_BATS"
+
+# Y6: a save of a project writes the screen's whole list into the file, so a
+# line the box wrote is dropped or a save with nothing turned writes.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    if \[\[ [$]_turned -eq 1 \]\]; then$@    if true; then@
+  s#^      _CFG_MAIN_FROM="[$]_ncopy" _config_write_caps_scoped "[$]config_file" "[$]_esec_caps" "[$]_ebox" "[$]{_enew\[@\]+"[$]{_enew\[@\]}"}" || return 1$#      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1#
+}
+SED
+try "c_y6_save_whole_list" "config edit: a " "$CLI" "$CONFIG_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

@@ -100,7 +100,7 @@ DEMO_SCENES="$DEMO_KEY_SCENES demo-field demo-resize demo-narrow demo-small"
 # frame. Then those that save, where printed lines and a question follow the
 # frame. Then its typed form.
 CONFIG_KEY_SCENES="config-global config-note config-short config-ctrl-c"
-CONFIG_SAVE_SCENES="config-save config-project"
+CONFIG_SAVE_SCENES="config-save config-project config-pending"
 CONFIG_SCENES="$CONFIG_KEY_SCENES $CONFIG_SAVE_SCENES config-small"
 # cleat config handing over to the egress editor: two screens in one walk.
 HANDOFF_SCENES="config-egress-off"

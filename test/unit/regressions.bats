@@ -3451,12 +3451,16 @@ _frames_widest() {
 # A cleat config file under the test's own directory with <memory> and <cpus>
 # as its [resources], loaded as the drawn editor loads it. Project scope: the
 # values of a project's .cleat are the ones a box can write.
+# The editor of the global config loaded with <memory> and <cpus> as a hand
+# wrote them. A project's editor shows its approved copy, which never holds
+# a value a reader refuses (Y6 of round C), so the drawing of such a value is
+# held on the global config, the one file the editor still loads as written.
 _config_loaded_with() {                  # <memory> <cpus>
-  mkdir -p "$TEST_TEMP/cfg-proj"
-  printf '[resources]\nmemory = %s\ncpus = %s\n' "$1" "$2" > "$TEST_TEMP/cfg-proj/.cleat"
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_CONFIG")"
+  printf '[resources]\nmemory = %s\ncpus = %s\n' "$1" "$2" > "$CLEAT_GLOBAL_CONFIG"
   _box_scope=""
   _config_vm_gb() { :; }
-  _config_load "$TEST_TEMP/cfg-proj/.cleat" project "$TEST_TEMP/cfg-proj"
+  _config_load "$CLEAT_GLOBAL_CONFIG" global ""
 }
 # The frame of the loaded editor with the cursor on <row>, as it would be
 # painted, one line a row.
@@ -9675,14 +9679,19 @@ _c13_mode() {
   assert_output --partial "memory  m]0;PWN"
   assert_output --partial "cpus    c]0;PWN"
   refute_output --partial "$hostile"
-  rm -f "$CLEAT_GLOBAL_CONFIG"
-  # The drawn editor, loaded from that file as it loads it.
+  # The drawn editor of a project shows the approved copy (Y6 of round C):
+  # nothing of the file's bytes.
   _box_scope=""
   _term_rows() { echo 24; }
   _term_cols() { echo 80; }
   _ui_measure
   _ui_colours
   _config_load "$TEST_TEMP/proj/.cleat" project "$TEST_TEMP/proj"
+  run _config_frame_at 0
+  refute_output --partial "PWN"
+  # The drawn editor of the global config, loaded from that file as it loads
+  # it: the values a hand wrote there, drawn without their control bytes.
+  _config_load "$CLEAT_GLOBAL_CONFIG" global ""
   run _config_frame_at 0
   run _plain "$output"
   assert_output --partial "memory    m]0;PWN"
@@ -9699,10 +9708,11 @@ _c13_mode() {
   assert_output --partial "‹ c]0;PWN ›"
   run _config_frame_at "$(( ncaps + 1 ))"
   refute_output --partial "$hostile"
-  run _config_picker_text "$TEST_TEMP/proj/.cleat" project "$TEST_TEMP/proj" <<< "q"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" global "" <<< "q"
   assert_output --partial "memory=m]0;PWN"
   assert_output --partial "cpus=c]0;PWN"
   refute_output --partial "$hostile"
+  rm -f "$CLEAT_GLOBAL_CONFIG"
 }
 
 # v1.5.4: [fork] exclude values were echoed raw in three of the fork-prune
@@ -10296,6 +10306,8 @@ _c19_star_project() {
   mkdir -p "$C19_PROJ"
   : > "$C19_PROJ/docker"
   printf '[caps]\n*\ngit\n' > "$C19_PROJ/.cleat"
+  # The editor shows what is in force (Y6 of round C): the file approved.
+  approve_cleat "$C19_PROJ"
   cd "$C19_PROJ"
 }
 

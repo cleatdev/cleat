@@ -2350,6 +2350,8 @@ _cfg_fork_walk() {                       # <rows> <columns>
   f="$proj/.cleat"
   printf '%s\n' "[caps]" git "[resources]" "memory = 2g" "cpus = 2" \
     "[box.dev.caps]" ssh "[box.dev.resources]" "memory = 6g" "cpus = 4" > "$f"
+  # The editor shows what is in force: the file approved as it is.
+  approve_cleat "$proj"
   _config_vm_gb() { :; }
   _daemon_ncpu() { :; }
   _box_scope=dev
@@ -2398,18 +2400,20 @@ hooks"
   f="$proj/.cleat"
   printf '%s\n' "[caps]" git "[resources]" "memory = 2g" "cpus = 2" \
     "[box.dev.caps]" ssh "[box.dev.resources]" "memory = 6g" "cpus = 4" > "$f"
+  # The form shows what is in force: the file approved as it is.
+  approve_cleat "$proj"
   _config_vm_gb() { :; }
   _daemon_ncpu() { :; }
   _box_scope=dev
-  # Nothing typed but done: what the form shows is what it read. What it
-  # saves is what it shows.
+  # Nothing typed but done: what the form shows is what it read. Nothing was
+  # turned, so nothing is written.
   _config_picker_text "$f" project "$proj" <<< "done" > "$TEST_TEMP/out"
   run _cfg_plain < "$TEST_TEMP/out"
   assert_line --regexp '^    \[·\] git '
   assert_line --regexp '^    \[✔\] ssh '
   assert_line "  Resources: memory=6g  cpus=4"
-  assert_output --partial "Saved to"
-  assert_output --partial "(box dev)"
+  assert_output --partial "Nothing changed"
+  refute_output --partial "Saved to"
   # The box's sections are what they were and so are the project's own.
   run _read_caps_from_file "$f" dev
   assert_output "ssh"
@@ -3265,10 +3269,11 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
 }
 
-# The editor loads its ticks from the file, a pending docker among them. The
-# box takes docker out while the editor is open. The save approves the row
-# the user turned (git) and nothing it only loaded.
-@test "config edit: the editor approves the rows the user turned, not a pending line it loaded" {
+# Y6 of the lead's rulings: cleat config of a project shows what is in force.
+# The editor and the typed form load the approved copy. A save applies the
+# rows the user turned to the file's own content and to the copy's own
+# content: a line the box wrote stays in the file and stays waiting.
+@test "config edit: a box-written docker waiting in the file is drawn unticked with a line that names cleat trust" {
   local d="$TEST_TEMP/edit9"
   mkdir -p "$d"
   cd "$d"
@@ -3276,12 +3281,85 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   approve_cleat "$d"
   printf '[caps]\nssh\ndocker\n' > .cleat
   _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _cfg_window 24 80
   _config_load "$d/.cleat" project "$d"
+  run _cfg_rows 0
+  assert_line "  .cleat has changes you have not approved. cleat trust shows them."
+  assert_line --regexp '^    \[✔\] ssh '
+  assert_line --regexp '^    \[·\] docker '
+  # The typed form says the same.
+  _config_picker_text "$d/.cleat" project "$d" <<< "q" > "$TEST_TEMP/out"
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_line "  .cleat has changes you have not approved. cleat trust shows them."
+  assert_line --regexp '^    \[✔\] ssh '
+  assert_line --regexp '^    \[·\] docker '
+}
+
+@test "config edit: a tick of git saved leaves docker in the file and out of the copy, git in both" {
+  local d="$TEST_TEMP/edit9b"
+  mkdir -p "$d"
+  cd "$d"
   printf '[caps]\nssh\n' > .cleat
-  run _config_editor_save "$d/.cleat" project "$d" "docker,git,ssh" default all 0 0 "" "" ""
-  assert_success
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_picker_text "$d/.cleat" project "$d" <<< $'git\ndone' > "$TEST_TEMP/out"
+  run _cfg_plain < "$TEST_TEMP/out"
+  assert_output --partial "Saved to"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ndocker\ngit')"
   run _edit_copy "$d"
   assert_output "$(printf '[caps]\ngit\nssh')"
+  run _cfg_pending "$d"
+  assert_success
+}
+
+@test "config edit: a tick of docker by the user in the editor approves it" {
+  local d="$TEST_TEMP/edit9c"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\ndocker\n' > .cleat
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "docker,ssh" default all 0 0 "" "" ""
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\ndocker\nssh')"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ndocker')"
+  run _cfg_pending "$d"
+  assert_failure
+}
+
+@test "config edit: a save of the editor with nothing turned writes nothing" {
+  local d="$TEST_TEMP/edit9d" before
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '# the box\n[caps]\nssh\ndocker\n[resources]\nmemory = 2g\ncpus = 9\n' > .cleat
+  before="$(cat .cleat)"
+  _box_scope=""
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  _config_ticked
+  run _config_editor_save "$d/.cleat" project "$d" "$_CFG_T" "${_CFG_MEM[_CFG_MI]}" "${_CFG_CPU[_CFG_CI]}" 0 0 "" "" ""
+  assert_success
+  assert_output --partial "Nothing changed"
+  refute_output --partial "Saved to"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 2g')"
 }
 
 @test "config edit: --disable docker takes docker out of the copy when the box already took it out of the file" {

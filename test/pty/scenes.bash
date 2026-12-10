@@ -52,7 +52,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -385,6 +385,16 @@ scene_config_project() {
   SCENE_CMD=(config --project)
   SCENE_STEPS=(frame snap:opens "press:<DOWN><DOWN><SPACE>" snap:env-ticked "key:<ENTER>" "wait:Create .cleat.env in" "at:? [Y/n]"
     snap:asks-for-env-file "key:n<ENTER>" exit)
+}
+
+scene_config_pending() {
+  SCENE_ABOUT="cleat config --project where .cleat holds docker, which the box wrote and nobody approved: the editor shows what is in force, git ticked and docker not, under a line that names cleat trust. ssh ticked and saved: docker stays in the file and waits."
+  SCENE_SCREEN=config
+  SCENE_CONFIG=home
+  SCENE_SEED=pending
+  SCENE_SIZES="24x80 30x100"
+  SCENE_CMD=(config --project)
+  SCENE_STEPS=(frame snap:opens "press:<DOWN><SPACE>" snap:ssh-ticked "key:<ENTER>" "wait:Saved to" exit)
 }
 
 scene_config_ctrl_c() {

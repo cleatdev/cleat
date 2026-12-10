@@ -43018,32 +43018,77 @@ _config_editor_save() {
   case "$mem_w" in default|all) mem_w="" ;; esac
   case "$cpu_w" in default|all) cpu_w="" ;; esac
 
-  _cfg_edit_begin "$project" "$config_file"
-  _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
-  _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w" || return 1
-  # What the copy takes: the rows the user turned since the editor loaded
-  # them. A save with no load of this file and box approves nothing.
-  if [[ "$_CFG_BASE_ON" == 1 && "$_CFG_BASE_FILE" == "$config_file" && "$_CFG_BASE_BOX" == "$_ebox" ]]; then
-    local _efin=",${final_caps[*]+${final_caps[*]}},"
+  local _turned=0 _rm=0
+  if [[ -z "$_ncopy" ]]; then
+    # The global config: the screen's whole list is the file's.
+    _CFG_BASE_ON=0
+    _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
+    _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w" || return 1
+    _config_note_sections_version "$config_file"
+  else
+    # A project's .cleat (Y6 of the lead's rulings): the editor showed the
+    # approved copy, what is in force. The rows the user turned since it
+    # loaded them are applied to the file's own content and to the copy's own
+    # content. The file is never written with the screen's whole list, so a
+    # line the box wrote stays in the file and stays waiting. A save with no
+    # load of this file and box compares with the copy as it stands.
+    local _bcaps _bmem _bcpu _bp _efin _ecur _enew=() _fm _fc
+    if [[ "$_CFG_BASE_ON" == 1 && "$_CFG_BASE_FILE" == "$config_file" && "$_CFG_BASE_BOX" == "$_ebox" ]]; then
+      _bcaps="$_CFG_BASE_CAPS"
+      _bmem="$_CFG_BASE_MEM"
+      _bcpu="$_CFG_BASE_CPUS"
+    else
+      _bcaps="$(_read_caps_from_file "$_ncopy" "$_ebox" | paste -sd, -)" || _bcaps=""
+      _bp="$(_config_load_resource "$_ncopy" memory "" "" "$_ebox")" || _bp=""
+      _bmem="${_bp%%$'\t'*}"
+      _bp="$(_config_load_resource "$_ncopy" cpus "" "" "$_ebox")" || _bp=""
+      _bcpu="${_bp%%$'\t'*}"
+    fi
+    _CFG_BASE_ON=0
+    _efin=",${final_caps[*]+${final_caps[*]}},"
     _efin="${_efin// /,}"
+    _cfg_edit_begin "$project" "$config_file"
+    # The capabilities the user turned, on the file's own list of that section.
+    _ecur="$(_read_caps_from_file "$config_file" "$_ebox" || true)"
     for cap in "${KNOWN_CAPS[@]}"; do
-      case ",${_CFG_BASE_CAPS},|${_efin}" in
+      case ",${_bcaps},|${_efin}" in
         *,"$cap",*"|"*,"$cap",*) ;;
-        *,"$cap",*"|"*) _cfg_edit_note del "$_nsec_caps" "$cap" ;;
-        *"|"*,"$cap",*) _cfg_edit_note add "$_nsec_caps" "$cap" ;;
+        *,"$cap",*"|"*) _turned=1; _ecur="$(_cfg_nl_minus "$_ecur" "$cap")"; _cfg_edit_note del "$_nsec_caps" "$cap" ;;
+        *"|"*,"$cap",*) _turned=1; _ecur="$(printf '%s\n%s' "$_ecur" "$cap")"; _cfg_edit_note add "$_nsec_caps" "$cap" ;;
       esac
     done
-    if [[ "$mem_w" != "$_CFG_BASE_MEM" ]]; then _cfg_edit_note res "$_nsec_res" memory "$mem_w"; fi
-    if [[ "$cpu_w" != "$_CFG_BASE_CPUS" ]]; then _cfg_edit_note res "$_nsec_res" cpus "$cpu_w"; fi
+    if [[ $_turned -eq 1 ]]; then
+      while IFS= read -r cap; do
+        [[ -n "$cap" ]] || continue
+        case " ${_enew[*]+${_enew[*]}} " in *" $cap "*) continue ;; esac
+        _enew+=("$cap")
+      done <<< "$_ecur"
+      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${_enew[@]+"${_enew[@]}"}" || return 1
+    fi
+    # Memory and cpus the user turned, on the values the file's own section
+    # holds for the other key.
+    if [[ "$mem_w" != "$_bmem" || "$cpu_w" != "$_bcpu" ]]; then
+      _rm=1
+      _fm="$(_read_section_from_file "$config_file" "$_esec_res" memory || true)"
+      _fc="$(_read_section_from_file "$config_file" "$_esec_res" cpus || true)"
+      if [[ "$mem_w" != "$_bmem" ]]; then _fm="$mem_w"; _cfg_edit_note res "$_nsec_res" memory "$mem_w"; fi
+      if [[ "$cpu_w" != "$_bcpu" ]]; then _fc="$cpu_w"; _cfg_edit_note res "$_nsec_res" cpus "$cpu_w"; fi
+      _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$_fm" "$_fc" || return 1
+    fi
+    _cfg_edit_end "$project" "$config_file"
+    if [[ $(( _turned + _rm )) -eq 0 ]]; then
+      info "Nothing changed. ${DIM}.cleat is as it was.${RESET}"
+    else
+      _config_note_sections_version "$config_file"
+    fi
   fi
-  _CFG_BASE_ON=0
-  _cfg_edit_end "$project" "$config_file"
-  _config_note_sections_version "$config_file"
   # The home directory as ~ through the kit's helper. ${file/#$HOME/~} shows
   # ~ on bash 3.2 and the whole path on bash 4 and later, which expand the
   # tilde in the replacement again.
   _ui_path "$config_file"
-  if [[ -n "$_ebox" ]]; then
+  if [[ -n "$_ncopy" && $(( _turned + _rm )) -eq 0 ]]; then
+    :
+  elif [[ -n "$_ebox" ]]; then
     success "Saved to ${_UI_T} ${DIM}(box ${_ebox})${RESET}"
   else
     success "Saved to ${_UI_T}"
@@ -43075,6 +43120,18 @@ _config_editor_save() {
   _egress_config_handoff "${11:-}" "$config_file"
 }
 
+# The file whose rows cleat config shows for <config file>: for a project's
+# .cleat the approved copy, what is in force, never the file the box writes.
+# The global config is its own. Printed.
+_config_view_file() {                    # <config file> <project>
+  if [[ -n "${2:-}" && "$1" == "$(_project_proposal_file "$2")" ]]; then
+    _cfg_migrate
+    _project_caps_file "$2"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
 # Everything the drawn editor shows, read once into the _CFG_ variables: the
 # file, the machine and the egress policy. After this a frame runs no command
 # and a key forks nothing. Until 2026-11 every key asked again for the seven
@@ -43082,7 +43139,10 @@ _config_editor_save() {
 # cursor and the key itself: eleven forks.
 _config_load() {                         # <config file> <scope> <project>
   local config_file="$1" scope="$2" project="${3:-}"
-  local cap caps i pair mem_ring cpu_ring eg_state _cn
+  local cap caps i pair mem_ring cpu_ring eg_state _cn view
+  # What the rows show: for a project's .cleat the approved copy, what is in
+  # force (Y6 of the lead's rulings). A line the box wrote is not ticked.
+  view="$(_config_view_file "$config_file" "$project")"
   _CFG_SCOPE="$scope"
   # The home directory as ~ on every bash. The path is the working
   # directory's, which may hold any byte: a control byte in a frame's line
@@ -43133,7 +43193,7 @@ _config_load() {                         # <config file> <scope> <project>
     [[ "$cap" != even-more-dangerous ]] || _cn=unsafe-rm
     if [[ "${#_cn}" -gt "$_CFG_NAMEW" ]]; then _CFG_NAMEW="${#_cn}"; fi
   done
-  caps="$(_read_caps_from_file "$config_file" "$_box_scope" || true)"
+  caps="$(_read_caps_from_file "$view" "$_box_scope" || true)"
   while IFS= read -r cap; do
     i=0
     while [[ $i -lt ${#_CFG_CAP[@]} ]]; do
@@ -43151,9 +43211,9 @@ _config_load() {                         # <config file> <scope> <project>
   cpu_ring="$(_config_cpu_choices)"
   _CFG_VM_GB="$(_config_vm_gb)"
   _CFG_VALW=0
-  pair="$(_config_load_resource "$config_file" memory default "$mem_ring" "$_box_scope")"
+  pair="$(_config_load_resource "$view" memory default "$mem_ring" "$_box_scope")"
   _config_ring mem "${pair%%$'\t'*}" "${pair#*$'\t'}" $mem_ring
-  pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "$_box_scope")"
+  pair="$(_config_load_resource "$view" cpus all "$cpu_ring" "$_box_scope")"
   _config_ring cpu "${pair%%$'\t'*}" "${pair#*$'\t'}" $cpu_ring
   _config_ticked
   _config_base_set "$config_file" "$_box_scope" "$_CFG_T" "${_CFG_MEM[_CFG_MI]}" "${_CFG_CPU[_CFG_CI]}"
@@ -43428,13 +43488,15 @@ _config_picker_text() {
     vm_gb="$_CFG_VM_GB"
     gen_on="$_CFG_GEN"
   else
-    local _caps
-    _caps="$(_read_caps_from_file "$config_file" "$_box_scope" || true)"
+    local _caps _view
+    # A project's .cleat shows the approved copy, what is in force (Y6).
+    _view="$(_config_view_file "$config_file" "$project")"
+    _caps="$(_read_caps_from_file "$_view" "$_box_scope" || true)"
     while IFS= read -r cap; do
       [[ -n "$cap" ]] && _active="${_active:+${_active},}${cap}"
     done <<< "$_caps"
-    _pair="$(_config_load_resource "$config_file" memory default "" "$_box_scope")"; mem="${_pair%%$'\t'*}"
-    _pair="$(_config_load_resource "$config_file" cpus all "" "$_box_scope")"; cpus="${_pair%%$'\t'*}"
+    _pair="$(_config_load_resource "$_view" memory default "" "$_box_scope")"; mem="${_pair%%$'\t'*}"
+    _pair="$(_config_load_resource "$_view" cpus all "" "$_box_scope")"; cpus="${_pair%%$'\t'*}"
     # Text mode types a value instead of cycling a ring, so it can name any size
     # at all. It therefore needs the VM size just as much as the TUI does, or a
     # piped `memory 64g` saves a whole-VM ceiling in silence.
@@ -43445,6 +43507,9 @@ _config_picker_text() {
   if [[ "$scope" == "project" ]]; then
     echo -e "  ${DIM}A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.${RESET}"
     _egress_project_ignored_note "$config_file"
+    if [[ -n "$project" ]] && _cfg_pending "$project"; then
+      echo -e "  ${DIM}.cleat has changes you have not approved. cleat trust shows them.${RESET}"
+    fi
   fi
 
   for cap in "${KNOWN_CAPS[@]}"; do

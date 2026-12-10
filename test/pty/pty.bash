@@ -359,6 +359,17 @@ pty_seed_kit() {
   PTY_SEED_ABOUT="the kit plan-big-execute-small enabled for the box main"
 }
 
+# A project whose approved .cleat holds git while the file holds docker too,
+# a line the box wrote that nobody approved. cleat config shows what is in
+# force: git ticked, docker not, and a line that names cleat trust. The
+# approval is made by cleat trust --yes of the binary the walk runs.
+pty_seed_pending() {
+  printf '[caps]\ngit\n' > "$PROJECT/.cleat"
+  ( cd / && env PATH="$MOCK_BIN:$PATH" HOME="$HOME" "$PTY_CLI" trust --yes "$PROJECT" ) || return 1
+  printf '[caps]\ngit\ndocker\n' > "$PROJECT/.cleat"
+  PTY_SEED_ABOUT="an approved .cleat with git, and docker added to the file by the box"
+}
+
 # A Docker VM of 8 GB with 4 cores, which is what Docker Desktop has out of
 # the box: the engine's own numbers, as docker info tells them. MemTotal is
 # the guest kernel's count, some hundred megabytes under the 8 GB of the

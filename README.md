@@ -673,7 +673,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 
 In the global scope the editor's last row, **Also write these to this project's .cleat**, writes your current caps and resources into `./.cleat` so a per-project config never has to be hand-written. It preserves the rest of the file (an existing `[setup]`, any `[box.*]` sections). What it writes is your edit, so it is approved as written. Anything else in the file stays waiting for your approval.
 
-A change you make through `cleat config` is yours: the same edit goes into `.cleat` and into the approved copy. A line a box wrote in the same section stays waiting.
+For a project, `cleat config` shows what is in force: the approved copy. A project with no approval shows nothing ticked. When `.cleat` holds changes nobody approved, the editor and `--list` say so in one line that names `cleat trust`. A change you make through `cleat config` is yours: the rows you turn go into `.cleat` and into the approved copy, each on its own content. The file is never rewritten with the whole list on the screen, so a line a box wrote stays in the file and stays waiting. A save with nothing turned writes nothing.
 
 #### Workspace trust
 | Command | Description |

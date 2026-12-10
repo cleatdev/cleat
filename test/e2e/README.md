@@ -538,7 +538,8 @@ They all run before anything is created. Several run again before every cleat co
   two sentences that tell the agent what to ask for. `cleat egress test` agrees with what the
   box sees. `cleat egress log` and `why` name the host. Capitals and a trailing dot move
   nothing. The session-end report, called with the mark a session takes, counts that session
-  alone, shows three hosts and keeps a refused handshake apart.
+  alone, shows three hosts, keeps a refused handshake apart and says how to allow a host no
+  pack carries.
 - **E30 to E49, every way round.** As box root with no session environment: direct IP, DNS,
   UDP, raw sockets, a new network namespace, another port, plain http, other proxy methods,
   SOCKS, a NUL or a CR in the request, a Host header that differs from the CONNECT name, a TLS

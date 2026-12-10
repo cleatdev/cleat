@@ -30819,10 +30819,7 @@ _refresh_settings_overlays() {
   local cname="$1" project="$2"
   local settings_overlay_dir="$CLEAT_RUN_DIR/${cname}/settings"
   if [[ -d "$settings_overlay_dir" ]] && command -v jq &>/dev/null; then
-    # Global settings overlay. _rso_wrote is 0 where nothing was written (or
-    # the write failed). Nothing reads it since no hook of Cleat's is put on
-    # the overlay after the write.
-    local _rso_wrote=1
+    # Global settings overlay.
     if [[ -f "${HOME}/.claude/settings.json" ]]; then
       # Into a variable, then written only if jq produced something. A redirect
       # truncates its target BEFORE jq runs, so a host settings.json with a
@@ -30848,11 +30845,11 @@ _refresh_settings_overlays() {
           _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
         fi
         if [[ -n "$_rso" ]]; then
-          _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0
+          _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || true
         elif [[ "$_rso_jq" = 0 ]]; then
           # jq read the file and found no value in it (only spaces): nothing
           # of the host's to write, as for an empty file and as at create.
-          _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
+          _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || true
         else
           warn "Could not read ${BOLD}~/.claude/settings.json${RESET}, so ${BOLD}${cname}${RESET} keeps the settings it already had."
           echo -e "    ${DIM}Check that the file is valid JSON. Host hooks follow it.${RESET}"
@@ -30860,15 +30857,13 @@ _refresh_settings_overlays() {
         fi
       else
         # An empty host file has nothing of the host's to write, as at create.
-        _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
+        _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || true
       fi
     elif [[ -f "$settings_overlay_dir/settings.json" && ! -L "$settings_overlay_dir/settings.json" ]]; then
       # No host file: nothing of the host's to write. The constant is written
       # in place, so a box made before the acceptance was kept gets it at its
       # next launch with no recreate. Nothing the box wrote is read.
-      _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
-    else
-      _rso_wrote=0
+      _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || true
     fi
     # Project-level settings overlays (only when .claude/ exists). From the tree
     # cmd_run built them from: a fork box's own copy, never the live project.

@@ -27815,7 +27815,7 @@ try "f34_bypass_refresh_old_box" "a box made before it gets the key at its next 
 # The refresh where the host has no file at all writes nothing.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@      :@
+  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || true$@      :@
 }
 SED
 try "f34_bypass_refresh_no_host_file" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
@@ -27823,7 +27823,7 @@ try "f34_bypass_refresh_no_host_file" "the refresh writes it into the overlay fo
 # The refresh where the host file is empty writes nothing.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^        _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@        :@
+  s@^        _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || true$@        :@
 }
 SED
 try "rr_bypass_refresh_empty_host" "the refresh writes it into the overlay for every shape of the host file" "$CLI" "$HOOKS_BATS"
@@ -27847,7 +27847,7 @@ try "rs_refresh_jq_failed_warns" "a host file that is no valid JSON leaves the o
 # The refresh with no host file reads the overlay back again, as released.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || _rso_wrote=0$@      _o="$(jq '.skipDangerousModePermissionPrompt = true' "$settings_overlay_dir/settings.json")" \&\& _settings_overlay_write "$settings_overlay_dir/settings.json" "$_o" "$cname"@
+  s@^      _settings_overlay_write "[$]settings_overlay_dir/settings.json" "[$]_SETTINGS_OVERLAY_EMPTY" "[$]cname" || true$@      _o="$(jq '.skipDangerousModePermissionPrompt = true' "$settings_overlay_dir/settings.json")" \&\& _settings_overlay_write "$settings_overlay_dir/settings.json" "$_o" "$cname"@
 }
 SED
 try "rr_bypass_no_host_never_read" "set the size of what cleat held"
@@ -31114,14 +31114,14 @@ try "a2_x1_never_on_docker_run" "even-more-dangerous: the box is created without
 # MISSED in e1a, since the old name is read as the new one.
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || true$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || true@
 }
 SED
 try "a2_x2_old_hook_gone_at_resume" "resume: a box an older Cleat started with the unsafe-rm hook loses it at its next session, the capability on" "$CLI" "$CAPABILITIES_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
-  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || true$@          cap_is_active even-more-dangerous \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || true@
 }
 SED
 try "a2_x2_old_hook_gone_at_start" "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" "$CLI" "$REGRESSIONS"

@@ -31530,6 +31530,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_drain_s" "question S: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
 
+# The same two drains taken out, read by a key typed ahead of a launch in a
+# real terminal (the tests above stub the drain and stay green if it moves).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_p_pty" "question P: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_s()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_s_pty" "question S: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
 cat > "$SED_TMP" << 'SED'
 /^_trust_revert()/,/^}$/{
   /^    _ui_drain$/d

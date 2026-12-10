@@ -1847,7 +1847,9 @@ _no_source_reaches_store() {
   _pty_setup
   local id
   printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
-  run pty_walk 24x80 trust -- "key:y<ENTER>" "wait:Approve this .cleat?" asks "key:n<ENTER>" "wait:Nothing was approved." exit
+  # raw: is sent at once, before the program reads anything. A key: step
+  # would wait for the question and so answer it.
+  run pty_walk 24x80 trust -- "raw:y<ENTER>" "wait:Approve this .cleat?" asks "key:n<ENTER>" "wait:Nothing was approved." exit
   assert_success
   id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
   run test -e "$HOME/.config/cleat/approved/$id/config"
@@ -1857,5 +1859,40 @@ _no_source_reaches_store() {
   run pty_walk 24x80 trust -- "wait:Approve this .cleat?" asks "key:y<ENTER>" "wait:Trusted" exit
   assert_success
   run test -e "$HOME/.config/cleat/approved/$id/config"
+  assert_success
+}
+
+# J5 at a launch, in a real terminal: a y and an Enter typed before the
+# question of class P (capabilities) are dropped, never taken as its yes.
+# The release news is counted as seen and the update check is off, so the
+# question is the first key read of the launch.
+@test "question P: a y typed ahead of a launch in a real terminal is drained, not taken as the answer" {
+  _pty_setup
+  local id
+  export CLEAT_NO_UPDATE_CHECK=1
+  pty_news_seen
+  printf '[caps]\ngit\n' > "$PROJECT/.cleat"
+  id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
+  run pty_walk 30x80 run -- "raw:y<ENTER>" "wait:Trust this project's .cleat?" asks "key:n<ENTER>" "wait:Container started" exit
+  assert_success
+  run test -e "$HOME/.config/cleat/approved/$id/config"
+  assert_failure
+  run test -e "$HOME/.config/cleat/approved/$id/declined"
+  assert_success
+}
+
+# The same for the question of class S (the setup section).
+@test "question S: a y typed ahead of a launch in a real terminal is drained, not taken as the answer" {
+  _pty_setup
+  local id
+  export CLEAT_NO_UPDATE_CHECK=1
+  pty_news_seen
+  printf '[setup]\necho hello\n' > "$PROJECT/.cleat"
+  id="$(printf '%s' "$PROJECT" | _md5 | awk '{print $1}')"
+  run pty_walk 30x80 run -- "raw:y<ENTER>" "wait:Run this project's setup commands?" asks "key:n<ENTER>" "wait:Container started" exit
+  assert_success
+  run test -s "$HOME/.config/cleat/approved/$id/setup"
+  assert_failure
+  run test -e "$HOME/.config/cleat/approved/$id/declined"
   assert_success
 }

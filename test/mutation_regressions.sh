@@ -720,33 +720,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_unsafe_rm_project_stripped" "unsafe-rm from a project" "$CLI" "$CAPABILITIES_BATS"
 
-# vnext unsafe-rm: --cap unsafe-rm must inject the PermissionRequest hook into the
-# box settings overlay. Neutralise the injection; the overlay-hook test fails.
+# vnext unsafe-rm, since A2: the capability writes no PermissionRequest hook at
+# create (Claude Code's switch rides the exec, and any such hook turns it off).
+# The three entries of the old hook (injected, requires a removal, survives a
+# resume) went with its code. Put a hook back with the capability on, as the
+# old injection did, and the test of the overlay fails.
 cat > "$SED_TMP" << 'SED'
-s@_inject_unsafe_rm_hook "\$settings_overlay_dir/settings.json"@:@
+s@^        _stripped="\$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "\${HOME}/.claude/settings.json" 2>/dev/null)" || true$@        _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true; cap_is_active unsafe-rm \&\& _stripped="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_stripped")"@
 SED
-try "vnext_unsafe_rm_hook_injected" "writes the delete-allow hook" "$CLI" "$CAPABILITIES_BATS"
-
-
-
-
-# vnext unsafe-rm: the hook must answer ONLY when the command actually removes
-# something, so it can never blanket-approve an unrelated permission ask. Drop
-# the saw_rm gate; the removes-nothing test should fail.
-cat > "$SED_TMP" << 'SED'
-s@^if saw_rm:@if True:@
-SED
-try "vnext_unsafe_rm_requires_a_removal" "refuses when the command removes nothing" "$CLI" "$CAPABILITIES_BATS"
-
-# vnext unsafe-rm: cmd_resume rewrites settings.json from the host file, so it
-# must RE-INJECT the hook or the cap silently dies after the first resume. The
-# Retargeted (2026-11-28): the refresh makes its one call at a 6-space indent.
-cat > "$SED_TMP" << 'SED'
-/^_refresh_settings_overlays()/,/^}$/{
-  s@^      _inject_unsafe_rm_hook @      : @
-}
-SED
-try "vnext_unsafe_rm_hook_survives_resume" "SURVIVES a resume" "$CLI" "$CAPABILITIES_BATS"
+try "a2_x2_no_hook_at_create" "run: --cap unsafe-rm writes no PermissionRequest hook into the box settings overlay" "$CLI" "$CAPABILITIES_BATS"
 
 # The empty/root-HOME guard in _docker_pool_is_vm: without it an empty HOME
 # degenerates the Lima anchor to /.colima/* and reopens the over-match. Remove
@@ -31101,6 +31083,24 @@ cat > "$SED_TMP" << 'SED'
 s/^    --label "sh.cleat.config-hash=\$config_hash"$/    --label "sh.cleat.config-hash=$config_hash" -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1/
 SED
 try "a2_x1_never_on_docker_run" "even-more-dangerous: the box is created without the switch in its own environment" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# X2 of A2: a box an older Cleat started with the unsafe-rm hook gets an
+# overlay without it at its next session, with the capability on, and no
+# recreate. Put the hook back on the refresh with the capability on, as the
+# old re-injection did: the resume test and the start regression fail.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active unsafe-rm \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
+}
+SED
+try "a2_x2_old_hook_gone_at_resume" "resume: a box an older Cleat started with the unsafe-rm hook loses it at its next session, the capability on" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays()/,/^}$/{
+  s@^          _settings_overlay_write "\$settings_overlay_dir/settings.json" "\$_rso" "\$cname" || _rso_wrote=0$@          cap_is_active unsafe-rm \&\& _rso="$(jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "x"}]}]' <<< "$_rso")"; _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || _rso_wrote=0@
+}
+SED
+try "a2_x2_old_hook_gone_at_start" "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" "$CLI" "$REGRESSIONS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -29747,103 +29747,6 @@ _upgrade_claude_image() {
   return 0
 }
 
-# The Python program behind the unsafe-rm capability's PermissionRequest hook.
-# Claude Code keeps a bypass-immune "dangerous rm" prompt alive even under
-# --dangerously-skip-permissions (a compiled circuit breaker, upstream WAI, see
-# concept/42-unsafe-rm.md). A PermissionRequest hook returning a plain
-# {behavior:"allow"} with no updatedInput is the one documented way to answer it,
-# and it works on the box's interactive path.
-#
-# This is a SINGLE SOURCE OF TRUTH: cmd_run injects it into the box's settings
-# overlay via jq, and the unit tests run it directly against sample event JSON.
-# It runs INSIDE the box (python3 ships in the image). It reads the hook event on
-# stdin and answers "allow" when any top-level segment of the Bash command invokes
-# rm or rmdir, so chained cleanups are allowed whatever sits beside the rm. A
-# removal only inside a substitution (`echo $(rm -rf x)`) does not count. A
-# command with no top-level removal gets no answer. It never emits "deny", so a
-# command it does not answer leaves the permission flow untouched.
-_unsafe_rm_hook_program() {
-  cat <<'URM_PY'
-import sys, json, re, shlex
-try:
-    d = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-if not isinstance(d, dict):
-    sys.exit(0)
-ti = d.get("tool_input")
-cmd = ti.get("command") if isinstance(ti, dict) else None
-if not isinstance(cmd, str) or not cmd.strip():
-    sys.exit(0)
-# Answer only when the command actually invokes a removal. Real cleanups are
-# chained (an assignment, a comment, a mkdir, then the rm), so requiring EVERY
-# segment to be rm/cd made the cap useless in practice. It also bought little:
-# under --dangerously-skip-permissions the agent can already run any non-rm
-# command, `curl x | sh` included, with no prompt at all, so restricting what
-# may sit BESIDE the rm gates nothing the box did not already allow. What the
-# saw_rm requirement still guarantees is that this hook never answers a prompt
-# for a command that removes nothing, so it cannot blanket-approve an unrelated
-# permission ask. An rm hidden inside a substitution is not a top-level removal
-# and does not qualify.
-saw_rm = False
-for seg in re.split(r"&&|\|\||[;&|\n]", cmd):
-    seg = seg.strip()
-    if not seg:
-        continue
-    try:
-        # comments=True so a full-line "# note" segment tokenises to nothing and
-        # is skipped like a bare assignment. Without it the base command reads as
-        # "#" and one comment line disqualifies an entire commented cleanup block.
-        toks = shlex.split(seg, comments=True)
-    except Exception:
-        continue
-    i = 0
-    while i < len(toks) and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", toks[i]):
-        i += 1
-    if i >= len(toks):
-        continue
-    base = toks[i].rsplit("/", 1)[-1]
-    if base in ("rm", "rmdir"):
-        saw_rm = True
-        break
-if saw_rm:
-    sys.stdout.write(json.dumps({
-        "hookSpecificOutput": {
-            "hookEventName": "PermissionRequest",
-            "decision": {"behavior": "allow"},
-        }
-    }))
-URM_PY
-}
-
-# Add the unsafe-rm PermissionRequest hook to an already-written settings overlay
-# file. Idempotent enough for the recreate rail (the overlay is rewritten from
-# scratch each cmd_run). Fails LOUD and leaves the guard on if jq is missing or
-# errors: the safe direction is the prompt staying, never silently-off.
-# It still reads the overlay back after cleat wrote it, which a running box can
-# write in between. That stays as released, behind its opt-in cap: the
-# acceptance of Bypass Permissions no longer reads the overlay (2026-11-28).
-_inject_unsafe_rm_hook() {
-  local settings_file="$1"
-  if ! command -v jq >/dev/null 2>&1; then
-    warn "unsafe-rm: jq not found on the host, cannot install the delete-allow hook. The box's delete-safety prompt stays ON."
-    return 0
-  fi
-  local _prog _out
-  _prog="$(_unsafe_rm_hook_program)"
-  _out="$(jq --arg prog "$_prog" '
-    .hooks.PermissionRequest = ((.hooks.PermissionRequest // []) + [{
-      matcher: "Bash",
-      hooks: [{ type: "command", command: ("python3 -c " + ($prog | @sh)) }]
-    }])
-  ' "$settings_file" 2>/dev/null)" || true
-  if [[ -n "$_out" ]]; then
-    printf '%s\n' "$_out" > "$settings_file"
-  else
-    warn "unsafe-rm: could not write the delete-allow hook (jq failed). The box's delete-safety prompt stays ON."
-  fi
-}
-
 # Claude Code's acceptance of Bypass Permissions, kept in the box's global
 # settings overlay. Claude Code saves it as skipDangerousModePermissionPrompt in
 # the user settings.json, which in a box is this overlay. Every launch rewrites
@@ -30134,13 +30037,9 @@ cmd_run() {
     printf '%s\n' "$_SETTINGS_OVERLAY_EMPTY" > "$settings_overlay_dir/settings.json"
   fi
 
-  # ── unsafe-rm guard capability ─────────────────────────────────────────────
-  # Append the delete-allow PermissionRequest hook AFTER the hooks strip/forward
-  # above, so it is never turned async (an async hook cannot answer a prompt) and
-  # never stripped. Only when the cap is active, which is global/CLI only.
-  if cap_is_active unsafe-rm; then
-    _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"
-  fi
+  # No hook of Cleat's is added for the capability unsafe-rm: it sets Claude
+  # Code's own switch on the exec of a session (_emd_exec_env), and any
+  # PermissionRequest hook would turn that switch off (concept/42).
 
   # ── Per-project session isolation ──────────────────────────────────────
   # Claude Code stores sessions under ~/.claude/projects/<key>/ where key
@@ -30686,25 +30585,26 @@ _settings_overlay_write() {              # <file> <content> <cname, not printed>
 }
 
 # Refresh the settings overlays from the host files (the user may have changed
-# hooks between sessions) and re-inject or drop the unsafe-rm hook to match the
-# caps resolved for THIS launch. cmd_resume and cmd_start both call it: only
-# cmd_run and cmd_resume used to write settings.json, so a plain `cleat` after a
+# hooks between sessions). cmd_resume and cmd_start both call it: only cmd_run
+# and cmd_resume used to write settings.json, so a plain `cleat` after a
 # declined or non-TTY cap drift kept a stale unsafe-rm hook in the overlay while
-# the startup output showed no red guard line. Needs ACTIVE_CAPS resolved.
+# the startup output showed no red guard line. The rewrite also drops the
+# PermissionRequest hook an older Cleat added for unsafe-rm, with no recreate:
+# nothing adds it any more. Needs ACTIVE_CAPS resolved.
 _refresh_settings_overlays() {
   local cname="$1" project="$2"
   local settings_overlay_dir="$CLEAT_RUN_DIR/${cname}/settings"
   if [[ -d "$settings_overlay_dir" ]] && command -v jq &>/dev/null; then
     # Global settings overlay. _rso_wrote is 0 where nothing was written (or
-    # the write failed), so the unsafe-rm hook below is not put on a file
-    # cleat did not just write.
+    # the write failed). Nothing reads it since no hook of Cleat's is put on
+    # the overlay after the write.
     local _rso_wrote=1
     if [[ -f "${HOME}/.claude/settings.json" ]]; then
       # Into a variable, then written only if jq produced something. A redirect
       # truncates its target BEFORE jq runs, so a host settings.json with a
       # stray comma left the box with a zero-byte overlay: hook forwarding off
-      # and the unsafe-rm guard gone, both without a word. The create path has
-      # always written through a variable. This one now matches it.
+      # without a word. The create path has always written through a
+      # variable. This one now matches it.
       # Each program sets the acceptance of Bypass Permissions while it reads
       # the host file, so the overlay is never read back for it.
       local _rso="" _rso_jq=0
@@ -30731,7 +30631,7 @@ _refresh_settings_overlays() {
           _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
         else
           warn "Could not read ${BOLD}~/.claude/settings.json${RESET}, so ${BOLD}${cname}${RESET} keeps the settings it already had."
-          echo -e "    ${DIM}Check that the file is valid JSON. Host hooks and the unsafe-rm guard follow it.${RESET}"
+          echo -e "    ${DIM}Check that the file is valid JSON. Host hooks follow it.${RESET}"
           _EC_SAID=1
         fi
       else
@@ -30745,12 +30645,6 @@ _refresh_settings_overlays() {
       _settings_overlay_write "$settings_overlay_dir/settings.json" "$_SETTINGS_OVERLAY_EMPTY" "$cname" || _rso_wrote=0
     else
       _rso_wrote=0
-    fi
-    # This refresh REWRITES settings.json, which drops the unsafe-rm hook
-    # cmd_run injected at create. Without re-injecting here the cap silently
-    # stops working after a resume and the delete prompt returns.
-    if [[ "$_rso_wrote" = 1 ]] && cap_is_active unsafe-rm && [[ -s "$settings_overlay_dir/settings.json" ]]; then
-      _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"
     fi
     # Project-level settings overlays (only when .claude/ exists). From the tree
     # cmd_run built them from: a fork box's own copy, never the live project.
@@ -31501,8 +31395,8 @@ cmd_claude() {
   _maybe_note_host_global_config
   _maybe_run_setup "$cname" "$project" "$box" || true
 
-  # Both halves, through the one function that also re-injects the unsafe-rm
-  # hook. This verb used to refresh the PROJECT overlays only, inlined, so a
+  # Both halves, through the one function that also drops the unsafe-rm hook
+  # of an older Cleat. This verb used to refresh the PROJECT overlays only, inlined, so a
   # host hook added since the box was created was never forwarded to a session
   # started with `cleat claude`, and the guard the caps resolved for this
   # launch did not match what the box had.

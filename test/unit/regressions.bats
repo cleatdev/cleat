@@ -7153,8 +7153,10 @@ _urm_start_fixture() {
   CN="$(container_name_for "$TEST_TEMP/project")"
   OVL="$CLEAT_RUN_DIR/${CN}/settings"
   mkdir -p "$OVL"
-  echo '{"model":"opus"}' > "$OVL/settings.json"
-  _inject_unsafe_rm_hook "$OVL/settings.json"
+  # The PermissionRequest hook an older Cleat wrote for unsafe-rm, as it wrote
+  # it. This Cleat writes none (A2).
+  jq '.hooks.PermissionRequest = [{matcher: "Bash", hooks: [{type: "command", command: "python3 -c x"}]}]' \
+    <<< '{"model":"opus"}' > "$OVL/settings.json"
   mock_docker_ps "$CN"
   mock_docker_ps_a "$CN"
   exec_claude() { return 0; }
@@ -7171,12 +7173,18 @@ _urm_start_fixture() {
   assert_output "opus"
 }
 
-@test "regression v1.5.0: plain cleat keeps the unsafe-rm hook when the cap is active" {
+# Since A2 the capability writes no hook: any PermissionRequest hook turns off
+# the switch of Claude Code it sets. So the hook an older Cleat wrote goes at
+# the next start with the capability on as well (until A2 this test held that
+# the hook stayed).
+@test "regression v1.5.0: plain cleat drops the old unsafe-rm hook when the cap is active too" {
   _urm_start_fixture
   _CLI_CAPS=(unsafe-rm)
   cmd_start "$TEST_TEMP/project" >/dev/null 2>&1
-  run jq -r '.hooks.PermissionRequest[0].matcher' "$OVL/settings.json"
-  assert_output "Bash"
+  run jq -r '.hooks.PermissionRequest // "none"' "$OVL/settings.json"
+  assert_output "none"
+  run jq -r '.model' "$OVL/settings.json"
+  assert_output "opus"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────

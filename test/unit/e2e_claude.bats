@@ -167,13 +167,13 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   TMPDIR="$TEST_TEMP/tmp" CLEAT_E2E_CLAUDE_ROOT="$TEST_TEMP/root" PATH="$TEST_TEMP/stubbin:$PATH" run bash "$E2E/prove-claude-bites.sh" --check
   assert_success
   assert_output --partial "breaks relay-address-wrong "
-  assert_output --partial "breaks hook-not-put-back "
+  assert_output --partial "breaks switch-not-on-the-exec             one line of exec_claude, for C09"
   assert_output --partial "breaks shim-advisory-at-every-launch "
   assert_output --partial "breaks report-names-a-host-nobody-called "
   assert_output --partial "breaks gateway-never-rereads-the-policy "
   assert_output --partial "breaks acceptance-not-put-back            one line of _refresh_settings_overlays, for C10"
   assert_output --partial "breaks tools-list-emptied                 one line of (top), for C07"
-  assert_line --index 20 "PASS: 20 breaks, each still one line of the CLI. Nothing was run."
+  assert_line --index 19 "PASS: 19 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and

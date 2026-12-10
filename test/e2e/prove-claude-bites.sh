@@ -76,8 +76,7 @@ report-keeps-a-host-back~C07,C08~FAIL~_maybe_report_egress_denials~  [ -n "$rows
 shim-advisory-at-every-launch~C06,C07,C08,C09,C10,C11~FAIL~_egress_shim_note~  [ "$_EG_SKIP_SHIM_NOTE" = 1 ] && return 0~  _egress_shim_words; return 0
 summary-loses-its-egress-row~C06~FAIL~_egress_summary_row~    echo -e "  ${DIM}Egress:${RESET}     ${BOLD}${_word}${RESET}  ${_tone}·  ${_desc}${RESET}"~    :
 launch-never-starts-claude~C06~FAIL~cmd_start~  exec_claude "$cname" --dangerously-skip-permissions~  sleep 600
-hook-not-made-with-the-box~C09~FAIL~cmd_run~    _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~    :
-hook-not-put-back~C09~FAIL~_refresh_settings_overlays~      _inject_unsafe_rm_hook "$settings_overlay_dir/settings.json"~      :
+switch-not-on-the-exec~C09~FAIL~exec_claude~  _emd_exec_env "$cname"~  :
 acceptance-not-put-back~C10~FAIL~_refresh_settings_overlays~          _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }~          _rso="$(jq 'del(.hooks)' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
 tools-list-emptied~C07~FAIL~(top)~_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start~_EGRESS_REPORT_TOOL_HOSTS=''; : '
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :

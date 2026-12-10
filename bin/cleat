@@ -2515,7 +2515,10 @@ _ui_settle() {                           # [arm]
     if [ "${1:-}" = arm ]; then return 0; fi
   fi
   [ "$_UI_SETTLE" = 1 ] || return 0
-  PERL5OPT= PERL5LIB= "$t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1' 2>/dev/null || rc=$?
+  # The brace group carries the redirection, so the notice bash itself writes
+  # when the child dies of a signal other than INT (Terminated, Killed) goes
+  # there too, never onto the screen.
+  { PERL5OPT= PERL5LIB= "$t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1'; } 2>/dev/null || rc=$?
   # A status of 129 to 192 is a death by a signal, any other is a failure.
   if [ "$rc" != 0 ] && { [ "$rc" -le 128 ] || [ "$rc" -gt 192 ]; }; then _UI_SETTLE=0; fi
   return 0

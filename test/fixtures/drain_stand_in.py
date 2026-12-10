@@ -17,7 +17,7 @@
 #   ignore-int   SIGINT ignored from here on
 #   sleep <s>    waits that many seconds
 #   rc <n>       ends with status n (the default is 0)
-#   kill <sig>   ends by that signal (TERM, INT)
+#   kill <sig>   ends by that signal (TERM, INT, KILL)
 #
 # SIGINT keeps its default action unless ignored, so a Ctrl-C ends it by
 # the signal as it ends perl. python3 3.9 and later. Leaves no file but its
@@ -72,7 +72,10 @@ for step in steps:
         rc = int(step[1])
     elif step[0] == "kill":
         sig = getattr(signal, "SIG" + step[1])
-        signal.signal(sig, signal.SIG_DFL)
+        try:
+            signal.signal(sig, signal.SIG_DFL)
+        except (OSError, ValueError):
+            pass
         os.kill(os.getpid(), sig)
         time.sleep(5)
 sys.exit(rc)

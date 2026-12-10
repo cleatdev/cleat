@@ -31455,10 +31455,20 @@ try "cc_settle_failure_stops" "a drain that fails is tried once a screen" "$CLI"
 
 cat > "$SED_TMP" << 'SED'
 /^_ui_settle()/,/^}$/{
-  s@^  PERL5OPT= PERL5LIB= "\$t" @  "$t" @
+  s@^  { PERL5OPT= PERL5LIB= "\$t" @  { "$t" @
 }
 SED
 try "cc_settle_perl_env" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+# Z5 (a) of the repair of A2: a drain killed by a signal other than INT writes
+# no notice of bash onto the screen. The redirection back on the command
+# alone: bash's own notice reaches the screen.
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  s@^  { PERL5OPT= PERL5LIB= "[$]t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1'; } 2>/dev/null || rc=[$]?$@  PERL5OPT= PERL5LIB= "$t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1' 2>/dev/null || rc=$?@
+}
+SED
+try "a2_z5_drain_notice_quiet" "a drain that fails is tried once a screen and a drain a signal ended" "$CLI" "$UI_KIT_BATS"
 
 # A drain of its own before the hold of the release news, outside the kit:
 # the guard names a start of perl that is neither the kit's drain nor the

@@ -2402,14 +2402,20 @@ UP"
     run grep -c "^field 0 " "$TEST_TEMP/words"
     assert_output 2
   done
-  # Ended by a signal that is no Ctrl-C: tried again at the next key.
-  _drain_stand_in "kill TERM"
-  run _drain_walk darwin19 "$TEST_TEMP/drain"
-  assert_success
-  run grep -c "^at " "$TEST_TEMP/drain.log"
-  assert_output 63
-  run tail -1 "$TEST_TEMP/words"
-  assert_output "field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+  # Ended by a signal that is no Ctrl-C: tried again at the next key. bash
+  # writes no notice of the death (Terminated, Killed) onto the screen.
+  local sig
+  for sig in TERM KILL; do
+    _drain_stand_in "kill $sig"
+    run _drain_walk darwin19 "$TEST_TEMP/drain"
+    assert_success
+    run grep -c "^at " "$TEST_TEMP/drain.log"
+    assert_output 63
+    run tail -1 "$TEST_TEMP/words"
+    assert_output "field 0 [ab$(printf 'p%.0s' $(seq 1 50))]"
+    run grep -c -E "Terminated|Killed" "$TEST_TEMP/screen"
+    assert_output 0
+  done
 }
 
 @test "screen kit: a key read outside a region decides once whether to drain, as the hold of the release news reads its key" {

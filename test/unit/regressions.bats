@@ -19277,3 +19277,21 @@ even-more-dangerous"
   _emd_drift "v2:ceca9ea908ee6782" "ssh"
   assert_output --partial "Config changed"
 }
+
+# B-17 of round C: _sanitize_repo_str stripped the C0 and C1 controls but not
+# the Unicode marks that change the order a line is shown in. A setup line
+# that held U+202E showed its words in another order than the shell reads
+# them, in the consent preview and in cleat setup --show.
+@test "regression v1.6.0: the direction marks of a setup line reached the screen" {
+  source_cli
+  local m out
+  for m in $'‎' $'‏' $'‪' $'‫' $'‬' $'‭' $'‮' $'⁦' $'⁧' $'⁨' $'⁩'; do
+    out="$(_sanitize_repo_str "echo a${m}b")"
+    run printf '%s' "$out"
+    assert_output "echo ab"
+  done
+  # Bytes as bytes, whatever the locale the shell was started under.
+  out="$(_sanitize_repo_str "$(printf 'x\342\200\256y\342\201\251z')")"
+  run printf '%s' "$out"
+  assert_output "xyz"
+}

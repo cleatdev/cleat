@@ -1133,14 +1133,17 @@ error()   { echo -e "  ${RED}✖${RESET} $1"; }
 # consent preview while it still ran. A post-session report aborted the whole
 # exec under set -e. _sessions_safe_str had the same fix in v1.5.0.
 _sanitize_repo_str() {
-  local v p
+  local v="$1" p
+  # The direction marks go first, whole: in a locale that is not UTF-8 the
+  # strip of raw C1 bytes below would take their middle byte and leave the
+  # rest of them as noise.
+  for p in "${_BIDI_UTF8[@]}"; do v=${v//"$p"/}; done
   if _has_unicode; then
-    v="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177')"
+    v="$(printf '%s' "$v" | LC_ALL=C tr -d '\000-\010\013-\037\177')"
   else
-    v="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177\200-\237')"
+    v="$(printf '%s' "$v" | LC_ALL=C tr -d '\000-\010\013-\037\177\200-\237')"
   fi
   for p in "${_C1_UTF8[@]}"; do v=${v//"$p"/?}; done
-  for p in "${_BIDI_UTF8[@]}"; do v=${v//"$p"/}; done
   printf '%s' "${v//\\/\\\\}"
 }
 

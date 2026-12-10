@@ -31388,6 +31388,14 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
 
+# B-17: the direction marks kept by the sanitizer.
+cat > "$SED_TMP" << 'SED'
+/^_sanitize_repo_str()/,/^}$/{
+  /for p in "\${_BIDI_UTF8\[@\]}"; do v=\${v\/\/"\$p"\/}; done/d
+}
+SED
+try "c_bidi_marks_kept" "regression v1.6.0: the direction marks of a setup line reached the screen"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

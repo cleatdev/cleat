@@ -1621,6 +1621,59 @@ _v160() {
   assert_output "$(_setup_payload_hash "make")"
 }
 
+# Y2 of the lead's rulings: the upgrade never widens a box. v1.6.0 approved
+# the bare caps for the default box alone. A box with a section of its own
+# that no row of it matched would inherit them from the copy.
+@test "upgrade: a box section left empty by the file stays empty, the box never inherits the default box's caps" {
+  _up_setup
+  local p="$TEST_TEMP/up5e"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\n[box.dev.caps]\n' > "$p/.cleat"
+  _v160 trust "$p"
+  _cfg_migrate
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ndocker\n[box.dev.caps]')"
+  _is_interactive() { return 1; }
+  _BOX=dev
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active docker
+  assert_failure
+  _BOX=main
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active docker
+  assert_success
+}
+
+@test "upgrade: a box whose own section no row matched gets nothing until it is asked" {
+  _up_setup
+  local p="$TEST_TEMP/up5f"
+  mkdir -p "$p"
+  printf '[caps]\ndocker\ngit\n[box.dev.caps]\ngit\n[box.dev.setup]\nmake\n[setup]\necho hi\n' > "$p/.cleat"
+  _v160 trust "$p"
+  _cfg_migrate
+  run _copy_of "$p"
+  assert_output "$(printf '[caps]\ndocker\ngit\n[setup]\necho hi\n[box.dev.caps]\n[box.dev.setup]')"
+  # Off a terminal box dev runs with no project capability and no setup.
+  _is_interactive() { return 1; }
+  _BOX=dev
+  run resolve_caps "$p" < /dev/null
+  assert_output --partial "Not applied from .cleat"
+  _CFG_DONE=""
+  resolve_caps "$p" < /dev/null > /dev/null 2>&1
+  run cap_is_active docker
+  assert_failure
+  run cap_is_active git
+  assert_failure
+  assert_equal "$_SETUP_DECLARED" 0
+  # At a terminal it is asked.
+  _person
+  _CFG_DONE=""
+  run resolve_caps "$p" <<< "n"
+  assert_output --partial "Trust this project's .cleat?"
+  unset _BOX
+}
+
 @test "upgrade: [resources] and fork excludes carry as they stood, said once" {
   _up_setup
   local p="$TEST_TEMP/up6"

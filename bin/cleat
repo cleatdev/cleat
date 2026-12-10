@@ -8273,7 +8273,7 @@ _cfg_migrate_between() { :; }
 # The rm capability, [ports] and [browser] never carry. What does not carry is
 # a change, asked about at the next start.
 _cfg_migrate_one() {                     # <project>
-  local p="$1" rows b h3 h4 only="" envs="" hashes="" sec ef st w="" mem="" cpu="" nx=0 s v
+  local p="$1" rows b h3 h4 only="" envs="" hashes="" sec ef st w="" mem="" cpu="" nx=0 s v k empty
   case "$p" in *$'\t'*|*$'\n'*|*$'\r'*) return 0 ;; esac
   [[ -d "$p" ]] || return 0
   _cfg_dir "$p"
@@ -8327,8 +8327,30 @@ _cfg_migrate_one() {                     # <project>
       resources|box.*.resources|fork|box.*.fork) only+="$s"$'\n' ;;
     esac
   done <<< "$( { printf 'resources\nfork\n'; for b in $(_cfg_boxes_of "$_CFG_SNAP"); do printf 'box.%s.resources\nbox.%s.fork\n' "$b" "$b"; done; } )"
+  # The upgrade never widens a box (Y2 of the lead's rulings). A box whose
+  # own caps or setup section no row of it matched would inherit the bare one
+  # the default box's row carried: more than its own section asks. It gets
+  # that section empty, so nothing of the project applies to it until a
+  # person is asked. [resources] and [fork] carry every box's own section as
+  # it stands, so no box inherits more of those than it asks.
+  empty=""
+  for b in $(_cfg_boxes_of "$_CFG_SNAP"); do
+    for k in caps setup; do
+      case $'\n'"$only" in *$'\n'"$k"$'\n'*) ;; *) continue ;; esac
+      case $'\n'"$only" in *$'\n'"box.$b.$k"$'\n'*) continue ;; esac
+      _cleat_section_present "$_CFG_SNAP" "box.$b.$k" || continue
+      empty+="box.$b.$k"$'\n'
+    done
+  done
   st="$(_cfg_stage "$p")" || { _cfg_snap_drop; return 0; }
   ( umask 077 && _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" "$only" > "$st/config" && cp "$_CFG_SNAP" "$st/raw" ) 2>/dev/null || { rm -rf "$st"; _cfg_snap_drop; return 0; }
+  if [[ -n "$empty" ]]; then
+    while IFS= read -r s; do
+      [[ -n "$s" ]] || continue
+      _cfg_sec_put "$st/config" "$s" "" 2>/dev/null || true
+    done <<< "$empty"
+    ( umask 077 && _cfg_canon "$st/config" "$st/config" > "$st/config.c" && mv -f "$st/config.c" "$st/config" ) 2>/dev/null || { rm -rf "$st"; _cfg_snap_drop; return 0; }
+  fi
   ( umask 077 && printf '%s' "$hashes" | awk 'NF' | LC_ALL=C sort -u > "$st/setup" ) 2>/dev/null || true
   if [[ -n "$envs" ]]; then ( umask 077 && printf '%s' "$envs" > "$st/env" ) 2>/dev/null || true; fi
   # The words of W9: what of [resources] and [fork] the copy now holds.

@@ -216,8 +216,12 @@ teardown() { _common_teardown; }
   _cfg_migrate
   run _read_caps_from_file "$(_project_caps_file "$TEST_TEMP/project")" main
   assert_output "git"
+  # The az box's own section matched no row: it is held empty, never
+  # widened to the bare caps of main (Y2 of round C).
   run _read_caps_from_file "$(_project_caps_file "$TEST_TEMP/project")" az
-  assert_output "git"
+  assert_output ""
+  run _cleat_section_present "$(_project_caps_file "$TEST_TEMP/project")" box.az.caps
+  assert_success
 }
 
 @test "box trust: the upgrade reads a legacy two-column trust row as the main box" {

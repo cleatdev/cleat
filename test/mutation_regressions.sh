@@ -31947,6 +31947,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y1_main_warn_from_copy" "config edit: --project --disable docker warns from the copy" "$CLI" "$CONFIG_BATS"
+
+# Y2 of the lead's rulings on round C: the upgrade never widens a box. A box
+# section no row of the box matched is written into the copy empty. Not
+# written, the box inherits the bare caps and setup of the default box.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate_one()/,/^}$/{
+  s@^      empty+="box.[$]b.[$]k"[$]'\\n'$@      :@
+}
+SED
+try "c_y2_empty_box_section" "upgrade: a box " "$CLI" "$TRUST_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

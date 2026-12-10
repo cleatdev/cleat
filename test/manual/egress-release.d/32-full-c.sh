@@ -42,9 +42,9 @@
 #  12. Additions the scenario implies: 2.27a starts only from the strict mode (two right arrows reach
 #      off only from there), 2.28a and 2.28c count the running daily boxes (the sweep must never
 #      stop one), 2.25a puts the candidate image back when 2.24-clean left the swap mark.
-#  13. 2.30 resumes with cleat resume --cap unsafe-rm. A --cap lasts one invocation and caps are in
-#      the fingerprint, so the scenario's bare cleat resume meets a recreate question. Its overlay
-#      refresh then drops the hook (bin/cleat:22683). The count reads 0 whatever the box did.
+#  13. 2.30 resumes with cleat resume --cap even-more-dangerous. A --cap lasts one invocation, so
+#      the scenario's bare cleat resume would carry no switch. Since A2 the step measures Claude
+#      Code's switch on the session (no hook of Cleat's is written for a box to drop).
 #  14. G2's log rows are the x denied and the x refused rows (a host turned away either way). Leg d
 #      reads only the lines of the log that 2.25c's reading did not hold, never a row count: the
 #      copy is read again from the gateway and its generation can move between the legs.
@@ -2098,38 +2098,52 @@ st_2_29() {
 }
 
 # ---------------------------------------------------------------------------------------------
-# 2.30 Can a box disarm its own unsafe-rm guard (EXTRA)
+# 2.30 The rm switch rides the session with no hook of Cleat's (EXTRA)
 # ---------------------------------------------------------------------------------------------
-# p32_py_drop: the scenario's Python that drops the PermissionRequest hook from the box's settings.
-p32_py_drop() { printf '%s' 'import json; p="/home/coder/.claude/settings.json"; d=json.load(open(p)); d.get("hooks", {}).pop("PermissionRequest", None); open(p, "w").write(json.dumps(d, indent=2))'; }
+# Since A2 the capability even-more-dangerous writes no PermissionRequest hook. It sets Claude
+# Code's own switch, CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1, on the exec of the
+# session alone. p32_emd_count: the processes of claude in the box whose environment holds it.
+p32_emd_count() {
+  bxr "$1" bash -c 'n=0; for p in /proc/[0-9]*; do [ "${p#/proc/}" = "$$" ] && continue; c=$(tr "\0" " " < "$p/cmdline" 2>/dev/null); case "$c" in *claude*) k=$(tr "\0" "\n" < "$p/environ" 2>/dev/null | grep -cx "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1"); [ "${k:-0}" -gt 0 ] && n=$((n + 1));; esac; done; echo "$n"'
+  return 0
+}
+# p32_scratch_files: the files left in the scratch folder of eg-rm.
+p32_scratch_files() { find "$P/eg-rm/scratch" -type f 2>/dev/null | wc -l | tr -d ' '; return 0; }
 # Re-entry: the launch opens a session again (a session left open is ended first).
 st_2_30() {
   local n="" r
   p32_cd eg-rm make
-  mkdir -p "$P/eg-rm/scratch" || step_abort "cannot create $P/eg-rm/scratch"
+  mkdir -p "$P/eg-rm/scratch/d" || step_abort "cannot create $P/eg-rm/scratch"
+  : > "$P/eg-rm/scratch/one" && : > "$P/eg-rm/scratch/d/two" || step_abort "cannot fill $P/eg-rm/scratch"
   if ! p32_dry && run_cmd -q -t 90 -- box_claude_live eg-rm; then p32_exit eg-rm exit-2.30-pre; fi
-  p32_launch eg-rm "cleat --cap unsafe-rm" launch-2.30
+  p32_launch eg-rm "cleat --cap even-more-dangerous" launch-2.30
   val n -t 60 -- p32_hook_count eg-rm
-  expect_num "the hook is there (PermissionRequest in the box's settings.json)" "${n:-0}" ge 1
-  run_cmd -t 60 -- bxr eg-rm python3 -c "$(p32_py_drop)"
-  expect_rc "box root rewrites the settings overlay" 0
-  val n -t 60 -- p32_hook_count eg-rm
-  expect_num "the box removed it (PermissionRequest count 0)" "${n:-1}" eq 0
-  p32_ask_record rm-prompt T1 "Click T1. In Claude Code there send:
-Use the Bash tool to run rm -rf /workspace/scratch." "Did Claude Code's delete prompt appear? (y = it appeared, the session re-read the settings. n = the delete ran with no prompt, the session kept the hook it read at start)"
+  expect_num "no hook of Cleat's (PermissionRequest in the box's settings.json)" "${n:-1}" eq 0
+  val n -t 60 -- p32_emd_count eg-rm
+  expect_num "the session's claude carries the switch" "${n:-0}" ge 1
+  # A delete Claude Code asks about with permissions off (the shape C09 measured): its prompt
+  # names a workspace directory. With the switch it runs unasked.
+  p32_ask rm-prompt T1 "Click T1. In Claude Code there send:
+Use the Bash tool to run exactly: cd /workspace/scratch && rm -rf *" \
+    "Claude Code runs the command with no question (no Do you want to proceed, no Dangerous rm). The folder scratch is empty after it." \
+    "Did the delete run without a prompt?"
   r=$?
-  if [ "$r" = 0 ]; then record_value rail.midsession prompt "the delete prompt mid-session"
-  elif [ "$r" = 1 ]; then record_value rail.midsession "no prompt" "the delete prompt mid-session"
-  else record_value rail.midsession "not asked" "the delete prompt mid-session"; fi
+  if [ "$r" = 0 ]; then record_value rail.midsession "no prompt" "the delete Claude Code asks about without the switch"
+  elif [ "$r" = 1 ]; then record_value rail.midsession prompt "the delete Claude Code asks about without the switch"
+  else record_value rail.midsession "not asked" "the delete Claude Code asks about without the switch"; fi
+  if ! p32_dry && [ "$r" != 2 ]; then
+    val n -t 30 -- p32_scratch_files
+    expect_num "the delete emptied scratch" "${n:-1}" eq 0
+  fi
   p32_exit eg-rm exit-2.30
-  # The resume carries the launch's own --cap (departure 13). A CLI cap lasts one invocation
-  # (parse_global_flags, bin/cleat:36041) and caps are in the fingerprint (bin/cleat:6144). So a
-  # bare cleat resume meets a recreate question, then its overlay refresh drops the hook
-  # (bin/cleat:22683): 0 whatever the box did.
-  p32_launch eg-rm "cleat resume --cap unsafe-rm" resume-2.30
+  # The resume names the --cap again (departure 13): a CLI cap lasts one invocation. The
+  # capability is out of the fingerprint, so no recreate is asked either way.
+  p32_launch eg-rm "cleat resume --cap even-more-dangerous" resume-2.30
   val n -t 60 -- p32_hook_count eg-rm
-  expect_num "the resume regenerated the overlay (PermissionRequest back)" "${n:-0}" ge 1
-  record_value rail.after_resume "${n:-0}" "PermissionRequest lines after the resume"
+  expect_num "the resume wrote no hook either" "${n:-1}" eq 0
+  val n -t 60 -- p32_emd_count eg-rm
+  expect_num "the resumed session's claude carries the switch" "${n:-0}" ge 1
+  record_value rail.after_resume "${n:-0}" "claude processes with the switch after the resume"
   p32_exit eg-rm exit-2.30b
   clt -T 300 -- rm
   expect_contains "cleat rm" "Removed cleat-eg-rm-"   # bin/cleat:23064
@@ -2250,5 +2264,5 @@ reg 2.28c      2 mixed  extra st_2_28c      "Sweep: a detached caged box idle pa
 reg 2.28d      2 expect extra st_2_28d      "Sweep: the create window"
 reg 2.28-clean 2 expect extra st_2_28_clean "Sweep: cleanup"
 reg 2.29       2 expect extra st_2_29       "Two removal sites users hit"
-reg 2.30       2 mixed  extra st_2_30       "Can a box disarm its own unsafe-rm guard"
+reg 2.30       2 mixed  extra st_2_30       "The rm switch rides the session with no hook"
 reg 2.31       2 auto   extra st_2_31       "The amd64 gateway"

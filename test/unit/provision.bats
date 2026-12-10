@@ -6,11 +6,10 @@
 #   1. Parser (_read_setup_from_file): section extraction, the INI hazard
 #   2. Builder (_build_setup_payload / _setup_payload_hash): framing, path
 #      validation, box replace semantics, hash stability
-#   3. Trust store rows: the 4-column [setup] extension to the trust file
-#      (_trust_record / _trust_lookup / _trust_lookup_setup / _trust_remove)
-#   4. _resolve_setup_trust: every consent path (opt-in, TTY, non-TTY,
-#      readonly, session cache, hash-bound cache)
-#   5. _setup_trust_prompt: preview rendering, truncation, sanitization
+#   3. The setup hashes of the approved copy (concept/16)
+#   4. The resolver for class S: every consent path (opt-in, a person, off a
+#      terminal, readonly, the process cache, the remembered no)
+#   5. _cfg_ask_s: preview rendering, the 15 lines, sanitization
 #   6. _maybe_run_setup: the executor (marker, force, TOCTOU, failure)
 #   7. Integration: config-fingerprint discipline, the 4 session-verb call
 #      sites, and the kit overlay's provisioning note
@@ -66,18 +65,20 @@ setup() {
 
 teardown() { _common_teardown; }
 
-# Helper: build the real [setup] payload for (project, box) and record it as
-# trusted through the actual hash pipeline (mirrors what resolve_caps /
-# _resolve_setup_trust do), printing the hash. Executor tests use this so a
-# "trusted" scenario is driven by a genuine trust-file row, never merely by
-# poking the _SETUP_DECLARED/_SETUP_TRUSTED globals.
+# Helper: approve the project's .cleat through the store, as cleat trust
+# --yes does. It prints the hash of the approved payload of <box>. Executor
+# tests use this so a "trusted" scenario is driven by a genuine approval,
+# never merely by poking the _SETUP_DECLARED/_SETUP_TRUSTED globals.
 _th_record_setup() {
   local project="$1" box="${2:-main}"
-  local payload hash
-  payload="$(_build_setup_payload "$project" "$box")"
-  hash="$(_setup_payload_hash "$payload")"
-  _trust_record "$project" "$(_trust_lookup "$project" "$box")" "$box" "$hash"
-  printf '%s' "$hash"
+  approve_cleat "$project" "$box" || return 1
+  _setup_payload_hash "$(_build_setup_payload "$project" "$box")"
+}
+
+# A person at a terminal: stdin and stdout both.
+_person() {
+  _is_interactive() { return 0; }
+  _is_tty() { return 0; }
 }
 
 # ── 1. Parser: _read_setup_from_file ────────────────────────────────────────
@@ -166,7 +167,7 @@ _th_record_setup() {
 
 @test "build_setup_payload: inline-only [setup] lines are emitted verbatim, in order" {
   printf '[setup]\nsudo apt-get update\nsudo apt-get install -y jq\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   assert_output $'sudo apt-get update\nsudo apt-get install -y jq'
 }
@@ -174,7 +175,7 @@ _th_record_setup() {
 @test "build_setup_payload: a script directive inlines the file's bytes between begin/end markers, leading ./ stripped" {
   printf '#!/bin/sh\necho provisioning\n' > "$PROJECT/provision.sh"
   printf '[setup]\nscript ./provision.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   assert_output --partial "# cleat setup: begin script provision.sh"
   assert_output --partial "echo provisioning"
@@ -186,7 +187,7 @@ _th_record_setup() {
   printf 'echo two-content\n' > "$PROJECT/two.sh"
   printf '[setup]\necho one\nscript ./two.sh\necho three\n' > "$PROJECT/.cleat"
   local payload
-  payload="$(_build_setup_payload "$PROJECT" main)"
+  payload="$(_build_setup_payload "$PROJECT" main "$PROJECT/.cleat")"
   run awk '
     /^echo one$/{a=NR}
     /begin script two.sh/{b=NR}
@@ -201,7 +202,7 @@ _th_record_setup() {
 @test "build_setup_payload: a script path with spaces is inlined correctly" {
   printf 'echo spaced\n' > "$PROJECT/my script.sh"
   printf '[setup]\nscript ./my script.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   assert_output --partial "begin script my script.sh"
   assert_output --partial "echo spaced"
@@ -209,28 +210,28 @@ _th_record_setup() {
 
 @test "build_setup_payload: an absolute script path is refused" {
   printf '[setup]\nscript /etc/hostname\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "must be project-relative"
 }
 
 @test "build_setup_payload: a script path containing '..' is refused" {
   printf '[setup]\nscript ../evil.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "may not contain '..'"
 }
 
 @test "build_setup_payload: a script directive of just './' resolves to an empty path and is refused" {
   printf '[setup]\nscript ./\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "empty script path"
 }
 
 @test "build_setup_payload: a missing script file is refused" {
   printf '[setup]\nscript ./nope.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "script not found"
 }
@@ -239,7 +240,7 @@ _th_record_setup() {
   printf 'echo real\n' > "$PROJECT/real.sh"
   ln -s "$PROJECT/real.sh" "$PROJECT/link.sh"
   printf '[setup]\nscript ./link.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "may not be a symlink"
 }
@@ -249,17 +250,17 @@ _th_record_setup() {
   printf 'echo outside\n' > "$TEST_TEMP/outside/file.sh"
   ln -s "$TEST_TEMP/outside" "$PROJECT/linkdir"
   printf '[setup]\nscript ./linkdir/file.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "escapes the project directory"
 }
 
 @test "build_setup_payload: no [setup] section, or no .cleat at all, yields empty stdout at rc 0" {
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   assert_output ""
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   assert_output ""
 }
@@ -267,7 +268,7 @@ _th_record_setup() {
 @test "build_setup_payload: a box's .cleat.<box> [setup] fully replaces .cleat's, it never merges" {
   printf '[setup]\necho from-main\n' > "$PROJECT/.cleat"
   printf '[box.dev.setup]\necho from-dev\n'  >> "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" dev
+  run _build_setup_payload "$PROJECT" dev "$PROJECT/.cleat"
   assert_success
   assert_output "echo from-dev"
   refute_output --partial "from-main"
@@ -279,7 +280,7 @@ _th_record_setup() {
   head -c 1048576 /dev/zero | tr '\0' '#' > "$PROJECT/exact.sh"
   printf '[setup]\nscript exact.sh\n' > "$PROJECT/.cleat"
   local rc=0
-  _build_setup_payload "$PROJECT" main > "$TEST_TEMP/payload" 2>&1 || rc=$?
+  _build_setup_payload "$PROJECT" main "$PROJECT/.cleat" > "$TEST_TEMP/payload" 2>&1 || rc=$?
   run echo "$rc"
   assert_output "0"
   local begin="# cleat setup: begin script exact.sh" end="# cleat setup: end script exact.sh"
@@ -300,96 +301,68 @@ _th_record_setup() {
   printf 'echo v1\n' > "$PROJECT/provision.sh"
   printf '[setup]\nscript ./provision.sh\n' > "$PROJECT/.cleat"
   local payload1 h1
-  payload1="$(_build_setup_payload "$PROJECT" main)"
+  payload1="$(_build_setup_payload "$PROJECT" main "$PROJECT/.cleat")"
   h1="$(_setup_payload_hash "$payload1")"
   printf 'echo v2\n' > "$PROJECT/provision.sh"
   local payload2 h2
-  payload2="$(_build_setup_payload "$PROJECT" main)"
+  payload2="$(_build_setup_payload "$PROJECT" main "$PROJECT/.cleat")"
   h2="$(_setup_payload_hash "$payload2")"
   [[ "$h1" != "$h2" ]] || { echo "hash unchanged after the script file's content changed"; return 1; }
 }
 
-# ── 3. Trust store rows ─────────────────────────────────────────────────────
+# ── 3. The setup hashes of the approved copy ─────────────────────────────────
 
-@test "trust store: 3-arg _trust_record writes an exact path TAB box TAB hash row" {
-  _trust_record "/fake/proj" "capshash1" "main"
-  local row expected
-  row="$(awk -F'\t' '$1=="/fake/proj"' "$CLEAT_TRUST_FILE")"
-  expected="$(printf '/fake/proj\tmain\tcapshash1')"
-  [[ "$row" == "$expected" ]] || { echo "got: $row"; return 1; }
-}
-
-@test "trust store: 4-arg _trust_record writes path/box/capshash/setuphash, and _trust_lookup reads col3 back" {
-  _trust_record "/fake/proj" "capshash1" "main" "setuphash1"
-  local row expected
-  row="$(awk -F'\t' '$1=="/fake/proj"' "$CLEAT_TRUST_FILE")"
-  expected="$(printf '/fake/proj\tmain\tcapshash1\tsetuphash1')"
-  [[ "$row" == "$expected" ]] || { echo "got: $row"; return 1; }
-  run _trust_lookup "/fake/proj" "main"
-  assert_output "capshash1"
-}
-
-@test "trust store: a 4-col row with an empty caps hash writes '-' in col3" {
-  _trust_record "/fake/proj" "" "main" "setuphash1"
-  local row expected
-  row="$(awk -F'\t' '$1=="/fake/proj"' "$CLEAT_TRUST_FILE")"
-  expected="$(printf '/fake/proj\tmain\t-\tsetuphash1')"
-  [[ "$row" == "$expected" ]] || { echo "got: $row"; return 1; }
-}
-
-@test "trust store: _trust_lookup_setup is empty for a legacy 3-col row" {
-  _trust_record "/fake/proj" "capshash1" "main"
-  run _trust_lookup_setup "/fake/proj" "main"
-  assert_output ""
-}
-
-@test "trust store: approving caps through the real trust-approval path preserves an existing col4" {
-  printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
-  _trust_record "$PROJECT" "" main "priorsetuphash"
-  export CLEAT_TRUST_PROJECT=1
-  resolve_caps "$PROJECT" >/dev/null 2>&1
-  run _trust_lookup_setup "$PROJECT" main
-  assert_output "priorsetuphash"
-}
-
-@test "trust store: _trust_remove drops a 4-col row entirely" {
-  _trust_record "/fake/proj" "capshash1" "main" "setuphash1"
-  _trust_remove "/fake/proj" "main"
-  run _trust_lookup "/fake/proj" "main"
-  assert_output ""
-  run _trust_lookup_setup "/fake/proj" "main"
-  assert_output ""
-}
-
-@test "trust store: CLEAT_TRUST_PROJECT=1 auto-approval of a caps-only file never creates a col4" {
-  printf '[caps]\ndocker\n' > "$PROJECT/.cleat"
-  export CLEAT_TRUST_PROJECT=1
-  resolve_caps "$PROJECT" >/dev/null 2>&1
-  local cols
-  cols="$(awk -F'\t' -v p="$PROJECT" '$1==p {print NF}' "$CLEAT_TRUST_FILE")"
-  [[ "$cols" == "3" ]] || { echo "expected 3 columns, got $cols"; return 1; }
-}
-
-@test "trust store: interactive caps-approval preserves an existing [setup] col4" {
+@test "setup store: approving class P keeps the approved setup" {
   printf '[caps]\ndocker\n\n[setup]\necho hi\n' > "$PROJECT/.cleat"
-  local setup_hash
-  setup_hash="$(_th_record_setup "$PROJECT" main)"
-  unset CLEAT_TRUST_PROJECT
-  _is_tty() { return 0; }
-  resolve_caps "$PROJECT" <<< "y" >/dev/null 2>&1
-  run _trust_lookup_setup "$PROJECT" main
-  assert_output "$setup_hash"
+  local h
+  h="$(_th_record_setup "$PROJECT" main)"
+  printf '[caps]\ndocker\ngit\n\n[setup]\necho hi\n' > "$PROJECT/.cleat"
+  export CLEAT_TRUST_PROJECT=1
+  _is_interactive() { return 1; }
+  resolve_caps "$PROJECT" >/dev/null 2>&1
+  run _cfg_setup_approved "$PROJECT" "$h"
+  assert_success
+  run cap_is_active git
+  assert_success
 }
 
-@test "trust store: a per-box setup hash is not visible to the main box" {
-  _trust_record "/p" "" dev "devhash"
-  run _trust_lookup_setup "/p" main
+@test "setup store: CLEAT_TRUST_PROJECT=1 approves no setup" {
+  printf '[caps]\ndocker\n\n[setup]\necho hi\n' > "$PROJECT/.cleat"
+  export CLEAT_TRUST_PROJECT=1
+  _is_interactive() { return 1; }
+  resolve_caps "$PROJECT" >/dev/null 2>&1
+  run _cfg_store_setup "$PROJECT"
   assert_output ""
-  run _trust_lookup_setup "/p" dev
-  assert_output "devhash"
+  run _read_setup_from_file "$(_project_caps_file "$PROJECT")"
+  assert_output ""
 }
 
-# ── 4. _resolve_setup_trust ─────────────────────────────────────────────────
+@test "setup store: each approval of setup replaces the set, so an old script does not come back" {
+  printf '[setup]\nscript ./prov.sh\n' > "$PROJECT/.cleat"
+  printf 'echo v1\n' > "$PROJECT/prov.sh"
+  local h1
+  h1="$(_th_record_setup "$PROJECT" main)"
+  printf 'echo v2\n' > "$PROJECT/prov.sh"
+  _th_record_setup "$PROJECT" main >/dev/null
+  printf 'echo v1\n' > "$PROJECT/prov.sh"
+  run _cfg_setup_approved "$PROJECT" "$h1"
+  assert_failure
+}
+
+@test "setup store: a box's own [setup] is approved by the hash of its own payload" {
+  printf '[setup]\necho main\n[box.dev.setup]\necho dev\n' > "$PROJECT/.cleat"
+  local hm hd
+  hm="$(_th_record_setup "$PROJECT" main)"
+  hd="$(_setup_payload_hash "$(_build_setup_payload "$PROJECT" dev)")"
+  run _cfg_setup_approved "$PROJECT" "$hm"
+  assert_success
+  run _cfg_setup_approved "$PROJECT" "$hd"
+  assert_success
+  run _cfg_setup_approved "$PROJECT" "$(_setup_payload_hash "echo other")"
+  assert_failure
+}
+
+# ── 4. The resolver for class S ──────────────────────────────────────────────
 
 @test "resolve_setup_trust: a caps-only file never declares [setup]" {
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
@@ -398,42 +371,41 @@ _th_record_setup() {
   [[ "$_SETUP_DECLARED" == "0" ]] || { echo "declared=$_SETUP_DECLARED"; return 1; }
 }
 
-@test "resolve_setup_trust: non-TTY with no opt-in warns 'skipped in non-interactive' and stays untrusted" {
+@test "resolve_setup_trust: off a terminal with no switch it says what was not applied and stays untrusted" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   run resolve_caps "$PROJECT"
   assert_success
-  assert_output --partial "skipped in non-interactive"
+  assert_output --partial "Not applied from .cleat, nobody is here to approve it: setup"
   resolve_caps "$PROJECT" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "0" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
+  assert_equal "$_SETUP_TRUSTED" 0
 }
 
-@test "resolve_setup_trust: CLEAT_TRUST_SETUP=1 auto-trusts and records the row (col3 '-' when caps-less)" {
+@test "resolve_setup_trust: CLEAT_TRUST_SETUP=1 approves the setup into the copy" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   export CLEAT_TRUST_SETUP=1
+  _is_interactive() { return 1; }
   resolve_caps "$PROJECT" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "1" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
-  # NOTE: not `assert_output "-"`: bats-assert treats a bare "-" as its
-  # --stdin flag, not a literal expected value, so compare directly.
-  local col3
-  col3="$(_trust_lookup "$PROJECT" main)"
-  [[ "$col3" == "-" ]] || { echo "got: $col3"; return 1; }
+  assert_equal "$_SETUP_TRUSTED" 1
+  run _read_setup_from_file "$(_project_caps_file "$PROJECT")"
+  assert_output "echo hi"
 }
 
 @test "resolve_setup_trust: the --trust-setup flag variable (_CLI_TRUST_SETUP) auto-trusts the same way" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   _CLI_TRUST_SETUP=1
+  _is_interactive() { return 1; }
   resolve_caps "$PROJECT" >/dev/null 2>&1
   [[ "$_SETUP_TRUSTED" == "1" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
-  run _trust_lookup_setup "$PROJECT" main
-  refute_output ""
+  run _cfg_store_setup "$PROJECT"
+  assert_output "$(_setup_payload_hash "echo hi")"
   _CLI_TRUST_SETUP=0
 }
 
 @test "resolve_setup_trust: a stored hash matching the current payload trusts silently, with no prompt" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   _th_record_setup "$PROJECT" main >/dev/null
-  _is_tty() { return 0; }
+  _person
   run resolve_caps "$PROJECT" <<< "n"
   assert_success
   refute_output --partial "wants to run"
@@ -445,42 +417,48 @@ _th_record_setup() {
   printf '[setup]\necho one\n' > "$PROJECT/.cleat"
   _th_record_setup "$PROJECT" main >/dev/null
   printf '[setup]\necho one\necho two\n' > "$PROJECT/.cleat"
-  _is_tty() { return 0; }
+  _person
   run resolve_caps "$PROJECT" <<< "n"
   assert_success
   assert_output --partial "changed since you approved"
+  assert_output --partial "Kept the [setup] you approved. Its changes wait"
+  # The copy's setup stays approved and is what runs: a no keeps it.
   resolve_caps "$PROJECT" <<< "n" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "0" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
+  assert_equal "$_SETUP_TRUSTED" 1
+  run _build_setup_payload "$PROJECT" main
+  assert_output "echo one"
 }
 
-@test "resolve_setup_trust: a TTY accept trusts and records the trust row" {
+@test "resolve_setup_trust: a person's yes trusts and writes the copy" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  _is_tty() { return 0; }
+  _person
   run resolve_caps "$PROJECT" <<< "y"
   assert_success
   assert_output --partial "Run this project's setup commands?"
-  resolve_caps "$PROJECT" <<< "y" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "1" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
-  run _trust_lookup_setup "$PROJECT" main
+  _CFG_DONE=""
+  resolve_caps "$PROJECT" < /dev/null >/dev/null 2>&1
+  assert_equal "$_SETUP_TRUSTED" 1
+  run _cfg_store_setup "$PROJECT"
   refute_output ""
 }
 
-@test "resolve_setup_trust: a TTY decline (or empty answer) warns 'not approved' and records nothing" {
+@test "resolve_setup_trust: a person's no (or Enter) warns 'not approved' and the next launch does not ask again" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  _is_tty() { return 0; }
-  run resolve_caps "$PROJECT" <<< "n"
-  assert_output --partial "skipped, not approved"
+  _person
   run resolve_caps "$PROJECT" <<< ""
   assert_output --partial "skipped, not approved"
-  resolve_caps "$PROJECT" <<< "n" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "0" ]] || return 1
-  run _trust_lookup_setup "$PROJECT" main
+  run resolve_caps "$PROJECT" <<< "y"
+  refute_output --partial "Run this project's setup commands?"
+  assert_output --partial ".cleat has changes you declined. Review them: cleat trust"
+  resolve_caps "$PROJECT" <<< "y" >/dev/null 2>&1
+  assert_equal "$_SETUP_TRUSTED" 0
+  run _cfg_store_setup "$PROJECT"
   assert_output ""
 }
 
 @test "resolve_setup_trust: readonly mode never prompts, warns, or trusts" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  _is_tty() { return 0; }  # even if TTY, readonly must stay silent
+  _person  # even with a person there, readonly must stay silent
   run resolve_caps "$PROJECT" readonly
   assert_success
   refute_output --partial "wants to run"
@@ -491,7 +469,7 @@ _th_record_setup() {
 
 @test "resolve_setup_trust: the session cache avoids a second prompt within one process" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  _is_tty() { return 0; }
+  _person
   resolve_caps "$PROJECT" <<< "y" >/dev/null 2>&1
   [[ "$_SETUP_TRUSTED" == "1" ]] || return 1
   local second
@@ -502,7 +480,7 @@ _th_record_setup() {
 @test "resolve_setup_trust: a declined [setup] is not re-prompted in the same process (rejected session cache)" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   unset CLEAT_TRUST_SETUP
-  _is_tty() { return 0; }
+  _person
   resolve_caps "$PROJECT" <<< "n" >/dev/null 2>&1
   [[ "$_SETUP_TRUSTED" == "0" ]] || { echo "trusted=$_SETUP_TRUSTED"; return 1; }
   local second
@@ -511,22 +489,24 @@ _th_record_setup() {
   [[ "$second" != *"skipped, not approved"* ]] || { echo "re-warned: $second"; return 1; }
 }
 
-@test "resolve_setup_trust: rewriting [setup] mid-process invalidates the hash-bound session cache" {
+@test "resolve_setup_trust: a [setup] rewritten after the approval does not reach the box" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   export CLEAT_TRUST_SETUP=1
+  _is_interactive() { return 1; }
   resolve_caps "$PROJECT" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "1" ]] || return 1
+  assert_equal "$_SETUP_TRUSTED" 1
   unset CLEAT_TRUST_SETUP
   printf '[setup]\necho hi\necho again\n' > "$PROJECT/.cleat"
-  _is_tty() { return 1; }
+  _CFG_DONE=""
   resolve_caps "$PROJECT" >/dev/null 2>&1
-  [[ "$_SETUP_TRUSTED" == "0" ]] || { echo "stale cache leaked trust"; return 1; }
+  run _build_setup_payload "$PROJECT" main
+  assert_output "echo hi"
 }
 
 @test "resolve_setup_trust: CLEAT_TRUST_PROJECT=1 auto-trusts caps but never [setup]" {
   printf '[caps]\ndocker\n\n[setup]\necho hi\n' > "$PROJECT/.cleat"
   export CLEAT_TRUST_PROJECT=1
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   resolve_caps "$PROJECT" >/dev/null 2>&1
   cap_is_active docker || { echo "docker cap missing"; return 1; }
   [[ "$_SETUP_TRUSTED" == "0" ]] || { echo "setup unexpectedly trusted"; return 1; }
@@ -535,6 +515,7 @@ _th_record_setup() {
 @test "resolve_setup_trust: an invalid [setup] script directive never blocks caps resolution" {
   printf '[caps]\ndocker\n\n[setup]\nscript /etc/hostname\n' > "$PROJECT/.cleat"
   export CLEAT_TRUST_PROJECT=1
+  _is_interactive() { return 1; }
   run resolve_caps "$PROJECT"
   assert_success
   assert_output --partial "must be project-relative"
@@ -543,29 +524,41 @@ _th_record_setup() {
   cap_is_active docker || { echo "docker cap missing; ACTIVE_CAPS=${ACTIVE_CAPS[*]+${ACTIVE_CAPS[*]}}"; return 1; }
 }
 
-# ── 5. Prompt rendering: _setup_trust_prompt ────────────────────────────────
+# ── 5. Prompt rendering: _cfg_ask_s ─────────────────────────────────────────
+
+# The payloads _cfg_ask_s shows: one bare [setup] section of <payload>.
+_s_payload() {
+  _CFG_PL_SEC=(setup)
+  _CFG_PL=("$1")
+}
 
 @test "setup_trust_prompt: payload lines are shown in the preview" {
-  run _setup_trust_prompt "$PROJECT" "echo hello-preview" 1 <<< "n"
+  _s_payload "echo hello-preview"
+  run _cfg_ask_s "$PROJECT" 0 1 <<< "n"
   assert_output --partial "echo hello-preview"
 }
 
-@test "setup_trust_prompt: payloads over 15 lines truncate with a '+N more' note and a --show pointer" {
-  local payload
-  payload="$(printf 'line%d\n' $(seq 1 20))"
-  run _setup_trust_prompt "$PROJECT" "$payload" 20 <<< "n"
-  assert_output --partial "+5 more"
-  assert_output --partial "cleat setup --show"
+@test "setup_trust_prompt: a payload over 15 lines is not asked about at a launch, cleat trust is named" {
+  _s_payload "$(printf 'line%d\n' $(seq 1 16))"
+  run _cfg_ask_s "$PROJECT" 0 16 <<< "y"
+  assert_equal "$status" 2
+  assert_output --partial ".cleat asks for more than fits here. Review it: cleat trust"
+  refute_output --partial "Run this project's setup commands?"
+  _s_payload "$(printf 'line%d\n' $(seq 1 15))"
+  run _cfg_ask_s "$PROJECT" 0 15 <<< "n"
+  assert_output --partial "line15"
+  assert_output --partial "Run this project's setup commands?"
 }
 
 @test "setup_trust_prompt: the declared command count appears in the prompt" {
-  run _setup_trust_prompt "$PROJECT" "echo hi" 4 <<< "n"
+  _s_payload "echo hi"
+  run _cfg_ask_s "$PROJECT" 0 4 <<< "n"
   assert_output --partial "4 command(s)"
 }
 
-@test "setup_trust_prompt: re-prompt wording appears once a prior approval (col4) exists" {
-  _trust_record "$PROJECT" "" main "priorhash"
-  run _setup_trust_prompt "$PROJECT" "echo hi" 1 <<< "n"
+@test "setup_trust_prompt: re-prompt wording appears once an approval exists" {
+  _s_payload "echo hi"
+  run _cfg_ask_s "$PROJECT" 1 1 <<< "n"
   assert_output --partial "changed since you approved"
 }
 
@@ -573,7 +566,8 @@ _th_record_setup() {
   local payload esc
   payload="$(printf 'echo hi\n\x1bBADESC\n\\033[8m\n')"
   esc="$(printf '\x1b')"
-  run _setup_trust_prompt "$PROJECT" "$payload" 3 <<< "n"
+  _s_payload "$payload"
+  run _cfg_ask_s "$PROJECT" 0 3 <<< "n"
   # The rendered prompt legitimately contains OTHER raw ESC bytes (the
   # CLI's own BOLD/DIM/RESET color codes), so a blanket refute of any ESC
   # byte would false-fail; check the specific injected sequence instead.
@@ -611,11 +605,13 @@ _th_record_setup() {
   refute_output --partial "bash -e /home/coder/.cleat-setup.run"
 }
 
-@test "maybe_run_setup: execution is gated on the trust file's stored hash, not merely on the caller's flags" {
-  printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  # Deliberately no _th_record_setup call: no real approval was ever
-  # recorded for this payload's hash. Poking the flags alone must not be
-  # enough to make the payload run.
+@test "maybe_run_setup: execution is gated on the approved hash, not merely on the caller's flags" {
+  printf '[setup]\nscript ./prov.sh\n' > "$PROJECT/.cleat"
+  printf 'echo approved\n' > "$PROJECT/prov.sh"
+  _th_record_setup "$PROJECT" main >/dev/null
+  # The script is rewritten after the approval: the payload's hash is not
+  # approved. Poking the flags alone must not be enough to make it run.
+  printf 'echo rewritten\n' > "$PROJECT/prov.sh"
   _SETUP_DECLARED=1; _SETUP_TRUSTED=1
   mock_docker_ps "$CNAME"
   run _maybe_run_setup "$CNAME" "$PROJECT" main
@@ -700,6 +696,7 @@ _th_record_setup() {
   run _maybe_run_setup "$CNAME" "$PROJECT" main
   assert_success
   assert_output --partial "Setup applied"
+  assert_output --partial "(1 command(s))"
   run assert_docker_exec_has "tee /home/coder/.cleat-setup-applied"
   assert_success
 }
@@ -723,7 +720,7 @@ _th_record_setup() {
   refute_output --partial "tee /home/coder/.cleat-setup-applied"
 }
 
-@test "maybe_run_setup: [setup] rewritten after approval but before execution is skipped, never run stale" {
+@test "maybe_run_setup: [setup] rewritten after approval runs the approved copy, never the rewrite" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   _th_record_setup "$PROJECT" main >/dev/null
   _SETUP_DECLARED=1; _SETUP_TRUSTED=1
@@ -732,9 +729,10 @@ _th_record_setup() {
   printf '[setup]\necho hi\necho a-late-addition\n' > "$PROJECT/.cleat"
   run _maybe_run_setup "$CNAME" "$PROJECT" main
   assert_success
-  assert_output --partial "changed since it was approved"
-  run docker_exec_calls
-  refute_output --partial "bash -e /home/coder/.cleat-setup.run"
+  run assert_docker_exec_has "runuser -u coder -- bash -e /home/coder/.cleat-setup.run"
+  assert_success
+  run _build_setup_payload "$PROJECT" main
+  assert_output "echo hi"
 }
 
 # ── 7. Integration points ───────────────────────────────────────────────────
@@ -851,37 +849,38 @@ _th_record_setup() {
 
 @test "cmd_setup: a broken script directive reports 'Project [setup] is invalid' and exits 1" {
   printf '[setup]\nscript /etc/hostname\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run cmd_setup
   assert_failure
   assert_output --partial "Project [setup] is invalid"
 }
 
-@test "cmd_setup --show: prints Source/Commands/Hash/Trust/Marker and the payload, pending before approval and approved after" {
+@test "cmd_setup --show: points at cleat trust before approval, prints Source/Commands/Hash/Trust/Marker and the payload after" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   run cmd_setup --show
   assert_success
-  assert_output --partial "Source:"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "[setup] in .cleat waits for your approval. Review it: cleat trust --show"
+  refute_output --partial "echo hi"
+  # --show never records anything.
+  run _cfg_store_setup "$PROJECT"
+  assert_output ""
+
+  export CLEAT_TRUST_SETUP=1
+  _is_interactive() { return 1; }
+  resolve_caps "$PROJECT" >/dev/null 2>&1
+  unset CLEAT_TRUST_SETUP
+  _CFG_DONE=""
+  run cmd_setup --show
+  assert_success
+  assert_output --partial ".cleat, as you approved it"
   assert_output --partial "Commands:"
   assert_output --partial "Hash:"
   assert_output --partial "Trust:"
   assert_output --partial "Marker:"
-  assert_output --partial "pending approval"
-  assert_output --partial "echo hi"
-
-  # --show never records trust: readonly resolve_caps must leave the trust
-  # store untouched even after we've displayed it.
-  run _trust_lookup_setup "$PROJECT" main
-  assert_output ""
-
-  # Approve for real, then confirm --show reflects it.
-  export CLEAT_TRUST_SETUP=1
-  _is_tty() { return 1; }
-  resolve_caps "$PROJECT" >/dev/null 2>&1
-  unset CLEAT_TRUST_SETUP
-  run cmd_setup --show
-  assert_success
   assert_output --partial "approved"
   refute_output --partial "pending approval"
+  assert_output --partial "echo hi"
 }
 
 @test "cmd_setup --show: reports 'unknown (box not running)' when the box is down" {
@@ -934,6 +933,7 @@ _th_record_setup() {
 @test "cmd_setup: <box> --show reads the box's .cleat.<box>" {
   printf '[setup]\necho from-main\n' > "$PROJECT/.cleat"
   printf '[box.dev.setup]\necho from-dev-unique\n'  >> "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run cmd_setup dev --show
   assert_success
   assert_output --partial "echo from-dev-unique"
@@ -942,6 +942,7 @@ _th_record_setup() {
 
 @test "cmd_setup: run mode on a stopped box requires the box to be running" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run cmd_setup
   assert_failure
   assert_output --partial "is not running"
@@ -950,7 +951,7 @@ _th_record_setup() {
 @test "cmd_setup: run mode on an untrusted [setup] refuses with 'not approved'" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   mock_docker_ps "$CNAME"
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   run cmd_setup
   assert_failure
   assert_output --partial "not approved"
@@ -960,7 +961,7 @@ _th_record_setup() {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
   mock_docker_ps "$CNAME"
   export CLEAT_TRUST_SETUP=1
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   run cmd_setup
   assert_success
   run assert_docker_exec_has "runuser -u coder -- bash -e /home/coder/.cleat-setup.run"
@@ -971,7 +972,7 @@ _th_record_setup() {
   printf '[setup]\nexit 7\n' > "$PROJECT/.cleat"
   mock_docker_ps "$CNAME"
   export CLEAT_TRUST_SETUP=1
-  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
   docker() {
     [[ "$1" == "exec" && "$*" == *"bash -e /home/coder/.cleat-setup.run"* ]] && return 7
     command docker "$@"
@@ -1079,44 +1080,39 @@ _th_record_setup() {
 
 # ── 10. cmd_trust extension ──────────────────────────────────────────────────
 
-@test "cmd_trust: caps + [setup] records a 4-col row and prints both approval lines" {
+@test "cmd_trust: caps + [setup] approves both and prints both approval lines" {
   printf '[caps]\ndocker\n\n[setup]\necho one\necho two\n' > "$PROJECT/.cleat"
-  run cmd_trust
+  run cmd_trust --yes
   assert_success
   assert_output --partial "Approved caps: docker"
   assert_output --partial "Approved setup: 2 command(s)"
-  local cols
-  cols="$(awk -F'\t' -v p="$PROJECT" '$1==p {print NF}' "$CLEAT_TRUST_FILE")"
-  [[ "$cols" == "4" ]] || { echo "expected 4 columns, got $cols"; return 1; }
+  run _cfg_store_setup "$PROJECT"
+  assert_output "$(_setup_payload_hash "$(printf 'echo one\necho two')")"
 }
 
-@test "cmd_trust: a setup-only file trusts with '-' in col3 and prints no caps line" {
+@test "cmd_trust: a setup-only file is approved and prints no caps line" {
   printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
-  run cmd_trust
+  run cmd_trust --yes
   assert_success
   assert_output --partial "Approved setup: 1 command(s)"
   refute_output --partial "Approved caps:"
-  # NOTE: not `assert_output "-"`: bats-assert treats a bare "-" as its
-  # --stdin flag, not a literal expected value, so compare directly.
-  local col3
-  col3="$(_trust_lookup "$PROJECT" main)"
-  [[ "$col3" == "-" ]] || { echo "got: $col3"; return 1; }
+  run _read_setup_from_file "$(_project_caps_file "$PROJECT")"
+  assert_output "echo hi"
 }
 
-@test "cmd_trust: a caps-only file keeps the legacy 3-col row and prints no setup line" {
+@test "cmd_trust: a caps-only file prints no setup line and approves no setup" {
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
-  run cmd_trust
+  run cmd_trust --yes
   assert_success
   assert_output --partial "Approved caps: git"
   refute_output --partial "Approved setup:"
-  local cols
-  cols="$(awk -F'\t' -v p="$PROJECT" '$1==p {print NF}' "$CLEAT_TRUST_FILE")"
-  [[ "$cols" == "3" ]] || { echo "expected 3 columns, got $cols"; return 1; }
+  run _cfg_store_setup "$PROJECT"
+  assert_output ""
 }
 
 @test "cmd_trust: an invalid [setup] warns 'not approved' but still records the caps" {
   printf '[caps]\ndocker\n\n[setup]\nscript /etc/hostname\n' > "$PROJECT/.cleat"
-  run cmd_trust
+  run cmd_trust --yes
   assert_success
   assert_output --partial "invalid, not approved"
   assert_output --partial "Approved caps: docker"
@@ -1184,9 +1180,7 @@ _th_record_setup() {
   esc="$(printf '\x1b')"
   cap="$(printf '\x1bBADESC\\033TAIL')"
   printf '[caps]\ngit\n%s\n' "$cap" > "$PROJECT/.cleat"
-  local h
-  h="$(_hash_cleat_caps "$PROJECT/.cleat" "")"
-  _trust_record "$PROJECT" "$h" main
+  approve_cleat "$PROJECT"
   run cmd_status "$PROJECT"
   assert_output --partial "Ignoring unknown capability"
   assert_output --partial "BADESC"
@@ -1201,7 +1195,7 @@ _th_record_setup() {
   esc="$(printf '\x1b')"
   cap="$(printf '\x1bBADESC\\033TAIL')"
   printf '[caps]\ngit\n%s\n' "$cap" > "$PROJECT/.cleat"
-  run cmd_trust
+  run cmd_trust --yes
   assert_success
   assert_output --partial "Approved caps: git"
   assert_output --partial "Ignoring unknown capability"
@@ -1257,7 +1251,7 @@ _th_record_setup() {
 }
 
 @test "trust_target: a project path containing a tab is refused (control-char guard)" {
-  # Mirrors _trust_record's refusal, before the tab-delimited print, so a tab
+  # Refused before the tab-delimited print, so a tab
   # in the path can't split wrong and slip past that guard.
   run _trust_target "$(printf 'a\tb')"
   assert_failure
@@ -1276,107 +1270,66 @@ _th_record_setup() {
   assert_output --partial "Unexpected argument"
 }
 
-@test "cmd_trust <box>: records a per-box row from .cleat.<box>" {
+@test "cmd_trust <box>: approves the whole project, the box section with it" {
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
   printf '[box.web.caps]\ngit\ndocker\n'   >> "$PROJECT/.cleat"
-  run cmd_trust web
+  run cmd_trust --yes web
   assert_success
-  assert_output --partial "[web]"
-  assert_output --partial "Approved caps: docker,git"
-  local wh
-  wh="$(_trust_lookup "$PROJECT" web)"
-  [[ -n "$wh" ]] || { echo "no web row"; return 1; }
-}
-
-@test "cmd_trust <box>: falls back to .cleat when .cleat.<box> is absent" {
-  printf '[caps]\ngit\n' > "$PROJECT/.cleat"
-  run cmd_trust web
-  assert_success
-  assert_output --partial "[web]"
+  assert_output --partial "An approval covers the whole project now, every box of it."
   assert_output --partial "Approved caps: git"
-  local wh mh
-  wh="$(_trust_lookup "$PROJECT" web)"
-  mh="$(_trust_lookup "$PROJECT" main)"
-  [[ -n "$wh" && -z "$mh" ]] || { echo "web=$wh main=$mh"; return 1; }
+  run _cfg_sec "$(_project_caps_file "$PROJECT")" box.web.caps
+  assert_output "$(printf 'docker\ngit')"
 }
 
-@test "cmd_trust: a box and main are independent trust rows" {
+@test "cmd_trust <box>: a box with no section of its own reads the project's" {
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
-  printf '[box.web.caps]\ndocker\n'   >> "$PROJECT/.cleat"
-  cmd_trust web >/dev/null
-  cmd_trust >/dev/null
-  local web_h main_h
-  web_h="$(_trust_lookup "$PROJECT" web)"
-  main_h="$(_trust_lookup "$PROJECT" main)"
-  [[ -n "$web_h" && -n "$main_h" && "$web_h" != "$main_h" ]] || { echo "web=$web_h main=$main_h"; return 1; }
-}
-
-@test "cmd_trust <box>: writes the byte-identical row the box-start prompt would" {
-  # Caps + [setup] approved for a box must produce the SAME 4-col row whether
-  # via the interactive start prompt (_resolve_project_trust + _resolve_setup_
-  # trust) or `cleat trust <box>`.
-  printf '[box.web.caps]\ndocker\n\n[setup]\necho provision\n'   >> "$PROJECT/.cleat"
-  local caps_hash setup_hash expected got
-  caps_hash="$(_hash_cleat_caps "$PROJECT/.cleat" web)"
-  setup_hash="$(_setup_payload_hash "$(_build_setup_payload "$PROJECT" web)")"
-  expected="$(printf '%s\t%s\t%s\t%s' "$PROJECT" web "$caps_hash" "$setup_hash")"
-  cmd_trust web >/dev/null
-  got="$(awk -F'\t' -v p="$PROJECT" '$1==p {print; exit}' "$CLEAT_TRUST_FILE")"
-  [[ "$got" == "$expected" ]] || { echo "expected: $expected"; echo "got:      $got"; return 1; }
-}
-
-@test "cmd_trust <path> <box>: the two-arg form resolves the path's box" {
-  # `.` resolves to the current project (cwd); the second positional is the box.
-  printf '[caps]\ngit\n' > "$PROJECT/.cleat"
-  printf '[box.web.caps]\ndocker\n'   >> "$PROJECT/.cleat"
-  run cmd_trust . web
+  run cmd_trust --yes web
   assert_success
-  assert_output --partial "[web]"
-  local wh
-  wh="$(_trust_lookup "$PROJECT" web)"
-  [[ -n "$wh" ]] || { echo "no web row"; return 1; }
+  assert_output --partial "Approved caps: git"
+  run _read_caps_from_file "$(_project_caps_file "$PROJECT")" web
+  assert_output "git"
 }
 
-@test "cmd_trust --list: a box row flips green to yellow when its .cleat.<box> changes" {
-  # Colors are empty when stdout isn't a TTY (bats), so set distinct sentinels
-  # to tell the green (trusted) marker from the yellow (changed) one.
+@test "cmd_trust <path> <box>: the two-arg form acts on the path's project" {
+  printf '[caps]\ngit\n' > "$PROJECT/.cleat"
+  printf '[box.web.caps]\ndocker\n'   >> "$PROJECT/.cleat"
+  run cmd_trust --yes . web
+  assert_success
+  run _cfg_sec "$(_project_caps_file "$PROJECT")" box.web.caps
+  assert_output "docker"
+}
+
+@test "cmd_trust --list: the project flips green to yellow when a box section changes" {
   GREEN='<G>'; YELLOW='<Y>'
   printf '[box.web.caps]\ngit\n'   >> "$PROJECT/.cleat"
-  cmd_trust web >/dev/null
-  # Fresh approval: the web row carries the green marker, not yellow.
-  run cmd_trust --list
-  assert_success
-  local line
-  line="$(printf '%s\n' "$output" | grep '\[web\]')"
-  [[ "$line" == *'<G>'* && "$line" != *'<Y>'* ]] || { echo "fresh web row not green: $line"; return 1; }
-  # Edit the box's caps: the row must now warn (yellow) that it changed.
+  cmd_trust --yes web >/dev/null
+  cmd_trust --list > "$TEST_TEMP/l1"
+  run grep -F " $PROJECT" "$TEST_TEMP/l1"
+  assert_output --partial "<G>"
+  refute_output --partial "<Y>"
   printf '[box.web.caps]\ngit\ndocker\n'   >> "$PROJECT/.cleat"
-  run cmd_trust --list
-  assert_success
-  line="$(printf '%s\n' "$output" | grep '\[web\]')"
-  [[ "$line" == *'<Y>'* ]] || { echo "edited web row not yellow: $line"; return 1; }
+  cmd_trust --list > "$TEST_TEMP/l2"
+  run grep -F " $PROJECT" "$TEST_TEMP/l2"
+  assert_output --partial "<Y>"
 }
 
-@test "cmd_untrust <box>: removes only that box's row, main survives" {
+@test "cmd_untrust <box>: removes the approval of the whole project" {
   printf '[caps]\ngit\n' > "$PROJECT/.cleat"
   printf '[box.web.caps]\ndocker\n'   >> "$PROJECT/.cleat"
-  cmd_trust >/dev/null
-  cmd_trust web >/dev/null
+  cmd_trust --yes >/dev/null
   run cmd_untrust web
   assert_success
   assert_output --partial "Removed trust"
-  assert_output --partial "[web]"
-  local web_h main_h
-  web_h="$(_trust_lookup "$PROJECT" web)"
-  main_h="$(_trust_lookup "$PROJECT" main)"
-  [[ -z "$web_h" && -n "$main_h" ]] || { echo "web=$web_h main=$main_h"; return 1; }
+  assert_output --partial "An approval covers the whole project now, every box of it."
+  run _project_caps_file "$PROJECT"
+  assert_output "/dev/null/cleat-no-approval"
 }
 
 @test "cmd_untrust <box>: reports 'was not trusted' with the box tag" {
   run cmd_untrust web
   assert_success
   assert_output --partial "was not trusted"
-  assert_output --partial "[web]"
+  assert_output --partial "An approval covers the whole project now"
 }
 
 # ── 13. Multiple script directives ───────────────────────────────────────────
@@ -1388,7 +1341,7 @@ _th_record_setup() {
   printf 'echo first\n' > "$PROJECT/a.sh"
   printf 'echo second\n' > "$PROJECT/b.sh"
   printf '[setup]\nscript ./a.sh\nscript ./b.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   assert_output --partial "# cleat setup: begin script a.sh"
   assert_output --partial "echo first"
@@ -1404,7 +1357,7 @@ _th_record_setup() {
 @test "build_setup: scripts and inline commands preserve their interleaved order" {
   printf 'echo from-script\n' > "$PROJECT/mid.sh"
   printf '[setup]\necho before\nscript ./mid.sh\necho after\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_success
   local before mid after
   before="$(printf '%s\n' "$output" | grep -n '^echo before$' | cut -d: -f1)"
@@ -1418,16 +1371,16 @@ _th_record_setup() {
   printf 'echo second\n' > "$PROJECT/b.sh"
   printf '[setup]\nscript ./a.sh\nscript ./b.sh\n' > "$PROJECT/.cleat"
   local h1 h2
-  h1="$(_setup_payload_hash "$(_build_setup_payload "$PROJECT" main)")"
+  h1="$(_setup_payload_hash "$(_build_setup_payload "$PROJECT" main "$PROJECT/.cleat")")"
   printf 'echo second-CHANGED\n' > "$PROJECT/b.sh"
-  h2="$(_setup_payload_hash "$(_build_setup_payload "$PROJECT" main)")"
+  h2="$(_setup_payload_hash "$(_build_setup_payload "$PROJECT" main "$PROJECT/.cleat")")"
   [[ -n "$h1" && "$h1" != "$h2" ]] || { echo "h1=$h1 h2=$h2"; return 1; }
 }
 
 @test "build_setup: a bad second script fails the whole payload" {
   printf 'echo ok\n' > "$PROJECT/a.sh"
   printf '[setup]\nscript ./a.sh\nscript ./missing.sh\n' > "$PROJECT/.cleat"
-  run _build_setup_payload "$PROJECT" main
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
   assert_failure
   assert_output --partial "script not found"
 }
@@ -1440,14 +1393,14 @@ _th_record_setup() {
 @test "examples: the shipped dotnet .cleat builds a non-empty [setup] payload" {
   local dir="$PROJECT_ROOT/examples/setup/dotnet"
   [[ -f "$dir/.cleat" ]] || { echo "missing $dir/.cleat"; return 1; }
-  run _build_setup_payload "$dir" main
+  run _build_setup_payload "$dir" main "$dir/.cleat"
   assert_success
   assert_output --partial "dotnet-sdk-8.0"
 }
 
 @test "examples: the shipped python .cleat inlines provision.sh via the script directive" {
   local dir="$PROJECT_ROOT/examples/setup/python"
-  run _build_setup_payload "$dir" main
+  run _build_setup_payload "$dir" main "$dir/.cleat"
   assert_success
   assert_output --partial "# cleat setup: begin script provision.sh"
   assert_output --partial "astral.sh/uv"
@@ -1455,7 +1408,7 @@ _th_record_setup() {
 
 @test "examples: the shipped rust .cleat inlines both scripts, in order" {
   local dir="$PROJECT_ROOT/examples/setup/rust"
-  run _build_setup_payload "$dir" main
+  run _build_setup_payload "$dir" main "$dir/.cleat"
   assert_success
   assert_output --partial "begin script scripts/toolchain.sh"
   assert_output --partial "begin script scripts/tools.sh"
@@ -1480,8 +1433,58 @@ _th_record_setup() {
   # the user had written a script directive.
   printf '[setup]\nscript\tprovision.sh\n' > "$TEST_TEMP/project/.cleat"
   printf '#!/bin/sh\necho hi\n' > "$TEST_TEMP/project/provision.sh"
-  run _build_setup_payload "$TEST_TEMP/project"
+  run _build_setup_payload "$TEST_TEMP/project" main "$TEST_TEMP/project/.cleat"
   assert_success
   assert_output --partial "echo hi"
   refute_output --partial "script	provision.sh"
+}
+
+# B-16 of round C: a setup script under .cleat.work/ is refused, judged by
+# the identity of its folders and never by the text of its path.
+@test "build_setup: a script under .cleat.work is refused by identity, in every spelling" {
+  mkdir -p "$PROJECT/.cleat.work/main" "$PROJECT/tools"
+  printf 'echo scratch\n' > "$PROJECT/.cleat.work/main/x.sh"
+  ln -s "$PROJECT/.cleat.work/main" "$PROJECT/linked"
+  local line
+  for line in 'script .cleat.work/main/x.sh' 'script ././.cleat.work/main/x.sh' 'script linked/x.sh'; do
+    printf '[setup]\n%s\n' "$line" > "$PROJECT/.cleat"
+    run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
+    assert_failure
+    assert_output --partial "may not be in .cleat.work"
+  done
+  # A script beside it, outside the folder, is built.
+  printf 'echo fine\n' > "$PROJECT/tools/ok.sh"
+  printf '[setup]\nscript tools/ok.sh\n' > "$PROJECT/.cleat"
+  run _build_setup_payload "$PROJECT" main "$PROJECT/.cleat"
+  assert_success
+  assert_output --partial "echo fine"
+}
+
+@test "setup_trust_prompt: the headline and the payload are folded for a person at a window of 80 columns" {
+  local long
+  long="$(printf 'word%.0s ' $(seq 1 25))"
+  _CFG_PL_SEC=(setup)
+  _CFG_PL=("echo $long")
+  _is_tty() { return 0; }
+  _term_size() { printf '40 80'; }
+  run _cfg_ask_s "$PROJECT" 1 12345678901234567890 <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ▸ Project .cleat [setup] setup changed since you approved it: it runs"
+  assert_line --index 2 --regexp '^      echo word word'
+  assert_line --index 3 --regexp '^      word word'
+  local line
+  while IFS= read -r line; do
+    [[ ${#line} -le 80 ]] || fail "a row passes 80 columns: $line"
+  done <<< "$output"
+}
+
+@test "cmd_setup: the explicit verb asks even after a no at a launch" {
+  printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
+  _person
+  run resolve_caps "$PROJECT" <<< "n"
+  assert_output --partial "Run this project's setup commands?"
+  mock_docker_ps "$CNAME"
+  _CFG_DONE=""
+  run cmd_setup <<< "n"
+  assert_output --partial "Run this project's setup commands?"
 }

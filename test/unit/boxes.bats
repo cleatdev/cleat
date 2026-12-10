@@ -207,22 +207,28 @@ teardown() { _common_teardown; }
   [[ -n "$main_hash" && "$main_hash" != "$az_hash" ]] || return 1
 }
 
-@test "box trust: trusting main does not trust the az box" {
+@test "box trust: the upgrade of a main row never carries the az box's own section" {
   mkdir -p "$TEST_TEMP/project"
   printf '[caps]\ngit\n'    > "$TEST_TEMP/project/.cleat"
   printf '[box.az.caps]\ndocker\n'   >> "$TEST_TEMP/project/.cleat"
-  _trust_record "$TEST_TEMP/project" "$(_hash_cleat_caps "$TEST_TEMP/project/.cleat" "")" main
-  _BOX="main"; run _is_project_trusted "$TEST_TEMP/project"; assert_success
-  _BOX="az";   run _is_project_trusted "$TEST_TEMP/project"; assert_failure
+  mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
+  printf '%s\tmain\t%s\n' "$TEST_TEMP/project" "$(_hash_cleat_caps "$TEST_TEMP/project/.cleat" main)" > "$CLEAT_TRUST_FILE"
+  _cfg_migrate
+  run _read_caps_from_file "$(_project_caps_file "$TEST_TEMP/project")" main
+  assert_output "git"
+  run _read_caps_from_file "$(_project_caps_file "$TEST_TEMP/project")" az
+  assert_output "git"
 }
 
-@test "box trust: a legacy two-column trust row is read as the main box" {
+@test "box trust: the upgrade reads a legacy two-column trust row as the main box" {
   mkdir -p "$TEST_TEMP/project"
   printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
   local h; h="$(_hash_cleat_caps "$TEST_TEMP/project/.cleat" "")"
   mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
   printf '%s\t%s\n' "$TEST_TEMP/project" "$h" > "$CLEAT_TRUST_FILE"
-  _BOX="main"; run _is_project_trusted "$TEST_TEMP/project"; assert_success
+  _cfg_migrate
+  run _read_caps_from_file "$(_project_caps_file "$TEST_TEMP/project")" main
+  assert_output "git"
 }
 
 # ── Phase 5: listing (status enumerates the project's boxes) ────────────────

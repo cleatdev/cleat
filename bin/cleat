@@ -1133,11 +1133,15 @@ error()   { echo -e "  ${RED}✖${RESET} $1"; }
 # consent preview while it still ran. A post-session report aborted the whole
 # exec under set -e. _sessions_safe_str had the same fix in v1.5.0.
 _sanitize_repo_str() {
-  local v p
+  local v="$1" p
+  # The direction marks go first, whole: in a locale that is not UTF-8 the
+  # strip of raw C1 bytes below would take their middle byte and leave the
+  # rest of them as noise.
+  for p in "${_BIDI_UTF8[@]}"; do v=${v//"$p"/}; done
   if _has_unicode; then
-    v="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177')"
+    v="$(printf '%s' "$v" | LC_ALL=C tr -d '\000-\010\013-\037\177')"
   else
-    v="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013-\037\177\200-\237')"
+    v="$(printf '%s' "$v" | LC_ALL=C tr -d '\000-\010\013-\037\177\200-\237')"
   fi
   for p in "${_C1_UTF8[@]}"; do v=${v//"$p"/?}; done
   printf '%s' "${v//\\/\\\\}"
@@ -1150,6 +1154,15 @@ _C1_UTF8=($'\302\200' $'\302\201' $'\302\202' $'\302\203' $'\302\204' $'\302\205
           $'\302\210' $'\302\211' $'\302\212' $'\302\213' $'\302\214' $'\302\215' $'\302\216' $'\302\217'
           $'\302\220' $'\302\221' $'\302\222' $'\302\223' $'\302\224' $'\302\225' $'\302\226' $'\302\227'
           $'\302\230' $'\302\231' $'\302\232' $'\302\233' $'\302\234' $'\302\235' $'\302\236' $'\302\237')
+
+# The Unicode marks that change the order a line is shown in, in their UTF-8
+# spelling: U+200E and U+200F, the embeddings and overrides U+202A to U+202E
+# and the isolates U+2066 to U+2069. A setup line holding one showed its words
+# in another order than the shell reads them. Each is taken out whole, so no
+# byte of another character is touched.
+_BIDI_UTF8=($'\342\200\216' $'\342\200\217'
+            $'\342\200\252' $'\342\200\253' $'\342\200\254' $'\342\200\255' $'\342\200\256'
+            $'\342\201\246' $'\342\201\247' $'\342\201\250' $'\342\201\251')
 
 # ── Spinner ────────────────────────────────────────────────────────────────
 # _SPIN_PID is the frame loop of the running spinner. _SPIN_FLAG is the name
@@ -5072,8 +5085,8 @@ _read_setup_from_file() {
 # a link the box planted at every pid had the host write the new .cleat through
 # it into any file the user can write. The read followed a .cleat linked to a
 # host file, and the rename then republished that file's bytes as a regular
-# .cleat the box could read. The bound is _PCAPS_READ_MAX's, so the trust view
-# reads every byte an edit keeps.
+# .cleat the box could read. The bound is the one of the snapshot of the
+# approved copy (_cfg_snapshot), which takes this same reader.
 _CONFIG_FILE_MAX_BYTES=262144
 
 # A host-only copy of FILE's bytes, printed as a path the caller removes. An
@@ -5367,12 +5380,7 @@ _write_resources_to_file() {
   } | _config_put "$file"
 }
 
-# Resolve which project cap file applies to a box (see concept/20-boxes.md):
-# a named box uses .cleat.<box> if present, ELSE falls back to .cleat. The
-# default/"main" box always uses .cleat. REPLACE semantics: a box file fully
-# replaces .cleat (it does NOT inherit), which is what enables least privilege:
-# a box can declare FEWER caps than the project default.
-# The project config file. Always .cleat now: per-box config moved INTO it as
+# The project config every reader reads. Always the approved copy of .cleat now: per-box config moved INTO it as
 # [box.<name>.<kind>] sections, so there is one file per project instead of one
 # per box (a week of forks used to leave nine committed dotfiles in the repo
 # root, and the ephemeral ones outlived their boxes).
@@ -5385,7 +5393,24 @@ _write_resources_to_file() {
 # file: `cleat config env --memory 4g` appended [resources] next to API_TOKEN=.
 _project_caps_file() {
   local project="$1"
-  echo "$project/.cleat"
+  # The approved copy, never the file in the project (concept/16): a path
+  # that does not exist when there is no approval, when another folder took
+  # the project's path or when the store lies inside a folder a box writes.
+  # Every reader treats a missing file as empty. The fixed path is never one
+  # under the store, which a box could create where the store is contained.
+  if _cfg_has_copy "$project"; then
+    printf '%s\n' "$_CFG_D/config"
+  else
+    printf '%s\n' "$_CFG_NO_APPROVAL"
+  fi
+}
+
+# The project's own .cleat: the proposal, never what applies (concept/16).
+# Only the snapshot, cleat trust, the writers of cleat config and the
+# warnings about the file name it. A source guard of regressions.bats holds
+# every other place to _project_caps_file.
+_project_proposal_file() {
+  printf '%s\n' "$1/.cleat"
 }
 
 # Announce a leftover per-box file exactly once per run, per file.
@@ -5416,9 +5441,10 @@ _warn_legacy_box_file() {
 # `script <path>` line; the caller treats that as "skip setup, never abort
 # the session", not a hard failure.
 _build_setup_payload() {
-  local project="$1" box="${2:-main}"
-  local caps_file
-  caps_file="$(_project_caps_file "$project")"
+  local project="$1" box="${2-main}" caps_file="${3:-}"
+  # The file to build from: the approved copy unless the caller names one (a
+  # snapshot it shows). An empty box is the bare [setup] section alone.
+  if [[ -z "$caps_file" ]]; then caps_file="$(_project_caps_file "$project")"; fi
   [[ -f "$caps_file" ]] || return 0
 
   local line _lines
@@ -5483,6 +5509,22 @@ _build_setup_payload() {
             warn "Project [setup] script escapes the project directory: ${BOLD}${path_disp}${RESET}" >&2
             return 1 ;;
         esac
+        # Not from .cleat.work/: that folder is Claude's scratch, which git
+        # ignores, so a script there is one nobody reviews. Judged by identity
+        # on each folder from the script's up to the project's, never by the
+        # text of the path: ./ steps, a link to the folder and other capitals
+        # on a Mac all name it.
+        local up="$parent_dir"
+        while [[ -n "$up" && ! "$up" -ef "$project_root" ]]; do
+          if [[ -e "$project_root/.cleat.work" && "$up" -ef "$project_root/.cleat.work" ]]; then
+            warn "Project [setup] script may not be in .cleat.work (Claude's scratch): ${BOLD}${path_disp}${RESET}" >&2
+            return 1
+          fi
+          case "$up" in
+            */*) up="${up%/*}" ;;
+            *) up="" ;;
+          esac
+        done
         # Refused whole rather than cut at the read bound below: a truncated
         # script would run as something the user never wrote.
         if [ "$(_path_size "$full")" -gt "$_BOX_FILE_READ_MAX" ]; then
@@ -5874,6 +5916,26 @@ resolve_box_cpus() {
     fi
     warn "Ignoring invalid cpus '$(_sanitize_repo_str "$v")' in global config ${DIM}(use e.g. 2, 1.5)${RESET}" >&2
   fi
+}
+
+# A memory or cpus value of .cleat that no reader accepts is not in the
+# approved copy (_cfg_canon), so the readers above never meet it. Said here,
+# from the snapshot the resolver took, once per launch: the box runs on the
+# global or the default value instead.
+_WARNED_INVALID_RES=""
+_warn_invalid_project_resources() {      # <snapshot> <box>
+  local v
+  case "$_WARNED_INVALID_RES" in *"|$2|"*) return 0 ;; esac
+  _WARNED_INVALID_RES="${_WARNED_INVALID_RES}|$2|"
+  v="$(_read_resource_from_file "$1" memory "$2")"
+  if [[ -n "$v" ]] && ! _valid_memory_value "$v"; then
+    warn "Ignoring invalid memory '$(_sanitize_repo_str "$v")' in project config ${DIM}(use e.g. 2g, 4096m)${RESET}" >&2
+  fi
+  v="$(_read_resource_from_file "$1" cpus "$2")"
+  if [[ -n "$v" ]] && ! _valid_cpus_value "$v"; then
+    warn "Ignoring invalid cpus '$(_sanitize_repo_str "$v")' in project config ${DIM}(use e.g. 2, 1.5)${RESET}" >&2
+  fi
+  return 0
 }
 
 # ── Configured resources, for the config fingerprint ONLY ────────────────────
@@ -7638,12 +7700,1101 @@ _fork_prune_excludes() {
   done < <(_read_section_all_from_file "$_exfile" "$(_scoped_section "$_exfile" "$box" fork)" exclude)
 }
 
+# ── The approved copy of a project config (concept/16) ─────────────────────
+#
+# A project's .cleat lives in the workspace, which the box writes at any
+# moment: between two starts, between a question and its answer, between an
+# approval and its use. So the host takes no value from that file. It reads
+# the APPROVED COPY: one canonical .cleat a person approved, kept in
+# $CLEAT_CONFIG_DIR/approved/<md5 of the project path>/, a folder no box
+# mounts. The file in the project is a proposal. A change of its meaning is
+# shown and asked about at a terminal (or approved by a switch for its class)
+# and only then written to the copy. Every reader takes the copy through
+# _project_caps_file. Only the snapshot, cleat trust, the writers of cleat
+# config and the warnings about the file name the proposal
+# (_project_proposal_file).
+#
+# The store of one project, a folder of mode 0700 whose files are 0600:
+#   path      the project path as resolve_project gives it
+#   ino       the identity of the project folder: <device>:<inode>:<birth
+#             time> (_cfg_folder_id). Another folder at the same path reads
+#             as no approval: it is asked about as a project first seen and
+#             nothing of the old copy is honoured. An inode alone is given
+#             again to a folder made at once at the same path on Linux. Where
+#             the system gives no birth time the identity ends in a colon and
+#             holds only in the process that wrote it: the next start asks
+#             again
+#   config    the canonical copy (_cfg_canon), what every reader reads
+#   raw       the bytes of .cleat last approved, read by cleat trust --revert
+#   setup     the md5 of the payload of each setup section of the copy, one
+#             per line. Each approval of setup replaces the set
+#   env       <env file name> TAB <approved host variable names, comma
+#             joined>, one line per env file
+#   declined  there after a no at a launch. No launch asks again until an
+#             approval (cleat trust asks always)
+#   carried   the words of the one line the upgrade prints once
+#
+# Three classes of change (B-11 of the design). P: capabilities (never the rm
+# capability), resources, fork excludes and host variable names, approved by
+# a person, CLEAT_TRUST_PROJECT=1 or --trust-project. S: [setup], approved by a
+# person, CLEAT_TRUST_SETUP=1 or --trust-setup. Ports, the rm capability and
+# browser entries are not in the copy yet (a later round brings them, with a
+# person's yes only). A person is stdin and stdout both a terminal.
+
+_CFG_NO_APPROVAL="/dev/null/cleat-no-approval"
+
+# The store folder of <project> into _CFG_D, its md5 cached for the process.
+_CFG_ID_OF=""
+_CFG_ID=""
+_CFG_D=""
+_cfg_dir() {                             # <project>
+  if [[ "$_CFG_ID_OF" != "$1" || -z "$_CFG_ID" ]]; then
+    _CFG_ID="$(printf '%s' "$1" | _md5 | awk '{print $1}')"
+    _CFG_ID_OF="$1"
+  fi
+  _CFG_D="$CLEAT_CONFIG_DIR/approved/$_CFG_ID"
+}
+
+# The identity of folder <dir> (J2 of the lead's rulings), printed as
+# <device>:<inode>:<birth time>, the birth time with its fraction where the
+# system gives one. GNU stat first, then BSD stat, each with the fraction
+# first: a form the stat does not know, or whose birth time reads as none (0
+# or -), gives way to the next. The birth part is empty where no form gives
+# one. Nothing is printed when the device or the inode cannot be read.
+_cfg_folder_id() {                       # <dir>
+  local i f b di=""
+  for f in 'c%d:%i:%.9W' 'c%d:%i:%W' 'f%d:%i:%.9FB' 'f%d:%i:%B'; do
+    i="$(stat -"${f:0:1}" "${f:1}" "$1" 2>/dev/null)" || i=""
+    case "$i" in
+      ""|*[!0123456789:.-]*|:*|*::*|*:*:*:*) continue ;;
+      *:*:*) ;;
+      *) continue ;;
+    esac
+    [[ -n "$di" ]] || di="${i%:*}"
+    b="${i##*:}"
+    case "$b" in
+      *[!0123456789.]*|*.*.*) continue ;;
+      *[123456789]*) printf '%s' "$i"; return 0 ;;
+    esac
+  done
+  if [[ -n "$di" ]]; then printf '%s:' "$di"; fi
+  return 0
+}
+
+# The projects whose store this process wrote: their identity holds here even
+# with no birth time to compare.
+_CFG_WROTE_IN_PROCESS=""
+
+# Whether <project> has a store of its own: a real folder, its path the
+# project's and its identity the project folder's. Sets _CFG_D.
+_cfg_store_ok() {                        # <project>
+  local p="" i="" cur
+  _cfg_dir "$1"
+  [[ -d "$_CFG_D" && ! -L "$_CFG_D" ]] || return 1
+  [[ -f "$_CFG_D/path" && ! -L "$_CFG_D/path" ]] || return 1
+  [[ -f "$_CFG_D/ino" && ! -L "$_CFG_D/ino" ]] || return 1
+  { IFS= read -r p < "$_CFG_D/path"; } 2>/dev/null || true
+  [[ -n "$p" && "$p" == "$1" ]] || return 1
+  { IFS= read -r i < "$_CFG_D/ino"; } 2>/dev/null || true
+  cur="$(_cfg_folder_id "$1/.")"
+  [[ -n "$cur" && "$i" == "$cur" ]] || return 1
+  # No birth time: the device and the inode alone could be another folder's,
+  # so they hold only for the process that wrote the store.
+  if [[ "$cur" == *: ]]; then
+    case "$_CFG_WROTE_IN_PROCESS" in *"|$1|"*) ;; *) return 1 ;; esac
+  fi
+  return 0
+}
+
+# The containment of the store (B-10): false when Cleat's config folder, its
+# approved folder or any folder above either is a folder a box of <project>
+# writes. Judged by identity (-ef) on each folder of the walk and never by the
+# text of a path: a disk that does not tell capitals apart has two spellings
+# for one folder. The walk goes up each path as written and up its physical
+# path. The sources are the workspace and the folders every box mounts
+# read-write whatever its capabilities allow: ~/.claude and ~/.config/gh. A
+# fork box's workspace is a copy under the forks folder, which sits beside the
+# store and never above it. _CFG_CONT_SRC names the source. Cached per project.
+_CFG_CONT_OF=""
+_CFG_CONT_RC=0
+_CFG_CONT_SRC=""
+_cfg_containable() {                     # <project>
+  local start a s h="${HOME:-/nonexistent-home}"
+  if [[ "$_CFG_CONT_OF" == "$1" ]]; then return "$_CFG_CONT_RC"; fi
+  _CFG_CONT_OF="$1"
+  _CFG_CONT_RC=0
+  _CFG_CONT_SRC=""
+  for start in "$CLEAT_CONFIG_DIR/approved" "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR/approved" 2>/dev/null && pwd -P)" \
+               "$CLEAT_CONFIG_DIR" "$(CDPATH='' cd -P -- "$CLEAT_CONFIG_DIR" 2>/dev/null && pwd -P)"; do
+    a="${start%/}"
+    while [[ -n "$a" ]]; do
+      if [[ -e "$a" ]]; then
+        for s in "$1" "$h/.claude" "$h/.config/gh"; do
+          if [[ -n "$s" && -e "$s" && "$a" -ef "$s" ]]; then
+            _CFG_CONT_RC=1
+            _CFG_CONT_SRC="$s"
+            return 1
+          fi
+        done
+      fi
+      case "$a" in
+        */*) a="${a%/*}" ;;
+        *) break ;;
+      esac
+    done
+  done
+  return 0
+}
+
+# Whether <project> has an approved copy a reader may take. Sets _CFG_D.
+_cfg_has_copy() {                        # <project>
+  [[ -n "$1" ]] || return 1
+  _cfg_containable "$1" || return 1
+  _cfg_store_ok "$1" || return 1
+  [[ -f "$_CFG_D/config" && ! -L "$_CFG_D/config" ]]
+}
+
+# W7: the store within a box's reach, said once per process.
+_CFG_SAID_CONTAINED=""
+_cfg_say_contained() {                   # <project>
+  [[ "$_CFG_SAID_CONTAINED" != "$1" ]] || return 0
+  _CFG_SAID_CONTAINED="$1"
+  _ui_path "${_CFG_CONT_SRC:-$1}"
+  _ui_say warn "Cleat's config folder is inside $(_sanitize_repo_str "$_UI_T"), which this box can write."
+  _ui_say echo -e "    ${DIM}This project's .cleat is not read. Move XDG_CONFIG_HOME out of it.${RESET}"
+}
+
+# A fresh staging folder for the store of <project>, printed. It holds a copy
+# of what the store holds now, but for declined unless <keep> is 1 and never
+# carried. Returns 1 when the store cannot be written.
+_cfg_stage() {                           # <project> [keep declined]
+  local root="$CLEAT_CONFIG_DIR/approved" st f
+  ( umask 077 && mkdir -p "$root" ) 2>/dev/null || return 1
+  [[ -d "$root" && ! -L "$root" ]] || return 1
+  st="$(mktemp -d "$root/.stage.XXXXXX" 2>/dev/null)" || return 1
+  chmod 0700 "$st" 2>/dev/null || true
+  if _cfg_store_ok "$1"; then
+    for f in config raw setup env; do
+      if [[ -f "$_CFG_D/$f" && ! -L "$_CFG_D/$f" ]]; then cp -p "$_CFG_D/$f" "$st/$f" 2>/dev/null || true; fi
+    done
+    if [[ "${2:-0}" == 1 && -f "$_CFG_D/declined" ]]; then ( umask 077 && : > "$st/declined" ) 2>/dev/null || true; fi
+  fi
+  printf '%s' "$st"
+}
+
+# Put the files staged in <stage> in place of the store of <project>, under
+# its lock. path and ino are written here. The old folder moves aside before
+# the new one moves in: a reader between the two finds no approval, which
+# applies less, never more. Returns 1 when that cannot be done.
+_cfg_commit() {                          # <project> <stage>
+  local root="$CLEAT_CONFIG_DIR/approved" lock owner rc=0 ino aside
+  case "$1" in
+    ""|*$'\t'*|*$'\n'*|*$'\r'*) rm -rf "$2" 2>/dev/null; return 1 ;;
+  esac
+  _cfg_dir "$1"
+  ino="$(_cfg_folder_id "$1/.")"
+  if [[ -z "$ino" ]] || ! ( umask 077 && printf '%s\n' "$1" > "$2/path" && printf '%s\n' "$ino" > "$2/ino" ) 2>/dev/null; then
+    rm -rf "$2" 2>/dev/null
+    return 1
+  fi
+  lock="$root/.lock.$_CFG_ID"
+  if ! _open_lock_take "$lock" 10; then
+    rm -rf "$2" 2>/dev/null
+    return 1
+  fi
+  owner="$_OPEN_TAKEN_OWNER"
+  aside="$root/.old.$_CFG_ID.$$"
+  if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then mv -f "$_CFG_D" "$aside" 2>/dev/null || rc=1; fi
+  if [[ $rc -eq 0 ]]; then mv "$2" "$_CFG_D" 2>/dev/null || rc=1; fi
+  rm -rf "$aside" 2>/dev/null || true
+  _open_unlock_one "$lock" "$owner"
+  if [[ $rc -ne 0 ]]; then rm -rf "$2" 2>/dev/null || true; fi
+  if [[ $rc -eq 0 ]]; then _CFG_WROTE_IN_PROCESS="${_CFG_WROTE_IN_PROCESS}|$1|"; fi
+  return "$rc"
+}
+
+# The one read of a project's .cleat (B-9): a host-only copy of its bytes,
+# its path in _CFG_SNAP, taken through the reader that refuses a link, a FIFO
+# and a device. Refused whole, never cut, over 256 KiB or when it reads empty
+# while it is not. _CFG_SNAP_STATE is absent (no file there: an empty
+# proposal), ok, refused (rc 1, _CFG_SNAP empty) or unreadable (rc 1: the
+# config folder cannot hold the copy). The copy sits in Cleat's
+# config folder, never in TMPDIR. The caller removes it (_cfg_snap_drop).
+_CFG_SNAP=""
+_CFG_SNAP_STATE=""
+_cfg_snapshot() {                        # <project>
+  local f rc=0
+  _cfg_snap_drop
+  f="$(_project_proposal_file "$1")"
+  if [[ ! -e "$f" && ! -L "$f" ]]; then
+    mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
+    _CFG_SNAP="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || { _CFG_SNAP=""; _CFG_SNAP_STATE=refused; return 1; }
+    _CFG_SNAP_STATE=absent
+    return 0
+  fi
+  _CFG_SNAP="$(_config_snapshot "$f")" || rc=$?
+  if [[ $rc -ne 0 || -z "$_CFG_SNAP" ]]; then
+    _CFG_SNAP=""
+    _CFG_SNAP_STATE=refused
+    if [[ $rc -eq 2 ]]; then _CFG_SNAP_STATE=unreadable; fi
+    return 1
+  fi
+  _CFG_SNAP_STATE=ok
+  return 0
+}
+
+_cfg_snap_drop() {
+  if [[ -n "$_CFG_SNAP" ]]; then rm -f "$_CFG_SNAP" 2>/dev/null || true; fi
+  _CFG_SNAP=""
+  _CFG_SNAP_STATE=""
+}
+
+# W8: a refused snapshot.
+_cfg_say_refused() {                     # <project>
+  if [[ "$_CFG_SNAP_STATE" == unreadable ]]; then
+    _ui_path "$CLEAT_CONFIG_DIR"
+    _ui_say warn "Could not read .cleat: $(_sanitize_repo_str "$_UI_T") cannot be written."
+  else
+    _ui_say warn ".cleat is a link, not a regular file or over 256 KB. Not read."
+  fi
+  if _cfg_has_copy "$1"; then
+    echo -e "    ${DIM}The box keeps the .cleat you approved.${RESET}"
+  else
+    echo -e "    ${DIM}Nothing of it applies.${RESET}"
+  fi
+}
+
+# The box names <file> declares sections for, sorted, one per line: a header
+# [box.<name>.<kind>] of a kind the copy holds, under a name
+# _validate_box_name takes. Any other box header is dropped.
+_cfg_boxes_of() {                        # <file>
+  local line name b k _text out=""
+  [[ -f "$1" ]] || return 0
+  { _text="$(_read_bounded "$1" "$_BOX_FILE_READ_MAX")"; } 2>/dev/null
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    line="${line#$'\xef\xbb\xbf'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in "[box."*"]") ;; *) continue ;; esac
+    name="${line#\[box.}"
+    name="${name%\]}"
+    k="${name##*.}"
+    b="${name%.*}"
+    case "$k" in caps|resources|setup|fork) ;; *) continue ;; esac
+    _validate_box_name "$b" || continue
+    out+="$b"$'\n'
+  done <<< "$_text"
+  [[ -n "$out" ]] || return 0
+  printf '%s' "$out" | LC_ALL=C sort -u
+}
+
+# The canonical lines of one section of <file> into _CFG_BODY, as the
+# readers take them: capability names Cleat knows (never the rm capability,
+# whose round has not come), the memory and cpus a reader accepts, the setup
+# lines in their order, the fork excludes. Sorted where order means nothing.
+# rc 1 when the section is not there or says nothing that is kept. A box's
+# list section that is there but empty is kept empty (rc 0): it holds the
+# box to nothing of that kind, where an absent one inherits.
+_CFG_BODY=""
+_cfg_body() {                            # <file> <box or empty> <kind>
+  local f="$1" b="$2" k="$3" sec v out="" c
+  _CFG_BODY=""
+  if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
+  _cleat_section_present "$f" "$sec" || return 1
+  case "$k" in
+    caps)
+      while IFS= read -r c; do
+        [[ -n "$c" && "$c" != even-more-dangerous ]] || continue
+        _cap_is_known "$c" || continue
+        out+="$c"$'\n'
+      done <<< "$(_read_caps_from_file "$f" "$b")"
+      out="$(printf '%s' "$out" | LC_ALL=C sort -u)" ;;
+    resources)
+      v="$(_read_section_from_file "$f" "$sec" memory)"
+      if [[ -n "$v" ]] && _valid_memory_value "$v"; then out+="memory = $v"$'\n'; fi
+      v="$(_read_section_from_file "$f" "$sec" cpus)"
+      if [[ -n "$v" ]] && _valid_cpus_value "$v"; then out+="cpus = $v"$'\n'; fi
+      out="${out%$'\n'}" ;;
+    setup)
+      out="$(_read_setup_from_file "$f" "$b")" ;;
+    fork)
+      while IFS= read -r v; do
+        if [[ -n "$v" ]]; then out+="exclude = $v"$'\n'; fi
+      done <<< "$(_read_section_all_from_file "$f" "$sec" exclude)"
+      out="$(printf '%s' "$out" | LC_ALL=C sort -u)" ;;
+  esac
+  if [[ -z "$out" ]]; then
+    if [[ -n "$b" && "$k" != resources ]]; then return 0; fi
+    return 1
+  fi
+  _CFG_BODY="$out"
+  return 0
+}
+
+# The canonical copy (B-3), printed: what the readers make of <p> for the
+# kinds of class P (caps, resources, fork) and of <s> for setup (class S). A
+# fixed order: the bare sections, then each box in byte order of its name,
+# each with its kinds in the order caps, resources, setup, fork. Comments,
+# blank lines, CRLF, a BOM, a repeated header, a reorder inside a list and
+# the spacing around = change nothing. A reorder of setup lines does. With
+# <only>, a list of section names one per line, the rest is left out (the
+# upgrade). The kinds of later rounds (the rm capability, [ports],
+# [browser]) are never written: no copy can carry what nobody was asked about.
+_cfg_canon() {                           # <p file> <s file> [<only>]
+  local p="$1" s="$2" only="${3-__all__}" b k f sec boxes
+  boxes="$( { _cfg_boxes_of "$p"; printf '\n'; _cfg_boxes_of "$s"; } | awk 'NF' | LC_ALL=C sort -u)"
+  for b in "" $boxes; do
+    for k in caps resources setup fork; do
+      f="$p"
+      [[ "$k" != setup ]] || f="$s"
+      if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
+      if [[ "$only" != __all__ ]]; then
+        case $'\n'"$only"$'\n' in *$'\n'"$sec"$'\n'*) ;; *) continue ;; esac
+      fi
+      _cfg_body "$f" "$b" "$k" || continue
+      printf '[%s]\n' "$sec"
+      if [[ -n "$_CFG_BODY" ]]; then printf '%s\n' "$_CFG_BODY"; fi
+    done
+  done
+}
+
+# The lines of section <sec> of a canonical copy <file>. rc 1 when the copy
+# does not hold it.
+_cfg_sec() {                             # <file> <sec>
+  [[ -f "$1" ]] || return 1
+  CLEAT_AWK_S="[$2]" awk '
+    BEGIN { s = ENVIRON["CLEAT_AWK_S"]; found = 0 }
+    /^\[.*\]$/ { inside = ($0 == s); if (inside) found = 1; next }
+    inside { print }
+    END { exit (found ? 0 : 1) }' "$1" 2>/dev/null
+}
+
+# The section names of a canonical copy <file>, one per line.
+_cfg_secs() {                            # <file>
+  [[ -f "$1" ]] || return 0
+  awk '/^\[.*\]$/ { s = $0; sub(/^\[/, "", s); sub(/\]$/, "", s); print s }' "$1" 2>/dev/null
+}
+
+# <file> with section <sec> replaced by <body>, a list of lines, or taken out
+# when <body> is __drop__. The caller puts the order back with _cfg_canon.
+_cfg_sec_put() {                         # <file> <sec> <body|__drop__>
+  local t
+  t="$(CLEAT_AWK_S="[$2]" awk 'BEGIN { s = ENVIRON["CLEAT_AWK_S"] } /^\[.*\]$/ { skip = ($0 == s) } !skip { print }' "$1" 2>/dev/null)"
+  {
+    if [[ -n "$t" ]]; then printf '%s\n' "$t"; fi
+    if [[ "$3" != __drop__ ]]; then
+      printf '[%s]\n' "$2"
+      if [[ -n "$3" ]]; then printf '%s\n' "$3"; fi
+    fi
+  } > "$1.put" && mv -f "$1.put" "$1"
+}
+
+# The lines of <a> that <b> does not hold, both lists of lines.
+_cfg_nl_minus() {                        # <a> <b>
+  local l out=""
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    case $'\n'"$2"$'\n' in
+      *$'\n'"$l"$'\n'*) ;;
+      *) out+="$l"$'\n' ;;
+    esac
+  done <<< "$1"
+  printf '%s' "${out%$'\n'}"
+}
+
+# The setup payload of each setup section of <file>, built as a box would
+# run it with the script files read once, now: _CFG_PL_SEC holds the section
+# names, _CFG_PL the payloads and _CFG_PL_H their md5s, sorted, one per line.
+# A section whose payload cannot be built (a bad script line) approves
+# nothing: its lines are shown and no hash of it is kept. With loud the
+# builder says why a section cannot be built.
+_CFG_PL_SEC=()
+_CFG_PL=()
+_CFG_PL_H=""
+_cfg_payloads() {                        # <file> <project> [loud]
+  local f="$1" b pl rc h=""
+  _CFG_PL_SEC=()
+  _CFG_PL=()
+  _CFG_PL_H=""
+  [[ -f "$f" ]] || return 0
+  for b in "" $(_cfg_boxes_of "$f"); do
+    if [[ -n "$b" ]]; then
+      _cleat_section_present "$f" "box.$b.setup" || continue
+    else
+      _cleat_section_present "$f" setup || continue
+    fi
+    rc=0
+    if [[ "${3:-}" == loud ]]; then
+      pl="$(_build_setup_payload "$2" "$b" "$f")" || rc=$?
+    else
+      pl="$(_build_setup_payload "$2" "$b" "$f" 2>/dev/null)" || rc=$?
+    fi
+    [[ $rc -eq 0 && -n "$pl" ]] || continue
+    if [[ -n "$b" ]]; then _CFG_PL_SEC+=("box.$b.setup"); else _CFG_PL_SEC+=(setup); fi
+    _CFG_PL+=("$pl")
+    h+="$(_setup_payload_hash "$pl")"$'\n'
+  done
+  _CFG_PL_H="$(printf '%s' "$h" | awk 'NF' | LC_ALL=C sort -u)"
+}
+
+# The approved setup hashes of <project>, sorted, one per line.
+_cfg_store_setup() {                     # <project>
+  _cfg_has_copy "$1" || return 0
+  [[ -f "$_CFG_D/setup" && ! -L "$_CFG_D/setup" ]] || return 0
+  awk 'NF' "$_CFG_D/setup" 2>/dev/null | LC_ALL=C sort -u
+}
+
+# Whether a payload of md5 <hash> is approved for <project>.
+_cfg_setup_approved() {                  # <project> <hash>
+  local l
+  [[ -n "$2" ]] || return 1
+  while IFS= read -r l; do
+    if [[ "$l" == "$2" ]]; then return 0; fi
+  done <<< "$(_cfg_store_setup "$1")"
+  return 1
+}
+
+# The host variable names approved for the env file <base> of <project>,
+# one per line.
+_cfg_env_names() {                       # <project> <env file name>
+  local n="" v
+  _cfg_has_copy "$1" || return 0
+  [[ -f "$_CFG_D/env" && ! -L "$_CFG_D/env" ]] || return 0
+  while IFS=$'\t' read -r n v; do
+    if [[ "$n" == "$2" ]]; then
+      printf '%s\n' "$v" | tr ',' '\n' | awk 'NF'
+      return 0
+    fi
+  done < "$_CFG_D/env"
+  return 0
+}
+
+# The env file of the stage <st> with the names of <base> set to <names>
+# (comma joined, empty for none).
+_cfg_stage_env() {                       # <stage> <env file name> <names>
+  local t=""
+  if [[ -f "$1/env" ]]; then
+    t="$(CLEAT_AWK_N="$2" awk -F'\t' '$1 != ENVIRON["CLEAT_AWK_N"]' "$1/env" 2>/dev/null)"
+  fi
+  ( umask 077 && {
+    if [[ -n "$t" ]]; then printf '%s\n' "$t"; fi
+    printf '%s\t%s\n' "$2" "$3"
+  } > "$1/env" ) 2>/dev/null || true
+}
+
+# Whether the store of <project> and its setup state for <box> into
+# _SETUP_DECLARED (the copy's payload for the box is not empty) and
+# _SETUP_TRUSTED (its md5 is approved).
+_cfg_setup_state() {                     # <project> <box>
+  local pl
+  _SETUP_DECLARED=0
+  _SETUP_TRUSTED=0
+  _cfg_has_copy "$1" || return 0
+  pl="$(_build_setup_payload "$1" "$2" 2>/dev/null)" || return 0
+  [[ -n "$pl" ]] || return 0
+  _SETUP_DECLARED=1
+  if _cfg_setup_approved "$1" "$(_setup_payload_hash "$pl")"; then _SETUP_TRUSTED=1; fi
+  return 0
+}
+
+# Approve class <cls> (P, S or PS) of the snapshot for <project>: the new
+# copy takes that class from the snapshot and the rest from the copy. P sets
+# the names of <env file name> to <names> when <env file name> is given. S
+# keeps the md5s of the payloads in _CFG_PL_H, built before the question, so
+# what is approved is what was shown. The snapshot is the one shown: nothing
+# reads the file again.
+_cfg_approve() {                         # <project> <P|S|PS> [<env file name> <names>]
+  local st copy pf sf
+  [[ -n "$_CFG_SNAP" && -f "$_CFG_SNAP" ]] || return 1
+  st="$(_cfg_stage "$1")" || return 1
+  copy="$(_project_caps_file "$1")"
+  pf="$copy"
+  sf="$copy"
+  case "$2" in *P*) pf="$_CFG_SNAP" ;; esac
+  case "$2" in *S*) sf="$_CFG_SNAP" ;; esac
+  if ! ( umask 077 && _cfg_canon "$pf" "$sf" > "$st/config" && cp "$_CFG_SNAP" "$st/raw" ) 2>/dev/null; then
+    rm -rf "$st" 2>/dev/null
+    return 1
+  fi
+  case "$2" in *S*) ( umask 077 && printf '%s\n' "$_CFG_PL_H" | awk 'NF' > "$st/setup" ) 2>/dev/null || true ;; esac
+  case "$2" in *P*) if [[ -n "${3:-}" ]]; then _cfg_stage_env "$st" "$3" "${4:-}"; fi ;; esac
+  _cfg_commit "$1" "$st"
+}
+
+# Remember a no at a launch for <project>.
+_cfg_decline() {                         # <project>
+  local st
+  st="$(_cfg_stage "$1")" || return 0
+  ( umask 077 && : > "$st/declined" ) 2>/dev/null || true
+  _cfg_commit "$1" "$st" || true
+}
+
+# The upgrade (B-12). The trust file of v1.6 and before is turned into
+# stores once, whole, under one lock, then renamed to trust.migrated, which
+# nothing reads. Never a row by row rewrite: such a rewrite could put back a
+# row cleat untrust removed. A project whose store is there already (a run
+# that was ended between two projects, or an approval of this release) is
+# left as it is, so a run that was cut off finishes without losing or
+# doubling anything. Every verb that reads or writes the store runs it
+# first.
+_cfg_migrate() {
+  local root="$CLEAT_CONFIG_DIR/approved" lock owner projects p
+  [[ -f "$CLEAT_TRUST_FILE" && ! -L "$CLEAT_TRUST_FILE" ]] || return 0
+  ( umask 077 && mkdir -p "$root" ) 2>/dev/null || return 0
+  [[ -d "$root" && ! -L "$root" ]] || return 0
+  lock="$root/.migrate.lock"
+  _open_lock_take "$lock" 30 || return 0
+  owner="$_OPEN_TAKEN_OWNER"
+  if [[ -f "$CLEAT_TRUST_FILE" && ! -L "$CLEAT_TRUST_FILE" ]]; then
+    projects="$(awk -F'\t' '/^#/ { next } NF >= 2 { print $1 }' "$CLEAT_TRUST_FILE" 2>/dev/null | LC_ALL=C sort -u)"
+    while IFS= read -r p; do
+      [[ -n "$p" ]] || continue
+      _cfg_migrate_one "$p" || true
+      _cfg_migrate_between "$p"
+    done <<< "$projects"
+    mv -f "$CLEAT_TRUST_FILE" "$CLEAT_TRUST_FILE.migrated" 2>/dev/null || true
+  fi
+  _open_unlock_one "$lock" "$owner"
+  return 0
+}
+
+# Between two projects of the upgrade. Nothing: a test ends the process here.
+_cfg_migrate_between() { :; }
+
+# One project of the upgrade. A row whose hash matches today's file carries
+# what it approved: the caps section and the host variable names, the setup
+# section and its payload. Bare sections are carried only by the row of the
+# default box (or a row of before boxes): a row of a named box carries only
+# the sections of that box. [resources] and fork excludes were applied
+# unasked until now, so they carry as they stand and are named once (W9).
+# The rm capability, [ports] and [browser] never carry. What does not carry is
+# a change, asked about at the next start.
+_cfg_migrate_one() {                     # <project>
+  local p="$1" rows b h3 h4 only="" envs="" hashes="" sec ef st w="" mem="" cpu="" nx=0 s v
+  case "$p" in *$'\t'*|*$'\n'*|*$'\r'*) return 0 ;; esac
+  [[ -d "$p" ]] || return 0
+  _cfg_dir "$p"
+  if [[ -e "$_CFG_D" || -L "$_CFG_D" ]]; then return 0; fi
+  _cfg_snapshot "$p" || return 0
+  rows="$(CLEAT_AWK_P="$p" awk -F'\t' '
+    BEGIN { p = ENVIRON["CLEAT_AWK_P"] }
+    /^#/ { next }
+    $1 != p { next }
+    NF >= 3 { print $2 "\t" $3 "\t" $4; next }
+    NF == 2 { print "main\t" $2 "\t" }
+  ' "$CLEAT_TRUST_FILE" 2>/dev/null)"
+  while IFS=$'\t' read -r b h3 h4; do
+    [[ -n "$b" ]] || continue
+    [[ "$b" == main ]] || _validate_box_name "$b" || continue
+    _project_caps_view "$_CFG_SNAP" "$b"
+    ef="$(_project_env_file "$p" "$b")"
+    _project_env_view "$ef" "$b"
+    if [[ -n "$h3" && "$h3" != - && "$h3" == "$(_trust_decision_hash "$_PCAPS" "$_PENV_BARE")" ]]; then
+      if [[ "$b" == main ]]; then
+        sec="caps"
+        if _cleat_section_present "$_CFG_SNAP" box.main.caps; then sec="box.main.caps"; fi
+        only+="$sec"$'\n'
+        if [[ -n "$_PENV_BARE" ]]; then envs+="${ef##*/}"$'\t'"$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"$'\n'; fi
+      else
+        if _cleat_section_present "$_CFG_SNAP" "box.$b.caps"; then only+="box.$b.caps"$'\n'; fi
+        if [[ -n "$_PENV_BARE" && "${ef##*/}" == ".cleat.$b.env" ]]; then
+          envs+="${ef##*/}"$'\t'"$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"$'\n'
+        fi
+      fi
+    fi
+    if [[ -n "$h4" ]]; then
+      sec=""
+      if [[ "$b" == main ]]; then
+        sec="setup"
+        if _cleat_section_present "$_CFG_SNAP" box.main.setup; then sec="box.main.setup"; fi
+      elif _cleat_section_present "$_CFG_SNAP" "box.$b.setup"; then
+        sec="box.$b.setup"
+      fi
+      if [[ -n "$sec" ]] && [[ "$h4" == "$(_setup_payload_hash "$(_build_setup_payload "$p" "$b" "$_CFG_SNAP" 2>/dev/null)")" ]]; then
+        only+="$sec"$'\n'
+        hashes+="$h4"$'\n'
+      fi
+    fi
+  done <<< "$rows"
+  # [resources] and [fork] as they stand, every box's too (M-9 of the
+  # maintainer's list: carried without a question, said once). To ask about
+  # them instead, leave them out of only here.
+  while IFS= read -r s; do
+    case "$s" in
+      resources|box.*.resources|fork|box.*.fork) only+="$s"$'\n' ;;
+    esac
+  done <<< "$( { printf 'resources\nfork\n'; for b in $(_cfg_boxes_of "$_CFG_SNAP"); do printf 'box.%s.resources\nbox.%s.fork\n' "$b" "$b"; done; } )"
+  st="$(_cfg_stage "$p")" || { _cfg_snap_drop; return 0; }
+  ( umask 077 && _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP" "$only" > "$st/config" && cp "$_CFG_SNAP" "$st/raw" ) 2>/dev/null || { rm -rf "$st"; _cfg_snap_drop; return 0; }
+  ( umask 077 && printf '%s' "$hashes" | awk 'NF' | LC_ALL=C sort -u > "$st/setup" ) 2>/dev/null || true
+  if [[ -n "$envs" ]]; then ( umask 077 && printf '%s' "$envs" > "$st/env" ) 2>/dev/null || true; fi
+  # The words of W9: what of [resources] and [fork] the copy now holds.
+  while IFS= read -r s; do
+    case "$s" in
+      resources|box.*.resources)
+        v="$(_cfg_sec "$st/config" "$s")" || v=""
+        while IFS= read -r v; do
+          case "$v" in
+            "memory = "*) mem="${mem:+$mem, }${v#memory = }" ;;
+            "cpus = "*) cpu="${cpu:+$cpu, }${v#cpus = }" ;;
+          esac
+        done <<< "$v" ;;
+      fork|box.*.fork)
+        v="$(_cfg_sec "$st/config" "$s")" || v=""
+        while IFS= read -r v; do
+          if [[ -n "$v" ]]; then nx=$((nx + 1)); fi
+        done <<< "$v" ;;
+    esac
+  done <<< "$(_cfg_secs "$st/config")"
+  if [[ -n "$mem" ]]; then w="memory $mem"; fi
+  if [[ -n "$cpu" ]]; then w="${w:+$w, }cpus $cpu"; fi
+  if [[ $nx -eq 1 ]]; then w="${w:+$w, }1 fork exclude"; fi
+  if [[ $nx -gt 1 ]]; then w="${w:+$w, }$nx fork excludes"; fi
+  if [[ -n "$w" ]]; then ( umask 077 && printf '%s\n' "$w" > "$st/carried" ) 2>/dev/null || true; fi
+  _cfg_snap_drop
+  _cfg_commit "$p" "$st" || true
+  return 0
+}
+
+# Whether the env capability can be on for <box> of <project> at this launch:
+# from the global config, a --cap flag, the proposal or the copy. Only then do
+# the host variable names of the env file count.
+_cfg_env_gate() {                        # <box> <proposal> <copy>
+  local c
+  while IFS= read -r c; do
+    if [[ "$c" == env ]]; then return 0; fi
+  done <<< "$(_read_caps_from_file "$CLEAT_GLOBAL_CONFIG")"$'\n'"$(_read_caps_from_file "$2" "$1")"$'\n'"$(_read_caps_from_file "$3" "$1")"
+  for c in ${_CLI_CAPS[@]+"${_CLI_CAPS[@]}"}; do
+    if [[ "$c" == env ]]; then return 0; fi
+  done
+  return 1
+}
+
+# The kinds whose sections differ between the canonical texts <a> and <b>,
+# in words a person reads, comma joined.
+_cfg_kinds_differ() {                    # <a> <b>
+  local k out="" ta tb
+  for k in caps resources fork setup; do
+    ta="$(printf '%s\n' "$1" | CLEAT_AWK_K="$k" awk 'BEGIN { k = ENVIRON["CLEAT_AWK_K"] } /^\[.*\]$/ { s = $0; sub(/^\[/, "", s); sub(/\]$/, "", s); keep = (s == k || s ~ ("\\." k "$")) } keep')"
+    tb="$(printf '%s\n' "$2" | CLEAT_AWK_K="$k" awk 'BEGIN { k = ENVIRON["CLEAT_AWK_K"] } /^\[.*\]$/ { s = $0; sub(/^\[/, "", s); sub(/\]$/, "", s); keep = (s == k || s ~ ("\\." k "$")) } keep')"
+    [[ "$ta" != "$tb" ]] || continue
+    case "$k" in
+      caps) out="${out:+$out, }host access" ;;
+      resources) out="${out:+$out, }memory or CPUs" ;;
+      fork) out="${out:+$out, }fork excludes" ;;
+      setup) out="${out:+$out, }setup" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
+# Whether the printed lines <text> and the question under them fit the
+# window, where a person sits at one that told its size. Elsewhere yes.
+_cfg_fits() {                            # <text>
+  local sz n
+  sz="$(_term_size measured)"
+  [[ -n "$sz" ]] || return 0
+  n="$(printf '%s\n' "$1" | awk 'END { print NR }')"
+  [[ $(( n + 2 )) -le "${sz%% *}" ]]
+}
+
+# One row of a question into _CFG_ROWS: a dim label at four spaces in a
+# column of 16, the value from column 20, folded under the value where it
+# does not fit and never cut.
+_CFG_ROWS=""
+_cfg_row() {                             # <label> <value>
+  local pad _UI_SAY_HANG=20
+  printf -v pad '%-16s' "$1"
+  _ui_refold "$(echo -e "    ${DIM}${pad}${RESET}$2")"
+  _CFG_ROWS+="$_UI_T"$'\n'
+}
+
+# A dim line of its own into _CFG_ROWS (the name of a box above its rows).
+_cfg_row_note() {                        # <text>
+  _ui_refold "$(echo -e "    ${DIM}$1${RESET}")"
+  _CFG_ROWS+="$_UI_T"$'\n'
+}
+
+# A comma joined list of the lines of <text>, each made safe.
+_cfg_list() {                            # <text>
+  local l out=""
+  while IFS= read -r l; do
+    [[ -n "$l" ]] || continue
+    out="${out:+$out, }$(_sanitize_repo_str "$l")"
+  done <<< "$1"
+  printf '%s' "$out"
+}
+
+# The capabilities the box sections of the canonical file <file> grant, as
+# one list: docker amber, the rest bold. Empty when no box section grants one.
+_cfg_box_caps_list() {                   # <file>
+  local c list=""
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
+  done <<< "$(awk '/^\[.*\]$/ { inside = ($0 ~ /^\[box\..*\.caps\]$/); next } inside && NF' "$1" 2>/dev/null | LC_ALL=C sort -u)"
+  printf '%s' "$list"
+}
+
+# The rows of the question about class P (J7 of the lead's rulings): a row
+# for each kind a yes approves, so a yes approves nothing it did not show.
+# <prop> and <copy> are canonical files. The project's own capabilities are in
+# the headline. Resources, fork excludes and the host variables of
+# <env names> follow, then each box under its name. Where the copy holds a
+# kind the proposal drops, the row says what replaces it.
+_cfg_rows_p() {                          # <prop> <copy> <env file name> <env names> <approved names>
+  local prop="$1" copy="$2" b k v w c boxes sec has pv cv key label
+  _CFG_ROWS=""
+  boxes="$( { _cfg_boxes_of "$prop"; printf '\n'; _cfg_boxes_of "$copy"; } | awk 'NF' | LC_ALL=C sort -u)"
+  for b in "" $boxes; do
+    has=0
+    for k in caps resources fork; do
+      if [[ -n "$b" ]]; then sec="box.$b.$k"; else sec="$k"; fi
+      if [[ -z "$b" && "$k" == caps ]]; then continue; fi
+      v="$(_cfg_sec "$prop" "$sec")" || v="__none__"
+      w="$(_cfg_sec "$copy" "$sec")" || w="__none__"
+      if [[ "$v" == __none__ && "$w" == __none__ ]]; then continue; fi
+      if [[ -n "$b" && $has -eq 0 ]]; then _cfg_row_note "Box $b"; has=1; fi
+      case "$k" in
+        caps)
+          if [[ "$v" == __none__ ]]; then
+            _cfg_row "Host access" "what the project grants"
+          elif [[ -z "$v" ]]; then
+            _cfg_row "Host access" "none"
+          else
+            c=""
+            while IFS= read -r w; do
+              [[ -n "$w" ]] || continue
+              if [[ "$w" == docker ]]; then c="${c:+$c, }${AMBER}docker${RESET}"; else c="${c:+$c, }$w"; fi
+            done <<< "$v"
+            _cfg_row "Host access" "$c"
+          fi ;;
+        resources)
+          if [[ "$v" == __none__ ]]; then v=""; fi
+          if [[ "$w" == __none__ ]]; then w=""; fi
+          for key in memory cpus; do
+            pv="$(printf '%s\n' "$v" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
+            cv="$(printf '%s\n' "$w" | CLEAT_AWK_K="$key" awk -F' = ' '$1 == ENVIRON["CLEAT_AWK_K"] { print $2 }')"
+            if [[ -z "$pv" && -z "$cv" ]]; then continue; fi
+            label="Memory"
+            if [[ "$key" == cpus ]]; then label="CPUs"; fi
+            if [[ -n "$pv" ]]; then
+              _cfg_row "$label" "$pv"
+            elif [[ -n "$b" ]]; then
+              _cfg_row "$label" "the project's"
+            elif [[ "$key" == memory ]]; then
+              _cfg_row "$label" "default"
+            else
+              _cfg_row "$label" "all"
+            fi
+          done ;;
+        fork)
+          if [[ "$v" == __none__ ]]; then
+            if [[ -n "$b" ]]; then _cfg_row "Fork excludes" "the project's"; else _cfg_row "Fork excludes" "none"; fi
+          elif [[ -z "$v" ]]; then
+            _cfg_row "Fork excludes" "none"
+          else
+            _cfg_row "Fork excludes" "$(_cfg_list "$(printf '%s\n' "$v" | sed 's/^exclude = //')")"
+          fi ;;
+      esac
+    done
+  done
+  if [[ -n "$3" && -n "$4" ]]; then
+    _cfg_row "Host variables" "$(_cfg_list "$(printf '%s\n' "$4" | tr ',' '\n')") ${DIM}(from $(_sanitize_repo_str "$3"), their values go from your shell into the box)${RESET}"
+  elif [[ -n "$3" && -n "${5:-}" ]]; then
+    _cfg_row "Host variables" "none"
+  fi
+}
+
+# The question about class P, in the looks of the question of v1.6 with the
+# rows of J7 under its headline. rc 0 on a yes, 1 on a no, 2 when it was not
+# asked: what a yes would approve does not fit the window, so the launch
+# names cleat trust instead (J3 of the lead's rulings).
+_cfg_ask_p() {                           # <prop> <copy> <changed> <env file name> <env names> <approved names>
+  local caps c list="" blist head text
+  _cfg_rows_p "$1" "$2" "$4" "$5" "${6:-}"
+  # No host access is said only when no section grants one, a box's neither.
+  blist="$(_cfg_box_caps_list "$1")"
+  caps="$(_cfg_sec "$1" caps)" || caps=""
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
+  done <<< "$caps"
+  if [[ "$3" == 1 ]]; then
+    if [[ -n "$list" ]]; then
+      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${list} ${DIM}on your host${RESET}"
+    elif [[ -n "$blist" ]]; then
+      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: its boxes now get ${blist} ${DIM}on your host${RESET}"
+    else
+      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants no host access"
+    fi
+  elif [[ -n "$list" ]]; then
+    head="Project ${BOLD}.cleat [caps]${RESET} requests host access: ${list} ${DIM}(beyond the sandbox)${RESET}"
+  elif [[ -n "$blist" ]]; then
+    head="Project ${BOLD}.cleat${RESET} requests host access for its boxes: ${blist} ${DIM}(beyond the sandbox)${RESET}"
+  else
+    head="Project ${BOLD}.cleat${RESET} asks for the settings below ${DIM}(no host access)${RESET}"
+  fi
+  _ui_refold "$(info "$head")"
+  text="$_UI_T"
+  if [[ -n "$_CFG_ROWS" ]]; then text+=$'\n'"${_CFG_ROWS%$'\n'}"; fi
+  if ! _cfg_fits "$text"; then
+    _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
+    return 2
+  fi
+  printf '%s\n' "$text"
+  # A key typed before the question was on the screen is no answer to it
+  # (J5): the update offer, the news or a question before this one.
+  _ui_drain
+  _ui_ask n "Trust this project's .cleat? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET}"
+}
+
+# The payload lines of _CFG_PL, each made safe, folded under itself and never
+# cut, under the name of its box when the file has more than one section.
+# Into _CFG_ROWS. _CFG_PL_N is the number of payload lines.
+_CFG_PL_N=0
+_cfg_rows_s() {
+  local i line n=0 _UI_SAY_HANG=6
+  _CFG_ROWS=""
+  i=0
+  while [[ $i -lt ${#_CFG_PL[@]} ]]; do
+    if [[ ${#_CFG_PL[@]} -gt 1 || "${_CFG_PL_SEC[$i]}" != setup ]]; then
+      case "${_CFG_PL_SEC[$i]}" in
+        setup) _cfg_row_note "The project's [setup]" ;;
+        *) line="${_CFG_PL_SEC[$i]#box.}"; _cfg_row_note "Box ${line%.setup}" ;;
+      esac
+    fi
+    while IFS= read -r line; do
+      n=$((n + 1))
+      _ui_refold "$(echo -e "      ${DIM}$(_sanitize_repo_str "$line")${RESET}")"
+      _CFG_ROWS+="$_UI_T"$'\n'
+    done <<< "${_CFG_PL[$i]}"
+    i=$((i + 1))
+  done
+  _CFG_PL_N=$n
+}
+
+# The question about class S, in the looks of the question of v1.6: the
+# headline with the network the commands get, then the payload. rc as
+# _cfg_ask_p. More payload lines than the 15 a question shows are never
+# approved at a launch: cleat trust shows every one of them and then asks.
+_cfg_ask_s() {                           # <project> <changed> <number of commands>
+  local net="full network access" res pcn head text
+  _cfg_rows_s
+  if [[ $_CFG_PL_N -gt 15 ]]; then
+    _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
+    return 2
+  fi
+  if [[ "$2" == 1 ]]; then
+    head="Project ${BOLD}.cleat [setup]${RESET} setup changed since you approved it: it runs ${BOLD}${3} command(s)${RESET} ${DIM}in the box as coder${RESET}"
+  else
+    pcn="$(container_name_for "$1" "${_BOX:-main}")"
+    # The policy's network only when the box will really be caged: made with
+    # its label, or not made yet on a validated engine that no capability
+    # interlock refuses.
+    if res="$(_egress_fragment_resolution "$pcn")" && _egress_setup_will_cage "$pcn" "${res%%$'\n'*}"; then
+      case "${res%%$'\n'*}" in
+        open) net="any TLS host, through the egress proxy" ;;
+        *) net="network limited to this box's egress policy" ;;
+      esac
+    fi
+    head="Project ${BOLD}.cleat [setup]${RESET} wants to run ${BOLD}${3} command(s)${RESET} ${DIM}in the box as coder (${net})${RESET}"
+  fi
+  _ui_refold "$(info "$head")"
+  text="$_UI_T"
+  if [[ -n "$_CFG_ROWS" ]]; then text+=$'\n'"${_CFG_ROWS%$'\n'}"; fi
+  if ! _cfg_fits "$text"; then
+    _ui_say warn ".cleat asks for more than fits here. Review it: cleat trust"
+    return 2
+  fi
+  printf '%s\n' "$text"
+  _ui_drain
+  _ui_ask n "Run this project's setup commands? ${DIM}(runs once per container; approve once, undo with cleat untrust)${RESET}"
+}
+
+# Whether the file of <project> holds a change of meaning its copy does not:
+# one snapshot, its canonical form against the copy. Reads nothing when the
+# store is within a box's reach.
+_cfg_pending() {                         # <project>
+  local copy rc=1 ph keep="$_CFG_SNAP" keep_state="$_CFG_SNAP_STATE"
+  _cfg_containable "$1" || return 1
+  _CFG_SNAP=""
+  if ! _cfg_snapshot "$1"; then
+    _CFG_SNAP="$keep"
+    _CFG_SNAP_STATE="$keep_state"
+    return 1
+  fi
+  copy="$(_project_caps_file "$1")"
+  if [[ "$_CFG_SNAP_STATE" != absent || -f "$copy" ]]; then
+    if [[ "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" != "$(_cfg_canon "$copy" "$copy")" ]]; then
+      rc=0
+    else
+      _cfg_payloads "$_CFG_SNAP" "$1"
+      ph="$_CFG_PL_H"
+      if [[ "$ph" != "$(_cfg_store_setup "$1")" ]]; then rc=0; fi
+    fi
+  fi
+  # The host variables of the project's env file, where it names any.
+  if [[ $rc -ne 0 ]]; then
+    _project_env_view "$(_project_env_file "$1" main)" main
+    if [[ -n "$_PENV_BARE" && "$_PENV_APPROVED" != 1 ]]; then rc=0; fi
+  fi
+  _cfg_snap_drop
+  _CFG_SNAP="$keep"
+  _CFG_SNAP_STATE="$keep_state"
+  return "$rc"
+}
+
+# One resolver for the project config (B-8), replacing the two of v1.6. It
+# runs once per process and project. In order: the containment of the store
+# (B-10), the upgrade (B-12), one snapshot of .cleat (B-9), its canonical form
+# against the copy, class by class. A switch approves its class. At a
+# terminal (stdin and stdout) the two questions ask about what is left,
+# unless a no was given before. Off a terminal nothing new applies and one
+# line names it. Readonly asks and says nothing. What is approved is the one
+# snapshot shown: nothing reads the file again. The snapshot stays in
+# _CFG_SNAP for the caller's warnings about the file, which drops it.
+# Afterwards _CFG_PEND_P and _CFG_PEND_S say what still waits and
+# _SETUP_DECLARED and _SETUP_TRUSTED describe the copy's setup for the box.
+_CFG_DONE=""
+_CFG_PEND_P=0
+_CFG_PEND_S=0
+_CFG_ASK_DECLINED=0
+_resolve_project_config() {              # <project> <prompt|readonly>
+  local project="$1" mode="${2:-prompt}" box="${_BOX:-main}"
+  local copy changed=0 dp=0 ds=0 envf envb names="" okn="" gate=0 rc w
+  local prop_p copy_p prop_s copy_s n_cmds pf cf
+  _SETUP_DECLARED=0
+  _SETUP_TRUSTED=0
+  [[ -n "$project" ]] || return 0
+  if [[ "$_CFG_DONE" == "$project|prompt" || "$_CFG_DONE" == "$project|$mode" ]]; then
+    _cfg_setup_state "$project" "$box"
+    return 0
+  fi
+  _CFG_DONE="$project|$mode"
+  _CFG_PEND_P=0
+  _CFG_PEND_S=0
+  _cfg_snap_drop
+  if ! _cfg_containable "$project"; then
+    [[ "$mode" == readonly ]] || _cfg_say_contained "$project"
+    return 0
+  fi
+  _cfg_migrate
+  _cfg_dir "$project"
+  if ! _cfg_snapshot "$project"; then
+    [[ "$mode" == readonly ]] || _cfg_say_refused "$project"
+    _cfg_setup_state "$project" "$box"
+    return 0
+  fi
+  copy="$(_project_caps_file "$project")"
+  envf="$(_project_env_file "$project" "$box")"
+  envb="${envf##*/}"
+  _project_env_view "$envf" "$box"
+  if [[ "$_CFG_SNAP_STATE" == absent && ! -f "$copy" && -z "$_PENV_BARE" ]]; then
+    return 0
+  fi
+  [[ -f "$copy" ]] && changed=1
+  # W9, once per project after the upgrade.
+  if [[ "$mode" != readonly ]] && _cfg_store_ok "$project" && [[ -f "$_CFG_D/carried" && ! -L "$_CFG_D/carried" ]]; then
+    w=""
+    { IFS= read -r w < "$_CFG_D/carried"; } 2>/dev/null || true
+    rm -f "$_CFG_D/carried" 2>/dev/null || true
+    if [[ -n "$w" ]]; then _ui_say info "${DIM}Carried over: $(_sanitize_repo_str "$w"). A change of them now asks first.${RESET}"; fi
+  fi
+  prop_p="$(_cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL")"
+  copy_p="$(_cfg_canon "$copy" "$_CFG_NO_APPROVAL")"
+  prop_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$_CFG_SNAP")"
+  copy_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$copy")"
+  if [[ "$mode" == readonly ]]; then
+    _cfg_payloads "$_CFG_SNAP" "$project"
+  else
+    _cfg_payloads "$_CFG_SNAP" "$project" loud
+  fi
+  [[ "$prop_p" == "$copy_p" ]] || dp=1
+  [[ "$prop_s" == "$copy_s" && "$_CFG_PL_H" == "$(_cfg_store_setup "$project")" ]] || ds=1
+  # The host variables the env file of this box asks for join class P when
+  # the env capability can be on.
+  if _cfg_env_gate "$box" "$_CFG_SNAP" "$copy"; then
+    gate=1
+    names="$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
+    okn="$(printf '%s\n' "$_PENV_OKN" | _canonical_caps)"
+    [[ "$names" == "$okn" ]] || dp=1
+  fi
+  [[ $gate -eq 1 ]] || envb=""
+  # The switches, each for its class alone (B-11). The project switch acts in
+  # readonly mode too, as it did, the setup switch only where setup can run.
+  if [[ $dp -eq 1 ]] && [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
+    _cfg_approve "$project" P "$envb" "$names" && dp=0
+  fi
+  if [[ "$mode" != readonly && $ds -eq 1 ]] && [[ "${CLEAT_TRUST_SETUP:-}" == "1" || "${_CLI_TRUST_SETUP:-0}" == "1" ]]; then
+    _cfg_approve "$project" S && ds=0
+  fi
+  if [[ "$mode" != readonly && $(( dp + ds )) -gt 0 ]]; then
+    if ! _is_interactive; then
+      # Off a terminal the approved copy runs and one line names the rest,
+      # against the copy as a switch may just have left it.
+      copy="$(_project_caps_file "$project")"
+      w="$(_cfg_kinds_differ "$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")" "$(_cfg_canon "$copy" "$copy")")"
+      if [[ $dp -eq 1 && -n "$envb" && "$names" != "$okn" ]]; then w="${w:+$w, }host variables"; fi
+      if [[ $ds -eq 1 && "$w" != *setup* ]]; then w="${w:+$w, }setup"; fi
+      _ui_say warn "Not applied from .cleat, nobody is here to approve it: ${w:-its changes}"
+      echo -e "    ${DIM}Review it at a terminal: cleat trust${RESET}"
+    elif _cfg_store_ok "$project" && [[ -f "$_CFG_D/declined" && "$_CFG_ASK_DECLINED" != 1 ]]; then
+      # After one no, no launch asks again (J f of the lead's rulings).
+      _ui_say info "${DIM}.cleat has changes you declined. Review them: cleat trust${RESET}"
+    else
+      if [[ $dp -eq 1 ]]; then
+        pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
+        cf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || cf=""
+        if [[ -n "$pf" && -n "$cf" ]]; then
+          printf '%s\n' "$prop_p" > "$pf"
+          printf '%s\n' "$copy_p" > "$cf"
+          rc=0
+          _cfg_ask_p "$pf" "$cf" "$changed" "$envb" "$names" "$okn" || rc=$?
+          case "$rc" in
+            0) _cfg_approve "$project" P "$envb" "$names" && dp=0 ;;
+            1)
+              if [[ $changed -eq 1 ]]; then
+                info "Kept the .cleat you approved. Its changes wait: ${BOLD}cleat trust${RESET}"
+              else
+                warn "Project .cleat ignored, not trusted ${DIM}(global config still applied)${RESET}"
+              fi
+              _cfg_decline "$project" ;;
+          esac
+        fi
+        rm -f "$pf" "$cf" 2>/dev/null || true
+      fi
+      if [[ $ds -eq 1 ]]; then
+        n_cmds="$(printf '%s\n' "$prop_s" | awk 'NF && !/^\[.*\]$/' | awk 'END { print NR }')"
+        rc=0
+        _cfg_ask_s "$project" "$changed" "$n_cmds" || rc=$?
+        case "$rc" in
+          0) _cfg_approve "$project" S && ds=0 ;;
+          1)
+            if [[ $changed -eq 1 ]]; then
+              info "Kept the [setup] you approved. Its changes wait: ${BOLD}cleat trust${RESET}"
+            else
+              warn "Project [setup] skipped, not approved ${DIM}(box starts without provisioning; approve later with cleat setup)${RESET}"
+            fi
+            _cfg_decline "$project" ;;
+        esac
+      fi
+    fi
+  fi
+  _CFG_PEND_P=$dp
+  _CFG_PEND_S=$ds
+  # The env view again: its approved names may have just changed.
+  _project_env_view "$envf" "$box"
+  _cfg_setup_state "$project" "$box"
+  return 0
+}
+
 # ── Workspace trust ─────────────────────────────────────────────────────────
 #
-# A project's .cleat file lives in the repo: it's untrusted input. Before
-# applying any capabilities it declares, the user must explicitly trust the
-# file. Approval is per-project, keyed by the project's absolute path, and
-# re-prompted whenever the set of requested caps changes (hash mismatch).
+# The views and hashes below describe one file. The approval itself is the
+# approved copy (see above). The trust file of v1.6 and before is read by the
+# upgrade alone (_cfg_migrate), through the hashes here.
 #
 # Global config (~/.config/cleat/config) and --cap CLI flags are always
 # trusted: the user wrote those themselves.
@@ -7680,12 +8831,9 @@ _cap_is_known() {
   return 1
 }
 
-# Everything the trust gate decides about a project's caps comes from ONE read.
-# .cleat sits in /workspace, which the box rewrites at will, and
-# _read_caps_from_file opens its path twice. Hashing, showing and applying from
-# separate reads let a box get one set checked and another applied. So the file
-# is copied once, bounded, to a private temp file outside every mount and parsed
-# there. Sets:
+# The capabilities of a project config for one box, from a file the box cannot
+# write: the approved copy, or the one snapshot of .cleat the resolver took
+# (_cfg_snapshot). Sets:
 #   _PCAPS            caps that can apply, one per line: KNOWN_CAPS names only,
 #                     even-more-dangerous removed (concept/42), no repeats
 #   _PCAPS_HASH       the trust hash of exactly that list, empty when it is empty
@@ -7694,10 +8842,6 @@ _cap_is_known() {
 #                     either of its names)
 #   _PCAPS_RM_NAME    the name the section first wrote it under
 #   _PCAPS_OF         "<file>|<box>", what this view describes
-# The copy goes through _read_bounded, so a FIFO or a device the box swaps in
-# after the -f check costs at most its time bound, and the byte cap keeps a link
-# to /dev/zero from filling the host temp directory.
-_PCAPS_READ_MAX=262144
 _PCAPS=""
 _PCAPS_HASH=""
 _PCAPS_UNKNOWN=""
@@ -7705,17 +8849,11 @@ _PCAPS_UNSAFE_RM=0
 _PCAPS_RM_NAME=""
 _PCAPS_OF=""
 _project_caps_view() {
-  local file="$1" box="$2" snap raw c seen=","
+  local file="$1" box="$2" raw c seen=","
   _PCAPS=""; _PCAPS_HASH=""; _PCAPS_UNKNOWN=""; _PCAPS_UNSAFE_RM=0; _PCAPS_RM_NAME=""
   _PCAPS_OF="$file|$box"
   [[ -f "$file" ]] || return 0
-  snap="$(mktemp "${TMPDIR:-/tmp}/cleat-caps.XXXXXX" 2>/dev/null)" || {
-    warn "Could not read ${BOLD}$(basename "$file")${RESET}: its capabilities are skipped this run" >&2
-    return 0
-  }
-  _read_bounded "$file" "$_PCAPS_READ_MAX" 2>/dev/null > "$snap" || true
-  raw="$(_read_caps_from_file "$snap" "$box" asis)"
-  rm -f "$snap"
+  raw="$(_read_caps_from_file "$file" "$box" asis)"
   while IFS= read -r c; do
     [[ -n "$c" ]] || continue
     _cap_canon "$c"
@@ -7764,15 +8902,6 @@ _trust_decision_hash() {
   printf 'caps:%s\nenv:%s' "$caps" "$names" | _md5 | awk '{print $1}'
 }
 
-# The trust hash of a project box from fresh single reads of .cleat and of its
-# env file. Call it inside $( ): it replaces the current views.
-_project_trust_hash() {
-  local project="$1" box="$2"
-  _project_caps_view "$(_project_caps_file "$project")" "$box"
-  _project_env_view "$(_project_env_file "$project" "$box")" "$box"
-  _trust_decision_hash "$_PCAPS" "$_PENV_BARE"
-}
-
 # A project cap name Cleat does not know is dropped (see _project_caps_view).
 # Say so rather than drop it silently: it is a typo or a cap this version
 # lacks. Once per file and box per run, since a launch resolves caps more than
@@ -7805,227 +8934,7 @@ _setup_payload_hash() {
   printf '%s' "$payload" | _md5 | awk '{print $1}'
 }
 
-# Look up the stored trust hash for a (project, box). Empty on miss.
-# The trust file is <path><TAB><box><TAB><hash>. Legacy two-column rows
-# (<path><TAB><hash>) are read as the "main" box (see concept/20-boxes.md).
-_trust_lookup() {
-  local project="$1" box="${2:-main}"
-  [[ -f "$CLEAT_TRUST_FILE" ]] || return 0
-  CLEAT_AWK_P="$project" CLEAT_AWK_B="$box" awk -F'\t' '
-    BEGIN { p = ENVIRON["CLEAT_AWK_P"]; b = ENVIRON["CLEAT_AWK_B"] }
-    /^#/ { next }
-    $1 != p { next }
-    NF >= 3 { if ($2 == b) { print $3; exit } ; next }
-    NF == 2 { if (b == "main") { print $2; exit } }
-  ' "$CLEAT_TRUST_FILE" 2>/dev/null
-}
-
-# Look up the stored [setup] trust hash for a (project, box). Empty on
-# miss. Unlike _trust_lookup, there is no legacy two-column case: setup
-# trust only ever exists in a 4-column row (see _trust_record), since it
-# shipped after the box-aware three-column format.
-_trust_lookup_setup() {
-  local project="$1" box="${2:-main}"
-  [[ -f "$CLEAT_TRUST_FILE" ]] || return 0
-  CLEAT_AWK_P="$project" CLEAT_AWK_B="$box" awk -F'\t' '
-    BEGIN { p = ENVIRON["CLEAT_AWK_P"]; b = ENVIRON["CLEAT_AWK_B"] }
-    /^#/ { next }
-    $1 != p { next }
-    NF >= 4 { if ($2 == b) { print $4; exit } }
-  ' "$CLEAT_TRUST_FILE" 2>/dev/null
-}
-
-# Append/update a trust entry for a (project, box). Atomic via temp+rename.
-# 0600 permissions. Refuses paths containing tab/newline/carriage-return.
-# Recording the "main" box also supersedes any legacy two-column row.
-# setup_hash is an optional 4th arg, a separate consent class from the caps
-# hash (concept/16): when non-empty the row grows to four columns (path,
-# box, caps hash or "-", setup hash); when empty/omitted the row is
-# byte-identical to the pre-[setup] three-column format, so existing
-# 3-arg callers and existing rows are untouched.
-_trust_record() {
-  # box is the optional 3rd arg so legacy 2-arg callers (project, hash) keep
-  # working with box defaulting to "main".
-  local project="$1" hash="$2" box="${3:-main}" setup_hash="${4:-}"
-  case "$project" in
-    *$'\t'*|*$'\n'*|*$'\r'*)
-      error "Refusing to trust a project path containing control characters"
-      return 1 ;;
-  esac
-  # A 3-column row needs a real caps hash (nothing else to record). A
-  # 4-column row can carry setup trust alone, with "-" standing in for an
-  # absent/untrusted caps hash (see printf below).
-  if [[ -z "$setup_hash" ]]; then
-    [[ -z "$hash" ]] && return 1
-  fi
-  mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
-  local tmp="${CLEAT_TRUST_FILE}.tmp.$$"
-  {
-    echo "# Cleat project trust file (one entry per line)"
-    echo "# <absolute-project-path><TAB><box><TAB><hash-of-canonical-caps>"
-    echo "# Legacy two-column rows (<path><TAB><hash>) are read as the 'main' box."
-    if [[ -f "$CLEAT_TRUST_FILE" ]]; then
-      CLEAT_AWK_P="$project" CLEAT_AWK_B="$box" awk -F'\t' '
-        BEGIN { p = ENVIRON["CLEAT_AWK_P"]; b = ENVIRON["CLEAT_AWK_B"] }
-    /^#/ { next }
-        NF < 2 { next }
-        {
-          if ($1 == p) {
-            if (NF >= 3 && $2 == b) next
-            if (NF == 2 && b == "main") next
-          }
-          print
-        }
-      ' "$CLEAT_TRUST_FILE"
-    fi
-    if [[ -n "$setup_hash" ]]; then
-      printf '%s\t%s\t%s\t%s\n' "$project" "$box" "${hash:--}" "$setup_hash"
-    else
-      printf '%s\t%s\t%s\n' "$project" "$box" "$hash"
-    fi
-  } > "$tmp"
-  chmod 0600 "$tmp" 2>/dev/null || true
-  mv "$tmp" "$CLEAT_TRUST_FILE"
-}
-
-# Remove a (project, box) trust entry. Silent no-op if not present. Removing
-# the "main" box also clears any legacy two-column row for the path.
-_trust_remove() {
-  local project="$1" box="${2:-main}"
-  [[ -f "$CLEAT_TRUST_FILE" ]] || return 0
-  local tmp="${CLEAT_TRUST_FILE}.tmp.$$"
-  {
-    echo "# Cleat project trust file (one entry per line)"
-    echo "# <absolute-project-path><TAB><box><TAB><hash-of-canonical-caps>"
-    echo "# Legacy two-column rows (<path><TAB><hash>) are read as the 'main' box."
-    CLEAT_AWK_P="$project" CLEAT_AWK_B="$box" awk -F'\t' '
-      BEGIN { p = ENVIRON["CLEAT_AWK_P"]; b = ENVIRON["CLEAT_AWK_B"] }
-    /^#/ { next }
-      NF < 2 { next }
-      {
-        if ($1 == p) {
-          if (NF >= 3 && $2 == b) next
-          if (NF == 2 && b == "main") next
-        }
-        print
-      }
-    ' "$CLEAT_TRUST_FILE"
-  } > "$tmp"
-  chmod 0600 "$tmp" 2>/dev/null || true
-  mv "$tmp" "$CLEAT_TRUST_FILE"
-}
-
-# List all trusted (project, box) pairs as <path><TAB><box>, one per line.
-# Legacy two-column rows surface as <path><TAB>main.
-_trust_list() {
-  [[ -f "$CLEAT_TRUST_FILE" ]] || return 0
-  awk -F'\t' '
-    /^#/ { next }
-    NF >= 3 { print $1 "\t" $2; next }
-    NF == 2 { print $1 "\t" "main" }
-  ' "$CLEAT_TRUST_FILE" 2>/dev/null
-}
-
-# Is a project trusted at its current trust hash (its caps plus the host
-# variables its env file asks for, see _trust_decision_hash)?
-# Returns 0 when trusted, 1 when not (missing entry, stale hash, or nothing to
-# trust). $2, when given, is the hash to check: the caller's single-read views
-# (see _project_caps_view, _project_env_view). Without it the hash is taken fresh.
-_is_project_trusted() {
-  local project="$1"
-  local box="${_BOX:-main}"
-  local stored current
-  stored="$(_trust_lookup "$project" "$box")"
-  [[ -z "$stored" ]] && return 1
-  if [[ $# -ge 2 ]]; then
-    current="$2"
-  else
-    current="$(_project_trust_hash "$project" "$box")"
-  fi
-  [[ -z "$current" ]] && return 1
-  [[ "$stored" == "$current" ]]
-}
-
-# Show a trust prompt and read y/n. Returns 0 on approval.
-# $1 = project path; $2..$N = capability names being requested.
-# Must only be called when _is_tty is true.
-# How to describe the thing being approved. With per-box config in ONE file, the
-# box name is the only thing distinguishing two different consent decisions, so
-# a prompt that says only "Project .cleat" is ambiguous the moment a second box
-# declares anything. Names the section when the box declares its own.
-_trust_subject() {
-  local project="$1" box="${2:-main}" kind="$3" file
-  file="$(_project_caps_file "$project")"
-  if [[ -n "$box" ]] && _cleat_section_present "$file" "box.${box}.${kind}"; then
-    printf '.cleat [box.%s.%s]' "$box" "$kind"
-  elif [[ "$box" != "main" ]]; then
-    printf '.cleat [%s] (box %s)' "$kind" "$box"
-  else
-    printf '.cleat [%s]' "$kind"
-  fi
-}
-
-_trust_prompt() {
-  local project="$1"; shift
-  # No caps at all when the decision is on env-file host variables alone.
-  local -a caps=()
-  if [[ $# -gt 0 ]]; then caps=("$@"); fi
-  # The host variables the project env file asks for, one per line, from the
-  # caller's single-read view (_resolve_project_trust sets this for the call).
-  # Empty for a caps-only decision, which keeps the prompt exactly as it was.
-  local vars="${_TRUST_PROMPT_VARS:-}"
-
-  # Detect if this is a re-prompt (stored hash exists but doesn't match).
-  local is_reprompt=0
-  [[ -n "$(_trust_lookup "$project" "${_BOX:-main}")" ]] && is_reprompt=1
-
-  # Comma-joined cap names for the notice line; docker is amber because it
-  # breaks the sandbox. Same aligned startup-prompt style (info + _ui_ask) as the
-  # image-rebuild, Claude-update, and recreate prompts, not the old notice box.
-  local cap _cap_safe _list=""
-  for cap in ${caps[@]+"${caps[@]}"}; do
-    _cap_safe="$(_sanitize_repo_str "$cap")"
-    if [[ "$cap" == "docker" ]]; then
-      _list="${_list:+$_list, }${AMBER}${_cap_safe}${RESET}"
-    else
-      _list="${_list:+$_list, }${BOLD}${_cap_safe}${RESET}"
-    fi
-  done
-
-  local ask="Trust this project's .cleat? ${DIM}(applies its caps; approve once, undo with cleat untrust)${RESET}"
-  if [[ -z "$vars" ]]; then
-    if [[ $is_reprompt -eq 1 ]]; then
-      _ui_say info "Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${_list} ${DIM}on your host${RESET}"
-    else
-      _ui_say info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
-    fi
-  else
-    # Every name is listed in full: this is what the approval covers. They
-    # passed the env-file name check, so only [A-Za-z0-9_] reaches echo -e.
-    local v _vlist="" env_base
-    while IFS= read -r v; do
-      [[ -n "$v" ]] || continue
-      _vlist="${_vlist:+$_vlist, }${BOLD}${v}${RESET}"
-    done <<< "$vars"
-    env_base="$(basename "$(_project_env_file "$project" "${_BOX:-main}")")"
-    if [[ $is_reprompt -eq 1 && -n "$_list" ]]; then
-      info "Project ${BOLD}.cleat${RESET} or ${BOLD}${env_base}${RESET} changed since you trusted it"
-    elif [[ $is_reprompt -eq 1 ]]; then
-      info "Project ${BOLD}${env_base}${RESET} changed since you trusted it"
-    fi
-    if [[ -n "$_list" ]]; then
-      _ui_say info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" caps)${RESET} requests host access: ${_list} ${DIM}(beyond the sandbox)${RESET}"
-    fi
-    _ui_say info "Project ${BOLD}${env_base}${RESET} asks for host variables: ${_vlist} ${DIM}(their values go from your shell into the box)${RESET}"
-    ask="Trust this project? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET}"
-  fi
-
-  # Default-DENY (the default is no): only an explicit yes grants the caps.
-  # Empty / EOF / no all decline, so untrusted project input never auto-applies.
-  _ui_ask n "$ask"
-}
-
-# Whether a box's [setup] will run caged (the wording of the prompt below). A box
+# Whether a box's [setup] will run caged (the wording of its question). A box
 # that exists was made caged: the resolution checked its label. One not made
 # yet is caged only where a caged create can succeed. Probes silenced.
 _egress_setup_will_cage() {              # <cname> <mode>
@@ -8035,74 +8944,10 @@ _egress_setup_will_cage() {              # <cname> <mode>
   ( _egress_interlocks "$2" ) >/dev/null 2>&1
 }
 
-# Show the [setup] consent prompt and read y/n. Returns 0 on approval.
-# A separate consent class from _trust_prompt (concept/16): approving caps
-# never approves this, and vice versa.
-# $1 = project path, $2 = the built payload (for the preview), $3 = the
-# number of declared [setup] entries (before script-directive expansion).
-# Must only be called when _is_tty is true.
-_setup_trust_prompt() {
-  local project="$1" payload="$2" entry_count="$3"
-
-  # Detect if this is a re-prompt (stored hash exists but doesn't match).
-  local is_reprompt=0
-  [[ -n "$(_trust_lookup_setup "$project" "${_BOX:-main}")" ]] && is_reprompt=1
-
-  if [[ $is_reprompt -eq 1 ]]; then
-    info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" setup)${RESET} setup changed since you approved it: it runs ${BOLD}${entry_count} command(s)${RESET} ${DIM}in the box as coder${RESET}"
-  else
-    local _net="full network access" _res _pcn
-    _pcn="$(container_name_for "$project" "${_BOX:-main}")"
-    # The policy's network only when the box will really be caged: made with
-    # its label, or not made yet on a validated engine that no capability
-    # interlock refuses. Anywhere else the create refuses, and after the
-    # user's cleat egress off the approved payload runs with full network.
-    if _res="$(_egress_fragment_resolution "$_pcn")" && _egress_setup_will_cage "$_pcn" "${_res%%$'\n'*}"; then
-      case "${_res%%$'\n'*}" in
-        open) _net="any TLS host, through the egress proxy" ;;
-        *) _net="network limited to this box's egress policy" ;;
-      esac
-    fi
-    info "Project ${BOLD}$(_trust_subject "$project" "${_BOX:-main}" setup)${RESET} wants to run ${BOLD}${entry_count} command(s)${RESET} ${DIM}in the box as coder (${_net})${RESET}"
-  fi
-
-  # Preview: up to the first 15 payload lines, sanitized (repo-controlled
-  # text rendered via echo -e, see _sanitize_repo_str), with a truncation
-  # note when more remain.
-  local total shown=0 line
-  total="$(printf '%s\n' "$payload" | wc -l | tr -d ' ')"
-  while IFS= read -r line && [[ $shown -lt 15 ]]; do
-    shown=$((shown + 1))
-    echo -e "      ${DIM}$(_sanitize_repo_str "$line")${RESET}"
-  done <<< "$payload"
-  if [[ $total -gt 15 ]]; then
-    echo -e "      ${DIM}… (+$((total - 15)) more lines, see: cleat setup --show)${RESET}"
-  fi
-
-  # Default-DENY (the default is no): only an explicit yes runs the commands.
-  # Empty / EOF / no all decline, so untrusted project input never auto-runs.
-  _ui_ask n "Run this project's setup commands? ${DIM}(runs once per container; approve once, undo with cleat untrust)${RESET}"
-}
-
-# Session-scoped decision cache: avoid prompting twice per invocation when
-# resolve_caps is called from multiple command paths in the same run.
-_TRUST_SESSION_DECISION=""   # "", "approved:<caps hash>", "rejected"
-_TRUST_SESSION_PROJECT=""    # the project path we decided on
-_TRUST_SESSION_BOX=""        # the box we decided on (per-box trust)
-
-# Same idea for [setup] provisioning, a separate consent class (concept/16)
-# so it gets its own session cache. The cached decision carries the hash it
-# was approved at ("approved:<hash>"): a mid-process rewrite of [setup]
-# between two resolve_caps calls must not ride an earlier approval of
-# different content, so a stale hash is treated as no cached decision.
-_SETUP_SESSION_DECISION=""   # "", "approved:<hash>", "rejected"
-_SETUP_SESSION_PROJECT=""    # the project path we decided on
-_SETUP_SESSION_BOX=""        # the box we decided on (per-box trust)
-
-# Whether the active project declares a [setup] section (0/1) and whether
-# it's currently trusted to run (0/1). Set by _resolve_setup_trust, which
-# resets both to 0 on every call: resolve_caps can run for different
-# projects within one process.
+# Whether the approved copy declares a [setup] payload for the box (0/1) and
+# whether its md5 is approved (0/1). Set by _resolve_project_config, which
+# resets both on every call: resolve_caps can run for different projects
+# within one process.
 _SETUP_DECLARED=0
 _SETUP_TRUSTED=0
 
@@ -8116,215 +8961,6 @@ _SETUP_LAST_RC=0
 # recreate-funnel double-run where a failed payload leaves no marker; see
 # _maybe_run_setup. Force runs (the `cleat setup` verb) ignore it.
 _SETUP_ATTEMPTED=""
-
-# Decide whether to apply a project's .cleat caps and resolve the host
-# variables its env file asks for: one decision for both. Sets _TRUST_SESSION_*
-# on first call for a given project. Returns 0 = apply, 1 = skip.
-# $1 = project path (must have caps or env-file host variables to decide on,
-# the caller's responsibility).
-# $2 = "prompt" (default) or "readonly" to forbid interactive prompting.
-_resolve_project_trust() {
-  local project="$1"
-  local mode="${2:-prompt}"
-  local box="${_BOX:-main}"
-  local caps_file env_file
-  caps_file="$(_project_caps_file "$project")"
-  env_file="$(_project_env_file "$project" "$box")"
-
-  # Decide on the views resolve_caps just took and will apply, so the set that
-  # is checked, shown and recorded is the set that applies. A caller with no
-  # view for this file and box gets a fresh one, still a single read.
-  [[ "$_PCAPS_OF" == "$caps_file|$box" ]] || _project_caps_view "$caps_file" "$box"
-  [[ "$_PENV_OF" == "$env_file|$box" ]] || _project_env_view "$env_file" "$box"
-  local hash="$_PCAPS_HASH"
-  # The host variables the env file asks for join the same decision. Without
-  # any the hash stays the caps hash (see _trust_decision_hash).
-  [[ -z "$_PENV_BARE" ]] || hash="$(_trust_decision_hash "$_PCAPS" "$_PENV_BARE")"
-  [[ -n "$hash" ]] || return 1
-
-  # Cached decision for this session/project/box. An approval holds only at the
-  # hash it was given for: a .cleat rewritten between two resolve_caps calls in
-  # one process (cmd_start, then a recreate through cmd_run) must not ride an
-  # approval of other caps. Same rule as _SETUP_SESSION_DECISION.
-  if [[ -n "$_TRUST_SESSION_DECISION" && "$_TRUST_SESSION_PROJECT" == "$project" && "$_TRUST_SESSION_BOX" == "$box" ]]; then
-    case "$_TRUST_SESSION_DECISION" in
-      "approved:$hash") return 0 ;;
-      rejected) return 1 ;;
-    esac
-  fi
-
-  # Already approved at this hash (per box)
-  if _is_project_trusted "$project" "$hash"; then
-    _TRUST_SESSION_DECISION="approved:$hash"
-    _TRUST_SESSION_PROJECT="$project"
-    _TRUST_SESSION_BOX="$box"
-    return 0
-  fi
-
-  # Explicit non-interactive opt-in
-  if [[ "${CLEAT_TRUST_PROJECT:-}" == "1" || "${_CLI_TRUST_PROJECT:-0}" == "1" ]]; then
-    # Preserve any existing [setup] trust (col4): approving caps never
-    # creates setup trust, and passing through an empty lookup is exactly
-    # that (a no-op 4th arg keeps the row 3-column, see _trust_record).
-    _trust_record "$project" "$hash" "$box" "$(_trust_lookup_setup "$project" "$box")" || true
-    _TRUST_SESSION_DECISION="approved:$hash"
-    _TRUST_SESSION_PROJECT="$project"
-    _TRUST_SESSION_BOX="$box"
-    return 0
-  fi
-
-  # Read-only contexts never prompt (e.g. cleat status)
-  [[ "$mode" == "readonly" ]] && return 1
-
-  # Interactive prompt
-  if _is_tty; then
-    # The prompt lists the view's caps and a yes records the view's hash, both
-    # from the one read taken before the prompt. Hashing after the answer came
-    # back recorded a .cleat rewritten while the user read the prompt, and a
-    # second read before it could differ from the list on screen. Either way
-    # the user approved one set and the store remembered another, with no
-    # re-prompt next run, and the writer can be the sandboxed agent itself.
-    local -a req_caps=()
-    local c
-    while IFS= read -r c; do [[ -n "$c" ]] && req_caps+=("$c"); done <<< "$_PCAPS"
-    # The prompt lists the env view's host variables too, from the same read.
-    local _TRUST_PROMPT_VARS="$_PENV_BARE"
-    if _trust_prompt "$project" ${req_caps[@]+"${req_caps[@]}"}; then
-      # Preserve any existing [setup] trust (col4): see the opt-in branch
-      # above, same reasoning.
-      _trust_record "$project" "$hash" "$box" "$(_trust_lookup_setup "$project" "$box")" || true
-      _TRUST_SESSION_DECISION="approved:$hash"
-      _TRUST_SESSION_PROJECT="$project"
-      _TRUST_SESSION_BOX="$box"
-      return 0
-    else
-      # A decision on host variables alone says so where they are skipped
-      # (_warn_project_env_view), once.
-      if [[ -n "$_PCAPS" ]]; then
-        warn "Project .cleat ignored, not trusted ${DIM}(global config still applied)${RESET}"
-      fi
-      _TRUST_SESSION_DECISION="rejected"
-      _TRUST_SESSION_PROJECT="$project"
-      _TRUST_SESSION_BOX="$box"
-      return 1
-    fi
-  fi
-
-  # Non-TTY, no explicit opt-in: default-deny with an informational warning
-  if [[ -n "$_PCAPS" ]]; then
-    warn "Project .cleat skipped in non-interactive mode ${DIM}(pass --trust-project or set CLEAT_TRUST_PROJECT=1 to approve)${RESET}"
-  fi
-  _TRUST_SESSION_DECISION="rejected"
-  _TRUST_SESSION_PROJECT="$project"
-  _TRUST_SESSION_BOX="$box"
-  return 1
-}
-
-# Decide whether to run a project's [setup] provisioning. Sets
-# _SETUP_DECLARED and _SETUP_TRUSTED (0/1). Never aborts resolve_caps:
-# callers use `_resolve_setup_trust ... || true`. A separate consent class
-# from _resolve_project_trust (concept/16): approving caps never approves
-# setup, and vice versa.
-# $1 = project path. $2 = "prompt" (default) or "readonly" to forbid
-# interactive prompting (box is read from ${_BOX:-main}).
-_resolve_setup_trust() {
-  local project="$1"
-  local mode="${2:-prompt}"
-  local box="${_BOX:-main}"
-  # resolve_caps can run for different projects within one process.
-  _SETUP_DECLARED=0
-  _SETUP_TRUSTED=0
-
-  # Same no-project guard as the caps block in resolve_caps: an empty
-  # project would otherwise resolve to a root-level /.cleat.
-  [[ -n "$project" ]] || return 0
-
-  local caps_file
-  caps_file="$(_project_caps_file "$project")"
-  [[ -f "$caps_file" ]] || return 0
-
-  local payload
-  if [[ "$mode" == "readonly" ]]; then
-    # Read-only contexts (cleat status) stay fully silent, so swallow the
-    # builder's diagnostic about a bad script directive too. cleat setup
-    # --show re-surfaces the specific error loudly itself.
-    if ! payload="$(_build_setup_payload "$project" "$box" 2>/dev/null)"; then
-      return 0
-    fi
-  else
-    # _build_setup_payload already warned about the specific bad directive.
-    # A broken [setup] section skips provisioning loudly, it never aborts
-    # the session.
-    if ! payload="$(_build_setup_payload "$project" "$box")"; then
-      return 0
-    fi
-  fi
-  [[ -z "$payload" ]] && return 0
-  _SETUP_DECLARED=1
-
-  local hash
-  hash="$(_setup_payload_hash "$payload")"
-
-  # Already approved at the current hash (per box)
-  local stored
-  stored="$(_trust_lookup_setup "$project" "$box")"
-  if [[ -n "$stored" && "$stored" == "$hash" ]]; then
-    _SETUP_TRUSTED=1
-    return 0
-  fi
-
-  # Cached decision for this session/project/box. Only honored when the
-  # cached hash still matches the current one: a rewrite of [setup]
-  # mid-process must not ride an earlier approval of different content.
-  if [[ -n "$_SETUP_SESSION_DECISION" && "$_SETUP_SESSION_PROJECT" == "$project" && "$_SETUP_SESSION_BOX" == "$box" ]]; then
-    case "$_SETUP_SESSION_DECISION" in
-      "approved:$hash") _SETUP_TRUSTED=1; return 0 ;;
-      rejected) return 0 ;;
-    esac
-  fi
-
-  # Read-only contexts never prompt or warn (e.g. cleat status)
-  [[ "$mode" == "readonly" ]] && return 0
-
-  # Explicit non-interactive opt-in
-  if [[ "${CLEAT_TRUST_SETUP:-}" == "1" || "${_CLI_TRUST_SETUP:-0}" == "1" ]]; then
-    # Preserve the existing caps hash (never recompute it here: approving
-    # setup never approves caps); "-" when there's none.
-    _trust_record "$project" "$(_trust_lookup "$project" "$box")" "$box" "$hash" || true
-    _SETUP_SESSION_DECISION="approved:$hash"
-    _SETUP_SESSION_PROJECT="$project"
-    _SETUP_SESSION_BOX="$box"
-    _SETUP_TRUSTED=1
-    return 0
-  fi
-
-  # Interactive prompt
-  if _is_tty; then
-    local entry_count
-    entry_count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d ' ')"
-    if _setup_trust_prompt "$project" "$payload" "$entry_count"; then
-      _trust_record "$project" "$(_trust_lookup "$project" "$box")" "$box" "$hash" || true
-      _SETUP_SESSION_DECISION="approved:$hash"
-      _SETUP_SESSION_PROJECT="$project"
-      _SETUP_SESSION_BOX="$box"
-      _SETUP_TRUSTED=1
-      return 0
-    else
-      warn "Project [setup] skipped, not approved ${DIM}(box starts without provisioning; approve later with cleat setup)${RESET}"
-      _SETUP_SESSION_DECISION="rejected"
-      _SETUP_SESSION_PROJECT="$project"
-      _SETUP_SESSION_BOX="$box"
-      return 0
-    fi
-  fi
-
-  # Non-TTY, no explicit opt-in: default-deny with an informational warning
-  warn "Project [setup] skipped in non-interactive mode ${DIM}(set CLEAT_TRUST_SETUP=1 or pass --trust-setup to approve)${RESET}"
-  _SETUP_SESSION_DECISION="rejected"
-  _SETUP_SESSION_PROJECT="$project"
-  _SETUP_SESSION_BOX="$box"
-  return 0
-}
 
 # Guard: warn about each unhandled `[...]` section in a .cleat/global config
 # at most once per file per process (no assoc arrays, bash 3.2: a
@@ -8343,7 +8979,7 @@ _WARNED_UNSAFE_RM_FILES=""
 # kits). A section valid in the OTHER scope gets its own hint, so it reads
 # as "wrong file" rather than "ignored".
 _warn_unknown_cleat_sections() {
-  local file="$1" scope="$2"
+  local file="$1" scope="$2" shown_as="${3:-}"
   [[ -f "$file" && -r "$file" ]] || return 0
   case "$_WARNED_SECTIONS_FILES" in
     *"|$file|"*) return 0 ;;
@@ -8351,7 +8987,8 @@ _warn_unknown_cleat_sections() {
   _WARNED_SECTIONS_FILES="${_WARNED_SECTIONS_FILES}|$file|"
 
   local base seen="" _bn _bk
-  base="$(basename "$file")"
+  # A snapshot speaks for the file it was taken of, under that file's name.
+  base="${shown_as:-$(basename "$file")}"
   local line name
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
@@ -8378,6 +9015,11 @@ _warn_unknown_cleat_sections() {
           # policy the caged agent can author is not a policy (concept/46).
           egress|box.*.egress)
             warn "Section [$(_sanitize_repo_str "$name")] in .cleat is ignored ${DIM}(egress policy is global: ${BOLD}cleat egress${RESET}${DIM})${RESET}"
+            continue ;;
+          # Ports from a project file come in a later round, with a question
+          # of their own. Until then the approved copy never holds them.
+          ports|box.*.ports)
+            _ui_say info "${DIM}[$(_sanitize_repo_str "$name")] in .cleat is not read yet. Open a port with: cleat open <port>${RESET}"
             continue ;;
         esac
         # Per-box sections. The name AND the kind are both validated, so
@@ -8439,22 +9081,19 @@ resolve_caps() {
   global_caps="$(_read_caps_from_file "$CLEAT_GLOBAL_CONFIG")"
   [[ -f "$CLEAT_GLOBAL_CONFIG" ]] && _warn_unknown_cleat_sections "$CLEAT_GLOBAL_CONFIG" global || true
 
-  # 2. Project config, gated by workspace trust. A .cleat file sitting in
-  # the repo is untrusted input. Apply its caps only if the user has
-  # approved this project (either a persistent trust record, a one-off
-  # --trust-project flag, or an interactive "y" to the prompt).
-  # The box's cap file REPLACES .cleat (no merge): .cleat.<box> if present,
-  # else .cleat; main always uses .cleat. See concept/20-boxes.md.
+  # 2. Project config: the approved copy (concept/16). The resolver compares
+  # one snapshot of .cleat with the copy and asks about a change of meaning or
+  # applies a switch. It leaves the snapshot for the warnings below, which
+  # speak about the file. What applies is read from the copy alone.
   local project_caps=""
-  _PENV_APPROVED=0
+  _PCAPS_APPLIED=0
   if [[ -n "$project" ]]; then
     local caps_file
-    caps_file="$(_project_caps_file "$project")"
-    [[ -f "$caps_file" ]] && _warn_unknown_cleat_sections "$caps_file" project || true
-    # One read decides it all: the caps hashed, shown and applied below are
-    # the same bytes (see _project_caps_view). A missing .cleat is an empty view.
-    _project_caps_view "$caps_file" "$box"
-    if [[ -f "$caps_file" ]]; then
+    caps_file="$(_project_proposal_file "$project")"
+    _resolve_project_config "$project" "$trust_mode"
+    [[ "$_CFG_SNAP_STATE" == ok ]] && _warn_unknown_cleat_sections "$_CFG_SNAP" project .cleat || true
+    if [[ "$_CFG_SNAP_STATE" == ok ]]; then
+      _project_caps_view "$_CFG_SNAP" "$box"
       # even-more-dangerous disarms the box's delete-safety guard. The caged agent
       # can write .cleat in its own workspace. A project file must NEVER grant it, not
       # even a trusted one: the view strips it, so the only sources are the user's
@@ -8471,33 +9110,19 @@ resolve_caps() {
         esac
       fi
       _warn_unknown_project_caps "$caps_file" "$box" "$_PCAPS_UNKNOWN"
+      _warn_invalid_project_resources "$_CFG_SNAP" "$box"
     fi
-    # The host variables the project env file asks for (bare names) are part of
-    # the same decision, from the same kind of single read (_project_env_view).
-    # They count only when the env cap can be on this launch: from the global
-    # config, a --cap flag or these very caps. Otherwise the file is never read
-    # and there is nothing to ask about.
+    _cfg_snap_drop
+    # What applies: the approved copy. The host variables of the env file
+    # pass by their membership in its approved names (_project_env_view).
+    _project_caps_view "$(_project_caps_file "$project")" "$box"
+    project_caps="$_PCAPS"
+    if [[ -n "$project_caps" ]]; then _PCAPS_APPLIED=1; fi
     _project_env_view "$(_project_env_file "$project" "$box")" "$box"
-    local _env_asks=0 _c
-    if [[ -n "$_PENV_BARE" ]]; then
-      while IFS= read -r _c; do
-        if [[ "$_c" == env ]]; then _env_asks=1; fi
-      done <<< "${global_caps}"$'\n'"${_PCAPS}"
-      for _c in ${_CLI_CAPS[@]+"${_CLI_CAPS[@]}"}; do
-        if [[ "$_c" == env ]]; then _env_asks=1; fi
-      done
-    fi
-    if [[ -n "$_PCAPS" || $_env_asks -eq 1 ]]; then
-      if _resolve_project_trust "$project" "$trust_mode"; then
-        project_caps="$_PCAPS"
-        _PENV_APPROVED=1
-      fi
-    fi
+  else
+    _SETUP_DECLARED=0
+    _SETUP_TRUSTED=0
   fi
-
-  # [setup] provisioning trust is a separate consent class from caps trust
-  # (concept/16); never let a bad/untrusted [setup] section abort resolve.
-  _resolve_setup_trust "$project" "$trust_mode" || true
 
   # 3. Merge: global + project (union, deduplicated)
   local seen=""
@@ -8733,17 +9358,22 @@ _parse_env_file() {
 #                   bare NAME (already name-checked by _parse_env_file)
 #   _PENV_BARE      the bare names, sorted, no repeats, one per line
 #   _PENV_LINK      1 when the file is a symlink and was not read
-#   _PENV_APPROVED  1 once resolve_caps' trust decision approved _PENV_BARE
+#   _PENV_OKN       the names the approved copy of the project approved for
+#                   this env file, one per line (_cfg_env_names). A bare name
+#                   resolves only by its membership here
+#   _PENV_APPROVED  1 when every bare name of the file is in _PENV_OKN
 #   _PENV_OF        "<file>|<box>", what this view describes
 _PENV=""
 _PENV_BARE=""
 _PENV_LINK=0
 _PENV_APPROVED=0
+_PENV_OKN=""
 _PENV_OF=""
 _project_env_view() {
-  local file="$1" box="$2" snap
+  local file="$1" box="$2" snap n
   _PENV=""; _PENV_BARE=""; _PENV_LINK=0; _PENV_APPROVED=0
   _PENV_OF="$file|$box"
+  _PENV_OKN="$(_cfg_env_names "${file%/*}" "${file##*/}")"
   if [[ -L "$file" ]]; then
     _PENV_LINK=1
     return 0
@@ -8758,6 +9388,11 @@ _project_env_view() {
   rm -f "$snap"
   [[ -n "$_PENV" ]] || return 0
   _PENV_BARE="$(printf '%s\n' "$_PENV" | awk 'NF && index($0, "=") == 0' | LC_ALL=C sort -u)"
+  _PENV_APPROVED=1
+  while IFS= read -r n; do
+    [[ -n "$n" ]] || continue
+    case $'\n'"$_PENV_OKN"$'\n' in *$'\n'"$n"$'\n'*) ;; *) _PENV_APPROVED=0 ;; esac
+  done <<< "$_PENV_BARE"
 }
 
 # Make sure the env view describes this project's env file for the current box.
@@ -8781,7 +9416,7 @@ _project_env_lines() {
       printf '%s\n' "$e"
       continue
     fi
-    [[ "$_PENV_APPROVED" == 1 ]] || continue
+    case $'\n'"$_PENV_OKN"$'\n' in *$'\n'"$e"$'\n'*) ;; *) continue ;; esac
     [[ "$e" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || continue
     _cleat_user_value "$e"
     val="$_CLEAT_UV"
@@ -8812,6 +9447,7 @@ _warn_project_env_view() {
   _WARNED_PROJECT_ENV="${_WARNED_PROJECT_ENV}|$file|$box|"
   while IFS= read -r n; do
     [[ -n "$n" ]] || continue
+    case $'\n'"$_PENV_OKN"$'\n' in *$'\n'"$n"$'\n'*) continue ;; esac
     count=$((count + 1))
     if [[ $count -le 5 ]]; then
       shown="${shown:+$shown, }${n:0:64}"
@@ -16584,7 +17220,7 @@ _egress_detect_packs() {                 # <project>
     _cand+="pypi:suggest "
   fi
   [ -f "$project/Cargo.toml" ] && _cand+="rust:suggest "
-  _BOX=main _resolve_setup_trust "$project" readonly || true
+  _cfg_setup_state "$project" main
   if [ "${_SETUP_DECLARED:-0}" = 1 ]; then
     if [ "${_SETUP_TRUSTED:-0}" = 1 ]; then
       _cand+="apt-debian:tick apt-image-extras:tick "
@@ -25610,8 +26246,8 @@ _egress_writer_interlock() {             # <effective mode>
   return 1
 }
 
-# The refusal itself. resolve_caps has just run, so _PCAPS is the project's
-# view and _PENV_APPROVED says whether it applied.
+# The refusal itself. resolve_caps has just run, so _PCAPS is the view of the
+# approved copy and _PCAPS_APPLIED says whether it applied.
 _egress_cap_refusal() {                  # <project> <cap>...
   local project="$1" c names="" box="${_BOX:-main}" global cmd
   shift
@@ -25632,10 +26268,10 @@ _egress_cap_refusal() {                  # <project> <cap>...
     if _egress_nl_has "$c" "$global"; then
       echo -e "      It is on in your global config. Turn it off:  ${BOLD}cleat config --disable ${c}${RESET}"
     fi
-    if [ "${_PENV_APPROVED:-0}" = 1 ] && _egress_nl_has "$c" "${_PCAPS%$'\n'}"; then
+    if [ "${_PCAPS_APPLIED:-0}" = 1 ] && _egress_nl_has "$c" "${_PCAPS%$'\n'}"; then
       # A box's own section, main's included, replaces [caps] for that box,
       # so it is the section the command must edit.
-      if _cleat_section_present "$project/.cleat" "box.${box}.caps"; then
+      if _cleat_section_present "$(_project_caps_file "$project")" "box.${box}.caps"; then
         cmd="cleat config ${box} --disable ${c}"
         echo -e "      It is on for box $(_sessions_safe_str "$box") in this project's .cleat. Turn it off:  ${BOLD}${cmd}${RESET}"
       else
@@ -27191,10 +27827,9 @@ _maybe_run_setup() {
     esac
   fi
 
-  # TOCTOU close: rebuild the payload from disk right now and re-hash it, so
-  # the bytes that run are byte-identical to what was approved, never a
-  # rewrite an in-box agent made to /workspace/.cleat between approval (in
-  # resolve_caps, earlier in this invocation) and this exec.
+  # TOCTOU close: rebuild the payload from the approved copy and the script
+  # files right now and re-hash it, so the bytes that run are the bytes that
+  # were approved, never a script an in-box agent rewrote since.
   local payload
   payload="$(_build_setup_payload "$project" "$box")" || {
     # _build_setup_payload already warned about the specific bad directive.
@@ -27203,10 +27838,9 @@ _maybe_run_setup() {
   }
   [[ -z "$payload" ]] && return 0
 
-  local hash stored
+  local hash
   hash="$(_setup_payload_hash "$payload")"
-  stored="$(_trust_lookup_setup "$project" "$box")"
-  [[ "$hash" == "$stored" ]] || {
+  _cfg_setup_approved "$project" "$hash" || {
     warn "Project [setup] changed since it was approved, skipped ${DIM}(run a cleat command again to review and approve)${RESET}"
     return 0
   }
@@ -27231,7 +27865,7 @@ _maybe_run_setup() {
   local caps_file count
   caps_file="$(_project_caps_file "$project")"
   count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d ' ')"
-  info "Running project setup ${DIM}(${count} command(s), [setup] in $(basename "$caps_file"))${RESET}"
+  info "Running project setup ${DIM}(${count} command(s), [setup] in .cleat)${RESET}"
 
   # Stage the payload into a file in the box, then run that file rather than
   # feeding it on stdin. Two reasons, both about correctness of the exit
@@ -42140,6 +42774,139 @@ _config_load_resource() {
   fi
 }
 
+# ── A change made through cleat config (B-13 of round C) ────────────────────
+#
+# A write of cleat config to a project's .cleat is the user's: the same edit
+# goes into the file and into the approved copy, each on its own content. The
+# edit is what the user asked for, kept as notes while the file is written: a
+# capability enabled or disabled (_cfg_edit_note add or del), a whole list
+# written by the generate (put), a memory or cpus set or cleared (res). The
+# editor notes the rows whose tick or value changed between its load and its
+# save. _cfg_edit_end applies the notes to the copy in the order they were
+# made. Neither the project file nor any read of it is the edit: the box can
+# write that file at any moment, so a line it wrote or took out before, during
+# or after the write is never approved and never kept approved. A line the
+# box wrote in the same section stays pending. Setup is never edited by
+# cleat config.
+_CFG_EDIT_ON=0
+_CFG_EDIT_DIR=""
+_cfg_edit_begin() {                      # <project> <config file>
+  _CFG_EDIT_ON=0
+  _CFG_EDIT_DIR=""
+  [[ -n "$1" && "$2" == "$(_project_proposal_file "$1")" ]] || return 0
+  mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
+  _CFG_EDIT_DIR="$(mktemp -d "$CLEAT_CONFIG_DIR/.edit.XXXXXX" 2>/dev/null)" || { _CFG_EDIT_DIR=""; return 0; }
+  _CFG_EDIT_ON=1
+}
+
+# One change the user made, kept while an edit of a project's .cleat is on:
+# add or del <name> in the capabilities of <section>, put the whole list
+# <names> (comma separated) there, or res <key> <value> in a resources
+# section (an empty value clears the key). Always rc 0.
+_cfg_edit_note() {                       # <op> <section> <name|names|key> [value]
+  [[ "$_CFG_EDIT_ON" == 1 && -n "$_CFG_EDIT_DIR" && -d "$_CFG_EDIT_DIR" ]] || return 0
+  printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" >> "$_CFG_EDIT_DIR/notes" 2>/dev/null || true
+  return 0
+}
+
+# The editor's rows as loaded: what its save compares the rows with, so that
+# only a row the user turned is approved. Set by each load of the editor for
+# <file> and <box>, spent by the save.
+_CFG_BASE_ON=0
+_CFG_BASE_FILE=""
+_CFG_BASE_BOX=""
+_CFG_BASE_CAPS=""
+_CFG_BASE_MEM=""
+_CFG_BASE_CPUS=""
+_config_base_set() {                     # <file> <box> <caps,> <memory> <cpus>
+  _CFG_BASE_ON=1
+  _CFG_BASE_FILE="$1"
+  _CFG_BASE_BOX="$2"
+  _CFG_BASE_CAPS="$3"
+  _CFG_BASE_MEM="$4"
+  _CFG_BASE_CPUS="$5"
+  case "$_CFG_BASE_MEM" in default|all) _CFG_BASE_MEM="" ;; esac
+  case "$_CFG_BASE_CPUS" in default|all) _CFG_BASE_CPUS="" ;; esac
+  return 0
+}
+
+_cfg_edit_end() {                        # <project> <config file>
+  local project="$1" dir st copy op s nm v b cur new base
+  [[ "$_CFG_EDIT_ON" == 1 ]] || return 0
+  _CFG_EDIT_ON=0
+  dir="$_CFG_EDIT_DIR"
+  _CFG_EDIT_DIR=""
+  [[ -n "$dir" && -d "$dir" ]] || return 0
+  if [[ ! -s "$dir/notes" ]]; then
+    rm -rf "$dir" 2>/dev/null || true
+    return 0
+  fi
+  _cfg_migrate
+  if ! _cfg_containable "$project"; then
+    _cfg_say_contained "$project"
+    rm -rf "$dir" 2>/dev/null || true
+    return 0
+  fi
+  if ! st="$(_cfg_stage "$project" 1)"; then
+    rm -rf "$dir" 2>/dev/null || true
+    return 0
+  fi
+  copy="$st/config"
+  [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
+  # Each change in the order it was made, on the copy alone.
+  while IFS=$'\t' read -r op s nm v; do
+    case "$s" in
+      caps|box.*.caps|resources|box.*.resources) ;;
+      *) continue ;;
+    esac
+    if [[ "$op" == res ]]; then
+      case "$s" in *resources) ;; *) continue ;; esac
+      case "$nm" in memory|cpus) ;; *) continue ;; esac
+      cur="$(_cfg_sec "$copy" "$s")" || cur=""
+      cur="$(printf '%s\n' "$cur" | CLEAT_AWK_K="$nm" awk -F' = ' 'NF && $1 != ENVIRON["CLEAT_AWK_K"]')"
+      if [[ -n "$v" ]]; then cur="${cur:+$cur$'\n'}$nm = $v"; fi
+      if [[ -n "$cur" ]]; then _cfg_sec_put "$copy" "$s" "$cur"; else _cfg_sec_put "$copy" "$s" __drop__; fi
+      continue
+    fi
+    case "$s" in *caps) ;; *) continue ;; esac
+    b=""
+    case "$s" in box.*) b="${s#box.}"; b="${b%.*}" ;; esac
+    # A box with no section of its own in the copy starts from what it
+    # inherits there.
+    if ! cur="$(_cfg_sec "$copy" "$s")"; then
+      cur=""
+      if [[ -n "$b" ]]; then cur="$(_cfg_sec "$copy" caps)" || cur=""; fi
+    fi
+    case "$op" in
+      add) new="$(printf '%s\n%s\n' "$cur" "$nm" | awk 'NF' | LC_ALL=C sort -u)" ;;
+      del) new="$(_cfg_nl_minus "$cur" "$nm")" ;;
+      put) new="$(printf '%s\n' "${nm//,/$'\n'}" | awk 'NF' | LC_ALL=C sort -u)" ;;
+      *) continue ;;
+    esac
+    if [[ -z "$b" ]]; then
+      if [[ -n "$new" ]]; then _cfg_sec_put "$copy" "$s" "$new"; else _cfg_sec_put "$copy" "$s" __drop__; fi
+      continue
+    fi
+    # A box whose list is what it inherits inherits again, as the writer of
+    # the file has it. An empty list stays: it is a lockdown.
+    base="$(_cfg_sec "$copy" caps)" || base=""
+    base="$(printf '%s\n' "$base" | awk 'NF' | LC_ALL=C sort -u)"
+    new="$(printf '%s\n' "$new" | awk 'NF' | LC_ALL=C sort -u)"
+    if [[ -n "$new" && "$new" == "$base" ]]; then
+      _cfg_sec_put "$copy" "$s" __drop__
+    else
+      _cfg_sec_put "$copy" "$s" "$new"
+    fi
+  done < "$dir/notes"
+  rm -rf "$dir" 2>/dev/null || true
+  if ! ( umask 077 && _cfg_canon "$copy" "$copy" > "$copy.c" && mv -f "$copy.c" "$copy" ) 2>/dev/null; then
+    rm -rf "$st" 2>/dev/null || true
+    return 0
+  fi
+  _cfg_commit "$project" "$st" || true
+  return 0
+}
+
 # Persist the editor state to the scope file (caps + resources, both section
 # preserving), then, in global scope with the generate row on, offer to stamp a
 # project ./.cleat. project is resolved ONCE by cmd_config and threaded through so
@@ -42172,8 +42939,26 @@ _config_editor_save() {
   case "$mem_w" in default|all) mem_w="" ;; esac
   case "$cpu_w" in default|all) cpu_w="" ;; esac
 
+  _cfg_edit_begin "$project" "$config_file"
   _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
   _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w" || return 1
+  # What the copy takes: the rows the user turned since the editor loaded
+  # them. A save with no load of this file and box approves nothing.
+  if [[ "$_CFG_BASE_ON" == 1 && "$_CFG_BASE_FILE" == "$config_file" && "$_CFG_BASE_BOX" == "$_ebox" ]]; then
+    local _efin=",${final_caps[*]+${final_caps[*]}},"
+    _efin="${_efin// /,}"
+    for cap in "${KNOWN_CAPS[@]}"; do
+      case ",${_CFG_BASE_CAPS},|${_efin}" in
+        *,"$cap",*"|"*,"$cap",*) ;;
+        *,"$cap",*"|"*) _cfg_edit_note del "$_esec_caps" "$cap" ;;
+        *"|"*,"$cap",*) _cfg_edit_note add "$_esec_caps" "$cap" ;;
+      esac
+    done
+    if [[ "$mem_w" != "$_CFG_BASE_MEM" ]]; then _cfg_edit_note res "$_esec_res" memory "$mem_w"; fi
+    if [[ "$cpu_w" != "$_CFG_BASE_CPUS" ]]; then _cfg_edit_note res "$_esec_res" cpus "$cpu_w"; fi
+  fi
+  _CFG_BASE_ON=0
+  _cfg_edit_end "$project" "$config_file"
   _config_note_sections_version "$config_file"
   # The home directory as ~ through the kit's helper. ${file/#$HOME/~} shows
   # ~ on bash 3.2 and the whole path on bash 4 and later, which expand the
@@ -42246,6 +43031,7 @@ _config_load() {                         # <config file> <scope> <project>
     _CFG_WHAT="capabilities + resources"
     _CFG_CTX+=("A project .cleat caps memory at ${_PROJECT_MEM_CAP_GB} GB. Raise it in the global config.")
     if _egress_project_ignores "$config_file"; then _CFG_CTX+=("$_EGRESS_IGNORED_NOTE"); fi
+    if [[ -n "$project" ]] && _cfg_pending "$project"; then _CFG_CTX+=(".cleat has changes you have not approved. cleat trust shows them."); fi
   fi
 
   # The capabilities with what each does and the ticks the file holds. Read
@@ -42290,6 +43076,8 @@ _config_load() {                         # <config file> <scope> <project>
   _config_ring mem "${pair%%$'\t'*}" "${pair#*$'\t'}" $mem_ring
   pair="$(_config_load_resource "$config_file" cpus all "$cpu_ring" "$_box_scope")"
   _config_ring cpu "${pair%%$'\t'*}" "${pair#*$'\t'}" $cpu_ring
+  _config_ticked
+  _config_base_set "$config_file" "$_box_scope" "$_CFG_T" "${_CFG_MEM[_CFG_MI]}" "${_CFG_CPU[_CFG_CI]}"
 
   # The Egress row's tick as loaded and as it stands. Nothing is written
   # before enter. Then only the egress flow the save hands off to writes it.
@@ -42414,7 +43202,8 @@ _generate_project_cleat() {
   local project="$1" memory="$2" cpus="$3"
   shift 3
   local caps=("$@")
-  local file="${project}/.cleat"
+  local file
+  file="$(_project_proposal_file "$project")"
 
   # Fresh means nothing holds the name. A dangling link is not fresh: the
   # writers below refuse it, where `> "$file"` created the file it names.
@@ -42437,8 +43226,8 @@ _generate_project_cleat() {
 # is an outward-facing write of a file the user is told to commit and share, so it
 # is gated behind an explicit default-DENY confirm that spells out exactly which
 # caps land in it (docker called out in amber: it hands over the host once trusted).
-# We never auto-trust and never offer `cleat trust` here: trust is a separate,
-# next-run ritual (and cmd_trust would also approve any pre-existing [setup]).
+# What it writes is the user's edit and is approved as written (B-13 of round
+# C, concept/16): any [setup] or other line already in the file stays pending.
 _config_generate_project() {
   local project="$1" memory="$2" cpus="$3"
   shift 3
@@ -42448,7 +43237,8 @@ _config_generate_project() {
   for _gc in "$@"; do
     case "$_gc" in even-more-dangerous) ;; *) caps+=("$_gc") ;; esac
   done
-  local target="${project}/.cleat"
+  local target
+  target="$(_project_proposal_file "$project")"
 
   case "$project" in
     ""|"/"|"$HOME")
@@ -42499,9 +43289,14 @@ _config_generate_project() {
   fi
   echo ""
   if _ui_ask n "Write this .cleat?"; then
+    _cfg_edit_begin "$project" "$target"
     _generate_project_cleat "$project" "$memory" "$cpus" "${caps[@]+"${caps[@]}"}" || return 1
+    _cfg_edit_note put caps "$(IFS=,; printf '%s' "${caps[*]+${caps[*]}}")"
+    _cfg_edit_note res resources memory "$memory"
+    _cfg_edit_note res resources cpus "$cpus"
+    _cfg_edit_end "$project" "$target"
     success "Wrote ${target}"
-    info "Its capabilities apply after you approve it on the next run ${DIM}(or cleat trust)${RESET}"
+    info "Approved as written. It applies from the next start of the project."
   else
     info "Skipped .cleat"
   fi
@@ -42565,6 +43360,7 @@ _config_picker_text() {
     # at all. It therefore needs the VM size just as much as the TUI does, or a
     # piped `memory 64g` saves a whole-VM ceiling in silence.
     vm_gb="$(_config_vm_gb)"
+    _config_base_set "$config_file" "$_box_scope" "$_active" "$mem" "$cpus"
   fi
 
   if [[ "$scope" == "project" ]]; then
@@ -42741,10 +43537,10 @@ cmd_config() {
     # rather than getting a whole separate file, which is what retired the
     # strip-the-box footgun: writing [box.B.resources] cannot remove [caps] or
     # [setup], because there is no whole-file replacement to trigger.
-    config_file="${project}/.cleat"
+    config_file="$(_project_proposal_file "$project")"
     _warn_legacy_box_file "$project" "$box"
   elif [[ "$scope" == "project" ]]; then
-    config_file="${project}/.cleat"
+    config_file="$(_project_proposal_file "$project")"
   else
     config_file="$CLEAT_GLOBAL_CONFIG"
   fi
@@ -42782,19 +43578,21 @@ cmd_config() {
     echo ""
     # Resources declared in THIS scope's file (empty reads as the effective default).
     # `|| true` keeps a strict-mode caller safe on a bare command-substitution assign.
-    local _lm _lc _lmsrc="" _lcsrc="" _lcapsrc=""
-    _lm="$(_read_resource_from_file "$config_file" memory "$_box_scope" || true)"
-    _lc="$(_read_resource_from_file "$config_file" cpus "$_box_scope" || true)"
+    local _lm _lc _lmsrc="" _lcsrc="" _lcapsrc="" _lf="$config_file"
+    # A project's values are what is in force: the approved copy.
+    if [[ "$scope" == project ]]; then _lf="$_proj_caps_file"; fi
+    _lm="$(_read_resource_from_file "$_lf" memory "$_box_scope" || true)"
+    _lc="$(_read_resource_from_file "$_lf" cpus "$_box_scope" || true)"
     # Which of these the BOX declares and which it inherits. A box view that
     # shows only values cannot be told apart from the project's own, and the
     # difference decides whether a later project edit reaches this box.
     if [[ -n "$_box_scope" ]]; then
-      _cleat_section_present "$config_file" "box.${_box_scope}.caps" \
+      _cleat_section_present "$_lf" "box.${_box_scope}.caps" \
         && _lcapsrc=" ${DIM}(declared by ${_box_scope})${RESET}" \
         || _lcapsrc=" ${DIM}(inherited from the project)${RESET}"
-      [[ -n "$(_read_section_from_file "$config_file" "box.${_box_scope}.resources" memory)" ]] \
+      [[ -n "$(_read_section_from_file "$_lf" "box.${_box_scope}.resources" memory)" ]] \
         && _lmsrc=" ${DIM}(declared)${RESET}" || _lmsrc=" ${DIM}(inherited)${RESET}"
-      [[ -n "$(_read_section_from_file "$config_file" "box.${_box_scope}.resources" cpus)" ]] \
+      [[ -n "$(_read_section_from_file "$_lf" "box.${_box_scope}.resources" cpus)" ]] \
         && _lcsrc=" ${DIM}(declared)${RESET}" || _lcsrc=" ${DIM}(inherited)${RESET}"
     fi
     echo -e "  ${BOLD}Resources${RESET}"
@@ -42805,6 +43603,9 @@ cmd_config() {
       echo -e "  ${DIM}Config: ${config_file}${RESET}  ${BOLD}box ${_box_scope}${RESET}${_lcapsrc}"
     else
       echo -e "  ${DIM}Config: ${config_file}${RESET}"
+    fi
+    if _cfg_pending "$project"; then
+      echo -e "  ${DIM}.cleat has changes you have not approved. cleat trust shows them.${RESET}"
     fi
     echo ""
     return
@@ -42836,7 +43637,10 @@ cmd_config() {
     cur_mem="$(_read_section_from_file "$config_file" "$_sec_res" memory || true)"
     cur_cpus="$(_read_section_from_file "$config_file" "$_sec_res" cpus || true)"
     if [[ "$res_key" == "memory" ]]; then cur_mem="$write_val"; else cur_cpus="$write_val"; fi
+    _cfg_edit_begin "$project" "$config_file"
     _WRITE_RES_SECTION="$_sec_res" _write_resources_to_file "$config_file" "$cur_mem" "$cur_cpus" || exit 1
+    _cfg_edit_note res "$_sec_res" "$res_key" "$write_val"
+    _cfg_edit_end "$project" "$config_file"
     _config_note_sections_version "$config_file"
     if [[ -n "$write_val" ]]; then
       success "${res_key} set to ${write_val} ${DIM}(${config_file})${RESET}"
@@ -42911,7 +43715,10 @@ cmd_config() {
       if ! $already; then
         current_caps+=("$cap_name")
       fi
+      _cfg_edit_begin "$project" "$config_file"
       _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}" || exit 1
+      _cfg_edit_note add "$_sec_caps" "$cap_name"
+      _cfg_edit_end "$project" "$config_file"
       success "${cap_name} enabled"
       echo -e "    ${DIM}$(_cap_description "$cap_name")${RESET}"
 
@@ -42925,7 +43732,10 @@ cmd_config() {
       for cap in "${current_caps[@]+"${current_caps[@]}"}"; do
         [[ "$cap" != "$cap_name" ]] && new_caps+=("$cap")
       done
+      _cfg_edit_begin "$project" "$config_file"
       _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${new_caps[@]+"${new_caps[@]}"}" || exit 1
+      _cfg_edit_note del "$_sec_caps" "$cap_name"
+      _cfg_edit_end "$project" "$config_file"
       success "${cap_name} disabled"
     fi
     return
@@ -42998,10 +43808,9 @@ _trust_target() {
     echo -e "    ${DIM}Box names: lowercase letters, digits, '-' or '_'; max 31 chars.${RESET}" >&2
     return 1
   fi
-  # Mirror _trust_record's control-char refusal here, before the tab-delimited
-  # print: a project path with an embedded tab/newline/CR would otherwise split
-  # wrong in the caller and slip past that guard (it only sees the truncated
-  # project column).
+  # Refuse a control character here, before the tab-delimited print: a
+  # project path with an embedded tab/newline/CR would otherwise split wrong
+  # in the caller. The store keeps the path on one line too.
   case "$proj" in
     *$'\t'*|*$'\n'*|*$'\r'*)
       error "Refusing to trust a project path containing control characters" >&2
@@ -43011,153 +43820,327 @@ _trust_target() {
 }
 
 cmd_trust() {
-  # Flag parsing
-  local list_mode=0
+  local mode=approve yes=0
   local -a pos_args=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --list) list_mode=1; shift ;;
+      --list) mode=list; shift ;;
+      --show) mode=show; shift ;;
+      --revert) mode=revert; shift ;;
+      --yes|-y) yes=1; shift ;;
       --help|-h)
-        echo "Usage: cleat trust [path] [box]   Record trust for a project's .cleat"
-        echo "       cleat trust [box]           Trust a box of the current project"
-        echo "       cleat trust --list          List all trusted projects and boxes"
+        echo "Usage: cleat trust [path]           Show what .cleat asks for, then ask"
+        echo "       cleat trust --show [path]    Print the approved .cleat and what waits"
+        echo "       cleat trust --revert [path]  Write the approved .cleat back"
+        echo "       cleat trust --list           List the projects with an approved .cleat"
+        echo "       --yes                        Approve or write where nobody is asked"
         return 0 ;;
+      --*)
+        error "Unknown trust option: $(_sanitize_repo_str "$1")"
+        exit 1 ;;
       *) pos_args+=("$1"); shift ;;
     esac
   done
+  _cfg_migrate
 
-  if [[ $list_mode -eq 1 ]]; then
-    if [[ ! -f "$CLEAT_TRUST_FILE" ]]; then
-      info "No trusted projects."
-      return 0
-    fi
-    local count
-    count="$(_trust_list | wc -l | tr -d ' ')"
-    if [[ "$count" -eq 0 ]]; then
-      info "No trusted projects."
-      return 0
-    fi
-    echo -e "  ${BOLD}Trusted projects${RESET} ${DIM}(${count})${RESET}"
-    echo ""
-    _trust_list | while IFS=$'\t' read -r p b; do
-      [[ -z "$p" ]] && continue
-      [[ -z "$b" ]] && b="main"
-      local marker="${GREEN}●${RESET}"
-      # Indicate if what the box's trust covers (its caps plus the host
-      # variables its env file asks for) has changed since approval. A row for
-      # a project with nothing left to trust stays green, as before.
-      local _stored _cur
-      _stored="$(_trust_lookup "$p" "$b")"
-      _cur="$(_project_trust_hash "$p" "$b")"
-      if [[ -n "$_cur" && "$_stored" != "$_cur" ]]; then
-        marker="${YELLOW}●${RESET}"
-      fi
-      if [[ "$b" == "main" ]]; then
-        echo -e "    ${marker} ${p}"
-      else
-        echo -e "    ${marker} ${p}  ${DIM}[${b}]${RESET}"
-      fi
-    done
-    echo ""
-    echo -e "  ${DIM}${GREEN}●${DIM} trusted at current caps   ${YELLOW}●${DIM} .cleat or its env file changed since approval${RESET}"
+  if [[ "$mode" == list ]]; then
+    _trust_print_list
     return 0
   fi
 
-  # Record trust for a specific (project, box). Default: current dir, main box.
   local _t project box
   _t="$(_trust_target "${pos_args[@]+"${pos_args[@]}"}")" || exit 1
   project="${_t%%$'\t'*}"
   box="${_t#*$'\t'}"
   _BOX="$box"
-  # A named box uses .cleat.<box> when present, else falls back to .cleat: the
-  # same file resolve_caps would prompt for at `cleat run <box>`, so trusting
-  # here records the byte-identical trust row (see _project_caps_file).
-  local caps_file caps_base
-  caps_file="$(_project_caps_file "$project")"
-  caps_base="$(basename "$caps_file")"
-  # The host variables the env file asks for are part of the same decision
-  # (see _trust_decision_hash), so a project with only an env file that names
-  # some is still something to trust.
-  _project_env_view "$(_project_env_file "$project" "$box")" "$box"
-  if [[ ! -f "$caps_file" && -z "$_PENV_BARE" ]]; then
-    error "No ${caps_base} file found in ${BOLD}${project}${RESET}"
-    echo -e "    ${DIM}Nothing to trust. This box has no capability config.${RESET}"
+  if [[ "$box" != main ]]; then
+    echo -e "    ${DIM}An approval covers the whole project now, every box of it.${RESET}"
+  fi
+  if ! _cfg_containable "$project"; then
+    _cfg_say_contained "$project"
     exit 1
   fi
-  # One read for the hash recorded and the caps line printed below, so what the
-  # user is told was approved is what was recorded (see _project_caps_view).
-  # Same for the host variables, from the env view just taken.
-  local hash approved_caps approved_vars
-  _project_caps_view "$caps_file" "$box"
-  hash="$_PCAPS_HASH"
-  [[ -z "$_PENV_BARE" ]] || hash="$(_trust_decision_hash "$_PCAPS" "$_PENV_BARE")"
-  approved_caps="$(printf '%s\n' "$_PCAPS" | _canonical_caps)"
-  approved_vars="$(printf '%s\n' "$_PENV_BARE" | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')"
-  _warn_unknown_project_caps "$caps_file" "$box" "$_PCAPS_UNKNOWN"
-  # An explicit `cleat trust` approves the whole file the user is looking
-  # at: caps and [setup] both, separate consent classes (concept/16). A
-  # caps-less file with a [setup] section is still approvable: setup trust
-  # records as a 4th trust-file column, "-" standing in for the caps hash.
-  local setup_payload setup_rc=0
-  setup_payload="$(_build_setup_payload "$project" "$box")" || setup_rc=$?
-  if [[ $setup_rc -ne 0 ]]; then
-    # _build_setup_payload already warned about the specific bad directive.
+  case "$mode" in
+    show) _trust_show "$project" ;;
+    revert) _trust_revert "$project" "$yes" ;;
+    *) _trust_approve "$project" "$box" "$yes" ;;
+  esac
+}
+
+# cleat trust: everything the file asks for, then one question for all of it.
+# Off a terminal it approves only with --yes. A change of the file after the
+# lines were shown changes nothing: what is approved is the snapshot shown.
+_trust_approve() {                       # <project> <box> <yes>
+  local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0
+  local prop_p copy_p prop_s copy_s pf text n_cmds caps list blist="" c
+  if ! _cfg_snapshot "$project"; then
+    _cfg_say_refused "$project"
+    exit 1
+  fi
+  copy="$(_project_caps_file "$project")"
+  envf="$(_project_env_file "$project" "$box")"
+  envb="${envf##*/}"
+  _project_env_view "$envf" "$box"
+  if [[ "$_CFG_SNAP_STATE" == absent && ! -f "$copy" && -z "$_PENV_BARE" ]]; then
+    _cfg_snap_drop
+    error "No .cleat file found in ${BOLD}$(_sanitize_repo_str "$project")${RESET}"
+    echo -e "    ${DIM}Nothing to trust. This project has no capability config.${RESET}"
+    exit 1
+  fi
+  prop_p="$(_cfg_canon "$_CFG_SNAP" "$_CFG_NO_APPROVAL")"
+  copy_p="$(_cfg_canon "$copy" "$_CFG_NO_APPROVAL")"
+  prop_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$_CFG_SNAP")"
+  copy_s="$(_cfg_canon "$_CFG_NO_APPROVAL" "$copy")"
+  _cfg_payloads "$_CFG_SNAP" "$project" loud
+  [[ "$prop_p" == "$copy_p" ]] || dp=1
+  [[ "$prop_s" == "$copy_s" && "$_CFG_PL_H" == "$(_cfg_store_setup "$project")" ]] || ds=1
+  if _cfg_env_gate "$box" "$_CFG_SNAP" "$copy" || [[ -n "$_PENV_BARE" ]]; then
+    gate=1
+    names="$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
+    okn="$(printf '%s\n' "$_PENV_OKN" | _canonical_caps)"
+    [[ "$names" == "$okn" ]] || dp=1
+  fi
+  [[ $gate -eq 1 ]] || envb=""
+  _project_caps_view "$_CFG_SNAP" "$box"
+  _warn_unknown_project_caps "$(_project_proposal_file "$project")" "$box" "$_PCAPS_UNKNOWN"
+  if [[ $(( dp + ds )) -eq 0 ]]; then
+    _cfg_snap_drop
+    info "Nothing to approve. .cleat is as you approved it."
+    return 0
+  fi
+  if _is_interactive; then
+    pf="$(mktemp "$CLEAT_CONFIG_DIR/.snap.XXXXXX" 2>/dev/null)" || pf=""
+    if [[ -z "$pf" ]]; then _cfg_snap_drop; error "Could not read .cleat."; exit 1; fi
+    printf '%s\n' "$prop_p" > "$pf"
+    _cfg_rows_p "$pf" "$copy" "$envb" "$names" "$okn"
+    blist="$(_cfg_box_caps_list "$pf")"
+    rm -f "$pf" 2>/dev/null || true
+    caps="$(printf '%s\n' "$prop_p" | CLEAT_AWK_S="[caps]" awk 'BEGIN { s = ENVIRON["CLEAT_AWK_S"] } /^\[.*\]$/ { inside = ($0 == s); next } inside')"
+    list=""
+    while IFS= read -r c; do
+      [[ -n "$c" ]] || continue
+      if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
+    done <<< "$caps"
+    echo ""
+    if [[ -n "$list" ]]; then
+      _ui_say info "Project ${BOLD}.cleat [caps]${RESET} requests host access: ${list} ${DIM}(beyond the sandbox)${RESET}"
+    elif [[ -n "$blist" ]]; then
+      _ui_say info "Project ${BOLD}.cleat${RESET} requests host access for its boxes: ${blist} ${DIM}(beyond the sandbox)${RESET}"
+    else
+      _ui_say info "Project ${BOLD}.cleat${RESET} asks for no host access"
+    fi
+    text="$_CFG_ROWS"
+    _cfg_rows_s
+    if [[ $_CFG_PL_N -gt 0 ]]; then
+      n_cmds="$(printf '%s\n' "$prop_s" | awk 'NF && !/^\[.*\]$/' | awk 'END { print NR }')"
+      text+="$(info "Its [setup] runs ${BOLD}${n_cmds} command(s)${RESET} ${DIM}in the box as coder, all of them below${RESET}")"$'\n'
+      text+="$_CFG_ROWS"
+    fi
+    if [[ -n "$text" ]]; then printf '%s' "$text"; fi
+    _ui_drain
+    if ! _ui_ask n "Approve this .cleat? ${DIM}(grants all of it, undo with cleat untrust)${RESET}"; then
+      _cfg_decline "$project"
+      _cfg_snap_drop
+      info "Nothing was approved."
+      return 0
+    fi
+  elif [[ "$yes" != 1 ]]; then
+    _cfg_snap_drop
+    _ui_ask_hint "Nothing was approved."
+    exit 1
+  fi
+  if ! _cfg_approve "$project" PS "$envb" "$names"; then
+    _cfg_snap_drop
+    error "Could not write the approval under ${CLEAT_CONFIG_DIR/#${HOME}/~}"
+    exit 1
+  fi
+  _cfg_snap_drop
+  success "Trusted ${BOLD}$(_sanitize_repo_str "$project")${RESET}"
+  caps="$(_cfg_sec "$(_project_caps_file "$project")" caps | _canonical_caps)" || caps=""
+  if [[ -n "$caps" ]]; then
+    echo -e "    ${DIM}Approved caps: ${caps}${RESET}"
+  fi
+  if [[ -n "$names" ]]; then
+    echo -e "    ${DIM}Approved host variables: ${names//,/, }${RESET}"
+  fi
+  n_cmds="$(printf '%s\n' "$prop_s" | awk 'NF && !/^\[.*\]$/' | awk 'END { print NR }')"
+  if [[ "$n_cmds" != 0 && -z "$_CFG_PL_H" ]]; then
     warn "Project [setup] is invalid, not approved ${DIM}(see the warning above)${RESET}"
-    setup_payload=""
+  elif [[ "$n_cmds" != 0 ]]; then
+    echo -e "    ${DIM}Approved setup: ${n_cmds} command(s)${RESET}"
   fi
-  if [[ -z "$hash" && -z "$setup_payload" ]]; then
-    error "Project ${caps_base} has no capabilities or setup commands to trust"
-    exit 1
-  fi
-  local setup_hash="" setup_count=""
-  if [[ -n "$setup_payload" ]]; then
-    setup_hash="$(_setup_payload_hash "$setup_payload")"
-    setup_count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d ' ')"
-    _trust_record "$project" "$hash" "$box" "$setup_hash" || exit 1
-  elif ! _trust_record "$project" "$hash" "$box"; then
-    exit 1
-  fi
-  if [[ "$box" == "main" ]]; then
-    success "Trusted ${BOLD}${project}${RESET}"
+}
+
+# Print the lines of <text>, each made safe where a terminal shows them and
+# as they are elsewhere, at <indent>.
+_trust_print_lines() {                   # <indent> <text>
+  local line
+  while IFS= read -r line; do
+    if _is_tty; then
+      echo -e "$1$(_sanitize_repo_str "$line")"
+    else
+      printf '%s%s\n' "$1" "$line"
+    fi
+  done <<< "$2"
+}
+
+# cleat trust --show: the approved copy, what waits in the file and the
+# approved setup as it runs. Every byte that came from the box is made safe
+# for a terminal (escapes, controls and direction marks) and printed as it is
+# on a pipe.
+_trust_show() {                          # <project>
+  local project="$1" copy prop="" i
+  copy="$(_project_caps_file "$project")"
+  echo ""
+  _ui_path "$project"
+  if [[ -f "$copy" ]]; then
+    echo -e "  ${BOLD}The approved .cleat of $(_sanitize_repo_str "$_UI_T")${RESET}"
+    if [[ -s "$copy" ]]; then
+      _trust_print_lines "    " "$(cat "$copy")"
+    else
+      echo -e "    ${DIM}(empty: nothing of the file applies)${RESET}"
+    fi
   else
-    success "Trusted ${BOLD}${project}${RESET} ${DIM}[${box}]${RESET}"
+    echo -e "  ${BOLD}No approved .cleat for $(_sanitize_repo_str "$_UI_T")${RESET}"
   fi
-  if [[ -n "$approved_caps" ]]; then
-    echo -e "    ${DIM}Approved caps: $(_sanitize_repo_str "$approved_caps")${RESET}"
+  if _cfg_snapshot "$project"; then
+    prop="$(_cfg_canon "$_CFG_SNAP" "$_CFG_SNAP")"
+    _cfg_payloads "$_CFG_SNAP" "$project"
+    if [[ "$prop" != "$(_cfg_canon "$copy" "$copy")" || "$_CFG_PL_H" != "$(_cfg_store_setup "$project")" ]]; then
+      echo ""
+      echo -e "  ${BOLD}Waiting in .cleat, not applied${RESET}"
+      if [[ -n "$prop" ]]; then
+        _trust_print_lines "    " "$prop"
+      else
+        echo -e "    ${DIM}(an empty .cleat)${RESET}"
+      fi
+    fi
+    _cfg_snap_drop
+  else
+    echo ""
+    _cfg_say_refused "$project"
   fi
-  if [[ -n "$approved_vars" ]]; then
-    echo -e "    ${DIM}Approved host variables: ${approved_vars}${RESET}"
+  if [[ -f "$copy" ]]; then
+    _cfg_payloads "$copy" "$project"
+    i=0
+    while [[ $i -lt ${#_CFG_PL[@]} ]]; do
+      echo ""
+      echo -e "  ${BOLD}Approved setup, as it runs${RESET} ${DIM}([${_CFG_PL_SEC[$i]}])${RESET}"
+      if _cfg_setup_approved "$project" "$(_setup_payload_hash "${_CFG_PL[$i]}")"; then
+        _trust_print_lines "    " "${_CFG_PL[$i]}"
+      else
+        echo -e "    ${DIM}Its script files changed since you approved it. cleat trust shows them.${RESET}"
+      fi
+      i=$((i + 1))
+    done
   fi
-  if [[ -n "$setup_payload" ]]; then
-    echo -e "    ${DIM}Approved setup: ${setup_count} command(s)${RESET}"
+  echo ""
+}
+
+# cleat trust --revert: the approved version written back over .cleat, the
+# bytes last approved where they still mean the copy, else the copy itself.
+# Through _config_put, never through a link. Asks first, default no, and
+# needs --yes where nobody is asked.
+_trust_revert() {                        # <project> <yes>
+  local project="$1" yes="$2" copy src file
+  if ! _cfg_has_copy "$project"; then
+    error "No approved .cleat for this project, so there is nothing to write back."
+    exit 1
   fi
+  copy="$_CFG_D/config"
+  src="$copy"
+  if [[ -f "$_CFG_D/raw" && ! -L "$_CFG_D/raw" ]] && [[ "$(_cfg_canon "$_CFG_D/raw" "$_CFG_D/raw")" == "$(cat "$copy")" ]]; then
+    src="$_CFG_D/raw"
+  fi
+  file="$(_project_proposal_file "$project")"
+  if _cfg_snapshot "$project" && [[ "$_CFG_SNAP_STATE" == ok ]] && cmp -s "$_CFG_SNAP" "$src"; then
+    _cfg_snap_drop
+    info "Nothing to write back. .cleat is the version you approved."
+    return 0
+  fi
+  _cfg_snap_drop
+  if _is_interactive; then
+    _ui_drain
+    if ! _ui_ask n "Replace .cleat with the version you approved? Later edits are lost."; then
+      info "Kept .cleat as it is."
+      return 0
+    fi
+  elif [[ "$yes" != 1 ]]; then
+    _ui_ask_hint "Kept .cleat as it is."
+    exit 1
+  fi
+  _config_put "$file" < "$src" || exit 1
+  success "Wrote the approved version back to .cleat"
+}
+
+# cleat trust --list: the projects with an approved copy. Yellow where the
+# file has changes that wait, dim where the folder is gone or is another one.
+_trust_print_list() {
+  local root="$CLEAT_CONFIG_DIR/approved" d p n=0 out="" mark
+  if [[ -d "$root" && ! -L "$root" ]]; then
+    for d in "$root"/*; do
+      [[ -d "$d" && ! -L "$d" && -f "$d/config" && ! -L "$d/config" ]] || continue
+      p=""
+      { IFS= read -r p < "$d/path"; } 2>/dev/null || true
+      [[ -n "$p" ]] || continue
+      n=$((n + 1))
+      _ui_path "$p"
+      if ! _cfg_has_copy "$p"; then
+        out+="    ${DIM}○ $(_sanitize_repo_str "$_UI_T")  (the folder is gone or is another one)${RESET}"$'\n'
+        continue
+      fi
+      mark="${GREEN}●${RESET}"
+      if _cfg_pending "$p"; then mark="${YELLOW}●${RESET}"; fi
+      out+="    ${mark} $(_sanitize_repo_str "$_UI_T")"$'\n'
+    done
+  fi
+  if [[ $n -eq 0 ]]; then
+    info "No trusted projects."
+    return 0
+  fi
+  echo -e "  ${BOLD}Trusted projects${RESET} ${DIM}(${n})${RESET}"
+  echo ""
+  printf '%s' "$(echo -e "$out")"
+  echo ""
+  echo ""
+  echo -e "  ${DIM}${GREEN}●${DIM} approved as it is   ${YELLOW}●${DIM} .cleat has changes that wait for you${RESET}"
 }
 
 cmd_untrust() {
   case "${1:-}" in
     --help|-h)
-      echo "Usage: cleat untrust [path] [box]   Remove trust for a project"
-      echo "       cleat untrust [box]           Untrust a box of the current project"
+      echo "Usage: cleat untrust [path]   Remove the approved .cleat of a project"
       return 0 ;;
   esac
   local -a pos_args=()
   while [[ $# -gt 0 ]]; do pos_args+=("$1"); shift; done
-  local _t project box
+  local _t project box root lock owner had=0
   _t="$(_trust_target "${pos_args[@]+"${pos_args[@]}"}")" || exit 1
   project="${_t%%$'\t'*}"
   box="${_t#*$'\t'}"
-  _BOX="$box"
-  # A trust row (any column) counts as trusted: a setup-only row has "-" in the
-  # caps column, which _trust_lookup returns non-empty, so it's detected here.
-  local had
-  had="$(_trust_lookup "$project" "$box")"
-  _trust_remove "$project" "$box"
-  local suffix=""
-  [[ "$box" != "main" ]] && suffix=" ${DIM}[${box}]${RESET}"
-  if [[ -n "$had" ]]; then
-    success "Removed trust for ${BOLD}${project}${RESET}${suffix}"
+  if [[ "$box" != main ]]; then
+    echo -e "    ${DIM}An approval covers the whole project now, every box of it.${RESET}"
+  fi
+  # The old rows go into the store first, then the store goes whole.
+  _cfg_migrate
+  _cfg_dir "$project"
+  root="$CLEAT_CONFIG_DIR/approved"
+  if [[ -d "$_CFG_D" && ! -L "$_CFG_D" ]]; then
+    lock="$root/.lock.$_CFG_ID"
+    if _open_lock_take "$lock" 10; then
+      owner="$_OPEN_TAKEN_OWNER"
+      if [[ -f "$_CFG_D/config" ]]; then had=1; fi
+      rm -rf "$_CFG_D" 2>/dev/null || true
+      _open_unlock_one "$lock" "$owner"
+    else
+      error "Another cleat is changing this project's approval. Try again in a moment."
+      exit 1
+    fi
+  fi
+  if [[ $had -eq 1 ]]; then
+    success "Removed trust for ${BOLD}$(_sanitize_repo_str "$project")${RESET}"
   else
-    info "${project}${suffix} was not trusted"
+    info "$(_sanitize_repo_str "$project") was not trusted"
   fi
 }
 
@@ -44387,14 +45370,16 @@ cmd_setup() {
   project="$(resolve_project "")" || exit 1
   cname="$(container_name_for "$project" "$box")"
   _RESOLVED_PROJECT="$project"
-  caps_file="$(_project_caps_file "$project")"
 
   if [[ $show -eq 1 ]]; then
     # A pure inspection command: never prompts, never records trust.
     resolve_caps "$project" readonly
   else
+    # The explicit verb asks even after a no at a launch.
+    _CFG_ASK_DECLINED=1
     resolve_caps "$project"
   fi
+  caps_file="$(_project_caps_file "$project")"
 
   if [[ "${_SETUP_DECLARED:-0}" != "1" ]]; then
     # _SETUP_DECLARED stays 0 both when the section is absent and when a
@@ -44407,7 +45392,16 @@ cmd_setup() {
       error "Project [setup] is invalid"
       exit 1
     fi
-    info "No [setup] section in $(basename "$caps_file")"
+    if [[ "$_CFG_PEND_S" == 1 && $show -eq 1 ]]; then
+      info "[setup] in .cleat waits for your approval. Review it: ${BOLD}cleat trust --show${RESET}"
+      exit 0
+    fi
+    if [[ "$_CFG_PEND_S" == 1 ]]; then
+      error "Project [setup] is not approved"
+      echo -e "    ${DIM}Review it with: cleat trust${RESET}"
+      exit 1
+    fi
+    info "No [setup] section in .cleat"
     exit 0
   fi
 
@@ -44415,15 +45409,15 @@ cmd_setup() {
     # readonly resolve_caps leaves _SETUP_TRUSTED at 0 for unapproved
     # content, so trust state for display is derived directly from the
     # trust store, not the resolved-caps decision.
-    local payload hash stored trust_state marker_state count
+    local payload hash trust_state marker_state count
     payload="$(_build_setup_payload "$project" "$box")" || payload=""
     hash="$(_setup_payload_hash "$payload")"
-    stored="$(_trust_lookup_setup "$project" "$box")"
-    if [[ -n "$stored" && "$stored" == "$hash" ]]; then
+    if _cfg_setup_approved "$project" "$hash"; then
       trust_state="approved"
     else
       trust_state="pending approval"
     fi
+    if [[ "$_CFG_PEND_S" == 1 ]]; then trust_state="${trust_state}, .cleat has changes that wait"; fi
     if is_running "$cname"; then
       local marker
       _egress_require "$cname" setup || exit 1
@@ -44439,7 +45433,7 @@ cmd_setup() {
     count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d ' ')"
 
     echo ""
-    echo -e "  ${BOLD}Source:${RESET}   ${caps_file}"
+    echo -e "  ${BOLD}Source:${RESET}   .cleat, as you approved it"
     echo -e "  ${BOLD}Commands:${RESET} ${count}"
     echo -e "  ${BOLD}Hash:${RESET}     ${hash}"
     echo -e "  ${BOLD}Trust:${RESET}    ${trust_state}"

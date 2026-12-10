@@ -892,3 +892,25 @@ pty_news_seen() {                        # [the cleat whose news is counted]
   dir="${XDG_CONFIG_HOME:-$HOME/.config}/cleat/state"
   mkdir -p "$dir" && printf '%s 3\n' "$id" > "$dir/last_seen_version"
 }
+
+# Approve a project's .cleat as it is now, both classes and the bare names of
+# the env file of <box>, the way cleat trust --yes does (the approved copy of
+# concept/16). In the shell of a test that sourced the CLI it runs the CLI's
+# own functions in a subshell. Elsewhere it runs the binary.
+approve_cleat() {
+  local project="$1" box="${2:-main}"
+  if declare -F _cfg_approve >/dev/null 2>&1; then
+    (
+      _cfg_snapshot "$project" || exit 1
+      _cfg_payloads "$_CFG_SNAP" "$project"
+      _ac_env="$(_project_env_file "$project" "$box")"
+      _project_env_view "$_ac_env" "$box"
+      _cfg_approve "$project" PS "${_ac_env##*/}" "$(printf '%s\n' "$_PENV_BARE" | _canonical_caps)"
+      _ac_rc=$?
+      _cfg_snap_drop
+      exit "$_ac_rc"
+    )
+  else
+    "$CLI" trust --yes "$project" >/dev/null 2>&1
+  fi
+}

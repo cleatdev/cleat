@@ -822,7 +822,7 @@ paired_env_on() {                        # <cname>
   _SETUP_DECLARED=1; _SETUP_TRUSTED=1
   _build_setup_payload() { printf 'curl -fsS https://docs.example.test\n'; }
   _setup_payload_hash() { printf 'h1'; }
-  _trust_lookup_setup() { printf 'h1'; }
+  _cfg_setup_approved() { [[ "$2" == h1 ]]; }
   run _maybe_run_setup "$CN" "$TEST_TEMP/project" main 1
   assert_success
   run grep "^docker exec .*-w /workspace $CN runuser -u coder -- bash -e" "$DOCKER_CALLS"
@@ -875,7 +875,7 @@ setup_exec_line() {
   _SETUP_DECLARED=1; _SETUP_TRUSTED=1
   _build_setup_payload() { printf 'claude mcp list\n'; }
   _setup_payload_hash() { printf 'h1'; }
-  _trust_lookup_setup() { printf 'h1'; }
+  _cfg_setup_approved() { [[ "$2" == h1 ]]; }
   # The user re-enables telemetry. The box was created with that value, so the
   # setup exec must not override it. The other three still apply.
   _CLI_ENVS=("DISABLE_TELEMETRY=")

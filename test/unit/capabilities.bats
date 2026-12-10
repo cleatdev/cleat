@@ -1089,7 +1089,7 @@ EOF
   run _env_summary_inline "$TEST_TEMP/project"
   assert_output --partial "1 from .cleat.env"
   export CLEAT_TRUST_PROJECT=1
-  _TRUST_SESSION_DECISION=""
+  _CFG_DONE=""
   resolve_caps "$TEST_TEMP/project" > "$TEST_TEMP/sum.out" 2>&1
   run _env_summary_inline "$TEST_TEMP/project"
   unset R154_COUNTED

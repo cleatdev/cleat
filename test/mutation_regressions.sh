@@ -712,13 +712,17 @@ try "vnext_docker_cap_loopback_liveness_guard" "with no host socket warns" "$CLI
 # caged agent can write it). Stop stripping it from project caps; the
 # project-ignored test should fail. Retargeted when the strip moved into
 # _project_caps_view: unsafe-rm then falls through to the known-name check and
-# applies.
+# applies. Since round C the copy never holds it either (_cfg_body drops it),
+# so the mutation keeps it in both.
 cat > "$SED_TMP" << 'SED'
 /^_project_caps_view()/,/^}$/{
   /^      _PCAPS_UNSAFE_RM=1$/{
     n
     d
   }
+}
+/^_cfg_body()/,/^}$/{
+  s@^        \[\[ -n "[$]c" && "[$]c" != even-more-dangerous \]\] || continue$@        [[ -n "$c" ]] || continue@
 }
 SED
 try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
@@ -791,7 +795,9 @@ try "v0.10.0_docker_cap_identity_mount" "docker cap mounts project at host path 
 # caps are applied unconditionally (the supply-chain regression guard
 # should fail).
 cat > "$SED_TMP" << 'SED'
-s|if _resolve_project_trust "\$project" "\$trust_mode"; then|if true; then|
+/^_resolve_project_config()/,/^}$/{
+  s@^  if \[\[ \$dp -eq 1 \]\] && \[\[ "\${CLEAT_TRUST_PROJECT:-}" == "1" || "\${_CLI_TRUST_PROJECT:-0}" == "1" \]\]; then$@  if [[ $dp -eq 1 ]]; then@
+}
 SED
 try "v0.10.0_trust_default_deny" "skips project .cleat caps"
 
@@ -2120,9 +2126,11 @@ try "vnext_resources_reader_no_trailing_newline" "resources. reader keeps a fina
 # input would auto-trust: the "empty answer defaults to DENY" test then sees
 # success instead of failure and fails. Scoped to _trust_prompt only.
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}/ s#^  _ui_ask n "[$]ask"$#  _ui_ask n "$ask" || true#
+/^_cfg_ask_p()/,/^}$/{
+  s@^  _ui_ask n "Trust this project's .cleat? .*$@& || true@
+}
 SED
-try "vnext_trust_prompt_default_deny" "empty answer defaults to DENY" "$CLI" "$TRUST_BATS"
+try "vnext_trust_prompt_default_deny" "question P: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
 
 # OOM guidance fires on exit 137 (SIGKILL, the kernel OOM-killer's signature).
 # Break the 137 arm: the "infers OOM from exit 137" test sees no guidance.
@@ -4401,18 +4409,18 @@ try "vnext_setup_marker_noop" "skips re-execution" "$CLI" "$PROVISION_BATS"
 # approval and exec would run anyway, so the stale-skip assertion must fail.
 cat > "$SED_TMP" << 'SED'
 /^_maybe_run_setup()/,/^}$/{
-s/\[\[ "\$hash" == "\$stored" \]\] || {/true || {/
+  s@^  _cfg_setup_approved "\$project" "\$hash" || {$@  true || {@
 }
 SED
-try "vnext_setup_toctou_guard" "rewritten after approval" "$CLI" "$PROVISION_BATS"
+try "vnext_setup_toctou_guard" "execution is gated on the approved hash" "$CLI" "$PROVISION_BATS"
 
 # CONSENT CLASS SEPARATION: _resolve_setup_trust's opt-in check must read
 # CLEAT_TRUST_SETUP, never CLEAT_TRUST_PROJECT (a separate consent class,
 # concept/16). Swap the variable: CLEAT_TRUST_PROJECT=1 alone would then
 # also auto-trust [setup], so the "never [setup]" assertion must fail.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_setup_trust()/,/^}$/{
-s/\${CLEAT_TRUST_SETUP:-}/\${CLEAT_TRUST_PROJECT:-}/
+/^_resolve_project_config()/,/^}$/{
+  s/\${CLEAT_TRUST_SETUP:-}/${CLEAT_TRUST_PROJECT:-}/
 }
 SED
 try "vnext_setup_optin_var_swap" "auto-trusts caps but never" "$CLI" "$PROVISION_BATS"
@@ -4451,17 +4459,20 @@ try "vnext_setup_exec_no_errexit" "executes the payload as coder" "$CLI" "$PROVI
 # yes. Empty, EOF and no all decline. Let every answer through as a yes: the
 # empty-answer/decline assertions must fail.
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-s/^  _ui_ask n "Run this project's setup commands? .*$/& || true/
+/^_cfg_ask_s()/,/^}$/{
+  s/^  _ui_ask n "Run this project's setup commands? .*$/& || true/
 }
 SED
-try "vnext_setup_prompt_default_deny" "warns 'not approved' and records nothing" "$CLI" "$PROVISION_BATS"
+try "vnext_setup_prompt_default_deny" "a person's no .or Enter. warns 'not approved'" "$CLI" "$PROVISION_BATS"
 
 # TRUST ROW SHAPE: a 3-arg _trust_record call (caps-only approval) must keep
 # the legacy 3-column row byte-identical, never growing a 4th column.
 # Corrupt the 3-column printf: the exact-format regression must fail.
 cat > "$SED_TMP" << 'SED'
-s@printf '%s\\t%s\\t%s\\n' "\$project" "\$box" "\$hash"@printf '%s\\t%s\\t%s\\t-\\n' "\$project" "\$box" "\$hash"@
+/^_cfg_migrate_one()/,/^}$/{
+  s@^    if \[\[ -n "\$h4" \]\]; then$@    if true; then@
+  s@^      if \[\[ -n "\$sec" \]\] && \[\[ "\$h4" == .*$@      if [[ -n "$sec" ]]; then hashes+="$(_setup_payload_hash "$(_build_setup_payload "$p" "$b" "$_CFG_SNAP" 2>/dev/null)")"$'\\n'@
+}
 SED
 try "vnext_setup_trust_record_3col" "keep the exact 3-column format"
 
@@ -4486,11 +4497,11 @@ try "v1.2.5_setup_sanitize_cr_gap" "neutralizes a carriage return" "$CLI" "$REGR
 # shares the identical call shape, is left untouched): the col4-preservation
 # assertion must fail.
 cat > "$SED_TMP" << 'SED'
-/see the opt-in branch/,/_trust_record/{
-s/_trust_record "\$project" "\$hash" "\$box" "\$(_trust_lookup_setup "\$project" "\$box")" || true/_trust_record "\$project" "\$hash" "\$box" || true/
+/^_cfg_stage()/,/^}$/{
+  s@for f in config raw setup env; do@for f in config raw env; do@
 }
 SED
-try "vnext_trust_interactive_col4_preserve" "interactive caps-approval" "$CLI" "$PROVISION_BATS"
+try "vnext_trust_interactive_col4_preserve" "setup store: approving class P keeps the approved setup" "$CLI" "$PROVISION_BATS"
 
 # ── Box-aware trust/untrust ──────────────────────────────────────────────────
 
@@ -4525,25 +4536,31 @@ try "vnext_trust_target_ctrl_char_guard" "project path containing a tab is refus
 # edit) must fail. Retargeted when the marker stopped requiring a .cleat, so a
 # row approved for env-file host variables alone can turn yellow too.
 cat > "$SED_TMP" << 'SED'
-s@if \[\[ -n "\$_cur" && "\$_stored" != "\$_cur" \]\]; then@if [[ -n "$_cur" \&\& "$_stored" == "$_cur" ]]; then@
+/^_trust_print_list()/,/^}$/{
+  s@^      if _cfg_pending "\$p"; then mark="\${YELLOW}●\${RESET}"; fi$@      :@
+}
 SED
-try "vnext_trust_list_box_staleness" "flips green to yellow when its" "$CLI" "$PROVISION_BATS"
+try "vnext_trust_list_box_staleness" "flips green to yellow when a box section changes" "$CLI" "$PROVISION_BATS"
 
 # PER-BOX TRUST ROW: `cleat trust <box>` must record under the named box, so
 # the row is byte-identical to what the box-start prompt writes. Pin the box to
 # main on cmd_trust's 4-col record: the byte-identity assertion must fail.
 cat > "$SED_TMP" << 'SED'
-s@_trust_record "\$project" "\$hash" "\$box" "\$setup_hash" || exit 1@_trust_record "\$project" "\$hash" main "\$setup_hash" || exit 1@
+/^_cfg_canon()/,/^}$/{
+  s@^  for b in "" \$boxes; do$@  for b in ""; do@
+}
 SED
-try "vnext_trust_box_record_box" "byte-identical row the box-start prompt" "$CLI" "$PROVISION_BATS"
+try "vnext_trust_box_record_box" "approves the whole project, the box section with it" "$CLI" "$PROVISION_BATS"
 
 # PER-BOX UNTRUST SCOPE: `cleat untrust <box>` must remove only that box's row.
 # Drop the box arg so it defaults to main: untrusting a box would then clear the
 # main row instead, so the "removes only that box's row" assertion must fail.
 cat > "$SED_TMP" << 'SED'
-s@_trust_remove "\$project" "\$box"@_trust_remove "\$project"@
+/^cmd_untrust()/,/^}$/{
+  s@^      rm -rf "\$_CFG_D" 2>/dev/null || true$@      :@
+}
 SED
-try "vnext_untrust_box_scope" "removes only that box" "$CLI" "$PROVISION_BATS"
+try "vnext_untrust_box_scope" "removes the approval of the whole project" "$CLI" "$PROVISION_BATS"
 
 # DOCKER-CONFIG GATE (concept/21): the single place Cleat deliberately blocks the
 # launch. Five load-bearing behaviors, each mutation-proved.
@@ -5293,11 +5310,11 @@ try "hook_concurrency_bound" "concurrency is bounded so a spool flood" "$CLI" "$
 # the empty-array guard (a decision on env-file host variables alone has no
 # caps to pass, and bash 3.2 under set -u calls an empty "${a[@]}" unbound).
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s#^    if _trust_prompt "[$]project" [$]{req_caps\[@\]+"[$]{req_caps\[@\]}"}; then$#    if _trust_prompt "$project" ${req_caps[@]+"${req_caps[@]}"}; then hash="$(_hash_cleat_caps "$caps_file" "$box")"#
+/^_cfg_approve()/,/^}$/{
+  s@^  \[\[ -n "\$_CFG_SNAP" && -f "\$_CFG_SNAP" \]\] || return 1$@  _cfg_snapshot "$1" || return 1@
 }
 SED
-try "trust_hash_before_prompt" "recorded hash is the one the user was shown" "$CLI" "$TRUST_BATS"
+try "trust_hash_before_prompt" "question: a file swapped between the question and the yes approves what was shown" "$CLI" "$TRUST_BATS"
 
 # KIT COMMANDS SYMLINK: -L dereferences at every depth, materializing real host
 # secret bytes inside the cage.
@@ -5349,9 +5366,12 @@ try "claude_json_persisted_heal" "corrupt PERSISTED project copy is backed up" "
 # TRUST PATH ESCAPES: awk -v processes escapes in the VALUE, so a path with a
 # backslash never matched its own trust record.
 cat > "$SED_TMP" << 'SED'
-s@  CLEAT_AWK_P="$project" CLEAT_AWK_B="$box" awk -F'\\t' '@  awk -F'\\t' -v p="$project" -v b="$box" '@
+/^_cfg_migrate_one()/,/^}$/{
+  s@  rows="\$(CLEAT_AWK_P="\$p" awk -F'\\t' '@  rows="$(awk -F'\\t' -v p="$p" '@
+  s@    BEGIN { p = ENVIRON\["CLEAT_AWK_P"\] }@    BEGIN { }@
+}
 SED
-try "trust_path_backslash" "path containing a backslash escape still matches" "$CLI" "$TRUST_BATS"
+try "trust_path_backslash" "upgrade: a project path with a backslash escape still matches its row" "$CLI" "$TRUST_BATS"
 
 # SETUP SCRIPT TAB: a tab after the directive fell through and was executed as
 # a shell command instead of being read as a script.
@@ -5459,8 +5479,9 @@ cat > "$SED_TMP" << 'SED'
 s@    config_file="${project}/.cleat"\n    _warn_legacy_box_file@    config_file="${project}/.cleat.$box"\n    _warn_legacy_box_file@
 SED
 cat > "$SED_TMP" << 'SED'
-/^    _warn_legacy_box_file "\$project" "\$box"$/{x;s@^@@;x;}
-s@^    config_file="\${project}/.cleat"$@    config_file="${project}/.cleat.${box:-main}"@
+/if \[\[ -n "\$box" && "\$box" != "main" \]\]; then/,/_warn_legacy_box_file "\$project" "\$box"/{
+  s@^    config_file="\$(_project_proposal_file "\$project")"$@    config_file="${project}/.cleat.${box:-main}"@
+}
 SED
 try "pbs_editor_one_file" "writes a section, never a new file" "$CLI" "$PBS_BATS"
 
@@ -5544,9 +5565,11 @@ try "pbs_picker_loads_scoped" "picker loads a box.s OWN declared resources" "$CL
 # TRUST SUBJECT: with one file per project the box name is the only thing
 # separating two consent decisions, so a bare "Project .cleat" is ambiguous.
 cat > "$SED_TMP" << 'SED'
-s@    printf '.cleat \[box.%s.%s\]' "$box" "$kind"@    printf '.cleat'@
+/^_cfg_rows_p()/,/^}$/{
+  s@^      if \[\[ -n "\$b" && \$has -eq 0 \]\]; then _cfg_row_note "Box \$b"; has=1; fi$@      :@
+}
 SED
-try "pbs_trust_names_section" "prompt names the box and the section" "$CLI" "$PBS_BATS"
+try "pbs_trust_names_section" "the question names each box above the rows of its own section" "$CLI" "$PBS_BATS"
 
 # PROJECT EDIT NO-OP: editing [caps] while main declares its own changes nothing
 # for main, and a bare success reads as if it did.
@@ -12037,9 +12060,14 @@ SED
 try "v150_browser_allow_persists_env_host" "persists a host that is only in the env var" "$CLI" "$BROWSER_BRIDGE_BATS"
 
 # v1.5.0: the project unsafe-rm warning prints once per file per run.
+# Since round C the warning sits under the one snapshot the resolver takes per
+# process and project, so the mutation takes out that once as well.
 cat > "$SED_TMP" << 'SED'
 /^resolve_caps()/,/^}$/{
   s@^          [*]"|[$]caps_file|"[*]) ;;$@          *"|$caps_file|NEVER"*) ;;@
+}
+/^_resolve_project_config()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_DONE" == "[$]project|prompt" || "[$]_CFG_DONE" == "[$]project|[$]mode" \]\]; then$@  if false; then@
 }
 SED
 try "v150_project_unsafe_rm_warn_once" "project even-more-dangerous warning prints once per launch" "$CLI" "$CAPABILITIES_BATS"
@@ -12674,7 +12702,10 @@ cat > "$SED_TMP" << 'SED'
   s@^  { _text="[$](_read_bounded "[$]file" "[$]_BOX_FILE_READ_MAX")"; } 2>/dev/null$@  _text="$(cat "$file")"@
 }
 SED
-try "v154_boxread_fingerprint_reader" "does not hang the launch fingerprint"
+# Since round C the fingerprint reads the approved copy, which no box writes.
+# The reader itself still reads the file for cleat config --memory and --cpus:
+# its FIFO gate is held by the test of every reader.
+try "v154_boxread_fingerprint_reader" "no .cleat reader opens a FIFO"
 
 cat > "$SED_TMP" << 'SED'
 /^_cleat_section_present()/,/^}$/{
@@ -12906,8 +12937,8 @@ try "vnext_capped_images_nolink" "image rate cap report never follows a link or 
 # The check hashes a fresh read again: the box puts back the trusted file for
 # the check while the view it rewrote is applied.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@_is_project_trusted "[$]project" "[$]hash"@_is_project_trusted "$project"@
+/^resolve_caps()/,/^}$/{
+  /^    _project_caps_view "\$(_project_caps_file "\$project")" "\$box"$/d
 }
 SED
 try "v154_caps_apply_same_read" "caps apply from the same read the trust check hashed"
@@ -12915,53 +12946,51 @@ try "v154_caps_apply_same_read" "caps apply from the same read the trust check h
 # The session cache holds a bare approval again: a .cleat rewritten between
 # cmd_start's resolve_caps and the recreate's rides the first answer.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@"approved:[$]hash") return 0 ;;@approved:*) return 0 ;;@
+/^_resolve_project_config()/,/^}$/{
+  s@^    _cfg_setup_state "\$project" "\$box"$@    _cfg_snapshot "$project"; _cfg_payloads "$_CFG_SNAP" "$project"; _cfg_approve "$project" P; &@
 }
 SED
 try "v154_caps_session_cache_hash_bound" "in-process approval does not carry over"
 
 # The prompt lists the view but records the hash of a second read.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@^  local hash="[$]_PCAPS_HASH"$@  local hash; hash="$(_hash_cleat_caps "$caps_file" "$box")"@
+/^_cfg_approve()/,/^}$/{
+  s@^  \[\[ -n "\$_CFG_SNAP" && -f "\$_CFG_SNAP" \]\] || return 1$@  _cfg_snapshot "$1" || return 1@
 }
 SED
 try "v154_caps_prompt_records_shown" "trust prompt records the caps it showed"
 
 # cleat trust prints "Approved caps" from a read after the one it recorded.
 cat > "$SED_TMP" << 'SED'
-/^cmd_trust()/,/^}$/{
-  s@Approved caps: [$](_sanitize_repo_str "[$]approved_caps")@Approved caps: $(_read_caps_from_file "$caps_file" "$box" | _canonical_caps)@
+/^_trust_approve()/,/^}$/{
+  s@caps="\$(_cfg_sec "\$(_project_caps_file "\$project")" caps | _canonical_caps)" || caps=""@caps="$(_read_caps_from_file "$(_project_proposal_file "$project")" | _canonical_caps)" || caps=""@
 }
 SED
 try "v154_cmd_trust_prints_recorded" "cleat trust prints the caps it records"
 
-# Unknown names are hashed again, so the inert line `docker,git` hashes the
-# same as the two real caps and its approval stands for them.
-cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@if _cap_is_known "[$]c"; then@if true; then@
-}
-SED
-try "v154_caps_unknown_names_dropped" "approved inert cap line cannot later stand"
+# v154_caps_unknown_names_dropped is retired (round C): the inert line
+# `docker,git` stood for the two caps only through the trust hash, which
+# joined names with commas. An approval is now the canonical text of the
+# copy, compared as text. A line `docker,git` is never the two lines
+# docker and git, whatever the view keeps. Its test in regressions.bats still
+# holds that the inert line approves nothing real.
 
 # The snapshot copy loses its byte cap, so a link to /dev/zero swapped in after
 # the -f check fills the host temp directory.
 cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@_read_bounded "[$]file" "[$]_PCAPS_READ_MAX" 2>/dev/null >@cat -- "$file" 2>/dev/null >@
+/^_config_snapshot()/,/^}$/{
+  s@^  if \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  if [[ "$sz" -gt 999999999 ]]; then@
 }
 SED
-try "v154_caps_snapshot_bounded" "reads at most 256 KiB" "$CLI" "$TRUST_BATS"
+try "v154_caps_snapshot_bounded" "a .cleat over 256 KiB is refused whole and nothing of it applies" "$CLI" "$TRUST_BATS"
 
 # The snapshot is left in the temp directory after every launch.
 cat > "$SED_TMP" << 'SED'
-/^_project_caps_view()/,/^}$/{
-  s@^  rm -f "[$]snap"$@  :@
+/^_cfg_snap_drop()/,/^}$/{
+  s@^  if \[\[ -n "\$_CFG_SNAP" \]\]; then rm -f "\$_CFG_SNAP" 2>/dev/null || true; fi$@  :@
 }
 SED
-try "v154_caps_snapshot_cleanup" "the caps snapshot leaves no temp file behind" "$CLI" "$TRUST_BATS"
+try "v154_caps_snapshot_cleanup" "the snapshot leaves no file behind" "$CLI" "$TRUST_BATS"
 
 # The ignored-cap warning prints a box-written name at full length.
 cat > "$SED_TMP" << 'SED'
@@ -12979,7 +13008,7 @@ try "v154_caps_unknown_warning_bounded" "warning names at most three names" "$CL
 # A bare name resolves whether or not the decision approved it.
 cat > "$SED_TMP" << 'SED'
 /^_project_env_lines()/,/^}$/{
-  s@^    \[\[ "[$]_PENV_APPROVED" == 1 \]\] || continue$@    :@
+  s@^    case \$'\\n'"\$_PENV_OKN"\$'\\n' in \*\$'\\n'"\$e"\$'\\n'\*) ;; \*) continue ;; esac$@    :@
 }
 SED
 try "v154_env_bare_names_gated" "a project env file cannot copy a host variable into an untrusted box"
@@ -12991,7 +13020,9 @@ cat > "$SED_TMP" << 'SED'
   s@printf 'caps:%s\\nenv:%s' "[$]caps" "[$]names"@printf 'caps:%s\\nenv:' "$caps"@
 }
 SED
-try "v154_env_names_in_trust_hash" "a new host variable in the project env file needs fresh approval"
+# Since round C the hash is read by the upgrade alone: a row v1.6.0 wrote over
+# caps and names matches only a hash over both.
+try "v154_env_names_in_trust_hash" "upgrade: host variables v1.6.0 approved carry with their names" "$CLI" "$TRUST_BATS"
 
 # Every project hashes the combined form, names or not, so a v1.5.3 caps-only
 # approval no longer matches and nobody's trust survives the upgrade.
@@ -13034,43 +13065,46 @@ try "v154_fd_check_lstat" "the descriptor check lists the path without following
 
 # The values come from a fresh read at apply time that rides the decision taken
 # on the earlier one.
+# Since round C a host variable passes by its membership in the names
+# approved, which are the names of the read the question showed. Approve the
+# names of a fresh read after the question instead.
 cat > "$SED_TMP" << 'SED'
-/^_project_env_current()/,/^}$/{
-  s@^  \[\[ "[$]_PENV_OF" == "[$]file|[$]box" \]\] || _project_env_view "[$]file" "[$]box"$@  local _a="$_PENV_APPROVED"; _project_env_view "$file" "$box"; _PENV_APPROVED="$_a"@
+/^_resolve_project_config()/,/^}$/{
+  s@^            0) _cfg_approve "[$]project" P "[$]envb" "[$]names" && dp=0 ;;$@            0) _project_env_view "$envf" "$box"; names="$(printf '%s\\n' "$_PENV_BARE" | _canonical_caps)"; _cfg_approve "$project" P "$envb" "$names" \&\& dp=0 ;;@
 }
 SED
 try "v154_env_apply_same_read" "host variables apply from the same read the trust prompt showed"
 
 # The prompt shows the caps alone while the hash still covers the names.
 cat > "$SED_TMP" << 'SED'
-/^_resolve_project_trust()/,/^}$/{
-  s@^    local _TRUST_PROMPT_VARS="[$]_PENV_BARE"$@    local _TRUST_PROMPT_VARS=""@
+/^_cfg_rows_p()/,/^}$/{
+  s@^  if \[\[ -n "\$3" && -n "\$4" \]\]; then$@  if false; then@
 }
 SED
-try "v154_env_names_in_prompt" "env-file host variables change the hash and appear in the prompt" "$CLI" "$TRUST_BATS"
+try "v154_env_names_in_prompt" "env-file host variables appear in the question of class P" "$CLI" "$TRUST_BATS"
 
 # An approval never reaches the env view, so approved names stay unresolved.
 cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^        _PENV_APPROVED=1$@        :@
+/^_cfg_approve()/,/^}$/{
+  s@^  case "\$2" in \*P\*) if \[\[ -n "\${3:-}" \]\]; then _cfg_stage_env "\$st" "\$3" "\${4:-}"; fi ;; esac$@  :@
 }
 SED
-try "v154_env_approval_applies" "approves env-file host variables and records them" "$CLI" "$TRUST_BATS"
+try "v154_env_approval_applies" "approves env-file host variables and keeps them" "$CLI" "$TRUST_BATS"
 
 # cleat trust records the caps hash alone, so the approval it prints never
 # matches the next launch.
 cat > "$SED_TMP" << 'SED'
-/^cmd_trust()/,/^}$/{
-  s@^  \[\[ -z "[$]_PENV_BARE" \]\] || hash=.*$@  :@
+/^_trust_approve()/,/^}$/{
+  s@_cfg_approve "\$project" PS "\$envb" "\$names"@_cfg_approve "$project" PS@
 }
 SED
-try "v154_cmd_trust_records_env_names" "cleat trust approves the host variables an env file asks for" "$CLI" "$TRUST_BATS"
+try "v154_cmd_trust_records_env_names" "cleat trust --yes approves the host variables an env file asks for" "$CLI" "$TRUST_BATS"
 
 # The names are asked about even when no source can turn the env cap on, so a
 # project nobody reads the env file of prompts anyway.
 cat > "$SED_TMP" << 'SED'
-/^resolve_caps()/,/^}$/{
-  s@^    local _env_asks=0 _c$@    local _env_asks=1 _c@
+/^_resolve_project_config()/,/^}$/{
+  s@^  if _cfg_env_gate "\$box" "\$_CFG_SNAP" "\$copy"; then$@  if true; then@
 }
 SED
 try "v154_env_asked_only_with_env_cap" "asked about only when the env cap can be on" "$CLI" "$TRUST_BATS"
@@ -13102,8 +13136,8 @@ try "v154_env_snapshot_cleanup" "env snapshot leaves no temp file behind" "$CLI"
 # cleat trust --list compares the caps hash alone, so a row approved for
 # env-file host variables never turns yellow when a name is added.
 cat > "$SED_TMP" << 'SED'
-/^cmd_trust()/,/^}$/{
-  s@_cur="[$](_project_trust_hash "[$]p" "[$]b")"@_cur="$(_hash_cleat_caps "$(_project_caps_file "$p")" "$b")"@
+/^_cfg_pending()/,/^}$/{
+  s@^    if \[\[ -n "\$_PENV_BARE" && "\$_PENV_APPROVED" != 1 \]\]; then rc=0; fi$@    :@
 }
 SED
 try "v154_trust_list_env_rows" "turns yellow when a name is added" "$CLI" "$TRUST_BATS"
@@ -13819,16 +13853,18 @@ SED
 try "v154_render_nobind_sanitized" "a forged callback-port line in the proxy log"
 
 # An invalid [resources] value, project and global, both keys.
+# The project's value is warned about from the snapshot of the proposal
+# (round C): the readers take the approved copy, which holds no invalid value.
 cat > "$SED_TMP" << 'SED'
-/^resolve_box_memory()/,/^}$/{
-  s@'[$](_sanitize_repo_str "[$]v")' in project config@'$v' in project config@
+/^_warn_invalid_project_resources()/,/^}$/{
+  s@warn "Ignoring invalid memory '[$](_sanitize_repo_str "[$]v")' in project config@warn "Ignoring invalid memory '$v' in project config@
 }
 SED
 try "v154_render_resources_memory_project" "an invalid resources value from a project"
 
 cat > "$SED_TMP" << 'SED'
-/^resolve_box_cpus()/,/^}$/{
-  s@'[$](_sanitize_repo_str "[$]v")' in project config@'$v' in project config@
+/^_warn_invalid_project_resources()/,/^}$/{
+  s@warn "Ignoring invalid cpus '[$](_sanitize_repo_str "[$]v")' in project config@warn "Ignoring invalid cpus '$v' in project config@
 }
 SED
 try "v154_render_resources_cpus_project" "an invalid resources value from a project"
@@ -16846,8 +16882,8 @@ try "vnext_egress_fragment_restart_refresh" "told the policy its new gateway enf
 
 # The setup prompt names the network the policy gives.
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-  s|\*) _net="network limited to this box's egress policy" ;;|*) : ;;|
+/^_cfg_ask_s()/,/^}$/{
+  s|\*) net="network limited to this box's egress policy" ;;|*) : ;;|
 }
 SED
 try "vnext_egress_fragment_setup_prompt" "the setup prompt names the network the policy gives" "$CLI" "$EGRESS_FRAGMENT_BATS"
@@ -17739,8 +17775,8 @@ SED
 try "vnext_egress_origin_c_locale" "the origin reader survives a byte a UTF-8 tr would refuse" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
-  s@ && _egress_setup_will_cage "\$_pcn" "\${_res%%\$'\\n'\*}"@@
+/^_cfg_ask_s()/,/^}$/{
+  s@ && _egress_setup_will_cage "\$pcn" "\${res%%\$'\\n'\*}"@@
 }
 SED
 try "vnext_egress_setup_prompt_will_cage" "network only where the box will be caged" "$CLI" "$EGRESS_FRAGMENT_BATS"
@@ -18100,7 +18136,7 @@ try "vnext_egress_plain_reasons" "a refused host names the rule in words" "$CLI"
 
 cat > "$SED_TMP" << 'SED'
 /^_egress_cap_refusal()/,/^}$/{
-  s@^      if _cleat_section_present "\$project/.cleat" "box.\${box}.caps"; then$@      if [ "$box" != main ] \&\& _cleat_section_present "$project/.cleat" "box.${box}.caps"; then@
+  s@^      if _cleat_section_present "\$(_project_caps_file "\$project")" "box.\${box}.caps"; then$@      if [ "$box" != main ] \&\& _cleat_section_present "$(_project_caps_file "$project")" "box.${box}.caps"; then@
 }
 SED
 try "vnext_egress_box_main_section" "the editor never opens when a save would be refused" "$CLI" "$EGRESS_UI_BATS"
@@ -26688,18 +26724,18 @@ SED
 try "vnext_ask_default_install_group" "Enter alone installs nothing and adds nobody to a group" "$CLI" "$AUTOSTART_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  s@_ui_ask n "[$]ask"@_ui_ask y "$ask"@
+/^_cfg_ask_p()/,/^}$/{
+  s@_ui_ask n "Trust this project@_ui_ask y "Trust this project@
 }
 SED
-try "vnext_ask_default_trust" "empty answer defaults to DENY" "$CLI" "$TRUST_BATS"
+try "vnext_ask_default_trust" "question P: approves on an explicit yes, denies on no, Enter and the end of input" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_setup_trust_prompt()/,/^}$/{
+/^_cfg_ask_s()/,/^}$/{
   s@_ui_ask n "Run this project@_ui_ask y "Run this project@
 }
 SED
-try "vnext_ask_default_setup" "warns 'not approved' and records nothing" "$CLI" "$PROVISION_BATS"
+try "vnext_ask_default_setup" "a person's no .or Enter. warns 'not approved'" "$CLI" "$PROVISION_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -27318,32 +27354,32 @@ SED
 try "vnext_install_engine_line_folded" "the lines above its question and its typed line are folded" "$CLI" "$AUTOSTART_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  /^    if \[\[ [$]is_reprompt -eq 1 \]\]; then$/,/^    fi$/s@^      _ui_say info \(.* requests host access: \)@      info \1@
+/^_cfg_ask_p()/,/^}$/{
+  s@^  _ui_refold "\$(info "\$head")"$@  _UI_T="$(info "$head")"@
 }
 SED
-try "vnext_trust_headline_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_headline_folded" "question P: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  s@^      _ui_say info \(.* changed since you trusted it: it now grants \)@      info \1@
+/^_cfg_row()/,/^}$/{
+  s@^  _ui_refold "\$(echo -e "    \${DIM}\${pad}\${RESET}\$2")"$@  _UI_T="$(echo -e "    ${DIM}${pad}${RESET}$2")"@
 }
 SED
-try "vnext_trust_changed_headline_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_changed_headline_folded" "question P: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  /^    if \[\[ -n "[$]_list" \]\]; then$/,/^    fi$/s@^      _ui_say info \(.* requests host access: \)@      info \1@
+/^_cfg_ask_s()/,/^}$/{
+  s@^  _ui_refold "\$(info "\$head")"$@  _UI_T="$(info "$head")"@
 }
 SED
-try "vnext_trust_vars_caps_line_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_vars_caps_line_folded" "setup_trust_prompt: the headline and the payload are folded for a person at a window of 80 columns" "$CLI" "$PROVISION_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_trust_prompt()/,/^}$/{
-  s@^    _ui_say info \(.* asks for host variables: \)@    info \1@
+/^_cfg_row()/,/^}$/{
+  s@^  local pad _UI_SAY_HANG=20$@  local pad _UI_SAY_HANG=@
 }
 SED
-try "vnext_trust_vars_line_folded" "the headlines above the question are folded" "$CLI" "$TRUST_BATS"
+try "vnext_trust_vars_line_folded" "question P: the rows are folded for a person at a window of 80 columns, never cut" "$CLI" "$TRUST_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_resolve_config_drift()/,/^}$/{
@@ -31489,6 +31525,397 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "cc_perl_guard" "perl is started by the kit's drain before a key read" "$CLI" "$REGRESSIONS"
+
+# ── Round C of v1.7.0: the approved copy of a project config ───────────────
+
+# The store's containment judged by the text of a path, never by identity:
+# another spelling of the workspace (a link, other capitals) passes.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_containable()/,/^}$/{
+  s@if \[\[ -n "\$s" && -e "\$s" && "\$a" -ef "\$s" \]\]; then@if [[ -n "$s" \&\& "$a" == "$s" ]]; then@
+}
+SED
+try "c_containment_by_text" "approved copy: the store is contained when the config folder is inside the workspace, judged by identity" "$CLI" "$TRUST_BATS"
+
+# The containment check dropped.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_containable()/,/^}$/{
+  s@^  if \[\[ "\$_CFG_CONT_OF" == "\$1" \]\]; then return "\$_CFG_CONT_RC"; fi$@  return 0@
+}
+SED
+try "c_containment_dropped" "approved copy: the approved folder reached through a link into the workspace is contained" "$CLI" "$TRUST_BATS"
+
+# The identity of the project folder not compared (J2).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" ]] || return 1@
+}
+SED
+try "c_identity_not_compared" "approved copy: another folder at the project's path reads as no approval" "$CLI" "$TRUST_BATS"
+
+# F2 of the check of round C: the device and the inode compared without the
+# birth time, which Linux gives again to a folder made at once at the path.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" \&\& "${i%:*}" == "${cur%:*}" ]] || return 1@
+}
+SED
+try "c_identity_birth_not_compared" "approved copy: the same device and inode with another birth time" "$CLI" "$TRUST_BATS"
+
+# With no birth time the device and the inode trusted beyond the process
+# that wrote the store.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  if \[\[ "\$cur" == \*: \]\]; then$@  if false; then@
+}
+SED
+try "c_identity_no_birth_trusted" "approved copy: with no birth time an approval holds only in the process" "$CLI" "$TRUST_BATS"
+
+# The canonical writer keeps the rm capability (J4).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body()/,/^}$/{
+  s@\[\[ -n "\$c" && "\$c" != even-more-dangerous \]\] || continue@[[ -n "$c" ]] || continue@
+}
+SED
+try "c_canon_keeps_rm" "approved copy: the canonical writer drops the rm capability by both names" "$CLI" "$TRUST_BATS"
+
+# A list section of the canonical form kept in file order.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body()/,/^}$/{
+  /^    caps)$/,/;;$/s@out="\$(printf '%s' "\$out" | LC_ALL=C sort -u)" ;;@;;@
+}
+SED
+try "c_canon_unsorted" "approved copy: comments, CRLF, a BOM, blank lines, a second header" "$CLI" "$TRUST_BATS"
+
+# The snapshot of .cleat cut at its bound instead of refused whole.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^  if \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  if false; then@
+}
+SED
+try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
+
+# B-17: the direction marks kept by the sanitizer.
+cat > "$SED_TMP" << 'SED'
+/^_sanitize_repo_str()/,/^}$/{
+  /for p in "\${_BIDI_UTF8\[@\]}"; do v=\${v\/\/"\$p"\/}; done/d
+}
+SED
+try "c_bidi_marks_kept" "regression v1.6.0: the direction marks of a setup line reached the screen"
+
+# _project_caps_file back to the file in the project: every reader takes the
+# box's values again.
+cat > "$SED_TMP" << 'SED'
+/^_project_caps_file()/,/^}$/{
+  s@^  if _cfg_has_copy "\$project"; then$@  if false; then@
+  s@^    printf '%s\\n' "\$_CFG_NO_APPROVAL"$@    printf '%s\\n' "$project/.cleat"@
+}
+SED
+try "c_caps_file_back_to_file" "reader resolve_box_memory and resolve_box_cpus: the copy wins, no approval honours nothing" "$CLI" "$TRUST_BATS"
+
+# Each reader back to the file, one at a time.
+cat > "$SED_TMP" << 'SED'
+/^resolve_box_memory()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" memory "\$box"@_read_resource_from_file "$project/.cleat" memory "$box"@
+}
+SED
+try "c_reader_memory" "reader resolve_box_memory and resolve_box_cpus" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^resolve_box_cpus()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" cpus "\$box"@_read_resource_from_file "$project/.cleat" cpus "$box"@
+}
+SED
+try "c_reader_cpus" "reader resolve_box_memory and resolve_box_cpus" "$CLI" "$TRUST_BATS"
+
+# The fingerprint read from the file: a box-written [resources] would bring a
+# default-yes recreate into it.
+cat > "$SED_TMP" << 'SED'
+/^_configured_box_memory()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" memory "\$box"@_read_resource_from_file "$project/.cleat" memory "$box"@
+}
+SED
+try "c_reader_fingerprint_memory" "reader the config fingerprint: a box-written" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_configured_box_cpus()/,/^}$/{
+  s@_read_resource_from_file "\$(_project_caps_file "\$project")" cpus "\$box"@_read_resource_from_file "$project/.cleat" cpus "$box"@
+}
+SED
+try "c_reader_fingerprint_cpus" "reader the config fingerprint: a box-written" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_fork_prune_excludes()/,/^}$/{
+  s@^  _exfile="\$(_project_caps_file "\$project")"$@  _exfile="$project/.cleat"@
+}
+SED
+try "c_reader_fork" "reader _fork_prune_excludes: the copy's excludes are pruned" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/{
+  s@^  if \[\[ -z "\$caps_file" \]\]; then caps_file="\$(_project_caps_file "\$project")"; fi$@  if [[ -z "$caps_file" ]]; then caps_file="$project/.cleat"; fi@
+}
+SED
+try "c_reader_setup" "reader _build_setup_payload: the copy's .setup. is built" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^resolve_caps()/,/^}$/{
+  s@^    _project_caps_view "\$(_project_caps_file "\$project")" "\$box"$@    _project_caps_view "$project/.cleat" "$box"@
+}
+SED
+try "c_reader_caps" "resolve_caps: the copy wins over a file changed since, off a terminal" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    _proj_caps_file="\$(_project_caps_file "\$project")"$@    _proj_caps_file="$project/.cleat"@
+}
+SED
+try "c_reader_list" "reader cleat config --list: what is in force" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_egress_cap_refusal()/,/^}$/{
+  s@_cleat_section_present "\$(_project_caps_file "\$project")" "box.\${box}.caps"@_cleat_section_present "$project/.cleat" "box.${box}.caps"@
+}
+SED
+try "c_reader_refusal" "reader the egress refusal: names the copy's box section" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_setup_state()/,/^}$/{
+  s@^  _cfg_has_copy "\$1" || return 0$@  :@
+  s@^  pl="\$(_build_setup_payload "\$1" "\$2" 2>/dev/null)" || return 0$@  pl="$(_build_setup_payload "$1" "$2" "$1/.cleat" 2>/dev/null)" || return 0@
+  s@^  if _cfg_setup_approved "\$1" "\$(_setup_payload_hash "\$pl")"; then _SETUP_TRUSTED=1; fi$@  _SETUP_TRUSTED=1@
+}
+SED
+try "c_reader_packs" "reader the first-run packs: a setup approved only in the file ticks nothing" "$CLI" "$TRUST_BATS"
+
+# The source guard: a new reader of the file is named.
+cat > "$SED_TMP" << 'SED'
+/^_fork_prune_excludes()/,/^}$/{
+  s@^  _exfile="\$(_project_caps_file "\$project")"$@  _exfile="$project/.cleat"@
+}
+SED
+try "c_guard_literal" "a path to a project's .cleat is built only by _project_proposal_file"
+
+# The store mounted into a box.
+cat > "$SED_TMP" << 'SED'
+s@^    -v "\$_workspace":/workspace$@&\
+    -v "$CLEAT_CONFIG_DIR/approved:/x-store"@
+SED
+try "c_store_mounted" "no -v source of a box, under any capability or in a fork, reaches the store" "$CLI" "$TRUST_BATS"
+
+# The drain before each question taken out (J5).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_p" "question P: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_s()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_s" "question S: a key typed before it is drained first" "$CLI" "$TRUST_BATS"
+
+# The same two drains taken out, read by a key typed ahead of a launch in a
+# real terminal (the tests above stub the drain and stay green if it moves).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_p_pty" "question P: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_s()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "c_drain_s_pty" "question S: a y typed ahead of a launch in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_revert()/,/^}$/{
+  /^    _ui_drain$/d
+}
+SED
+try "c_drain_revert" "revert: at a terminal it drains, asks default no" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  /^    _ui_drain$/d
+}
+SED
+try "c_drain_trust" "cmd_trust: at a terminal it shows everything, drains, asks" "$CLI" "$TRUST_BATS"
+try "c_drain_trust_pty" "a y typed ahead in a real terminal is drained" "$CLI" "$TRUST_BATS"
+
+# After a no the launch asks again (J f).
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    elif _cfg_store_ok "\$project" && \[\[ -f "\$_CFG_D/declined" && "\$_CFG_ASK_DECLINED" != 1 \]\]; then$@    elif false; then@
+}
+SED
+try "c_declined_ignored" "after one no at a launch no launch asks again until cleat trust" "$CLI" "$TRUST_BATS"
+
+# A pipe of yes approves: the person is stdout alone again.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    if ! _is_interactive; then$@    if ! _is_tty; then@
+}
+SED
+try "c_pipe_yes" "resolve_caps: a pipe of yes approves nothing" "$CLI" "$TRUST_BATS"
+
+# The project switch takes setup too.
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@^    _cfg_approve "\$project" P "\$envb" "\$names" && dp=0$@    _cfg_approve "$project" PS "$envb" "$names" \&\& dp=0@
+}
+SED
+try "c_switch_takes_both" "resolve_caps: CLEAT_TRUST_PROJECT=1 approves class P and writes the copy" "$CLI" "$TRUST_BATS"
+
+# What does not fit is asked anyway (J3).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_fits()/,/^}$/{
+  s@^  \[\[ -n "\$sz" \]\] || return 0$@  return 0@
+}
+SED
+try "c_fit_p" "what does not fit the window is not asked, cleat trust is named" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_s()/,/^}$/{
+  s@^  if \[\[ \$_CFG_PL_N -gt 15 \]\]; then$@  if [[ $_CFG_PL_N -gt 999 ]]; then@
+}
+SED
+try "c_fit_s_15" "a payload over 15 lines is not asked about at a launch" "$CLI" "$PROVISION_BATS"
+
+# cleat trust and --revert approve or write off a terminal without --yes.
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^  elif \[\[ "\$yes" != 1 \]\]; then$@  elif false; then@
+}
+SED
+try "c_trust_needs_yes" "cmd_trust: off a terminal it approves only with --yes" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_revert()/,/^}$/{
+  s@^  elif \[\[ "\$yes" != 1 \]\]; then$@  elif false; then@
+}
+SED
+try "c_revert_needs_yes" "revert: off a terminal it needs --yes" "$CLI" "$TRUST_BATS"
+
+# The upgrade run row by row: the trust file is kept, so a project cleat
+# untrust removed comes back at the next run.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate()/,/^}$/{
+  s@^    mv -f "\$CLEAT_TRUST_FILE" "\$CLEAT_TRUST_FILE.migrated" 2>/dev/null || true$@    :@
+}
+SED
+try "c_migrate_row_by_row" "upgrade: it runs once, a second run does nothing and cleat untrust holds" "$CLI" "$TRUST_BATS"
+
+# A named box's row carries the bare section (A18 of the hostile read).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_migrate_one()/,/^}$/{
+  s@^        if _cleat_section_present "\$_CFG_SNAP" "box.\$b.caps"; then only+="box.\$b.caps"\$'\\n'; fi$@        only+="caps"$'\\n'@
+}
+SED
+try "c_migrate_box_takes_bare" "upgrade: a named box's row carries its own section, never the bare one" "$CLI" "$TRUST_BATS"
+
+# F3 of the check of round C: the headline from the bare section alone says
+# no host access over a box section that grants docker.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  s@^  blist="[$](_cfg_box_caps_list "[$]1")"$@  blist=""@
+}
+SED
+try "c_headline_bare_only_ask" "question P: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^    blist="[$](_cfg_box_caps_list "[$]pf")"$@    blist=""@
+}
+SED
+try "c_headline_bare_only_trust" "cmd_trust: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+
+# The edit of cleat config taken as the whole list cleat read from the file
+# instead of the name the user enabled: a box-written name in the same
+# section is approved with the user's. So is one the box took out of the file
+# after cleat read it (N1 of the check of round C, fix 1).
+cat > "$SED_TMP" << 'SED'
+s@^      _cfg_edit_note add "[$]_sec_caps" "[$]cap_name"$@      _cfg_edit_note put "$_sec_caps" "$(IFS=,; printf "%s" "${current_caps[*]}")"@
+SED
+try "c_edit_takes_box_line" "config edit: --enable git approves git while a box-written docker" "$CLI" "$CONFIG_BATS"
+try "c_edit_enable_from_read" "config edit: a pending docker the box takes out before the write" "$CLI" "$CONFIG_BATS"
+
+# --memory approves both keys as cleat read them from the file: a cpus the
+# box took out after that read is approved (N1).
+cat > "$SED_TMP" << 'SED'
+s@^    _cfg_edit_note res "[$]_sec_res" "[$]res_key" "[$]write_val"$@    _cfg_edit_note res "$_sec_res" memory "$cur_mem"; _cfg_edit_note res "$_sec_res" cpus "$cur_cpus"@
+SED
+try "c_edit_memory_both_keys" "config edit: a pending cpus the box takes out before the write" "$CLI" "$CONFIG_BATS"
+
+# The editor's save compares its rows with nothing loaded: every ticked row
+# is approved, a pending line it loaded from the file among them (N1).
+cat > "$SED_TMP" << 'SED'
+s@^      case ",[$]{_CFG_BASE_CAPS},|[$]{_efin}" in$@      case ",,|${_efin}" in@
+SED
+try "c_edit_editor_no_base" "config edit: the editor approves the rows the user turned" "$CLI" "$CONFIG_BATS"
+
+# --disable takes the name out of the copy only when the file still held
+# it, the difference of two reads: a box that took docker out of the file
+# keeps it approved (N4).
+cat > "$SED_TMP" << 'SED'
+s@^      _cfg_edit_note del "[$]_sec_caps" "[$]cap_name"$@      case " ${current_caps[*]} " in *" $cap_name "*) _cfg_edit_note del "$_sec_caps" "$cap_name" ;; esac@
+SED
+try "c_edit_disable_by_diff" "config edit: --disable docker takes docker out of the copy when the box" "$CLI" "$CONFIG_BATS"
+
+# The edit read from the project file at its end, where the box may have
+# written after cleat's write or before its read: the file's names are
+# approved (F1 of the check of round C).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^  copy="[$]st/config"$@  copy="$st/config"; _read_caps_from_file "$2" | while IFS= read -r l; do printf "add\\tcaps\\t%s\\t\\n" "$l"; done >> "$dir/notes"@
+}
+SED
+try "c_edit_reread_after_write" "config edit: a line the box writes" "$CLI" "$CONFIG_BATS"
+
+# c_edit_read_at_begin is retired (fix 2 of round C): the read half it moved
+# no longer exists. The edit is the user's notes, never a read of the file.
+
+# cleat trust --show prints the box's bytes raw on a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_trust_print_lines()/,/^}$/{
+  s@^      echo -e "\$1\$(_sanitize_repo_str "\$line")"$@      printf '%s%s\\n' "$1" "$line"@
+}
+SED
+try "c_show_raw" "show: the copy, what waits and the approved setup, box text made safe" "$CLI" "$TRUST_BATS"
+
+# B-16 judged by nothing: a script under .cleat.work runs.
+cat > "$SED_TMP" << 'SED'
+/^_build_setup_payload()/,/^}$/{
+  s@^          if \[\[ -e "\$project_root/.cleat.work" && "\$up" -ef "\$project_root/.cleat.work" \]\]; then$@          if false; then@
+}
+SED
+try "c_cleat_work_script" "a script under .cleat.work is refused by identity" "$CLI" "$PROVISION_BATS"
+
+# The store's folders made with the user's umask.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_stage()/,/^}$/{
+  s@^  ( umask 077 && mkdir -p "\$root" ) 2>/dev/null || return 1$@  mkdir -p "$root" 2>/dev/null || return 1@
+}
+/^_cfg_commit()/,/^}$/{
+  s@! ( umask 077 && printf@! ( printf@
+}
+SED
+try "c_store_modes" "the store's folders are 0700 and its files 0600" "$CLI" "$TRUST_BATS"
+
+# The no remembered nowhere: a declined change is asked again by cleat setup's
+# own question too, as it must be (the explicit verb asks).
+cat > "$SED_TMP" << 'SED'
+/^_resolve_project_config()/,/^}$/{
+  s@ && "\$_CFG_ASK_DECLINED" != 1 \]\]; then$@ ]]; then@
+}
+SED
+try "c_setup_verb_asks" "cmd_setup: the explicit verb asks even after a no at a launch" "$CLI" "$PROVISION_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -113,46 +113,6 @@ teardown() { _common_teardown; }
 
 # ── Per-box trust boundary: mixed legacy/3-col format ───────────────────────
 
-@test "harden: recording a named box preserves a legacy 2-col (main) row" {
-  mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
-  printf '%s\t%s\n' "$TEST_TEMP/project" "legacyhash" > "$CLEAT_TRUST_FILE"
-  _trust_record "$TEST_TEMP/project" "azhash" az
-  run _trust_lookup "$TEST_TEMP/project" main
-  assert_output "legacyhash"
-  run _trust_lookup "$TEST_TEMP/project" az
-  assert_output "azhash"
-}
-
-@test "harden: recording main supersedes a legacy 2-col row (no leftover)" {
-  mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
-  printf '%s\t%s\n' "/p" "oldhash" > "$CLEAT_TRUST_FILE"
-  _trust_record "/p" "newhash" main
-  run _trust_lookup "/p" main
-  assert_output "newhash"
-  run grep "oldhash" "$CLEAT_TRUST_FILE"
-  assert_failure   # the legacy hash is gone, not duplicated
-}
-
-@test "harden: trust is independent per box in a mixed-format file" {
-  mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
-  _trust_record "/p" "h-main" main
-  _trust_record "/p" "h-az" az
-  _trust_record "/p" "h-dev" dev
-  run _trust_lookup "/p" main;  assert_output "h-main"
-  run _trust_lookup "/p" az;    assert_output "h-az"
-  run _trust_lookup "/p" dev;   assert_output "h-dev"
-  run _trust_lookup "/p" ghost; assert_output ""
-}
-
-@test "harden: removing one box's trust leaves the others intact" {
-  mkdir -p "$(dirname "$CLEAT_TRUST_FILE")"
-  _trust_record "/p" "h-main" main
-  _trust_record "/p" "h-az" az
-  _trust_remove "/p" az
-  run _trust_lookup "/p" az;   assert_output ""
-  run _trust_lookup "/p" main; assert_output "h-main"
-}
-
 # ── Flag & config hardening ─────────────────────────────────────────────────
 
 @test "harden: --desc with no value errors out" {

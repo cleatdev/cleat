@@ -92,7 +92,7 @@ B31|full|real engine: prove-bites.sh there, the harness against broken copies of
 SEEDS='
 stat|helpers|sizes a regular file and reads a FIFO
 date|accounts|the reset clock ignores a file named like the epoch
-wc|provision|records a 4-col row and prints both approval lines
+wc|provision|a successful run writes the marker and prints
 '
 
 # The whole line a seed replaces and the line it leaves. Each new line is what
@@ -106,8 +106,8 @@ seed_lines() {                           # <name>
       SEED_OLD='  out="$( (cd / && date -r "$e" +%H:%M) 2>/dev/null || true)"'
       SEED_NEW='  out="$(date -d "@$e" +%H:%M 2>/dev/null || true)"' ;;
     wc)
-      SEED_OLD='    setup_count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d '"' '"')"'
-      SEED_NEW='    setup_count="$(_read_setup_from_file "$caps_file" "$box" | wc -l)"' ;;
+      SEED_OLD='  count="$(_read_setup_from_file "$caps_file" "$box" | wc -l | tr -d '"' '"')"'
+      SEED_NEW='  count="$(_read_setup_from_file "$caps_file" "$box" | wc -l)"' ;;
     *) return 1 ;;
   esac
 }

@@ -307,36 +307,41 @@ refresh $CN"
   assert_output "gate"
 }
 
+# The payload the setup question shows.
+_one_payload() { _CFG_PL_SEC=(setup); _CFG_PL=("echo hi"); }
+
 @test "egress fragment: the setup prompt names the network the policy gives" {
+  _one_payload
   policy 'mode = strict\n'
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "in the box as coder (network limited to this box's egress policy)"
   refute_output --partial "full network access"
   policy 'mode = open\n'
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "in the box as coder (any TLS host, through the egress proxy)"
   rm -f "$CLEAT_GLOBAL_CONFIG"
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "in the box as coder (full network access)"
   policy 'mode = strict\n'
   _EGRESS_ENFORCING=0
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "in the box as coder (full network access)"
 }
 
 @test "egress fragment: the setup prompt promises the policy's network only where the box will be caged" {
+  _one_payload
   policy 'mode = strict\n'
   # A validated engine and nothing that refuses: the policy's network.
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "(network limited to this box's egress policy)"
   # An engine that refuses every caged create: the create would refuse, so
   # after cleat egress off the approved payload runs with full network.
   _egress_engine_kind() { printf engine-linux; }
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "(full network access)"
   # A capability the interlock refuses: the same.
   _egress_engine_kind() { printf desktop-macos; }
   _egress_interlocks() { return 1; }
-  run _setup_trust_prompt "$TEST_TEMP/project" "echo hi" 1 <<< "n"
+  run _cfg_ask_s "$TEST_TEMP/project" 0 1 <<< "n"
   assert_output --partial "(full network access)"
 }

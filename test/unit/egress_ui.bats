@@ -5709,7 +5709,12 @@ pack = npm"
 }
 
 @test "egress pretick: an untrusted setup section suggests apt-debian and does not tick it" {
-  printf '[setup]\necho hi\n' > "$PROJECT/.cleat"
+  # The approved copy holds a [setup] whose script changed since: declared,
+  # not trusted. A [setup] only in the file is not read at all.
+  printf '[setup]\nscript ./p.sh\n' > "$PROJECT/.cleat"
+  printf 'echo one\n' > "$PROJECT/p.sh"
+  approve_cleat "$PROJECT"
+  printf 'echo two\n' > "$PROJECT/p.sh"
   cd "$PROJECT"
   _egress_editor_load ""
   run _egress_is_ticked apt-debian

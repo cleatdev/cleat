@@ -1332,16 +1332,23 @@ even-more-dangerous"
   assert_output --partial "Resources"
 }
 
-@test "smoke: cleat config --project --list shows a hostile resources value without its control bytes" {
-  # A project .cleat is repo- or box-written. Its [resources] values are drawn
-  # through echo -e, and the sanitizer's C1 loop runs here under the real
-  # binary's strict mode (bash 3.2 on the macOS legs).
+@test "smoke: cleat config --list shows a hostile resources value without its control bytes" {
+  # A project .cleat is repo- or box-written. Its list shows the approved
+  # copy, which never holds an invalid value, so none of the file's bytes.
+  # The list of a scope shows its file's values through echo -e. The
+  # sanitizer's C1 loop runs here on the global one under the real binary's
+  # strict mode (bash 3.2 on the macOS legs).
   local esc bel
   esc="$(printf '\033')"; bel="$(printf '\007')"
   mkdir -p "$TEST_TEMP/hostile-project"
   printf '[resources]\nmemory = m%s]0;PWN%s\n' "$esc" "$bel" > "$TEST_TEMP/hostile-project/.cleat"
   cd "$TEST_TEMP/hostile-project"
   run cleat_bin config --project --list
+  assert_success
+  refute_output --partial "unbound variable"
+  refute_output --partial "PWN"
+  printf '[resources]\nmemory = m%s]0;PWN%s\n' "$esc" "$bel" > "$CLEAT_CONFIG_DIR/config"
+  run cleat_bin config --list
   assert_success
   refute_output --partial "unbound variable"
   assert_output --partial "memory  m]0;PWN"
@@ -1397,6 +1404,10 @@ even-more-dangerous"
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   run cleat_bin trust "$TEST_TEMP/proj"
+  assert_failure
+  assert_output --partial "Nothing was approved. Run it again with"
+  assert_output --partial "to answer yes."
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Trusted"
   run cleat_bin trust --list
@@ -1407,7 +1418,7 @@ even-more-dangerous"
 @test "smoke: cleat trust ignores an unknown project cap and records the known ones" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\nfoo,bar\n' > "$TEST_TEMP/proj/.cleat"
-  run cleat_bin trust "$TEST_TEMP/proj"
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Approved caps: git"
   assert_output --partial "Ignoring unknown capability"
@@ -1416,7 +1427,7 @@ even-more-dangerous"
 @test "smoke: cleat untrust removes a project's trust entry" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
-  cleat_bin trust "$TEST_TEMP/proj" >/dev/null
+  cleat_bin trust --yes "$TEST_TEMP/proj" >/dev/null
   run cleat_bin untrust "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Removed trust"
@@ -1429,36 +1440,65 @@ even-more-dangerous"
   assert_output --partial "No .cleat file"
 }
 
-@test "smoke: cleat trust <box> records a per-box trust row" {
+@test "smoke: cleat trust <box> approves the whole project with one dim line" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   printf '[box.web.caps]\ndocker\n'   >> "$TEST_TEMP/proj/.cleat"
   cd "$TEST_TEMP/proj"
-  run cleat_bin trust web
+  run cleat_bin trust --yes web
   assert_success
-  assert_output --partial "[web]"
+  assert_output --partial "An approval covers the whole project now, every box of it."
   run cleat_bin trust --list
   assert_success
-  assert_output --partial "[web]"
+  assert_output --partial "$TEST_TEMP/proj"
 }
 
-@test "smoke: cleat untrust <box> removes only that box, main survives" {
+@test "smoke: cleat untrust <box> removes the approval of the project" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
   printf '[box.web.caps]\ndocker\n'   >> "$TEST_TEMP/proj/.cleat"
   cd "$TEST_TEMP/proj"
-  cleat_bin trust >/dev/null
-  cleat_bin trust web >/dev/null
+  cleat_bin trust --yes >/dev/null
   run cleat_bin untrust web
   assert_success
   assert_output --partial "Removed trust"
-  assert_output --partial "[web]"
   run cleat_bin trust --list
   assert_success
-  # main survives (path present) and only the web row is gone (no [web] tag);
-  # this fails a wrong impl that removed main and kept web.
-  assert_output --partial "$TEST_TEMP/proj"
-  refute_output --partial "[web]"
+  assert_output --partial "No trusted projects"
+}
+
+@test "smoke: cleat trust --show prints the approved copy and what waits" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
+  cleat_bin trust --yes "$TEST_TEMP/proj" >/dev/null
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
+  run cleat_bin trust --show "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "The approved .cleat of"
+  assert_output --partial "Waiting in .cleat, not applied"
+  refute_output --partial "unbound variable"
+}
+
+@test "smoke: cleat trust --revert needs --yes off a terminal and then writes the copy back" {
+  mkdir -p "$TEST_TEMP/proj"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/proj/.cleat"
+  cleat_bin trust --yes "$TEST_TEMP/proj" >/dev/null
+  printf '[caps]\ndocker\n' > "$TEST_TEMP/proj/.cleat"
+  run cleat_bin trust --revert "$TEST_TEMP/proj"
+  assert_failure
+  assert_output --partial "Kept .cleat as it is."
+  run cleat_bin trust --revert --yes "$TEST_TEMP/proj"
+  assert_success
+  assert_output --partial "Wrote the approved version back to .cleat"
+  run cat "$TEST_TEMP/proj/.cleat"
+  assert_output "$(printf '[caps]\ngit')"
+  refute_output --partial "unbound variable"
+}
+
+@test "smoke: cleat trust refuses an unknown option" {
+  run cleat_bin trust --frobnicate
+  assert_failure
+  assert_output --partial "Unknown trust option"
 }
 
 @test "smoke: cleat start with --trust-project auto-approves project .cleat" {
@@ -1474,7 +1514,7 @@ even-more-dangerous"
   run cleat_bin_timeout 5 --trust-project start
   # env cap should be respected (env vars would flow into docker run when
   # .cleat.env exists; if not, no crash either way)
-  refute_output --partial "Project .cleat skipped"
+  refute_output --partial "Not applied from .cleat"
   refute_output --partial "unbound variable"
 }
 
@@ -2058,7 +2098,7 @@ EOF
   unset CLEAT_TRUST_PROJECT
   mkdir -p "$TEST_TEMP/proj"
   printf 'SMOKE_R154_TRUST\n' > "$TEST_TEMP/proj/.cleat.env"
-  run cleat_bin trust "$TEST_TEMP/proj"
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   assert_output --partial "Approved host variables: SMOKE_R154_TRUST"
   refute_output --partial "unbound variable"
@@ -2674,7 +2714,7 @@ EOF
 @test "smoke: cleat setup --show previews an approved payload" {
   mkdir -p "$TEST_TEMP/proj"
   printf '[setup]\necho hello-from-setup\n' > "$TEST_TEMP/proj/.cleat"
-  run cleat_bin trust "$TEST_TEMP/proj"
+  run cleat_bin trust --yes "$TEST_TEMP/proj"
   assert_success
   cd "$TEST_TEMP/proj"
   run cleat_bin setup --show
@@ -4460,12 +4500,21 @@ _smoke_wd_verb() {
   printf '%s\n' "$SMOKE_WD_CNAME" > "$DOCKER_MOCK_DIR/ps_output"
   run _smoke_wd_verb 0 fork
   assert_success
+  run _smoke_wd_verb "~to answer yes." trust
+  assert_success
+  run _smoke_wd_verb 1 trust --yes
+  assert_success
+  # After the approval: setup runs only what was approved.
   run _smoke_wd_verb 1 setup
   assert_success
-  run _smoke_wd_verb 1 trust
+  run _smoke_wd_verb 1 trust --show
+  assert_success
+  run _smoke_wd_verb 1 trust --list
+  assert_success
+  printf '[caps]\ngit\n' > "$TEST_TEMP/project/.cleat"
+  run _smoke_wd_verb "~Wrote the approved version back to .cleat" trust --revert --yes
   assert_success
   run _smoke_wd_verb 1 untrust
-  assert_success
   run _smoke_wd_verb 1 upgrade-claude
   assert_success
   run _smoke_wd_verb 0 ps
@@ -4543,6 +4592,9 @@ kit off
 fork path
 setup
 trust
+trust --yes
+trust --show
+trust --revert --yes
 untrust
 upgrade-claude
 stop

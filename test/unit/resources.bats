@@ -76,6 +76,7 @@ teardown() { _common_teardown; }
 
 @test "resources: project config wins over global config" {
   printf '[resources]\nmemory = 3g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   printf '[resources]\nmemory = 6g\n' > "$CLEAT_GLOBAL_CONFIG"
   run resolve_box_memory "$PROJECT"
   assert_output "3g"
@@ -84,6 +85,7 @@ teardown() { _common_teardown; }
 @test "resources: a box file replaces the project file (least-privilege shape)" {
   printf '[resources]\nmemory = 6g\n' > "$PROJECT/.cleat"
   printf '[box.dev.resources]\nmemory = 3g\n' >> "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run resolve_box_memory "$PROJECT" "dev"
   assert_output "3g"
 }
@@ -102,9 +104,13 @@ teardown() { _common_teardown; }
 
 @test "resources: an invalid project value falls through to the global value" {
   printf '[resources]\nmemory = lots\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   printf '[resources]\nmemory = 4g\n' > "$CLEAT_GLOBAL_CONFIG"
   run resolve_box_memory "$PROJECT"
   assert_output --partial "4g"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid memory"
 }
 
@@ -113,6 +119,7 @@ teardown() { _common_teardown; }
   # re-introduce VM-wide overcommit. The user's own global config is not
   # capped.
   printf '[resources]\nmemory = 999g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run resolve_box_memory "$PROJECT"
   assert_output "8g"
 }
@@ -125,9 +132,13 @@ teardown() { _common_teardown; }
 
 @test "resources: zero is rejected as invalid" {
   printf '[resources]\nmemory = 0\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _docker_vm_memory() { echo ""; }
   run resolve_box_memory "$PROJECT"
   assert_output --partial "2g"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid memory"
 }
 
@@ -135,9 +146,13 @@ teardown() { _common_teardown; }
   # "00g" slipped past the old `!= "0"` check, and --memory 0 is UNLIMITED in
   # docker: an untrusted .cleat could spell zero to bypass the 8g clamp.
   printf '[resources]\nmemory = 00g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _docker_vm_memory() { echo ""; }
   run resolve_box_memory "$PROJECT"
   assert_output --partial "2g"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid memory"
 }
 
@@ -145,6 +160,7 @@ teardown() { _common_teardown; }
   # Bare $((08 * …)) is an octal parse error that would kill the CLI under
   # set -e. "08g" must validate, convert, and clamp exactly like "8g".
   printf '[resources]\nmemory = 08g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run resolve_box_memory "$PROJECT"
   assert_output "08g"
 }
@@ -154,22 +170,31 @@ teardown() { _common_teardown; }
   # compares small (or negative) and used to sail past the 8g project clamp,
   # then dockerd rejected it and the start aborted with an opaque error.
   printf '[resources]\nmemory = 99999999999g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _docker_vm_memory() { echo ""; }
   run resolve_box_memory "$PROJECT"
   assert_output --partial "2g"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid memory"
 }
 
 @test "resources: a 64-bit-overflowing raw-byte value is rejected" {
   printf '[resources]\nmemory = 18446744073709551616\n' > "$PROJECT/.cleat"   # 2^64
+  approve_cleat "$PROJECT"
   _docker_vm_memory() { echo ""; }
   run resolve_box_memory "$PROJECT"
   assert_output --partial "2g"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid memory"
 }
 
 @test "resources: the 8g project clamp also binds raw-byte values" {
   printf '[resources]\nmemory = 10737418240\n' > "$PROJECT/.cleat"   # 10 GiB in bytes
+  approve_cleat "$PROJECT"
   run resolve_box_memory "$PROJECT"
   assert_output "8g"
 }
@@ -247,12 +272,14 @@ teardown() { _common_teardown; }
 
 @test "resources: reads cpus from the project [resources] section" {
   printf '[resources]\ncpus = 2\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run resolve_box_cpus "$PROJECT"
   assert_output "2"
 }
 
 @test "resources: cpus accepts decimal values" {
   printf '[resources]\ncpus = 1.5\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run resolve_box_cpus "$PROJECT"
   assert_output "1.5"
 }
@@ -265,20 +292,29 @@ teardown() { _common_teardown; }
 
 @test "resources: an invalid project cpus falls through to the global value" {
   printf '[resources]\ncpus = fast\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   printf '[resources]\ncpus = 2\n' > "$CLEAT_GLOBAL_CONFIG"
   run resolve_box_cpus "$PROJECT"
   assert_output --partial "2"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid cpus"
 }
 
 @test "resources: zero cpus is rejected (docker reads 0 as no limit)" {
   printf '[resources]\ncpus = 0.0\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run resolve_box_cpus "$PROJECT"
+  # The copy never holds it: the warning comes from the file, at the launch.
+  _WARNED_INVALID_RES=""
+  run _warn_invalid_project_resources "$PROJECT/.cleat" main
   assert_output --partial "Ignoring invalid cpus"
 }
 
 @test "resources: a project cpus above the daemon's cores is clamped" {
   printf '[resources]\ncpus = 64\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _daemon_ncpu() { echo "8"; }
   run resolve_box_cpus "$PROJECT"
   assert_output "8"
@@ -286,6 +322,7 @@ teardown() { _common_teardown; }
 
 @test "resources: a project cpus within the core count passes through" {
   printf '[resources]\ncpus = 2\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _daemon_ncpu() { echo "8"; }
   run resolve_box_cpus "$PROJECT"
   assert_output "2"
@@ -300,6 +337,7 @@ teardown() { _common_teardown; }
 
 @test "resources: unknown core count passes the project value through (fail open)" {
   printf '[resources]\ncpus = 64\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _daemon_ncpu() { echo ""; }
   run resolve_box_cpus "$PROJECT"
   assert_output "64"
@@ -355,18 +393,21 @@ teardown() { _common_teardown; }
 
 @test "configured memory: returns the project [resources] value" {
   printf '[resources]\nmemory = 4g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run _configured_box_memory "$PROJECT" main
   assert_output "4g"
 }
 
 @test "configured memory: clamps a project value over 8g (matches resolve_box_memory)" {
   printf '[resources]\nmemory = 32g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run _configured_box_memory "$PROJECT" main
   assert_output "8g"
 }
 
 @test "configured memory: ignores an invalid project value (no drift on a typo)" {
   printf '[resources]\nmemory = lots\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   run _configured_box_memory "$PROJECT" main
   assert_success
   assert_output ""
@@ -382,6 +423,7 @@ teardown() { _common_teardown; }
   # resolve_box_cpus clamps to the core count; the fingerprint variant must NOT,
   # so resizing the VM's cores can't drift the hash of a box that declared cpus.
   printf '[resources]\ncpus = 64\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   _daemon_ncpu() { echo "4"; }
   run _configured_box_cpus "$PROJECT" main
   assert_output "64"
@@ -410,6 +452,7 @@ teardown() { _common_teardown; }
   local before after
   before="$(compute_config_fingerprint "$PROJECT")"
   printf '[resources]\nmemory = 4g\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   after="$(compute_config_fingerprint "$PROJECT")"
   [ "$before" != "$after" ]
 }
@@ -421,6 +464,7 @@ teardown() { _common_teardown; }
   local before after
   before="$(compute_config_fingerprint "$PROJECT")"
   printf '[resources]\ncpus = 4\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   after="$(compute_config_fingerprint "$PROJECT")"
   [ "$before" != "$after" ]
 }
@@ -461,6 +505,7 @@ teardown() { _common_teardown; }
   ACTIVE_CAPS=()
   _RESOLVED_ENV_ARGS=()
   printf '[resources]\ncpus = 64\n' > "$PROJECT/.cleat"
+  approve_cleat "$PROJECT"
   local few many
   _daemon_ncpu() { echo "4"; }
   few="$(compute_config_fingerprint "$PROJECT")"

@@ -608,6 +608,36 @@ _prop_file() {
   refute_output --partial "${amber}git"
 }
 
+# F3 of the check of round C: a box section that grants a capability is host
+# access, so the headline never says there is none.
+@test "question P: a box section that grants docker is named in the headline, never no host access" {
+  local f
+  f="$(_prop_file '[box.dev.caps]\ndocker\nssh\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  refute_output --partial "no host access"
+  assert_output --partial "requests host access for its boxes"
+  assert_output --partial "$(printf '%b' "$AMBER")docker"
+  run _cfg_ask_p "$f" /dev/null/x 1 "" "" <<< "n"
+  refute_output --partial "no host access"
+  assert_output --partial "its boxes now get"
+  # A box section that grants nothing is no host access.
+  f="$(_prop_file '[box.dev.caps]\n[resources]\nmemory = 2g\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  assert_output --partial "no host access"
+}
+
+@test "cmd_trust: a box section that grants docker is named in the headline, never no host access" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[box.dev.caps]\ndocker\n' > "$p/.cleat"
+  _person
+  run cmd_trust "$p" <<< "n"
+  assert_success
+  refute_output --partial "no host access"
+  assert_output --partial "requests host access for its boxes"
+  assert_output --partial "$(printf '%b' "$AMBER")docker"
+}
+
 @test "question P: a key typed before it is drained first (J5)" {
   local f
   f="$(_prop_file '[caps]\ngit\n')"

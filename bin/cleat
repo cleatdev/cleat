@@ -8375,6 +8375,17 @@ _cfg_list() {                            # <text>
   printf '%s' "$out"
 }
 
+# The capabilities the box sections of the canonical file <file> grant, as
+# one list: docker amber, the rest bold. Empty when no box section grants one.
+_cfg_box_caps_list() {                   # <file>
+  local c list=""
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    if [[ "$c" == docker ]]; then list="${list:+$list, }${AMBER}${c}${RESET}"; else list="${list:+$list, }${BOLD}${c}${RESET}"; fi
+  done <<< "$(awk '/^\[.*\]$/ { inside = ($0 ~ /^\[box\..*\.caps\]$/); next } inside && NF' "$1" 2>/dev/null | LC_ALL=C sort -u)"
+  printf '%s' "$list"
+}
+
 # The rows of the question about class P (J7 of the lead's rulings): a row
 # for each kind a yes approves, so a yes approves nothing it did not show.
 # <prop> and <copy> are canonical files. The project's own capabilities are in
@@ -8450,8 +8461,10 @@ _cfg_rows_p() {                          # <prop> <copy> <env file name> <env na
 # asked: what a yes would approve does not fit the window, so the launch
 # names cleat trust instead (J3 of the lead's rulings).
 _cfg_ask_p() {                           # <prop> <copy> <changed> <env file name> <env names> <approved names>
-  local caps c list="" head text
+  local caps c list="" blist head text
   _cfg_rows_p "$1" "$2" "$4" "$5" "${6:-}"
+  # No host access is said only when no section grants one, a box's neither.
+  blist="$(_cfg_box_caps_list "$1")"
   caps="$(_cfg_sec "$1" caps)" || caps=""
   while IFS= read -r c; do
     [[ -n "$c" ]] || continue
@@ -8460,11 +8473,15 @@ _cfg_ask_p() {                           # <prop> <copy> <changed> <env file nam
   if [[ "$3" == 1 ]]; then
     if [[ -n "$list" ]]; then
       head="Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants ${list} ${DIM}on your host${RESET}"
+    elif [[ -n "$blist" ]]; then
+      head="Project ${BOLD}.cleat${RESET} changed since you trusted it: its boxes now get ${blist} ${DIM}on your host${RESET}"
     else
       head="Project ${BOLD}.cleat${RESET} changed since you trusted it: it now grants no host access"
     fi
   elif [[ -n "$list" ]]; then
     head="Project ${BOLD}.cleat [caps]${RESET} requests host access: ${list} ${DIM}(beyond the sandbox)${RESET}"
+  elif [[ -n "$blist" ]]; then
+    head="Project ${BOLD}.cleat${RESET} requests host access for its boxes: ${blist} ${DIM}(beyond the sandbox)${RESET}"
   else
     head="Project ${BOLD}.cleat${RESET} asks for the settings below ${DIM}(no host access)${RESET}"
   fi
@@ -43680,7 +43697,7 @@ cmd_trust() {
 # lines were shown changes nothing: what is approved is the snapshot shown.
 _trust_approve() {                       # <project> <box> <yes>
   local project="$1" box="$2" yes="$3" copy envf envb names="" okn="" gate=0 dp=0 ds=0
-  local prop_p copy_p prop_s copy_s pf text n_cmds caps list c
+  local prop_p copy_p prop_s copy_s pf text n_cmds caps list blist="" c
   if ! _cfg_snapshot "$project"; then
     _cfg_say_refused "$project"
     exit 1
@@ -43721,6 +43738,7 @@ _trust_approve() {                       # <project> <box> <yes>
     if [[ -z "$pf" ]]; then _cfg_snap_drop; error "Could not read .cleat."; exit 1; fi
     printf '%s\n' "$prop_p" > "$pf"
     _cfg_rows_p "$pf" "$copy" "$envb" "$names" "$okn"
+    blist="$(_cfg_box_caps_list "$pf")"
     rm -f "$pf" 2>/dev/null || true
     caps="$(printf '%s\n' "$prop_p" | CLEAT_AWK_S="[caps]" awk 'BEGIN { s = ENVIRON["CLEAT_AWK_S"] } /^\[.*\]$/ { inside = ($0 == s); next } inside')"
     list=""
@@ -43731,6 +43749,8 @@ _trust_approve() {                       # <project> <box> <yes>
     echo ""
     if [[ -n "$list" ]]; then
       _ui_say info "Project ${BOLD}.cleat [caps]${RESET} requests host access: ${list} ${DIM}(beyond the sandbox)${RESET}"
+    elif [[ -n "$blist" ]]; then
+      _ui_say info "Project ${BOLD}.cleat${RESET} requests host access for its boxes: ${blist} ${DIM}(beyond the sandbox)${RESET}"
     else
       _ui_say info "Project ${BOLD}.cleat${RESET} asks for no host access"
     fi

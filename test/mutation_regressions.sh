@@ -31649,6 +31649,22 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_migrate_box_takes_bare" "upgrade: a named box's row carries its own section, never the bare one" "$CLI" "$TRUST_BATS"
 
+# F3 of the check of round C: the headline from the bare section alone says
+# no host access over a box section that grants docker.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  s@^  blist="[$](_cfg_box_caps_list "[$]1")"$@  blist=""@
+}
+SED
+try "c_headline_bare_only_ask" "question P: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^    blist="[$](_cfg_box_caps_list "[$]pf")"$@    blist=""@
+}
+SED
+try "c_headline_bare_only_trust" "cmd_trust: a box section that grants docker is named in the headline" "$CLI" "$TRUST_BATS"
+
 # The edit of cleat config taken from the copy, not from the file before it:
 # a box-written name in the same section is approved with the user's.
 cat > "$SED_TMP" << 'SED'

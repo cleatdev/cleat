@@ -5509,13 +5509,13 @@ try "pbs_warner_global" "refused in the GLOBAL config" "$CLI" "$PBS_BATS"
 # PICKER SCOPING: the direct flags scoped and the interactive picker did not, so
 # a box edit made through the TUI granted the capability to EVERY box.
 cat > "$SED_TMP" << 'SED'
-s#  _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" #  _write_caps_to_file "$config_file" #
+s#_config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" #_write_caps_to_file "$config_file" #
 SED
 try "pbs_picker_scoped" "picker scopes a box.s save" "$CLI" "$PBS_BATS"
 
 # PICKER RESOURCES: same, for the resources half.
 cat > "$SED_TMP" << 'SED'
-s@  _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w"@  _write_resources_to_file "$config_file" "$mem_w" "$cpu_w"@
+s@_WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" @_write_resources_to_file "$config_file" @
 SED
 try "pbs_picker_resources_scoped" "picker scopes resources too" "$CLI" "$PBS_BATS"
 
@@ -13284,6 +13284,8 @@ cat > "$SED_TMP" << 'SED'
 /^_config_editor_save()/,/^}$/{
   s# "[$]{final_caps\[@\]+"[$]{final_caps\[@\]}"}" || return 1$# "${final_caps[@]+"${final_caps[@]}"}"#
   s@ "[$]config_file" "[$]mem_w" "[$]cpu_w" || return 1$@ "$config_file" "$mem_w" "$cpu_w"@
+  s# "[$]{_enew\[@\]+"[$]{_enew\[@\]}"}" || return 1$# "${_enew[@]+"${_enew[@]}"}"#
+  s@ "[$]config_file" "[$]_fm" "[$]_fc" || return 1$@ "$config_file" "$_fm" "$_fc"@
 }
 SED
 try "v154_c3_editor_save_stops" "a refused project save or generate" "$CLI" "$CONFIG_BATS"

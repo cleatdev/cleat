@@ -10301,21 +10301,23 @@ unpause"
   assert_equal "$_HO_VERDICT" R3
 }
 
+# A star in the capabilities the editor loads, with a file named docker in
+# the folder cleat was started in. Since round C (Y6) the editor of a
+# project loads its approved copy, which holds known names only, so the star
+# can reach the editor from the global config alone: the test holds it there.
 _c19_star_project() {
   C19_PROJ="$TEST_TEMP/starproj"
-  mkdir -p "$C19_PROJ"
+  mkdir -p "$C19_PROJ" "$(dirname "$CLEAT_GLOBAL_CONFIG")"
   : > "$C19_PROJ/docker"
-  printf '[caps]\n*\ngit\n' > "$C19_PROJ/.cleat"
-  # The editor shows what is in force (Y6 of round C): the file approved.
-  approve_cleat "$C19_PROJ"
+  printf '[caps]\n*\ngit\n' > "$CLEAT_GLOBAL_CONFIG"
   cd "$C19_PROJ"
 }
 
 @test "regression v1.5.4: a star cap glob-expanded into workspace file names in the text editor" {
   _c19_star_project
-  run _config_picker_text "$C19_PROJ/.cleat" project "$C19_PROJ" <<< $'git\ndone'
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" global "" <<< $'git\ndone'
   assert_success
-  run _read_caps_from_file "$C19_PROJ/.cleat"
+  run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
   refute_output --partial "docker"
   refute_output --partial "git"
 }
@@ -10325,11 +10327,11 @@ _c19_star_project() {
   # Cursor starts on the git row: SPACE turns git off, ENTER saves. The keys
   # come through the seam of every screen's tests, whose place lives in a file.
   ui_keys SPACE ENTER
-  run _config_picker_tui "$C19_PROJ/.cleat" project "$C19_PROJ"
+  run _config_picker_tui "$CLEAT_GLOBAL_CONFIG" global ""
   assert_success
   run cat "$TEST_TEMP/kp"
   assert_output "2"
-  run _read_caps_from_file "$C19_PROJ/.cleat"
+  run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
   refute_output --partial "docker"
   refute_output --partial "git"
 }

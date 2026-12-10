@@ -31395,10 +31395,28 @@ try "c_containment_dropped" "approved copy: the approved folder reached through 
 # The identity of the project folder not compared (J2).
 cat > "$SED_TMP" << 'SED'
 /^_cfg_store_ok()/,/^}$/{
-  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\]$@  [[ -n "$cur" ]]@
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" ]] || return 1@
 }
 SED
 try "c_identity_not_compared" "approved copy: another folder at the project's path reads as no approval" "$CLI" "$TRUST_BATS"
+
+# F2 of the check of round C: the device and the inode compared without the
+# birth time, which Linux gives again to a folder made at once at the path.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" \&\& "${i%:*}" == "${cur%:*}" ]] || return 1@
+}
+SED
+try "c_identity_birth_not_compared" "approved copy: the same device and inode with another birth time" "$CLI" "$TRUST_BATS"
+
+# With no birth time the device and the inode trusted beyond the process
+# that wrote the store.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  if \[\[ "\$cur" == \*: \]\]; then$@  if false; then@
+}
+SED
+try "c_identity_no_birth_trusted" "approved copy: with no birth time an approval holds only in the process" "$CLI" "$TRUST_BATS"
 
 # The canonical writer keeps the rm capability (J4).
 cat > "$SED_TMP" << 'SED'

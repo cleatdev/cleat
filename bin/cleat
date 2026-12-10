@@ -7707,9 +7707,14 @@ _fork_prune_excludes() {
 #
 # The store of one project, a folder of mode 0700 whose files are 0600:
 #   path      the project path as resolve_project gives it
-#   ino       the identity of the project folder (_path_ino). Another folder
-#             at the same path reads as no approval: it is asked about as a
-#             project first seen and nothing of the old copy is honoured
+#   ino       the identity of the project folder: <device>:<inode>:<birth
+#             time> (_cfg_folder_id). Another folder at the same path reads
+#             as no approval: it is asked about as a project first seen and
+#             nothing of the old copy is honoured. An inode alone is given
+#             again to a folder made at once at the same path on Linux. Where
+#             the system gives no birth time the identity ends in a colon and
+#             holds only in the process that wrote it: the next start asks
+#             again
 #   config    the canonical copy (_cfg_canon), what every reader reads
 #   raw       the bytes of .cleat last approved, read by cleat trust --revert
 #   setup     the md5 of the payload of each setup section of the copy, one
@@ -7741,6 +7746,36 @@ _cfg_dir() {                             # <project>
   _CFG_D="$CLEAT_CONFIG_DIR/approved/$_CFG_ID"
 }
 
+# The identity of folder <dir> (J2 of the lead's rulings), printed as
+# <device>:<inode>:<birth time>, the birth time with its fraction where the
+# system gives one. GNU stat first, then BSD stat, each with the fraction
+# first: a form the stat does not know, or whose birth time reads as none (0
+# or -), gives way to the next. The birth part is empty where no form gives
+# one. Nothing is printed when the device or the inode cannot be read.
+_cfg_folder_id() {                       # <dir>
+  local i f b di=""
+  for f in 'c%d:%i:%.9W' 'c%d:%i:%W' 'f%d:%i:%.9FB' 'f%d:%i:%B'; do
+    i="$(stat -"${f:0:1}" "${f:1}" "$1" 2>/dev/null)" || i=""
+    case "$i" in
+      ""|*[!0123456789:.-]*|:*|*::*|*:*:*:*) continue ;;
+      *:*:*) ;;
+      *) continue ;;
+    esac
+    [[ -n "$di" ]] || di="${i%:*}"
+    b="${i##*:}"
+    case "$b" in
+      *[!0123456789.]*|*.*.*) continue ;;
+      *[123456789]*) printf '%s' "$i"; return 0 ;;
+    esac
+  done
+  if [[ -n "$di" ]]; then printf '%s:' "$di"; fi
+  return 0
+}
+
+# The projects whose store this process wrote: their identity holds here even
+# with no birth time to compare.
+_CFG_WROTE_IN_PROCESS=""
+
 # Whether <project> has a store of its own: a real folder, its path the
 # project's and its identity the project folder's. Sets _CFG_D.
 _cfg_store_ok() {                        # <project>
@@ -7752,8 +7787,14 @@ _cfg_store_ok() {                        # <project>
   { IFS= read -r p < "$_CFG_D/path"; } 2>/dev/null || true
   [[ -n "$p" && "$p" == "$1" ]] || return 1
   { IFS= read -r i < "$_CFG_D/ino"; } 2>/dev/null || true
-  cur="$(_path_ino "$1/.")"
-  [[ -n "$cur" && "$i" == "$cur" ]]
+  cur="$(_cfg_folder_id "$1/.")"
+  [[ -n "$cur" && "$i" == "$cur" ]] || return 1
+  # No birth time: the device and the inode alone could be another folder's,
+  # so they hold only for the process that wrote the store.
+  if [[ "$cur" == *: ]]; then
+    case "$_CFG_WROTE_IN_PROCESS" in *"|$1|"*) ;; *) return 1 ;; esac
+  fi
+  return 0
 }
 
 # The containment of the store (B-10): false when Cleat's config folder, its
@@ -7842,7 +7883,7 @@ _cfg_commit() {                          # <project> <stage>
     ""|*$'\t'*|*$'\n'*|*$'\r'*) rm -rf "$2" 2>/dev/null; return 1 ;;
   esac
   _cfg_dir "$1"
-  ino="$(_path_ino "$1/.")"
+  ino="$(_cfg_folder_id "$1/.")"
   if [[ -z "$ino" ]] || ! ( umask 077 && printf '%s\n' "$1" > "$2/path" && printf '%s\n' "$ino" > "$2/ino" ) 2>/dev/null; then
     rm -rf "$2" 2>/dev/null
     return 1
@@ -7859,6 +7900,7 @@ _cfg_commit() {                          # <project> <stage>
   rm -rf "$aside" 2>/dev/null || true
   _open_unlock_one "$lock" "$owner"
   if [[ $rc -ne 0 ]]; then rm -rf "$2" 2>/dev/null || true; fi
+  if [[ $rc -eq 0 ]]; then _CFG_WROTE_IN_PROCESS="${_CFG_WROTE_IN_PROCESS}|$1|"; fi
   return "$rc"
 }
 

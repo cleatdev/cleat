@@ -1247,12 +1247,89 @@ _canon_of() {
   _cfg_commit "$p" "$st"
   run _cfg_has_copy "$p"
   assert_success
-  # The old folder is kept under another name, so the new one at the path
-  # cannot be given its inode number again.
-  mv "$p" "$p.old"
+  # Removed and made again at once: on Linux the new folder often gets the
+  # same inode number back. Its birth time differs.
+  rm -rf "$p"
   mkdir -p "$p"
   run _cfg_has_copy "$p"
   assert_failure
+}
+
+# F2 of the check of round C: a folder with the device and the inode of the
+# approved one is still another folder when its birth time differs. stat is
+# a stand-in that gives the identity this test sets.
+@test "approved copy: the same device and inode with another birth time reads as no approval" {
+  local p="$TEST_TEMP/again2" st
+  mkdir -p "$p"
+  _ID_BIRTH="1796900000.100000000"
+  stat() {
+    case "$*" in
+      *%i*) printf '65:4242:%s\n' "$_ID_BIRTH" ;;
+      *) command stat "$@" ;;
+    esac
+  }
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  run cat "$_CFG_D/ino"
+  assert_output "65:4242:1796900000.100000000"
+  run _cfg_has_copy "$p"
+  assert_success
+  _ID_BIRTH="1796900000.200000000"
+  run _cfg_has_copy "$p"
+  assert_failure
+}
+
+# Where the system gives no birth time the device and the inode could be
+# another folder's: the approval holds for the process that wrote it and the
+# next start asks again.
+@test "approved copy: with no birth time an approval holds only in the process that wrote it" {
+  local p="$TEST_TEMP/nobirth" st
+  mkdir -p "$p"
+  stat() {
+    case "$*" in
+      *%i*) printf '65:4243:0\n' ;;
+      *) command stat "$@" ;;
+    esac
+  }
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  run cat "$_CFG_D/ino"
+  assert_output "65:4243:"
+  run _cfg_has_copy "$p"
+  assert_success
+  # Another process: it did not write the store.
+  _CFG_WROTE_IN_PROCESS=""
+  run _cfg_has_copy "$p"
+  assert_failure
+}
+
+# The identity is read by GNU stat and by BSD stat (a Mac). stat is a
+# stand-in that knows only the forms this test gives it.
+@test "approved copy: the identity of a folder reads by GNU and by BSD stat, a form with no birth time gives way" {
+  _ID_MODE=gnu
+  stat() {
+    case "$_ID_MODE:$1:$2" in
+      gnu:-c:%d:%i:%.9W) printf '7:8:-\n' ;;
+      gnu:-c:%d:%i:%W) printf '7:8:1700000000\n' ;;
+      bsd:-f:%d:%i:%.9FB) printf '7:8:?\n' ;;
+      bsd:-f:%d:%i:%B) printf '7:8:1700000001\n' ;;
+      none:-c:*) printf '7:8:0\n' ;;
+      *) return 1 ;;
+    esac
+  }
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_output "7:8:1700000000"
+  _ID_MODE=bsd
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_output "7:8:1700000001"
+  _ID_MODE=none
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_output "7:8:"
+  _ID_MODE=broken
+  run _cfg_folder_id "$TEST_TEMP"
+  assert_output ""
 }
 
 @test "approved copy: the store's folders are 0700 and its files 0600" {
@@ -1816,7 +1893,7 @@ _v160() {
   id="$(printf '%s' "$ws" | _md5 | awk '{print $1}')"
   mkdir -p "$CLEAT_CONFIG_DIR/approved/$id"
   printf '%s\n' "$ws" > "$CLEAT_CONFIG_DIR/approved/$id/path"
-  printf '%s\n' "$(_path_ino "$ws/.")" > "$CLEAT_CONFIG_DIR/approved/$id/ino"
+  printf '%s\n' "$(_cfg_folder_id "$ws/.")" > "$CLEAT_CONFIG_DIR/approved/$id/ino"
   printf '[caps]\ndocker\n' > "$CLEAT_CONFIG_DIR/approved/$id/config"
   _CFG_CONT_OF=""
   run _project_caps_file "$ws"

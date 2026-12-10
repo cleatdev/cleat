@@ -29,10 +29,10 @@ cd ~/your-project && cleat
 You type `cleat` where you typed `claude`. The first run pulls the prebuilt image, starts a box for your project and drops you into Claude Code with permissions off. If you have never signed in to Claude Code, it asks you to log in. If you have, the box uses that login. If no prebuilt image matches your CLI version, Cleat builds one locally instead.
 
 <p align="center">
-  <img src="assets/cleat-demo.gif" alt="A recorded Cleat session on a Mac: the host lists SSH keys, cleat starts the box, three commands typed into Claude Code's shell mode find no keys in the box and delete the box's own /usr/bin and /bin, then the host lists the same keys" width="800">
+  <img src="assets/cleat-dev-demo.gif" alt="A recorded Cleat session on a Mac: pip3 finds no pandas on the host, cleat starts the box, Claude Code installs pandas and matplotlib in the box and writes chart.png (sped up), then the host lists chart.png and pip3 still finds no pandas" width="800">
 </p>
 <p align="center">
-  <sub>A recorded session. Typed into Claude Code in the box: two commands that look for your keys and find none, then one that deletes the box's own OS. The host doesn't notice. Edited for the GIF: the host's key listing is a sample and the closing <code>/exit</code> was redrawn.</sub>
+  <sub>A recorded session. On the host, <code>pip3</code> finds no pandas. In the box, Claude Code installs pandas and matplotlib and writes <code>chart.png</code> into the project. Back on the host the chart is there and <code>pip3</code> still finds no pandas. Edited for the GIF: Claude's work plays faster, as marked. The closing <code>/exit</code> was redrawn. The launch summary is held so it can be read. Claude Code's usage notice and the session id were cut.</sub>
 </p>
 
 ```

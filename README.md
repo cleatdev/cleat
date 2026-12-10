@@ -1030,7 +1030,7 @@ The post-launch summary and `cleat status` group active caps by behavior:
 
 - **mount** (green): `git`, `ssh`, `env`, `hooks`, `gh`. Bind-mount auth/identity, no install.
 - **sandbox** (amber): `docker`. Mounts the host socket, breaks isolation.
-- **guard** (red): `even-more-dangerous`. Disables the box's delete-safety prompt.
+- **guard** (red): `even-more-dangerous`. Risky `rm` and Claude in Chrome actions run without a prompt. The line reads `guard:    even-more-dangerous (risky rm and Chrome actions run unasked)`.
 
 When only one mount or sandbox category is active the line collapses to a single coloured row. A guard cap always renders in the labeled block, as do caps that span categories. The landing page mockups use the same UI so the CLI and the marketing copy stay in lockstep.
 

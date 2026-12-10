@@ -31259,6 +31259,23 @@ s@^_CONFIG_FP_VERSION=2$@_CONFIG_FP_VERSION=3@
 SED
 try "a2_x6_format_not_bumped" "regression v1.6.0: neither turning the rm capability off nor a box an older Cleat made with it on asks for a recreate" "$CLI" "$REGRESSIONS"
 
+# X7 of A2: the words a user reads say what runs without a prompt and do not
+# hide that the switch reaches past rm. The red line of the launch summary
+# and the description of the row of cleat config and of --list.
+cat > "$SED_TMP" << 'SED'
+/^_print_caps()/,/^}$/{
+  s@(risky rm and Chrome actions run unasked)@(disables the delete-safety prompt)@
+}
+SED
+try "a2_x7_summary_words" "_print_caps: guard cap always shows its disable note, even alone" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cap_description()/,/^}$/{
+  s@"Risky rm and Chrome actions run without a prompt"@"Disarm the rm delete-safety prompt"@
+}
+SED
+try "a2_x7_row_words" "_cap_description: even-more-dangerous says what runs without a prompt" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

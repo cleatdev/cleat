@@ -19176,7 +19176,7 @@ PLANT
 # v1.6.0: the rm capability (unsafe-rm then, even-more-dangerous since A2) was
 # part of a box's config fingerprint, so turning it on offered to recreate
 # every box that existed, though nothing at create depends on it: the switch
-# rides the exec of a session. It is out of the fingerprint now, and a box an
+# rides the exec of a session. It is out of the fingerprint now. A box an
 # older Cleat made with it on is not asked either. Its stored hash held the
 # capability under its old name, so that hash is compared once more with the
 # old name added. The format version of the fingerprint does not move. The

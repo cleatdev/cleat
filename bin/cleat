@@ -9876,7 +9876,10 @@ _print_caps() {
   if [[ ${#_CAPS_GUARD[@]} -gt 0 ]]; then
     s="$(printf '%s, ' "${_CAPS_GUARD[@]}")"; s="${s%, }"
     s="$(_sanitize_repo_str "$s")"
-    echo -e "${indent}  ${DIM}guard:${RESET}    ${RED}${BOLD}${s}${RESET} ${DIM}(disables the delete-safety prompt)${RESET}"
+    # The words say what runs without Claude Code's prompt, and that the
+    # switch of even-more-dangerous reaches past rm, as Claude Code's own two
+    # warnings at its start say.
+    echo -e "${indent}  ${DIM}guard:${RESET}    ${RED}${BOLD}${s}${RESET} ${DIM}(risky rm and Chrome actions run unasked)${RESET}"
   fi
 }
 

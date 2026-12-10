@@ -1615,9 +1615,12 @@ EOF
   # it disables a safety prompt has to be on screen every launch.
   ACTIVE_CAPS=(even-more-dangerous)
   run _print_caps
-  assert_output --partial "guard:"
-  assert_output --partial "even-more-dangerous"
-  assert_output --partial "disables the delete-safety prompt"
+  assert_success
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output "  Caps:
+    guard:    even-more-dangerous (risky rm and Chrome actions run unasked)"
+  _ui_width "    guard:    even-more-dangerous (risky rm and Chrome actions run unasked)"
+  assert [ "$_UI_T" -le 78 ]
 }
 
 # The default (E4 of its job): off. With no config and no --cap the capability

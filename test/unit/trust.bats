@@ -945,3 +945,197 @@ EOF
   run grep -F "$p" "$TEST_TEMP/list.2"
   assert_output --partial "<Y>"
 }
+
+# ── The approved copy: the canonical form, the store, the snapshot ─────────
+# (concept/16, round C of v1.7.0). The canonical form is what the readers
+# make of one snapshot. The store is judged by identity. The snapshot is
+# refused whole.
+
+_canon_of() {
+  _cfg_snapshot "$1" || return 1
+  _cfg_canon "$_CFG_SNAP" "$_CFG_SNAP"
+  _cfg_snap_drop
+}
+
+@test "approved copy: comments, CRLF, a BOM, blank lines, a second header, a reorder and spacing do not change the canonical form" {
+  local a="$TEST_TEMP/ca" b="$TEST_TEMP/cb" ca cb
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\nssh\n[resources]\nmemory = 8g\n[setup]\nnpm ci\nmake\n[fork]\nexclude = dist\n' > "$a/.cleat"
+  printf '\xef\xbb\xbf# a comment\r\n\r\n[caps]\r\nssh\r\n  [resources]  \nmemory=8g\n[caps]\ngit\n[setup]\n  npm ci\n# between\nmake\n[fork]\nexclude =   dist  \n\n' > "$b/.cleat"
+  ca="$(_canon_of "$a")"
+  cb="$(_canon_of "$b")"
+  run printf '%s' "$cb"
+  assert_output "$ca"
+  assert_output --partial "memory = 8g"
+}
+
+@test "approved copy: a reorder of setup lines, an emptied box section and a new box each change the canonical form" {
+  local p="$TEST_TEMP/cr" base
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[setup]\nnpm ci\nmake\n[box.dev.caps]\ndocker\n' > "$p/.cleat"
+  base="$(_canon_of "$p")"
+  printf '[caps]\ngit\n[setup]\nmake\nnpm ci\n[box.dev.caps]\ndocker\n' > "$p/.cleat"
+  run _canon_of "$p"
+  refute_output "$base"
+  printf '[caps]\ngit\n[setup]\nnpm ci\nmake\n[box.dev.caps]\n' > "$p/.cleat"
+  run _canon_of "$p"
+  refute_output "$base"
+  assert_output --partial "[box.dev.caps]"
+  printf '[caps]\ngit\n[setup]\nnpm ci\nmake\n[box.dev.caps]\ndocker\n[box.web.resources]\nmemory = 2g\n' > "$p/.cleat"
+  run _canon_of "$p"
+  refute_output "$base"
+  assert_output --partial "[box.web.resources]"
+}
+
+@test "approved copy: the canonical writer drops the rm capability by both names, [ports] and [browser]" {
+  local p="$TEST_TEMP/cj"
+  mkdir -p "$p"
+  printf '[caps]\ngit\nunsafe-rm\neven-more-dangerous\n[box.dev.caps]\neven-more-dangerous\n[ports]\n3000\n[browser]\norigin = docs.example.com\n[box.dev.ports]\n8080\n' > "$p/.cleat"
+  run _canon_of "$p"
+  assert_success
+  assert_output --partial "git"
+  refute_output --partial "dangerous"
+  refute_output --partial "unsafe-rm"
+  refute_output --partial "ports"
+  refute_output --partial "3000"
+  refute_output --partial "browser"
+  refute_output --partial "example"
+  # The box section that held only the rm capability stays, empty: the box
+  # gets no project capability, as the readers read the file.
+  assert_output --partial "[box.dev.caps]"
+}
+
+@test "approved copy: unknown names, invalid values and a bad box name are not in the canonical form" {
+  local p="$TEST_TEMP/cu"
+  mkdir -p "$p"
+  printf '[caps]\ngit\nnotacap\n[resources]\nmemory = lots\ncpus = 2\n[box.Bad.caps]\ndocker\n[box.ok.capss]\ndocker\n' > "$p/.cleat"
+  run _canon_of "$p"
+  assert_success
+  refute_output --partial "notacap"
+  refute_output --partial "lots"
+  assert_output --partial "cpus = 2"
+  refute_output --partial "docker"
+  refute_output --partial "Bad"
+}
+
+@test "approved copy: the readers read the canonical form as they read the file" {
+  local p="$TEST_TEMP/cs" f
+  mkdir -p "$p"
+  printf '[caps]\ngit\n[resources]\nmemory = 4g\n[box.dev.resources]\ncpus = 1.5\n[setup]\nnpm ci\n[box.dev.caps]\nssh\n[fork]\nexclude = dist\n' > "$p/.cleat"
+  f="$TEST_TEMP/canon.cleat"
+  _canon_of "$p" > "$f"
+  run _read_caps_from_file "$f" dev
+  assert_output "ssh"
+  run _read_resource_from_file "$f" memory dev
+  assert_output "4g"
+  run _read_resource_from_file "$f" cpus dev
+  assert_output "1.5"
+  run _read_setup_from_file "$f" dev
+  assert_output "npm ci"
+  run _read_section_all_from_file "$f" fork exclude
+  assert_output "dist"
+}
+
+@test "approved copy: the store is contained when the config folder is inside the workspace, judged by identity" {
+  local ws="$TEST_TEMP/dots" alias="$TEST_TEMP/alias"
+  mkdir -p "$ws/.config/cleat"
+  ln -s "$ws" "$alias"
+  CLEAT_CONFIG_DIR="$ws/.config/cleat"
+  _CFG_CONT_OF=""
+  # The workspace is named by another spelling of the same folder: no text
+  # of one path starts with the other.
+  run _cfg_containable "$alias"
+  assert_failure
+  _CFG_CONT_OF=""
+  run _cfg_containable "$TEST_TEMP/elsewhere"
+  assert_success
+}
+
+@test "approved copy: the store is contained when the config folder is under ~/.claude, which every box writes" {
+  mkdir -p "$HOME/.claude/inner/cleat" "$TEST_TEMP/proj9"
+  CLEAT_CONFIG_DIR="$HOME/.claude/inner/cleat"
+  _CFG_CONT_OF=""
+  run _cfg_containable "$TEST_TEMP/proj9"
+  assert_failure
+}
+
+@test "approved copy: the approved folder reached through a link into the workspace is contained" {
+  local ws="$TEST_TEMP/wsl"
+  mkdir -p "$ws/planted" "$TEST_TEMP/cfgl"
+  CLEAT_CONFIG_DIR="$TEST_TEMP/cfgl"
+  ln -s "$ws/planted" "$CLEAT_CONFIG_DIR/approved"
+  _CFG_CONT_OF=""
+  run _cfg_containable "$ws"
+  assert_failure
+}
+
+@test "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" {
+  local p="$TEST_TEMP/snap"
+  mkdir -p "$p"
+  printf '[caps]\ngit\n' > "$TEST_TEMP/elsewhere.cleat"
+  ln -s "$TEST_TEMP/elsewhere.cleat" "$p/.cleat"
+  run _cfg_snapshot "$p"
+  assert_failure
+  rm -f "$p/.cleat"
+  mkfifo "$p/.cleat"
+  # A FIFO is no regular file: refused before any open, so nothing waits.
+  _cfg_snapshot "$p" || true
+  run printf '%s' "$_CFG_SNAP_STATE"
+  assert_output "refused"
+  rm -f "$p/.cleat"
+  { printf '[caps]\ngit\n'; head -c 262144 /dev/zero | tr '\0' '#'; printf '\n[box.dev.caps]\n'; } > "$p/.cleat"
+  _cfg_snapshot "$p" || true
+  run printf '%s' "$_CFG_SNAP_STATE"
+  assert_output "refused"
+  run printf '%s' "$_CFG_SNAP"
+  assert_output ""
+}
+
+@test "approved copy: no .cleat reads as an empty proposal, a regular file as itself" {
+  local p="$TEST_TEMP/snap2"
+  mkdir -p "$p"
+  _cfg_snapshot "$p"
+  run printf '%s' "$_CFG_SNAP_STATE"
+  assert_output "absent"
+  _cfg_snap_drop
+  printf '[caps]\ngit\n' > "$p/.cleat"
+  _cfg_snapshot "$p"
+  run cat "$_CFG_SNAP"
+  assert_output "$(printf '[caps]\ngit')"
+  _cfg_snap_drop
+}
+
+@test "approved copy: another folder at the project's path reads as no approval" {
+  local p="$TEST_TEMP/again" st
+  mkdir -p "$p"
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  run _cfg_has_copy "$p"
+  assert_success
+  # The old folder is kept under another name, so the new one at the path
+  # cannot be given its inode number again.
+  mv "$p" "$p.old"
+  mkdir -p "$p"
+  run _cfg_has_copy "$p"
+  assert_failure
+}
+
+@test "approved copy: the store's folders are 0700 and its files 0600" {
+  local p="$TEST_TEMP/modes" st mode
+  mkdir -p "$p"
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  _cfg_commit "$p" "$st"
+  _cfg_dir "$p"
+  for f in "$CLEAT_CONFIG_DIR/approved" "$_CFG_D"; do
+    mode="$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")"
+    run printf '%s' "$mode"
+    assert_output "700"
+  done
+  for f in "$_CFG_D/path" "$_CFG_D/ino"; do
+    mode="$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")"
+    run printf '%s' "$mode"
+    assert_output "600"
+  done
+}

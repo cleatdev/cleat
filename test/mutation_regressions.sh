@@ -31337,6 +31337,57 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "cc_perl_guard" "perl is started by the kit's drain before a key read" "$CLI" "$REGRESSIONS"
 
+# ── Round C of v1.7.0: the approved copy of a project config ───────────────
+
+# The store's containment judged by the text of a path, never by identity:
+# another spelling of the workspace (a link, other capitals) passes.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_containable()/,/^}$/{
+  s@if \[\[ -n "\$s" && -e "\$s" && "\$a" -ef "\$s" \]\]; then@if [[ -n "$s" \&\& "$a" == "$s" ]]; then@
+}
+SED
+try "c_containment_by_text" "approved copy: the store is contained when the config folder is inside the workspace, judged by identity" "$CLI" "$TRUST_BATS"
+
+# The containment check dropped.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_containable()/,/^}$/{
+  s@^  if \[\[ "\$_CFG_CONT_OF" == "\$1" \]\]; then return "\$_CFG_CONT_RC"; fi$@  return 0@
+}
+SED
+try "c_containment_dropped" "approved copy: the approved folder reached through a link into the workspace is contained" "$CLI" "$TRUST_BATS"
+
+# The identity of the project folder not compared (J2).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\]$@  [[ -n "$cur" ]]@
+}
+SED
+try "c_identity_not_compared" "approved copy: another folder at the project's path reads as no approval" "$CLI" "$TRUST_BATS"
+
+# The canonical writer keeps the rm capability (J4).
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body()/,/^}$/{
+  s@\[\[ -n "\$c" && "\$c" != even-more-dangerous \]\] || continue@[[ -n "$c" ]] || continue@
+}
+SED
+try "c_canon_keeps_rm" "approved copy: the canonical writer drops the rm capability by both names" "$CLI" "$TRUST_BATS"
+
+# A list section of the canonical form kept in file order.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body()/,/^}$/{
+  /^    caps)$/,/;;$/s@out="\$(printf '%s' "\$out" | LC_ALL=C sort -u)" ;;@;;@
+}
+SED
+try "c_canon_unsorted" "approved copy: comments, CRLF, a BOM, blank lines, a second header" "$CLI" "$TRUST_BATS"
+
+# The snapshot of .cleat cut at its bound instead of refused whole.
+cat > "$SED_TMP" << 'SED'
+/^_config_snapshot()/,/^}$/{
+  s@^  if \[\[ "\$sz" -gt "\$_CONFIG_FILE_MAX_BYTES" \]\]; then$@  if false; then@
+}
+SED
+try "c_snapshot_cut" "approved copy: the snapshot refuses a link, a FIFO and a file over 256 KiB whole" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -1627,6 +1627,14 @@ _UI_AT=none
 # 1 when printed lines took a frame's place: the next read from the keyboard
 # first drops what was typed before, which was typed at the frame.
 _UI_DRAIN=0
+# Whether a key read drains the terminal first (_ui_settle): empty until it
+# is decided, 1 where it does, 0 where it does not. Decided as a region opens
+# and once for a key read outside a region.
+_UI_SETTLE=""
+# The tool of that drain. Empty is the one a Mac ships. A test hands a
+# stand-in here. No person sets it and the file sets it empty, so a value
+# from the environment never reaches it.
+_UI_SETTLE_TOOL=""
 # A typed field: its label while it is open, the text typed into it and the
 # note it leaves for the screen's pane.
 _UI_FIELD=""
@@ -1939,6 +1947,7 @@ _ui_open() {                             # <screen name>
   else
     trap '_ui_restore; exit 130' INT TERM HUP
   fi
+  _ui_settle arm
   _ui_echo_off
   printf '\n\033[?25l'
 }
@@ -2157,6 +2166,7 @@ _ui_field() {                            # <label> <frame function>
   fi
   while :; do
     _ui_field_echo
+    _ui_settle
     if ! IFS= read -rsn1 c 2>/dev/null; then rc=1; break; fi
     case "$c" in
       "") break ;;
@@ -2455,11 +2465,56 @@ _ui_ask_line() {                         # <label>
   return 0
 }
 
+# The drain before a key read, on a Mac alone. bash takes the terminal out
+# of line mode as a read of one key begins, by a change that waits until the
+# terminal has read all the screen wrote (TCSADRAIN). On a Mac a Ctrl-C in
+# that wait ends the wait with an error bash does not look at, so the modes
+# are never changed and the read waits for a whole line with echo off: the
+# screen is deaf to every key but Enter and a second Ctrl-C. Measured on
+# hosted Macs in 2026-12, Apple Silicon and Intel, under bash 3.2 and 5.3:
+# ignored 36 times of 36 while the frame was not yet read. Linux has nothing
+# to wait for. So the last command before such a read is a child that waits
+# for that drain itself: a Ctrl-C ends the child and bash runs the trap of
+# the screen as the child ends. When the read begins there is nothing left
+# to wait for. With it the same Macs took every such Ctrl-C at once (120 of
+# 120) with every key taken.
+#
+# The child is /usr/bin/perl with POSIX tcdrain on descriptor 1, where every
+# screen draws. In the foreground, so the Ctrl-C reaches it. Nothing of it
+# reaches the screen. PERL5OPT and PERL5LIB are empty for that one call, so
+# what a person set for their own perl cannot slow or break every key.
+#
+# With arm it only decides, with builtins: on a host whose OSTYPE is darwin
+# with that perl executable it drains, on every other host it never starts
+# anything. A drain that fails (a status that is no death by a signal) is
+# not tried again until the next region opens: a broken perl costs one
+# start, never one a key. A Ctrl-C that kills the child is the Ctrl-C
+# itself and bash runs the trap. Nothing is said about the drain.
+#
+# What it costs on a Mac: a start of perl before each key read, 12 ms on
+# Apple Silicon and 33 ms on a slow Intel runner. A key a person presses
+# costs nothing more, since the drain ran before it. A paste into a typed
+# field reads one key at a time, so 200 characters took 4 to 5.5 seconds.
+_ui_settle() {                           # [arm]
+  local t="${_UI_SETTLE_TOOL:-/usr/bin/perl}" rc=0
+  if [ "${1:-}" = arm ] || [ -z "$_UI_SETTLE" ]; then
+    _UI_SETTLE=0
+    case "${OSTYPE:-}" in darwin*) if [ -x "$t" ]; then _UI_SETTLE=1; fi ;; esac
+    if [ "${1:-}" = arm ]; then return 0; fi
+  fi
+  [ "$_UI_SETTLE" = 1 ] || return 0
+  PERL5OPT= PERL5LIB= "$t" -mPOSIX -e 'POSIX::tcdrain(1) or exit 1' 2>/dev/null || rc=$?
+  # A status of 129 to 192 is a death by a signal, any other is a failure.
+  if [ "$rc" != 0 ] && { [ "$rc" -le 128 ] || [ "$rc" -gt 192 ]; }; then _UI_SETTLE=0; fi
+  return 0
+}
+
 # The key reader of a screen, in this shell, with no subshell: _UI_KEY gets
 # one of UP DOWN LEFT RIGHT SPACE ENTER QUIT ESC OTHER. End of input is
 # QUIT, never ENTER: enter saves.
 _ui_key() {
   local k=""
+  _ui_settle
   if ! IFS= read -rsn1 k 2>/dev/null; then _UI_KEY=QUIT; return 0; fi
   case "$k" in
     $'\e')

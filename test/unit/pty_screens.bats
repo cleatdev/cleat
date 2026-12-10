@@ -933,3 +933,92 @@ screens_keys() {
   run find "$TEST_TEMP" -name last_seen_version -exec cat {} +
   assert_output "1.6.0 1"
 }
+
+# ── The drain before a key read (2026-12-10) ─────────────────────────────────
+# On a Mac the kit drains the terminal in a child before every key read, so
+# a Ctrl-C in the wait for the terminal to read a frame ends the child and
+# bash runs the screen's trap (_ui_settle, concept/48 3.6). Here a copy of the
+# binary drains as on a Mac, through a stand-in of the tool
+# (test/fixtures/drain_stand_in.py) that logs each call (pty_drain_cli). A
+# Linux pty never waits for a drain, so the stand-in is made to wait.
+
+# Milliseconds from the Ctrl-C of the last walk to the last bytes the program
+# wrote, which its way out writes as it ends.
+_drain_ctrl_c_to_end() {
+  python3 -c 'import json, sys
+ev = [e for e in json.load(open(sys.argv[1]))["events"] if "ms" in e]
+key = [e["ms"] for e in ev if e["t"] == "key" and e["b64"] == "Aw=="]
+out = [e["ms"] for e in ev if e["t"] == "out"]
+print(int(out[-1] - key[-1]))' "$PTY_TAPE"
+}
+
+@test "screens: Ctrl-C while the drain before a key read waits ends the screen with 130 as the drain ends, with a sane terminal" {
+  # The stand-in waits half a second where perl waits for the terminal to
+  # read the frame. The Ctrl-C comes a sixth of a second into that wait,
+  # before any key read began.
+  pty_drain_cli "sleep 0.5"
+  PTY_CLI="$PTY_DEMO"
+  export CLEAT_DEMO_CLI="$PTY_DRAIN_CLI"
+  run pty_walk 24x80 -- "wait:Cleat trust" "pause:160" "raw:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  # One drain began, the Ctrl-C ended it and no read followed. Its
+  # descriptor 1 was the terminal.
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_output 1
+  run grep -c "^slept" "$TEST_TEMP/drain.log"
+  assert_output 0
+  run grep -c "^at none out tty " "$TEST_TEMP/drain.log"
+  assert_output 1
+  # At once: well inside the half second the stand-in had left.
+  run _drain_ctrl_c_to_end
+  assert_success
+  run test "$output" -lt 300
+  assert_success
+  # A tool that does not die of the Ctrl-C: the screen still ends with 130,
+  # as soon as the tool ends and with no key.
+  pty_drain_cli "ignore-int" "sleep 0.5"
+  run pty_walk 24x80 -- "wait:Cleat trust" "pause:160" "raw:<CTRL-C>" exit
+  assert_success
+  run pty_verdict
+  assert_output "exit 130, terminal sane"
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_output 1
+  run grep -c "^slept" "$TEST_TEMP/drain.log"
+  assert_output 1
+  run _drain_ctrl_c_to_end
+  assert_success
+  local ms="$output"
+  run test "$ms" -ge 200
+  assert_success
+  run test "$ms" -lt 1500
+  assert_success
+}
+
+@test "screens: with a drain before every key read, as on a Mac, every screen draws its golden frames and drains before each key" {
+  # One walk a screen, its typed field, its printed lines and its question
+  # among them, each against the golden frames of the binary that does not
+  # drain. Nothing of the drain may show on the screen.
+  local scene keep_cli="$CLI" PTY_GOLDEN_WRITE=""
+  pty_drain_cli
+  CLI="$PTY_DRAIN_CLI"
+  export CLEAT_DEMO_CLI="$PTY_DRAIN_CLI"
+  PTY_GOLD_OUT="$TEST_TEMP/gold-drain"
+  mkdir -p "$PTY_GOLD_OUT"
+  for scene in egress-find egress-review egress-ctrl-c demo-field config-save kit-models session-rename account-rename; do
+    pty_gold_walk "$scene" 24x80
+    run pty_gold_walked "$scene" 24x80
+    assert_success
+    run pty_gold_same "$scene" 24x80
+    assert_success
+  done
+  CLI="$keep_cli"
+  # Every call drained the terminal, with PERL5OPT and PERL5LIB empty.
+  run grep -c "^at " "$TEST_TEMP/drain.log"
+  assert_success
+  run test "$output" -ge 40
+  assert_success
+  run grep -vc "^at [0-9a-z]* out tty PERL5OPT \[\] PERL5LIB \[\] args -mPOSIX -e POSIX::tcdrain(1) or exit 1$" "$TEST_TEMP/drain.log"
+  assert_output 0
+}

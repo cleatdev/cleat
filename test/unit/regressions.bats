@@ -13668,13 +13668,18 @@ EOS
 
 # The kit, by name. A function named _ui_ that is not here fails. One that
 # is defined outside the kit's block fails.
-SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_room _ui_row _ui_rows_of _ui_say _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_too_small _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
+SCREEN_KIT="_ui_ask _ui_ask_hint _ui_ask_line _ui_begin _ui_blank _ui_can_draw _ui_close _ui_colours _ui_counts _ui_cut _ui_drain _ui_echo_off _ui_echo_restore _ui_exit _ui_field _ui_field_echo _ui_fit _ui_fit_walk _ui_fold _ui_gone _ui_handover _ui_hold _ui_key _ui_keys _ui_label _ui_line _ui_locale _ui_loop _ui_measure _ui_note _ui_open _ui_pad _ui_page _ui_paint _ui_pane _ui_path _ui_pause _ui_plain _ui_refold _ui_resized _ui_restore _ui_resume _ui_room _ui_row _ui_rows_of _ui_say _ui_settle _ui_status _ui_table _ui_terminal _ui_text _ui_title _ui_too_small _ui_trap_arg _ui_under _ui_value _ui_warn _ui_width _ui_window"
 # Who reads a key, for good: the kit's reader, its typed field, the decoder
 # of an escape sequence under both and the hook relay, which reads a pipe.
 SCREEN_READS="_ui_key _ui_field _read_esc_rest _hook_read_chunk"
 # Who calls stty, for good: the kit's echo pair, its drain of typed-ahead
 # keys, the window's size and the reset after a session.
 SCREEN_STTY="_ui_echo_off _ui_echo_restore _ui_drain _term_size _restore_terminal"
+# Who starts perl, for good: the kit's drain before a key read on a Mac
+# (_ui_settle, the cure of the Ctrl-C a Mac ignored while a frame was not
+# read yet) and the bound of a command where no timeout exists. A start of
+# perl anywhere else is a child somebody waits for and is named.
+SCREEN_PERL="_ui_settle _bounded_argv"
 # Who writes an escape sequence or calls tput besides the kit, for good. None
 # is a screen: a progress line rewritten in place (spin, spin_stop,
 # _ensure_daemon, _do_pull), the terminal reset (exec_claude,
@@ -13708,7 +13713,9 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask|open>
   mkdir -p "$d"
   LC_ALL=C awk -f "$BATS_TEST_DIRNAME/../fixtures/screen_guard.awk" "$file" | LC_ALL=C sort -u > "$d/all"
   {
-    if [ "$kind" = keys ]; then
+    if [ "$kind" = perl ]; then
+      for n in $SCREEN_PERL; do echo "perl $n"; done
+    elif [ "$kind" = keys ]; then
       for n in $SCREEN_READS; do echo "read $n"; done
       for n in $SCREEN_STTY; do echo "stty $n"; done
     elif [ "$kind" = frame ]; then
@@ -13723,7 +13730,9 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask|open>
       echo "banners 1 1"
     fi
   } | LC_ALL=C sort -u > "$d/want"
-  if [ "$kind" = keys ]; then
+  if [ "$kind" = perl ]; then
+    grep -E '^perl ' "$d/all" > "$d/found" || true
+  elif [ "$kind" = keys ]; then
     grep -E '^(read|stty|menu) ' "$d/all" > "$d/found" || true
   elif [ "$kind" = frame ]; then
     # A function of the kit may: its name and its place are held by the
@@ -13748,6 +13757,8 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask|open>
       "stty (top)") echo "A line outside any function calls stty. Only the screen kit may." ;;
       "read "*) echo "$2 reads a key. Only the screen kit may." ;;
       "stty "*) echo "$2 calls stty. Only the screen kit may." ;;
+      "perl (top)") echo "A line outside any function starts perl. Only the kit's drain and the bound of a command may." ;;
+      "perl "*) echo "$2 starts perl. Only the kit's drain before a key read and the bound of a command may." ;;
       "menu "*) echo "$2 runs select, dialog, whiptail, fzf or gum. A screen is built on the screen kit." ;;
       "esc (top)") echo "A line outside any function writes an escape sequence. Only the colour table may." ;;
       "esc "*) echo "$2 writes an escape sequence or calls tput. Only the screen kit may." ;;
@@ -13772,6 +13783,7 @@ _screen_guard() {                        # <file> <keys|paint|frame|ask|open>
     case "$1" in
       read) echo "$2 is listed as reading a key and does not. Take it off the list." ;;
       stty) echo "$2 is listed as calling stty and does not. Take it off the list." ;;
+      perl) echo "$2 is listed as starting perl and does not. Take it off the list." ;;
       esc) echo "$2 is listed as writing an escape sequence and does not. Take it off the list." ;;
       kit) echo "$2 is on the kit's list and is not defined in the kit's block." ;;
       frame) echo "The kit's block holds no frame of its own, so the guard of the frame read nothing." ;;
@@ -13796,6 +13808,37 @@ _screen_guard_copy() {                   # <line>...
   run _screen_guard "$CLI" keys
   assert_output ""
   assert_success
+}
+
+@test "regression vNEXT: perl is started by the kit's drain before a key read and by the bound of a command alone" {
+  # The drain before a key read starts perl on a Mac (_ui_settle). A new
+  # start of perl anywhere else would be one more child a person waits for,
+  # so the guard names it, by its name or by a path. Where it stands today
+  # it is quiet.
+  run _screen_guard "$CLI" perl
+  assert_output ""
+  assert_success
+  _screen_guard_copy '_new_drain() {' '  perl -e "1" || true' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_failure
+  assert_output "_new_drain starts perl. Only the kit's drain before a key read and the bound of a command may."
+  _screen_guard_copy '_new_path() {' '  local t="${X:-/usr/bin/perl}"' '  "$t" -e 1' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_output "_new_path starts perl. Only the kit's drain before a key read and the bound of a command may."
+  _screen_guard_copy 'x=$(perl -e 1)'
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_output "A line outside any function starts perl. Only the kit's drain and the bound of a command may."
+  # A word that holds perl, a comment and a variable of perl are no start.
+  _screen_guard_copy '_new_words() {' '  # perl -e 1' '  echo "$PERL5OPT ${perlopt:-}" perlish' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_success
+  # The drain under another name is a new start and leaves a name on the
+  # list that starts nothing.
+  sed 's/^_ui_settle() {/_ui_settlx() {/' "$CLI" > "$TEST_TEMP/cleat-more"
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_failure
+  assert_line --index 0 "_ui_settlx starts perl. Only the kit's drain before a key read and the bound of a command may."
+  assert_line --index 1 "_ui_settle is listed as starting perl and does not. Take it off the list."
 }
 
 @test "regression vNEXT: the guard of the one key reader names a new reader, a new stty call, a menu maker and a name its list no longer needs" {

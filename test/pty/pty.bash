@@ -168,6 +168,29 @@ pty_validated_cli() {
   fi
 }
 
+# A copy of the binary that drains the terminal before every key read as it
+# does on a Mac, into $PTY_DRAIN_CLI: the drain's tool is the stand-in
+# test/fixtures/drain_stand_in.py at $TEST_TEMP/drain, which writes a line
+# into $TEST_TEMP/drain.log for each call and does what the words of
+# $TEST_TEMP/drain.mode say. Two lines differ: the tool and the host the
+# drain alone takes for a Mac. Nothing else of the binary thinks it runs on
+# a Mac. A copy either edit did not change stops the test.
+pty_drain_cli() {                        # [<word of drain.mode>...]
+  PTY_DRAIN_CLI="$TEST_TEMP/cleat-drain"
+  cp "$PROJECT_ROOT/test/fixtures/drain_stand_in.py" "$TEST_TEMP/drain"
+  chmod +x "$TEST_TEMP/drain"
+  : > "$TEST_TEMP/drain.mode"
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@" > "$TEST_TEMP/drain.mode"; fi
+  rm -f "$TEST_TEMP/drain.log"
+  sed -e "s@^_UI_SETTLE_TOOL=\"\"\$@_UI_SETTLE_TOOL=\"$TEST_TEMP/drain\"@" \
+    -e 's@^    case "\${OSTYPE:-}" in darwin\*)@    case darwin in darwin*)@' "$CLI" > "$PTY_DRAIN_CLI"
+  chmod +x "$PTY_DRAIN_CLI"
+  if ! grep -q "^_UI_SETTLE_TOOL=\"$TEST_TEMP/drain\"\$" "$PTY_DRAIN_CLI" || ! grep -q '^    case darwin in darwin\*)' "$PTY_DRAIN_CLI"; then
+    echo "pty_drain_cli: _UI_SETTLE_TOOL or the Mac's case of _ui_settle moved in bin/cleat, so the copy does not drain" >&2
+    return 1
+  fi
+}
+
 # Policy files as the editor writes them.
 pty_policy() {                           # <file> <line>...
   local f="$1"

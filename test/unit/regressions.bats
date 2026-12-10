@@ -17825,9 +17825,9 @@ _m3_blob() {
 }
 
 @test "regression v1.6.0: a setup payload under the docker cap ran before coder had the socket's group" {
-  # The entrypoint adds coder to the socket's group only after chown -R
-  # ~/.local, which copies the 400 MB Claude Code binary into a fresh box's
-  # writable layer first. On a slow disk that outlasted the steps before the
+  # The entrypoint of image spec 6 and older adds coder to the socket's group
+  # only after chown -R ~/.local, which copies the 400 MB Claude Code binary
+  # into a fresh box's writable layer first (spec 7 gives the group first). On a slow disk that outlasted the steps before the
   # payload, so a docker command in [setup] was refused. Measured in a bottle
   # with the box writes held to 60 MB/s: five payloads of five were refused
   # before the heal and five of five reached the daemon after it. The payload

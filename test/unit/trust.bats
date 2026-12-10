@@ -547,7 +547,7 @@ _prop_file() {
   f="$(_prop_file '[caps]\ngit\n[resources]\nmemory = 8g\ncpus = 2\n[fork]\nexclude = node_modules\nexclude = dist\n[box.dev.caps]\ndocker\n[box.dev.resources]\nmemory = 4g\n')"
   run _cfg_ask_p "$f" /dev/null/x 0 ".cleat.env" "AWS_PROFILE" <<< "n"
   run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
-  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git (beyond the sandbox)"
+  assert_line --index 0 "  ▸ Project .cleat [caps] requests host access: git, its boxes also get docker (beyond the sandbox)"
   assert_line "    Memory          8g"
   assert_line "    CPUs            2"
   assert_line "    Fork excludes   dist, node_modules"
@@ -636,6 +636,40 @@ _prop_file() {
   refute_output --partial "no host access"
   assert_output --partial "requests host access for its boxes"
   assert_output --partial "$(printf '%b' "$AMBER")docker"
+}
+
+# Y4 of the lead's rulings: where a box section grants a capability the bare
+# list does not hold, the headline names it beside the bare list.
+@test "question P: a box section that grants more than the bare list is named in the headline" {
+  local f amber
+  amber="$(printf '%b' "$AMBER")"
+  f="$(_prop_file '[caps]\nssh\n[box.dev.caps]\ndocker\nssh\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  assert_output --partial "its boxes also get ${amber}docker"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "requests host access: ssh, its boxes also get docker (beyond the sandbox)"
+  run _cfg_ask_p "$f" /dev/null/x 1 "" "" <<< "n"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "it now grants ssh, its boxes also get docker on your host"
+  # A box section that grants nothing beyond the bare list adds no clause.
+  f="$(_prop_file '[caps]\nssh\ndocker\n[box.dev.caps]\ndocker\n')"
+  run _cfg_ask_p "$f" /dev/null/x 0 "" "" <<< "n"
+  refute_output --partial "its boxes also get"
+}
+
+@test "cmd_trust: a box section that grants more than the bare list is named in the headline" {
+  local p="$TEST_TEMP/proj"
+  mkdir -p "$p"
+  printf '[caps]\nssh\n[box.dev.caps]\ndocker\n' > "$p/.cleat"
+  _person
+  run cmd_trust "$p" <<< "n"
+  assert_success
+  assert_output --partial "its boxes also get $(printf '%b' "$AMBER")docker"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "requests host access: ssh, its boxes also get docker (beyond the sandbox)"
+  printf '[caps]\nssh\ndocker\n[box.dev.caps]\nssh\n' > "$p/.cleat"
+  run cmd_trust "$p" <<< "n"
+  refute_output --partial "its boxes also get"
 }
 
 @test "question P: a key typed before it is drained first (J5)" {

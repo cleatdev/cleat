@@ -31970,6 +31970,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y2_empty_box_section" "upgrade: a box " "$CLI" "$TRUST_BATS"
+
+# Y4 of the lead's rulings on round C: what a box section grants beyond the
+# bare list is named in the headline of the question and of cleat trust.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  s@^    if \[\[ -n "[$]xlist" \]\]; then xlist=", its boxes also get [$]{xlist}"; fi$@    xlist=""@
+}
+SED
+try "c_y4_headline_extra_ask" "question P: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_trust_approve()/,/^}$/{
+  s@^      if \[\[ -n "[$]xlist" \]\]; then xlist=", its boxes also get [$]{xlist}"; fi$@      xlist=""@
+}
+SED
+try "c_y4_headline_extra_trust" "cmd_trust: a box section that grants more than the bare list" "$CLI" "$TRUST_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

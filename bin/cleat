@@ -8379,8 +8379,8 @@ resolve_caps() {
     # the same bytes (see _project_caps_view). A missing .cleat is an empty view.
     _project_caps_view "$caps_file" "$box"
     if [[ -f "$caps_file" ]]; then
-      # even-more-dangerous disarms the box's delete-safety guard, and the caged agent can
-      # write .cleat in its own workspace. A project file must NEVER grant it, not
+      # even-more-dangerous disarms the box's delete-safety guard. The caged agent
+      # can write .cleat in its own workspace. A project file must NEVER grant it, not
       # even a trusted one: the view strips it, so the only sources are the user's
       # global config and the --cap flag. Say so, because a silent drop reads as a bug.
       if [[ "$_PCAPS_UNSAFE_RM" == 1 ]]; then
@@ -8479,6 +8479,48 @@ _emd_exec_env() {                        # <cname>
   told="$(docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || told=""
   case $'\n'"$told" in *$'\n'"$_EMD_VAR"=*) return 0 ;; esac
   _EMD_ENV=(-e "${_EMD_VAR}=1")
+}
+
+# Any PermissionRequest hook in the box turns Claude Code's switch off, even
+# one that matches nothing (measured on 2026-12-04). Cleat writes none. A hook
+# of the user's still reaches the box two ways. The host settings forward
+# every hook they hold with the hooks capability on. The project's own
+# .claude/settings.json and settings.local.json are read by Claude Code in the
+# box (forwarded with the hooks capability, as they are with it off). Cleat
+# never falls back to a hook of its own. It says so in one line instead. A
+# project file is read once, bounded, from a snapshot outside the project
+# (_project_settings_snapshot). Without jq nothing can be told and nothing is
+# said. True when such a hook reaches the box.
+_EMD_HOOK_LINE="even-more-dangerous does nothing here: a PermissionRequest hook is set."
+
+# The first Claude Code that knows the switch, from Anthropic's page (not
+# measured: 2.1.332 and 2.1.336 were run). An older one ignores it.
+_EMD_MIN_CLAUDE="2.1.311"
+_EMD_OLD_CLAUDE_LINE="even-more-dangerous needs Claude Code ${_EMD_MIN_CLAUDE}: run cleat upgrade-claude."
+_emd_hook_reaches_box() {                # <cname> <project>
+  command -v jq >/dev/null 2>&1 || return 1
+  local ws="$2" f snap dir prog
+  # A forwarded hook keeps only its commands, so an entry with none of them
+  # reaches the box empty. Claude Code reads a project file as it is.
+  prog='[.hooks.PermissionRequest[]? | select(([.hooks[]? | select($all or .type == "command")] | length) > 0)] | length > 0'
+  if cap_is_active hooks && [[ -s "${HOME}/.claude/settings.json" ]] \
+     && jq -e --argjson all false "$prog" "${HOME}/.claude/settings.json" >/dev/null 2>&1; then
+    return 0
+  fi
+  if _box_is_fork "$1"; then ws="$(_fork_dir "$1")"; fi
+  [[ -n "$ws" ]] || return 1
+  dir="$CLEAT_RUN_DIR/$1/settings"
+  mkdir -p "$dir" 2>/dev/null || return 1
+  for f in settings.json settings.local.json; do
+    snap="$dir/.emd.$$.$f"
+    _project_settings_snapshot "$ws" "$f" "$snap" || continue
+    if jq -e --argjson all "$(cap_is_active hooks && echo false || echo true)" "$prog" "$snap" >/dev/null 2>&1; then
+      rm -f "$snap" 2>/dev/null || true
+      return 0
+    fi
+    rm -f "$snap" 2>/dev/null || true
+  done
+  return 1
 }
 
 # ── Capabilities: env file parsing ─────────────────────────────────────────
@@ -9895,6 +9937,11 @@ _print_summary_block() {
     fi
   fi
   _print_caps "  " "Caps:" "       "
+  # Claude Code's switch of the rm prompt does nothing while a hook of the
+  # user's for PermissionRequest reaches the box. One line says so.
+  if cap_is_active even-more-dangerous && _emd_hook_reaches_box "$cname" "$project"; then
+    warn "$_EMD_HOOK_LINE"
+  fi
   # Between Caps and Browser, never after Browser: that row is silent in auto,
   # so a later position would move with an environment variable (6.7).
   # A fork's workspace is its copy, and the copy's origin is what it pushes to.
@@ -29342,8 +29389,16 @@ _maybe_prompt_claude_update() {
 
   echo ""
   info "New Claude Code available: ${DIM}${local_v}${RESET} → ${BOLD}${remote}${RESET} ${DIM}(${channel})${RESET}"
+  local _upd=0
   if _ui_ask y "Update the image before starting? ${DIM}(downloads the new build)${RESET}"; then
-    _upgrade_claude_image "$channel" || warn "Update failed. Starting with the current version."
+    if _upgrade_claude_image "$channel"; then _upd=1; else warn "Update failed. Starting with the current version."; fi
+  fi
+  # A Claude Code too old to know the switch of the rm prompt ignores it, so
+  # the capability would do nothing without a word. This is the one place
+  # Cleat reads the version of the image's Claude Code. No question is added:
+  # the line names the command that updates it.
+  if [[ $_upd -eq 0 ]] && cap_is_active even-more-dangerous && ! _version_ge "$local_v" "$_EMD_MIN_CLAUDE"; then
+    warn "$_EMD_OLD_CLAUDE_LINE"
   fi
   # Close the block with one blank line: this prompt opened with a leading blank
   # (above), so the bring-up that follows (Container started → Auth shared → …)

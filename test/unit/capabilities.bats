@@ -1788,3 +1788,105 @@ _urm_old_hook_overlay() {
   assert_output "none"
   rm -rf "$CLEAT_RUN_DIR/${cname}/settings" "$CLEAT_RUN_DIR/${cname}/hooks"
 }
+
+# ── even-more-dangerous where a PermissionRequest hook reaches the box (A2) ───
+# Any PermissionRequest hook turns Claude Code's switch off, even one that
+# matches nothing (measured). With the capability on, the launch summary says
+# in one line that it does nothing in this box. Cleat never falls back to a
+# hook of its own. The sources: the host settings with the hooks capability
+# (it forwards every hook with a command) and the project's own
+# .claude/settings.json and settings.local.json, which Claude Code reads in
+# the box (forwarded with the hooks capability, as they are with it off).
+
+_emd_pr_settings() {                     # <file> <hook type>
+  mkdir -p "$(dirname "$1")"
+  printf '{"model":"opus","hooks":{"PermissionRequest":[{"matcher":"Nothing","hooks":[{"type":"%s","command":"true"}]}]}}\n' "$2" > "$1"
+}
+
+_emd_summary() {
+  mkdir -p "$TEST_TEMP/project"
+  resolve_caps "$TEST_TEMP/project"
+  run _print_summary_block "cleat-test-12345678" "$TEST_TEMP/project"
+}
+
+@test "even-more-dangerous: a PermissionRequest hook of the host settings forwarded by the hooks capability is named in one line" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  _emd_pr_settings "$HOME/.claude/settings.json" command
+  _CLI_CAPS=(even-more-dangerous hooks)
+  _emd_summary
+  assert_success
+  assert_line "$(warn "even-more-dangerous does nothing here: a PermissionRequest hook is set.")"
+  run grep -c "PermissionRequest" <<< "$output"
+  assert_output "1"
+  # Without the hooks capability the host's hooks never reach the box.
+  _CLI_CAPS=(even-more-dangerous)
+  _emd_summary
+  refute_output --partial "PermissionRequest"
+}
+
+@test "even-more-dangerous: a PermissionRequest hook in the project's .claude/settings.json or settings.local.json is named, with the hooks capability or without" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  local f caps
+  for f in settings.json settings.local.json; do
+    for caps in "even-more-dangerous" "even-more-dangerous hooks"; do
+      rm -rf "$TEST_TEMP/project/.claude"
+      _emd_pr_settings "$TEST_TEMP/project/.claude/$f" command
+      read -r -a _CLI_CAPS <<< "$caps"
+      _emd_summary
+      assert_success
+      assert_line "$(warn "even-more-dangerous does nothing here: a PermissionRequest hook is set.")"
+    done
+  done
+  # Claude Code reads a project file as it is: a hook of another type counts
+  # there. Forwarded by the hooks capability it keeps its commands only.
+  rm -rf "$TEST_TEMP/project/.claude"
+  _emd_pr_settings "$TEST_TEMP/project/.claude/settings.json" prompt
+  _CLI_CAPS=(even-more-dangerous)
+  _emd_summary
+  assert_line "$(warn "even-more-dangerous does nothing here: a PermissionRequest hook is set.")"
+  _CLI_CAPS=(even-more-dangerous hooks)
+  _emd_summary
+  refute_output --partial "PermissionRequest"
+}
+
+@test "even-more-dangerous: no line about a hook with the capability off or with no PermissionRequest hook" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  _emd_pr_settings "$HOME/.claude/settings.json" command
+  _emd_pr_settings "$TEST_TEMP/project/.claude/settings.json" command
+  _CLI_CAPS=(hooks)
+  _emd_summary
+  assert_success
+  refute_output --partial "PermissionRequest"
+  printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"true"}]}]}}\n' > "$HOME/.claude/settings.json"
+  printf '{"hooks":{"PermissionRequest":[]}}\n' > "$TEST_TEMP/project/.claude/settings.json"
+  _CLI_CAPS=(even-more-dangerous hooks)
+  _emd_summary
+  assert_success
+  assert_output --partial "even-more-dangerous"
+  refute_output --partial "PermissionRequest"
+}
+
+@test "even-more-dangerous: a project settings file that is a link is not followed for the hook line" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  _emd_pr_settings "$TEST_TEMP/elsewhere/settings.json" command
+  mkdir -p "$TEST_TEMP/project/.claude"
+  ln -s "$TEST_TEMP/elsewhere/settings.json" "$TEST_TEMP/project/.claude/settings.json"
+  _CLI_CAPS=(even-more-dangerous)
+  _emd_summary
+  assert_success
+  refute_output --partial "PermissionRequest"
+}
+
+@test "even-more-dangerous: the two lines of where the switch cannot work fit 78 columns as printed" {
+  local l
+  for l in "$_EMD_HOOK_LINE" "$_EMD_OLD_CLAUDE_LINE"; do
+    _ui_width "  ! $l"
+    assert [ "$_UI_T" -le 78 ]
+    run printf '%s' "$l"
+    refute_output --partial "—"
+    refute_output --partial ";"
+  done
+  run printf '%s\n' "$_EMD_HOOK_LINE" "$_EMD_OLD_CLAUDE_LINE"
+  assert_line "even-more-dangerous does nothing here: a PermissionRequest hook is set."
+  assert_line "even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude."
+}

@@ -248,3 +248,69 @@ teardown() { _common_teardown; }
   assert_output --partial "UPGRADE_CALLED channel=stable"
   assert_output --partial "(stable)"
 }
+
+# ── even-more-dangerous on a Claude Code too old for its switch (A2) ─────────
+# Claude Code before 2.1.311 does not know the switch the capability sets, so
+# the capability would do nothing. Where Cleat reads the image's Claude Code
+# version (this offer), a capability that is on and an older version give one
+# line that names the command that updates it. No question is added.
+
+@test "startup check: even-more-dangerous on and a Claude Code older than its switch says so in one line" {
+  _is_tty() { return 0; }
+  CLEAT_FORCE_CLAUDE_CHECK=1
+  CLEAT_FAKE_REMOTE_CLAUDE="2.1.340"
+  _image_claude_version() { echo "2.1.310"; }
+  ACTIVE_CAPS=(git even-more-dangerous)
+  run _maybe_prompt_claude_update <<< "n"
+  assert_success
+  assert_output --partial $'!\033[0m even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude.'
+  run grep -c "even-more-dangerous" <<< "$output"
+  assert_output "1"
+  # One question, the one the offer always asks.
+  run grep -o "?" <<< "$(_maybe_prompt_claude_update <<< "n")"
+  assert_output "?"
+}
+
+@test "startup check: no word of even-more-dangerous when it is off, the update is taken or the version knows the switch" {
+  _is_tty() { return 0; }
+  CLEAT_FORCE_CLAUDE_CHECK=1
+  CLEAT_FAKE_REMOTE_CLAUDE="2.1.340"
+  _image_claude_version() { echo "2.1.310"; }
+  ACTIVE_CAPS=(git)
+  run _maybe_prompt_claude_update <<< "n"
+  assert_success
+  refute_output --partial "even-more-dangerous"
+  ACTIVE_CAPS=(even-more-dangerous)
+  run _maybe_prompt_claude_update <<< "y"
+  assert_success
+  assert_output --partial "UPGRADE_CALLED"
+  refute_output --partial "even-more-dangerous"
+  _image_claude_version() { echo "2.1.311"; }
+  run _maybe_prompt_claude_update <<< "n"
+  assert_success
+  refute_output --partial "even-more-dangerous"
+}
+
+@test "startup check: a failed update of a Claude Code older than the switch of even-more-dangerous still says so" {
+  _is_tty() { return 0; }
+  CLEAT_FORCE_CLAUDE_CHECK=1
+  CLEAT_FAKE_REMOTE_CLAUDE="2.1.340"
+  _image_claude_version() { echo "2.1.200"; }
+  _upgrade_claude_image() { return 1; }
+  ACTIVE_CAPS=(even-more-dangerous)
+  run _maybe_prompt_claude_update <<< "y"
+  assert_success
+  assert_output --partial "Update failed"
+  assert_output --partial $'!\033[0m even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude.'
+}
+
+@test "startup check: where the version cannot be read nothing is said of even-more-dangerous" {
+  _is_tty() { return 0; }
+  CLEAT_FORCE_CLAUDE_CHECK=1
+  CLEAT_FAKE_REMOTE_CLAUDE="2.1.340"
+  _image_claude_version() { echo ""; }
+  ACTIVE_CAPS=(even-more-dangerous)
+  run _maybe_prompt_claude_update <<< "n"
+  assert_success
+  assert_output ""
+}

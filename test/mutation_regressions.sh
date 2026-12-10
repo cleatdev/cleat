@@ -31156,6 +31156,79 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "a2_x4_default_off" "even-more-dangerous: off by default, with no config and no --cap" "$CLI" "$CAPABILITIES_BATS"
 
+# X5 of A2: where the switch cannot work the launch says so in one line, and
+# never falls back to a hook of Cleat's. (a) A PermissionRequest hook of the
+# user's reaches the box: from the host settings with the hooks capability,
+# or from the project's own settings files. (b) The image's Claude Code is
+# older than the switch, read where the update offer reads it. Neither line
+# with the capability off. Both fit 78 columns.
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^     && jq -e --argjson all false "[$]prog" "[$]{HOME}/.claude/settings.json" >/dev/null 2>&1; then$@     \&\& false; then@
+}
+SED
+try "a2_x5_hook_from_host_settings" "even-more-dangerous: a PermissionRequest hook of the host settings forwarded by the hooks capability is named in one line" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@    continue@
+}
+SED
+try "a2_x5_hook_from_project_settings" "a PermissionRequest hook in the project's .claude/settings.json or settings.local.json is named" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@select([$]all or .type == "command")@select(true)@
+}
+SED
+try "a2_x5_hook_forwarded_commands_only" "a PermissionRequest hook in the project's .claude/settings.json or settings.local.json is named" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_print_summary_block()/,/^}$/{
+  s@^  if cap_is_active even-more-dangerous && _emd_hook_reaches_box "[$]cname" "[$]project"; then$@  if _emd_hook_reaches_box "$cname" "$project"; then@
+}
+SED
+try "a2_x5_hook_line_capability_off" "even-more-dangerous: no line about a hook with the capability off" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@^    warn "[$]_EMD_OLD_CLAUDE_LINE"$@    :@
+}
+SED
+try "a2_x5_old_claude_line" "startup check: even-more-dangerous on and a Claude Code older than its switch says so in one line" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@ && cap_is_active even-more-dangerous && @ \&\& @
+}
+SED
+try "a2_x5_old_claude_capability_off" "startup check: no word of even-more-dangerous when it is off" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_claude_update()/,/^}$/{
+  s@^  if \[\[ [$]_upd -eq 0 \]\] && @  if @
+}
+SED
+try "a2_x5_old_claude_after_update" "startup check: no word of even-more-dangerous when it is off, the update is taken" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_EMD_MIN_CLAUDE="2.1.311"$@_EMD_MIN_CLAUDE="2.1.310"@
+SED
+try "a2_x5_old_claude_version" "startup check: even-more-dangerous on and a Claude Code older than its switch says so in one line" "$CLI" "$CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^_EMD_HOOK_LINE="even-more-dangerous does nothing here: a PermissionRequest hook is set."$@_EMD_HOOK_LINE="even-more-dangerous does nothing in this box: a PermissionRequest hook is set in your settings."@
+SED
+try "a2_x5_lines_width" "the two lines of where the switch cannot work fit 78 columns as printed" "$CLI" "$CAPABILITIES_BATS"
+
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    _project_settings_snapshot "[$]ws" "[$]f" "[$]snap" || continue$@    cp "$ws/.claude/$f" "$snap" 2>/dev/null || continue@
+}
+SED
+try "a2_x5_hook_project_link" "a project settings file that is a link is not followed for the hook line" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

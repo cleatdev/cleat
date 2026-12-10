@@ -32040,6 +32040,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y6_save_whole_list" "config edit: a " "$CLI" "$CONFIG_BATS"
+
+# Y7 of the lead's rulings on round C: cleat trust --show makes box text safe
+# off a terminal too. Printed as it is on a pipe, an escape sequence and a
+# direction mark reach the terminal the pipe ends on.
+cat > "$SED_TMP" << 'SED'
+/^_trust_print_lines()/,/^}$/{
+  s@^    echo -e "[$]1[$](_sanitize_repo_str "[$]line")"$@    if _is_tty; then echo -e "$1$(_sanitize_repo_str "$line")"; else printf '%s%s\\n' "$1" "$line"; fi@
+}
+SED
+try "c_y7_show_raw_on_pipe" "show: the copy, what waits and the approved setup" "$CLI" "$TRUST_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

@@ -44133,23 +44133,20 @@ _trust_approve() {                       # <project> <box> <yes>
   fi
 }
 
-# Print the lines of <text>, each made safe where a terminal shows them and
-# as they are elsewhere, at <indent>.
+# Print the lines of <text> at <indent>, each made safe for a terminal on a
+# terminal and off one (Y7 of the lead's rulings): a pipe into a pager or
+# into cat ends on a terminal too.
 _trust_print_lines() {                   # <indent> <text>
   local line
   while IFS= read -r line; do
-    if _is_tty; then
-      echo -e "$1$(_sanitize_repo_str "$line")"
-    else
-      printf '%s%s\n' "$1" "$line"
-    fi
+    echo -e "$1$(_sanitize_repo_str "$line")"
   done <<< "$2"
 }
 
 # cleat trust --show: the approved copy, what waits in the file and the
 # approved setup as it runs. Every byte that came from the box is made safe
-# for a terminal (escapes, controls and direction marks) and printed as it is
-# on a pipe.
+# for a terminal (escapes, controls and direction marks), whether or not
+# stdout is one.
 _trust_show() {                          # <project>
   local project="$1" copy prop="" i
   copy="$(_project_caps_file "$project")"

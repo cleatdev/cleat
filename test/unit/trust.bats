@@ -1998,7 +1998,7 @@ _v160() {
   assert_output "$(printf '[caps]\ngit')"
 }
 
-@test "show: the copy, what waits and the approved setup, box text made safe on a terminal" {
+@test "show: the copy, what waits and the approved setup, box text made safe on a terminal and through a pipe" {
   local p="$TEST_TEMP/sh1" esc rlo
   mkdir -p "$p"
   esc="$(printf '\033')"
@@ -2015,10 +2015,19 @@ _v160() {
   assert_output --partial "Approved setup, as it runs"
   refute_output --partial "${esc}]0;"
   refute_output --partial "$rlo"
-  # On a pipe the bytes are printed as they are.
+  # Off a terminal too (Y7 of the lead's rulings): a pipe into a pager or
+  # into cat ends on a terminal.
   _is_tty() { return 1; }
   run cmd_trust --show "$p"
-  assert_output --partial "$rlo"
+  assert_output --partial "Approved setup, as it runs"
+  refute_output --partial "${esc}]0;"
+  refute_output --partial "$rlo"
+  # The binary itself, its stdout a pipe.
+  run bash -c '"$1" trust --show "$2" | cat' x "$CLI" "$p"
+  assert_output --partial "Waiting in .cleat, not applied"
+  assert_output --partial "echo ok"
+  refute_output --partial "${esc}]0;"
+  refute_output --partial "$rlo"
 }
 
 @test "upgrade: a project path with a backslash escape still matches its row" {

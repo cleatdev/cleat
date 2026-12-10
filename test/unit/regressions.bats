@@ -10834,7 +10834,7 @@ _caged_run_setup() {
   mock_docker_images "cleat"
   mock_docker_ps "$CN"
   mock_docker_ps_a "$CN"
-  _image_spec_version() { printf 6; }
+  _image_spec_version() { printf '%s' "$_IMAGE_SPEC_VERSION"; }
   caged_box
   _container_config_hash() { printf 'v%s:before-the-capability' "$_CONFIG_FP_VERSION"; }
   _is_tty() { return 0; }
@@ -10864,7 +10864,7 @@ _vnext_caged_project_box() {
   mock_docker_ps "${RUNNING-$CN}"
   mock_docker_ps_a "$CN"
   mock_docker_image_cached "$_GATEWAY_IMAGE"
-  _image_spec_version() { printf 6; }
+  _image_spec_version() { printf '%s' "$_IMAGE_SPEC_VERSION"; }
   caged_box
   ACTIVE_CAPS=()
   exec_claude() { true; }
@@ -10949,8 +10949,8 @@ _launch_prompt_count() { printf '%s' "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' 
   _settings_overlay_intact() { return 0; }
   _container_bind_sources_present() { return 0; }
   _history_bind_in_session_dir() { return 1; }
-  # Spec 4 on disk until a refresh lands spec 6.
-  _image_spec_version() { if [ -e "$TEST_TEMP/refreshed" ]; then printf 6; else printf 4; fi; }
+  # Spec 4 on disk until a refresh lands the CLI's own spec.
+  _image_spec_version() { if [ -e "$TEST_TEMP/refreshed" ]; then printf '%s' "$_IMAGE_SPEC_VERSION"; else printf 4; fi; }
   _do_pull() { : > "$TEST_TEMP/refreshed"; }
   _do_build() { : > "$TEST_TEMP/refreshed"; }
   _maybe_prompt_init_recreate() { :; }
@@ -10963,7 +10963,7 @@ _launch_prompt_count() { printf '%s' "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' 
   run _launch_prompt_count "$output"
   assert_output "1"
   run cat "$TEST_TEMP/created-on"
-  assert_output "6"
+  assert_output "$_IMAGE_SPEC_VERSION"
 }
 
 # A box whose config-hash label predates the v2 format, or that has none,
@@ -11122,7 +11122,7 @@ _vnext_destroy_box() {
   _is_tty() { return 0; }
   _egress_on_terminal() { return 0; }
   image_exists() { [ -e "$TEST_TEMP/acquired" ]; }
-  _image_spec_version() { if [ -e "$TEST_TEMP/acquired" ]; then printf 6; fi; }
+  _image_spec_version() { if [ -e "$TEST_TEMP/acquired" ]; then printf '%s' "$_IMAGE_SPEC_VERSION"; fi; }
   _do_pull() { : > "$TEST_TEMP/acquired"; }
   _do_build() { : > "$TEST_TEMP/acquired"; }
   _container_config_hash() { echo ''; }

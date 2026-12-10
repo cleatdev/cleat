@@ -247,21 +247,21 @@ p32_image_v154() {
 # p32_image_candidate: MT_IMAGE holds this tree's image again (from mt-spec6 when it does not).
 p32_image_candidate() {
   if p32_dry; then
-    P32_SPEC=6; P32_TREE=1
+    P32_SPEC="$MT_SPEC"; P32_TREE=1
     img_tag "$MT_IMAGE:mt-spec6" "$MT_IMAGE"
     kv_set image.swapped 0
-    expect_eq "$MT_IMAGE reads spec 6" "" ""
+    expect_eq "$MT_IMAGE reads spec $MT_SPEC" "" ""
     return 0
   fi
   p32_img_state
-  if [ "$P32_TREE" != 1 ] || [ "$P32_SPEC" != 6 ]; then
+  if [ "$P32_TREE" != 1 ] || [ "$P32_SPEC" != "$MT_SPEC" ]; then
     p32_spec6_ok || step_abort "$MT_IMAGE is not this tree's image and $MT_IMAGE:mt-spec6 is not either. Rebuild it: ./egress-release.sh --only 0.5"
     img_tag "$MT_IMAGE:mt-spec6" "$MT_IMAGE" || step_abort "could not tag $MT_IMAGE:mt-spec6 back as $MT_IMAGE"
     p32_img_state
   fi
-  expect_eq "$MT_IMAGE reads spec 6" "$P32_SPEC" 6
+  expect_eq "$MT_IMAGE reads spec $MT_SPEC" "$P32_SPEC" "$MT_SPEC"
   expect_eq "$MT_IMAGE carries this tree's relay and entrypoint" "$P32_TREE" 1
-  if [ "$P32_TREE" = 1 ] && [ "$P32_SPEC" = 6 ]; then kv_set image.swapped 0; fi
+  if [ "$P32_TREE" = 1 ] && [ "$P32_SPEC" = "$MT_SPEC" ]; then kv_set image.swapped 0; fi
   return 0
 }
 
@@ -883,7 +883,7 @@ st_2_24_spec4() {
   expect_rc "egobjs: nothing new (gateways, socket volumes and host files by name)" 0
 }
 
-# Re-entry: an MT_IMAGE already back at this tree's spec 6 is left as it is.
+# Re-entry: an MT_IMAGE already back at this tree's spec is left as it is.
 st_2_24_back() {
   p32_image_candidate
   p32_old_box
@@ -1090,7 +1090,7 @@ st_2_24g() {
   expect_contains "n: Skipped" "▸ Skipped. Keeping existing container. Run cleat rm && cleat when ready."   # bin/cleat:6890
   expect_contains "then c's refusal" "✖ Egress refused box main: it was created before its egress policy, so it has no cage."   # bin/cleat:11842
   p32_one_question "exactly one question in all"
-  record_value upgrade.question_g "$(LC_ALL=C grep -E -m 1 'Recreate cleat-eg-old-[0-9a-f]{8} now' "$OUT" 2>/dev/null | sed -e 's/^ *//' -e 's/ *\[Y\/n\].*$/ [Y\/n]/' -e 's/cleat-eg-old-[0-9a-f]\{8\}/<box>/')" "the plain question over the spec 6 image"
+  record_value upgrade.question_g "$(LC_ALL=C grep -E -m 1 'Recreate cleat-eg-old-[0-9a-f]{8} now' "$OUT" 2>/dev/null | sed -e 's/^ *//' -e 's/ *\[Y\/n\].*$/ [Y\/n]/' -e 's/cleat-eg-old-[0-9a-f]\{8\}/<box>/')" "the plain question over the image of this tree's spec"
   p32_old_state_check bridge
 }
 
@@ -1171,7 +1171,7 @@ st_2_24i() {
   fi
   val idimg -t 60 -- p32_img_id "$MT_IMAGE"
   val line -t 60 -- docker inspect -f '{{.HostConfig.NetworkMode}} {{.Image}}' "${P32_OLD:-cleat-eg-old-00000000}"
-  expect_eq "eg-old is caged now (none) on the spec 6 image" "$line" "none $idimg"
+  expect_eq "eg-old is caged now (none) on the spec $MT_SPEC image" "$line" "none $idimg"
   p32_exit eg-old exit-2.24i
 }
 
@@ -1274,7 +1274,7 @@ st_2_24_clean() {
     fi
   fi
   val have -t 60 -- p32_spec "$MT_IMAGE"
-  expect_eq "$MT_IMAGE reads spec 6" "$have" 6
+  expect_eq "$MT_IMAGE reads spec $MT_SPEC" "$have" "$MT_SPEC"
   run_cmd -t 600 -- egimg
   expect_contains "egimg: the relay is this tree's" "relay: this tree's"
   expect_contains "egimg: the entrypoint is this tree's" "entrypoint: this tree's"

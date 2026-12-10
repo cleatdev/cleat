@@ -1873,7 +1873,7 @@ st_3_5() {
   expect_eq "no socket volume (docker volume ls --filter label=sh.cleat.role=egress-sock)" "$n" 0
 
   hdr "Left on purpose and two reminders"
-  say "Left on purpose: the gateway image (the release pins it) and $MT_IMAGE:latest at spec 6,"
+  say "Left on purpose: the gateway image (the release pins it) and $MT_IMAGE:latest at spec $MT_SPEC,"
   say "which your daily v1.5.4 cleat accepts. Never cleat nuke to clean up."
   say "~/mt-egress-readings.txt stays until the record is written (5.5 asks)."
   say "Turn your keep-awake utility back on."

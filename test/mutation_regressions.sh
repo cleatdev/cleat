@@ -115,6 +115,7 @@ HOST_FACTS="$REPO_ROOT/test/e2e/host-facts.sh"
 DESKTOP_DRIVER="$REPO_ROOT/test/e2e/lib/engine-desktop-mac.sh"
 EGRESS_REAL="$REPO_ROOT/test/e2e/egress-real.sh"
 EGRESS_ENGINE="$REPO_ROOT/test/e2e/egress-engine.sh"
+OPEN_OWNED="$REPO_ROOT/test/e2e/open-owned.sh"
 BACKUP="/tmp/cleat-regression-mutation-backup-$$"
 INSTALLER_BACKUP="/tmp/cleat-regression-mutation-installer-backup-$$"
 ENTRYPOINT_BACKUP="/tmp/cleat-regression-mutation-entrypoint-backup-$$"
@@ -133,6 +134,7 @@ HOST_FACTS_BACKUP="/tmp/cleat-regression-mutation-hostfacts-backup-$$"
 DESKTOP_DRIVER_BACKUP="/tmp/cleat-regression-mutation-desktopdriver-backup-$$"
 EGRESS_REAL_BACKUP="/tmp/cleat-regression-mutation-egressreal-backup-$$"
 EGRESS_ENGINE_BACKUP="/tmp/cleat-regression-mutation-egressengine-backup-$$"
+OPEN_OWNED_BACKUP="/tmp/cleat-regression-mutation-openowned-backup-$$"
 
 BOLD=$'\033[1m'
 RED=$'\033[0;31m'
@@ -142,7 +144,7 @@ DIM=$'\033[2m'
 RESET=$'\033[0m'
 
 # Mutual exclusion, taken BEFORE the backups and BEFORE the cleanup trap. Both
-# of those WRITE the eighteen tracked files this lock exists to protect, so a run
+# of those WRITE the nineteen tracked files this lock exists to protect, so a run
 # that is correctly refused must not have reached them.
 _CLEAT_TEST_LOCK_ROOT="$REPO_ROOT"
 # Optional sharding for CI, the same shape test.sh uses: MUTATION_SHARD_TOTAL=N
@@ -190,6 +192,7 @@ _restore_targets() {
   [[ -f "$DESKTOP_DRIVER_BACKUP" ]] && cp "$DESKTOP_DRIVER_BACKUP" "$DESKTOP_DRIVER"
   [[ -f "$EGRESS_REAL_BACKUP" ]] && cp "$EGRESS_REAL_BACKUP" "$EGRESS_REAL"
   [[ -f "$EGRESS_ENGINE_BACKUP" ]] && cp "$EGRESS_ENGINE_BACKUP" "$EGRESS_ENGINE"
+  [[ -f "$OPEN_OWNED_BACKUP" ]] && cp "$OPEN_OWNED_BACKUP" "$OPEN_OWNED"
   return 0
 }
 
@@ -199,7 +202,7 @@ cleanup() {
         "$OPENBRIDGE_BACKUP" "$CLIP_DAEMON_BACKUP" "$CLIP_SHIM_BACKUP" "$EGRESS_SHIM_BACKUP" "$TEST_SH_BACKUP" \
         "$INT_LIFECYCLE_BACKUP" "$SETUP_BASH_BACKUP" "$MOCK_DOCKER_BACKUP" "$EGRESS_INT_TEARDOWN_BACKUP" \
         "$EGRESS_SHIM_LIB_BACKUP" "$CHECK_SH_BACKUP" "$HOST_FACTS_BACKUP" "$DESKTOP_DRIVER_BACKUP" \
-        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP"
+        "$EGRESS_REAL_BACKUP" "$EGRESS_ENGINE_BACKUP" "$OPEN_OWNED_BACKUP"
 }
 # A signal only exits, and the EXIT trap does the restoring, exactly once. A
 # trap that ran cleanup on INT or TERM without exiting sent bash back into the
@@ -227,11 +230,12 @@ cp "$HOST_FACTS" "$HOST_FACTS_BACKUP"
 cp "$DESKTOP_DRIVER" "$DESKTOP_DRIVER_BACKUP"
 cp "$EGRESS_REAL" "$EGRESS_REAL_BACKUP"
 cp "$EGRESS_ENGINE" "$EGRESS_ENGINE_BACKUP"
+cp "$OPEN_OWNED" "$OPEN_OWNED_BACKUP"
 filter="${1:-}"
 
 
 # Run a mutation: apply sed, run one regression test by filter, expect failure.
-# Target file defaults to $CLI. Pass another of the eighteen tracked targets
+# Target file defaults to $CLI. Pass another of the nineteen tracked targets
 # ($INSTALLER, $SETUP_BASH, $MOCK_DOCKER, ...) to mutate a companion file. A
 # path with no backup is refused rather than mutated, because nothing could
 # restore it. Returns 0 if mutation caught, 1 if missed, 2 if skipped.
@@ -271,6 +275,8 @@ run_mutation() {
     backup="$EGRESS_REAL_BACKUP"
   elif [[ "$target" == "$EGRESS_ENGINE" ]]; then
     backup="$EGRESS_ENGINE_BACKUP"
+  elif [[ "$target" == "$OPEN_OWNED" ]]; then
+    backup="$OPEN_OWNED_BACKUP"
   elif [[ "$target" == "$CLI" ]]; then
     backup="$BACKUP"
   else
@@ -31044,6 +31050,22 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "f1_e2e_engine_news_seen" "engine cases: every sandbox counts the release news of the CLI under test as seen" "$EGRESS_ENGINE" "$REPO_ROOT/test/unit/e2e_bottle.bats"
+
+# M0 of A2: the walks of open_pty.bats and the sandbox of open-owned.sh count
+# the release news of the CLI under test as seen, so no `cleat shell` at a
+# terminal stands at the hold of its first showing. Take the write out of the
+# helper of the walks, then the count out of the top level of the open cases.
+cat > "$SED_TMP" << 'SED'
+/^pty_news_seen()/,/^}$/{
+  /^  mkdir -p "\$dir" && printf /d
+}
+SED
+try "a2_m0_open_pty_news_seen" "open pty: the setup of the walks counts the release news of the CLI under test as seen" "$SETUP_BASH" "$REPO_ROOT/test/unit/e2e_open.bats"
+
+cat > "$SED_TMP" << 'SED'
+/^seed_news_seen "/d
+SED
+try "a2_m0_open_owned_news_seen" "open cases: the sandbox counts the release news of the CLI under test as seen" "$OPEN_OWNED" "$REPO_ROOT/test/unit/e2e_open.bats"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

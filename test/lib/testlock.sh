@@ -1,10 +1,10 @@
 # Mutual exclusion for everything that reads or executes the working tree while
 # the mutation harness is rewriting it.
 #
-# WHY THIS EXISTS. The harness rewrites eighteen tracked files IN PLACE (bin/cleat,
+# WHY THIS EXISTS. The harness rewrites nineteen tracked files IN PLACE (bin/cleat,
 # install.sh, docker/entrypoint.sh and the four docker/ shims, test.sh,
 # test/setup.bash, test/fixtures/mock_bin/docker, test/integration/lifecycle.bats,
-# test/lib/egress_int_teardown.bash, test/lib/egress_shim.bash and five scripts
+# test/lib/egress_int_teardown.bash, test/lib/egress_shim.bash and six scripts
 # of test/e2e), mutation by
 # mutation. Anything reading them meanwhile sees sabotaged or half-written
 # source and fails for reasons unrelated to any change: the bash32 mutation
@@ -40,8 +40,8 @@ _tl_refuse() {   # owner-record
   echo "" >&2
   echo "  Refusing to start: ${owner:-another run} holds the test lock." >&2
   echo "" >&2
-  echo "  The mutation harness rewrites eighteen tracked files (bin/cleat, the shipped" >&2
-  echo "  scripts and eleven test files) in place, so running anything against" >&2
+  echo "  The mutation harness rewrites nineteen tracked files (bin/cleat, the shipped" >&2
+  echo "  scripts and twelve test files) in place, so running anything against" >&2
   echo "  this checkout at the same time makes BOTH report failures that are not" >&2
   echo "  real. This checkout may be shared with a container or another machine," >&2
   echo "  which is where it bites hardest: same files, different /tmp, neither" >&2

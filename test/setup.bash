@@ -668,7 +668,7 @@ mutation_harness_tree() {
     docker/clip docker/cleat-egress-shim test.sh test/integration/lifecycle.bats test/setup.bash \
     test/fixtures/mock_bin/docker test/lib/egress_int_teardown.bash test/lib/egress_shim.bash \
     test/e2e/check.sh test/e2e/host-facts.sh test/e2e/lib/engine-desktop-mac.sh test/e2e/egress-real.sh \
-    test/e2e/egress-engine.sh; do
+    test/e2e/egress-engine.sh test/e2e/open-owned.sh; do
     printf 'pristine %s\n' "$f" > "$t/$f"
   done
   awk -v reg="$1" '
@@ -879,4 +879,16 @@ standin_cleat() {
     DOCKER_MOCK_DIR="$DOCKER_MOCK_DIR" \
     DOCKER_EXIT_CODE="${DOCKER_EXIT_CODE:-0}" \
     "$BASH" "$CLI" "$@"
+}
+
+# The release news of the CLI under test, counted as seen three times in the
+# config of this test's HOME. Its first showing at a terminal holds a launch
+# for one key, which a walk of a session that is not about the news never
+# types. A CLI with no news id is left alone.
+pty_news_seen() {                        # [the cleat whose news is counted]
+  local cli="${1:-$CLI}" id dir
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$cli")"
+  [ -n "$id" ] || return 0
+  dir="${XDG_CONFIG_HOME:-$HOME/.config}/cleat/state"
+  mkdir -p "$dir" && printf '%s 3\n' "$id" > "$dir/last_seen_version"
 }

@@ -28,6 +28,9 @@ setup() {
   mkdir -p "$TEST_TEMP/pids"
   OPEN_CID="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   OPEN_T0="2026-12-08T10:00:00.123456789Z"
+  # The shell of a walk is a launch at a terminal: the first showing of the
+  # release news would hold it for a key that no walk here types.
+  pty_news_seen
   source_cli
 }
 

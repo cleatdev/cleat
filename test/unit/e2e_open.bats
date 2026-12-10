@@ -107,3 +107,65 @@ teardown() {
   assert_failure 2
   assert_output --partial "the break expects exactly one line reading:         if k.rc is None and not k.answered and now - k.born >= HANDSHAKE: (found 0)"
 }
+
+# The sandbox of the open cases starts with a fresh HOME and every session of
+# a case is a `cleat shell` at a terminal, the first showing of the release
+# news there holds for a key that no case types. The sandbox, entered the way
+# the script enters it, counts the news of the CLI under test as seen three
+# times. The lines of the top level from `enter_sandbox` on that wipe the
+# sandbox, make it or count the news run in the script's order.
+@test "open cases: the sandbox counts the release news of the CLI under test as seen" {
+  local root="$TEST_TEMP/sbx-open"
+  source_cli
+  RELEASE_HIGHLIGHT_VERSION="$VERSION"
+  _is_tty() { return 0; }
+  run env -i PATH="$PATH" HOME="$TEST_TEMP/home" bash -c '
+    f="$1"; ROOT="$2"; SBX="$2"; SBX_HOME="$2/home"; SBX_TMP="$2/tmp"; SBX_BIN="$2/bin"
+    P_CAGED="$2/p1"; P_PLAIN="$2/p2"; CLEAT_SRC="$3"; CLEAT_COPY="$3"
+    die() { echo "die: $*" >&2; exit 2; }
+    rm() { case "$2" in "$ROOT"|"$ROOT"/*) command rm "$@" ;; *) exit 4 ;; esac; }
+    make_copy() { :; }
+    top="$(sed -n "/^enter_sandbox\$/,\$p" "$f" \
+      | grep -E "^(  )?rm -rf \"\\\$SBX\"\$|^mkdir -p \"\\\$SBX_HOME\"|^seed_news_seen ")"
+    [ -n "$top" ] || exit 5
+    code="$(sed -n "/^seed_news_seen() {/,/^}/p" "$f")
+$(sed -n "/^enter_sandbox() {/,/^}/p" "$f")
+enter_sandbox
+$top"
+    eval "$code"' _ "$PROJECT_ROOT/test/e2e/open-owned.sh" "$root" "$PROJECT_ROOT/bin/cleat"
+  assert_success
+  run cat "$root/home/.config/cleat/state/last_seen_version"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
+  LAST_SEEN_VERSION_FILE="$root/home/.config/cleat/state/last_seen_version"
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output ""
+}
+
+# The walks of test/unit/open_pty.bats run `cleat shell` at a terminal under
+# the fresh HOME of a test. Their setup counts the news as seen the same way,
+# once, through pty_news_seen of test/setup.bash.
+@test "open pty: the setup of the walks counts the release news of the CLI under test as seen" {
+  local home="$TEST_TEMP/walkhome"
+  source_cli
+  RELEASE_HIGHLIGHT_VERSION="$VERSION"
+  _is_tty() { return 0; }
+  mkdir -p "$home"
+  run env -i PATH="$PATH" HOME="$home" bash -c '
+    CLI="$3"; PROJECT_ROOT="$4"; TEST_TEMP="$1"
+    _common_setup() { :; }
+    _pty_setup() { :; }
+    source_cli() { :; }
+    code="$(sed -n "/^pty_news_seen() {/,/^}/p" "$2")
+$(sed -n "/^setup() {/,/^}/p" "$5")"
+    eval "$code"
+    setup' _ "$home" "$PROJECT_ROOT/test/setup.bash" "$PROJECT_ROOT/bin/cleat" "$PROJECT_ROOT" \
+      "$PROJECT_ROOT/test/unit/open_pty.bats"
+  assert_success
+  run cat "$home/.config/cleat/state/last_seen_version"
+  assert_output "$RELEASE_HIGHLIGHT_NEWS_ID 3"
+  LAST_SEEN_VERSION_FILE="$home/.config/cleat/state/last_seen_version"
+  run _maybe_show_release_highlight
+  assert_success
+  assert_output ""
+}

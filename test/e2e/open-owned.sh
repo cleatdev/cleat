@@ -245,6 +245,16 @@ BG_PIDS=""
 C_CAGED="" C_PLAIN="" H_CAGED=""
 
 # ── The sandbox and the copy of the CLI ──────────────────────────────────────
+# The release news of the CLI under test, counted as seen three times. Its
+# first showing at a terminal holds the launch for a key and no case types one.
+seed_news_seen() {                       # <the cleat whose news is counted>
+  local id
+  id="$(sed -n 's/^RELEASE_HIGHLIGHT_NEWS_ID="\(.*\)"$/\1/p' "$1")"
+  [ -n "$id" ] || return 0
+  mkdir -p "$XDG_CONFIG_HOME/cleat/state" \
+    && printf '%s 3\n' "$id" > "$XDG_CONFIG_HOME/cleat/state/last_seen_version"
+}
+
 enter_sandbox() {
   local v t
   mkdir -p "$SBX_HOME" "$SBX_TMP" "$SBX_BIN" "$P_CAGED" "$P_PLAIN" || die "cannot create the sandbox under $ROOT"
@@ -597,6 +607,7 @@ trap 'exit 143' TERM HUP
 # ── Setup ────────────────────────────────────────────────────────────────────
 enter_sandbox
 make_copy
+seed_news_seen "$CLEAT_COPY" || die "cannot write the state of the release news under $XDG_CONFIG_HOME"
 C_CAGED="$(cd "$P_CAGED" && cli_eval 'container_name_for "$1" main' "$P_CAGED")"
 C_PLAIN="$(cd "$P_PLAIN" && cli_eval 'container_name_for "$1" main' "$P_PLAIN")"
 H_CAGED="$(cli_eval '_egress_box_hash "$1"' "$C_CAGED")"

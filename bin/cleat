@@ -4989,7 +4989,7 @@ _scoped_section() {
 # $2 is the BOX: with one, a declared [box.<box>.caps] replaces [caps] entirely.
 # Callers that mean the global config (which has no boxes) pass nothing.
 _read_caps_from_file() {
-  local file="$1" _box="${2:-}"
+  local file="$1" _box="${2:-}" _asis="${3:-}"
   [[ -f "$file" && -r "$file" ]] || return 0
   local _want; _want="[$(_scoped_section "$file" "$_box" caps)]"
   local in_caps=false emd_seen=false
@@ -5012,6 +5012,9 @@ _read_caps_from_file() {
       continue
     fi
     if $in_caps; then
+      # With a third argument the names as the file writes them, for a
+      # caller that must name what the user wrote (_project_caps_view).
+      if [[ -n "$_asis" ]]; then echo "$line"; continue; fi
       # The old name of the rm capability reads as its new one, once: a
       # section that names both holds one capability.
       _cap_canon "$line"
@@ -7684,6 +7687,7 @@ _cap_is_known() {
 #   _PCAPS_UNKNOWN    names dropped as unknown, one per line, raw
 #   _PCAPS_UNSAFE_RM  1 when the section listed even-more-dangerous (under
 #                     either of its names)
+#   _PCAPS_RM_NAME    the name the section first wrote it under
 #   _PCAPS_OF         "<file>|<box>", what this view describes
 # The copy goes through _read_bounded, so a FIFO or a device the box swaps in
 # after the -f check costs at most its time bound, and the byte cap keeps a link
@@ -7693,10 +7697,11 @@ _PCAPS=""
 _PCAPS_HASH=""
 _PCAPS_UNKNOWN=""
 _PCAPS_UNSAFE_RM=0
+_PCAPS_RM_NAME=""
 _PCAPS_OF=""
 _project_caps_view() {
   local file="$1" box="$2" snap raw c seen=","
-  _PCAPS=""; _PCAPS_HASH=""; _PCAPS_UNKNOWN=""; _PCAPS_UNSAFE_RM=0
+  _PCAPS=""; _PCAPS_HASH=""; _PCAPS_UNKNOWN=""; _PCAPS_UNSAFE_RM=0; _PCAPS_RM_NAME=""
   _PCAPS_OF="$file|$box"
   [[ -f "$file" ]] || return 0
   snap="$(mktemp "${TMPDIR:-/tmp}/cleat-caps.XXXXXX" 2>/dev/null)" || {
@@ -7704,11 +7709,16 @@ _project_caps_view() {
     return 0
   }
   _read_bounded "$file" "$_PCAPS_READ_MAX" 2>/dev/null > "$snap" || true
-  raw="$(_read_caps_from_file "$snap" "$box")"
+  raw="$(_read_caps_from_file "$snap" "$box" asis)"
   rm -f "$snap"
   while IFS= read -r c; do
     [[ -n "$c" ]] || continue
-    if [[ "$c" == even-more-dangerous ]]; then _PCAPS_UNSAFE_RM=1; continue; fi
+    _cap_canon "$c"
+    if [[ "$_CAP_C" == even-more-dangerous ]]; then
+      [[ "$_PCAPS_UNSAFE_RM" == 1 ]] || _PCAPS_RM_NAME="$c"
+      _PCAPS_UNSAFE_RM=1
+      continue
+    fi
     if _cap_is_known "$c"; then
       case "$seen" in
         *",$c,"*) ;;
@@ -8451,7 +8461,7 @@ resolve_caps() {
           *"|$caps_file|"*) ;;
           *)
             _WARNED_UNSAFE_RM_FILES="${_WARNED_UNSAFE_RM_FILES}|$caps_file|"
-            warn "Ignoring ${BOLD}even-more-dangerous${RESET} from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or ${BOLD}--cap${RESET}."
+            warn "Ignoring ${BOLD}${_PCAPS_RM_NAME}${RESET} from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or ${BOLD}--cap${RESET}."
             ;;
         esac
       fi

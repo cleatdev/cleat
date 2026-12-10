@@ -715,10 +715,23 @@ try "vnext_docker_cap_loopback_liveness_guard" "with no host socket warns" "$CLI
 # applies.
 cat > "$SED_TMP" << 'SED'
 /^_project_caps_view()/,/^}$/{
-  s@_PCAPS_UNSAFE_RM=1; continue; fi@_PCAPS_UNSAFE_RM=1; fi@
+  /^      _PCAPS_UNSAFE_RM=1$/{
+    n
+    d
+  }
 }
 SED
 try "vnext_unsafe_rm_project_stripped" "even-more-dangerous from a project .cleat is IGNORED" "$CLI" "$CAPABILITIES_BATS"
+
+# m5 of the repair: the warning names the capability as the project file
+# writes it. Name it by its new name always: the file of the old name is
+# warned under a name it does not hold.
+cat > "$SED_TMP" << 'SED'
+/^_project_caps_view()/,/^}$/{
+  s@|| _PCAPS_RM_NAME="[$]c"$@|| _PCAPS_RM_NAME="$_CAP_C"@
+}
+SED
+try "a2_z4_warn_name_held" "warns the user, under the name the file holds" "$CLI" "$CAPABILITIES_BATS"
 
 # vnext unsafe-rm, since A2: the capability writes no PermissionRequest hook at
 # create (Claude Code's switch rides the exec. Any such hook turns it off).

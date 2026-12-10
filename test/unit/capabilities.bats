@@ -1692,18 +1692,28 @@ git"
   done
 }
 
-@test "resolve_caps: a project .cleat requesting even-more-dangerous warns the user, under either name" {
-  local name
+@test "resolve_caps: a project .cleat requesting even-more-dangerous warns the user, under the name the file holds" {
+  local name other
   mkdir -p "$TEST_TEMP/project"
   for name in even-more-dangerous unsafe-rm; do
-    printf '[caps]\n%s\n' "$name" > "$TEST_TEMP/project/.cleat"
+    other=unsafe-rm
+    [[ "$name" == even-more-dangerous ]] || other=even-more-dangerous
+    printf '[caps]\ngit\n%s\n' "$name" > "$TEST_TEMP/project/.cleat"
     _BOX="main"
     _WARNED_UNSAFE_RM_FILES=""
     run resolve_caps "$TEST_TEMP/project"
-    assert_output --partial "Ignoring"
-    assert_output --partial "even-more-dangerous"
-    refute_output --partial "unsafe-rm"
+    run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+    assert_output --partial "Ignoring $name from the project .cleat"
+    refute_output --partial "$other"
   done
+  # A file that names both is warned once, under the first name it holds.
+  printf '[caps]\nunsafe-rm\neven-more-dangerous\n' > "$TEST_TEMP/project/.cleat"
+  _WARNED_UNSAFE_RM_FILES=""
+  run resolve_caps "$TEST_TEMP/project"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "Ignoring unsafe-rm from the project .cleat"
+  run grep -c "Ignoring" <<< "$output"
+  assert_output "1"
 }
 
 @test "resolve_caps: the project even-more-dangerous warning prints once per launch" {

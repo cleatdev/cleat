@@ -9603,7 +9603,7 @@ _resolve_config_drift() {
   _FP_OLD_RM_NAME=1
   current_hash="v${_CONFIG_FP_VERSION}:$(compute_config_fingerprint "$project" "$cname")"
   _FP_OLD_RM_NAME=""
-  [[ "$stored_hash" == "$current_hash" ]] && return 0
+  [[ "$stored_hash" != "$current_hash" ]] || return 0
   # A caged box whose policy no longer resolves drifts too, and the default-yes
   # recreate below would bring it back with a normal network, unasked. Leave it
   # to the gate, which refuses it and names cleat egress off (5.6). The label

@@ -7718,14 +7718,15 @@ _fork_prune_excludes() {
 #
 # The store of one project, a folder of mode 0700 whose files are 0600:
 #   path      the project path as resolve_project gives it
-#   ino       the identity of the project folder: <device>:<inode>:<birth
-#             time> (_cfg_folder_id). Another folder at the same path reads
-#             as no approval: it is asked about as a project first seen and
+#   ino       the identity of the project folder: <inode>:<birth time>
+#             (_cfg_folder_id). Another folder at the same path reads as no
+#             approval: it is asked about as a project first seen and
 #             nothing of the old copy is honoured. An inode alone is given
-#             again to a folder made at once at the same path on Linux. Where
-#             the system gives no birth time the identity ends in a colon and
-#             holds only in the process that wrote it: the next start asks
-#             again
+#             again to a folder made at once at the same path on Linux, so
+#             the birth time is compared where the system gives one. Where it
+#             gives none the identity ends in a colon and the inode alone
+#             decides: a folder made again at the path may keep the approval
+#             of the folder that was there
 #   config    the canonical copy (_cfg_canon), what every reader reads
 #   raw       the bytes of .cleat last approved, read by cleat trust --revert
 #   setup     the md5 of the payload of each setup section of the copy, one
@@ -7757,23 +7758,26 @@ _cfg_dir() {                             # <project>
   _CFG_D="$CLEAT_CONFIG_DIR/approved/$_CFG_ID"
 }
 
-# The identity of folder <dir> (J2 of the lead's rulings), printed as
-# <device>:<inode>:<birth time>, the birth time with its fraction where the
-# system gives one. GNU stat first, then BSD stat, each with the fraction
-# first: a form the stat does not know, or whose birth time reads as none (0
-# or -), gives way to the next. The birth part is empty where no form gives
-# one. Nothing is printed when the device or the inode cannot be read.
+# The identity of folder <dir> (J2 and Y3 of the lead's rulings), printed as
+# <inode>:<birth time>, the birth time with its fraction where the system
+# gives one. GNU stat first, then BSD stat, each with the fraction first: a
+# form the stat does not know, or whose birth time reads as none (0 or -),
+# gives way to the next. The birth part is empty where no form gives one
+# (GNU stat before 8.31, some network and FUSE mounts): there the inode alone
+# is the identity. The device number is no part of it: it is not stable
+# across restarts on several systems, and its change would ask about every
+# project again. Nothing is printed when the inode cannot be read.
 _cfg_folder_id() {                       # <dir>
   local i f b di=""
-  for f in 'c%d:%i:%.9W' 'c%d:%i:%W' 'f%d:%i:%.9FB' 'f%d:%i:%B'; do
+  for f in 'c%i:%.9W' 'c%i:%W' 'f%i:%.9FB' 'f%i:%B'; do
     i="$(stat -"${f:0:1}" "${f:1}" "$1" 2>/dev/null)" || i=""
     case "$i" in
-      ""|*[!0123456789:.-]*|:*|*::*|*:*:*:*) continue ;;
-      *:*:*) ;;
+      ""|*[!0123456789:.-]*|:*|*:*:*) continue ;;
+      *:*) ;;
       *) continue ;;
     esac
-    [[ -n "$di" ]] || di="${i%:*}"
-    b="${i##*:}"
+    [[ -n "$di" ]] || di="${i%%:*}"
+    b="${i#*:}"
     case "$b" in
       *[!0123456789.]*|*.*.*) continue ;;
       *[123456789]*) printf '%s' "$i"; return 0 ;;
@@ -7783,12 +7787,9 @@ _cfg_folder_id() {                       # <dir>
   return 0
 }
 
-# The projects whose store this process wrote: their identity holds here even
-# with no birth time to compare.
-_CFG_WROTE_IN_PROCESS=""
-
 # Whether <project> has a store of its own: a real folder, its path the
-# project's and its identity the project folder's. Sets _CFG_D.
+# project's and its identity the project folder's. With no birth time the
+# inode alone decides, in every process alike. Sets _CFG_D.
 _cfg_store_ok() {                        # <project>
   local p="" i="" cur
   _cfg_dir "$1"
@@ -7800,11 +7801,6 @@ _cfg_store_ok() {                        # <project>
   { IFS= read -r i < "$_CFG_D/ino"; } 2>/dev/null || true
   cur="$(_cfg_folder_id "$1/.")"
   [[ -n "$cur" && "$i" == "$cur" ]] || return 1
-  # No birth time: the device and the inode alone could be another folder's,
-  # so they hold only for the process that wrote the store.
-  if [[ "$cur" == *: ]]; then
-    case "$_CFG_WROTE_IN_PROCESS" in *"|$1|"*) ;; *) return 1 ;; esac
-  fi
   return 0
 }
 
@@ -7911,7 +7907,6 @@ _cfg_commit() {                          # <project> <stage>
   rm -rf "$aside" 2>/dev/null || true
   _open_unlock_one "$lock" "$owner"
   if [[ $rc -ne 0 ]]; then rm -rf "$2" 2>/dev/null || true; fi
-  if [[ $rc -eq 0 ]]; then _CFG_WROTE_IN_PROCESS="${_CFG_WROTE_IN_PROCESS}|$1|"; fi
   return "$rc"
 }
 

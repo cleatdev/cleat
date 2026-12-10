@@ -1255,16 +1255,16 @@ _canon_of() {
   assert_failure
 }
 
-# F2 of the check of round C: a folder with the device and the inode of the
-# approved one is still another folder when its birth time differs. stat is
-# a stand-in that gives the identity this test sets.
-@test "approved copy: the same device and inode with another birth time reads as no approval" {
+# F2 of the check of round C: a folder with the inode of the approved one is
+# still another folder when its birth time differs. stat is a stand-in that
+# gives the identity this test sets.
+@test "approved copy: the same inode with another birth time reads as no approval" {
   local p="$TEST_TEMP/again2" st
   mkdir -p "$p"
   _ID_BIRTH="1796900000.100000000"
   stat() {
     case "$*" in
-      *%i*) printf '65:4242:%s\n' "$_ID_BIRTH" ;;
+      *%i*) printf '4242:%s\n' "$_ID_BIRTH" ;;
       *) command stat "$@" ;;
     esac
   }
@@ -1272,7 +1272,7 @@ _canon_of() {
   printf '[caps]\ngit\n' > "$st/config"
   _cfg_commit "$p" "$st"
   run cat "$_CFG_D/ino"
-  assert_output "65:4242:1796900000.100000000"
+  assert_output "4242:1796900000.100000000"
   run _cfg_has_copy "$p"
   assert_success
   _ID_BIRTH="1796900000.200000000"
@@ -1280,29 +1280,74 @@ _canon_of() {
   assert_failure
 }
 
-# Where the system gives no birth time the device and the inode could be
-# another folder's: the approval holds for the process that wrote it and the
-# next start asks again.
-@test "approved copy: with no birth time an approval holds only in the process that wrote it" {
-  local p="$TEST_TEMP/nobirth" st
+# Y3 of the lead's rulings: the identity is the inode and the birth time,
+# never the device. A stand-in stat on PATH reads its answers from a file the
+# test changes between two starts, each start a process of its own. It
+# answers a format with %i in the style of GNU stat (-c) or of BSD stat (-f)
+# alone, and hands every other call to the real stat.
+_y3_standin() {                          # <gnu|bsd> <device> <inode> <birth or empty>
+  mkdir -p "$TEST_TEMP/y3bin"
+  printf 'STYLE=%s\nDEV=%s\nINO=%s\nBIRTH=%s\nREAL_STAT=%s\n' "$1" "$2" "$3" "$4" "$(command -v stat)" > "$TEST_TEMP/y3.mode"
+  cat > "$TEST_TEMP/y3bin/stat" <<'STANDIN'
+#!/bin/sh
+. "$Y3_STAT_MODE"
+case "$*" in *%i*) ;; *) exec "$REAL_STAT" "$@" ;; esac
+case "$STYLE:$1" in gnu:-c|bsd:-f) ;; *) exit 1 ;; esac
+b="$BIRTH"
+if [ -z "$b" ]; then
+  if [ "$STYLE" = gnu ]; then b=0; else b=-; fi
+fi
+printf '%s\n' "$2" | sed -e "s/%d/$DEV/g" -e "s/%i/$INO/g" -e "s/%\.9W/$b/g" -e "s/%W/${b%%.*}/g" -e "s/%\.9FB/$b/g" -e "s/%B/${b%%.*}/g"
+STANDIN
+  chmod +x "$TEST_TEMP/y3bin/stat"
+  export Y3_STAT_MODE="$TEST_TEMP/y3.mode"
+  sed 's/^set -euo pipefail$//' "$CLI" > "$TEST_TEMP/cli-src.sh"
+}
+
+# Whether a new process finds the approval of <project>.
+_y3_next() {                             # <project>
+  PATH="$TEST_TEMP/y3bin:$PATH" bash -c 'source "$1"; CLEAT_CONFIG_DIR="$2"; _cfg_has_copy "$3"' \
+    x "$TEST_TEMP/cli-src.sh" "$CLEAT_CONFIG_DIR" "$1" > /dev/null 2>&1
+}
+
+# Approve <project> in a process of its own under the stand-in.
+_y3_approve() {                          # <project>
+  PATH="$TEST_TEMP/y3bin:$PATH" bash -c 'source "$1"; CLEAT_CONFIG_DIR="$2"; st="$(_cfg_stage "$3")" && printf "[caps]\ngit\n" > "$st/config" && _cfg_commit "$3" "$st"' \
+    x "$TEST_TEMP/cli-src.sh" "$CLEAT_CONFIG_DIR" "$1" > /dev/null 2>&1
+}
+
+@test "approved copy: with no birth time the inode alone holds the approval in the next process, another inode reads as none" {
+  local p="$TEST_TEMP/nobirth" style
   mkdir -p "$p"
-  stat() {
-    case "$*" in
-      *%i*) printf '65:4243:0\n' ;;
-      *) command stat "$@" ;;
-    esac
-  }
-  st="$(_cfg_stage "$p")"
-  printf '[caps]\ngit\n' > "$st/config"
-  _cfg_commit "$p" "$st"
-  run cat "$_CFG_D/ino"
-  assert_output "65:4243:"
-  run _cfg_has_copy "$p"
-  assert_success
-  # Another process: it did not write the store.
-  _CFG_WROTE_IN_PROCESS=""
-  run _cfg_has_copy "$p"
-  assert_failure
+  for style in gnu bsd; do
+    rm -rf "$CLEAT_CONFIG_DIR/approved"
+    _y3_standin "$style" 65 4243 ""
+    run _y3_approve "$p"
+    assert_success
+    run cat "$CLEAT_CONFIG_DIR/approved/$(printf '%s' "$p" | _md5 | awk '{print $1}')/ino"
+    assert_output "4243:"
+    run _y3_next "$p"
+    assert_success
+    _y3_standin "$style" 65 4244 ""
+    run _y3_next "$p"
+    assert_failure
+  done
+}
+
+@test "approved copy: a device number that changes between two starts keeps the approval" {
+  local p="$TEST_TEMP/devmoves" style birth
+  mkdir -p "$p"
+  for style in gnu bsd; do
+    for birth in "" "1796900000.300000000"; do
+      rm -rf "$CLEAT_CONFIG_DIR/approved"
+      _y3_standin "$style" 65 4245 "$birth"
+      run _y3_approve "$p"
+      assert_success
+      _y3_standin "$style" 66 4245 "$birth"
+      run _y3_next "$p"
+      assert_success
+    done
+  done
 }
 
 # The identity is read by GNU stat and by BSD stat (a Mac). stat is a
@@ -1311,22 +1356,22 @@ _canon_of() {
   _ID_MODE=gnu
   stat() {
     case "$_ID_MODE:$1:$2" in
-      gnu:-c:%d:%i:%.9W) printf '7:8:-\n' ;;
-      gnu:-c:%d:%i:%W) printf '7:8:1700000000\n' ;;
-      bsd:-f:%d:%i:%.9FB) printf '7:8:?\n' ;;
-      bsd:-f:%d:%i:%B) printf '7:8:1700000001\n' ;;
-      none:-c:*) printf '7:8:0\n' ;;
+      gnu:-c:%i:%.9W) printf '8:-\n' ;;
+      gnu:-c:%i:%W) printf '8:1700000000\n' ;;
+      bsd:-f:%i:%.9FB) printf '8:?\n' ;;
+      bsd:-f:%i:%B) printf '8:1700000001\n' ;;
+      none:-c:*) printf '8:0\n' ;;
       *) return 1 ;;
     esac
   }
   run _cfg_folder_id "$TEST_TEMP"
-  assert_output "7:8:1700000000"
+  assert_output "8:1700000000"
   _ID_MODE=bsd
   run _cfg_folder_id "$TEST_TEMP"
-  assert_output "7:8:1700000001"
+  assert_output "8:1700000001"
   _ID_MODE=none
   run _cfg_folder_id "$TEST_TEMP"
-  assert_output "7:8:"
+  assert_output "8:"
   _ID_MODE=broken
   run _cfg_folder_id "$TEST_TEMP"
   assert_output ""

@@ -31560,16 +31560,29 @@ cat > "$SED_TMP" << 'SED'
   s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" \&\& "${i%:*}" == "${cur%:*}" ]] || return 1@
 }
 SED
-try "c_identity_birth_not_compared" "approved copy: the same device and inode with another birth time" "$CLI" "$TRUST_BATS"
+try "c_identity_birth_not_compared" "approved copy: the same inode with another birth time" "$CLI" "$TRUST_BATS"
 
-# With no birth time the device and the inode trusted beyond the process
-# that wrote the store.
+# RETIRED c_identity_no_birth_trusted (Y3 of the lead's rulings): with no
+# birth time the inode alone is the identity and the approval holds in every
+# process, so nothing holds it to the process that wrote the store any more.
+# c_y3_no_birth_asks below guards the other way round.
+
+# Y3: the device number put back into the identity. It moves between two
+# starts on several systems and every approval would be lost.
 cat > "$SED_TMP" << 'SED'
-/^_cfg_store_ok()/,/^}$/{
-  s@^  if \[\[ "\$cur" == \*: \]\]; then$@  if false; then@
+/^_cfg_folder_id()/,/^}$/{
+  s@^  for f in 'c%i:%.9W' 'c%i:%W' 'f%i:%.9FB' 'f%i:%B'; do$@  for f in 'c%d%i:%.9W' 'c%d%i:%W' 'f%d%i:%.9FB' 'f%d%i:%B'; do@
 }
 SED
-try "c_identity_no_birth_trusted" "approved copy: with no birth time an approval holds only in the process" "$CLI" "$TRUST_BATS"
+try "c_y3_device_in_identity" "approved copy: a device number that changes between two starts" "$CLI" "$TRUST_BATS"
+
+# Y3: with no birth time the approval asked about again at every start.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_store_ok()/,/^}$/{
+  s@^  \[\[ -n "\$cur" && "\$i" == "\$cur" \]\] || return 1$@  [[ -n "$cur" \&\& "$i" == "$cur" \&\& "$cur" != *: ]] || return 1@
+}
+SED
+try "c_y3_no_birth_asks" "approved copy: with no birth time the inode alone holds" "$CLI" "$TRUST_BATS"
 
 # The canonical writer keeps the rm capability (J4).
 cat > "$SED_TMP" << 'SED'

@@ -1335,7 +1335,7 @@ even-more-dangerous"
 @test "smoke: cleat config --list shows a hostile resources value without its control bytes" {
   # A project .cleat is repo- or box-written. Its list shows the approved
   # copy, which never holds an invalid value, so none of the file's bytes.
-  # The list of a scope shows its file's values through echo -e, and the
+  # The list of a scope shows its file's values through echo -e. The
   # sanitizer's C1 loop runs here on the global one under the real binary's
   # strict mode (bash 3.2 on the macOS legs).
   local esc bel

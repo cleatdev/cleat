@@ -12958,7 +12958,7 @@ try "v154_cmd_trust_prints_recorded" "cleat trust prints the caps it records"
 # v154_caps_unknown_names_dropped is retired (round C): the inert line
 # `docker,git` stood for the two caps only through the trust hash, which
 # joined names with commas. An approval is now the canonical text of the
-# copy, compared as text, and a line `docker,git` is never the two lines
+# copy, compared as text. A line `docker,git` is never the two lines
 # docker and git, whatever the view keeps. Its test in regressions.bats still
 # holds that the inert line approves nothing real.
 

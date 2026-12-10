@@ -169,16 +169,25 @@ EOF
   cname="$(int_cname)"
 
   # The entrypoint adds coder to the socket's owning group at container start so
-  # coder can reach the mounted /var/run/docker.sock. It does so last, after
-  # chown -R ~/.local, which copies the whole Claude Code binary (about 400 MB)
-  # into a fresh box's writable layer and syncs it. A non-interactive run does
-  # not heal the group from the host, so until the entrypoint ends nothing has
-  # added it. On a slow runner disk that took longer than the five seconds this
-  # test used to poll, and CI run 12 failed with coder outside the group. Wait
-  # until the entrypoint has handed over to su (the child of the init), bounded
-  # at two minutes, then probe. This still fails hard (with diagnostics) if
+  # coder can reach the mounted /var/run/docker.sock. Up to image spec 6 it did
+  # so last, after chown -R ~/.local, which copied the whole Claude Code binary
+  # (about 400 MB) into a fresh box's writable layer and synced it. A
+  # non-interactive run does not heal the group from the host, so until then
+  # nothing had added it. On a slow runner disk that took longer than the five
+  # seconds this test used to poll, and CI run 12 failed with coder outside the
+  # group. From spec 7 the group comes right after the remap, before every
+  # fixup. The group of the socket must be in `id coder` within the bound. The
+  # wait for the hand over to su (the child of the init) stays before the
+  # probe, bounded at two minutes. This still fails hard (with diagnostics) if
   # coder cannot connect once the entrypoint is done.
-  local ep="" i
+  local ep="" i grp=""
+  for i in $(seq 1 240); do
+    grp="$(docker exec "$cname" sh -c 'g=$(stat -c %g /var/run/docker.sock) && id -G coder | tr " " "\n" | grep -qx "$g" && echo in-group' 2>/dev/null)" || grp=""
+    [ "$grp" = in-group ] && break
+    sleep 0.5
+  done
+  run echo "${grp:-coder is not in the group of the socket within two minutes: $(docker exec "$cname" id coder 2>&1)}"
+  assert_output "in-group"
   for i in $(seq 1 240); do
     ep="$(docker exec "$cname" sh -c 'for c in $(cat /proc/1/task/1/children 2>/dev/null); do tr "\0" " " < "/proc/$c/cmdline"; echo; done' 2>/dev/null)" || ep=""
     case "$ep" in *entrypoint.sh*) sleep 0.5 ;; *) break ;; esac

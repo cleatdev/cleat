@@ -11840,11 +11840,13 @@ while True:
 #               `bindfail <errno word>`   no candidate could be taken for a
 #                                         reason other than being held
 #   <id>.end    one line, its last act: one reason word, usage, busy, nofree,
-#               bindfail, lifeline (its stdin ended) or error.
-# Its exit status: 0 after lifeline, 10 busy, 11 nofree, 12 bindfail, 64 usage
-# and 70 error. Its stdin is the lifeline: at its end the data plane closes
-# both listeners at once, closes the stdin of every exec, kills any docker
-# client still running a kill grace later and exits.
+#               bindfail, lifeline (its stdin ended), term or error.
+# Its exit status: 0 after lifeline or term, 10 busy, 11 nofree, 12 bindfail,
+# 64 usage and 70 error. Its stdin is the lifeline: at its end the data plane
+# closes both listeners at once, closes the stdin of every exec, kills any
+# docker client still running a kill grace later and exits. TERM ends it at
+# once: it kills every docker client it still runs and exits (term). That is
+# what a closer past its bound sends it before a KILL (_open_end_relay).
 #
 # The log holds fixed words and integers only: a start line, a line of
 # counters (accepted, refused_cap, refused_bucket, reset, killed, stalled) at
@@ -11883,6 +11885,12 @@ except (ImportError, OSError, ValueError):
     pass
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 signal.signal(signal.SIGHUP, signal.SIG_IGN)
+TERMED = [False]
+
+def on_term(n, f):
+    TERMED[0] = True
+
+signal.signal(signal.SIGTERM, on_term)
 
 def num(a, lo, hi):
     if len(a) < 1 or len(a) > 6 or a[0] == "0":
@@ -12478,6 +12486,8 @@ def main():
     put("bound", "bound " + str(port) + " " + fams + " " + str(os.getpid()))
     while True:
         now = time.monotonic()
+        if TERMED[0]:
+            leave("term", RC_END)
         if ENDING and (not CONNS or now >= END_BY):
             leave("lifeline", RC_END)
         events = SEL.select(next_wake(now))
@@ -12647,6 +12657,28 @@ _open_kill_if_ours() {                   # <pid> <word>
   return 0
 }
 
+# End the data plane <pid> of the forward <nonce> now, while its argv still
+# carries the nonce: TERM, which makes it kill every docker client it runs
+# and exit, then at most a second for that, then KILL if it still runs as
+# that data plane (M3 of check s4a round 1). A KILL alone leaves its docker
+# clients running.
+_open_end_relay() {                      # <pid> <nonce>
+  local n=0
+  _open_pid_gone "$1" && return 0
+  _open_argv_of "$1"
+  case "$_OPEN_ARGV" in
+    *"--id $2 "*) ;;
+    *) return 0 ;;
+  esac
+  kill -TERM "$1" 2>/dev/null || true
+  while [ "$n" -lt 10 ]; do
+    _open_pid_gone "$1" && return 0
+    sleep 0.1 > /dev/null 2>&1 || true
+    n=$((n + 1))
+  done
+  _open_kill_if_ours "$1" "--id $2 "
+}
+
 # Wait for the data plane <pid> of the forward <nonce> to end by itself after
 # its lifeline ended, at most the kill grace plus _OPEN_KILL_SLACK_SECS, then
 # KILL it if it still runs as that data plane (K5). Never a wait on a child:
@@ -12729,11 +12761,16 @@ _open_relay_run() {
 # - _OPEN_CLOCK_JUMP_SECS: a clock that moved more than this across one tick
 #   (a host that slept) runs the backstop at once.
 # - _OPEN_READY_SECS: how long the command waits for the forward (K10).
-# - _OPEN_CLOSE_SECS: how long a closer waits before its KILL (A1-40). It is
-#   the kill grace and the KILL slack and one second more, so a closer never
-#   KILLs a data plane that is still ending its docker clients by itself. A
-#   KILL then would leave the client of an in-box half that ignores the end
-#   of its stdin running for as long as the box runs (M1 of check s4a).
+# - _OPEN_CLOSE_SECS: how long a closer waits before it ends what is left
+#   (A1-40). It is the kill grace and the KILL slack and one second more, so
+#   a data plane whose loop saw the stop flag at its next tick has ended its
+#   docker clients by itself by then (M1 of check s4a). A loop inside a
+#   backstop of a slow engine sees the flag up to two inspect bounds later
+#   (M3 of check s4a round 1). So the closer never KILLs a data plane first.
+#   It sends TERM, which kills every docker client of it. It KILLs only
+#   what still runs a second later (_open_end_relay). A KILL alone would
+#   leave the client of an in-box half that ignores the end of its stdin
+#   running for as long as the box runs.
 # - _OPEN_MAX_FORWARDS: live forwards on this machine, all boxes (K7 a).
 # - _OPEN_LOCK_WAIT_SECS and _OPEN_LOCK_STALE_SECS: the lock of a box.
 # - _OPEN_STALE_FILE_SECS: a file named by a nonce that no state names is
@@ -13971,8 +14008,9 @@ _open_close_begin() {                    # <reason> <forwards dir>...
 
 # Wait for every forward of _OPEN_CL together: a live one until its state no
 # longer names its nonce, a dead one until its data plane is gone. At most
-# _OPEN_CLOSE_SECS. Then each pid that still carries the nonce gets KILL and
-# the state and every file of the nonce go.
+# _OPEN_CLOSE_SECS. Then each pid that still carries the nonce is ended: the
+# data plane by _open_end_relay, the rest by KILL. The state and every file
+# of the nonce go.
 _open_close_finish() {
   local n=0 max left f nonce pid rpid hp bp box kind
   [ -n "$_OPEN_CL" ] || return 0
@@ -13996,7 +14034,7 @@ _open_close_finish() {
   while read -r nonce pid rpid hp bp box kind f; do
     [ -n "$f" ] || continue
     _open_kill_if_ours "$pid" " __open-relay $nonce "
-    _open_kill_if_ours "$rpid" "--id $nonce "
+    _open_end_relay "$rpid" "$nonce"
     _open_state_nonce "$f"
     if [ "$_OPEN_SN" = "$nonce" ]; then rm -f "$f" 2>/dev/null || true; fi
     _open_discard "${f%/*}" "" "$nonce" ""

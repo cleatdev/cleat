@@ -29879,6 +29879,22 @@ s/^_OPEN_CLOSE_SECS=[$]((_OPEN_KILL_GRACE_SECS + _OPEN_KILL_SLACK_SECS + 1))$/_O
 SED
 try "open_close_above_kill_grace" "a closer that keeps the box running leaves no docker client" "$CLI" "$OPEN_BATS"
 
+# M3 of check s4a round 1: a closer past its bound ends the data plane by
+# TERM, which kills its docker clients, before any KILL. The first break
+# KILLs it at once as before. The second takes the answer to TERM out of the
+# data plane, so it ends at the KILL with its clients still running.
+cat > "$SED_TMP" << 'SED'
+/^_open_close_finish()/,/^}$/{
+  s/^    _open_end_relay "[$]rpid" "[$]nonce"$/    _open_kill_if_ours "$rpid" "--id $nonce "/
+}
+SED
+try "open_close_term_relay" "a closer past its bound while the control loop has not seen the stop flag" "$CLI" "$OPEN_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s/^            leave("term", RC_END)$/            pass/
+SED
+try "open_relay_term_leaves" "a closer past its bound while the control loop has not seen the stop flag" "$CLI" "$OPEN_BATS"
+
 # U2 e of round 4 (F7 of the check of round 2): with Docker down the
 # forwards of a named box show in cleat status.
 cat > "$SED_TMP" << 'SED'

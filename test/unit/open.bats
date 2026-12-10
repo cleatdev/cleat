@@ -2697,6 +2697,39 @@ time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
   assert_success
 }
 
+@test "open: a closer past its bound while the control loop has not seen the stop flag leaves no docker client of a hostile in-box half (R-7, M3 of check s4a round 1)" {
+  local i nonce lp
+  _open_box
+  _open_box_port
+  export OPEN_EXEC_MODE=hostile
+  _open_up
+  for i in 1 2 3; do
+    ( exec python3 -I -S -c 'import socket, sys, time
+c = socket.create_connection(("127.0.0.1", int(sys.argv[1])))
+time.sleep(60)' "$OPEN_HP" ) > /dev/null 2>&1 < /dev/null 3>&- &
+    echo "$!" >> "$KILLS"
+  done
+  run _open_poll 10 _open_conn_execs 3
+  assert_success
+  # The loop stands still, as it does inside a backstop of an engine that
+  # does not answer: the lifeline stays open past the bound of the closer.
+  nonce="$(sed -n 's/^nonce=//p' "$OPEN_RUN/forwards/$OPEN_BP.fwd")"
+  run _open_poll 10 test -s "$OPEN_RUN/forwards/$nonce.loop"
+  assert_success
+  lp="$(cat "$OPEN_RUN/forwards/$nonce.loop")"
+  kill -STOP "$lp"
+  _OPEN_CLOSE_SECS=2
+  run cmd_open --close --all
+  assert_success
+  assert_output "  ✔ Closed http://localhost:$OPEN_HP → port $OPEN_BP of box \"main\"."
+  run grep -c "end term\$" "$OPEN_RUN/logs/open.log"
+  assert_output "1"
+  run _open_poll 3 _open_none_left
+  assert_success
+  run kill -0 "$lp"
+  assert_failure
+}
+
 @test "open: cleat stop beside an open in flight waits for the lock of the box and closes and names the forward it made (F8 of the check of round 2)" {
   local one rc=0
   _open_box

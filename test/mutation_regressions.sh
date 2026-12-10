@@ -5574,7 +5574,7 @@ try "pbs_trust_names_section" "the question names each box above the rows of its
 # PROJECT EDIT NO-OP: editing [caps] while main declares its own changes nothing
 # for main, and a bare success reads as if it did.
 cat > "$SED_TMP" << 'SED'
-s@    if _cleat_section_present "$file" "box.main.caps"; then@    if false; then@
+s@    if _cleat_section_present "${_CFG_MAIN_FROM:-$file}" "box.main.caps"; then@    if false; then@
 SED
 try "pbs_project_edit_warns" "warns when main declares its own" "$CLI" "$PBS_BATS"
 
@@ -13246,7 +13246,7 @@ try "v154_c3_confdir_named" "cannot hold the stage" "$CLI" "$CONFIG_BATS"
 # A refused edit still printed its success line in a caller without errexit.
 cat > "$SED_TMP" << 'SED'
 /^cmd_config()/,/^}$/{
-  s#^      _config_write_caps_scoped "[$]config_file" "[$]_sec_caps" "[$]_box_scope" "[$]{current_caps\[@\]}" || exit 1$#      _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}"#
+  s#^      _CFG_MAIN_FROM="[$]_ncopy" _config_write_caps_scoped "[$]config_file" "[$]_sec_caps" "[$]_box_scope" "[$]{current_caps\[@\]}" || exit 1$#      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}"#
 }
 SED
 try "v154_c3_enable_stops" "a refused edit exits 1" "$CLI" "$CONFIG_BATS"
@@ -31841,7 +31841,7 @@ try "c_headline_bare_only_trust" "cmd_trust: a box section that grants docker is
 # section is approved with the user's. So is one the box took out of the file
 # after cleat read it (N1 of the check of round C, fix 1).
 cat > "$SED_TMP" << 'SED'
-s@^      _cfg_edit_note add "[$]_sec_caps" "[$]cap_name"$@      _cfg_edit_note put "$_sec_caps" "$(IFS=,; printf "%s" "${current_caps[*]}")"@
+s@^      _cfg_edit_note add "[$]_nsec_caps" "[$]cap_name"$@      _cfg_edit_note put "$_nsec_caps" "$(IFS=,; printf "%s" "${current_caps[*]}")"@
 SED
 try "c_edit_takes_box_line" "config edit: --enable git approves git while a box-written docker" "$CLI" "$CONFIG_BATS"
 try "c_edit_enable_from_read" "config edit: a pending docker the box takes out before the write" "$CLI" "$CONFIG_BATS"
@@ -31849,7 +31849,7 @@ try "c_edit_enable_from_read" "config edit: a pending docker the box takes out b
 # --memory approves both keys as cleat read them from the file: a cpus the
 # box took out after that read is approved (N1).
 cat > "$SED_TMP" << 'SED'
-s@^    _cfg_edit_note res "[$]_sec_res" "[$]res_key" "[$]write_val"$@    _cfg_edit_note res "$_sec_res" memory "$cur_mem"; _cfg_edit_note res "$_sec_res" cpus "$cur_cpus"@
+s@^    _cfg_edit_note res "[$]_nsec_res" "[$]res_key" "[$]write_val"$@    _cfg_edit_note res "$_nsec_res" memory "$cur_mem"; _cfg_edit_note res "$_nsec_res" cpus "$cur_cpus"@
 SED
 try "c_edit_memory_both_keys" "config edit: a pending cpus the box takes out before the write" "$CLI" "$CONFIG_BATS"
 
@@ -31864,7 +31864,7 @@ try "c_edit_editor_no_base" "config edit: the editor approves the rows the user 
 # it, the difference of two reads: a box that took docker out of the file
 # keeps it approved (N4).
 cat > "$SED_TMP" << 'SED'
-s@^      _cfg_edit_note del "[$]_sec_caps" "[$]cap_name"$@      case " ${current_caps[*]} " in *" $cap_name "*) _cfg_edit_note del "$_sec_caps" "$cap_name" ;; esac@
+s@^      _cfg_edit_note del "[$]_nsec_caps" "[$]cap_name"$@      case " ${current_caps[*]} " in *" $cap_name "*) _cfg_edit_note del "$_nsec_caps" "$cap_name" ;; esac@
 SED
 try "c_edit_disable_by_diff" "config edit: --disable docker takes docker out of the copy when the box" "$CLI" "$CONFIG_BATS"
 
@@ -31927,6 +31927,26 @@ echo "  Caught:  ${GREEN}$caught${RESET}"
 echo "  Missed:  ${RED}$missed${RESET}"
 echo "  Skipped: ${YELLOW}$skipped${RESET}"
 
+
+# Y1 of the lead's rulings on round C: the section an edit of a project
+# config lands in on the approved copy is chosen from the copy. Pointed back
+# at the file, the box steers the edit into a section that governs nothing.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    _nsec_caps="[$](_config_section_for "[$]_ncopy" "[$]_box_scope" caps)"$@    _nsec_caps="$(_config_section_for "$config_file" "$_box_scope" caps)"@
+  s@^    _nsec_res="[$](_config_section_for "[$]_ncopy" "[$]_box_scope" resources)"$@    _nsec_res="$(_config_section_for "$config_file" "$_box_scope" resources)"@
+}
+SED
+try "c_y1_chooser_from_copy" "config edit: main --" "$CLI" "$CONFIG_BATS"
+
+# Y1: the warning that box main declares a section of its own is read from
+# the approved copy, not from the file the box wrote.
+cat > "$SED_TMP" << 'SED'
+/^_config_write_caps_scoped()/,/^}$/{
+  s@^    if _cleat_section_present "[$]{_CFG_MAIN_FROM:-[$]file}" "box.main.caps"; then$@    if _cleat_section_present "$file" "box.main.caps"; then@
+}
+SED
+try "c_y1_main_warn_from_copy" "config edit: --project --disable docker warns from the copy" "$CLI" "$CONFIG_BATS"
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

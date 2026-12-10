@@ -5291,7 +5291,9 @@ _config_write_caps_scoped() {
     _write_caps_to_file "$file" "${caps[@]+"${caps[@]}"}" || return 1
     # Editing the project default while box `main` DECLARES its own section
     # changes nothing for main, and reporting a bare success reads as if it did.
-    if _cleat_section_present "$file" "box.main.caps"; then
+    # For a project's .cleat that is read from the approved copy the caller
+    # names in _CFG_MAIN_FROM: what is in force, never what the box wrote.
+    if _cleat_section_present "${_CFG_MAIN_FROM:-$file}" "box.main.caps"; then
       warn "Box ${BOLD}main${RESET} declares ${BOLD}[box.main.caps]${RESET}, so it is unaffected by this edit."
       echo -e "    ${DIM}Edit it with ${BOLD}cleat config main --enable <cap>${RESET}${DIM}, or delete that section to make main inherit again.${RESET}"
     fi
@@ -42918,9 +42920,19 @@ _config_editor_save() {
   # same edit through --enable/--disable correctly scoped. Two review passes
   # caught it independently.
   local _ebox="${10:-}"
-  local _esec_caps _esec_res
+  local _esec_caps _esec_res _nsec_caps _nsec_res _ncopy=""
   _esec_caps="$(_config_section_for "$config_file" "$_ebox" caps)"
   _esec_res="$(_config_section_for "$config_file" "$_ebox" resources)"
+  # The sections of the approved copy the notes name, chosen from the copy
+  # (as cmd_config does): the file only says where its own write goes.
+  _nsec_caps="$_esec_caps"
+  _nsec_res="$_esec_res"
+  if [[ -n "$project" && "$config_file" == "$(_project_proposal_file "$project")" ]]; then
+    _cfg_migrate
+    _ncopy="$(_project_caps_file "$project")"
+    _nsec_caps="$(_config_section_for "$_ncopy" "$_ebox" caps)"
+    _nsec_res="$(_config_section_for "$_ncopy" "$_ebox" resources)"
+  fi
 
   local final_caps=() cap
   for cap in "${KNOWN_CAPS[@]}"; do
@@ -42940,7 +42952,7 @@ _config_editor_save() {
   case "$cpu_w" in default|all) cpu_w="" ;; esac
 
   _cfg_edit_begin "$project" "$config_file"
-  _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
+  _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_esec_caps" "$_ebox" "${final_caps[@]+"${final_caps[@]}"}" || return 1
   _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$mem_w" "$cpu_w" || return 1
   # What the copy takes: the rows the user turned since the editor loaded
   # them. A save with no load of this file and box approves nothing.
@@ -42950,12 +42962,12 @@ _config_editor_save() {
     for cap in "${KNOWN_CAPS[@]}"; do
       case ",${_CFG_BASE_CAPS},|${_efin}" in
         *,"$cap",*"|"*,"$cap",*) ;;
-        *,"$cap",*"|"*) _cfg_edit_note del "$_esec_caps" "$cap" ;;
-        *"|"*,"$cap",*) _cfg_edit_note add "$_esec_caps" "$cap" ;;
+        *,"$cap",*"|"*) _cfg_edit_note del "$_nsec_caps" "$cap" ;;
+        *"|"*,"$cap",*) _cfg_edit_note add "$_nsec_caps" "$cap" ;;
       esac
     done
-    if [[ "$mem_w" != "$_CFG_BASE_MEM" ]]; then _cfg_edit_note res "$_esec_res" memory "$mem_w"; fi
-    if [[ "$cpu_w" != "$_CFG_BASE_CPUS" ]]; then _cfg_edit_note res "$_esec_res" cpus "$cpu_w"; fi
+    if [[ "$mem_w" != "$_CFG_BASE_MEM" ]]; then _cfg_edit_note res "$_nsec_res" memory "$mem_w"; fi
+    if [[ "$cpu_w" != "$_CFG_BASE_CPUS" ]]; then _cfg_edit_note res "$_nsec_res" cpus "$cpu_w"; fi
   fi
   _CFG_BASE_ON=0
   _cfg_edit_end "$project" "$config_file"
@@ -43549,6 +43561,17 @@ cmd_config() {
   [[ -n "$box" ]] && _box_scope="$box"
   _sec_caps="$(_config_section_for "$config_file" "$_box_scope" caps)"
   _sec_res="$(_config_section_for "$config_file" "$_box_scope" resources)"
+  # The sections the same edit lands in on the approved copy, chosen from the
+  # copy and never from the file: the box writes the file and would steer an
+  # edit into a section that governs nothing. The warning that box main
+  # declares a section of its own reads the copy too.
+  local _nsec_caps="$_sec_caps" _nsec_res="$_sec_res" _ncopy=""
+  if [[ "$config_file" == "$(_project_proposal_file "$project")" ]]; then
+    _cfg_migrate
+    _ncopy="$(_project_caps_file "$project")"
+    _nsec_caps="$(_config_section_for "$_ncopy" "$_box_scope" caps)"
+    _nsec_res="$(_config_section_for "$_ncopy" "$_box_scope" resources)"
+  fi
 
   # ── Direct mode: --list
   if [[ "$action" == "list" ]]; then
@@ -43639,7 +43662,7 @@ cmd_config() {
     if [[ "$res_key" == "memory" ]]; then cur_mem="$write_val"; else cur_cpus="$write_val"; fi
     _cfg_edit_begin "$project" "$config_file"
     _WRITE_RES_SECTION="$_sec_res" _write_resources_to_file "$config_file" "$cur_mem" "$cur_cpus" || exit 1
-    _cfg_edit_note res "$_sec_res" "$res_key" "$write_val"
+    _cfg_edit_note res "$_nsec_res" "$res_key" "$write_val"
     _cfg_edit_end "$project" "$config_file"
     _config_note_sections_version "$config_file"
     if [[ -n "$write_val" ]]; then
@@ -43716,8 +43739,8 @@ cmd_config() {
         current_caps+=("$cap_name")
       fi
       _cfg_edit_begin "$project" "$config_file"
-      _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}" || exit 1
-      _cfg_edit_note add "$_sec_caps" "$cap_name"
+      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}" || exit 1
+      _cfg_edit_note add "$_nsec_caps" "$cap_name"
       _cfg_edit_end "$project" "$config_file"
       success "${cap_name} enabled"
       echo -e "    ${DIM}$(_cap_description "$cap_name")${RESET}"
@@ -43733,8 +43756,8 @@ cmd_config() {
         [[ "$cap" != "$cap_name" ]] && new_caps+=("$cap")
       done
       _cfg_edit_begin "$project" "$config_file"
-      _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${new_caps[@]+"${new_caps[@]}"}" || exit 1
-      _cfg_edit_note del "$_sec_caps" "$cap_name"
+      _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${new_caps[@]+"${new_caps[@]}"}" || exit 1
+      _cfg_edit_note del "$_nsec_caps" "$cap_name"
       _cfg_edit_end "$project" "$config_file"
       success "${cap_name} disabled"
     fi

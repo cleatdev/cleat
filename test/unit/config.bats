@@ -3297,3 +3297,57 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   run _edit_copy "$d"
   assert_output "$(printf '[caps]\nssh')"
 }
+
+# Y1 of the lead's rulings (M1 of the third check): the section of the copy
+# an edit lands in is chosen from the copy. The box took box main's own
+# section out of the file. The edit of the file goes where the file has it,
+# the edit of the copy where the copy governs the box.
+@test "config edit: --project --disable docker warns from the copy that main declares its own section" {
+  local d="$TEST_TEMP/edit11"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n[box.main.caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  run cmd_config --project --disable docker
+  assert_success
+  assert_output --partial "declares"
+  assert_output --partial "[box.main.caps]"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[box.main.caps]\ndocker\nssh')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+@test "config edit: main --disable docker takes docker out of the section of the copy that governs main" {
+  local d="$TEST_TEMP/edit12"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run cmd_config main --disable docker
+  assert_success
+  assert_output --partial "docker disabled"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+  run _read_caps_from_file "$(_project_caps_file "$d")" main
+  assert_output "ssh"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+@test "config edit: main --memory lands in the copy's box section the box took out of the file" {
+  local d="$TEST_TEMP/edit13"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  run cmd_config main --memory 4g
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[box.main.resources]\nmemory = 4g')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}

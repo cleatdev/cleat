@@ -14801,7 +14801,7 @@ EOF
   # The frame stays above the prompt with one blank line between and no
   # closing line. Nothing was saved.
   run pty_frame end
-  assert_line "  ▸ [·] ssh        Mount ~/.ssh (read-only) and forward SSH agent"
+  assert_line "  ▸ [·] ssh                  Mount ~/.ssh (read-only) and forward SSH agent"
   assert_line "  ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel"
   refute_output --partial "Cancelled."
   refute_output --partial "Saved to"
@@ -15021,11 +15021,11 @@ ssh"
     resize:19x50 "press:<DOWN>" snap:short key:q exit
   assert_success
   run pty_frame narrow
-  assert_line "  ▸ [·] ssh        Mount ~/.ssh (read-only) an…"
+  assert_line "  ▸ [·] ssh                  Mount ~/.ssh (rea…"
   assert_line "  ↑/↓ move  ⏎ save  q cancel"
   run pty_frame short
   assert_line "  Capabilities (space toggles)          2-4 of 7"
-  assert_line "  ▸ [·] hooks      Run the hooks in ~/.claude/…"
+  assert_line "  ▸ [·] hooks                Run the hooks in …"
   run pty_verdict
   assert_output "exit 0, terminal sane"
   # Too short for any frame: the typed form, with the tick taken over.

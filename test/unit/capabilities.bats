@@ -1594,7 +1594,7 @@ EOF
 @test "_cap_description: even-more-dangerous says what runs without a prompt" {
   run _cap_description even-more-dangerous
   assert_success
-  assert_output "Risky rm and Chrome actions run without a prompt"
+  assert_output "Risky rm and Chrome actions run with no prompt"
 }
 
 @test "even-more-dangerous is a known capability and unsafe-rm is not a second one" {

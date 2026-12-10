@@ -18638,7 +18638,7 @@ try "vnext_config_draw_cpus_no_fork" "the config editor ran the non-ASCII mappin
 # column). Each text goes back to a longer copy in turn.
 cat > "$SED_TMP" << 'SED'
 /^_cap_description()/,/^}$/{
-  s@^    even-more-dangerous) echo "Risky rm and Chrome actions run without a prompt" ;;$@    even-more-dangerous) echo "Risky rm commands and Claude in Chrome actions run without a prompt" ;;@
+  s@^    even-more-dangerous) echo "Risky rm and Chrome actions run with no prompt" ;;$@    even-more-dangerous) echo "Risky rm commands and Claude in Chrome actions run without a prompt" ;;@
 }
 SED
 try "vnext_config_row_width_unsafe_rm_copy" "the even-more-dangerous row keeps every word at 80 columns and the invalid egress row at 88" "$CLI" "$CONFIG_BATS"
@@ -31271,7 +31271,7 @@ try "a2_x7_summary_words" "_print_caps: guard cap always shows its disable note,
 
 cat > "$SED_TMP" << 'SED'
 /^_cap_description()/,/^}$/{
-  s@"Risky rm and Chrome actions run without a prompt"@"Disarm the rm delete-safety prompt"@
+  s@"Risky rm and Chrome actions run with no prompt"@"Disarm the rm delete-safety prompt"@
 }
 SED
 try "a2_x7_row_words" "_cap_description: even-more-dangerous says what runs without a prompt" "$CLI" "$CAPABILITIES_BATS"

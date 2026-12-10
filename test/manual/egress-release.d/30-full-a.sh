@@ -1790,7 +1790,7 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c7 'Cancelled\.' 15; xp_sleep 300; xp_snap w12-esc; xp_eof 30
   clt --prog -n config-w12 -T 300 -- config
   # shellcheck disable=SC2046
-  p30_w12_check "W12 at 80" 80 '\[·\] unsafe-rm  Disarm the rm delete-safety prompt \(global/CLI only\)$' $(p30_w12_snaps w12d 10) $(p30_w12_snaps w12u 5)   # bin/cleat: _config_frame. golden: config-global.24x80 opens
+  p30_w12_check "W12 at 80" 80 '\[·\] even-more-dangerous  Risky rm and Chrome actions run with no prompt$' $(p30_w12_snaps w12d 10) $(p30_w12_snaps w12u 5)   # bin/cleat: _config_frame. golden: config-global.24x80 opens
   xsnap w12-esc
   p30_w12_esc_check "W12 at 80"
   after=$(p30_state_sum)
@@ -1806,7 +1806,7 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c8 'Cancelled\.' 15; xp_sleep 300; xp_snap inv-esc; xp_eof 30
   clt --prog -n config-invalid-80 -T 300 --xdg "$SCRATCH/mt-w12" -- config
   # shellcheck disable=SC2046
-  p30_w12_check "invalid [egress] at 80" 80 '\[·\] Egress     invalid  \[egress\] does not resolve\.  cleat egress status$' $(p30_w12_snaps invd 9) $(p30_w12_snaps invu 9)   # bin/cleat: _egress_config_row_state, _config_frame
+  p30_w12_check "invalid [egress] at 80" 80 '\[·\] Egress               invalid  \[egress\] does not resolve\.  cleat egres…$' $(p30_w12_snaps invd 9) $(p30_w12_snaps invu 9)   # bin/cleat: _egress_config_row_state, _config_frame
   xsnap invd-9
   expect_match "the cursor reached the Egress row" '▸ \[·\] Egress'
   p30_pk_begin 'Cleat config'
@@ -1815,9 +1815,9 @@ st_2_14a() {
   xp_send "<esc>"; xp_wait c9 'Cancelled\.' 15; xp_eof 30
   clt --prog -n config-invalid-50 -T 300 --cols 50 --xdg "$SCRATCH/mt-w12" -- config
   # shellcheck disable=SC2046
-  p30_w12_check "invalid [egress] at 50" 50 '\[·\] (Egress|unsafe-rm) .*…$' $(p30_w12_snaps n50d 9) $(p30_w12_snaps n50u 9)   # golden: config-short.19x40 opens
+  p30_w12_check "invalid [egress] at 50" 50 '\[·\] (Egress|even-more-dangerous) .*…$' $(p30_w12_snaps n50d 9) $(p30_w12_snaps n50u 9)   # golden: config-short.19x40 opens
   xsnap n50d-3
-  expect_match "at 50 the unsafe-rm row ends in …" '\[·\] unsafe-rm .*…$'   # golden: config-global.24x70 opens
+  expect_match "at 50 the even-more-dangerous row ends in …" '\[·\] even-more-dangerous .*…$'   # golden: config-global.24x70 opens
   xsnap n50d-1
   expect_match "at 50 the Egress row ends in …" '\[·\] Egress .*…$'   # golden: config-short.19x40 opens
   safe_rm "$SCRATCH/mt-w12"
@@ -1856,7 +1856,7 @@ st_2_14b() {
   while :; do
     t_run t1 eg-smoke "cleat config"
     ask config-w12 T1 "Click T1 (cleat config) and press the down arrow ten times, then the up arrow five times, then Esc." \
-      "One Capabilities header throughout. The frame never moves down the window. The footer ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel and the row [·] unsafe-rm  Disarm the rm delete-safety prompt (global/CLI only) stay whole. Esc leaves the footer where it was and prints ▸ Cancelled. below it." \
+      "One Capabilities header throughout. The frame never moves down the window. The footer ↑/↓ move  space toggle  ←/→ change  ⏎ save  q cancel and the row [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt stay whole. Esc leaves the footer where it was and prints ▸ Cancelled. below it." \
       "Did cleat config stay held to the window?"
     r=$?; [ "$r" = 5 ] || break
   done

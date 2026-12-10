@@ -559,7 +559,7 @@ _cfg_lines() {                           # [<row>]
     [·] hooks                Run the hooks in ~/.claude/settings.json on the…
     [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
     [·] docker               Host Docker socket (breaks sandbox) to test Doc…
-    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt
+    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
 
   Resources (←/→ changes the value)
     memory    default    (per-box RAM ceiling)
@@ -590,7 +590,7 @@ _cfg_lines() {                           # [<row>]
     [·] hooks                Run the hooks in ~/.claude/settings.json on the…
     [·] gh                   GitHub CLI auth (persists across rm/nuke/rebuild)
     [·] docker               Host Docker socket (breaks sandbox) to test Doc…
-    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt
+    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt
 
   Resources (←/→ changes the value)
     memory    4g         (per-box RAM ceiling)
@@ -1682,7 +1682,7 @@ mode = open"
   # From the memory row the last capabilities are the ones in view.
   run _cfg_rows 7
   assert_line "  Capabilities (space toggles host access)                            5-7 of 7"
-  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt"
+  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt"
   assert_line "  ▸ memory  ‹ default ›  (per-box RAM ceiling)"
 }
 
@@ -1843,7 +1843,7 @@ pack = npm"
   assert_line "  A project .cleat caps memory at 8 GB. Raise it in the g…"
   _cfg_window 24 200
   run _cfg_rows 0
-  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run without a prompt"
+  assert_line "    [·] even-more-dangerous  Risky rm and Chrome actions run with no prompt"
   refute_output --partial "…"
 }
 
@@ -1912,14 +1912,14 @@ allow = a.example"
   for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
     run _cfg_rows "$c"
     assert_success
-    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run without a prompt"
+    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run with no prompt"
   done
   _cfg_window 24 88
   _cfg_load global even-more-dangerous
   for (( c = 0; c <= ${#KNOWN_CAPS[@]} + 2; c++ )); do
     run _cfg_rows "$c"
     assert_success
-    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run without a prompt"
+    assert_output --partial "even-more-dangerous  Risky rm and Chrome actions run with no prompt"
     assert_output --partial "Egress               invalid  [egress] does not resolve.  cleat egress status"
     refute_output --partial "…"
   done
@@ -3088,6 +3088,11 @@ cpus = 2"
   run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" <<< $'unsafe-rm\ndone'
   assert_success
   assert_output --partial "even-more-dangerous enabled"
+  # Its row in the typed form, which no window folds, stays inside 78 columns.
+  run _cfg_plain <<< "$output"
+  assert_line "    [·] even-more-dangerous     Risky rm and Chrome actions run with no prompt"
+  run _cfg_widest <<< "$output"
+  assert [ "$output" -le 78 ]
   run _read_caps_from_file "$CLEAT_GLOBAL_CONFIG"
   assert_output "git
 even-more-dangerous"

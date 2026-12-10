@@ -31116,7 +31116,17 @@ cat > "$SED_TMP" << 'SED'
   s@^    unsafe-rm) _CAP_C=even-more-dangerous ;;$@    unsafe-rm) _CAP_C=unsafe-rm ;;@
 }
 SED
-try "a2_x3_old_name_read_as_new" "even-more-dangerous: --enable in a global config of CRLF, a BOM and no trailing newline renames the old name" "$CLI" "$CONFIG_BATS"
+try "a2_x3_old_name_read_as_new" "even-more-dangerous: a write of the global config renames the old name" "$CLI" "$CONFIG_BATS"
+
+# Z2 of the repair: a write renames the old name and changes nothing else that
+# the writer kept before A2. Write one more line where the old name is read:
+# both tests of a write see the rest differ from the same file without it.
+cat > "$SED_TMP" << 'SED'
+/^_read_caps_from_file()/,/^}$/{
+  s@^      echo "[$]_CAP_C"$@      echo "$_CAP_C"; [[ "$line" != unsafe-rm ]] || echo gh@
+}
+SED
+try "a2_z2_rest_as_without" "even-more-dangerous: a write of .* renames the old name and leaves the rest as a file without it" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_read_caps_from_file()/,/^}$/{

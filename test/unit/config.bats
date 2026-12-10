@@ -2987,26 +2987,40 @@ _drift_matches_v154() {                  # <cname>
 # ── even-more-dangerous, the rm capability under its old name (A2) ────────────
 # unsafe-rm, its name until A2, is read wherever a capability name is read and
 # means even-more-dangerous. Every write of a config (--enable, --disable, the
-# drawn editor, its typed form) holds the new name and drops the old one. What
-# else of the file the writer keeps is what it kept before A2: every other
-# section's lines, with the line ends of a CRLF file and a BOM left off, and
-# the section it writes last.
+# drawn editor, its typed form) holds the new name and drops the old one. It
+# changes nothing else that the writer kept before A2. That writer drops the
+# CR of a CRLF line and a BOM, drops comment lines of the section it rewrites
+# and moves that section to the end of the file: older than this capability
+# and not changed here. So the two tests of a write hold the rest of the file
+# against what the same write makes of the same file with no rm capability
+# named, never against a literal of that shape.
 
-@test "even-more-dangerous: --enable in a global config of CRLF, a BOM and no trailing newline renames the old name and keeps the rest" {
+# The same write of the same config with and without the old name: after it
+# the first holds even-more-dangerous once and unsafe-rm nowhere. Without that
+# line it is byte for byte the second. Sets EMD_WITH and EMD_WITHOUT.
+_emd_write_both() {                      # <file> <text with unsafe-rm> <command...>
+  local f="$1" text="$2"
+  shift 2
+  printf '%b' "$text" > "$f"
+  "$@" >/dev/null 2>&1
+  EMD_WITH="$(cat "$f"; echo x)"
+  printf '%b' "${text//'unsafe-rm\r\n'/}" > "$f"
+  "$@" >/dev/null 2>&1
+  EMD_WITHOUT="$(cat "$f"; echo x)"
+}
+
+@test "even-more-dangerous: a write of the global config renames the old name and leaves the rest as a file without it" {
   mkdir -p "$CLEAT_CONFIG_DIR"
-  printf '\357\273\277[caps]\r\nunsafe-rm\r\ngit\r\n[resources]\r\nmemory = 4g\r\n# a note of mine\r\n[kits]\r\nkit = plan' > "$CLEAT_GLOBAL_CONFIG"
-  run cmd_config --enable env
-  assert_success
-  run cat "$CLEAT_GLOBAL_CONFIG"
-  assert_output "[resources]
-memory = 4g
-# a note of mine
-[kits]
-kit = plan
-[caps]
-even-more-dangerous
-git
-env"
+  # CRLF, a BOM, a comment and no trailing newline.
+  _emd_write_both "$CLEAT_GLOBAL_CONFIG" '\357\273\277[caps]\r\nunsafe-rm\r\ngit\r\n# a note of mine\r\n[resources]\r\nmemory = 4g\r\n# another\r\n[kits]\r\nkit = plan' cmd_config --enable env
+  run grep -c '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -c 'unsafe-rm' <<< "$EMD_WITH"
+  assert_output "0"
+  run grep -c '^env$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -v '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "$EMD_WITHOUT"
 }
 
 @test "even-more-dangerous: a file that names both is one capability, written once and taken out by the old name" {
@@ -3043,26 +3057,19 @@ git
 even-more-dangerous"
 }
 
-@test "even-more-dangerous: a write of a box section renames the old name and keeps the other sections" {
+@test "even-more-dangerous: a write of a box section renames the old name and leaves the rest as a file without it" {
   local d="$TEST_TEMP/urm-box"
   mkdir -p "$d"
   cd "$d"
-  printf '[caps]\r\ngit\r\n[box.dev.caps]\r\nunsafe-rm\r\ndocker\r\n[setup]\r\napt-get install -y jq' > "$d/.cleat"
-  run cmd_config dev --enable ssh
-  assert_success
-  # The two lines on top are the note of a file's first per-box section,
-  # which the writer added before A2 as well.
-  run cat "$d/.cleat"
-  assert_output "# Per-box config: [box.<name>.<kind>] sections, read by newer Cleat.
-# Older versions ignore them and apply [caps] to every box.
-[caps]
-git
-[setup]
-apt-get install -y jq
-[box.dev.caps]
-even-more-dangerous
-docker
-ssh"
+  _emd_write_both "$d/.cleat" '[caps]\r\ngit\r\n[box.dev.caps]\r\nunsafe-rm\r\n# mine\r\ndocker\r\n[setup]\r\napt-get install -y jq' cmd_config dev --enable ssh
+  run grep -c '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -c 'unsafe-rm' <<< "$EMD_WITH"
+  assert_output "0"
+  run grep -c '^ssh$' <<< "$EMD_WITH"
+  assert_output "1"
+  run grep -v '^even-more-dangerous$' <<< "$EMD_WITH"
+  assert_output "$EMD_WITHOUT"
 }
 
 @test "even-more-dangerous: the drawn editor shows the old name ticked as the new one and saves the new name" {

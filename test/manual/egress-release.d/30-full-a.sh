@@ -1618,7 +1618,7 @@ st_2_13b() {
   while :; do
     t_run t1 eg-smoke "cleat egress"
     ask editor-keys T1 "Click T1 (the cleat egress editor) and use the real keys:
-1. Hold the down arrow three seconds, then release: the cursor stops at once, nothing keeps scrolling.
+1. Hold the down arrow three seconds, then release: the cursor follows the key with no lag and stops at once, nothing keeps scrolling. (On a Mac the kit drains the terminal before each key, about 12 ms a key. A held arrow must not fall behind.)
 2. Hold the up arrow back to the top: no lag per key.
 3. Press Option+Left on the list: the editor stays open.
 4. Move to [/] Find a pack, press space, type cont, press Enter. The cursor is on containers. The right arrow shows its hosts, the left arrow comes back to the list. Read the pane under the list: one tick reaches five other GitHub hosts as well.
@@ -1648,6 +1648,28 @@ Never save in this pass: never Enter on the list." "The cursor stops when you le
     [ "$r" = 5 ] || break
   done
   res="$res ctrlc:$(p30_ans_word "$r")"
+  # The drain before a key read (concept/48 3.6): on a Mac each key read waits
+  # for the terminal to read the frame first, in a child a Ctrl-C ends. A
+  # paste into a typed field reads one key at a time, so it is slow there:
+  # 200 characters took 4 to 5.5 seconds on hosted Macs.
+  while :; do
+    t_run t1 eg-smoke "cleat egress"
+    ask editor-paste T1 "Click T1. Move to [+] Add a host (the last row) and press space. Copy this line of 200 letters, then paste it into the prompt and time it with a stopwatch from the paste to the last letter:
+$(printf 'abcdefghij%.0s' $(seq 1 20))
+Then press Esc twice (back on the list, then out)." \
+      "The letters arrive one by one and all of them: the prompt shows … then the last letters, ending in ghij. On a Mac it takes some seconds (4 to 5.5 on hosted Macs). Write the seconds into the note. The last Esc prints: ▸ Cancelled." "Did every letter arrive within 10 seconds?"
+    r=$?
+    [ "$r" = 5 ] || break
+  done
+  res="$res paste:$(p30_ans_word "$r")"
+  while :; do
+    t_run t1 eg-smoke "cleat egress"
+    ask editor-ctrlc-open T1 "Click T1 and press Ctrl-C the moment the editor appears. Then press the up arrow and Enter at the prompt to open it again and press Ctrl-C the moment it appears. Ten times in all. Then type echo ok and press Enter." \
+      "Every Ctrl-C ends the editor at once: the prompt comes back under the frame. No time is the terminal left deaf (typed characters not shown, only Enter doing anything). ok prints and the cursor is visible." "Did all ten Ctrl-Cs end the editor at once?"
+    r=$?
+    [ "$r" = 5 ] || break
+  done
+  res="$res ctrlc-open:$(p30_ans_word "$r")"
   record_value c46.editor_keys "$res" "2.13 with real keys in Terminal.app"
   after=$(p30_state_sum)
   expect_eq "the real-key passes saved nothing (config and kit selections unchanged)" "$after" "$before"

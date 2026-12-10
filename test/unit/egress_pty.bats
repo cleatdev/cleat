@@ -1332,6 +1332,9 @@ teardown() {
     printf '%s\n' 'set -euo pipefail'
     awk '/^_read_esc_rest\(\)/,/^}$/' "$CLI"
     awk '/^_ui_key\(\)/,/^}$/' "$CLI"
+    # The drain before the key read, which starts nothing off a Mac.
+    grep -E '^_UI_SETTLE(_TOOL)?=' "$CLI"
+    awk '/^_ui_settle\(\)/,/^}$/' "$CLI"
     awk '/^_term_size\(\)/,/^}$/' "$CLI"
     awk '/^_term_rows\(\)/,/^}$/' "$CLI"
     awk '/^_term_cols\(\)/,/^}$/' "$CLI"

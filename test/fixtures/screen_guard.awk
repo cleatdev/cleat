@@ -15,6 +15,10 @@
 #   stty <function>   a call of stty, by its name or by a path. A key read
 #                     through any other program (dd, head -c) needs the
 #                     terminal out of line mode first
+#   perl <function>   a start of perl, by its name or by a path. The kit's
+#                     drain before a key read runs one on a Mac and the
+#                     bound of a command runs one where no timeout exists.
+#                     A new one elsewhere is a child a person waits for
 #   menu <function>   bash select, dialog, whiptail, fzf or gum
 #   esc <function>    an escape byte in any spelling: octal with or without
 #                     leading zeros (\033, \33, \0033), \e, \E, \x1b, \c[,
@@ -94,6 +98,7 @@ function scan(line,   rest, opts, n, i, word, hit) {
     if (hit) print "read " here()
   }
   if (line ~ /(^|[^A-Za-z0-9_.-])stty([ \t<>;|&)]|$)/) print "stty " here()
+  if (line ~ /(^|[^A-Za-z0-9_.-])perl([ \t<>;|&)}"']|$)/) print "perl " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*(dialog|whiptail|fzf|gum)([ \t]|$)/) print "menu " here()
   if (line ~ /(^|[;&|(]|then|do|else)[ \t]*select[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]+in([ \t]|$)/) print "menu " here()
   if (line ~ /(^|[^A-Za-z0-9_])(_ui_line|_UI_F|_UI_N|_UI_[BDRGAECK])([^A-Za-z0-9_]|$)/) print "frame " (cur == "" && inkit ? "(kit)" : here())

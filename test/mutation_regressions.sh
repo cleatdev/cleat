@@ -31277,6 +31277,66 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "a2_x7_row_words" "_cap_description: even-more-dangerous says what runs without a prompt" "$CLI" "$CAPABILITIES_BATS"
 
+# The drain before a key read (_ui_settle), the cure of the Ctrl-C a Mac
+# ignored while the frame was not read yet. Each break against the kit's
+# tests in ui_kit.bats, with the tool replaced through _UI_SETTLE_TOOL. What
+# only a Mac can fail (the real perl waits for a frame left unread) has no
+# entry: on Linux it skips, so a mutant of it would read MISSED.
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  /^  _ui_settle$/d
+}
+SED
+try "cc_settle_key" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_field()/,/^}$/{
+  /^    _ui_settle$/d
+}
+SED
+try "cc_settle_field" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  s@^    case "\${OSTYPE:-}" in darwin\*)@    case "${OSTYPE:-}" in *)@
+}
+SED
+try "cc_settle_mac_only" "on a host that is no Mac no key read starts the drain" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_key()/,/^}$/{
+  /^  _ui_settle$/d
+  s@^  if ! IFS= read -rsn1 k 2>/dev/null; then _UI_KEY=QUIT; return 0; fi$@&\
+  _ui_settle@
+}
+SED
+try "cc_settle_after_read" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  /then _UI_SETTLE=0; fi$/d
+}
+SED
+try "cc_settle_failure_stops" "a drain that fails is tried once a screen" "$CLI" "$UI_KIT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_settle()/,/^}$/{
+  s@^  PERL5OPT= PERL5LIB= "\$t" @  "$t" @
+}
+SED
+try "cc_settle_perl_env" "on a Mac a key read drains the terminal first" "$CLI" "$UI_KIT_BATS"
+
+# A drain of its own before the hold of the release news, outside the kit:
+# the guard names a start of perl that is neither the kit's drain nor the
+# bound of a command.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_hold_release_news()/,/^}$/{
+  s@^  _ui_echo_off$@&\
+  /usr/bin/perl -mPOSIX -e 'POSIX::tcdrain(1)' 2>/dev/null || true@
+}
+SED
+try "cc_perl_guard" "perl is started by the kit's drain before a key read" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

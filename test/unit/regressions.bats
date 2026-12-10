@@ -13836,6 +13836,13 @@ _screen_guard_copy() {                   # <line>...
   _screen_guard_copy 'x=$(perl -e 1)'
   run _screen_guard "$TEST_TEMP/cleat-more" perl
   assert_output "A line outside any function starts perl. Only the kit's drain and the bound of a command may."
+  # A name held in a default and a name of a version are a start of perl.
+  _screen_guard_copy '_new_default() {' '  "${PERL:-perl}" -e 1' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_output "_new_default starts perl. Only the kit's drain before a key read and the bound of a command may."
+  _screen_guard_copy '_new_version() {' '  /usr/bin/perl5.34 -e 1' '}'
+  run _screen_guard "$TEST_TEMP/cleat-more" perl
+  assert_output "_new_version starts perl. Only the kit's drain before a key read and the bound of a command may."
   # A word that holds perl, a comment and a variable of perl are no start.
   _screen_guard_copy '_new_words() {' '  # perl -e 1' '  echo "$PERL5OPT ${perlopt:-}" perlish' '}'
   run _screen_guard "$TEST_TEMP/cleat-more" perl

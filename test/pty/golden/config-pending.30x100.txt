@@ -3,7 +3,7 @@ scene    config-pending
 about    cleat config --project where .cleat holds docker, which the box wrote and nobody approved: the editor shows what is in force, git ticked and docker not, under a line that names cleat trust. ssh ticked and saved: docker stays in the file and waits.
 command  cleat config --project
 window   30x100 (rows x columns)
-setup    an approved .cleat with git, and docker added to the file by the box
+setup    an approved .cleat with git, docker added to the file by the box
 steps    frame snap:opens press:<DOWN><SPACE> snap:ssh-ticked key:<ENTER> wait:Saved to exit
 ended    exit 0, terminal sane
 

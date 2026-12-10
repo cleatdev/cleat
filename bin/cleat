@@ -7765,7 +7765,7 @@ _cfg_dir() {                             # <project>
 # gives way to the next. The birth part is empty where no form gives one
 # (GNU stat before 8.31, some network and FUSE mounts): there the inode alone
 # is the identity. The device number is no part of it: it is not stable
-# across restarts on several systems, and its change would ask about every
+# across restarts on several systems. Its change would ask about every
 # project again. Nothing is printed when the inode cannot be read.
 _cfg_folder_id() {                       # <dir>
   local i f b di=""
@@ -7889,8 +7889,8 @@ _CFG_LEFTOVER_AGE_S=86400
 
 # Remove those leftovers. Called by _cfg_commit under the store's lock, so at
 # every edit that changes the copy and at every approval. A path is removed
-# only under its fixed prefix in its fixed folder, and only when it is a real
-# folder there: a link planted under the name is left as it is.
+# only under its fixed prefix in its fixed folder, when it is a real folder
+# there: a link planted under the name is left as it is.
 _cfg_sweep() {
   local cfg="${CLEAT_CONFIG_DIR:-}" root d base rest m
   [[ -n "$cfg" && "$cfg" != / ]] || return 0

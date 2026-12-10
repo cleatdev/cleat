@@ -1318,7 +1318,7 @@ _canon_of() {
 # never the device. A stand-in stat on PATH reads its answers from a file the
 # test changes between two starts, each start a process of its own. It
 # answers a format with %i in the style of GNU stat (-c) or of BSD stat (-f)
-# alone, and hands every other call to the real stat.
+# alone. Every other call goes to the real stat.
 _y3_standin() {                          # <gnu|bsd> <device> <inode> <birth or empty>
   mkdir -p "$TEST_TEMP/y3bin"
   printf 'STYLE=%s\nDEV=%s\nINO=%s\nBIRTH=%s\nREAL_STAT=%s\n' "$1" "$2" "$3" "$4" "$(command -v stat)" > "$TEST_TEMP/y3.mode"

@@ -33,9 +33,10 @@
 #                 screen is on the screen kit
 #   SCENE_FORM    optional: "question" for a walk of a question a launch asks
 #                 before any screen (the check of a box's own image). It names
-#                 no screen (SCENE_SCREEN empty) and its walk ends at the
-#                 question: past it a session runs, whose end the terminal
-#                 rules cannot judge here (the stand-in of docker exec).
+#                 no screen (SCENE_SCREEN empty). Its walk ends at the
+#                 question (Ctrl-C) or goes on into the session its answer
+#                 leads to, under the stand-in of docker exec: the session's
+#                 end puts the terminal's modes back as it found them.
 #                 "typed" for a walk in a window too small for the
 #                 drawn screen, which gets its typed form or its plain list.
 #                 Every screen has one such scene and one that ends in Ctrl-C.
@@ -57,7 +58,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -788,6 +789,33 @@ scene_image_box_ctrl_c() {
   SCENE_CMD=(start)
   SCENE_SEED=older_box
   SCENE_STEPS=("at:now? [Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+scene_image_box_yes() {
+  SCENE_ABOUT="The same question answered y: the receipt that names the box and the current image, then the box made again and a session that ends, the terminal as it was found."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:now? [Y/n]" "key:y<ENTER>" exit)
+}
+
+scene_image_box_no() {
+  SCENE_ABOUT="The same question answered n: the receipt that keeps the box and names its recreate, then the start goes on into a session that ends with the terminal as it was found. The box of the seed reports none of the project's mounts, so this start recreates it for that."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:now? [Y/n]" "key:n<ENTER>" exit)
+}
+
+scene_image_box_enter() {
+  SCENE_ABOUT="The same question answered with Enter alone, which is its default yes: the receipt of the recreate, the box made again and a session that ends, the terminal as it was found."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:now? [Y/n]" "key:<ENTER>" exit)
 }
 
 scene_image_box_narrow() {

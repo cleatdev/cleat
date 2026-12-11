@@ -1,0 +1,54 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    image-box-no
+about    The same question answered n: the receipt that keeps the box and names its recreate, then the start goes on into a session that ends with the terminal as it was found. The box of the seed reports none of the project's mounts, so this start recreates it for that.
+command  cleat start
+window   24x80 (rows x columns)
+setup    a stopped box made from the image one content version older, the image on the machine current, the release news seen
+steps    at:now? [Y/n] key:n<ENTER> exit
+ended    exit 0, terminal sane
+
+=== end: main screen, cursor at row 21 col 1
+  1|
+  2|  ▸ Box cleat-proj-00000000 was made from an older Cleat image
+  3|    Recreating it puts this release's image under it.
+  4|    The project, the login and the conversations stay.
+  5|    What was installed or updated in the box goes.
+  6|    Recreate cleat-proj-00000000 now? [Y/n] n
+  7|  ▸ Kept cleat-proj-00000000. Recreate when ready: cleat rm && cleat
+  8|
+  9|  ▸ Recreating container (host paths changed)
+ 10|  ✔ Image ready (cached)
+ 11|  ✔ Container started
+ 12|  ✔ Auth shared
+ 13|  ▸ Tip: run cleat config to enable git access, env passthrough, and more
+ 14|  ✔ Claude launched
+ 15|
+ 16|  Container:  cleat-proj-00000000
+ 17|  Project:    /tmp/cleatgold.XXXXXXXX/proj → /workspace
+ 18|  Egress:     off  ·  full network egress
+ 19|
+ 20|  ✔ Session ended. Resume with: cleat resume
+--- colour
+  2 3-3 fg=blue: ▸
+  2 9-27 bold: cleat-proj-00000000
+  6 14-32 bold: cleat-proj-00000000
+  7 3-3 fg=blue: ▸
+  7 10-28 bold: cleat-proj-00000000
+  7 52-68 bold: cleat rm && cleat
+  9 3-3 fg=blue: ▸
+  9 26-45 dim: (host paths changed)
+ 10 3-15 fg=green: ✔ Image ready
+ 10 17-24 dim: (cached)
+ 11 3-21 fg=green: ✔ Container started
+ 12 3-15 fg=green: ✔ Auth shared
+ 13 3-3 fg=blue: ▸
+ 13 14-25 bold: cleat config
+ 14 3-19 fg=green: ✔ Claude launched
+ 16 3-12 dim: Container:
+ 16 15-33 fg=blue: cleat-proj-00000000
+ 17 3-10 dim: Project:
+ 17 44-44 dim: →
+ 18 3-9 dim: Egress:
+ 18 20-41 dim: ·  full network egress
+ 20 3-31 fg=green: ✔ Session ended. Resume with:
+ 20 33-44 fg=green bold: cleat resume

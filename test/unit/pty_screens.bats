@@ -130,10 +130,9 @@ ACCOUNT_ASK_SCENES="account-use account-rename account-remove account-restore ac
 ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-none"
 # The questions a launch asks before any screen: the recreate of a box made
 # from an older image, Ctrl-C at its bracket, in a window of 80 columns and
-# of 40. Its yes, its no and Enter lead into a session, which a walk here
-# cannot end sane (the stand-in of docker exec), so they are held by the
-# unit tests of image_rebuild_check.bats.
-QUESTION_SCENES="image-box-ctrl-c image-box-narrow"
+# of 40. Its yes, its no and Enter, each into the session it leads to under
+# the stand-in of docker exec, which ends with the terminal as it was found.
+QUESTION_SCENES="image-box-ctrl-c image-box-narrow image-box-yes image-box-no image-box-enter"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -191,7 +190,8 @@ QUESTION_SCENES="image-box-ctrl-c image-box-narrow"
   # The blank line, the headline that names the box, the rows at four
   # spaces, the question with its default yes and Ctrl-C at its bracket,
   # which ends cleat with 130. At 40 columns every row is folded at four
-  # spaces and the bracket stands clear of the edge.
+  # spaces and the bracket stands clear of the edge. Then y, n and Enter,
+  # each with its receipt and the session after it.
   screens_match $QUESTION_SCENES
 }
 

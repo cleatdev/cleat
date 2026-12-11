@@ -19406,3 +19406,26 @@ PLANT
   assert_line --partial "plant:5: reader:"
   assert_equal "${#lines[@]}" 4
 }
+
+# Y14 of the lead's rulings (m5 of the check c2a): the first rule passed a new
+# reader that takes the path from _project_proposal_file. A call outside the
+# functions the guard names is a finding too.
+@test "regression vNEXT: a call of _project_proposal_file outside its named callers is a finding" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/cleat_path_guard.awk"
+  cat > "$TEST_TEMP/plant2" << 'PLANT'
+cmd_describe() {
+  _evil="$(_read_caps_from_file "$(_project_proposal_file "$PWD")")"
+  # f="$(_project_proposal_file "$p")" in a comment
+  g="$(_project_proposal_file_of "$p")"
+}
+_cfg_snapshot() {
+  f="$(_project_proposal_file "$1")"
+}
+_project_proposal_file() {
+  printf '%s\n' "$1/.cleat"
+}
+PLANT
+  run awk -f "$awkf" "$TEST_TEMP/plant2"
+  assert_line --partial "plant2:2: cmd_describe:"
+  assert_equal "${#lines[@]}" 1
+}

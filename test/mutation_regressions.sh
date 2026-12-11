@@ -14982,7 +14982,7 @@ SED
 try "vnext_egress_refuse_before_drift_prompt" "the drift prompt removed a caged box before the capability refusal"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   /^  _egress_refuse_before_recreate "[$]cname" || exit 1$/d
 }
 SED
@@ -17600,7 +17600,7 @@ SED
 try "vnext_egress_gateway_before_drift_teardown" "gateway image that could not be pulled was refused after the recreate"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   /^      if \[ "[$]_EG_BEFORE_CAGED" = 1 \]; then _egress_gateway_image_ensure || exit 1; fi$/d
 }
 SED
@@ -17616,7 +17616,7 @@ try "vnext_egress_gateway_before_teardown" "a recreate that cannot pull the gate
 # The refresh prompts are what fix an old image, so they keep the check that
 # knows no image and offer the refresh.
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   s@^  _egress_refuse_before_recreate "[$]cname" || exit 1$@  _egress_refuse_before_teardown "$cname" || exit 1@
 }
 SED
@@ -26755,7 +26755,7 @@ SED
 try "vnext_ask_default_drift" "with egress off the drift advisory is byte-identical" "$CLI" "$CONFIG_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   s@_ui_ask y "Refresh the image now@_ui_ask n "Refresh the image now@
 }
 SED
@@ -27399,7 +27399,7 @@ SED
 try "vnext_drift_relay_line_folded" "the line about an image older than the relay is folded above its question" "$CLI" "$EGRESS_REQUIRE_BATS"
 
 cat > "$SED_TMP" << 'SED'
-/^_maybe_prompt_image_rebuild()/,/^}$/{
+/^_image_rebuild_branch()/,/^}$/{
   s@^  _ui_say info "Cleat image is out of date@  info "Cleat image is out of date@
 }
 SED
@@ -32465,6 +32465,268 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "h12a_hook_claim_sweep_no_link" "a starting hook bridge sweeps the claims no live bridge can own"
+
+# Image round H: the check of a box's own image at its start. The box's
+# sh.cleat.image-spec rides the one inspect of a launch, the box branch of
+# _maybe_prompt_image_rebuild asks or names it, cleat status shows its row.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_prompt_image_rebuild()/,/^}$/{
+  s@^  _box_image_branch "[$]cname"$@  :@
+}
+SED
+try "h_box_branch_called" "a box of another project on the old image is not asked"
+
+cat > "$SED_TMP" << 'SED'
+/^_container_config_hash()/,/^}$/{
+  s@{{"\\n"}}spec={{range [$]k, [$]v := .Config.Labels}}{{if eq [$]k "sh.cleat.image-spec"}}{{[$]v}}{{end}}{{end}}@@
+}
+SED
+try "h1_spec_rides_the_inspect" "box image: a start of a box that is older off a terminal names it" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^    [*][$]'\\n'"spec="[*]) _BOX_SPEC=/d
+}
+SED
+try "h1_spec_line_read" "box image: an older box under a current image is asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  s@; stored_hash="[$]{stored_hash%[$]'\\n'spec=[*]}" ;;$@ ;;@
+}
+SED
+try "h1_spec_line_taken_off_first" "box image: the egress line of the one inspect is still read" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_spec_older()/,/^}$/{
+  s@ -lt "[$]((10#[$]_IMAGE_SPEC_VERSION))" \]$@ -ge "$((10#$_IMAGE_SPEC_VERSION))" ]@
+}
+SED
+try "h2_compare_flipped" "box image: an older box under a current image is asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  _image_spec_is_current || return 0$@  :@
+}
+SED
+try "h2_image_current_guard" "box image: a local image older than the CLI gets today.s question only" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_image_spec_is_current()/,/^}$/{
+  s@^      \[ -n "[$]_iv" \] || return 1$@      [ -n "$_iv" ] || return 0@
+}
+SED
+try "h2_image_no_label_silent" "box image: a local image with no label is silence" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if ! _is_interactive; then$@  if ! _is_tty; then@
+}
+SED
+try "h2_interactive_not_tty" "box image: off a terminal one line names the recreate" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  if \[ -n "[$]_BIM_KEY" \] && \[ "[$]_BIM_KEY" = "[$]key" \]; then mem=1; fi$/d
+}
+SED
+try "h2_memo_ignored" "box image: a remembered no of this spec gives the kept line on three launches" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^    if \[ "[$]_BIM_COUNT" -lt 3 \]; then$@    if [ "$_BIM_COUNT" -lt 4 ]; then@
+}
+SED
+try "h2_memo_three_launches" "box image: a remembered no of this spec gives the kept line on three launches" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]_LAUNCH_ASKED" = 1 \]; then$@  if false; then@
+}
+SED
+try "h2_launch_asked_holds" "box image: beside another question of the launch it is not asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^      _LAUNCH_ASKED=1$/d
+}
+SED
+try "h2_drift_sets_the_flag" "box image: a declined drift question holds it back" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_p()/,/^}$/{
+  /^  _LAUNCH_ASKED=1$/d
+}
+SED
+try "h2_approval_p_sets_the_flag" "box image: the approval questions of the project config set the flag" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_ask_s()/,/^}$/{
+  /^  _LAUNCH_ASKED=1$/d
+}
+SED
+try "h2_approval_s_sets_the_flag" "box image: the approval questions of the project config set the flag" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if _box_has_live_forward "[$]cname" || { is_running "[$]cname" && _box_has_live_agent "[$]cname"; }; then$@  if _box_has_live_forward "$cname"; then@
+}
+SED
+try "h2_live_agent_guard" "box image: a running box with a live Claude session is named, never stopped" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if _box_has_live_forward "[$]cname" || { is_running "[$]cname" && _box_has_live_agent "[$]cname"; }; then$@  if { is_running "$cname" \&\& _box_has_live_agent "$cname"; }; then@
+}
+SED
+try "h2_live_forward_guard" "box image: a live forward of cleat open holds the question back" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _INIT_RECREATE_PROMPTED=1$/d
+}
+SED
+try "h2_reaper_holds" "box image: the reaper does not ask the same recreate after the box question" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_resolve_config_drift()/,/^}$/{
+  /^      _BOX_SPEC_CN=""$/d
+}
+SED
+try "h2_drift_yes_clears_the_read" "box image: a declined drift question holds it back, a drift yes leaves nothing to ask" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _ui_drain$/d
+}
+SED
+try "h2_drain_before_asking" "box image: a key typed before the question is no answer to it" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@_ui_ask y "Recreate [$]{BOLD}[$]{cname}[$]{RESET} now?"@_ui_ask n "Recreate ${BOLD}${cname}${RESET} now?"@
+}
+SED
+try "h3_default_yes" "box image: Enter alone answers yes" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]_UI_ASK_EOF" = 1 \]; then$@  if false; then@
+}
+SED
+try "h3_end_of_input_remembers_nothing" "box image: the end of input at the bracket removes nothing" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_read()/,/^}$/{
+  s@^  if \[ -L "[$]d" \] || \[ -L "[$]d/image-declined" \]; then return 0; fi$@  :@
+}
+SED
+try "h3_memo_read_no_link" "box image: a remembered no of an older spec, a memo that is a link" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_read()/,/^}$/{
+  s@^  case "[$]c" in ''|[*]\[!0123456789\][*]) return 0 ;; esac$@  :@
+}
+SED
+try "h3_memo_read_digits_only" "box image: a remembered no of an older spec, a memo that is a link" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_write()/,/^}$/{
+  s@^  if \[ -L "[$]d" \] || \[ -L "[$]d/image-declined" \]; then return 0; fi$@  :@
+}
+SED
+try "h3_memo_write_no_link" "box image: a remembered no of an older spec, a memo that is a link" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^    if \[ "[$]_EG_BEFORE_CAGED" = 1 \]; then _egress_gateway_image_ensure || exit 1; fi$/d
+}
+SED
+try "h3_gateway_image_first" "box image: a refusal the recreate would meet keeps the box" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _egress_refuse_before_recreate "[$]cname" || exit 1$/d
+}
+SED
+try "h3_refusal_first" "box image: a refusal the recreate would meet keeps the box" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  key="[$](_box_image_memo_key "[$]own")"$@  key="$(_box_image_memo_key 0)"@
+}
+SED
+try "h3_own_egress_file_by_release" "box image: a box with its own egress file is asked once a release" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_say()/,/^}$/{
+  s@^  if \[ "[$]3" = 1 \]; then$@  if false; then@
+}
+SED
+try "h3_own_egress_file_words" "box image: a box with its own egress file is asked once a release" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_memo_key()/,/^}$/{
+  s@10#[$]a [*] 1000000 + 10#[$]b [*] 1000 + 10#[$]c@10#$a * 1000 + 10#$b * 100 + 10#$c@
+}
+SED
+try "h3_release_key" "box image: the release key of a box with its own egress file" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  /^  _box_is_fork "[$]cname" 2>\/dev\/null && return 0$/d
+}
+SED
+try "h3_fork_never_asked" "box image: a fork box is never asked" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]{_SETUP_TRUSTED:-0}" = 1 \]; then$@  if true; then@
+}
+SED
+try "h3_setup_row" "box image: without an approved setup the row of what goes" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if \[ "[$]via" = claude \]; then$@  if false; then@
+}
+SED
+try "h3_claude_never_asks" "box image: cleat claude names an older box and never asks" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_claude()/,/^}$/{
+  s@^  _box_image_branch "[$]cname" claude$@  :@
+}
+SED
+try "h3_claude_names_the_box" "box image: cleat claude of an older box names it" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^    _status_box_image_row "[$]cname"$@    :@
+}
+SED
+try "h4_status_row_shown" "box image: cleat status names a box older than a current image" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    words="[$](BOLD=""; RESET=""; _egress_recreate_words "[$]1")"$@    words="cleat rm \&\& cleat"@
+}
+SED
+try "h4_status_row_words" "box image: the status row of a box with its own egress file" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^  _image_spec_is_current || return 0$@  :@
+}
+SED
+try "h4_status_image_current" "box image: cleat status says nothing of a box that is current" "$CLI" "$IMAGE_REBUILD_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^  if _is_tty; then$@  if true; then@
+}
+SED
+try "h4_status_plain_off_a_terminal" "box image: cleat status names a box older than a current image" "$CLI" "$IMAGE_REBUILD_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

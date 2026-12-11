@@ -302,3 +302,588 @@ teardown() { _common_teardown; }
   assert_success
   refute_output --partial "out of date"
 }
+
+# ── the box's own image (image round H) ───────────────────────────────────────
+# A box keeps the container it was made from. The local image may be current
+# while a box of another project still runs the old content. The box's own
+# sh.cleat.image-spec rides the inspect of _container_config_hash, the spec=
+# line. These tests set that reply and run what a start runs in its order:
+# the drift read, the image check, the reaper question.
+
+CN="cleat-x-12345678"
+
+# The reply of the one inspect a launch makes: a config hash of no current
+# format (so the drift question stays out), the egress line, the spec line.
+box_reply() {                            # <spec line value, or "none" for no spec line>
+  if [ "$1" = none ]; then
+    BOX_REPLY="legacy-hash"$'\n'"egress="
+  else
+    BOX_REPLY="legacy-hash"$'\n'"egress="$'\n'"spec=$1"
+  fi
+}
+
+box_launch() {
+  _resolve_config_drift "$CN" ""
+  _maybe_prompt_image_rebuild "$CN"
+  _maybe_prompt_init_recreate "$CN"
+}
+
+box_setup() {
+  _container_config_hash() { printf '%s\n' "$BOX_REPLY"; }
+  container_exists() { return 0; }
+  is_running() { return 1; }
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _ui_drain() { :; }
+  # The image on the machine is current: spec 5 as the CLI's in this file.
+  _image_spec_version() { echo "5"; }
+  # The reaper reads HostConfig: this box has its reaper.
+  mock_docker_inspect '{"Init":true}'
+  box_reply 4
+}
+
+box_memo() { printf '%s' "${CLEAT_RUN_DIR:?}/${CN:?}/image-declined"; }
+
+strip_colour() { sed $'s/\033\\[[0-9;]*m//g' <<< "$1"; }
+
+# The output of the last run without its colours, its lines as bats keeps
+# them (no blank ones).
+plain_output() {
+  local _l
+  output="$(strip_colour "$output")"
+  lines=()
+  while IFS= read -r _l; do
+    if [ -n "$_l" ]; then lines+=("$_l"); fi
+  done <<< "$output"
+}
+
+# What a launch prints without its colours, its status kept.
+box_launch_plain() {
+  local rc=0
+  box_launch > "$TEST_TEMP/launch.out" 2>&1 || rc=$?
+  strip_colour "$(cat "$TEST_TEMP/launch.out")"
+  return "$rc"
+}
+
+@test "box image: an older box under a current image is asked, the frame says what goes and a yes removes it" {
+  box_setup
+  _SETUP_TRUSTED=1
+  run box_launch_plain <<< "y"
+  assert_success
+  # A blank line above the frame. bats leaves blank lines out of its lines.
+  assert_equal "${output:0:3}" $'\n  '
+  assert_line --index 0 "  ▸ Box $CN was made from an older Cleat image"
+  assert_line --index 1 "    Recreating it puts this release's image under it."
+  assert_line --index 2 "    The project, the login and the conversations stay."
+  assert_line --index 3 "    What was installed or updated in the box goes and its [setup] runs again."
+  # The answer comes from a pipe here, so the receipt follows on its row.
+  assert_line --index 4 "    Recreate $CN now? [Y/n]   ▸ Recreating $CN on the current image."
+  refute_output --partial "PULL_CALLED"
+  refute_output --partial "out of date"
+  run docker_calls
+  assert_output --partial "rm -f $CN"
+}
+
+@test "box image: without an approved setup the row of what goes is the first half" {
+  box_setup
+  _SETUP_TRUSTED=0
+  run box_launch_plain <<< "n"
+  assert_success
+  assert_line --index 3 "    What was installed or updated in the box goes."
+  refute_output --partial "[setup]"
+}
+
+@test "box image: Enter alone answers yes" {
+  box_setup
+  run box_launch_plain <<< ""
+  assert_success
+  run docker_calls
+  assert_output --partial "rm -f $CN"
+}
+
+@test "box image: a no keeps the box, says so once and remembers it for this spec" {
+  box_setup
+  run box_launch_plain <<< "n"
+  assert_success
+  assert_output --partial "[Y/n]   ▸ Kept $CN. Recreate when ready: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  run cat "$(box_memo)"
+  assert_output "5
+0"
+}
+
+@test "box image: the end of input at the bracket removes nothing and remembers nothing" {
+  box_setup
+  run box_launch_plain < /dev/null
+  assert_success
+  assert_output --partial "Recreate"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  run test -e "$(box_memo)"
+  assert_failure
+}
+
+@test "box image: a key typed before the question is no answer to it" {
+  box_setup
+  # The drain takes what waits before the question: here the first line.
+  _ui_drain() { local _typed; IFS= read -r _typed || true; }
+  run box_launch_plain <<< $'y\nn'
+  assert_success
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  run cat "$(box_memo)"
+  assert_output "5
+0"
+}
+
+@test "box image: a remembered no of this spec gives the kept line on three launches, then nothing" {
+  box_setup
+  mkdir -p "$CLEAT_RUN_DIR/$CN"
+  printf '5\n0\n' > "$(box_memo)"
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate when ready: cleat rm && cleat"
+  run cat "$(box_memo)"
+  assert_output "5
+1"
+  printf '5\n2\n' > "$(box_memo)"
+  run box_launch_plain <<< "y"
+  assert_output --partial "runs on an older Cleat image"
+  run cat "$(box_memo)"
+  assert_output "5
+3"
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output ""
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+}
+
+@test "box image: a remembered no of an older spec, a memo that is a link and a memo of junk are asked again" {
+  box_setup
+  mkdir -p "$CLEAT_RUN_DIR/$CN" "$TEST_TEMP/elsewhere"
+  printf '4\n0\n' > "$(box_memo)"
+  run box_launch_plain <<< "n"
+  assert_output --partial "Recreate $CN now?"
+  printf '5\n2\n' > "$TEST_TEMP/elsewhere/memo"
+  rm -f "$(box_memo)"
+  ln -s "$TEST_TEMP/elsewhere/memo" "$(box_memo)"
+  run box_launch_plain <<< "n"
+  assert_output --partial "Recreate $CN now?"
+  # Nothing is read or written through the link.
+  run cat "$TEST_TEMP/elsewhere/memo"
+  assert_output "5
+2"
+  rm -f "$(box_memo)"
+  printf '5\nnone\n' > "$(box_memo)"
+  run box_launch_plain <<< "n"
+  assert_output --partial "Recreate $CN now?"
+}
+
+@test "box image: off a terminal one line names the recreate, nothing is asked or remembered" {
+  box_setup
+  _is_interactive() { return 1; }
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  run test -e "$(box_memo)"
+  assert_failure
+  # stdout no terminal either: the same line and no question of the image.
+  _is_tty() { return 1; }
+  run box_launch_plain <<< "y"
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+}
+
+@test "box image: a box equal, newer, malformed or without the line stays silent" {
+  box_setup
+  local v
+  for v in 5 6 05 x7 "" "4 " 99999999999 none; do
+    box_reply "$v"
+    run box_launch_plain <<< "y"
+    assert_success
+    assert_output ""
+  done
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+}
+
+@test "box image: a box with no spec label is silent whatever its version label says" {
+  box_setup
+  box_reply ""
+  local v
+  # The version label of a container is the CLI's at its create, never the
+  # image's: it is not read, before the anchor, after it or absent.
+  for v in 0.15.0 1.6.0 ""; do
+    # One blob answers every inspect: the reaper's read finds its reaper.
+    printf '{"Init":true} sh.cleat.version=%s\n' "$v" > "$DOCKER_MOCK_DIR/inspect_output"
+    run box_launch_plain <<< "y"
+    assert_success
+    assert_output ""
+  done
+  run docker_calls
+  refute_output --partial "sh.cleat.version"
+}
+
+@test "box image: a local image older than the CLI gets today's question only" {
+  box_setup
+  _image_spec_version() { echo "3"; }
+  box_reply 2
+  run box_launch_plain <<< "n"
+  assert_success
+  assert_output --partial "Cleat image is out of date"
+  refute_output --partial "older Cleat image"
+  refute_output --partial "Recreate $CN now?"
+  # Off a terminal: silent, since a recreate could not help.
+  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
+  run box_launch_plain <<< "n"
+  assert_success
+  assert_output ""
+}
+
+@test "box image: a local image with no label is silence" {
+  box_setup
+  _image_spec_version() { echo ""; }
+  _image_cleat_version() { echo ""; }
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output ""
+  _is_tty() { return 1; }
+  _is_interactive() { return 1; }
+  run box_launch_plain <<< "y"
+  assert_output ""
+}
+
+@test "box image: beside another question of the launch it is not asked, the kept line says it" {
+  box_setup
+  _LAUNCH_ASKED=1
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate when ready: cleat rm && cleat"
+  run test -e "$(box_memo)"
+  assert_failure
+}
+
+@test "box image: a declined drift question holds it back, a drift yes leaves nothing to ask" {
+  box_setup
+  _egress_resolve() { _EG_MODE=off; }
+  compute_config_fingerprint() { echo "now"; }
+  BOX_REPLY="v${_CONFIG_FP_VERSION}:before"$'\n'"egress="$'\n'"spec=4"
+  run box_launch_plain <<< $'n\ny'
+  assert_success
+  assert_output --partial "Config changed"
+  assert_line "  ▸ $CN runs on an older Cleat image. Recreate when ready: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  # A yes removes the box: what was read of it is of no box now.
+  run box_launch_plain <<< $'y\ny'
+  assert_success
+  refute_output --partial "older Cleat image"
+}
+
+@test "box image: a running box with a live Claude session is named, never stopped" {
+  box_setup
+  is_running() { return 0; }
+  mock_docker_top "UID PID PPID C STIME TTY TIME CMD" "1000 10 1 0 10:00 ? 00:00:01 claude --dangerously-skip-permissions"
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it once its sessions end: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "stop $CN"
+  refute_output --partial "rm -f $CN"
+  # A process table that cannot be read reads as live.
+  printf '' > "$DOCKER_MOCK_DIR/top_output"
+  run box_launch_plain <<< "y"
+  assert_output --partial "once its sessions end"
+}
+
+@test "box image: a live forward of cleat open holds the question back" {
+  box_setup
+  _box_has_live_forward() { [ "$1" = "$CN" ]; }
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output --partial "once its sessions end"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+}
+
+@test "box image: a running box with no session is stopped before its removal on a yes" {
+  box_setup
+  is_running() { return 0; }
+  mock_docker_top "UID PID PPID C STIME TTY TIME CMD" "1000 1 0 0 10:00 ? 00:00:00 /sbin/docker-init -- sleep infinity"
+  run box_launch_plain <<< "y"
+  assert_success
+  run docker_calls
+  assert_output --partial "stop $CN"
+  assert_output --partial "rm -f $CN"
+}
+
+@test "box image: a refusal the recreate would meet keeps the box, a caged box gets its gateway image first" {
+  box_setup
+  _egress_refuse_before_recreate() { echo "REFUSED"; return 1; }
+  run box_launch <<< "y"
+  assert_failure
+  assert_output --partial "REFUSED"
+  refute_output --partial "Recreate $CN now?"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  _egress_refuse_before_recreate() { _EG_BEFORE_CAGED=1; return 0; }
+  _egress_gateway_image_ensure() { echo "docker GATEWAY-IMAGE-ENSURED" >> "$DOCKER_CALLS"; }
+  run box_launch_plain <<< "y"
+  assert_success
+  run grep "GATEWAY-IMAGE-ENSURED\|rm -f $CN" "$DOCKER_CALLS"
+  assert_line --index 0 --partial "GATEWAY-IMAGE-ENSURED"
+  assert_line --index 1 --partial "rm -f $CN"
+}
+
+@test "box image: a box with its own egress file is asked once a release and its words say so" {
+  box_setup
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  : > "$_EGRESS_BOXES_DIR/$CN"
+  local rel
+  rel="$(_box_image_memo_key 1)"
+  run box_launch_plain <<< "n"
+  assert_success
+  assert_output --partial "[Y/n]   ▸ Kept $CN. The next release offers the recreate again."
+  refute_output --partial "cleat rm"
+  run cat "$(box_memo)"
+  assert_output "$rel
+0"
+  # The next launch of this release: the kept line, no question.
+  run box_launch_plain <<< "y"
+  assert_output "  ▸ $CN runs on an older Cleat image. The next release offers the recreate again."
+  # Off a terminal with no memo: a start at a terminal offers it.
+  rm -f "$(box_memo)"
+  _is_interactive() { return 1; }
+  run box_launch_plain <<< "y"
+  assert_output "  ▸ $CN runs on an older Cleat image. A start at a terminal offers the recreate."
+  # A no of an earlier release is asked again.
+  _is_interactive() { return 0; }
+  printf '%s\n0\n' "$(( rel - 1 ))" > "$(box_memo)"
+  run box_launch_plain <<< "n"
+  assert_output --partial "Recreate $CN now?"
+}
+
+@test "box image: the release key of a box with its own egress file is one number of the release" {
+  VERSION="1.7.0"
+  run _box_image_memo_key 1
+  assert_output "1007000"
+  VERSION="12.3.45-rc1"
+  run _box_image_memo_key 1
+  assert_output "12003045"
+  run _box_image_memo_key 0
+  assert_output "5"
+}
+
+@test "box image: a fork box is never asked and never named at a launch" {
+  box_setup
+  mkdir -p "$CLEAT_BOXES_DIR"
+  : > "$CLEAT_BOXES_DIR/$CN.fork"
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output ""
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+  run test -f "$CLEAT_BOXES_DIR/$CN.fork"
+  assert_success
+}
+
+@test "box image: a named box is named in the words of its own recreate" {
+  box_setup
+  _BOX=feat
+  _is_interactive() { return 1; }
+  run box_launch_plain <<< "y"
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it at a terminal: cleat rm feat && cleat start feat"
+}
+
+@test "box image: the reaper does not ask the same recreate after the box question" {
+  box_setup
+  # A box without the reaper as well.
+  mock_docker_inspect '{"Init":false}'
+  run box_launch_plain <<< $'n\ny'
+  assert_success
+  assert_output --partial "Recreate $CN now?"
+  refute_output --partial "predates the zombie reaper"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+}
+
+@test "box image: cleat claude names an older box and never asks" {
+  box_setup
+  _resolve_config_drift "$CN" ""
+  run _box_image_branch "$CN" claude <<< "y"
+  assert_success
+  plain_output
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it once its sessions end: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+}
+
+# A stand-in first on the PATH that answers the two reads of an image spec,
+# the image's (WRAP_IMG_SPEC) and the box's own label read of cleat status
+# (WRAP_BOX_SPEC), and the launch's one inspect with the spec line
+# (WRAP_BOX_SPEC as its spec=). Every call is recorded as the stub records.
+# Everything else goes to the stub of the test tree.
+spec_wrapper() {
+  local real
+  real="$(command -v docker)"
+  mkdir -p "$TEST_TEMP/wrap"
+  cat > "$TEST_TEMP/wrap/docker" <<STUB
+#!/bin/bash
+case "\$1 \$4" in
+  'inspect {{index .Config.Labels "sh.cleat.image-spec"}}')
+    echo "docker \$*" >> "\$DOCKER_CALLS"; echo "\$WRAP_IMG_SPEC"; exit 0 ;;
+  'inspect {{range \$k, \$v := .Config.Labels}}{{if eq \$k "sh.cleat.image-spec"}}{{\$v}}{{end}}{{end}}')
+    echo "docker \$*" >> "\$DOCKER_CALLS"; echo "\$WRAP_BOX_SPEC"; exit 0 ;;
+  'inspect {{index .Config.Labels "sh.cleat.config-hash"}}{{"\\n"}}egress={{range \$k, \$v := .Config.Labels}}{{if eq \$k "sh.cleat.egress-hash"}}1{{end}}{{end}}{{"\\n"}}spec={{range \$k, \$v := .Config.Labels}}{{if eq \$k "sh.cleat.image-spec"}}{{\$v}}{{end}}{{end}}')
+    echo "docker \$*" >> "\$DOCKER_CALLS"; printf 'legacy\\negress=\\nspec=%s\\n' "\$WRAP_BOX_SPEC"; exit 0 ;;
+esac
+exec "$real" "\$@"
+STUB
+  chmod +x "$TEST_TEMP/wrap/docker"
+  PATH="$TEST_TEMP/wrap:$PATH"
+  export WRAP_IMG_SPEC="$_IMAGE_SPEC_VERSION" WRAP_BOX_SPEC="$_IMAGE_SPEC_VERSION"
+  # The readers of the image as the CLI has them: the setup of this file
+  # stands them in for the image branch's tests.
+  _image_spec_version() { docker inspect "$IMAGE_NAME" --format '{{index .Config.Labels "sh.cleat.image-spec"}}' 2>/dev/null || echo ""; }
+  _image_cleat_version() { echo ""; }
+  P="$TEST_TEMP/projects/p"
+  mkdir -p "$P"
+  PCN="$(container_name_for "$P")"
+  mock_docker_ps "$PCN"
+  mock_docker_ps_a "$PCN"
+  mkdir -p "$CLEAT_RUN_DIR/${PCN}/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/${PCN}/settings/settings.json"
+  # The reaper's read finds its reaper.
+  mock_docker_inspect '{"Init":true}'
+}
+
+@test "box image: cleat status names a box older than a current image, once, in plain text off a terminal" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  run cmd_status "$P"
+  assert_success
+  assert_line "  Box image: ● older than this release (recreate: cleat rm && cleat)"
+  run grep -c "sh.cleat.image-spec\"}}{{\$v}}" "$DOCKER_CALLS"
+  assert_output "1"
+  # On a terminal the same words, the label bold and no amber.
+  _is_tty() { return 0; }
+  run cmd_status "$P"
+  assert_output --partial "Box image:"
+  refute_output --partial $'\033[38;5;214m● older'
+  plain_output
+  assert_line "  Box image: ● older than this release (recreate: cleat rm && cleat)"
+}
+
+@test "box image: cleat status says nothing of a box that is current or of a local image that is older" {
+  spec_wrapper
+  run cmd_status "$P"
+  assert_success
+  refute_output --partial "Box image:"
+  WRAP_BOX_SPEC=4
+  WRAP_IMG_SPEC=4
+  run cmd_status "$P"
+  refute_output --partial "Box image:"
+  WRAP_IMG_SPEC=""
+  run cmd_status "$P"
+  refute_output --partial "Box image:"
+}
+
+@test "box image: the status row of a box with its own egress file never tells it to drop that file" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  : > "$_EGRESS_BOXES_DIR/$PCN"
+  run cmd_status "$P"
+  assert_line "  Box image: ● older than this release (recreate: cleat start on a terminal, then accept the recreate)"
+  refute_output --partial "cleat rm"
+}
+
+@test "box image: a launch of a box that is current makes the docker calls of the release before it" {
+  # Counted on the base f52aaa3 with the same stand-ins (its inspect answers
+  # two lines): a start 8, a resume 9, cleat claude 7 and cleat shell 4,
+  # each off a terminal with a running box. cleat status made 7 there and
+  # makes one inspect of the box more for its row.
+  spec_wrapper
+  check_for_update() { true; }
+  _host_clip_cmd() { echo ""; }
+  local v n want
+  for v in start:8 resume:9 claude:7 shell:4 status:8; do
+    : > "$DOCKER_CALLS"
+    ( "cmd_${v%%:*}" "$P" <<< "n" ) > /dev/null 2>&1 || true
+    n="$(grep -c '^docker' "$DOCKER_CALLS")"
+    want="${v#*:}"
+    run printf '%s %s' "${v%%:*}" "$n"
+    assert_output "${v%%:*} $want"
+  done
+}
+
+@test "box image: a start of a box that is older off a terminal names it and reads the image once more" {
+  spec_wrapper
+  check_for_update() { true; }
+  _host_clip_cmd() { echo ""; }
+  WRAP_BOX_SPEC=4
+  : > "$DOCKER_CALLS"
+  run cmd_start "$P"
+  plain_output
+  assert_line "  ▸ $PCN runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+  run grep -c '^docker' "$DOCKER_CALLS"
+  assert_output "9"
+  run grep -c '^docker inspect cleat --format {{index .Config.Labels "sh.cleat.image-spec"}}' "$DOCKER_CALLS"
+  assert_output "1"
+}
+
+@test "box image: cleat claude of an older box names it, asks nothing and execs the session" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  run cmd_claude "$P" <<< "y"
+  plain_output
+  assert_line "  ▸ $PCN runs on an older Cleat image. Recreate it once its sessions end: cleat rm && cleat"
+  refute_output --partial "Recreate $PCN now?"
+  run docker_calls
+  refute_output --partial "rm -f $PCN"
+  assert_output --partial "--dangerously-skip-permissions"
+}
+
+@test "box image: cleat shell of an older box says nothing of it and reads nothing more" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  : > "$DOCKER_CALLS"
+  run cmd_shell "$P"
+  refute_output --partial "older Cleat image"
+  run grep -c "sh.cleat.image-spec" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+# The flag every start-time question sets where it asks (P16 of the rulings
+# of the image design). Round Q's question sets it too.
+@test "box image: the approval questions of the project config set the flag of a launch's questions" {
+  _cfg_rows_p() { _CFG_ROWS=""; }
+  _cfg_box_caps_list() { :; }
+  _cfg_sec() { echo "git"; }
+  _cfg_fits() { return 0; }
+  _ui_drain() { :; }
+  _LAUNCH_ASKED=0
+  _cfg_ask_p "$TEST_TEMP/p" "$TEST_TEMP/c" 0 "" "" "" <<< "n" > /dev/null || true
+  run printf '%s' "$_LAUNCH_ASKED"
+  assert_output "1"
+  _cfg_rows_s() { _CFG_ROWS=""; _CFG_PL_N=1; }
+  _egress_fragment_resolution() { return 1; }
+  _LAUNCH_ASKED=0
+  _cfg_ask_s "$TEST_TEMP/p" 1 1 <<< "n" > /dev/null || true
+  run printf '%s' "$_LAUNCH_ASKED"
+  assert_output "1"
+}
+
+@test "box image: the egress line of the one inspect is still read with the spec line after it" {
+  _container_config_hash() { printf 'legacy-hash\negress=1\nspec=4\n'; }
+  container_exists() { return 0; }
+  _resolve_config_drift "$CN" ""
+  run printf '%s %s %s %s' "$_EG_BOX_LABEL_CN" "$_EG_BOX_LABEL" "$_BOX_SPEC_CN" "$_BOX_SPEC"
+  assert_output "$CN 1 $CN 4"
+}

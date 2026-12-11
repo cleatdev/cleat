@@ -19498,3 +19498,33 @@ PLANT
   assert_line --partial "plant2:2: cmd_describe:"
   assert_equal "${#lines[@]}" 1
 }
+
+# ─────────────────────────────────────────────────────────────────────────────
+# vNEXT (image round H): a box of another project stayed on the old image
+# after an upgrade and nobody said so. The refresh question reads the image on
+# the machine once a run, never a box's own image, so once one project had
+# refreshed it every other project's box kept its container on the old
+# content. The box's own sh.cleat.image-spec now rides the one inspect of a
+# launch and a start at a terminal asks to recreate it. The setup of this
+# file stands in _resolve_config_drift, so the CLI is sourced again.
+@test "regression vNEXT: a box of another project on the old image is not asked" {
+  source_cli
+  local cn="cleat-other-0f459ff8"
+  _container_config_hash() { printf 'legacy-hash\negress=\nspec=%s\n' "$(( _IMAGE_SPEC_VERSION - 1 ))"; }
+  container_exists() { return 0; }
+  is_running() { return 1; }
+  image_exists() { return 0; }
+  _is_tty() { return 0; }
+  _is_interactive() { return 0; }
+  _ui_drain() { :; }
+  # The image on the machine was refreshed by another project's start.
+  _image_spec_version() { echo "$_IMAGE_SPEC_VERSION"; }
+  _egress_refuse_before_recreate() { return 0; }
+  mock_docker_inspect '{"Init":true}'
+  _resolve_config_drift "$cn" ""
+  run _maybe_prompt_image_rebuild "$cn" <<< "y"
+  assert_success
+  assert_output --partial "was made from an older Cleat image"
+  run docker_calls
+  assert_output --partial "rm -f $cn"
+}

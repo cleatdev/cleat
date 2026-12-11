@@ -8688,6 +8688,7 @@ _cfg_ask_p() {                           # <prop> <copy> <changed> <env file nam
   # A key typed before the question was on the screen is no answer to it
   # (J5): the update offer, the news or a question before this one.
   _ui_drain
+  _LAUNCH_ASKED=1
   _ui_ask n "Trust this project's .cleat? ${DIM}(grants what it asks for above, approve once, undo with cleat untrust)${RESET}"
 }
 
@@ -8751,6 +8752,7 @@ _cfg_ask_s() {                           # <project> <changed> <number of comman
   fi
   printf '%s\n' "$text"
   _ui_drain
+  _LAUNCH_ASKED=1
   _ui_ask n "Run this project's setup commands? ${DIM}(runs once per container; approve once, undo with cleat untrust)${RESET}"
 }
 
@@ -9871,9 +9873,13 @@ compute_config_fingerprint() {
 # `egress=`. It rides the one inspect every launch of an existing box already
 # makes, so the egress gate learns it at no docker call of its own
 # (_resolve_config_drift takes the line off again).
+# A third and last line is the box's own sh.cleat.image-spec: `spec=<label>`,
+# empty when the box has none. A container carries its image's labels from
+# its create on and keeps them when the name moves to another image, so this
+# is the content the box was made from (concept/24, the check of a box).
 _container_config_hash() {
   local cname="$1"
-  docker inspect "$cname" --format '{{index .Config.Labels "sh.cleat.config-hash"}}{{"\n"}}egress={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}1{{end}}{{end}}' 2>/dev/null || echo ""
+  docker inspect "$cname" --format '{{index .Config.Labels "sh.cleat.config-hash"}}{{"\n"}}egress={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}1{{end}}{{end}}{{"\n"}}spec={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.image-spec"}}{{$v}}{{end}}{{end}}' 2>/dev/null || echo ""
 }
 
 # Read Cleat version stored on the Docker image label
@@ -10535,15 +10541,32 @@ _notice_box() {
 # 1 once a terminal declined this process's recreate prompt, so the egress
 # gate does not ask the same question again (5.6 row three).
 _CONFIG_DRIFT_DECLINED=0
+# The box's own image spec as this launch read it (_container_config_hash):
+# _BOX_SPEC_CN names the box it is of, empty when nothing was read or the box
+# is gone. _BOX_SPEC is the label as the box carries it, checked where used.
+_BOX_SPEC_CN=""
+_BOX_SPEC=""
+# 1 once a question of this launch was asked before a session: the approval
+# questions of the project config, the drift question and the box question
+# of the image. The box question is never asked beside another one. A new
+# start-time question sets it where it asks.
+_LAUNCH_ASKED=0
 _resolve_config_drift() {
   local cname="$1"
   local project="${2:-}"
   _EGRESS_FP_CAGED=0
+  _BOX_SPEC_CN=""
+  _BOX_SPEC=""
 
   container_exists "$cname" || return 0
 
   local stored_hash current_hash
   stored_hash="$(_container_config_hash "$cname")"
+  # The last line is the box's image spec. Taken off first, so the egress
+  # line below is the last one again. A reply without it reads nothing.
+  case "$stored_hash" in
+    *$'\n'"spec="*) _BOX_SPEC="${stored_hash##*$'\n'spec=}"; _BOX_SPEC_CN="$cname"; stored_hash="${stored_hash%$'\n'spec=*}" ;;
+  esac
   # The same read says whether the box carries the egress label. Kept for the
   # gate and the checks before a teardown, which then ask Docker nothing more.
   _EG_BOX_LABEL_CN=""
@@ -10599,8 +10622,10 @@ _resolve_config_drift() {
       _eg_refresh=1
       _REBUILD_PROMPTED=1
       _ui_say info "The cleat image predates the egress relay, so the recreate refreshes it first ${DIM}(downloads the prebuilt v${VERSION}, or builds it locally)${RESET}"
+      _LAUNCH_ASKED=1
       _ui_ask y "Refresh the image and recreate ${BOLD}${cname}${RESET} now?" || _yes=0
     else
+      _LAUNCH_ASKED=1
       _ui_ask y "Recreate ${BOLD}${cname}${RESET} now?" || _yes=0
     fi
     if [ "$_yes" = 1 ]; then
@@ -10620,6 +10645,8 @@ _resolve_config_drift() {
       _egress_stop "$cname"
       _egress_teardown "$cname" keep || true
       _account_wipe_run_dir "${cname}"
+      # The box is gone: what this launch read of it is of no box now.
+      _BOX_SPEC_CN=""
       success "Removed ${BOLD}${cname}${RESET}."
       return 0
     fi
@@ -10657,8 +10684,17 @@ _resolve_config_drift() {
 _REBUILD_PROMPTED=0
 _maybe_prompt_image_rebuild() {
   local cname="$1"
-  _is_tty || return 0
   [[ "$_REBUILD_PROMPTED" == "1" ]] && return 0
+  if _is_tty; then _image_rebuild_branch "$cname"; fi
+  [[ "$_REBUILD_PROMPTED" == "1" ]] && return 0
+  _box_image_branch "$cname"
+  return 0
+}
+
+# The branch of the local image, on a terminal: today's question.
+_IMG_SPEC_SEEN=""
+_image_rebuild_branch() {
+  local cname="$1"
   image_exists || return 0
 
   # Resolve the local image's content spec. Newer images carry an explicit
@@ -10677,6 +10713,8 @@ _maybe_prompt_image_rebuild() {
       stored_spec=0
     fi
   fi
+  # What the box branch after this one would work out again.
+  _IMG_SPEC_SEEN="$stored_spec"
   # Guard a malformed label, then prompt only when the image content is strictly
   # older than what this CLI ships. Equal (current) or greater (a dev image
   # pulled ahead of the CLI) never nags. The 10# forces base 10 so a tampered
@@ -10709,6 +10747,220 @@ _maybe_prompt_image_rebuild() {
       _account_wipe_run_dir "${cname}"
     fi
   fi
+}
+
+# ── The box's own image ─────────────────────────────────────────────────────
+# A box keeps the container it was made from. Once one project refreshed the
+# image on the machine, the boxes of every other project stayed on the old
+# content and nobody said so. The box's own sh.cleat.image-spec rides the one
+# inspect a launch already makes (_container_config_hash), so this check adds
+# no docker call to a launch whose box is current. It speaks only when the
+# image on the machine is itself current (a recreate could not help
+# otherwise, and the line would come back for ever) and the box is older.
+# A box with no spec label is not known and stays silent: the version label of
+# a container is the CLI's at its create, never the image's. Nothing the box
+# can write is read.
+#
+# Where a person is at a terminal it asks once, default yes, and a yes
+# recreates the box the way the image question's yes does, without a pull.
+# Where it cannot ask, one info line says it: off a terminal (L-OFF), after a
+# remembered no or beside another question of the launch (L-KEPT), with a live
+# session or forward in the box (L-LIVE). Nothing amber: the box works.
+#
+# A no is remembered in the box's host-only run dir (image-declined: the key,
+# then how often the line after it was shown), for this box and this spec.
+# The line after it is shown on three launches at most, then only cleat
+# status says it. A box with its own egress file has no verb that recreates
+# it and keeps that file but this question, so its no is remembered for the
+# CLI's release: the next release asks again.
+#
+# A fork box is never recreated here (cleat status says it). The question of
+# the reaper does not ask the same recreate again after this one.
+
+# Whether the image on the machine is at least _IMAGE_SPEC_VERSION, worked
+# out as the image branch does: its spec label, else its version label
+# against _IMAGE_SPEC_INTRO_VERSION. No image or no label: not current.
+_image_spec_is_current() {
+  local _is="$_IMG_SPEC_SEEN" _iv
+  if [ -z "$_is" ]; then
+    _is="$(_image_spec_version)"
+    if [ -z "$_is" ]; then
+      _iv="$(_image_cleat_version)"
+      [ -n "$_iv" ] || return 1
+      if _version_ge "$_iv" "$_IMAGE_SPEC_INTRO_VERSION"; then _is=1; else _is=0; fi
+    fi
+  fi
+  case "$_is" in ''|*[!0123456789]*) return 1 ;; esac
+  [ "${#_is}" -le 9 ] || return 1
+  [ "$((10#$_is))" -ge "$((10#$_IMAGE_SPEC_VERSION))" ]
+}
+
+# Whether <spec> as a box carries it is a number below _IMAGE_SPEC_VERSION.
+_box_spec_older() {                      # <spec>
+  case "$1" in ''|*[!0123456789]*) return 1 ;; esac
+  [ "${#1}" -le 9 ] || return 1
+  [ "$((10#$1))" -lt "$((10#$_IMAGE_SPEC_VERSION))" ]
+}
+
+# The key a no is remembered by: the spec this CLI ships, or for a box with
+# its own egress file (<own> 1) this CLI's release as one number.
+_box_image_memo_key() {                  # <own>
+  local v="${VERSION%%[-+]*}" a b c
+  if [ "$1" != 1 ]; then printf '%s' "$((10#$_IMAGE_SPEC_VERSION))"; return 0; fi
+  a="${v%%.*}"; v="${v#*.}"
+  b="${v%%.*}"; c="${v#*.}"
+  case "$a$b$c" in ''|*[!0123456789]*) printf '0'; return 0 ;; esac
+  printf '%s' "$(( 10#$a * 1000000 + 10#$b * 1000 + 10#$c ))"
+}
+
+# The remembered no of <cname> into _BIM_KEY and _BIM_COUNT, both digits, by
+# builtins. Empty _BIM_KEY when there is none, when the run dir or the file
+# is a link or when what it holds is not two numbers.
+_box_image_memo_read() {                 # <cname>
+  local d="$CLEAT_RUN_DIR/$1" k="" c=""
+  _BIM_KEY=""
+  _BIM_COUNT=0
+  if [ -L "$d" ] || [ -L "$d/image-declined" ]; then return 0; fi
+  [ -f "$d/image-declined" ] || return 0
+  { IFS= read -r k; IFS= read -r c; } < "$d/image-declined" 2>/dev/null || true
+  case "$k" in ''|*[!0123456789]*) return 0 ;; esac
+  case "$c" in ''|*[!0123456789]*) return 0 ;; esac
+  [ "${#k}" -le 9 ] && [ "${#c}" -le 9 ] || return 0
+  _BIM_KEY="$((10#$k))"
+  _BIM_COUNT="$((10#$c))"
+  return 0
+}
+
+# Remember a no of <cname> by <key>, the line after it shown <count> times.
+# Through the run dir's link checks, by builtins, never through a link.
+_box_image_memo_write() {                # <cname> <key> <count>
+  local d="$CLEAT_RUN_DIR/$1"
+  if [ -L "$d" ] || [ -L "$d/image-declined" ]; then return 0; fi
+  mkdir -p "$d" 2>/dev/null || return 0
+  [ -L "$d" ] && return 0
+  [ -d "$d/image-declined" ] && return 0
+  ( umask 077; printf '%s\n%s\n' "$2" "$3" > "$d/image-declined" ) 2>/dev/null || true
+  return 0
+}
+
+# The one line where the question is not asked: <kind> off, kept or live.
+_box_image_say() {                       # <kind> <cname> <own> <remembered>
+  local head="${BOLD}${2}${RESET} runs on an older Cleat image." tail
+  if [ "$3" = 1 ]; then
+    if [ "$4" = 1 ]; then
+      tail="The next release offers the recreate again."
+    else
+      tail="A start at a terminal offers the recreate."
+    fi
+  else
+    case "$1" in
+      off) tail="Recreate it at a terminal: $(_egress_recreate_words "$2")" ;;
+      live) tail="Recreate it once its sessions end: $(_egress_recreate_words "$2")" ;;
+      *) tail="Recreate when ready: $(_egress_recreate_words "$2")" ;;
+    esac
+  fi
+  _ui_say info "${head} ${tail}"
+}
+
+# The row of cleat status for a box made from an older image while the image
+# on the machine is current: one inspect of the box, the image's own read
+# only when the box is older. Its remedy is the box's own recreate words,
+# which never uncage a box caged by its own egress file. Not amber: the box
+# works. Off a terminal the same text without colour.
+_status_box_image_row() {                # <cname>
+  local sp words
+  sp="$(docker inspect "$1" --format '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.image-spec"}}{{$v}}{{end}}{{end}}' 2>/dev/null)" || return 0
+  _box_spec_older "$sp" || return 0
+  _image_spec_is_current || return 0
+  if _is_tty; then
+    words="$(_egress_recreate_words "$1")"
+    echo -e "  ${BOLD}Box image:${RESET} ● older than this release ${DIM}(recreate: ${words}${DIM})${RESET}"
+  else
+    words="$(BOLD=""; RESET=""; _egress_recreate_words "$1")"
+    printf '  Box image: ● older than this release (recreate: %s)\n' "$words"
+  fi
+}
+
+# The branch of the box. <via> claude prints the line and never asks.
+_box_image_branch() {                    # <cname> [claude]
+  local cname="$1" via="${2:-}" spec own=0 key mem=0
+  [ -n "$cname" ] && [ "$_BOX_SPEC_CN" = "$cname" ] || return 0
+  spec="$_BOX_SPEC"
+  # Once a run: a later call (cmd_run after a recreate) reads nothing.
+  _BOX_SPEC_CN=""
+  _box_spec_older "$spec" || return 0
+  _image_spec_is_current || return 0
+  _box_is_fork "$cname" 2>/dev/null && return 0
+  if [ -e "$_EGRESS_BOXES_DIR/$cname" ] || [ -L "$_EGRESS_BOXES_DIR/$cname" ]; then own=1; fi
+  key="$(_box_image_memo_key "$own")"
+  _box_image_memo_read "$cname"
+  if [ -n "$_BIM_KEY" ] && [ "$_BIM_KEY" = "$key" ]; then mem=1; fi
+  if [ "$via" = claude ]; then
+    _box_image_say live "$cname" "$own" "$mem"
+    return 0
+  fi
+  if ! _is_interactive; then
+    _box_image_say off "$cname" "$own" "$mem"
+    return 0
+  fi
+  if [ "$mem" = 1 ]; then
+    if [ "$_BIM_COUNT" -lt 3 ]; then
+      _box_image_memo_write "$cname" "$key" "$((_BIM_COUNT + 1))"
+      _box_image_say kept "$cname" "$own" 1
+    fi
+    return 0
+  fi
+  if [ "$_LAUNCH_ASKED" = 1 ]; then
+    _box_image_say kept "$cname" "$own" 0
+    return 0
+  fi
+  # Paid on this path alone: no session and no forward is stopped under it.
+  if _box_has_live_forward "$cname" || { is_running "$cname" && _box_has_live_agent "$cname"; }; then
+    _box_image_say live "$cname" "$own" 0
+    return 0
+  fi
+  # A yes removes the box, so a refusal the launch would meet comes first.
+  _egress_refuse_before_recreate "$cname" || exit 1
+  _REBUILD_PROMPTED=1
+  _INIT_RECREATE_PROMPTED=1
+  _LAUNCH_ASKED=1
+  echo ""
+  _ui_say info "Box ${BOLD}${cname}${RESET} was made from an older Cleat image"
+  _ui_say echo -e "    Recreating it puts this release's image under it."
+  _ui_say echo -e "    The project, the login and the conversations stay."
+  if [ "${_SETUP_TRUSTED:-0}" = 1 ]; then
+    _ui_say echo -e "    What was installed or updated in the box goes and its [setup] runs again."
+  else
+    _ui_say echo -e "    What was installed or updated in the box goes."
+  fi
+  # A key typed before the question was on the screen is no answer to it.
+  _ui_drain
+  if _ui_ask y "Recreate ${BOLD}${cname}${RESET} now?"; then
+    # The caged create needs the gateway image and refuses a pull that
+    # fails. Made local now, that refusal keeps the box.
+    if [ "$_EG_BEFORE_CAGED" = 1 ]; then _egress_gateway_image_ensure || exit 1; fi
+    _ui_say info "Recreating ${BOLD}${cname}${RESET} on the current image."
+    is_running "$cname" && { docker stop "$cname" > /dev/null 2>&1 || true; }
+    _egress_stop "$cname"
+    _egress_teardown "$cname" keep || true
+    _account_wipe_run_dir "${cname}"
+    echo ""
+    return 0
+  fi
+  if [ "$_UI_ASK_EOF" = 1 ]; then
+    # The end of input is no answer: nothing is remembered.
+    echo ""
+    echo ""
+    return 0
+  fi
+  _box_image_memo_write "$cname" "$key" 0
+  if [ "$own" = 1 ]; then
+    _ui_say info "Kept ${BOLD}${cname}${RESET}. The next release offers the recreate again."
+  else
+    _ui_say info "Kept ${BOLD}${cname}${RESET}. Recreate when ready: $(_egress_recreate_words "$cname")"
+  fi
+  echo ""
+  return 0
 }
 
 # Reaper drift: containers created before Cleat passed --init have `su` as
@@ -32507,6 +32759,9 @@ cmd_claude() {
   # Config drift: prompt to recreate. If accepted the container is gone, so
   # call cmd_run to rebuild it before attaching.
   _resolve_config_drift "$cname" "$project"
+  # A box on an older image is named, never asked: this verb reaches a
+  # running box that may hold a session.
+  _box_image_branch "$cname" claude
   if ! container_exists "$cname"; then
     cmd_run "$project"
   fi
@@ -32709,8 +32964,10 @@ cmd_status() {
     if [[ "$_zombies" =~ ^[0-9]+$ ]] && (( _zombies > 0 )); then
       echo -e "  ${BOLD}Zombies:${RESET}   ${AMBER}● ${_zombies} unreaped${RESET} ${DIM}(recreate the box to get the --init reaper: cleat rm && cleat)${RESET}"
     fi
+    _status_box_image_row "$cname"
   elif container_exists "$cname"; then
     echo -e "  ${BOLD}Status:${RESET}    ${YELLOW}● stopped${RESET}"
+    _status_box_image_row "$cname"
   elif [[ -n "$_CLEAT_DOCKER_LOST" ]]; then
     # Installed, out of reach: main has said where.
     echo -e "  ${BOLD}Status:${RESET}    ${AMBER}● Docker out of reach${RESET}"

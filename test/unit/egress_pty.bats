@@ -1524,7 +1524,9 @@ SH
   # PENDIN, so no test here can see the echo. What is held is the order of
   # the calls: the saved modes, then echo off and key mode in one change,
   # then the read, then the saved modes back. stty and dd are recorded on
-  # their way to the real ones.
+  # their way to the real ones. The process's one read of the terminal's
+  # modes (_restore_terminal save), which the first drain would take, is
+  # taken before the record starts.
   _pty_setup
   local bin="$TEST_TEMP/drain-bin" log="$TEST_TEMP/drain.log" real
   mkdir -p "$bin"
@@ -1538,6 +1540,7 @@ source "$CLI"
 printf 'one> '
 IFS= read -rsn1 k
 printf '\n'
+_restore_terminal save
 : > "$log"
 _ui_drain
 printf 'ask> '

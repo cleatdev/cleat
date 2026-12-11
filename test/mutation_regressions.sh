@@ -32896,6 +32896,66 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v6_offer_held_by_the_flag" "box image: a no at the box question holds back the egress recreate offer" "$CLI" "$IMAGE_REBUILD_BATS"
 
+# P33: the modes are never read while the kit's own change is in force. A
+# read with the kit's echo off or a screen open refuses and stays open.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+}
+SED
+try "w1_guard_echo_off" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
+try "w1_guard_echo_off_later_read" "a later read takes the modes" "$CLI" "$TERMINAL_UX_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ON:-0}" = 1 \] && return 0$/d
+}
+SED
+try "w1_guard_screen_open" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
+
+# The kit's flag of its own echo off: set where it switches the echo off,
+# cleared where it puts it back.
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_off() {$/,/^}$/{
+  /^  _UI_ECHO_OFF=1$/d
+}
+SED
+try "w1_flag_set" "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" "$CLI" "$TERMINAL_UX_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_ui_echo_restore() {/,/^}$/{
+  /^  _UI_ECHO_OFF=0$/d
+}
+SED
+try "w1_flag_cleared" "a later read takes the modes" "$CLI" "$TERMINAL_UX_BATS"
+
+# The break of the check: the save before the hold of the news deleted. With
+# the guard the walk still ends with the modes it found. With the guard out
+# too the drain under the hold took the echo off and the end put it back.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+  /^    \[ "[$]{_UI_ON:-0}" = 1 \] && return 0$/d
+}
+/^_maybe_hold_release_news() {$/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "w1_hold_save_and_guard" "terminal pty: modes a person set survive the hold of the release news and a session" "$CLI" "$TERMINAL_UX_BATS"
+
+# The same for the save in _ui_open: a read under the open screen took the
+# echo off once the guard was out too.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]{_UI_ECHO_OFF:-0}" = 1 \] && return 0$/d
+  /^    \[ "[$]{_UI_ON:-0}" = 1 \] && return 0$/d
+}
+/^_ui_open() {/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "w1_open_save_and_guard" "terminal: a screen whose questions read the modes under it leaves a terminal that echoes" "$CLI" "$TERMINAL_UX_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

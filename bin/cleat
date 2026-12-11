@@ -1567,6 +1567,16 @@ _cleanup_spin() {
 # fields with colons, or gfmt1: and names with =), so only its characters
 # are checked. `stty sane` stays for when nothing was read, the read gave
 # nothing usable or the saved modes were refused.
+#
+# A read never takes cleat's own change. While the screen kit has the echo
+# switched off (_UI_ECHO_OFF) or a screen open (_UI_ON) the read refuses: it
+# reads nothing and is not the one read of the process, so a later read at a
+# clean moment (the exec of a session) still takes the modes. Until 2026-12
+# only the order of two calls kept the first read before the kit's change.
+# With one call gone the drain under the news hold read the modes with the
+# echo off, the end put those back and the shell was left without echo.
+# Where no later read comes nothing is saved and the end runs stty sane,
+# which leaves a terminal that echoes.
 _TERM_MODES=""
 _TERM_MODES_READ=0
 _TERM_DEV=/dev/tty
@@ -1574,6 +1584,8 @@ _restore_terminal() {
   local m=""
   if [ "${1:-}" = save ]; then
     [ "$_TERM_MODES_READ" = 1 ] && return 0
+    [ "${_UI_ECHO_OFF:-0}" = 1 ] && return 0
+    [ "${_UI_ON:-0}" = 1 ] && return 0
     _TERM_MODES_READ=1
     _is_tty || return 0
     m="$( { stty -g <"$_TERM_DEV"; } 2>/dev/null)" || m=""
@@ -1687,6 +1699,9 @@ _UI_OLD_EXIT=""
 _UI_EXIT_SET=0
 # The terminal's state as _ui_echo_off found it. Empty when nothing is saved.
 _UI_STTY=""
+# 1 from _ui_echo_off on a terminal to _ui_echo_restore: the echo is off by
+# the kit's own change, so no read of the modes may take it.
+_UI_ECHO_OFF=0
 # The frame being built and its line count.
 _UI_F=""
 _UI_N=0
@@ -1887,6 +1902,7 @@ _ui_echo_off() {
   if [[ -z "${_UI_STTY:-}" ]]; then
     _UI_STTY="$(stty -g 2>/dev/null || true)"
   fi
+  _UI_ECHO_OFF=1
   stty -echo 2>/dev/null || true
   return 0
 }
@@ -1898,6 +1914,7 @@ _ui_echo_restore() {                     # [keep]
   else
     stty echo 2>/dev/null || true
   fi
+  _UI_ECHO_OFF=0
   [ "${1:-}" = keep ] || _UI_STTY=""
   return 0
 }

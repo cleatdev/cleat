@@ -1403,6 +1403,89 @@ RESET_BYTES=$'\033[?1049l\033[?2004l\033[?1000l\033[?1002l\033[?1003l\033[?1006l
   assert_output ""
 }
 
+# A stand-in stty that keeps the terminal's state: -g answers it, -echo
+# switches the echo off, echo and sane switch it on, a string of modes is put
+# in place. One call a line in $TEST_TEMP/stty.
+STTY_ON="500:5:bf:8a3b:3:1c:7f:15:4:0:1:0:11:13:1a:0:12:f:17:16:0:0"
+STTY_OFF="500:5:bf:8a33:3:1c:7f:15:4:0:1:0:11:13:1a:0:12:f:17:16:0:0"
+stty_modes_standin() {
+  STTY_CUR="$STTY_ON"
+  : > "$TEST_TEMP/stty"
+  stty() {
+    echo "$*" >> "$TEST_TEMP/stty"
+    case "${1:-}" in
+      -g) printf '%s\n' "$STTY_CUR" ;;
+      -echo) STTY_CUR="$STTY_OFF" ;;
+      echo|sane) STTY_CUR="$STTY_ON" ;;
+      *) STTY_CUR="$1" ;;
+    esac
+    return 0
+  }
+  _TERM_DEV="$TEST_TEMP/tty"
+  : > "$_TERM_DEV"
+  _is_tty() { return 0; }
+  _TERM_MODES=""
+  _TERM_MODES_READ=0
+  _UI_STTY=""
+  _UI_ECHO_OFF=0
+}
+
+@test "terminal: a read of the modes while the kit has the echo off or a screen open reads nothing" {
+  stty_modes_standin
+  _ui_echo_off
+  : > "$TEST_TEMP/stty"
+  _restore_terminal save
+  run cat "$TEST_TEMP/stty"
+  assert_output ""
+  assert_equal "$_TERM_MODES" ""
+  # The refused read is not the one read of the process.
+  assert_equal "$_TERM_MODES_READ" 0
+  # With nothing read the end runs stty sane: a terminal that echoes.
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_output "sane"
+  assert_equal "$STTY_CUR" "$STTY_ON"
+  # The same under an open screen with the echo on.
+  stty_modes_standin
+  _UI_ON=1
+  _restore_terminal save
+  _UI_ON=0
+  run cat "$TEST_TEMP/stty"
+  assert_output ""
+  assert_equal "$_TERM_MODES_READ" 0
+}
+
+@test "terminal: after a read refused under the kit's echo off a later read takes the modes" {
+  stty_modes_standin
+  _ui_echo_off
+  _restore_terminal save
+  _ui_echo_restore
+  : > "$TEST_TEMP/stty"
+  _restore_terminal save
+  assert_equal "$_TERM_MODES" "$STTY_ON"
+  assert_equal "$_TERM_MODES_READ" 1
+  # The end puts back the modes with the echo on.
+  _restore_terminal
+  run cat "$TEST_TEMP/stty"
+  assert_line --index 0 "-g"
+  assert_line --index 1 "$STTY_ON"
+  assert_equal "$STTY_CUR" "$STTY_ON"
+}
+
+@test "terminal: a screen whose questions read the modes under it leaves a terminal that echoes" {
+  # A question or a drain under an open screen asks for the read. Whatever
+  # the opener read, the end of the session never puts back the echo off.
+  stty_modes_standin
+  _ui_terminal() { return 0; }
+  _ui_open egress > /dev/null
+  _restore_terminal save
+  _ui_close keep > /dev/null
+  _restore_terminal
+  assert_equal "$STTY_CUR" "$STTY_ON"
+  run grep -c -- "^$STTY_OFF\$" "$TEST_TEMP/stty"
+  assert_output "0"
+}
+
 @test "terminal: cleat status reads no modes of the terminal" {
   stty_standin "500:5:bf"
   mkdir -p "$TEST_TEMP/project"
@@ -1457,6 +1540,27 @@ RESET_BYTES=$'\033[?1049l\033[?2004l\033[?1000l\033[?1002l\033[?1003l\033[?1006l
   assert_success
   run pty_frame end
   assert_output --partial "MODES KEPT"
+  assert_output --partial "FLOW CONTROL OFF"
+  run pty_verdict
+  assert_output "exit 0, terminal sane"
+}
+
+# The first start after an update holds the release news for one key before
+# the session. The hold switches the echo off and drains typed-ahead keys
+# with it off, so no read of the modes may happen there: the end would put
+# the echo off back and leave the shell deaf. No seed of the news, so it
+# holds.
+@test "terminal pty: modes a person set survive the hold of the release news and a session" {
+  _pty_setup
+  PTY_CLI=bash
+  run pty_walk 24x80 -c 'o="$(stty -g)"; stty -ixon erase "^H"; a="$(stty -g)"; "$0" start; b="$(stty -g)"; if [ "$a" = "$b" ]; then echo "MODES KEPT"; else echo "MODES CHANGED"; fi; case " $(stty -a | tr ";" " ") " in *" -echo "*) echo "ECHO OFF" ;; *) echo "ECHO ON" ;; esac; case " $(stty -a | tr ";" " ") " in *" -ixon "*) echo "FLOW CONTROL OFF" ;; *) echo "FLOW CONTROL ON" ;; esac; stty "$o"' "$CLI" -- 'wait:any key' 'key:x' 'wait:FLOW CONTROL' exit
+  assert_success
+  # The hold was met (its step waited for it) and took its line away again.
+  run pty_frame end
+  assert_output --partial "New in v"
+  assert_output --partial "Session ended"
+  assert_output --partial "MODES KEPT"
+  assert_output --partial "ECHO ON"
   assert_output --partial "FLOW CONTROL OFF"
   run pty_verdict
   assert_output "exit 0, terminal sane"

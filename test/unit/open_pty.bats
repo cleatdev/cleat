@@ -101,12 +101,11 @@ _open_pty_shell() {
   export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/execs"
   export OPEN_EXEC_PIDS="$TEST_TEMP/pids" OPEN_EXEC_ID="$OPEN_CID"
   export OPEN_EXEC_PROG="$_OPEN_BOX_PY" OPEN_EXEC_PORT="$BP"
-  # cleat shell ends with `stty sane` (_restore_terminal), which is not the
-  # mode a pty starts in, so the walk's rule of a terminal left as it was
-  # found would fail on a part of cleat shell this test is not about. bash
-  # runs it here, keeping the modes it found and putting them back after.
-  PTY_CLI=bash
-  pty_walk 24x80 -c 'm="$(stty -g)"; "$0" shell; rc=$?; stty "$m"; exit "$rc"' "$CLI" \
+  # cleat shell puts back the modes it read before its exec
+  # (_restore_terminal), so the walk's rule of a terminal left as it was found
+  # holds that too. Until 2026-12 it ended with `stty sane` and a bash around
+  # it here put the pty's own modes back.
+  pty_walk 24x80 shell \
     -- 'wait:SHELL READY' 'key:exit<ENTER>' exit > "$TEST_TEMP/walk.out" 2>&1 3>&- &
   WALK=$!
   echo "$WALK" >> "$KILLS"
@@ -169,6 +168,7 @@ _open_pty_shell_ends() {
   (
     PTY_JSON="$TEST_TEMP/open.json"
     PTY_TAPE="$TEST_TEMP/open.tape"
+    PTY_CLI=bash
     pty_walk 24x80 -c '"$0" open --no-browser "$1"; echo OPEN RETURNED; read -r x' "$CLI" "$BP" \
       -- 'wait:OPEN RETURNED' hangup exit
   ) > "$TEST_TEMP/open-walk.out" 2>&1 3>&- || rc=$?

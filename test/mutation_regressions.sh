@@ -32956,6 +32956,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "w1_open_save_and_guard" "terminal: a screen whose questions read the modes under it leaves a terminal that echoes" "$CLI" "$TERMINAL_UX_BATS"
 
+# P35: the walk of cleat shell in open_pty.bats runs cleat itself, with no
+# bash around it that put the pty's modes back, so it holds the put back of
+# the shell too.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      stty "[$]_TERM_MODES" || stty sane$@      stty sane@
+}
+SED
+try "w3_open_pty_shell_modes" "the last session of the box ends, its terminal says the forward closed" "$CLI" "$OPEN_PTY_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -1786,7 +1786,7 @@ STUB
   printf '' > "$DOCKER_MOCK_DIR/ps_output"
   printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
   printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
-  # The one inspect of the launch for the box, and the image's spec label.
+  # The one inspect of the launch for the box and the image's spec label.
   mock_docker_inspect_field "$cname" "$T_CFGHASH" "legacy-hash\negress=\nspec=$(( spec - 1 ))"
   mock_docker_inspect_field cleat '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec"
 

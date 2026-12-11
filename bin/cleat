@@ -10756,12 +10756,12 @@ _image_rebuild_branch() {
 # inspect a launch already makes (_container_config_hash), so this check adds
 # no docker call to a launch whose box is current. It speaks only when the
 # image on the machine is itself current (a recreate could not help
-# otherwise, and the line would come back for ever) and the box is older.
+# otherwise: the line would come back for ever) and the box is older.
 # A box with no spec label is not known and stays silent: the version label of
 # a container is the CLI's at its create, never the image's. Nothing the box
 # can write is read.
 #
-# Where a person is at a terminal it asks once, default yes, and a yes
+# Where a person is at a terminal it asks once, default yes. A yes
 # recreates the box the way the image question's yes does, without a pull.
 # Where it cannot ask, one info line says it: off a terminal (L-OFF), after a
 # remembered no or beside another question of the launch (L-KEPT), with a live
@@ -29825,7 +29825,7 @@ EOF
 # the session answers -1 until the relay's next beat. No answer is no reading
 # either (_egress_shim_stale).
 # A gateway that is stopped, missing or displaced at the end of the session is
-# why its requests failed, and nothing inside the box says so: the relay's
+# why its requests failed. Nothing inside the box says so: the relay's
 # answer to a tool is an empty reply. Its own row of cleat egress status is
 # printed here in the same words then, only while the box itself runs. A
 # gateway stopped with its box (a cleat stop from another terminal) or missing

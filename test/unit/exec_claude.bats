@@ -1038,7 +1038,7 @@ STUB
   t0="$(date +%s)"
   _emd_exec_env test-ctr
   t1="$(date +%s)"
-  # The read was made, and it was cut at the bound of one second (a margin of
+  # The read was made. It was cut at the bound of one second (a margin of
   # four for a loaded machine), never the thirty the stand-in holds.
   run test -e "$TEST_TEMP/env-read"
   assert_success

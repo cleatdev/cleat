@@ -771,7 +771,7 @@ box_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo
 
 # A stand-in first on the PATH that answers the two reads of an image spec,
 # the image's (WRAP_IMG_SPEC) and the box's own label read of cleat status
-# (WRAP_BOX_SPEC), and the launch's one inspect with the spec line
+# (WRAP_BOX_SPEC) and the launch's one inspect with the spec line
 # (WRAP_BOX_SPEC as its spec=). Every call is recorded as the stub records.
 # Everything else goes to the stub of the test tree.
 spec_wrapper() {

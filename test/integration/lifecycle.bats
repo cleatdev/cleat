@@ -434,8 +434,8 @@ EOF
 # setup_file back under the name.
 
 # The image this tree built, under a second name with the spec label a build
-# of cleat gives it (the plain build of setup_file gives none), and a derived
-# image one spec lower under cleat.
+# of cleat gives it (the plain build of setup_file gives none). Then a
+# derived image one spec lower goes under cleat.
 _older_image_under_the_name() {
   local spec
   spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "$CLI")"

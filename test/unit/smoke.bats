@@ -4515,6 +4515,7 @@ _smoke_wd_verb() {
   run _smoke_wd_verb "~Wrote the approved version back to .cleat" trust --revert --yes
   assert_success
   run _smoke_wd_verb 1 untrust
+  assert_success
   run _smoke_wd_verb 1 upgrade-claude
   assert_success
   run _smoke_wd_verb 0 ps

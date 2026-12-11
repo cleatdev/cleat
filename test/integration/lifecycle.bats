@@ -469,6 +469,8 @@ _current_image_back_under_the_name() {
   assert_success
   _current_image_back_under_the_name
   run _portable_timeout 180 "$CLI" start < /dev/null
+  # The words without their colours.
+  run printf '%s' "$(printf '%s' "$output" | LC_ALL=C sed $'s/\033\\[[0-9;]*m//g')"
   assert_output --partial "$cname runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
   refute_output --partial "Recreate $cname now?"
   assert_output --partial "Claude launched"

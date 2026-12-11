@@ -610,6 +610,53 @@ box_launch_plain() {
   refute_output --partial "rm -f $CN"
 }
 
+# A marker of a session in the box, as cleat shell writes it, for <pid>.
+box_shell_marker() {                     # <pid>
+  mkdir -p "$CLEAT_RUN_DIR/$CN"
+  printf 'kind=shell\ngen=1\n' > "$CLEAT_RUN_DIR/$CN/.attached.$1"
+}
+
+# A pid that is gone: a child already waited for.
+box_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo "$p"; }
+
+@test "box image: a shell of cleat shell open in the box holds the question back, a stale marker does not" {
+  box_setup
+  is_running() { return 0; }
+  # No Claude process in the box: only the shell a cleat shell opened.
+  mock_docker_top "UID PID PPID C STIME TTY TIME CMD" "1000 1 0 0 10:00 ? 00:00:00 /sbin/docker-init -- sleep infinity" "1000 20 0 0 10:00 pts/0 00:00:00 bash"
+  # The parent of this test lives as long as the test does.
+  box_shell_marker "$PPID"
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it once its sessions end: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "stop $CN"
+  refute_output --partial "rm -f $CN"
+  # The marker of a session that ended without its cleanup holds nothing back.
+  rm -f "$CLEAT_RUN_DIR/$CN/.attached.$PPID"
+  box_shell_marker "$(box_dead_pid)"
+  run box_launch_plain <<< "y"
+  assert_success
+  assert_output --partial "Recreate $CN now?"
+  run docker_calls
+  assert_output --partial "rm -f $CN"
+}
+
+@test "box image: cleat claude beside an open shell of the box names it and stops nothing" {
+  box_setup
+  is_running() { return 0; }
+  mock_docker_top "UID PID PPID C STIME TTY TIME CMD" "1000 20 0 0 10:00 pts/0 00:00:00 bash"
+  box_shell_marker "$PPID"
+  _resolve_config_drift "$CN" ""
+  run _box_image_branch "$CN" claude <<< "y"
+  assert_success
+  plain_output
+  assert_output "  ▸ $CN runs on an older Cleat image. Recreate it once its sessions end: cleat rm && cleat"
+  run docker_calls
+  refute_output --partial "stop $CN"
+  refute_output --partial "rm -f $CN"
+}
+
 @test "box image: a running box with no session is stopped before its removal on a yes" {
   box_setup
   is_running() { return 0; }

@@ -10914,8 +10914,10 @@ _box_image_branch() {                    # <cname> [claude]
     _box_image_say kept "$cname" "$own" 0
     return 0
   fi
-  # Paid on this path alone: no session and no forward is stopped under it.
-  if _box_has_live_forward "$cname" || { is_running "$cname" && _box_has_live_agent "$cname"; }; then
+  # Paid on this path alone: no session of any kind (a shell of cleat shell
+  # too) and no forward is stopped under it. The marker of a session is read
+  # on this host first and costs no docker call.
+  if _box_has_attached_session "$cname" "$$" || _box_has_live_forward "$cname" || { is_running "$cname" && _box_has_live_agent "$cname"; }; then
     _box_image_say live "$cname" "$own" 0
     return 0
   fi

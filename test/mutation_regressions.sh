@@ -32569,17 +32569,26 @@ try "h2_approval_s_sets_the_flag" "box image: the approval questions of the proj
 
 cat > "$SED_TMP" << 'SED'
 /^_box_image_branch()/,/^}$/{
-  s@^  if _box_has_live_forward "[$]cname" || { is_running "[$]cname" && _box_has_live_agent "[$]cname"; }; then$@  if _box_has_live_forward "$cname"; then@
+  /^  if _box_has_attached_session "[$]cname" "[$][$]" || /s@ || { is_running "[$]cname" && _box_has_live_agent "[$]cname"; }; then$@; then@
 }
 SED
 try "h2_live_agent_guard" "box image: a running box with a live Claude session is named, never stopped" "$CLI" "$IMAGE_REBUILD_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_box_image_branch()/,/^}$/{
-  s@^  if _box_has_live_forward "[$]cname" || { is_running "[$]cname" && _box_has_live_agent "[$]cname"; }; then$@  if { is_running "$cname" \&\& _box_has_live_agent "$cname"; }; then@
+  /^  if _box_has_attached_session "[$]cname" "[$][$]" || /s@ || _box_has_live_forward "[$]cname" || @ || @
 }
 SED
 try "h2_live_forward_guard" "box image: a live forward of cleat open holds the question back" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# P27: an open shell of cleat shell holds the box question back like a Claude
+# session. Taken out of the guard, the question stops the box under the shell.
+cat > "$SED_TMP" << 'SED'
+/^_box_image_branch()/,/^}$/{
+  s@^  if _box_has_attached_session "[$]cname" "[$][$]" || @  if @
+}
+SED
+try "v1_attached_session_guard" "box image: a shell of cleat shell open in the box holds the question back" "$CLI" "$IMAGE_REBUILD_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_box_image_branch()/,/^}$/{

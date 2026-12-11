@@ -3,7 +3,7 @@ scene    image-box-yes
 about    The same question answered y: the receipt that names the box and the current image, then the box made again and a session that ends, the terminal as it was found.
 command  cleat start
 window   24x80 (rows x columns)
-setup    a stopped box made from the image one content version older, the image on the machine current, the release news seen
+setup    a stopped box made from the image one content version older with its mounts in place, the image on the machine current, the release news seen
 steps    at:now? [Y/n] key:y<ENTER> exit
 ended    exit 0, terminal sane
 

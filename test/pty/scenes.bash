@@ -796,16 +796,16 @@ scene_image_box_yes() {
   SCENE_FORM=question
   SCENE_SIZES="24x80"
   SCENE_CMD=(start)
-  SCENE_SEED=older_box
+  SCENE_SEED=older_box_mounted
   SCENE_STEPS=("at:now? [Y/n]" "key:y<ENTER>" exit)
 }
 
 scene_image_box_no() {
-  SCENE_ABOUT="The same question answered n: the receipt that keeps the box and names its recreate, then the start goes on into a session that ends with the terminal as it was found. The box of the seed reports none of the project's mounts, so this start recreates it for that."
+  SCENE_ABOUT="The same question answered n: the receipt that keeps the box and names its recreate, then the start goes on into a session that ends with the terminal as it was found. The box of the seed reports its mounts, so the start keeps it as it is."
   SCENE_FORM=question
   SCENE_SIZES="24x80"
   SCENE_CMD=(start)
-  SCENE_SEED=older_box
+  SCENE_SEED=older_box_mounted
   SCENE_STEPS=("at:now? [Y/n]" "key:n<ENTER>" exit)
 }
 
@@ -814,7 +814,7 @@ scene_image_box_enter() {
   SCENE_FORM=question
   SCENE_SIZES="24x80"
   SCENE_CMD=(start)
-  SCENE_SEED=older_box
+  SCENE_SEED=older_box_mounted
   SCENE_STEPS=("at:now? [Y/n]" "key:<ENTER>" exit)
 }
 

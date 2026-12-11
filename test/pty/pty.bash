@@ -404,6 +404,22 @@ pty_seed_older_box() {
   PTY_SEED_ABOUT="a stopped box made from the image one content version older, the image on the machine current, the release news seen"
 }
 
+# The same box with its mounts in place: the box's settings overlay on this
+# host and the docker stub answering the box's bind sources, each of which
+# exists. A start that keeps the box then starts it as it is, with no
+# recreate for changed host paths.
+pty_seed_older_box_mounted() {
+  local cn run
+  pty_seed_older_box
+  cn="$(_pty_cname "$PROJECT")"
+  run="$(_pty_config_dir)/run/$cn/settings"
+  mkdir -p "$run"
+  printf '{}\n' > "$run/settings.json"
+  printf '%s\t%s\n' '{{range .Mounts}}{{.Source}}{{"\n"}}{{end}}' "$PROJECT\n$run/settings.json" >> "$DOCKER_MOCK_DIR/inspect/$cn"
+  printf '%s\t%s\n' '{{range .Mounts}}{{.Type}}|{{.Source}}{{"\n"}}{{end}}' "bind|$PROJECT\nbind|$run/settings.json" >> "$DOCKER_MOCK_DIR/inspect/$cn"
+  PTY_SEED_ABOUT="a stopped box made from the image one content version older with its mounts in place, the image on the machine current, the release news seen"
+}
+
 # The release news shown its three times already, so a launch has no hold.
 pty_seed_news_seen() {
   mkdir -p "$(_pty_config_dir)/state"

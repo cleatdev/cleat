@@ -1312,7 +1312,11 @@ even-more-dangerous"
 }
 
 @test "smoke: cleat config --project --memory above the cap warns and still writes" {
-  cd "$TEST_TEMP"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/proj-cap"
+  mkdir -p "$d"
+  cd "$d"
   run cleat_bin config --project --memory 32g
   assert_success
   refute_output --partial "unbound variable"

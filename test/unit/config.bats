@@ -373,10 +373,14 @@ EOF
 # ── cmd_config --project ───────────────────────────────────────────────────
 
 @test "config --project --enable: writes to .cleat in current directory" {
-  cd "$TEST_TEMP"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/proj-enable"
+  mkdir -p "$d"
+  cd "$d"
   run cmd_config --project --enable git
   assert_success
-  run _read_caps_from_file "$TEST_TEMP/.cleat"
+  run _read_caps_from_file "$d/.cleat"
   assert_output "git"
 }
 
@@ -1232,11 +1236,15 @@ SPACE"
 }
 
 @test "config --project --memory: writes to .cleat and preserves [caps]" {
-  cd "$TEST_TEMP"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/proj-memory"
+  mkdir -p "$d"
+  cd "$d"
   cmd_config --project --enable git
   run cmd_config --project --memory 8g
   assert_success
-  run cat "$TEST_TEMP/.cleat"
+  run cat "$d/.cleat"
   assert_output --partial "[caps]"
   assert_output --partial "git"
   assert_output --partial "memory = 8g"
@@ -1246,17 +1254,21 @@ SPACE"
   # THE footgun this feature retires: the old path created a .cleat.dev holding
   # only [resources], which then REPLACED .cleat and silently stripped that
   # box's caps and [setup]. A section cannot strip anything.
-  cd "$TEST_TEMP"
-  printf '[caps]\ngit\nssh\n[setup]\nmake bootstrap\n' > "$TEST_TEMP/.cleat"
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. Its edits are refused (Y12).
+  local d="$TEST_TEMP/box-memory"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ngit\nssh\n[setup]\nmake bootstrap\n' > "$d/.cleat"
   run cmd_config dev --memory 4g
   assert_success
-  [ ! -e "$TEST_TEMP/.cleat.dev" ] || { echo "a per-box file was created"; return 1; }
-  run _read_resource_from_file "$TEST_TEMP/.cleat" memory dev
+  [ ! -e "$d/.cleat.dev" ] || { echo "a per-box file was created"; return 1; }
+  run _read_resource_from_file "$d/.cleat" memory dev
   assert_output "4g"
   # and the box kept everything it inherits
-  run _read_caps_from_file "$TEST_TEMP/.cleat" dev
+  run _read_caps_from_file "$d/.cleat" dev
   assert_output --partial "git"
-  run _read_setup_from_file "$TEST_TEMP/.cleat" dev
+  run _read_setup_from_file "$d/.cleat" dev
   assert_output --partial "make bootstrap"
 }
 

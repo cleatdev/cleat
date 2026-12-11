@@ -31932,17 +31932,6 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_setup_verb_asks" "cmd_setup: the explicit verb asks even after a no at a launch" "$CLI" "$PROVISION_BATS"
 
-echo ""
-echo "${BOLD}Mutation test summary${RESET}"
-if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then
-  echo "  Shard:   ${MUTATION_SHARD_INDEX:-0}/${MUTATION_SHARD_TOTAL} (${total} of the ${_shard_seq} entries)"
-fi
-echo "  Total:   $total"
-echo "  Caught:  ${GREEN}$caught${RESET}"
-echo "  Missed:  ${RED}$missed${RESET}"
-echo "  Skipped: ${YELLOW}$skipped${RESET}"
-
-
 # Y1 of the lead's rulings on round C: the section an edit of a project
 # config lands in on the approved copy is chosen from the copy. Pointed back
 # at the file, the box steers the edit into a section that governs nothing.
@@ -32088,6 +32077,17 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "c_y9_untrust_old_rows" "upgrade: cleat untrust drops the project's rows" "$CLI" "$TRUST_BATS"
+
+echo ""
+echo "${BOLD}Mutation test summary${RESET}"
+if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then
+  echo "  Shard:   ${MUTATION_SHARD_INDEX:-0}/${MUTATION_SHARD_TOTAL} (${total} of the ${_shard_seq} entries)"
+fi
+echo "  Total:   $total"
+echo "  Caught:  ${GREEN}$caught${RESET}"
+echo "  Missed:  ${RED}$missed${RESET}"
+echo "  Skipped: ${YELLOW}$skipped${RESET}"
+
 if [[ $missed -gt 0 ]]; then
   echo ""
   echo "${RED}${BOLD}Ineffective regression tests (test passed despite mutation):${RESET}"

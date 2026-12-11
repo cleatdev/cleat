@@ -7778,8 +7778,77 @@ REG
   wait "$bpid" 2>/dev/null || true
   run test -e "$spool"
   assert_failure
+  # The kill can land between the claim's move and its removal: the bridge's
+  # cleanup removes it then. Polled with a bound of its own, never a sleep.
+  i=0
+  while [ -n "$(ls -A "$CLEAT_RUN_DIR/box-a/hookclaim" 2>/dev/null)" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
   run ls -A "$CLEAT_RUN_DIR/box-a/hookclaim"
   assert_output ""
+}
+
+# vNEXT: a hook bridge ended between its claim of the spool (the move into
+# hookclaim/) and the removal of that claim left the claim there for good,
+# with the spool's bytes in it: nothing sweeps that folder. The move here
+# says it happened and then takes two seconds, the window a loaded machine
+# opens. The TERM lands inside it.
+@test "regression vNEXT: a hook bridge ended at its claim of the spool left the claim for good" {
+  _HOOK_SPOOL_MAX=200
+  local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" bpid i
+  mkdir -p "${spool%/*}"
+  # Past the cap before the bridge starts, so its start pass claims it.
+  head -c 250 /dev/zero | tr '\0' 'x' > "$spool"
+  mv() { command mv "$@"; local rc=$?; case "$*" in *hookclaim/.spool.*) : > "$TEST_TEMP/moved"; command sleep 2 ;; esac; return $rc; }
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  bpid=$!
+  i=0
+  while [ ! -e "$TEST_TEMP/moved" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+  run test -e "$TEST_TEMP/moved"
+  assert_success
+  kill "$bpid" 2>/dev/null || true
+  wait "$bpid" 2>/dev/null || true
+  unset -f mv
+  run ls -A "$CLEAT_RUN_DIR/box-a/hookclaim"
+  assert_output ""
+}
+
+# vNEXT: and what such a bridge, or a session killed at its entry pass, left
+# before the mend is swept when a bridge of the box starts: a claim of a pid
+# that is gone, a claim older than the starting bridge's marker. A young claim
+# of a live process, a link, a folder and another name stay.
+@test "regression vNEXT: a starting hook bridge sweeps the claims no live bridge can own" {
+  local spool="$CLEAT_RUN_DIR/box-a/hooks/events.jsonl" claims="$CLEAT_RUN_DIR/box-a/hookclaim" bpid i
+  mkdir -p "${spool%/*}" "$claims" "$CLEAT_RUN_DIR/box-a/hookbridge" "$TEST_TEMP/elsewhere"
+  printf 'x\n' > "$claims/.spool.99999999.1"
+  printf 'x\n' > "$claims/.spool.$$.2"
+  touch -t 202001010000 "$claims/.spool.$$.2"
+  _HOOK_BRIDGE_MARK="$CLEAT_RUN_DIR/box-a/hookbridge/.bridge.$$"
+  printf 'gen=1\n' > "$_HOOK_BRIDGE_MARK"
+  touch -t 202101010000 "$_HOOK_BRIDGE_MARK"
+  printf 'x\n' > "$claims/.spool.$$.3"
+  printf 'x\n' > "$TEST_TEMP/elsewhere/kept"
+  ln -s "$TEST_TEMP/elsewhere/kept" "$claims/.spool.99999999.4"
+  mkdir "$claims/.spool.99999999.5"
+  printf 'x\n' > "$claims/other.99999999"
+  _hook_bridge_watcher "$spool" "$TEST_TEMP" "box-a" >/dev/null 2>&1 &
+  bpid=$!
+  i=0
+  while { [ -e "$claims/.spool.99999999.1" ] || [ -e "$claims/.spool.$$.2" ]; } && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+  kill "$bpid" 2>/dev/null || true
+  wait "$bpid" 2>/dev/null || true
+  run test -e "$claims/.spool.99999999.1"
+  assert_failure
+  run test -e "$claims/.spool.$$.2"
+  assert_failure
+  run test -f "$claims/.spool.$$.3"
+  assert_success
+  run test -L "$claims/.spool.99999999.4"
+  assert_success
+  run test -d "$claims/.spool.99999999.5"
+  assert_success
+  run test -f "$claims/other.99999999"
+  assert_success
+  run cat "$TEST_TEMP/elsewhere/kept"
+  assert_output "x"
 }
 
 # v1.5.4: and with no bridge at all (no host hook, no jq, or a shell or login

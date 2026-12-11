@@ -26652,6 +26652,11 @@ _HOOK_BRIDGE_PID=""
 # terminal's bridge is the one serving this box.
 _HOOK_BRIDGE_MARK=""
 _HOOK_BRIDGE_CHILDREN=()
+# The claim of the spool this process holds between its move into hookclaim/
+# and its removal, empty otherwise. A bridge ended in that window removes it in
+# _hook_bridge_cleanup: nothing else would, so it stayed for good with the
+# spool's bytes in it.
+_HOOK_CLAIM_HELD=""
 # Ceiling on hooks executing at once. The spool is written by the CAGED side,
 # so its line count is attacker-influenced; this is what stops it becoming a
 # host process count. Every event still runs, just not all in one instant.
@@ -26732,6 +26737,9 @@ _hook_bridge_watcher() {
   # On exit: kill all child hook processes
   trap '_hook_bridge_cleanup; exit 0' TERM INT HUP
   trap '_hook_bridge_cleanup' EXIT
+  # What an earlier bridge or session of this box left in the folder of claims.
+  local _hb_claims="${hooks_file%/*}"
+  _hook_claim_sweep "${_hb_claims%/*}/hookclaim" "${_HOOK_BRIDGE_MARK:-}"
 
   # Wait for the spool to appear, for as long as the session lives.
   #
@@ -26919,13 +26927,39 @@ _hook_spool_cap() {
   mkdir -p "$claim_dir" 2>/dev/null || return 1
   [ -d "$claim_dir" ] && [ ! -L "$claim_dir" ] || return 1
   claimed="$claim_dir/.spool.$$.$RANDOM"
-  mv -f "$spool" "$claimed" 2>/dev/null || return 1
+  _HOOK_CLAIM_HELD="$claimed"
+  mv -f "$spool" "$claimed" 2>/dev/null || { _HOOK_CLAIM_HELD=""; return 1; }
   rm -rf "$claimed" 2>/dev/null || true
+  _HOOK_CLAIM_HELD=""
   # Bytes appended between the size read and the rename went with the claim
   # uncounted, so the count is a lower bound.
   if [ "$size" -gt "$off" ]; then
     _hook_drop_log spool "" "$cname" "$(( size - off ))"
   fi
+  return 0
+}
+
+# Remove the claims of the spool in <claim_dir> that no live bridge can own:
+# a claim names the cleat process that made it (.spool.<pid>.<n>), so one
+# whose pid is gone is a leftover. So is one older than <ref>, the marker
+# of the bridge that starts now, since a claim lives only between two commands
+# of its maker. Only regular files of that prefix, never a link, never through
+# one. A process ended between the move and the removal of its claim (a
+# session killed, a machine shut down) left it there for good before.
+_hook_claim_sweep() {
+  local claim_dir="$1" ref="${2:-}" f pid
+  [ -d "$claim_dir" ] && [ ! -L "$claim_dir" ] || return 0
+  for f in "$claim_dir"/.spool.*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    pid="${f##*/.spool.}"
+    pid="${pid%%.*}"
+    case "$pid" in ''|*[!0123456789]*) continue ;; esac
+    if ! kill -0 "$pid" 2>/dev/null; then
+      rm -f "$f" 2>/dev/null || true
+    elif [ -n "$ref" ] && [ -f "$ref" ] && [ "$f" -ot "$ref" ]; then
+      rm -f "$f" 2>/dev/null || true
+    fi
+  done
   return 0
 }
 
@@ -26980,6 +27014,11 @@ _hook_bridge_reap() {
 # These run inside the bridge's process group (which is disowned from the parent).
 # We kill them directly: no wait needed since they're in our own process tree.
 _hook_bridge_cleanup() {
+  # A claim this bridge moved and had not removed yet when it was ended.
+  if [ -n "$_HOOK_CLAIM_HELD" ]; then
+    rm -rf "$_HOOK_CLAIM_HELD" 2>/dev/null || true
+    _HOOK_CLAIM_HELD=""
+  fi
   for pid in "${_HOOK_BRIDGE_CHILDREN[@]+"${_HOOK_BRIDGE_CHILDREN[@]}"}"; do
     # The GROUP first: _execute_host_hook_bg starts each hook under `set -m`,
     # so the subshell leads its own process group and the real work (timeout,

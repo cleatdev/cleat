@@ -12628,7 +12628,7 @@ try "v154_spool_report_split" "a claimed spool reports the discarded bytes at se
 # a link the box planted after the pre-filter.
 cat > "$SED_TMP" << 'SED'
 /^_hook_spool_cap()/,/^}$/{
-  s#mv -f "[$]spool" "[$]claimed" 2>/dev/null || return 1#: > "$spool"#
+  s#mv -f "[$]spool" "[$]claimed" 2>/dev/null || { _HOOK_CLAIM_HELD=""; return 1; }#: > "$spool"#
 }
 SED
 try "v154_spool_claim_by_rename" "the spool cap never writes through a link planted at the spool" \
@@ -32426,6 +32426,45 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "t5d_docker_host_path_at_start" "with the docker capability a box that exists names the project file" "$CLI" "$CAPABILITIES_BATS"
+
+# H12a of image round H: a hook bridge ended between its claim of the spool
+# and the removal of that claim left the claim in hookclaim/ for good. Its
+# cleanup removes the claim it holds. A bridge that starts sweeps what no
+# live bridge can own.
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_cleanup()/,/^}$/{
+  s@^    rm -rf "[$]_HOOK_CLAIM_HELD" 2>/dev/null || true$@    :@
+}
+SED
+try "h12a_hook_claim_cleanup_removes" "a hook bridge ended at its claim of the spool left the claim for good"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_bridge_watcher()/,/^}$/{
+  s@^  _hook_claim_sweep "[$]{_hb_claims%/[*]}/hookclaim" "[$]{_HOOK_BRIDGE_MARK:-}"$@  :@
+}
+SED
+try "h12a_hook_claim_sweep_at_start" "a starting hook bridge sweeps the claims no live bridge can own"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_claim_sweep()/,/^}$/{
+  s@^    if ! kill -0 "[$]pid" 2>/dev/null; then$@    if false; then@
+}
+SED
+try "h12a_hook_claim_sweep_dead_pid" "a starting hook bridge sweeps the claims no live bridge can own"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_claim_sweep()/,/^}$/{
+  s@^    elif \[ -n "[$]ref" \] && \[ -f "[$]ref" \] && \[ "[$]f" -ot "[$]ref" \]; then$@    elif false; then@
+}
+SED
+try "h12a_hook_claim_sweep_older" "a starting hook bridge sweeps the claims no live bridge can own"
+
+cat > "$SED_TMP" << 'SED'
+/^_hook_claim_sweep()/,/^}$/{
+  s@^    \[ -f "[$]f" \] && \[ ! -L "[$]f" \] || continue$@    [ -e "$f" ] || [ -L "$f" ] || continue@
+}
+SED
+try "h12a_hook_claim_sweep_no_link" "a starting hook bridge sweeps the claims no live bridge can own"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

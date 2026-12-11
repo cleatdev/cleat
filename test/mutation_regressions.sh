@@ -32295,6 +32295,32 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t1_y12_end_notes_lost" "config edit: an edit whose notes have no folder" "$CLI" "$CONFIG_BATS"
 
+# Y14 of the lead's rulings: the sweep of leftovers takes the snapshots of a
+# project's .cleat a killed question left in the config folder. Not swept,
+# each stays for ever.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^  for d in "[$]cfg"/[.]snap[.][*]; do$@  for d in; do@
+}
+SED
+try "t2c_snap_sweep_dropped" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
+
+# A snapshot swept whatever its age takes the one a running question reads.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  /^  for d in "[$]cfg"\/[.]snap[.][*]; do$/,/^  done$/s@^    \[\[ "[$]m" -gt 0 && [$](( _OPEN_NOW - m )) -gt "[$]_CFG_LEFTOVER_AGE_S" \]\] || continue$@    :@
+}
+SED
+try "t2c_snap_age_ignored" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
+
+# A link planted under the name of a snapshot is taken for one.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_sweep()/,/^}$/{
+  s@^    \[\[ -f "[$]d" && ! -L "[$]d" \]\] || continue$@    [[ -e "$d" || -L "$d" ]] || continue@
+}
+SED
+try "t2c_snap_link_taken" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -1442,6 +1442,34 @@ _y3_approve() {                          # <project>
   assert_output "x"
 }
 
+# Y14 of the lead's rulings: the snapshot of a project's .cleat that a
+# killed question left in the config folder is swept like the staging
+# folders. A fresh one, a link under the name and a folder under it stay.
+@test "approved copy: old snapshots a killed question left are swept, a fresh one, a link and a folder stay" {
+  local p="$TEST_TEMP/sweep3" st cfg="$CLEAT_CONFIG_DIR"
+  mkdir -p "$p" "$cfg/approved" "$TEST_TEMP/keep3" "$cfg/.snap.dir777"
+  printf 'x\n' > "$TEST_TEMP/keep3/f"
+  printf '[caps]\ndocker\n' > "$cfg/.snap.old111"
+  printf '[caps]\ngit\n' > "$cfg/.snap.fresh2"
+  ln -s "$TEST_TEMP/keep3/f" "$cfg/.snap.link33"
+  touch -t 202001010000 "$cfg/.snap.old111" "$cfg/.snap.dir777"
+  touch -h -t 202001010000 "$cfg/.snap.link33" 2>/dev/null || true
+  st="$(_cfg_stage "$p")"
+  printf '[caps]\ngit\n' > "$st/config"
+  run _cfg_commit "$p" "$st"
+  assert_success
+  run test -e "$cfg/.snap.old111"
+  assert_failure
+  run test -f "$cfg/.snap.fresh2"
+  assert_success
+  run test -L "$cfg/.snap.link33"
+  assert_success
+  run cat "$TEST_TEMP/keep3/f"
+  assert_output "x"
+  run test -d "$cfg/.snap.dir777"
+  assert_success
+}
+
 @test "approved copy: the age bound of the sweep is a constant a test sets" {
   local p="$TEST_TEMP/sweep2" st root="$CLEAT_CONFIG_DIR/approved"
   mkdir -p "$p" "$root/.stage.hour01"

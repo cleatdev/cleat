@@ -7893,13 +7893,16 @@ _cfg_stage() {                           # <project> [keep declined]
 # rulings): a staging folder of an edit (.edit.* in the config folder) or of
 # an approval (.stage.* and .old.* in approved/) that no live process can own
 # any more, judged by its age against this bound, far above any real edit or
-# approval, so a slow machine never loses one that runs. A test sets it.
+# approval, so a slow machine never loses one that runs. The snapshot of a
+# project's .cleat (.snap.* in the config folder) that a question killed
+# before its end left behind is one too (Y14). A test sets the bound.
 _CFG_LEFTOVER_AGE_S=86400
 
 # Remove those leftovers. Called by _cfg_commit under the store's lock, so at
 # every edit that changes the copy and at every approval. A path is removed
 # only under its fixed prefix in its fixed folder, when it is a real folder
-# there: a link planted under the name is left as it is.
+# there (a snapshot: a regular file there): a link planted under the name is
+# left as it is.
 _cfg_sweep() {
   local cfg="${CLEAT_CONFIG_DIR:-}" root d base rest m
   [[ -n "$cfg" && "$cfg" != / ]] || return 0
@@ -7925,6 +7928,15 @@ _cfg_sweep() {
         [[ "$d" == "$root/.old.$rest" && "$rest" != */* ]] || continue
         rm -rf -- "$root/.old.$rest" 2>/dev/null || true ;;
     esac
+  done
+  for d in "$cfg"/.snap.*; do
+    [[ -f "$d" && ! -L "$d" ]] || continue
+    base="${d##*/}"
+    rest="${base#.snap.}"
+    [[ -n "$rest" && "$d" == "$cfg/.snap.$rest" && "$rest" != */* ]] || continue
+    m="$(_path_mtime "$d")"
+    [[ "$m" -gt 0 && $(( _OPEN_NOW - m )) -gt "$_CFG_LEFTOVER_AGE_S" ]] || continue
+    rm -f -- "$cfg/.snap.$rest" 2>/dev/null || true
   done
   return 0
 }

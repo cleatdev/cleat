@@ -2109,6 +2109,36 @@ _emd_line() {                            # <where>
   assert_output "2"
 }
 
+# n1 of the check e2a round 1: the docker capability's branch of the hook
+# line was held at create only. At a start of a box that exists the mounts
+# are those the start read: the stripped overlay over /workspace and the
+# workspace at its host path, where Claude Code starts and reads the
+# project's file as it is.
+@test "even-more-dangerous: with the docker capability a box that exists names the project file's hook from the mounts its start read" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  mkdir -p "$TEST_TEMP/project"
+  _emd_pr_settings "$TEST_TEMP/project/.claude/settings.json" command
+  _CLI_CAPS=(even-more-dangerous docker)
+  resolve_caps "$TEST_TEMP/project"
+  EMD_CN="$(container_name_for "$TEST_TEMP/project")"
+  local dir="$CLEAT_RUN_DIR/$EMD_CN/settings" fmt='{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}'
+  mkdir -p "$dir"
+  echo '{}' > "$dir/settings.json"
+  echo '{"model":"opus"}' > "$dir/project-settings.json"
+  mock_docker_ps_a "$EMD_CN"
+  mock_docker_inspect "/workspace/.claude/settings.json
+$TEST_TEMP/project"
+  _maybe_note_missing_kit_masks "$EMD_CN" >/dev/null 2>&1
+  _emd_summary
+  assert_success
+  assert_line "$(_emd_line ".claude/settings.json")"
+  run grep -c "PermissionRequest" <<< "$output"
+  assert_output "1"
+  # The summary asked the engine nothing more than the start did.
+  run grep -c -F -- "$fmt" "$DOCKER_CALLS"
+  assert_output "1"
+}
+
 @test "even-more-dangerous: no line about a hook with the capability off or with no PermissionRequest hook" {
   command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
   _emd_pr_settings "$HOME/.claude/settings.json" command

@@ -32418,6 +32418,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t5c_status_user_env" "status: the guard row is amber with the user.s own value" "$CLI" "$CAPABILITIES_BATS"
 
+# n1 of the check e2a round 1: the docker capability's branch of the hook
+# line at a start of a box that exists, from the mounts the start read.
+cat > "$SED_TMP" << 'SED'
+/^_emd_hook_reaches_box()/,/^}$/{
+  s@^    if \[\[ -n "[$]ws" \]\] && _egress_in_list "[$]ws" "[$]_EMD_DESTS" &&$@    if false \&\& _egress_in_list "$ws" "$_EMD_DESTS" \&\&@
+}
+SED
+try "t5d_docker_host_path_at_start" "with the docker capability a box that exists names the project file" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

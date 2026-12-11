@@ -631,7 +631,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 
 **Opening up and turning it off.** `cleat egress open` allows every TLS name for one run of the box and logs each one, with no recreate. `cleat egress off` gives the box a real Docker network back, which it can only do by recreating the box: `Box <box> recreated with a normal network. Egress control stays off for it:  cleat egress <box> turns it back on.` Your workspace is untouched, but anything installed inside that box since it was created is gone, the same as `cleat rm` followed by `cleat`.
 
-**Upgrading.** The release that ships egress control changes what is in the box image. After the on-start upgrade offer or a Homebrew upgrade, the next start on a terminal says `Cleat image is out of date` and asks whether to refresh it (`Refresh the image now?`, default yes). A yes recreates that project's box. A no keeps it and the question returns at the next start. `cleat update` on a git install fetches the new image itself, so after it nothing is asked unless that download failed. The boxes of your other projects keep running as they were made. A box you put under a policy has to be made again to be caged: its next `cleat start` or `cleat resume` on a terminal offers that (`Recreate <box> under the policy now?`). Your workspace is untouched either way.
+**Upgrading.** The release that ships egress control changes what is in the box image. After the on-start upgrade offer or a Homebrew upgrade, the next start on a terminal says `Cleat image is out of date` and asks whether to refresh it (`Refresh the image now?`, default yes). A yes recreates that project's box. A no keeps it and the question returns at the next start. `cleat update` on a git install fetches the new image itself, so after it nothing is asked unless that download failed. The box of every other project is asked once at its own next start, since it still runs the image it was made from (see **A box made from an older image** below). A box you put under a policy has to be made again to be caged: its next `cleat start` or `cleat resume` on a terminal offers that (`Recreate <box> under the policy now?`). Your workspace is untouched either way.
 
 ### Command reference
 
@@ -1244,6 +1244,19 @@ Accepting removes the container and rebuilds it with the new caps/env. Sessions 
 A Cleat version bump on its own does **not** trigger this: the drift check looks only at caps, env keys, resources and (for a box under an egress policy) its egress cage. Image freshness is handled separately and is also content-aware: the on-start image-refresh prompt fires only when the image's actual contents change (the entrypoint, the clipboard or browser bridge, the egress relay, the Dockerfile or the pinned base), not on every version bump. The base image is pinned by digest, so a routine release leaves your container and everything you installed in it untouched. A base or security update ships through the same refresh prompt.
 
 Non-TTY runs (CI, scripts) print the notice and continue with the existing container. They never auto-destroy.
+
+**A box made from an older image.** Refreshing the image changes the image on the machine, not the boxes already made from the old one. So when the image is current and a box was made from an older one (the box of every other project after an upgrade), its next start on a terminal asks once:
+
+```
+
+  ▸ Box cleat-backend-a1b2c3d4 was made from an older Cleat image
+    Recreating it puts this release's image under it.
+    The project, the login and the conversations stay.
+    What was installed or updated in the box goes and its [setup] runs again.
+    Recreate cleat-backend-a1b2c3d4 now? [Y/n]
+```
+
+A yes recreates the box with nothing to download. A no is remembered for that box: the next three starts say `cleat-backend-a1b2c3d4 runs on an older Cleat image. Recreate when ready: cleat rm && cleat` and after that only `cleat status` does (`Box image: ● older than this release`). It is never asked beside another question of the same start, nor while a Claude session or a `cleat open` forward runs in the box. `cleat claude` only names it. Off a terminal it is one line and nothing is asked. A fork box is never asked. A box with its own egress file is asked once a release, since `cleat rm` would forget that file.
 
 ### Config files
 

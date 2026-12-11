@@ -8317,6 +8317,26 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   assert_output ""
 }
 
+@test "egress report: a gateway stopped or missing with its box stopped says nothing of the gateway" {
+  report_box ""
+  # A cleat stop from another terminal: the box first, then its gateway.
+  is_running() { return 1; }
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  assert_output ""
+  # The box stopped and its gateway gone: nothing either.
+  container_exists() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  assert_output ""
+  # The same gateway stopped under a box that runs is named.
+  container_exists() { return 0; }
+  is_running() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway stopped       exited, 3 restarts, out of memory"
+}
+
 @test "egress report: the session end report is silent with nothing to say or no mark" {
   report_box ""
   : > "$DOCKER_CALLS"

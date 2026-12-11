@@ -32742,7 +32742,7 @@ try "h4_status_plain_off_a_terminal" "box image: cleat status names a box older 
 # healthy gateway, a box gone with its gateway or a box that is not caged.
 cat > "$SED_TMP" << 'SED'
 /^_maybe_report_egress_relay()/,/^}$/{
-  s@^    stopped|displaced)$@    stopped-not|displaced-not)@
+  s@^    stopped)$@    stopped-not)@
 }
 SED
 try "h5_row_at_session_end" "the end of a session whose gateway stopped said nothing of it"
@@ -32757,10 +32757,19 @@ try "h5_row_for_a_missing_gateway" "egress report: a gateway stopped, missing or
 
 cat > "$SED_TMP" << 'SED'
 /^_maybe_report_egress_relay()/,/^}$/{
-  s@^      container_exists "[$]1" || return 0$@      :@
+  /^    missing)$/,/return 0 ;;$/s@^      is_running "[$]1" || return 0$@      :@
 }
 SED
 try "h5_box_gone_says_nothing" "egress report: a healthy gateway, an orphaned one and a box gone" "$CLI" "$EGRESS_UI_BATS"
+
+# P28: a gateway stopped because its box was stopped is no fault to name at
+# the end of the session. Without the read of the box, its row is printed.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  /^    stopped)$/,/return 0 ;;$/s@^      is_running "[$]1" || return 0$@      :@
+}
+SED
+try "v2_gateway_row_box_stopped" "egress report: a gateway stopped or missing with its box stopped says nothing" "$CLI" "$EGRESS_UI_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^exec_claude()/,/^}$/{

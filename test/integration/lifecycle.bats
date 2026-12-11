@@ -45,11 +45,11 @@ setup() {
 teardown() {
   # Best-effort cleanup of any container created by this test
   docker rm -f "$INT_CNAME" >/dev/null 2>&1 || true
-  # The image this tree built goes back under its name if a test of a box's
-  # own image stopped before it put it back.
-  if docker image inspect cleat-int-current >/dev/null 2>&1; then
-    docker tag cleat-int-current cleat >/dev/null 2>&1 || true
-    docker rmi cleat-int-current >/dev/null 2>&1 || true
+  # The image this tree built goes back under its name after a test of a
+  # box's own image, also one that stopped half way.
+  if docker image inspect cleat-int-base >/dev/null 2>&1; then
+    docker tag cleat-int-base cleat >/dev/null 2>&1 || true
+    docker rmi cleat-int-current cleat-int-base >/dev/null 2>&1 || true
   fi
   # Also remove the default cleat-named container if any
   local default_name
@@ -430,23 +430,27 @@ EOF
 # the image this tree builds goes back under the name: a start off a terminal
 # names the box in one line and starts the same container. With the derived
 # image left under the name the image on the machine is older too, so a
-# recreate could not help and nothing is said. Each restores the name.
+# recreate could not help and nothing is said. The teardown puts the image of
+# setup_file back under the name.
 
-# Put the image this tree built under a second name, then a derived image one
-# spec lower under cleat.
+# The image this tree built, under a second name with the spec label a build
+# of cleat gives it (the plain build of setup_file gives none), and a derived
+# image one spec lower under cleat.
 _older_image_under_the_name() {
   local spec
   spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "$CLI")"
   INT_OLDER_SPEC="$(( spec - 1 ))"
-  docker tag cleat cleat-int-current || return 1
-  printf 'FROM cleat-int-current\nLABEL sh.cleat.image-spec=%s\n' "$INT_OLDER_SPEC" \
+  docker tag cleat cleat-int-base || return 1
+  printf 'FROM cleat-int-base\nLABEL sh.cleat.image-spec=%s\n' "$spec" \
+    | docker build -q -t cleat-int-current -f - "$INT_PROJECT" >/dev/null || return 1
+  printf 'FROM cleat-int-base\nLABEL sh.cleat.image-spec=%s\n' "$INT_OLDER_SPEC" \
     | docker build -q -t cleat -f - "$INT_PROJECT" >/dev/null || return 1
 }
 
 _current_image_back_under_the_name() {
   docker tag cleat-int-current cleat >/dev/null 2>&1 || true
-  docker rmi cleat-int-current >/dev/null 2>&1 || true
 }
+
 
 @test "integration: a box made from an older image is named off a terminal and starts as the same container" {
   cd "$INT_PROJECT"
@@ -493,5 +497,4 @@ _current_image_back_under_the_name() {
   after="$(docker inspect -f '{{.Id}}' "$cname")"
   assert_equal "$after" "$before"
   docker rm -f "$cname" >/dev/null 2>&1 || true
-  _current_image_back_under_the_name
 }

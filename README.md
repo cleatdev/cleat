@@ -1256,7 +1256,7 @@ Non-TTY runs (CI, scripts) print the notice and continue with the existing conta
     Recreate cleat-backend-a1b2c3d4 now? [Y/n]
 ```
 
-A yes recreates the box with nothing to download. A no is remembered for that box: the next three starts say `cleat-backend-a1b2c3d4 runs on an older Cleat image. Recreate when ready: cleat rm && cleat` and after that only `cleat status` does (`Box image: ● older than this release`). It is never asked beside another question of the same start, nor while a Claude session or a `cleat open` forward runs in the box. `cleat claude` only names it. Off a terminal it is one line and nothing is asked. A fork box is never asked. A box with its own egress file is asked once a release, since `cleat rm` would forget that file.
+A yes recreates the box with nothing to download. A no is remembered for that box: the next three starts say `cleat-backend-a1b2c3d4 runs on an older Cleat image. Recreate when ready: cleat rm && cleat` and after that only `cleat status` does (`Box image: ● older than this release`). It is never asked beside another question of the same start, nor while a Claude session, a `cleat shell` or a `cleat open` forward runs in the box. `cleat claude` only names it. Off a terminal it is one line and nothing is asked. A fork box is never asked. A box with its own egress file is asked once a release, since `cleat rm` would forget that file.
 
 ### Config files
 

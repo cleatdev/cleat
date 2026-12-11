@@ -32728,6 +32728,38 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h4_status_plain_off_a_terminal" "box image: cleat status names a box older than a current image" "$CLI" "$IMAGE_REBUILD_BATS"
 
+# I-34 of image round H: a gateway that is stopped, missing or displaced at
+# the end of a session prints its own row of status there. Nothing for a
+# healthy gateway, a box gone with its gateway or a box that is not caged.
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  s@^    stopped|displaced)$@    stopped-not|displaced-not)@
+}
+SED
+try "h5_row_at_session_end" "the end of a session whose gateway stopped said nothing of it"
+try "h5_row_at_session_end_unit" "egress report: a gateway stopped, missing or displaced at the end of a session" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  s@^    missing)$@    missing-not)@
+}
+SED
+try "h5_row_for_a_missing_gateway" "egress report: a gateway stopped, missing or displaced at the end of a session" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_maybe_report_egress_relay()/,/^}$/{
+  s@^      container_exists "[$]1" || return 0$@      :@
+}
+SED
+try "h5_box_gone_says_nothing" "egress report: a healthy gateway, an orphaned one and a box gone" "$CLI" "$EGRESS_UI_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^exec_claude()/,/^}$/{
+  s@^    [*]) if \[ "[$]_ec_eg_on" = 1 \]; then _maybe_report_egress_denials @    *) if true; then _maybe_report_egress_denials @
+}
+SED
+try "h5_only_a_caged_session" "the end of a session of a box that is not caged names no gateway"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

@@ -19528,3 +19528,51 @@ PLANT
   run docker_calls
   assert_output --partial "rm -f $cn"
 }
+
+# vNEXT (image round H, I-34): a session whose gateway stopped while it ran
+# ended in silence. Every request of the session failed with an empty reply
+# and nothing inside the box can say why. The end of the session now prints
+# the gateway's own row of cleat egress status, the words status has.
+@test "regression vNEXT: the end of a session whose gateway stopped said nothing of it" {
+  _caged_run_setup
+  caged_box
+  container_exists() { return 0; }
+  # The gateway runs until the session starts, then it is stopped.
+  is_running() { [ "$1" != "$GW" ] || [ ! -e "$TEST_TEMP/gw-down" ]; }
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  _is_interactive() { return 0; }
+  _wait_for_coder_remap() { true; }
+  mock_docker_inspect_field "$GW" '{{.RestartCount}}|{{.State.OOMKilled}}' "1|false"
+  cat > "$TEST_TEMP/gwstops.sh" <<SH
+#!/usr/bin/env bash
+case " \$* " in
+  *" claude "*) : > "$TEST_TEMP/gw-down" ;;
+esac
+exec "$TEST_TEMP/gwexec.sh" "\$@"
+SH
+  chmod +x "$TEST_TEMP/gwstops.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/gwstops.sh"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run _plain "$output"
+  run bash -c 'printf "%s\n" "$1" | sed -n "/Session ended/,\$p"' _ "$output"
+  assert_output --partial "✖ Gateway stopped       exited, 1 restarts"
+  assert_output --partial "The box has no egress at all right now. This is not a policy denial."
+  assert_output --partial "Fix:  cleat egress restart"
+  refute_output --partial "Shim not listening"
+}
+
+# And a box that is not caged has no gateway: its session end says nothing of one.
+@test "regression vNEXT: the end of a session of a box that is not caged names no gateway" {
+  local cname
+  mkdir -p "$TEST_TEMP/project"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_ps "$cname"
+  _RESOLVED_PROJECT="$TEST_TEMP/project"
+  _wait_for_coder_remap() { true; }
+  _egress_gateway_state() { printf missing; }
+  container_exists() { return 0; }
+  run exec_claude "$cname" --dangerously-skip-permissions
+  assert_success
+  refute_output --partial "Gateway"
+}

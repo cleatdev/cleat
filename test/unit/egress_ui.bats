@@ -8248,16 +8248,69 @@ deny_row() { printf '2026-09-28T14:31:0%sZ code=%s sub=%s origin=box host=%s por
   mock_gw_admin last_shim_seen "err no answer"
   run _maybe_report_egress_relay "$CN"
   assert_output ""
-  # A gateway that is not serving is not the relay's fault.
+  # A gateway that is not serving is not the relay's fault: its own row
+  # speaks then (the next test), never the relay's lines.
   mock_gw_admin last_shim_seen "ok last_shim_seen 300"
   mock_gw_admin path_ok "ok path_ok false"
   run _maybe_report_egress_relay "$CN"
-  assert_output ""
+  refute_output --partial "Shim not listening"
   # Nor is a box that stopped, or a daemon that went away with it.
   mock_gw_admin path_ok "ok path_ok true"
   is_running() { [ "$1" != "$CN" ]; }
   run _maybe_report_egress_relay "$CN"
   assert_output ""
+  container_exists() { return 1; }
+  is_running() { return 1; }
+  run _maybe_report_egress_relay "$CN"
+  assert_output ""
+}
+
+@test "egress report: a gateway stopped, missing or displaced at the end of a session prints its own row of status" {
+  report_box ""
+  # Stopped under a running box: the row of cleat egress status, word for word.
+  is_running() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway stopped       exited, 3 restarts, out of memory"
+  assert_line --index 1 "    The box has no egress at all right now. This is not a policy denial."
+  assert_line --index 2 "    Fix:  cleat egress restart      Report this: it should not run out of memory."
+  refute_output --partial "Shim not listening"
+  # A blank line above it, as above the relay's lines.
+  run _maybe_report_egress_relay "$CN"
+  assert_equal "${output:0:1}" $'\n'
+  # Missing: no gateway container for a box that is still there.
+  is_running() { return 0; }
+  container_exists() { [ "$1" != "$GW" ]; }
+  run _maybe_report_egress_relay "$CN"
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway missing       no gateway container for this box"
+  assert_line --index 2 "    Fix:  cleat egress restart"
+  # Displaced: the socket is another gateway's.
+  container_exists() { return 0; }
+  mock_gw_admin path_ok "ok path_ok false"
+  run _maybe_report_egress_relay "$CN"
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway displaced     socket taken by another gateway (path_ok false)"
+  assert_line --index 2 "    Fix:  cleat egress restart"
+  # The session end report leads with it.
+  run _maybe_report_egress_denials "$CN" 1 0
+  run _plain "$output"
+  assert_line --index 0 "  ✖ Gateway displaced     socket taken by another gateway (path_ok false)"
+}
+
+@test "egress report: a healthy gateway, an orphaned one and a box gone with its gateway say nothing of the gateway" {
+  report_box ""
+  mock_gw_admin last_shim_seen "ok last_shim_seen 12"
+  run _maybe_report_egress_relay "$CN"
+  assert_success
+  assert_output ""
+  # Orphaned: the gateway runs, its box does not.
+  is_running() { [ "$1" != "$CN" ]; }
+  run _maybe_report_egress_relay "$CN"
+  assert_output ""
+  # A daemon that went away, or a box removed with its gateway: no fault of
+  # the gateway's.
   container_exists() { return 1; }
   is_running() { return 1; }
   run _maybe_report_egress_relay "$CN"

@@ -864,7 +864,16 @@ REPO_URL="https://github.com/cleatdev/cleat"
 #      it piped into head -c (a broken pipe ended it with nothing copied).
 #      A box image built from this tree before that keeps the old shim until
 #      cleat rebuild
-_IMAGE_SPEC_VERSION=6
+#   7  the entrypoint gives the box user the Docker socket's group right after
+#      the uid remap, before every ownership fixup, clears the stale clipboard
+#      files before the remap and no longer changes the owner of the Claude
+#      Code binary: its walks of ~/.local, ~/.cache and ~/.npm skip what the
+#      box user already owns and every file under share/claude/versions.
+#      A chown copies a file into the box's own layer, so before 7 every
+#      fresh box held a copy of the whole binary. The build fails when the
+#      binary is not readable and executable by every user and drops the
+#      installer's download cache. Released users pay one recreate, 6 to 7
+_IMAGE_SPEC_VERSION=7
 # The first image spec whose entrypoint starts the egress relay. A caged box on
 # an older image has no way out at all, so a caged create refuses below it.
 _EGRESS_SHIM_IMAGE_SPEC=6
@@ -27882,6 +27891,9 @@ _wait_for_coder_remap() {
 # script) so it heals already-running containers without a rebuild; the following
 # `runuser -u coder` re-runs initgroups and picks up the new group. Idempotent:
 # groupmod re-points docker-host across GID changes instead of accreting groups.
+# From image spec 7 the entrypoint gives the group right after the uid remap,
+# before its ownership fixups. This heal still serves a box with a long
+# uptime and every box of spec 6 or older, whose entrypoint gives it last.
 _heal_docker_sock() {
   local cname="$1" _to=""
   command -v timeout >/dev/null 2>&1 && _to="timeout 10"
@@ -27906,7 +27918,8 @@ _heal_docker_sock() {
 # replaced /var/run/docker.sock under the running container): no group fix can
 # repair that in place, so guide the user to the re-bind recovery rather than
 # silently failing. We do NOT auto-restart: a restart would kill any live
-# session sharing this container.
+# session sharing this container. What the heal serves since image spec 7 is
+# said above _heal_docker_sock.
 _ensure_docker_access() {
   local cname="$1"
   cap_is_active docker 2>/dev/null || return 0
@@ -27981,10 +27994,12 @@ _maybe_run_setup() {
   _wait_for_coder_remap "$cname"
   _SETUP_ATTEMPTED="${_SETUP_ATTEMPTED}|$cname|"
   # The payload runs as coder, so under the docker cap it needs the socket's
-  # group like a session does. The entrypoint adds coder to it only after its
-  # ownership fixups, and on a fresh box chown -R ~/.local copies the whole
-  # Claude Code binary into the writable layer first. On a slow disk that took
-  # longer than a payload waits, and its docker commands were refused.
+  # group like a session does. An entrypoint of image spec 6 or older adds
+  # coder to it only after its ownership fixups, where on a fresh box chown -R
+  # ~/.local copied the whole Claude Code binary into the writable layer first.
+  # On a slow disk that took longer than a payload waits and its docker
+  # commands were refused. From spec 7 the group comes right after the remap:
+  # the heal serves the older boxes and a long uptime.
   _ensure_docker_access "$cname"
 
   local caps_file count

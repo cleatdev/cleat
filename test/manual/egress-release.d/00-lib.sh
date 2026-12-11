@@ -84,8 +84,11 @@ mt_lib_init() {
   SCRATCH="$RUN/scratch"
   CLEAT_V154="$SCRATCH/cleat-v154"
   GWIMG=""
+  # The image spec of the candidate, read from its bin/cleat: no step writes the number itself.
+  MT_SPEC=""
   if [ -f "$MT_WT/bin/cleat" ]; then
     GWIMG="$(sed -n 's/^_GATEWAY_IMAGE="\(.*\)"$/\1/p' "$MT_WT/bin/cleat")"
+    MT_SPEC="$(awk '!n && /^_IMAGE_SPEC_VERSION=[0-9]/ { v = $0; sub(/^_IMAGE_SPEC_VERSION=/, "", v); sub(/[^0-9].*$/, "", v); print v; n = 1 }' "$MT_WT/bin/cleat")"
   fi
   ENGINE_WORDS=""
   case "$MT_EXPECT_ENGINE" in

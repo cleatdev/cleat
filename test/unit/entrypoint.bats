@@ -1,69 +1,35 @@
 #!/usr/bin/env bats
 # Tests for docker/entrypoint.sh: the runtime UID/GID remap and the ownership
 # fixups that follow it. Per the project rule for scripts that run outside the
-# CLI, we execute entrypoint.sh directly with the privileged commands stubbed
-# (chown/sed/usermod/id/su), so we can assert behavior without root or a real
-# container.
+# CLI, we execute a copy of entrypoint.sh with its paths moved into the test's
+# folder and the privileged commands stubbed (chown/sed/usermod/id/su), so we
+# can assert behavior without root or a real container. The helpers are in
+# test/lib/entrypoint.bash.
 load "../setup"
 load "../lib/egress_shim"
+load "../lib/entrypoint"
 
 setup() { _common_setup; }
 teardown() {
   if [ -n "${SHIM_DIR:-}" ]; then _shim_stop; fi
+  _ep_teardown
   _common_teardown
 }
 
-# Run entrypoint.sh with a host UID that differs from the image's build UID
-# (1000), which forces the remap path, and with `chown` stubbed to record every
-# call. The other privileged commands are harmless no-ops; the final `exec su`
-# is replaced by a stub that exits 0.
-#
-# The egress branch's commands are stubbed for EVERY test, so a runner that is
-# root (the WSL2 leg) never writes the real /etc. mountpoint answers
-# $MOUNTPOINT_RC (default 1, an uncaged box) for /run/cleat-egress only. chmod
-# is a stub too, so the sudoers file's mode is read from its log. sed,
-# chown and runuser also append to one ORDER_LOG, so a test can read their order.
-# With RUNUSER_HOLD set the runuser stub stays up like the real supervisor,
-# until that file exists or 3 s pass, then records `runuser end`.
-_run_entrypoint() {
-  local stubs="$TEST_TEMP/stubs"
-  mkdir -p "$stubs"
-  CHOWN_LOG="$TEST_TEMP/chown.log"; : > "$CHOWN_LOG"; export CHOWN_LOG
-  RM_LOG="$TEST_TEMP/rm.log"; : > "$RM_LOG"; export RM_LOG
-  TEE_LOG="$TEST_TEMP/tee.log"; : > "$TEE_LOG"; export TEE_LOG
-  GIT_LOG="$TEST_TEMP/git.log"; : > "$GIT_LOG"; export GIT_LOG
-  MKDIR_LOG="$TEST_TEMP/mkdir.log"; : > "$MKDIR_LOG"; export MKDIR_LOG
-  CHMOD_LOG="$TEST_TEMP/chmod.log"; : > "$CHMOD_LOG"; export CHMOD_LOG
-  RUNUSER_LOG="$TEST_TEMP/runuser.log"; rm -f "$RUNUSER_LOG"; export RUNUSER_LOG
-  ORDER_LOG="$TEST_TEMP/order.log"; : > "$ORDER_LOG"; export ORDER_LOG
-  MOUNTPOINT_RC="${MOUNTPOINT_RC:-1}"; export MOUNTPOINT_RC
-  HOSTNAME_OUT="${HOSTNAME_OUT:-}"; export HOSTNAME_OUT
-  RUNUSER_HOLD="${RUNUSER_HOLD:-}"; export RUNUSER_HOLD
-
-  printf '#!/bin/sh\necho "$@" >> "$CHOWN_LOG"\necho "chown $*" >> "$ORDER_LOG"\nexit 0\n' > "$stubs/chown"
-  printf '#!/bin/sh\necho 1000\nexit 0\n'                 > "$stubs/id"
-  printf '#!/bin/sh\necho "sed $*" >> "$ORDER_LOG"\nexit 0\n' > "$stubs/sed"
-  printf '#!/bin/sh\nfor a; do last="$a"; done\n[ "$last" = /run/cleat-egress ] || exit 1\nexit "$MOUNTPOINT_RC"\n' > "$stubs/mountpoint"
-  printf '#!/bin/sh\nexec 3>&-\necho "runuser $*" >> "$ORDER_LOG"\necho "$@" >> "$RUNUSER_LOG"\n[ -n "$RUNUSER_HOLD" ] || exit 0\ni=0\nwhile [ ! -e "$RUNUSER_HOLD" ] && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done\necho "runuser end" >> "$ORDER_LOG"\nexit 0\n' > "$stubs/runuser"
-  printf '#!/bin/sh\necho "== $*" >> "$TEE_LOG"\ncat >> "$TEE_LOG"\nexit 0\n' > "$stubs/tee"
-  printf '#!/bin/sh\necho "$@" >> "$GIT_LOG"\nexit 0\n'   > "$stubs/git"
-  printf '#!/bin/sh\necho "$@" >> "$MKDIR_LOG"\nexit 0\n' > "$stubs/mkdir"
-  printf '#!/bin/sh\necho "$@" >> "$CHMOD_LOG"\nexit 0\n' > "$stubs/chmod"
-  printf '#!/bin/sh\nexit 0\n'                            > "$stubs/usermod"
-  printf '#!/bin/sh\nexit 0\n'                            > "$stubs/groupadd"
-  printf '#!/bin/sh\nexit 0\n'                            > "$stubs/getent"
-  printf '#!/bin/sh\nexit 0\n'                            > "$stubs/stat"
-  # The box's own name, never one the runner's real /etc/hosts holds.
-  printf '#!/bin/sh\necho "${HOSTNAME_OUT:-0f1e2d3c4b5a}"\n' > "$stubs/hostname"
-  printf '#!/bin/sh\necho "su NODE_OPTIONS=${NODE_OPTIONS-unset}" >> "$ORDER_LOG"\nexit 0\n' > "$stubs/su"
-  # Stub `rm` so the entrypoint's stale-runtime cleanup is observable AND can't
-  # touch the real /tmp during tests (the dev box may have a live clip socket).
-  printf '#!/bin/sh\necho "$@" >> "$RM_LOG"\nexit 0\n'    > "$stubs/rm"
-  chmod +x "$stubs"/*
-
-  local entrypoint="$BATS_TEST_DIRNAME/../../docker/entrypoint.sh"
-  run env PATH="$stubs:$PATH" HOST_UID=501 HOST_GID=501 CHOWN_LOG="$CHOWN_LOG" RM_LOG="$RM_LOG" \
-    bash "$entrypoint"
+@test "entrypoint: the copy under test differs from the original only on the lines of its rewritten paths" {
+  _ep_copy
+  local want got
+  want="$(awk -F '\t' 'NR == FNR { from[NR] = $1; n = NR; next } { for (k = 1; k <= n; k++) if (index($0, from[k])) { print FNR; next } }' "$TEST_TEMP/ep-rewrites" "$EP_ORIG")"
+  got="$(awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { if (a[FNR] != $0) print FNR; m = FNR } END { if (m != n) print "lines " n " and " m }' "$EP_ORIG" "$EP_SCRIPT")"
+  run echo "$got"
+  assert_output "$want"
+  # Past its new places the copy names none of the original paths, so no
+  # test reaches the runner's own home, socket or workspace.
+  run awk -F '\t' 'NR == FNR { from[NR] = $1; to[NR] = $2; n = NR; next }
+    { line = $0
+      for (k = 1; k <= n; k++) { while ((i = index(line, to[k])) > 0) line = substr(line, 1, i - 1) substr(line, i + length(to[k])) }
+      for (k = 1; k <= n; k++) if (index(line, from[k])) print FNR ": " from[k] }' "$TEST_TEMP/ep-rewrites" "$EP_SCRIPT"
+  assert_output ""
 }
 
 # The relay launch is backgrounded, so its record can land after the
@@ -76,10 +42,11 @@ _await_runuser() {
 @test "entrypoint: chowns ~/.local so the runtime user can run claude update" {
   _run_entrypoint
   assert_success
-  run cat "$CHOWN_LOG"
+  run _ep_chowned "$EP_IDS"
   # The native updater writes the launcher symlink + versioned binaries under
-  # ~/.local; without this chown the remapped user hits EACCES.
-  assert_output --partial "/home/coder/.local"
+  # ~/.local. Without this chown the remapped user hits EACCES.
+  assert_line "/home/coder/.local/bin"
+  assert_line "/home/coder/.local/share/claude/versions"
 }
 
 @test "entrypoint: still chowns ~/.claude (auth/sessions) after the remap" {
@@ -97,7 +64,8 @@ _await_runuser() {
   # so without this chown the remapped runtime user hits
   #   EACCES: permission denied, mkdir '/home/coder/.cache/claude/staging/...'
   # and `cleat upgrade-claude` / the on-start update prompt fail.
-  assert_output --partial "/home/coder/.cache"
+  run _ep_chowned "$EP_IDS"
+  assert_line "/home/coder/.cache/claude/staging"
 }
 
 @test "entrypoint: chowns ~/.npm so npm can write its cache" {
@@ -108,7 +76,8 @@ _await_runuser() {
   # host-mounted, so without this chown every npm install that reaches the
   # cache dies with EACCES on ~/.npm/_cacache on any host whose UID is not
   # 1000, which is every macOS host.
-  assert_output --partial "-R 501:501 /home/coder/.npm"
+  run _ep_chowned "$EP_IDS"
+  assert_line "/home/coder/.npm/_cacache"
 }
 
 @test "entrypoint: chowns the shell rc files so a setup payload can put a tool on PATH" {
@@ -163,13 +132,110 @@ _await_runuser() {
 
 @test "entrypoint: rejects a non-numeric HOST_UID" {
   local stubs="$TEST_TEMP/stubs"
+  _ep_copy
   mkdir -p "$stubs"
   printf '#!/bin/sh\nexit 0\n' > "$stubs/su"
   chmod +x "$stubs"/*
-  local entrypoint="$BATS_TEST_DIRNAME/../../docker/entrypoint.sh"
-  run env PATH="$stubs:$PATH" HOST_UID="0; rm -rf /" HOST_GID=501 bash "$entrypoint"
+  run env PATH="$stubs:$PATH" HOST_UID="0; rm -rf /" HOST_GID=501 bash "$EP_SCRIPT"
   assert_failure
   assert_output --partial "must be numeric"
+}
+
+# ── The order of the start and the walks of the image's folders (spec 7) ────
+
+@test "entrypoint: the socket's group comes right after the remap, before the caged block and every fixup" {
+  # A session of a box with the docker capability waits only for the remap.
+  # The group came last until spec 7, after the fixups had copied the whole
+  # Claude Code binary into the box's layer.
+  _ep_copy
+  _ep_socket
+  STAT_GID=999 GETENT_LINE="docker-host:x:999:" MOUNTPOINT_RC=0 _run_entrypoint
+  assert_success
+  run grep -c '^usermod -aG docker-host coder$' "$ORDER_LOG"
+  assert_output "1"
+  run awk '/^sed / { s = NR } /^usermod / && !u { u = NR } /^rm -f \/tmp\/cleat-egress-shim/ && !r { r = NR } /^(chown|find) / && !c { c = NR } END { print (s > 0 && u > s && r > u && c > u) ? "ordered" : "s=" s " u=" u " r=" r " c=" c }' "$ORDER_LOG"
+  assert_output "ordered"
+}
+
+@test "entrypoint: the stale clipboard files are cleared before the remap" {
+  # A session may start clip-daemon the moment the remap is visible. A cleanup
+  # after the remap could remove the new daemon's files.
+  _run_entrypoint
+  assert_success
+  run awk '/^rm .*\/tmp\/clip[.]sock/ && !r { r = NR } /^sed / && !s { s = NR } END { print (r > 0 && s > r) ? "ordered" : "r=" r " s=" s }' "$ORDER_LOG"
+  assert_output "ordered"
+}
+
+@test "entrypoint: at the box user's own ids nothing under ~/.local, ~/.cache or ~/.npm is chowned" {
+  # A change of owner copies a file of the image into the box's own layer,
+  # even to the owner it already has. A box of the image's own uid copies none.
+  EP_IDS="$(id -u):$(id -g)"
+  _run_entrypoint
+  assert_success
+  run grep -E ' /home/coder/[.](local|cache|npm)( |/|$)' "$CHOWN_LOG"
+  assert_output ""
+}
+
+@test "entrypoint: at other ids every folder, link and file of the walks is chowned with -h and the binary never" {
+  _run_entrypoint
+  assert_success
+  run _ep_chowned "$EP_IDS"
+  assert_output "/home/coder/.cache
+/home/coder/.cache/claude
+/home/coder/.cache/claude/staging
+/home/coder/.local
+/home/coder/.local/bin
+/home/coder/.local/bin/claude
+/home/coder/.local/share
+/home/coder/.local/share/claude
+/home/coder/.local/share/claude/versions
+/home/coder/.local/state
+/home/coder/.local/state/claude
+/home/coder/.local/state/claude/x
+/home/coder/.npm
+/home/coder/.npm/_cacache
+/home/coder/.npm/x.log"
+  # The binary is read and run by every user, never handed over.
+  run grep -c 'share/claude/versions/9[.]9[.]9' "$CHOWN_LOG"
+  assert_output "0"
+}
+
+@test "entrypoint: an entry whose uid alone or gid alone is not the box user's is handed over" {
+  local own_u own_g f ids
+  own_u="$(id -u)"
+  own_g="$(id -g)"
+  f="$(_ep_foreign_ids)"
+  for ids in "$own_u:${f#*:}" "${f%%:*}:$own_g"; do
+    EP_IDS="$ids"
+    _run_entrypoint
+    assert_success
+    run _ep_chowned "$ids"
+    assert_line "/home/coder/.local/bin"
+    assert_line "/home/coder/.cache/claude"
+    assert_line "/home/coder/.npm/_cacache"
+  done
+}
+
+@test "entrypoint: the walks name only predicates that GNU and BSD find both take" {
+  # The box runs GNU find. These tests run the script's find on a Mac too,
+  # where BSD find refuses a predicate of GNU's own. Every predicate of every
+  # find command of the script is one of the set both take. The command that
+  # -execdir runs is not read. Prints each other one by its line.
+  run awk '
+    /^[ \t]*find / { on = 1 }
+    on {
+      for (i = 1; i <= NF; i++) {
+        t = $i
+        if (cmd) { if (t == "{}" || t == "+" || t == "\\;") cmd = 0; continue }
+        if (t == "-execdir" || t == "-exec") { cmd = 1; continue }
+        if (t ~ /^-/ && t !~ /^-(xdev|type|path|uid|gid|o|a)$/) print NR ": " t
+      }
+      if ($NF != "\\") { on = 0; cmd = 0 }
+    }' "$BATS_TEST_DIRNAME/../../docker/entrypoint.sh"
+  assert_output ""
+  # It reads every walk: the three of the image's folders.
+  run grep -c '^find /home/coder/' "$BATS_TEST_DIRNAME/../../docker/entrypoint.sh"
+  assert_output "3"
 }
 
 # ── The egress relay in a caged box (EGRESS-SPEC.md 8.6, concept/46) ─────────
@@ -218,7 +284,7 @@ _await_runuser() {
   run cat "$RM_LOG"
   assert_output --partial "-f /tmp/cleat-egress-shim.lock"
   run cat "$CHOWN_LOG"
-  assert_output --partial "-h 501:501 /tmp/cleat-egress-shim.log"
+  assert_output --partial "-h $EP_IDS /tmp/cleat-egress-shim.log"
 }
 
 @test "entrypoint: the relay starts after the uid remap" {
@@ -252,7 +318,7 @@ _await_runuser() {
   assert_output "ordered"
   # Every fixup an uncaged box gets, with the same remapped ids. The relay's
   # own log is the one extra.
-  run grep -v -F -- "-h 501:501 /tmp/cleat-egress-shim.log" "$CHOWN_LOG"
+  run grep -v -F -- "-h $EP_IDS /tmp/cleat-egress-shim.log" "$CHOWN_LOG"
   assert_output "$plain"
 }
 

@@ -330,9 +330,9 @@ teardown() { _common_teardown; }
 # Called directly, never under run: the offer is never made in a subshell,
 # and run is one. Each call's output goes to a file.
 
-# A box that predates its policy, on a terminal over an image with the relay
-# (spec 6) and the gateway image here, whose recreate lands a caged box that
-# passes every later check.
+# A box that predates its policy, on a terminal over an image of the CLI's own
+# spec (it carries the relay) and the gateway image here, whose recreate lands a
+# caged box that passes every later check.
 offer_box() {
   rm -rf "$DOCKER_MOCK_DIR/inspect" "$DOCKER_MOCK_DIR/volume_inspect"
   F_HASH="" caged_box
@@ -340,7 +340,7 @@ offer_box() {
   _RESOLVED_PROJECT="$TEST_TEMP/project"
   mkdir -p "$TEST_TEMP/project"
   _egress_on_terminal() { return 0; }
-  _image_spec_version() { printf 6; }
+  _image_spec_version() { printf '%s' "$_IMAGE_SPEC_VERSION"; }
   cmd_run() {
     echo "run $1" >> "$TEST_TEMP/recreated"
     rm -rf "$DOCKER_MOCK_DIR/inspect" "$DOCKER_MOCK_DIR/volume_inspect"
@@ -616,7 +616,7 @@ prompt_count() { _plain "$1" | grep -o '\[Y/n\]' | wc -l | tr -d ' '; }
 
 @test "egress require: a cage-on recreate over an image with the relay asks the plain question" {
   pre_relay_box
-  printf 6 > "$TEST_TEMP/spec"
+  printf '%s' "$_IMAGE_SPEC_VERSION" > "$TEST_TEMP/spec"
   run _resolve_config_drift "$CN" "$TEST_TEMP/project" <<< "y"
   assert_success
   run _plain "$output"
@@ -1061,7 +1061,7 @@ drifted_caged_box() {
   mock_docker_ps "${RUNNING-$CN}"
   mock_docker_ps_a "$CN"
   mock_docker_image_cached "$_GATEWAY_IMAGE"
-  _image_spec_version() { printf 6; }
+  _image_spec_version() { printf '%s' "$_IMAGE_SPEC_VERSION"; }
   check_for_update() { true; }
   caged_box
   _container_config_hash() { printf 'v%s:before-the-capability' "$_CONFIG_FP_VERSION"; }
@@ -1281,7 +1281,7 @@ old_image_box() {
   run grep -E "^docker (stop|rm)" "$DOCKER_CALLS"
   assert_failure
   # Host paths moved, off a terminal.
-  _image_spec_version() { printf 6; }
+  _image_spec_version() { printf '%s' "$_IMAGE_SPEC_VERSION"; }
   _container_bind_sources_present() { return 1; }
   _is_tty() { return 1; }
   : > "$DOCKER_CALLS"
@@ -1672,7 +1672,7 @@ placement_box() {
   # A create under the policy is caged: it needs the gateway image and a box
   # image that carries the relay before it makes anything.
   mock_docker_image_cached "$_GATEWAY_IMAGE"
-  _image_spec_version() { printf 6; }
+  _image_spec_version() { printf '%s' "$_IMAGE_SPEC_VERSION"; }
   check_for_update() { true; }
   check_drift() { true; }
   _resolve_config_drift() { true; }

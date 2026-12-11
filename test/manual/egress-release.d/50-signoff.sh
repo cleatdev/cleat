@@ -752,7 +752,7 @@ p50_gen_owed() {
   printf '| EGRESS-CATALOGUE.md:10 says egress control is enforced (mended 2026-12-02) | %s |\n' "done before the release: nothing to rule"
   printf '\n**After the tag (W8).** First check after publishing the image: on a Mac holding a v1.5.4 box and the\n'
   printf 'v1.5.4 image, `cleat` on a terminal asks `Refresh the image and recreate <box> now? [Y/n]` once. A yes\n'
-  printf 'leaves the image-spec label at 6, the box on `none` and Claude caged. `Refresh the image now?` never\n'
+  printf 'leaves the image-spec label at %s, the box on `none` and Claude caged. `Refresh the image now?` never\n' "${MT_SPEC:-?}"
   printf 'appears. The release notes name the one question.\n'
   printf '\n**Section 4 of the scenario.** What the release notes and the site may and may not say: read it before\n'
   printf 'writing either. Stage three claims nothing in public. "Under validation", never "validated".\n'

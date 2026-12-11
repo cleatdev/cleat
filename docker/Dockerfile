@@ -79,7 +79,7 @@ RUN curl -fsSL https://claude.ai/install.sh | bash && \
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> /home/coder/.bashrc && \
     v=/home/coder/.local/share/claude/versions && \
     if [ -z "$(find "$v" -type f 2>/dev/null)" ] || [ -n "$(find "$v" -type f ! -perm -o+rx)" ]; then \
-      echo "the Claude Code binary is missing or is not readable and executable by every user" >&2; \
+      echo "the Claude Code binary is missing or not runnable by every user" >&2; \
       exit 1; \
     fi && \
     rm -rf /home/coder/.claude/downloads

@@ -32756,6 +32756,19 @@ cmd_status() {
   # Show active capabilities: same categorized renderer as the post-launch
   # summary block; status passes BOLD to match the other status labels.
   if [[ ${#ACTIVE_CAPS[@]} -gt 0 ]]; then
+    # The guard row by the rule of the launch summary (m-e of the check
+    # e2a): amber with the user's own value when the exec of a session would
+    # carry a value of his other than 1, red otherwise. His variables are
+    # resolved from host files alone in a subshell, the box's from the one
+    # read of its Config.Env.
+    local _EMD_OWN=0 _st_own=""
+    if cap_is_active even-more-dangerous; then
+      _emd_box_env "$_status_cname"
+      _st_own="$(resolve_env_args "$project" </dev/null >/dev/null 2>&1
+        _emd_exec_env "$_status_cname" >/dev/null 2>&1
+        printf '%s' "$_EMD_OWN")" || _st_own=""
+      if [[ "$_st_own" == 1 ]]; then _EMD_OWN=1; fi
+    fi
     _print_caps "  " "Caps:" "      " "$BOLD"
   else
     echo -e "  ${BOLD}Caps:${RESET}      ${DIM}none${RESET} ${DIM}(cleat config)${RESET}"

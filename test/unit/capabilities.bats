@@ -1536,6 +1536,40 @@ EOF
   assert_output --partial "none"
 }
 
+# m-e of the check e2a: cleat status kept the red guard row while the launch
+# summary showed it amber for a value of the user's own other than 1. Status
+# follows the rule of the summary, from the same read.
+@test "status: the guard row is amber with the user's own value and red without, as the launch summary shows it" {
+  local red amber cname
+  mkdir -p "$TEST_TEMP/project"
+  red="$(echo -e "${RED}${BOLD}even-more-dangerous")"
+  amber="$(echo -e "${AMBER}${BOLD}even-more-dangerous")"
+  printf '[caps]\neven-more-dangerous\n' > "$CLEAT_GLOBAL_CONFIG"
+  run cmd_status "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "$red"
+  assert_output --partial "(risky rm and Chrome actions run unasked)"
+  # His own value other than 1 in the env file a session's exec carries.
+  printf '[caps]\neven-more-dangerous\nenv\n' > "$CLEAT_GLOBAL_CONFIG"
+  mkdir -p "$(dirname "$CLEAT_GLOBAL_ENV")"
+  printf 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0\n' > "$CLEAT_GLOBAL_ENV"
+  run cmd_status "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "$amber"
+  assert_output --partial "(your own value kept: the prompt stays)"
+  refute_output --partial "$red"
+  # The value the box was created with, frozen in its Config.Env.
+  rm -f "$CLEAT_GLOBAL_ENV"
+  printf '[caps]\neven-more-dangerous\n' > "$CLEAT_GLOBAL_CONFIG"
+  cname="$(container_name_for "$TEST_TEMP/project")"
+  mock_docker_inspect_field "$cname" '{{range .Config.Env}}{{println .}}{{end}}' \
+    'PATH=/usr/bin\nCLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=0'
+  run cmd_status "$TEST_TEMP/project"
+  assert_success
+  assert_output --partial "$amber"
+  refute_output --partial "$red"
+}
+
 # ── IPv6 loopback spellings ──────────────────────────────────────────────────
 # Only the literal [::1] matched, so an expanded, zone-scoped or v4-mapped
 # spelling of the same loopback address classified REMOTE and the docker

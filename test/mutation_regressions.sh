@@ -32400,6 +32400,24 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t5b_emd_warn_folded" "the project even-more-dangerous warning says what the capability turns off" "$CLI" "$CAPABILITIES_BATS"
 
+# m-e of the check e2a: cleat status shows the guard row by the rule of the
+# launch summary. Without the switch's own reading it stays red for a value
+# of the user's other than 1. Without his variables it misses the one his
+# env file gives the exec.
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^        _emd_exec_env "[$]_status_cname" >/dev/null 2>&1$@        :@
+}
+SED
+try "t5c_status_guard_rule" "status: the guard row is amber with the user.s own value" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_status()/,/^}$/{
+  s@^      _st_own="[$](resolve_env_args "[$]project" </dev/null >/dev/null 2>&1$@      _st_own="$(:@
+}
+SED
+try "t5c_status_user_env" "status: the guard row is amber with the user.s own value" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

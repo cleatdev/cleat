@@ -84,7 +84,7 @@ a-changed-create-fact-passes-the-gate~O14~FAIL~_egress_create_drift~  [ "$_EG_LA
 host-hook-never-runs~O14~FAIL~_hook_bridge_watcher~        _execute_host_hook_bg "$_HOOK_EV_OUT" "$_HOOK_EV_DIR" "$_hb_ws" "${settings_files[@]+"${settings_files[@]}"}"~        :~no host command ran on the event the box wrote
 box-line-off-a-terminal-silent~O01~FAIL~_box_image_branch~    _box_image_say off "$cname" "$own" "$mem"~    :~the launch did not name the box made from an older image
 box-question-compare-flipped~O19~FAIL~_box_spec_older~  [ "$((10#$1))" -lt "$((10#$_IMAGE_SPEC_VERSION))" ]~  [ "$((10#$1))" -ge "$((10#$_IMAGE_SPEC_VERSION))" ]~the box made from the older image was not asked
-box-question-yes-keeps-the-box~O20~FAIL~_box_image_branch~    _egress_teardown "$cname" keep || true~    :~the caged box was not replaced
+box-question-yes-says-nothing~O20~FAIL~_box_image_branch~    _ui_say info "Recreating ${BOLD}${cname}${RESET} on the current image."~    :~a yes did not say it recreates the box
 BREAKS_END
 }
 BREAKS="$(breaks)"

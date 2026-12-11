@@ -32718,10 +32718,43 @@ try "h4_status_row_shown" "box image: cleat status names a box older than a curr
 
 cat > "$SED_TMP" << 'SED'
 /^_status_box_image_row()/,/^}$/{
-  s@^    words="[$](BOLD=""; RESET=""; _egress_recreate_words "[$]1")"$@    words="cleat rm \&\& cleat"@
+  s@^      words="A start at a terminal offers the recreate."$@      words="Recreate when ready: cleat rm \&\& cleat"@
 }
 SED
-try "h4_status_row_words" "box image: the status row of a box with its own egress file" "$CLI" "$IMAGE_REBUILD_BATS"
+try "h4_status_row_words" "box image: the status row of a box with its own egress file never tells" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# P29: the rows of cleat status are true and fit. A box with its own egress
+# file after a no of this release is told that the next release asks again.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    if \[ -n "[$]_BIM_KEY" \] && \[ "[$]_BIM_KEY" = "[$](_box_image_memo_key 1)" \]; then$@    if false; then@
+}
+SED
+try "v3_status_memo_next_release" "box image: the status row of a box with its own egress file after a no of this release" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# The remedy row is folded by the kit on a terminal.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    _ui_say echo -e @    echo -e @
+}
+SED
+try "v3_status_remedy_folded" "box image: the rows of cleat status fit 78 columns" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# The fold keeps two columns free, so a row is never wider than 78.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^  local sp words _UI_SAY_EDGE=2$@  local sp words@
+}
+SED
+try "v3_status_edge_78" "box image: the rows of cleat status fit 78 columns" "$CLI" "$IMAGE_REBUILD_BATS"
+
+# The remedy stands in the column of the values, off a terminal too.
+cat > "$SED_TMP" << 'SED'
+/^_status_box_image_row()/,/^}$/{
+  s@^    printf '             %s\\n' "[$]words"$@    printf '  %s\\n' "$words"@
+}
+SED
+try "v3_status_remedy_column" "box image: the status row of a named box names its own recreate" "$CLI" "$IMAGE_REBUILD_BATS"
 
 cat > "$SED_TMP" << 'SED'
 /^_status_box_image_row()/,/^}$/{

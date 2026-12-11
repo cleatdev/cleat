@@ -813,16 +813,20 @@ STUB
   WRAP_BOX_SPEC=4
   run cmd_status "$P"
   assert_success
-  assert_line "  Box image: ● older than this release (recreate: cleat rm && cleat)"
+  assert_line "  Box image: ● older than this release"
+  assert_line "             Recreate when ready: cleat rm && cleat"
+  refute_output --partial "(recreate"
   run grep -c "sh.cleat.image-spec\"}}{{\$v}}" "$DOCKER_CALLS"
   assert_output "1"
-  # On a terminal the same words, the label bold and no amber.
+  # On a terminal the same words, the label bold, the remedy dim, no amber.
   _is_tty() { return 0; }
   run cmd_status "$P"
   assert_output --partial "Box image:"
+  assert_output --partial $'             \033[2mRecreate when ready:'
   refute_output --partial $'\033[38;5;214m● older'
   plain_output
-  assert_line "  Box image: ● older than this release (recreate: cleat rm && cleat)"
+  assert_line "  Box image: ● older than this release"
+  assert_line "             Recreate when ready: cleat rm && cleat"
 }
 
 @test "box image: cleat status says nothing of a box that is current or of a local image that is older" {
@@ -845,8 +849,81 @@ STUB
   mkdir -p "$_EGRESS_BOXES_DIR"
   : > "$_EGRESS_BOXES_DIR/$PCN"
   run cmd_status "$P"
-  assert_line "  Box image: ● older than this release (recreate: cleat start on a terminal, then accept the recreate)"
+  assert_line "  Box image: ● older than this release"
+  assert_line "             A start at a terminal offers the recreate."
   refute_output --partial "cleat rm"
+  # A no of an earlier release changes nothing.
+  _box_image_memo_write "$PCN" "$(( $(_box_image_memo_key 1) - 1 ))" 0
+  run cmd_status "$P"
+  assert_line "             A start at a terminal offers the recreate."
+}
+
+@test "box image: the status row of a box with its own egress file after a no of this release names the next release" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  mkdir -p "$_EGRESS_BOXES_DIR"
+  : > "$_EGRESS_BOXES_DIR/$PCN"
+  _box_image_memo_write "$PCN" "$(_box_image_memo_key 1)" 3
+  run cmd_status "$P"
+  assert_success
+  assert_line "  Box image: ● older than this release"
+  assert_line "             The next release offers the recreate again."
+  refute_output --partial "A start at a terminal"
+  # The same on a terminal, dim.
+  _is_tty() { return 0; }
+  run cmd_status "$P"
+  assert_output --partial $'             \033[2mThe next release offers the recreate again.'
+}
+
+@test "box image: the status row of a named box names its own recreate on the row under the label" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  _BOX=feat-a
+  run _status_box_image_row "$PCN"
+  assert_success
+  assert_line --index 0 "  Box image: ● older than this release"
+  assert_line --index 1 "             Recreate when ready: cleat rm feat-a && cleat start feat-a"
+  assert_equal "${#lines[@]}" 2
+}
+
+# The rows of _status_box_image_row of a box named <n> b's, on a terminal of
+# 80 columns, without colour: every row wider than 78 columns and every row
+# under the label that does not stand at column 14, into OVER.
+status_rows_over() {                     # <n>
+  local name="" out row
+  while [ "${#name}" -lt "$1" ]; do name="${name}b"; done
+  _BOX="$name"
+  out="$(_status_box_image_row "$PCN")"
+  out="$(strip_colour "$out")"
+  OVER=""
+  while IFS= read -r row; do
+    case "$row" in "  Box image: "*) continue ;; esac
+    if [ "${#row}" -gt 78 ]; then OVER+="$1:${#row} "; fi
+    case "$row" in "             "[!\ ]*) ;; *) OVER+="$1:col " ;; esac
+  done <<< "$out"
+}
+
+@test "box image: the rows of cleat status fit 78 columns at a window of 80 at every box name" {
+  spec_wrapper
+  WRAP_BOX_SPEC=4
+  _is_tty() { return 0; }
+  _term_size() { echo "24 80"; }
+  local n all=""
+  n=1
+  while [ "$n" -le 31 ]; do
+    status_rows_over "$n"
+    all+="$OVER"
+    n=$((n + 1))
+  done
+  assert_equal "$all" ""
+  # The main box and a box with its own egress file, the same.
+  _BOX=""
+  run _status_box_image_row "$PCN"
+  plain_output
+  assert_line --index 1 "             Recreate when ready: cleat rm && cleat"
+  assert_equal "${#lines[@]}" 2
+  # The label row is the same at every name, 38 columns.
+  assert_line --index 0 "  Box image: ● older than this release"
 }
 
 @test "box image: a launch of a box that is current makes the docker calls of the release before it" {

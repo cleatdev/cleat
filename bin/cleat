@@ -10862,22 +10862,38 @@ _box_image_say() {                       # <kind> <cname> <own> <remembered>
   _ui_say info "${head} ${tail}"
 }
 
-# The row of cleat status for a box made from an older image while the image
+# The rows of cleat status for a box made from an older image while the image
 # on the machine is current: one inspect of the box, the image's own read
-# only when the box is older. Its remedy is the box's own recreate words,
-# which never uncage a box caged by its own egress file. Not amber: the box
-# works. Off a terminal the same text without colour.
+# only when the box is older. The label row, then one dim row with the
+# remedy in the column of the values beside it, folded to the window by the
+# kit (inside 78 columns at a window of 80). The remedy is the box's own
+# recreate words. A box with its own egress file is told what a launch says
+# of it: a start at a terminal offers the recreate, or after a no of this
+# release that the next release offers it again. Not amber: the box works.
+# Off a terminal the same two rows without colour.
 _status_box_image_row() {                # <cname>
-  local sp words
+  local sp words _UI_SAY_EDGE=2
   sp="$(docker inspect "$1" --format '{{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.image-spec"}}{{$v}}{{end}}{{end}}' 2>/dev/null)" || return 0
   _box_spec_older "$sp" || return 0
   _image_spec_is_current || return 0
-  if _is_tty; then
-    words="$(_egress_recreate_words "$1")"
-    echo -e "  ${BOLD}Box image:${RESET} ● older than this release ${DIM}(recreate: ${words}${DIM})${RESET}"
+  if [ -e "$_EGRESS_BOXES_DIR/$1" ] || [ -L "$_EGRESS_BOXES_DIR/$1" ]; then
+    _box_image_memo_read "$1"
+    if [ -n "$_BIM_KEY" ] && [ "$_BIM_KEY" = "$(_box_image_memo_key 1)" ]; then
+      words="The next release offers the recreate again."
+    else
+      words="A start at a terminal offers the recreate."
+    fi
+  elif _is_tty; then
+    words="Recreate when ready: $(_egress_recreate_words "$1")${DIM}"
   else
-    words="$(BOLD=""; RESET=""; _egress_recreate_words "$1")"
-    printf '  Box image: ● older than this release (recreate: %s)\n' "$words"
+    words="Recreate when ready: $(BOLD=""; RESET=""; _egress_recreate_words "$1")"
+  fi
+  if _is_tty; then
+    echo -e "  ${BOLD}Box image:${RESET} ● older than this release"
+    _ui_say echo -e "             ${DIM}${words}${RESET}"
+  else
+    printf '  Box image: ● older than this release\n'
+    printf '             %s\n' "$words"
   fi
 }
 

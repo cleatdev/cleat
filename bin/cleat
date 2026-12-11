@@ -1547,12 +1547,52 @@ _cleanup_spin() {
 # cap) and leave the terminal spraying escape garbage on every keystroke and
 # mouse move until a manual `reset`. Every sequence here is a no-op on a
 # terminal already in a clean state, so this is safe after normal exits too.
+#
+# The modes go back as cleat found them. Until 2026-12 the end of every
+# session ran `stty sane`, which reset what a person had set in their shell
+# (an erase character, the UTF-8 input mode of Linux) and set modes of its
+# own (the bell on a full input line, a break that interrupts). So with the
+# argument save the terminal's modes are read once a process (`stty -g`), at
+# the first moment cleat changes them or hands the terminal to a program in
+# the box: a screen opens, the news holds, a question is asked, typed-ahead
+# keys are drained, the Docker gate holds, an interactive exec starts. Only
+# where stdout is a terminal, so a verb that never touches one forks
+# nothing. Never between the trap of a screen and its key read: on a Mac a
+# caught signal cuts short a change of the modes (concept/48 3.6), so each
+# caller saves before it sets its traps. A read is a stty -g, which changes
+# nothing.
+#
+# The end puts exactly those modes back, the string as stty -g gave it,
+# quoted and never through eval. GNU and BSD write it differently (hex
+# fields with colons, or gfmt1: and names with =), so only its characters
+# are checked. `stty sane` stays for when nothing was read, the read gave
+# nothing usable or the saved modes were refused.
+_TERM_MODES=""
+_TERM_MODES_READ=0
+_TERM_DEV=/dev/tty
 _restore_terminal() {
+  local m=""
+  if [ "${1:-}" = save ]; then
+    [ "$_TERM_MODES_READ" = 1 ] && return 0
+    _TERM_MODES_READ=1
+    _is_tty || return 0
+    m="$( { stty -g <"$_TERM_DEV"; } 2>/dev/null)" || m=""
+    case "$m" in
+      *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:=]*) m="" ;;
+    esac
+    [ "${#m}" -le 2048 ] || m=""
+    _TERM_MODES="$m"
+    return 0
+  fi
   _is_tty || return 0
   {
-    stty sane
+    if [ -n "$_TERM_MODES" ]; then
+      stty "$_TERM_MODES" || stty sane
+    else
+      stty sane
+    fi
     printf '\033[?1049l\033[?2004l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?25h\033[0m'
-  } </dev/tty >/dev/tty 2>/dev/null || true
+  } <"$_TERM_DEV" >"$_TERM_DEV" 2>/dev/null || true
 }
 
 # ── Keypress reader for TUI ────────────────────────────────────────────────
@@ -1958,6 +1998,8 @@ _ui_open() {                             # <screen name>
     error "cleat has no screen named '${1:-}'. A screen is listed in _UI_SCREENS before it opens."
     return 1
   fi
+  # The terminal's modes as cleat found them, before the traps below.
+  _restore_terminal save
   _ui_colours
   _UI_ON=1
   _UI_AT=none
@@ -2124,6 +2166,7 @@ _ui_drain() {
   local saved
   _UI_DRAIN=0
   _is_interactive || return 0
+  _restore_terminal save
   saved="$( { stty -g </dev/tty; } 2>/dev/null)" || return 0
   { stty -icanon -echo min 0 time 0 && dd bs=4096 count=64 of=/dev/null 2>/dev/null; } </dev/tty 2>/dev/null || true
   stty "$saved" </dev/tty 2>/dev/null || true
@@ -2463,6 +2506,7 @@ _UI_ASK_EOF=0
 _ui_ask() {                              # <y|n> <question>
   local d="[y/N]" a="" q
   if [ "${1:-n}" = y ]; then d="[Y/n]"; fi
+  _restore_terminal save
   if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
   q="$(echo -en "    ${2:-} ${d}"; printf .)"
   _ui_refold "${q%.}" 4
@@ -2493,6 +2537,7 @@ _ui_ask_hint() {                         # [<what was kept>]
 # first, as before a question.
 _ui_ask_line() {                         # <label>
   _UI_IN=""
+  _restore_terminal save
   if [ "$_UI_DRAIN" = 1 ]; then _ui_drain; fi
   echo -en "  ${1:-} "
   read -r _UI_IN || { _UI_IN=""; return 1; }
@@ -29326,6 +29371,8 @@ exec_claude() {
     # before the loop because the prepare runs INSIDE it, so a notice from the
     # second pass was the last line again and the reclaim erased it.
     [[ ${_EC_SAID:-0} -eq 0 ]] || { echo ""; _EC_SAID=0; }
+    # The modes the session's end puts back, read before the first exec.
+    _restore_terminal save
     docker exec -it "${CLAUDE_ENV[@]}" \
       "${_heap_env[@]+"${_heap_env[@]}"}" \
       "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}" \
@@ -30630,6 +30677,8 @@ _maybe_hold_release_news() {
   _RELEASE_NEWS_HOLD=0
   _is_interactive || return 0
   _docker_gate_holds && return 0
+  # The terminal's modes as cleat found them, before the traps below.
+  _restore_terminal save
   local _t="" _old=""
   _t="$(trap -p EXIT)"
   _UI_OLD_EXIT=""
@@ -32606,6 +32655,7 @@ cmd_shell() {
   # session would have had.
   _account_apply_exec_env "$cname" || true
   local shell_rc=0
+  _restore_terminal save
   docker exec -it "${CLAUDE_ENV[@]}" \
     "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}" "$cname" \
     runuser -u coder -- bash || shell_rc=$?
@@ -32732,6 +32782,7 @@ cmd_login() {
   # and kept a conversation called "login". A signed-out one answered "Not
   # logged in". Nobody was ever signed in, and nothing ever errored.
   local login_rc=0
+  _restore_terminal save
   docker exec -it "${CLAUDE_ENV[@]}" \
     "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}" "$cname" \
     runuser -u coder -- claude auth login || login_rc=$?
@@ -34152,6 +34203,7 @@ _docker_gate_holds() {
 
 _maybe_gate_on_docker_config() {
   _docker_gate_holds || return 0
+  _restore_terminal save
 
   # A prominent, full-width amber banner: the whole point is that this cannot be
   # mistaken for a passing line or scroll by unnoticed. ASCII rule off a UTF-8

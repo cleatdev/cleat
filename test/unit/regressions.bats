@@ -2592,7 +2592,7 @@ ${overlay_dir}/project-settings.local.json"
   # the host terminal in raw mode with alt-screen/mouse-tracking on, every
   # keystroke and scroll sprays escape garbage until a manual `reset`.
   # exec_claude must always run the terminal-restore path after the exec.
-  _restore_terminal() { echo "RESTORE_TERMINAL_CALLED"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo "RESTORE_TERMINAL_CALLED"; }
   run exec_claude "test-ctr" --dangerously-skip-permissions
   assert_output --partial "RESTORE_TERMINAL_CALLED"
 }
@@ -3768,7 +3768,7 @@ _strict_exec_claude() { set -eo pipefail; exec_claude "$@"; }
   _host_open_cmd() { echo ""; }
   _wait_for_coder_remap() { true; }
   _account_sync_out() { echo "HARVEST_RAN"; }
-  _restore_terminal() { echo "RESTORE_TERMINAL_CALLED"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo "RESTORE_TERMINAL_CALLED"; }
   # The stand-in for any teardown step that fails.
   _browser_teardown_bridge() { return 1; }
   run _strict_exec_claude test-ctr --dangerously-skip-permissions
@@ -6911,7 +6911,7 @@ _b12_identity() { "$_B12_JQ" -r '.oauthAccount.emailAddress // "absent"' "$_B12_
 # ─────────────────────────────────────────────────────────────────────────────
 @test "regression v1.5.0: the session-end harvest runs only after the terminal is back" {
   _account_sync_out() { echo harvest >> "$TEST_TEMP/order"; return 0; }
-  _restore_terminal() { echo restore >> "$TEST_TEMP/order"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo restore >> "$TEST_TEMP/order"; }
   run exec_claude "test-ctr" --dangerously-skip-permissions
   assert_success
   run cat "$TEST_TEMP/order"

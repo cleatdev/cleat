@@ -32820,6 +32820,72 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h6_smoke_box_line_off_a_terminal" "smoke: cleat start off a terminal names a box made from an older image" "$CLI" "$SMOKE_BATS"
 
+# P32: a session leaves the terminal as it found it. The end of a session
+# puts back the modes read before it, not a stty sane of its own.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      stty "[$]_TERM_MODES" || stty sane$@      stty sane@
+}
+SED
+try "v5_saved_modes_put_back" "terminal: the end of a session puts back the modes read before it" "$CLI" "$TERMINAL_UX_BATS"
+try "v5_saved_modes_put_back_pty" "terminal pty: modes a person set before a session are still set after it" "$CLI" "$TERMINAL_UX_BATS"
+
+# The read of the modes taken out: nothing to put back but stty sane.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^    m="[$]( { stty -g <"[$]_TERM_DEV"; } 2>/dev/null)" || m=""$@    m=""@
+}
+SED
+try "v5_modes_read" "terminal: the end of a session puts back the modes read before it" "$CLI" "$TERMINAL_UX_BATS"
+try "v5_modes_read_pty" "terminal pty: a session that dies with the terminal raw is still healed" "$CLI" "$TERMINAL_UX_BATS"
+
+# With nothing read the end of a session still resets the terminal.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      stty sane$@      :@
+}
+SED
+try "v5_sane_fallback" "terminal: with nothing read or nothing usable the end of a session runs stty sane" "$CLI" "$TERMINAL_UX_BATS"
+
+# Once a process: a later save never reads the modes again.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  /^    \[ "[$]_TERM_MODES_READ" = 1 \] && return 0$/d
+}
+SED
+try "v5_read_once" "terminal: the modes are read once a process" "$CLI" "$TERMINAL_UX_BATS"
+try "v5_read_once_relaunch" "relaunch hands the reopened session the modes read before the first exec" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# What a read gave that no stty writes is not put back.
+cat > "$SED_TMP" << 'SED'
+/^_restore_terminal() {$/,/^}$/{
+  s@^      [*]\[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:=\][*]) m="" ;;$@      _never_) m="" ;;@
+}
+SED
+try "v5_modes_checked" "terminal: with nothing read or nothing usable the end of a session runs stty sane" "$CLI" "$TERMINAL_UX_BATS"
+
+# The session's exec reads the modes before it. The shell and the login too.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  /^    _restore_terminal save$/d
+}
+SED
+try "v5_exec_claude_saves" "relaunch hands the reopened session the modes read before the first exec" "$CLI" "$EXEC_CLAUDE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell() {$/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "v5_shell_saves" "terminal: the shell and the login read the modes before their exec" "$CLI" "$TERMINAL_UX_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_login() {$/,/^}$/{
+  /^  _restore_terminal save$/d
+}
+SED
+try "v5_login_saves" "terminal: the shell and the login read the modes before their exec" "$CLI" "$TERMINAL_UX_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

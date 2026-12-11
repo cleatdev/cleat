@@ -783,7 +783,7 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
 
 @test "relaunch restores the terminal before the final harvest" {
   rl_setup
-  _restore_terminal() { echo restore >> "$TEST_TEMP/order2"; }
+  _restore_terminal() { [ "${1:-}" = save ] && return 0; echo restore >> "$TEST_TEMP/order2"; }
   _account_sync_out() { echo harvest >> "$TEST_TEMP/order2"; return 0; }
   printf '143 ready\n0\n' > "$HB_PLAN"
   run exec_claude "$CN" --dangerously-skip-permissions
@@ -791,6 +791,37 @@ rl_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo 
   # The FINAL restore is the last one; the final harvest follows it.
   run bash -c 'tail -2 "$1"' _ "$TEST_TEMP/order2"
   assert_output "$(printf 'restore\nharvest')"
+}
+
+@test "relaunch hands the reopened session the modes read before the first exec, never stty sane" {
+  rl_setup
+  # A stand-in stty writes its arguments with how many execs ran before it.
+  stty() {
+    echo "$* @$(cat "$HB_EXEC_COUNT" 2>/dev/null || echo 0)" >> "$TEST_TEMP/stty"
+    if [ "${1:-}" = -g ]; then echo "500:5:bf:8a3b"; fi
+    return 0
+  }
+  _TERM_DEV="$TEST_TEMP/tty"
+  : > "$_TERM_DEV"
+  _is_tty() { return 0; }
+  _TERM_MODES=""
+  _TERM_MODES_READ=0
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run cat "$HB_EXEC_COUNT"; assert_output "2"
+  # One read, before the first exec. The reset before the reopen and the one
+  # at the end put back the modes of that read.
+  run grep -c -- "^-g " "$TEST_TEMP/stty"
+  assert_output "1"
+  run grep -- "^-g " "$TEST_TEMP/stty"
+  assert_line --index 0 "-g @0"
+  run grep -x -- "500:5:bf:8a3b @1" "$TEST_TEMP/stty"
+  assert_output "500:5:bf:8a3b @1"
+  run grep -x -- "500:5:bf:8a3b @2" "$TEST_TEMP/stty"
+  assert_output "500:5:bf:8a3b @2"
+  run grep -c "sane" "$TEST_TEMP/stty"
+  assert_output "0"
 }
 
 @test "relaunch suppresses the resume dialog on the reopen only" {

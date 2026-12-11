@@ -29,7 +29,7 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 </style></head>
 <body>
 <h1>Cleat screens: the golden frames</h1>
-<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 387 frames of 87 walks in 64 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
+<p>Every golden frame of the egress editor, cleat config, cleat kit, cleat session and cleat account, as the tests hold them. 391 frames of 89 walks in 66 scenes. The border of a frame is the edge of its window. Built from the files beside it by <code>test/pty/golden.sh update</code>. Do not edit.</p>
 <p>Colours here are a fixed palette. A terminal draws the same bytes in its own.</p>
 <nav><a href="#account-ctrl-c">account-ctrl-c</a><br>
 <a href="#account-emptied">account-emptied</a><br>
@@ -75,6 +75,8 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
 <a href="#egress-review">egress-review</a><br>
 <a href="#egress-typed-host">egress-typed-host</a><br>
 <a href="#egress-validated">egress-validated</a><br>
+<a href="#image-box-ctrl-c">image-box-ctrl-c</a><br>
+<a href="#image-box-narrow">image-box-narrow</a><br>
 <a href="#kit-ctrl-c">kit-ctrl-c</a><br>
 <a href="#kit-enabled">kit-enabled</a><br>
 <a href="#kit-list">kit-list</a><br>
@@ -8372,6 +8374,114 @@ pre i{font-style:normal}.cur{background:#d7dae0;color:#16181d;font-weight:400}
   <i class="s4">✔ Saved to /tmp/cleatgold.XXXXXXXX/xdg/cleat/config</i>
     Applies to the next box you start.
 <b class="cur"> </b>
+</pre></figure>
+</div>
+<h2 id="image-box-ctrl-c">image-box-ctrl-c</h2>
+<p>cleat start of a box made from an older image: the blank line, the headline that names the box, the rows that say what stays and what goes, the question with its default yes, then Ctrl-C at the bracket, which ends cleat with 130 and removes nothing.</p>
+<p><span class="k">cleat start</span> &nbsp; setup: <span class="k">a stopped box made from the image one content version older, the image on the machine current, the release news seen</span></p>
+<h3>80 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 6 col 45</span></figcaption><pre style="width:80ch">
+  <i class="s3">▸</i> Box <i class="s0">cleat-proj-00000000</i> was made from an older Cleat image
+    Recreating it puts this release&#x27;s image under it.
+    The project, the login and the conversations stay.
+    What was installed or updated in the box goes.
+    Recreate <i class="s0">cleat-proj-00000000</i> now? [Y/n] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 6 col 47</span></figcaption><pre style="width:80ch">
+  <i class="s3">▸</i> Box <i class="s0">cleat-proj-00000000</i> was made from an older Cleat image
+    Recreating it puts this release&#x27;s image under it.
+    The project, the login and the conversations stay.
+    What was installed or updated in the box goes.
+    Recreate <i class="s0">cleat-proj-00000000</i> now? [Y/n] ^C<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+</div>
+<h2 id="image-box-narrow">image-box-narrow</h2>
+<p>The same question in a window of 40 columns: the headline folded under its own words, each row folded at four spaces, the question folded with the bracket kept clear of the edge, then Ctrl-C at the bracket.</p>
+<p><span class="k">cleat start</span> &nbsp; setup: <span class="k">a stopped box made from the image one content version older, the image on the machine current, the release news seen</span></p>
+<h3>40 columns by 24 rows &nbsp; <span class="k">exit 130, terminal sane</span></h3>
+<div class="row">
+<figure><figcaption>asks <span>main screen, cursor at row 11 col 11</span></figcaption><pre style="width:40ch">
+  <i class="s3">▸</i> Box <i class="s0">cleat-proj-00000000</i> was made
+    from an older Cleat image
+    Recreating it puts this release&#x27;s
+    image under it.
+    The project, the login and the
+    conversations stay.
+    What was installed or updated in
+    the box goes.
+    Recreate <i class="s0">cleat-proj-00000000</i> now?
+    [Y/n] <b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
+</pre></figure>
+<figure><figcaption>end <span>main screen, cursor at row 11 col 13</span></figcaption><pre style="width:40ch">
+  <i class="s3">▸</i> Box <i class="s0">cleat-proj-00000000</i> was made
+    from an older Cleat image
+    Recreating it puts this release&#x27;s
+    image under it.
+    The project, the login and the
+    conversations stay.
+    What was installed or updated in
+    the box goes.
+    Recreate <i class="s0">cleat-proj-00000000</i> now?
+    [Y/n] ^C<b class="cur"> </b>
+
+
+
+
+
+
+
+
+
+
+
+
 </pre></figure>
 </div>
 <h2 id="kit-ctrl-c">kit-ctrl-c</h2>

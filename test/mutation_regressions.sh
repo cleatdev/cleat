@@ -32760,6 +32760,15 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "h5_only_a_caged_session" "the end of a session of a box that is not caged names no gateway"
 
+# The real binary under the strict mode, off a terminal: the line comes from
+# the spec the one inspect carries.
+cat > "$SED_TMP" << 'SED'
+/^_container_config_hash()/,/^}$/{
+  s@{{"\\n"}}spec={{range [$]k, [$]v := .Config.Labels}}{{if eq [$]k "sh.cleat.image-spec"}}{{[$]v}}{{end}}{{end}}@@
+}
+SED
+try "h6_smoke_box_line_off_a_terminal" "smoke: cleat start off a terminal names a box made from an older image" "$CLI" "$SMOKE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

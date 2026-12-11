@@ -1777,6 +1777,28 @@ STUB
   [[ "$status" -ne 0 ]] || true
 }
 
+@test "smoke: cleat start off a terminal names a box made from an older image under strict mode" {
+  load "../lib/egress_fixtures"
+  mkdir -p "$TEST_TEMP/project"
+  local cname spec
+  cname="$(cli_call container_name_for "$TEST_TEMP/project")"
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "$CLI")"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '%s\n' "$cname" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  # The one inspect of the launch for the box, and the image's spec label.
+  mock_docker_inspect_field "$cname" "$T_CFGHASH" "legacy-hash\negress=\nspec=$(( spec - 1 ))"
+  mock_docker_inspect_field cleat '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec"
+
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 20 start < /dev/null
+  refute_output --partial "unbound variable"
+  refute_output --partial "syntax error"
+  run _plain "$output"
+  assert_line --index 0 "  ▸ $cname runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+  refute_output --partial "Recreate $cname now?"
+}
+
 # ── Boxes: named per-project sandboxes (see concept/20-boxes.md) ────────────
 
 @test "smoke: cleat start <box> creates a box-suffixed container" {

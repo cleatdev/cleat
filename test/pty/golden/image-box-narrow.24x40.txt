@@ -1,0 +1,42 @@
+# Golden frames of one walk. Written by test/pty/golden.sh update, never by hand.
+scene    image-box-narrow
+about    The same question in a window of 40 columns: the headline folded under its own words, each row folded at four spaces, the question folded with the bracket kept clear of the edge, then Ctrl-C at the bracket.
+command  cleat start
+window   24x40 (rows x columns)
+setup    a stopped box made from the image one content version older, the image on the machine current, the release news seen
+steps    at:[Y/n] snap:asks key:<CTRL-C> exit
+ended    exit 130, terminal sane
+
+=== asks: main screen, cursor at row 11 col 11
+  1|
+  2|  ▸ Box cleat-proj-00000000 was made
+  3|    from an older Cleat image
+  4|    Recreating it puts this release's
+  5|    image under it.
+  6|    The project, the login and the
+  7|    conversations stay.
+  8|    What was installed or updated in
+  9|    the box goes.
+ 10|    Recreate cleat-proj-00000000 now?
+ 11|    [Y/n]
+--- colour
+  2 3-3 fg=blue: ▸
+  2 9-27 bold: cleat-proj-00000000
+ 10 14-32 bold: cleat-proj-00000000
+
+=== end: main screen, cursor at row 11 col 13
+  1|
+  2|  ▸ Box cleat-proj-00000000 was made
+  3|    from an older Cleat image
+  4|    Recreating it puts this release's
+  5|    image under it.
+  6|    The project, the login and the
+  7|    conversations stay.
+  8|    What was installed or updated in
+  9|    the box goes.
+ 10|    Recreate cleat-proj-00000000 now?
+ 11|    [Y/n] ^C
+--- colour
+  2 3-3 fg=blue: ▸
+  2 9-27 bold: cleat-proj-00000000
+ 10 14-32 bold: cleat-proj-00000000

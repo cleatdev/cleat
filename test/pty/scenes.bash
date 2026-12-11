@@ -31,7 +31,12 @@
 #                 its own to (trust). The first screen the walk stops on shows
 #                 the title that list holds for the name. Never empty: every
 #                 screen is on the screen kit
-#   SCENE_FORM    optional: "typed" for a walk in a window too small for the
+#   SCENE_FORM    optional: "question" for a walk of a question a launch asks
+#                 before any screen (the check of a box's own image). It names
+#                 no screen (SCENE_SCREEN empty) and its walk ends at the
+#                 question: past it a session runs, whose end the terminal
+#                 rules cannot judge here (the stand-in of docker exec).
+#                 "typed" for a walk in a window too small for the
 #                 drawn screen, which gets its typed form or its plain list.
 #                 Every screen has one such scene and one that ends in Ctrl-C.
 #                 "note" for a walk that waits for no key under a frame: a
@@ -52,7 +57,7 @@
 # Every variable set here is read by test/pty/pty.bash and by the bats file.
 # shellcheck disable=SC2034
 
-PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none"
+PTY_SCENES="egress-front egress-custom egress-find egress-find-enter egress-add egress-review egress-off-over-strict egress-long egress-box egress-validated egress-mac egress-ctrl-c egress-typed-host egress-hosts-cut typed-choices typed-list demo-trust demo-window demo-project demo-field demo-resize demo-narrow demo-ctrl-c demo-small config-global config-note config-short config-save config-project config-pending config-ctrl-c config-small config-egress-off kit-list kit-models kit-enabled kit-off kit-short kit-ctrl-c kit-small session-list session-menu session-trash session-rename session-delete session-restore session-short session-narrow session-ctrl-c session-small session-emptied account-list account-menu account-trash account-use account-rename account-remove account-restore account-emptied account-short account-narrow account-ctrl-c account-small account-none image-box-ctrl-c image-box-narrow"
 
 _scene_reset() {
   SCENE_ABOUT=""
@@ -769,4 +774,27 @@ scene_account_small() {
   SCENE_SEED=accounts
   SCENE_CONFIG=home
   SCENE_STEPS=(exit)
+}
+
+# ── The check of a box's own image ──────────────────────────────────────────
+# The question a start asks of a box made from an older image while the
+# image on the machine is current. It is no screen: a blank line, the
+# headline, its rows at four spaces and the question.
+
+scene_image_box_ctrl_c() {
+  SCENE_ABOUT="cleat start of a box made from an older image: the blank line, the headline that names the box, the rows that say what stays and what goes, the question with its default yes, then Ctrl-C at the bracket, which ends cleat with 130 and removes nothing."
+  SCENE_FORM=question
+  SCENE_SIZES="24x80"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:now? [Y/n]" snap:asks "key:<CTRL-C>" exit)
+}
+
+scene_image_box_narrow() {
+  SCENE_ABOUT="The same question in a window of 40 columns: the headline folded under its own words, each row folded at four spaces, the question folded with the bracket kept clear of the edge, then Ctrl-C at the bracket."
+  SCENE_FORM=question
+  SCENE_SIZES="24x40"
+  SCENE_CMD=(start)
+  SCENE_SEED=older_box
+  SCENE_STEPS=("at:[Y/n]" snap:asks "key:<CTRL-C>" exit)
 }

@@ -382,6 +382,35 @@ pty_seed_vm8() {
   PTY_SEED_ABOUT="a Docker VM of 8 GB with 4 cores"
 }
 
+# A stopped box of the project made from the image one content version older
+# than this checkout's, while the image on the machine is current: the check
+# of a box's own image asks to recreate it at a start. The docker stub
+# answers per container and format: the one inspect of a launch for the box
+# (its config hash of no current format, its egress line, its spec) and the
+# image's spec label. Every other inspect of either finds no answer, as it
+# would for a label the image does not carry.
+pty_seed_older_box() {
+  local cn spec
+  # The release news shown already: a first showing would hold the launch.
+  pty_seed_news_seen
+  cn="$(_pty_cname "$PROJECT")"
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "${CLI:-$PROJECT_ROOT/bin/cleat}")"
+  printf '%s\n' "$cn" > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  mkdir -p "$DOCKER_MOCK_DIR/inspect"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.config-hash"}}{{"\n"}}egress={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.egress-hash"}}1{{end}}{{end}}{{"\n"}}spec={{range $k, $v := .Config.Labels}}{{if eq $k "sh.cleat.image-spec"}}{{$v}}{{end}}{{end}}' \
+    "legacy-hash\negress=\nspec=$(( spec - 1 ))" > "$DOCKER_MOCK_DIR/inspect/$cn"
+  printf '%s\t%s\n' '{{index .Config.Labels "sh.cleat.image-spec"}}' "$spec" > "$DOCKER_MOCK_DIR/inspect/cleat"
+  PTY_SEED_ABOUT="a stopped box made from the image one content version older, the image on the machine current, the release news seen"
+}
+
+# The release news shown its three times already, so a launch has no hold.
+pty_seed_news_seen() {
+  mkdir -p "$(_pty_config_dir)/state"
+  printf '%s 3\n' "$(awk -F'"' '/^RELEASE_HIGHLIGHT_NEWS_ID=/ { v = $2 } END { print v }' "${CLI:-$PROJECT_ROOT/bin/cleat}")" > "$(_pty_config_dir)/state/last_seen_version"
+  PTY_SEED_ABOUT="the release news seen three times"
+}
+
 # ── Golden frames ───────────────────────────────────────────────────────────
 # test/pty/scenes.bash names the scenes. A scene is walked once per window in
 # a scratch root of its own and its frames are written as text by

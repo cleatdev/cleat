@@ -128,6 +128,12 @@ SESSION_SCENES="$SESSION_KEY_SCENES $SESSION_ASK_SCENES session-small"
 ACCOUNT_KEY_SCENES="account-list account-menu account-trash account-short account-narrow account-ctrl-c"
 ACCOUNT_ASK_SCENES="account-use account-rename account-remove account-restore account-emptied"
 ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-none"
+# The questions a launch asks before any screen: the recreate of a box made
+# from an older image, Ctrl-C at its bracket, in a window of 80 columns and
+# of 40. Its yes, its no and Enter lead into a session, which a walk here
+# cannot end sane (the stand-in of docker exec), so they are held by the
+# unit tests of image_rebuild_check.bats.
+QUESTION_SCENES="image-box-ctrl-c image-box-narrow"
 
 # ── Golden frames ───────────────────────────────────────────────────────────
 
@@ -181,6 +187,14 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
   screens_match $ACCOUNT_SCENES
 }
 
+@test "screens: the question of a box made from an older image draws its golden frames in every window" {
+  # The blank line, the headline that names the box, the rows at four
+  # spaces, the question with its default yes and Ctrl-C at its bracket,
+  # which ends cleat with 130. At 40 columns every row is folded at four
+  # spaces and the bracket stands clear of the edge.
+  screens_match $QUESTION_SCENES
+}
+
 @test "screens: a scene that names a seed nobody wrote fails with the reason and one that breaks a rule fails its walk, whatever it says it is known to break" {
   # Scenes of this test alone. The first stops before its walk.
   scene_seedless() {
@@ -229,7 +243,7 @@ ACCOUNT_SCENES="$ACCOUNT_KEY_SCENES $ACCOUNT_ASK_SCENES account-small account-no
   # them, both by test/pty/golden.sh update.
   local scene size want=""
   # A scene in no group would be walked and never compared.
-  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES"
+  run bash -c 'printf "%s\n" $1 | LC_ALL=C sort | tr "\n" " "' _ "$EGRESS_SCENES $TYPED_SCENES $DEMO_SCENES $CONFIG_SCENES $HANDOFF_SCENES $KIT_SCENES $SESSION_SCENES $ACCOUNT_SCENES $QUESTION_SCENES"
   assert_success
   assert_output "$(printf '%s\n' $PTY_SCENES | LC_ALL=C sort | tr '\n' ' ')"
   for scene in $PTY_SCENES; do
@@ -375,14 +389,17 @@ screens_coverage() {                     # <list> <table>
     [ -n "$line" ] || continue
     set -- $line
     scene="$1"; screen="$2"; form="$3"
-    if [ "$screen" = - ]; then
+    if [ "$form" = question ]; then
+      # A question a launch asks stands before any screen.
+      if [ "$screen" != - ]; then echo "$scene is a question and names the screen $screen. A question is on no screen."; fi
+    elif [ "$screen" = - ]; then
       echo "$scene names no screen. Every scene says which screen it walks (SCENE_SCREEN)."
     elif ! grep -q "^$screen:." <<< "$list"; then
       echo "$scene names the screen $screen, which _UI_SCREENS does not hold."
     fi
     case "$form" in
-      drawn|typed|note) ;;
-      *) echo "$scene has the form $form. A scene is drawn, typed or note (SCENE_FORM)." ;;
+      drawn|typed|note|question) ;;
+      *) echo "$scene has the form $form. A scene is drawn, typed, note or question (SCENE_FORM)." ;;
     esac
   done <<< "$table"
   while IFS= read -r line; do
@@ -474,7 +491,12 @@ screens_coverage() {                     # <list> <table>
   assert_output "The screen account has no scene in a window too small for it (SCENE_FORM=typed)."
   # A form word nobody knows is named.
   run screens_coverage "$all_list" "$table"$'\n'"account-odd account tpyed keys"
-  assert_output "account-odd has the form tpyed. A scene is drawn, typed or note (SCENE_FORM)."
+  assert_output "account-odd has the form tpyed. A scene is drawn, typed, note or question (SCENE_FORM)."
+  # A question names no screen. One that names a screen is told so.
+  run grep -c '^image-box-ctrl-c - question ctrl-c$' <<< "$table"
+  assert_output 1
+  run screens_coverage "$all_list" "$table"$'\n'"image-odd config question keys"
+  assert_output "image-odd is a question and names the screen config. A question is on no screen."
   # What each walk really opened on: the title the list holds for the name
   # its scene gives, on the row the hidden cursor waits on. A typed form
   # shows it on a row above its prompt.

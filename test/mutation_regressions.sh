@@ -32365,6 +32365,24 @@ chown -R "$HOST_UID:$HOST_GID" /home/coder/.claude 2>/dev/null || true
 SED
 try "t3_ep_claude_chown_after_local" "the socket.s group comes right after the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
 
+# m-a of the check e2a: one read of the box's Config.Env a launch for the
+# switch, kept for the process and under the bound of the other probes.
+# Read again, the summary and the exec each make an inspect.
+cat > "$SED_TMP" << 'SED'
+/^_emd_box_env()/,/^}$/{
+  s@^  if \[\[ -n "[$]1" && "[$]_EMD_BOX_ENV_OF" == "[$]1" \]\]; then return 0; fi$@  :@
+}
+SED
+try "t5a_emd_one_read" "a launch reads the box.s Config.Env once" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The read with no bound: an engine that does not answer holds the launch.
+cat > "$SED_TMP" << 'SED'
+/^_emd_box_env()/,/^}$/{
+  s@^  _EMD_BOX_ENV="[$](_run_bounded "[$]_EGRESS_PROBE_BOUND_S" docker inspect @  _EMD_BOX_ENV="$(docker inspect @
+}
+SED
+try "t5a_emd_read_bounded" "a read of the box.s Config.Env that does not end is bounded" "$CLI" "$EXEC_CLAUDE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

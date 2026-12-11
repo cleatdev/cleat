@@ -992,3 +992,46 @@ _emd_session_line() {
   assert_success
   refute_output --partial "CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS"
 }
+
+# m-a of the check e2a: a launch read the box's Config.Env for the switch
+# twice (the summary and exec_claude), each with an inspect that had no
+# bound. One read now serves both, under the bound of the other probes.
+@test "even-more-dangerous: a launch reads the box's Config.Env once for the summary and the exec" {
+  mkdir -p "$TEST_TEMP/proj"
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps "$TEST_TEMP/proj"
+  resolve_env_args "$TEST_TEMP/proj"
+  # The wait for the uid remap reads the box's HOST_UID from Config.Env on
+  # its own. It is no read of the switch, so it is out of this count.
+  _wait_for_coder_remap() { :; }
+  : > "$DOCKER_CALLS"
+  _print_summary_block "test-ctr" "$TEST_TEMP/proj" >/dev/null 2>&1
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c '^docker inspect test-ctr --format {{range .Config.Env}}' "$DOCKER_CALLS"
+  assert_output "1"
+  run _emd_session_line
+  assert_success
+  assert_output --partial " -e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+}
+
+@test "even-more-dangerous: a read of the box's Config.Env that does not end is bounded and adds nothing" {
+  _CLI_CAPS=(even-more-dangerous)
+  resolve_caps ""
+  resolve_env_args ""
+  _EGRESS_PROBE_BOUND_S=1
+  # An inspect of the box's environment that never answers.
+  docker() {
+    case "$*" in
+      *"{{range .Config.Env}}"*) command sleep 30 ;;
+      *) command docker "$@" ;;
+    esac
+  }
+  local t0 t1
+  t0="$(date +%s)"
+  _emd_exec_env test-ctr
+  t1="$(date +%s)"
+  run test "$(( t1 - t0 ))" -lt 10
+  assert_success
+  run printf '%s ' "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}"
+  assert_output "-e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
+}

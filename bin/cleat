@@ -9327,8 +9327,8 @@ _emd_exec_env() {                        # <cname>
     case "$a" in "$_EMD_VAR"=*) v="${a#*=}"; have=1 ;; esac
   done
   if [[ "$have" == 0 ]]; then
-    told="$(docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || told=""
-    told=$'\n'"$told"
+    _emd_box_env "$1"
+    told=$'\n'"$_EMD_BOX_ENV"
     case "$told" in
       *$'\n'"$_EMD_VAR"=*)
         v="${told#*$'\n'"$_EMD_VAR"=}"
@@ -9341,6 +9341,22 @@ _emd_exec_env() {                        # <cname>
     return 0
   fi
   _EMD_ENV=(-e "${_EMD_VAR}=1")
+}
+
+# The frozen Config.Env of box <cname> into _EMD_BOX_ENV, one line a
+# variable. Read once a process for one box (m-a of the check e2a): the launch
+# summary and the exec of the session take this one read.
+# Under the bound of the other probes of a launch. A read that fails or runs
+# out of time leaves it empty: nothing is added to what the exec carries and
+# nothing is said. Only the summary and the exec read it, after any recreate
+# of the launch, so the box it read is the box the session runs in.
+_EMD_BOX_ENV=""
+_EMD_BOX_ENV_OF=""
+_emd_box_env() {                         # <cname>
+  if [[ -n "$1" && "$_EMD_BOX_ENV_OF" == "$1" ]]; then return 0; fi
+  _EMD_BOX_ENV_OF="$1"
+  _EMD_BOX_ENV="$(_run_bounded "$_EGRESS_PROBE_BOUND_S" docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" || _EMD_BOX_ENV=""
+  return 0
 }
 
 # Any PermissionRequest hook in the box turns Claude Code's switch off, even
@@ -10905,7 +10921,8 @@ _print_summary_block() {
   fi
   # What the exec of this session will carry for the rm switch, for the
   # colour and the words of the guard row. The pair itself stays local here:
-  # exec_claude reads it again for the exec.
+  # exec_claude works it out again for the exec, from the same one read of
+  # the box's Config.Env (_emd_box_env).
   local _EMD_ENV=()
   _emd_exec_env "$cname"
   _print_caps "  " "Caps:" "       "

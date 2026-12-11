@@ -32321,6 +32321,50 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t2c_snap_link_taken" "approved copy: old snapshots a killed question left" "$CLI" "$TRUST_BATS"
 
+# m1 of the check i1a (E2 and P13 of the rulings of the image round): each
+# walk of the home stays on its own file system (-xdev) and runs each chown
+# in the entry's own folder (-execdir). The guard test requires both on each
+# of the three walks. Each entry takes one out of one walk.
+cat > "$SED_TMP" << 'SED'
+s@^find /home/coder/[.]local -xdev \\$@find /home/coder/.local \\@
+SED
+try "t3_ep_xdev_local" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^find /home/coder/[.]cache -xdev @find /home/coder/.cache @
+SED
+try "t3_ep_xdev_cache" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+s@^find /home/coder/[.]npm -xdev @find /home/coder/.npm @
+SED
+try "t3_ep_xdev_npm" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^find \/home\/coder\/[.]local /,/ || true$/s@ -execdir @ -exec @
+SED
+try "t3_ep_execdir_local" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^find \/home\/coder\/[.]cache /,/ || true$/s@ -execdir @ -exec @
+SED
+try "t3_ep_execdir_cache" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^find \/home\/coder\/[.]npm /,/ || true$/s@ -execdir @ -exec @
+SED
+try "t3_ep_execdir_npm" "the walks name only predicates that GNU and BSD find both take" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
+# m2 of the check i1a (E1, P13, A21): the walk of ~/.local comes before the
+# recursive chown of ~/.claude, which walks the host's bind mount and can be
+# slow. Put the chown first.
+cat > "$SED_TMP" << 'SED'
+/^chown -R "[$]HOST_UID:[$]HOST_GID" \/home\/coder\/[.]claude 2>\/dev\/null || true$/d
+/^find \/home\/coder\/[.]local -xdev \\$/i\
+chown -R "$HOST_UID:$HOST_GID" /home/coder/.claude 2>/dev/null || true
+SED
+try "t3_ep_claude_chown_after_local" "the socket.s group comes right after the remap" "$ENTRYPOINT" "$ENTRYPOINT_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

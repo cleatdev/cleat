@@ -155,6 +155,10 @@ _await_runuser() {
   assert_output "1"
   run awk '/^sed / { s = NR } /^usermod / && !u { u = NR } /^rm -f \/tmp\/cleat-egress-shim/ && !r { r = NR } /^(chown|find) / && !c { c = NR } END { print (s > 0 && u > s && r > u && c > u) ? "ordered" : "s=" s " u=" u " r=" r " c=" c }' "$ORDER_LOG"
   assert_output "ordered"
+  # The walk of ~/.local comes before the recursive chown of ~/.claude, which
+  # walks the host's bind mount and can be slow (E1 and P13).
+  run awk '/^find \/home\/coder\/[.]local$/ && !f { f = NR } /^chown -R .*\/home\/coder\/[.]claude$/ && !c { c = NR } END { print (f > 0 && c > f) ? "ordered" : "f=" f " c=" c }' "$ORDER_LOG"
+  assert_output "ordered"
 }
 
 @test "entrypoint: the stale clipboard files are cleared before the remap" {
@@ -236,6 +240,21 @@ _await_runuser() {
   # It reads every walk: the three of the image's folders.
   run grep -c '^find /home/coder/' "$BATS_TEST_DIRNAME/../../docker/entrypoint.sh"
   assert_output "3"
+  # Each walk of the home stays on its own file system and runs each chown in
+  # the entry's own folder (E2 and P13 of the rulings of the image round):
+  # each of the three holds -xdev and -execdir. Prints the start of a walk
+  # that lacks one.
+  run awk '
+    /^find \/home\/coder\// { on = 1; cmd = ""; start = $2 }
+    on {
+      cmd = cmd " " $0
+      if ($NF != "\\") {
+        if (cmd !~ / -xdev( |$)/) print start ": no -xdev"
+        if (cmd !~ / -execdir( |$)/) print start ": no -execdir"
+        on = 0
+      }
+    }' "$BATS_TEST_DIRNAME/../../docker/entrypoint.sh"
+  assert_output ""
 }
 
 # ── The egress relay in a caged box (EGRESS-SPEC.md 8.6, concept/46) ─────────

@@ -782,11 +782,12 @@ line it was made for. About twenty minutes.
 
 ## egress-owned.sh, a daemon of its own (O)
 
-Eighteen cases, about three minutes once the images are there.
+Twenty cases, about four minutes once the images are there.
 
 - **O01 to O08, a box of the last release.** The released CLI (v1.5.4, fetched by its pinned
   bytes and run unedited) makes a box from the image it pulls itself. This tree's CLI then
-  launches it unasked while no policy is saved, says it keeps its network when a policy is
+  launches it off a terminal with one line that names the box made from an older image and no
+  question while no policy is saved, says it keeps its network when a policy is
   saved, refuses it off a terminal, asks its one question over the released image and over
   this tree's image, keeps the box on a no and recreates it caged on a yes. The released CLI
   on a caged box lists the gateway as a box and recreates the box uncaged.
@@ -799,6 +800,11 @@ Eighteen cases, about three minutes once the images are there.
   on every surface, a host hook that really runs on an event the caged box wrote.
 - **O15** records what the engine reports as the source of a bind made through a symlink. It
   judges nothing.
+- **O19 and O20, the check of a box's own image.** A box of the released image under this
+  tree's image, on a terminal that answers yes: asked once, replaced by a box of this tree's
+  image, its `[setup]` run again and the Claude home of the host still seen. A caged box made
+  from an image one spec older (this tree's image with its label alone changed) comes back
+  caged with one healthy gateway.
 
 The terminal cases answer cleat's questions through `lib/ptyask.py`. The host side of these
 cases is proven on GNU tools only. They also ran once under bash 3.2.57, which proves the shell

@@ -45,6 +45,12 @@ setup() {
 teardown() {
   # Best-effort cleanup of any container created by this test
   docker rm -f "$INT_CNAME" >/dev/null 2>&1 || true
+  # The image this tree built goes back under its name if a test of a box's
+  # own image stopped before it put it back.
+  if docker image inspect cleat-int-current >/dev/null 2>&1; then
+    docker tag cleat-int-current cleat >/dev/null 2>&1 || true
+    docker rmi cleat-int-current >/dev/null 2>&1 || true
+  fi
   # Also remove the default cleat-named container if any
   local default_name
   default_name="$(int_cname 2>/dev/null)"
@@ -415,4 +421,77 @@ EOF
   assert_success
 
   docker rm -f "$cname" >/dev/null 2>&1 || true
+}
+
+# ── The check of a box's own image ─────────────────────────────────────────
+# A container carries its image's sh.cleat.image-spec in its own labels from
+# its create on. It keeps it when the name moves to another image. A box is
+# made here from a derived image one spec lower under the name cleat. Then
+# the image this tree builds goes back under the name: a start off a terminal
+# names the box in one line and starts the same container. With the derived
+# image left under the name the image on the machine is older too, so a
+# recreate could not help and nothing is said. Each restores the name.
+
+# Put the image this tree built under a second name, then a derived image one
+# spec lower under cleat.
+_older_image_under_the_name() {
+  local spec
+  spec="$(awk -F= '/^_IMAGE_SPEC_VERSION=/ { v = $2 } END { print v + 0 }' "$CLI")"
+  INT_OLDER_SPEC="$(( spec - 1 ))"
+  docker tag cleat cleat-int-current || return 1
+  printf 'FROM cleat-int-current\nLABEL sh.cleat.image-spec=%s\n' "$INT_OLDER_SPEC" \
+    | docker build -q -t cleat -f - "$INT_PROJECT" >/dev/null || return 1
+}
+
+_current_image_back_under_the_name() {
+  docker tag cleat-int-current cleat >/dev/null 2>&1 || true
+  docker rmi cleat-int-current >/dev/null 2>&1 || true
+}
+
+@test "integration: a box made from an older image is named off a terminal and starts as the same container" {
+  cd "$INT_PROJECT"
+  _older_image_under_the_name
+  run test -n "$INT_OLDER_SPEC"
+  assert_success
+  run "$CLI" run
+  assert_success
+  local cname before after
+  cname="$(int_cname)"
+  # The box carries the image's label, the older spec.
+  run docker inspect -f '{{index .Config.Labels "sh.cleat.image-spec"}}' "$cname"
+  assert_output "$INT_OLDER_SPEC"
+  before="$(docker inspect -f '{{.Id}}' "$cname")"
+  run "$CLI" stop
+  assert_success
+  _current_image_back_under_the_name
+  run _portable_timeout 180 "$CLI" start < /dev/null
+  assert_output --partial "$cname runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat"
+  refute_output --partial "Recreate $cname now?"
+  assert_output --partial "Claude launched"
+  after="$(docker inspect -f '{{.Id}}' "$cname")"
+  assert_equal "$after" "$before"
+  docker rm -f "$cname" >/dev/null 2>&1 || true
+}
+
+@test "integration: a box made from the image still under the name is not named" {
+  cd "$INT_PROJECT"
+  _older_image_under_the_name
+  run test -n "$INT_OLDER_SPEC"
+  assert_success
+  run "$CLI" run
+  assert_success
+  local cname before after
+  cname="$(int_cname)"
+  before="$(docker inspect -f '{{.Id}}' "$cname")"
+  run "$CLI" stop
+  assert_success
+  # The derived image stays under the name: the image on the machine is as
+  # old as the box, so a recreate could not help.
+  run _portable_timeout 180 "$CLI" start < /dev/null
+  refute_output --partial "older Cleat image"
+  assert_output --partial "Claude launched"
+  after="$(docker inspect -f '{{.Id}}' "$cname")"
+  assert_equal "$after" "$before"
+  docker rm -f "$cname" >/dev/null 2>&1 || true
+  _current_image_back_under_the_name
 }

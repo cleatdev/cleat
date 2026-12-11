@@ -907,20 +907,25 @@ st_2_24a() {
     check_note "Claude Code is already open in eg-old (an earlier attempt): the launch lines cannot be read again"
     check_pass "Claude Code is live in eg-old"
   else
-    say "T1 defines UPX and cleatup() on the same line as the launch, then runs cleatup in eg-old. Stay in the session that opens."
+    # The box was made from the spec 4 image and the image on the machine is
+    # this tree's: the check of a box's own image asks once (R6-3). The
+    # answer n keeps the box on its image, which the rest of 2.24 needs.
+    say "T1 defines UPX and cleatup() on the same line as the launch, then runs cleatup in eg-old. Answer n to Recreate cleat-eg-old-<8 hex> now? [Y/n] (typed mode answers it). Stay in the session that opens."
     p32_launch eg-old "$(p32_old_cmd cleatup)" launch-2.24a \
       "+MT-UPX=[$UPX]" \
-      "-Recreate" \
+      "+was made from an older Cleat image" \
+      "+Kept cleat-eg-old-" \
+      "-Recreating" \
       "-Refresh the image" \
       "-Update the image before starting?" \
-      "+Egress:     off  ·  full network egress"   # bin/cleat:12309, 6861, 6952, 21346
+      "+Egress:     off  ·  full network egress"   # bin/cleat:10928, 10960, 6952, 21346
   fi
   val id154 -t 60 -- p32_img_id ghcr.io/cleatdev/cleat:v1.5.4
   val idbox -t 60 -- docker inspect -f '{{.Image}}' "${P32_OLD:-cleat-eg-old-00000000}"
-  expect_eq "the box still runs the spec 4 image (the same id as ghcr.io/cleatdev/cleat:v1.5.4)" "$idbox" "$id154"
+  expect_eq "the box still runs the spec 4 image after the no (the same id as ghcr.io/cleatdev/cleat:v1.5.4)" "$idbox" "$id154"
   if [ "$idbox" = "$id154" ]; then
-    record_value upgrade.r63 "a spec 4 box ran unprompted with egress off (the per-box image-spec check, R6-3, is not built)" "R6-3 evidence for 5.1"
-    rec_set upgrade.r63 "a spec 4 box ran unprompted with egress off"
+    record_value upgrade.r63 "a spec 4 box was asked once to recreate and kept on a no (the per-box image-spec check, R6-3, is built)" "R6-3 evidence for 5.1"
+    rec_set upgrade.r63 "a spec 4 box was asked once and kept on a no"
   fi
 }
 

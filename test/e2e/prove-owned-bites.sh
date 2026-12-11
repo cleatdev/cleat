@@ -82,6 +82,9 @@ status-hides-the-void-claim~O14~FAIL~_egress_claim_void_line~      echo -e "  ${
 status-opens-without-the-void-claim~O14~FAIL~_egress_status_render~    [ "$lbl" = 1 ] && _egress_claim_void_line "$cname"~    :~status does not open with the claim-void line
 a-changed-create-fact-passes-the-gate~O14~FAIL~_egress_create_drift~  [ "$_EG_LABEL" = "$_want" ] && return 0~  return 0~the refusal does not name the escape
 host-hook-never-runs~O14~FAIL~_hook_bridge_watcher~        _execute_host_hook_bg "$_HOOK_EV_OUT" "$_HOOK_EV_DIR" "$_hb_ws" "${settings_files[@]+"${settings_files[@]}"}"~        :~no host command ran on the event the box wrote
+box-line-off-a-terminal-silent~O01~FAIL~_box_image_branch~    _box_image_say off "$cname" "$own" "$mem"~    :~the launch did not name the box made from an older image
+box-question-compare-flipped~O19~FAIL~_box_spec_older~  [ "$((10#$1))" -lt "$((10#$_IMAGE_SPEC_VERSION))" ]~  [ "$((10#$1))" -ge "$((10#$_IMAGE_SPEC_VERSION))" ]~the box made from the older image was not asked
+box-question-yes-keeps-the-box~O20~FAIL~_box_image_branch~    _egress_teardown "$cname" keep || true~    :~the caged box was not replaced
 BREAKS_END
 }
 BREAKS="$(breaks)"

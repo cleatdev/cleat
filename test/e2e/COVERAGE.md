@@ -267,7 +267,7 @@ The verdicts:
 | 2.24-pre | A box made by the last release from its image | On a Linux engine in a bottle, by hand: O01. The released CLI (v1.5.4, by its pinned bytes, unedited) makes the box from the image it fetches itself. Nothing in the suite | a case in a bottle, by hand |
 | 2.24-spec4 | An image older than the relay refuses a caged create (extra) | `egress_gateway.bats` "egress: a caged create refuses a box image older than the relay and creates nothing" | automated |
 | 2.24-back | The candidate image back | Scaffolding | scaffolding |
-| 2.24a | With egress never turned on an old box launches unasked | `egress_config.bats` "egress default: a box with no policy is created with the config hash v1.5.4 gave it". E70. O01 on a box the released CLI made (in a bottle, by hand): no question, no recreate, the same container on the released image, the egress-off row. One pass line cannot fail in that case: that no Claude update question is asked. The sandbox switches that check off | automated |
+| 2.24a | With egress never turned on an old box launches, asked once about its image | `egress_config.bats` "egress default: a box with no policy is created with the config hash v1.5.4 gave it". E70. O01 on a box the released CLI made (in a bottle, by hand): off a terminal the one line `<box> runs on an older Cleat image. Recreate it at a terminal: cleat rm && cleat` and no question, no recreate, the same container on the released image, the egress-off row. O19: on a terminal that answers yes the box is asked once and replaced by a box of this tree's image, its `[setup]` runs again, the Claude home of the host stays. O20: a caged box made from an image one spec older comes back caged with one healthy gateway. `image_rebuild_check.bats` "box image: ..." holds the question, its no, its lines and the status row. One pass line cannot fail in that case: that no Claude update question is asked. The sandbox switches that check off | automated |
 | 2.24b | A policy saved while that box runs says it keeps its network | E71. O02 on a box the released CLI made (in a bottle, by hand) | automated |
 | 2.24c | Off a terminal that box refuses and is kept | E71. O02 on a box the released CLI made (in a bottle, by hand) | automated |
 | 2.24d | One question over an old image, declined | `egress_require.bats` "egress require: a declined cage-on recreate over an image older than the relay asks nothing more". O03 on the released box and the released image (in a bottle, by hand) | automated |
@@ -906,9 +906,9 @@ gateway), the hooks escape (2.20-hooks, it runs host commands), a box of the las
 (2.24, it takes the image name `cleat`) and Docker going away (3.1, 3.2). No script may do that
 on a daemon that holds somebody's boxes. Until round two they were unit tests alone. Now each
 also runs on a real engine in a bottle: `./test/e2e/bottle.sh run e2e test/e2e/egress-owned.sh
---assume-validated` (18 cases, about three minutes) and `test/e2e/egress-engine.sh` (12 cases,
+--assume-validated` (20 cases, about four minutes) and `test/e2e/egress-engine.sh` (12 cases,
 about eight minutes). Both refuse to start where `/etc/cleat-e2e-owned-engine` is missing.
-`prove-owned-bites.sh` proves seventeen of the eighteen fail on 31 broken copies of the CLI (O15
+`prove-owned-bites.sh` proves nineteen of the twenty fail on 34 broken copies of the CLI (O15
 judges nothing and has no break) and `prove-engine-bites.sh` proves the twelve fail on 18
 breaks, each on the line its break was made for. The workflow file holds a step for each on a
 throwaway runner. Both run in the advisory Linux e2e job of CI in every CI run of the release

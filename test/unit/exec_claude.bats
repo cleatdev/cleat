@@ -1019,18 +1019,30 @@ _emd_session_line() {
   resolve_caps ""
   resolve_env_args ""
   _EGRESS_PROBE_BOUND_S=1
-  # An inspect of the box's environment that never answers.
-  docker() {
-    case "$*" in
-      *"{{range .Config.Env}}"*) command sleep 30 ;;
-      *) command docker "$@" ;;
-    esac
-  }
+  # An inspect of the box's environment that never answers. An executable
+  # first on the PATH, since the bound runs docker as a program of its own:
+  # a shell function of the same name is never met there.
+  local hang="$TEST_TEMP/hangbin" real
+  real="$(command -v docker)"
+  mkdir -p "$hang"
+  cat > "$hang/docker" <<STUB
+#!/bin/bash
+case "\$*" in
+  *"{{range .Config.Env}}"*) : > "$TEST_TEMP/env-read"; exec sleep 30 ;;
+esac
+exec "$real" "\$@"
+STUB
+  chmod +x "$hang/docker"
+  PATH="$hang:$PATH"
   local t0 t1
   t0="$(date +%s)"
   _emd_exec_env test-ctr
   t1="$(date +%s)"
-  run test "$(( t1 - t0 ))" -lt 10
+  # The read was made, and it was cut at the bound of one second (a margin of
+  # four for a loaded machine), never the thirty the stand-in holds.
+  run test -e "$TEST_TEMP/env-read"
+  assert_success
+  run test "$(( t1 - t0 ))" -lt 5
   assert_success
   run printf '%s ' "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}"
   assert_output "-e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "

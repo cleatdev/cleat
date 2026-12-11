@@ -3429,3 +3429,46 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   run cat "$d/.cleat"
   assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
 }
+
+# Y1 in the editor's save (the major of the check c2a): the section of the
+# copy a save of box main lands in is chosen from the copy, as in cmd_config.
+@test "config edit: the editor's save of box main unticks docker in the copy's box section the box took out of the file" {
+  local d="$TEST_TEMP/edit14"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  _box_scope=main
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" default all 0 0 "" main
+  assert_success
+  assert_output --partial "(box main)"
+  run _read_caps_from_file "$(_project_caps_file "$d")" main
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh')"
+}
+
+@test "config edit: the editor's save of box main turns memory in the copy's box section the box took out of the file" {
+  local d="$TEST_TEMP/edit15"
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\nssh\n[box.main.resources]\nmemory = 2g\n' > .cleat
+  approve_cleat "$d"
+  printf '[caps]\nssh\n' > .cleat
+  _box_scope=main
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" 4g all 0 0 "" main
+  assert_success
+  run _edit_copy "$d"
+  assert_output "$(printf '[caps]\nssh\n[box.main.resources]\nmemory = 4g')"
+  run cat "$d/.cleat"
+  assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}

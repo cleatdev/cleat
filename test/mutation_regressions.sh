@@ -31952,6 +31952,17 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_y1_main_warn_from_copy" "config edit: --project --disable docker warns from the copy" "$CLI" "$CONFIG_BATS"
 
+# Y1 in the editor's save: the sections of the copy a save of box main lands
+# in are chosen from the copy too. Pointed at the file, the unticked docker
+# and the turned memory go to the bare sections and main keeps its own.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    _nsec_caps="[$](_config_section_for "[$]_ncopy" "[$]_ebox" caps)"$@    _nsec_caps="$(_config_section_for "$config_file" "$_ebox" caps)"@
+  s@^    _nsec_res="[$](_config_section_for "[$]_ncopy" "[$]_ebox" resources)"$@    _nsec_res="$(_config_section_for "$config_file" "$_ebox" resources)"@
+}
+SED
+try "c_y1_editor_chooser_from_copy" "config edit: the editor.s save of box main" "$CLI" "$CONFIG_BATS"
+
 # Y2 of the lead's rulings on round C: the upgrade never widens a box. A box
 # section no row of the box matched is written into the copy empty. Not
 # written, the box inherits the bare caps and setup of the default box.

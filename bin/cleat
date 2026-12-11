@@ -19444,6 +19444,10 @@ _egress_recreate_offer() {               # <cname> <verb>
   [ "$BASH_SUBSHELL" = 0 ] || return 1
   _egress_on_terminal || return 1
   [ "$_CONFIG_DRIFT_DECLINED" = 1 ] && return 1
+  # A launch that asked a question already (a no at the recreate of a box
+  # made from an older image) never asks for the same recreate again. The
+  # refusal stands with its words.
+  [ "$_LAUNCH_ASKED" = 1 ] && return 1
   _box_is_fork "$_cname" 2>/dev/null && return 1
   [ -n "${_RESOLVED_PROJECT:-}" ] || return 1
   echo ""

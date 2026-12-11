@@ -758,6 +758,39 @@ box_dead_pid() { local p; sleep 0.01 & p=$!; wait "$p" 2>/dev/null || true; echo
   refute_output --partial "rm -f $CN"
 }
 
+@test "box image: a no at the box question holds back the egress recreate offer of the same launch" {
+  box_setup
+  # The offer the egress gate makes when a caged box's create-time facts are
+  # wrong, as a start on a terminal reaches it.
+  _egress_on_terminal() { return 0; }
+  _RESOLVED_PROJECT="$TEST_TEMP/p"
+  mkdir -p "$_RESOLVED_PROJECT"
+  cmd_run() { echo "CMD_RUN"; }
+  # The offer asks only in the shell of the launch, never in a subshell, so
+  # it runs here with its output in a file.
+  # In a launch that asked nothing before it, the offer asks.
+  _LAUNCH_ASKED=0
+  _egress_recreate_offer "$CN" start > "$TEST_TEMP/o1.out" 2>&1 <<< "n" || true
+  run cat "$TEST_TEMP/o1.out"
+  assert_output --partial "under the policy now?"
+  # A no at the box question first, in this shell as a launch runs it.
+  _resolve_config_drift "$CN" ""
+  _maybe_prompt_image_rebuild "$CN" > "$TEST_TEMP/q.out" 2>&1 <<< "n"
+  run strip_colour "$(cat "$TEST_TEMP/q.out")"
+  assert_output --partial "Recreate $CN now?"
+  assert_output --partial "Kept $CN."
+  # Then the offer of the same launch is not asked: the same recreate once.
+  local rc=0
+  _egress_recreate_offer "$CN" start > "$TEST_TEMP/o2.out" 2>&1 <<< "y" || rc=$?
+  run echo "$rc"
+  assert_output "1"
+  run cat "$TEST_TEMP/o2.out"
+  refute_output --partial "under the policy now?"
+  refute_output --partial "CMD_RUN"
+  run docker_calls
+  refute_output --partial "rm -f $CN"
+}
+
 @test "box image: cleat claude names an older box and never asks" {
   box_setup
   _resolve_config_drift "$CN" ""

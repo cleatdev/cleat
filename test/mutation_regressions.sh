@@ -32886,6 +32886,16 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "v5_login_saves" "terminal: the shell and the login read the modes before their exec" "$CLI" "$TERMINAL_UX_BATS"
 
+# V6: a no at the box question and the egress gate's recreate offer in the
+# same launch asked for the same recreate twice. The flag of the launch's
+# questions holds the offer back.
+cat > "$SED_TMP" << 'SED'
+/^_egress_recreate_offer() {/,/^}$/{
+  /^  \[ "[$]_LAUNCH_ASKED" = 1 \] && return 1$/d
+}
+SED
+try "v6_offer_held_by_the_flag" "box image: a no at the box question holds back the egress recreate offer" "$CLI" "$IMAGE_REBUILD_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

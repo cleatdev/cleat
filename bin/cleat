@@ -42930,13 +42930,46 @@ _config_load_resource() {
 # cleat config.
 _CFG_EDIT_ON=0
 _CFG_EDIT_DIR=""
+# 1 when an edit of a project's .cleat could not keep its notes, 2 once a
+# change was noted that way: that edit does not reach the copy.
+_CFG_EDIT_LOST=0
 _cfg_edit_begin() {                      # <project> <config file>
   _CFG_EDIT_ON=0
   _CFG_EDIT_DIR=""
+  _CFG_EDIT_LOST=0
   [[ -n "$1" && "$2" == "$(_project_proposal_file "$1")" ]] || return 0
   mkdir -p "$CLEAT_CONFIG_DIR" 2>/dev/null || true
-  _CFG_EDIT_DIR="$(mktemp -d "$CLEAT_CONFIG_DIR/.edit.XXXXXX" 2>/dev/null)" || { _CFG_EDIT_DIR=""; return 0; }
+  _CFG_EDIT_DIR="$(mktemp -d "$CLEAT_CONFIG_DIR/.edit.XXXXXX" 2>/dev/null)" || { _CFG_EDIT_DIR=""; _CFG_EDIT_LOST=1; return 0; }
   _CFG_EDIT_ON=1
+}
+
+# Whether an edit of <config file> can reach the approved copy of <project>,
+# judged before anything is written (Y12 of the lead's rulings): no other
+# cleat is moving the old approvals, the store is out of a box's reach and
+# Cleat can write it. Its one line says why not with rc 1. Every other file
+# is rc 0. The caller runs _cfg_migrate first.
+_cfg_edit_ready() {                      # <project> <config file>
+  local root
+  [[ -n "$1" && "$2" == "$(_project_proposal_file "$1")" ]] || return 0
+  if _cfg_migrate_busy error; then return 1; fi
+  if ! _cfg_containable "$1"; then
+    _cfg_say_contained "$1"
+    return 1
+  fi
+  root="$CLEAT_CONFIG_DIR/approved"
+  if ( umask 077 && mkdir -p "$root" ) 2>/dev/null \
+     && [[ -d "$root" && ! -L "$root" && -w "$root" && -w "$CLEAT_CONFIG_DIR" ]]; then
+    return 0
+  fi
+  _ui_path "$CLEAT_CONFIG_DIR"
+  _ui_say error "Cleat cannot write its approvals in $(_sanitize_repo_str "$_UI_T"). Nothing changed."
+  return 1
+}
+
+# The one line of an edit that was written to the file and did not reach the
+# copy (Y12): what is true and where to review it.
+_cfg_edit_missed() {
+  _ui_say error "The change is in .cleat, not in the approved copy. Review it: cleat trust"
 }
 
 # One change the user made, kept while an edit of a project's .cleat is on:
@@ -42944,6 +42977,7 @@ _cfg_edit_begin() {                      # <project> <config file>
 # <names> (comma separated) there, or res <key> <value> in a resources
 # section (an empty value clears the key). Always rc 0.
 _cfg_edit_note() {                       # <op> <section> <name|names|key> [value]
+  if [[ "$_CFG_EDIT_LOST" == 1 ]]; then _CFG_EDIT_LOST=2; fi
   [[ "$_CFG_EDIT_ON" == 1 && -n "$_CFG_EDIT_DIR" && -d "$_CFG_EDIT_DIR" ]] || return 0
   printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${4:-}" >> "$_CFG_EDIT_DIR/notes" 2>/dev/null || true
   return 0
@@ -42970,8 +43004,17 @@ _config_base_set() {                     # <file> <box> <caps,> <memory> <cpus>
   return 0
 }
 
+# rc 1 whenever a change was noted and the copy was not committed with it:
+# its one line (_cfg_edit_missed) is said here and the caller prints no line
+# of success. rc 0 when it committed or when there was nothing to commit.
 _cfg_edit_end() {                        # <project> <config file>
   local project="$1" dir st copy op s nm v b cur new base
+  if [[ "$_CFG_EDIT_LOST" == 2 ]]; then
+    _CFG_EDIT_LOST=0
+    _cfg_edit_missed
+    return 1
+  fi
+  _CFG_EDIT_LOST=0
   [[ "$_CFG_EDIT_ON" == 1 ]] || return 0
   _CFG_EDIT_ON=0
   dir="$_CFG_EDIT_DIR"
@@ -42982,14 +43025,15 @@ _cfg_edit_end() {                        # <project> <config file>
     return 0
   fi
   _cfg_migrate
-  if _cfg_migrate_busy error || ! _cfg_containable "$project"; then
-    [[ "$_CFG_MIGRATE_BUSY" == 1 ]] || _cfg_say_contained "$project"
+  if _cfg_migrate_busy || ! _cfg_containable "$project"; then
     rm -rf "$dir" 2>/dev/null || true
-    return 0
+    _cfg_edit_missed
+    return 1
   fi
   if ! st="$(_cfg_stage "$project" 1)"; then
     rm -rf "$dir" 2>/dev/null || true
-    return 0
+    _cfg_edit_missed
+    return 1
   fi
   copy="$st/config"
   [[ -f "$copy" ]] || ( umask 077 && : > "$copy" ) 2>/dev/null || true
@@ -43041,9 +43085,13 @@ _cfg_edit_end() {                        # <project> <config file>
   rm -rf "$dir" 2>/dev/null || true
   if ! ( umask 077 && _cfg_canon "$copy" "$copy" > "$copy.c" && mv -f "$copy.c" "$copy" ) 2>/dev/null; then
     rm -rf "$st" 2>/dev/null || true
-    return 0
+    _cfg_edit_missed
+    return 1
   fi
-  _cfg_commit "$project" "$st" || true
+  if ! _cfg_commit "$project" "$st"; then
+    _cfg_edit_missed
+    return 1
+  fi
   return 0
 }
 
@@ -43118,6 +43166,16 @@ _config_editor_save() {
     _CFG_BASE_ON=0
     _efin=",${final_caps[*]+${final_caps[*]}},"
     _efin="${_efin// /,}"
+    # A save that writes anything is judged before its first write (Y12).
+    local _ewill=0
+    for cap in "${KNOWN_CAPS[@]}"; do
+      case ",${_bcaps},|${_efin}" in
+        *,"$cap",*"|"*,"$cap",*) ;;
+        *,"$cap",*"|"*|*"|"*,"$cap",*) _ewill=1 ;;
+      esac
+    done
+    if [[ "$mem_w" != "$_bmem" || "$cpu_w" != "$_bcpu" ]]; then _ewill=1; fi
+    if [[ $_ewill -eq 1 ]] && ! _cfg_edit_ready "$project" "$config_file"; then return 1; fi
     _cfg_edit_begin "$project" "$config_file"
     # The capabilities the user turned, on the file's own list of that section.
     _ecur="$(_read_caps_from_file "$config_file" "$_ebox" || true)"
@@ -43146,7 +43204,7 @@ _config_editor_save() {
       if [[ "$cpu_w" != "$_bcpu" ]]; then _fc="$cpu_w"; _cfg_edit_note res "$_nsec_res" cpus "$cpu_w"; fi
       _WRITE_RES_SECTION="$_esec_res" _write_resources_to_file "$config_file" "$_fm" "$_fc" || return 1
     fi
-    _cfg_edit_end "$project" "$config_file"
+    _cfg_edit_end "$project" "$config_file" || return 1
     if [[ $(( _turned + _rm )) -eq 0 ]]; then
       info "Nothing changed. ${DIM}.cleat is as it was.${RESET}"
     else
@@ -43182,13 +43240,15 @@ _config_editor_save() {
       ;;
   esac
 
+  local _grc=0
   if [[ "$show_gen" == "1" && "$gen_on" == "1" ]]; then
-    _config_generate_project "$project" "$mem_w" "$cpu_w" "${final_caps[@]+"${final_caps[@]}"}"
+    _config_generate_project "$project" "$mem_w" "$cpu_w" "${final_caps[@]+"${final_caps[@]}"}" || _grc=1
   fi
   # Last, because it can open the egress editor, which draws under these lines.
   # $11 is the Egress row's request: on, off or empty. The Saved line above
   # already names the file the handoff writes, so it does not print another.
   _egress_config_handoff "${11:-}" "$config_file"
+  return "$_grc"
 }
 
 # The file whose rows cleat config shows for <config file>: for a project's
@@ -43499,12 +43559,14 @@ _config_generate_project() {
   fi
   echo ""
   if _ui_ask n "Write this .cleat?"; then
+    _cfg_migrate
+    if ! _cfg_edit_ready "$project" "$target"; then return 1; fi
     _cfg_edit_begin "$project" "$target"
     _generate_project_cleat "$project" "$memory" "$cpus" "${caps[@]+"${caps[@]}"}" || return 1
     _cfg_edit_note put caps "$(IFS=,; printf '%s' "${caps[*]+${caps[*]}}")"
     _cfg_edit_note res resources memory "$memory"
     _cfg_edit_note res resources cpus "$cpus"
-    _cfg_edit_end "$project" "$target"
+    _cfg_edit_end "$project" "$target" || return 1
     success "Wrote ${target}"
     info "Approved as written. It applies from the next start of the project."
   else
@@ -43863,10 +43925,11 @@ cmd_config() {
     cur_mem="$(_read_section_from_file "$config_file" "$_sec_res" memory || true)"
     cur_cpus="$(_read_section_from_file "$config_file" "$_sec_res" cpus || true)"
     if [[ "$res_key" == "memory" ]]; then cur_mem="$write_val"; else cur_cpus="$write_val"; fi
+    if ! _cfg_edit_ready "$project" "$config_file"; then exit 1; fi
     _cfg_edit_begin "$project" "$config_file"
     _WRITE_RES_SECTION="$_sec_res" _write_resources_to_file "$config_file" "$cur_mem" "$cur_cpus" || exit 1
     _cfg_edit_note res "$_nsec_res" "$res_key" "$write_val"
-    _cfg_edit_end "$project" "$config_file"
+    _cfg_edit_end "$project" "$config_file" || exit 1
     _config_note_sections_version "$config_file"
     if [[ -n "$write_val" ]]; then
       success "${res_key} set to ${write_val} ${DIM}(${config_file})${RESET}"
@@ -43941,10 +44004,11 @@ cmd_config() {
       if ! $already; then
         current_caps+=("$cap_name")
       fi
+      if ! _cfg_edit_ready "$project" "$config_file"; then exit 1; fi
       _cfg_edit_begin "$project" "$config_file"
       _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${current_caps[@]}" || exit 1
       _cfg_edit_note add "$_nsec_caps" "$cap_name"
-      _cfg_edit_end "$project" "$config_file"
+      _cfg_edit_end "$project" "$config_file" || exit 1
       success "${cap_name} enabled"
       echo -e "    ${DIM}$(_cap_description "$cap_name")${RESET}"
 
@@ -43958,10 +44022,11 @@ cmd_config() {
       for cap in "${current_caps[@]+"${current_caps[@]}"}"; do
         [[ "$cap" != "$cap_name" ]] && new_caps+=("$cap")
       done
+      if ! _cfg_edit_ready "$project" "$config_file"; then exit 1; fi
       _cfg_edit_begin "$project" "$config_file"
       _CFG_MAIN_FROM="$_ncopy" _config_write_caps_scoped "$config_file" "$_sec_caps" "$_box_scope" "${new_caps[@]+"${new_caps[@]}"}" || exit 1
       _cfg_edit_note del "$_nsec_caps" "$cap_name"
-      _cfg_edit_end "$project" "$config_file"
+      _cfg_edit_end "$project" "$config_file" || exit 1
       success "${cap_name} disabled"
     fi
     return

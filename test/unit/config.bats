@@ -1341,11 +1341,15 @@ SPACE"
 }
 
 @test "config text: project keyword generates ./.cleat when confirmed" {
-  cd "$TEST_TEMP"
-  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$TEST_TEMP" <<< $'git\nproject\ndone\ny'
+  # A project folder of its own: one that holds Cleat's config folder has a
+  # store a box can write. No edit of it is approved (Y12).
+  local d="$TEST_TEMP/kw-proj"
+  mkdir -p "$d"
+  cd "$d"
+  run _config_picker_text "$CLEAT_GLOBAL_CONFIG" "global" "$d" <<< $'git\nproject\ndone\ny'
   assert_success
   assert_output --partial "Wrote"
-  run _read_caps_from_file "$TEST_TEMP/.cleat"
+  run _read_caps_from_file "$d/.cleat"
   assert_output "git"
 }
 
@@ -3471,4 +3475,280 @@ _edit_copy() { cat "$(_project_caps_file "$1")" 2>/dev/null; }
   assert_output "$(printf '[caps]\nssh\n[box.main.resources]\nmemory = 4g')"
   run cat "$d/.cleat"
   assert_output "$(printf '[caps]\nssh\n[resources]\nmemory = 4g')"
+}
+
+# ── An edit that did not reach the approved copy says so (Y12) ─────────────
+# What can be known before a write (another cleat runs the upgrade, the store
+# is within a box's reach or cannot be written) is judged before the first
+# write: one line, nothing written, status 1. A failure after the write of
+# the file says that the file holds the change and the copy does not, with
+# status 1 and no line of success.
+
+# The lock of a running upgrade held by another cleat, the old trust file
+# still there.
+_y12_busy() {                            # <project>
+  CLEAT_TRUST_FILE="$CLEAT_CONFIG_DIR/trust"
+  printf '%s\tmain\tx\n' "$1" > "$CLEAT_TRUST_FILE"
+  declare -F _y12_real_take >/dev/null || eval "_y12_real_take() $(declare -f _open_lock_take | sed 1d)"
+  _open_lock_take() { case "$1" in */.migrate.lock) return 1 ;; esac; _y12_real_take "$@"; }
+}
+
+_Y12_MISSED="The change is in .cleat, not in the approved copy. Review it: cleat trust"
+
+@test "config edit: during a running upgrade --disable, --enable and --memory write nothing and end with status 1" {
+  local d="$TEST_TEMP/y12a" before copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  _y12_busy "$d"
+  before="$(cat .cleat)"
+  copy="$(_edit_copy "$d")"
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "Another cleat is moving approvals to the new store. Try again in a moment."
+  refute_output --partial "disabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+  run cmd_config --project --enable git
+  assert_failure 1
+  refute_output --partial "enabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run cmd_config --project --memory 4g
+  assert_failure 1
+  refute_output --partial "set to"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: with Cleat's config folder inside the project an edit writes nothing and ends with status 1" {
+  local d="$TEST_TEMP/y12b" before
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  CLEAT_CONFIG_DIR="$d/xdg/cleat"
+  mkdir -p "$CLEAT_CONFIG_DIR"
+  before="$(cat .cleat)"
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "Cleat's config folder is inside"
+  refute_output --partial "disabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run find "$CLEAT_CONFIG_DIR" -name config
+  assert_output ""
+}
+
+@test "config edit: with a store Cleat cannot write an edit writes nothing and ends with status 1" {
+  [[ "$(id -u)" -ne 0 ]] || skip "a root user writes every folder"
+  local d="$TEST_TEMP/y12c" before copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  before="$(cat .cleat)"
+  copy="$(_edit_copy "$d")"
+  chmod 0500 "$CLEAT_CONFIG_DIR/approved"
+  run cmd_config --project --disable docker
+  chmod 0700 "$CLEAT_CONFIG_DIR/approved"
+  assert_failure 1
+  assert_output --partial "Cleat cannot write its approvals in"
+  assert_output --partial "Nothing changed."
+  refute_output --partial "disabled"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: a stage that fails after the write says the copy does not hold the change for --disable, --enable and --memory" {
+  local d="$TEST_TEMP/y12d" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  _cfg_stage() { return 1; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run cmd_config --project --enable git
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "enabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "$(printf 'ssh\ngit')"
+  run cmd_config --project --memory 4g
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "set to"
+  run _read_resource_from_file "$d/.cleat" memory
+  assert_output "4g"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: a copy that cannot be put in canonical form says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12e" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  _cfg_canon() { return 1; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: the lock of the store held by another cleat says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12f" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  eval "_y12_take2() $(declare -f _open_lock_take | sed 1d)"
+  _open_lock_take() { case "$1" in */approved/.lock.*) return 1 ;; esac; _y12_take2 "$@"; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: an upgrade that begins between the check and the end says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12g" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  _Y12_D="$d"
+  eval "_y12_real_begin() $(declare -f _cfg_edit_begin | sed 1d)"
+  _cfg_edit_begin() { _y12_real_begin "$@"; _y12_busy "$_Y12_D"; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "Try again"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: an edit whose notes have no folder says the copy does not hold the change" {
+  local d="$TEST_TEMP/y12h" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  copy="$(_edit_copy "$d")"
+  # The folder of the notes cannot be made, everything else can.
+  mktemp() { case "$*" in *"/.edit."*) return 1 ;; esac; command mktemp "$@"; }
+  run cmd_config --project --disable docker
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "disabled"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: the editor's save during a running upgrade writes nothing and ends with status 1, a save with no change is not refused" {
+  local d="$TEST_TEMP/y12i" before copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  _y12_busy "$d"
+  before="$(cat .cleat)"
+  copy="$(_edit_copy "$d")"
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" default all 0 0 "" ""
+  assert_failure 1
+  assert_output --partial "Try again in a moment."
+  refute_output --partial "Saved to"
+  run cat "$d/.cleat"
+  assert_output "$before"
+  run _edit_copy "$d"
+  assert_output "$copy"
+  _config_load "$d/.cleat" project "$d"
+  run _config_editor_save "$d/.cleat" project "$d" "docker,ssh" default all 0 0 "" ""
+  assert_success
+  assert_output --partial "Nothing changed."
+  refute_output --partial "Try again"
+}
+
+@test "config edit: the editor's save whose stage fails says the copy does not hold the change and prints no Saved line" {
+  local d="$TEST_TEMP/y12j" copy
+  mkdir -p "$d"
+  cd "$d"
+  printf '[caps]\ndocker\nssh\n' > .cleat
+  approve_cleat "$d"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _config_load "$d/.cleat" project "$d"
+  copy="$(_edit_copy "$d")"
+  _cfg_stage() { return 1; }
+  run _config_editor_save "$d/.cleat" project "$d" "ssh" default all 0 0 "" ""
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "Saved to"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "ssh"
+  run _edit_copy "$d"
+  assert_output "$copy"
+}
+
+@test "config edit: the generate of a project .cleat says the copy does not hold it and the editor's save ends with status 1" {
+  local d="$TEST_TEMP/y12k" e="$TEST_TEMP/y12k2"
+  mkdir -p "$d" "$e"
+  _config_vm_gb() { :; }
+  _daemon_ncpu() { :; }
+  _cfg_stage() { return 1; }
+  run _config_generate_project "$d" "" "" git <<< "y"
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+  refute_output --partial "Wrote"
+  refute_output --partial "Approved as written"
+  run _read_caps_from_file "$d/.cleat"
+  assert_output "git"
+  run _cfg_has_copy "$d"
+  assert_failure
+  run _config_editor_save "$CLEAT_GLOBAL_CONFIG" global "$e" "git" default all 1 1 "" "" <<< "y"
+  assert_failure 1
+  assert_output --partial "$_Y12_MISSED"
+}
+
+@test "config edit: the generate of a project .cleat during a running upgrade writes nothing" {
+  local d="$TEST_TEMP/y12l"
+  mkdir -p "$d"
+  _y12_busy "$d"
+  run _config_generate_project "$d" "" "" git <<< "y"
+  assert_failure 1
+  assert_output --partial "Try again in a moment."
+  refute_output --partial "Wrote"
+  run test -e "$d/.cleat"
+  assert_failure
 }

@@ -32146,6 +32146,155 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "c_y9_untrust_old_rows" "upgrade: cleat untrust drops the project's rows" "$CLI" "$TRUST_BATS"
 
+# Y12 of the lead's rulings (m2 of the check c2a): an edit that did not reach
+# the approved copy says so. What can be known before a write is judged
+# before the first write of cmd_config, of the editor's save and of the
+# generate: taken out, the file is written while the copy is not.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    if ! _cfg_edit_ready "[$]project" "[$]config_file"; then exit 1; fi$@    :@
+}
+SED
+try "t1_y12_ready_resource" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Check if already enabled/,/enabled"$/s@^      if ! _cfg_edit_ready "[$]project" "[$]config_file"; then exit 1; fi$@      :@
+}
+SED
+try "t1_y12_ready_enable" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Disable: remove from list/,/disabled"$/s@^      if ! _cfg_edit_ready "[$]project" "[$]config_file"; then exit 1; fi$@      :@
+}
+SED
+try "t1_y12_ready_disable" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    if \[\[ [$]_ewill -eq 1 \]\] && ! _cfg_edit_ready "[$]project" "[$]config_file"; then return 1; fi$@    :@
+}
+SED
+try "t1_y12_ready_editor" "config edit: the editor.s save during a running upgrade" "$CLI" "$CONFIG_BATS"
+
+# A save that changes nothing is not refused.
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    if \[\[ [$]_ewill -eq 1 \]\] && ! _cfg_edit_ready @    if ! _cfg_edit_ready @
+}
+SED
+try "t1_y12_editor_no_change_asks_nothing" "config edit: the editor.s save during a running upgrade" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@^    if ! _cfg_edit_ready "[$]project" "[$]target"; then return 1; fi$@    :@
+}
+SED
+try "t1_y12_ready_generate" "config edit: the generate of a project .cleat during a running upgrade" "$CLI" "$CONFIG_BATS"
+
+# Each of the three things the check judges.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_ready()/,/^}$/{
+  s@^  if _cfg_migrate_busy error; then return 1; fi$@  :@
+}
+SED
+try "t1_y12_ready_judges_busy" "config edit: during a running upgrade --disable, --enable and --memory" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_ready()/,/^}$/{
+  s@^  if ! _cfg_containable "[$]1"; then$@  if false; then@
+}
+SED
+try "t1_y12_ready_judges_contained" "config edit: with Cleat.s config folder inside the project" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_ready()/,/^}$/{
+  s@ && ! -L "[$]root" && -w "[$]root" && -w "[$]CLEAT_CONFIG_DIR" \]\]; then$@ \]\]; then@
+}
+SED
+try "t1_y12_ready_judges_writable" "config edit: with a store Cleat cannot write" "$CLI" "$CONFIG_BATS"
+
+# The status of _cfg_edit_end ignored by a caller: the line of success
+# follows the line that says the copy does not hold the change.
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  s@^    _cfg_edit_end "[$]project" "[$]config_file" || exit 1$@    _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_resource" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Check if already enabled/,/enabled"$/s@^      _cfg_edit_end "[$]project" "[$]config_file" || exit 1$@      _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_enable" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_config()/,/^}$/{
+  /# Disable: remove from list/,/disabled"$/s@^      _cfg_edit_end "[$]project" "[$]config_file" || exit 1$@      _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_disable" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@^    _cfg_edit_end "[$]project" "[$]config_file" || return 1$@    _cfg_edit_end "$project" "$config_file" || true@
+}
+SED
+try "t1_y12_end_status_editor" "config edit: the editor.s save whose stage fails" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_generate_project()/,/^}$/{
+  s@^    _cfg_edit_end "[$]project" "[$]target" || return 1$@    _cfg_edit_end "$project" "$target" || true@
+}
+SED
+try "t1_y12_end_status_generate" "config edit: the generate of a project .cleat says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_config_editor_save()/,/^}$/{
+  s@ || _grc=1$@ || true@
+}
+SED
+try "t1_y12_save_status_of_generate" "config edit: the generate of a project .cleat says" "$CLI" "$CONFIG_BATS"
+
+# Each way _cfg_edit_end can fail answers 1 and says its line.
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^  if _cfg_migrate_busy || ! _cfg_containable "[$]project"; then$@  if false; then@
+}
+SED
+try "t1_y12_end_busy" "config edit: an upgrade that begins between the check and the end" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  /^  if ! st="[$](_cfg_stage "[$]project" 1)"; then$/,/^  fi$/s@^    return 1$@    return 0@
+}
+SED
+try "t1_y12_end_stage" "config edit: a stage that fails after the write says" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  /_cfg_canon "[$]copy" "[$]copy"/,/^  fi$/s@^    return 1$@    return 0@
+}
+SED
+try "t1_y12_end_canon" "config edit: a copy that cannot be put in canonical form" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_end()/,/^}$/{
+  s@^  if ! _cfg_commit "[$]project" "[$]st"; then$@  if ! _cfg_commit "$project" "$st" \&\& false; then@
+}
+SED
+try "t1_y12_end_commit" "config edit: the lock of the store held by another cleat" "$CLI" "$CONFIG_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_cfg_edit_note()/,/^}$/{
+  s@^  if \[\[ "[$]_CFG_EDIT_LOST" == 1 \]\]; then _CFG_EDIT_LOST=2; fi$@  :@
+}
+SED
+try "t1_y12_end_notes_lost" "config edit: an edit whose notes have no folder" "$CLI" "$CONFIG_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

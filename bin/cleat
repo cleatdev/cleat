@@ -9240,10 +9240,11 @@ resolve_caps() {
     [[ "$_CFG_SNAP_STATE" == ok ]] && _warn_unknown_cleat_sections "$_CFG_SNAP" project .cleat || true
     if [[ "$_CFG_SNAP_STATE" == ok ]]; then
       _project_caps_view "$_CFG_SNAP" "$box"
-      # even-more-dangerous disarms the box's delete-safety guard. The caged agent
-      # can write .cleat in its own workspace. A project file must NEVER grant it, not
-      # even a trusted one: the view strips it, so the only sources are the user's
-      # global config and the --cap flag. Say so, because a silent drop reads as a bug.
+      # even-more-dangerous turns off Claude Code's own prompt for risky rm and
+      # Chrome actions. The caged agent can write .cleat in its own workspace.
+      # A project file must NEVER grant it, not even a trusted one: the view
+      # strips it, so the only sources are the user's global config and the
+      # --cap flag. Say so, because a silent drop reads as a bug.
       if [[ "$_PCAPS_UNSAFE_RM" == 1 ]]; then
         # Said once per file per run: a launch resolves caps more than once, and
         # the warning printed twice. The strip in the view stays unconditional.
@@ -9251,7 +9252,7 @@ resolve_caps() {
           *"|$caps_file|"*) ;;
           *)
             _WARNED_UNSAFE_RM_FILES="${_WARNED_UNSAFE_RM_FILES}|$caps_file|"
-            warn "Ignoring ${BOLD}${_PCAPS_RM_NAME}${RESET} from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or ${BOLD}--cap${RESET}."
+            _emd_warn_project "$_PCAPS_RM_NAME"
             ;;
         esac
       fi
@@ -9341,6 +9342,14 @@ _emd_exec_env() {                        # <cname>
     return 0
   fi
   _EMD_ENV=(-e "${_EMD_VAR}=1")
+}
+
+# The warning for a project .cleat that names the rm capability under <name>
+# (m-d of the check e2a), folded by the kit's helper: none of its rows passes
+# 78 columns in a window of 80. Off a terminal it prints whole.
+_emd_warn_project() {                    # <name the file holds>
+  local _UI_SAY_EDGE=2
+  _ui_say warn "Ignoring ${BOLD}$1${RESET} from the project .cleat. It turns off Claude Code's own prompt for risky rm and Chrome actions, so it is taken only from your global config or ${BOLD}--cap${RESET}."
 }
 
 # The frozen Config.Env of box <cname> into _EMD_BOX_ENV, one line a

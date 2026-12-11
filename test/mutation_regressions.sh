@@ -32383,6 +32383,23 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "t5a_emd_read_bounded" "a read of the box.s Config.Env that does not end is bounded" "$CLI" "$EXEC_CLAUDE_BATS"
 
+# m-d of the check e2a: the warning for a project .cleat that names the rm
+# capability says what it turns off, folded within 78 columns. The words of
+# the old hook back, or the line printed unfolded.
+cat > "$SED_TMP" << 'SED'
+/^_emd_warn_project()/,/^}$/{
+  s@ from the project .cleat. It turns off Claude Code's own prompt for risky rm and Chrome actions, so it is taken only from your global config or @ from the project .cleat: it disarms the delete-safety guard and is accepted only from your global config or @
+}
+SED
+try "t5b_emd_warn_words" "the project even-more-dangerous warning says what the capability turns off" "$CLI" "$CAPABILITIES_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^_emd_warn_project()/,/^}$/{
+  s@^  _ui_say warn "Ignoring @  warn "Ignoring @
+}
+SED
+try "t5b_emd_warn_folded" "the project even-more-dangerous warning says what the capability turns off" "$CLI" "$CAPABILITIES_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

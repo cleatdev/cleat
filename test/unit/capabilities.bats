@@ -1775,6 +1775,33 @@ git"
   assert_output "1"
 }
 
+# m-d of the check e2a: the warning said the capability "disarms the
+# delete-safety guard", the words of the old hook. It says what it turns off
+# now, folded by the kit's helper within 78 columns.
+@test "resolve_caps: the project even-more-dangerous warning says what the capability turns off, folded within 78 columns" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '[caps]\ngit\neven-more-dangerous\n' > "$TEST_TEMP/project/.cleat"
+  _BOX="main"
+  _WARNED_UNSAFE_RM_FILES=""
+  run resolve_caps "$TEST_TEMP/project"
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_output --partial "  ! Ignoring even-more-dangerous from the project .cleat. It turns off Claude Code's own prompt for risky rm and Chrome actions, so it is taken only from your global config or --cap."
+  refute_output --partial "delete-safety"
+  # At a window of 80 columns no row passes 78.
+  _is_tty() { return 0; }
+  _term_size() { printf '24 80'; }
+  run _emd_warn_project even-more-dangerous
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ! Ignoring even-more-dangerous from the project .cleat. It turns off Claude"
+  assert_line --index 1 "    Code's own prompt for risky rm and Chrome actions, so it is taken only"
+  assert_line --index 2 "    from your global config or --cap."
+  run _emd_warn_project unsafe-rm
+  run sed $'s/\033\\[[0-9;]*m//g' <<< "$output"
+  assert_line --index 0 "  ! Ignoring unsafe-rm from the project .cleat. It turns off Claude Code's own"
+  run awk 'length($0) > 78' <<< "$output"
+  assert_output ""
+}
+
 @test "resolve_caps: the project even-more-dangerous warning prints once per launch" {
   # A launch resolves caps more than once (cmd_start and the drift check), and
   # the warning printed on each. The strip must still happen every time.

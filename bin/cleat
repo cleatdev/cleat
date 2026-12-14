@@ -16159,6 +16159,20 @@ exec head -c "$2" <&8' cleat-read "$f" "$max" 2>/dev/null || true
   return 0
 }
 
+# The last $2 bytes of the regular file $1, with every refusal of
+# _read_unlinked_bounded: a link, a FIFO and a device print nothing, and the
+# open and the read run under the time bound. A transcript is the box's own
+# file, so every read of one on the host goes through this pair.
+_read_unlinked_bounded_tail() {
+  local f="$1" max="$2"
+  [[ -f "$f" && ! -L "$f" ]] || return 0
+  _run_bounded "$_BOX_FILE_READ_SECS" bash -c "$(declare -f _fd_holds_path _inode_of)"'
+exec 8<"$1" || exit 1
+_fd_holds_path 8 "$1" || exit 1
+exec tail -c "$2" <&8' cleat-read "$f" "$max" 2>/dev/null || true
+  return 0
+}
+
 # Byte size of what a path names, or 0 when it can't be read, WITHOUT opening
 # it. It follows a symlink, as `wc -c <` does, but a FIFO or a device reads as
 # 0 rather than blocking the caller on its open. GNU stat (-c) first, then
@@ -28953,7 +28967,7 @@ _HANDOFF_TAIL_WINDOW=262144
 _handoff_tail_flags() {
   local f="$1"
   [[ -f "$f" && ! -L "$f" ]] || { printf '0 0'; return 0; }
-  tail -c "$_HANDOFF_TAIL_WINDOW" "$f" 2>/dev/null | LC_ALL=C awk '
+  _read_unlinked_bounded_tail "$f" "$_HANDOFF_TAIL_WINDOW" | LC_ALL=C awk '
     BEGIN { L=0; A=0 }
     /"isSidechain":true/ { next }
     /"type":"assistant"/ || /"type":"user"/ {
@@ -34942,7 +34956,7 @@ _sessions_title_for() {
   local sdir="$1" uuid="$2"
   local f="${sdir}/${uuid}.jsonl" tail_blob head_blob v
   if [[ -f "$f" ]]; then
-    tail_blob="$(tail -c "$_SESSIONS_TITLE_WINDOW" "$f" 2>/dev/null || true)"
+    tail_blob="$(_read_unlinked_bounded_tail "$f" "$_SESSIONS_TITLE_WINDOW")"
     if v="$(_sessions_json_str "$tail_blob" customTitle)"; then
       _sessions_json_unesc "$v"; return 0
     fi
@@ -34951,7 +34965,7 @@ _sessions_title_for() {
   # inside the box, so an unbounded `cat` here is an in-box agent's lever on
   # host memory. A symlinked sidecar is refused outright rather than followed.
   if [[ -f "${sdir}/${uuid}/custom-title.json" ]] && [[ ! -L "${sdir}/${uuid}/custom-title.json" ]]; then
-    if v="$(_sessions_json_str "$(head -c "$_SESSIONS_TITLE_WINDOW" "${sdir}/${uuid}/custom-title.json" 2>/dev/null || true)" customTitle)"; then
+    if v="$(_sessions_json_str "$(_read_unlinked_bounded "${sdir}/${uuid}/custom-title.json" "$_SESSIONS_TITLE_WINDOW")" customTitle)"; then
       _sessions_json_unesc "$v"; return 0
     fi
   fi
@@ -34964,7 +34978,7 @@ _sessions_title_for() {
     fi
   fi
   if [[ -f "$f" ]]; then
-    head_blob="$(head -c "$_SESSIONS_TITLE_WINDOW" "$f" 2>/dev/null || true)"
+    head_blob="$(_read_unlinked_bounded "$f" "$_SESSIONS_TITLE_WINDOW")"
     if v="$(_sessions_json_str "$head_blob" aiTitle)"; then
       _sessions_json_unesc "$v"; return 0
     fi
@@ -35155,9 +35169,9 @@ _resume_pick_session() {
   while IFS="$tab" read -r mt uuid; do
     [[ -n "$uuid" ]] || continue
     f="$sdir/$uuid.jsonl"
-    head_blob="$(head -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"
+    head_blob="$(_read_unlinked_bounded "$f" "$_RESUME_WINDOW")"
     case "$head_blob" in *'"isSidechain":true'*|*'"entrypoint":"sdk-'*) continue ;; esac
-    tail_blob="$(tail -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"
+    tail_blob="$(_read_unlinked_bounded_tail "$f" "$_RESUME_WINDOW")"
     case "$head_blob$tail_blob" in *'"parentUuid":'*) ;; *) continue ;; esac
     printf '%s' "$uuid"
     return 0
@@ -35180,7 +35194,7 @@ _RESUME_CARRY_WINDOW=1048576
 _resume_model_carry() {
   local f="$1" blob line m
   [[ -f "$f" && ! -L "$f" ]] || return 0
-  blob="$(tail -c "$_RESUME_CARRY_WINDOW" "$f" 2>/dev/null || true)"
+  blob="$(_read_unlinked_bounded_tail "$f" "$_RESUME_CARRY_WINDOW")"
   line="$(printf '%s\n' "$blob" | LC_ALL=C grep -a '"role":"assistant"' \
           | LC_ALL=C grep -av '"isSidechain":true' | LC_ALL=C grep -a '"model":"claude-' | tail -n 1)" || line=""
   [[ -n "$line" ]] || return 0
@@ -35217,7 +35231,7 @@ _resume_last_usage_tokens() {
   local f="$1" blob line m rest it cr cc sum tab
   [[ -f "$f" && ! -L "$f" ]] || return 0
   tab="$(printf '\t')"
-  blob="$(tail -c "$_RESUME_CARRY_WINDOW" "$f" 2>/dev/null || true)"
+  blob="$(_read_unlinked_bounded_tail "$f" "$_RESUME_CARRY_WINDOW")"
   line="$(printf '%s\n' "$blob" \
           | LC_ALL=C grep -a '"type":"assistant"' \
           | LC_ALL=C grep -av '"isSidechain":true' \
@@ -35586,7 +35600,7 @@ _sessions_rename_write() {
   # A record appended after a file that does not end in a newline would join the
   # last line and corrupt both. Command substitution strips trailing newlines,
   # so an empty result means the file already ends in one.
-  last="$(tail -c 1 "$f" 2>/dev/null || true)"
+  last="$(_read_unlinked_bounded_tail "$f" 1)"
   [[ -n "$last" ]] && printf '\n' >> "$f"
 
   # Compact, byte-for-byte the shape Claude's own writer emits: no space after
@@ -39990,7 +40004,7 @@ _handoff_context_tokens() {
 _handoff_last_permission_mode() {
   local f="$1"
   [[ -f "$f" && ! -L "$f" ]] || return 0
-  tail -c 1048576 "$f" 2>/dev/null | LC_ALL=C awk '
+  _read_unlinked_bounded_tail "$f" 1048576 | LC_ALL=C awk '
     /"type":"permission-mode"/ {
       if (match($0, /"permissionMode":"[^"]*"/)) {
         v = substr($0, RSTART+18, RLENGTH-19)

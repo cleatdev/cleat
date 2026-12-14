@@ -19576,3 +19576,34 @@ SH
   assert_success
   refute_output --partial "Gateway"
 }
+
+# J6: the box writes its own transcripts. The picker of cleat resume listed
+# them as regular files and read each one by name later, so a FIFO swapped in
+# between the listing and the read hung cleat resume for good and a link
+# swapped in had it read a file outside the key dir. The read now opens the
+# file once under the bound and refuses a link, a FIFO and a device. The
+# swap is made by the stat of the listing itself, so it lands every time.
+@test "regression v1.6.1: a FIFO or a link swapped in for a transcript neither hangs nor steers the resume pick" {
+  local sdir="$TEST_TEMP/sess" out="$TEST_TEMP/outside"
+  local a="11111111-1111-4111-8111-111111111111" b="22222222-2222-4222-8222-222222222222"
+  local c="33333333-3333-4333-8333-333333333333"
+  mkdir -p "$sdir" "$out"
+  printf '%s\n' '{"parentUuid":null,"type":"user"}' > "$sdir/$a.jsonl"
+  printf '%s\n' '{"parentUuid":null,"type":"user"}' > "$sdir/$b.jsonl"
+  printf '%s\n' '{"parentUuid":null,"type":"user"}' > "$sdir/$c.jsonl"
+  printf '%s\n' '{"parentUuid":null,"type":"user"}' > "$out/secret.jsonl"
+  sed 's/^set -euo pipefail$/:/' "$PROJECT_ROOT/bin/cleat" > "$TEST_TEMP/j6-src.bash"
+  run _portable_timeout 30 bash -c '
+    source "$1" >/dev/null 2>&1
+    A="$3"; B="$4"; OUT="$5"
+    _path_mtime() {
+      case "$1" in
+        *"$A"*) rm -f "$1"; mkfifo "$1"; printf 300 ;;
+        *"$B"*) rm -f "$1"; ln -s "$OUT/secret.jsonl" "$1"; printf 200 ;;
+        *) printf 100 ;;
+      esac
+    }
+    _resume_pick_session "$2" ""' _ "$TEST_TEMP/j6-src.bash" "$sdir" "$a" "$b" "$out"
+  assert_success
+  assert_output "$c"
+}

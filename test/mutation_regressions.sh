@@ -6768,7 +6768,7 @@ try "vnext_sessions_plain_col_clamp" "an absurd age cannot push the id and the t
 # host memory.
 cat > "$SED_TMP" << 'SED'
 /^_sessions_title_for()/,/^}$/{
-  s/head -c "\$_SESSIONS_TITLE_WINDOW" "\${sdir}\/\${uuid}\/custom-title.json"/cat "${sdir}\/${uuid}\/custom-title.json"/
+  s/_read_unlinked_bounded "\${sdir}\/\${uuid}\/custom-title.json" "\$_SESSIONS_TITLE_WINDOW"/cat "${sdir}\/${uuid}\/custom-title.json"/
 }
 SED
 try "vnext_sessions_sidecar_window" "sidecar title is read through the same window" "$CLI" "$SESSIONS_BATS"
@@ -6777,6 +6777,7 @@ try "vnext_sessions_sidecar_window" "sidecar title is read through the same wind
 cat > "$SED_TMP" << 'SED'
 /^_sessions_title_for()/,/^}$/{
   s/ \&\& \[\[ ! -L "\${sdir}\/\${uuid}\/custom-title.json" \]\]//
+  s/_read_unlinked_bounded "\${sdir}/_read_bounded "${sdir}/
 }
 SED
 try "vnext_sessions_sidecar_symlink" "symlinked sidecar title file is refused" "$CLI" "$SESSIONS_BATS"
@@ -32965,6 +32966,16 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "w3_open_pty_shell_modes" "the last session of the box ends, its terminal says the forward closed" "$CLI" "$OPEN_PTY_BATS"
+
+# J6 (round S): the picker of cleat resume reads a transcript through the
+# bounded reader. The break reads it by name again, so a FIFO swapped in hangs.
+cat > "$SED_TMP" << 'SED'
+/^_resume_pick_session() {$/,/^}$/{
+  s@head_blob="[$](_read_unlinked_bounded "[$]f" "[$]_RESUME_WINDOW")"@head_blob="$(head -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"@
+  s@tail_blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_WINDOW")"@tail_blob="$(tail -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"@
+}
+SED
+try "s6_resume_pick_reads_unlinked" "regression v1.6.1: a FIFO or a link swapped in for a transcript neither hangs nor steers the resume pick"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

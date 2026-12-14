@@ -639,3 +639,172 @@ _rs_conv() {
   run grep -F -- "--resume $_rs_mine" "$DOCKER_CALLS"
   assert_failure
 }
+
+# ── Round S: cleat resume [box] --id <id> (B-50, B-51) ─────────────────────
+# main is run as the binary runs it. Every step after the parse that a wrong
+# id must never reach says its name, so a test sees how far it got.
+s_main_setup() {
+  load "../lib/egress_fixtures"
+  S_P="$HOME/proj"; mkdir -p "$S_P"; cd "$S_P"
+  _maybe_prompt_cli_update() { echo "STEP:update-offer"; }
+  _maybe_warn_multiple_installs() { :; }
+  _ensure_daemon() { echo "STEP:daemon"; }
+  _maybe_sweep_idle_boxes() { echo "STEP:sweep:$#:$*"; }
+  _maybe_check_docker_pressure() { :; }
+  _maybe_show_release_highlight() { :; }
+  _maybe_announce_docker_ready() { :; }
+  _maybe_hold_release_news() { :; }
+  _maybe_gate_on_docker_config() { :; }
+  cmd_resume() { echo "RESUME box=${_BOX} uuid=${_RESUME_ID_UUID:-}"; }
+  S_ID="3f2a9c1e-0000-4000-8000-000000000001"
+  S_DIR="$(_sessions_key_dir "$S_P" main)"
+  : > "$DOCKER_CALLS"
+}
+s_no_step() {
+  refute_output --partial "STEP:"
+  refute_output --partial "RESUME"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}
+
+@test "resume --id: a second --id, an empty one and a wrong shape end with 1 before the update offer, Docker and the sweep" {
+  s_main_setup
+  run main resume --id 3f2a9c1e --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Give --id once."
+  s_no_step
+  run main resume --id
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "--id needs a session id."
+  s_no_step
+  run main resume --id=
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "--id needs a session id."
+  s_no_step
+  run main resume --id ""
+  assert_failure 1
+  run _plain "$output"
+  s_no_step
+  run main resume --id zz
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Not a session id: zz"
+  s_no_step
+  run main resume --id 3f2a
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Too short: 3f2a"
+  s_no_step
+}
+
+@test "resume --id: a bare word names a box and only the flag names an id, even where a box of that name exists" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  mkdir -p "$(_sessions_key_dir "$S_P" 3f2a9c1e)"
+  run main resume 3f2a9c1e
+  assert_success
+  run _plain "$output"
+  assert_output --partial "RESUME box=3f2a9c1e uuid="
+  refute_output --partial "uuid=$S_ID"
+  run main resume --id 3f2a9c1e
+  assert_success
+  run _plain "$output"
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+}
+
+@test "resume --id: the flag stands before or after the box or as --id= while the sweep gets the box alone" {
+  s_main_setup
+  local d; d="$(_sessions_key_dir "$S_P" dev)"
+  _rs_conv "$d" "$S_ID" claude-opus-5 claude-opus-5
+  run main resume dev --id 3f2a9c1e
+  assert_success
+  run _plain "$output"
+  assert_output --partial "STEP:sweep:1:dev"
+  assert_output --partial "RESUME box=dev uuid=$S_ID"
+  run main resume --id 3f2a9c1e dev
+  run _plain "$output"
+  assert_output --partial "STEP:sweep:1:dev"
+  assert_output --partial "RESUME box=dev uuid=$S_ID"
+  run main r --id=3f2a9c1e-0000 dev
+  run _plain "$output"
+  assert_output --partial "RESUME box=dev uuid=$S_ID"
+  # Only the named box's key dir: main has no such conversation.
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "No conversation of this box matches 3f2a9c1e."
+}
+
+@test "resume --id: each refusal of the resolve is said with no docker call" {
+  s_main_setup
+  local other="3f2a9c1e-1111-4111-8111-111111111111"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "No conversation of this box matches 3f2a9c1e."
+  assert_output --partial "Run cleat session to see the ids."
+  s_no_step
+  run main resume dev --id 3f2a9c1e
+  run _plain "$output"
+  assert_output --partial "Run cleat session dev to see the ids."
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  _rs_conv "$S_DIR" "$other" claude-opus-5 claude-opus-5
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Ambiguous: 3f2a9c1e matches more than one session."
+  assert_output --partial "$other"
+  s_no_step
+  rm -f "$S_DIR/$other.jsonl"
+  printf '{"type":"custom-title","customTitle":"x"}\n' > "$S_DIR/$S_ID.jsonl"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e has no conversation to resume."
+  s_no_step
+  rm -f "$S_DIR/$S_ID.jsonl"
+  _rs_conv "$TEST_TEMP/elsewhere" "$S_ID" claude-opus-5 claude-opus-5
+  ln -s "$TEST_TEMP/elsewhere/$S_ID.jsonl" "$S_DIR/$S_ID.jsonl"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is no regular file. cleat does not open it."
+  s_no_step
+  rm -f "$S_DIR/$S_ID.jsonl"
+  local t; t="$(_sessions_trash_dir "$S_DIR")"; mkdir -p "$t/20260101000000-$S_ID"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is in the trash."
+  assert_output --partial "Put it back with: cleat session restore 3f2a9c1e"
+  s_no_step
+}
+
+@test "resume --id: no other verb takes --id" {
+  s_main_setup
+  run main start --id 3f2a9c1e
+  assert_failure
+  refute_output --partial "RESUME"
+  parse_global_flags --id 3f2a9c1e resume
+  assert_equal "${_REMAINING_ARGS[0]}" "--id"
+}
+
+@test "resume --id: cmd_resume resumes exactly the conversation the id names" {
+  local p="$TEST_TEMP/project" sdir
+  mkdir -p "$p"
+  mock_docker_images "cleat"
+  sdir="$(_sessions_key_dir "$p" main)"
+  _rs_conv "$sdir" "$_rs_mine" claude-opus-5 claude-opus-5
+  _rs_conv "$sdir" "$_rs_other" claude-opus-5 claude-opus-5
+  touch -t 202601010000 "$sdir/$_rs_mine.jsonl"
+  _RESUME_ID_UUID="$_rs_mine"
+  run cmd_resume "$p"
+  assert_success
+  run assert_docker_exec_has "--resume $_rs_mine"
+  assert_success
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+}

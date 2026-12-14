@@ -32541,6 +32541,7 @@ cmd_resume() {
   [[ -n "$_reopening" ]] && _live="${_live}
 ${_reopening}"
   _sid="$(_resume_pick_session "$_sdir" "$_live")"
+  [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"
   if [[ -n "$_sid" ]]; then
     _resume_args=(--resume "$_sid")
     _model=""
@@ -35296,6 +35297,110 @@ _handoff_resume_row() {                  # [<command>]
     echo -e "    ${DIM}Resume with:${RESET}"
     echo -e "    ${BOLD}${cmd}${RESET}"
   fi
+}
+
+# cleat resume [box] --id <id> (B-50). Takes --id <v> and --id=<v> out of the
+# arguments of resume wherever they stand and leaves the rest in _RESUME_ARGS
+# for the judge of the folder, the preflight and the box. The id goes to
+# _RESUME_ID. A second --id, one with no value and one of the wrong shape end
+# here with status 1, before the update offer, Docker and the idle sweep. A
+# bare word stays a box, so `cleat resume 3f2a9c1e` names a box and only the
+# flag names a conversation. No other verb takes --id.
+_RESUME_ID=""
+_RESUME_ID_UUID=""
+_RESUME_ARGS=()
+_resume_take_id() {
+  local n=0 v="" rc=0
+  _RESUME_ARGS=()
+  _RESUME_ID=""
+  _RESUME_ID_UUID=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --id)
+        n=$(( n + 1 ))
+        if [[ $# -lt 2 || -z "$2" ]]; then
+          error "${BOLD}--id${RESET} needs a session id."
+          echo -e "    ${DIM}Run ${BOLD}cleat session${RESET}${DIM} to see the ids.${RESET}"
+          return 1
+        fi
+        v="$2"
+        shift 2
+        ;;
+      --id=*)
+        n=$(( n + 1 ))
+        v="${1#--id=}"
+        if [[ -z "$v" ]]; then
+          error "${BOLD}--id${RESET} needs a session id."
+          echo -e "    ${DIM}Run ${BOLD}cleat session${RESET}${DIM} to see the ids.${RESET}"
+          return 1
+        fi
+        shift
+        ;;
+      *) _RESUME_ARGS+=("$1"); shift ;;
+    esac
+  done
+  if [[ $n -gt 1 ]]; then
+    error "Give ${BOLD}--id${RESET} once."
+    return 1
+  fi
+  [[ $n -eq 1 ]] || return 0
+  _sessions_id_shape "$v" || rc=$?
+  case $rc in
+    0) : ;;
+    3) error "Too short: ${BOLD}${v}${RESET}"
+       echo -e "    ${DIM}Use at least 8 characters so it can only mean one session.${RESET}"
+       return 1 ;;
+    *) error "Not a session id: ${BOLD}$(_sessions_safe_str "$v")${RESET} ${DIM}(ids are hex and dashes)${RESET}"
+       return 1 ;;
+  esac
+  _RESUME_ID="$v"
+  return 0
+}
+
+# The conversation --id names, resolved in the key dir of the named box only
+# (B-51), into _RESUME_ID_UUID. Host files alone: no docker call, so each
+# refusal comes before the preflight with Docker up or down. A conversation
+# open in another terminal of this host is refused here too (B-52), by the
+# marker of its session. Nothing to do without --id.
+_resume_id_resolve() {
+  local project sdir uuid rc=0 m box_arg=""
+  [[ -n "${_RESUME_ID:-}" ]] || return 0
+  project="$(resolve_project)" || return 1
+  sdir="$(_sessions_key_dir "$project" "${_BOX:-main}")" || sdir=""
+  [[ "${_BOX:-main}" == main ]] || box_arg=" ${_BOX}"
+  uuid=""
+  if [[ -n "$sdir" ]]; then
+    uuid="$(_sessions_resolve_id "$sdir" "$_RESUME_ID")" || rc=$?
+  else
+    rc=1
+  fi
+  case $rc in
+    0) : ;;
+    4) _ui_say error "Ambiguous: ${BOLD}${_RESUME_ID}${RESET} matches more than one session."
+       while IFS= read -r m; do
+         [[ -z "$m" ]] || echo -e "    ${DIM}${m}${RESET}"
+       done <<< "$uuid"
+       return 1 ;;
+    *) if [[ -n "$sdir" ]] && _sessions_restore_resolve "$sdir" "$_RESUME_ID" >/dev/null 2>&1; then
+         _ui_say error "Session ${BOLD}${_RESUME_ID}${RESET} is in the trash."
+         echo -e "    ${DIM}Put it back with: ${BOLD}cleat session restore ${_RESUME_ID}${box_arg}${RESET}"
+       else
+         _ui_say error "No conversation of this box matches ${BOLD}${_RESUME_ID}${RESET}."
+         echo -e "    ${DIM}Run ${BOLD}cleat session${box_arg}${RESET}${DIM} to see the ids.${RESET}"
+       fi
+       return 1 ;;
+  esac
+  if [[ -L "$sdir/$uuid.jsonl" || ! -f "$sdir/$uuid.jsonl" ]] \
+     || ! _sessions_path_under_key "$sdir/$uuid.jsonl" "$sdir"; then
+    _ui_say error "Session ${BOLD}${_RESUME_ID}${RESET} is no regular file. cleat does not open it."
+    return 1
+  fi
+  if ! _session_has_conversation "$sdir/$uuid.jsonl"; then
+    _ui_say error "Session ${BOLD}${_RESUME_ID}${RESET} has no conversation to resume."
+    return 1
+  fi
+  _RESUME_ID_UUID="$uuid"
+  return 0
 }
 
 # The conversation `cleat resume` reopens: the one Claude Code's own --continue
@@ -46715,6 +46820,7 @@ main() {
 
   local cmd="${1:-start}"
   shift 2>/dev/null || true
+  case "$cmd" in resume|r) _resume_take_id "$@" || exit 1; set -- "${_RESUME_ARGS[@]+"${_RESUME_ARGS[@]}"}" ;; esac
 
   # A docker reached only through a folder the rebuild left out: said once,
   # before any output of the verb, by every verb but the version and help.
@@ -46766,6 +46872,7 @@ main() {
       esac ;;
   esac
   _refuse_launch_folder "$cmd" "$@"
+  _resume_id_resolve || exit 1
   if [[ "$_do_preflight" -eq 1 ]]; then
     _maybe_prompt_cli_update
     # Surface a split-brain install (e.g. a brew keg next to a curl install)

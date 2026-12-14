@@ -4698,3 +4698,22 @@ VERBS
   run grep -E -e '--dangerously-skip-permissions --session-id [0123456789abcdef]{8}-[0123456789abcdef]{4}-4' "$DOCKER_CALLS"
   assert_success
 }
+
+@test "smoke: cleat resume --id zz and a bare --id end with status 1 under strict mode" {
+  mkdir -p "$TEST_TEMP/project"
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 resume --id zz
+  assert_failure 1
+  assert_output --partial "Not a session id"
+  refute_output --partial "unbound variable"
+  run cleat_bin_timeout 10 resume --id
+  assert_failure 1
+  assert_output --partial "needs a session id"
+  refute_output --partial "unbound variable"
+  run cleat_bin_timeout 10 resume --id 3f2a9c1e
+  assert_failure 1
+  assert_output --partial "No conversation of this box matches"
+  refute_output --partial "unbound variable"
+  run cat "$DOCKER_CALLS"
+  assert_output ""
+}

@@ -33081,6 +33081,54 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "s3_hint_t_rows" "session end: a T line of the live switch names the conversation that did not reopen" "$CLI" "$EXEC_CLAUDE_BATS"
 
+# B-50 (round S): a bare word stays a box, only the flag names an id.
+cat > "$SED_TMP" << 'SED'
+/^_resume_take_id() {$/,/^}$/{
+  s/^      \*) _RESUME_ARGS+=("[$]1"); shift ;;$/      *) v="$1"; n=$(( n + 1 )); shift ;;/
+}
+SED
+try "s4_positional_is_a_box" "resume --id: a bare word names a box and only the flag names an id" "$CLI" "$START_RESUME_BATS"
+
+# B-50: --id is taken before the update offer, Docker and the sweep.
+cat > "$SED_TMP" << 'SED'
+/^main() {$/,/^}$/{
+  /^  case "[$]cmd" in resume|r) _resume_take_id "[$]@" || exit 1; set -- /d
+}
+SED
+try "s4_parse_before_preflight" "resume --id: a second --id, an empty one and a wrong shape end with 1 before the update offer" "$CLI" "$START_RESUME_BATS"
+
+# B-50: the sweep gets the arguments with --id taken out.
+cat > "$SED_TMP" << 'SED'
+/^main() {$/,/^}$/{
+  s/^  case "[$]cmd" in resume|r) _resume_take_id "[$]@" || exit 1; set -- .*$/  case "$cmd" in resume|r) _resume_take_id "$@" || exit 1 ;; esac/
+}
+SED
+try "s4_sweep_stripped_args" "resume --id: the flag stands before or after the box or as --id= while the sweep gets the box alone" "$CLI" "$START_RESUME_BATS"
+
+# B-51: the id is resolved in the named box's key dir only.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_resolve() {$/,/^}$/{
+  s/_sessions_key_dir "[$]project" "[$]{_BOX:-main}"/_sessions_key_dir "$project" main/
+}
+SED
+try "s4_resolve_named_box" "resume --id: the flag stands before or after the box or as --id= while the sweep gets the box alone" "$CLI" "$START_RESUME_BATS"
+
+# B-51: cmd_resume resumes the uuid the id resolved to, not the newest.
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {$/,/^}$/{
+  /^  \[\[ -z "[$]{_RESUME_ID_UUID:-}" \]\] || _sid="[$]_RESUME_ID_UUID"$/d
+}
+SED
+try "s4_resume_that_uuid" "resume --id: cmd_resume resumes exactly the conversation the id names" "$CLI" "$START_RESUME_BATS"
+
+# D7: a conversation with no conversation record is refused before Docker.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_resolve() {$/,/^}$/{
+  s/^  if ! _session_has_conversation "[$]sdir\/[$]uuid.jsonl"; then$/  if false; then/
+}
+SED
+try "s4_resolve_needs_conversation" "resume --id: each refusal of the resolve is said with no docker call" "$CLI" "$START_RESUME_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

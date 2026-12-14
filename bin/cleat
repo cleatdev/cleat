@@ -16160,8 +16160,8 @@ exec head -c "$2" <&8' cleat-read "$f" "$max" 2>/dev/null || true
 }
 
 # The last $2 bytes of the regular file $1, with every refusal of
-# _read_unlinked_bounded: a link, a FIFO and a device print nothing, and the
-# open and the read run under the time bound. A transcript is the box's own
+# _read_unlinked_bounded: a link, a FIFO and a device print nothing. The open
+# and the read run under the time bound. A transcript is the box's own
 # file, so every read of one on the host goes through this pair.
 _read_unlinked_bounded_tail() {
   local f="$1" max="$2"
@@ -28487,6 +28487,50 @@ _exec_claude_new_exec_id() {
   printf '%x%x%04x' "$$" "$(date +%s)" "$RANDOM"
 }
 
+# The id of a new conversation, made by the host: a lower-case version 4 uuid
+# from 16 bytes of the kernel's random source, or nothing. `od` reads them on
+# every host (BSD and GNU alike). No uuidgen: on a Mac it prints upper case,
+# and Claude Code names the transcript as it was given, a name every scanner
+# of cleat session skips. What fails the shape check prints nothing, so the
+# caller passes no flag: an empty --session-id is silently replaced by a
+# random id of Claude Code's own, which then names nothing cleat knows.
+_session_new_id() {
+  local h v id
+  h="$(od -An -tx1 -N16 /dev/urandom 2>/dev/null)" || h=""
+  h="${h//[[:space:]]/}"
+  [[ ${#h} -eq 32 ]] || return 0
+  case "${h:16:1}" in
+    0|4|8|c) v=8 ;;
+    1|5|9|d) v=9 ;;
+    2|6|a|e) v=a ;;
+    3|7|b|f) v=b ;;
+    *) return 0 ;;
+  esac
+  id="${h:0:8}-${h:8:4}-4${h:13:3}-${v}${h:17:3}-${h:20:12}"
+  _sessions_is_uuid "$id" || return 0
+  printf '%s' "$id"
+}
+
+# The argv exec_claude runs, in _EC_SA, and the conversation it names, in
+# _EC_SID. A new conversation (the bare skip permissions flag) gets the id
+# the host made, when there is one. A resume keeps its own id and gets no
+# --session-id: Claude Code refuses the two together. Anything else is passed
+# as it came and names nothing.
+_session_argv_take() {
+  local id
+  _EC_SA=("$@")
+  _EC_SID=""
+  if [[ $# -eq 1 && "$1" == "--dangerously-skip-permissions" ]]; then
+    id="$(_session_new_id)"
+    [[ -z "$id" ]] || { _EC_SA+=(--session-id "$id"); _EC_SID="$id"; }
+    return 0
+  fi
+  if [[ $# -ge 3 && "$1" == "--dangerously-skip-permissions" && "$2" == "--resume" ]] && _sessions_is_uuid "$3"; then
+    _EC_SID="$3"
+  fi
+  return 0
+}
+
 # True for a validated exec id: 12 to 32 lowercase hex digits, nothing else.
 _handoff_id_ok() {
   case "${1:-}" in
@@ -28772,8 +28816,9 @@ _account_attach_gate() {
 
 # True only for the exact argv shapes a relaunch can rebuild without dropping a
 # flag the user gave: --dangerously-skip-permissions alone, or followed by
-# --continue, --resume <uuid>, or --resume <uuid> --model <m> with m carrying
-# the [1m] suffix. Anything else is not relaunchable, so exec_claude stamps no
+# --continue, --session-id <uuid> (a new conversation with the host's id),
+# --resume <uuid>, or --resume <uuid> --model <m> with m carrying the [1m]
+# suffix. Anything else is not relaunchable, so exec_claude stamps no
 # exec id and the session reads as R-foreign to a switch in another terminal.
 _exec_claude_argv_relaunchable() {
   # Spelled out, not ranged: a bracket range is collated in the CURRENT locale,
@@ -28788,6 +28833,10 @@ _exec_claude_argv_relaunchable() {
   case "$1" in
     --continue)
       [[ $# -eq 1 ]] || return 1
+      return 0
+      ;;
+    --session-id)
+      [[ $# -eq 2 && "$2" =~ $re_uuid ]] || return 1
       return 0
       ;;
     --resume) : ;;
@@ -28992,6 +29041,7 @@ exec_claude() {
   # gone, so a teardown that read the local ended on "cname: unbound variable".
   # bash 3.2 keeps the locals, which hid it on a stock Mac.
   _EC_CNAME="$cname"
+  _session_argv_take "$@"; set -- "${_EC_SA[@]+"${_EC_SA[@]}"}"
 
   # The egress gate, before the watchers, the image-paste shim drop, the remap
   # wait and the docker-access heal, each of which execs into the box. It is
@@ -29454,6 +29504,7 @@ exec_claude() {
     # Never --continue: it would open the newest conversation, which right after
     # the SIGTERM is a sibling session, not this one (R-a). Name the sid.
     _EC_ARGS=(--dangerously-skip-permissions --resume "$_ec_sid")
+    _EC_SID="$_ec_sid"
     _ec_model=""
     if ! _resume_model_configured "${_RESOLVED_PROJECT:-}"; then
       _ec_model="$(_resume_model_carry "$_ec_sdir/$_ec_sid.jsonl")"

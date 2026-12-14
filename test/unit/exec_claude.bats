@@ -1078,3 +1078,109 @@ STUB
   run printf '%s ' "${_EMD_ENV[@]+"${_EMD_ENV[@]}"}"
   assert_output "-e CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS=1 "
 }
+
+# ── Round S: the id of a conversation is the host's (B-47, N1, N2) ──────────
+
+# The id the recorded exec of claude carries after --session-id, or nothing.
+s_exec_sid() {
+  local line
+  line="$(grep -e ' --session-id ' "$DOCKER_CALLS" | tail -n 1)" || line=""
+  case "$line" in *" --session-id "*) line="${line#* --session-id }"; printf '%s' "${line%% *}" ;; esac
+}
+
+@test "session id: a new conversation gets --session-id with a lower-case version 4 uuid the host made" {
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run s_exec_sid
+  assert_output --regexp '^[0123456789abcdef]{8}-[0123456789abcdef]{4}-4[0123456789abcdef]{3}-[89ab][0123456789abcdef]{3}-[0123456789abcdef]{12}$'
+}
+
+@test "session id: four runs carry four different ids" {
+  local i ids=""
+  for i in 1 2 3 4; do
+    : > "$DOCKER_CALLS"
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    ids="${ids}$(s_exec_sid)"$'\n'
+  done
+  run bash -c 'printf "%s" "$1" | grep -c .' _ "$ids"
+  assert_output "4"
+  run bash -c 'printf "%s" "$1" | sort -u | grep -c .' _ "$ids"
+  assert_output "4"
+}
+
+@test "session id: a resume and the --continue fallback carry no --session-id" {
+  run exec_claude "test-ctr" --dangerously-skip-permissions --resume 11111111-1111-4111-8111-111111111111
+  assert_success
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  run assert_docker_exec_has "--resume 11111111-1111-4111-8111-111111111111"
+  assert_success
+  : > "$DOCKER_CALLS"
+  run exec_claude "test-ctr" --dangerously-skip-permissions --continue
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+}
+
+@test "session id: a random source that answers upper case, short or junk passes no flag and never an empty one" {
+  od() { printf ' 0A 1B 2C 3D 4E 5F 60 71 82 93 A4 B5 C6 D7 E8 F9\n'; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  od() { printf ' 0a 1b 2c\n'; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  od() { printf ' zz 1b 2c 3d 4e 5f 60 71 82 93 a4 b5 c6 d7 e8 f9\n'; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  od() { return 1; }
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run grep -c -- "--session-id" "$DOCKER_CALLS"
+  assert_output "0"
+  run assert_docker_exec_has "--dangerously-skip-permissions"
+  assert_success
+}
+
+@test "session id: the version and variant nibbles are set from any random bytes" {
+  od() { printf ' ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff ff\n'; }
+  run _session_new_id
+  assert_output "ffffffff-ffff-4fff-bfff-ffffffffffff"
+  od() { printf ' 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n'; }
+  run _session_new_id
+  assert_output "00000000-0000-4000-8000-000000000000"
+}
+
+@test "session id: a new conversation keeps its exec id, so a live switch can still reopen it" {
+  rl_setup
+  printf '0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run sed -n '1p' "$TEST_TEMP/eargv"
+  assert_output --partial "--session-id "
+  run sed -n '1p' "$TEST_TEMP/eids"
+  refute_output ""
+  run _exec_claude_argv_relaunchable --dangerously-skip-permissions --session-id 11111111-1111-4111-8111-111111111111
+  assert_success
+  run _exec_claude_argv_relaunchable --dangerously-skip-permissions --session-id ""
+  assert_failure
+  run _exec_claude_argv_relaunchable --dangerously-skip-permissions --session-id 11111111-1111-4111-8111-111111111111 --resume 11111111-1111-4111-8111-111111111111
+  assert_failure
+}
+
+@test "session id: the relaunch after a live switch is a --resume and never runs --session-id again" {
+  rl_setup
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run cat "$HB_EXEC_COUNT"; assert_output "2"
+  run sed -n '1p' "$TEST_TEMP/eargv"
+  assert_output --partial "--session-id "
+  run sed -n '2p' "$TEST_TEMP/eargv"
+  assert_output --partial "--resume $SID"
+  refute_output --partial "--session-id"
+}

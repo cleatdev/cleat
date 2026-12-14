@@ -32977,6 +32977,55 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "s6_resume_pick_reads_unlinked" "regression v1.6.1: a FIFO or a link swapped in for a transcript neither hangs nor steers the resume pick"
 
+# B-47 (round S): every new conversation gets the host's id.
+cat > "$SED_TMP" << 'SED'
+/^_session_argv_take() {$/,/^}$/{
+  /^    \[\[ -z "[$]id" \]\] || { _EC_SA+=(--session-id "[$]id")/d
+}
+SED
+try "s1_session_id_added" "session id: a new conversation gets --session-id with a lower-case version 4 uuid the host made" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-47: what fails the host's shape check is never passed.
+cat > "$SED_TMP" << 'SED'
+/^_session_new_id() {$/,/^}$/{
+  /^  _sessions_is_uuid "[$]id" || return 0$/d
+}
+SED
+try "s1_session_id_shape" "session id: a random source that answers upper case, short or junk passes no flag" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N2: the flag is dropped whole, never passed with an empty value.
+cat > "$SED_TMP" << 'SED'
+/^_session_argv_take() {$/,/^}$/{
+  s/^    \[\[ -z "[$]id" \]\] || { _EC_SA+=/    { _EC_SA+=/
+}
+SED
+try "s1_session_id_never_empty" "session id: a random source that answers upper case, short or junk passes no flag" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N2: no argv carries --session-id beside --resume or --continue.
+cat > "$SED_TMP" << 'SED'
+/^_session_argv_take() {$/,/^}$/{
+  s/^  if \[\[ [$]# -eq 1 && "[$]1" == "--dangerously-skip-permissions" \]\]; then$/  if [[ "$1" == "--dangerously-skip-permissions" ]]; then/
+}
+SED
+try "s1_session_id_not_with_resume" "session id: a resume and the --continue fallback carry no --session-id" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-47: the relaunchable shapes take the new conversation, or it loses its
+# exec id and with it the live account switch.
+cat > "$SED_TMP" << 'SED'
+/^_exec_claude_argv_relaunchable() {$/,/^}$/{
+  s/^      \[\[ [$]# -eq 2 && "[$]2" =~ [$]re_uuid \]\] || return 1$/      return 1/
+}
+SED
+try "s1_relaunchable_session_id" "session id: a new conversation keeps its exec id" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N2: the relaunch after a switch resumes, never runs --session-id again.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  s/^    _EC_ARGS=(--dangerously-skip-permissions --resume "[$]_ec_sid")$/    _EC_ARGS=("${_EC_SA[@]}")/
+}
+SED
+try "s1_relaunch_is_resume" "session id: the relaunch after a live switch is a --resume" "$CLI" "$EXEC_CLAUDE_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

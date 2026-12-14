@@ -4685,3 +4685,16 @@ VERBS
   run grep -c '^docker run ' "$DOCKER_CALLS"
   assert_output "0"
 }
+
+@test "smoke: cleat start reaches the exec of claude with the host's --session-id under strict mode" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '' > "$DOCKER_MOCK_DIR/ps_output"
+  printf '' > "$DOCKER_MOCK_DIR/ps_a_output"
+  printf 'cleat\n' > "$DOCKER_MOCK_DIR/images_output"
+  cd "$TEST_TEMP/project"
+  run cleat_bin_timeout 10 start
+  refute_output --partial "unbound variable"
+  refute_output --partial "command not found"
+  run grep -E -e '--dangerously-skip-permissions --session-id [0123456789abcdef]{8}-[0123456789abcdef]{4}-4' "$DOCKER_CALLS"
+  assert_success
+}

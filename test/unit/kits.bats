@@ -2961,3 +2961,273 @@ _claude_home_mount_audit() {
   run _read_section_from_file "$CLEAT_GLOBAL_CONFIG" kits worker_model
   assert_output "opus"
 }
+
+# ── The section for Claude (concept/34, the fourth layer, round K) ──────────
+# The words are the maintainer's: the heredoc is held against the approved
+# block and each combination against a golden of its render. The facts come
+# from the box's mounts, never from the caps of this launch. A compose reuses
+# what the last launch stored.
+
+_cs_fix() { printf '%s' "$PROJECT_ROOT/test/fixtures/cleat_section/$1"; }
+_cs_full() {
+  printf '%s' "their git identity (~/.gitconfig, read only), their SSH keys (~/.ssh, read only), their SSH agent, their GitHub CLI login (gh), their Docker engine (containers you start run on their machine, outside this box), environment variables they set for this project"
+}
+# The mounts a launch read for the box, as _emd_box_dests keeps them.
+_cs_dests() {
+  _BOX_MOUNTS_OF="$CNAME"
+  _BOX_MOUNT_DESTS="$1"
+}
+_cs_section() { cat "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"; }
+
+@test "section: the heredoc is the approved block, byte for byte" {
+  run diff <(_cleat_section_text) "$(_cs_fix approved.txt)"
+  assert_success
+}
+
+@test "section: each combination renders as its golden" {
+  run diff <(_cleat_section_claude_md main Mac 0 0 "" 0) "$(_cs_fix main-mac-plain.txt)"
+  assert_success
+  run diff <(_cleat_section_claude_md dev "Linux machine" 0 1 "$(_cs_full)" 1) "$(_cs_fix dev-linux-docker-caged-full.txt)"
+  assert_success
+  run diff <(_cleat_section_claude_md feat "Windows machine, under WSL2" 1 1 "their SSH keys (~/.ssh, read only)" 0) "$(_cs_fix fork-wsl-docker-ssh.txt)"
+  assert_success
+  run diff <(_cleat_section_claude_md main "Linux machine" 0 0 "their git identity (~/.gitconfig, read only)" 1) "$(_cs_fix main-linux-caged-git.txt)"
+  assert_success
+  run diff <(_cleat_section_claude_md feature-branch-number-twelve Mac 1 0 "$(_cs_full)" 0) "$(_cs_fix long-name-fork-full.txt)"
+  assert_success
+}
+
+@test "section: the main box on a Mac reads the approved words with nothing left to fill in" {
+  run _cleat_section_claude_md main Mac 0 0 "" 0
+  assert_line "- This session runs in a Cleat box named main: a Linux Docker container on the"
+  assert_line "  \`cleat open <port>\` with your port, in the project folder on their machine."
+  assert_line "  settings and nothing else. SSH keys, cloud credentials and"
+  refute_output --partial "<box>"
+  refute_output --partial "LIST"
+  refute_output --partial "["
+}
+
+@test "section: no line of a render is wider than 78 columns, a command in backquotes is never cut" {
+  local f
+  for f in "$(_cleat_section_claude_md feature-branch-number-twelve "Windows machine, under WSL2" 0 1 "$(_cs_full)" 1)" \
+           "$(_cleat_section_claude_md abcdefghijklmnopqrstuvwxyz01234 Mac 1 1 "$(_cs_full)" 1)"; do
+    run awk 'length($0) > 78 { print "wide: " $0 }' <<< "$f"
+    assert_output ""
+    run awk '{ n = gsub(/`/, "`"); if (n % 2) print "cut: " $0 }' <<< "$f"
+    assert_output ""
+  done
+}
+
+@test "section: it never names trust, untrust, config or a trust switch" {
+  # The one config it names is part of the file name ~/.gitconfig.
+  run _cleat_section_claude_md dev "Linux machine" 0 1 "$(_cs_full)" 1
+  refute_output --partial "trust"
+  refute_output --regexp '(^|[ `(])config'
+  refute_output --partial "CLEAT_TRUST"
+  run _cleat_section_claude_md feat Mac 1 1 "$(_cs_full)" 1
+  refute_output --partial "trust"
+  refute_output --regexp '(^|[ `(])config'
+}
+
+@test "section: the layer follows the user's bytes and the host's own CLAUDE.md is left as it was" {
+  printf 'MY GLOBAL RULES\nkeep this line\n' > "$HOME/.claude/CLAUDE.md"
+  touch -t 202001020304 "$HOME/.claude/CLAUDE.md"
+  cp -p "$HOME/.claude/CLAUDE.md" "$TEST_TEMP/host-before"
+  local before
+  before="$(_path_mtime "$HOME/.claude/CLAUDE.md")"
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  _generate_kit_overlay "$CNAME"
+  run sed -n '1,6p' "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output $'MY GLOBAL RULES\nkeep this line\n\n# ── Cleat session context ──\n\n# You are running inside Cleat'
+  run cmp "$HOME/.claude/CLAUDE.md" "$TEST_TEMP/host-before"
+  assert_success
+  run _path_mtime "$HOME/.claude/CLAUDE.md"
+  assert_output "$before"
+}
+
+@test "section: the layers stand in order: the user's, the section, box notes, provisioning, the kit" {
+  printf 'MY GLOBAL RULES\n' > "$HOME/.claude/CLAUDE.md"
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  _generate_kit_overlay "$CNAME"
+  run awk '/^MY GLOBAL RULES$/{u=NR} /Cleat session context/{s=NR} /Cleat box notes/{n=NR} /Cleat box provisioning/{p=NR} END{exit !(u && s && n && p && u < s && s < n && n < p)}' \
+    "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_success
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  _generate_kit_overlay "$CNAME"
+  run awk '/^MY GLOBAL RULES$/{u=NR} /Cleat session context/{s=NR} /Cleat box notes/{n=NR} /Cleat box provisioning/{p=NR} /Cleat kit:/{k=NR} END{exit !(u && s && n && p && k && u < s && s < n && n < p && p < k)}' \
+    "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_success
+  run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output "1"
+}
+
+@test "section: switched off, the compose is byte for byte what the base composed, with a kit and without" {
+  printf 'MY GLOBAL RULES\nkeep this line\n' > "$HOME/.claude/CLAUDE.md"
+  printf '[claude]\ncleat-section = off\n' > "$CLEAT_GLOBAL_CONFIG"
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n/home/coder/.ssh\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  _generate_kit_overlay "$CNAME"
+  run cmp "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md" "$(_cs_fix base-vanilla.md)"
+  assert_success
+  _box_kit_write "$CNAME" "plan-big-execute-small"
+  _generate_kit_overlay "$CNAME"
+  run cmp "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md" "$(_cs_fix base-kit.md)"
+  assert_success
+}
+
+@test "section: on, empty or a missing switch keeps the layer, any other value keeps it and says so once" {
+  printf 'MY GLOBAL RULES\nkeep this line\n' > "$HOME/.claude/CLAUDE.md"
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  local v
+  for v in "" "[claude]\ncleat-section = on\n" "[claude]\ncleat-section =\n" "[claude]\ncleat-section = no\n"; do
+    printf "$v" > "$CLEAT_GLOBAL_CONFIG"
+    _generate_kit_overlay "$CNAME"
+    run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+    assert_output "1"
+  done
+  run _cleat_section_switch_warn
+  assert_output --partial "[claude] cleat-section takes on or off. Keeping it on."
+  _cleat_section_switch_warn > "$TEST_TEMP/w1"
+  _cleat_section_switch_warn > "$TEST_TEMP/w2"
+  run cat "$TEST_TEMP/w1" "$TEST_TEMP/w2"
+  assert_equal "${#lines[@]}" 1
+  printf '[claude]\ncleat-section = off\n' > "$CLEAT_GLOBAL_CONFIG"
+  _CLEAT_SECTION_WARNED=0
+  run _cleat_section_switch_warn
+  assert_output ""
+}
+
+@test "section: the facts come from the box's mounts, never from the caps of this launch" {
+  # A declined recreate: the box was made with ssh and git, the config no
+  # longer names them.
+  ACTIVE_CAPS=()
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n/home/coder/.gitconfig\n/home/coder/.ssh\n/tmp/ssh-agent.sock\n/home/coder/.config/gh\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run _cs_section
+  assert_output --partial "settings, and: their git identity (~/.gitconfig, read only), their SSH keys"
+  assert_output --partial "their SSH agent, their GitHub CLI login (gh)."
+  refute_output --partial "Docker engine"
+  # The reverse: the config names them, the box was made without them.
+  ACTIVE_CAPS=(git ssh gh docker)
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run _cs_section
+  assert_output --partial "settings and nothing else."
+  refute_output --partial "CLEAT_HOST_PROJECT"
+}
+
+@test "section: docker from its socket or from the workspace at its host path, env from this launch" {
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n/var/run/docker.sock\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run _cs_section
+  assert_output --partial "mounted at \$CLEAT_HOST_PROJECT, its path on their"
+  assert_output --partial "settings, and: their Docker engine (containers you start run on their"
+  # A remote engine: no socket, the workspace at its host path all the same.
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'"$TEST_TEMP/project"$'\n'
+  _RESOLVED_ENV_ARGS=(-e "A=1")
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run _cs_section
+  assert_output --partial "mounted at \$CLEAT_HOST_PROJECT, its path on their"
+  assert_output --partial "environment variables they set for this project."
+  _RESOLVED_ENV_ARGS=()
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run _cs_section
+  refute_output --partial "environment variables"
+  refute_output --partial "CLEAT_HOST_PROJECT"
+}
+
+@test "section: a fork box is told of its copy, its docker mount is the copy's path" {
+  _box_is_fork() { return 0; }
+  _fork_dir() { printf '%s' "$TEST_TEMP/forks/copy"; }
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'"$TEST_TEMP/forks/copy"$'\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" feat
+  run _cs_section
+  assert_output --partial "- /workspace is a copy of the user's project made for this fork box."
+  refute_output --partial "the user's real project folder"
+  refute_output --partial "Their machine may use this folder too."
+  assert_output --partial "mounted at \$CLEAT_HOST_PROJECT"
+  assert_output --partial "/workspace/.cleat.work/feat/"
+  assert_output --partial "\`cleat open --box feat <port>\`"
+}
+
+@test "section: the host system, the box name and the cage come from what the box is" {
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _is_macos() { return 0; }
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run _cs_section
+  assert_output --partial "user's Mac. Claude Code runs"
+  refute_output --partial "This box is caged"
+  _is_macos() { return 1; }
+  _is_wsl() { return 0; }
+  _egress_fragment_resolution() { printf 'strict\nexample.com'; return 0; }
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" dev
+  run _cs_section
+  assert_output --partial "user's Windows machine, under WSL2. Claude Code runs"
+  assert_output --partial "named dev: a Linux"
+  assert_output --partial "- This box is caged: every connection goes through Cleat's egress gateway."
+  _is_wsl() { return 1; }
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" dev
+  run _cs_section
+  assert_output --partial "user's Linux machine. Claude Code runs"
+}
+
+@test "section: mounts that cannot be read store no section" {
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  [ -f "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section" ]
+  _emd_box_dests() { return 1; }
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run test -e "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  assert_failure
+  _generate_kit_overlay "$CNAME"
+  run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output "0"
+}
+
+@test "section: a compose takes the stored text as it is: cleat kit and the egress refresh never resolve their own" {
+  mkdir -p "$CLEAT_RUN_DIR/$CNAME/kit"
+  printf 'STORED BY THE LAST LAUNCH\n' > "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  ACTIVE_CAPS=()
+  mock_docker_ps "$CNAME"
+  mock_docker_ps_a "$CNAME"
+  _container_has_kit_mounts() { return 0; }
+  _box_has_live_agent() { return 1; }
+  run cmd_kit plan-big-execute-small <<< "y"
+  assert_success
+  run cat "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output --partial $'# ── Cleat session context ──\n\nSTORED BY THE LAST LAUNCH'
+  printf 'STORED AGAIN\n' > "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  container_exists() { return 0; }
+  _egress_fragment_refresh "$CNAME"
+  run cat "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output --partial "STORED AGAIN"
+  refute_output --partial "STORED BY THE LAST LAUNCH"
+}
+
+@test "section: a stored text that is a link or over 8 KiB adds no layer" {
+  mkdir -p "$CLEAT_RUN_DIR/$CNAME/kit"
+  printf 'ELSEWHERE\n' > "$TEST_TEMP/elsewhere"
+  ln -s "$TEST_TEMP/elsewhere" "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  _generate_kit_overlay "$CNAME"
+  run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output "0"
+  rm -f "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  head -c 8193 /dev/zero | tr '\0' 'x' > "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"
+  _generate_kit_overlay "$CNAME"
+  run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output "0"
+}
+
+@test "section: a project .cleat cannot switch the section off" {
+  mkdir -p "$TEST_TEMP/project"
+  printf '[claude]\ncleat-section = off\n' > "$TEST_TEMP/project/.cleat"
+  _cs_dests $'/home/coder/.claude/CLAUDE.md\n'
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  _generate_kit_overlay "$CNAME"
+  run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
+  assert_output "1"
+}

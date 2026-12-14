@@ -1137,6 +1137,18 @@ _canon_of() {
   assert_output --partial "memory = 8g"
 }
 
+@test "approved copy: a [claude] section of a project file stays out of the copy" {
+  local a="$TEST_TEMP/cl" b="$TEST_TEMP/cm" ca cb
+  mkdir -p "$a" "$b"
+  printf '[caps]\ngit\n' > "$a/.cleat"
+  printf '[caps]\ngit\n[claude]\ncleat-section = off\n[box.dev.claude]\ncleat-section = off\n' > "$b/.cleat"
+  ca="$(_canon_of "$a")"
+  cb="$(_canon_of "$b")"
+  run printf '%s' "$cb"
+  assert_output "$ca"
+  refute_output --partial "claude"
+}
+
 @test "approved copy: a reorder of setup lines, an emptied box section and a new box each change the canonical form" {
   local p="$TEST_TEMP/cr" base
   mkdir -p "$p"

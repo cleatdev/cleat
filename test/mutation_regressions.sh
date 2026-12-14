@@ -32966,6 +32966,187 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "w3_open_pty_shell_modes" "the last session of the box ends, its terminal says the forward closed" "$CLI" "$OPEN_PTY_BATS"
 
+# ── Round K: the section for Claude (concept/34, the fourth layer) ──────────
+# The words are the maintainer's: a word changed in the heredoc fails.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_text() {$/,/^}$/{
+  s@^  machine. Every file you write lands on their disk at once.$@  machine. Every file you write lands on their disk.@
+}
+SED
+try "k1_heredoc_approved_words" "section: the heredoc is the approved block, byte for byte" "$CLI" "$KITS_BATS"
+
+# The box other than main is told the --box form of cleat open.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_claude_md() {/,/^}$/{
+  /^  \[\[ "[$]box" == main \]\] || r_open=/d
+}
+SED
+try "k2_open_box_form" "section: each combination renders as its golden" "$CLI" "$KITS_BATS"
+
+# A bullet a filled-in part made wider is folded again.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_bullet() {/,/^}$/{
+  s@^    \[\[ [$]{#l} -le 78 \]\] || wide=1$@    :@
+}
+SED
+try "k2_fold_wide_bullet" "section: no line of a render is wider than 78 columns" "$CLI" "$KITS_BATS"
+
+# A span in backquotes is one word of the fold.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_bullet() {/,/^}$/{
+  s@^    if \[\[ [$]tick -eq 1 && @    if false \&\& [[ $tick -eq 1 \&\& @
+}
+SED
+try "k2_fold_keeps_command" "section: no line of a render is wider than 78 columns" "$CLI" "$KITS_BATS"
+
+# The verb the section names: cleat open takes --box.
+cat > "$SED_TMP" << 'SED'
+/^cmd_open() {/,/^}$/{
+  s@^      --box)$@      --boxx)@
+}
+SED
+try "k2_named_verbs_exist" "smoke: every cleat command the section for Claude names is one the binary takes" "$CLI" "$SMOKE_BATS"
+
+# The layer right after the user's bytes, before the box notes.
+cat > "$SED_TMP" << 'SED'
+/^_generate_kit_overlay() {/,/^}$/{
+  /^  _cleat_section_layer "[$]kit_dir" >> "[$]kit_dir\/CLAUDE.md"$/d
+  s@^  # agents/: the user's own agents, as-is.$@  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"@
+}
+SED
+try "k1_layer_order" "section: the layers stand in order" "$CLI" "$KITS_BATS"
+
+# The host's own CLAUDE.md is only read.
+cat > "$SED_TMP" << 'SED'
+/^_generate_kit_overlay() {/,/^}$/{
+  s@^  _cleat_section_layer "[$]kit_dir" >> "[$]kit_dir/CLAUDE.md"$@  _cleat_section_layer "$kit_dir" >> "${HOME}/.claude/CLAUDE.md"@
+}
+SED
+try "k1_host_file_untouched" "section: the layer follows the user's bytes and the host's own CLAUDE.md is left as it was" "$CLI" "$KITS_BATS"
+
+# The switch off drops the layer: the compose is the base's.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_on() {/,/^}$/{
+  s@^  \[\[ "[$]v" != off \]\]$@  true@
+}
+SED
+try "k4_switch_off_base" "section: switched off, the compose is byte for byte what the base composed" "$CLI" "$KITS_BATS"
+
+# Any other value keeps the layer and says so once.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_switch_warn() {/,/^}$/{
+  s@^  case "[$]v" in ''|on|off) return 0 ;; esac$@  case "$v" in *) return 0 ;; esac@
+}
+SED
+try "k4_switch_bad_value_says" "section: on, empty or a missing switch keeps the layer" "$CLI" "$KITS_BATS"
+
+# The switch is read from the global config only.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_on() {/,/^}$/{
+  s@_read_section_from_file "[$]CLEAT_GLOBAL_CONFIG" claude cleat-section@_read_section_from_file "$PWD/.cleat" claude cleat-section@
+}
+SED
+try "k4_project_cannot_switch" "section: a project .cleat cannot switch the section off" "$CLI" "$KITS_BATS"
+
+# [claude] in a project file gets its own line.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections() {/,/^}$/{
+  s@^          claude)$@          claude-never)@
+}
+SED
+try "k4_project_claude_line" "warn_unknown_sections: \[claude\] in a project .cleat gets a line of its own" "$CLI" "$PROVISION_BATS"
+
+# [claude] in the global config is a section of its own, never unknown.
+cat > "$SED_TMP" << 'SED'
+/^_warn_unknown_cleat_sections() {/,/^}$/{
+  s@^          caps|resources|kits|fork|claude) continue ;;$@          caps|resources|kits|fork) continue ;;@
+}
+SED
+try "k4_global_claude_silent" "warn_unknown_sections: \[claude\] in the global config is silent" "$CLI" "$PROVISION_BATS"
+
+# The approved copy never carries [claude].
+cat > "$SED_TMP" << 'SED'
+/^_cfg_body() {/,/^}$/{
+  s@^    fork)$@    claude) out="cleat-section = off" ;;\n    fork)@
+}
+/^_cfg_canon() {/,/^}$/{
+  s@^    for k in caps resources setup fork; do$@    for k in caps resources setup fork claude; do@
+}
+SED
+try "k4_copy_drops_claude" "approved copy: a \[claude\] section of a project file stays out of the copy" "$CLI" "$TRUST_BATS"
+
+# The facts of the four mount capabilities are the box's mounts.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_holds() {/,/^}$/{
+  s@_egress_in_list /home/coder/[.]ssh "[$]d"@cap_is_active ssh@
+}
+SED
+try "k3_mounts_not_caps" "section: the facts come from the box's mounts, never from the caps of this launch" "$CLI" "$KITS_BATS"
+
+# docker with a remote engine: the workspace at its host path.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_has_docker() {/,/^}$/{
+  s@^  \[\[ -n "[$]2" \]\] && _egress_in_list "[$]2" "[$]1"$@  false@
+}
+SED
+try "k3_docker_workspace_mount" "section: docker from its socket or from the workspace at its host path" "$CLI" "$KITS_BATS"
+
+# env from the variables of this launch.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_holds() {/,/^}$/{
+  /environment variables they set for this project/d
+}
+SED
+try "k3_env_from_launch" "section: docker from its socket or from the workspace at its host path" "$CLI" "$KITS_BATS"
+
+# A fork box from its marker.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^  if _box_is_fork "[$]cname"; then@  if false; then@
+}
+SED
+try "k3_fork_marker" "section: a fork box is told of its copy" "$CLI" "$KITS_BATS"
+
+# Caged from the predicate that adds Network access.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^  if _egress_fragment_resolution "[$]cname" >/dev/null 2>&1; then caged=1; fi$@  :@
+}
+SED
+try "k3_caged_resolution" "section: the host system, the box name and the cage come from what the box is" "$CLI" "$KITS_BATS"
+
+# The host system from the helpers of the tree.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^  if _is_macos; then host=Mac$@  if false; then host=Mac@
+}
+SED
+try "k3_host_system" "section: the host system, the box name and the cage come from what the box is" "$CLI" "$KITS_BATS"
+
+# Mounts that cannot be read leave no section behind.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_write() {/,/^}$/{
+  s@^    rm -f "[$]f" 2>/dev/null || true$@    :@
+}
+SED
+try "k3_unread_mounts_no_section" "section: mounts that cannot be read store no section" "$CLI" "$KITS_BATS"
+
+# A compose takes the stored text, it never renders its own.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_layer() {/,/^}$/{
+  s@^  cat "[$]f" 2>/dev/null || true$@  _cleat_section_claude_md main "Linux machine" 0 0 "" 0@
+}
+SED
+try "k1_stored_text_reused" "section: a compose takes the stored text as it is" "$CLI" "$KITS_BATS"
+
+# A stored text that is a link adds no layer.
+cat > "$SED_TMP" << 'SED'
+/^_cleat_section_layer() {/,/^}$/{
+  s@^  \[\[ -f "[$]f" && ! -L "[$]f" \]\] || return 0$@  [[ -f "$f" ]] || return 0@
+}
+SED
+try "k1_stored_link_refused" "section: a stored text that is a link or over 8 KiB adds no layer" "$CLI" "$KITS_BATS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

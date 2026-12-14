@@ -4307,6 +4307,27 @@ _dk_run() {                              # <PATH> <args...>
   assert_output --partial "Not egress open mode: that is cleat egress open."
 }
 
+@test "smoke: every cleat command the section for Claude names is one the binary takes" {
+  # Each command in backquotes of every render the goldens hold, its <...>
+  # parts dropped, run with --help: an unknown verb or flag refuses.
+  cd "$TEST_TEMP"
+  local g cmds="" c n=0
+  for g in "$PROJECT_ROOT"/test/fixtures/cleat_section/*.txt; do
+    [[ "${g##*/}" != approved.txt ]] || continue
+    cmds+="$(grep -o '`cleat [^`]*`' "$g" | tr -d '`')"$'\n'
+  done
+  while IFS= read -r c; do
+    [[ -n "$c" ]] || continue
+    c="$(printf '%s' "$c" | sed 's/ <[^>]*>//g')"
+    n=$((n + 1))
+    # shellcheck disable=SC2086
+    run cleat_bin_timeout 30 ${c#cleat } --help
+    assert_success
+    assert_output --partial "cleat open --box"
+  done <<< "$(printf '%s' "$cmds" | sort -u)"
+  assert_equal "$n" 4
+}
+
 @test "smoke: cleat open --list and --close --all with Docker down need no docker" {
   cd "$TEST_TEMP"
   DOCKER_EXIT_CODE=1 run cleat_bin_timeout 30 open --list

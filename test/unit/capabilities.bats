@@ -2192,3 +2192,20 @@ $TEST_TEMP/project"
   run printf '%s\n' "$_EMD_OLD_CLAUDE_LINE"
   assert_output "even-more-dangerous needs Claude Code 2.1.311: run cleat upgrade-claude."
 }
+
+# Round S: Cleat's own SessionStart hook is in every global overlay. It is no
+# PermissionRequest hook, so it leaves Claude Code's switch of the rm prompt
+# alone and the launch says nothing of a hook.
+@test "even-more-dangerous: Cleat's own SessionStart hook in the overlay gives no line of a hook" {
+  command -v jq >/dev/null 2>&1 || skip "the settings of the box are built with a JSON tool this host lacks"
+  printf '{"model":"opus"}\n' > "$HOME/.claude/settings.json"
+  _emd_create even-more-dangerous
+  run jq -r '.hooks.SessionStart | length' "$CLEAT_RUN_DIR/$EMD_CN/settings/settings.json"
+  assert_output "1"
+  run _emd_hook_reaches_box "$EMD_CN" "$TEST_TEMP/project"
+  assert_failure
+  _emd_summary
+  assert_success
+  assert_output --partial "even-more-dangerous"
+  refute_output --partial "PermissionRequest"
+}

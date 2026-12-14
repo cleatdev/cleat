@@ -881,3 +881,20 @@ s_marker() {                             # <pid> <sid> [<tty>]
   run assert_docker_exec_has "--resume $_rs_mine"
   assert_success
 }
+
+@test "resume --id: a conversation another live terminal moved to by /clear is refused by its hook's file" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "3f2a9c1e-9999-4999-8999-999999999999" /dev/ttys004
+  local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)/clip"
+  mkdir -p "$d"
+  printf '%s\n' "$S_ID" > "$d/.session.$S_PID"
+  run main resume --id 3f2a9c1e-0000
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e-0000 is open in another terminal: /dev/ttys004"
+  s_no_step
+}

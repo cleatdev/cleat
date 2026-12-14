@@ -27913,7 +27913,7 @@ cat > "$SED_TMP" << 'SED'
 /^_refresh_settings_overlays()/,/^}$/{
   s@[.]skipDangerousModePermissionPrompt = true@.skipDangerousModePermissionPrompt = false@
 }
-s@^_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true}'$@_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":false}'@
+s@^_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true,@_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":false,@
 SED
 try "f34_bypass_false" "the Bypass Permissions warning again because the refresh"
 
@@ -33176,6 +33176,85 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "s5_tty_shape" "marker: the terminal is kept only as a short /dev/ path of plain characters" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N4 (round S): the overlay cmd_run makes carries Cleat's own hook.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {$/,/^}$/{
+  /^        \[\[ -z "[$]_forwarded" \]\] || _forwarded="[$](_session_hook_json "[$]_forwarded")"$/d
+  /^        \[\[ -z "[$]_stripped" \]\] || _stripped="[$](_session_hook_json "[$]_stripped")"$/d
+}
+SED
+try "s2_hook_added_create" "session hook: every global overlay carries Cleat's hook once" "$CLI" "$HOOKS_BATS"
+
+# N4: the refresh of a later launch writes it again.
+cat > "$SED_TMP" << 'SED'
+/^_refresh_settings_overlays() {$/,/^}$/{
+  /^        \[\[ -z "[$]_rso" \]\] || _rso="[$](_session_hook_json "[$]_rso")"$/d
+}
+SED
+try "s2_hook_added_refresh" "session hook: every global overlay carries Cleat's hook once" "$CLI" "$HOOKS_BATS"
+
+# N4: the user's own SessionStart hooks stay beside Cleat's.
+cat > "$SED_TMP" << 'SED'
+/^_session_hook_json() {/,/^}$/{
+  s/((.hooks.SessionStart \/\/ \[\]) + \[[$]h\])/[$h]/
+}
+SED
+try "s2_hook_keeps_users" "session hook: every global overlay carries Cleat's hook once" "$CLI" "$HOOKS_BATS"
+
+# N4: Cleat's hook is no PermissionRequest hook, so the rm switch stays on.
+cat > "$SED_TMP" << 'SED'
+/^_session_hook_json() {/,/^}$/{
+  s/[.]hooks[.]SessionStart = /.hooks.PermissionRequest = /
+}
+SED
+try "s2_hook_not_permission_request" "even-more-dangerous: Cleat's own SessionStart hook in the overlay gives no line of a hook" "$CLI" "$CAPABILITIES_BATS"
+
+# N4: the hook writes only into the clip dir's session file.
+cat > "$SED_TMP" << 'SED'
+s/case [$]f in \/tmp\/cleat-clip\/[.]session[.][*]) ;; [*]) exit 0;; esac; //
+SED
+try "s2_hook_cmd_place" "session hook: the command writes the id it is handed into the file the variable names" "$CLI" "$HOOKS_BATS"
+
+# N4: the exec names the session's file.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  /^    _session_hook_arm$/d
+}
+SED
+try "s2_hook_arm_env" "session hook: the end names the conversation the hook says the terminal moved to" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# N4: what the hook wrote is believed only for a uuid with a transcript.
+cat > "$SED_TMP" << 'SED'
+/^_session_end_settle() {/,/^}$/{
+  s/^  \[\[ -n "[$](_session_resume_cmd .*$/  [[ -n "$v" ]] || return 0/
+}
+SED
+try "s2_settle_checked" "session hook: a link, a FIFO, a long file, junk, upper case or a uuid with no transcript falls back" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# J6, N4: the hook's file is read through the reader that refuses a link.
+cat > "$SED_TMP" << 'SED'
+/^_session_end_settle() {/,/^}$/{
+  s/_read_unlinked_bounded "[$]f" 128/_read_bounded "$f" 128/
+}
+SED
+try "s2_settle_unlinked" "session hook: a link, a FIFO, a long file, junk, upper case or a uuid with no transcript falls back" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The end of a session follows /clear: the settle runs before the endings.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  /^  _session_end_settle$/d
+}
+SED
+try "s2_settle_runs" "session hook: the end names the conversation the hook says the terminal moved to" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-52 with N4: another terminal's move by /clear counts as open.
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  s/^    hsid="[$](_read_unlinked_bounded .*$/    hsid=""/
+}
+SED
+try "s2_live_hook_file" "resume --id: a conversation another live terminal moved to by /clear is refused" "$CLI" "$START_RESUME_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

@@ -28543,9 +28543,12 @@ _session_marker_write() {                # <marker> <exec id>
 # The terminal of another live session of box $1 that runs the conversation
 # $2, printed, rc 0. rc 1 when none does. A marker counts only while its pid
 # is alive: a killed session leaves its file behind. The marker is host-only,
-# so what it says is what the host wrote.
+# so what it says is what the host wrote. The id a session moved to by /clear
+# is read from the file of Cleat's hook for that pid (_session_hook_file).
+# The box can write that file, so it can at most have cleat refuse to resume
+# one of its own conversations here.
 _session_open_tty() {                    # <cname> <uuid>
-  local m pid blob l sid tty
+  local m pid blob l sid tty hsid
   for m in "$CLEAT_RUN_DIR/$1"/.attached.*; do
     [[ -f "$m" && ! -L "$m" ]] || continue
     pid="${m##*/.attached.}"
@@ -28561,7 +28564,9 @@ _session_open_tty() {                    # <cname> <uuid>
         tty=*) tty="${l#tty=}" ;;
       esac
     done <<< "$blob"
-    [[ -n "$sid" && "$sid" == "$2" ]] || continue
+    hsid="$(_read_unlinked_bounded "$CLEAT_RUN_DIR/$1/clip/.session.$pid" 128)"
+    _sessions_is_uuid "$hsid" || hsid=""
+    [[ ( -n "$sid" && "$sid" == "$2" ) || ( -n "$hsid" && "$hsid" == "$2" ) ]] || continue
     case "$tty" in /dev/?*) ;; *) tty="" ;; esac
     case "${tty#/dev/}" in *[!abcdefghijklmnopqrstuvwxyz0123456789/]*) tty="" ;; esac
     printf '%s' "${tty:0:64}"
@@ -29529,6 +29534,7 @@ exec_claude() {
     trap _cleanup_session EXIT INT TERM HUP
     _ec_extra=()
     if [[ -n "$_ec_id" ]]; then _ec_extra=(-e "CLEAT_EXEC_ID=${_ec_id}"); fi
+    _session_hook_arm
     # The reopen after a switch lands on the same conversation with no question
     # in the way. Never on the first launch, so an ordinary `cleat` keeps Claude
     # Code's own behaviour.
@@ -29608,6 +29614,7 @@ exec_claude() {
   # its message, then the busy and held notices (their last line sat above the
   # cursor the reclaim erased, so they stay after it).
   _cleanup_session
+  _session_end_settle
   # The last session of the box closes its forwards of cleat open: their
   # stop flags now, while this session's marker still stands, the lines and
   # the wait after the session's own end lines below (A1-42, K13).
@@ -31400,9 +31407,38 @@ _upgrade_claude_image() {
 # of under 1 MiB grew to 256 MB in jq's output. Never the host file, never a
 # project overlay.
 #
+# Cleat's own SessionStart hook in the global settings overlay of every box
+# (round S). Claude Code runs it at each start of a session, a resume, a
+# fork, a /compact and after a /clear (which moves the session to a new id).
+# It hands the hook the id in force as JSON on stdin. It writes that id into the
+# file CLEAT_SESSION_FILE names, a name the host puts on the exec of that
+# session alone (.session.<host pid> in the clip dir), so the end of the
+# session names the conversation the terminal is in, not the one it began.
+# It does nothing where the variable is not set (a claude typed in cleat
+# shell). It prints nothing (a SessionStart hook's output would reach the
+# model), reaches no network and leaves no process behind. Tools of the box:
+# the shell, head, cat and mv, in every image. No quote and no backslash in
+# it, so it stands in the JSON as it is. The host believes what it writes
+# only as far as _session_end_settle checks it: what the box writes can
+# name no conversation the box could not make itself.
+_SESSION_HOOK_ENTRY='{"hooks":[{"type":"command","command":"d=$(head -c 65536; cat >/dev/null); f=${CLEAT_SESSION_FILE:-}; case $f in /tmp/cleat-clip/.session.*) ;; *) exit 0;; esac; s=${d#*session_id??}; s=${s#?}; s=${s%%[!0123456789abcdef-]*}; [ ${#s} -gt 0 ] || exit 0; echo $s >$f.t 2>/dev/null && mv -f $f.t $f 2>/dev/null; exit 0"}]}'
+
 # What cleat writes as the global overlay when it has nothing of the host's to
 # write: no host file, an empty one, one jq could not read at create, or no jq.
-_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true}'
+# It carries Cleat's own hook too.
+_SETTINGS_OVERLAY_EMPTY='{"skipDangerousModePermissionPrompt":true,"hooks":{"SessionStart":['"$_SESSION_HOOK_ENTRY"']}}'
+
+# The JSON of the global overlay $1 with Cleat's hook added after the
+# SessionStart hooks it already holds (the user's own, forwarded under the
+# hooks capability). Never the user's to lose or to see twice: it is added
+# to the text cleat made from the host file, which never holds it. Where jq
+# cannot add it the text stays as it was. The session end then falls back to
+# the id the host made.
+_session_hook_json() {                   # <json>
+  local out
+  out="$(jq --argjson h "$_SESSION_HOOK_ENTRY" '.hooks.SessionStart = ((.hooks.SessionStart // []) + [$h])' <<< "$1" 2>/dev/null)" || out=""
+  if [[ -n "$out" ]]; then printf '%s' "$out"; else printf '%s' "$1"; fi
+}
 
 # Create a missing file bind target, and never write through what is already
 # there. `touch` follows a link: it re-stamps the file a link names, or creates
@@ -31654,6 +31690,7 @@ cmd_run() {
           else . end
           | .skipDangerousModePermissionPrompt = true
         ' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
+        [[ -z "$_forwarded" ]] || _forwarded="$(_session_hook_json "$_forwarded")"
         if [[ -n "$_forwarded" ]]; then
           echo "$_forwarded" > "$settings_overlay_dir/settings.json"
           _overlay_ok=true
@@ -31661,6 +31698,7 @@ cmd_run() {
       else
         local _stripped
         _stripped="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || true
+        [[ -z "$_stripped" ]] || _stripped="$(_session_hook_json "$_stripped")"
         if [[ -n "$_stripped" ]]; then
           echo "$_stripped" > "$settings_overlay_dir/settings.json"
           _overlay_ok=true
@@ -32273,6 +32311,7 @@ _refresh_settings_overlays() {
         else
           _rso="$(jq 'del(.hooks) | .skipDangerousModePermissionPrompt = true' "${HOME}/.claude/settings.json" 2>/dev/null)" || { _rso=""; _rso_jq=1; }
         fi
+        [[ -z "$_rso" ]] || _rso="$(_session_hook_json "$_rso")"
         if [[ -n "$_rso" ]]; then
           _settings_overlay_write "$settings_overlay_dir/settings.json" "$_rso" "$cname" || true
         elif [[ "$_rso_jq" = 0 ]]; then
@@ -35338,6 +35377,43 @@ _session_resume_cmd() {                  # <project> <box> <uuid>
   else
     printf 'cleat resume %s --id %s' "$2" "$id"
   fi
+}
+
+# The file of Cleat's own hook for this session (_SESSION_HOOK_ENTRY), on the
+# host and in the box: one name for each terminal, by the host's pid, in the
+# clip dir the box may write. Two sessions of one box never share it.
+_session_hook_file() {                   # host|box
+  if [[ "$1" == box ]]; then
+    printf '/tmp/cleat-clip/.session.%s' "$$"
+  else
+    printf '%s/.session.%s' "${_CLIP_DIR:-}" "$$"
+  fi
+}
+
+# Before each exec of claude: the file of an earlier pass goes. The exec
+# names the file the hook writes. Appends to the caller's _ec_extra.
+_session_hook_arm() {
+  [[ -n "${_CLIP_DIR:-}" ]] || return 0
+  rm -f "$(_session_hook_file host)" "$(_session_hook_file host).t" 2>/dev/null || true
+  _ec_extra+=(-e "CLEAT_SESSION_FILE=$(_session_hook_file box)")
+}
+
+# The id Cleat's hook wrote for this session, read once at its end. The box
+# writes that file, so it is read through the bounded reader that refuses a
+# link, a FIFO and a device, at most 128 bytes. It is believed only when it is
+# one lower-case uuid that names a regular, unlinked transcript of the key dir
+# that holds a conversation (_session_resume_cmd). Then it replaces _EC_SID.
+# Anything else leaves the id the host made. The box writes its transcripts
+# itself, so an id it chooses names nothing it could not make: at most the
+# hint names another conversation of its own. The file goes either way.
+_session_end_settle() {
+  local f v
+  [[ -n "${_CLIP_DIR:-}" ]] || return 0
+  f="$(_session_hook_file host)"
+  v="$(_read_unlinked_bounded "$f" 128)"
+  rm -f "$f" "$f.t" 2>/dev/null || true
+  [[ -n "$(_session_resume_cmd "${_RESOLVED_PROJECT:-}" "${_BOX:-main}" "$v")" ]] || return 0
+  _EC_SID="$v"
 }
 
 # The command for the conversation this session of exec_claude ran, or

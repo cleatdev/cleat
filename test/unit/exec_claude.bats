@@ -1358,3 +1358,90 @@ cat "$HB_RUN_DIR"/.attached.* >> "$HB_RUN_DIR/../markers.log" 2>/dev/null; echo 
   run _session_tty
   assert_output ""
 }
+
+# ── Round S: the end follows /clear through Cleat's own hook (N3, N4) ──────
+# The stand-in of the box writes the hook's file while the session runs, in
+# the name the exec carries, as Claude Code's hook would after a /clear.
+s_hook_plant() {                         # <what>
+  cat > "$TEST_TEMP/hexec.sh" <<SH
+#!/usr/bin/env bash
+case "\$*" in *clip-daemon*) : ;; *) exit 0 ;; esac
+n=""
+for a in "\$@"; do case "\$a" in CLEAT_SESSION_FILE=*) n="\${a##*/}" ;; esac; done
+printf '%s\n' "\$n" > "$TEST_TEMP/hook-name"
+[ -n "\$n" ] || exit 0
+f="$CLEAT_RUN_DIR/test-ctr/clip/\$n"
+case "$1" in
+  id)     printf '%s\n' "$S_CLEAR" > "\$f" ;;
+  link)   printf '%s\n' "$S_CLEAR" > "$TEST_TEMP/target"; ln -s "$TEST_TEMP/target" "\$f" ;;
+  fifo)   mkfifo "\$f" ;;
+  long)   { printf '%s\n' "$S_CLEAR"; printf 'x%.0s' \$(seq 1 200); } > "\$f" ;;
+  junk)   printf 'not-a-uuid\n' > "\$f" ;;
+  upper)  printf '%s\n' "$S_CLEAR" | tr 'abcdef' 'ABCDEF' > "\$f" ;;
+  other)  printf '%s\n' "$S_CLEAR" > "$CLEAT_RUN_DIR/test-ctr/clip/.session.1" ;;
+esac
+exit 0
+SH
+  chmod +x "$TEST_TEMP/hexec.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/hexec.sh"
+}
+
+@test "session hook: the end names the conversation the hook says the terminal moved to" {
+  s_end_setup
+  S_CLEAR="172949ed-5c3d-450c-88ec-3e843a475843"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  s_conv "$S_DIR/$S_CLEAR.jsonl"
+  s_hook_plant id
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  local out="$output"
+  run _plain "$out"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 172949ed"
+  run cat "$TEST_TEMP/hook-name"
+  assert_output ".session.$$"
+  run assert_docker_exec_has "CLEAT_SESSION_FILE=/tmp/cleat-clip/.session.$$"
+  assert_success
+  # The file is gone after the end.
+  run test -e "$CLEAT_RUN_DIR/test-ctr/clip/.session.$$"
+  assert_failure
+}
+
+@test "session hook: a link, a FIFO, a long file, junk, upper case or a uuid with no transcript falls back to the host's id" {
+  s_end_setup
+  S_CLEAR="172949ed-5c3d-450c-88ec-3e843a475843"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  local what
+  for what in link fifo long junk upper; do
+    s_conv "$S_DIR/$S_CLEAR.jsonl"
+    s_hook_plant "$what"
+    run exec_claude "test-ctr" --dangerously-skip-permissions
+    assert_success
+    run _plain "$output"
+    assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+    rm -rf "$CLEAT_RUN_DIR/test-ctr/clip/.session."* "$TEST_TEMP/target"
+  done
+  # A uuid of the right shape whose transcript is not there.
+  rm -f "$S_DIR/$S_CLEAR.jsonl"
+  s_hook_plant id
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+}
+
+@test "session hook: two terminals of one box keep two files, a session reads only its own" {
+  s_end_setup
+  S_CLEAR="172949ed-5c3d-450c-88ec-3e843a475843"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  s_conv "$S_DIR/$S_CLEAR.jsonl"
+  s_hook_plant other
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+  # Two processes of cleat name two files.
+  sed 's/^set -euo pipefail$/:/' "$PROJECT_ROOT/bin/cleat" > "$TEST_TEMP/hk-src.bash"
+  local a b
+  a="$(bash -c 'source "$1" >/dev/null 2>&1; _session_hook_file box' _ "$TEST_TEMP/hk-src.bash")"
+  b="$(bash -c 'source "$1" >/dev/null 2>&1; _session_hook_file box' _ "$TEST_TEMP/hk-src.bash")"
+  run test "$a" != "$b"
+  assert_success
+}

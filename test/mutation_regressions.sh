@@ -30750,7 +30750,7 @@ SED
 try "wd_helper_gen_watcher_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
 cat > "$SED_TMP" << 'SED'
-s|printf 'kind=claude exec=%s\\ngen=%s\\n' "\$_ec_id" "\$_HELPER_GEN"|printf 'kind=claude exec=%s\\n' "$_ec_id"|
+s|printf 'kind=claude exec=%s\\ngen=%s\\n' "\$2" "\$_HELPER_GEN"|printf 'kind=claude exec=%s\\n' "$2"|
 SED
 try "wd_helper_gen_attached_marker" "a session's markers carried no generation of its helpers" "$CLI" "$REGRESSIONS"
 
@@ -33128,6 +33128,54 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "s4_resolve_needs_conversation" "resume --id: each refusal of the resolve is said with no docker call" "$CLI" "$START_RESUME_BATS"
+
+# B-52 (round S): a live marker of the conversation refuses cleat resume --id.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_resolve() {$/,/^}$/{
+  s/^  if tty="[$](_session_open_tty .*$/  if false; then/
+}
+SED
+try "s5_marker_check" "resume --id: a live marker of that conversation refuses before Docker and names its terminal" "$CLI" "$START_RESUME_BATS"
+
+# N2: a recorded pid must be alive to count, a kill leaves the file behind.
+cat > "$SED_TMP" << 'SED'
+/^_session_open_tty() {/,/^}$/{
+  /^    kill -0 "[$]pid" 2>\/dev\/null || continue$/d
+}
+SED
+try "s5_marker_pid_alive" "resume --id: a marker with no terminal refuses with the box, a dead one or another conversation refuses nothing" "$CLI" "$START_RESUME_BATS"
+
+# B-52: the marker names the conversation and the terminal.
+cat > "$SED_TMP" << 'SED'
+/^_session_marker_write() {/,/^}$/{
+  s/^       printf 'sid=%s\\ntty=%s\\n' .*; } > "[$]tmp" 2>\/dev\/null; then$/       :; } > "$tmp" 2>\/dev\/null; then/
+}
+SED
+try "s5_marker_has_sid_tty" "marker: a session's marker gains the conversation and the terminal" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-52: the marker is written again on a relaunch.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  s/^    _EC_SID="[$]_ec_sid"; _session_marker_write "[$]_ec_marker" "[$]_ec_id"$/    _EC_SID="$_ec_sid"/
+}
+SED
+try "s5_marker_relaunch" "marker: the relaunch after a live switch writes the marker again" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-52: the live sessions the box reports are the second check.
+cat > "$SED_TMP" << 'SED'
+/^_resume_id_refuse_live() {/,/^}$/{
+  s/^    \*[$]'\\n'"[$]_RESUME_ID_UUID"[$]'\\n'\*) /    __never__) /
+}
+SED
+try "s5_probe_check" "resume --id: the live sessions the box reports refuse" "$CLI" "$START_RESUME_BATS"
+
+# B-52: the terminal is a checked /dev/ path.
+cat > "$SED_TMP" << 'SED'
+/^_session_tty() {/,/^}$/{
+  /^  case "[$]{t#\/dev\/}" in /d
+}
+SED
+try "s5_tty_shape" "marker: the terminal is kept only as a short /dev/ path of plain characters" "$CLI" "$EXEC_CLAUDE_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

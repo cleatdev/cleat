@@ -28511,6 +28511,93 @@ _session_new_id() {
   printf '%s' "$id"
 }
 
+# The terminal of this process, for the marker of its session: a /dev/ path
+# of lower-case letters, digits and slashes, at most 64 bytes, or nothing.
+_session_tty() {
+  local t
+  t="$(tty 2>/dev/null)" || t=""
+  case "$t" in /dev/?*) ;; *) return 0 ;; esac
+  [[ ${#t} -le 64 ]] || return 0
+  case "${t#/dev/}" in *[!abcdefghijklmnopqrstuvwxyz0123456789/]*) return 0 ;; esac
+  printf '%s' "$t"
+}
+
+# The marker of an attached session (.attached.<pid>, host-only in the run
+# dir): its kind and exec id, the generation of its helpers, then the
+# conversation it runs (_EC_SID) and its terminal (_EC_TTY). Readers of the
+# first two lines are not touched by the last two. Written whole into a temp
+# file of another name and moved over it, so a reader of .attached.* never
+# sees half of it. A relaunch writes it again with the conversation it
+# resumes.
+_session_marker_write() {                # <marker> <exec id>
+  local tmp="${1%/*}/.marker-new.$$"
+  if { printf 'kind=claude exec=%s\ngen=%s\n' "$2" "$_HELPER_GEN"
+       printf 'sid=%s\ntty=%s\n' "${_EC_SID:-}" "${_EC_TTY:-}"; } > "$tmp" 2>/dev/null; then
+    mv -f "$tmp" "$1" 2>/dev/null || rm -f "$tmp" 2>/dev/null || true
+  else
+    rm -f "$tmp" 2>/dev/null || true
+  fi
+  return 0
+}
+
+# The terminal of another live session of box $1 that runs the conversation
+# $2, printed, rc 0. rc 1 when none does. A marker counts only while its pid
+# is alive: a killed session leaves its file behind. The marker is host-only,
+# so what it says is what the host wrote.
+_session_open_tty() {                    # <cname> <uuid>
+  local m pid blob l sid tty
+  for m in "$CLEAT_RUN_DIR/$1"/.attached.*; do
+    [[ -f "$m" && ! -L "$m" ]] || continue
+    pid="${m##*/.attached.}"
+    case "$pid" in ''|*[!0123456789]*) continue ;; esac
+    [[ "$pid" != "$$" ]] || continue
+    kill -0 "$pid" 2>/dev/null || continue
+    blob="$(_read_unlinked_bounded "$m" 1024)"
+    sid=""
+    tty=""
+    while IFS= read -r l; do
+      case "$l" in
+        sid=*) sid="${l#sid=}" ;;
+        tty=*) tty="${l#tty=}" ;;
+      esac
+    done <<< "$blob"
+    [[ -n "$sid" && "$sid" == "$2" ]] || continue
+    case "$tty" in /dev/?*) ;; *) tty="" ;; esac
+    case "${tty#/dev/}" in *[!abcdefghijklmnopqrstuvwxyz0123456789/]*) tty="" ;; esac
+    printf '%s' "${tty:0:64}"
+    return 0
+  done
+  return 1
+}
+
+# The refusal of a conversation open in another terminal (B-52), naming the
+# terminal when it is known.
+_session_say_open() {                    # <id as typed> [<tty>]
+  if [[ -n "${2:-}" ]]; then
+    _ui_say error "Session ${BOLD}${1}${RESET} is open in another terminal: ${BOLD}${2}${RESET}"
+    echo -e "    ${DIM}Use that terminal, or end the session there first.${RESET}"
+  else
+    _ui_say error "Session ${BOLD}${1}${RESET} is open in another terminal of this box."
+  fi
+}
+
+# The second check of B-52, after the box is running: the live sessions the
+# box itself reports (they follow /clear and a resume made in cleat shell)
+# and the markers once more. A probe that could not answer reported nothing,
+# so it refuses nothing.
+_resume_id_refuse_live() {               # <cname> <live ids, one a line>
+  local tty
+  [[ -n "${_RESUME_ID_UUID:-}" ]] || return 0
+  if tty="$(_session_open_tty "$1" "$_RESUME_ID_UUID")"; then
+    _session_say_open "$_RESUME_ID" "$tty"
+    return 1
+  fi
+  case $'\n'"${2:-}"$'\n' in
+    *$'\n'"$_RESUME_ID_UUID"$'\n'*) _session_say_open "$_RESUME_ID"; return 1 ;;
+  esac
+  return 0
+}
+
 # The argv exec_claude runs goes into _EC_SA. The conversation it names goes
 # into _EC_SID. A new conversation (the bare skip permissions flag) gets the id
 # the host made, when there is one. A resume keeps its own id and gets no
@@ -29084,7 +29171,7 @@ exec_claude() {
   if _is_interactive && _exec_claude_argv_relaunchable "$@"; then
     _ec_id="$(_exec_claude_new_exec_id)"
   fi
-  printf 'kind=claude exec=%s\ngen=%s\n' "$_ec_id" "$_HELPER_GEN" > "$_ec_marker" 2>/dev/null || true
+  _EC_TTY="$(_session_tty)"; _session_marker_write "$_ec_marker" "$_ec_id"
 
   # The teardown is best-effort. It runs at the final exit and from the
   # EXIT/INT/TERM/HUP trap. `|| true` suspends errexit for the whole body, so no
@@ -29504,7 +29591,7 @@ exec_claude() {
     # Never --continue: it would open the newest conversation, which right after
     # the SIGTERM is a sibling session, not this one (R-a). Name the sid.
     _EC_ARGS=(--dangerously-skip-permissions --resume "$_ec_sid")
-    _EC_SID="$_ec_sid"
+    _EC_SID="$_ec_sid"; _session_marker_write "$_ec_marker" "$_ec_id"
     _ec_model=""
     if ! _resume_model_configured "${_RESOLVED_PROJECT:-}"; then
       _ec_model="$(_resume_model_carry "$_ec_sdir/$_ec_sid.jsonl")"
@@ -32542,6 +32629,7 @@ cmd_resume() {
 ${_reopening}"
   _sid="$(_resume_pick_session "$_sdir" "$_live")"
   [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"
+  _resume_id_refuse_live "$cname" "$_live" || exit 1
   if [[ -n "$_sid" ]]; then
     _resume_args=(--resume "$_sid")
     _model=""
@@ -35397,6 +35485,11 @@ _resume_id_resolve() {
   fi
   if ! _session_has_conversation "$sdir/$uuid.jsonl"; then
     _ui_say error "Session ${BOLD}${_RESUME_ID}${RESET} has no conversation to resume."
+    return 1
+  fi
+  local tty
+  if tty="$(_session_open_tty "$(container_name_for "$project" "${_BOX:-main}")" "$uuid")"; then
+    _session_say_open "$_RESUME_ID" "$tty"
     return 1
   fi
   _RESUME_ID_UUID="$uuid"

@@ -1291,3 +1291,70 @@ s_conv() { printf '{"type":"user","message":{"role":"user"},"parentUuid":null}\n
   assert_line "  ! The box stopped during the account switch."
   assert_line "    Resume with: cleat resume --id d7b73579"
 }
+
+# ── Round S: the marker of a session names its conversation and terminal ──
+# (B-52). The exec of claude copies the marker as it stands while the
+# session runs.
+s_marker_exec_script() {
+  cat > "$TEST_TEMP/mexec.sh" <<SH
+#!/usr/bin/env bash
+case "\$*" in *clip-daemon*) : ;; *) exit 0 ;; esac
+n=\$(cat "$TEST_TEMP/mn" 2>/dev/null || echo 0); n=\$((n+1)); printf '%s' "\$n" > "$TEST_TEMP/mn"
+cat "$CLEAT_RUN_DIR"/test-ctr/.attached.* > "$TEST_TEMP/marker.\$n" 2>/dev/null
+exit 0
+SH
+  chmod +x "$TEST_TEMP/mexec.sh"
+  export DOCKER_STUB_EXEC_SCRIPT="$TEST_TEMP/mexec.sh"
+}
+
+@test "marker: a session's marker gains the conversation and the terminal after its first two lines" {
+  _session_new_id() { printf '3f2a9c1e-0000-4000-8000-000000000001'; }
+  _session_tty() { printf '/dev/pts/7'; }
+  s_marker_exec_script
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run sed -n '3,4p' "$TEST_TEMP/marker.1"
+  assert_output $'sid=3f2a9c1e-0000-4000-8000-000000000001\ntty=/dev/pts/7'
+  run sed -n '1p' "$TEST_TEMP/marker.1"
+  assert_output "kind=claude exec="
+  run _handoff_marker_read "$TEST_TEMP/marker.1"
+  assert_success
+  run _marker_gen "$TEST_TEMP/marker.1"
+  assert_output "$_HELPER_GEN"
+}
+
+@test "marker: the relaunch after a live switch writes the marker again with the conversation it resumes" {
+  rl_setup
+  _session_tty() { printf '/dev/ttys004'; }
+  # The fixture copies the marker before it answers each exec of claude.
+  sed -i.bak '/^case .*clip-daemon/a\
+cat "$HB_RUN_DIR"/.attached.* >> "$HB_RUN_DIR/../markers.log" 2>/dev/null; echo --- >> "$HB_RUN_DIR/../markers.log"' "$TEST_TEMP/exec.sh"
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  assert_success
+  run grep -c "^sid=$SID$" "$HB_RUN_DIR/../markers.log"
+  assert_output "1"
+  run grep -c "^tty=/dev/ttys004$" "$HB_RUN_DIR/../markers.log"
+  assert_output "2"
+}
+
+@test "marker: the terminal is kept only as a short /dev/ path of plain characters" {
+  tty() { printf '/dev/ttys004\n'; }
+  run _session_tty
+  assert_output "/dev/ttys004"
+  tty() { printf '/dev/pts/12\n'; }
+  run _session_tty
+  assert_output "/dev/pts/12"
+  tty() { printf '/dev/tty\033]0;x\n'; }
+  run _session_tty
+  assert_output ""
+  tty() { printf '/dev/%s\n' "$(printf 'a%.0s' $(seq 1 60))"; }
+  run _session_tty
+  assert_output ""
+  tty() { printf 'not a tty\n'; return 1; }
+  run _session_tty
+  assert_output ""
+  tty() { printf '/tmp/pts/1\n'; }
+  run _session_tty
+  assert_output ""
+}

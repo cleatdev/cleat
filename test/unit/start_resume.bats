@@ -808,3 +808,76 @@ s_no_step() {
   run grep -c -- "--session-id" "$DOCKER_CALLS"
   assert_output "0"
 }
+
+# ── Round S: a conversation open in another terminal is refused (B-52) ────
+s_live_pid() { sleep 300 & S_PID=$!; }
+s_marker() {                             # <pid> <sid> [<tty>]
+  local d="$CLEAT_RUN_DIR/$(container_name_for "$S_P" main)"
+  mkdir -p "$d"
+  printf 'kind=claude exec=\ngen=1\nsid=%s\ntty=%s\n' "$2" "${3:-}" > "$d/.attached.$1"
+}
+
+@test "resume --id: a live marker of that conversation refuses before Docker and names its terminal" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  run main resume --id 3f2a9c1e
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is open in another terminal: /dev/ttys004"
+  assert_output --partial "Use that terminal, or end the session there first."
+  s_no_step
+}
+
+@test "resume --id: a marker with no terminal refuses with the box, a dead one or another conversation refuses nothing" {
+  s_main_setup
+  _rs_conv "$S_DIR" "$S_ID" claude-opus-5 claude-opus-5
+  s_live_pid
+  s_marker "$S_PID" "$S_ID"
+  run main resume --id 3f2a9c1e
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 3f2a9c1e is open in another terminal of this box."
+  s_marker "$S_PID" "3f2a9c1e-9999-4999-8999-999999999999" /dev/ttys004
+  run main resume --id 3f2a9c1e
+  kill "$S_PID" 2>/dev/null || true
+  wait "$S_PID" 2>/dev/null || true
+  assert_success
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+  # The pid is dead now: a killed session leaves its marker behind.
+  s_marker "$S_PID" "$S_ID" /dev/ttys004
+  run main resume --id 3f2a9c1e
+  assert_success
+  assert_output --partial "RESUME box=main uuid=$S_ID"
+}
+
+@test "resume --id: the live sessions the box reports refuse, a probe that cannot answer refuses nothing" {
+  local p="$TEST_TEMP/project" sdir cname
+  load "../lib/egress_fixtures"
+  mkdir -p "$p"
+  mock_docker_images "cleat"
+  cname="$(container_name_for "$p" main)"
+  mock_docker_ps "$cname"
+  mock_docker_ps_a "$cname"
+  mkdir -p "$CLEAT_RUN_DIR/${cname}/settings"
+  echo '{}' > "$CLEAT_RUN_DIR/${cname}/settings/settings.json"
+  sdir="$(_sessions_key_dir "$p" main)"
+  _rs_conv "$sdir" "$_rs_mine" claude-opus-5 claude-opus-5
+  _RESUME_ID="11111111"; _RESUME_ID_UUID="$_rs_mine"
+  _box_live_session_ids() { printf '%s\n' "$_rs_other" "$_rs_mine"; }
+  run cmd_resume "$p"
+  assert_failure 1
+  run _plain "$output"
+  assert_output --partial "Session 11111111 is open in another terminal of this box."
+  run grep -c -- "--resume" "$DOCKER_CALLS"
+  assert_output "0"
+  : > "$DOCKER_CALLS"
+  _box_live_session_ids() { :; }
+  run cmd_resume "$p"
+  assert_success
+  run assert_docker_exec_has "--resume $_rs_mine"
+  assert_success
+}

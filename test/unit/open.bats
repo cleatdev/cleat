@@ -2846,7 +2846,7 @@ _open_this_shell_holds() {
   run exec_claude "$OPEN_CN" --dangerously-skip-permissions
   assert_success
   n=${#lines[@]}
-  assert_line --index $((n - 3)) --partial "Session ended. Resume with:"
+  assert_line --index $((n - 3)) --partial "✔ Session ended"
   assert_line --index $((n - 2)) "OWN END LINE"
   assert_line --index $((n - 1)) "  ▸ Closed http://localhost:$OPEN_HP → port $OPEN_BP with the session."
   # The command returned after the end: nothing of the forward is left.

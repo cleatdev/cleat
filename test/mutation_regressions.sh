@@ -32970,7 +32970,7 @@ try "w3_open_pty_shell_modes" "the last session of the box ends, its terminal sa
 # J6 (round S): the picker of cleat resume reads a transcript through the
 # bounded reader. The break reads it by name again, so a FIFO swapped in hangs.
 cat > "$SED_TMP" << 'SED'
-/^_resume_pick_session() {$/,/^}$/{
+/^_session_has_conversation() {$/,/^}$/{
   s@head_blob="[$](_read_unlinked_bounded "[$]f" "[$]_RESUME_WINDOW")"@head_blob="$(head -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"@
   s@tail_blob="[$](_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_WINDOW")"@tail_blob="$(tail -c "$_RESUME_WINDOW" "$f" 2>/dev/null || true)"@
 }
@@ -33025,6 +33025,61 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "s1_relaunch_is_resume" "session id: the relaunch after a live switch is a --resume" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-49 (round S): the hint names only a regular, unlinked transcript. Every
+# layer that refuses a link is broken at once: the test, the containment and
+# the reader.
+cat > "$SED_TMP" << 'SED'
+/^_session_resume_cmd() {/,/^}$/{
+  /^  \[\[ -f "[$]f" && ! -L "[$]f" \]\] || return 0$/d
+  /^  _sessions_path_under_key "[$]f" "[$]sdir" || return 0$/d
+}
+/^_session_has_conversation() {$/,/^}$/{
+  s/_read_unlinked_bounded "[$]f"/_read_bounded "$f"/
+  s/_read_unlinked_bounded_tail "[$]f" "[$]_RESUME_WINDOW"/_read_bounded "$f" "$_RESUME_WINDOW"/
+}
+SED
+try "s3_hint_regular_file" "session end: a session with no message, a transcript with no conversation or a link names no command" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-49: a session with no conversation prints no command that finds nothing.
+cat > "$SED_TMP" << 'SED'
+/^_session_resume_cmd() {/,/^}$/{
+  /^  _session_has_conversation "[$]f" || return 0$/d
+}
+SED
+try "s3_hint_needs_conversation" "session end: a session with no message, a transcript with no conversation or a link names no command" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-48: the id grows past 8 characters only when another transcript shares them.
+cat > "$SED_TMP" << 'SED'
+/^_session_short_id() {/,/^}$/{
+  s/^    \[ "[$]clash" = 1 \] || break$/    break/
+}
+SED
+try "s3_hint_always_8" "session end: a transcript sharing the first 8 characters gives the id a ninth" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-48: past 78 columns the command takes a row of its own.
+cat > "$SED_TMP" << 'SED'
+/^_session_end_say() {/,/^}$/{
+  s/-le 78 \]\]; then$/-le 99 ]]; then/
+}
+SED
+try "s3_hint_own_row" "session end: a box name of 20 characters puts the command on a row of its own" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The maintainer's decision 7: Ctrl-C and a crash print the command too.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {$/,/^}$/{
+  s/^        _session_end_say cut$/        :/
+}
+SED
+try "s3_hint_after_cut" "session end: Ctrl-C and a crash print the command too" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# B-49: the four T rows of the live switch name the conversation.
+cat > "$SED_TMP" << 'SED'
+/^_handoff_say() {$/,/^}$/{
+  s/^      _handoff_resume_row "[$]{1:-}"$/      echo -e "    ${DIM}Resume with: ${BOLD}cleat resume${RESET}"/
+}
+SED
+try "s3_hint_t_rows" "session end: a T line of the live switch names the conversation that did not reopen" "$CLI" "$EXEC_CLAUDE_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

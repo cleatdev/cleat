@@ -26,7 +26,7 @@ ended    exit 0, terminal sane
  16|  Project:    /tmp/cleatgold.XXXXXXXX/proj → /workspace
  17|  Egress:     off  ·  full network egress
  18|
- 19|  ✔ Session ended. Resume with: cleat resume
+ 19|  ✔ Session ended with no conversation to resume.
 --- colour
   2 3-3 fg=blue: ▸
   2 9-27 bold: cleat-proj-00000000
@@ -47,5 +47,4 @@ ended    exit 0, terminal sane
  16 44-44 dim: →
  17 3-9 dim: Egress:
  17 20-41 dim: ·  full network egress
- 19 3-31 fg=green: ✔ Session ended. Resume with:
- 19 33-44 fg=green bold: cleat resume
+ 19 3-49 fg=green: ✔ Session ended with no conversation to resume.

@@ -424,7 +424,7 @@ p32_launch() {
 # p32_end_region FILE: from the last session end (bin/cleat:20274 Session ended, 20276 Claude
 # exited with code N) to the end, or a marker line and the whole file when there is none.
 p32_end_region() {
-  LC_ALL=C awk '/Session ended\. Resume with: cleat resume|Claude exited with code [0-9]+/ { k = 0; f = 1 }
+  LC_ALL=C awk '/Session ended\. Resume with:|Session ended with no conversation|Claude exited with code [0-9]+/ { k = 0; f = 1 }
     { line[++k] = $0 }
     END { if (!f) print "__P32_NO_END_LINE__"; for (i = 1; i <= k; i++) print line[i] }' "$1"
 }

@@ -1526,6 +1526,12 @@ hb_render_copy() {
   _handoff_say_confirm C6 b 3 1
   _handoff_say_confirm C7 b
   _handoff_say_confirm W6b b 1 a
+  echo "# the end of a switch in the terminal of the session"
+  _handoff_say T-unfinished b "cleat resume --id 3f2a9c1e"
+  _handoff_say T-interrupted b "cleat resume dev --id 3f2a9c1e"
+  _handoff_say T-landed main b "cleat resume --id 3f2a9c1e-0"
+  _handoff_say T-boxstopped "cleat resume feature-checkout-for-the-long-names --id 3f2a9c1e"
+  _handoff_say T-boxstopped
   echo "# shared-login phrasings"
   _handoff_say_disclosure main default
   _handoff_say_result S1d main

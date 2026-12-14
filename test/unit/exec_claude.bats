@@ -1184,3 +1184,110 @@ s_exec_sid() {
   assert_output --partial "--resume $SID"
   refute_output --partial "--session-id"
 }
+
+# ── Round S: the line at the end of a session names its conversation ───────
+# (B-48, B-49, D4 of the round). The host's id is fixed by a stand-in for the
+# random source, so the transcript the box would write can be planted.
+
+s_end_setup() {
+  load "../lib/egress_fixtures"
+  S_ID="3f2a9c1e-0000-4000-8000-000000000001"
+  _RESOLVED_PROJECT="$TEST_TEMP/proj"; _BOX=main
+  mkdir -p "$_RESOLVED_PROJECT"
+  S_DIR="$(_sessions_key_dir "$_RESOLVED_PROJECT" main)"; mkdir -p "$S_DIR"
+  _session_new_id() { printf '%s' "$S_ID"; }
+}
+s_conv() { printf '{"type":"user","message":{"role":"user"},"parentUuid":null}\n' > "$1"; }
+
+@test "session end: a clean end names the conversation with cleat resume --id" {
+  s_end_setup
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  assert_success
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e"
+}
+
+@test "session end: a session with no message, a transcript with no conversation or a link names no command" {
+  s_end_setup
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended with no conversation to resume."
+  refute_output --partial "--id"
+  printf '{"type":"custom-title","customTitle":"x"}\n' > "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended with no conversation to resume."
+  rm -f "$S_DIR/$S_ID.jsonl"
+  s_conv "$TEST_TEMP/elsewhere.jsonl"
+  ln -s "$TEST_TEMP/elsewhere.jsonl" "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended with no conversation to resume."
+  refute_output --partial "--id"
+}
+
+@test "session end: the --continue fallback keeps the bare cleat resume" {
+  s_end_setup
+  run exec_claude "test-ctr" --dangerously-skip-permissions --continue
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume"
+}
+
+@test "session end: Ctrl-C and a crash print the command too but not without a conversation" {
+  s_end_setup
+  export DOCKER_EXIT_CODE=130
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  refute_output --partial "Resume with"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ▸ Resume with: cleat resume --id 3f2a9c1e"
+  refute_output --partial "Session ended"
+  export DOCKER_EXIT_CODE=42
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ! Claude exited with code 42"
+  assert_line "  ▸ Resume with: cleat resume --id 3f2a9c1e"
+  run bash -c 'printf "%s\n" "$1" | sed -n "/Claude exited/,\$p" | grep -c "Resume with"' _ "$output"
+  assert_output "1"
+}
+
+@test "session end: a transcript sharing the first 8 characters gives the id a ninth" {
+  s_end_setup
+  s_conv "$S_DIR/$S_ID.jsonl"
+  s_conv "$S_DIR/3f2a9c1e-1111-4111-8111-111111111111.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e-0"
+}
+
+@test "session end: a box name of 20 characters puts the command on a row of its own" {
+  s_end_setup
+  _BOX="feature-checkout-v20"
+  S_DIR="$(_sessions_key_dir "$_RESOLVED_PROJECT" "$_BOX")"; mkdir -p "$S_DIR"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with:"
+  assert_line "    cleat resume feature-checkout-v20 --id 3f2a9c1e"
+  # 19 characters still fit on the one line of 78 columns.
+  _BOX="feature-checkout-v2"
+  S_DIR="$(_sessions_key_dir "$_RESOLVED_PROJECT" "$_BOX")"; mkdir -p "$S_DIR"
+  s_conv "$S_DIR/$S_ID.jsonl"
+  run exec_claude "test-ctr" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ✔ Session ended. Resume with: cleat resume feature-checkout-v2 --id 3f2a9c1e"
+}
+
+@test "session end: a T line of the live switch names the conversation that did not reopen" {
+  rl_setup
+  _session_new_id() { printf '%s' "$SID"; }
+  load "../lib/egress_fixtures"
+  is_running() { return 1; }
+  printf '143 ready\n0\n' > "$HB_PLAN"
+  run exec_claude "$CN" --dangerously-skip-permissions
+  run _plain "$output"
+  assert_line "  ! The box stopped during the account switch."
+  assert_line "    Resume with: cleat resume --id d7b73579"
+}

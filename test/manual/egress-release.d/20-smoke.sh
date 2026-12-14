@@ -232,7 +232,7 @@ p20_pull_arch() {
 # (bin/cleat:20274) or "Claude exited with code N" (bin/cleat:20276) to the end. Without either
 # line the whole capture follows a first line __P20_NO_END_LINE__.
 p20_end_region() {
-  LC_ALL=C awk '/Session ended\. Resume with: cleat resume|Claude exited with code [0-9]+/ { k = 0; f = 1 }
+  LC_ALL=C awk '/Session ended\. Resume with:|Session ended with no conversation|Claude exited with code [0-9]+/ { k = 0; f = 1 }
     { line[++k] = $0 }
     END { if (!f) print "__P20_NO_END_LINE__"; for (i = 1; i <= k; i++) print line[i] }' "$1"
 }

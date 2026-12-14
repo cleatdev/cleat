@@ -28511,8 +28511,8 @@ _session_new_id() {
   printf '%s' "$id"
 }
 
-# The argv exec_claude runs, in _EC_SA, and the conversation it names, in
-# _EC_SID. A new conversation (the bare skip permissions flag) gets the id
+# The argv exec_claude runs goes into _EC_SA. The conversation it names goes
+# into _EC_SID. A new conversation (the bare skip permissions flag) gets the id
 # the host made, when there is one. A resume keeps its own id and gets no
 # --session-id: Claude Code refuses the two together. Anything else is passed
 # as it came and names nothing.
@@ -29562,11 +29562,14 @@ exec_claude() {
         # then from the cursor to the end of the screen, so none of its lines
         # stands between cleat's. TTY-gated so no escapes reach a pipe.
         _is_tty && printf '\033[A\033[2K\r\n\033[2K\033[J'
-        success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
+        _session_end_say ended
       elif [[ $rc -ne 130 ]]; then
         warn "Claude exited with code $rc"
         [[ -s "$_exec_err" ]] && error "${DIM}$(cat "$_exec_err")${RESET}"
         _maybe_explain_oom "$cname" "$rc" "${_mem_bytes:-}"
+        _session_end_say cut
+      else
+        _session_end_say cut
       fi
       ;;
     cancelled|switching|egress) : ;;
@@ -29575,14 +29578,14 @@ exec_claude() {
       _account_settle "$cname" || true
       _ec_pin="$(_box_account_read "$cname")"
       if [[ -n "$_ec_to" && "$_ec_pin" == "$_ec_to" ]]; then
-        _handoff_say T-landed "${_BOX:-main}" "$_ec_pin"
+        _handoff_say T-landed "${_BOX:-main}" "$_ec_pin" "$(_session_end_cmd)"
       elif [[ "$_ec_note" == "unfinished" ]]; then
-        _handoff_say T-unfinished "$_ec_pin"
+        _handoff_say T-unfinished "$_ec_pin" "$(_session_end_cmd)"
       else
-        _handoff_say T-interrupted "$_ec_pin"
+        _handoff_say T-interrupted "$_ec_pin" "$(_session_end_cmd)"
       fi
       ;;
-    boxstopped) _handoff_say T-boxstopped ;;
+    boxstopped) _handoff_say T-boxstopped "$(_session_end_cmd)" ;;
   esac
 
   # The egress report first among the session-end reports (9.5): a denied
@@ -35191,6 +35194,110 @@ EOF
 # lists sessions, so the two agree on what counts as a conversation.
 _RESUME_WINDOW=65536
 
+# True when the transcript $1 holds a conversation cleat may resume. It is a
+# regular file and no link (a FIFO, a device and a link read as nothing). Its
+# head or tail window holds a conversation record ("parentUuid"). It is
+# neither a sidechain nor a `claude -p` (sdk-*) session. The picker of cleat resume,
+# the end of a session and cleat resume --id share it.
+_session_has_conversation() {
+  local f="$1" head_blob tail_blob
+  head_blob="$(_read_unlinked_bounded "$f" "$_RESUME_WINDOW")"
+  case "$head_blob" in *'"isSidechain":true'*|*'"entrypoint":"sdk-'*) return 1 ;; esac
+  tail_blob="$(_read_unlinked_bounded_tail "$f" "$_RESUME_WINDOW")"
+  case "$head_blob$tail_blob" in *'"parentUuid":'*) return 0 ;; esac
+  return 1
+}
+
+# The shortest prefix of the uuid $2, eight characters at the least, that no
+# other transcript name of the key dir $1 shares. Names only: nothing is
+# opened. Every name of the shape counts, whatever it is, so the printed id
+# never meets "Ambiguous" in cleat resume --id.
+_session_short_id() {
+  local sdir="$1" uuid="$2" n=8 f b clash
+  while [ "$n" -lt 36 ]; do
+    clash=0
+    for f in "$sdir/${uuid:0:$n}"*.jsonl; do
+      b="${f##*/}"; b="${b%.jsonl}"
+      [ "$b" != "$uuid" ] || continue
+      _sessions_is_uuid "$b" || continue
+      clash=1
+      break
+    done
+    [ "$clash" = 1 ] || break
+    n=$(( n + 1 ))
+  done
+  printf '%s' "${uuid:0:$n}"
+}
+
+# The command that resumes the conversation $3 of box $2 of project $1, or
+# nothing when its transcript is no regular, unlinked file under the key dir
+# that holds a conversation (B-49): a session ended before its first message
+# has no transcript at all. The box is named before the flag when it is not
+# main. Only host-made or host-checked text reaches it: the id is held to the
+# uuid shape and the box name was validated when it was parsed.
+_session_resume_cmd() {                  # <project> <box> <uuid>
+  local sdir f id
+  _sessions_is_uuid "${3:-}" || return 0
+  sdir="$(_sessions_key_dir "$1" "$2")" || return 0
+  f="$sdir/$3.jsonl"
+  _sessions_path_under_key "$f" "$sdir" || return 0
+  [[ -f "$f" && ! -L "$f" ]] || return 0
+  _session_has_conversation "$f" || return 0
+  id="$(_session_short_id "$sdir" "$3")"
+  if [[ -z "$2" || "$2" == main ]]; then
+    printf 'cleat resume --id %s' "$id"
+  else
+    printf 'cleat resume %s --id %s' "$2" "$id"
+  fi
+}
+
+# The command for the conversation this session of exec_claude ran, or
+# nothing. Read from globals: it runs after the loop of exec_claude.
+_session_end_cmd() {
+  _session_resume_cmd "${_RESOLVED_PROJECT:-}" "${_BOX:-main}" "${_EC_SID:-}"
+}
+
+# The line of a session's end that names its conversation (D4 of the round).
+# `ended` for a clean end, `cut` for Ctrl-C and a crash. A line whose command
+# would pass 78 columns gives the command a row of its own, never folded
+# inside, so it is pasted whole.
+_session_end_say() {                     # ended|cut
+  local cmd
+  cmd="$(_session_end_cmd)"
+  if [[ "$1" == ended ]]; then
+    if [[ -z "${_EC_SID:-}" ]]; then
+      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
+    elif [[ -z "$cmd" ]]; then
+      success "Session ended with no conversation to resume."
+    elif [[ $(( 32 + ${#cmd} )) -le 78 ]]; then
+      success "Session ended. Resume with: ${BOLD}${cmd}${RESET}"
+    else
+      success "Session ended. Resume with:"
+      echo -e "    ${BOLD}${cmd}${RESET}"
+    fi
+    return 0
+  fi
+  [[ -n "$cmd" ]] || return 0
+  if [[ $(( 17 + ${#cmd} )) -le 78 ]]; then
+    info "Resume with: ${BOLD}${cmd}${RESET}"
+  else
+    info "Resume with:"
+    echo -e "    ${BOLD}${cmd}${RESET}"
+  fi
+}
+
+# The second row of a T line of the live switch: the command for the
+# conversation, or the bare cleat resume when there is none to name.
+_handoff_resume_row() {                  # [<command>]
+  local cmd="${1:-cleat resume}"
+  if [[ $(( 17 + ${#cmd} )) -le 78 ]]; then
+    echo -e "    ${DIM}Resume with: ${BOLD}${cmd}${RESET}"
+  else
+    echo -e "    ${DIM}Resume with:${RESET}"
+    echo -e "    ${BOLD}${cmd}${RESET}"
+  fi
+}
+
 # The conversation `cleat resume` reopens: the one Claude Code's own --continue
 # would pick, minus any conversation a live process in this box already has
 # open. Prints a UUID, or nothing when there is no candidate.
@@ -35205,7 +35312,7 @@ _RESUME_WINDOW=65536
 # conversation record ("parentUuid"), a sidechain and a `claude -p` (sdk-*)
 # session. $1 = host session dir, $2 = newline-separated live ids.
 _resume_pick_session() {
-  local sdir="$1" live="$2" tab f uuid mt rows="" head_blob tail_blob
+  local sdir="$1" live="$2" tab f uuid mt rows=""
   [[ -d "$sdir" ]] || return 0
   tab="$(printf '\t')"
   for f in "$sdir"/*.jsonl; do
@@ -35220,10 +35327,7 @@ _resume_pick_session() {
   while IFS="$tab" read -r mt uuid; do
     [[ -n "$uuid" ]] || continue
     f="$sdir/$uuid.jsonl"
-    head_blob="$(_read_unlinked_bounded "$f" "$_RESUME_WINDOW")"
-    case "$head_blob" in *'"isSidechain":true'*|*'"entrypoint":"sdk-'*) continue ;; esac
-    tail_blob="$(_read_unlinked_bounded_tail "$f" "$_RESUME_WINDOW")"
-    case "$head_blob$tail_blob" in *'"parentUuid":'*) ;; *) continue ;; esac
+    _session_has_conversation "$f" || continue
     printf '%s' "$uuid"
     return 0
   done <<ROWS
@@ -39979,23 +40083,24 @@ _handoff_say() {
       echo -e "    ${DIM}Wait here before you type. Ctrl-C stops waiting.${RESET}"
       ;;
     T-unfinished)
-      # $1 the pin the box really landed on
+      # $1 the pin the box really landed on, $2 the command that resumes
       warn "The account switch did not finish. This box is on $(_handoff_acct_phrase "$1")."
-      echo -e "    ${DIM}Resume with: ${BOLD}cleat resume${RESET}"
+      _handoff_resume_row "${2:-}"
       ;;
     T-interrupted)
-      # $1 the pin the box really landed on
+      # $1 the pin the box really landed on, $2 the command that resumes
       warn "Stopped waiting for the account switch. This box is on $(_handoff_acct_phrase "$1")."
-      echo -e "    ${DIM}Resume with: ${BOLD}cleat resume${RESET}"
+      _handoff_resume_row "${2:-}"
       ;;
     T-landed)
-      # $1 box, $2 the pin it landed on
+      # $1 box, $2 the pin it landed on, $3 the command that resumes
       warn "${BOLD}${1}${RESET} is now on $(_handoff_acct_phrase "$2"). This conversation did not reopen."
-      echo -e "    ${DIM}Resume with: ${BOLD}cleat resume${RESET}"
+      _handoff_resume_row "${3:-}"
       ;;
     T-boxstopped)
+      # $1 the command that resumes
       warn "The box stopped during the account switch."
-      echo -e "    ${DIM}Resume with: ${BOLD}cleat resume${RESET}"
+      _handoff_resume_row "${1:-}"
       ;;
   esac
 }

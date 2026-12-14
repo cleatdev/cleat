@@ -448,8 +448,9 @@ cleat kit show plan-big-execute-small  # read every line it injects, first
 
 A kit merges on top of your own config inside the box, so your global
 CLAUDE.md and agents keep working: the kit section is appended and clearly
-marked, after a `Cleat box notes` section every box carries with the
-clipboard-bridge rules. Its content stays off the host: kits live in generated
+marked, after the section Cleat adds for Claude
+([What Claude is told in a box](#what-claude-is-told-in-a-box)) and a
+`Cleat box notes` section every box carries with the clipboard-bridge rules. Its content stays off the host: kits live in generated
 mask files mounted into the box, nothing kit-related lands in your `~/.claude`
 and native `claude` never sees them. Different boxes can run different kits on the
 same repo. Kits contain instructions and subagents only, no hooks and no settings.
@@ -927,6 +928,56 @@ when missing: an empty `CLAUDE.md`, empty directories for every masked or per-bo
 an empty `loop.md`, `{"bindings":[]}` for `keybindings.json` and `{}` for the other
 masked JSON files. Mount targets, not content.
 
+### What Claude is told in a box
+
+The `CLAUDE.md` Claude Code reads in a box is composed on the host at every
+launch: your own `~/.claude/CLAUDE.md` first, byte for byte, then a section
+Cleat adds under `# ── Cleat session context ──`, then the box notes and the
+provisioning notes, then a kit's section when a kit is on. Your own file is
+only read.
+
+The section tells Claude where it is. It names the box and says that Claude
+Code runs there with permissions off, in a Linux container on your Mac, your
+Linux machine or your Windows machine under WSL2. It says that `/workspace` is
+your live project folder (or the copy of a fork box) and that what your
+machine installed there (`node_modules`, `.venv`, compiled binaries) is never
+reinstalled, rebuilt or deleted unless you asked for exactly that. It says
+where scratch files go, that a server Claude starts is reached with
+`cleat open <port>` (`cleat open --box <box> <port>` for a named box) and that
+`cleat` commands run on your machine, not in the box. It lists what of your
+machine the box holds: your git identity, SSH keys, SSH agent, GitHub CLI
+login, Docker engine and project variables, each only when the box has it. A box under an egress policy is told so. The section is about 2 KB,
+roughly 500 to 700 tokens a session. `cleat kit` and an egress change reuse
+the text of the last launch.
+
+To turn it off, put this in `~/.config/cleat/config`:
+
+```
+[claude]
+cleat-section = off
+```
+
+The next launch composes without it. A value other than `off`, `on` or
+nothing keeps the section and says so. A `[claude]` section in a project `.cleat` is
+ignored, since the box can write that file.
+
+### The work folder `.cleat.work/`
+
+The section asks Claude to put scratch files, helper scripts and logs in
+`.cleat.work/<box>/` of the project (`.cleat.work/main/` for the default box)
+and to give the folder a `.gitignore` holding `*`. Claude makes the folder
+when it needs it. At the start of every Claude session the box adds that
+`.gitignore` to a `.cleat.work` that has none. It writes from inside the box,
+never through a link and never over a `.gitignore` that is there. `cleat shell`
+writes no `.gitignore`.
+
+Cleat on your machine never reads, writes or deletes anything in that folder.
+`cleat rm`, `clean`, `nuke`, `prune` and `stop-all` leave it as they leave the
+rest of the project. Clear it yourself with `rm -rf .cleat.work`. A fork box
+keeps its own in its copy, which `cleat fork rm` removes with the copy. Tools
+that do not read git's ignore rules (some linters and test runners, a
+`docker build` with `COPY . .`) can still see what is in it.
+
 ### Host environment
 
 What Cleat cleans from the environment it starts in, so a folder the box writes does not pick a tool Cleat runs on your host. The limits follow the list.
@@ -1263,7 +1314,7 @@ A yes recreates the box with nothing to download. A no is remembered for that bo
 ```
 ~/.config/cleat/config    ← global capabilities, [resources], [kits], [fork] dir,
                             [browser] origins added with cleat browser allow,
-                            [egress] policy
+                            [egress] policy, [claude] cleat-section
 ~/.config/cleat/env       ← global env vars
 ~/.config/cleat/forks/    ← fork workspace copies (default root, moved by [fork] dir)
 ~/.config/cleat/egress-boxes/ ← a box's own egress additions (cleat egress <box>)

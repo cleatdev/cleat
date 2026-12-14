@@ -3231,3 +3231,16 @@ _cs_section() { cat "$CLEAT_RUN_DIR/$CNAME/kit/.cleat-section"; }
   run grep -c "Cleat session context" "$CLEAT_RUN_DIR/$CNAME/kit/CLAUDE.md"
   assert_output "1"
 }
+
+@test "section: a launch writes it from the mounts its check of the kit mask read, with no docker call of its own" {
+  printf '/home/coder/.claude/CLAUDE.md\n/home/coder/.ssh\n' > "$DOCKER_MOCK_DIR/inspect_output"
+  _BOX_MOUNTS_OF=""
+  _container_has_kit_mounts "$CNAME"
+  local before
+  before="$(wc -l < "$DOCKER_CALLS")"
+  _cleat_section_write "$CNAME" "$TEST_TEMP/project" main
+  run wc -l < "$DOCKER_CALLS"
+  assert_equal "$((output))" "$((before))"
+  run _cs_section
+  assert_output --partial "settings, and: their SSH keys (~/.ssh, read only)."
+}

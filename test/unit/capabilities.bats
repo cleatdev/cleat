@@ -211,6 +211,9 @@ time.sleep(30)
   assert_success
   run assert_docker_run_has "$cname" "$sock_path:/tmp/ssh-agent.sock"
   assert_success
+  # The section for Claude names the agent from the mounts this create made.
+  run cat "$CLEAT_RUN_DIR/$cname/kit/.cleat-section"
+  assert_output --partial "their SSH agent"
 
   kill "$sock_pid" 2>/dev/null || true
   unset SSH_AUTH_SOCK

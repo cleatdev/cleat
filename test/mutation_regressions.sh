@@ -16867,10 +16867,11 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "vnext_egress_fragment_refresh_exists" "the refresh skips a box with no overlay mounts" "$CLI" "$EGRESS_FRAGMENT_BATS"
 
-# cleat claude never regenerated the overlay, so it must now.
+# cleat claude never regenerated the overlay, so it must now. Since round K it
+# composes at every launch, after its gate (_cleat_section_launch).
 cat > "$SED_TMP" << 'SED'
 /^cmd_claude()/,/^}$/{
-  s|then _egress_fragment_refresh "\$cname"; fi|then :; fi|
+  s|^  _cleat_section_launch "\$cname" "\$project" "\$box"$|  :|
 }
 SED
 try "vnext_egress_fragment_cmd_claude" "cleat claude rewrites the overlay after its gate" "$CLI" "$EGRESS_FRAGMENT_BATS"
@@ -33146,6 +33147,51 @@ cat > "$SED_TMP" << 'SED'
 }
 SED
 try "k1_stored_link_refused" "section: a stored text that is a link or over 8 KiB adds no layer" "$CLI" "$KITS_BATS"
+
+# Each launch path writes the section of this launch and composes it.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  /^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$/d
+}
+SED
+try "k1_launch_start_writes" "smoke: each launch path writes the section for Claude and composes it under strict mode" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_resume() {/,/^}$/{
+  /^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$/d
+}
+SED
+try "k1_launch_resume_writes" "smoke: each launch path writes the section for Claude and composes it under strict mode" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_claude() {/,/^}$/{
+  s@^  _cleat_section_launch "[$]cname" "[$]project" "[$]box"$@  :@
+}
+SED
+try "k1_launch_claude_composes" "smoke: each launch path writes the section for Claude and composes it under strict mode" "$CLI" "$SMOKE_BATS"
+
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s@^  _cleat_section_launch "[$]cname" "[$]project" "[$]box"$@  :@
+}
+SED
+try "k1_launch_run_composes" "smoke: cleat run writes the section from the mounts it made under strict mode" "$CLI" "$SMOKE_BATS"
+
+# At create the ssh agent is a mount of ssh_args, not of mount_args.
+cat > "$SED_TMP" << 'SED'
+/^cmd_run() {/,/^}$/{
+  s|^  for _ma in "[$]{mount_args\[@\]}" "[$]{ssh_args\[@\]+"[$]{ssh_args\[@\]}"}"; do$|  for _ma in "${mount_args[@]}"; do|
+}
+SED
+try "k3_run_agent_mount" "ssh cap: SSH agent forwarding when SSH_AUTH_SOCK is a socket" "$CLI" "$CAPABILITIES_BATS"
+
+# The writer reads the mounts the check of the kit mask read: no inspect.
+cat > "$SED_TMP" << 'SED'
+/^_container_has_kit_mounts() {/,/^}$/{
+  /^  _BOX_MOUNTS_OF="[$]1"$/d
+}
+SED
+try "k3_kit_mounts_kept" "section: a launch writes it from the mounts its check of the kit mask read" "$CLI" "$KITS_BATS"
 
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"

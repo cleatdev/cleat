@@ -6778,6 +6778,10 @@ KIT_EOF
 _container_has_kit_mounts() {
   local dests
   dests="$(docker inspect "$1" --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' 2>/dev/null)" || return 1
+  # Kept for the rest of this launch (_emd_box_dests): the section for Claude
+  # is written from these mounts with no inspect of its own.
+  _BOX_MOUNTS_OF="$1"
+  _BOX_MOUNT_DESTS="$dests"
   # Never a pipe into grep -q (see _egress_in_list): a grep that leaves at its
   # match cuts the printf off and under pipefail a box that has the mount read
   # as one without it, by chance.
@@ -32223,7 +32227,7 @@ cmd_run() {
   local _ma _ma_v=0
   _BOX_MOUNTS_OF="$cname"
   _BOX_MOUNT_DESTS=""
-  for _ma in "${mount_args[@]}"; do
+  for _ma in "${mount_args[@]}" "${ssh_args[@]+"${ssh_args[@]}"}"; do
     if [[ "$_ma_v" == 1 ]]; then
       _ma="${_ma#*:}"
       _BOX_MOUNT_DESTS+="${_ma%:ro}"$'\n'
@@ -32231,6 +32235,9 @@ cmd_run() {
     _ma_v=0
     [[ "$_ma" == -v ]] && _ma_v=1
   done
+  # The section for Claude from the mounts this create made. The compose
+  # above ran before the mount list was known, so it composes again.
+  _cleat_section_launch "$cname" "$project" "$box"
 
   # The egress gate (EGRESS-SPEC.md 5.7), right after the box exists and
   # before [setup] or anything else execs into it.
@@ -32472,6 +32479,7 @@ cmd_start() {
   # running boxes; pre-kit boxes (no mask mounts) are skipped, see concept/34.
   # The instruction-surface copies ride the same refresh.
   if container_exists "$cname" && _container_has_kit_mounts "$cname"; then
+    _cleat_section_write "$cname" "$project" "$box"
     _generate_kit_overlay "$cname"
     _generate_instr_overlay "$cname"
   fi
@@ -32625,6 +32633,7 @@ cmd_resume() {
   # have changed between sessions); pre-kit boxes are skipped, see concept/34.
   # The instruction-surface copies ride the same refresh.
   if container_exists "$cname" && _container_has_kit_mounts "$cname"; then
+    _cleat_section_write "$cname" "$project" "$box"
     _generate_kit_overlay "$cname"
     _generate_instr_overlay "$cname"
   fi
@@ -33146,11 +33155,11 @@ cmd_claude() {
   # The egress gate (EGRESS-SPEC.md 5.7): after resolve_caps, before anything
   # execs into the box and before the summary.
   _egress_require "$cname" claude || exit 1
-  # This verb never regenerated the overlay, so a box whose policy changed
-  # since its last start would read the old network paragraph (9.4). The gate
-  # has just proved the box caged, so no second resolve decides it.
-  if [ "$_EG_CAGED" = 1 ]; then _egress_fragment_refresh "$cname"; fi
   _maybe_note_missing_kit_masks "$cname"
+  # This verb composes at every launch, like start and resume: the section
+  # for Claude of this launch, and a caged box's network paragraph (9.4) as
+  # its policy stands now. After the note, which read the box's mounts.
+  _cleat_section_launch "$cname" "$project" "$box"
   _maybe_note_host_global_config
   _maybe_run_setup "$cname" "$project" "$box" || true
 

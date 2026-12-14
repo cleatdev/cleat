@@ -135,6 +135,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "C07  a session that asks for nothing ends with no amber report: the calls of the tools are named as such and the log keeps each"
   refute_output --partial "known gap"
   assert_output --partial "C11  step 2.25c by script:"
+  assert_output --partial "C12  round S: a session of cleat runs under the id the host made"
+  assert_output --partial "C14  round S: a session ended before any message"
   assert_output --partial "C24  real key:"
   run cat "$DOCKER_ASKED"
   assert_failure
@@ -174,7 +176,8 @@ TURN_TOOLS='[{"name": "Bash"}, {"name": "Read"}]'
   assert_output --partial "breaks acceptance-not-put-back            one line of _refresh_settings_overlays, for C10"
   assert_output --partial "breaks tools-list-emptied                 one line of (top), for C07"
   assert_output --partial "breaks switch-set-to-zero                 one line of _emd_exec_env, for C09"
-  assert_line --index 20 "PASS: 20 breaks, each still one line of the CLI. Nothing was run."
+  assert_output --partial "breaks host-id-not-passed                 one line of _session_argv_take, for C12"
+  assert_line --index 26 "PASS: 26 breaks, each still one line of the CLI. Nothing was run."
   run cat "$DOCKER_ASKED"
   assert_failure
   # --check works in a directory of its own under the temp directory and
@@ -324,7 +327,7 @@ cleat-myproject-9f8e7d6c"
 # starts with the mark itself reads as a negated command to the suite's check
 # for bare checks.
 report_of() {                            # <the report's lines>
-  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
   {
     fn_of "$E2E/egress-claude.sh" report_read
     printf '%s\n' 'S_END="$(cat "$REPORT_END")"' 'report_read' 'printf "count=[%s] hosts=[%s] more=[%s] tools=[%s] of=[%s]\n" "$R_COUNT" "$R_HOSTS" "$R_MORE" "$T_COUNT" "$T_HOSTS"'
@@ -407,7 +410,7 @@ report_of() {                            # <the report's lines>
 # The judge of that report, with the box's denial log read from a file. The
 # session ended at 10:00:30 by the box's clock.
 judge_of() {                             # <the report's lines> <the log's rows> <hosts the case asked for>
-  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
+  printf '%s\n%s\n' "  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e" "$1" | sed 's/^\( *\)BANG /\1! /' > "$TEST_TEMP/end.txt"
   printf '%s\n' "$2" | grep -v '^$' > "$TEST_TEMP/rows.txt" || true
   {
     printf '%s\n' 'fail() { echo "FAIL: $1"; }' 'denied_rows() { cat "$ROWS"; }'

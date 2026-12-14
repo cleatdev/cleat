@@ -833,11 +833,11 @@ Three ways in:
   (C01, C02, C06).
 - **A stand-in for the model.** `lib/fakemodel.py` runs inside the box on 127.0.0.1 and answers
   turn N with step N of a script, so the real Claude Code runs its real Bash and WebFetch tools
-  in the real cage (C03, C04, C05, C08, C09, C11). It shows what happens between "the model
+  in the real cage (C03, C04, C05, C08, C09, C11 to C14). It shows what happens between "the model
   asked for a tool" and "the tool ran in the box". It cannot show what a model would ask for.
 - **A terminal.** `lib/ttydrive.py` runs cleat itself in a pseudo-terminal and types, so the
   session is opened and ended by cleat's own code and the report after it is cleat's own (C06
-  to C11).
+  to C14).
 
 A case ends `ok`, `FAIL`, `known`, `skip` (no API key) or `blind`: Claude Code was running and
 the first words of its prompt never came. A blind case proved nothing, so the run is no PASS.
@@ -854,6 +854,13 @@ tools in the box make by themselves are named in a block of their own, each stil
 denial log. C10 holds that the second launch of a box goes straight to the prompt. Both held in
 a bottle on 2026-11-28, on Claude Code 2.1.332: `PASS: 11 ok, 0 failed, 0 blind`, 0 known gaps,
 5 skipped for want of a key.
+
+C12 to C14 hold round S of v1.7.0 (2026-12-14): the claude of a session cleat opens carries
+the id the host made and its transcript is named by it, the end prints `cleat resume two --id`
+with it, after `/clear` it names the conversation the terminal moved to and each pasted command
+opens its own conversation (read off the turn the stand-in is asked). A second resume of an
+open conversation is refused with the other terminal's name. A session with no message prints
+no command. C12 holds a session open in the background while it tries the second resume.
 
 **C20 to C24 have never run.** `CLEAT_E2E_ANTHROPIC_API_KEY=<key> ./test/e2e/egress-claude.sh
 --only C20,C21,C22,C23,C24` would run the five cases that talk to the real model. What they

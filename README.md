@@ -80,7 +80,7 @@ Since Claude Code v2.1.283 an interactive session starts in auto mode. A second 
 
 **Work fast.**
 
-- **One command**: `cleat` starts the box for the project you are in. `cleat resume` picks the last conversation back up, even after `cleat rm`.
+- **One command**: `cleat` starts the box for the project you are in. `cleat resume` picks the last conversation back up, even after `cleat rm`. Every session ends with the command that reopens that very conversation.
 - **Account switching**: `cleat account` keeps two or more Claude logins under names. Hit a usage limit and move a box to another login you signed in to before. No browser.
 - **Kits**: add one with `cleat kit` and the session plans while `worker` and `scout` subagents do the bulk on Sonnet 5.5 by default.
 - **Screenshots in, text out**: ctrl+v pastes an image from your host clipboard into Claude Code in the box. `pbcopy`, `xclip` and `xsel` in the box copy to your host clipboard.
@@ -255,6 +255,9 @@ cleat
 # Resume your last session
 cleat resume
 
+# Resume the conversation a session end named
+cleat resume --id 3f2a9c1e
+
 # Check what's running
 cleat ps
 
@@ -312,6 +315,7 @@ cleat start                        # the default box (main)
 cleat start ci --desc "docker box" # a separate ci sandbox
 cleat config ci --enable docker    # give just the ci box the docker cap
 cleat resume dev                  # resume the dev box's last session
+cleat resume dev --id 3f2a9c1e    # resume one conversation of the dev box
 cleat status                      # list this project's boxes
 ```
 
@@ -641,6 +645,7 @@ A caged box reads `Egress:     strict  ·  <n> hosts, <n> packs`, or `Egress:   
 | `cleat` | Build + run + launch Claude Code (all-in-one) |
 | `cleat start [box]` | The same as `cleat`, for the default box or a named one |
 | `cleat resume [box]` | Resume the most recent conversation not open in another terminal, keeping its 1M context when it had one (recreates the container if `cleat rm` was run since: sessions persist on the host) |
+| `cleat resume [box] --id <id>` | Resume exactly the conversation the id names, the one a session end printed or `cleat session` lists. A conversation open in another terminal is refused with the name of that terminal |
 
 #### Lifecycle
 | Command | Description |
@@ -1321,8 +1326,12 @@ Claude Code opens on its prompt. Cleat starts it with `--dangerously-skip-permis
 ### Exit
 
 ```
-  ✔ Session ended. Resume with: cleat resume
+  ✔ Session ended. Resume with: cleat resume --id 3f2a9c1e
 ```
+
+The command names the conversation this terminal ran, so four terminals quit in one folder print four commands and each pasted command reopens its own. The id is the first 8 characters of the conversation's id, longer only when another conversation of the box shares them. A box other than `main` is named before the flag (`cleat resume dev --id 3f2a9c1e`). After a `/clear` the command names the conversation after the clear, the one Claude Code itself names. Ctrl-C and a crash print `▸ Resume with: cleat resume --id 3f2a9c1e` under their own lines. A session quit before its first message says `✔ Session ended with no conversation to resume.` A command that would pass 78 columns stands on a row of its own, whole, so it pastes as one.
+
+`cleat resume --id` refuses a conversation that is still open in another terminal and names that terminal (`Session 3f2a9c1e is open in another terminal: /dev/ttys004`), since two terminals writing one conversation would split it. Claude Code itself does not refuse it.
 
 With egress control on, the end of a session also reports what the policy denied. The calls the tools in the box make by themselves are named apart and are no warning:
 

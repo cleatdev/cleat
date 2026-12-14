@@ -30,6 +30,11 @@
 # breaks of what was strict in them before: a host no finding names, a report
 # that does not match the denial log and a relay advisory in the session's text.
 #
+# C12 to C14 hold round S: the host's id on the exec, the resume command at
+# the end, the move by /clear through Cleat's own hook, the refusal of a
+# conversation open in another terminal and the line of a session with no
+# message. Each has a break of its own.
+#
 # The cases that need a real key (C20 to C24) have no break here. They have
 # never run.
 #
@@ -82,6 +87,12 @@ acceptance-not-put-back~C10~FAIL~_refresh_settings_overlays~          _rso="$(jq
 tools-list-emptied~C07~FAIL~(top)~_EGRESS_REPORT_TOOL_HOSTS='downloads.claude.ai Claude Code at start~_EGRESS_REPORT_TOOL_HOSTS=''; : '
 deny-leaves-the-packs-in~C06~SETUP~_egress_cmd_edit~        packs="$(_egress_list_without "$packs" "$a")"~        :
 gateway-never-rereads-the-policy~C06~SETUP~_egress_reload~  _egress_admin "$1" reload >/dev/null || return 1~  :
+host-id-not-passed~C12~FAIL~_session_argv_take~    [[ -z "$id" ]] || { _EC_SA+=(--session-id "$id"); _EC_SID="$id"; }~    :
+end-names-no-id~C12,C13~FAIL~_session_end_say~      success "Session ended. Resume with: ${BOLD}${cmd}${RESET}"~      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
+hook-file-not-named~C13~FAIL~exec_claude~    _session_hook_arm~    :
+open-conversation-resumed~C12~FAIL~_resume_id_resolve~  if tty="$(_session_open_tty "$(container_name_for "$project" "${_BOX:-main}")" "$uuid")"; then~  if false; then
+resume-ignores-the-id~C13~FAIL~cmd_resume~  [[ -z "${_RESUME_ID_UUID:-}" ]] || _sid="$_RESUME_ID_UUID"~  :
+no-conversation-says-resume~C14~FAIL~_session_end_say~      success "Session ended with no conversation to resume."~      success "Session ended. Resume with: ${BOLD}cleat resume${RESET}"
 deny-that-denies-nothing~C05~FAIL~(env)~CLEAT_E2E_CLAUDE_DENY~{"permissions":{"deny":[]}}
 a-screen-these-cases-do-not-know~C06~BLIND~(env)~CLEAT_E2E_CLAUDE_PROMPT~words no screen of Claude Code carries
 BREAKS_END

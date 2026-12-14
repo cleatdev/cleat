@@ -138,6 +138,9 @@ C08||cleat in a terminal, tool turns by script, then /exit: the four paired sett
 C09||even-more-dangerous: the five shapes the old hook missed run unasked, under claude -p and in a session cleat opens
 C10||a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
 C11||step 2.25c by script: under the core pack alone a Bash turn and a WebFetch of the docs page work in a session of cleat
+C12||round S: a session of cleat runs under the id the host made, its end names it, a second resume of it is refused
+C13||round S: after /clear the end names the new conversation, each cleat resume --id opens the one its id names
+C14||round S: a session ended before any message prints no resume command that finds nothing
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
 C22||real key: the model fetches the docs page with WebFetch under the core pack alone
@@ -1128,7 +1131,7 @@ c_C06() {
   esac
   want_has "exit=0" "cleat did not end with status 0 after /exit"
   session_judge "$N_CORE"
-  end_has "Session ended. Resume with: cleat resume" || fail "cleat did not print its Session ended line"
+  end_has "Session ended" || fail "cleat did not print its Session ended line"
   hosts_read "" api.anthropic.com
   in_list api.anthropic.com "$A_HOSTS" || fail "the gateway let no connection to api.anthropic.com through (allowed: ${A_HOSTS:-none})"
   want_allowed_within
@@ -1391,6 +1394,147 @@ EOF
   n="$(turn_line 1 | sed 's/^.* result=//')"
   case "$n" in ""|*[!0-9]*) fail "the Bash turn did not print the count of ls -la (it read: $(printf '%s' "$n" | cut -c1-60))" ;; esac
   want_docs_page 2
+}
+
+# ── Cases: the end of a session names its conversation (round S) ───────────
+# Every new conversation of cleat runs with --session-id and an id the host
+# made. Its end prints cleat resume --id with it, after /clear the id of the
+# conversation the terminal moved to (Cleat's own SessionStart hook says so).
+# Box two runs them, against the stand-in for the model.
+# The host folder of box two's transcripts, named by the CLI under test.
+sessions_dir_two() {
+  ( cd "$ROOT" && bash -c 'source "$1"; _sessions_key_dir "$2" two' _ "$CLEAT_SRCABLE" "$PROJ" </dev/null 2>/dev/null )
+}
+# The transcript names of that folder, one a line, in the order sort gives.
+transcripts_two() {
+  local d f
+  d="$(sessions_dir_two)"
+  for f in "$d"/*.jsonl; do [ -f "$f" ] && printf '%s\n' "${f##*/}"; done | LC_ALL=C sort
+}
+# The id the running claude of box two was started with, read off its argv.
+argv_session_id() {
+  docker top "$CN2" -eo args 2>/dev/null | sed -n 's/.* --session-id \([0123456789abcdef-]*\).*/\1/p' | head -n 1
+}
+# The id of the resume command the end of the session printed.
+end_id() { printf '%s\n' "$S_END" | sed -n 's/.*cleat resume two --id \([0123456789abcdef-]*\).*/\1/p' | head -n 1; }
+
+c_C12() {
+  local kd u="" i=0 bg
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  kd="$(sessions_dir_two)"
+  [ -n "$kd" ] || { fail "the CLI under test names no folder for the transcripts of box two"; return 0; }
+  docker exec -u coder "$CN2" rm -f /tmp/cleat-e2e-go
+  # The first turn waits in the box until the case lets it go, so the session
+  # is open while the second resume is tried.
+  fm_script <<'EOF'
+[{"tool": "Bash", "input": {"command": "i=0; while [ ! -e /tmp/cleat-e2e-go ] && [ $i -lt 240 ]; do sleep 0.5; i=$((i+1)); done; echo released"}},
+ {"text": "the scripted turns are done"}]
+EOF
+  guard
+  S_TXT="$LOGS/$CASE_ID.t1.txt"
+  ( bounded 400 tty_raw "$CN2" "$MADE_UP_KEY" "$S_TXT" "${TWO_FLAGS[@]}" claude two -- \
+      "wait:$PROMPT_WORDS" "line:go" "wait:the scripted turns are done" \
+      "line:/exit" "wait:Session ended" "exit" > "$LOGS/$CASE_ID.t1.out" 2>&1 </dev/null ) &
+  bg=$!
+  while [ -z "$u" ] && [ "$i" -lt 180 ] && kill -0 "$bg" 2>/dev/null; do
+    u="$(argv_session_id)"
+    [ -n "$u" ] || sleep 0.5
+    i=$((i + 1))
+  done
+  i=0
+  while [ -n "$u" ] && [ ! -f "$kd/$u.jsonl" ] && [ "$i" -lt 120 ] && kill -0 "$bg" 2>/dev/null; do sleep 0.5; i=$((i + 1)); done
+  if [ -z "$u" ]; then
+    fail "the claude of the session carries no --session-id in its argv"
+  else
+    case "$u" in
+      [0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef]-[0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef]-4[0123456789abcdef][0123456789abcdef][0123456789abcdef]-[89ab][0123456789abcdef][0123456789abcdef][0123456789abcdef]-[0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef][0123456789abcdef]) ;;
+      *) fail "the id the session was started with is no lower-case version 4 uuid: $u" ;;
+    esac
+    [ -f "$kd/$u.jsonl" ] || fail "no transcript of the session is named by the host's id ($u.jsonl)"
+    # A second resume of the open conversation: refused before any launch.
+    xclk resume two --id "${u:0:8}"
+    want_rc 1 "cleat resume --id of the conversation open in the other terminal"
+    want_has "Session ${u:0:8} is open in another terminal: /dev/" "the second resume was not refused with the other terminal named"
+    want_not "Session resumed" "the second resume went as far as the launch before it was refused"
+  fi
+  docker exec -u coder "$CN2" touch /tmp/cleat-e2e-go
+  i=0
+  while kill -0 "$bg" 2>/dev/null && [ "$i" -lt 300 ]; do sleep 0.5; i=$((i + 1)); done
+  kill "$bg" 2>/dev/null
+  wait "$bg" 2>/dev/null
+  OUT="$(strip_ansi < "$LOGS/$CASE_ID.t1.out" 2>/dev/null)"
+  RC=0
+  { printf -- '--- cleat in a terminal (t1, in the background)\n'; printf '%s\n' "$OUT"; } >> "$CASE_LOG"
+  S_END="$(awk '/Session ended/ { buf = "" } { buf = buf $0 "\n" } END { printf "%s", buf }' "$S_TXT" 2>/dev/null)"
+  { printf -- '--- the end of the session as the terminal showed it\n'; printf '%s\n' "$S_END" | grep -v '^[[:space:]]*$' | cut -c1-160; } >> "$CASE_LOG"
+  box_end_claude "$CN2"
+  docker exec -u coder "$CN2" rm -f /tmp/cleat-e2e-go
+  want_has "exit=0" "the session in the terminal did not end with status 0 after /exit"
+  [ -n "$u" ] || return 0
+  end_has "Session ended. Resume with: cleat resume two --id ${u:0:8}" || fail "the end of the session does not name the host's id: $(printf '%s\n' "$S_END" | grep 'Session ended' | head -n 1)"
+  remark "id ${u:0:8}"
+}
+
+c_C13() {
+  local before after new f u="" c="" n=0
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  before="$(transcripts_two)"
+  fm_script <<'EOF'
+[{"text": "answered"}, {"text": "answered"}, {"text": "answered"}, {"text": "answered"}]
+EOF
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:one" "wait:answered" "line:two" "wait:answered" \
+    "line:/clear" "quiet:2000" "line:three after the clear" "wait:answered" \
+    "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  after="$(transcripts_two)"
+  new="$(printf '%s\n' "$after" | LC_ALL=C comm -13 <(printf '%s\n' "$before") - | grep -v '^$')"
+  for f in $new; do
+    n=$((n + 1))
+    if LC_ALL=C grep -q -F 'three after the clear' "$(sessions_dir_two)/$f"; then c="${f%.jsonl}"; else u="${f%.jsonl}"; fi
+  done
+  [ "$n" = 2 ] || { fail "the session with one /clear left $n new transcripts, not 2: $(printf '%s' "$new" | tr '\n' ' ')"; return 0; }
+  if [ -z "$c" ] || [ -z "$u" ]; then fail "no transcript holds the message after the clear, or each does"; return 0; fi
+  [ "$(end_id)" = "${c:0:8}" ] || fail "the end names $(end_id), not the conversation after the clear (${c:0:8}). The one before it is ${u:0:8}"
+  # Each command opens the conversation its id names. The one before the
+  # clear first: it is the older file, so a resume that read no id would
+  # open the newer one. Its two answers make the probe the stand-in's turn 2.
+  fm_script <<'EOF'
+[{"text": "answered"}, {"text": "answered"}, {"text": "answered"}, {"text": "answered"}]
+EOF
+  session t2 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two --id "${u:0:8}" -- \
+    "wait:$PROMPT_WORDS" "line:probe" "wait:answered" "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through cleat resume --id of the conversation before the clear"
+  fm_report
+  [ -n "$(turn_line 2)" ] || fail "cleat resume two --id ${u:0:8} did not open the conversation of two answers (the stand-in read: $(printf '%s\n' "$OUT" | grep '^turn ' | head -n 2 | tr '\n' ' '))"
+  fm_script <<'EOF'
+[{"text": "answered"}, {"text": "answered"}, {"text": "answered"}, {"text": "answered"}]
+EOF
+  session t3 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" resume two --id "${c:0:8}" -- \
+    "wait:$PROMPT_WORDS" "line:probe" "wait:answered" "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through cleat resume --id of the conversation after the clear"
+  fm_report
+  [ -n "$(turn_line 1)" ] || fail "cleat resume two --id ${c:0:8} did not open the conversation after the clear, of one answer (the stand-in read: $(printf '%s\n' "$OUT" | grep '^turn ' | head -n 2 | tr '\n' ' '))"
+  if [ -n "$(turn_line 2)" ]; then fail "cleat resume two --id ${c:0:8} handed the model the answers from before the clear"; fi
+  [ "$(end_id)" = "${c:0:8}" ] || fail "the end of the resumed session names $(end_id), not ${c:0:8}"
+  remark "before the clear ${u:0:8}, after it ${c:0:8}"
+}
+
+c_C14() {
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  want_has "exit=0" "cleat did not end with status 0 after /exit"
+  end_has "Session ended with no conversation to resume." || fail "a session with no message did not say it has no conversation to resume: $(printf '%s\n' "$S_END" | grep 'Session ended' | head -n 1)"
+  if end_has "--id"; then fail "a session with no message printed a resume command"; fi
 }
 
 # ── Cases: with a real key ───────────────────────────────────────────────────

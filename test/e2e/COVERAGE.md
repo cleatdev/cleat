@@ -1029,3 +1029,19 @@ case. What the cases prove on Linux, and which manual step still shows the same 
 | OP04 | The engine frozen under a new connection: the client is reset within the handshake bound and the forward serves again once the engine goes on (A1-52) | none: a frozen engine has no step a person can take on purpose |
 | OP05 | 1000 connections with 50 streams let go in the middle and 50 half-closing clients leave no docker client on the host and no in-box half in the box (R-7, A1-53) | M23 |
 | OP06 | A session that ends while another runs leaves the forward up. The last one closes it and its terminal says so (L-3, L-9) | M6 |
+
+## The end of a session names its conversation: the cases on a real engine
+
+Round S of v1.7.0. Every new conversation of cleat runs under an id the host made, its end prints
+`cleat resume --id <id>` and `cleat resume --id` opens exactly that conversation. Three cases of
+`egress-claude.sh` show it with a real Claude Code against the stand-in for the model, nobody
+signed in, in box two of the cage on a Linux engine in a bottle, by hand. `prove-claude-bites.sh`
+has one break or two for each. What only a signed-in Claude Code or a Mac shows is the first step
+of the manual sheet of the release (the phase B record, section 6).
+
+| Case | What it proves on a real engine | Left to a person |
+|---|---|---|
+| C12 | The claude of a session cleat opens carries `--session-id` with a lower-case version 4 uuid, its transcript is named by that id and the end prints `cleat resume two --id <its first 8>`. A second `cleat resume two --id` of the open conversation is refused before any launch line and names the other terminal's `/dev/` path | A signed-in session keeps the host's id. The paste test of four terminals on a Mac |
+| C13 | After `/clear` and a message the end names the conversation after the clear. `cleat resume two --id` of the one before it hands the model two answers, of the one after it one answer and the end of that resume names it again | The same on a signed-in Claude Code |
+| C14 | A session ended before any message prints `Session ended with no conversation to resume.` and no command | none |
+

@@ -19300,6 +19300,41 @@ PLANT
   assert_equal "${#lines[@]}" 8
 }
 
+@test "regression vNEXT: the guard of the working folder names every host line that names the work folder .cleat.work" {
+  local awkf="$BATS_TEST_DIRNAME/../fixtures/workdir_guard.awk"
+  # A read, a stat, a delete and a line of output name it. The in-box script
+  # of _WORK_HEAL_SH, a comment, a here-document and the setup refusal do not.
+  cat > "$TEST_TEMP/plant" << 'PLANT'
+f() {
+  ls "$project/.cleat.work/main"
+  [[ -d "$project/.cleat.work" ]] && rm -rf "$project/.cleat.work"
+  echo "see $project/.cleat.work"
+}
+# A comment may name .cleat.work.
+_WORK_HEAL_SH='w=/workspace/.cleat.work
+if [ -d "$w" ]; then
+  ( set -C; printf "*\n" > "$w/.gitignore" ) 2>/dev/null
+fi'
+g() {
+  cat << 'EOF'
+- Put scratch files in /workspace/.cleat.work/<box>/
+EOF
+}
+_build_setup_payload() {
+  [[ -e "$project_root/.cleat.work" ]]
+}
+h() {
+  cat "$project/.cleat.work/.gitignore"
+}
+PLANT
+  run awk -f "$awkf" "$TEST_TEMP/plant"
+  assert_line --partial "plant:2: a name of the work folder .cleat.work"
+  assert_line --partial "plant:3: a name of the work folder .cleat.work"
+  assert_line --partial "plant:4: a name of the work folder .cleat.work"
+  assert_line --partial "plant:20: a name of the work folder .cleat.work"
+  assert_equal "${#lines[@]}" 4
+}
+
 # The four helpers a session leaves running (the clipboard, image and browser
 # watchers and the hook bridge) stand where cleat stands, in /. So does every
 # tool each starts. Each helper is replaced by a recorder of the folder

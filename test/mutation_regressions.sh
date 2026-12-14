@@ -33193,6 +33193,84 @@ cat > "$SED_TMP" << 'SED'
 SED
 try "k3_kit_mounts_kept" "section: a launch writes it from the mounts its check of the kit mask read" "$CLI" "$KITS_BATS"
 
+# ── Round K: the work folder .cleat.work/ (B4) ──────────────────────────────
+# The heal writes * into a .gitignore the folder lacks.
+cat > "$SED_TMP" << 'SED'
+s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( set -C; printf "" > "$w/.gitignore" ) 2>/dev/null@
+SED
+try "k5_heal_writes_star" "work heal: a .cleat.work with no .gitignore gets one holding" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# A .gitignore the folder has keeps its bytes (noclobber and the test of it).
+cat > "$SED_TMP" << 'SED'
+s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && \[ ! -e "[$]w/.gitignore" \] && \[ ! -L "[$]w/.gitignore" \]; then$@if [ -d "$w" ] \&\& [ ! -L "$w" ]; then@
+s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( printf "*\\n" > "$w/.gitignore" ) 2>/dev/null@
+SED
+try "k5_heal_keeps_bytes" "work heal: a .gitignore of the folder keeps its bytes" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Never through a link named .gitignore.
+cat > "$SED_TMP" << 'SED'
+s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && \[ ! -e "[$]w/.gitignore" \] && \[ ! -L "[$]w/.gitignore" \]; then$@if [ -d "$w" ] \&\& [ ! -L "$w" ]; then@
+s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( printf "*\\n" > "$w/.gitignore" ) 2>/dev/null@
+SED
+try "k5_heal_no_gitignore_link" "work heal: a link named .gitignore is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Never through a link named .cleat.work.
+cat > "$SED_TMP" << 'SED'
+s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && @if [ -d "$w" ] \&\& @
+SED
+try "k5_heal_no_folder_link" "work heal: a link named .cleat.work is never written through" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# A FIFO named .gitignore is never opened.
+cat > "$SED_TMP" << 'SED'
+s@ && \[ ! -e "[$]w/.gitignore" \] && \[ ! -L "[$]w/.gitignore" \]; then$@; then@
+SED
+try "k5_heal_no_fifo" "work heal: a FIFO named .gitignore is never opened" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Only where the folder exists: nothing is made.
+cat > "$SED_TMP" << 'SED'
+s@^if \[ -d "[$]w" \] && \[ ! -L "[$]w" \] && @mkdir -p "$w"; if [ -d "$w" ] \&\& [ ! -L "$w" ] \&\& @
+SED
+try "k5_heal_makes_nothing" "work heal: no folder, nothing made" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# Silent when it fails.
+cat > "$SED_TMP" << 'SED'
+s@^  ( set -C; printf "\*\\n" > "[$]w/.gitignore" ) 2>/dev/null$@  ( set -C; printf "*\\n" > "$w/.gitignore" )@
+SED
+try "k5_heal_silent" "work heal: a folder it cannot write is left as it is, with nothing said" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# It rides the exec of every Claude session, before claude starts.
+cat > "$SED_TMP" << 'SED'
+/^exec_claude() {/,/^}$/{
+  /^        '"[$]_WORK_HEAL_SH"'$/d
+}
+SED
+try "k5_heal_on_exec" "work heal: it rides the exec of a Claude session, before claude starts" "$CLI" "$EXEC_CLAUDE_BATS"
+
+# The host never writes under .cleat.work: a heal of the host's own fails.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  s@^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$@    _cleat_section_write "$cname" "$project" "$box"; [ -d "$project/.cleat.work" ] \&\& printf '*\\n' > "$project/.cleat.work/.gitignore"@
+}
+SED
+try "k5_host_never_writes" "smoke: no verb of the host writes, makes or removes anything under .cleat.work" "$CLI" "$SMOKE_BATS"
+
+# cleat shell gets no heal.
+cat > "$SED_TMP" << 'SED'
+/^cmd_shell() {/,/^}$/{
+  s@^    runuser -u coder -- bash || shell_rc=[$]?$@    runuser -u coder -- bash -c "$_WORK_HEAL_SH; exec bash" || shell_rc=$?@
+}
+SED
+try "k5_shell_no_heal" "smoke: no verb of the host writes, makes or removes anything under .cleat.work" "$CLI" "$SMOKE_BATS"
+
+# The source guard names a host line that names the folder: a read of it put
+# into cmd_start fails the guard's run over the binary.
+cat > "$SED_TMP" << 'SED'
+/^cmd_start() {/,/^}$/{
+  s@^    _cleat_section_write "[$]cname" "[$]project" "[$]box"$@    _cleat_section_write "$cname" "$project" "$box"; ls "$project/.cleat.work" >/dev/null 2>\&1 || true@
+}
+SED
+try "k5_guard_names_work_folder" "no cd and no read of the working folder outside the shapes that keep cleat in" "$CLI" "$REGRESSIONS"
+
 echo ""
 echo "${BOLD}Mutation test summary${RESET}"
 if [[ -n "${MUTATION_SHARD_TOTAL:-}" ]]; then

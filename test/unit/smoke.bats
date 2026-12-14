@@ -1640,6 +1640,32 @@ _section_box() {
   done
 }
 
+@test "smoke: no verb of the host writes, makes or removes anything under .cleat.work. cleat shell writes no .gitignore" {
+  _section_box
+  local p="$TEST_TEMP/project" v
+  mkdir -p "$p/.cleat.work/main"
+  printf 'scratch\n' > "$p/.cleat.work/main/notes.txt"
+  ln -s /nonexistent-target "$p/.cleat.work/main/dangling"
+  find "$p/.cleat.work" -exec touch -h -t 202001010000 {} + 2>/dev/null || find "$p/.cleat.work" ! -type l -exec touch -t 202001010000 {} +
+  touch -t 202001010001 "$TEST_TEMP/ref"
+  for v in start resume claude shell stop rm stop-all clean prune nuke; do
+    : > "$DOCKER_CALLS"
+    run cleat_bin_timeout 30 "$v" </dev/null
+    refute_output --partial "unbound variable"
+    if [ "$v" = shell ]; then
+      run grep -c 'cleat.work' "$DOCKER_CALLS"
+      assert_output "0"
+    fi
+  done
+  run find "$p/.cleat.work" -newer "$TEST_TEMP/ref"
+  assert_output ""
+  run bash -c 'find "$1" | LC_ALL=C sort' _ "$p/.cleat.work"
+  assert_output "$p/.cleat.work
+$p/.cleat.work/main
+$p/.cleat.work/main/dangling
+$p/.cleat.work/main/notes.txt"
+}
+
 @test "smoke: cleat run writes the section from the mounts it made under strict mode" {
   mkdir -p "$TEST_TEMP/project" "$HOME/.ssh"
   cd "$TEST_TEMP/project"

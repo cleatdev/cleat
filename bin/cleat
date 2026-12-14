@@ -6399,6 +6399,24 @@ _cleat_section_launch() {                # <cname> <project> <box>
   _generate_instr_overlay "$1"
 }
 
+# ── The work folder .cleat.work/ (B4) ──────────────────────────────────────
+# Claude makes .cleat.work/<box>/ in the project when the section above tells
+# it to. Cleat writes one thing there, the .gitignore of the folder holding
+# the line *. It writes it only from INSIDE the box: this script runs as the
+# box user in the wrapper of exec_claude, before claude starts. Only where
+# the folder exists, is no link and has no .gitignore at all (a link, a FIFO
+# or a file of any kind is left as it is). noclobber, so the write never goes
+# through a name that appeared since the test. Silent when it fails. It
+# starts nothing that outlives it. The host never stats, reads, writes, runs
+# or deletes anything under that folder (concept/41, rule 5). The source
+# guard test/fixtures/workdir_guard.awk holds that by the name of the folder:
+# outside a here-document and a comment only this constant and the refusal
+# of a setup script in _build_setup_payload may name it.
+_WORK_HEAL_SH='w=/workspace/.cleat.work
+if [ -d "$w" ] && [ ! -L "$w" ] && [ ! -e "$w/.gitignore" ] && [ ! -L "$w/.gitignore" ]; then
+  ( set -C; printf "*\n" > "$w/.gitignore" ) 2>/dev/null
+fi'
+
 # In-box operational notes composed into EVERY box's ~/.claude/CLAUDE.md
 # (vanilla and kitted) by _generate_kit_overlay. The same text is baked into
 # the image at this path (docker/CLAUDE.md) since v0.1.0, but a bake below a
@@ -29665,6 +29683,7 @@ exec_claude() {
       "${_RESOLVED_ENV_ARGS[@]+"${_RESOLVED_ENV_ARGS[@]}"}" \
       "${_ec_extra[@]+"${_ec_extra[@]}"}" "$cname" \
       runuser -u coder -- bash -c '
+        '"$_WORK_HEAL_SH"'
         clip-daemon &
         _MY_CLIP_DAEMON=$!
         for i in 1 2 3 4 5; do [ -S "${CLEAT_CLIP_DIR:-/tmp/cleat-run-$(id -u)}/clip.sock" ] && break; sleep 0.1; done
@@ -33157,7 +33176,7 @@ cmd_claude() {
   _egress_require "$cname" claude || exit 1
   _maybe_note_missing_kit_masks "$cname"
   # This verb composes at every launch, like start and resume: the section
-  # for Claude of this launch, and a caged box's network paragraph (9.4) as
+  # for Claude of this launch, then a caged box's network paragraph (9.4) as
   # its policy stands now. After the note, which read the box's mounts.
   _cleat_section_launch "$cname" "$project" "$box"
   _maybe_note_host_global_config

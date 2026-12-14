@@ -43,6 +43,9 @@ box-on-a-network-gate-intact|E01|setup|the box is created with a network, the sh
 denial-writes-no-row|E06,E20,E33|E06 E20 E33|the gateway refuses as before and writes no denial row
 held-host-let-through|E83|E83|a host the pin holds is named as held and let through all the same
 report-counts-old-rows|E24|E24|the session-end report counts what was denied before the session began
+section-layer-dropped|E87|E87|the compose of the CLAUDE.md a box reads leaves the section for Claude out
+section-names-no-docker|E87|E87|the section for Claude never names the docker capability a box was made with
+section-switch-ignored|E87|E87|the switch in the global config leaves the section for Claude on
 '
 
 usage() {
@@ -192,6 +195,18 @@ make_break() {                           # <name>
       break_line "$CLI" "$out" \
         '  off="$(_egress_denials_window "$gw" "$mark_gen:$mark_off" "$copy")"' \
         '  off=0' ;;
+    section-layer-dropped)
+      break_line "$CLI" "$out" \
+        '  _cleat_section_layer "$kit_dir" >> "$kit_dir/CLAUDE.md"' \
+        '  :' ;;
+    section-names-no-docker)
+      break_line "$CLI" "$out" \
+        '  if _cleat_section_has_docker "$_EMD_DESTS" "$ws"; then docker=1; fi' \
+        '  :' ;;
+    section-switch-ignored)
+      break_line "$CLI" "$out" \
+        '  [[ "$v" != off ]]' \
+        '  true' ;;
     *) die "no recipe for the break $1" ;;
   esac
   chmod 0755 "$out"

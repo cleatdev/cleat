@@ -138,6 +138,9 @@ C08||cleat in a terminal, tool turns by script, then /exit: the four paired sett
 C09||even-more-dangerous: the five shapes the old hook missed run unasked, under claude -p and in a session cleat opens
 C10||a launch goes straight to the prompt: no Bypass Permissions warning on the second launch of a box
 C11||step 2.25c by script: under the core pack alone a Bash turn and a WebFetch of the docs page work in a session of cleat
+C12||the section for Claude in a caged box: its name, cleat open --box, the cage, before the notes, read by the model
+C13||a session with the switch off: no section, and the box writes the .gitignore of a work folder Claude made
+C14||a session with the switch on again: the section is back, a planted .cleat.work link is never written through
 C20||real key: a message is answered by the model through the cage
 C21||real key: the model runs node fetch in a Bash turn and a listed host is reached
 C22||real key: the model fetches the docs page with WebFetch under the core pack alone
@@ -1297,6 +1300,95 @@ c_C09() {
   if words_have "Chrome"; then remark "Claude Code named Chrome at the start of the session"; fi
   want_eq "$(hook_count)" 0 "PermissionRequest lines in the settings of box two after the session"
   rm -rf "$PROJ"/emd-[pti]-[12345]
+}
+
+# ── Cases: what a box is told and its work folder (round K of v1.7.0) ───────
+# The section cleat adds to the CLAUDE.md a box reads, right after the user's
+# own and before the box notes. The .gitignore a Claude session of cleat's
+# own heals in .cleat.work from inside the box. Box two is caged,
+# named two and has no docker capability. The box without the cage and the
+# box with the docker capability are cases of egress-real.sh (E70, E87).
+FM2_PORT=8766
+SECTION_HEAD="# ── Cleat session context ──"
+# The instructions a box reads, the box user's view, into OUT.
+box_claude_md() { x "the CLAUDE.md box $1 reads" docker exec -u coder "$2" cat /home/coder/.claude/CLAUDE.md; }
+# The switch in the sandbox's global config, on (no line) or off.
+section_switch() {                       # <on|off>
+  local t="$CFG.section.$$"
+  awk '/^\[claude\]$/ { skip = 1; next } /^\[/ { skip = 0 } !skip { print }' "$CFG" > "$t" 2>/dev/null && mv -f "$t" "$CFG"
+  [ "$1" = off ] && printf '\n[claude]\ncleat-section = off\n' >> "$CFG"
+  return 0
+}
+
+c_C12() {
+  local i=0 n
+  need_two || { fail "box two could not be made"; return 0; }
+  box_claude_md two "$CN2"
+  want_has "$SECTION_HEAD" "the CLAUDE.md of box two has no section for Claude"
+  want_has "- This session runs in a Cleat box named two: a Linux Docker container on the" "the section does not name box two"
+  want_has '`cleat open --box two <port>`' "the section does not give the --box form of cleat open for box two"
+  want_has "- This box is caged: every connection goes through Cleat's egress gateway." "the section of a caged box does not say it is caged"
+  want_not 'CLEAT_HOST_PROJECT' "the section of a box with no docker capability names a second mount"
+  printf '%s\n' "$OUT" | awk -v s="$SECTION_HEAD" '$0 == s { a = NR } /^# ── Cleat box notes ──$/ { b = NR } /^# Network access$/ { c = NR } END { exit !(a && b && c && a < b && b < c) }' \
+    || fail "the section does not stand before the box notes and the Network access section"
+  # The model reads it: a stand-in that keeps every request body answers one
+  # claude -p. A body carries the words of the section.
+  docker exec -u coder "$CN2" sh -c "rm -rf $FM_DIR/dump2 && mkdir -p $FM_DIR/dump2 && echo '[{\"text\": \"ok\"}]' > $FM_DIR/script2.json && : > $FM_DIR/req2.jsonl" \
+    || { fail "the second stand-in could not be prepared"; return 0; }
+  docker exec -d -u coder "$CN2" sh -c "echo \$\$ > $FM_DIR/fm2.pid; exec python3 $FM_DIR/fakemodel.py $FM2_PORT $FM_DIR/script2.json $FM_DIR/req2.jsonl $FM_DIR/dump2 > $FM_DIR/out2 2>&1"
+  while ! docker exec -u coder "$CN2" bash -c "exec 3<>/dev/tcp/127.0.0.1/$FM2_PORT" >/dev/null 2>&1 && [ "$i" -lt 20 ]; do sleep 0.5; i=$((i + 1)); done
+  headless "claude -p in box two, a stand-in that keeps every request" "$CN2" "" "go" -e "ANTHROPIC_BASE_URL=http://127.0.0.1:$FM2_PORT"
+  x "the requests that carry the section" docker exec -u coder "$CN2" sh -c "grep -l 'You are running inside Cleat' $FM_DIR/dump2/* 2>/dev/null | wc -l; grep -l 'Cleat box named two' $FM_DIR/dump2/* 2>/dev/null | wc -l"
+  docker exec -u coder "$CN2" sh -c "kill \$(cat $FM_DIR/fm2.pid) 2>/dev/null" || true
+  n="$(printf '%s\n' "$OUT" | sed -n 1p | tr -d ' ')"
+  case "$n" in ""|0|*[!0-9]*) fail "no request Claude Code sent the model carries the section" ;; esac
+  n="$(printf '%s\n' "$OUT" | sed -n 2p | tr -d ' ')"
+  case "$n" in ""|0|*[!0-9]*) fail "no request Claude Code sent the model names box two" ;; esac
+}
+
+# The switch off at a real launch. The heal of a folder Claude made.
+c_C13() {
+  local w="$PROJ/.cleat.work"
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  rm -rf "$w"
+  mkdir -p "$w/two"
+  section_switch off
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
+  section_switch on
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  session_judge "$N_CORE"
+  box_claude_md two "$CN2"
+  want_not "$SECTION_HEAD" "with the switch off a session of cleat still tells Claude the section"
+  want_has "# ── Cleat box notes ──" "with the switch off the box notes are gone too"
+  x "the .gitignore of the work folder" cat "$w/.gitignore"
+  want_eq "$OUT" "*" "the .gitignore the session wrote into the work folder"
+  rm -rf "$w"
+}
+
+# The switch on again. A planted link at .cleat.work is never written through.
+c_C14() {
+  local w="$PROJ/.cleat.work" t="/tmp/cleat-e2e-heal-dir"
+  need_two || { fail "box two could not be made"; return 0; }
+  policy_box two core || return 0
+  section_switch on
+  rm -rf "$w"
+  docker exec -u coder "$CN2" sh -c "rm -rf $t && mkdir -p $t" || { fail "the target of the planted link could not be made in box two"; return 0; }
+  ln -s "$t" "$w"
+  session t1 "$CN2" "$MADE_UP_KEY" "${TWO_FLAGS[@]}" claude two -- \
+    "wait:$PROMPT_WORDS" "line:/exit" "wait:Session ended" "exit"
+  blind && return 0
+  want_rc 0 "the walk through the session"
+  session_judge "$N_CORE"
+  box_claude_md two "$CN2"
+  want_has "$SECTION_HEAD" "with the switch on again the section is not back"
+  want_has "- This session runs in a Cleat box named two:" "the section is back without the name of box two"
+  x "what the planted link reached" docker exec -u coder "$CN2" sh -c "ls -A $t; echo end"
+  want_eq "$OUT" "end" "the folder a planted .cleat.work link points to"
+  [ -L "$w" ] || fail "the planted link .cleat.work is no longer a link"
+  rm -f "$w"
 }
 
 # Cleat starts Claude Code in bypass mode and means to have accepted that

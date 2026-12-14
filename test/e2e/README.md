@@ -7,7 +7,7 @@ inside as box root, changes the policy under a running box, tampers with the gat
 host, stops, starts and removes the box, then checks that the daemon holds nothing of the run.
 
 The unit suite runs against a recording stub. `test/integration/egress.bats` runs fourteen cases
-on a real engine. This is the wider one: 80 cases, each a property a user or an attacker would
+on a real engine. This is the wider one: 81 cases, each a property a user or an attacker would
 meet, checked on the real gateway image with real sockets and real hosts.
 
 Round two put five case scripts and four tools beside it, for what those 80 cases may not do on
@@ -33,10 +33,10 @@ never measured.
 
 | Script | Ids | Cases | What it proves | Its bite script |
 |---|---|---|---|---|
-| `egress-real.sh` | E | 80 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host | `prove-bites.sh`, 6 broken copies |
+| `egress-real.sh` | E | 81 | The cage itself: its shape, the wall, every way round it, policy changes, lifecycle, tampering from the host, what a box with no cage is told | `prove-bites.sh`, 9 broken copies |
 | `egress-engine.sh` | G | 12 | The Docker engine goes away under a caged session and comes back: a quit, a dead machine, a halt in place of a sleep | `prove-engine-bites.sh`, 18 breaks |
 | `egress-owned.sh` | O | 18 | What reaches across a whole daemon: the idle sweep, the hooks escape, a box made by the last release | `prove-owned-bites.sh`, 31 breaks |
-| `egress-claude.sh` | C | 16 | The real Claude Code inside the cage with nobody signed in. Five of the 16 need a real API key and have never run | `prove-claude-bites.sh`, 20 breaks |
+| `egress-claude.sh` | C | 19 | The real Claude Code inside the cage with nobody signed in. Five of the 19 need a real API key and have never run | `prove-claude-bites.sh`, 26 breaks |
 | `egress-login.sh` | L | 12 | A sign-in through the cage with no account, with stand-ins for the browser and for Claude Code | `prove-login-bites.sh`, 25 breaks |
 | `bsd-leg.sh` | B | 10 | The tree run by bash 3.2.57 and FreeBSD's tools in a container, as a stand-in for a Mac's shell and tools | its own case B02 and `--check` |
 | `open-owned.sh` | OP | 6 | `cleat open` on a real engine: a caged box serves a page, a box stopped from outside, the engine stopped and frozen under a forward, no process left after 1000 connections, the last of two sessions | `prove-open-bites.sh`, 7 breaks |
@@ -399,7 +399,7 @@ its default (a command a script starts in the background begins with it ignored,
 four tests of the suite and the Ctrl-C teardown of every case script) and the suite runs with
 the owned-engine file out of sight.
 
-## egress-real.sh, the 80 cases (E)
+## egress-real.sh, the 81 cases (E)
 
 ### Run it
 
@@ -666,7 +666,7 @@ A harness that passes on a good tree says little until it has been seen to fail 
 
 It makes six broken copies of the CLI, runs `egress-real.sh --cleat <copy>` on the cases that
 should notice and checks that the run exits 1 with each of those cases failed and a clean
-teardown. It takes about two minutes. `--full` runs all 80 cases against each copy instead, which
+teardown. It takes about two minutes. `--full` runs all 81 cases against each copy instead, which
 takes about an hour and a half.
 
 | Break | What is broken | Must fail | Failed under `--full` on 2026-11-10, when there were 60 cases |
